@@ -283,12 +283,19 @@ fn read_response(reader: &mut impl Read) -> Result<DaemonResponse, BridgeIssue> 
     }
 }
 
+/// The read budget for a user request. Actions legitimately run for minutes
+/// — the first Worker delegation clones a whole monorepo — and a slow answer
+/// is not an unreachable service: connecting to a dead socket still fails
+/// instantly, and a daemon that dies mid-request closes the stream at once.
+/// The timeout only bounds a daemon that is alive but wedged, so it is sized
+/// to the longest honest work the daemon performs, not to impatience.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+
 pub fn round_trip(
     socket_path: &Path,
     request: &DaemonRequest,
 ) -> Result<DaemonResponse, BridgeIssue> {
-    round_trip_classified(socket_path, request, Duration::from_secs(5))
-        .map_err(RoundTripFailure::issue)
+    round_trip_classified(socket_path, request, REQUEST_TIMEOUT).map_err(RoundTripFailure::issue)
 }
 
 pub(crate) fn round_trip_classified(

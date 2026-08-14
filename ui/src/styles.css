@@ -305,6 +305,37 @@ select:focus-visible {
   opacity: 0.42;
 }
 
+/* A control with a dispatch in flight says so in place: the content yields
+   to a small turning ring, so the hand that pressed knows the press took —
+   even when the work behind it clones a whole repository. */
+.icon-action--busy {
+  position: relative;
+  color: transparent;
+}
+
+.icon-action--busy::after {
+  content: "";
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid var(--muted);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: icon-action-turn 0.8s linear infinite;
+}
+
+@keyframes icon-action-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-action--busy::after {
+    animation: none;
+  }
+}
+
 .icon-action--lg {
   width: 44px;
   height: 44px;

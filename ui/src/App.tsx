@@ -328,6 +328,10 @@ function ContextRegion({
      asked, not the search-narrowed copy — a query matching one calm session
      must not hide another's alarm. */
   const fire = attentionToneOf(wholeContext)
+  /* A lifted region folds to its title for the flight — the same closed
+     presentation stacking gives it, without touching the kept preference.
+     The fold's own height transition plays the collapse and the return. */
+  const folded = collapsed || lifting
   return (
     <section
       className={`context-region${wide ? " context-region--wide" : ""}${
@@ -337,7 +341,7 @@ function ContextRegion({
           ? " context-region--drop-target"
           : ""
       }${lifting ? " context-region--lifting" : ""}${
-        collapsed ? " context-region--collapsed" : ""
+        folded ? " context-region--collapsed" : ""
       }`}
       aria-labelledby={runtime.titleId}
       data-context-id={context.id}
@@ -392,8 +396,8 @@ function ContextRegion({
         </header>
         <div
           className="context-region__fold-slot"
-          inert={collapsed}
-          aria-hidden={collapsed || undefined}
+          inert={folded}
+          aria-hidden={folded || undefined}
         >
           <div className="context-region__fold-body" ref={foldBody}>
             <RegionFrame />
@@ -990,12 +994,54 @@ export function TendApp({
       setContextDragVisual(null)
       setFrozenContextOrder(null)
     }
-    const regionUnder = (event: PointerEvent): string | undefined => {
-      const element =
-        document.elementFromPoint?.(event.clientX, event.clientY) ??
-        (event.target instanceof HTMLElement ? event.target : null)
-      return element?.closest<HTMLElement>("[data-context-id]")?.dataset
-        .contextId
+    /* The crossing that permutes. Never elementFromPoint: mid-glide the
+       columns' painted positions are lies the animation tells, and deciding
+       on them is what made the order flip-flop under a held pointer. So the
+       rehearsal reads settled geometry only — a column still in flight is
+       ignored until it lands — finds its candidate by the drag's own axis
+       (x across the Board, y down the rail), and takes a slot only once the
+       pointer has passed the candidate's midpoint in the direction of
+       travel. An unmeasured world (no layout, as under tests) keeps the
+       plain rule: touching a column is crossing it. */
+    const crossedRegion = (event: PointerEvent, draggedId: string) => {
+      const vertical =
+        boardElement.current?.classList.contains("board-scroll--focus") === true
+      const along = vertical ? event.clientY : event.clientX
+      for (const element of boardRegions()) {
+        const id = element.dataset.contextId
+        if (id === undefined || id === draggedId) continue
+        const rect = element.getBoundingClientRect()
+        if (rect.width === 0 && rect.height === 0) {
+          /* Unmeasured: fall back to what the event itself touched. */
+          const touched =
+            event.target instanceof HTMLElement
+              ? event.target.closest<HTMLElement>("[data-context-id]")?.dataset
+                  .contextId
+              : undefined
+          return touched === undefined || touched === draggedId
+            ? undefined
+            : touched
+        }
+        const inRange = vertical
+          ? along >= rect.top && along < rect.bottom
+          : along >= rect.left && along < rect.right
+        if (!inRange) continue
+        const flight = standingGlides.current.get(element)
+        if (flight !== undefined && flight.playState === "running") {
+          return undefined
+        }
+        const ids = orderedContextIds.current
+        const draggedIndex = ids.indexOf(draggedId)
+        const targetIndex = ids.indexOf(id)
+        if (draggedIndex < 0 || targetIndex < 0) return undefined
+        const midpoint = vertical
+          ? rect.top + rect.height / 2
+          : rect.left + rect.width / 2
+        const passed =
+          targetIndex < draggedIndex ? along < midpoint : along > midpoint
+        return passed ? id : undefined
+      }
+      return undefined
     }
     const moveContextDrag = (event: PointerEvent) => {
       const candidate = contextDragCandidate.current
@@ -1003,6 +1049,8 @@ export function TendApp({
       if (!candidate.dragging) {
         if (!movedPastThreshold(event, candidate)) return
         candidate.dragging = true
+        /* The lift folds the column to its title; the fold's own height
+           transition plays it, so nothing is captured for this commit. */
         setContextDragVisual({
           contextId: candidate.contextId,
           title: candidate.title,
@@ -1016,12 +1064,8 @@ export function TendApp({
           event.clientY + 14
         }px)`
       }
-      /* The rehearsal: crossing another column takes its slot right away.
-         The dragged column then sits where the pointer is, so the next
-         permute waits until a different column is crossed — the stillness
-         between crossings is what keeps the glide from oscillating. */
-      const over = regionUnder(event)
-      if (over === undefined || over === candidate.contextId) return
+      const over = crossedRegion(event, candidate.contextId)
+      if (over === undefined) return
       const rehearsed = reorderedKeys(
         orderedContextIds.current,
         candidate.contextId,

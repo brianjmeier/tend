@@ -12,27 +12,31 @@ export const IconActionButton = forwardRef<
     readonly large?: boolean
     readonly className?: string
     readonly disabled?: boolean
+    /** A dispatch in flight: the content yields to a turning ring and the
+     *  control disables itself until the answer lands. */
+    readonly busy?: boolean
     readonly expanded?: boolean
     readonly hasPopup?: "menu"
     readonly onClick: () => void
     readonly children: React.ReactNode
   }
 >(function IconActionButton(
-  { label, title, large, className, disabled, expanded, hasPopup, onClick, children },
+  { label, title, large, className, disabled, busy, expanded, hasPopup, onClick, children },
   ref,
 ) {
   return (
     <button
       ref={ref}
       className={`icon-action${large ? " icon-action--lg" : ""}${
-        className === undefined ? "" : ` ${className}`
-      }`}
+        busy === true ? " icon-action--busy" : ""
+      }${className === undefined ? "" : ` ${className}`}`}
       type="button"
       aria-label={label}
       title={title ?? label}
+      aria-busy={busy || undefined}
       aria-expanded={expanded}
       aria-haspopup={hasPopup}
-      disabled={disabled}
+      disabled={disabled === true || busy === true}
       onClick={onClick}
       onPointerDown={(event) => event.stopPropagation()}
     >
