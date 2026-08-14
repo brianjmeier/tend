@@ -170,28 +170,21 @@
 	.board .col h2 { margin: 0; font-size: 12.5px; font-weight: 600; }
 	.board .col .fires { display: flex; gap: 4px; align-items: center; }
 	.board .col .count { color: var(--muted); font-size: 11px; margin-left: auto; }
-	.board .list { overflow-y: auto; padding: 2px 0 6px; }
-	.board .row {
-		display: grid; grid-template-columns: 3px 14px minmax(0, 1fr);
-		gap: 8px; align-items: center;
-		min-height: 30px; padding-right: 10px;
-		border-bottom: 1px solid rgb(196 185 168 / 10%);
+	.board .list { overflow-y: auto; padding: 6px; }
+	.board .mini {
+		border: 1px solid rgb(196 185 168 / 22%); border-radius: 8px;
+		background: var(--card-bg); padding: 6px 8px; margin-bottom: 6px;
 		cursor: pointer;
 	}
-	.board .row:hover { background: var(--surface); }
-	.board .rail { align-self: stretch; }
-	.board .row.bad .rail { background: var(--danger); }
-	.board .row.run .rail { background: var(--warning-dot); }
-	.board .row .t {
-		font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+	.board .mini:hover { border-color: rgb(216 171 102 / 55%); }
+	.board .mini.bad { border-left: 3px solid var(--danger); }
+	.board .mini.run { border-left: 3px solid var(--warning-dot); }
+	.board .mini .t {
+		font-size: 12px; line-height: 1.35;
+		display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 	}
-	.board .row .t .num { color: var(--muted); font-size: 11px; margin-right: 6px; }
-	.board .row.bad { grid-template-rows: auto auto; min-height: 44px; }
-	.board .row.bad .rail, .board .row.bad > .dot { grid-row: 1 / 3; }
-	.board .gates {
-		grid-column: 3; display: flex; gap: 4px; flex-wrap: wrap;
-		padding-bottom: 5px; margin-top: -3px;
-	}
+	.board .mini .t .num { color: var(--muted); font-size: 11px; margin-right: 6px; }
+	.board .mini .b { display: flex; gap: 5px; margin-top: 4px; align-items: center; flex-wrap: wrap; }
 
 	/* ---- stage: the opened thing at working size ---- */
 	.stage {
@@ -340,11 +333,9 @@ board.innerHTML = CONTEXTS.map((name) => {
 			<span class="fires">${"<span class='dot bad'></span>".repeat(fires(items))}</span>
 			<span class="count">${items.length}</span></header>
 		<div class="list">${items.map((item) => `
-			<div class="row ${item.ci}" data-key="${key(item)}">
-				<span class="rail"></span>
-				<span class="dot ${stateDot(item)}"></span>
-				<span class="t"><span class="num">${numOf(item)}</span>${item.t}${item.session ? ` <span class="hand">· ${item.session}</span>` : ""}</span>
-				${item.ci === "bad" ? `<span class="gates">${checkChips(item)}</span>` : ""}
+			<div class="mini ${item.ci}" data-key="${key(item)}">
+				<div class="t"><span class="num">${numOf(item)}</span>${item.t}</div>
+				<div class="b">${ciChip(item)}${item.ci === "bad" ? checkChips(item) : ""}${item.session ? `<span class="hand">${item.session}</span>` : ""}</div>
 			</div>`).join("")}</div>
 	</div>`;
 }).join("");
@@ -443,8 +434,8 @@ const closeStage = () => {
 };
 
 board.addEventListener("click", (event) => {
-	const row = event.target.closest(".row");
-	if (row !== null) openItem(row.dataset.key, row);
+	const card = event.target.closest(".mini");
+	if (card !== null) openItem(card.dataset.key, card);
 });
 side.addEventListener("click", (event) => {
 	const item = event.target.closest(".item");
