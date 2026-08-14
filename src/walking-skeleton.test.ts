@@ -9,9 +9,9 @@ import { join } from "node:path"
 import { createElement } from "react"
 
 import {
-  createCanvasStreamConsumer,
-} from "../ui/src/canvas-stream"
-import type { TendCanvasSnapshot } from "../ui/src/client"
+  createBoardStreamConsumer,
+} from "../ui/src/board-stream"
+import type { TendBoardSnapshot } from "../ui/src/client"
 import { startContextHosting, type ContextHost } from "./context-hosting"
 import { startDaemonServer, type DaemonServer } from "./daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "./procedures"
@@ -28,7 +28,7 @@ import { openStateWriter, type StateWriter } from "./state-writer"
  * The walking skeleton, proven end to end: a context file on disk, the real
  * daemon (writer + hosting + wire), a unix socket, and the renderer's own
  * decoder on the other side. What this asserts is the §13 acceptance —
- * "one context file on disk renders on the canvas" — with no fakes between
+ * "one context file on disk renders on the board" — with no fakes between
  * the file and the pixels' input.
  */
 
@@ -335,17 +335,17 @@ const spawnAgent = async (
 /** Read the stream through the RENDERER's decoder until `accept` says done. */
 const decodeUntil = async (
   world: World,
-  accept: (snapshot: TendCanvasSnapshot) => boolean,
-): Promise<TendCanvasSnapshot> => {
-  const response = await fetch("http://tend.local/v1/canvas/stream", {
+  accept: (snapshot: TendBoardSnapshot) => boolean,
+): Promise<TendBoardSnapshot> => {
+  const response = await fetch("http://tend.local/v1/board/stream", {
     unix: world.socketPath,
   })
   const reader = response.body!.getReader()
   const decoder = new TextDecoder()
   let buffered = ""
-  let answer: TendCanvasSnapshot | undefined
+  let answer: TendBoardSnapshot | undefined
   const failures: string[] = []
-  const consumer = createCanvasStreamConsumer({
+  const consumer = createBoardStreamConsumer({
     onSnapshot: (snapshot) => {
       if (answer === undefined && accept(snapshot)) answer = snapshot
     },
@@ -359,7 +359,7 @@ const decodeUntil = async (
   })
   const deadline = Date.now() + 5_000
   while (answer === undefined && failures.length === 0) {
-    if (Date.now() > deadline) throw new Error("the canvas never arrived")
+    if (Date.now() > deadline) throw new Error("the board never arrived")
     const { value, done } = await reader.read()
     if (done) break
     buffered += decoder.decode(value, { stream: true })
@@ -1244,7 +1244,7 @@ describe("an action over the wire — §7's complete integration", () => {
     expect(await allowed.json()).toEqual({ closed: true })
   })
 
-  test("the Pi adapter follows a real move through the canvas stream", async () => {
+  test("the Pi adapter follows a real move through the board stream", async () => {
     const world = await openWorld()
     await installMovePair(world)
     const { id, token } = await spawnAgent(world, "Pi")

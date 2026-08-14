@@ -12,8 +12,8 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react"
 import type { ReactNode } from "react"
 
 import type {
-  TendCanvasContext,
-  TendCanvasSession,
+  TendBoardContext,
+  TendBoardSession,
   TendMailboxPage,
   TendSessionMessage,
 } from "./client"
@@ -56,7 +56,7 @@ const aSession = (
   id: string,
   displayName: string,
   alive = true,
-): TendCanvasSession => ({
+): TendBoardSession => ({
   id,
   displayName,
   alive,
@@ -67,8 +67,8 @@ const aSession = (
 })
 
 const aContext = (
-  overrides: Partial<TendCanvasContext> = {},
-): TendCanvasContext => ({
+  overrides: Partial<TendBoardContext> = {},
+): TendBoardContext => ({
   id: "pr-babysitters",
   title: "PR Babysitters",
   updatedRevision: 0,
@@ -100,7 +100,7 @@ const someAffordances = (
 
 const inRegion = (
   children: ReactNode,
-  context: TendCanvasContext = aContext(),
+  context: TendBoardContext = aContext(),
   titleId = "context-title-0",
   affordances?: SessionAffordances,
   dispatch?: (action: string, input: object) => Promise<object>,
@@ -124,7 +124,7 @@ const inRegion = (
 const aDrawnSession = (
   card: { readonly context?: unknown; readonly agent?: unknown },
   alive = true,
-): TendCanvasSession => ({
+): TendBoardSession => ({
   ...aSession("sess-15", "PR #15 · registro auth", alive),
   card: { context: card.context ?? null, agent: card.agent ?? null },
 })
@@ -509,7 +509,7 @@ describe("the card's mail", () => {
     count: number,
     id = "sess-15",
     displayName = "PR #15",
-  ): TendCanvasSession => ({
+  ): TendBoardSession => ({
     ...aSession(id, displayName),
     mail: { revision, count },
   })
@@ -1208,7 +1208,7 @@ describe("the authored middle", () => {
 
   test("a section stacks flat, and the count keeps speaking", () => {
     const view = inRegion(
-      <Section label="Canvas" count={2}>
+      <Section label="Board" count={2}>
         <p>idempotency worker</p>
         <p>payment worker</p>
       </Section>,
@@ -1216,14 +1216,14 @@ describe("the authored middle", () => {
 
     /* A section is a room: open by default, nothing sealed. */
     expect(view.getByText("idempotency worker").closest("[inert]")).toBeNull()
-    const arrow = view.getByRole("button", { name: "Stack Canvas" })
+    const arrow = view.getByRole("button", { name: "Stack Board" })
     expect(arrow.getAttribute("aria-expanded")).toBe("true")
 
     fireEvent.click(arrow)
     expect(
       view.getByText("idempotency worker").closest("[inert]"),
     ).not.toBeNull()
-    const pressed = view.getByRole("button", { name: "Unstack Canvas" })
+    const pressed = view.getByRole("button", { name: "Unstack Board" })
     expect(pressed.getAttribute("aria-expanded")).toBe("false")
     expect(pressed.textContent).toContain("2")
 
@@ -1234,7 +1234,7 @@ describe("the authored middle", () => {
 
   test("a fire pressed inside marks the stack's edge", () => {
     const view = inRegion(
-      <Section label="Canvas" count={1} tone="critical" defaultOpen={false}>
+      <Section label="Board" count={1} tone="critical" defaultOpen={false}>
         <p>failing worker</p>
       </Section>,
     )
@@ -1242,7 +1242,7 @@ describe("the authored middle", () => {
     expect(view.getByText("failing worker").closest("[inert]")).not.toBeNull()
     expect(
       view
-        .getByRole("button", { name: "Unstack Canvas" })
+        .getByRole("button", { name: "Unstack Board" })
         .querySelector(".tend-fire--critical"),
     ).not.toBeNull()
   })
@@ -1423,7 +1423,7 @@ describe("the high middle", () => {
       <GroupedSections
         items={[
           { name: "loose", place: undefined },
-          { name: "filed", place: "Canvas" },
+          { name: "filed", place: "Board" },
         ]}
         groupOf={(item) => item.place}
         ungrouped="No place"
@@ -1433,7 +1433,7 @@ describe("the high middle", () => {
     const labels = Array.from(
       grouped.container.querySelectorAll(".section-label"),
     ).map((label) => label.textContent)
-    expect(labels).toEqual(["Canvas", "No place"])
+    expect(labels).toEqual(["Board", "No place"])
   })
 
   test("GroupedSections stands plain when nothing names a group", () => {
@@ -1457,8 +1457,8 @@ describe("the high middle", () => {
     const named = aSession("sess-named", "#42 · by name")
     const keyless = aSession("sess-keyless", "no number here")
     let seen: {
-      sessionFor: (key: string | number) => TendCanvasSession | undefined
-      unplaced: (known: Iterable<string | number>) => TendCanvasSession[]
+      sessionFor: (key: string | number) => TendBoardSession | undefined
+      unplaced: (known: Iterable<string | number>) => TendBoardSession[]
     } | null = null
     const Probe = () => {
       seen = useSessionIndex((session) => {
@@ -1483,13 +1483,13 @@ describe("the high middle", () => {
   })
 
   test("useSessionIndex leaves the session that lost a shared key in the tail", () => {
-    const withKey = (id: string, key: string): TendCanvasSession => ({
+    const withKey = (id: string, key: string): TendBoardSession => ({
       ...aSession(id, `${id} · both drawn #40`),
       card: { context: { key }, agent: null },
     })
     let seen: {
-      sessionFor: (key: string | number) => TendCanvasSession | undefined
-      unplaced: (known: Iterable<string | number>) => TendCanvasSession[]
+      sessionFor: (key: string | number) => TendBoardSession | undefined
+      unplaced: (known: Iterable<string | number>) => TendBoardSession[]
     } | null = null
     const Probe = () => {
       seen = useSessionIndex()
@@ -1671,7 +1671,7 @@ describe("the card order inside a drawn section", () => {
     aSession("sess-a", "Alpha"),
     aSession("sess-b", "Bravo"),
   ]
-  const drawnAs = (sessions: readonly TendCanvasSession[]) =>
+  const drawnAs = (sessions: readonly TendBoardSession[]) =>
     aContext({
       sessions,
       draw: {

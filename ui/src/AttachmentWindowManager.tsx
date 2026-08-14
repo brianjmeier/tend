@@ -3,8 +3,8 @@
  * geometry. Windows are opened through the imperative handle, keyed by the
  * attachment they hold, and stacked in the order the user last touched them.
  *
- * Two ways a window can leave. `canvas` retention means the window is the
- * canvas's own: it belongs to a session on the snapshot, and it goes when that
+ * Two ways a window can leave. `board` retention means the window is the
+ * board's own: it belongs to a session on the snapshot, and it goes when that
  * session does. `independent` means someone asked for the window itself — it
  * stays until it is closed by hand, whatever the snapshot says. Only a hand
  * close reports outward through `onClosed`; reconciliation is silent, because
@@ -21,7 +21,7 @@ import {
 } from "react"
 
 import type { TendAppearance } from "./appearance"
-import type { TendCanvasSnapshot, TendClientPort } from "./client"
+import type { TendBoardSnapshot, TendClientPort } from "./client"
 import {
   minSessionWindowHeight,
   minSessionWindowWidth,
@@ -31,7 +31,7 @@ import {
   type SessionWindowResizeEdge,
 } from "./SessionAttachmentWindow"
 
-export type AttachmentWindowRetention = "canvas" | "independent"
+export type AttachmentWindowRetention = "board" | "independent"
 
 export type OpenAttachmentWindowInput = {
   readonly attachmentId: string
@@ -135,7 +135,7 @@ export const AttachmentWindowManager = forwardRef<
     readonly client: TendClientPort
     readonly appearance: TendAppearance
     readonly appVisible: boolean
-    readonly snapshot: TendCanvasSnapshot | undefined
+    readonly snapshot: TendBoardSnapshot | undefined
     readonly onClosed: (event: AttachmentWindowClosed) => void
     readonly onWindowCountChange?: (count: number) => void
     readonly onFullScreenChange?: (fullScreen: boolean) => void
@@ -174,7 +174,7 @@ export const AttachmentWindowManager = forwardRef<
   }, [fullScreen, onFullScreenChange])
 
   // What the snapshot says about the sessions the open windows hold: a title
-  // that has been renamed follows it, and a `canvas` window whose session has
+  // that has been renamed follows it, and a `board` window whose session has
   // left the snapshot goes with it.
   useEffect(() => {
     if (snapshot === undefined) return
@@ -373,7 +373,7 @@ export const AttachmentWindowManager = forwardRef<
       const secondWindow =
         current.length === 1 && window.innerWidth >= width * 2 + 64
       const offset = current.length * 36
-      const canvasTop = 56
+      const boardTop = 56
       return [
         ...current.map(shrinkIfFullScreen),
         {
@@ -389,11 +389,11 @@ export const AttachmentWindowManager = forwardRef<
               ? Math.max(24, window.innerWidth - width * 2 - 20)
               : Math.max(24, window.innerWidth - width - 38 - offset),
             y: secondWindow
-              ? canvasTop + Math.min(
+              ? boardTop + Math.min(
                   230,
                   Math.max(24, window.innerHeight - 56 - height - 16),
                 )
-              : canvasTop + Math.max(24, 62 + offset),
+              : boardTop + Math.max(24, 62 + offset),
             width,
             height,
             maximized: true,

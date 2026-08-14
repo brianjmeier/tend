@@ -5,7 +5,7 @@ import type { ComponentType } from "react"
 import PrBabysittersView from "../../examples/contexts/pr-babysitters/tend.view"
 import PrReviewersView from "../../examples/contexts/pr-reviewers/tend.view"
 import ShellsView from "../../examples/contexts/shells/tend.view"
-import type { TendCanvasContext } from "./client"
+import type { TendBoardContext } from "./client"
 import {
   DefaultContextView,
   Disclosure,
@@ -31,7 +31,7 @@ const session = (
   displayName: string,
   contextDraw: unknown,
   agentDraw: unknown = null,
-): TendCanvasContext["sessions"][number] => ({
+): TendBoardContext["sessions"][number] => ({
   id,
   displayName,
   alive: true,
@@ -52,7 +52,7 @@ function WorkersProjectsView({ sessions }: RegionProps) {
   const loose = rest.slice(-1)
   return (
     <Stack>
-      <Section label="Canvas" count={1}>
+      <Section label="Board" count={1}>
         <Disclosure
           label={`the ${inside.length} workers inside ${head.displayName}`}
           count={inside.length}
@@ -79,10 +79,10 @@ function WorkersProjectsView({ sessions }: RegionProps) {
 const pullRequests = [
   {
     number: 40,
-    title: "Canvas base",
+    title: "Board base",
     url: "https://github.com/brianjmeier/michiadas/pull/40",
     state: "OPEN",
-    headRefName: "canvas-base",
+    headRefName: "board-base",
     baseRefName: "main",
     isCrossRepository: false,
     checks: { state: "passing" as const, failing: [] },
@@ -93,7 +93,7 @@ const pullRequests = [
     url: "https://github.com/brianjmeier/michiadas/pull/42",
     state: "OPEN",
     headRefName: "template-views",
-    baseRefName: "canvas-base",
+    baseRefName: "board-base",
     isCrossRepository: false,
     checks: { state: "failing" as const, failing: ["test"] },
   },
@@ -105,7 +105,7 @@ const pullRequests = [
     url: "https://github.com/brianjmeier/michiadas/pull/43",
     state: "OPEN",
     headRefName: "board-drag",
-    baseRefName: "canvas-base",
+    baseRefName: "board-base",
     isCrossRepository: false,
     checks: { state: "passing" as const, failing: [] },
   },
@@ -132,7 +132,7 @@ const pullRequests = [
 ]
 
 const contexts: Array<{
-  context: TendCanvasContext
+  context: TendBoardContext
   View: ComponentType<RegionProps<any, any>>
 }> = [
   {
@@ -200,7 +200,7 @@ const contexts: Array<{
         : {
             sections: [
               {
-                label: "Canvas",
+                label: "Board",
                 items: [
                   {
                     key: "TEN-15",
@@ -266,7 +266,7 @@ const contexts: Array<{
         : [
             session(
               "babysitter-40",
-              "#40 · Canvas base",
+              "#40 · Board base",
               { chips: ["#40"] },
               { title: "rebasing onto main — tests green so far" },
             ),
@@ -294,7 +294,7 @@ const contexts: Array<{
         : [
             session(
               "reviewer-40",
-              "#40 · Canvas base",
+              "#40 · Board base",
               { title: "reviewing", chips: ["#40"] },
               { title: "reading the diff now" },
             ),
@@ -337,7 +337,7 @@ function TemplateRegion({
   View,
   index,
 }: {
-  context: TendCanvasContext
+  context: TendBoardContext
   View: ComponentType<RegionProps<any, any>>
   index: number
 }) {
@@ -384,8 +384,8 @@ createRoot(root).render(
         <span className="brand__name">Tend</span>
       </div>
     </header>
-    <main className="canvas-scroll" aria-label="Tend canvas">
-      <div className="context-canvas">
+    <main className="board-scroll" aria-label="Tend board">
+      <div className="context-board">
         {contexts.map((entry, index) => (
           <TemplateRegion key={entry.context.id} {...entry} index={index} />
         ))}

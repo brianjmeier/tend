@@ -109,7 +109,7 @@ export type StoredInvocationAnswer =
   | { outcome: "result"; result: unknown }
   | { outcome: "error"; message: string }
 
-/** An archived session: off the canvas, record kept whole, owner named. */
+/** An archived session: off the board, record kept whole, owner named. */
 export type ArchivedSessionRecord = {
   contextId: string
   session: SessionRecord
@@ -118,7 +118,7 @@ export type ArchivedSessionRecord = {
 export type StateDocument = {
   revision: number
   contexts: ContextRecord[]
-  /** The archive (amendment 01): restorable records, never on the canvas. */
+  /** The archive (amendment 01): restorable records, never on the board. */
   archived: ArchivedSessionRecord[]
   /** Stored action answers by invocation id — retries are safe everywhere (§6). */
   invocations: Record<string, StoredInvocationAnswer>
@@ -259,7 +259,7 @@ export const projectSnapshot = (document: StateDocument): WireSnapshot => ({
 // file. A state document that fails here refuses loudly at boot; silently
 // starting empty would throw away someone's sessions.
 //
-// The expect* helpers are deliberately duplicated with ui/src/canvas-stream.ts
+// The expect* helpers are deliberately duplicated with ui/src/board-stream.ts
 // rather than shared through wire-vocabulary.ts: the loops are trivial, and
 // what differs is the point — a boot-stopping Error here, a caught-and-routed
 // `Refusal` there. Vocabulary holds no behavior, and throwing is behavior.

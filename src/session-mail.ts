@@ -153,7 +153,7 @@ export const appendToMailbox = (
 }
 
 /** The lifecycle state a session stands in right now, as `await` names it:
- *  `gone` is off the canvas — killed or archived, either way not there. */
+ *  `gone` is off the board — killed or archived, either way not there. */
 const stateOf = (
   document: StateDocument,
   id: string,
@@ -230,7 +230,7 @@ export const createSessionMail = (options: {
       if (findLive(document, id) === undefined) {
         if (findArchived(document, id) !== undefined) {
           speakably(
-            `The session "${id}" is archived; mail is only delivered to a session on the canvas.`,
+            `The session "${id}" is archived; mail is only delivered to a session on the board.`,
           )
         }
         speakably(`The session "${id}" does not exist.`)

@@ -307,7 +307,7 @@ describe("send", () => {
     await expect(
       world.host.mail.send({ id, body: "hello" }, asUser),
     ).rejects.toThrow(
-      `The session "${id}" is archived; mail is only delivered to a session on the canvas.`,
+      `The session "${id}" is archived; mail is only delivered to a session on the board.`,
     )
   })
 })
@@ -488,7 +488,7 @@ describe("await", () => {
     expect(world.host.mail.parkedWaiters()).toBe(0)
   })
 
-  test("an archived session is gone — it is off the canvas either way", async () => {
+  test("an archived session is gone — it is off the board either way", async () => {
     const world = await openWorld()
     const id = await spawn(world)
     const gone = world.host.mail.await(

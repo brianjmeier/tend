@@ -65,11 +65,11 @@
      as the demo. Reserved for handwriting/sketch strokes, never for chrome. */
   --green: #386b34;
   --brick: #a2543f;
-  /* The board bitmap paints these at repaint time — a <canvas> is outside
+  /* The board bitmap paints these at repaint time — a <board> is outside
      CSS reach, so the surface reads them via getComputedStyle. Paper and
      dot grid follow the landing board card in both themes. */
-  --canvas-paper: #fffdf8;
-  --canvas-grid: rgb(93 90 86 / 14%);
+  --board-paper: #fffdf8;
+  --board-grid: rgb(93 90 86 / 14%);
   /* Motion: subtle and non-blocking; killed under prefers-reduced-motion. */
   --motion-fast: 140ms;
   --motion-med: 220ms;
@@ -163,8 +163,8 @@
   --chip-bg: rgb(244 234 217 / 8%);
   --green: #9cc184;
   --brick: #d99a7c;
-  --canvas-paper: #2b2822;
-  --canvas-grid: rgb(117 110 97 / 22%);
+  --board-paper: #2b2822;
+  --board-grid: rgb(117 110 97 / 22%);
 }
 
 * {
@@ -390,7 +390,7 @@ select:focus-visible {
   font-size: 11px;
 }
 
-.canvas-order {
+.board-order {
   display: inline-flex;
   height: 33px;
   align-items: center;
@@ -403,12 +403,12 @@ select:focus-visible {
   transition: var(--transition-hover);
 }
 
-.canvas-order:focus-within {
+.board-order:focus-within {
   border-color: var(--accent);
   color: var(--accent);
 }
 
-.canvas-order select {
+.board-order select {
   max-width: 150px;
   border: 0;
   outline: 0;
@@ -419,11 +419,11 @@ select:focus-visible {
   cursor: pointer;
 }
 
-.canvas-order:has(select:disabled) {
+.board-order:has(select:disabled) {
   opacity: 0.42;
 }
 
-.canvas-order select:disabled {
+.board-order select:disabled {
   cursor: default;
 }
 
@@ -434,7 +434,7 @@ select:focus-visible {
   font-size: 11px;
 }
 
-.canvas-search {
+.board-search {
   display: flex;
   width: min(290px, 28vw);
   min-width: 160px;
@@ -452,13 +452,13 @@ select:focus-visible {
     box-shadow var(--motion-fast) var(--ease-out);
 }
 
-.canvas-search:focus-within {
+.board-search:focus-within {
   border-color: var(--accent);
   box-shadow: 0 1px 2px var(--button-shadow);
   color: var(--accent);
 }
 
-.canvas-search input {
+.board-search input {
   width: 100%;
   min-width: 0;
   border: 0;
@@ -469,7 +469,7 @@ select:focus-visible {
   font-size: 12px;
 }
 
-.canvas-search input::placeholder {
+.board-search input::placeholder {
   color: var(--muted);
   opacity: 1;
 }
@@ -480,13 +480,13 @@ select:focus-visible {
   color: var(--ink);
 }
 
-.canvas-scroll {
+.board-scroll {
   position: relative;
   height: calc(100vh - 56px);
   overflow: auto;
 }
 
-.canvas-state {
+.board-state {
   width: fit-content;
   margin: 80px clamp(40px, 7vw, 112px);
   color: var(--muted);
@@ -494,7 +494,7 @@ select:focus-visible {
   font-size: 13px;
 }
 
-.canvas-empty {
+.board-empty {
   display: grid;
   width: fit-content;
   max-width: 520px;
@@ -504,13 +504,13 @@ select:focus-visible {
   text-align: center;
 }
 
-.canvas-empty__title {
+.board-empty__title {
   margin: 0;
   font-size: 24px;
   font-weight: 600;
 }
 
-.canvas-empty__hint {
+.board-empty__hint {
   margin: 0;
   color: var(--muted);
   font-family: var(--mono);
@@ -518,7 +518,7 @@ select:focus-visible {
   line-height: 1.5;
 }
 
-.canvas-create-control {
+.board-create-control {
   position: absolute;
   z-index: var(--z-create);
   display: grid;
@@ -528,7 +528,7 @@ select:focus-visible {
   right: max(32px, calc((100vw - 1380px) / 2));
 }
 
-.canvas-create-error {
+.board-create-error {
   display: flex;
   max-width: 380px;
   align-items: center;
@@ -544,7 +544,7 @@ select:focus-visible {
   line-height: 1.4;
 }
 
-.canvas-create-error .compact-action {
+.board-create-error .compact-action {
   min-height: 32px;
   padding: 4px 8px;
   font-family: var(--sans);
@@ -641,7 +641,7 @@ select:focus-visible {
   white-space: nowrap;
 }
 
-.context-canvas {
+.context-board {
   display: grid;
   /* Cards hug their content and grow with it (demo behavior): no row
      stretching, no fixed card heights. */
@@ -1244,7 +1244,7 @@ select:focus-visible {
 /* The default card's tone (§9): attention temperatures wear a quiet ink
    tick on the card's leading edge — never a full ring, which shouted on
    every running card. Active adds nothing: the stamp and the chips already
-   say it, and a calm canvas is the point. */
+   say it, and a calm board is the point. */
 .session-card--warning {
   box-shadow: inset 2.5px 0 0 var(--warning-dot);
 }
@@ -1717,7 +1717,7 @@ select:focus-visible {
 
 /* The question a context asks at its door. It interposes on the user's own
    gesture, so it sits above the panels but stays a panel: opaque paper, firm
-   chrome, no scrim over the canvas it is anchored to. */
+   chrome, no scrim over the board it is anchored to. */
 .intake-layer {
   position: fixed;
   z-index: var(--z-dialog);
@@ -2097,15 +2097,15 @@ select:focus-visible {
   color: var(--critical-text);
 }
 
-/* The canvas board: one shared drawing surface, full-bleed in the column.
+/* The board board: one shared drawing surface, full-bleed in the column.
    The bitmap keeps its authored aspect and scales to the column width; tools
    are machine chrome (mono voice), the marks themselves are the hand voice. */
-.artifact-document--canvas {
+.artifact-document--board {
   display: grid;
   gap: 8px;
 }
 
-.artifact-canvas {
+.artifact-board {
   display: grid;
   gap: 8px;
 }
@@ -2115,7 +2115,7 @@ select:focus-visible {
    inks behind a picker. Both hands hold these same tools; only the drawn
    texture tells them apart. Hotkeys live on the wrap, not the window,
    because the terminal beside this surface owns the keyboard. */
-.artifact-canvas__tools {
+.artifact-board__tools {
   position: absolute;
   top: 8px;
   left: 8px;
@@ -2131,7 +2131,7 @@ select:focus-visible {
   box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 10%, transparent);
 }
 
-.artifact-canvas__tool {
+.artifact-board__tool {
   display: inline-grid;
   place-items: center;
   width: 26px;
@@ -2144,25 +2144,25 @@ select:focus-visible {
   cursor: pointer;
 }
 
-.artifact-canvas__tool:hover {
+.artifact-board__tool:hover {
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--ink);
 }
 
-.artifact-canvas__tool--active,
-.artifact-canvas__tool--active:hover {
+.artifact-board__tool--active,
+.artifact-board__tool--active:hover {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   color: var(--accent);
 }
 
-.artifact-canvas__divider {
+.artifact-board__divider {
   width: 18px;
   height: 1px;
   margin-block: 3px;
   background: color-mix(in srgb, var(--line) 55%, transparent);
 }
 
-.artifact-canvas__ink-toggle {
+.artifact-board__ink-toggle {
   display: inline-grid;
   place-items: center;
   width: 26px;
@@ -2174,11 +2174,11 @@ select:focus-visible {
   cursor: pointer;
 }
 
-.artifact-canvas__ink-toggle:hover {
+.artifact-board__ink-toggle:hover {
   background: color-mix(in srgb, var(--ink) 8%, transparent);
 }
 
-.artifact-canvas__ink-toggle > span {
+.artifact-board__ink-toggle > span {
   width: 14px;
   height: 14px;
   border-radius: 50%;
@@ -2187,7 +2187,7 @@ select:focus-visible {
 
 /* The palette opens beside the island, not inside it — the island keeps
    its silhouette and the paper stays visible behind the choice. */
-.artifact-canvas__palette {
+.artifact-board__palette {
   position: absolute;
   left: calc(100% + 6px);
   bottom: 0;
@@ -2201,7 +2201,7 @@ select:focus-visible {
   box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 10%, transparent);
 }
 
-.artifact-canvas__swatch {
+.artifact-board__swatch {
   width: 18px;
   height: 18px;
   border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
@@ -2210,7 +2210,7 @@ select:focus-visible {
   padding: 0;
 }
 
-.artifact-canvas__swatch--active {
+.artifact-board__swatch--active {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -2218,7 +2218,7 @@ select:focus-visible {
 /* Cramped boards trade the side island for a compact row ABOVE the paper —
    in flow, so no tool ever sits on top of a drawing that is only a couple
    hundred pixels tall. */
-.artifact-canvas__tools--row {
+.artifact-board__tools--row {
   position: relative;
   top: auto;
   left: auto;
@@ -2226,28 +2226,28 @@ select:focus-visible {
   flex-wrap: wrap;
 }
 
-.artifact-canvas__tools--row .artifact-canvas__divider {
+.artifact-board__tools--row .artifact-board__divider {
   width: 1px;
   height: 18px;
   margin-block: 0;
   margin-inline: 3px;
 }
 
-.artifact-canvas__tools--row .artifact-canvas__palette {
+.artifact-board__tools--row .artifact-board__palette {
   left: 0;
   right: auto;
   top: calc(100% + 6px);
   bottom: auto;
 }
 
-.artifact-canvas__tools--row .artifact-canvas__hand-back {
+.artifact-board__tools--row .artifact-board__hand-back {
   position: static;
   margin-left: auto;
   border-radius: 7px;
   box-shadow: none;
 }
 
-.artifact-canvas__hand-back {
+.artifact-board__hand-back {
   position: absolute;
   right: 8px;
   bottom: 8px;
@@ -2263,64 +2263,64 @@ select:focus-visible {
   box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 14%, transparent);
 }
 
-.artifact-canvas__hand-back:disabled {
+.artifact-board__hand-back:disabled {
   cursor: default;
   opacity: 0.5;
 }
 
-.artifact-canvas__wrap {
+.artifact-board__wrap {
   position: relative;
 }
 
-.artifact-canvas__wrap:focus-visible {
+.artifact-board__wrap:focus-visible {
   outline: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 1px;
   border-radius: var(--radius-control);
 }
 
-.artifact-canvas__surface {
+.artifact-board__surface {
   display: block;
   width: 100%;
   height: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  background: var(--canvas-paper);
+  background: var(--board-paper);
   touch-action: none;
 }
 
-.artifact-canvas__surface[data-interactive="true"] {
+.artifact-board__surface[data-interactive="true"] {
   cursor: crosshair;
 }
 
-.artifact-canvas__text-entry {
+.artifact-board__text-entry {
   position: absolute;
   transform: translateY(-2px);
   min-width: 96px;
   padding: 1px 4px;
   border: 1px dashed var(--accent, #2a5aa8);
-  background: var(--canvas-paper);
+  background: var(--board-paper);
   color: var(--ink);
   font-size: 13px;
   outline: none;
 }
 
-.artifact-canvas__label {
+.artifact-board__label {
   margin: 0;
   color: var(--muted);
   font-family: var(--sans);
   font-size: 12px;
 }
 
-/* Glance strips: a still canvas whose marks are all text renders them here as
+/* Glance strips: a still board whose marks are all text renders them here as
    text. Lines print by default — configured presentation is static — and only
    an element the agent stamped keeps its hand. */
-.artifact-canvas--glance {
+.artifact-board--glance {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.artifact-canvas__glance {
+.artifact-board__glance {
   margin: 0;
   font-family: var(--sans);
   font-size: 13px;
@@ -2328,12 +2328,12 @@ select:focus-visible {
   color: var(--ink);
 }
 
-.artifact-canvas__glance--hand {
+.artifact-board__glance--hand {
   font-family: var(--hand);
   font-size: 15px;
 }
 
-.artifact-canvas__glance--mono {
+.artifact-board__glance--mono {
   font-family: var(--mono);
   font-size: 12px;
 }
@@ -2627,7 +2627,7 @@ select:focus-visible {
 }
 
 @media (max-height: 760px) {
-  .context-canvas {
+  .context-board {
     gap: 24px 40px;
     padding: 72px 0 36px;
   }
@@ -2664,7 +2664,7 @@ select:focus-visible {
 }
 
 @media (max-width: 1050px) {
-  .context-canvas {
+  .context-board {
     grid-template-columns: 1fr;
     min-width: 680px;
   }

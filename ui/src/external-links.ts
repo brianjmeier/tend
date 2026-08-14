@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core"
 
 /**
- * The canvas's one door out.
+ * The board's one door out.
  *
  * A link a context draws points at GitHub, at Linear, at whatever the work
  * is really happening on — but a webview swallows a new-window navigation,

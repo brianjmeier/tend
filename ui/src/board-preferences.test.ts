@@ -4,39 +4,39 @@ import { beforeEach, describe, expect, test } from "bun:test"
 
 import {
   applyRememberedAppearance,
-  pruneCanvasPreferences,
-  readCanvasPreferences,
-  reloadCanvasPreferences,
+  pruneBoardPreferences,
+  readBoardPreferences,
+  reloadBoardPreferences,
   rememberAppearance,
   setContextCardOrder,
   setContextCollapsed,
-  subscribeCanvasPreferences,
-} from "./canvas-preferences"
+  subscribeBoardPreferences,
+} from "./board-preferences"
 
 const store = () => window.localStorage
 
 /** The one document, as storage holds it. */
-const stored = () => JSON.parse(store().getItem("tend.canvas") ?? "null")
+const stored = () => JSON.parse(store().getItem("tend.board") ?? "null")
 
 const writeDocument = (document: unknown) => {
-  store().setItem("tend.canvas", JSON.stringify(document))
-  reloadCanvasPreferences()
+  store().setItem("tend.board", JSON.stringify(document))
+  reloadBoardPreferences()
 }
 
 beforeEach(() => {
   store().clear()
-  reloadCanvasPreferences()
+  reloadBoardPreferences()
 })
 
-describe("what the canvas remembers about how it was left", () => {
+describe("what the board remembers about how it was left", () => {
   test("a closed context stands in the one document, and is read back", () => {
     setContextCollapsed("workers", true)
     expect(stored().collapsed).toEqual(["workers"])
-    expect(readCanvasPreferences().collapsedContextIds.has("workers")).toBe(true)
+    expect(readBoardPreferences().collapsedContextIds.has("workers")).toBe(true)
 
     setContextCollapsed("workers", false)
     expect(stored().collapsed).toEqual([])
-    expect(readCanvasPreferences().collapsedContextIds.has("workers")).toBe(
+    expect(readBoardPreferences().collapsedContextIds.has("workers")).toBe(
       false,
     )
   })
@@ -44,14 +44,14 @@ describe("what the canvas remembers about how it was left", () => {
   test("a card order stands in the same document, under its context's id", () => {
     setContextCardOrder("workers", ["sess-b", "sess-a"])
     expect(stored().orders).toEqual({ workers: ["sess-b", "sess-a"] })
-    expect(readCanvasPreferences().cardOrders.get("workers")).toEqual([
+    expect(readBoardPreferences().cardOrders.get("workers")).toEqual([
       "sess-b",
       "sess-a",
     ])
 
     setContextCardOrder("workers", [])
     expect(stored().orders).toEqual({})
-    expect(readCanvasPreferences().cardOrders.has("workers")).toBe(false)
+    expect(readBoardPreferences().cardOrders.has("workers")).toBe(false)
   })
 
   test("one write does not disturb what the others wrote", () => {
@@ -72,33 +72,33 @@ describe("what the canvas remembers about how it was left", () => {
       orders: { reviewers: ["two", "one"] },
     })
 
-    const preferences = readCanvasPreferences()
+    const preferences = readBoardPreferences()
     expect(preferences.collapsedContextIds.has("reviewers")).toBe(true)
     expect(preferences.cardOrders.get("reviewers")).toEqual(["two", "one"])
   })
 
   test("nonsense in storage is no preference at all, never a crash", () => {
-    store().setItem("tend.canvas", "{not json")
-    reloadCanvasPreferences()
-    expect(readCanvasPreferences().cardOrders.size).toBe(0)
+    store().setItem("tend.board", "{not json")
+    reloadBoardPreferences()
+    expect(readBoardPreferences().cardOrders.size).toBe(0)
 
     writeDocument({ collapsed: "maybe", orders: { reviewers: "sometime" } })
-    const preferences = readCanvasPreferences()
+    const preferences = readBoardPreferences()
     expect(preferences.cardOrders.has("reviewers")).toBe(false)
     expect(preferences.collapsedContextIds.size).toBe(0)
   })
 
   test("the snapshot is one value until a write lands, and subscribers hear it", () => {
-    const first = readCanvasPreferences()
-    expect(readCanvasPreferences()).toBe(first)
+    const first = readBoardPreferences()
+    expect(readBoardPreferences()).toBe(first)
 
     let heard = 0
-    const unsubscribe = subscribeCanvasPreferences(() => {
+    const unsubscribe = subscribeBoardPreferences(() => {
       heard += 1
     })
     setContextCollapsed("workers", true)
     expect(heard).toBe(1)
-    expect(readCanvasPreferences()).not.toBe(first)
+    expect(readBoardPreferences()).not.toBe(first)
 
     /* A write that writes nothing new is not a write. */
     setContextCollapsed("workers", true)
@@ -110,7 +110,7 @@ describe("what the canvas remembers about how it was left", () => {
   })
 
   /* The fold has to happen whether or not it can be remembered: a webview
-     with no quota is a canvas that forgets, not a canvas that refuses. */
+     with no quota is a board that forgets, not a board that refuses. */
   test("storage that refuses the write still folds the region this run", () => {
     /* A webview with no quota, a browser in private mode: `setItem` throws.
        The module resolves its storage per call and prefers the global one,
@@ -130,9 +130,9 @@ describe("what the canvas remembers about how it was left", () => {
       value: refusing,
     })
     try {
-      reloadCanvasPreferences()
+      reloadBoardPreferences()
       setContextCollapsed("workers", true)
-      expect(readCanvasPreferences().collapsedContextIds.has("workers")).toBe(
+      expect(readBoardPreferences().collapsedContextIds.has("workers")).toBe(
         true,
       )
     } finally {
@@ -140,23 +140,23 @@ describe("what the canvas remembers about how it was left", () => {
     }
     /* And genuinely forgotten by the next launch — the run kept it, storage
        never did. */
-    reloadCanvasPreferences()
-    expect(readCanvasPreferences().collapsedContextIds.has("workers")).toBe(
+    reloadBoardPreferences()
+    expect(readBoardPreferences().collapsedContextIds.has("workers")).toBe(
       false,
     )
   })
 })
 
-describe("forgetting the contexts that left the canvas", () => {
+describe("forgetting the contexts that left the board", () => {
   test("drops what was remembered about a context that is gone", () => {
     setContextCollapsed("workers", true)
     setContextCollapsed("retired", true)
     setContextCardOrder("workers", ["sess-b", "sess-a"])
     setContextCardOrder("retired", ["sess-x"])
 
-    pruneCanvasPreferences(["workers"])
+    pruneBoardPreferences(["workers"])
 
-    const preferences = readCanvasPreferences()
+    const preferences = readBoardPreferences()
     expect([...preferences.collapsedContextIds]).toEqual(["workers"])
     expect([...preferences.cardOrders.keys()]).toEqual(["workers"])
     expect(stored()).toEqual({
@@ -169,29 +169,29 @@ describe("forgetting the contexts that left the canvas", () => {
     rememberAppearance("light")
     setContextCollapsed("retired", true)
 
-    pruneCanvasPreferences([])
+    pruneBoardPreferences([])
 
-    expect(readCanvasPreferences().appearance).toBe("light")
+    expect(readBoardPreferences().appearance).toBe("light")
   })
 
   test("a prune that drops nothing is not a write", () => {
     setContextCollapsed("workers", true)
-    const standing = readCanvasPreferences()
+    const standing = readBoardPreferences()
 
-    pruneCanvasPreferences(["workers", "reviewers"])
+    pruneBoardPreferences(["workers", "reviewers"])
 
-    expect(readCanvasPreferences()).toBe(standing)
+    expect(readBoardPreferences()).toBe(standing)
   })
 })
 
-describe("the appearance the canvas last stood in", () => {
+describe("the appearance the board last stood in", () => {
   test("stands in the one document and is read back", () => {
     rememberAppearance("light")
     expect(stored().appearance).toBe("light")
-    expect(readCanvasPreferences().appearance).toBe("light")
+    expect(readBoardPreferences().appearance).toBe("light")
 
     rememberAppearance("dark")
-    expect(readCanvasPreferences().appearance).toBe("dark")
+    expect(readBoardPreferences().appearance).toBe("dark")
   })
 
   test("paints the document before anything else renders", () => {
@@ -214,6 +214,6 @@ describe("the appearance the canvas last stood in", () => {
   test("a ramp Tend does not have is no memory at all", () => {
     writeDocument({ appearance: "sepia" })
 
-    expect(readCanvasPreferences().appearance).toBeUndefined()
+    expect(readBoardPreferences().appearance).toBeUndefined()
   })
 })

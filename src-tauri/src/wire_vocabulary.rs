@@ -1,7 +1,7 @@
 //! Reads the TypeScript tables the Rust shell keeps copies of.
 //!
 //! The shell is deliberately schema-free almost everywhere: `uds.rs` moves
-//! bytes and `canvas_stream.rs` moves frames, and neither knows a single field
+//! bytes and `board_stream.rs` moves frames, and neither knows a single field
 //! name. Two places are exceptions, and both of them compare exact sentences:
 //!
 //! - `daemon.rs` accepts a degraded daemon's health only when its

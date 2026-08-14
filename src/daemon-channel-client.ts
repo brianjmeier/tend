@@ -284,7 +284,7 @@ export const createDaemonChannelClient = (options: {
     readSnapshots: async (handlers) => {
       let opened = false
       try {
-        const response = await request("/v1/canvas/stream", {
+        const response = await request("/v1/board/stream", {
           signal: handlers.signal,
         })
         if (

@@ -48,7 +48,7 @@ describe("discoverContextDirectories", () => {
     ])
   })
 
-  test("discovers a direct context-directory symlink by its canvas name", async () => {
+  test("discovers a direct context-directory symlink by its board name", async () => {
     const root = await temporaryRoot()
     const contexts = join(root, "contexts")
     const source = await contextDirectory(join(root, "versioned"), "planner")
@@ -86,7 +86,7 @@ describe("discoverContextDirectories", () => {
     expect(await discoverContextDirectories(root)).toEqual([])
   })
 
-  test("an unreadable root is a loud failure, never an empty canvas", async () => {
+  test("an unreadable root is a loud failure, never an empty board", async () => {
     const root = await temporaryRoot()
     await contextDirectory(root, "live")
     await chmod(root, 0o000)

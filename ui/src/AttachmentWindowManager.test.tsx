@@ -13,18 +13,18 @@ import {
 import {
   asProductionRepublishes,
   createFakeTendClient,
-  type TendCanvasSnapshot,
+  type TendBoardSnapshot,
 } from "./client"
 
 afterEach(cleanup)
 
 /** One context holding one session. `displayName` is the knob the rename test
- * turns; everything else is the same canvas twice. */
+ * turns; everything else is the same board twice. */
 const snapshot = (
   revision: number,
   contextTitle: string,
   displayName = "fix-login",
-): TendCanvasSnapshot =>
+): TendBoardSnapshot =>
   asProductionRepublishes({
     revision,
     contexts: [
@@ -51,7 +51,7 @@ const snapshot = (
     ],
   })
 
-const emptyCanvas: TendCanvasSnapshot = { revision: 9, contexts: [] }
+const emptyBoard: TendBoardSnapshot = { revision: 9, contexts: [] }
 
 /* A PTY that answers and then says nothing. The fake client's stand-in port
    rejects every attach, and a failed attachment terminates the window holding
@@ -78,7 +78,7 @@ const defaultWidth = () =>
     Math.max(560, Math.round(window.innerWidth * 0.38)),
   )
 
-const mount = (canvas: TendCanvasSnapshot) => {
+const mount = (board: TendBoardSnapshot) => {
   const manager = createRef<AttachmentWindowManagerHandle>()
   const closed: AttachmentWindowClosed[] = []
   const counts: number[] = []
@@ -86,7 +86,7 @@ const mount = (canvas: TendCanvasSnapshot) => {
   // Stable identity: an inline callback is a new function every render, so the
   // count effect would re-fire and report counts that had not changed.
   const onWindowCountChange = (count: number) => counts.push(count)
-  const element = (shown: TendCanvasSnapshot) => (
+  const element = (shown: TendBoardSnapshot) => (
     <AttachmentWindowManager
       ref={manager}
       client={client}
@@ -97,12 +97,12 @@ const mount = (canvas: TendCanvasSnapshot) => {
       onClosed={(event) => closed.push(event)}
     />
   )
-  const view = render(element(canvas))
+  const view = render(element(board))
   return {
     view,
     closed,
     counts,
-    show: (next: TendCanvasSnapshot) => view.rerender(element(next)),
+    show: (next: TendBoardSnapshot) => view.rerender(element(next)),
     open: async (input: OpenAttachmentWindowInput) => {
       act(() => {
         manager.current?.open(input)
@@ -118,7 +118,7 @@ const fixLogin = {
   attachmentId: "fix-login",
   title: "fix-login",
   contextTitle: "Workers",
-  retention: "canvas",
+  retention: "board",
 } as const
 
 const builder = {
@@ -129,137 +129,137 @@ const builder = {
 
 describe("attachment window manager", () => {
   test("opens a session full-screen, shrinks to its prepared floating size, and reuses it", async () => {
-    const canvas = mount(snapshot(1, "Workers"))
-    await canvas.open(fixLogin)
+    const board = mount(snapshot(1, "Workers"))
+    await board.open(fixLogin)
 
-    const windowElement = canvas.view.getByRole("dialog", {
+    const windowElement = board.view.getByRole("dialog", {
       name: "Session fix-login",
     })
     expect(windowElement.classList.contains("session-window--maximized")).toBe(
       true,
     )
     fireEvent.click(
-      canvas.view.getByRole("button", {
+      board.view.getByRole("button", {
         name: "Shrink fix-login to floating window",
       }),
     )
     expect(
-      canvas.view.getByRole("button", { name: "Open fix-login full screen" }),
+      board.view.getByRole("button", { name: "Open fix-login full screen" }),
     ).toBeTruthy()
     expect(windowElement.style.width).toBe(`${defaultWidth()}px`)
     expect(windowElement.style.height).toBe(
       `${Math.min(490, window.innerHeight - 138, Math.max(380, Math.round(window.innerHeight * 0.49)))}px`,
     )
     expect(
-      canvas.view.getByRole("heading", { name: "Workers / fix-login" }),
+      board.view.getByRole("heading", { name: "Workers / fix-login" }),
     ).toBeTruthy()
 
     // Minimized is still open: asking again raises the window that is there
     // rather than growing a second one, and the title it is asked with does not
     // overwrite the one the snapshot keeps current.
     fireEvent.click(
-      canvas.view.getByRole("button", {
-        name: "Return to canvas from fix-login",
+      board.view.getByRole("button", {
+        name: "Return to board from fix-login",
       }),
     )
     expect(windowElement.hidden).toBe(true)
 
-    await canvas.open({
+    await board.open({
       ...fixLogin,
       title: "ignored replacement title",
       contextTitle: "Reviewers",
       retention: "independent",
     })
     expect(
-      canvas.view.container.querySelectorAll('[data-attachment-id="fix-login"]'),
+      board.view.container.querySelectorAll('[data-attachment-id="fix-login"]'),
     ).toHaveLength(1)
     expect(windowElement.hidden).toBe(false)
     expect(
-      canvas.view.getByRole("heading", { name: "Workers / fix-login" }),
+      board.view.getByRole("heading", { name: "Workers / fix-login" }),
     ).toBeTruthy()
   })
 
-  test("follows a rename, drops a canvas window when its session leaves, and keeps an independent one", async () => {
-    const canvas = mount(snapshot(1, "Workers"))
-    await canvas.open(fixLogin)
-    await canvas.open(builder)
+  test("follows a rename, drops a board window when its session leaves, and keeps an independent one", async () => {
+    const board = mount(snapshot(1, "Workers"))
+    await board.open(fixLogin)
+    await board.open(builder)
 
-    // A canvas window wears whatever the snapshot last said about its session.
-    canvas.show(snapshot(2, "Reviewers", "Review login"))
+    // A board window wears whatever the snapshot last said about its session.
+    board.show(snapshot(2, "Reviewers", "Review login"))
     expect(
-      canvas.view.getByRole("heading", { name: "Reviewers / Review login" }),
+      board.view.getByRole("heading", { name: "Reviewers / Review login" }),
     ).toBeTruthy()
 
     // The session leaves. Its window goes with it, silently — nobody asked for
     // this close, so nothing is reported. The independent window is not the
-    // canvas's to take; it never stood on a snapshot to begin with.
-    canvas.show(emptyCanvas)
+    // board's to take; it never stood on a snapshot to begin with.
+    board.show(emptyBoard)
     expect(
-      canvas.view.queryByRole("dialog", { name: "Session Review login" }),
+      board.view.queryByRole("dialog", { name: "Session Review login" }),
     ).toBeNull()
     expect(
-      canvas.view.getByRole("dialog", { name: "Session Context Builder" }),
+      board.view.getByRole("dialog", { name: "Session Context Builder" }),
     ).toBeTruthy()
-    expect(canvas.closed).toEqual([])
+    expect(board.closed).toEqual([])
 
     // A hand close was asked for, so it is reported — once, however many times
     // the button is pressed.
-    const closeButton = canvas.view.getByRole("button", {
+    const closeButton = board.view.getByRole("button", {
       name: "Close Context Builder window; the session keeps running",
     })
     act(() => {
       closeButton.click()
       closeButton.click()
     })
-    expect(canvas.closed).toEqual([
+    expect(board.closed).toEqual([
       { attachmentId: "builder", retention: "independent" },
     ])
   })
 
   test("reports how many windows are open as they come and go", async () => {
-    const canvas = mount(snapshot(1, "Workers"))
-    expect(canvas.counts).toEqual([0])
+    const board = mount(snapshot(1, "Workers"))
+    expect(board.counts).toEqual([0])
 
-    await canvas.open(fixLogin)
-    await canvas.open(builder)
-    expect(canvas.counts).toEqual([0, 1, 2])
+    await board.open(fixLogin)
+    await board.open(builder)
+    expect(board.counts).toEqual([0, 1, 2])
 
-    // Both routes out of the list are counted: a hand close, and a canvas
+    // Both routes out of the list are counted: a hand close, and a board
     // window whose session left the snapshot.
     fireEvent.click(
-      canvas.view.getByRole("button", {
+      board.view.getByRole("button", {
         name: "Close Context Builder window; the session keeps running",
       }),
     )
-    canvas.show(emptyCanvas)
-    expect(canvas.counts).toEqual([0, 1, 2, 1, 0])
+    board.show(emptyBoard)
+    expect(board.counts).toEqual([0, 1, 2, 1, 0])
   })
 
   test("keeps one full-screen take-over while other sessions remain floating", async () => {
-    const canvas = mount(snapshot(1, "Workers"))
-    await canvas.open(fixLogin)
-    await canvas.open(builder)
+    const board = mount(snapshot(1, "Workers"))
+    await board.open(fixLogin)
+    await board.open(builder)
 
     expect(
-      canvas.view.container.querySelectorAll(".session-window--maximized"),
+      board.view.container.querySelectorAll(".session-window--maximized"),
     ).toHaveLength(1)
     expect(
-      canvas.view
+      board.view
         .getByRole("dialog", { name: "Session Context Builder" })
         .classList.contains("session-window--maximized"),
     ).toBe(true)
   })
 
   test("resizes from the west edge against its anchor and stops at the minimum", async () => {
-    const canvas = mount(snapshot(1, "Workers"))
-    await canvas.open(fixLogin)
+    const board = mount(snapshot(1, "Workers"))
+    await board.open(fixLogin)
     fireEvent.click(
-      canvas.view.getByRole("button", {
+      board.view.getByRole("button", {
         name: "Shrink fix-login to floating window",
       }),
     )
 
-    const sessionWindow = canvas.view.getByRole("dialog", {
+    const sessionWindow = board.view.getByRole("dialog", {
       name: "Session fix-login",
     })
     const box = () => ({
@@ -307,28 +307,28 @@ describe("attachment window manager", () => {
   })
 
   test("keeps a maximized window fixed and restores the size it was resized to", async () => {
-    const canvas = mount(snapshot(1, "Workers"))
-    await canvas.open(fixLogin)
+    const board = mount(snapshot(1, "Workers"))
+    await board.open(fixLogin)
     fireEvent.click(
-      canvas.view.getByRole("button", {
+      board.view.getByRole("button", {
         name: "Shrink fix-login to floating window",
       }),
     )
-    const sessionWindow = canvas.view.getByRole("dialog", {
+    const sessionWindow = board.view.getByRole("dialog", {
       name: "Session fix-login",
     })
 
     // Shift-arrow on the frame resizes. That size is what a restore returns to,
     // and a drag while maximized must not disturb it.
     fireEvent.keyDown(
-      canvas.view.getByRole("group", { name: /^Window frame for fix-login/ }),
+      board.view.getByRole("group", { name: /^Window frame for fix-login/ }),
       { key: "ArrowRight", shiftKey: true },
     )
     const resizedWidth = Number.parseInt(sessionWindow.style.width, 10)
     expect(resizedWidth).toBe(defaultWidth() + 16)
 
     fireEvent.click(
-      canvas.view.getByRole("button", { name: "Open fix-login full screen" }),
+      board.view.getByRole("button", { name: "Open fix-login full screen" }),
     )
     expect(sessionWindow.classList.contains("session-window--maximized")).toBe(
       true,
@@ -341,7 +341,7 @@ describe("attachment window manager", () => {
     fireEvent.pointerUp(window, { pointerId: 11 })
 
     fireEvent.click(
-      canvas.view.getByRole("button", {
+      board.view.getByRole("button", {
         name: "Shrink fix-login to floating window",
       }),
     )

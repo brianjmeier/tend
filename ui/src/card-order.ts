@@ -8,7 +8,7 @@
  * order is allowed to touch, so both are this one function.
  *
  * Pure: no storage, no DOM, no clock. Where the order is remembered is
- * `canvas-preferences.ts`'s business; how a drop changes it is `reorderedKeys`.
+ * `board-preferences.ts`'s business; how a drop changes it is `reorderedKeys`.
  *
  * `orderSessionRows` in `tend-ui.tsx` is the same rule spelled a second time,
  * deliberately: the kit is copied whole into a context that owns it (§9), so

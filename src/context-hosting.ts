@@ -7,7 +7,7 @@
  * with durable remote ownership, and publishes that honest network-free
  * world. The same owned pass then converges remote declarations in the
  * background; ordinary polling repeats the complete pass through `tick()`.
- * Every publication still moves the canvas from one honest world to the next
+ * Every publication still moves the board from one honest world to the next
  * in a single write, with nothing torn between them.
  *
  * The rules it enforces are §6 and §11, exactly:
@@ -794,7 +794,7 @@ export const startContextHosting = (options: {
   }[] = []
 
   /**
-   * The §6/§11 world, computed without side effects: what the canvas should
+   * The §6/§11 world, computed without side effects: what the board should
    * say, and which activations must change to make it true. The document is
    * written before any loop starts, so a first run always finds its region.
    */
@@ -1261,7 +1261,7 @@ export const startContextHosting = (options: {
     return { document: published, receipt }
   }
 
-  /* Every publication computes its whole-canvas projection inside this
+  /* Every publication computes its whole-board projection inside this
      queue. The writer already serializes persistence, but computing outside
      that queue would let concurrent per-context reloads carry stale desired
      worlds and overwrite one another after both had been accepted. */

@@ -1,5 +1,5 @@
 /**
- * The canvas stream, decoded (§7): hello, status, then snapshots.
+ * The board stream, decoded (§7): hello, status, then snapshots.
  *
  * Decoding is strict on the envelope — every named key accepted, everything
  * else refused — and exactly the opaque values are exempt: a context's
@@ -20,15 +20,15 @@ import {
   TEND_BUILD_ID,
 } from "../../src/wire-vocabulary"
 import type {
-  TendCanvasContext,
-  TendCanvasSession,
-  TendCanvasSnapshot,
+  TendBoardContext,
+  TendBoardSession,
+  TendBoardSnapshot,
 } from "./client"
 
 const PROTOCOL_VERSION = 1
 
-export interface CanvasStreamHandlers {
-  readonly onSnapshot: (snapshot: TendCanvasSnapshot) => void
+export interface BoardStreamHandlers {
+  readonly onSnapshot: (snapshot: TendBoardSnapshot) => void
   /** A line this decoder refuses — the label names what and where. */
   readonly onProtocolFailure: (detail: string) => void
   /** A healthy daemon of a different Tend. Retrying cannot change it. */
@@ -36,7 +36,7 @@ export interface CanvasStreamHandlers {
   readonly onClosed: () => void
 }
 
-export interface CanvasStreamConsumer {
+export interface BoardStreamConsumer {
   readonly receive: (event: unknown) => void
   readonly closed: () => void
 }
@@ -89,7 +89,7 @@ const expectRevision = (value: unknown, where: string): number => {
   return value
 }
 
-const decodeSession = (value: unknown, where: string): TendCanvasSession => {
+const decodeSession = (value: unknown, where: string): TendBoardSession => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
   expectExactKeys(
@@ -117,7 +117,7 @@ const decodeSession = (value: unknown, where: string): TendCanvasSession => {
   }
 }
 
-const decodeContext = (value: unknown, where: string): TendCanvasContext => {
+const decodeContext = (value: unknown, where: string): TendBoardContext => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
   expectExactKeys(
@@ -134,7 +134,7 @@ const decodeContext = (value: unknown, where: string): TendCanvasContext => {
     ],
     where,
   )
-  let view: TendCanvasContext["view"] = null
+  let view: TendBoardContext["view"] = null
   if (record.view !== null) {
     if (!isRecord(record.view)) refuse(`${where}.view must be null or an object`)
     const viewRecord = record.view
@@ -147,7 +147,7 @@ const decodeContext = (value: unknown, where: string): TendCanvasContext => {
       ),
     }
   }
-  let pendingVersion: TendCanvasContext["pendingVersion"] = null
+  let pendingVersion: TendBoardContext["pendingVersion"] = null
   if (record.pendingVersion !== null) {
     if (!isRecord(record.pendingVersion)) {
       refuse(`${where}.pendingVersion must be null or an object`)
@@ -165,7 +165,7 @@ const decodeContext = (value: unknown, where: string): TendCanvasContext => {
       ),
     }
   }
-  let frame: TendCanvasContext["frame"] = null
+  let frame: TendBoardContext["frame"] = null
   if (record.frame !== null) {
     if (!isRecord(record.frame)) {
       refuse(`${where}.frame must be null or an object`)
@@ -201,7 +201,7 @@ const decodeContext = (value: unknown, where: string): TendCanvasContext => {
   }
 }
 
-const decodeCanvasSnapshot = (value: unknown): TendCanvasSnapshot => {
+const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
   if (!isRecord(value)) refuse("the snapshot must be an object")
   const record = value
   expectExactKeys(record, ["revision", "contexts"], "the snapshot")
@@ -223,9 +223,9 @@ const decodeCanvasSnapshot = (value: unknown): TendCanvasSnapshot => {
   }
 }
 
-export const createCanvasStreamConsumer = (
-  handlers: CanvasStreamHandlers,
-): CanvasStreamConsumer => {
+export const createBoardStreamConsumer = (
+  handlers: BoardStreamHandlers,
+): BoardStreamConsumer => {
   let streamId: string | null = null
   let expectedSequence = 0
   let daemonInstanceId: string | null = null
@@ -288,7 +288,7 @@ export const createCanvasStreamConsumer = (
         "snapshot",
       )
       if (!opened) refuse("a snapshot arrived before the stream opened")
-      const snapshot = decodeCanvasSnapshot(record.snapshot)
+      const snapshot = decodeBoardSnapshot(record.snapshot)
       if (snapshot.revision <= latestRevision) return
       latestRevision = snapshot.revision
       handlers.onSnapshot(snapshot)

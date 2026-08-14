@@ -51,7 +51,7 @@ pub struct TendSettings {
     /// line by hand is the recovery.)
     #[serde(default, skip_serializing)]
     pub repository_path: Option<String>,
-    /// Recent is the ordinary canvas policy. Omitting it keeps a default
+    /// Recent is the ordinary board policy. Omitting it keeps a default
     /// settings file readable by builds that predate ordering.
     #[serde(default, skip_serializing_if = "context_order_is_recent")]
     pub context_order: TendContextOrder,

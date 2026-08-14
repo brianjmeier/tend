@@ -194,7 +194,7 @@ export const createTerminalAttachmentController = ({
       try {
         await attachment.detach(currentAttachmentId)
       } catch {
-        // A closed surface must not prevent the user returning to the canvas.
+        // A closed surface must not prevent the user returning to the board.
       }
     },
     getState: () => state,

@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import {
   TendViewProvider,
   type RegionProps,
-  type TendCanvasContext,
+  type TendBoardContext,
 } from "tend/ui"
 
 import PrBabysittersView from "./tend.view"
@@ -63,7 +63,7 @@ const sessions: RegionProps<
   }),
 )
 
-const context: TendCanvasContext = {
+const context: TendBoardContext = {
   id: "pr-babysitters",
   title: "PR Babysitters",
   updatedRevision: 0,

@@ -1,5 +1,5 @@
 /**
- * The app, from the outside: a client port goes in and a canvas comes out.
+ * The app, from the outside: a client port goes in and a board comes out.
  * Every test here drives the fake client the way the real one behaves — it
  * publishes whole states — and reads the screen the way a person does.
  */
@@ -17,43 +17,43 @@ import {
 } from "@testing-library/react"
 
 import { TendApp } from "./App"
-import { reloadCanvasPreferences } from "./canvas-preferences"
+import { reloadBoardPreferences } from "./board-preferences"
 import { installExternalLinkPort } from "./external-links"
 import {
   createFakeTendClient,
   type TendArchivedSession,
-  type TendCanvasContext,
-  type TendCanvasSession,
+  type TendBoardContext,
+  type TendBoardSession,
   type TendClientState,
   type TendSessionVerbsPort,
   type TendSettings,
 } from "./client"
 
 afterEach(cleanup)
-/* The canvas preferences are this renderer's own memory; no test inherits
+/* The board preferences are this renderer's own memory; no test inherits
    another's folded regions or card order. */
 afterEach(() => {
   window.localStorage.clear()
-  reloadCanvasPreferences()
+  reloadBoardPreferences()
 })
 /* And the shell's door out is the shell's: no test inherits another's. */
 afterEach(() => installExternalLinkPort())
 
-/** The one canvas-preferences document, as storage holds it. */
-const rememberedCanvas = (): {
+/** The one board-preferences document, as storage holds it. */
+const rememberedBoard = (): {
   appearance?: string
   collapsed?: string[]
   orders?: Record<string, string[]>
-} => JSON.parse(window.localStorage.getItem("tend.canvas") ?? "{}")
+} => JSON.parse(window.localStorage.getItem("tend.board") ?? "{}")
 
 /** What a previous run left behind, ready for the next render. */
-const canvasLeftAs = (document: {
+const boardLeftAs = (document: {
   appearance?: string
   collapsed?: string[]
   orders?: Record<string, string[]>
 }) => {
-  window.localStorage.setItem("tend.canvas", JSON.stringify(document))
-  reloadCanvasPreferences()
+  window.localStorage.setItem("tend.board", JSON.stringify(document))
+  reloadBoardPreferences()
 }
 
 /** A whole verbs port from the overrides a test cares about. */
@@ -85,7 +85,7 @@ const aSession = (
   id: string,
   displayName: string,
   alive = true,
-): TendCanvasSession => ({
+): TendBoardSession => ({
   id,
   displayName,
   alive,
@@ -98,9 +98,9 @@ const aSession = (
 const aContext = (
   id: string,
   title: string,
-  sessions: readonly TendCanvasSession[] = [],
-  frame: TendCanvasContext["frame"] = null,
-): TendCanvasContext => ({
+  sessions: readonly TendBoardSession[] = [],
+  frame: TendBoardContext["frame"] = null,
+): TendBoardContext => ({
   id,
   title,
   updatedRevision: 0,
@@ -112,7 +112,7 @@ const aContext = (
 })
 
 const ready = (
-  contexts: readonly TendCanvasContext[],
+  contexts: readonly TendBoardContext[],
   settings: TendSettings = someSettings,
 ): TendClientState => ({
   status: "ready",
@@ -120,7 +120,7 @@ const ready = (
   snapshot: { revision: 1, contexts },
 })
 
-/** The regions on screen, in the order the canvas laid them out. */
+/** The regions on screen, in the order the board laid them out. */
 const regionIds = (view: RenderResult) =>
   Array.from(view.container.querySelectorAll("[data-context-id]")).map(
     (region) => region.getAttribute("data-context-id"),
@@ -140,7 +140,7 @@ const sessionNamesIn = (region: Element) =>
   )
 
 const search = (view: RenderResult, query: string) => {
-  fireEvent.input(view.getByRole("searchbox", { name: "Search canvas" }), {
+  fireEvent.input(view.getByRole("searchbox", { name: "Search board" }), {
     target: { value: query },
   })
 }
@@ -191,7 +191,7 @@ describe("opening", () => {
   })
 })
 
-describe("the canvas", () => {
+describe("the board", () => {
   test("gives every context in the snapshot its own region, in order", () => {
     const view = render(
       <TendApp
@@ -265,14 +265,14 @@ describe("the canvas", () => {
     expect(view.getByText("1 session")).toBeDefined()
   })
 
-  test("an empty canvas says where contexts come from", () => {
+  test("an empty board says where contexts come from", () => {
     const view = render(<TendApp client={createFakeTendClient(ready([]))} />)
 
     expect(view.getByText("No contexts yet.")).toBeDefined()
     expect(regionIds(view)).toEqual([])
   })
 
-  test("keeps the last canvas standing behind an outage", () => {
+  test("keeps the last board standing behind an outage", () => {
     const view = render(
       <TendApp
         client={createFakeTendClient({
@@ -293,20 +293,20 @@ describe("the canvas", () => {
     )
   })
 
-  test("without a snapshot to fall back on, it says the canvas is missing", () => {
+  test("without a snapshot to fall back on, it says the board is missing", () => {
     const view = render(
       <TendApp
         client={createFakeTendClient({
           status: "unavailable",
           issue: {
             code: "protocol-unavailable",
-            message: "Tend could not read the canvas.",
+            message: "Tend could not read the board.",
           },
         })}
       />,
     )
 
-    expect(view.getByText("The canvas could not be loaded.")).toBeDefined()
+    expect(view.getByText("The board could not be loaded.")).toBeDefined()
   })
 })
 
@@ -461,7 +461,7 @@ describe("explicit reload", () => {
   test("unmount aborts an in-flight reload publication wait", async () => {
     let started = false
     let aborted = false
-    const context: TendCanvasContext = {
+    const context: TendBoardContext = {
       ...aContext("workers", "Workers"),
       pendingVersion: { fingerprint: "next" },
     }
@@ -498,7 +498,7 @@ describe("explicit reload", () => {
       contextId: string
       expectedFingerprint: string
     }> = []
-    const pending = (id: string, title: string): TendCanvasContext => ({
+    const pending = (id: string, title: string): TendBoardContext => ({
       ...aContext(id, title),
       pendingVersion: { fingerprint: `${id}-next` },
     })
@@ -534,11 +534,11 @@ describe("explicit reload", () => {
   })
 
   test("a committed default view settles even when its receipt names a later revision", async () => {
-    const oldContext: TendCanvasContext = {
+    const oldContext: TendBoardContext = {
       ...aContext("workers", "Workers"),
       pendingVersion: { fingerprint: "workers-next" },
     }
-    const newContext: TendCanvasContext = {
+    const newContext: TendBoardContext = {
       ...oldContext,
       pendingVersion: null,
     }
@@ -573,7 +573,7 @@ describe("explicit reload", () => {
   })
 
   test("a committed custom view settles even when its receipt names a later revision", async () => {
-    const oldContext: TendCanvasContext = {
+    const oldContext: TendBoardContext = {
       ...aContext("workers", "Workers"),
       view: {
         href: "/v1/views/workers/revision-a",
@@ -581,7 +581,7 @@ describe("explicit reload", () => {
       },
       pendingVersion: { fingerprint: "revision-b" },
     }
-    const newContext: TendCanvasContext = {
+    const newContext: TendBoardContext = {
       ...oldContext,
       view: {
         href: "/v1/views/workers/revision-b",
@@ -628,7 +628,7 @@ describe("explicit reload", () => {
   })
 
   test("a committed reload keeps its presentation fence across a stream outage", async () => {
-    const oldContext: TendCanvasContext = {
+    const oldContext: TendBoardContext = {
       ...aContext("workers", "Workers"),
       view: {
         href: "/v1/views/workers/outage-a",
@@ -636,7 +636,7 @@ describe("explicit reload", () => {
       },
       pendingVersion: { fingerprint: "outage-b" },
     }
-    const newContext: TendCanvasContext = {
+    const newContext: TendBoardContext = {
       ...oldContext,
       view: {
         href: "/v1/views/workers/outage-b",
@@ -702,8 +702,8 @@ describe("explicit reload", () => {
     ).toBe(false)
   })
 
-  test("a removed reload target settles without a later canvas revision", async () => {
-    const oldContext: TendCanvasContext = {
+  test("a removed reload target settles without a later board revision", async () => {
+    const oldContext: TendBoardContext = {
       ...aContext("workers", "Workers"),
       pendingVersion: { fingerprint: "workers-next" },
     }
@@ -734,11 +734,11 @@ describe("explicit reload", () => {
   })
 
   test("a newer pending default version does not strand the accepted reload", async () => {
-    const oldContext: TendCanvasContext = {
+    const oldContext: TendBoardContext = {
       ...aContext("workers", "Workers"),
       pendingVersion: { fingerprint: "workers-two" },
     }
-    const newerPending: TendCanvasContext = {
+    const newerPending: TendBoardContext = {
       ...oldContext,
       pendingVersion: { fingerprint: "workers-three" },
     }
@@ -774,7 +774,7 @@ describe("explicit reload", () => {
   })
 
   test("a newer pending custom version does not strand the presented reload", async () => {
-    const oldContext: TendCanvasContext = {
+    const oldContext: TendBoardContext = {
       ...aContext("workers", "Workers"),
       view: {
         href: "/v1/views/workers/coalesced-a",
@@ -782,7 +782,7 @@ describe("explicit reload", () => {
       },
       pendingVersion: { fingerprint: "coalesced-b" },
     }
-    const newerPending: TendCanvasContext = {
+    const newerPending: TendBoardContext = {
       ...oldContext,
       view: {
         href: "/v1/views/workers/coalesced-b",
@@ -834,7 +834,7 @@ describe("explicit reload", () => {
   test.each(["toString", "constructor", "__proto__"])(
     "prototype-named context id %s owns its exact reload presentation fence",
     async (contextId) => {
-      const oldContext: TendCanvasContext = {
+      const oldContext: TendBoardContext = {
         ...aContext(contextId, "Prototype context"),
         pendingVersion: { fingerprint: "prototype-next" },
       }
@@ -875,7 +875,7 @@ describe("explicit reload", () => {
   test.each(["before click", "during RPC", "after receipt"] as const)(
     "a target filtered %s acknowledges the committed default presentation",
     async (phase) => {
-      const pending = (id: string, title: string): TendCanvasContext => ({
+      const pending = (id: string, title: string): TendBoardContext => ({
         ...aContext(id, title),
         pendingVersion: { fingerprint: `${id}-next` },
       })
@@ -934,7 +934,7 @@ describe("explicit reload", () => {
     const receiptCalled = new Promise<void>((resolve) => {
       receiptStarted = resolve
     })
-    const oldContext: TendCanvasContext = {
+    const oldContext: TendBoardContext = {
       ...aContext("workers", "Workers"),
       view: {
         href: "/v1/views/workers/hidden-a",
@@ -942,7 +942,7 @@ describe("explicit reload", () => {
       },
       pendingVersion: { fingerprint: "hidden-b" },
     }
-    const newContext: TendCanvasContext = {
+    const newContext: TendBoardContext = {
       ...oldContext,
       title: "Workers next",
       view: {
@@ -951,7 +951,7 @@ describe("explicit reload", () => {
       },
       pendingVersion: null,
     }
-    const mismatchedContext: TendCanvasContext = {
+    const mismatchedContext: TendBoardContext = {
       ...newContext,
       title: "Workers mismatch",
       view: {
@@ -1036,13 +1036,13 @@ describe("explicit reload", () => {
     let finishBundle!: (source: string) => void
     let actionWasCommittedBeforeRpc = false
     const dispatched: string[] = []
-    const oldContext: TendCanvasContext = {
+    const oldContext: TendBoardContext = {
       ...aContext("workers", "Workers"),
       draw: { version: "A" },
       view: { href: "/v1/views/workers/ui-gap-a", fingerprint: "ui-gap-a" },
       pendingVersion: { fingerprint: "ui-gap-b" },
     }
-    const newContext: TendCanvasContext = {
+    const newContext: TendBoardContext = {
       ...oldContext,
       draw: { version: "B" },
       view: { href: "/v1/views/workers/ui-gap-b", fingerprint: "ui-gap-b" },
@@ -1137,7 +1137,7 @@ describe("explicit reload", () => {
   })
 
   test("a refused reload leaves the action available and says why", async () => {
-    const context: TendCanvasContext = {
+    const context: TendBoardContext = {
       ...aContext("workers", "Workers"),
       pendingVersion: { fingerprint: "next" },
     }
@@ -1170,7 +1170,7 @@ describe("explicit reload", () => {
   test("a replacement bundle failure keeps the barrier and retries until that view presents", async () => {
     let finishRpc!: () => void
     let replacementFetches = 0
-    const oldContext: TendCanvasContext = {
+    const oldContext: TendBoardContext = {
       ...aContext("retry-view", "Retry view"),
       view: {
         href: "/v1/views/retry-view/retry-a",
@@ -1178,7 +1178,7 @@ describe("explicit reload", () => {
       },
       pendingVersion: { fingerprint: "retry-b" },
     }
-    const newContext: TendCanvasContext = {
+    const newContext: TendBoardContext = {
       ...oldContext,
       view: {
         href: "/v1/views/retry-view/retry-b",
@@ -1267,7 +1267,7 @@ describe("explicit reload", () => {
   ])("%s settles into the existing fallback after bounded retries", async (_, mode, message) => {
     let finishRpc!: () => void
     let replacementFetches = 0
-    const oldContext: TendCanvasContext = {
+    const oldContext: TendBoardContext = {
       ...aContext(`bounded-${mode}`, `Bounded ${mode}`),
       view: {
         href: `/v1/views/bounded-${mode}/bounded-${mode}-a`,
@@ -1275,7 +1275,7 @@ describe("explicit reload", () => {
       },
       pendingVersion: { fingerprint: `bounded-${mode}-b` },
     }
-    const newContext: TendCanvasContext = {
+    const newContext: TendBoardContext = {
       ...oldContext,
       view: {
         href: `/v1/views/bounded-${mode}/bounded-${mode}-b`,
@@ -1339,7 +1339,7 @@ describe("explicit reload", () => {
   })
 })
 
-describe("searching the canvas", () => {
+describe("searching the board", () => {
   const busyClient = () =>
     createFakeTendClient(
       ready([
@@ -1375,7 +1375,7 @@ describe("searching the canvas", () => {
       aSession("sess-15", "PR #15 · registro auth"),
       aSession("sess-16", "PR #16 · netlify move"),
     ]
-    const context: TendCanvasContext = {
+    const context: TendBoardContext = {
       ...aContext("pr-babysitters", "PR Babysitters", sessions),
       view: {
         href: "/v1/views/pr-babysitters/search-whole",
@@ -1415,7 +1415,7 @@ describe("searching the canvas", () => {
     ).toBe(allNames)
   })
 
-  test("says so when nothing matches, and restores the canvas when cleared", () => {
+  test("says so when nothing matches, and restores the board when cleared", () => {
     const view = render(<TendApp client={busyClient()} />)
 
     search(view, "nothing here")
@@ -1484,7 +1484,7 @@ describe("the connection banner", () => {
     expect(view.queryByRole("button", { name: "Retry connection" })).toBeNull()
   })
 
-  test("stays out of the way while the canvas is healthy", () => {
+  test("stays out of the way while the board is healthy", () => {
     const view = render(
       <TendApp client={createFakeTendClient(ready([aContext("w", "Workers")]))} />,
     )
@@ -1865,7 +1865,7 @@ describe("session affordances", () => {
       true,
     )
     expect(
-      view.container.querySelector(".canvas-scroll")?.hasAttribute("inert"),
+      view.container.querySelector(".board-scroll")?.hasAttribute("inert"),
     ).toBe(true)
 
     fireEvent.click(
@@ -1880,7 +1880,7 @@ describe("session affordances", () => {
     await act(async () => {
       fireEvent.click(
         view.getByRole("button", {
-          name: "Return to canvas from Worker one",
+          name: "Return to board from Worker one",
         }),
       )
     })
@@ -2135,7 +2135,7 @@ describe("the Session-history drawer", () => {
     const client = createFakeTendClient(ready([]), {
       sessions: sessionVerbs({
         archived: async () => {
-          throw new Error("There is no daemon behind this canvas.")
+          throw new Error("There is no daemon behind this board.")
         },
       }),
     })
@@ -2147,7 +2147,7 @@ describe("the Session-history drawer", () => {
 
     const drawer = view.getByRole("dialog", { name: "Archived sessions" })
     expect(drawer.textContent).toContain(
-      "There is no daemon behind this canvas.",
+      "There is no daemon behind this board.",
     )
     expect(view.getByRole("button", { name: "Retry" })).toBeDefined()
   })
@@ -2282,7 +2282,7 @@ describe("closing a context into its title bar", () => {
     id: string,
     displayName: string,
     tone: string,
-  ): TendCanvasSession => ({
+  ): TendBoardSession => ({
     ...aSession(id, displayName),
     card: { context: { title: displayName, tone }, agent: null },
   })
@@ -2313,15 +2313,15 @@ describe("closing a context into its title bar", () => {
     expect(regionOf(view, "workers").className).toContain(
       "context-region--collapsed",
     )
-    expect(rememberedCanvas().collapsed).toEqual(["workers"])
+    expect(rememberedBoard().collapsed).toEqual(["workers"])
 
     fireEvent.click(view.getByRole("button", { name: "Unstack Workers" }))
     expect(foldSlotOf(view, "workers").hasAttribute("inert")).toBe(false)
-    expect(rememberedCanvas().collapsed).toEqual([])
+    expect(rememberedBoard().collapsed).toEqual([])
   })
 
   test("a context closed in an earlier run opens closed", () => {
-    canvasLeftAs({ collapsed: ["workers"] })
+    boardLeftAs({ collapsed: ["workers"] })
     const client = createFakeTendClient(
       ready([
         aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
@@ -2387,7 +2387,7 @@ describe("closing a context into its title bar", () => {
 
     /* The query matches only the calm session; the narrowed copy is what the
        region renders, but the fire still speaks for what search hid. */
-    fireEvent.input(view.getByRole("searchbox", { name: "Search canvas" }), {
+    fireEvent.input(view.getByRole("searchbox", { name: "Search board" }), {
       target: { value: "Calm" },
     })
     expect(
@@ -2447,13 +2447,13 @@ describe("dragging a card inside its own region", () => {
       "Worker two",
       "Worker one",
     ])
-    expect(rememberedCanvas().orders).toEqual({
+    expect(rememberedBoard().orders).toEqual({
       workers: ["sess-w2", "sess-w1"],
     })
   })
 
   test("the order a previous run left is the order the cards open in", () => {
-    canvasLeftAs({ orders: { workers: ["sess-w2", "sess-w1"] } })
+    boardLeftAs({ orders: { workers: ["sess-w2", "sess-w1"] } })
     const view = render(<TendApp client={createFakeTendClient(twoWorkers())} />)
 
     expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
@@ -2480,7 +2480,7 @@ describe("dragging a card inside its own region", () => {
       })
     })
 
-    expect(rememberedCanvas().orders ?? {}).toEqual({})
+    expect(rememberedBoard().orders ?? {}).toEqual({})
     expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
       "Worker one",
       "Worker two",
@@ -2492,7 +2492,7 @@ describe("dragging a card inside its own region", () => {
      screen will never show, the shell declines to write one — while the move
      out of the region, which the daemon does honour, still stands. */
   test("a region with its own view keeps the move and refuses the placement", async () => {
-    const authored = (): TendCanvasContext => ({
+    const authored = (): TendBoardContext => ({
       ...aContext("workers", "Workers", [
         aSession("sess-w1", "Worker one"),
         aSession("sess-w2", "Worker two"),
@@ -2541,7 +2541,7 @@ describe("dragging a card inside its own region", () => {
       })
     })
 
-    expect(rememberedCanvas().orders ?? {}).toEqual({})
+    expect(rememberedBoard().orders ?? {}).toEqual({})
     expect(moves).toEqual([])
 
     /* The same drag, out of the region: still a move. */
@@ -2567,7 +2567,7 @@ describe("dragging a card inside its own region", () => {
 describe("links that leave Tend", () => {
   /* The default draw's own object rows carry the links a context knows —
      a pull request on GitHub, an issue on Linear. */
-  const withLinks = (): TendCanvasContext => ({
+  const withLinks = (): TendBoardContext => ({
     ...aContext("pr-babysitters", "PR Babysitters"),
     draw: {
       sections: [
@@ -2611,7 +2611,7 @@ describe("links that leave Tend", () => {
     ])
   })
 
-  test("are left to the browser when no shell is behind the canvas", () => {
+  test("are left to the browser when no shell is behind the board", () => {
     const view = render(
       <TendApp client={createFakeTendClient(ready([withLinks()]))} />,
     )
@@ -2623,8 +2623,8 @@ describe("links that leave Tend", () => {
 })
 
 describe("the appearance across a restart", () => {
-  test("the canvas opens in the ramp it last stood in, before the shell answers", () => {
-    canvasLeftAs({ appearance: "light" })
+  test("the board opens in the ramp it last stood in, before the shell answers", () => {
+    boardLeftAs({ appearance: "light" })
     /* No settings yet — exactly the frame a launch paints before bootstrap
        comes back. Without the memory this is Tend's default dark. */
     const client = createFakeTendClient({ status: "connecting" })
@@ -2653,11 +2653,11 @@ describe("the appearance across a restart", () => {
 
     expect(document.documentElement.dataset.appearance).toBe("dark")
     expect(applied).toEqual(["dark"])
-    expect(rememberedCanvas().appearance).toBe("dark")
+    expect(rememberedBoard().appearance).toBe("dark")
   })
 
   test("the settings document still outranks the memory", () => {
-    canvasLeftAs({ appearance: "dark" })
+    boardLeftAs({ appearance: "dark" })
     const client = createFakeTendClient(
       ready([], { ...someSettings, appearance: "light" }),
     )
@@ -2665,6 +2665,6 @@ describe("the appearance across a restart", () => {
     render(<TendApp client={client} />)
 
     expect(document.documentElement.dataset.appearance).toBe("light")
-    expect(rememberedCanvas().appearance).toBe("light")
+    expect(rememberedBoard().appearance).toBe("light")
   })
 })

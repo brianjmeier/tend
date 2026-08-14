@@ -133,7 +133,7 @@ fn is_view_path(path: &str) -> bool {
 
 /// The §12 allowlist, whole: the probe, the procedure namespace every verb
 /// and action rides, and the §8 view bundles the renderer imports. The
-/// canvas stream is deliberately absent — it rides `native_canvas_stream`'s
+/// board stream is deliberately absent — it rides `native_board_stream`'s
 /// own channel, not this unary bridge — and every old-world route is gone
 /// with the wire that spoke it.
 fn validate_request(request: &DaemonRequest) -> Result<(), BridgeIssue> {
@@ -402,7 +402,7 @@ mod tests {
         let oversized_view_path = format!("/v1/views/context/{}", "f".repeat(MAX_RPC_PATH_BYTES));
         let refused_requests = [
             // The stream rides its own channel, never this unary bridge.
-            (DaemonMethod::Get, "/v1/canvas/stream", None),
+            (DaemonMethod::Get, "/v1/board/stream", None),
             // The old world is gone with the wire that spoke it.
             (DaemonMethod::Get, "/v1/sessions", None),
             (DaemonMethod::Get, "/v1/sessions/agent-a/artifacts", None),

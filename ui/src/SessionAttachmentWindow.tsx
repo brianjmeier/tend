@@ -1,5 +1,5 @@
 /**
- * One floating window over the canvas, holding one session's terminal.
+ * One floating window over the board, holding one session's terminal.
  *
  * The window is a frame and nothing else: it knows where it sits, how big it
  * is, and which attachment it is showing. Everything it can be told to do it
@@ -164,8 +164,8 @@ export function SessionAttachmentWindow({
         <div className="session-window__actions">
           <IconActionButton
             large
-            label={`Return to canvas from ${sessionWindow.title}`}
-            title="Return to canvas"
+            label={`Return to board from ${sessionWindow.title}`}
+            title="Return to board"
             onClick={() => onMinimize(sessionWindow.attachmentId)}
           >
             <Minus size={18} aria-hidden="true" />

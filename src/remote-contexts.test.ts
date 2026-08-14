@@ -2875,7 +2875,7 @@ test("relocating a context retires its old machine before syncing the new one", 
   await coordinator.stop()
 })
 
-test("remote stream recovery keeps the last-good canvas and narrates provisioning only on first contact", async () => {
+test("remote stream recovery keeps the last-good board and narrates provisioning only on first contact", async () => {
   const machineId = "brian@dev.internal"
   type SnapshotHandlers = Parameters<DaemonChannelClient["readSnapshots"]>[0]
   const waitFor = async (condition: () => boolean): Promise<void> => {

@@ -101,7 +101,7 @@ export const observePullRequests = async (
 /**
  * The user's word (§13): re-read the chosen pull request, refuse a stale
  * identity, and spawn the one focused session that babysits it. Clicking
- * Babysit again returns the session already on the canvas.
+ * Babysit again returns the session already on the board.
  */
 export const babysitPullRequest = async (
   tend: Tend<BabysitterRegion, BabysitterCard>,

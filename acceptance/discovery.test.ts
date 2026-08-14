@@ -3,7 +3,7 @@
  *
  * Brian's Planner and PR Reviewers contexts run for real against fixture `gh`
  * and `linear` binaries. What is being proved is the negative: objects appear
- * on the canvas and nothing else does — no session, no clone, no process —
+ * on the board and nothing else does — no session, no clone, no process —
  * until a user action asks for one, and even then only after the point-read
  * agrees.
  */
@@ -133,7 +133,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       expect(started.sessionId).toEqual(expect.any(String))
 
       /* The order is the contract: read the object, prepare the workspace,
-         and only then put a session on the canvas. */
+         and only then put a session on the board. */
       const order = events(world)
         .slice(before)
         .map((event) => event.kind)

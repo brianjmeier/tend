@@ -205,7 +205,7 @@ const agentInvocationKey = (
     invocationId,
   ])
 
-/** Read NDJSON lines off the canvas stream until `count` arrived. */
+/** Read NDJSON lines off the board stream until `count` arrived. */
 const readStreamLines = async (
   response: Response,
   count: number,
@@ -256,7 +256,7 @@ describe("/v1/health", () => {
   })
 })
 
-describe("/v1/canvas/stream", () => {
+describe("/v1/board/stream", () => {
   test("can serve the reading daemon's merged snapshot source and revisions", async () => {
     let current = {
       revision: 41,
@@ -271,7 +271,7 @@ describe("/v1/canvas/stream", () => {
       },
     }
     const { socketPath } = await startTestDaemon({}, snapshots)
-    const response = await call(socketPath, "/v1/canvas/stream")
+    const response = await call(socketPath, "/v1/board/stream")
     const opening = await readStreamLinesKeepOpen(response, 3)
     expect(opening.lines[2]).toMatchObject({
       type: "snapshot",
@@ -288,7 +288,7 @@ describe("/v1/canvas/stream", () => {
     await opening.cancel()
   })
 
-  test("an idle canvas stream remains open for the next committed snapshot", async () => {
+  test("an idle board stream remains open for the next committed snapshot", async () => {
     let current = {
       revision: 1,
       contexts: [],
@@ -316,15 +316,15 @@ describe("/v1/canvas/stream", () => {
       for (let turn = 0; turn < maximumTurns; turn += 1) {
         if (received.includes(needle)) return
         if (failure !== undefined) throw failure
-        if (connection.destroyed) throw new Error("The canvas stream closed.")
+        if (connection.destroyed) throw new Error("The board stream closed.")
         await Bun.sleep(10)
       }
-      throw new Error(`The canvas stream did not carry ${needle}.`)
+      throw new Error(`The board stream did not carry ${needle}.`)
     }
     try {
       await new Promise<void>((resolve) => connection.once("connect", resolve))
       connection.write(
-        "GET /v1/canvas/stream HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+        "GET /v1/board/stream HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
       )
       await waitFor('"revision":1')
 
@@ -345,7 +345,7 @@ describe("/v1/canvas/stream", () => {
       {},
       TEST_ARTIFACT_GENERATION,
     )
-    const response = await call(socketPath, "/v1/canvas/stream")
+    const response = await call(socketPath, "/v1/board/stream")
     const [hello, status, snapshot] = await readStreamLines(response, 3)
     expect(hello.type).toBe("hello")
     expect(hello.buildId).toBe(TEND_BUILD_ID)
@@ -363,7 +363,7 @@ describe("/v1/canvas/stream", () => {
 
   test("a committed write reaches an open stream as the next snapshot", async () => {
     const { socketPath, writer } = await startTestDaemon()
-    const response = await call(socketPath, "/v1/canvas/stream")
+    const response = await call(socketPath, "/v1/board/stream")
     const opening = await readStreamLinesKeepOpen(response, 3)
     await writer.write((document) => ({
       ...document,
@@ -420,7 +420,7 @@ describe("/v1/canvas/stream", () => {
         },
       ],
     }))
-    const response = await call(socketPath, "/v1/canvas/stream")
+    const response = await call(socketPath, "/v1/board/stream")
     const [, , snapshotLine] = await readStreamLines(response, 3)
     const text = JSON.stringify(snapshotLine)
     expect(text).not.toContain("secret")
@@ -472,7 +472,7 @@ describe("POST /v1/rpc/<name>", () => {
         return { done: true }
       },
     })
-    const stream = await call(socketPath, "/v1/canvas/stream")
+    const stream = await call(socketPath, "/v1/board/stream")
     const opening = await readStreamLinesKeepOpen(stream, 3)
     const heldResponse = rpc(socketPath, "held").catch((error) => error)
     await procedureEntered

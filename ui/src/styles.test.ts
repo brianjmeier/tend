@@ -72,7 +72,7 @@ describe("a region closed into its title bar", () => {
     ).toBe("var(--region-height, auto)")
   })
 
-  /* Two things fold on this canvas and they fold as one: the same slot
+  /* Two things fold on this board and they fold as one: the same slot
      grammar, the same duration token, so a future edit cannot leave a region
      and a stack of cards gliding at two different speeds. */
   test("folds for exactly as long as a stack of cards does", () => {

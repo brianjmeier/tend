@@ -1,5 +1,5 @@
 mod attachment;
-mod canvas_stream;
+mod board_stream;
 mod daemon;
 mod launch_agent;
 mod settings;
@@ -91,9 +91,9 @@ fn hide_main_window_with_visibility(
     }
 }
 
-/// Replace the canvas-stream cancellation, cancelling the reader it displaces.
+/// Replace the board-stream cancellation, cancelling the reader it displaces.
 /// One daemon, one reader: starting a stream always ends the one before it.
-fn replace_canvas_stream_cancellation(
+fn replace_board_stream_cancellation(
     current: &Mutex<Option<Arc<AtomicBool>>>,
 ) -> Result<Arc<AtomicBool>, BridgeIssue> {
     let cancellation = Arc::new(AtomicBool::new(false));
@@ -113,7 +113,7 @@ struct NativeState {
     daemon: DaemonCoordinator,
     launch_agent: LaunchAgent,
     attachments: AttachmentManager,
-    canvas_stream_cancellation: Mutex<Option<Arc<AtomicBool>>>,
+    board_stream_cancellation: Mutex<Option<Arc<AtomicBool>>>,
 }
 
 impl NativeState {
@@ -136,16 +136,16 @@ impl NativeState {
             daemon: DaemonCoordinator::default(),
             launch_agent: LaunchAgent::new(&home_directory),
             attachments: AttachmentManager::new(),
-            canvas_stream_cancellation: Mutex::new(None),
+            board_stream_cancellation: Mutex::new(None),
         })
     }
 
-    fn begin_canvas_stream(&self) -> Result<Arc<AtomicBool>, BridgeIssue> {
-        replace_canvas_stream_cancellation(&self.canvas_stream_cancellation)
+    fn begin_board_stream(&self) -> Result<Arc<AtomicBool>, BridgeIssue> {
+        replace_board_stream_cancellation(&self.board_stream_cancellation)
     }
 
-    fn cancel_canvas_streams(&self) {
-        if let Ok(mut current) = self.canvas_stream_cancellation.lock()
+    fn cancel_board_streams(&self) {
+        if let Ok(mut current) = self.board_stream_cancellation.lock()
             && let Some(cancellation) = current.take()
         {
             cancellation.store(true, Ordering::Release);
@@ -215,10 +215,10 @@ fn native_settings_update(
 }
 
 /* ————— the one door out —————
-   A canvas link is drawn by a context and clicked by a person, but a webview
+   A board link is drawn by a context and clicked by a person, but a webview
    swallows a new-window navigation, so the address has to reach the browser
    through the shell. This is that hand-off, and it is deliberately one
-   command rather than a shell permission: the only thing the canvas may ask
+   command rather than a shell permission: the only thing the board may ask
    the operating system to do is open a web address. A file, a scheme that
    runs something, an address with a shell's idea of whitespace in it — each
    is refused here, in Rust, before anything is spawned. */
@@ -356,14 +356,14 @@ async fn native_daemon_request(
 }
 
 #[tauri::command]
-async fn native_canvas_stream(
-    channel: tauri::ipc::Channel<canvas_stream::NativeCanvasTransportEvent>,
+async fn native_board_stream(
+    channel: tauri::ipc::Channel<board_stream::NativeBoardTransportEvent>,
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
     let socket_path = state.socket_path.clone();
-    let cancellation = state.begin_canvas_stream()?;
+    let cancellation = state.begin_board_stream()?;
     tauri::async_runtime::spawn_blocking(move || {
-        canvas_stream::stream_canvas(&socket_path, channel, cancellation)
+        board_stream::stream_board(&socket_path, channel, cancellation)
     })
     .await
     .map_err(|_| BridgeIssue::unavailable())?
@@ -435,7 +435,7 @@ async fn native_attachment_detach(
 
 fn begin_shutdown<R: Runtime>(app: &tauri::AppHandle<R>) {
     if let Some(state) = app.try_state::<NativeState>() {
-        state.cancel_canvas_streams();
+        state.cancel_board_streams();
         state.attachments.shutdown();
     }
 }
@@ -510,7 +510,7 @@ pub fn run() {
             native_open_external,
             native_directory_suggestions,
             native_daemon_request,
-            native_canvas_stream,
+            native_board_stream,
             native_attachment_attach,
             native_attachment_write,
             native_attachment_resize,
@@ -578,12 +578,12 @@ mod tests {
     use super::{
         MAIN_WINDOW_VISIBILITY_EVENT, NativeBootstrap, TendSettings,
         hide_main_window_with_visibility, is_openable_web_url, main_window_visibility_event,
-        prepare_private_data_directory, replace_canvas_stream_cancellation,
+        prepare_private_data_directory, replace_board_stream_cancellation,
     };
     use crate::daemon::{DaemonBootstrap, DaemonStatus};
 
     #[test]
-    fn the_canvas_may_open_a_web_address() {
+    fn the_board_may_open_a_web_address() {
         for address in [
             "https://github.com/michiadas/tend/pull/40",
             "http://localhost:5173/template-visual.html",
@@ -598,7 +598,7 @@ mod tests {
     /// that could run something, read a file, or carry a shell's whitespace
     /// reaches the operating system's opener.
     #[test]
-    fn the_canvas_may_open_nothing_else() {
+    fn the_board_may_open_nothing_else() {
         for refused in [
             "file:///Users/brian/.ssh/id_ed25519",
             "javascript:alert(1)",
@@ -712,11 +712,11 @@ mod tests {
     }
 
     #[test]
-    fn starting_a_canvas_stream_cancels_the_reader_it_replaces() {
+    fn starting_a_board_stream_cancels_the_reader_it_replaces() {
         let stream = Mutex::new(None);
-        let first = replace_canvas_stream_cancellation(&stream).expect("start");
+        let first = replace_board_stream_cancellation(&stream).expect("start");
 
-        let second = replace_canvas_stream_cancellation(&stream).expect("replace");
+        let second = replace_board_stream_cancellation(&stream).expect("replace");
 
         assert!(first.load(Ordering::Acquire));
         assert!(!second.load(Ordering::Acquire));

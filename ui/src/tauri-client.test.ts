@@ -2,7 +2,7 @@
  * The production client under a fake shell.
  *
  * Every native command is answered by hand, every wait is handed back already
- * resolved, and the canvas stream is a channel this file pushes lines into —
+ * resolved, and the board stream is a channel this file pushes lines into —
  * so nothing here touches Tauri and nothing here waits on a real timer. What
  * is under test is almost entirely failure: which sentence a person is shown,
  * how many times Tend tries again before showing it, and what it refuses to
@@ -17,7 +17,7 @@ import {
   createTauriTendClient,
   LOCAL_BUILD_SKEW_ISSUE,
   type NativeAttachmentChannel,
-  type NativeCanvasChannel,
+  type NativeBoardChannel,
   type NativeInvoke,
 } from "./tauri-client"
 
@@ -87,7 +87,7 @@ const wireContext = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 })
 
-const canvas = (revision: number, contexts: unknown[] = [wireContext()]) => ({
+const board = (revision: number, contexts: unknown[] = [wireContext()]) => ({
   revision,
   contexts,
 })
@@ -105,7 +105,7 @@ const transportChunk = (text: string) =>
 // ---------------------------------------------------------------------------
 
 interface FakeStream {
-  readonly channel: NativeCanvasChannel
+  readonly channel: NativeBoardChannel
   readonly settled: Promise<unknown>
   /** One daemon wire line, framed as the native shell's byte chunk. */
   readonly emit: (line: unknown) => void
@@ -145,8 +145,8 @@ const createHarness = (options: HarnessOptions = {}) => {
      outlives the three-start cap, fast enough that it always expires. */
   let clock = 0
 
-  const createChannel = (): NativeCanvasChannel => {
-    const channel: NativeCanvasChannel = { onmessage: () => undefined }
+  const createChannel = (): NativeBoardChannel => {
+    const channel: NativeBoardChannel = { onmessage: () => undefined }
     let close!: () => void
     let fail!: () => void
     const settled = new Promise<unknown>((resolve, reject) => {
@@ -154,7 +154,7 @@ const createHarness = (options: HarnessOptions = {}) => {
         channel.onmessage({ kind: "closed" })
         resolve(null)
       }
-      fail = () => reject(new Error("the shell's canvas stream ended"))
+      fail = () => reject(new Error("the shell's board stream ended"))
     })
     void settled.catch(() => undefined)
     streams.push({
@@ -173,11 +173,11 @@ const createHarness = (options: HarnessOptions = {}) => {
     if (command === "native_bootstrap") {
       return (options.bootstrap ?? bootstrapPayload)()
     }
-    if (command === "native_canvas_stream") {
-      const { channel } = args as { channel: NativeCanvasChannel }
+    if (command === "native_board_stream") {
+      const { channel } = args as { channel: NativeBoardChannel }
       const stream = streams.find((candidate) => candidate.channel === channel)
       if (stream === undefined) {
-        throw new Error("the canvas stream was handed a channel nobody made")
+        throw new Error("the board stream was handed a channel nobody made")
       }
       return stream.settled
     }
@@ -272,12 +272,12 @@ const connected = async (options: HarnessOptions = {}) => {
   return world
 }
 
-/** A client that has been shown one canvas. */
+/** A client that has been shown one board. */
 const started = async (options: HarnessOptions = {}) => {
   const world = await connected(options)
   world.streams[0].emit(helloLine())
   world.streams[0].emit(statusLine())
-  world.streams[0].emit(snapshotLine(canvas(3)))
+  world.streams[0].emit(snapshotLine(board(3)))
   return world
 }
 
@@ -286,7 +286,7 @@ describe("createTauriTendClient", () => {
     const world = await connected()
     const hello = JSON.stringify(helloLine())
     const status = JSON.stringify(statusLine())
-    const snapshot = JSON.stringify(snapshotLine(canvas(3)))
+    const snapshot = JSON.stringify(snapshotLine(board(3)))
     const statusSplit = Math.floor(status.length / 2)
 
     world.streams[0].channel.onmessage(
@@ -307,7 +307,7 @@ describe("createTauriTendClient", () => {
     const payload = `${[
       helloLine(),
       statusLine(),
-      snapshotLine(canvas(3, [wireContext({ title })])),
+      snapshotLine(board(3, [wireContext({ title })])),
     ]
       .map((line) => JSON.stringify(line))
       .join("\n")}\n`
@@ -383,7 +383,7 @@ describe("createTauriTendClient", () => {
     world.streams[0].channel.onmessage({ kind: "closed" })
     world.streams[0].emit(helloLine())
     world.streams[0].emit(statusLine())
-    world.streams[0].emit(snapshotLine(canvas(3)))
+    world.streams[0].emit(snapshotLine(board(3)))
 
     expect(issueOf(world.client.getState()).code).toBe("daemon-unavailable")
     expect(world.statuses()).toEqual(["connecting", "unavailable"])
@@ -414,7 +414,7 @@ describe("createTauriTendClient", () => {
       world.streams[0].channel.onmessage(event)
       world.streams[0].emit(helloLine())
       world.streams[0].emit(statusLine())
-      world.streams[0].emit(snapshotLine(canvas(3)))
+      world.streams[0].emit(snapshotLine(board(3)))
 
       const issue = issueOf(world.client.getState())
       expect(issue.code).toBe("protocol-unavailable")
@@ -426,20 +426,20 @@ describe("createTauriTendClient", () => {
     const world = await connected()
     world.streams[0].emit({ ...helloLine(), surprise: true })
     world.streams[0].emit(statusLine())
-    world.streams[0].emit(snapshotLine(canvas(3)))
+    world.streams[0].emit(snapshotLine(board(3)))
 
     const issue = issueOf(world.client.getState())
     expect(issue.code).toBe("protocol-unavailable")
     expect(issue.message).toContain("surprise")
   })
 
-  test("bootstraps, opens the canvas stream, and lands on the first snapshot", async () => {
+  test("bootstraps, opens the board stream, and lands on the first snapshot", async () => {
     const world = await connected()
 
-    expect(world.commands()).toEqual(["native_bootstrap", "native_canvas_stream"])
+    expect(world.commands()).toEqual(["native_bootstrap", "native_board_stream"])
     world.streams[0].emit(helloLine())
     world.streams[0].emit(statusLine())
-    world.streams[0].emit(snapshotLine(canvas(3)))
+    world.streams[0].emit(snapshotLine(board(3)))
 
     const state = world.client.getState()
     expect(state.status).toBe("ready")
@@ -512,7 +512,7 @@ describe("createTauriTendClient", () => {
     expect(verdict.status).toBe("unavailable")
     /* The condemned stream keeps talking; the verdict must stand. */
     stream.emit(statusLine())
-    stream.emit(snapshotLine(canvas(1), 2))
+    stream.emit(snapshotLine(board(1), 2))
     await settle()
     const after = harness.client.getState()
     expect(after.status).toBe("unavailable")
@@ -574,7 +574,7 @@ describe("createTauriTendClient", () => {
     expect(issueOf(world.client.getState()).code).toBe("daemon-unavailable")
   })
 
-  test("a stream that dies after a canvas recovers silently, and a new canvas resets the count", async () => {
+  test("a stream that dies after a board recovers silently, and a new board resets the count", async () => {
     const world = await started()
     expect(world.client.getState().status).toBe("ready")
 
@@ -590,7 +590,7 @@ describe("createTauriTendClient", () => {
 
     world.streams[1].emit(helloLine(TEND_BUILD_ID, "s-2"))
     world.streams[1].emit(statusLine("s-2"))
-    world.streams[1].emit(snapshotLine(canvas(4), 2, "s-2"))
+    world.streams[1].emit(snapshotLine(board(4), 2, "s-2"))
     expect(world.client.getState().snapshot?.revision).toBe(4)
 
     world.streams[1].close()
@@ -619,7 +619,7 @@ describe("createTauriTendClient", () => {
       code: "daemon-unavailable",
       message: "Tend lost its local service connection. Retry to reconnect.",
     })
-    /* The canvas survives the outage — the banner stands in front of it. */
+    /* The board survives the outage — the banner stands in front of it. */
     expect(state.snapshot?.revision).toBe(3)
   })
 
@@ -641,17 +641,17 @@ describe("createTauriTendClient", () => {
 
     world.streams[1].emit(helloLine(TEND_BUILD_ID, "s-2"))
     world.streams[1].emit(statusLine("s-2"))
-    world.streams[1].emit(snapshotLine(canvas(4), 2, "s-2"))
+    world.streams[1].emit(snapshotLine(board(4), 2, "s-2"))
     await settle()
 
     expect(joined).toBe(true)
     expect(world.client.getState().status).toBe("ready")
   })
 
-  test("a refused line mid-stream names the detail and keeps the last canvas", async () => {
+  test("a refused line mid-stream names the detail and keeps the last board", async () => {
     const world = await started()
     world.streams[0].emit(
-      snapshotLine(canvas(4, [wireContext({ surprise: true })]), 3),
+      snapshotLine(board(4, [wireContext({ surprise: true })]), 3),
     )
 
     const state = world.client.getState()
@@ -667,7 +667,7 @@ describe("createTauriTendClient", () => {
     const world = await connected()
     world.streams[0].emit(helloLine())
     world.streams[0].emit(statusLine())
-    world.streams[0].emit(snapshotLine(canvas(1), 5))
+    world.streams[0].emit(snapshotLine(board(1), 5))
 
     const issue = issueOf(world.client.getState())
     expect(issue.code).toBe("protocol-unavailable")
@@ -694,16 +694,16 @@ describe("createTauriTendClient", () => {
     expect(state.snapshot?.revision).toBe(3)
   })
 
-  test("the next canvas tick keeps the settings the person just chose", async () => {
+  test("the next board tick keeps the settings the person just chose", async () => {
     const chosen: TendSettings = { ...settings, appearance: "dark" }
     const world = await started({ settingsUpdate: () => chosen })
 
     await world.client.updateSettings(chosen)
     expect(settingsOf(world.client.getState()).appearance).toBe("dark")
 
-    /* A snapshot arrives on every canvas tick. Republishing the settings the
+    /* A snapshot arrives on every board tick. Republishing the settings the
        stream opened with is how a chosen appearance used to snap back. */
-    world.streams[0].emit(snapshotLine(canvas(4), 3))
+    world.streams[0].emit(snapshotLine(board(4), 3))
     await settle()
 
     const state = world.client.getState()
@@ -898,7 +898,7 @@ describe("the view bundle read", () => {
     expect(
       world.client.fetchViewBundle("/v1/views/pr-babysitters/gone"),
     ).rejects.toThrow(
-      "The Tend daemon no longer serves this view bundle. The canvas catches up on its next snapshot.",
+      "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot.",
     )
   })
 
@@ -1101,7 +1101,7 @@ describe("explicit reload", () => {
 
     world.streams[1].emit(helloLine(TEND_BUILD_ID, "s-2"))
     world.streams[1].emit(statusLine("s-2"))
-    world.streams[1].emit(snapshotLine(canvas(2), 2, "s-2"))
+    world.streams[1].emit(snapshotLine(board(2), 2, "s-2"))
 
     await expect(reloading).resolves.toEqual({
       fingerprint: "ready-replayed",
@@ -1148,7 +1148,7 @@ describe("explicit reload", () => {
     )
     world.streams[1].emit(helloLine(TEND_BUILD_ID, "s-2"))
     world.streams[1].emit(statusLine("s-2"))
-    world.streams[1].emit(snapshotLine(canvas(5), 2, "s-2"))
+    world.streams[1].emit(snapshotLine(board(5), 2, "s-2"))
     await settle()
     expect(bodies).toHaveLength(1)
   })
@@ -1235,7 +1235,7 @@ describe("explicit reload", () => {
     })
   })
 
-  test("host.reload returns its committed receipt without comparing source and canvas revisions", async () => {
+  test("host.reload returns its committed receipt without comparing source and board revisions", async () => {
     const world = await connected({
       daemonRequest: () => ({
         status: 200,
@@ -1246,7 +1246,7 @@ describe("explicit reload", () => {
     world.streams[0].emit(statusLine())
     world.streams[0].emit(
       snapshotLine(
-        canvas(3, [
+        board(3, [
           wireContext({ pendingVersion: { fingerprint: "ready456" } }),
         ]),
       ),

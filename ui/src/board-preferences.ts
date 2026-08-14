@@ -1,5 +1,5 @@
 /**
- * The canvas as this person left it.
+ * The board as this person left it.
  *
  * Two facts belong to whoever is looking, not to the state document: which
  * contexts they closed into their title bar, and what order they dragged a
@@ -9,33 +9,39 @@
  * renderer's own storage, and nothing about them ever rides the wire.
  *
  * One document under one key, read once and written back whole. The cached
- * snapshot is what the canvas obeys: a change lands on it first and always,
+ * snapshot is what the board obeys: a change lands on it first and always,
  * and only then is the document offered to storage — so a webview with no
  * quota, or a browser in private mode, costs this person the next launch and
  * never the click they just made.
  *
- * Nothing here listens to another window. `subscribeCanvasPreferences` hears
+ * Nothing here listens to another window. `subscribeBoardPreferences` hears
  * this window's own writes, which is what `useSyncExternalStore` needs;
  * a second window would learn of the first's writes at its next launch.
- * `reloadCanvasPreferences` re-reads the document, which is how the tests
+ * `reloadBoardPreferences` re-reads the document, which is how the tests
  * start from a known one.
  */
 
-const CANVAS_KEY = "tend.canvas"
+const BOARD_KEY = "tend.board"
 
-export type CanvasPreferences = {
+/* The document's key from the canvas era. Read once when the board key holds
+   nothing, so a rename does not cost anyone their collapsed contexts or card
+   orders; the next write lands under the board key and the old document is
+   left behind. */
+const LEGACY_CANVAS_KEY = "tend.canvas"
+
+export type BoardPreferences = {
   /** Contexts closed into their title bar. */
   readonly collapsedContextIds: ReadonlySet<string>
   /** Per context: the card keys in the order the user dragged them into. */
   readonly cardOrders: ReadonlyMap<string, readonly string[]>
-  /** The appearance this canvas last stood in. The settings document is the
+  /** The appearance this board last stood in. The settings document is the
    *  source of truth; this is the renderer's memory of what it last showed,
    *  so the first paint of the next launch is already the right ramp instead
    *  of a dark flash waiting for the shell to answer. */
   readonly appearance?: "light" | "dark"
 }
 
-const EMPTY: CanvasPreferences = {
+const EMPTY: BoardPreferences = {
   collapsedContextIds: new Set(),
   cardOrders: new Map(),
 }
@@ -62,12 +68,13 @@ const stringsIn = (value: unknown): readonly string[] =>
     ? value.filter((entry): entry is string => typeof entry === "string")
     : []
 
-const load = (): CanvasPreferences => {
+const load = (): BoardPreferences => {
   const store = storage()
   if (store === null) return EMPTY
   let document: unknown
   try {
-    const raw = store.getItem(CANVAS_KEY)
+    const raw =
+      store.getItem(BOARD_KEY) ?? store.getItem(LEGACY_CANVAS_KEY)
     if (raw === null) return EMPTY
     document = JSON.parse(raw)
   } catch {
@@ -93,7 +100,7 @@ const load = (): CanvasPreferences => {
   }
 }
 
-const serialize = (preferences: CanvasPreferences): string =>
+const serialize = (preferences: BoardPreferences): string =>
   JSON.stringify({
     ...(preferences.appearance === undefined
       ? {}
@@ -102,20 +109,20 @@ const serialize = (preferences: CanvasPreferences): string =>
     orders: Object.fromEntries(preferences.cardOrders),
   })
 
-let snapshot: CanvasPreferences | null = null
+let snapshot: BoardPreferences | null = null
 const listeners = new Set<() => void>()
 
-/** The canvas preferences as they stand. Stable between writes. */
-export const readCanvasPreferences = (): CanvasPreferences =>
+/** The board preferences as they stand. Stable between writes. */
+export const readBoardPreferences = (): BoardPreferences =>
   (snapshot ??= load())
 
 /** Re-reads the document — how a test starts from a known one. */
-export const reloadCanvasPreferences = (): void => {
+export const reloadBoardPreferences = (): void => {
   snapshot = load()
   for (const listener of listeners) listener()
 }
 
-export const subscribeCanvasPreferences = (
+export const subscribeBoardPreferences = (
   listener: () => void,
 ): (() => void) => {
   listeners.add(listener)
@@ -128,16 +135,16 @@ export const subscribeCanvasPreferences = (
    asked, so a refusal to remember is never a refusal to act; a change that
    changes nothing touches neither. */
 const commit = (
-  change: (current: CanvasPreferences) => CanvasPreferences,
+  change: (current: BoardPreferences) => BoardPreferences,
 ): void => {
-  const current = readCanvasPreferences()
+  const current = readBoardPreferences()
   const next = change(current)
   if (next === current) return
   snapshot = next
   const store = storage()
   if (store !== null) {
     try {
-      store.setItem(CANVAS_KEY, serialize(next))
+      store.setItem(BOARD_KEY, serialize(next))
     } catch {
       /* Remembered for this run, forgotten by the next one. */
     }
@@ -176,18 +183,18 @@ export const setContextCardOrder = (
     return { ...current, cardOrders }
   })
 
-/** Remembers the appearance the canvas is standing in. */
+/** Remembers the appearance the board is standing in. */
 export const rememberAppearance = (appearance: "light" | "dark"): void =>
   commit((current) =>
     current.appearance === appearance ? current : { ...current, appearance },
   )
 
 /**
- * Forgets the contexts that are no longer on the canvas. A preference is
+ * Forgets the contexts that are no longer on the board. A preference is
  * about something the person is looking at; a context they deleted last
  * month should not keep a slot in the document forever.
  */
-export const pruneCanvasPreferences = (
+export const pruneBoardPreferences = (
   liveContextIds: readonly string[],
 ): void =>
   commit((current) => {
@@ -215,7 +222,7 @@ export const pruneCanvasPreferences = (
  * first frame of a launch from being the wrong ramp while the shell is asked.
  */
 export const applyRememberedAppearance = (): void => {
-  const remembered = readCanvasPreferences().appearance
+  const remembered = readBoardPreferences().appearance
   if (remembered !== undefined) {
     document.documentElement.dataset.appearance = remembered
   }

@@ -1,5 +1,5 @@
 /**
- * The Tend app: the canvas, whole.
+ * The Tend app: the board, whole.
  *
  * One client port in, regions out. Every context in the snapshot owns a
  * region; the region's chrome — title, session count, the frame — is the
@@ -41,21 +41,21 @@ import { trapTabKey, useRestoreFocus } from "./a11y"
 import type { NativeAppearancePort } from "./appearance"
 import { applyCardOrder, reorderedKeys } from "./card-order"
 import {
-  pruneCanvasPreferences,
-  readCanvasPreferences,
+  pruneBoardPreferences,
+  readBoardPreferences,
   rememberAppearance,
   setContextCardOrder,
   setContextCollapsed,
-  subscribeCanvasPreferences,
-} from "./canvas-preferences"
+  subscribeBoardPreferences,
+} from "./board-preferences"
 import { useMeasuredHeight } from "./fold"
 import {
   AttachmentWindowManager,
   type AttachmentWindowManagerHandle,
 } from "./AttachmentWindowManager"
 import type {
-  TendCanvasContext,
-  TendCanvasSession,
+  TendBoardContext,
+  TendBoardSession,
   TendClientPort,
   TendReloadReceipt,
   TendSettings,
@@ -86,8 +86,8 @@ export interface TendAppProps {
 }
 
 /** Search filters whole regions in, or the matching sessions of one. */
-const filterCanvasContexts = (
-  contexts: readonly TendCanvasContext[],
+const filterBoardContexts = (
+  contexts: readonly TendBoardContext[],
   query: string,
 ) => {
   const normalizedQuery = query.trim().toLowerCase()
@@ -103,11 +103,11 @@ const filterCanvasContexts = (
   })
 }
 
-const orderCanvasContexts = (
-  contexts: readonly TendCanvasContext[],
+const orderBoardContexts = (
+  contexts: readonly TendBoardContext[],
   order: TendSettings["contextOrder"],
   frozenIds: readonly string[] | null,
-): readonly TendCanvasContext[] => {
+): readonly TendBoardContext[] => {
   const ordered =
     order === "directory"
       ? [...contexts]
@@ -157,12 +157,12 @@ type DragVisual = {
   readonly width: number
 }
 
-/* A reload receipt and the merged canvas use independent revision clocks.
+/* A reload receipt and the merged board use independent revision clocks.
  * For a default view, publication is observable when this exact fingerprint
- * is no longer pending (or its context left the canvas). Custom views speak
+ * is no longer pending (or its context left the board). Custom views speak
  * more directly by presenting the receipt's immutable fingerprint. */
 const reloadTargetIsNoLongerPending = (
-  context: TendCanvasContext | undefined,
+  context: TendBoardContext | undefined,
   target: TendReloadReceipt,
 ): boolean =>
   context === undefined ||
@@ -198,10 +198,10 @@ function ContextRegion({
   reloadTarget,
   onReloadPresented,
 }: {
-  readonly context: TendCanvasContext
+  readonly context: TendBoardContext
   /** Search may narrow the shell/default cards; authored views receive the
    *  untouched region from the snapshot (§8). */
-  readonly wholeContext: TendCanvasContext
+  readonly wholeContext: TendBoardContext
   readonly revision: number
   readonly index: number
   readonly wide: boolean
@@ -231,7 +231,7 @@ function ContextRegion({
     titleId: `context-title-${index}`,
     ...(affordances === undefined ? {} : { affordances }),
     ...(cardOrder === undefined ? {} : { cardOrder }),
-    /* The canvas's one door out, installed once by whoever booted the
+    /* The board's one door out, installed once by whoever booted the
        renderer. It is on the runtime only because the kit travels as one
        owned file and so cannot import it; nothing is threaded to get here. */
     openExternal: openExternalHref,
@@ -407,36 +407,36 @@ export function TendApp({
     client.getState,
     client.getState,
   )
-  /* How this person left the canvas: which regions are closed, and the card
+  /* How this person left the board: which regions are closed, and the card
      order they dragged into each one. Renderer-side preference, read like
      any other external store. */
   const preferences = useSyncExternalStore(
-    subscribeCanvasPreferences,
-    readCanvasPreferences,
-    readCanvasPreferences,
+    subscribeBoardPreferences,
+    readBoardPreferences,
+    readBoardPreferences,
   )
   const snapshot = state.snapshot
   const availableSettings = state.settings
   /* Dark is Tend's default face; light is the choice. Until the shell has
-     answered with the settings document — the source of truth — the canvas
+     answered with the settings document — the source of truth — the board
      stands in the appearance it last stood in, so a launch opens in the
      person's own ramp instead of flashing dark on the way to it. */
   const appearance =
     availableSettings?.appearance ?? preferences.appearance ?? "dark"
   /* A preference is about something this person is looking at. When the
-     canvas the daemon serves no longer holds a context, whatever was
+     board the daemon serves no longer holds a context, whatever was
      remembered about how it was drawn goes with it — keyed on the id set
-     itself, so this runs when the canvas gains or loses a context and not
+     itself, so this runs when the board gains or loses a context and not
      on every tick of the ones it kept. */
   const liveContextIds = snapshot?.contexts.map((context) => context.id)
   const liveContextKey = liveContextIds?.join("\u0000")
   useEffect(() => {
     /* The id set is the whole dependency: the ids this effect closes over
        are exactly the ones its key stands for. */
-    if (liveContextIds !== undefined) pruneCanvasPreferences(liveContextIds)
+    if (liveContextIds !== undefined) pruneBoardPreferences(liveContextIds)
   }, [liveContextKey])
 
-  const [canvasSearch, setCanvasSearch] = useState("")
+  const [boardSearch, setBoardSearch] = useState("")
   const [appVisible, setAppVisible] = useState(true)
   const [windowsOpen, setWindowsOpen] = useState(false)
   const [fullScreenTakeOver, setFullScreenTakeOver] = useState(false)
@@ -453,12 +453,12 @@ export function TendApp({
     Readonly<Record<string, string>>
   >({})
   const attachmentWindows = useRef<AttachmentWindowManagerHandle | null>(null)
-  const canvasElement = useRef<HTMLElement | null>(null)
+  const boardElement = useRef<HTMLElement | null>(null)
   const dragCandidate = useRef<DragCandidate | null>(null)
   /* A drag that ends over a region still fires the card's click on release;
      the take-over checks here first so a drop never also opens a window. */
   const suppressedSessionOpen = useRef(new Set<string>())
-  /* The drag preview already showed these moves. Their next canvas update
+  /* The drag preview already showed these moves. Their next board update
      consumes the id instead of replaying the same movement as a flight. */
   const draggedSessionMoves = useRef(new Set<string>())
   const [dragVisual, setDragVisual] = useState<DragVisual | null>(null)
@@ -509,7 +509,7 @@ export function TendApp({
 
   useEffect(() => {
     document.documentElement.dataset.appearance = appearance
-    /* What the canvas is standing in now is what the next launch opens in. */
+    /* What the board is standing in now is what the next launch opens in. */
     rememberAppearance(appearance)
     nativeAppearance?.apply(appearance)
   }, [appearance, nativeAppearance])
@@ -550,12 +550,12 @@ export function TendApp({
   const orderedContexts =
     snapshot === undefined
       ? []
-      : orderCanvasContexts(
+      : orderBoardContexts(
           [...contextsInCardOrder.values()],
           availableSettings?.contextOrder ?? "recent",
           frozenContextOrder,
         )
-  const visibleContexts = filterCanvasContexts(orderedContexts, canvasSearch)
+  const visibleContexts = filterBoardContexts(orderedContexts, boardSearch)
   const pendingContexts =
     snapshot?.contexts.filter((context) => context.pendingVersion !== null) ?? []
   const reloadingContextIds = new Set(
@@ -607,7 +607,7 @@ export function TendApp({
   /* Presentation acknowledgement cannot depend on a currently mounted search
      result. An id-changing reload removes the old region; an intentionally
      filtered target is also safe to settle once this fingerprint is no longer
-     pending and the canvas carries its default view or immutable fingerprint.
+     pending and the board carries its default view or immutable fingerprint.
      A mismatched custom view remains fenced so unfiltering can never expose
      stale controls. */
   useEffect(() => {
@@ -632,7 +632,7 @@ export function TendApp({
         completeReloadPresentation(contextId, target.fingerprint)
       }
     }
-  }, [canvasSearch, completeReloadPresentation, reloadTargets, snapshot])
+  }, [boardSearch, completeReloadPresentation, reloadTargets, snapshot])
 
   /* The click only queues the batch. React first commits every affected
      interior as inert; this effect starts RPC work after that commit. */
@@ -698,7 +698,7 @@ export function TendApp({
   /* The window owns the drag once a card's pointer goes down: the pointer
      leaves the card immediately, so move/up/cancel have to be heard from
      here. Drops resolve against the release point and the snapshot at
-     release — the canvas may have redrawn mid-drag. */
+     release — the board may have redrawn mid-drag. */
   useEffect(() => {
     const clearDrag = (removeClickSuppression = false) => {
       const candidate = dragCandidate.current
@@ -764,11 +764,11 @@ export function TendApp({
           ?.closest<HTMLElement>("[data-session-id]")
           ?.dataset.sessionId
         /* The order the region stands in: the snapshot's sessions as this
-           person last arranged them — the same rule the canvas drew with. */
+           person last arranged them — the same rule the board drew with. */
         const standing = applyCardOrder(
           sourceContext.sessions.map((session) => session.id),
           (id) => id,
-          readCanvasPreferences().cardOrders.get(candidate.sourceContextId),
+          readBoardPreferences().cardOrders.get(candidate.sourceContextId),
         )
         const reordered =
           targetSessionId === undefined
@@ -824,7 +824,7 @@ export function TendApp({
 
   const beginSessionDrag = (
     event: ReactPointerEvent<HTMLElement>,
-    session: TendCanvasSession,
+    session: TendBoardSession,
     contextId: string,
   ) => {
     if (event.button !== 0 || dragCandidate.current !== null) return
@@ -848,7 +848,7 @@ export function TendApp({
     }
   }
 
-  const affordancesFor = (context: TendCanvasContext): SessionAffordances => ({
+  const affordancesFor = (context: TendBoardContext): SessionAffordances => ({
     takeOver: (session) => {
       if (suppressedSessionOpen.current.delete(session.id)) return
       clearFailure(session.id)
@@ -856,7 +856,7 @@ export function TendApp({
         attachmentId: session.id,
         title: session.displayName,
         contextTitle: context.title,
-        retention: "canvas",
+        retention: "board",
       })
     },
     kill: (session) => {
@@ -940,7 +940,7 @@ export function TendApp({
     })
     void client.sessions.restore(sessionId).then(
       () => {
-        /* The canvas gains the session only from its later snapshot. This
+        /* The board gains the session only from its later snapshot. This
            drawer is refreshed from the archive, never patched. */
         if (archivedSessionsRequest.current === request) {
           openArchivedSessions()
@@ -1078,14 +1078,14 @@ export function TendApp({
             )}
           </div>
         ) : null}
-        <label className="canvas-search">
+        <label className="board-search">
           <Search size={16} aria-hidden="true" />
           <input
             type="search"
-            aria-label="Search canvas"
-            placeholder="Search canvas"
-            value={canvasSearch}
-            onInput={(event) => setCanvasSearch(event.currentTarget.value)}
+            aria-label="Search board"
+            placeholder="Search board"
+            value={boardSearch}
+            onInput={(event) => setBoardSearch(event.currentTarget.value)}
           />
         </label>
         <div className="app-bar__actions">
@@ -1094,7 +1094,7 @@ export function TendApp({
               {contextOrderFailure}
             </span>
           )}
-          <label className="canvas-order" title="Order contexts">
+          <label className="board-order" title="Order contexts">
             <ArrowUpDown size={14} strokeWidth={1.8} aria-hidden="true" />
             <select
               aria-label="Order contexts"
@@ -1172,34 +1172,34 @@ export function TendApp({
         </div>
       </header>
       <main
-        ref={canvasElement}
-        className="canvas-scroll"
-        aria-label="Tend canvas"
+        ref={boardElement}
+        className="board-scroll"
+        aria-label="Tend board"
         inert={fullScreenTakeOver ? true : undefined}
       >
         {snapshot === undefined ? (
           <p
-            className="canvas-state"
+            className="board-state"
             role={state.status === "connecting" ? "status" : undefined}
           >
             {state.status === "connecting"
               ? "Opening Tend…"
-              : "The canvas could not be loaded."}
+              : "The board could not be loaded."}
           </p>
         ) : snapshot.contexts.length === 0 ? (
-          <div className="canvas-empty">
-            <h2 className="canvas-empty__title">No contexts yet.</h2>
-            <p className="canvas-empty__hint">
+          <div className="board-empty">
+            <h2 className="board-empty__title">No contexts yet.</h2>
+            <p className="board-empty__hint">
               A context is a directory in your contexts folder holding a
               tend.context.ts. Write one and it appears here.
             </p>
           </div>
         ) : visibleContexts.length === 0 ? (
-          <p className="canvas-state" role="status">
+          <p className="board-state" role="status">
             No matching contexts or sessions.
           </p>
         ) : (
-          <div className="context-canvas">
+          <div className="context-board">
             {visibleContexts.map((context, index) => (
               <ContextRegion
                 key={context.id}
@@ -1231,7 +1231,7 @@ export function TendApp({
       </main>
       <SessionMoveTransitionLayer
         snapshot={snapshot}
-        canvas={canvasElement}
+        board={boardElement}
         skipSessionIds={draggedSessionMoves}
       />
       <AttachmentWindowManager

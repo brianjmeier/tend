@@ -1,7 +1,7 @@
 /**
  * Continuity for a session moved by a context or another client.
  *
- * The canvas publishes snapshots, not move events. This layer compares the
+ * The board publishes snapshots, not move events. This layer compares the
  * last committed locations with the next ones, then flies a lightweight ghost
  * between the two measured cards. Views composed from Tend's `SessionCard`
  * participate through its stable `data-session-id`; hand-written markup and
@@ -18,7 +18,7 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
-import type { TendCanvasSnapshot } from "./client"
+import type { TendBoardSnapshot } from "./client"
 
 type SessionLocation = {
   readonly contextId: string
@@ -35,7 +35,7 @@ type SessionFlight = SessionLocation & {
 }
 
 const locationsOf = (
-  snapshot: TendCanvasSnapshot,
+  snapshot: TendBoardSnapshot,
 ): ReadonlyMap<string, SessionLocation> =>
   new Map(
     snapshot.contexts.flatMap((context) =>
@@ -53,10 +53,10 @@ const locationsOf = (
     ),
   )
 
-const cardRectsIn = (canvas: HTMLElement): ReadonlyMap<string, DOMRect> =>
+const cardRectsIn = (board: HTMLElement): ReadonlyMap<string, DOMRect> =>
   new Map(
     Array.from(
-      canvas.querySelectorAll<HTMLElement>("[data-session-id]"),
+      board.querySelectorAll<HTMLElement>("[data-session-id]"),
     ).flatMap((element) => {
       const sessionId = element.dataset.sessionId
       if (sessionId === undefined) return []
@@ -72,13 +72,13 @@ const reducedMotionIsRequested = (): boolean =>
 
 export function SessionMoveTransitionLayer({
   snapshot,
-  canvas,
+  board,
   skipSessionIds,
 }: {
-  readonly snapshot: TendCanvasSnapshot | undefined
-  readonly canvas: RefObject<HTMLElement | null>
+  readonly snapshot: TendBoardSnapshot | undefined
+  readonly board: RefObject<HTMLElement | null>
   /** One-shot acknowledgements for moves the local drag preview already
-   *  showed. The layer consumes an id when that move reaches the canvas. */
+   *  showed. The layer consumes an id when that move reaches the board. */
   readonly skipSessionIds: RefObject<Set<string>>
 }) {
   const [flights, setFlights] = useState<readonly SessionFlight[]>([])
@@ -89,8 +89,8 @@ export function SessionMoveTransitionLayer({
   const previousRects = useRef<ReadonlyMap<string, DOMRect>>(new Map())
 
   useLayoutEffect(() => {
-    const canvasElement = canvas.current
-    if (snapshot === undefined || canvasElement === null) {
+    const boardElement = board.current
+    if (snapshot === undefined || boardElement === null) {
       previousLocations.current = new Map()
       previousRects.current = new Map()
       setFlights([])
@@ -125,7 +125,7 @@ export function SessionMoveTransitionLayer({
     const reducedMotion = reducedMotionIsRequested()
     const nextRects = reducedMotion
       ? new Map<string, DOMRect>()
-      : cardRectsIn(canvasElement)
+      : cardRectsIn(boardElement)
     if (!reducedMotion) {
       const nextFlights: SessionFlight[] = []
       for (const { sessionId, location, previous } of moves) {
@@ -158,7 +158,7 @@ export function SessionMoveTransitionLayer({
     }
     previousLocations.current = nextLocations
     previousRects.current = nextRects
-  }, [canvas, snapshot])
+  }, [board, snapshot])
 
   /* Animation events are the ordinary cleanup path. The timer is a bounded
      fallback for a window hidden or closed during the transition. */

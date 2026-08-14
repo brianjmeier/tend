@@ -12,15 +12,15 @@ import { cleanup, render } from "@testing-library/react"
 import type { ReactNode } from "react"
 import {
   TendViewProvider,
-  type TendCanvasContext,
-  type TendCanvasSession,
+  type TendBoardContext,
+  type TendBoardSession,
 } from "tend/ui"
 
 import { PullRequestStack, type PullRequest } from "./pull-request-stack"
 
 afterEach(cleanup)
 
-const aSession = (id: string, displayName: string): TendCanvasSession => ({
+const aSession = (id: string, displayName: string): TendBoardSession => ({
   id,
   displayName,
   alive: true,
@@ -31,8 +31,8 @@ const aSession = (id: string, displayName: string): TendCanvasSession => ({
 })
 
 const aContext = (
-  overrides: Partial<TendCanvasContext> = {},
-): TendCanvasContext => ({
+  overrides: Partial<TendBoardContext> = {},
+): TendBoardContext => ({
   id: "pr-babysitters",
   title: "PR Babysitters",
   updatedRevision: 0,
@@ -44,7 +44,7 @@ const aContext = (
   ...overrides,
 })
 
-const inRegion = (children: ReactNode, context: TendCanvasContext) =>
+const inRegion = (children: ReactNode, context: TendBoardContext) =>
   render(
     <TendViewProvider runtime={{ context, titleId: "context-title-0" }}>
       {children}
@@ -63,7 +63,7 @@ const aPullRequest = (number: number, baseRefName: string): PullRequest => ({
 
 describe("the shared pull request stack", () => {
   test("a PR stack's plate carries the fire its session card wears", () => {
-    const babysitter: TendCanvasSession = {
+    const babysitter: TendBoardSession = {
       ...aSession("sess-41", "#41 · babysitting"),
       card: {
         context: null,

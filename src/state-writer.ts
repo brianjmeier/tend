@@ -12,7 +12,7 @@
  * yes. Persistence is a whole-file write to a temporary name and an atomic
  * rename, so a crash leaves either the old document or the new one, never a
  * torn one. A replacement daemon restores whatever the last accepted write
- * left — the canvas survives retirement, draws included.
+ * left — the board survives retirement, draws included.
  *
  * Updates are synchronous pure functions. Anything that needs to wait — a
  * terminal spawn, an action body — waits *outside* the writer and enters only
@@ -77,7 +77,7 @@ const deepFreeze = <T>(value: T): T => {
   return value
 }
 
-/** Stamp only changes the canvas can observe. Callers may replace private
+/** Stamp only changes the board can observe. Callers may replace private
  *  launch, token, or terminal custody without perturbing context recency. */
 const stampUpdatedContexts = (
   previous: readonly ContextRecord[],

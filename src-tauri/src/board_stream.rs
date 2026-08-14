@@ -14,7 +14,7 @@ use tauri::ipc::Channel;
 
 use crate::uds::BridgeIssue;
 
-const REQUEST: &[u8] = b"GET /v1/canvas/stream HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+const REQUEST: &[u8] = b"GET /v1/board/stream HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
 const MAX_HEADER_BYTES: usize = 16 * 1024;
 const MAX_LINE_BYTES: usize = 1024;
 const BODY_CHUNK_BYTES: usize = 8 * 1024;
@@ -22,7 +22,7 @@ const STARTUP_CONNECT_RETRY: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-pub enum NativeCanvasTransportEvent {
+pub enum NativeBoardTransportEvent {
     Chunk { bytes: Vec<u8> },
     Closed,
 }
@@ -178,7 +178,7 @@ fn read_line<R: Read>(
 fn send_body<R: Read>(
     reader: &mut R,
     mut remaining: Option<u64>,
-    send: &mut impl FnMut(NativeCanvasTransportEvent) -> Result<(), ()>,
+    send: &mut impl FnMut(NativeBoardTransportEvent) -> Result<(), ()>,
     cancelled: &impl Fn() -> bool,
 ) -> Result<(), StreamFailure> {
     let mut buffer = [0_u8; BODY_CHUNK_BYTES];
@@ -197,7 +197,7 @@ fn send_body<R: Read>(
                 Err(StreamFailure::Bridge)
             };
         }
-        send(NativeCanvasTransportEvent::Chunk {
+        send(NativeBoardTransportEvent::Chunk {
             bytes: buffer[..read].to_vec(),
         })
         .map_err(|_| StreamFailure::Bridge)?;
@@ -209,7 +209,7 @@ fn send_body<R: Read>(
 
 fn send_chunked<R: Read>(
     reader: &mut R,
-    send: &mut impl FnMut(NativeCanvasTransportEvent) -> Result<(), ()>,
+    send: &mut impl FnMut(NativeBoardTransportEvent) -> Result<(), ()>,
     cancelled: &impl Fn() -> bool,
 ) -> Result<(), StreamFailure> {
     loop {
@@ -244,7 +244,7 @@ fn send_chunked<R: Read>(
 
 fn forward_response<R: Read>(
     reader: &mut R,
-    send: &mut impl FnMut(NativeCanvasTransportEvent) -> Result<(), ()>,
+    send: &mut impl FnMut(NativeBoardTransportEvent) -> Result<(), ()>,
     cancelled: &impl Fn() -> bool,
 ) -> Result<(), StreamFailure> {
     let (framing, prefix) = response_head(reader, cancelled)?;
@@ -254,12 +254,12 @@ fn forward_response<R: Read>(
         BodyFraming::ContentLength(length) => send_body(&mut body, Some(length), send, cancelled)?,
         BodyFraming::UntilEof => send_body(&mut body, None, send, cancelled)?,
     }
-    send(NativeCanvasTransportEvent::Closed).map_err(|_| StreamFailure::Bridge)
+    send(NativeBoardTransportEvent::Closed).map_err(|_| StreamFailure::Bridge)
 }
 
-pub fn stream_canvas(
+pub fn stream_board(
     socket_path: &Path,
-    channel: Channel<NativeCanvasTransportEvent>,
+    channel: Channel<NativeBoardTransportEvent>,
     shutdown: Arc<AtomicBool>,
 ) -> Result<(), BridgeIssue> {
     #[cfg(unix)]
@@ -316,14 +316,14 @@ mod tests {
     use tauri::ipc::Channel;
 
     use super::{
-        BODY_CHUNK_BYTES, NativeCanvasTransportEvent, StreamFailure, forward_response,
-        stream_canvas,
+        BODY_CHUNK_BYTES, NativeBoardTransportEvent, StreamFailure, forward_response,
+        stream_board,
     };
 
     #[test]
-    fn a_live_early_lock_keeps_the_canvas_bridge_waiting_for_startup() {
+    fn a_live_early_lock_keeps_the_board_bridge_waiting_for_startup() {
         let directory = std::env::temp_dir().join(format!(
-            "tend-native-canvas-startup-{}",
+            "tend-native-board-startup-{}",
             std::process::id(),
         ));
         let _ = std::fs::remove_dir_all(&directory);
@@ -343,7 +343,7 @@ mod tests {
         let (events_tx, events_rx) = mpsc::channel();
         let bridge_socket = socket_path.clone();
         let bridge = thread::spawn(move || {
-            stream_canvas(
+            stream_board(
                 &bridge_socket,
                 Channel::new(move |event| {
                     let _ = events_tx.send(event);
@@ -359,24 +359,24 @@ mod tests {
         let server = thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("accept delayed bridge");
             let mut request = [0_u8; 1024];
-            let _ = stream.read(&mut request).expect("read canvas request");
+            let _ = stream.read(&mut request).expect("read board request");
             stream
                 .write_all(
                     b"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nContent-Length: 6\r\n\r\n{\"a\"}\n",
                 )
-                .expect("write canvas response");
+                .expect("write board response");
         });
 
-        assert_eq!(bridge.join().expect("join canvas bridge"), Ok(()));
+        assert_eq!(bridge.join().expect("join board bridge"), Ok(()));
         server.join().expect("join delayed server");
         assert_eq!(events_rx.into_iter().count(), 2);
         std::fs::remove_dir_all(directory).expect("remove startup fixture");
     }
 
     #[test]
-    fn cancelling_a_canvas_bridge_releases_a_live_startup_wait() {
+    fn cancelling_a_board_bridge_releases_a_live_startup_wait() {
         let directory = std::env::temp_dir().join(format!(
-            "tend-native-canvas-startup-cancel-{}",
+            "tend-native-board-startup-cancel-{}",
             std::process::id(),
         ));
         let _ = std::fs::remove_dir_all(&directory);
@@ -394,7 +394,7 @@ mod tests {
         let cancellation = Arc::new(AtomicBool::new(false));
         let bridge_cancellation = cancellation.clone();
         let bridge = thread::spawn(move || {
-            stream_canvas(
+            stream_board(
                 &socket_path,
                 Channel::new(|_| Ok(())),
                 bridge_cancellation,
@@ -429,10 +429,10 @@ mod tests {
         assert_eq!(
             events,
             vec![
-                NativeCanvasTransportEvent::Chunk {
+                NativeBoardTransportEvent::Chunk {
                     bytes: b"{\"a\"}\n".to_vec(),
                 },
-                NativeCanvasTransportEvent::Closed,
+                NativeBoardTransportEvent::Closed,
             ],
         );
         assert_eq!(
@@ -482,7 +482,7 @@ mod tests {
         let outcome = forward_response(
             &mut Cursor::new(response),
             &mut |event| match event {
-                NativeCanvasTransportEvent::Chunk { bytes } if delivered.is_empty() => {
+                NativeBoardTransportEvent::Chunk { bytes } if delivered.is_empty() => {
                     delivered.push(bytes);
                     Ok(())
                 }
@@ -519,12 +519,12 @@ mod tests {
     #[test]
     fn uds_failures_return_only_the_safe_bridge_issue() {
         let missing = std::env::temp_dir().join(format!(
-            "tend-native-missing-canvas-{}.sock",
+            "tend-native-missing-board-{}.sock",
             std::process::id(),
         ));
         let channel = Channel::new(|_| Ok(()));
 
-        let issue = stream_canvas(&missing, channel, Arc::new(AtomicBool::new(false)))
+        let issue = stream_board(&missing, channel, Arc::new(AtomicBool::new(false)))
             .expect_err("missing socket must fail");
 
         assert_eq!(issue.code, "bridge-unavailable");

@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test"
 
 import { TEND_BUILD_ID } from "../../src/wire-vocabulary"
 import {
-  createCanvasStreamConsumer,
-  type CanvasStreamHandlers,
-} from "./canvas-stream"
-import type { TendCanvasSnapshot } from "./client"
+  createBoardStreamConsumer,
+  type BoardStreamHandlers,
+} from "./board-stream"
+import type { TendBoardSnapshot } from "./client"
 
 const wireContext = (overrides: Record<string, unknown> = {}) => ({
   id: "pr-babysitters",
@@ -30,11 +30,11 @@ const wireContext = (overrides: Record<string, unknown> = {}) => ({
 })
 
 const collect = () => {
-  const snapshots: TendCanvasSnapshot[] = []
+  const snapshots: TendBoardSnapshot[] = []
   const failures: string[] = []
   const skews: string[] = []
   let closed = 0
-  const handlers: CanvasStreamHandlers = {
+  const handlers: BoardStreamHandlers = {
     onSnapshot: (snapshot) => {
       snapshots.push(snapshot)
     },
@@ -89,10 +89,10 @@ const snapshotLine = (
   snapshot,
 })
 
-describe("createCanvasStreamConsumer", () => {
-  test("hello, status, snapshot — the canvas arrives", () => {
+describe("createBoardStreamConsumer", () => {
+  test("hello, status, snapshot — the board arrives", () => {
     const world = collect()
-    const consumer = createCanvasStreamConsumer(world.handlers)
+    const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
     consumer.receive(
       snapshotLine({ revision: 1, contexts: [wireContext()] }, 2),
@@ -111,7 +111,7 @@ describe("createCanvasStreamConsumer", () => {
 
   test("a context without its live recency stamp is a protocol failure", () => {
     const world = collect()
-    const consumer = createCanvasStreamConsumer(world.handlers)
+    const consumer = createBoardStreamConsumer(world.handlers)
     const { updatedRevision: _, ...legacyContext } = wireContext()
     opening(consumer)
     consumer.receive(
@@ -125,7 +125,7 @@ describe("createCanvasStreamConsumer", () => {
     "a malformed live recency stamp %p is a protocol failure",
     (updatedRevision) => {
       const world = collect()
-      const consumer = createCanvasStreamConsumer(world.handlers)
+      const consumer = createBoardStreamConsumer(world.handlers)
       opening(consumer)
       consumer.receive(
         snapshotLine({ revision: 12, contexts: [wireContext({ updatedRevision })] }, 2),
@@ -139,7 +139,7 @@ describe("createCanvasStreamConsumer", () => {
 
   test("a hello from a different build is skew, not corruption", () => {
     const world = collect()
-    const consumer = createCanvasStreamConsumer(world.handlers)
+    const consumer = createBoardStreamConsumer(world.handlers)
     consumer.receive({
       protocolVersion: 1,
       daemonInstanceId: "d-1",
@@ -154,7 +154,7 @@ describe("createCanvasStreamConsumer", () => {
 
   test("an unknown key on a context is a labeled protocol failure, never a silent skip", () => {
     const world = collect()
-    const consumer = createCanvasStreamConsumer(world.handlers)
+    const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
     consumer.receive(
       snapshotLine(
@@ -169,7 +169,7 @@ describe("createCanvasStreamConsumer", () => {
 
   test("the mail summary is decoded, and a line without one is refused loudly", () => {
     const world = collect()
-    const consumer = createCanvasStreamConsumer(world.handlers)
+    const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
 
     consumer.receive(
@@ -222,7 +222,7 @@ describe("createCanvasStreamConsumer", () => {
 
   test("draw and both card slots are exempt — any JSON shape rides through", () => {
     const world = collect()
-    const consumer = createCanvasStreamConsumer(world.handlers)
+    const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
     const oddDraw = { type: "unrecognized", nested: [{ deep: { keys: 1 } }] }
     consumer.receive(
@@ -258,7 +258,7 @@ describe("createCanvasStreamConsumer", () => {
 
   test("a frame kind outside the pinned list is refused", () => {
     const world = collect()
-    const consumer = createCanvasStreamConsumer(world.handlers)
+    const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
     consumer.receive(
       snapshotLine(
@@ -277,7 +277,7 @@ describe("createCanvasStreamConsumer", () => {
 
   test("a known frame rides through", () => {
     const world = collect()
-    const consumer = createCanvasStreamConsumer(world.handlers)
+    const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
     consumer.receive(
       snapshotLine(
@@ -298,9 +298,9 @@ describe("createCanvasStreamConsumer", () => {
     })
   })
 
-  test("a stale revision is ignored — clients keep the newest canvas", () => {
+  test("a stale revision is ignored — clients keep the newest board", () => {
     const world = collect()
-    const consumer = createCanvasStreamConsumer(world.handlers)
+    const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
     consumer.receive(snapshotLine({ revision: 5, contexts: [] }, 2))
     consumer.receive(snapshotLine({ revision: 3, contexts: [] }, 3))
@@ -313,7 +313,7 @@ describe("createCanvasStreamConsumer", () => {
 
   test("a sequence gap is a protocol failure", () => {
     const world = collect()
-    const consumer = createCanvasStreamConsumer(world.handlers)
+    const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
     consumer.receive(snapshotLine({ revision: 1, contexts: [] }, 5))
     expect(world.failures.length).toBe(1)
@@ -321,7 +321,7 @@ describe("createCanvasStreamConsumer", () => {
 
   test("an envelope missing its type is refused", () => {
     const world = collect()
-    const consumer = createCanvasStreamConsumer(world.handlers)
+    const consumer = createBoardStreamConsumer(world.handlers)
     consumer.receive({
       protocolVersion: 1,
       daemonInstanceId: "d-1",
@@ -333,7 +333,7 @@ describe("createCanvasStreamConsumer", () => {
 
   test("a session missing a fact is refused, naming the path", () => {
     const world = collect()
-    const consumer = createCanvasStreamConsumer(world.handlers)
+    const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
     consumer.receive(
       snapshotLine(
@@ -362,7 +362,7 @@ describe("createCanvasStreamConsumer", () => {
 
   test("a view href rides through", () => {
     const world = collect()
-    const consumer = createCanvasStreamConsumer(world.handlers)
+    const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
     consumer.receive(
       snapshotLine(
@@ -385,7 +385,7 @@ describe("createCanvasStreamConsumer", () => {
 
   test("a pending version rides through as the one strict ready fact", () => {
     const world = collect()
-    const consumer = createCanvasStreamConsumer(world.handlers)
+    const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
     consumer.receive(
       snapshotLine(

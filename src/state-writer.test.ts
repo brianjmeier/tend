@@ -407,7 +407,7 @@ describe("subscribe isolation", () => {
 })
 
 describe("restore", () => {
-  test("a replacement writer restores the document — the canvas survives retirement, draws included", async () => {
+  test("a replacement writer restores the document — the board survives retirement, draws included", async () => {
     const directory = await temporaryStateDirectory()
     const first = await openStateWriter({ stateDirectory: directory })
     await first.write((document) =>

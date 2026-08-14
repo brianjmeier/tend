@@ -27,7 +27,7 @@ import {
   treeOf,
   useSessionIndex,
   type DefaultCardDraw,
-  type TendCanvasSession,
+  type TendBoardSession,
 } from "tend/ui"
 
 /**
@@ -108,7 +108,7 @@ const prChips = (pullRequest: PullRequest): string[] => [
 /* The fallback join only: a session whose card has not been drawn yet is
    matched by the number in its display name. Once the loop draws the card,
    the slot's own `key` is the correlation and the name is just a name. */
-const prNumberFrom = (session: TendCanvasSession): number | undefined => {
+const prNumberFrom = (session: TendBoardSession): number | undefined => {
   const match = session.displayName.match(/^#([1-9][0-9]*) · /)
   return match === null ? undefined : Number(match[1])
 }

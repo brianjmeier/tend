@@ -75,7 +75,7 @@ export type SessionAwaitAnswer =
   | { kind: "session"; state: SessionAwaitState }
   | { kind: "timeout" }
 
-/** The lifecycle states a wait may name. `gone` is off the canvas — killed
+/** The lifecycle states a wait may name. `gone` is off the board — killed
  *  or archived; either way the session is no longer there. */
 export type SessionAwaitState = "resting" | "alive" | "gone"
 
@@ -114,7 +114,7 @@ export interface Tend<Region = unknown, Card = unknown> {
   sessions: {
     /** Verb: spawn a session. Records the context's machine + terminal on it. */
     spawn(input: { displayName: string; launch: Launch }): Promise<{ id: string }>
-    /** Verb: kill a session — removes it from the canvas. */
+    /** Verb: kill a session — removes it from the board. */
     kill(id: string): Promise<void>
     /** Verb: revive a dead session — clears the terminal's remnant of it,
      *  re-runs the recorded launch: same id, same card. Reviving an
@@ -125,7 +125,7 @@ export interface Tend<Region = unknown, Card = unknown> {
     move(id: string, contextId: string): Promise<void>
     /** Verb: update a session's card UI — the caller's slot on that card. */
     draw(id: string, card: Card): Promise<void>
-    /** Verb: archive a session — off the canvas into the document's
+    /** Verb: archive a session — off the board into the document's
      *  archive, record kept whole; the terminal's session is killed. */
     archive(id: string): Promise<void>
     /** Verb: restore an archived session — back onto its owning context's
@@ -268,7 +268,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "sessions.kill",
     kind: "verb",
-    description: "Kill a session and remove it from the canvas.",
+    description: "Kill a session and remove it from the board.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -317,7 +317,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "sessions.archive",
     kind: "verb",
-    description: "Archive a session off the canvas.",
+    description: "Archive a session off the board.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -328,7 +328,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "sessions.restore",
     kind: "verb",
-    description: "Restore an archived session to the canvas.",
+    description: "Restore an archived session to the board.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -681,7 +681,7 @@ export type ArrivalSection<Region, Card> = {
   ): Promise<void> | void
 }
 
-/** Why a session is leaving the canvas — the two dispositions the one
+/** Why a session is leaving the board — the two dispositions the one
  *  archive/kill implementation commits (§6). */
 export type SessionRemovalReason = "archive" | "kill"
 
@@ -724,7 +724,7 @@ export type ContextConfig<Region = unknown, Card = unknown> = {
 
 /**
  * Names that ride the `actions.<contextId>.<action>` route namespace and
- * the canvas: one line, no dots (the route separator), no spaces. The rule
+ * the board: one line, no dots (the route separator), no spaces. The rule
  * is mechanical, not aesthetic — a dotted id cannot be parsed back off the
  * wire.
  */

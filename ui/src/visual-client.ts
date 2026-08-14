@@ -6,8 +6,8 @@ import {
 } from "./client"
 
 /**
- * The visual canvas uses the same stateful in-memory client as component
- * tests — `publish` included, so a harness scenario can move the canvas the
+ * The visual board uses the same stateful in-memory client as component
+ * tests — `publish` included, so a harness scenario can move the board the
  * way production snapshots do.
  */
 export const createVisualTendClient = (

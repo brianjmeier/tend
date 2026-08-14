@@ -325,7 +325,7 @@ const eventually = async (check: () => void): Promise<void> => {
 }
 
 describe("the walking skeleton", () => {
-  test("one context file on disk renders on the canvas, loop running", async () => {
+  test("one context file on disk renders on the board, loop running", async () => {
     const { contextsRoot, writer, host } = await openWorld()
     await writeContextDirectory(
       contextsRoot,
@@ -2091,7 +2091,7 @@ describe("the walking skeleton", () => {
     expect(contextsOf(writer)[0].conditions).toEqual([])
   })
 
-  test("a removed directory with no sessions leaves the canvas", async () => {
+  test("a removed directory with no sessions leaves the board", async () => {
     const { contextsRoot, writer, host } = await openWorld()
     const directory = await writeContextDirectory(
       contextsRoot,
@@ -3970,7 +3970,7 @@ describe("the walking skeleton", () => {
     expect(context.view).toBeNull()
   })
 
-  test("the canvas order is the sorted discovery order", async () => {
+  test("the board order is the sorted discovery order", async () => {
     const { contextsRoot, writer, host } = await openWorld()
     await writeContextDirectory(
       contextsRoot,

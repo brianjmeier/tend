@@ -2,13 +2,13 @@ import "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
-import { TendViewProvider, type TendCanvasContext } from "tend/ui"
+import { TendViewProvider, type TendBoardContext } from "tend/ui"
 
 import ShellsView from "./tend.view"
 
 afterEach(cleanup)
 
-const context = (sessions: TendCanvasContext["sessions"] = []) => ({
+const context = (sessions: TendBoardContext["sessions"] = []) => ({
   id: "shells",
   title: "Shells",
   updatedRevision: 0,
@@ -65,9 +65,9 @@ describe("the Shells view", () => {
       mail: { revision: 0, count: 0 },
       card: { context: null, agent: null },
     }
-    const canvasContext = context([shell])
+    const boardContext = context([shell])
     const view = render(
-      <TendViewProvider runtime={{ context: canvasContext, titleId: "shells-title" }}>
+      <TendViewProvider runtime={{ context: boardContext, titleId: "shells-title" }}>
         <ShellsView
           draw={null}
           sessions={[shell]}

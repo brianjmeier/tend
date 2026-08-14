@@ -1,9 +1,9 @@
 /**
- * The renderer's view of the world: the canvas as decoded off the wire
+ * The renderer's view of the world: the board as decoded off the wire
  * (§7), the client port the app holds, and the fake that stands in for it
  * under test.
  *
- * The canvas types mirror the snapshot exactly — facts and opaque draws,
+ * The board types mirror the snapshot exactly — facts and opaque draws,
  * nothing interpreted. `draw` and both card slots are `unknown` on purpose:
  * Tend transports them to the components that declared their shapes and
  * never looks inside.
@@ -26,10 +26,10 @@ export interface TendSettings {
 }
 
 // ---------------------------------------------------------------------------
-// The canvas (§7), one-to-one with the snapshot document.
+// The board (§7), one-to-one with the snapshot document.
 // ---------------------------------------------------------------------------
 
-export interface TendCanvasSession {
+export interface TendBoardSession {
   readonly id: string
   readonly displayName: string
   readonly alive: boolean
@@ -45,12 +45,12 @@ export interface TendCanvasSession {
   readonly card: { readonly context: unknown; readonly agent: unknown }
 }
 
-export interface TendCanvasFrame {
+export interface TendBoardFrame {
   readonly kind: FrameKind
   readonly detail: string
 }
 
-export interface TendCanvasContext {
+export interface TendBoardContext {
   readonly id: string
   readonly title: string
   /** One reading-daemon clock shared by every context in this snapshot. */
@@ -59,13 +59,13 @@ export interface TendCanvasContext {
   readonly draw: unknown
   readonly view: { readonly href: string; readonly fingerprint: string } | null
   readonly pendingVersion: { readonly fingerprint: string } | null
-  readonly sessions: readonly TendCanvasSession[]
-  readonly frame: TendCanvasFrame | null
+  readonly sessions: readonly TendBoardSession[]
+  readonly frame: TendBoardFrame | null
 }
 
-export interface TendCanvasSnapshot {
+export interface TendBoardSnapshot {
   readonly revision: number
-  readonly contexts: readonly TendCanvasContext[]
+  readonly contexts: readonly TendBoardContext[]
 }
 
 // ---------------------------------------------------------------------------
@@ -130,11 +130,11 @@ export type TendClientState =
   | {
       readonly status: "connecting"
       readonly settings?: TendSettings
-      readonly snapshot?: TendCanvasSnapshot
+      readonly snapshot?: TendBoardSnapshot
     }
   | {
       readonly status: "ready"
-      readonly snapshot: TendCanvasSnapshot
+      readonly snapshot: TendBoardSnapshot
       readonly settings: TendSettings
     }
   | {
@@ -143,7 +143,7 @@ export type TendClientState =
         readonly code: TendClientIssueCode
         readonly message: string
       }
-      readonly snapshot?: TendCanvasSnapshot
+      readonly snapshot?: TendBoardSnapshot
       readonly settings?: TendSettings
     }
 
@@ -179,7 +179,7 @@ export interface TendArchivedSession {
 
 /** The exact host commit a reload caller must see and present before the
  *  old region becomes interactive again. Its revision belongs to the host's
- *  source document, never to the renderer's merged canvas clock. */
+ *  source document, never to the renderer's merged board clock. */
 export interface TendReloadReceipt {
   readonly fingerprint: string
   readonly revision: number
@@ -277,26 +277,26 @@ const deepFreeze = <Value>(value: Value): Value => {
  * same implementation.
  */
 export const asProductionRepublishes = (
-  snapshot: TendCanvasSnapshot,
-): TendCanvasSnapshot =>
-  deepFreeze(JSON.parse(JSON.stringify(snapshot)) as TendCanvasSnapshot)
+  snapshot: TendBoardSnapshot,
+): TendBoardSnapshot =>
+  deepFreeze(JSON.parse(JSON.stringify(snapshot)) as TendBoardSnapshot)
 
 /* Honest by default: a harness with no daemon refuses the verbs the way
    production would refuse without a socket — a test that needs them passes
    its own spies. */
 const sessionVerbsUnavailable: TendSessionVerbsPort = {
-  kill: () => Promise.reject(new Error("There is no daemon behind this canvas.")),
+  kill: () => Promise.reject(new Error("There is no daemon behind this board.")),
   revive: () =>
-    Promise.reject(new Error("There is no daemon behind this canvas.")),
-  move: () => Promise.reject(new Error("There is no daemon behind this canvas.")),
+    Promise.reject(new Error("There is no daemon behind this board.")),
+  move: () => Promise.reject(new Error("There is no daemon behind this board.")),
   archive: () =>
-    Promise.reject(new Error("There is no daemon behind this canvas.")),
+    Promise.reject(new Error("There is no daemon behind this board.")),
   restore: () =>
-    Promise.reject(new Error("There is no daemon behind this canvas.")),
+    Promise.reject(new Error("There is no daemon behind this board.")),
   rename: () =>
-    Promise.reject(new Error("There is no daemon behind this canvas.")),
-  send: () => Promise.reject(new Error("There is no daemon behind this canvas.")),
-  /* Reads, not writes: a daemonless canvas has an empty archive and empty
+    Promise.reject(new Error("There is no daemon behind this board.")),
+  send: () => Promise.reject(new Error("There is no daemon behind this board.")),
+  /* Reads, not writes: a daemonless board has an empty archive and empty
      mailboxes, the same way it has an empty snapshot — each drawer renders
      its empty state. */
   messages: (_id, afterRevision) =>
@@ -307,13 +307,13 @@ const sessionVerbsUnavailable: TendSessionVerbsPort = {
 /* The reads a view rides refuse the same way: no daemon, no bundle, no
    action route — a test that renders a custom view passes its own. */
 const fetchViewBundleUnavailable = (): Promise<string> =>
-  Promise.reject(new Error("There is no daemon behind this canvas."))
+  Promise.reject(new Error("There is no daemon behind this board."))
 
 const dispatchActionUnavailable = (): Promise<object> =>
-  Promise.reject(new Error("There is no daemon behind this canvas."))
+  Promise.reject(new Error("There is no daemon behind this board."))
 
 const reloadContextUnavailable = (): Promise<TendReloadReceipt> =>
-  Promise.reject(new Error("There is no daemon behind this canvas."))
+  Promise.reject(new Error("There is no daemon behind this board."))
 
 const attachmentUnavailable: TendAttachmentPort = {
   attach: () =>

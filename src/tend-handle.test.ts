@@ -128,7 +128,7 @@ describe("tend.draw", () => {
     await writer.close()
   })
 
-  test("drawing to a context that is not on the canvas is a speakable error", async () => {
+  test("drawing to a context that is not on the board is a speakable error", async () => {
     const writer = await openSeededWriter()
     const tend = makeTendHandle({ contextId: "gone", writer })
     await expect(tend.draw({ any: "thing" })).rejects.toThrow(/gone/)

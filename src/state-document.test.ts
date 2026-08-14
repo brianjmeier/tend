@@ -122,7 +122,7 @@ describe("frameOf", () => {
 })
 
 describe("projectSnapshot", () => {
-  test("an empty document projects the empty canvas", () => {
+  test("an empty document projects the empty board", () => {
     expect(projectSnapshot(emptyStateDocument())).toEqual({
       revision: 0,
       contexts: [],

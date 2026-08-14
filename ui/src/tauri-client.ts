@@ -3,13 +3,13 @@
  * `TendClientPort` the app holds.
  *
  * Bootstrap asks the shell to ensure a daemon and answer the settings; the
- * canvas stream rides a Tauri channel into the §7 decoder; the attachment
+ * board stream rides a Tauri channel into the §7 decoder; the attachment
  * port is the shell's PTY. What failure looks like is this module's whole
  * craft:
  *
  * - A stream that dies before its first event retries briefly (the daemon
  *   may still be binding its socket after a spawn — the readiness grace).
- * - A stream that dies after a canvas was seen recovers silently, twice,
+ * - A stream that dies after a board was seen recovers silently, twice,
  *   before it admits unavailability — an upgrade handshake retires daemons
  *   mid-flight and the replacement is usually up in a breath.
  * - A daemon of a different build is named and never retried: retrying
@@ -20,9 +20,9 @@ import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core"
 
 import { hasExactKeys, isRecord } from "../../src/wire-vocabulary"
 import {
-  createCanvasStreamConsumer,
-  type CanvasStreamHandlers,
-} from "./canvas-stream"
+  createBoardStreamConsumer,
+  type BoardStreamHandlers,
+} from "./board-stream"
 import type {
   TendArchivedSession,
   TendAttachmentEvent,
@@ -44,7 +44,7 @@ const MAX_STREAM_START_ATTEMPTS = 3
 const MAX_CONNECTION_RECOVERY_ATTEMPTS = 2
 const STREAM_RETRY_DELAYS_MS = [75, 150] as const
 const CONNECTION_RECOVERY_DELAYS_MS = [250, 500] as const
-const MAX_CANVAS_STREAM_BUFFER_LENGTH = 4 * 1024 * 1024
+const MAX_BOARD_STREAM_BUFFER_LENGTH = 4 * 1024 * 1024
 
 export const LOCAL_BUILD_SKEW_ISSUE = {
   code: "daemon-build-skew",
@@ -73,7 +73,7 @@ export type NativeInvoke = (
     | "native_bootstrap"
     | "native_settings_get"
     | "native_settings_update"
-    | "native_canvas_stream"
+    | "native_board_stream"
     | "native_daemon_request"
     | "native_attachment_attach"
     | "native_attachment_write"
@@ -86,7 +86,7 @@ export interface TauriTendClientPort extends TendClientPort {
   readonly refreshSettings: () => Promise<TendSettings>
 }
 
-export interface NativeCanvasChannel {
+export interface NativeBoardChannel {
   onmessage: (event: unknown) => void
 }
 
@@ -95,7 +95,7 @@ export interface NativeAttachmentChannel {
 }
 
 export interface TauriTendClientOptions {
-  readonly createChannel?: () => NativeCanvasChannel
+  readonly createChannel?: () => NativeBoardChannel
   readonly createAttachmentChannel?: () => NativeAttachmentChannel
   readonly now?: () => number
   readonly waitBeforeConnectionRecovery?: (
@@ -107,7 +107,7 @@ export interface TauriTendClientOptions {
 const invokeFromTauri: NativeInvoke = (command, args) =>
   tauriInvoke(command, args)
 
-const createTauriChannel = (): NativeCanvasChannel => new Channel<unknown>()
+const createTauriChannel = (): NativeBoardChannel => new Channel<unknown>()
 
 const createTauriAttachmentChannel = (): NativeAttachmentChannel =>
   new Channel<unknown>()
@@ -223,7 +223,7 @@ const fetchViewBundleOverBridge = async (
   })
   if (status !== 200) {
     throw new Error(
-      "The Tend daemon no longer serves this view bundle. The canvas catches up on its next snapshot.",
+      "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot.",
     )
   }
   return text
@@ -349,13 +349,13 @@ const decodeNativeAttachmentEvent = (value: unknown): TendAttachmentEvent => {
 
 /**
  * The native shell forwards the daemon's NDJSON body as byte chunks. This
- * adapter owns only that transport framing; the canvas consumer below remains
+ * adapter owns only that transport framing; the board consumer below remains
  * the single authority for the decoded wire vocabulary. Its framing rules
  * match the in-process daemon client: fatal UTF-8, a bounded buffer, and a
  * newline after every record.
  */
-const createNativeCanvasTransportDecoder = (
-  handlers: CanvasStreamHandlers,
+const createNativeBoardTransportDecoder = (
+  handlers: BoardStreamHandlers,
 ) => {
   const decoder = new TextDecoder("utf-8", { fatal: true })
   let buffered = ""
@@ -366,7 +366,7 @@ const createNativeCanvasTransportDecoder = (
     terminal = true
     handlers.onProtocolFailure(detail)
   }
-  const wireConsumer = createCanvasStreamConsumer({
+  const wireConsumer = createBoardStreamConsumer({
     ...handlers,
     onProtocolFailure: fail,
     onBuildSkew: (buildId) => {
@@ -379,16 +379,16 @@ const createNativeCanvasTransportDecoder = (
   const receiveLine = (line: string): boolean => {
     if (
       line.length === 0 ||
-      line.length > MAX_CANVAS_STREAM_BUFFER_LENGTH
+      line.length > MAX_BOARD_STREAM_BUFFER_LENGTH
     ) {
-      fail("the native canvas transport sent an invalid NDJSON line")
+      fail("the native board transport sent an invalid NDJSON line")
       return false
     }
     let event: unknown
     try {
       event = JSON.parse(line)
     } catch {
-      fail("the native canvas transport sent malformed NDJSON")
+      fail("the native board transport sent malformed NDJSON")
       return false
     }
     wireConsumer.receive(event)
@@ -411,16 +411,16 @@ const createNativeCanvasTransportDecoder = (
     try {
       buffered += decoder.decode()
     } catch {
-      fail("the native canvas transport sent invalid UTF-8")
+      fail("the native board transport sent invalid UTF-8")
       return
     }
     if (!receiveCompleteLines()) return
-    if (buffered.length > MAX_CANVAS_STREAM_BUFFER_LENGTH) {
-      fail("the native canvas transport exceeded its NDJSON buffer limit")
+    if (buffered.length > MAX_BOARD_STREAM_BUFFER_LENGTH) {
+      fail("the native board transport exceeded its NDJSON buffer limit")
       return
     }
     if (buffered.length !== 0) {
-      fail("the native canvas transport ended without an NDJSON newline")
+      fail("the native board transport ended without an NDJSON newline")
       return
     }
     terminal = true
@@ -442,12 +442,12 @@ const createNativeCanvasTransportDecoder = (
             stream: true,
           })
         } catch {
-          fail("the native canvas transport sent invalid UTF-8")
+          fail("the native board transport sent invalid UTF-8")
           return
         }
         if (!receiveCompleteLines()) return
-        if (buffered.length > MAX_CANVAS_STREAM_BUFFER_LENGTH) {
-          fail("the native canvas transport exceeded its NDJSON buffer limit")
+        if (buffered.length > MAX_BOARD_STREAM_BUFFER_LENGTH) {
+          fail("the native board transport exceeded its NDJSON buffer limit")
           return
         }
         return
@@ -460,7 +460,7 @@ const createNativeCanvasTransportDecoder = (
         finish()
         return
       }
-      fail("the native canvas transport sent a malformed event")
+      fail("the native board transport sent a malformed event")
     },
     closed: finish,
   }
@@ -725,7 +725,7 @@ export const createTauriTendClient = (
     return recovery.promise
   }
 
-  const startCanvasStream = (
+  const startBoardStream = (
     settings: TendSettings,
     startNumber = 1,
     readinessDeadline?: number,
@@ -735,12 +735,12 @@ export const createTauriTendClient = (
     const channel = (options.createChannel ?? createTauriChannel)()
     let receivedEvent = false
     /* The settings as they stand now, not as they stood when this stream
-       opened. A snapshot arrives on every canvas tick, and republishing the
+       opened. A snapshot arrives on every board tick, and republishing the
        booted-with settings under it silently undid whatever the person had
        just saved — the appearance they chose snapped back a tick later. The
        stream's own copy remains the fallback for a state that has none. */
     const currentSettings = () => state.settings ?? settings
-    const consumer = createNativeCanvasTransportDecoder({
+    const consumer = createNativeBoardTransportDecoder({
       onSnapshot: (snapshot) => {
         if (!isCurrent()) return
         lastSnapshot = snapshot
@@ -755,7 +755,7 @@ export const createTauriTendClient = (
           unavailableState(
             {
               code: "protocol-unavailable",
-              message: `Tend received invalid canvas data (${detail}). Retry to reconnect.`,
+              message: `Tend received invalid board data (${detail}). Retry to reconnect.`,
             },
             currentSettings(),
           ),
@@ -763,7 +763,7 @@ export const createTauriTendClient = (
       },
       /* The daemon outlives the application, and the shell joins any daemon
          whose health probe passes — so a build left running by a previous
-         install gets adopted, answers protocol 1, and then speaks a canvas
+         install gets adopted, answers protocol 1, and then speaks a board
          this renderer was not built for. Naming it is the whole fix: the
          person needs to replace the daemon, and no amount of retrying does
          that. */
@@ -771,7 +771,7 @@ export const createTauriTendClient = (
         if (!isCurrent()) return
         /* The verdict is final and the stream that earned it is condemned:
            invalidate the attempt so the skewed daemon's next lines — a
-           canvas this renderer was not built for, or a decode refusal that
+           board this renderer was not built for, or a decode refusal that
            would re-collapse skew into retryable corruption — are never
            heard over it. */
         streamAttempt += 1
@@ -792,7 +792,7 @@ export const createTauriTendClient = (
       consumer.receive(event)
     }
     void Promise.resolve()
-      .then(() => invoke("native_canvas_stream", { channel }))
+      .then(() => invoke("native_board_stream", { channel }))
       .then(
         () => {
           if (isCurrent()) consumer.closed()
@@ -811,7 +811,7 @@ export const createTauriTendClient = (
               return
             }
             if (!isCurrent()) return
-            startCanvasStream(settings, startNumber + 1, readinessDeadline)
+            startBoardStream(settings, startNumber + 1, readinessDeadline)
             return
           }
           consumer.closed()
@@ -867,7 +867,7 @@ export const createTauriTendClient = (
         ...(lastSnapshot === undefined ? {} : { snapshot: lastSnapshot }),
       })
     }
-    startCanvasStream(
+    startBoardStream(
       result.settings,
       1,
       result.daemon.status === "spawned"

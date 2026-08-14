@@ -273,7 +273,7 @@ test("a remote daemon captures its private active generation before serving", as
 
     expect(await health?.json()).toMatchObject({ artifactGeneration: expected })
     const hello = await readFirstLine(
-      await unixFetch("http://tend.local/v1/canvas/stream", {
+      await unixFetch("http://tend.local/v1/board/stream", {
         unix: socketPath,
       }),
     )
@@ -292,7 +292,7 @@ test("a remote daemon captures its private active generation before serving", as
     ).toMatchObject({ artifactGeneration: expected })
     expect(
       await readFirstLine(
-        await unixFetch("http://tend.local/v1/canvas/stream", {
+        await unixFetch("http://tend.local/v1/board/stream", {
           unix: socketPath,
         }),
       ),

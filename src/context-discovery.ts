@@ -4,7 +4,7 @@
  *
  * Contexts are the direct child directories of the contexts root holding a
  * `tend.context.ts` — one level deep, sorted by name, which is the stable
- * discovery order the canvas keeps. Dot-names and `.bak` names sit out at
+ * discovery order the board keeps. Dot-names and `.bak` names sit out at
  * every level: a dot-file or `.bak` file is skipped, a dot-directory or
  * `.bak` directory is skipped whole.
  *
@@ -99,7 +99,7 @@ export const discoverContextDirectories = async (
   } catch (error) {
     /* No root yet is no contexts yet — first boot, nothing written. Only
        "not there" gets that grace: a permissions or I/O failure must not
-       read as an empty canvas that quietly dismantles every region — it
+       read as an empty board that quietly dismantles every region — it
        throws, and the reconcile dies where the probe can see it. */
     if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return []
     throw error
@@ -483,7 +483,7 @@ export const collectContextTransferSnapshotInProcess = async (
       posix.isAbsolute(identity)
     )
   }
-  /* The shared root is derived from the logical directory the canvas
+  /* The shared root is derived from the logical directory the board
      addresses — the derivation the view build uses — so a symlinked context
      directory cannot leave discovery hashing a different `ui` directory than
      the one the view resolves against. Both the derived root and its

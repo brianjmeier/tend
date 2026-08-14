@@ -43,7 +43,7 @@ test("condition order is decided inside the writer: clear then same failure leav
   await writer.close()
 })
 
-test("a true narration no-op does not advance the canvas revision", async () => {
+test("a true narration no-op does not advance the board revision", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-narration-"))
   const writer = await openStateWriter({ stateDirectory: directory })
   await writer.write((document) => ({

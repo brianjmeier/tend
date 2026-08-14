@@ -7,7 +7,7 @@
  * speaks — it replaces exactly the kind it is given and leaves every other
  * writer's narration alone, so per-kind ownership holds by construction.
  * An unchanged detail (or an already-clear condition) writes nothing at all:
- * the canvas only hears about a condition when it has something to say.
+ * the board only hears about a condition when it has something to say.
  *
  * The loop host, the session host, and hosting each wrap this with their own
  * kind; a caller may only narrate kinds it owns.

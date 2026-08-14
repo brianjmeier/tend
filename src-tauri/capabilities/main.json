@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The Tend canvas can use only application commands registered by the narrow Rust invoke bridge.",
+  "description": "The Tend board can use only application commands registered by the narrow Rust invoke bridge.",
   "windows": ["main"],
   "permissions": [
     "core:event:allow-listen",

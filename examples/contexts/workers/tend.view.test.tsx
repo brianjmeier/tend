@@ -2,16 +2,16 @@ import "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
-import { TendViewProvider, type TendCanvasContext } from "tend/ui"
+import { TendViewProvider, type TendBoardContext } from "tend/ui"
 
 import WorkersView from "./tend.view"
 import type { WorkerCard } from "./types"
 
 afterEach(cleanup)
 
-const canvasContext = (
-  sessions: TendCanvasContext["sessions"],
-): TendCanvasContext => ({
+const boardContext = (
+  sessions: TendBoardContext["sessions"],
+): TendBoardContext => ({
   id: "workers",
   title: "Workers",
   updatedRevision: 0,
@@ -34,7 +34,7 @@ const aWorker = (id: string, displayName: string, card: WorkerCard) => ({
 
 describe("the Workers view", () => {
   test("shows its approved empty state", () => {
-    const context = canvasContext([])
+    const context = boardContext([])
     const view = render(
       <TendViewProvider runtime={{ context, titleId: "workers-title" }}>
         <WorkersView
@@ -55,7 +55,7 @@ describe("the Workers view", () => {
       chips: ["TEN-15"],
       tone: "active" as const,
     })
-    const context = canvasContext([worker])
+    const context = boardContext([worker])
     const view = render(
       <TendViewProvider runtime={{ context, titleId: "workers-title" }}>
         <WorkersView
@@ -88,7 +88,7 @@ describe("the Workers view", () => {
         tone: "critical" as const,
       }),
     ]
-    const context = canvasContext(workers)
+    const context = boardContext(workers)
     const view = render(
       <TendViewProvider runtime={{ context, titleId: "workers-title" }}>
         <WorkersView
@@ -138,7 +138,7 @@ describe("the Workers view", () => {
       chips: ["TEN-15"],
       tone: "active" as const,
     })
-    const context = canvasContext([worker])
+    const context = boardContext([worker])
     const view = render(
       <TendViewProvider runtime={{ context, titleId: "workers-title" }}>
         <WorkersView

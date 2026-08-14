@@ -420,7 +420,7 @@ describe("spawn", () => {
     await writer.close()
   })
 
-  test("a spawn into a context that is not on the canvas is refused", async () => {
+  test("a spawn into a context that is not on the board is refused", async () => {
     const { writer, host } = await openWorld()
     await expect(
       host.verbsFor("gone").spawn({
@@ -603,7 +603,7 @@ describe("spawn", () => {
 })
 
 describe("kill", () => {
-  test("kill removes the session from the canvas and stops it in the terminal", async () => {
+  test("kill removes the session from the board and stops it in the terminal", async () => {
     const { writer, host, fake } = await openWorld()
     const verbs = host.verbsFor("workers")
     const { id } = await verbs.spawn({
@@ -1639,7 +1639,7 @@ describe("the arc-B review pins", () => {
       /* The genuine trigger of the mid-kill/mid-archive sentence: a revive
          mid-verb changed the terminalSessionId, a world this commit never
          judged — the sentence is honest here, and only here. */
-      await expect(losing).rejects.toThrow(`left the canvas mid-${verb}`)
+      await expect(losing).rejects.toThrow(`left the board mid-${verb}`)
       expect(sessionsOf(writer, "workers")).toEqual([revived])
       expect(revived.alive).toBe(true)
       expect(fake.living.has(revived.terminalSessionId!)).toBe(true)
@@ -2069,7 +2069,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       ])
     } finally {
       releaseKill()
-      await expect(spawning).rejects.toThrow(/left the canvas mid-spawn/)
+      await expect(spawning).rejects.toThrow(/left the board mid-spawn/)
       await writer.close()
     }
   })
@@ -2112,7 +2112,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
             displayName: "Refused cleanup",
             launch: { executable: "sh" },
           }),
-        ).rejects.toThrow(/left the canvas mid-spawn/)
+        ).rejects.toThrow(/left the board mid-spawn/)
         expect(killed).toEqual(["orphan-result"])
         expect(
           errors.mock.calls.some((call) =>
@@ -2204,7 +2204,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         ;[...scheduled.values()][0]!.callback()
       }
       try {
-        await expect(reviving).rejects.toThrow(/left the canvas mid-revive/)
+        await expect(reviving).rejects.toThrow(/left the board mid-revive/)
         expect(
           errors.mock.calls.some((call) =>
             call.some((part) =>
@@ -2301,13 +2301,13 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
           displayName: "First",
           launch: { executable: "sh" },
         }),
-      ).rejects.toThrow(/left the canvas mid-spawn/)
+      ).rejects.toThrow(/left the board mid-spawn/)
       await expect(
         host.verbsFor("second").spawn({
           displayName: "Second",
           launch: { executable: "sh" },
         }),
-      ).rejects.toThrow(/left the canvas mid-spawn/)
+      ).rejects.toThrow(/left the board mid-spawn/)
 
       expect(firstKills).toEqual([example.firstSessionId])
       expect(secondKills).toEqual([example.secondSessionId])
@@ -2364,7 +2364,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
           displayName: "Retry policy",
           launch: { executable: "sh" },
         }),
-      ).rejects.toThrow(/left the canvas mid-spawn/)
+      ).rejects.toThrow(/left the board mid-spawn/)
       expect(kills).toBe(1)
 
       const afterPoll: number[] = []
@@ -2425,7 +2425,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
           displayName: "First",
           launch: { executable: "sh" },
         }),
-      ).rejects.toThrow(/left the canvas mid-spawn/)
+      ).rejects.toThrow(/left the board mid-spawn/)
       await writer.write((document) => ({
         ...document,
         contexts: [bareContext("workers")],
@@ -2489,7 +2489,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
           displayName: "Retired",
           launch: { executable: "sh" },
         }),
-      ).rejects.toThrow(/left the canvas mid-spawn/)
+      ).rejects.toThrow(/left the board mid-spawn/)
       host.unregisterAdapter("workers")
       hang = true
 
@@ -3081,7 +3081,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
           displayName: "Stop cleanup",
           launch: { executable: "sh" },
         }),
-      ).rejects.toThrow(/left the canvas mid-spawn/)
+      ).rejects.toThrow(/left the board mid-spawn/)
       hang = true
       const polling = host.pollOnce()
       while (kills < 2) await Bun.sleep(0)
@@ -3240,8 +3240,8 @@ describe("session lifecycle hooks (§6)", () => {
     contextId: string
     reason: "archive" | "kill"
     session: { id: string; displayName: string; alive: boolean }
-    /** What the canvas still held while the hook was running. */
-    onCanvas: string[]
+    /** What the board still held while the hook was running. */
+    onBoard: string[]
     killedTerminals: string[]
   }
 
@@ -3277,7 +3277,7 @@ describe("session lifecycle hooks (§6)", () => {
             contextId,
             reason: event.reason,
             session: event.session,
-            onCanvas: world.writer
+            onBoard: world.writer
               .current()
               .contexts.flatMap((context) =>
                 context.sessions.map((session) => session.id),
@@ -3371,7 +3371,7 @@ describe("session lifecycle hooks (§6)", () => {
     /* Custody first: the terminal session was already killed when the hook
        ran, and nothing had been committed yet. */
     expect(call.killedTerminals).toEqual(["fake-1"])
-    expect(call.onCanvas).toEqual([id])
+    expect(call.onBoard).toEqual([id])
     expect(sessionsOf(world.writer, "workers")).toEqual([])
     expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
       id,
@@ -3386,7 +3386,7 @@ describe("session lifecycle hooks (§6)", () => {
     await world.host.userVerbs().kill(id)
 
     expect(world.hooks.removals.map((call) => call.reason)).toEqual(["kill"])
-    expect(world.hooks.removals[0].onCanvas).toEqual([id])
+    expect(world.hooks.removals[0].onBoard).toEqual([id])
     expect(sessionsOf(world.writer, "workers")).toEqual([])
     expect(world.writer.current().archived).toEqual([])
     await world.writer.close()
@@ -3403,7 +3403,7 @@ describe("session lifecycle hooks (§6)", () => {
       `The context "workers" could not release "${id}" before the archive: the clone is still checked out`,
     )
 
-    /* The process is gone but the record is not: it rests on the canvas. */
+    /* The process is gone but the record is not: it rests on the board. */
     const [resting] = sessionsOf(world.writer, "workers")
     expect(resting.id).toBe(id)
     expect(resting.alive).toBe(false)
@@ -3599,7 +3599,7 @@ describe("session lifecycle hooks (§6)", () => {
     await world.writer.close()
   })
 
-  test("a restore whose context left the canvas never reaches the owner's hook", async () => {
+  test("a restore whose context left the board never reaches the owner's hook", async () => {
     const world = await lifecycleWorld()
     const id = await spawnOwned(world, "Homeless")
     await world.host.userVerbs().archive(id)
@@ -3609,7 +3609,7 @@ describe("session lifecycle hooks (§6)", () => {
     }))
 
     await expect(world.host.userVerbs().restore(id)).rejects.toThrow(
-      `The context "workers" is not on the canvas; restore after it returns.`,
+      `The context "workers" is not on the board; restore after it returns.`,
     )
 
     /* Reprovisioning is expensive; a restore that could never commit must

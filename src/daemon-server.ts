@@ -2,7 +2,7 @@
  * The daemon's wire: RPC semantics, HTTP framing — not REST (§7).
  *
  * Three routes exist. `GET /v1/health` answers the shell's probe.
- * `GET /v1/canvas/stream` is NDJSON — hello, status, then every committed
+ * `GET /v1/board/stream` is NDJSON — hello, status, then every committed
  * snapshot, coalesced to the latest when the consumer lags, because a
  * snapshot is complete state and an old one has nothing the new one lacks.
  * `POST /v1/rpc/<name>` calls a procedure: JSON message in, JSON answer
@@ -132,7 +132,7 @@ export const startDaemonServer = async (options: {
   /** Present only for a daemon launched from a validated Linux active pair. */
   artifactGeneration?: ArtifactGeneration
   writer: StateWriter
-  /** The reading daemon may project a merged multi-machine canvas. The writer
+  /** The reading daemon may project a merged multi-machine board. The writer
    *  remains the invocation/durability owner; only snapshot publication is
    *  replaceable. */
   snapshots?: SnapshotSource
@@ -277,7 +277,7 @@ export const startDaemonServer = async (options: {
     if (error?.code !== "ENOENT") throw error
   })
 
-  const canvasStream = () => {
+  const boardStream = () => {
     const streamId = crypto.randomUUID()
     const encoder = new TextEncoder()
     let sequence = 0
@@ -664,7 +664,7 @@ export const startDaemonServer = async (options: {
   const serverOptions = {
     unix: socketPath,
     development: false,
-    /* A canvas response is intentionally quiet between committed snapshots.
+    /* A board response is intentionally quiet between committed snapshots.
        The private UDS server therefore has no idle timeout; shutdown still
        force-closes every accepted connection. */
     idleTimeout: 0,
@@ -693,8 +693,8 @@ export const startDaemonServer = async (options: {
             },
           })
         }
-        if (pathname === "/v1/canvas/stream") {
-          return new Response(canvasStream(), {
+        if (pathname === "/v1/board/stream") {
+          return new Response(boardStream(), {
             headers: {
               "cache-control": "no-store",
               "content-type": "application/x-ndjson",

@@ -112,7 +112,7 @@ const writeLucideFacade = (path: string): void => {
 
 /* The declarations are one emit over the three entries; the compiler pulls
    in their in-repo dependency closure (the action schema, the client's
-   canvas types, the wire vocabulary) and the output mirrors the repo's
+   board types, the wire vocabulary) and the output mirrors the repo's
    layout so the emitted relative imports keep resolving. */
 const emitServedModuleDeclarations = (outDir: string): void => {
   const options: ts.CompilerOptions = {

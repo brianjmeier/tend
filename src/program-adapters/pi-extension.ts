@@ -262,7 +262,7 @@ const createDefaultWire = (credential: TendCredential): TendPiWire => ({
         {
           socketPath: credential.socketPath,
           method: "GET",
-          path: "/v1/canvas/stream",
+          path: "/v1/board/stream",
           headers: { accept: "application/x-ndjson" },
         },
         (incoming) => {

@@ -1,5 +1,5 @@
 /**
- * The canvas states the visual harness can put on screen —
+ * The board states the visual harness can put on screen —
  * `visual.html?state=<name>` renders one without a daemon anywhere near.
  *
  * Fixtures speak the new wire exactly: facts, opaque draws, frames. Every
@@ -10,7 +10,7 @@
 import type {
   FakeTendClientOptions,
   TendArchivedSession,
-  TendCanvasContext,
+  TendBoardContext,
   TendClientState,
   TendSessionMessage,
   TendSessionVerbsPort,
@@ -28,7 +28,7 @@ const session = (
   id: string,
   displayName: string,
   alive = true,
-): TendCanvasContext["sessions"][number] => ({
+): TendBoardContext["sessions"][number] => ({
   id,
   displayName,
   alive,
@@ -41,9 +41,9 @@ const session = (
 const context = (
   id: string,
   title: string,
-  sessions: TendCanvasContext["sessions"],
-  frame: TendCanvasContext["frame"] = null,
-): TendCanvasContext => ({
+  sessions: TendBoardContext["sessions"],
+  frame: TendBoardContext["frame"] = null,
+): TendBoardContext => ({
   id,
   title,
   updatedRevision: 0,
@@ -54,7 +54,7 @@ const context = (
   frame,
 })
 
-const populatedContexts: readonly TendCanvasContext[] = [
+const populatedContexts: readonly TendBoardContext[] = [
   context("pr-babysitters", "PR Babysitters", [
     session("sess-15", "PR #15 · registro auth"),
     session("sess-16", "PR #16 · netlify move"),
@@ -67,14 +67,14 @@ const populatedContexts: readonly TendCanvasContext[] = [
   context("planner", "Planner", []),
 ]
 
-const pendingContexts: readonly TendCanvasContext[] = populatedContexts.map(
+const pendingContexts: readonly TendBoardContext[] = populatedContexts.map(
   (entry, index) =>
     index === 0
       ? { ...entry, pendingVersion: { fingerprint: "pending-pair" } }
       : entry,
 )
 
-const framedContexts: readonly TendCanvasContext[] = [
+const framedContexts: readonly TendBoardContext[] = [
   context(
     "pr-babysitters",
     "PR Babysitters",
@@ -109,7 +109,7 @@ const framedContexts: readonly TendCanvasContext[] = [
    print, the agent's in the hand, chips in their tones — plus one foreign
    shape the default card must ignore rather than crash on, and a dead card
    whose revive affordance shows. */
-const cardContexts: readonly TendCanvasContext[] = [
+const cardContexts: readonly TendBoardContext[] = [
   context("pr-babysitters", "PR Babysitters", [
     {
       ...session("sess-15", "PR #15 · registro auth"),
@@ -159,7 +159,7 @@ const cardContexts: readonly TendCanvasContext[] = [
    line, and one whose mailbox has never been spoken to. Open the drawer from
    the card's mail button — the bodies come from this fixture's client
    options, never from the snapshot. */
-const mailContexts: readonly TendCanvasContext[] = [
+const mailContexts: readonly TendBoardContext[] = [
   context("workers", "Workers", [
     {
       ...session("sess-w1", "TICKET-114 · wheel focus ring"),
@@ -209,7 +209,7 @@ const mailbox: readonly TendSessionMessage[] = [
   },
 ]
 
-const denseContexts: readonly TendCanvasContext[] = Array.from(
+const denseContexts: readonly TendBoardContext[] = Array.from(
   { length: 6 },
   (_, contextIndex) =>
     context(
@@ -226,7 +226,7 @@ const denseContexts: readonly TendCanvasContext[] = Array.from(
 )
 
 const ready = (
-  contexts: readonly TendCanvasContext[],
+  contexts: readonly TendBoardContext[],
   appearance: TendSettings["appearance"] = "light",
 ): TendClientState => ({
   status: "ready",
@@ -279,7 +279,7 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   },
   error: unavailable("light"),
   "error-dark": unavailable("dark"),
-  /* The canvas survives an outage: the last snapshot stands behind the
+  /* The board survives an outage: the last snapshot stands behind the
      banner. */
   stale: unavailable("light", { revision: 7, contexts: populatedContexts }),
 }
@@ -311,9 +311,9 @@ const archivedEntries: readonly TendArchivedSession[] = [
 ]
 
 /* Honest like the fake's own default: what this harness state does not
-   stage, it refuses the way a daemonless canvas would. */
+   stage, it refuses the way a daemonless board would. */
 const refuseSpeakably = () =>
-  Promise.reject(new Error("There is no daemon behind this canvas."))
+  Promise.reject(new Error("There is no daemon behind this board."))
 
 const unstagedVerbs = {
   kill: refuseSpeakably,

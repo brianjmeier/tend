@@ -16,14 +16,14 @@ import { join } from "node:path"
 import { StrictMode } from "react"
 
 import { buildContextViewModule } from "../../src/context-view"
-import type { TendCanvasContext, TendCanvasSession } from "./client"
+import type { TendBoardContext, TendBoardSession } from "./client"
 import { installExternalLinkPort } from "./external-links"
 import { RegionView } from "./RegionView"
 import { TendViewProvider } from "./tend-ui"
 
 afterEach(cleanup)
 
-const aSession = (id: string, displayName: string): TendCanvasSession => ({
+const aSession = (id: string, displayName: string): TendBoardSession => ({
   id,
   displayName,
   alive: true,
@@ -39,8 +39,8 @@ const aSession = (id: string, displayName: string): TendCanvasSession => ({
 const aContext = (
   id: string,
   fingerprint: string | null,
-  overrides: Partial<TendCanvasContext> = {},
-): TendCanvasContext => ({
+  overrides: Partial<TendBoardContext> = {},
+): TendBoardContext => ({
   id,
   title: id,
   updatedRevision: 0,
@@ -83,7 +83,7 @@ const recordingClient = (sourceFor: (href: string) => Promise<string>) => {
 }
 
 const renderRegion = (
-  context: TendCanvasContext,
+  context: TendBoardContext,
   client: Parameters<typeof RegionView>[0]["client"],
   revision = 1,
 ) =>
@@ -268,7 +268,7 @@ describe("RegionView", () => {
     const world = recordingClient(() =>
       Promise.reject(
         new Error(
-          "The Tend daemon no longer serves this view bundle. The canvas catches up on its next snapshot.",
+          "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot.",
         ),
       ),
     )
@@ -282,7 +282,7 @@ describe("RegionView", () => {
     expect(
       view.container.querySelector("[data-view-failure]")?.textContent,
     ).toBe(
-      "This context’s view failed — The Tend daemon no longer serves this view bundle. The canvas catches up on its next snapshot.",
+      "This context’s view failed — The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot.",
     )
     expect(view.container.querySelector(".empty-context")).not.toBeNull()
   })

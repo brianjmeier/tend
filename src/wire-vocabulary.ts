@@ -85,7 +85,7 @@ export const isFrameKind = (value: unknown): value is FrameKind =>
 
 /**
  * The build this copy of Tend was made from. The daemon puts it on `hello` and
- * on `/v1/health`; the renderer accepts a canvas only from a daemon that
+ * on `/v1/health`; the renderer accepts a board only from a daemon that
  * answers with the same one.
  *
  * `protocolVersion` cannot do this job. It says the *shape* of the wire is

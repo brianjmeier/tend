@@ -47,7 +47,7 @@ describe("the copied context templates", () => {
        reaches for one is depending on pixels the design system never
        promised, and it drifts the day the app changes. Everything a template
        looks like must come through tend/ui — that is what makes the shipped
-       contexts one coherent canvas and the kit worth copying. */
+       contexts one coherent board and the kit worth copying. */
     const privateClassPrefixes = [
       "artifact-",
       "session-card",

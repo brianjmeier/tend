@@ -17,7 +17,7 @@ subordinate to it.
 The rebuild is underway; `.scratch/rebuild/` is the charter and the ledger
 (spec + one file per ticket, statuses current). The walking skeleton stands:
 `src/` holds the real daemon — the state document and its one writer, the
-wire (health, the coalescing canvas stream, `POST /v1/rpc/<name>` with the
+wire (health, the coalescing board stream, `POST /v1/rpc/<name>` with the
 invocation store), the `tend` authoring surface, discovery/build/hot-reload
 hosting, and the loop host. `ui/` renders the new snapshot (regions, frames,
 session facts); `src-tauri/` stands whole with its allowlist re-cut to

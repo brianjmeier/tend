@@ -1,7 +1,7 @@
 /**
  * The one measured number a fold needs.
  *
- * Anything that closes on this canvas — a stack of cards under its plate, a
+ * Anything that closes on this board — a stack of cards under its plate, a
  * region into its title bar — glides between nothing and its own height in
  * pixels, never `fr` tricks: interpolating a track collapses on a curve the
  * choreography cannot share. So the body's real height is read from layout

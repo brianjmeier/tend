@@ -46,7 +46,7 @@ describe("the advertised states", () => {
 })
 
 describe("the states themselves", () => {
-  test("populated is a ready canvas of three contexts", () => {
+  test("populated is a ready board of three contexts", () => {
     const state = getVisualState("populated")
 
     expect(state.status).toBe("ready")
@@ -76,7 +76,7 @@ describe("the states themselves", () => {
     }
   })
 
-  test("connecting has neither settings nor a canvas yet", () => {
+  test("connecting has neither settings nor a board yet", () => {
     const state = getVisualState("connecting")
 
     expect(state.status).toBe("connecting")
@@ -93,7 +93,7 @@ describe("the states themselves", () => {
     )
   })
 
-  test("stale keeps the last canvas standing behind the outage", () => {
+  test("stale keeps the last board standing behind the outage", () => {
     const state = getVisualState("stale")
 
     expect(state.status).toBe("unavailable")

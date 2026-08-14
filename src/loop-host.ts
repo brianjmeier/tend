@@ -13,7 +13,7 @@
  * frame as a `loop-failing` condition — first line of the message, one
  * line, bounded — and a success takes it back off. Conditions the loop does
  * not own ride along untouched, and a healthy pass writes nothing at all:
- * the canvas only hears about the loop when the loop has something to say.
+ * the board only hears about the loop when the loop has something to say.
  *
  * Timers are injected so tests drive the clock; the daemon passes the real
  * ones.

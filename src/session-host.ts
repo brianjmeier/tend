@@ -168,7 +168,7 @@ export type HostingPort = {
     },
   ): Promise<void>
   /** The owner's `restore` hook: dispatched before the archived record
-   *  returns to the canvas. */
+   *  returns to the board. */
   runSessionRestore(
     contextId: string,
     session: { id: string; displayName: string },
@@ -422,7 +422,7 @@ export const createSessionHost = (options: {
   ): boolean => session.terminalSessionId === expected.terminalSessionId
 
   /** The record as it stands at commit, or the refusal when it left the
-   *  canvas while the verb was queued. Rename and the card draw need no
+   *  board while the verb was queued. Rename and the card draw need no
    *  more: they touch neither the terminal nor `alive`, so identity — with
    *  the ownership wall re-checked beside this — is their whole width. */
   const requireSessionAtCommit = (
@@ -1069,7 +1069,7 @@ export const createSessionHost = (options: {
    *  follows protects only the record. So an owned archive or kill holds the
    *  session from the custody stop through its own commit, and every verb
    *  that would compete for that custody refuses while the hold stands — a
-   *  move that won mid-hook would leave a live session on the canvas whose
+   *  move that won mid-hook would leave a live session on the board whose
    *  resources the hook had already released. */
   const heldForRemoval = new Map<string, SessionRemovalReason>()
 
@@ -1120,7 +1120,7 @@ export const createSessionHost = (options: {
       .current()
       .contexts.find((candidate) => candidate.id === contextId)
     if (context === undefined) {
-      speakably(`The context "${contextId}" is not on the canvas.`)
+      speakably(`The context "${contextId}" is not on the board.`)
     }
     const terminal = byContext.get(contextId)
     if (terminal === undefined) {
@@ -1159,7 +1159,7 @@ export const createSessionHost = (options: {
         (document: StateDocument) => {
           lease?.assertLive()
           if (!document.contexts.some((candidate) => candidate.id === contextId)) {
-            speakably(`The context "${contextId}" left the canvas mid-spawn.`)
+            speakably(`The context "${contextId}" left the board mid-spawn.`)
           }
           return {
             ...document,
@@ -1255,7 +1255,7 @@ export const createSessionHost = (options: {
       try {
         /* §5's ordering: custody is stopped above, the owner's hook runs here —
            outside the writer lock — and only its success reaches the commit
-           below. A refusal leaves the stopped session resting on the canvas. */
+           below. A refusal leaves the stopped session resting on the board. */
         if (lifecycleOwner !== undefined) {
           await dispatchRemoval(id, lifecycleOwner, "kill", found.session)
         }
@@ -1265,7 +1265,7 @@ export const createSessionHost = (options: {
             document,
             id,
             expected,
-            `The session "${id}" left the canvas mid-kill.`,
+            `The session "${id}" left the board mid-kill.`,
             isIncarnationOrItsDeath,
           )
           if (
@@ -1359,7 +1359,7 @@ export const createSessionHost = (options: {
             document,
             id,
             expected,
-            `The session "${id}" left the canvas mid-revive.`,
+            `The session "${id}" left the board mid-revive.`,
           )
           requireOwnership(
             id,
@@ -1386,7 +1386,7 @@ export const createSessionHost = (options: {
       )
     } catch (error) {
       settleStartingAgent(token)
-      /* The revived process exists but nothing on the canvas names it —
+      /* The revived process exists but nothing on the board names it —
          kill it before answering, or nothing ever could. */
       await retireTerminalSpawn(owned)
       throw error
@@ -1414,7 +1414,7 @@ export const createSessionHost = (options: {
     }
     /* §5: legal only between like homes. The session's recorded facts are
        compared to the destination's declaration — which also covers a
-       session whose own context left the canvas. */
+       session whose own context left the board. */
     if (
       destination.machine !== found.session.machine ||
       destination.terminal !== found.session.terminal
@@ -1587,7 +1587,7 @@ export const createSessionHost = (options: {
             document,
             id,
             expected,
-            `The session "${id}" left the canvas mid-archive.`,
+            `The session "${id}" left the board mid-archive.`,
             isIncarnationOrItsDeath,
           )
           if (
@@ -1628,8 +1628,8 @@ export const createSessionHost = (options: {
   }
 
   /** Where a restored record would land: nowhere else may already hold the
-   *  id, and the owning context must be on the canvas to receive it. */
-  const requireRestorableCanvas = (
+   *  id, and the owning context must be on the board to receive it. */
+  const requireRestorableBoard = (
     document: StateDocument,
     id: string,
     contextId: string,
@@ -1639,11 +1639,11 @@ export const createSessionHost = (options: {
         candidate.sessions.some((session) => session.id === id),
       )
     ) {
-      speakably(`The session "${id}" is already on the canvas.`)
+      speakably(`The session "${id}" is already on the board.`)
     }
     if (!document.contexts.some((candidate) => candidate.id === contextId)) {
       speakably(
-        `The context "${contextId}" is not on the canvas; restore after it returns.`,
+        `The context "${contextId}" is not on the board; restore after it returns.`,
       )
     }
   }
@@ -1675,7 +1675,7 @@ export const createSessionHost = (options: {
          judged against the document as it stands before the hook runs.
          Authority still lives at the commit below — this only spares the
          owner work for a restore that was already doomed. */
-      requireRestorableCanvas(writer.current(), id, entry.contextId)
+      requireRestorableBoard(writer.current(), id, entry.contextId)
       await dispatchLifecycleHook(
         id,
         lifecycleOwner,
@@ -1690,7 +1690,7 @@ export const createSessionHost = (options: {
     await writer.write((document: StateDocument) => {
       lease?.assertLive()
       /* Authority lives at commit: a concurrent restore already took the
-         entry, or already put the id back on the canvas — both refuse
+         entry, or already put the id back on the board — both refuse
          rather than duplicate. */
       const committed = document.archived.find(
         (candidate) => candidate.session.id === id,
@@ -1707,7 +1707,7 @@ export const createSessionHost = (options: {
         withinContextId,
         "a context restores only its own sessions",
       )
-      requireRestorableCanvas(document, id, committed.contextId)
+      requireRestorableBoard(document, id, committed.contextId)
       return {
         ...document,
         contexts: document.contexts.map((candidate) =>
@@ -1747,7 +1747,7 @@ export const createSessionHost = (options: {
       const current = requireSessionAtCommit(
         document,
         id,
-        `The session "${id}" left the canvas mid-rename.`,
+        `The session "${id}" left the board mid-rename.`,
       )
       requireOwnership(
         id,
@@ -1798,7 +1798,7 @@ export const createSessionHost = (options: {
       const current = requireSessionAtCommit(
         document,
         id,
-        `The session "${id}" left the canvas mid-draw.`,
+        `The session "${id}" left the board mid-draw.`,
       )
       if (
         credentialToken !== undefined &&

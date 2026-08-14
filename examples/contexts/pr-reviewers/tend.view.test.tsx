@@ -6,7 +6,7 @@ import {
   TendViewProvider,
   type RegionProps,
   type SessionAffordances,
-  type TendCanvasContext,
+  type TendBoardContext,
 } from "tend/ui"
 
 import PrReviewersView from "./tend.view"
@@ -67,7 +67,7 @@ const sessions: RegionProps<ReviewerRegion, ReviewerCard>["sessions"] = [
   },
 ]
 
-const context: TendCanvasContext = {
+const context: TendBoardContext = {
   id: "pr-reviewers",
   title: "PR Reviewers",
   updatedRevision: 0,

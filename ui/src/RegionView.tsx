@@ -16,7 +16,7 @@
  * import that fails, a module that is not a component, a view that crashes
  * rendering — each falls back to the default interior wearing the labeled
  * failure, and the crash is walled off by an error boundary so one bad
- * view cannot take the canvas down.
+ * view cannot take the board down.
  */
 
 import {
@@ -28,7 +28,7 @@ import {
   type ReactNode,
 } from "react"
 
-import type { TendCanvasContext, TendClientPort } from "./client"
+import type { TendBoardContext, TendClientPort } from "./client"
 import { openExternalHref } from "./external-links"
 import {
   DefaultContextView,
@@ -113,7 +113,7 @@ function FailedView({ message }: { readonly message: string }) {
   )
 }
 
-/* A crash inside the view's own render must not unmount the canvas. A new
+/* A crash inside the view's own render must not unmount the board. A new
    href mounts a new boundary; newer snapshot data clears a remembered crash
    for the same href so a transient bad draw cannot strand the region. */
 class ViewErrorBoundary extends Component<
@@ -155,7 +155,7 @@ export function RegionView({
   affordances,
   onPresentationSettled,
 }: {
-  readonly context: TendCanvasContext
+  readonly context: TendBoardContext
   readonly client: Pick<TendClientPort, "fetchViewBundle" | "dispatchAction">
   /** The snapshot's monotonic revision — a loader retry/reset signal, never
    *  part of the context-authored RegionProps. */
@@ -171,7 +171,7 @@ export function RegionView({
   const [loaded, setLoaded] = useState<{
     readonly href: string
     readonly component: ViewComponent
-    readonly context: TendCanvasContext
+    readonly context: TendBoardContext
     readonly revision: number
   } | null>(null)
   const [failure, setFailure] = useState<{
@@ -190,7 +190,7 @@ export function RegionView({
   const [reloadRetryAttempt, setReloadRetryAttempt] = useState(0)
   const lastCompatible = useRef<{
     readonly href: string
-    readonly context: TendCanvasContext
+    readonly context: TendBoardContext
     readonly revision: number
   } | null>(null)
 

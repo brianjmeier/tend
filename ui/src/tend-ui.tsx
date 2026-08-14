@@ -2,7 +2,7 @@
  * `tend/ui` — Tend's own design system: the components the default view is
  * made of, and the base library a context's own view may import (§8–§9).
  *
- * Everything here renders the new canvas exactly as the wire speaks it:
+ * Everything here renders the new board exactly as the wire speaks it:
  * Tend-owned facts (titles, alive, the frame) and nothing interpreted — with
  * one deliberate exception. The default card reads the two card slots against
  * its own pinned shape (`DefaultCardDraw`) and renders whatever matches;
@@ -44,8 +44,8 @@ import {
 import { IconActionButton } from "./controls"
 
 import type {
-  TendCanvasContext,
-  TendCanvasSession,
+  TendBoardContext,
+  TendBoardSession,
   TendMailboxPage,
   TendMessageAuthor,
   TendSessionMessage,
@@ -57,11 +57,19 @@ import type { FrameKind } from "../../src/wire-vocabulary"
    into the app's private layout. */
 export { IconActionButton } from "./controls"
 export type {
-  TendCanvasContext,
-  TendCanvasSession,
+  TendBoardContext,
+  TendBoardSession,
   TendMailboxPage,
   TendMessageAuthor,
   TendSessionMessage,
+} from "./client"
+/* The canvas-era names, kept as type aliases so a view written against them
+   still compiles — the board is the same collection under its right name.
+   Types only: the runtime export pins (`src/context-view-surface.ts`) are
+   untouched. */
+export type {
+  TendBoardContext as TendCanvasContext,
+  TendBoardSession as TendCanvasSession,
 } from "./client"
 export type { FrameKind } from "../../src/wire-vocabulary"
 
@@ -96,7 +104,7 @@ export const tokens = Object.freeze({
     warning: "var(--warning-text)",
     critical: "var(--critical-text)",
   }),
-  /** The spacing scale — 4 to 40, the rhythm the canvas is laid out in. */
+  /** The spacing scale — 4 to 40, the rhythm the board is laid out in. */
   space: Object.freeze({
     1: "var(--space-1)",
     2: "var(--space-2)",
@@ -152,23 +160,23 @@ export type RegionProps<Region = unknown, Card = unknown> = {
  * region with no daemon behind it.
  */
 export interface SessionAffordances {
-  readonly takeOver: (session: TendCanvasSession) => void
-  readonly kill: (session: TendCanvasSession) => void
-  readonly revive: (session: TendCanvasSession) => void
+  readonly takeOver: (session: TendBoardSession) => void
+  readonly kill: (session: TendBoardSession) => void
+  readonly revive: (session: TendBoardSession) => void
   /** Rides the wire on drop; the gesture is the drag the shell runs through
-   *  `onPointerDown` — the 0.1.7 canvas moved sessions by drag, never a menu. */
-  readonly move: (session: TendCanvasSession, contextId: string) => void
-  readonly archive: (session: TendCanvasSession) => void
+   *  `onPointerDown` — the 0.1.7 board moved sessions by drag, never a menu. */
+  readonly move: (session: TendBoardSession, contextId: string) => void
+  readonly archive: (session: TendBoardSession) => void
   /** Resolves or rejects with the daemon's sentence — the rename form shows
    *  the refusal inline, where the person is typing. */
   readonly rename: (
-    session: TendCanvasSession,
+    session: TendBoardSession,
     displayName: string,
   ) => Promise<void>
   /** The mail read (§5), reached only when a drawer opens — bodies are
    *  fetched on demand precisely so they never ride the snapshot. */
   readonly messages: (
-    session: TendCanvasSession,
+    session: TendBoardSession,
     afterRevision: number,
   ) => Promise<TendMailboxPage>
   /** The user speaking into a session's mailbox. The author is stamped by
@@ -176,22 +184,22 @@ export interface SessionAffordances {
    *  who is talking. Rejects with the daemon's sentence, which the drawer
    *  prints where the person is typing. */
   readonly send: (
-    session: TendCanvasSession,
+    session: TendBoardSession,
     body: string,
   ) => Promise<void>
   /** The card hands the shell its pointer so the shell can run the drag. */
   readonly onPointerDown: (
     event: ReactPointerEvent<HTMLElement>,
-    session: TendCanvasSession,
+    session: TendBoardSession,
   ) => void
-  readonly isDragging: (session: TendCanvasSession) => boolean
+  readonly isDragging: (session: TendBoardSession) => boolean
   /** The last refusal this session's affordances met, to print on the card. */
-  readonly failureFor: (session: TendCanvasSession) => string | undefined
+  readonly failureFor: (session: TendBoardSession) => string | undefined
 }
 
 /** Everything the shell lends a region's interior. Provided, never authored. */
 export interface TendViewRuntime {
-  readonly context: TendCanvasContext
+  readonly context: TendBoardContext
   readonly titleId: string
   readonly affordances?: SessionAffordances
   /** The order this person dragged the region's cards into, by session id —
@@ -202,7 +210,7 @@ export interface TendViewRuntime {
   /** The shell's hand on a link that leaves Tend, answering whether it took
    *  the click. A webview swallows a new-window navigation, so `ExternalLink`
    *  offers the address to the shell first; `false` — no shell behind the
-   *  canvas, or none installed — leaves the anchor to be an anchor. The
+   *  board, or none installed — leaves the anchor to be an anchor. The
    *  shell's own opener is installed once (`ui/src/external-links.ts`); this
    *  is only how it reaches a file that may not import it. */
   readonly openExternal?: (href: string) => boolean
@@ -236,7 +244,7 @@ export function TendViewProvider({
 }
 
 /** The region's context, live — re-rendered on every snapshot. */
-export const useContextView = (): TendCanvasContext => useRuntime().context
+export const useContextView = (): TendBoardContext => useRuntime().context
 
 /** The runtime's dispatcher, when the shell lent one. A custom view already
  *  holds `props.dispatch`; this is how the default interior and shared
@@ -245,7 +253,7 @@ export const useDispatch = ():
   | ((action: string, input: object) => Promise<object>)
   | undefined => useRuntime().dispatch
 
-const titleOf = (session: TendCanvasSession) =>
+const titleOf = (session: TendBoardSession) =>
   session.displayName.length > 0 ? session.displayName : session.id
 
 /* A refusal is printed in the daemon's own words wherever there are any;
@@ -350,7 +358,7 @@ const strongestCardTone = (
 /* A session's own tone: the strongest thing either of its two slots drew.
    Reading only the context slot would let a card — or a plate speaking for
    a pile of them, or a closed region's title bar — hide the agent's alarm. */
-const sessionTone = (session: TendCanvasSession): CardTone | undefined =>
+const sessionTone = (session: TendBoardSession): CardTone | undefined =>
   strongestCardTone(
     readCardSlot(session.card.context),
     readCardSlot(session.card.agent),
@@ -940,7 +948,7 @@ export function TreeStack<T>({
   /** The strongest state a single card carries. */
   readonly toneOf?: (item: T) => DefaultCardDraw["tone"]
   /** Sessions the tree does not know — they still render, at the tail. */
-  readonly unplaced?: readonly TendCanvasSession[]
+  readonly unplaced?: readonly TendBoardSession[]
 }) {
   const crumb = crumbFor ?? ((parent: T) => `on ${speechFor(parent)}`)
   const toneIn = (node: StackTreeNode<T>): DefaultCardDraw["tone"] =>
@@ -1060,10 +1068,10 @@ export function GroupedSections<T>({
  * keyless ones included, still renders somewhere.
  */
 export const useSessionIndex = (
-  fallback?: (session: TendCanvasSession) => string | number | undefined,
+  fallback?: (session: TendBoardSession) => string | number | undefined,
 ): {
-  readonly sessionFor: (key: string | number) => TendCanvasSession | undefined
-  readonly unplaced: (known: Iterable<string | number>) => TendCanvasSession[]
+  readonly sessionFor: (key: string | number) => TendBoardSession | undefined
+  readonly unplaced: (known: Iterable<string | number>) => TendBoardSession[]
 } => {
   const { sessions } = useContextView()
   /* Each session's key, derived once: the card read through the one pinned
@@ -1074,7 +1082,7 @@ export const useSessionIndex = (
     const fell = fallback?.(session)
     return [fell === undefined ? undefined : String(fell), session] as const
   })
-  const index = new Map<string, TendCanvasSession>()
+  const index = new Map<string, TendBoardSession>()
   for (const [key, session] of keyed) {
     if (key !== undefined) index.set(key, session)
   }
@@ -1110,7 +1118,7 @@ export function SessionRow({
   session,
   trailing,
 }: {
-  readonly session: TendCanvasSession
+  readonly session: TendBoardSession
   readonly trailing?: ReactNode
 }) {
   const { affordances } = useRuntime()
@@ -1145,7 +1153,7 @@ export function SessionRow({
 /* ————— region furniture ————— */
 
 /**
- * The region's name and its session count, exactly as the canvas prints
+ * The region's name and its session count, exactly as the board prints
  * them. `children` land on the title line.
  */
 export function RegionTitle({ children }: { readonly children?: ReactNode }) {
@@ -1227,7 +1235,7 @@ export function EmptyState({ children }: { readonly children?: ReactNode }) {
 export function SessionTitle({
   session,
 }: {
-  readonly session: TendCanvasSession
+  readonly session: TendBoardSession
 }) {
   return <span className="session-card__title">{titleOf(session)}</span>
 }
@@ -1238,7 +1246,7 @@ export function SessionTitle({
 export function SessionState({
   session,
 }: {
-  readonly session: TendCanvasSession
+  readonly session: TendBoardSession
 }) {
   return (
     <span
@@ -1297,7 +1305,7 @@ function RenameForm({
   session,
   onDone,
 }: {
-  readonly session: TendCanvasSession
+  readonly session: TendBoardSession
   readonly onDone: () => void
 }) {
   const { affordances } = useRuntime()
@@ -1380,7 +1388,7 @@ function RenameForm({
    pencil inside a card takes the whole card over with the rename form, the
    way 0.1.7 did. */
 interface SessionEditScope {
-  readonly session: TendCanvasSession
+  readonly session: TendBoardSession
   readonly setRenaming: (renaming: boolean) => void
 }
 
@@ -1401,7 +1409,7 @@ const SessionEditContext = createContext<SessionEditScope | undefined>(
 export function SessionActions({
   session,
 }: {
-  readonly session: TendCanvasSession
+  readonly session: TendBoardSession
 }) {
   const { affordances } = useRuntime()
   const scope = useContext(SessionEditContext)
@@ -1484,7 +1492,7 @@ const authorOf = (
  * The mail affordances as composable source: the snapshot's summary as an
  * unread count, a drawer that fetches bodies only once it is opened, and the
  * user's own line into the mailbox. The default card deliberately does not
- * render this — on the canvas you glance; you talk to a session inside the
+ * render this — on the board you glance; you talk to a session inside the
  * session. It stays published for a view that wants a mailbox anyway.
  *
  * The read cursor is this renderer's presentation and nothing else (§11,
@@ -1495,7 +1503,7 @@ const authorOf = (
 export function SessionMail({
   session,
 }: {
-  readonly session: TendCanvasSession
+  readonly session: TendBoardSession
 }) {
   const { affordances } = useRuntime()
   const [open, setOpen] = useState(false)
@@ -1690,7 +1698,7 @@ export function SessionCard({
   session,
   trailing,
 }: {
-  readonly session: TendCanvasSession
+  readonly session: TendBoardSession
   readonly trailing?: ReactNode
 }) {
   const { affordances } = useRuntime()
@@ -1928,7 +1936,7 @@ const readRegionDraw = (draw: unknown): RegionDrawReading | null => {
  * sealed inside the fold still marks the title it folded under.
  */
 export const attentionToneOf = (
-  context: TendCanvasContext,
+  context: TendBoardContext,
 ): "warning" | "critical" | undefined => {
   const reading =
     context.view === null ? readRegionDraw(context.draw ?? null) : null
@@ -1953,7 +1961,7 @@ export const attentionToneOf = (
    session list (`ui/src/card-order.ts`); the two are spelled separately
    because this file is copied whole into a context that owns it (§9). */
 const orderSessionRows = <
-  Row extends { readonly session: TendCanvasSession | undefined },
+  Row extends { readonly session: TendBoardSession | undefined },
 >(
   rows: readonly Row[],
   order: readonly string[] | undefined,
@@ -1986,7 +1994,7 @@ function DefaultRegionItemRow({
   session,
 }: {
   readonly item: RegionItemReading
-  readonly session: TendCanvasSession | undefined
+  readonly session: TendBoardSession | undefined
 }) {
   if (session !== undefined) return <SessionCard session={session} />
   const trailing =
@@ -2019,7 +2027,7 @@ function DefaultRegionItemRow({
  * makes a loop-only context a complete workflow surface; any other draw
  * belongs to a custom view's own shape and renders as it always did: the
  * sessions as cards. Sessions the draw did not place render below the
- * sections regardless, so nothing on the canvas is ever hidden by a stale
+ * sections regardless, so nothing on the board is ever hidden by a stale
  * or partial draw. The chrome around this — the title, the frame — is the
  * shell's, which is what lets a failing loop gray the interior from
  * outside it.

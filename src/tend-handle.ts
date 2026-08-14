@@ -251,7 +251,7 @@ export const makeTendHandle = (options: {
     await writer.write((document: StateDocument) => {
       lease.assertLive()
       if (!document.contexts.some((context) => context.id === contextId)) {
-        throw new Error(`The context "${contextId}" is not on the canvas.`)
+        throw new Error(`The context "${contextId}" is not on the board.`)
       }
       return {
         ...document,
