@@ -947,12 +947,16 @@ export function TendApp({
      that a drag stands and whose; the coordinates live here. */
   const pointerPoint = useRef({ x: 0, y: 0 })
   const dragTranslate = useRef({ x: 0, y: 0 })
+  /* Found once per drag: the frozen order keeps every region mounted, so
+     the carried element cannot change identity mid-flight. */
+  const carriedElement = useRef<HTMLElement | null>(null)
   const liftedElement = (): HTMLElement | null => {
+    if (carriedElement.current !== null) return carriedElement.current
     const id = contextDragCandidate.current?.contextId
     if (id === undefined) return null
-    return (
+    carriedElement.current =
       boardRegions().find((element) => element.dataset.contextId === id) ?? null
-    )
+    return carriedElement.current
   }
   /** Carry the column to the pointer: translate = where the hand is minus
    *  where the layout put it. The layout position is read through the
@@ -1002,11 +1006,15 @@ export function TendApp({
       /* The capture reads the carried column where the hand left it — the
          rects include the standing translate — and then the translate goes,
          so the landing glides from the hand to the slot: a kept order
-         settles in place, a cancelled one glides home. */
-      captureGlide()
-      const carried = liftedElement()
-      if (carried !== null) carried.style.transform = ""
+         settles in place, a cancelled one glides home. A candidate that
+         never crossed the threshold moved nothing and measures nothing. */
+      if (contextDragCandidate.current?.dragging === true) {
+        captureGlide()
+        const carried = liftedElement()
+        if (carried !== null) carried.style.transform = ""
+      }
       dragTranslate.current = { x: 0, y: 0 }
+      carriedElement.current = null
       contextDragCandidate.current = null
       setCarriedContextId(null)
       setFrozenContextOrder(null)
