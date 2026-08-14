@@ -902,6 +902,10 @@ export function TendApp({
     ) {
       return
     }
+    /* Same as the column drag: no selection may start under the hand. The
+       card's selectable corners (mail drawer, rename form) stop propagation
+       before reaching here, so they keep their text affordances. */
+    event.preventDefault()
     const bounds = event.currentTarget.getBoundingClientRect()
     dragCandidate.current = {
       pointerId: event.pointerId,
@@ -1166,6 +1170,10 @@ export function TendApp({
     ) {
       return
     }
+    /* Cancelling the pointerdown suppresses the compatibility mouse events,
+       so the browser never starts a text selection under the drag — WebKit
+       otherwise grows one from the handle into whatever the sweep crosses. */
+    event.preventDefault()
     const grabbed = event.currentTarget
       .closest<HTMLElement>("[data-context-id]")
       ?.getBoundingClientRect()

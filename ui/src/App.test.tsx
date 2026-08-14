@@ -2496,6 +2496,35 @@ describe("dragging a context by its title bar", () => {
     expect(regionIds(view)).toEqual(["planner", "workers", "reviewers"])
   })
 
+  test("taking the handle cancels the pointerdown, so no text selection can start under the drag", () => {
+    const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
+
+    /* dispatchEvent returns false when the default was prevented — the
+       cancelled pointerdown is what keeps WebKit from growing a selection
+       from the handle into the columns the sweep crosses. */
+    const taken = fireEvent.pointerDown(headerOf(view, "workers"), {
+      pointerId: 45,
+      button: 0,
+      cancelable: true,
+      clientX: 100,
+      clientY: 40,
+    })
+    expect(taken).toBe(false)
+
+    /* The fold toggle keeps its default: it is a button, not a handle. */
+    fireEvent.pointerCancel(window, { pointerId: 45 })
+    const fold = view.getByRole("button", { name: "Stack Workers" })
+    expect(
+      fireEvent.pointerDown(fold, {
+        pointerId: 46,
+        button: 0,
+        cancelable: true,
+        clientX: 300,
+        clientY: 40,
+      }),
+    ).toBe(true)
+  })
+
   test("the fold toggle keeps its own pointer — it never starts a drag", async () => {
     const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
     const fold = view.getByRole("button", { name: "Stack Workers" })
@@ -2571,6 +2600,20 @@ describe("dragging a card inside its own region", () => {
     expect(rememberedBoard().orders).toEqual({
       workers: ["sess-w2", "sess-w1"],
     })
+  })
+
+  test("taking a card cancels the pointerdown, so no text selection can start under the drag", () => {
+    const view = render(<TendApp client={createFakeTendClient(twoWorkers())} />)
+
+    expect(
+      fireEvent.pointerDown(cardOf(view, "Worker one"), {
+        pointerId: 33,
+        button: 0,
+        cancelable: true,
+        clientX: 100,
+        clientY: 200,
+      }),
+    ).toBe(false)
   })
 
   test("the order a previous run left is the order the cards open in", () => {
