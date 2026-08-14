@@ -51,6 +51,7 @@ const base = (pullRequest: Fixture["pullRequests"][number]) => ({
   headRefName: pullRequest.headRefName,
   baseRefName: "main",
   isCrossRepository: false,
+  isDraft: false,
 })
 
 const answer = (value: unknown): never => {

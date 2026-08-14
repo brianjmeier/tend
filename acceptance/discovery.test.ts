@@ -91,6 +91,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
           headRefName: FIXTURE_BRANCH,
           baseRefName: "main",
           isCrossRepository: false,
+          isDraft: false,
           checks: { state: "failing", failing: ["ci"] },
         },
       ])
