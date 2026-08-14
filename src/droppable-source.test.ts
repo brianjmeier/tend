@@ -51,7 +51,9 @@ describe("copyDefaultSource", () => {
     expect(copy).toContain("export function SessionCard")
     expect(copy).toContain("export function DefaultContextView")
     const specifiers = new Set(importedSpecifiers(copy))
-    expect(specifiers).toEqual(new Set(["react", "tend/ui", "lucide-react"]))
+    expect(specifiers).toEqual(
+      new Set(["react", "react-dom", "tend/ui", "lucide-react"]),
+    )
     for (const specifier of specifiers) {
       expect(specifier.startsWith(".")).toBe(false)
       expect(Object.hasOwn(CONTEXT_VIEW_MODULES, specifier)).toBe(true)

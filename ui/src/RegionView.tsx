@@ -153,6 +153,7 @@ export function RegionView({
   revision,
   titleId = "context-view-title",
   affordances,
+  titleActions,
   onPresentationSettled,
 }: {
   readonly context: TendBoardContext
@@ -162,6 +163,9 @@ export function RegionView({
   readonly revision: number
   readonly titleId?: string
   readonly affordances?: SessionAffordances
+  /** The header's action slot, lent through so an authored view's
+   *  `RegionAdd` can portal the region's + onto the title bar. */
+  readonly titleActions?: HTMLElement | null
   /** The shell's reload barrier: fires after this exact immutable bundle has
    *  committed, or bounded retries have committed its existing failure
    *  fallback. */
@@ -321,6 +325,7 @@ export function RegionView({
         context: renderedContext,
         titleId,
         ...(affordances === undefined ? {} : { affordances }),
+        ...(titleActions === undefined ? {} : { titleActions }),
         /* The shell's one door out, reached module-level; the runtime is
            only how it gets to a kit that may not import it. */
         openExternal: openExternalHref,

@@ -31,6 +31,7 @@ import {
   Fragment,
   createContext,
   isValidElement,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -40,6 +41,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react"
+import { createPortal } from "react-dom"
 
 import { IconActionButton } from "./controls"
 
@@ -218,6 +220,14 @@ export interface TendViewRuntime {
    *  lent to the runtime so the default interior can offer a CTA without an
    *  authored view. Optional so a harness can render without a daemon. */
   readonly dispatch?: (action: string, input: object) => Promise<object>
+  /** The title bar's action slot, once the chrome has rendered one —
+   *  `RegionAdd` portals the region's + into it, right of the name. The
+   *  element lives in the shell's header while the view renders in the
+   *  interior, so it travels on the runtime rather than through props. */
+  readonly titleActions?: HTMLElement | null
+  /** How `RegionTitle` reports its slot element to the shell. Must be
+   *  referentially stable — it is passed straight through as a ref. */
+  readonly onTitleActions?: (element: HTMLElement | null) => void
 }
 
 const RuntimeContext = createContext<TendViewRuntime | undefined>(undefined)
@@ -1401,12 +1411,151 @@ export function RegionTitle({ children }: { readonly children?: ReactNode }) {
     <div className="context-region__title">
       <div className="context-region__title-line">
         <h2 id={runtime.titleId}>{runtime.context.title}</h2>
+        {/* Where a region's + lands (`RegionAdd`): right of the name, on the
+            one line a closed context keeps. Rendered empty here — the button
+            arrives by portal from the interior, which owns its behavior. */}
+        <span
+          className="context-region__title-actions"
+          ref={runtime.onTitleActions}
+        />
         {children}
       </div>
       <span className="context-region__count">
         {count} {count === 1 ? "session" : "sessions"}
       </span>
     </div>
+  )
+}
+
+/* ————— the region's + ————— */
+
+const REGION_ADD_PANEL_WIDTH = 320
+
+/**
+ * The one new-session affordance every region wears the same way: a + on the
+ * title bar, right of the name. What pressing it means belongs to the
+ * context — `onPress` runs an instant action (a new shell, a new worker);
+ * `children` opens a small panel under the button instead (choose a ticket,
+ * choose a pull request) and receives `close` to call when the choice lands.
+ *
+ * The button lives in the header's slot by portal, so it stays reachable
+ * while the region is folded — the title bar is the one line a closed
+ * context keeps. The panel is fixed-position, measured from the button when
+ * it opens, so no scrolling column or narrow rail can clip it; any outside
+ * press, Esc, or outside scroll closes it.
+ */
+export function RegionAdd({
+  label,
+  title,
+  busy,
+  onPress,
+  children,
+}: {
+  readonly label: string
+  readonly title?: string
+  /** A dispatch in flight: the + itself turns and disables. */
+  readonly busy?: boolean
+  /** The instant flow — one press, one action. Ignored when `children`
+   *  makes the + open a panel instead. */
+  readonly onPress?: () => void
+  /** The panel flow: rendered under the button until `close` is called. */
+  readonly children?: (close: () => void) => ReactNode
+}) {
+  const { titleActions } = useRuntime()
+  const buttonRef = useRef<HTMLButtonElement | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(
+    null,
+  )
+  const open = anchor !== null
+  const close = useCallback(() => setAnchor(null), [])
+
+  useEffect(() => {
+    if (!open) return
+    const outside = (target: EventTarget | null): boolean =>
+      !(target instanceof Node) ||
+      (panelRef.current?.contains(target) !== true &&
+        buttonRef.current?.contains(target) !== true)
+    const onPointerDown = (event: PointerEvent) => {
+      if (outside(event.target)) close()
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      /* Esc means the panel here, nothing above it: the shell's own Esc
+         (closing the focus fold) yields to a defaultPrevented key. */
+      event.preventDefault()
+      event.stopPropagation()
+      close()
+    }
+    /* A fixed panel does not follow what it was measured against, so any
+       scroll outside the panel closes it rather than letting it drift. */
+    const onScroll = (event: Event) => {
+      if (outside(event.target)) close()
+    }
+    document.addEventListener("pointerdown", onPointerDown, true)
+    document.addEventListener("keydown", onKeyDown, true)
+    document.addEventListener("scroll", onScroll, true)
+    window.addEventListener("resize", close)
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true)
+      document.removeEventListener("keydown", onKeyDown, true)
+      document.removeEventListener("scroll", onScroll, true)
+      window.removeEventListener("resize", close)
+    }
+  }, [open, close])
+
+  /* No slot, no + — a harness rendering a bare interior loses nothing. */
+  if (titleActions === undefined || titleActions === null) return null
+
+  const press = () => {
+    if (children === undefined) {
+      onPress?.()
+      return
+    }
+    if (open) {
+      close()
+      return
+    }
+    const rect = buttonRef.current?.getBoundingClientRect()
+    if (rect === undefined) return
+    setAnchor({
+      top: rect.bottom + 6,
+      left: Math.max(
+        12,
+        Math.min(rect.left, window.innerWidth - REGION_ADD_PANEL_WIDTH - 12),
+      ),
+    })
+  }
+
+  return createPortal(
+    <>
+      <IconActionButton
+        ref={buttonRef}
+        label={label}
+        {...(title === undefined ? {} : { title })}
+        {...(busy === undefined ? {} : { busy })}
+        {...(children === undefined ? {} : { expanded: open, hasPopup: "dialog" as const })}
+        onClick={press}
+      >
+        {/* A drawn +, not an icon import: the runtime pins exactly the lucide
+            subset this kit draws with, and Plus is not in it. */}
+        <span aria-hidden="true" className="region-add__glyph">
+          +
+        </span>
+      </IconActionButton>
+      {open && children !== undefined ? (
+        <div
+          ref={panelRef}
+          className="region-add__panel"
+          role="dialog"
+          aria-label={label}
+          style={{ top: anchor.top, left: anchor.left }}
+        >
+          {children(close)}
+        </div>
+      ) : null}
+    </>,
+    titleActions,
   )
 }
 

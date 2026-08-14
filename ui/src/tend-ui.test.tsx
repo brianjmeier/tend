@@ -9,7 +9,7 @@ import "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render } from "@testing-library/react"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import type {
   TendBoardContext,
@@ -31,6 +31,7 @@ import {
   EmptyState,
   ExternalLink,
   GroupedSections,
+  RegionAdd,
   RegionFrame,
   RegionTitle,
   Section,
@@ -173,6 +174,119 @@ describe("the region's title", () => {
     )
 
     expect(view.getByText("paused")).toBeDefined()
+  })
+})
+
+/* The shell's half of the + handshake, as the app really wires it: the
+   header's slot element is state, its setter is the ref, and the interior
+   renders `RegionAdd` under the same runtime. */
+function RegionWithAdd({
+  context = aContext(),
+  add,
+}: {
+  readonly context?: TendBoardContext
+  readonly add: ReactNode
+}) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  return (
+    <TendViewProvider
+      runtime={{
+        context,
+        titleId: "context-title-0",
+        titleActions: slot,
+        onTitleActions: setSlot,
+      }}
+    >
+      <RegionTitle />
+      {add}
+    </TendViewProvider>
+  )
+}
+
+describe("the region's +", () => {
+  test("lands on the title line, right of the name, and presses through", () => {
+    let pressed = 0
+    const view = render(
+      <RegionWithAdd
+        add={<RegionAdd label="New worker" onPress={() => (pressed += 1)} />}
+      />,
+    )
+
+    const button = view.getByRole("button", { name: "New worker" })
+    expect(
+      button.closest(".context-region__title-actions"),
+    ).not.toBeNull()
+    fireEvent.click(button)
+    expect(pressed).toBe(1)
+  })
+
+  test("a choosing + opens its panel and hands the content close", () => {
+    const view = render(
+      <RegionWithAdd
+        add={
+          <RegionAdd label="New plan">
+            {(close) => (
+              <button type="button" onClick={close}>
+                Done
+              </button>
+            )}
+          </RegionAdd>
+        }
+      />,
+    )
+
+    const button = view.getByRole("button", { name: "New plan" })
+    expect(button.getAttribute("aria-haspopup")).toBe("dialog")
+    fireEvent.click(button)
+    expect(view.getByRole("dialog", { name: "New plan" })).toBeDefined()
+    expect(button.getAttribute("aria-expanded")).toBe("true")
+
+    fireEvent.click(view.getByRole("button", { name: "Done" }))
+    expect(view.queryByRole("dialog")).toBeNull()
+  })
+
+  test("Esc closes the panel and claims the key from the shell", () => {
+    const view = render(
+      <RegionWithAdd
+        add={<RegionAdd label="New plan">{() => <p>choices</p>}</RegionAdd>}
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "New plan" }))
+    expect(view.getByRole("dialog")).toBeDefined()
+
+    /* `fireEvent` answers false when the default was prevented — the mark
+       the shell's own Esc listener yields to. */
+    const claimed = !fireEvent.keyDown(document.body, {
+      key: "Escape",
+      cancelable: true,
+    })
+    expect(claimed).toBe(true)
+    expect(view.queryByRole("dialog")).toBeNull()
+  })
+
+  test("a press outside the panel closes it; one inside does not", () => {
+    const view = render(
+      <RegionWithAdd
+        add={
+          <RegionAdd label="New plan">
+            {() => <input type="text" aria-label="Ticket" />}
+          </RegionAdd>
+        }
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "New plan" }))
+
+    fireEvent.pointerDown(view.getByRole("textbox", { name: "Ticket" }))
+    expect(view.getByRole("dialog")).toBeDefined()
+
+    fireEvent.pointerDown(document.body)
+    expect(view.queryByRole("dialog")).toBeNull()
+  })
+
+  test("renders nothing where the shell lends no slot", () => {
+    const view = inRegion(<RegionAdd label="New worker" onPress={() => {}} />)
+
+    expect(view.queryByRole("button")).toBeNull()
   })
 })
 

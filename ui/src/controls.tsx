@@ -16,7 +16,7 @@ export const IconActionButton = forwardRef<
      *  control disables itself until the answer lands. */
     readonly busy?: boolean
     readonly expanded?: boolean
-    readonly hasPopup?: "menu"
+    readonly hasPopup?: "menu" | "dialog"
     readonly onClick: () => void
     readonly children: React.ReactNode
   }

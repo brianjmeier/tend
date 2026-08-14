@@ -267,9 +267,16 @@ function ContextRegion({
     fingerprint: string,
   ) => void
 }) {
+  /* The title bar's action slot, held as state so the interior re-renders
+     once the header has an element to portal the region's + into. The
+     setter is the ref itself — stable, so React never churns attach/detach. */
+  const [titleActionsSlot, setTitleActionsSlot] =
+    useState<HTMLElement | null>(null)
   const runtime: TendViewRuntime = {
     context,
     titleId: `context-title-${index}`,
+    titleActions: titleActionsSlot,
+    onTitleActions: setTitleActionsSlot,
     ...(affordances === undefined ? {} : { affordances }),
     ...(cardOrder === undefined ? {} : { cardOrder }),
     /* The board's one door out, installed once by whoever booted the
@@ -427,6 +434,7 @@ function ContextRegion({
                   revision={revision}
                   titleId={runtime.titleId}
                   affordances={affordances}
+                  titleActions={titleActionsSlot}
                   onPresentationSettled={
                     reloadTarget === undefined ? undefined : presentationSettled
                   }

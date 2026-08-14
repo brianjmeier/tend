@@ -1074,9 +1074,12 @@ select:focus-visible {
 
 /* The title bar doubles as the region's own drag handle: dragging it
    reorders the contexts, in both modes. */
+/* One centered row: name, the +, the count, the caret — the fold button is
+   30px tall while the name is one text line, so anything but centering
+   leaves the caret visibly lower than the words beside it. */
 .context-region__header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
   cursor: grab;
@@ -1089,7 +1092,7 @@ select:focus-visible {
   display: flex;
   min-width: 0;
   flex: 1 1 auto;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
@@ -1242,6 +1245,111 @@ select:focus-visible {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
+}
+
+/* ————— the region's + —————
+   The title bar's action slot: empty chrome the interior portals the
+   region's + into (`RegionAdd`), right of the name. Empty, it must cost the
+   line nothing — hence no minimum size of its own. */
+.context-region__title-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.region-add__glyph {
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* The panel a choosing + opens: fixed and measured from the button when it
+   opens, so neither the board's horizontal scroll nor the rail's vertical
+   one can clip it. It is the one piece of the header where text is meant to
+   be typed and read, so selection comes back on inside it. */
+.region-add__panel {
+  position: fixed;
+  z-index: var(--z-menu);
+  display: grid;
+  gap: 8px;
+  width: 320px;
+  max-height: min(420px, 60vh);
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: var(--surface-strong);
+  box-shadow: 0 8px 20px var(--shadow);
+  user-select: text;
+}
+
+.region-add__panel input[type="text"],
+.region-add__panel input[type="search"] {
+  width: 100%;
+  height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: var(--paper-deep);
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+/* One choice: a full-width quiet row, mono like the data it names. */
+.region-add__option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-bar);
+  background: transparent;
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: left;
+  transition: var(--transition-hover);
+}
+
+.region-add__option:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.region-add__option:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.region-add__option-title {
+  overflow: hidden;
+  flex: 1 1 auto;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.region-add__option-note {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* The panel's own quiet line: an empty pile, a refusal, a hint. */
+.region-add__note {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.region-add__note--critical {
+  color: var(--critical-text);
 }
 
 .context-status {

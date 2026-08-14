@@ -134,6 +134,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "ExternalLink",
     "GroupedSections",
     "IconActionButton",
+    "RegionAdd",
     "RegionFrame",
     "RegionTitle",
     "Section",
