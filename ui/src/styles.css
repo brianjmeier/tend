@@ -1,3 +1,186 @@
+/* Tailwind v4 supplies the utility engine; Tend's own base styles below
+   replace preflight (it stays unimported so the sheet renders exactly what it
+   says and nothing more). The design tokens live in @theme: utilities speak
+   their names (bg-paper, text-muted, rounded-card), the :root blocks keep
+   the legacy custom properties as aliases — `tokens.*` in tend-ui.tsx and
+   context-authored views read those, so the old names never die. Appearance
+   switching overrides only the --color-* tokens (plus --region-shadow). */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme {
+  /* ——— spacing: one step is 4px, pinned in px so a root font-size change
+     can never stretch the layout (the --space-* ramp, mechanized). ——— */
+  --spacing: 4px;
+
+  /* ——— the type ramp, named by role ———
+     stamp/meta/fact are the glance tier; note/card/label the working tier;
+     body is the chrome's print. Hand sizes are reserved for agent-authored
+     ink and the wordmark (design-qa.md: two voices, dynamic vs static). */
+  --text-stamp: 10px;         /* rubber stamps, chips, section labels */
+  --text-meta: 10px;          /* counts, unread badges, micro receipts */
+  --text-fact: 11px;          /* mono facts; smallest quiet print */
+  --text-note: 12px;          /* quiet print, mono body, rail titles */
+  --text-card: 13px;          /* session card titles */
+  --text-label: 13px;         /* CTAs, mono states, strong labels */
+  --text-region: 14px;        /* region title on the board; stage empty */
+  --text-compact: 14px;       /* compact action */
+  --text-body: 15px;          /* chrome base */
+  --text-hand: 16px;          /* agent status, in the hand */
+  --text-hand-body: 17px;     /* agent mail body, in the hand */
+  --text-window-title: 20px;  /* session window bar */
+  --text-headline: 24px;      /* board-empty and artifact heads */
+  --text-panel-title: 25px;   /* dialog and panel heads */
+  --text-wordmark: 27px;      /* the one handwritten identity accent */
+
+  /* ——— color, by role (light appearance; dark overrides below) ——— */
+  --color-paper: #faf7f0;
+  --color-paper-deep: #f2ede3;
+  --color-surface: #fffaf2;
+  --color-surface-strong: #fffdf8;
+  --color-ink: #202022;
+  --color-muted: #5d5955;
+  --color-line: #5d5a56;
+  --color-accent: #2653c5;
+  --color-accent-hover: #1647b8;
+  --color-accent-wash: rgb(38 83 197 / 10%);
+  --color-accent-line: rgb(38 83 197 / 60%);
+  --color-accent-soft: rgb(38 83 197 / 6%);
+  --color-danger: #c95f54;
+  --color-danger-line: rgb(201 95 84 / 40%);
+  --color-shadow: rgb(39 35 29 / 16%);
+  --color-button-shadow: rgb(32 32 34 / 18%);
+  --color-app-bar-bg: rgb(250 247 240 / 96%);
+  --color-region-bg: #fffdf8;
+  --color-card-bg: #ffffff;
+  --color-error-bg: #fff0ed;
+  --color-error-text: #66342f;
+  --color-positive-text: #386b34;
+  --color-warning-text: #75541e;
+  --color-critical-text: #7a302a;
+  --color-presentation-text: #4d4a46;
+  --color-positive-dot: #91c67a;
+  --color-warning-dot: #e4bb61;
+  --color-terminal-state-bg: rgb(255 250 242 / 95%);
+  --color-dialog-overlay: rgb(32 32 34 / 12%);
+  --color-hairline: rgb(93 90 86 / 62%);
+  --color-drop-outline: rgb(38 83 197 / 42%);
+  --color-drop-bg: rgb(38 83 197 / 9%);
+  --color-drop-eligible-outline: rgb(38 83 197 / 25%);
+  --color-grain-dot: rgb(93 90 86 / 3%);
+  --color-selection: rgb(38 83 197 / 18%);
+  --color-chip-bg: rgb(32 32 34 / 5%);
+  /* Layering: light separates with ink lines on close paper values; dark
+     separates with paper values and drops the lines (the landing's ramp). */
+  --color-region-border: var(--color-line);
+  --color-card-border: var(--color-line);
+  /* Hand-ink accents, reserved for agent-authored strokes (the landing's
+     vignette palette), and the board bitmap's paper. Never chrome. */
+  --color-green: #386b34;
+  --color-brick: #a2543f;
+  --color-board-paper: #fffdf8;
+  --color-board-grid: rgb(93 90 86 / 14%);
+
+  /* ——— the two voices + the machine's mono ——— */
+  --font-hand: "Caveat", "Bradley Hand", "Chalkboard SE", cursive;
+  --font-sans: -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono:
+    ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+
+  /* ——— symmetric radii, one per component role; the firm frame never
+     wobbles (sketch personality lives only in agent-authored content) ——— */
+  --radius-region: 10px;
+  --radius-card: 8px;
+  --radius-panel: 10px;
+  --radius-window: 10px;
+  --radius-drawer: 10px;
+  --radius-dialog: 12px;
+  --radius-control: 7px;
+  --radius-field: 6px;
+  --radius-bar: 4px;
+
+  /* ——— elevation, by role ——— */
+  --shadow-control: 0 1px 2px var(--color-button-shadow);
+  --shadow-raise: 0 4px 12px var(--color-shadow);
+  --shadow-popover: 0 2px 10px color-mix(in srgb, var(--color-ink) 10%, transparent);
+  --shadow-menu: 0 2px 8px color-mix(in srgb, var(--color-ink) 14%, transparent);
+  --shadow-float: 0 8px 20px var(--color-shadow);
+  --shadow-window: 0 10px 28px var(--color-shadow);
+  --shadow-dialog: 0 12px 32px var(--color-shadow);
+}
+
+/* ——— named text styles: one name per recurring voice ———
+   Component rules @apply these instead of restating size/weight/tracking/
+   transform; the sizes themselves live on the type-ramp tokens so tuning
+   moves a token, not a call site. Values below mirror the stylesheet's
+   measured states exactly; consolidation happens in the QoL pass. */
+@utility type-stamp {
+  /* Living states, rubber-stamped: RUNNING, NEEDS YOU, ERROR. */
+  font-size: var(--text-stamp);
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+@utility type-eyebrow {
+  /* The small uppercase sidebar voice: folder headers, panel eyebrows. */
+  font-size: var(--text-note);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+@utility type-mono-fact {
+  /* Machine receipts at glance size: app-bar meta, counts, selects. */
+  font-family: var(--font-mono);
+  font-size: var(--text-fact);
+}
+@utility type-mono-body {
+  /* Mono at working size: search field, session names in the bar. */
+  font-family: var(--font-mono);
+  font-size: var(--text-note);
+}
+@utility type-mono-copy {
+  /* Mono that runs long: error copy, message bodies. */
+  font-family: var(--font-mono);
+  font-size: var(--text-note);
+  line-height: 1.45;
+}
+@utility type-card-title {
+  font-size: var(--text-card);
+  line-height: 1.35;
+}
+@utility type-label {
+  /* The CTA voice: action-button, quiet-link, artifact-action. */
+  font-size: var(--text-label);
+  font-weight: 600;
+  line-height: 1.2;
+}
+@utility type-note {
+  /* Quiet print for secondary lines: statuses, errors, issues. */
+  font-size: var(--text-fact);
+  line-height: 1.4;
+}
+@utility type-region-title {
+  /* A context's name on the board: the machine prints its own furniture. */
+  font-family: var(--font-mono);
+  font-size: var(--text-region);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+}
+@utility type-hand-note {
+  /* The agent's own line. The hand is reserved for agent-authored text. */
+  font-family: var(--font-hand);
+  font-size: var(--text-hand);
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+}
+@utility type-wordmark {
+  font-family: var(--font-hand);
+  font-size: var(--text-wordmark);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
 /* Agent handwriting face. Vendored (SIL OFL) so the packaged app never
    depends on a CDN. Variable weight 400-700. */
 @font-face {
@@ -11,65 +194,64 @@
 :root {
   color-scheme: light;
   font-synthesis: none;
-  --paper: #faf7f0;
-  --paper-deep: #f2ede3;
-  --surface: #fffaf2;
-  --surface-strong: #fffdf8;
-  --ink: #202022;
-  --muted: #676460;
-  --line: #5d5a56;
-  --accent: #2653c5;
-  --accent-hover: #1647b8;
-  --accent-wash: rgb(38 83 197 / 10%);
-  --danger: #c95f54;
-  --shadow: rgb(39 35 29 / 16%);
-  --app-bar-bg: rgb(250 247 240 / 96%);
-  --region-bg: #fffdf8;
-  --card-bg: #ffffff;
-  --error-bg: #fff0ed;
-  --error-text: #66342f;
-  --positive-text: #386b34;
-  --warning-text: #75541e;
-  --critical-text: #7a302a;
-  --presentation-text: #4d4a46;
-  --positive-dot: #91c67a;
-  --warning-dot: #e4bb61;
-  --terminal-state-bg: rgb(255 250 242 / 95%);
-  --dialog-overlay: rgb(32 32 34 / 12%);
-  --hairline: rgb(93 90 86 / 62%);
-  --danger-line: rgb(201 95 84 / 40%);
-  --button-shadow: rgb(32 32 34 / 18%);
-  --drop-outline: rgb(38 83 197 / 42%);
-  --drop-bg: rgb(38 83 197 / 9%);
-  --accent-line: rgb(38 83 197 / 60%);
-  --accent-soft: rgb(38 83 197 / 6%);
-  --drop-eligible-outline: rgb(38 83 197 / 25%);
-  --grain-dot: rgb(93 90 86 / 3%);
-  --selection: rgb(38 83 197 / 18%);
-  /* Layering: light separates with ink lines on close paper values; dark
-     separates with paper values and drops the lines (the landing's ramp).
-     Chrome reads these, never --line directly, so each appearance chooses
-     its own separation strategy. */
-  --region-border: var(--line);
-  --card-border: var(--line);
+  /* Legacy aliases — the public token surface (`tokens.*` in tend-ui.tsx and
+     the views context authors write against it). The values live on the
+     --color-*, --font-*, --shadow-* tokens in @theme; these names follow. */
+  --paper: var(--color-paper);
+  --paper-deep: var(--color-paper-deep);
+  --surface: var(--color-surface);
+  --surface-strong: var(--color-surface-strong);
+  --ink: var(--color-ink);
+  --muted: var(--color-muted);
+  --line: var(--color-line);
+  --accent: var(--color-accent);
+  --accent-hover: var(--color-accent-hover);
+  --accent-wash: var(--color-accent-wash);
+  --danger: var(--color-danger);
+  --shadow: var(--color-shadow);
+  --app-bar-bg: var(--color-app-bar-bg);
+  --region-bg: var(--color-region-bg);
+  --card-bg: var(--color-card-bg);
+  --error-bg: var(--color-error-bg);
+  --error-text: var(--color-error-text);
+  --positive-text: var(--color-positive-text);
+  --warning-text: var(--color-warning-text);
+  --critical-text: var(--color-critical-text);
+  --presentation-text: var(--color-presentation-text);
+  --positive-dot: var(--color-positive-dot);
+  --warning-dot: var(--color-warning-dot);
+  --terminal-state-bg: var(--color-terminal-state-bg);
+  --dialog-overlay: var(--color-dialog-overlay);
+  --hairline: var(--color-hairline);
+  --danger-line: var(--color-danger-line);
+  --button-shadow: var(--color-button-shadow);
+  --drop-outline: var(--color-drop-outline);
+  --drop-bg: var(--color-drop-bg);
+  --accent-line: var(--color-accent-line);
+  --accent-soft: var(--color-accent-soft);
+  --drop-eligible-outline: var(--color-drop-eligible-outline);
+  --grain-dot: var(--color-grain-dot);
+  --selection: var(--color-selection);
+  --region-border: var(--color-region-border);
+  --card-border: var(--color-card-border);
+  /* The one shadow that changes shape per appearance: none in light (lines
+     separate), a soft lift in dark (value separates). Not a utility — Tailwind
+     inlines --shadow-* theme values at build time, which would bake `none`. */
   --region-shadow: none;
-  --chip-bg: rgb(32 32 34 / 5%);
+  --chip-bg: var(--color-chip-bg);
   /* Two voices: the machine prints (--sans chrome, --mono data); agents and
      people handwrite (--hand). --hand is reserved for agent-authored text and
      the wordmark — never for static chrome. */
-  --hand: "Caveat", "Bradley Hand", "Chalkboard SE", cursive;
-  --sans: -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-  --mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
-  /* Hand-ink accents for agent-authored board content, mirroring the landing
-     vignette palette (site/index.html --green/--brick) so boards read the same
-     as the demo. Reserved for handwriting/sketch strokes, never for chrome. */
-  --green: #386b34;
-  --brick: #a2543f;
+  --hand: var(--font-hand);
+  --sans: var(--font-sans);
+  --mono: var(--font-mono);
+  --green: var(--color-green);
+  --brick: var(--color-brick);
   /* The board bitmap paints these at repaint time — a <canvas> element is
      outside CSS reach, so the surface reads them via getComputedStyle. Paper
      and dot grid follow the landing board card in both themes. */
-  --board-paper: #fffdf8;
-  --board-grid: rgb(93 90 86 / 14%);
+  --board-paper: var(--color-board-paper);
+  --board-grid: var(--color-board-grid);
   /* Motion: subtle and non-blocking; killed under prefers-reduced-motion. */
   --motion-fast: 140ms;
   --motion-med: 220ms;
@@ -102,69 +284,58 @@
   --space-6: 24px;
   --space-7: 32px;
   --space-8: 40px;
-  /* Symmetric radii, one token per component role. The firm frame never
-     wobbles; sketch personality lives only in agent-authored content. */
-  --radius-region: 10px;
-  --radius-card: 8px;
-  --radius-panel: 10px;
-  --radius-window: 10px;
-  --radius-drawer: 10px;
-  --radius-dialog: 12px;
-  --radius-control: 7px;
-  --radius-field: 6px;
-  --radius-bar: 4px;
 }
 
 :root[data-appearance="dark"] {
   color-scheme: dark;
-  --paper: #191712;
-  --paper-deep: #221f19;
-  --surface: #262218;
-  --surface-strong: #2e2a21;
-  --ink: #f4ead9;
-  --muted: #b7ac9a;
-  --line: #9c9181;
+  --color-paper: #191712;
+  --color-paper-deep: #221f19;
+  --color-surface: #262218;
+  --color-surface-strong: #2e2a21;
+  --color-ink: #f4ead9;
+  --color-muted: #c6bba8;
+  --color-line: #9c9181;
   /* Dark interaction accent is warm brass — cool cobalt reads alien on the
      warm obsidian ramp. Light keeps fountain-ink cobalt. */
-  --accent: #d8ab66;
-  --accent-hover: #e6c079;
-  --accent-wash: rgb(216 171 102 / 15%);
-  --danger: #ef8b7d;
-  --shadow: rgb(0 0 0 / 45%);
-  --app-bar-bg: rgb(25 23 18 / 96%);
-  --region-bg: #211e18;
-  --card-bg: #2b2720;
-  --error-bg: #3a2522;
-  --error-text: #ffb0a5;
-  --positive-text: #b5dfa8;
-  --warning-text: #f0cd83;
-  --critical-text: #ffb0a5;
-  --presentation-text: #d8cdbd;
-  --positive-dot: #9bcf8a;
-  --warning-dot: #e3bd72;
-  --terminal-state-bg: rgb(41 38 32 / 96%);
-  --dialog-overlay: rgb(0 0 0 / 42%);
-  --hairline: rgb(196 185 168 / 52%);
-  --danger-line: rgb(239 139 125 / 48%);
-  --button-shadow: rgb(0 0 0 / 42%);
-  --drop-outline: rgb(216 171 102 / 55%);
-  --drop-bg: rgb(216 171 102 / 10%);
-  --accent-line: rgb(216 171 102 / 65%);
-  --accent-soft: rgb(216 171 102 / 10%);
-  --drop-eligible-outline: rgb(216 171 102 / 36%);
-  --grain-dot: rgb(244 234 217 / 7%);
-  --selection: rgb(216 171 102 / 26%);
+  --color-accent: #d8ab66;
+  --color-accent-hover: #e6c079;
+  --color-accent-wash: rgb(216 171 102 / 15%);
+  --color-danger: #ef8b7d;
+  --color-shadow: rgb(0 0 0 / 45%);
+  --color-app-bar-bg: rgb(25 23 18 / 96%);
+  --color-region-bg: #211e18;
+  --color-card-bg: #2b2720;
+  --color-error-bg: #3a2522;
+  --color-error-text: #ffb0a5;
+  --color-positive-text: #b5dfa8;
+  --color-warning-text: #f0cd83;
+  --color-critical-text: #ffb0a5;
+  --color-presentation-text: #d8cdbd;
+  --color-positive-dot: #9bcf8a;
+  --color-warning-dot: #e3bd72;
+  --color-terminal-state-bg: rgb(41 38 32 / 96%);
+  --color-dialog-overlay: rgb(0 0 0 / 42%);
+  --color-hairline: rgb(196 185 168 / 58%);
+  --color-danger-line: rgb(239 139 125 / 48%);
+  --color-button-shadow: rgb(0 0 0 / 42%);
+  --color-drop-outline: rgb(216 171 102 / 55%);
+  --color-drop-bg: rgb(216 171 102 / 10%);
+  --color-accent-line: rgb(216 171 102 / 65%);
+  --color-accent-soft: rgb(216 171 102 / 10%);
+  --color-drop-eligible-outline: rgb(216 171 102 / 36%);
+  --color-grain-dot: rgb(244 234 217 / 7%);
+  --color-selection: rgb(216 171 102 / 26%);
   /* Dark layers by value, not by line: regions and cards are lighter steps
      of the same warm ground, borders fade to a whisper, and depth comes
      from one soft shadow — the landing's ramp. */
-  --region-border: rgb(244 234 217 / 6%);
-  --card-border: rgb(244 234 217 / 7%);
+  --color-region-border: rgb(244 234 217 / 6%);
+  --color-card-border: rgb(244 234 217 / 7%);
   --region-shadow: 0 22px 44px -30px rgb(0 0 0 / 62%);
-  --chip-bg: rgb(244 234 217 / 8%);
-  --green: #9cc184;
-  --brick: #d99a7c;
-  --board-paper: #2b2822;
-  --board-grid: rgb(117 110 97 / 22%);
+  --color-chip-bg: rgb(244 234 217 / 8%);
+  --color-green: #9cc184;
+  --color-brick: #d99a7c;
+  --color-board-paper: #2b2822;
+  --color-board-grid: rgb(117 110 97 / 22%);
 }
 
 * {
@@ -174,26 +345,19 @@
 html,
 body,
 #root {
-  min-width: 720px;
-  min-height: 100%;
-  margin: 0;
+  @apply min-w-[720px] min-h-full m-0;
 }
 
 body {
-  min-height: 100vh;
-  overflow: hidden;
+  @apply min-h-screen overflow-hidden text-ink font-sans text-body antialiased;
   background:
     radial-gradient(circle at 18% 22%, var(--grain-dot) 0 1px, transparent 1.5px),
     var(--paper);
   background-size: 14px 14px;
-  color: var(--ink);
-  font-family: var(--sans);
-  font-size: 15px;
-  -webkit-font-smoothing: antialiased;
 }
 
 ::selection {
-  background: var(--selection);
+  @apply bg-selection;
 }
 
 button,
@@ -204,152 +368,73 @@ select {
 }
 
 button {
-  touch-action: manipulation;
+  @apply touch-manipulation;
 }
 
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  @apply outline-2 outline-solid outline-accent outline-offset-2;
 }
 
 .tend-app {
-  min-height: 100vh;
+  @apply min-h-screen;
 }
 
 .app-bar {
-  position: relative;
-  z-index: var(--z-app-bar);
-  display: flex;
-  height: 56px;
-  align-items: center;
-  gap: 24px;
-  padding: 0 24px 0 28px;
-  border-bottom: 1px solid var(--line);
+  @apply relative z-(--z-app-bar) flex h-[56px] items-center gap-6 ps-7 pe-6 py-0 border-b border-line;
   background: var(--app-bar-bg);
 }
 
 /* Under the Tauri overlay title bar the traffic lights sit inside the bar,
    vertically centered via trafficLightPosition in tauri.conf.json. */
 :root[data-shell="tauri"] .app-bar {
-  padding-left: 102px;
+  @apply ps-[102px];
 }
 
 .brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  line-height: 1;
+  @apply inline-flex items-center gap-[7px] leading-none;
 }
 
 .brand__mark {
-  width: 27px;
-  height: 27px;
-  flex: 0 0 auto;
-  stroke-width: 1.7;
+  @apply size-[27px] flex-none stroke-[1.7];
 }
 
 /* Wordmark is the one handwritten identity accent in the chrome. */
 .brand__name {
-  font-family: var(--hand);
-  font-size: 27px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  @apply type-wordmark;
 }
 
 .connection-issue {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-  color: var(--critical-text);
-  font-family: var(--mono);
-  font-size: 12px;
+  @apply inline-flex min-w-0 items-center gap-2 text-critical-text type-mono-body;
 }
 
 .connection-issue__dot {
-  width: 10px;
-  height: 10px;
-  flex: 0 0 auto;
-  border: 1px solid var(--ink);
-  border-radius: 50%;
-  background: var(--danger);
+  @apply size-2.5 flex-none border border-ink rounded-full bg-danger;
 }
 
 /* Shared quiet icon control: card actions (40px) and window chrome
    (.icon-action--lg, 44px). App-bar buttons keep their own framed style. */
 .icon-action {
-  display: inline-grid;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 auto;
-  place-items: center;
-  margin: -2px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
+  @apply inline-grid size-10 flex-none place-items-center -m-0.5 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer;
   transition: var(--transition-hover);
 }
 
 .icon-action:hover:not(:disabled) {
-  color: var(--accent);
-  background: var(--accent-wash);
+  @apply text-accent bg-accent-wash;
 }
 
 .icon-action:disabled {
-  cursor: wait;
-  opacity: 0.42;
-}
-
-/* A control with a dispatch in flight says so in place: the content yields
-   to a small turning ring, so the hand that pressed knows the press took —
-   even when the work behind it clones a whole repository. */
-.icon-action--busy {
-  position: relative;
-  color: transparent;
-}
-
-.icon-action--busy::after {
-  content: "";
-  position: absolute;
-  width: 13px;
-  height: 13px;
-  border: 1.5px solid var(--muted);
-  border-top-color: transparent;
-  border-radius: 50%;
-  animation: icon-action-turn 0.8s linear infinite;
-}
-
-@keyframes icon-action-turn {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .icon-action--busy::after {
-    animation: none;
-  }
+  @apply cursor-wait opacity-[0.42];
 }
 
 .icon-action--lg {
-  width: 44px;
-  height: 44px;
-  margin: 0;
+  @apply size-11 m-0;
 }
 
 .icon-button,
 .quiet-icon-button {
-  display: inline-grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
+  @apply inline-grid place-items-center p-0 border-0 bg-transparent cursor-pointer;
   transition: var(--transition-hover);
 }
 
@@ -357,82 +442,74 @@ select:focus-visible {
    border, small sharp icons. */
 .icon-button,
 .app-bar__reload-action {
-  height: 33px;
-  border: 1px solid color-mix(in srgb, var(--line) 32%, transparent);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  box-shadow: 0 1px 2px var(--button-shadow);
+  @apply h-[33px] border border-line/32 rounded-control bg-surface shadow-control;
 }
 
 .icon-button {
-  width: 33px;
+  @apply w-[33px];
 }
 
 .icon-button:hover,
 .quiet-icon-button:hover {
-  color: var(--accent);
-  background: var(--accent-wash);
+  @apply text-accent bg-accent-wash;
 }
 
 .icon-button:disabled {
-  cursor: default;
-  opacity: 0.42;
+  @apply cursor-default opacity-[0.42];
 }
 
 .quiet-icon-button {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-field);
+  @apply size-8 rounded-field;
 }
 
 .app-bar__actions {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @apply ml-auto flex items-center gap-2;
 }
 
 .app-bar__reload-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 10px;
-  color: var(--ink);
-  font-family: var(--mono);
-  font-size: 11px;
-  cursor: pointer;
+  @apply inline-flex items-center gap-[7px] px-2.5 text-ink type-mono-fact cursor-pointer;
   transition: var(--transition-hover);
 }
 
 .app-bar__reload-action:hover:not(:disabled) {
-  color: var(--accent);
-  background: var(--accent-wash);
+  @apply text-accent bg-accent-wash;
 }
 
 .app-bar__reload-action:disabled {
-  cursor: wait;
-  opacity: 0.42;
+  @apply cursor-wait opacity-[0.42];
 }
 
 .app-bar__reload-failure {
-  max-width: min(360px, 30vw);
-  color: var(--critical-text);
-  font-family: var(--mono);
-  font-size: 11px;
+  @apply max-w-[min(360px,30vw)] text-critical-text type-mono-fact;
+}
+
+.board-order {
+  @apply inline-flex h-[33px] items-center gap-1.5 px-2 border border-line/32 rounded-control bg-surface text-muted;
+  transition: var(--transition-hover);
+}
+
+.board-order:focus-within {
+  @apply border-accent text-accent;
+}
+
+.board-order select {
+  @apply max-w-[150px] border-0 outline-0 bg-transparent text-ink type-mono-fact cursor-pointer;
+}
+
+.board-order:has(select:disabled) {
+  @apply opacity-[0.42];
+}
+
+.board-order select:disabled {
+  @apply cursor-default;
+}
+
+.app-bar__order-failure {
+  @apply max-w-[min(260px,24vw)] text-critical-text type-mono-fact;
 }
 
 .board-search {
-  display: flex;
-  width: min(290px, 28vw);
-  min-width: 160px;
-  align-items: center;
-  gap: 7px;
-  margin-left: auto;
-  padding: 6px 9px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  color: var(--muted);
+  @apply flex w-[min(290px,28vw)] min-w-40 items-center gap-[7px] ml-auto px-2.5 py-2 border border-hairline rounded-control bg-surface text-muted;
   transition:
     color var(--motion-fast) var(--ease-out),
     border-color var(--motion-fast) var(--ease-out),
@@ -440,114 +517,58 @@ select:focus-visible {
 }
 
 .board-search:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 1px 2px var(--button-shadow);
-  color: var(--accent);
+  @apply border-accent shadow-control text-accent;
 }
 
 .board-search input {
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--ink);
-  font-family: var(--mono);
-  font-size: 12px;
+  @apply w-full min-w-0 border-0 outline-0 bg-transparent text-ink type-mono-body;
 }
 
 .board-search input::placeholder {
-  color: var(--muted);
-  opacity: 1;
+  @apply text-muted opacity-100;
 }
 
 /* Chrome stays ink; cobalt appears only as the hover/focus affordance and
    on deliberate primary CTAs. */
 .app-bar__action {
-  color: var(--ink);
+  @apply text-ink;
 }
 
 .board-scroll {
-  position: relative;
-  height: calc(100vh - 56px);
-  overflow: auto;
+  @apply relative h-[calc(100vh-56px)] overflow-auto;
 }
 
 .board-state {
-  width: fit-content;
-  margin: 80px clamp(40px, 7vw, 112px);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 13px;
+  @apply w-fit my-20 mx-[clamp(40px,7vw,112px)] text-muted font-mono text-label;
 }
 
 .board-empty {
-  display: grid;
-  width: fit-content;
-  max-width: 520px;
-  justify-items: center;
-  gap: var(--space-3);
-  margin: min(26vh, 240px) auto 0;
-  text-align: center;
+  @apply grid w-fit max-w-[520px] justify-items-center gap-3 mt-[min(26vh,240px)] mb-0 mx-auto text-center;
 }
 
 .board-empty__title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 600;
+  @apply m-0 text-headline font-semibold;
 }
 
 .board-empty__hint {
-  margin: 0;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 13px;
-  line-height: 1.5;
+  @apply m-0 text-muted font-mono text-label leading-[1.5];
 }
 
 .board-create-control {
-  position: absolute;
-  z-index: var(--z-create);
-  display: grid;
-  justify-items: end;
-  gap: 8px;
-  top: 18px;
+  @apply absolute z-(--z-create) grid justify-items-end gap-2 top-[18px];
   right: max(32px, calc((100vw - 1380px) / 2));
 }
 
 .board-create-error {
-  display: flex;
-  max-width: 380px;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 9px 8px 12px;
-  border: 1px solid var(--danger);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  box-shadow: 0 1px 2px var(--button-shadow);
-  color: var(--error-text);
-  font-family: var(--mono);
-  font-size: 11px;
-  line-height: 1.4;
+  @apply flex max-w-[380px] items-center gap-2.5 py-2 pe-[9px] ps-3 border border-danger rounded-control bg-surface shadow-control text-error-text type-mono-fact leading-[1.4];
 }
 
 .board-create-error .compact-action {
-  min-height: 32px;
-  padding: 4px 8px;
-  font-family: var(--sans);
+  @apply min-h-8 px-2 py-1 font-sans;
 }
 
 .archived-sessions {
-  position: fixed;
-  z-index: var(--z-panel);
-  top: 76px;
-  right: 24px;
-  width: min(390px, calc(100vw - 48px));
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-drawer);
-  background: var(--surface-strong);
-  box-shadow: 0 4px 12px var(--shadow);
+  @apply fixed z-(--z-panel) top-[76px] right-6 w-[min(390px,calc(100vw-48px))] overflow-hidden border border-line rounded-drawer bg-surface-strong shadow-raise;
   animation: tend-surface-in var(--motion-med) var(--ease-out);
 }
 
@@ -555,77 +576,52 @@ select:focus-visible {
    visible; windows default-place to the right. */
 .tend-app--windows-open .archived-sessions,
 .tend-app--windows-open .artifact-panel {
-  right: auto;
-  left: 24px;
+  @apply right-auto left-6;
 }
 
 .archived-sessions:focus,
 .artifact-panel:focus {
-  outline: none;
+  @apply outline-none;
 }
 
 .archived-sessions__header {
-  display: flex;
-  min-height: 70px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 14px 11px 18px;
-  border-bottom: 1px solid var(--hairline);
+  @apply flex min-h-[70px] items-center justify-between gap-4 pt-3 pe-3.5 pb-[11px] ps-[18px] border-b border-hairline;
 }
 
 .archived-sessions__header span,
 .archived-sessions small,
 .archived-sessions__body p {
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
+  @apply text-muted type-mono-fact;
 }
 
 .archived-sessions__header h2 {
-  margin: 1px 0 0;
-  font-size: 23px;
+  @apply mt-px mb-0 mx-0 text-headline;
 }
 
 .archived-sessions__body {
-  max-height: min(56vh, 420px);
-  overflow: auto;
-  padding: 14px 16px;
+  @apply max-h-[min(56vh,420px)] overflow-auto px-4 py-3.5;
 }
 
 .archived-sessions__body > div,
 .archived-sessions__body ul {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
+  @apply grid gap-2.5 m-0 p-0;
 }
 
 .archived-sessions__body li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 10px 0;
-  border-bottom: 1px dashed var(--hairline);
-  list-style: none;
+  @apply flex items-center justify-between gap-3.5 py-2.5 border-b border-dashed border-hairline list-none;
 }
 
 .archived-sessions__body li:last-child {
-  border-bottom: 0;
+  @apply border-b-0;
 }
 
 .archived-sessions__body li > div {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
+  @apply grid min-w-0 gap-[3px];
 }
 
 .archived-sessions__body strong,
 .archived-sessions__body small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @apply truncate;
 }
 
 /* The Board: every context a column, the whole collection in one glance.
@@ -633,33 +629,18 @@ select:focus-visible {
    viewport and scrolls its own interior, so the page never scrolls
    vertically; more contexts than fit scroll the board sideways. */
 .context-board {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 14px 16px 18px;
+  @apply flex min-w-0 flex-auto items-start gap-4 pt-4 px-5 pb-5;
 }
 
 .context-region {
-  display: flex;
-  min-width: 280px;
-  flex: 1 1 0;
-  flex-direction: column;
-  padding: 12px 12px 14px;
-  border: 1px solid var(--region-border);
-  border-radius: var(--radius-region);
-  background: var(--region-bg);
+  @apply flex min-w-[280px] flex-1 flex-col pt-3.5 px-3.5 pb-4 border border-region-border rounded-region bg-region-bg;
   box-shadow: var(--region-shadow);
-  transition:
-    border-color var(--motion-fast) var(--ease-out),
-    outline-color var(--motion-fast) var(--ease-out),
-    background-color var(--motion-fast) var(--ease-out);
+  transition: border-color var(--motion-fast) var(--ease-out), outline-color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
 }
 
 /* A crowded column earns more of the row, never a second card column. */
 .context-region--wide {
-  flex-grow: 1.7;
+  @apply grow-[1.7];
 }
 
 /* Columns keep calls to action at glance size — the mockup's `.act` scale.
@@ -667,20 +648,15 @@ select:focus-visible {
    full-height buttons on every row stops being an overview. */
 .context-board .action-button,
 .context-board .quiet-link {
-  min-height: 24px;
-  padding: 3px 10px;
-  font-size: 12px;
+  @apply min-h-6 py-[3px] px-2.5 text-note;
 }
 
 .context-board .compact-action {
-  min-height: 28px;
-  padding: 4px 8px;
-  font-size: 12px;
+  @apply min-h-7 py-1 px-2 text-note;
 }
 
 .context-board .icon-action {
-  width: 32px;
-  height: 32px;
+  @apply w-8 h-8;
 }
 
 /* ————— focus: the Board folds into a rail, the opened thing takes the
@@ -690,25 +666,20 @@ select:focus-visible {
    filling the rest. Nothing unmounts on the way — the fold (the morph) is
    these elements moving, not a swap. */
 .board-shell {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
+  @apply flex min-w-0 items-start;
 }
 
 .board-scroll--focus {
-  overflow: hidden;
+  @apply overflow-hidden;
 }
 
 .board-scroll--focus .context-board {
-  flex: 0 0 264px;
-  flex-direction: column;
-  align-items: stretch;
+  flex: 0 0 276px;
+  @apply flex-col items-stretch;
   gap: 0;
-  height: calc(100vh - 56px);
+  @apply h-[calc(100vh_-_56px)];
   overflow: hidden auto;
-  padding: 0;
-  border-right: 1px solid var(--hairline);
-  background: var(--region-bg);
+  @apply p-0 border-r border-hairline bg-region-bg;
 }
 
 /* Folded into the rail, a region is a group in a sidebar, not a floating
@@ -718,51 +689,41 @@ select:focus-visible {
    the flat group gives up is re-said below for the states that need a
    mark. */
 .board-scroll--focus .context-region {
-  min-width: 0;
-  flex: 0 0 auto;
-  padding: 6px 10px 10px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  @apply min-w-0 flex-none pt-2.5 px-2.5 pb-3 border-0 rounded-none bg-transparent shadow-none;
 }
 
 .board-scroll--focus .context-region--error {
-  box-shadow: inset 4px 0 0 var(--danger);
+  @apply shadow-[inset_4px_0_0_var(--danger)];
 }
 
 .board-scroll--focus .context-region--drop-eligible {
-  background: var(--accent-soft);
+  @apply bg-accent-soft;
 }
 
 .board-scroll--focus .context-region--drop-target {
-  background: var(--drop-bg);
+  @apply bg-drop-bg;
 }
 
 .board-scroll--focus .context-region--wide {
-  flex-grow: 0;
+  @apply grow-0;
 }
 
 /* Folder headers speak the mockup's sidebar voice: a small uppercase
    eyebrow, not a column headline. */
 .board-scroll--focus .context-region h2 {
-  color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  @apply text-muted type-eyebrow;
 }
 
 .board-scroll--focus .context-region__count {
-  font-size: 9px;
+  @apply text-stamp;
 }
 
 .board-scroll--focus .context-region__fold {
-  width: 24px;
-  height: 24px;
+  @apply w-6 h-6;
 }
 
 .board-scroll--focus .context-region__fold-body {
-  padding-top: 6px;
+  @apply pt-2;
 }
 
 /* A folder lists its items, nothing else: the context's presentation and
@@ -770,19 +731,14 @@ select:focus-visible {
    belong to the open Board. */
 .board-scroll--focus .context-board .context-presentation,
 .board-scroll--focus .context-board .artifact-copy {
-  display: none;
+  @apply hidden;
 }
 
 /* A section's name collapses to one line like every other rail text — a
    project title wrapping to three lines undoes the drawer. The drawn dash
    after the eyebrow gives its room back to the words. */
 .board-scroll--focus .context-board .section-label {
-  display: block;
-  overflow: hidden;
-  min-width: 0;
-  flex: 1 1 auto;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @apply block overflow-hidden min-w-0 flex-auto text-ellipsis whitespace-nowrap;
 }
 
 .board-scroll--focus .context-board .section-label::after {
@@ -794,21 +750,16 @@ select:focus-visible {
    the Board's columns, where there is room for the metaphor. */
 .board-scroll--focus .context-board .card-stack__under,
 .board-scroll--focus .context-board .card-stack__dash {
-  display: none;
+  @apply hidden;
 }
 
 .board-scroll--focus .context-board .card-stack__plate {
-  padding: 3px 0;
+  @apply py-[3px] px-0;
 }
 
 .board-scroll--focus .context-board .card-stack__plate-row::after {
   content: "";
-  width: 6px;
-  height: 6px;
-  flex: 0 0 auto;
-  margin-right: 3px;
-  border-right: 1.5px solid var(--muted);
-  border-bottom: 1.5px solid var(--muted);
+  @apply w-1.5 h-1.5 flex-none mr-[3px] border-r-[1.5px] border-muted border-b-[1.5px] border-muted;
   transform: rotate(-45deg);
   transition: transform var(--motion-med) var(--ease-out);
 }
@@ -825,35 +776,28 @@ select:focus-visible {
    drawer keeps no header rule of its own, the hairline between drawers is
    enough line for the rail. */
 .board-scroll--focus .context-region__fold-body {
-  overflow-y: visible;
-  max-height: none;
-  border-top: 0;
+  @apply overflow-y-visible max-h-none border-t-0;
 }
 
 /* The rail's own state note — search emptied it, or every context left —
    sized for the rail, not for the open Board. */
 .board-scroll--focus .board-state {
-  margin: 24px 14px;
+  @apply my-6 mx-3.5;
 }
 
 /* Rail rows are sidebar pills: borderless, a constant dot gutter for
    temperature, hover and selection as washes. The card box dissolves —
    the rail's ground is the surface. */
 .board-scroll--focus .context-board .session-card {
-  min-height: 28px;
-  padding: 5px 8px 5px 24px;
-  border: 0;
-  border-radius: var(--radius-field);
-  background: transparent;
+  @apply min-h-[30px] py-1.5 pr-2 pl-6 border-0 rounded-field bg-transparent;
 }
 
 .board-scroll--focus .context-board .session-card:hover {
-  background: var(--surface);
+  @apply bg-surface;
 }
 
 .board-scroll--focus .context-board .session-card--staged {
-  background: var(--accent-soft);
-  box-shadow: none;
+  @apply bg-accent-soft shadow-none;
 }
 
 /* Temperature is a dot in the gutter, not a bar on the edge: the same
@@ -861,38 +805,32 @@ select:focus-visible {
    Calm rows keep the gutter and no dot, so titles align. */
 .board-scroll--focus .context-board .session-card::before {
   content: "";
-  position: absolute;
-  top: 50%;
-  left: 9px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
+  @apply absolute top-[50%] left-[9px] w-1.5 h-1.5 rounded-full;
   transform: translateY(-50%);
 }
 
 .board-scroll--focus .context-board .session-card--warning {
-  box-shadow: none;
+  @apply shadow-none;
 }
 
 .board-scroll--focus .context-board .session-card--critical {
-  box-shadow: none;
+  @apply shadow-none;
 }
 
 .board-scroll--focus .context-board .session-card--warning::before {
-  background: var(--warning-dot);
+  @apply bg-warning-dot;
 }
 
 .board-scroll--focus .context-board .session-card--critical::before {
-  background: var(--danger);
+  @apply bg-danger;
 }
 
 .board-scroll--focus .context-board .session-grid {
-  gap: 2px;
+  @apply gap-1;
 }
 
 .board-scroll--focus .context-board .session-card__title {
-  -webkit-line-clamp: 1;
-  font-size: 12px;
+  @apply line-clamp-1 text-label;
 }
 
 /* The rest of a card waits on the stage: the rail is for switching focus,
@@ -908,7 +846,7 @@ select:focus-visible {
 .board-scroll--focus .context-board .session-card__agent-status,
 .board-scroll--focus .context-board .session-card__context-status,
 .board-scroll--focus .context-board .session-card__liveness {
-  display: none;
+  @apply hidden;
 }
 
 /* The rail's copy of what stands on the stage. Painted by the shell — the
@@ -916,23 +854,14 @@ select:focus-visible {
    outranks the tone ticks, which set the same box-shadow later in the
    sheet: what is on stage reads as on stage even while it burns. */
 .session-card--staged.session-card--staged {
-  background: var(--accent-soft);
-  box-shadow: inset 2.5px 0 0 var(--accent);
+  @apply bg-accent-soft shadow-[inset_2.5px_0_0_var(--accent)];
 }
 
 /* The stage is the terminal's room: one slim head line, then the terminal
    takes every pixel that is not the rail or the app bar. Nothing scrolls —
    the terminal owns its own screen. */
 .stage {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 10px;
-  height: calc(100vh - 56px);
-  overflow: hidden;
-  padding: 12px 16px 16px;
+  @apply flex min-w-0 min-h-0 flex-auto flex-col gap-2.5 h-[calc(100vh_-_56px)] overflow-hidden pt-3 px-4 pb-4;
 }
 
 /* The room arrives under the flight: the terminal, the head's tools, and
@@ -941,10 +870,12 @@ select:focus-visible {
    These children are keyed per session, so a rail switch replays only
    their quiet fade; the card swaps crisp. */
 @media (prefers-reduced-motion: no-preference) {
+
   .stage__terminal,
   .stage__empty {
-    animation: stage-arrive var(--fold-duration) var(--ease-out);
-  }
+  animation: stage-arrive var(--fold-duration) var(--ease-out);
+}
+
 }
 
 /* While a morph is in the air, the clipping boxes stand aside: the rail
@@ -953,23 +884,20 @@ select:focus-visible {
    out from under the rail's edge. The shell wears this class only while
    flights stand; scroll returns the moment the last one lands. */
 .board-scroll--flight .context-board {
-  overflow: visible;
+  @apply overflow-visible;
 }
 
 /* The stage rides above the crossing drawers so the growing card stays the
    hero of the open. */
 .board-scroll--flight .stage {
-  position: relative;
-  z-index: 50;
-  overflow: visible;
+  @apply relative z-[50] overflow-visible;
 }
 
 /* A drawer crossing the open air keeps a column's plate under it — flown
    flat it would be loose text over the stage. The plate dissolves on the
    background transition the region already carries when the flight lands. */
 .board-scroll--flight .context-region {
-  border-radius: var(--radius-region);
-  background: var(--region-bg);
+  @apply rounded-region bg-region-bg;
 }
 
 @keyframes stage-arrive {
@@ -986,193 +914,100 @@ select:focus-visible {
    the stage below is all terminal, and a name line there would cost the
    screen a row. */
 .app-bar__session {
-  overflow: hidden;
-  min-width: 0;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @apply overflow-hidden min-w-0 text-muted type-mono-body text-ellipsis whitespace-nowrap;
 }
 
 .stage__terminal {
-  overflow: hidden;
-  min-height: 0;
-  flex: 1 1 auto;
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-card);
+  @apply overflow-hidden min-h-0 flex-auto border border-card-border rounded-card;
 }
 
 .stage__terminal .terminal-panel {
-  height: 100%;
+  @apply h-full;
 }
 
 .stage__terminal .terminal-panel__screen {
-  height: 100%;
+  @apply h-full;
 }
 
 .stage__empty {
-  max-width: 480px;
-  margin: 64px auto 0;
-  color: var(--muted);
-  font-family: var(--sans);
-  font-size: 13.5px;
-  line-height: 1.6;
-  text-align: center;
-}
-
-/* A resting session's stage: the sentence, then the one thing to do about
-   it. The wait wears the leaf, centered where the button stood. */
-.stage__resting {
-  display: grid;
-  justify-items: center;
-  gap: 18px;
-}
-
-.stage__resting .stage__empty {
-  margin-bottom: 0;
-}
-
-.stage__refusal {
-  max-width: 480px;
-  margin: 0;
-  color: var(--critical-text);
-  font-family: var(--sans);
-  font-size: 12.5px;
-  line-height: 1.5;
-  text-align: center;
+  @apply max-w-[480px] mt-16 mx-auto mb-0 text-muted font-sans text-region leading-[1.6] text-center;
 }
 
 /* The way back, beside the wordmark — visible only while something is on
    the stage. */
 .app-bar__back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--accent);
-  cursor: pointer;
-  font-family: var(--mono);
-  font-size: 12px;
+  @apply inline-flex items-center gap-1.5 py-1 px-3 border border-card-border rounded-control bg-transparent text-accent cursor-pointer type-mono-body;
   transition: var(--transition-hover);
 }
 
 .app-bar__back:hover {
-  background: var(--accent-wash);
+  @apply bg-accent-wash;
 }
 
 .context-region--error {
-  box-shadow: inset 4px 0 0 var(--danger);
+  @apply shadow-[inset_4px_0_0_var(--danger)];
 }
 
 .context-region--drop-eligible {
   border-color: color-mix(in srgb, var(--accent) 62%, var(--line));
-  outline: 2px dashed var(--drop-eligible-outline);
-  outline-offset: 5px;
-  background: var(--accent-soft);
+  @apply outline-2 outline-dashed outline-drop-eligible-outline outline-offset-5 bg-accent-soft;
 }
 
 .context-region--drop-target {
-  outline: 3px solid var(--drop-outline);
-  background: var(--drop-bg);
+  @apply outline-[3px] outline-solid outline-drop-outline bg-drop-bg;
 }
 
-/* The dragged context, lifted: the column itself rides the pointer — still
-   a column, never a chip — carried by an inline transform the drag writes
-   directly. It floats above its neighbours, deaf to the pointer so nothing
-   under the hand lights up, while its empty slot shows where it stands in
-   the rehearsed order. No transition on transform here: the drag writes it
-   per move, and the landing is a FLIP the renderer plays. */
-.context-region--lifting {
-  position: relative;
-  z-index: 5;
-  opacity: 0.92;
-  box-shadow: 0 18px 44px var(--shadow);
-  pointer-events: none;
+/* Another context is being dragged and would take this one's slot — a
+   quieter mark than a session drop, because nothing is moving between
+   regions, only the row order. */
+.context-region--reorder-target {
+  @apply outline-2 outline-solid outline-drop-eligible-outline outline-offset-3;
 }
 
 /* The title bar doubles as the region's own drag handle: dragging it
    reorders the contexts, in both modes. */
-/* One centered row: name, the +, the count, the caret — the fold button is
-   30px tall while the name is one text line, so anything but centering
-   leaves the caret visibly lower than the words beside it. */
 .context-region__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  cursor: grab;
-  user-select: none;
-}
-
-/* Air between the title bar and the rule below it: the + (and its hover
-   wash) reaches lower than the words, so without this it sits on the line.
-   Scoped to open regions — a closed card's title bar is its last line, and
-   owes nothing below itself. */
-.context-region:not(.context-region--collapsed) > .context-region__header {
-  margin-bottom: 7px;
+  @apply flex items-start justify-between gap-2.5 cursor-grab select-none;
 }
 
 /* Name and count share the title line, the count kept to the right — the
    mockup's column header — instead of stacking into a two-line block. */
 .context-region__title {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  @apply flex min-w-0 flex-auto items-baseline justify-between gap-2.5;
 }
 
 /* Margin note: context-authored status. Configured presentation, not a live
    hand — it prints firm and keeps only the tone color for glanceability. */
 .context-region__margin-note {
-  flex: 0 1 auto;
-  max-width: 46%;
-  margin-top: 2px;
+  @apply flex-initial max-w-[46%] mt-0.5;
   overflow-wrap: anywhere;
-  font-family: var(--sans);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  line-height: 1.3;
-  text-align: right;
-  color: var(--muted);
+  @apply font-sans text-note font-semibold tracking-[0.04em] leading-[1.3] text-right text-muted;
 }
 
 .context-region__margin-note--positive {
-  color: var(--positive-text);
+  @apply text-positive-text;
 }
 
 .context-region__margin-note--warning {
-  color: var(--warning-text);
+  @apply text-warning-text;
 }
 
 .context-region__margin-note--critical {
-  color: var(--critical-text);
+  @apply text-critical-text;
 }
 
 /* Tend's one line about a region's machinery — the frame (§7). The detail
    is a whole sentence; the tone only sets the temperature. */
 .context-region__frame {
-  margin: 2px 0 10px;
-  font-family: var(--sans);
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  line-height: 1.4;
-  color: var(--muted);
+  @apply mt-0.5 mx-0 mb-2.5 font-sans text-card font-semibold tracking-[0.02em] leading-[1.4] text-muted;
 }
 
 .context-region__frame--warning {
-  color: var(--warning-text);
+  @apply text-warning-text;
 }
 
 .context-region__frame--critical {
-  color: var(--critical-text);
+  @apply text-critical-text;
 }
 
 /* ————— the region's own fold —————
@@ -1198,33 +1033,19 @@ select:focus-visible {
    scrolling its own interior, so the measured height the fold glides to is
    the capped height, and the board never scrolls vertically. */
 .context-region__fold-body {
-  overflow-y: auto;
-  max-height: calc(100vh - 176px);
+  @apply overflow-y-auto max-h-[calc(100vh_-_176px)];
   padding-top: 12px;
-  border-top: 1px solid var(--hairline);
+  @apply border-t border-hairline;
 }
 
 /* The one handle on the fold, on the one thing a closed region keeps. */
 .context-region__fold {
-  display: inline-flex;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-field);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
+  @apply inline-flex w-[30px] h-[30px] flex-none items-center justify-center gap-[5px] p-0 border-0 rounded-field bg-transparent text-muted cursor-pointer;
   transition: var(--transition-hover);
 }
 
 .context-region__fold:hover {
-  color: var(--accent);
-  background: var(--accent-wash);
+  @apply text-accent bg-accent-wash;
 }
 
 .context-region__fold-caret {
@@ -1238,331 +1059,76 @@ select:focus-visible {
 /* The fire a closed context calls with is the plate's own dot, worn on the
    title bar. It widens the handle so the two sit side by side. */
 .context-region__fold:has(.tend-fire) {
-  width: auto;
-  padding: 0 7px;
+  @apply w-auto py-0 px-[7px];
 }
 
 /* While the loop is failing, the interior grays from the chrome outside
    it (§6) — the title and the frame stay crisp, the content admits it is
    stale. Custom views included, by construction: they render inside this. */
 .context-region__interior--failing {
-  filter: grayscale(1);
-  opacity: 0.55;
+  @apply grayscale opacity-[0.55];
 }
 
 .context-region__title-line {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 14px;
+  @apply flex min-w-0 items-center gap-3.5;
 }
 
 .context-region h2 {
-  margin: 0;
+  @apply m-0;
   overflow-wrap: anywhere;
-  font-family: var(--mono);
-  font-size: 13.5px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  line-height: 1.3;
+  @apply type-region-title;
 }
 
 .context-region__count {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-/* ————— the region's + —————
-   The title bar's action slot: empty chrome the interior portals the
-   region's + into (`RegionAdd`), right of the name. Empty, it must cost the
-   line nothing — hence no minimum size of its own. */
-.context-region__title-actions {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-}
-
-.region-add__glyph {
-  font-size: 15px;
-  line-height: 1;
-}
-
-/* ————— Tend's loader —————
-   The brand's leaf, swaying in the wind: an irregular rock about its stem
-   with a little sideways drift, so it reads as weather rather than as a
-   spinner's clockwork. One animation, uneven keyframes — the unevenness is
-   what makes it a leaf. */
-.tend-loader {
-  display: inline-flex;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-}
-
-.tend-loader__leaf {
-  transform-origin: 25% 90%;
-  animation: tend-leaf-sway 2.8s ease-in-out infinite;
-}
-
-@keyframes tend-leaf-sway {
-  0% {
-    transform: rotate(-12deg) translateX(0);
-  }
-  30% {
-    transform: rotate(8deg) translateX(1.5px);
-  }
-  50% {
-    transform: rotate(-3deg) translateX(0.5px);
-  }
-  72% {
-    transform: rotate(11deg) translateX(2px);
-  }
-  100% {
-    transform: rotate(-12deg) translateX(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tend-loader__leaf {
-    animation: tend-leaf-breathe 2.4s ease-in-out infinite alternate;
-  }
-
-  @keyframes tend-leaf-breathe {
-    from {
-      opacity: 1;
-    }
-    to {
-      opacity: 0.35;
-    }
-  }
-}
-
-/* ————— the skeleton card —————
-   A session card's paper holding placeholder bars: the shimmer slides a
-   brighter band through each bar so the column shows where the arriving
-   session will land. Geometry mirrors `.session-card`. */
-.skeleton-card {
-  display: grid;
-  gap: 9px;
-  padding: 10px;
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-card);
-  background: var(--card-bg);
-}
-
-.skeleton-card__row {
-  display: flex;
-  gap: 8px;
-}
-
-.skeleton-card__bar {
-  display: block;
-  height: 10px;
-  border-radius: var(--radius-bar);
-  background: linear-gradient(
-    90deg,
-    var(--hairline) 25%,
-    var(--line) 50%,
-    var(--hairline) 75%
-  );
-  background-size: 200% 100%;
-  animation: skeleton-shimmer 1.8s linear infinite;
-}
-
-.skeleton-card__bar--title {
-  width: 62%;
-}
-
-.skeleton-card__bar--chip {
-  width: 64px;
-  height: 14px;
-}
-
-@keyframes skeleton-shimmer {
-  from {
-    background-position: 200% 0;
-  }
-  to {
-    background-position: -200% 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skeleton-card__bar {
-    animation: none;
-    background: var(--hairline);
-  }
-}
-
-/* The panel a choosing + opens: fixed and measured from the button when it
-   opens, so neither the board's horizontal scroll nor the rail's vertical
-   one can clip it. It is the one piece of the header where text is meant to
-   be typed and read, so selection comes back on inside it. */
-.region-add__panel {
-  position: fixed;
-  z-index: var(--z-menu);
-  display: grid;
-  gap: 8px;
-  width: 320px;
-  max-height: min(420px, 60vh);
-  padding: 10px;
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-field);
-  background: var(--surface-strong);
-  box-shadow: 0 8px 20px var(--shadow);
-  user-select: text;
-}
-
-.region-add__panel input[type="text"],
-.region-add__panel input[type="search"] {
-  width: 100%;
-  height: 36px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-field);
-  background: var(--paper-deep);
-  font-family: var(--mono);
-  font-size: 12.5px;
-}
-
-/* One choice: a full-width quiet row, mono like the data it names. */
-.region-add__option {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 10px;
-  overflow: hidden;
-  border: 0;
-  border-radius: var(--radius-bar);
-  background: transparent;
-  cursor: pointer;
-  font-family: var(--mono);
-  font-size: 12px;
-  text-align: left;
-  transition: var(--transition-hover);
-}
-
-.region-add__option:hover:not(:disabled) {
-  color: var(--accent);
-  background: var(--accent-wash);
-}
-
-.region-add__option:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-
-.region-add__option-title {
-  overflow: hidden;
-  flex: 1 1 auto;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.region-add__option-note {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-/* The panel's own quiet line: an empty pile, a refusal, a hint. */
-.region-add__note {
-  margin: 0;
-  padding: 0 2px;
-  color: var(--muted);
-  font-family: var(--sans);
-  font-size: 12px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.region-add__note--critical {
-  color: var(--critical-text);
+  @apply flex-none text-muted text-meta font-medium tracking-[0.08em] uppercase whitespace-nowrap;
 }
 
 .context-status {
-  display: inline-flex;
-  min-height: 30px;
-  align-items: center;
-  gap: 7px;
-  color: var(--muted);
-  font-size: 12px;
-  white-space: nowrap;
+  @apply inline-flex min-h-[30px] items-center gap-[7px] text-muted text-note whitespace-nowrap;
 }
 
 .status-dot {
-  width: 11px;
-  height: 11px;
-  flex: 0 0 auto;
-  border: 1px solid var(--ink);
-  border-radius: 50%;
-  background: var(--positive-dot);
+  @apply w-[11px] h-[11px] flex-none border border-ink rounded-full bg-positive-dot;
 }
 
 .status-dot--danger {
-  background: var(--danger);
+  @apply bg-danger;
 }
 
 .context-status--positive {
-  color: var(--positive-text);
+  @apply text-positive-text;
 }
 
 .context-status--positive .status-dot {
-  background: var(--positive-dot);
+  @apply bg-positive-dot;
 }
 
 .context-status--warning {
-  color: var(--warning-text);
+  @apply text-warning-text;
 }
 
 .context-status--warning .status-dot {
-  background: var(--warning-dot);
+  @apply bg-warning-dot;
 }
 
 .context-status--critical {
-  color: var(--critical-text);
+  @apply text-critical-text;
 }
 
 .context-status--critical .status-dot {
-  background: var(--danger);
+  @apply bg-danger;
 }
 
 .context-load-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  margin: -6px 0 22px;
-  padding: 12px 14px 12px 16px;
-  border-left: 3px solid var(--danger);
-  background: var(--error-bg);
-  color: var(--error-text);
+  @apply flex items-center justify-between gap-5 mt-[-6px] mx-0 mb-[22px] pt-3 pr-3.5 pb-3 pl-4 border-l-[3px] border-danger bg-error-bg text-error-text;
 }
 
 .context-load-error__copy {
-  display: grid;
-  gap: 3px;
-  font-family: var(--mono);
-  font-size: 12px;
-  line-height: 1.45;
+  @apply grid gap-[3px] type-mono-copy;
 }
 
 .context-load-error__copy strong {
-  font-family: var(--sans);
-  font-size: 14px;
-  font-weight: 600;
+  @apply font-sans text-compact font-semibold;
 }
 
 /* A quotation from the context's own file, so it is quieter than the sentence
@@ -1571,165 +1137,85 @@ select:focus-visible {
    mono; this only steps the weight down. */
 .context-load-error__detail {
   color: color-mix(in oklab, var(--error-text) 78%, transparent);
-  font-size: 11px;
+  @apply text-fact;
   overflow-wrap: anywhere;
 }
 
 .context-load-error__actions {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 8px;
+  @apply flex flex-none gap-2;
 }
 
 .compact-action {
-  display: inline-flex;
-  min-height: 38px;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 9px;
-  border: 1px solid currentColor;
-  border-radius: var(--radius-field);
-  background: var(--surface);
-  color: var(--error-text);
-  cursor: pointer;
-  font-size: 14px;
-  white-space: nowrap;
+  @apply inline-flex min-h-[38px] items-center gap-[7px] py-1.5 px-[9px] border border-current rounded-field bg-surface text-error-text cursor-pointer text-compact whitespace-nowrap;
   transition: var(--transition-hover);
 }
 
 .compact-action:hover {
-  color: var(--accent);
-  background: var(--accent-wash);
+  @apply text-accent bg-accent-wash;
 }
 
 .compact-action:disabled {
-  cursor: wait;
-  opacity: 0.58;
+  @apply cursor-wait opacity-[0.58];
 }
 
 .context-presentation {
-  display: grid;
-  gap: 14px;
-  margin: -6px 0 24px;
+  @apply grid gap-3.5 mt-[-6px] mx-0 mb-6;
 }
 
 .context-presentation__text {
-  display: grid;
-  gap: 5px;
-  padding: 10px 14px;
-  border-left: 2px solid var(--accent-line);
-  background: var(--accent-soft);
-  color: var(--presentation-text);
-  font-family: var(--mono);
-  font-size: 13px;
-  line-height: 1.5;
+  @apply grid gap-[5px] py-2.5 px-3.5 border-l-[2px] border-accent-line bg-accent-soft text-presentation-text font-mono text-label leading-[1.5];
 }
 
 .context-presentation__text p {
-  margin: 0;
+  @apply m-0;
 }
 
 /* A context's own surface on its region. Same renderer as a board, tuned down
    a size: the region is a glance beside the sessions, not a page. */
 .context-presentation__surface .artifact-document,
 .context-presentation__surface .artifact-stack {
-  gap: 10px;
+  @apply gap-2.5;
 }
 
 .context-presentation__surface .artifact-row {
-  align-items: center;
-  gap: 10px;
+  @apply items-center gap-2.5;
 }
 
 /* Region rows hug their content instead of stretching to a board's column
    width — the author's `note` + `button` pair reads as one line. Sizes and
    tints stay the author's choice; only the spacing is region-scale. */
 .context-presentation__surface .artifact-row > .artifact-component-child {
-  flex: 0 1 auto;
-  min-width: 0;
+  @apply flex-initial min-w-0;
 }
 
 .context-presentation__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  @apply flex flex-wrap gap-2;
 }
 
 .context-presentation__action {
-  display: grid;
-  gap: 5px;
+  @apply grid gap-[5px];
 }
 
 .context-presentation__action-error {
-  max-width: 300px;
-  color: var(--critical-text);
-  font-family: var(--mono);
-  font-size: 12px;
-  line-height: 1.35;
+  @apply max-w-[300px] text-critical-text font-mono text-note leading-[1.35];
 }
 
 .session-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 8px;
+  @apply grid grid-cols-1 gap-2;
 }
 
 .session-card {
   position: relative;
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-card);
-  background: var(--card-bg);
-  cursor: grab;
-  font-family: var(--mono);
-  user-select: none;
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    opacity var(--motion-fast) var(--ease-out);
-}
-
-/* A session at rest greys, and greying is all that happens to it: the card
-   keeps the slot it was standing in (`ui/src/card-order.ts`), because a
-   card that jumped the moment its agent stopped would leave the person
-   hunting for where it went. It is still a card to open — that is how the
-   session is woken — so the ink stays readable and the whole thing comes
-   back up under the hand rather than sitting there as a tombstone. Before
-   the dragged rule, so a resting card being carried still fades like any
-   other. */
-.session-card--resting {
-  border-color: var(--hairline);
-  background: var(--paper-deep);
-  opacity: 0.55;
-}
-
-.session-card--resting:hover,
-.session-card--resting:focus-within {
-  opacity: 0.85;
+  @apply flex min-w-0 flex-wrap items-center justify-between gap-y-2 gap-x-2.5 py-2 px-2.5 border border-card-border rounded-card bg-card-bg cursor-grab font-mono select-none;
+  transition: background-color var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
 }
 
 .session-card--dragging {
-  opacity: 0.32;
+  @apply opacity-[0.32];
 }
 
 .session-card__open {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: grab;
-  text-align: left;
+  @apply flex min-w-0 flex-auto items-center justify-between gap-3 p-0 border-0 bg-transparent text-inherit cursor-grab text-left;
 }
 
 /* The card is drawn as one tile and reads as one button, so the button is
@@ -1741,7 +1227,7 @@ select:focus-visible {
 .session-card__open::before {
   content: "";
   position: absolute;
-  z-index: 0;
+  @apply z-[0];
   border-radius: inherit;
   inset: 0;
 }
@@ -1752,68 +1238,43 @@ select:focus-visible {
 }
 
 .session-card__open:disabled {
-  pointer-events: none;
+  @apply pointer-events-none;
 }
 
 .session-card__trailing {
-  display: contents;
+  @apply contents;
 }
 
 /* The card's machine edge: the authored trailing content and Tend's icon
    affordances travel as one cluster pinned to the row's end — they wrap
    together or not at all, never one icon at a time. */
 .session-card__side {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
+  @apply flex flex-none items-center gap-2 ml-auto;
 }
 
 .session-card__open:hover .session-card__title {
-  color: var(--accent);
+  @apply text-accent;
 }
 
 /* Two lines, then the ellipsis: a column is narrow, and a PR title that
    would once have run the region's width now wraps once before it yields. */
 .session-card__title {
-  display: -webkit-box;
-  overflow: hidden;
-  min-width: 0;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  font-size: 12.5px;
-  line-height: 1.35;
+  @apply overflow-hidden min-w-0 line-clamp-2 type-card-title;
   transition: color var(--motion-fast) var(--ease-out);
 }
 
 .session-card__body {
-  display: grid;
-  min-width: 0;
-  gap: 5px;
+  @apply grid min-w-0 gap-[5px];
 }
 
 .session-card__identity {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @apply overflow-hidden text-muted text-note text-ellipsis whitespace-nowrap;
 }
 
 /* Agent voice: the one place handwriting appears on a session row. Caveat
    has a small x-height, so it needs more size and air than print text. */
 .session-card__agent-status {
-  display: -webkit-box;
-  overflow: hidden;
-  margin-top: 2px;
-  color: var(--muted);
-  font-family: var(--hand);
-  font-size: 15.5px;
-  letter-spacing: 0.01em;
-  line-height: 1.25;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  @apply overflow-hidden mt-0.5 text-muted type-hand-note line-clamp-2;
 }
 
 /* A slot is one block of the card's body, not an inline run: overflow and
@@ -1821,94 +1282,62 @@ select:focus-visible {
    status line ran under the liveness stamp in any narrow column — the rail
    showed it first. Grid blockifies the line so its ellipsis works. */
 .session-card__slot {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
+  @apply grid min-w-0 gap-1;
 }
 
 .session-card__slot--hand .tend-chip {
-  font-family: var(--hand);
+  @apply font-hand;
 }
 
 .session-card__issue {
-  color: var(--critical-text);
-  font-size: 11px;
-  line-height: 1.35;
+  @apply text-critical-text text-fact leading-[1.35];
 }
 
 /* Tend's process fact stays separate from authored status chips. Running and
    resting are ordinary lifecycle states; neither borrows error or workflow
    stamp geometry. */
 .session-card__liveness {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
+  @apply flex-none text-muted font-mono text-fact tracking-[0.04em];
 }
 
 /* A living state gets the stamp; a passive one just prints (the landing's
    rule). "running" is the one liveness that is alive. */
 .session-card__liveness--running {
-  padding: 3px 7px;
-  border: 1px solid currentColor;
-  border-radius: 4px;
-  color: var(--positive-text);
-  font-family: var(--sans);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+  @apply py-[3px] px-[7px] border border-current rounded-[4px] text-positive-text font-sans text-stamp font-bold tracking-[0.13em] uppercase;
 }
 
 /* Optional authored stamps keep their firmer glance-token geometry. */
 .session-card__state {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
+  @apply flex-none text-muted type-mono-fact;
 }
 
 .session-card__state--error,
 .session-card__state--running,
 .session-card__state--requires-attention {
-  padding: 3px 7px;
-  border: 1px solid currentColor;
-  border-radius: 4px;
-  font-family: var(--sans);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+  @apply py-[3px] px-[7px] border border-current rounded-[4px] font-sans text-stamp font-bold tracking-[0.13em] uppercase;
 }
 
 .session-card__state--error,
 .session-card__state--requires-attention {
-  color: var(--critical-text);
+  @apply text-critical-text;
 }
 
 .session-card__state--running {
-  color: var(--positive-text);
+  @apply text-positive-text;
 }
 
 .session-card__artifacts {
-  position: relative;
+  @apply relative;
 }
 
 .session-card__artifacts--unseen {
-  color: var(--accent);
-  background: var(--accent-soft);
+  @apply text-accent bg-accent-soft;
 }
 
 /* The context slot's title line on the default card (§9): ordinary print —
    the hand stays the agent's (.session-card__agent-status). */
 .session-card__context-status {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @apply overflow-hidden text-muted text-fact leading-[1.35] text-ellipsis whitespace-nowrap;
 }
 
 /* A slot's quiet facts, in a row under its title line — one line of it. A
@@ -1916,11 +1345,9 @@ select:focus-visible {
    for facts nobody reads at a glance; what does not fit goes behind the
    row's `+N` instead. */
 .session-card__chips {
-  display: flex;
-  min-width: 0;
+  @apply flex min-w-0;
   flex-wrap: nowrap;
-  gap: 4px;
-  overflow: hidden;
+  @apply gap-1 overflow-hidden;
 }
 
 /* The default card's tone (§9): attention temperatures wear a quiet ink
@@ -1928,18 +1355,18 @@ select:focus-visible {
    every running card. Active adds nothing: the stamp and the chips already
    say it, and a calm board is the point. */
 .session-card--warning {
-  box-shadow: inset 2.5px 0 0 var(--warning-dot);
+  @apply shadow-[inset_2.5px_0_0_var(--warning-dot)];
 }
 
 .session-card--critical {
-  box-shadow: inset 2.5px 0 0 var(--danger);
+  @apply shadow-[inset_2.5px_0_0_var(--danger)];
 }
 
 /* `Tend.Chip` — the stamp's geometry in the tone palette, for the short facts a
    context knows and Tend does not. Firm print like every other configured
    surface (ticket 15): the hand stays the agent's. */
 .tend-chip {
-  flex: 0 1 auto;
+  @apply flex-initial;
   /* An authored string can be anything; the card must survive it. The chip
      truncates rather than crushing the title beside it out of the row —
      a CI check named DOCKER-BUILD-APPS-AND-PUSH is a glance token, not a
@@ -1948,59 +1375,32 @@ select:focus-visible {
      names inside it — 140px measured so "adr approval gate" (129px) prints
      whole while DOCKER-BUILD-APPS-AND-PUSH (193px) still yields. */
   max-width: 140px;
-  min-width: 0;
+  @apply min-w-0;
   overflow: hidden;
-  padding: 3px 7px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: var(--chip-bg);
-  color: var(--muted);
-  font-family: var(--sans);
-  font-size: 9px;
-  font-weight: 700;
+  @apply py-[3px] px-[7px] border border-transparent rounded-[4px] bg-chip-bg text-muted font-sans text-stamp font-bold;
   letter-spacing: 0.08em;
-  line-height: 1;
+  @apply leading-none;
   text-overflow: ellipsis;
-  text-transform: uppercase;
+  @apply uppercase;
   white-space: nowrap;
 }
 
 /* A toned chip is a glance token and keeps the stamp's outline; the quiet
    neutral majority sit back as soft tokens on the paper. */
 .tend-chip--positive {
-  border-color: currentColor;
-  background: transparent;
-  color: var(--positive-text);
+  @apply border-current bg-transparent text-positive-text;
 }
 
 .tend-chip--warning {
-  border-color: currentColor;
-  background: transparent;
-  color: var(--warning-text);
+  @apply border-current bg-transparent text-warning-text;
 }
 
 .tend-chip--critical {
-  border-color: currentColor;
-  background: transparent;
-  color: var(--critical-text);
+  @apply border-current bg-transparent text-critical-text;
 }
 
 .session-card__artifact-badge {
-  position: absolute;
-  top: 1px;
-  right: 0;
-  display: grid;
-  min-width: 17px;
-  height: 17px;
-  place-items: center;
-  padding: 0 4px;
-  border: 1px solid var(--surface-strong);
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--surface-strong);
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
+  @apply absolute top-[1px] right-[0] grid min-w-[17px] h-[17px] place-items-center py-0 px-1 border border-surface-strong rounded-[999px] bg-accent text-surface-strong text-stamp font-bold leading-none;
 }
 
 /* The board chip — a quiet mono marker on session rows whose agent keeps the
@@ -2009,38 +1409,23 @@ select:focus-visible {
    .board-chip / .board-chip--call); the pulse respects prefers-reduced-motion
    exactly as the landing does. */
 .board-chip {
-  flex: 0 0 auto;
-  align-self: center;
-  padding: 2px 6px 1px;
-  border: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
-  border-radius: 4px;
-  background: var(--card-bg);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 9px;
-  letter-spacing: 0.12em;
-  line-height: 1.4;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition:
-    color var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out);
+  @apply flex-none self-center pt-0.5 px-1.5 pb-[1px] border border-line/45 rounded-[4px] bg-card-bg text-muted font-mono text-stamp tracking-[0.12em] leading-[1.4] uppercase cursor-pointer;
+  transition: color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
 }
 
 .board-chip:hover {
-  color: var(--ink);
-  border-color: var(--line);
+  @apply text-ink border-line;
 }
 
 .board-chip--call {
-  color: var(--brick);
-  border-color: color-mix(in srgb, var(--brick) 55%, transparent);
+  @apply text-brick border-brick/55;
 }
 
 @media (prefers-reduced-motion: no-preference) {
+
   .board-chip--call {
-    animation: board-chip-call 2.8s ease-in-out infinite;
-  }
+  animation: board-chip-call 2.8s ease-in-out infinite;
+}
 
   @keyframes board-chip-call {
     0% {
@@ -2056,334 +1441,215 @@ select:focus-visible {
 }
 
 .session-card__archive {
-  margin-right: -8px;
+  @apply mr-[-8px];
 }
 
 .session-card--editing {
-  cursor: default;
-  user-select: auto;
+  @apply cursor-default select-auto;
 }
 
 .session-card__rename-form {
-  display: grid;
-  width: 100%;
-  grid-template-columns: minmax(0, 1fr) auto;
+  @apply grid w-full grid-cols-[minmax(0,_1fr)_auto];
   align-items: end;
-  gap: 8px 12px;
+  @apply gap-y-2 gap-x-3;
 }
 
 .session-card__rename-label {
-  min-width: 0;
-  color: var(--muted);
+  @apply min-w-0 text-muted;
 }
 
 .session-card__rename-label span {
-  font-size: 12px;
+  @apply text-note;
 }
 
 .session-card__rename-label input {
-  min-width: 0;
+  @apply min-w-0;
 }
 
 .session-card__rename-actions {
-  display: flex;
-  gap: 6px;
+  @apply flex gap-1.5;
 }
 
 .session-card__rename-save,
 .session-card__rename-cancel {
-  color: var(--ink);
-  font-family: var(--sans);
+  @apply text-ink font-sans;
 }
 
 .session-card__rename-save {
-  color: var(--accent);
+  @apply text-accent;
 }
 
 .session-card__rename-error {
   grid-column: 1 / -1;
-  color: var(--critical-text);
-  font-size: 11px;
+  @apply text-critical-text text-fact;
 }
 
 .session-card__reply-form {
-  display: grid;
-  width: 100%;
-  grid-template-columns: minmax(0, 1fr) auto;
+  @apply grid w-full grid-cols-[minmax(0,_1fr)_auto];
   align-items: end;
-  gap: 8px 12px;
+  @apply gap-y-2 gap-x-3;
 }
 
 .session-card__reply-label {
-  min-width: 0;
-  color: var(--muted);
+  @apply min-w-0 text-muted;
 }
 
 .session-card__reply-label span {
-  font-size: 12px;
+  @apply text-note;
 }
 
 .session-card__reply-label input {
-  min-width: 0;
-  font-family: var(--mono);
+  @apply min-w-0 font-mono;
 }
 
 .session-card__reply-actions {
-  display: flex;
-  gap: 6px;
+  @apply flex gap-1.5;
 }
 
 .session-card__reply-send {
-  color: var(--accent);
-  font-family: var(--sans);
+  @apply text-accent font-sans;
 }
 
 .session-card__reply-actions .compact-action {
-  font-family: var(--sans);
+  @apply font-sans;
 }
 
 .session-card__reply-error {
   grid-column: 1 / -1;
-  color: var(--critical-text);
-  font-size: 11px;
+  @apply text-critical-text text-fact;
 }
 
 /* The card's mail (§9): a quiet summary line that opens a drawer. Machine
    voice at the summary — it is a count, not speech. */
 .session-card__mail {
-  display: flex;
+  @apply flex;
   flex: 1 0 100%;
-  flex-direction: column;
-  gap: 8px;
+  @apply flex-col gap-2;
 }
 
 .session-card__mail-toggle {
-  display: inline-flex;
-  align-self: flex-start;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 6px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-field);
+  @apply inline-flex self-start items-center gap-1.5 py-0.5 px-1.5 border border-transparent rounded-field;
   background: none;
-  color: var(--muted);
-  cursor: pointer;
-  font-family: var(--mono);
-  font-size: 11px;
+  @apply text-muted cursor-pointer type-mono-fact;
   transition: var(--transition-hover);
 }
 
 .session-card__mail-toggle:hover {
-  border-color: var(--accent-line);
-  color: var(--accent);
+  @apply border-accent-line text-accent;
 }
 
 .session-card__mail-toggle--unread {
-  color: var(--accent);
+  @apply text-accent;
 }
 
 .session-card__mail-unread {
-  padding: 1px 5px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  font-size: 10px;
-  font-weight: 700;
+  @apply py-[1px] px-[5px] rounded-[999px] bg-accent-soft text-meta font-bold;
 }
 
 .session-card__mail-drawer {
-  display: grid;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-drawer);
-  background: var(--surface);
+  @apply grid gap-2.5 py-2.5 px-3 border border-line rounded-drawer bg-surface;
 }
 
 .session-card__mail-note {
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
+  @apply text-muted type-mono-fact;
 }
 
 .session-card__mail-messages {
-  display: grid;
-  max-height: 220px;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
+  @apply grid max-h-[220px] gap-2 m-0 p-0 overflow-y-auto list-none;
 }
 
 .session-card__message {
-  display: grid;
-  gap: 2px;
-  user-select: text;
+  @apply grid gap-0.5 select-text;
 }
 
 .session-card__message-author {
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  @apply text-muted font-mono text-meta tracking-[0.04em] uppercase;
 }
 
 /* Print for the user and for context code; the hand only where the wire says
    an agent spoke — the same face the agent's card slot wears. */
 .session-card__message-body {
-  color: var(--ink);
-  font-family: var(--mono);
-  font-size: 12px;
-  line-height: 1.45;
+  @apply text-ink type-mono-copy;
 }
 
 .session-card__message--hand .session-card__message-body {
-  font-family: var(--hand);
-  font-size: 17px;
-  letter-spacing: 0.01em;
-  line-height: 1.3;
+  @apply font-hand text-hand-body tracking-[0.01em] leading-[1.3];
 }
 
 .session-card__mail-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  @apply grid grid-cols-[minmax(0,_1fr)_auto];
   align-items: end;
-  gap: 8px 12px;
+  @apply gap-y-2 gap-x-3;
 }
 
 .session-card__mail-label {
-  min-width: 0;
-  color: var(--muted);
+  @apply min-w-0 text-muted;
 }
 
 .session-card__mail-label span {
-  font-size: 12px;
+  @apply text-note;
 }
 
 .session-card__mail-label input {
-  min-width: 0;
-  font-family: var(--mono);
+  @apply min-w-0 font-mono;
 }
 
 .session-card__mail-send {
-  color: var(--accent);
-  font-family: var(--sans);
+  @apply text-accent font-sans;
 }
 
 .session-card__mail-error {
   grid-column: 1 / -1;
-  color: var(--critical-text);
-  font-size: 11px;
-  line-height: 1.4;
+  @apply text-critical-text type-note;
 }
 
 .session-card__revive-error {
   flex: 1 0 100%;
-  color: var(--critical-text);
-  font-size: 11px;
-  line-height: 1.4;
+  @apply text-critical-text type-note;
 }
 
 .session-card__mutation-error {
-  display: flex;
+  @apply flex;
   flex: 1 0 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--danger-line);
-  color: var(--critical-text);
-  font-size: 11px;
-  line-height: 1.4;
+  @apply items-center justify-between gap-3 pt-2.5 border-t border-danger-line text-critical-text type-note;
 }
 
 .session-card__retry {
-  display: inline-flex;
-  min-height: 32px;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 8px;
-  border: 1px solid currentColor;
-  border-radius: var(--radius-field);
-  background: var(--surface);
-  color: var(--critical-text);
-  cursor: pointer;
-  font-family: var(--sans);
-  font-size: 12px;
+  @apply inline-flex min-h-8 flex-none items-center gap-[5px] py-[5px] px-2 border border-current rounded-field bg-surface text-critical-text cursor-pointer font-sans text-note;
   transition: var(--transition-hover);
 }
 
 .session-card__retry:hover {
-  color: var(--accent);
-  background: var(--accent-wash);
+  @apply text-accent bg-accent-wash;
 }
 
 .session-drag-preview {
-  position: fixed;
-  z-index: var(--z-drag);
-  display: flex;
-  min-height: 64px;
-  max-width: min(560px, calc(100vw - 32px));
-  align-items: center;
-  padding: 12px 18px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-card);
-  background: var(--surface-strong);
-  box-shadow: 0 8px 20px var(--shadow);
-  color: var(--ink);
-  font-family: var(--mono);
-  font-size: 15px;
-  pointer-events: none;
+  @apply fixed z-(--z-drag) flex min-h-16 max-w-[min(560px,_calc(100vw_-_32px))] items-center py-3 px-4.5 border border-accent rounded-card bg-surface-strong shadow-float text-ink font-mono text-body pointer-events-none;
   transform: rotate(-0.35deg);
-  user-select: none;
+  @apply select-none;
 }
 
 .session-move-layer {
-  position: fixed;
-  z-index: var(--z-move);
-  inset: 0;
-  pointer-events: none;
+  @apply fixed z-(--z-move) inset-0 pointer-events-none;
 }
 
 .session-move-announcer {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
+  @apply absolute w-[1px] h-[1px] overflow-hidden;
   clip-path: inset(50%);
-  white-space: nowrap;
+  @apply whitespace-nowrap;
 }
 
 .session-move-flight {
-  position: fixed;
-  display: grid;
-  align-content: center;
-  gap: 3px;
-  padding: 12px 16px;
-  border: 1px solid var(--accent-line);
-  border-radius: var(--radius-card);
-  color: var(--ink);
-  background: var(--card-bg);
-  box-shadow: 0 12px 32px var(--shadow);
-  font-family: var(--mono);
+  @apply fixed grid content-center gap-[3px] py-3 px-4 border border-accent-line rounded-card text-ink bg-card-bg shadow-dialog font-mono;
   animation: session-move-flight var(--motion-med) var(--ease-out) both;
 }
 
 .session-move-flight span {
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @apply overflow-hidden text-label font-semibold text-ellipsis whitespace-nowrap;
 }
 
 .session-move-flight small {
-  color: var(--muted);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  @apply text-muted text-meta tracking-[0.06em] uppercase;
 }
 
 @keyframes session-move-flight {
@@ -2402,248 +1668,143 @@ select:focus-visible {
    gesture, so it sits above the panels but stays a panel: opaque paper, firm
    chrome, no scrim over the board it is anchored to. */
 .intake-layer {
-  position: fixed;
-  z-index: var(--z-dialog);
-  inset: 0;
+  @apply fixed z-(--z-dialog) inset-0;
 }
 
 .intake-panel {
-  position: fixed;
-  display: grid;
-  width: 380px;
-  max-width: calc(100vw - 32px);
-  gap: 12px;
-  padding: 14px 16px 13px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-drawer);
-  background: var(--surface-strong);
-  box-shadow: 0 8px 20px var(--shadow);
+  @apply fixed grid w-[380px] max-w-[calc(100vw_-_32px)] gap-3 pt-3.5 px-4 pb-[13px] border border-line rounded-drawer bg-surface-strong shadow-float;
   animation: tend-surface-in var(--motion-med) var(--ease-out);
 }
 
 .intake-panel:focus {
-  outline: none;
+  @apply outline-none;
 }
 
 /* Tend's print: whose door this is, and that the question is about arriving. */
 .intake-panel__eyebrow {
-  overflow: hidden;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
+  @apply overflow-hidden text-muted font-mono text-meta tracking-[0.06em] text-ellipsis uppercase whitespace-nowrap;
 }
 
 /* The context's own voice, at the same scale its region strip speaks in. */
 .intake-panel__surface {
-  display: grid;
-  max-height: min(46vh, 420px);
-  overflow: auto;
-  gap: 10px;
+  @apply grid max-h-[min(46vh,_420px)] overflow-auto gap-2.5;
 }
 
 .intake-panel__surface .artifact-document,
 .intake-panel__surface .artifact-stack {
-  gap: 10px;
+  @apply gap-2.5;
 }
 
 .intake-panel__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 2px;
-  border-top: 1px dashed var(--hairline);
-  margin-top: 2px;
+  @apply flex justify-end gap-2 pt-0.5 border-t border-dashed border-hairline mt-0.5;
 }
 
 .intake-panel__actions .paper-button {
-  min-height: 36px;
-  padding: 6px 16px;
-  font-family: var(--sans);
-  font-size: 13px;
+  @apply min-h-9 py-1.5 px-4 font-sans text-label;
 }
 
 .session-window-layer {
-  position: fixed;
+  @apply fixed;
   z-index: var(--z-windows);
   inset: 56px 0 0;
-  pointer-events: none;
+  @apply pointer-events-none;
 }
 
 .artifact-panel {
-  position: fixed;
+  @apply fixed;
   z-index: var(--z-panel);
-  top: 76px;
-  right: 24px;
-  display: grid;
-  width: min(920px, calc(100vw - 48px));
-  height: min(700px, calc(100vh - 100px));
-  grid-template-rows: auto minmax(0, 1fr);
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-  background: var(--surface);
-  box-shadow: 0 12px 32px var(--shadow);
-  font-family: var(--sans);
+  @apply top-[76px] right-6 grid w-[min(920px,_calc(100vw_-_48px))] h-[min(700px,_calc(100vh_-_100px))] grid-rows-[auto_minmax(0,_1fr)] overflow-hidden border border-line rounded-panel bg-surface shadow-dialog font-sans;
   animation: tend-surface-in var(--motion-med) var(--ease-out);
 }
 
 .artifact-panel__header {
-  display: flex;
-  min-height: 76px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 13px 16px 12px 20px;
-  border-bottom: 1px solid var(--hairline);
-  background: var(--surface-strong);
+  @apply flex min-h-[76px] items-center justify-between gap-4 pt-[13px] pr-4 pb-3 pl-5 border-b border-hairline bg-surface-strong;
 }
 
 .artifact-panel__header > div {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
+  @apply grid min-w-0 gap-0.5;
 }
 
 .artifact-panel__header span,
 .artifact-panel__header small {
-  overflow: hidden;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
+  @apply overflow-hidden text-muted font-mono text-meta tracking-[0.06em] text-ellipsis uppercase whitespace-nowrap;
 }
 
 .artifact-panel__header h2 {
-  margin: 0;
-  overflow: hidden;
-  font-size: 25px;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @apply m-0 overflow-hidden text-panel-title font-medium text-ellipsis whitespace-nowrap;
 }
 
 .artifact-panel__header small {
-  font-size: 11px;
-  letter-spacing: 0;
-  text-transform: none;
+  @apply text-fact tracking-[0] normal-case;
 }
 
 .artifact-panel__layout {
-  display: grid;
-  min-height: 0;
-  grid-template-columns: minmax(190px, 26%) minmax(0, 1fr);
+  @apply grid min-h-0 grid-cols-[minmax(190px,_26%)_minmax(0,_1fr)];
 }
 
 .artifact-chooser {
-  display: grid;
+  @apply grid;
   align-content: start;
-  gap: 8px;
-  overflow: auto;
-  padding: 14px 12px;
-  border-right: 1px solid var(--hairline);
-  background: var(--paper-deep);
+  @apply gap-2 overflow-auto py-3.5 px-3 border-r border-hairline bg-paper-deep;
 }
 
 .artifact-choice {
-  display: grid;
-  gap: 5px;
-  padding: 10px 11px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
-  text-align: left;
-  transition:
-    border-color var(--motion-fast) var(--ease-out),
-    background-color var(--motion-fast) var(--ease-out);
+  @apply grid gap-[5px] py-2.5 px-[11px] border border-transparent rounded-control bg-transparent text-ink cursor-pointer text-left;
+  transition: border-color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
 }
 
 .artifact-choice:hover,
 .artifact-choice--selected {
-  border-color: var(--accent-line);
-  background: var(--surface);
+  @apply border-accent-line bg-surface;
 }
 
 .artifact-choice strong {
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.2;
+  @apply text-body font-medium leading-[1.2];
 }
 
 .artifact-choice span {
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
+  @apply text-muted type-mono-fact;
 }
 
 .artifact-panel__surface {
-  min-width: 0;
-  overflow: auto;
-  padding: clamp(18px, 3vw, 32px);
-  background:
-    radial-gradient(circle at 18% 22%, var(--grain-dot) 0 1px, transparent 1.5px),
-    var(--surface);
+  @apply min-w-0 overflow-auto p-[clamp(18px,_3vw,_32px)];
+  background: radial-gradient(circle at 18% 22%, var(--grain-dot) 0 1px, transparent 1.5px), var(--surface);
   background-size: 14px 14px;
 }
 
 .artifact-panel__state {
-  margin: 36px 12px;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 12px;
+  @apply my-9 mx-3 text-muted type-mono-body;
 }
 
 .artifact-panel__state--error {
-  color: var(--critical-text);
+  @apply text-critical-text;
 }
 
 .artifact-surface__header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 24px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--hairline);
+  @apply flex items-baseline justify-between gap-4 mb-6 pb-2.5 border-b border-hairline;
 }
 
 .artifact-surface__header h3 {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 500;
+  @apply m-0 text-headline font-medium;
 }
 
 .artifact-surface__header span {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
+  @apply flex-none text-muted type-mono-fact;
 }
 
 .artifact-document,
 .artifact-stack {
-  display: grid;
-  gap: 18px;
+  @apply grid gap-4.5;
 }
 
 /* Layout is composition: the document tree alone drives placement — rows
    flow and wrap, stacks stack, at any depth. No renderer-imposed zones. */
 .artifact-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
+  @apply flex flex-wrap gap-3.5;
 }
 
 .artifact-row > .artifact-component-child {
-  min-width: min(220px, 100%);
+  @apply min-w-[min(220px,_100%)];
   flex: 1 1 220px;
 }
 
@@ -2653,59 +1814,33 @@ select:focus-visible {
    drawn marks, nowhere else. */
 
 .artifact-field {
-  display: grid;
-  gap: 5px;
+  @apply grid gap-[5px];
 }
 
 .artifact-field > span,
 .artifact-checkbox__label {
-  color: var(--ink);
-  font-family: var(--sans);
-  font-weight: 600;
-  font-size: 13px;
-  line-height: 1.3;
+  @apply text-ink font-sans font-semibold text-label leading-[1.3];
 }
 
 .artifact-field input,
 .artifact-field select {
-  width: 100%;
-  min-height: 38px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-field);
-  background: var(--surface-strong);
-  color: var(--ink);
-  font-family: var(--mono);
-  font-size: 13px;
+  @apply w-full min-h-[38px] py-2 px-3 border border-line rounded-field bg-surface-strong text-ink font-mono text-label;
 }
 
 .artifact-checkbox {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: fit-content;
-  min-height: 26px;
-  cursor: pointer;
+  @apply relative flex items-center gap-[9px] w-fit min-h-[26px] cursor-pointer;
 }
 
 /* The native input keeps role, name, and focus; the SVG beside it is the
    visible box, drawn clean. */
 .artifact-checkbox__input {
-  position: absolute;
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  opacity: 0;
-  pointer-events: none;
+  @apply absolute w-5 h-5 m-0 opacity-0 pointer-events-none;
 }
 
 .artifact-checkbox__box {
-  width: 20px;
-  height: 20px;
+  @apply w-5 h-5;
   flex: 0 0 20px;
-  fill: none;
-  stroke: var(--ink);
+  @apply fill-none stroke-ink;
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -2713,84 +1848,59 @@ select:focus-visible {
 }
 
 .artifact-checkbox__tick {
-  stroke: var(--green);
+  @apply stroke-green;
   stroke-width: 2.5;
 }
 
 .artifact-checkbox:hover .artifact-checkbox__box {
-  stroke: var(--accent);
+  @apply stroke-accent;
 }
 
 .artifact-checkbox__input:focus-visible ~ .artifact-checkbox__box {
-  border-radius: 3px;
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  @apply rounded-[3px] outline-2 outline-solid outline-accent outline-offset-2;
 }
 
 .artifact-checkbox__input:disabled ~ .artifact-checkbox__box,
 .artifact-checkbox__input:disabled ~ .artifact-checkbox__label {
-  opacity: 0.58;
+  @apply opacity-[0.58];
 }
 
 .artifact-checkbox:has(.artifact-checkbox__input:disabled) {
-  cursor: default;
+  @apply cursor-default;
 }
 
 /* An authored CTA: a real button in the interaction accent. Both themes hold
    ≥4.5:1 for the label. */
 .artifact-action {
-  display: inline-flex;
-  width: fit-content;
-  min-height: 34px;
-  align-items: center;
-  justify-content: center;
-  padding: 7px 16px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-field);
-  background: transparent;
-  color: var(--accent);
-  cursor: pointer;
-  font-family: var(--sans);
-  font-weight: 600;
-  font-size: 13px;
-  line-height: 1.2;
-  transition:
-    color var(--motion-fast) var(--ease-out),
-    background-color var(--motion-fast) var(--ease-out);
+  @apply inline-flex w-fit min-h-[34px] items-center justify-center py-[7px] px-4 border border-accent rounded-field bg-transparent text-accent cursor-pointer font-sans font-semibold text-label leading-[1.2];
+  transition: color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
 }
 
 .artifact-action:hover:not(:disabled) {
-  color: var(--accent-hover);
-  background: var(--accent-wash);
+  @apply text-accent-hover bg-accent-wash;
 }
 
 .artifact-action:disabled {
-  cursor: default;
-  opacity: 0.58;
+  @apply cursor-default opacity-[0.58];
 }
 
 .artifact-interaction-result {
-  margin: 12px 0 0;
-  color: var(--positive-text);
-  font-family: var(--mono);
-  font-size: 11px;
+  @apply mt-3 mx-0 mb-0 text-positive-text type-mono-fact;
 }
 
 .artifact-interaction-result--error {
-  color: var(--critical-text);
+  @apply text-critical-text;
 }
 
 /* The drawing board: one shared drawing surface, full-bleed in the column.
    The bitmap keeps its authored aspect and scales to the column width; tools
    are machine chrome (mono voice), the marks themselves are the hand voice. */
 .artifact-document--board {
-  display: grid;
-  gap: 8px;
+  @apply grid gap-2;
 }
 
 .artifact-board {
-  display: grid;
-  gap: 8px;
+  @apply grid gap-2;
 }
 
 /* The tool island: a floating card at the board's left edge in the
@@ -2799,62 +1909,35 @@ select:focus-visible {
    texture tells them apart. Hotkeys live on the wrap, not the window,
    because the terminal beside this surface owns the keyboard. */
 .artifact-board__tools {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 4px;
-  border: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
-  border-radius: 10px;
-  background: var(--card-bg);
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 10%, transparent);
+  @apply absolute top-2 left-2 z-[2] flex flex-col items-center gap-0.5 p-1 border border-line/45 rounded-[10px] bg-card-bg shadow-popover;
 }
 
 .artifact-board__tool {
-  display: inline-grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
+  @apply inline-grid place-items-center w-[26px] h-[26px] p-0;
   border: none;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
+  @apply rounded-[7px] bg-transparent text-muted cursor-pointer;
 }
 
 .artifact-board__tool:hover {
   background: color-mix(in srgb, var(--ink) 8%, transparent);
-  color: var(--ink);
+  @apply text-ink;
 }
 
 .artifact-board__tool--active,
 .artifact-board__tool--active:hover {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
-  color: var(--accent);
+  @apply text-accent;
 }
 
 .artifact-board__divider {
-  width: 18px;
-  height: 1px;
-  margin-block: 3px;
+  @apply w-4.5 h-[1px] my-[3px];
   background: color-mix(in srgb, var(--line) 55%, transparent);
 }
 
 .artifact-board__ink-toggle {
-  display: inline-grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
+  @apply inline-grid place-items-center w-[26px] h-[26px] p-0;
   border: none;
-  border-radius: 7px;
-  background: transparent;
-  cursor: pointer;
+  @apply rounded-[7px] bg-transparent cursor-pointer;
 }
 
 .artifact-board__ink-toggle:hover {
@@ -2862,223 +1945,142 @@ select:focus-visible {
 }
 
 .artifact-board__ink-toggle > span {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  @apply w-3.5 h-3.5 rounded-full border border-line/60;
 }
 
 /* The palette opens beside the island, not inside it — the island keeps
    its silhouette and the paper stays visible behind the choice. */
 .artifact-board__palette {
-  position: absolute;
-  left: calc(100% + 6px);
-  bottom: 0;
-  z-index: 3;
-  display: flex;
-  gap: 5px;
-  padding: 6px;
-  border: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
-  border-radius: 10px;
-  background: var(--card-bg);
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 10%, transparent);
+  @apply absolute left-[calc(100%_+_6px)] bottom-[0] z-[3] flex gap-[5px] p-1.5 border border-line/45 rounded-[10px] bg-card-bg shadow-popover;
 }
 
 .artifact-board__swatch {
-  width: 18px;
-  height: 18px;
-  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
-  border-radius: 50%;
-  cursor: pointer;
-  padding: 0;
+  @apply w-4.5 h-4.5 border border-line/60 rounded-full cursor-pointer p-0;
 }
 
 .artifact-board__swatch--active {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  @apply outline-2 outline-solid outline-accent outline-offset-1;
 }
 
 /* Cramped boards trade the side island for a compact row ABOVE the paper —
    in flow, so no tool ever sits on top of a drawing that is only a couple
    hundred pixels tall. */
 .artifact-board__tools--row {
-  position: relative;
-  top: auto;
-  left: auto;
-  flex-direction: row;
-  flex-wrap: wrap;
+  @apply relative top-[auto] left-[auto] flex-row flex-wrap;
 }
 
 .artifact-board__tools--row .artifact-board__divider {
-  width: 1px;
-  height: 18px;
+  @apply w-[1px] h-4.5;
   margin-block: 0;
-  margin-inline: 3px;
+  @apply mx-[3px];
 }
 
 .artifact-board__tools--row .artifact-board__palette {
-  left: 0;
-  right: auto;
-  top: calc(100% + 6px);
-  bottom: auto;
+  @apply left-[0] right-[auto] top-[calc(100%_+_6px)] bottom-[auto];
 }
 
 .artifact-board__tools--row .artifact-board__hand-back {
-  position: static;
-  margin-left: auto;
-  border-radius: 7px;
-  box-shadow: none;
+  @apply static ml-auto rounded-[7px] shadow-none;
 }
 
 .artifact-board__hand-back {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  z-index: 2;
-  padding: 4px 10px;
+  @apply absolute right-2 bottom-2 z-[2] py-1 px-2.5;
   border: 1px solid var(--accent, #2a5aa8);
-  border-radius: 999px;
+  @apply rounded-[999px];
   background: var(--accent, #2a5aa8);
   color: #fff;
-  font-family: var(--mono);
-  font-size: 11px;
-  cursor: pointer;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 14%, transparent);
+  @apply type-mono-fact cursor-pointer shadow-menu;
 }
 
 .artifact-board__hand-back:disabled {
-  cursor: default;
-  opacity: 0.5;
+  @apply cursor-default opacity-[0.5];
 }
 
 .artifact-board__wrap {
-  position: relative;
+  @apply relative;
 }
 
 .artifact-board__wrap:focus-visible {
   outline: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
-  outline-offset: 1px;
-  border-radius: var(--radius-control);
+  @apply outline-offset-1 rounded-control;
 }
 
 .artifact-board__surface {
-  display: block;
-  width: 100%;
-  height: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--board-paper);
+  @apply block w-full h-auto border border-line rounded-control bg-board-paper;
   touch-action: none;
 }
 
 .artifact-board__surface[data-interactive="true"] {
-  cursor: crosshair;
+  @apply cursor-crosshair;
 }
 
 .artifact-board__text-entry {
-  position: absolute;
+  @apply absolute;
   transform: translateY(-2px);
-  min-width: 96px;
-  padding: 1px 4px;
+  @apply min-w-[96px] py-[1px] px-1;
   border: 1px dashed var(--accent, #2a5aa8);
-  background: var(--board-paper);
-  color: var(--ink);
-  font-size: 13px;
-  outline: none;
+  @apply bg-board-paper text-ink text-label outline-none;
 }
 
 .artifact-board__label {
-  margin: 0;
-  color: var(--muted);
-  font-family: var(--sans);
-  font-size: 12px;
+  @apply m-0 text-muted font-sans text-note;
 }
 
 /* Glance strips: a still board whose marks are all text renders them here as
    text. Lines print by default — configured presentation is static — and only
    an element the agent stamped keeps its hand. */
 .artifact-board--glance {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  @apply flex flex-col gap-0.5;
 }
 
 .artifact-board__glance {
-  margin: 0;
-  font-family: var(--sans);
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--ink);
+  @apply m-0 font-sans text-label leading-[1.4] text-ink;
 }
 
 .artifact-board__glance--hand {
-  font-family: var(--hand);
-  font-size: 15px;
+  @apply font-hand text-body;
 }
 
 .artifact-board__glance--mono {
-  font-family: var(--mono);
-  font-size: 12px;
+  @apply type-mono-body;
 }
 
 /* Tend's own machine print when a component cannot render: the generic line,
    then the reason — the property that is missing or malformed — so the author
    can read the fix off the board instead of guessing at a dashed frame. */
 .artifact-component-fallback {
-  display: grid;
-  gap: 4px;
-  padding: 12px 14px;
+  @apply grid gap-1 py-3 px-3.5;
   border: 1px dashed var(--line);
-  border-radius: var(--radius-control);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
+  @apply rounded-control text-muted type-mono-fact;
 }
 
 .artifact-component-fallback__reason {
   color: color-mix(in srgb, var(--ink) 74%, var(--surface));
-  line-height: 1.45;
+  @apply leading-[1.45];
   overflow-wrap: anywhere;
 }
 
 .session-window {
-  position: fixed;
-  display: grid;
-  min-width: 420px;
-  min-height: 260px;
-  grid-template-rows: 56px minmax(0, 1fr);
-  grid-template-columns: minmax(0, 1fr);
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-window);
-  background: var(--surface);
-  box-shadow: 0 10px 28px var(--shadow);
-  pointer-events: auto;
+  @apply fixed grid min-w-[420px] min-h-[260px] grid-rows-[56px_minmax(0,_1fr)] grid-cols-[minmax(0,_1fr)] overflow-hidden border border-line rounded-window bg-surface shadow-window pointer-events-auto;
   animation: tend-surface-in var(--motion-med) var(--ease-out);
 }
 
 .session-window--maximized {
-  inset: 0;
-  width: auto !important;
-  height: auto !important;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
+  @apply inset-0 w-[auto_!important] h-[auto_!important] border-0 rounded-none shadow-none;
   /* Matches .app-bar: maximized, this bar stands in for it, and the native
      traffic lights sit at a fixed window offset tuned for that height — a
      shorter bar leaves them hanging below the title. */
-  grid-template-rows: 56px minmax(0, 1fr);
+  @apply grid-rows-[56px_minmax(0,_1fr)];
 }
 
 .session-window--maximized .session-window__grip {
-  display: none;
+  @apply hidden;
 }
 
 /* Maximized chrome is a work surface: compact bar, smaller title and
    controls, so the terminal keeps the room. */
 .session-window--maximized .session-window__bar {
-  min-height: 56px;
-  padding: 2px 8px 2px 14px;
+  @apply min-h-14 pt-0.5 pr-2 pb-0.5 pl-3.5;
 }
 
 /* Maximized fills the viewport, so the bar sits under the overlay title
@@ -3088,23 +2090,19 @@ select:focus-visible {
 }
 
 .session-window--maximized .session-window__bar h2 {
-  font-size: 17px;
+  @apply text-hand-body;
 }
 
 .session-window--maximized .icon-action--lg {
-  width: 36px;
-  height: 36px;
+  @apply w-9 h-9;
 }
 
 .session-window--maximized .terminal-panel {
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  overflow: hidden;
+  @apply m-0 border-0 rounded-none overflow-hidden;
 }
 
 .session-window[hidden] {
-  display: none;
+  @apply hidden;
 }
 
 /* The board rides beside the terminal in the same window rather than on its own
@@ -3114,10 +2112,11 @@ select:focus-visible {
 /* The board track is `auto` so the column measures the board's own width — the
    one number the splitter drags. */
 .session-window--board {
-  grid-template-columns: minmax(0, 1fr) auto;
+  @apply grid-cols-[minmax(0,_1fr)_auto];
 }
 
 @media (prefers-reduced-motion: no-preference) {
+
   @keyframes session-board-in {
     from {
       opacity: 0;
@@ -3132,41 +2131,29 @@ select:focus-visible {
 }
 
 .session-window__bar {
-  display: flex;
-  min-width: 0;
+  @apply flex min-w-0;
   grid-column: 1 / -1;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 12px 0 18px;
-  border-bottom: 1px solid var(--hairline);
+  @apply items-center justify-between gap-4 pt-0 pr-3 pb-0 pl-4.5 border-b border-hairline;
   background: var(--app-bar-bg);
-  cursor: grab;
+  @apply cursor-grab;
   touch-action: none;
-  user-select: none;
+  @apply select-none;
 }
 
 .session-window__bar:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  @apply outline-2 outline-solid outline-accent -outline-offset-2;
 }
 
 .session-window__bar:active {
-  cursor: grabbing;
+  @apply cursor-grabbing;
 }
 
 .session-window__bar h2 {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  font-size: 20px;
-  font-weight: 400;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @apply min-w-0 m-0 overflow-hidden text-window-title font-normal text-ellipsis whitespace-nowrap;
 }
 
 .session-window__context {
-  color: var(--muted);
+  @apply text-muted;
 }
 
 .session-window__session {
@@ -3174,195 +2161,155 @@ select:focus-visible {
 }
 
 .session-window__actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 2px;
+  @apply flex flex-none items-center gap-0.5;
 }
 
 /* Eight grab regions ring the window. The frame clips its overflow, so they
    reach inward only: 7px along an edge, 16px square at a corner. */
 .session-window__grip {
-  position: absolute;
+  @apply absolute;
   touch-action: none;
 }
 
 .session-window__grip--n,
 .session-window__grip--s {
-  right: 16px;
-  left: 16px;
-  height: 7px;
-  cursor: ns-resize;
+  @apply right-4 left-4 h-[7px];
+  @apply cursor-ns-resize;
 }
 
 .session-window__grip--e,
 .session-window__grip--w {
-  top: 16px;
-  bottom: 16px;
-  width: 7px;
-  cursor: ew-resize;
+  @apply top-4 bottom-4 w-[7px];
+  @apply cursor-ew-resize;
 }
 
 .session-window__grip--ne,
 .session-window__grip--nw,
 .session-window__grip--se,
 .session-window__grip--sw {
-  width: 16px;
-  height: 16px;
+  @apply w-4 h-4;
 }
 
 .session-window__grip--n,
 .session-window__grip--ne,
 .session-window__grip--nw {
-  top: 0;
+  @apply top-[0];
 }
 
 .session-window__grip--s,
 .session-window__grip--se,
 .session-window__grip--sw {
-  bottom: 0;
+  @apply bottom-[0];
 }
 
 .session-window__grip--e,
 .session-window__grip--ne,
 .session-window__grip--se {
-  right: 0;
+  @apply right-[0];
 }
 
 .session-window__grip--w,
 .session-window__grip--nw,
 .session-window__grip--sw {
-  left: 0;
+  @apply left-[0];
 }
 
 .session-window__grip--nw,
 .session-window__grip--se {
-  cursor: nwse-resize;
+  @apply cursor-nwse-resize;
 }
 
 .session-window__grip--ne,
 .session-window__grip--sw {
-  cursor: nesw-resize;
+  @apply cursor-nesw-resize;
 }
 
 /* The bottom-right corner keeps a visible hatch so the window still reads as
    resizable; the pseudo-element carries the clip so hit testing stays square. */
 .session-window__grip--se::after {
-  position: absolute;
-  right: 2px;
-  bottom: 2px;
-  width: 12px;
-  height: 12px;
-  background: repeating-linear-gradient(
-    -45deg,
-    transparent 0 3px,
-    var(--hairline) 3px 4px
-  );
+  @apply absolute right-0.5 bottom-0.5 w-3 h-3;
+  background: repeating-linear-gradient( -45deg, transparent 0 3px, var(--hairline) 3px 4px );
   clip-path: polygon(100% 0, 100% 100%, 0 100%);
   border-radius: 0 0 6px 0;
   content: "";
-  opacity: 0.8;
+  @apply opacity-[0.8];
 }
 
 .terminal-panel {
-  position: relative;
-  min-width: 0;
-  min-height: 0;
-  background: var(--surface-strong);
+  @apply relative min-w-0 min-h-0 bg-surface-strong;
 }
 
 .terminal-panel__screen {
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  background: var(--surface);
+  @apply w-full h-full p-0 bg-surface;
 }
 
 .terminal-panel__screen .xterm {
-  height: 100%;
-  padding: 8px;
-  background: var(--surface);
+  @apply h-full p-2 bg-surface;
 }
 
 .terminal-panel__screen .xterm .xterm-viewport {
-  background-color: var(--surface);
+  @apply bg-surface;
 }
 
 .terminal-panel__state {
-  position: absolute;
-  right: 16px;
-  bottom: 14px;
-  left: 16px;
-  margin: 0;
-  padding: 9px 11px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-field);
+  @apply absolute right-4 bottom-3.5 left-4 m-0 py-[9px] px-[11px] border border-hairline rounded-field;
   background: var(--terminal-state-bg);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 12px;
-  line-height: 1.4;
+  @apply text-muted font-mono text-note leading-[1.4];
 }
 
 .terminal-panel__state--failed {
-  border-color: var(--danger-line);
-  color: var(--critical-text);
+  @apply border-danger-line text-critical-text;
 }
 
 @media (max-height: 760px) {
+
   .context-board {
-    gap: 10px;
-    padding: 10px 12px 12px;
-  }
+  @apply gap-2.5 pt-2.5 px-3 pb-3;
+}
 
   .context-region__fold-body {
-    max-height: calc(100vh - 148px);
-  }
+  @apply max-h-[calc(100vh_-_148px)];
+}
+
 }
 
 .empty-context {
-  margin: 0;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 13px;
+  @apply m-0 text-muted font-mono text-label;
 }
 
 /* A narrow window keeps the columns; the board scrolls sideways instead of
    stacking, so the overview stays an overview. */
 @media (max-width: 1050px) {
+
   .session-card__open {
-    flex-basis: 100%;
-  }
+  @apply basis-full;
+}
 
   .session-card__trailing {
-    display: flex;
-    min-width: 0;
-    flex: 1 1 auto;
-    flex-wrap: wrap;
-  }
+  @apply flex min-w-0 flex-auto flex-wrap;
+}
 
   .session-card__trailing > * {
-    min-width: 0;
-    flex-wrap: wrap;
-  }
+  @apply min-w-0 flex-wrap;
+}
 
   .session-card__archive {
-    margin-right: 0;
-  }
+  @apply mr-0;
+}
 
   .context-load-error {
-    align-items: flex-start;
-    flex-direction: column;
-  }
+  @apply items-start flex-col;
+}
+
 }
 
 .dialog-layer {
-  position: fixed;
+  @apply fixed;
   z-index: var(--z-dialog);
   inset: 0;
-  display: grid;
+  @apply grid;
   place-items: start center;
-  padding-top: calc(56px + min(14vh, 120px));
+  @apply pt-[calc(56px_+_min(14vh,_120px))];
   background: var(--dialog-overlay);
 }
 
@@ -3371,8 +2318,7 @@ select:focus-visible {
    the last-resort scroller: Settings itself must never grow a scrollbar, but
    an undersized window still has to be able to reach the actions. */
 .dialog-layer--settings {
-  overflow: auto;
-  padding: 24px;
+  @apply overflow-auto p-6;
   place-items: safe center;
 }
 
@@ -3380,89 +2326,62 @@ select:focus-visible {
    pinned footer. The footer is a sibling of the body, never inside it, so a
    tall body can never push the actions past the dialog's bottom edge. */
 .paper-dialog {
-  display: grid;
-  width: min(620px, calc(100vw - 64px));
-  max-height: calc(100vh - 56px - 2 * min(14vh, 120px) - 24px);
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  @apply grid w-[min(620px,_calc(100vw_-_64px))] max-h-[calc(100vh_-_56px_-_2_*_min(14vh,_120px)_-_24px)] grid-rows-[auto_minmax(0,_1fr)_auto];
 }
 
 /* Settings centers rather than hanging from the bar. No max-height: the panel
    is sized by its content, so nothing can be clipped or hidden behind the
    pinned actions row. */
 .paper-dialog--settings {
-  max-height: none;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-dialog);
-  background: var(--surface);
-  box-shadow: 0 10px 28px var(--shadow);
+  @apply max-h-none border border-line rounded-dialog bg-surface shadow-window;
   animation: tend-surface-in var(--motion-med) var(--ease-out);
 }
 
 .paper-dialog__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20px 24px 14px;
-  border-bottom: 1px solid var(--hairline);
+  @apply flex items-center justify-between pt-5 px-6 pb-3.5 border-b border-hairline;
 }
 
 .paper-dialog__header h2 {
-  margin: 0;
-  font-size: 25px;
-  font-weight: 500;
+  @apply m-0 text-panel-title font-medium;
 }
 
 /* Settings never scrolls: the dialog is sized to hold its content, which is
    one short stack — appearance, the two paths, the board switch. */
 .settings-form {
-  display: grid;
+  @apply grid;
   align-content: start;
-  gap: 18px;
-  padding: 22px 24px 24px;
+  @apply gap-4.5 pt-[22px] px-6 pb-6;
 }
 
 .settings-column {
-  display: grid;
+  @apply grid;
   align-content: start;
-  gap: 18px;
+  @apply gap-4.5;
 }
 
 /* Prop 2's switch: one flat row across the foot of the form, under everything
    the daily driver actually needs. Firm chrome and print voice like the rest of
    settings — the word in the label is the only warning the board gets. */
 .settings-board {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  cursor: pointer;
-  font-size: 15px;
+  @apply flex items-center gap-[9px] cursor-pointer text-body;
 }
 
 .settings-board input {
-  width: 15px;
-  height: 15px;
-  margin: 0;
+  @apply w-[15px] h-[15px] m-0;
   accent-color: var(--ink);
-  cursor: pointer;
+  @apply cursor-pointer;
 }
 
 .settings-board input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  @apply outline-2 outline-solid outline-accent outline-offset-2;
 }
 
 .settings-form__error {
-  margin: 0;
-  color: var(--critical-text);
-  font-family: var(--mono);
-  font-size: 12px;
-  line-height: 1.45;
+  @apply m-0 text-critical-text type-mono-copy;
 }
 
 .path-field {
-  position: relative;
-  display: grid;
-  gap: 7px;
+  @apply relative grid gap-[7px];
 }
 
 /* Suggestion popover for path fields: firm chrome, mono data rows. Anchored
@@ -3470,158 +2389,93 @@ select:focus-visible {
    absolute positioning can't be clipped — `position: fixed` here would need
    JS to track the input's rect, which is what once left it misplaced. */
 .path-suggest {
-  position: absolute;
-  z-index: var(--z-menu);
-  top: calc(100% + 5px);
-  right: 0;
-  left: 0;
-  overflow: auto;
-  max-height: 228px;
-  margin: 0;
-  padding: 5px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-field);
-  background: var(--surface-strong);
-  box-shadow: 0 8px 20px var(--shadow);
-  list-style: none;
+  @apply absolute z-(--z-menu) top-[calc(100%_+_5px)] right-[0] left-[0] overflow-auto max-h-[228px] m-0 p-[5px] border border-line rounded-field bg-surface-strong shadow-float list-none;
 }
 
 .path-suggest__option {
-  overflow: hidden;
-  padding: 9px 10px;
-  border-radius: var(--radius-bar);
-  cursor: pointer;
-  font-family: var(--mono);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @apply overflow-hidden py-[9px] px-2.5 rounded-bar cursor-pointer type-mono-body text-ellipsis whitespace-nowrap;
   transition: var(--transition-hover);
 }
 
 .path-suggest__option--active {
-  color: var(--accent);
-  background: var(--accent-wash);
+  @apply text-accent bg-accent-wash;
 }
 
 .path-field span {
-  font-size: 15px;
+  @apply text-body;
 }
 
 .path-field input,
 .path-field select {
-  width: 100%;
-  height: 42px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-field);
-  background: var(--surface-strong);
-  font-family: var(--mono);
-  font-size: 13px;
+  @apply w-full h-[42px] py-2 px-3 border border-line rounded-field bg-surface-strong font-mono text-label;
 }
 
 .segmented {
-  display: inline-flex;
-  width: fit-content;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--surface-strong);
+  @apply inline-flex w-fit overflow-hidden border border-line rounded-control bg-surface-strong;
 }
 
 .segmented__option {
-  position: relative;
+  @apply relative;
 }
 
 .segmented__option + .segmented__option {
-  border-left: 1px solid var(--line);
+  @apply border-l border-line;
 }
 
 .segmented__option input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  cursor: pointer;
-  opacity: 0;
+  @apply absolute inset-0 m-0 cursor-pointer opacity-0;
 }
 
 .segmented__option span {
-  display: inline-grid;
-  min-width: 84px;
-  height: 40px;
-  padding: 0 18px;
-  place-items: center;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 12px;
+  @apply inline-grid min-w-[84px] h-10 py-0 px-4.5 place-items-center text-muted type-mono-body;
   transition: var(--transition-hover);
 }
 
 .segmented__option input:hover:not(:checked, :disabled) + span {
-  color: var(--accent);
-  background: var(--accent-wash);
+  @apply text-accent bg-accent-wash;
 }
 
 .segmented__option input:checked + span {
-  background: var(--ink);
-  color: var(--paper);
+  @apply bg-ink text-paper;
 }
 
 .segmented__option input:focus-visible + span {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  @apply outline-2 outline-solid outline-accent -outline-offset-2;
 }
 
 .segmented__option input:disabled + span {
-  opacity: 0.42;
+  @apply opacity-[0.42];
 }
 
 .paper-dialog__actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 14px 24px 18px;
-  border-top: 1px solid var(--hairline);
-  background: var(--surface);
+  @apply flex items-center justify-end gap-2.5 pt-3.5 px-6 pb-4.5 border-t border-hairline bg-surface;
   border-radius: 0 0 var(--radius-dialog) var(--radius-dialog);
 }
 
 /* Autosave has no Save button, so the in-flight write reports itself here. */
 .paper-dialog__actions-note {
-  margin-right: auto;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 12px;
+  @apply mr-auto text-muted type-mono-body;
 }
 
 .paper-button {
-  min-height: 42px;
-  padding: 8px 18px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  box-shadow: 0 1px 2px var(--button-shadow);
-  cursor: pointer;
+  @apply min-h-[42px] py-2 px-4.5 border border-line rounded-control bg-surface shadow-control cursor-pointer;
   transition: var(--transition-hover);
 }
 
 .paper-button:hover {
-  background: var(--surface-strong);
+  @apply bg-surface-strong;
 }
 
 .paper-button--accent {
-  border-color: var(--accent);
-  color: var(--accent);
+  @apply border-accent text-accent;
 }
 
 .paper-button--accent:hover {
-  border-color: var(--accent-hover);
-  color: var(--accent-hover);
+  @apply border-accent-hover text-accent-hover;
 }
 
 .paper-button:disabled {
-  cursor: wait;
-  opacity: 0.58;
+  @apply cursor-wait opacity-[0.58];
 }
 
 @keyframes tend-surface-in {
@@ -3636,14 +2490,16 @@ select:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
-  }
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-duration: 0.01ms !important;
+}
+
 }
 
 /* ————— the authored middle (tend/ui primitives) —————
@@ -3653,33 +2509,18 @@ select:focus-visible {
    only through the components, and the components reach it only here. */
 
 .section-label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  color: var(--muted);
-  font-family: var(--sans);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+  @apply flex items-center gap-2.5 m-0 text-muted font-sans text-stamp font-bold tracking-[0.13em] uppercase;
   transition: color var(--motion-fast) var(--ease-out);
 }
 
 /* The landing's short rule after an eyebrow — a quiet full stop. */
 .section-label::after {
   content: "";
-  width: 44px;
-  height: 1px;
-  background: var(--hairline);
-  opacity: 0.5;
+  @apply w-11 h-[1px] bg-hairline opacity-[0.5];
 }
 
 .chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+  @apply flex flex-wrap items-center gap-1.5;
 }
 
 /* A row of chips the kit lays out itself is one line, wherever it sits —
@@ -3687,14 +2528,13 @@ select:focus-visible {
    declared after them. What did not fit is not lost: the row ends in a `+N`
    that reveals it. */
 .tend-chip-row {
-  position: relative;
+  @apply relative;
   /* The card's take-over target is drawn over the card's whole box, chips
      included, and a pointer that never reaches a chip gets neither its
      tooltip nor its `+N`. The row rides above that reach the way the card's
      other children do; a click on a chip still lands on the button around
      it, so the card is still one button. */
-  z-index: 1;
-  min-width: 0;
+  @apply z-[1] min-w-0;
   flex-wrap: nowrap;
   overflow: hidden;
 }
@@ -3710,21 +2550,18 @@ select:focus-visible {
    truncated would be the one thing on the row that cannot say what it
    means — and it reads as a control, because it opens the rest. */
 .tend-chip--overflow {
-  flex: 0 0 auto;
-  border-style: dashed;
-  cursor: pointer;
+  @apply flex-none border-dashed cursor-pointer;
 }
 
 /* A toned `+N` keeps its tone's outline; the quiet neutral one takes the
    hairline, so the row's last token still reads as a chip with more behind
    it rather than as a stamp of its own. */
 .tend-chip--neutral.tend-chip--overflow {
-  border-color: var(--hairline);
+  @apply border-hairline;
 }
 
 .tend-chip--overflow:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  @apply outline-2 outline-solid outline-accent outline-offset-2;
 }
 
 /* What the row could not print, revealed under the `+N`.
@@ -3736,27 +2573,11 @@ select:focus-visible {
 .tend-chip-overflow {
   position: fixed;
   z-index: var(--z-menu);
-  display: grid;
-  width: max-content;
-  gap: 5px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-drawer);
-  background: var(--card-bg);
-  box-shadow: 0 10px 28px var(--shadow);
+  @apply grid w-[max-content] gap-[5px] py-2 px-2.5 border border-line rounded-drawer bg-card-bg shadow-window;
 }
 
 .tend-chip-overflow__item {
-  overflow: hidden;
-  color: var(--muted);
-  font-family: var(--sans);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
+  @apply overflow-hidden text-muted font-sans text-stamp font-bold tracking-[0.08em] leading-[1.4] text-ellipsis uppercase whitespace-nowrap;
 }
 
 /* The one dress every text control wears: the same box as .action-button,
@@ -3764,81 +2585,49 @@ select:focus-visible {
    is the mark, not the weight — a link out carries the leaving arrow. */
 .quiet-link {
   display: inline-flex;
-  width: fit-content;
+  @apply w-fit;
   min-height: 34px;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+  @apply items-center justify-center gap-1.5;
   padding: 7px 16px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-field);
-  color: var(--accent);
-  font-family: var(--sans);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.2;
+  @apply border border-accent rounded-field text-accent font-sans text-label font-semibold leading-[1.2];
   text-decoration: none;
-  transition:
-    color var(--motion-fast) var(--ease-out),
-    background-color var(--motion-fast) var(--ease-out);
+  transition: color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
 }
 
 .quiet-link:hover {
-  color: var(--accent-hover);
-  background: var(--accent-wash);
+  @apply text-accent-hover bg-accent-wash;
 }
 
 .action-button {
   display: inline-flex;
-  width: fit-content;
+  @apply w-fit;
   min-height: 34px;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+  @apply items-center justify-center gap-1.5;
   padding: 7px 16px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-field);
-  background: transparent;
-  color: var(--accent);
-  cursor: pointer;
-  font-family: var(--sans);
-  font-weight: 600;
-  font-size: 13px;
-  line-height: 1.2;
-  transition:
-    color var(--motion-fast) var(--ease-out),
-    background-color var(--motion-fast) var(--ease-out);
+  @apply border border-accent rounded-field bg-transparent text-accent cursor-pointer font-sans font-semibold text-label leading-[1.2];
+  transition: color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
 }
 
 .action-button:hover:not(:disabled) {
-  color: var(--accent-hover);
-  background: var(--accent-wash);
+  @apply text-accent-hover bg-accent-wash;
 }
 
 .action-button:disabled {
-  cursor: wait;
-  opacity: 0.58;
+  @apply cursor-wait opacity-[0.58];
 }
 
 .action-refusal {
-  color: var(--critical-text);
-  font-family: var(--sans);
-  font-size: 11px;
-  line-height: 1.4;
+  @apply text-critical-text font-sans text-fact leading-[1.4];
 }
 
 .session-card--shell {
-  cursor: default;
+  @apply cursor-default;
 }
 
 /* An object row groups its calls to action on the trailing edge, the way
    the landing keeps a row's right side for what you can do about it. */
 .session-card--shell .session-card__trailing {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 14px;
-  margin-left: auto;
+  @apply flex flex-none items-center gap-3.5 ml-auto;
 }
 
 /* ————— the fold: stacked cards —————
@@ -3856,127 +2645,91 @@ select:focus-visible {
    binds through child combinators — a descendant selector would hold a
    pressed inner stack open whenever its outer stack is dealt. */
 .card-stack__plate {
-  display: block;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
+  @apply block w-full m-0 p-0 border-0 bg-transparent cursor-pointer text-left;
 }
 
 .card-stack__plate-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  @apply flex items-center gap-2.5;
 }
 
 .card-stack__plate:hover .section-label {
-  color: var(--ink);
+  @apply text-ink;
 }
 
 /* The nameless plate — a folder with no words: the drawer's seam, drawn
    edge to edge so the hand can find it, the count always riding it. */
 .card-stack__dash {
-  height: 1px;
-  flex: 1 1 auto;
-  background: var(--hairline);
-  opacity: 0.5;
+  @apply h-[1px] flex-auto bg-hairline opacity-[0.5];
   transition: opacity var(--motion-fast) var(--ease-out);
 }
 
 .card-stack__plate:hover .card-stack__dash {
-  opacity: 1;
+  @apply opacity-100;
 }
 
 .card-stack--bare > .card-stack__plate {
-  padding: 5px 0;
+  @apply py-[5px] px-0;
 }
 
 .card-stack--bare.card-stack--open > .card-stack__plate .card-stack__edge {
-  opacity: 1;
+  @apply opacity-100;
   transition-delay: 0ms;
 }
 
 /* The count (and fire) ride the plate's line while pressed. */
 .card-stack__edge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 10px;
-  line-height: 1.4;
-  opacity: 1;
+  @apply inline-flex items-center gap-1 ml-auto text-muted font-mono text-meta leading-[1.4] opacity-100;
   transition: opacity 140ms var(--ease-out) 280ms;
 }
 
 .card-stack--open > .card-stack__plate .card-stack__edge {
-  opacity: 0;
+  @apply opacity-0;
   transition-delay: 0ms;
 }
 
 .card-stack__plate:hover .card-stack__edge {
-  color: var(--ink);
+  @apply text-ink;
 }
 
 /* One dot, wherever something folded is still calling for help: the plate of
    a pressed stack, the title bar of a closed region. */
 .tend-fire {
-  width: 5px;
-  height: 5px;
-  flex: 0 0 auto;
-  border-radius: 50%;
+  @apply w-[5px] h-[5px] flex-none rounded-full;
 }
 
 .tend-fire--warning {
-  background: var(--warning-dot);
+  @apply bg-warning-dot;
 }
 
 .tend-fire--critical {
-  background: var(--danger);
+  @apply bg-danger;
 }
 
 /* The pressed edges under the plate: they fade in only after the cards
    have pressed into them, and give way first when the stack deals. */
 .card-stack__under {
-  display: grid;
-  gap: 3px;
-  height: var(--under-height, 24px);
-  margin-top: 7px;
-  overflow: hidden;
-  opacity: 1;
-  transition:
-    height 200ms var(--ease-out) 180ms,
-    opacity 160ms var(--ease-out) 220ms;
+  @apply grid gap-[3px] h-[var(--under-height,_24px)] mt-[7px] overflow-hidden opacity-100;
+  transition: height 200ms var(--ease-out) 180ms, opacity 160ms var(--ease-out) 220ms;
 }
 
 .card-stack--open > .card-stack__plate > .card-stack__under {
-  height: 0;
-  opacity: 0;
-  transition:
-    height 200ms var(--ease-out) 40ms,
-    opacity 120ms var(--ease-out);
+  @apply h-[0] opacity-0;
+  transition: height 200ms var(--ease-out) 40ms, opacity 120ms var(--ease-out);
 }
 
 .card-stack__line {
-  height: 6px;
+  @apply h-1.5;
   border: 1px solid var(--card-border, var(--line));
-  border-radius: 3px;
-  background: var(--surface-strong);
+  @apply rounded-[3px] bg-surface-strong;
   transition: transform var(--motion-fast) var(--ease-out);
 }
 
 .card-stack__line--2 {
-  margin: 0 9px;
-  opacity: 0.8;
+  @apply my-0 mx-[9px] opacity-[0.8];
 }
 
 .card-stack__line--3 {
-  margin: 0 19px;
-  opacity: 0.55;
+  @apply my-0 mx-[19px] opacity-[0.55];
 }
 
 /* The pressed stack breathes apart on hover — the hint that it deals. */
@@ -3992,20 +2745,17 @@ select:focus-visible {
    pace is honest. Gathering it waits a beat, chasing the cards up;
    dealing it leads, opening the ground the cards drop into. */
 .card-stack__body-slot {
-  height: 0;
-  overflow: hidden;
+  @apply h-[0] overflow-hidden;
   transition: height var(--fold-duration) var(--ease-out) 60ms;
 }
 
 .card-stack--open > .card-stack__body-slot {
-  height: var(--stack-height, auto);
+  @apply h-[var(--stack-height,_auto)];
   transition-delay: 0ms;
 }
 
 .card-stack__items {
-  position: relative;
-  display: grid;
-  gap: 10px;
+  @apply relative grid gap-2.5;
 }
 
 /* Pressed (the base state): each card sits on the pile at the top,
@@ -4016,7 +2766,7 @@ select:focus-visible {
    card slides UNDER the ones above it, and the press wrapper wears the
    surface so a passing card never ghosts through another. */
 .card-stack__item {
-  position: relative;
+  @apply relative;
   z-index: calc(var(--stack-rindex) + 1);
   transform: translateY(var(--stack-lift, 0px));
   transition: transform 240ms var(--ease-out);
@@ -4024,14 +2774,10 @@ select:focus-visible {
 }
 
 .card-stack__press {
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  opacity: 0;
+  @apply rounded-card bg-surface opacity-0;
   transform: scaleY(0.1);
   transform-origin: 50% 0;
-  transition:
-    transform 170ms var(--ease-out),
-    opacity 170ms var(--ease-out);
+  transition: transform 170ms var(--ease-out), opacity 170ms var(--ease-out);
   transition-delay: calc(var(--stack-rindex) * 50ms + 180ms);
 }
 
@@ -4041,7 +2787,7 @@ select:focus-visible {
 }
 
 .card-stack--open > .card-stack__body-slot > .card-stack__body > .card-stack__items > .card-stack__item > .card-stack__press {
-  opacity: 1;
+  @apply opacity-100;
   transform: none;
   transition-delay: calc(var(--stack-index) * 50ms);
 }
@@ -4049,7 +2795,7 @@ select:focus-visible {
 /* The section of stacked cards: the plate is the eyebrow — the name and
    its drawn line — and the whole interaction lives on it. */
 .tend-section {
-  display: block;
+  @apply block;
 }
 
 /* ————— the tree of stacks —————
@@ -4057,128 +2803,81 @@ select:focus-visible {
    a fork's closed section steps in beside it. The stylesheet owns the
    rhythm — the component hands it only the depth. */
 .tree-stack__row {
-  display: grid;
-  gap: 2px;
-  padding-left: calc(var(--tree-depth, 0) * 22px);
+  @apply grid gap-0.5 pl-[calc(var(--tree-depth,_0)_*_22px)];
 }
 
 .tree-stack__fork {
-  padding-left: calc((var(--tree-depth, 0) + 1) * 22px);
+  @apply pl-[calc((var(--tree-depth,_0)_+_1)_*_22px)];
 }
 
 /* What a card in a tree says about the one it grows on. */
 .tree-stack__crumb {
-  margin: 0;
-  color: var(--muted);
-  font-family: var(--sans);
-  font-size: 10px;
+  @apply m-0 text-muted font-sans text-meta;
 }
 
 /* The folder: the holder's card sitting on its own pressed stack. */
 .disclosure {
-  display: grid;
-  gap: 6px;
+  @apply grid gap-1.5;
 }
 
 /* The compact session row — a session in miniature for the inside of a
    folder: the liveness dot, the name, the agent's latest word in its own
    hand, and nothing else until hover. */
 .session-row {
-  display: flex;
-  min-width: 0;
-  min-height: 32px;
-  align-items: center;
-  gap: 9px;
-  padding: 3px 10px;
-  border-radius: var(--radius-control);
-  font-family: var(--mono);
+  @apply flex min-w-0 min-h-8 items-center gap-[9px] py-[3px] px-2.5 rounded-control font-mono;
   transition: background-color var(--motion-fast) var(--ease-out);
 }
 
 .session-row:hover {
-  background: var(--paper-deep);
-}
-
-/* The same grey the card wears, in the row's smaller voice — the hollow dot
-   already says resting, so this only keeps the rail agreeing with the
-   column it folded out of. */
-.session-row--resting {
-  opacity: 0.66;
+  @apply bg-paper-deep;
 }
 
 .session-row__dot {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 auto;
+  @apply w-[7px] h-[7px] flex-none;
   border: 1.5px solid var(--hairline);
-  border-radius: 50%;
+  @apply rounded-full;
 }
 
 .session-row__dot--running {
-  border-color: var(--positive-dot);
-  background: var(--positive-dot);
+  @apply border-positive-dot bg-positive-dot;
 }
 
 .session-row__open {
-  min-width: 0;
-  flex: 0 1 auto;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
+  @apply min-w-0 flex-initial p-0 border-0 bg-transparent text-inherit cursor-pointer;
   font: inherit;
-  text-align: left;
+  @apply text-left;
 }
 
 .session-row__name {
-  display: block;
-  overflow: hidden;
-  font-size: 12.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @apply block overflow-hidden text-card text-ellipsis whitespace-nowrap;
   transition: color var(--motion-fast) var(--ease-out);
 }
 
 .session-row__open:hover .session-row__name {
-  color: var(--accent);
+  @apply text-accent;
 }
 
 .session-row__hand {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  color: var(--muted);
-  font-family: var(--hand);
-  font-size: 15px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @apply min-w-0 flex-auto overflow-hidden text-muted font-hand text-body text-ellipsis whitespace-nowrap;
 }
 
 .session-row > .icon-action {
-  width: 30px;
-  height: 30px;
+  @apply w-[30px] h-[30px];
 }
 
 .region-sections {
-  display: grid;
-  gap: 18px;
+  @apply grid gap-4.5;
 }
 
 .region-section {
-  display: grid;
-  gap: 10px;
+  @apply grid gap-2.5;
 }
 
 .region-note {
-  margin: 0;
-  color: var(--muted);
-  font-family: var(--sans);
-  font-size: 12px;
-  line-height: 1.5;
+  @apply m-0 text-muted font-sans text-note leading-[1.5];
 }
 
 .tend-stack {
-  display: grid;
-  gap: 18px;
+  @apply grid gap-4.5;
 }
+

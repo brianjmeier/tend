@@ -36,6 +36,11 @@ daily driver are the remaining arcs.
   schedules, or streams are real. Ordinary TypeScript for plain data and pure
   transformations — and never on the authoring surface.
 - React renders plain daemon-client view models and owns only ephemeral state.
+- UI styling is Tailwind v4: tokens in `@theme`, named text voices
+  (`@utility type-*`), semantic component classes `@apply`ing them in
+  `ui/src/styles.css`. Selectors are frozen (tests and copied userland views
+  depend on the names); declarations gated by `styles.test.ts` /
+  `appearance.test.ts` stay literal. See `docs/design-system.md`.
 - Tauri is limited to window, attachment, settings, and daemon lifecycle.
 - Zellij is the first session transport.
 - Context-specific behavior belongs in trusted context code, never Tend core.

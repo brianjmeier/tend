@@ -41,6 +41,18 @@ one hand that isn't the agent's, because there the page itself is the
 narrator. Evidence: `docs/ui-audit-20260802-app-simplify/`,
 `docs/ui-audit-20260802-landing-align/`.
 
+Revision 2026-08-14 (agent, pending Brian's ratification): the stylesheet is
+now a Tailwind v4 build — tokens in `@theme`, named text voices
+(`@utility type-*`), the semantic component classes unchanged — see
+`docs/design-system.md`. A QoL pass rode along, all inside the locked
+language: the glance-tier floor rose from 9px to 10px (`--text-stamp`),
+card/region/hand title sizes snapped to clean ramp steps (13/14/16px), muted
+contrast bumped in both appearances (`#676460 → #5d5955` light,
+`#b7ac9a → #c6bba8` dark, dark hairline alpha 52% → 58%), the focus rail
+widened 264 → 276px with taller rows (30px) and airier groups, and board
+padding snapped onto the 4px scale. Gated geometry (chip clamp 140px, CTA box
+7px 16px / 34px, fold 340ms, card click overlay) is unchanged.
+
 ## Comparison target
 
 Source visual truth:

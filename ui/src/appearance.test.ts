@@ -2,12 +2,38 @@ import { describe, expect, test } from "bun:test"
 
 import { declaration, rule, stylesheet } from "./stylesheet-reading"
 
-const themeVariables = (selector: string) =>
-  new Map(
-    [...rule(selector).matchAll(/(--[\w-]+):\s*(#[0-9a-f]{6})/gi)].map(
-      (match) => [match[1], match[2]],
-    ),
+const themeVariables = (selector: string) => {
+  /* The values live on the --color-* tokens: light in @theme, dark in the
+     appearance block. The semantic names in :root are aliases over them, so
+     a name resolves by walking the var() chain to its hex. */
+  const tables = [rule(":root"), rule("@theme")]
+  if (selector !== ":root") tables.push(rule(selector))
+  const declared = new Map(
+    tables
+      .flatMap((text) => [...text.matchAll(/(--[\w-]+):\s*([^;]+)/g)])
+      .map((match) => [match[1], match[2].trim()]),
   )
+  const resolve = (name: string): string | undefined => {
+    const seen = new Set<string>()
+    let current: string | undefined = name
+    while (current !== undefined && !seen.has(current)) {
+      seen.add(current)
+      const value = declared.get(current)
+      const ref = value?.match(/^var\((--[\w-]+)\)$/)?.[1]
+      if (ref === undefined) return value
+      current = ref
+    }
+    return undefined
+  }
+  return new Map(
+    [...declared.keys()].flatMap((name) => {
+      const value = resolve(name)
+      return value !== undefined && /^#[0-9a-f]{6}$/i.test(value)
+        ? [[name, value]]
+        : []
+    }),
+  )
+}
 
 const luminance = (hex: string) => {
   const channels = hex
