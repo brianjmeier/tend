@@ -65,9 +65,9 @@
      as the demo. Reserved for handwriting/sketch strokes, never for chrome. */
   --green: #386b34;
   --brick: #a2543f;
-  /* The board bitmap paints these at repaint time — a <board> is outside
-     CSS reach, so the surface reads them via getComputedStyle. Paper and
-     dot grid follow the landing board card in both themes. */
+  /* The board bitmap paints these at repaint time — a <canvas> element is
+     outside CSS reach, so the surface reads them via getComputedStyle. Paper
+     and dot grid follow the landing board card in both themes. */
   --board-paper: #fffdf8;
   --board-grid: rgb(93 90 86 / 14%);
   /* Motion: subtle and non-blocking; killed under prefers-reduced-motion. */
@@ -2278,7 +2278,7 @@ select:focus-visible {
   color: var(--critical-text);
 }
 
-/* The board board: one shared drawing surface, full-bleed in the column.
+/* The drawing board: one shared drawing surface, full-bleed in the column.
    The bitmap keeps its authored aspect and scales to the column width; tools
    are machine chrome (mono voice), the marks themselves are the hand voice. */
 .artifact-document--board {
@@ -2828,10 +2828,6 @@ select:focus-visible {
 /* A narrow window keeps the columns; the board scrolls sideways instead of
    stacking, so the overview stays an overview. */
 @media (max-width: 1050px) {
-  .session-card {
-    flex-wrap: wrap;
-  }
-
   .session-card__open {
     flex-basis: 100%;
   }

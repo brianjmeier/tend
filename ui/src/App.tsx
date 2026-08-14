@@ -143,9 +143,40 @@ const orderBoardContexts = (
   return [...frozen, ...ordered.filter((context) => !seen.has(context.id))]
 }
 
-/* A pointer that went down on a card and may become a drag. Nothing is a
-   drag until the pointer has moved past the threshold — a click stays a
-   click. */
+/* Nothing is a drag until the pointer has moved this far — a click stays a
+   click, for a card and for a title bar alike. */
+const DRAG_THRESHOLD_PX = 7
+
+const movedPastThreshold = (
+  event: PointerEvent,
+  origin: { readonly startX: number; readonly startY: number },
+): boolean =>
+  Math.hypot(event.clientX - origin.startX, event.clientY - origin.startY) >=
+  DRAG_THRESHOLD_PX
+
+/* Both drags — a card between regions, a region into another's slot — are
+   heard from the window, because the pointer leaves whatever it went down on
+   the moment it moves. One registration for both, so the two can never drift
+   apart on which events they listen to. */
+const listenForDrag = (handlers: {
+  readonly move: (event: PointerEvent) => void
+  readonly finish: (event: PointerEvent) => void
+  readonly cancel: (event: PointerEvent) => void
+  readonly blur: () => void
+}): (() => void) => {
+  window.addEventListener("pointermove", handlers.move, { passive: false })
+  window.addEventListener("pointerup", handlers.finish)
+  window.addEventListener("pointercancel", handlers.cancel)
+  window.addEventListener("blur", handlers.blur)
+  return () => {
+    window.removeEventListener("pointermove", handlers.move)
+    window.removeEventListener("pointerup", handlers.finish)
+    window.removeEventListener("pointercancel", handlers.cancel)
+    window.removeEventListener("blur", handlers.blur)
+  }
+}
+
+/* A pointer that went down on a card and may become a drag. */
 type DragCandidate = {
   readonly pointerId: number
   readonly sessionId: string
@@ -172,6 +203,12 @@ const escapeSelector = (value: string): string =>
   typeof CSS !== "undefined" && typeof CSS.escape === "function"
     ? CSS.escape(value)
     : value.replace(/["\\]/g, "\\$&")
+
+/* A session's card as the Board draws it — the column's miniature, the
+   rail's line. The morph flies from it, lands on it, and the staged mark is
+   painted on it, so all three ask for it the same way. */
+const boardCardSelector = (sessionId: string): string =>
+  `.context-board [data-session-id="${escapeSelector(sessionId)}"]`
 
 /* A reload receipt and the merged board use independent revision clocks.
  * For a default view, publication is observable when this exact fingerprint
@@ -779,11 +816,7 @@ export function TendApp({
       const candidate = dragCandidate.current
       if (candidate === null || event.pointerId !== candidate.pointerId) return
       if (!candidate.dragging) {
-        const distance = Math.hypot(
-          event.clientX - candidate.startX,
-          event.clientY - candidate.startY,
-        )
-        if (distance < 7) return
+        if (!movedPastThreshold(event, candidate)) return
         candidate.dragging = true
         suppressedSessionOpen.current.add(candidate.sessionId)
       }
@@ -874,17 +907,12 @@ export function TendApp({
       if (candidate === null || event.pointerId !== candidate.pointerId) return
       clearDrag(true)
     }
-    const clearDragOnBlur = () => clearDrag(true)
-    window.addEventListener("pointermove", moveDrag, { passive: false })
-    window.addEventListener("pointerup", finishDrag)
-    window.addEventListener("pointercancel", cancelDrag)
-    window.addEventListener("blur", clearDragOnBlur)
-    return () => {
-      window.removeEventListener("pointermove", moveDrag)
-      window.removeEventListener("pointerup", finishDrag)
-      window.removeEventListener("pointercancel", cancelDrag)
-      window.removeEventListener("blur", clearDragOnBlur)
-    }
+    return listenForDrag({
+      move: moveDrag,
+      finish: finishDrag,
+      cancel: cancelDrag,
+      blur: () => clearDrag(true),
+    })
   }, [client])
 
   const beginSessionDrag = (
@@ -956,11 +984,7 @@ export function TendApp({
       const candidate = contextDragCandidate.current
       if (candidate === null || event.pointerId !== candidate.pointerId) return
       if (!candidate.dragging) {
-        const distance = Math.hypot(
-          event.clientX - candidate.startX,
-          event.clientY - candidate.startY,
-        )
-        if (distance < 7) return
+        if (!movedPastThreshold(event, candidate)) return
         candidate.dragging = true
       }
       event.preventDefault()
@@ -994,17 +1018,12 @@ export function TendApp({
       if (candidate === null || event.pointerId !== candidate.pointerId) return
       clearContextDrag()
     }
-    const clearOnBlur = () => clearContextDrag()
-    window.addEventListener("pointermove", moveContextDrag, { passive: false })
-    window.addEventListener("pointerup", finishContextDrag)
-    window.addEventListener("pointercancel", cancelContextDrag)
-    window.addEventListener("blur", clearOnBlur)
-    return () => {
-      window.removeEventListener("pointermove", moveContextDrag)
-      window.removeEventListener("pointerup", finishContextDrag)
-      window.removeEventListener("pointercancel", cancelContextDrag)
-      window.removeEventListener("blur", clearOnBlur)
-    }
+    return listenForDrag({
+      move: moveContextDrag,
+      finish: finishContextDrag,
+      cancel: cancelContextDrag,
+      blur: clearContextDrag,
+    })
   }, [])
 
   const beginContextDrag = (
@@ -1045,8 +1064,10 @@ export function TendApp({
      nothing and the change is instant. */
   const morphCapture = useRef<{
     readonly regions: ReadonlyMap<string, DOMRect>
+    /** Absent when the card itself was not on screen to be measured — the
+     *  regions still fly, the card simply has nowhere to fly from. */
     readonly card?: DOMRect
-    readonly cardSessionId?: string
+    readonly cardSessionId: string
   } | null>(null)
 
   const captureMorph = (cardSessionId: string, cardSelector: string) => {
@@ -1075,12 +1096,7 @@ export function TendApp({
   }
 
   const openFocus = (contextId: string, sessionId: string) => {
-    if (focus === null) {
-      captureMorph(
-        sessionId,
-        `.context-board [data-session-id="${escapeSelector(sessionId)}"]`,
-      )
-    }
+    if (focus === null) captureMorph(sessionId, boardCardSelector(sessionId))
     setFocus({ contextId, sessionId })
   }
 
@@ -1148,15 +1164,11 @@ export function TendApp({
     if (pending.card !== undefined) {
       /* Open grows the stage's card out of the miniature; close shrinks the
          stage back onto the origin card, which is scrolled into reach. */
-      const target = focusOpen
-        ? board.querySelector<HTMLElement>(".stage .session-card")
-        : pending.cardSessionId === undefined
-          ? null
-          : board.querySelector<HTMLElement>(
-              `.context-board [data-session-id="${escapeSelector(
-                pending.cardSessionId,
-              )}"]`,
-            )
+      const target = board.querySelector<HTMLElement>(
+        focusOpen
+          ? ".stage .session-card"
+          : boardCardSelector(pending.cardSessionId),
+      )
       if (target !== null) {
         play(target, pending.card, "40")
         if (!focusOpen) target.scrollIntoView({ block: "nearest" })
@@ -1198,9 +1210,7 @@ export function TendApp({
     }
     if (focus === null) return
     board
-      .querySelector(
-        `.context-board [data-session-id="${escapeSelector(focus.sessionId)}"]`,
-      )
+      .querySelector(boardCardSelector(focus.sessionId))
       ?.classList.add("session-card--staged")
   })
 
@@ -1410,6 +1420,20 @@ export function TendApp({
     }
     closeSettings()
   }
+
+  /* The opened thing at working size, when something is open. One element
+     for both readings of a selection — the session still on the snapshot,
+     and the one that left it — because the stage prints its own empty
+     state. */
+  const stage =
+    focus === null ? null : (
+      <Stage
+        client={client}
+        appearance={appearance}
+        session={focusedSession}
+        onPopOut={popOutFocused}
+      />
+    )
 
   return (
     <div className={`tend-app${windowsOpen ? " tend-app--windows-open" : ""}`}>
@@ -1622,16 +1646,13 @@ export function TendApp({
                 />
               ))}
             </div>
-            {focus === null ? null : focusedContext === undefined ? (
-              <Stage
-                client={client}
-                appearance={appearance}
-                session={undefined}
-                onPopOut={popOutFocused}
-              />
+            {stage === null || focusedContext === undefined ? (
+              stage
             ) : (
               /* The stage speaks the same affordances the rail speaks, lent
-                 the same way a region's interior is lent them. */
+                 the same way a region's interior is lent them. A selection
+                 whose context left the board keeps the bare stage — there is
+                 no region left to lend it anything. */
               <TendViewProvider
                 runtime={{
                   context: focusedContext,
@@ -1642,12 +1663,7 @@ export function TendApp({
                     client.dispatchAction(focusedContext.id, action, input),
                 }}
               >
-                <Stage
-                  client={client}
-                  appearance={appearance}
-                  session={focusedSession}
-                  onPopOut={popOutFocused}
-                />
+                {stage}
               </TendViewProvider>
             )}
           </div>

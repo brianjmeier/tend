@@ -164,6 +164,20 @@ const commit = (
   for (const listener of listeners) listener()
 }
 
+/* Whether a remembered order already stands the way this one asks for, key
+   for key. An empty order means "no order at all", so it matches only a
+   document that remembered none — the same rule for a region's cards and for
+   the contexts themselves. */
+const orderStands = (
+  standing: readonly string[] | undefined,
+  keys: readonly string[],
+): boolean =>
+  keys.length === 0
+    ? standing === undefined
+    : standing !== undefined &&
+      standing.length === keys.length &&
+      standing.every((key, index) => key === keys[index])
+
 export const setContextCollapsed = (
   contextId: string,
   collapsed: boolean,
@@ -181,14 +195,7 @@ export const setContextCardOrder = (
   keys: readonly string[],
 ): void =>
   commit((current) => {
-    const standing = current.cardOrders.get(contextId)
-    const unchanged =
-      keys.length === 0
-        ? standing === undefined
-        : standing !== undefined &&
-          standing.length === keys.length &&
-          standing.every((key, index) => key === keys[index])
-    if (unchanged) return current
+    if (orderStands(current.cardOrders.get(contextId), keys)) return current
     const cardOrders = new Map(current.cardOrders)
     if (keys.length === 0) cardOrders.delete(contextId)
     else cardOrders.set(contextId, [...keys])
@@ -199,14 +206,7 @@ export const setContextCardOrder = (
  *  hands ordering back to the settings policy. */
 export const setBoardContextOrder = (ids: readonly string[]): void =>
   commit((current) => {
-    const standing = current.contextOrder
-    const unchanged =
-      ids.length === 0
-        ? standing === undefined
-        : standing !== undefined &&
-          standing.length === ids.length &&
-          standing.every((id, index) => id === ids[index])
-    if (unchanged) return current
+    if (orderStands(current.contextOrder, ids)) return current
     if (ids.length === 0) {
       const { contextOrder: _, ...rest } = current
       return rest

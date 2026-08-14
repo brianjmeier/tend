@@ -281,21 +281,23 @@ export const asProductionRepublishes = (
 ): TendBoardSnapshot =>
   deepFreeze(JSON.parse(JSON.stringify(snapshot)) as TendBoardSnapshot)
 
+/* The one refusal a daemonless harness has to give, in one sentence: every
+   verb and every read that needs a socket answers with it. Arguments are
+   ignored — there is nothing behind this to hand them to. */
+const noDaemon = (): Promise<never> =>
+  Promise.reject(new Error("There is no daemon behind this board."))
+
 /* Honest by default: a harness with no daemon refuses the verbs the way
    production would refuse without a socket — a test that needs them passes
    its own spies. */
 const sessionVerbsUnavailable: TendSessionVerbsPort = {
-  kill: () => Promise.reject(new Error("There is no daemon behind this board.")),
-  revive: () =>
-    Promise.reject(new Error("There is no daemon behind this board.")),
-  move: () => Promise.reject(new Error("There is no daemon behind this board.")),
-  archive: () =>
-    Promise.reject(new Error("There is no daemon behind this board.")),
-  restore: () =>
-    Promise.reject(new Error("There is no daemon behind this board.")),
-  rename: () =>
-    Promise.reject(new Error("There is no daemon behind this board.")),
-  send: () => Promise.reject(new Error("There is no daemon behind this board.")),
+  kill: noDaemon,
+  revive: noDaemon,
+  move: noDaemon,
+  archive: noDaemon,
+  restore: noDaemon,
+  rename: noDaemon,
+  send: noDaemon,
   /* Reads, not writes: a daemonless board has an empty archive and empty
      mailboxes, the same way it has an empty snapshot — each drawer renders
      its empty state. */
@@ -303,17 +305,6 @@ const sessionVerbsUnavailable: TendSessionVerbsPort = {
     Promise.resolve({ messages: [], nextRevision: afterRevision }),
   archived: () => Promise.resolve([]),
 }
-
-/* The reads a view rides refuse the same way: no daemon, no bundle, no
-   action route — a test that renders a custom view passes its own. */
-const fetchViewBundleUnavailable = (): Promise<string> =>
-  Promise.reject(new Error("There is no daemon behind this board."))
-
-const dispatchActionUnavailable = (): Promise<object> =>
-  Promise.reject(new Error("There is no daemon behind this board."))
-
-const reloadContextUnavailable = (): Promise<TendReloadReceipt> =>
-  Promise.reject(new Error("There is no daemon behind this board."))
 
 const attachmentUnavailable: TendAttachmentPort = {
   attach: () =>
@@ -359,11 +350,14 @@ export const createFakeTendClient = (
     retry: options.retry ?? (() => Promise.resolve()),
     updateSettings:
       options.updateSettings ?? (() => Promise.resolve()),
-    reloadContext: options.reloadContext ?? reloadContextUnavailable,
+    /* The reads a view rides refuse the same way the verbs do: no daemon, no
+       bundle, no action route — a test that renders a custom view passes its
+       own. */
+    reloadContext: options.reloadContext ?? noDaemon,
     sessions: options.sessions ?? sessionVerbsUnavailable,
     attachment: options.attachment ?? attachmentUnavailable,
-    fetchViewBundle: options.fetchViewBundle ?? fetchViewBundleUnavailable,
-    dispatchAction: options.dispatchAction ?? dispatchActionUnavailable,
+    fetchViewBundle: options.fetchViewBundle ?? noDaemon,
+    dispatchAction: options.dispatchAction ?? noDaemon,
     publish,
   }
 }
