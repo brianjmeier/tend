@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="en" data-appearance="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tend — Views (proposal mockup)</title>
+<style>
+	/* ================================================================
+	   VIEWS — the canvas has modes, and the transition is the product.
+	   Brian's read on the density round: no single layout is right,
+	   because a chat/session and an overview want different pictures.
+	   Coding harnesses (Codex, Claude Code, OpenCode) answer this with
+	   a sidebar. So:
+
+	   OVERVIEW — nothing selected. Columns: every context at once,
+	   dense rows, the full picture. (Columns won on cleanliness.)
+
+	   FOCUS — you opened something. The thing takes the middle at
+	   working size; every context collapses into a left sidebar of
+	   folders — still live, still showing fires, still clickable to
+	   switch focus. Esc (or the ← canvas button) returns.
+
+	   The OPEN transition is prototyped for real: the clicked row
+	   lifts off the board (FLIP clone), flies to its place on the
+	   stage while the columns fold into the sidebar. Close reverses.
+
+	   Same dataset as density.html — the real dev-brian board.
+	   ================================================================ */
+	:root {
+		color-scheme: dark;
+		--paper: #191712;
+		--paper-deep: #221f19;
+		--surface: #262218;
+		--surface-strong: #2e2a21;
+		--ink: #f4ead9;
+		--muted: #b7ac9a;
+		--line: #9c9181;
+		--accent: #d8ab66;
+		--accent-hover: #e6c079;
+		--accent-wash: rgb(216 171 102 / 15%);
+		--danger: #ef8b7d;
+		--region-bg: #211e18;
+		--card-bg: #2b2720;
+		--positive-text: #b5dfa8;
+		--warning-text: #f0cd83;
+		--critical-text: #ffb0a5;
+		--positive-dot: #9bcf8a;
+		--warning-dot: #e3bd72;
+		--hairline: rgb(196 185 168 / 32%);
+		--shadow: rgb(0 0 0 / 45%);
+		--hand: "Caveat", "Bradley Hand", "Chalkboard SE", cursive;
+		--sans: -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+		--mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+		--ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+		--fold: 340ms;
+	}
+	* { box-sizing: border-box; }
+	html, body { height: 100%; }
+	body {
+		margin: 0; overflow: hidden;
+		background: var(--paper);
+		background-image: radial-gradient(rgb(156 145 129 / 7%) 1px, transparent 1px);
+		background-size: 22px 22px;
+		color: var(--ink);
+		font-family: var(--mono); font-size: 14px; line-height: 1.45;
+	}
+
+	/* ---- app bar ---- */
+	.bar {
+		display: flex; align-items: center; gap: 12px;
+		height: 46px; padding: 0 16px;
+		background: rgb(25 23 18 / 96%);
+		border-bottom: 1px solid var(--hairline);
+	}
+	.bar .word { font-family: var(--hand); font-size: 22px; }
+	.bar .back {
+		font: inherit; font-size: 12.5px; color: var(--accent);
+		background: transparent; border: 1px solid rgb(216 171 102 / 55%);
+		border-radius: 7px; padding: 3px 12px; cursor: pointer;
+		opacity: 0; pointer-events: none; transition: opacity 180ms var(--ease);
+	}
+	body.focus .bar .back { opacity: 1; pointer-events: auto; }
+	.bar .hint { margin-left: auto; font-family: var(--sans); font-size: 12px; color: var(--muted); }
+
+	/* ---- atoms ---- */
+	.chip {
+		display: inline-flex; align-items: center;
+		border: 1px solid var(--hairline); border-radius: 6px;
+		padding: 0 6px; font-size: 10.5px; letter-spacing: 0.04em;
+		text-transform: uppercase; color: var(--muted);
+		white-space: nowrap;
+	}
+	.chip.bad { color: var(--critical-text); border-color: rgb(239 139 125 / 45%); }
+	.chip.good { color: var(--positive-text); }
+	.chip.run { color: var(--warning-text); }
+	.dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
+	.dot.bad { background: var(--danger); box-shadow: 0 0 6px rgb(239 139 125 / 60%); }
+	.dot.run { background: var(--warning-dot); }
+	.dot.good { background: var(--positive-dot); }
+	.dot.calm { background: transparent; border: 1px solid var(--hairline); }
+	.hand { font-family: var(--hand); font-size: 15px; color: var(--accent-hover); }
+	.act {
+		font: inherit; font-size: 12px; color: var(--accent);
+		background: transparent; border: 1px solid rgb(216 171 102 / 55%);
+		border-radius: 7px; padding: 3px 12px; cursor: pointer; white-space: nowrap;
+	}
+	.act:hover { background: var(--accent-wash); }
+
+	/* ---- the two-mode shell ----
+	   One grid, two states. Overview: sidebar has zero width, board
+	   fills. Focus: sidebar 264px, stage fills, board hidden. The grid
+	   column animates, which is what folds the world to the side. */
+	.shell {
+		display: grid; grid-template-columns: 0 1fr;
+		height: calc(100vh - 46px);
+		transition: grid-template-columns var(--fold) var(--ease);
+	}
+	body.focus .shell { grid-template-columns: 264px 1fr; }
+
+	/* ---- sidebar: the contexts as folders ---- */
+	.side {
+		overflow: hidden auto; min-width: 0;
+		border-right: 1px solid var(--hairline);
+		background: var(--paper-deep);
+		opacity: 0; transition: opacity var(--fold) var(--ease);
+	}
+	body.focus .side { opacity: 1; }
+	.side .folder { border-bottom: 1px solid rgb(196 185 168 / 12%); }
+	.side .folder > header {
+		display: flex; align-items: center; gap: 7px;
+		padding: 8px 10px; cursor: pointer; user-select: none;
+		font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted);
+	}
+	.side .folder > header:hover { color: var(--ink); }
+	.side .folder .tri { transition: transform 180ms var(--ease); font-size: 9px; }
+	.side .folder.closed .tri { transform: rotate(-90deg); }
+	.side .folder .fcount { margin-left: auto; display: flex; gap: 5px; align-items: center; font-size: 10.5px; }
+	.side .folder .items { overflow: hidden; }
+	.side .folder.closed .items { display: none; }
+	.side .item {
+		display: flex; gap: 7px; align-items: center;
+		padding: 4px 10px 4px 24px; cursor: pointer;
+		font-size: 12px; color: var(--muted);
+	}
+	.side .item .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.side .item:hover { color: var(--ink); background: var(--surface); }
+	.side .item.sel {
+		color: var(--ink); background: var(--accent-wash);
+		box-shadow: inset 2px 0 0 var(--accent);
+	}
+
+	/* ---- overview board (columns, the cleaner one) ---- */
+	.board {
+		display: flex; gap: 12px; align-items: flex-start;
+		padding: 14px 16px; overflow: auto; min-width: 0;
+		transition: opacity 200ms var(--ease);
+	}
+	body.focus .board { display: none; }
+	.board .col {
+		flex: 1 1 0; min-width: 260px;
+		background: var(--region-bg);
+		border: 1px solid var(--line); border-radius: 12px;
+		max-height: calc(100vh - 76px); display: flex; flex-direction: column;
+	}
+	.board .col.wide { flex-grow: 1.6; }
+	.board .col > header {
+		display: flex; align-items: baseline; gap: 8px;
+		padding: 9px 12px 7px; border-bottom: 1px solid var(--line);
+	}
+	.board .col h2 { margin: 0; font-size: 12.5px; font-weight: 600; }
+	.board .col .fires { display: flex; gap: 4px; align-items: center; }
+	.board .col .count { color: var(--muted); font-size: 11px; margin-left: auto; }
+	.board .list { overflow-y: auto; padding: 2px 0 6px; }
+	.board .row {
+		display: grid; grid-template-columns: 3px 14px minmax(0, 1fr);
+		gap: 8px; align-items: center;
+		min-height: 30px; padding-right: 10px;
+		border-bottom: 1px solid rgb(196 185 168 / 10%);
+		cursor: pointer;
+	}
+	.board .row:hover { background: var(--surface); }
+	.board .rail { align-self: stretch; }
+	.board .row.bad .rail { background: var(--danger); }
+	.board .row.run .rail { background: var(--warning-dot); }
+	.board .row .t {
+		font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+	}
+	.board .row .t .num { color: var(--muted); font-size: 11px; margin-right: 6px; }
+	.board .row.bad { grid-template-rows: auto auto; min-height: 44px; }
+	.board .row.bad .rail, .board .row.bad > .dot { grid-row: 1 / 3; }
+	.board .gates {
+		grid-column: 3; display: flex; gap: 4px; flex-wrap: wrap;
+		padding-bottom: 5px; margin-top: -3px;
+	}
+
+	/* ---- stage: the opened thing at working size ---- */
+	.stage {
+		display: none; min-width: 0; overflow-y: auto;
+		padding: 22px 28px;
+	}
+	body.focus .stage { display: block; }
+	.stage .head { max-width: 860px; }
+	.stage h2 { margin: 0 0 6px; font-size: 19px; font-weight: 600; line-height: 1.3; }
+	.stage .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+	.stage .card {
+		max-width: 860px;
+		background: var(--card-bg); border: 1px solid var(--line); border-radius: 12px;
+		box-shadow: 0 10px 28px var(--shadow);
+		overflow: hidden;
+	}
+	.stage .agent-line {
+		display: flex; gap: 10px; align-items: center;
+		padding: 12px 16px; border-bottom: 1px solid var(--hairline);
+	}
+	.stage .agent-line .hand { font-size: 19px; }
+	.stage .term {
+		padding: 14px 16px; font-size: 12.5px; line-height: 1.7;
+		background: rgb(20 18 14 / 70%); color: var(--muted);
+		min-height: 180px; white-space: pre-wrap;
+	}
+	.stage .term .cmd { color: var(--ink); }
+	.stage .term .ok { color: var(--positive-text); }
+	.stage .term .err { color: var(--critical-text); }
+	.stage .mail {
+		display: flex; gap: 10px; align-items: center;
+		padding: 10px 16px; border-top: 1px solid var(--hairline);
+		font-family: var(--sans); font-size: 12.5px; color: var(--muted);
+	}
+	.stage .acts { display: flex; gap: 10px; margin-top: 18px; }
+	.stage .empty {
+		padding: 40px 16px; text-align: center;
+		font-family: var(--sans); font-size: 13.5px; color: var(--muted);
+	}
+
+	/* ---- the flying clone (FLIP) ---- */
+	.flyer {
+		position: fixed; z-index: 100; pointer-events: none;
+		display: flex; align-items: center; gap: 8px;
+		background: var(--card-bg); border: 1px solid var(--accent);
+		border-radius: 10px; padding: 0 12px;
+		font-size: 12.5px; overflow: hidden; white-space: nowrap;
+		box-shadow: 0 10px 28px var(--shadow);
+		transition: all var(--fold) var(--ease);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.shell, .flyer, .side { transition: none; }
+	}
+</style>
+</head>
+<body>
+
+<div class="bar">
+	<span class="word">Tend</span>
+	<button class="back" id="back">← canvas</button>
+	<span class="hint">click anything to open it · Esc returns · the fold is the point</span>
+</div>
+<div class="shell">
+	<nav class="side" id="side" aria-label="Contexts"></nav>
+	<main class="board" id="board"></main>
+	<main class="stage" id="stage" hidden></main>
+</div>
+
+<script>
+/* Same board as density.html: the real dev-brian canvas, 2026-08-13. */
+const BOARD = [
+	{ ctx: "PR Babysitters", num: 3121, t: "feat(tend): session mail affordances on the default card", ci: "run", session: "watching call-ci, attempt 2" },
+	{ ctx: "PR Babysitters", num: 3117, t: "fix(worker): reclaim orphaned zellij panes on adopt", ci: "bad", checks: ["bun test / darwin"], session: "reading the failure" },
+	{ ctx: "PR Babysitters", num: 3096, t: "docs(adr): ADR-036 devbox daemon homes", ci: "good" },
+	{ ctx: "PR Babysitters", num: 3082, t: "feat(cli): tend wait --any across contexts", ci: "good" },
+	{ ctx: "PR Reviewers", num: 3112, t: "fix(pred-eng): resolve settlement agreement lifecycle semantics", ci: "bad", checks: ["adr approval gate", "call-ci / supabase", "required-ci"] },
+	{ ctx: "PR Reviewers", num: 3110, t: "fix(dashboard): require current-password challenge for password change", ci: "good" },
+	{ ctx: "PR Reviewers", num: 3109, t: "fix(dashboard): harden set-password against cross-origin CSRF", ci: "good" },
+	{ ctx: "PR Reviewers", num: 3108, t: "docs: provision and document git-annex across devbox toolchain", ci: "good" },
+	{ ctx: "PR Reviewers", num: 3103, t: "feat: case snapshot exporter for eval datasets (THE-4365)", ci: "bad", checks: ["adr approval gate"] },
+	{ ctx: "PR Reviewers", num: 3057, t: "feat(storage): tenant-scoped GCS artifact keys, create-only grants", ci: "good" },
+	{ ctx: "PR Reviewers", num: 3033, t: "feat(db): ADR-034 hardening — Agent GC read product gating", ci: "bad", checks: ["adr approval gate"] },
+	{ ctx: "PR Reviewers", num: 3028, t: "feat(infra): DMARC reject for email.theoai.ai (THE-3795 subtask)", ci: "good" },
+	{ ctx: "PR Reviewers", num: 3025, t: "refactor(pipeline): fold checkpoint fingerprints into run identity", ci: "good" },
+	{ ctx: "PR Reviewers", num: 3019, t: "feat(gc): in-house portfolio ingest for GC processing types", ci: "run" },
+	{ ctx: "PR Reviewers", num: 3011, t: "fix(auth): workspace-scoped RLS for shared exhibit tables", ci: "good" },
+	{ ctx: "PR Reviewers", num: 3007, t: "feat(pl): Bellwether ranking pass over MDL plaintiff facts", ci: "good" },
+	{ ctx: "PR Reviewers", num: 2998, t: "chore(ci): split call-ci matrix, cache supabase fixtures", ci: "run" },
+	{ ctx: "PR Reviewers", num: 2991, t: "fix(exports): dedupe processing units under CCI identity", ci: "good" },
+	{ ctx: "PR Reviewers", num: 2988, t: "docs(arch): glossary — route scopes and pipeline taxonomy", ci: "good" },
+	{ ctx: "PR Reviewers", num: 2979, t: "feat(dashboard): matter timeline density pass", ci: "good" },
+	{ ctx: "PR Reviewers", num: 2966, t: "fix(kysely): predicate pushdown on workspace joins", ci: "good" },
+	{ ctx: "PR Reviewers", num: 2953, t: "feat(evals): golden-set diffing for prompt/schema versions", ci: "good" },
+	{ ctx: "Planner", num: "THE-4365", t: "Case snapshot exporter — eval datasets", ci: "run", session: "drafting the schema" },
+	{ ctx: "Planner", num: "THE-4402", t: "GC intake dedupe: portfolio-level CCI rules", ci: "good" },
+	{ ctx: "Planner", num: "THE-4411", t: "Bellwether: strike-list import, phase 2", ci: "good" },
+	{ ctx: "Planner", num: "THE-4388", t: "Run-creation checkpoints for field registry v3", ci: "good" },
+	{ ctx: "Planner", num: "THE-4419", t: "Workspace roles: read-only reviewer seat", ci: "good" },
+	{ ctx: "Workers", num: "w1", t: "review coordinator — PR #3112", ci: "bad", session: "blocked: needs your call on the ADR gate" },
+	{ ctx: "Workers", num: "w2", t: "migration sweep — kysely camelCase plugin", ci: "run", session: "34 of 61 files" },
+	{ ctx: "Workers", num: "w3", t: "test triage — flaky timing suite", ci: "good", session: "done, unseen: 3 quarantined" },
+	{ ctx: "Shells", num: "s1", t: "dev-brian ~/beehive/repo_ai-sharing", ci: "good", session: "idle 2h" },
+	{ ctx: "Shells", num: "s2", t: "dev-brian ~/monorepo — supabase logs", ci: "run", session: "tailing" },
+];
+const CONTEXTS = ["PR Babysitters", "PR Reviewers", "Planner", "Workers", "Shells"];
+const byCtx = (name) => BOARD.filter((item) => item.ctx === name);
+const fires = (items) => items.filter((item) => item.ci === "bad").length;
+const key = (item) => `${item.ctx}:${item.num}`;
+const numOf = (item) => typeof item.num === "number" ? `#${item.num}` : item.num;
+const stateDot = (item) => item.ci === "good" && !item.session ? "calm" : item.ci;
+const ciChip = (item) =>
+	item.ci === "bad" ? `<span class="chip bad">ci failing</span>` :
+	item.ci === "run" ? `<span class="chip run">ci running</span>` :
+	`<span class="chip good">ci green</span>`;
+const checkChips = (item) => (item.checks ?? []).map((name) => `<span class="chip bad">${name}</span>`).join("");
+const actsFor = (item) =>
+	item.ctx === "PR Reviewers" ? `<button class="act">Review</button><button class="act">GitHub ↗</button>` :
+	item.ctx === "PR Babysitters" ? `<button class="act">Babysit</button><button class="act">GitHub ↗</button>` :
+	item.ctx === "Planner" ? `<button class="act">Start</button><button class="act">Linear ↗</button>` :
+	`<button class="act">Attach terminal</button>`;
+
+/* A believable transcript for a live session; a quiet promise for an object. */
+const TERM = {
+	"PR Babysitters:3117": `<span class="cmd">$ bun test src/worker-reclaim.test.ts</span>
+12 pass
+<span class="err">1 fail — "an orphaned pane is adopted, not killed"</span>
+    expected pane tend-w3 to survive the reclaim
+<span class="cmd">$ rg -n "reclaim" src/worker-adopt.ts</span>
+141:  const reclaim = async (pane) => { …`,
+	"Workers:w1": `<span class="cmd">$ pr-tools status 3112</span>
+3 failing checks · adr approval gate, call-ci / supabase, required-ci
+<span class="err">the ADR gate needs a human decision — glossary changed</span>
+waiting: does ADR-034 cover settlement lifecycle, or is this ADR-037?`,
+	"Workers:w2": `<span class="cmd">$ tend progress</span>
+<span class="ok">34 / 61 files rewritten</span>
+src/db/matters.ts … done
+src/db/exhibits.ts … in flight`,
+};
+
+/* ---------- overview ---------- */
+const board = document.getElementById("board");
+board.innerHTML = CONTEXTS.map((name) => {
+	const items = byCtx(name);
+	return `<div class="col${items.length > 10 ? " wide" : ""}">
+		<header><h2>${name}</h2>
+			<span class="fires">${"<span class='dot bad'></span>".repeat(fires(items))}</span>
+			<span class="count">${items.length}</span></header>
+		<div class="list">${items.map((item) => `
+			<div class="row ${item.ci}" data-key="${key(item)}">
+				<span class="rail"></span>
+				<span class="dot ${stateDot(item)}"></span>
+				<span class="t"><span class="num">${numOf(item)}</span>${item.t}${item.session ? ` <span class="hand">· ${item.session}</span>` : ""}</span>
+				${item.ci === "bad" ? `<span class="gates">${checkChips(item)}</span>` : ""}
+			</div>`).join("")}</div>
+	</div>`;
+}).join("");
+
+/* ---------- sidebar ---------- */
+const side = document.getElementById("side");
+side.innerHTML = CONTEXTS.map((name) => {
+	const items = byCtx(name);
+	return `<div class="folder" data-ctx="${name}">
+		<header><span class="tri">▼</span>${name}
+			<span class="fcount">${fires(items) ? "<span class='dot bad'></span>" : ""}${items.length}</span></header>
+		<div class="items">${items.map((item) => `
+			<div class="item" data-key="${key(item)}">
+				<span class="dot ${stateDot(item)}"></span>
+				<span class="t">${item.t}</span>
+			</div>`).join("")}</div>
+	</div>`;
+}).join("");
+side.querySelectorAll(".folder > header").forEach((header) =>
+	header.addEventListener("click", () => header.parentElement.classList.toggle("closed")));
+
+/* ---------- stage ---------- */
+const stage = document.getElementById("stage");
+const stageFor = (item) => {
+	const transcript = TERM[key(item)];
+	return `<div class="head">
+		<h2>${item.t}</h2>
+		<div class="chips"><span class="chip">${numOf(item)}</span><span class="chip">${item.ctx}</span>${ciChip(item)}${checkChips(item)}</div>
+	</div>
+	<div class="card">
+		${item.session ? `<div class="agent-line"><span class="dot ${item.ci}"></span><span class="hand">${item.session}</span></div>` : ""}
+		${transcript ? `<div class="term">${transcript}</div>` :
+			item.session ? `<div class="term"><span class="cmd">$ tend attach ${key(item)}</span>\n…` + `</div>` :
+			`<div class="empty">No session yet — nothing runs until you press.<br/>The stage is where it will live: terminal, mailbox, refusals, all at reading size.</div>`}
+		${item.session ? `<div class="mail">✉ mail · 0 unread — the mailbox mounts here when the roster speaks</div>` : ""}
+	</div>
+	<div class="acts">${actsFor(item)}</div>`;
+};
+
+/* ---------- the mode change, with the flying row ---------- */
+let selected = null;
+const findItem = (itemKey) => BOARD.find((candidate) => key(candidate) === itemKey);
+
+const markSelection = () => {
+	side.querySelectorAll(".item").forEach((element) =>
+		element.classList.toggle("sel", element.dataset.key === selected));
+};
+
+const openItem = (itemKey, fromElement) => {
+	const item = findItem(itemKey);
+	if (item === undefined) return;
+	selected = itemKey;
+	/* FLIP: lift a clone of the clicked row, fold the world, land the
+	   clone where the stage headline will stand, then swap the real
+	   stage in under it. */
+	const from = fromElement?.getBoundingClientRect();
+	stage.innerHTML = stageFor(item);
+	document.body.classList.add("focus");
+	stage.hidden = false;
+	markSelection();
+	if (from !== undefined && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+		const flyer = document.createElement("div");
+		flyer.className = "flyer";
+		flyer.innerHTML = `<span class="dot ${stateDot(item)}"></span>${numOf(item)} · ${item.t}`;
+		Object.assign(flyer.style, {
+			left: `${from.left}px`, top: `${from.top}px`,
+			width: `${from.width}px`, height: `${Math.max(from.height, 30)}px`,
+		});
+		document.body.appendChild(flyer);
+		stage.style.opacity = "0";
+		requestAnimationFrame(() => {
+			const to = stage.querySelector("h2").getBoundingClientRect();
+			Object.assign(flyer.style, {
+				left: `${to.left}px`, top: `${to.top}px`,
+				width: `${Math.max(to.width, 320)}px`, height: `${to.height + 14}px`,
+			});
+			setTimeout(() => {
+				flyer.remove();
+				stage.style.opacity = "1";
+			}, 360);
+		});
+	}
+};
+
+const closeStage = () => {
+	if (selected === null) return;
+	const itemKey = selected;
+	selected = null;
+	document.body.classList.remove("focus");
+	/* Land back on the row it came from, so the eye keeps its place. */
+	setTimeout(() => {
+		stage.hidden = true;
+		const home = board.querySelector(`[data-key="${CSS.escape(itemKey)}"]`);
+		home?.scrollIntoView({ block: "nearest" });
+	}, 360);
+};
+
+board.addEventListener("click", (event) => {
+	const row = event.target.closest(".row");
+	if (row !== null) openItem(row.dataset.key, row);
+});
+side.addEventListener("click", (event) => {
+	const item = event.target.closest(".item");
+	if (item !== null) {
+		/* already in focus: no flight, just swap the stage */
+		selected = item.dataset.key;
+		stage.innerHTML = stageFor(findItem(selected));
+		markSelection();
+	}
+});
+document.getElementById("back").addEventListener("click", closeStage);
+document.addEventListener("keydown", (event) => {
+	if (event.key === "Escape") closeStage();
+});
+</script>
+</body>
+</html>

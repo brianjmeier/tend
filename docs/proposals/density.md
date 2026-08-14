@@ -48,3 +48,26 @@ window. Scale is not a bigger list; it is a **cheaper price for calm**.
 - Lens is a keyboard feel worth keeping regardless of the winner.
 
 Brian vetoes everything; nothing here is implemented.
+
+## Addendum, same day: the reframe — views, not a view
+
+Brian's verdict on the six variants: not sold on any single one, and the
+diagnosis is that a canvas and an open session want *different pictures* —
+the way every coding harness (Codex, Claude Code, OpenCode) collapses the
+world into a sidebar the moment you are in a conversation. So the real
+design is **modes and the transition between them**:
+
+- **Overview** — nothing selected: Columns (it won on cleanliness), every
+  context at once, dense rows.
+- **Focus** — something opened: the thing takes the middle at working size
+  (terminal, mailbox, refusals, actions); every context folds into a left
+  sidebar of collapsible folders — still live, fires still visible, still
+  clickable to switch focus.
+- **The fold is the product**: the open transition (row lifts, world folds
+  to the side, row lands as the stage headline) is prototyped for real in
+  `tend/tmp/proposals/views.html`. Esc / “← canvas” reverses it.
+
+Open questions for the implementation round: does the sidebar keep dense
+rows or fold to bare context plates; what the stage is for an object with
+no session (the press-to-start card); whether focus is a route (one thing)
+or a stack (pinned things); and how authored views participate in focus.
