@@ -90,10 +90,12 @@ exactly.
   snapshot the app reads. Holding the configuration is the whole of
   that role — nothing on the wire or in config names a hub.
 - **Wire** — the daemon's HTTP surface over its unix socket:
-  `/v1/health`, `/v1/canvas/stream`, and the procedure routes (§7) the
-  derived tools, the app's affordances, and daemon-to-daemon hosting
-  (§10) call. The stream opens with `hello` (build id) and `status`
-  envelope lines; snapshots are its payload.
+  `/v1/health`, `/v1/board/stream` (named `/v1/canvas/stream` before the
+  0.1.13 board rename; both ends ship together and refuse skew, so no
+  alias survives), and the procedure routes (§7) the derived tools, the
+  app's affordances, and daemon-to-daemon hosting (§10) call. The
+  stream opens with `hello` (build id) and `status` envelope lines;
+  snapshots are its payload.
 - **Snapshot** — one complete, immutable state document with a
   monotonically increasing revision; the canvas stream's payload.
 - **Frame** — a region's single slot for Tend's own line about its
@@ -138,7 +140,7 @@ exactly.
   handshake), wire-vocabulary ratchets — a ratchet is a test pinning a
   fact so drift fails loudly. 67 cargo tests.
 - **`src/`** — the real daemon (the stub is long gone): the state
-  document + one writer, the wire (health / canvas stream / rpc with
+  document + one writer, the wire (health / board stream / rpc with
   stored answers), the `tend` and `tend/terminals` authoring modules,
   discovery/build/hosting with hot reload, the loop host, the session
   host (the verbs), the action schema language, and the §8 view

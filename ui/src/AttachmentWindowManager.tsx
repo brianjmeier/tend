@@ -43,6 +43,10 @@ export type OpenAttachmentWindowInput = {
 export type AttachmentWindowManagerHandle = {
   readonly open: (input: OpenAttachmentWindowInput) => void
   readonly minimizeTopmost: () => boolean
+  /** Closes the window holding this attachment, if one is open. The stage
+   *  calls it before embedding the same session: one attachment key has one
+   *  owner, and the daemon refuses a second. */
+  readonly close: (attachmentId: string) => void
 }
 
 export type AttachmentWindowClosed = {
@@ -545,12 +549,6 @@ export const AttachmentWindowManager = forwardRef<
     return true
   }, [minimize])
 
-  useImperativeHandle(
-    ref,
-    () => ({ open, minimizeTopmost }),
-    [open, minimizeTopmost],
-  )
-
   const close = useCallback((attachmentId: string) => {
     const closing = windowsRef.current.find(
       (sessionWindow) => sessionWindow.attachmentId === attachmentId,
@@ -570,6 +568,12 @@ export const AttachmentWindowManager = forwardRef<
     })
     queueMicrotask(() => closing.returnFocus?.focus())
   }, [])
+
+  useImperativeHandle(
+    ref,
+    () => ({ open, minimizeTopmost, close }),
+    [open, minimizeTopmost, close],
+  )
 
   return (
     <div className="session-window-layer" aria-label="Open session windows">

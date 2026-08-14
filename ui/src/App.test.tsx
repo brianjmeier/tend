@@ -1876,6 +1876,71 @@ describe("session affordances", () => {
     expect(view.container.querySelector(".stage")).toBeNull()
   })
 
+  test("search that empties the rail leaves the stage standing", async () => {
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
+      ]),
+      {
+        attachment: {
+          attach: async () => {},
+          write: async () => {},
+          resize: async () => {},
+          detach: async () => {},
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
+    })
+    expect(view.container.querySelector(".stage")).not.toBeNull()
+
+    /* No context matches; the rail says so, the stage and its terminal
+       stay — unmounting here would detach a live attachment. */
+    search(view, "no such session anywhere")
+    expect(view.container.querySelector(".stage")).not.toBeNull()
+    expect(
+      view.container.querySelector(".stage .terminal-panel"),
+    ).not.toBeNull()
+    expect(
+      view.container.querySelector(".context-board .board-state")?.textContent,
+    ).toBe("No matching contexts or sessions.")
+  })
+
+  test("opening the fold takes the session back from its floating window", async () => {
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
+      ]),
+      {
+        attachment: {
+          attach: async () => {},
+          write: async () => {},
+          resize: async () => {},
+          detach: async () => {},
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    /* Onto the stage, out to a window, then open again: one attachment key
+       has one owner, so the second open must close the window first. */
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
+    })
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Pop out" }))
+    })
+    expect(
+      view.getByRole("dialog", { name: "Session Worker one" }),
+    ).toBeDefined()
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
+    })
+    expect(view.queryByRole("dialog", { name: "Session Worker one" })).toBeNull()
+    expect(view.container.querySelector(".stage .terminal-panel")).not.toBeNull()
+  })
+
   test("Esc returns to the Board; Pop out hands the stage to a floating window", async () => {
     const client = createFakeTendClient(
       ready([

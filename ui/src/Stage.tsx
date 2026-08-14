@@ -28,12 +28,17 @@ export function Stage({
   client,
   appearance,
   session,
+  visible,
   onPopOut,
 }: {
   readonly client: TendClientPort
   readonly appearance: TendAppearance
   /** Absent when the focused session left the snapshot mid-focus. */
   readonly session: TendBoardSession | undefined
+  /** The main window's visibility: a hidden app suspends the stage's
+   *  attachment the same way the floating windows suspend theirs, so a
+   *  closed-but-running Tend never keeps a PTY mirrored to nothing. */
+  readonly visible: boolean
   readonly onPopOut: (session: TendBoardSession) => void
 }) {
   if (session === undefined) {
@@ -54,7 +59,12 @@ export function Stage({
       } on stage`}
     >
       <div className="stage__inner">
-        <SessionCard session={session} />
+        {/* Keyed like the terminal below: the card holds rename state and
+            the mail its read cursor, and a rail switch that reused either
+            would carry one session's half-typed name or read mark onto
+            another. The stage element itself stays unkeyed so switching in
+            the rail never replays its arrival. */}
+        <SessionCard key={session.id} session={session} />
         <div className="stage__terminal">
           {/* Keyed on the session so switching focus in the rail opens the
               new session's attachment instead of writing into the old one. */}
@@ -63,13 +73,13 @@ export function Stage({
             client={client}
             attachmentId={session.id}
             appearance={appearance}
-            visible={true}
+            visible={visible}
             /* The panel prints its own closed state; the stage holds. */
             onTerminated={() => {}}
           />
         </div>
         <div className="stage__acts">
-          <SessionMail session={session} />
+          <SessionMail key={session.id} session={session} />
           <button
             className="compact-action"
             type="button"

@@ -717,6 +717,12 @@ select:focus-visible {
   max-height: none;
 }
 
+/* The rail's own state note — search emptied it, or every context left —
+   sized for the rail, not for the open Board. */
+.board-scroll--focus .board-state {
+  margin: 24px 14px;
+}
+
 /* Rail cards speak one line each; the stage carries the reading size. */
 .board-scroll--focus .context-board .session-card__title {
   -webkit-line-clamp: 1;
@@ -728,8 +734,10 @@ select:focus-visible {
 }
 
 /* The rail's copy of what stands on the stage. Painted by the shell — the
-   kit does not know about views. */
-.session-card--staged {
+   kit does not know about views. Doubled selector so the selection bar
+   outranks the tone ticks, which set the same box-shadow later in the
+   sheet: what is on stage reads as on stage even while it burns. */
+.session-card--staged.session-card--staged {
   background: var(--accent-soft);
   box-shadow: inset 2.5px 0 0 var(--accent);
 }

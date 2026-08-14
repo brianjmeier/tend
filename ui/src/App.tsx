@@ -834,7 +834,7 @@ export function TendApp({
       const candidate = dragCandidate.current
       if (candidate === null || event.pointerId !== candidate.pointerId) return
       const releaseElement =
-        document.elementFromPoint(event.clientX, event.clientY) ??
+        document.elementFromPoint?.(event.clientX, event.clientY) ??
         (event.target instanceof HTMLElement ? event.target : null)
       const destinationContextId = releaseElement
         ?.closest<HTMLElement>("[data-context-id]")
@@ -920,7 +920,15 @@ export function TendApp({
     session: TendBoardSession,
     contextId: string,
   ) => {
-    if (event.button !== 0 || dragCandidate.current !== null) return
+    /* One drag at a time, of either kind: a second pointer starting a card
+       drag mid-context-drag would clear the frozen order under it. */
+    if (
+      event.button !== 0 ||
+      dragCandidate.current !== null ||
+      contextDragCandidate.current !== null
+    ) {
+      return
+    }
     const bounds = event.currentTarget.getBoundingClientRect()
     dragCandidate.current = {
       pointerId: event.pointerId,
@@ -1096,6 +1104,10 @@ export function TendApp({
   }
 
   const openFocus = (contextId: string, sessionId: string) => {
+    /* One attachment key has one owner: a floating window still holding this
+       session hands it back before the stage mounts its own panel — the
+       window's detach is issued on unmount, ahead of the stage's attach. */
+    attachmentWindows.current?.close(sessionId)
     if (focus === null) captureMorph(sessionId, boardCardSelector(sessionId))
     setFocus({ contextId, sessionId })
   }
@@ -1110,6 +1122,10 @@ export function TendApp({
   closeFocusRef.current = closeFocus
 
   const focusOpen = focus !== null
+  /* Each element's standing flight, so a reversal mid-air cancels it: a
+     finished first flight must not clear the inline elevation out from
+     under a second still flying. */
+  const standingFlights = useRef(new WeakMap<HTMLElement, Animation>())
   useLayoutEffect(() => {
     const pending = morphCapture.current
     morphCapture.current = null
@@ -1118,6 +1134,7 @@ export function TendApp({
     if (board === null) return
     const play = (element: HTMLElement, from: DOMRect, layer: string) => {
       if (typeof element.animate !== "function") return
+      standingFlights.current.get(element)?.cancel()
       const to = element.getBoundingClientRect()
       const dx = from.left - to.left
       const dy = from.top - to.top
@@ -1149,11 +1166,18 @@ export function TendApp({
         ],
         { duration: 340, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)" },
       )
-      flight.addEventListener("finish", () => {
+      standingFlights.current.set(element, flight)
+      const land = () => {
+        /* Only the current flight may sweep up — a cancelled one's landing
+           runs after its replacement has already elevated the element. */
+        if (standingFlights.current.get(element) !== flight) return
+        standingFlights.current.delete(element)
         element.style.position = ""
         element.style.zIndex = ""
         element.style.overflow = ""
-      })
+      }
+      flight.addEventListener("finish", land)
+      flight.addEventListener("cancel", land)
     }
     for (const element of board.querySelectorAll<HTMLElement>(
       ".context-region",
@@ -1178,7 +1202,10 @@ export function TendApp({
 
   /* Esc closes the fold — from anywhere except the places Esc already
      belongs: the terminal (a TUI's own key), a dialog or drawer (their own
-     close), and the forms that stop propagation themselves. */
+     close), and the rename form and mail drawer. Those two stop the React
+     synthetic event, but React delegates at the root, so the native key
+     still reaches this window listener — they are excluded by place, not by
+     propagation. */
   useEffect(() => {
     if (!focusOpen) return
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1186,7 +1213,9 @@ export function TendApp({
       if (
         event.target instanceof HTMLElement &&
         event.target.closest(
-          ".terminal-panel, .dialog-layer, .archived-sessions, .session-window",
+          ".terminal-panel, .dialog-layer, .archived-sessions, " +
+            ".session-window, .session-card--editing, " +
+            ".session-card__rename-form, .session-card__mail",
         ) !== null
       ) {
         return
@@ -1200,9 +1229,9 @@ export function TendApp({
   /* The rail's copy of the staged session wears the selection. The class is
      painted from here because the card is the kit's — the shell knows which
      one is on stage, the kit does not, and a prop for it would put view
-     state on the kit's surface. Re-applied every render: a snapshot redraw
-     rewrites className and this puts the mark back before paint. */
-  useEffect(() => {
+     state on the kit's surface. Re-applied every render, before paint, so a
+     snapshot redraw rewriting className never flashes the mark off. */
+  useLayoutEffect(() => {
     const board = boardElement.current
     if (board === null) return
     for (const marked of board.querySelectorAll(".session-card--staged")) {
@@ -1431,6 +1460,7 @@ export function TendApp({
         client={client}
         appearance={appearance}
         session={focusedSession}
+        visible={appVisible}
         onPopOut={popOutFocused}
       />
     )
@@ -1599,7 +1629,7 @@ export function TendApp({
               ? "Opening Tend…"
               : "The board could not be loaded."}
           </p>
-        ) : snapshot.contexts.length === 0 ? (
+        ) : focus === null && snapshot.contexts.length === 0 ? (
           <div className="board-empty">
             <h2 className="board-empty__title">No contexts yet.</h2>
             <p className="board-empty__hint">
@@ -1607,16 +1637,26 @@ export function TendApp({
               tend.context.ts. Write one and it appears here.
             </p>
           </div>
-        ) : visibleContexts.length === 0 ? (
+        ) : focus === null && visibleContexts.length === 0 ? (
           <p className="board-state" role="status">
             No matching contexts or sessions.
           </p>
         ) : (
           /* One shell, two states: the Board whole, or the same region
              elements folded into a rail beside the stage. The regions never
-             unmount between the two, which is what the morph flies on. */
+             unmount between the two, which is what the morph flies on. In
+             focus the shell stands even when search empties the rail — a
+             query with no matches must not unmount the stage and detach its
+             terminal; the rail says so in place instead. */
           <div className="board-shell">
             <div className="context-board">
+              {visibleContexts.length === 0 ? (
+                <p className="board-state" role="status">
+                  {snapshot.contexts.length === 0
+                    ? "No contexts yet."
+                    : "No matching contexts or sessions."}
+                </p>
+              ) : null}
               {visibleContexts.map((context, index) => (
                 <ContextRegion
                   key={context.id}

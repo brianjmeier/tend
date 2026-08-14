@@ -105,6 +105,11 @@ export const createTerminalAttachmentController = ({
           isCurrent(currentGeneration, nextAttachmentId) &&
           state.status === "connecting"
         ) {
+          /* A refused attach never owned the attachment. Forget the id, or
+             this surface's later detach would terminate the PTY of whoever
+             actually holds it — a floating window whose session was staged,
+             say. */
+          attachmentId = undefined
           updateState({ status: "failed", message: ATTACHMENT_FAILURE })
         }
         return
