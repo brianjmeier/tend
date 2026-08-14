@@ -48,8 +48,10 @@ describe("the drawn box is the target", () => {
 describe("a chip is a glance token", () => {
   /* An authored chip can be a whole CI check name; it truncates rather than
      setting the width of the card it sits on. */
+  /* 140px was measured in the browser: "adr approval gate" needs 129px to
+     print whole, DOCKER-BUILD-APPS-AND-PUSH needs 193px and still yields. */
   test("clamps its width and ends in an ellipsis", () => {
-    expect(declaration(".tend-chip", "max-width")).toBe("128px")
+    expect(declaration(".tend-chip", "max-width")).toBe("140px")
     expect(declaration(".tend-chip", "overflow")).toBe("hidden")
     expect(declaration(".tend-chip", "text-overflow")).toBe("ellipsis")
     expect(declaration(".tend-chip", "white-space")).toBe("nowrap")

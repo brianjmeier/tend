@@ -1126,12 +1126,28 @@ export function TendApp({
      finished first flight must not clear the inline elevation out from
      under a second still flying. */
   const standingFlights = useRef(new WeakMap<HTMLElement, Animation>())
+  /* Every flight in the air, across effect runs: the shell wears
+     `board-scroll--flight` while any stand, which is what tells the rail
+     and the stage to hold their clipping open (a rail would swallow a
+     column flying in from its Board spot; the stage's scroll axis would
+     shear the card growing out from under the rail's edge). A Set rather
+     than a counter so a flight whose element left the tree — the stage
+     card unmounts when a close lands mid-open — can be found and swept. */
+  const airborneFlights = useRef(new Set<Animation>())
   useLayoutEffect(() => {
     const pending = morphCapture.current
     morphCapture.current = null
     if (pending === null) return
     const board = boardElement.current
     if (board === null) return
+    /* A reversal replaces each element's flight through the WeakMap below,
+       but an element that unmounted mid-air (the stage card on close) left
+       its flight with no one to land it: sweep those before the new
+       flights count. Cancel fires their landing. */
+    for (const flight of airborneFlights.current) {
+      const target = (flight.effect as KeyframeEffect | null)?.target
+      if (!(target instanceof Element) || !target.isConnected) flight.cancel()
+    }
     const play = (element: HTMLElement, from: DOMRect, layer: string) => {
       if (typeof element.animate !== "function") return
       standingFlights.current.get(element)?.cancel()
@@ -1166,10 +1182,18 @@ export function TendApp({
         ],
         { duration: 340, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)" },
       )
+      airborneFlights.current.add(flight)
+      board.classList.add("board-scroll--flight")
       standingFlights.current.set(element, flight)
       const land = () => {
-        /* Only the current flight may sweep up — a cancelled one's landing
-           runs after its replacement has already elevated the element. */
+        /* Every flight lands exactly once (finish or cancel), so it leaves
+           the air unconditionally; the inline sweep below stays with the
+           element's CURRENT flight only — a cancelled one's landing runs
+           after its replacement has already elevated the element. */
+        airborneFlights.current.delete(flight)
+        if (airborneFlights.current.size === 0) {
+          board.classList.remove("board-scroll--flight")
+        }
         if (standingFlights.current.get(element) !== flight) return
         standingFlights.current.delete(element)
         element.style.position = ""

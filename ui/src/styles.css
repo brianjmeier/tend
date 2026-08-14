@@ -647,9 +647,10 @@ select:focus-visible {
    vertically; more contexts than fit scroll the board sideways. */
 .context-board {
   display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
   align-items: flex-start;
   gap: 14px;
-  min-width: 0;
   padding: 14px 16px 18px;
 }
 
@@ -674,6 +675,27 @@ select:focus-visible {
   flex-grow: 1.7;
 }
 
+/* Columns keep calls to action at glance size — the mockup's `.act` scale.
+   The stage is where a card grows to working size; a column that carries
+   full-height buttons on every row stops being an overview. */
+.context-board .action-button,
+.context-board .quiet-link {
+  min-height: 24px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+.context-board .compact-action {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.context-board .icon-action {
+  width: 32px;
+  height: 32px;
+}
+
 /* ————— focus: the Board folds into a rail, the opened thing takes the
    stage —————
    One shell, two states. The same region elements stand in both: columns
@@ -694,27 +716,55 @@ select:focus-visible {
   flex: 0 0 300px;
   flex-direction: column;
   align-items: stretch;
-  gap: 10px;
+  gap: 0;
   height: calc(100vh - 56px);
   overflow: hidden auto;
-  padding: 10px;
+  padding: 0;
   border-right: 1px solid var(--hairline);
+  background: var(--region-bg);
 }
 
+/* Folded into the rail, a region is a drawer in a cabinet, not a floating
+   plate: full-bleed, flat, a hairline between neighbours. The chrome the
+   flat drawer gives up is re-said below for the states that need a mark. */
 .board-scroll--focus .context-region {
   min-width: 0;
   flex: 0 0 auto;
-  padding: 8px 8px 10px;
+  padding: 8px 10px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.board-scroll--focus .context-region--error {
+  box-shadow: inset 4px 0 0 var(--danger);
+}
+
+.board-scroll--focus .context-region--drop-eligible {
+  background: var(--accent-soft);
+}
+
+.board-scroll--focus .context-region--drop-target {
+  background: var(--drop-bg);
 }
 
 .board-scroll--focus .context-region--wide {
   flex-grow: 0;
 }
 
-/* The rail scrolls as one; a folder does not scroll inside it. */
+.board-scroll--focus .context-region h2 {
+  font-size: 12px;
+}
+
+/* The rail scrolls as one; a folder does not scroll inside it — and the
+   drawer keeps no header rule of its own, the hairline between drawers is
+   enough line for the rail. */
 .board-scroll--focus .context-region__fold-body {
   overflow-y: visible;
   max-height: none;
+  border-top: 0;
 }
 
 /* The rail's own state note — search emptied it, or every context left —
@@ -731,6 +781,19 @@ select:focus-visible {
 .board-scroll--focus .context-board .session-card__agent-status {
   -webkit-line-clamp: 1;
   font-size: 14px;
+}
+
+/* The rest of a card waits on the stage: the rail is for switching focus,
+   not operating, so chips, stamps, authored trailing content, and the
+   per-card icon cluster fold away — the title, the hand, and the tone tick
+   are the whole item, like the mockup's one-line sidebar rows. Every hidden
+   affordance stays reachable on the stage and in the open Board. */
+.board-scroll--focus .context-board .session-card__side,
+.board-scroll--focus .context-board .session-card__trailing,
+.board-scroll--focus .context-board .session-card__chips,
+.board-scroll--focus .context-board .session-card__context-status,
+.board-scroll--focus .context-board .session-card__liveness {
+  display: none;
 }
 
 /* The rail's copy of what stands on the stage. Painted by the shell — the
@@ -750,14 +813,42 @@ select:focus-visible {
   padding: 20px 26px 30px;
 }
 
-/* The stage arrives under the flight: it mounts only when the fold opens
-   (switching focus inside the rail re-renders it, never remounts it), so a
-   mount animation is exactly the open. The card's own growth is the FLIP
-   the shell plays; this is just the room lighting up around it. */
+/* The room arrives under the flight: the terminal, the acts row, and the
+   empty state fade in while the card itself — the FLIP the shell plays —
+   stays opaque the whole way, the way the mockup's flyer never fades. These
+   children are keyed per session, so a rail switch replays only their quiet
+   fade; the card swaps crisp. */
 @media (prefers-reduced-motion: no-preference) {
-  .stage {
+  .stage__terminal,
+  .stage__acts,
+  .stage__empty {
     animation: stage-arrive var(--fold-duration) var(--ease-out);
   }
+}
+
+/* While a morph is in the air, the clipping boxes stand aside: the rail
+   would swallow a column flying in from its Board spot, and the stage —
+   whose scroll axis forces a horizontal clip — would shear the card growing
+   out from under the rail's edge. The shell wears this class only while
+   flights stand; scroll returns the moment the last one lands. */
+.board-scroll--flight .context-board {
+  overflow: visible;
+}
+
+/* The stage rides above the crossing drawers so the growing card stays the
+   hero of the open. */
+.board-scroll--flight .stage {
+  position: relative;
+  z-index: 50;
+  overflow: visible;
+}
+
+/* A drawer crossing the open air keeps a column's plate under it — flown
+   flat it would be loose text over the stage. The plate dissolves on the
+   background transition the region already carries when the flight lands. */
+.board-scroll--flight .context-region {
+  border-radius: var(--radius-region);
+  background: var(--region-bg);
 }
 
 @keyframes stage-arrive {
@@ -777,10 +868,24 @@ select:focus-visible {
 .stage .session-card {
   gap: 12px;
   padding: 14px 18px;
+  box-shadow: 0 10px 28px var(--shadow);
+}
+
+/* The tone tick still rides the elevated card's leading edge. */
+.stage .session-card--warning {
+  box-shadow:
+    0 10px 28px var(--shadow),
+    inset 2.5px 0 0 var(--warning-dot);
+}
+
+.stage .session-card--critical {
+  box-shadow:
+    0 10px 28px var(--shadow),
+    inset 2.5px 0 0 var(--danger);
 }
 
 .stage .session-card__title {
-  font-size: 17px;
+  font-size: 19px;
   -webkit-line-clamp: 3;
 }
 
@@ -880,8 +985,15 @@ select:focus-visible {
   user-select: none;
 }
 
+/* Name and count share the title line, the count kept to the right — the
+   mockup's column header — instead of stacking into a two-line block. */
 .context-region__title {
+  display: flex;
   min-width: 0;
+  flex: 1 1 auto;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 /* Margin note: context-authored status. Configured presentation, not a live
@@ -958,6 +1070,7 @@ select:focus-visible {
   overflow-y: auto;
   max-height: calc(100vh - 176px);
   padding-top: 12px;
+  border-top: 1px solid var(--hairline);
 }
 
 /* The one handle on the fold, on the one thing a closed region keeps. */
@@ -1024,13 +1137,13 @@ select:focus-visible {
 }
 
 .context-region__count {
-  display: block;
-  margin-top: 3px;
+  flex: 0 0 auto;
   color: var(--muted);
   font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .context-status {
@@ -1338,6 +1451,16 @@ select:focus-visible {
   -webkit-line-clamp: 2;
 }
 
+/* A slot is one block of the card's body, not an inline run: overflow and
+   text-overflow are dead on an inline span, so without this the context's
+   status line ran under the liveness stamp in any narrow column — the rail
+   showed it first. Grid blockifies the line so its ellipsis works. */
+.session-card__slot {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
 .session-card__slot--hand .tend-chip {
   font-family: var(--hand);
 }
@@ -1452,8 +1575,9 @@ select:focus-visible {
      a CI check named DOCKER-BUILD-APPS-AND-PUSH is a glance token, not a
      sentence, so it ends in an ellipsis well before it can set the card's
      width. The tracking is tight enough that the cap still fits real
-     names inside it. */
-  max-width: 128px;
+     names inside it — 140px measured so "adr approval gate" (129px) prints
+     whole while DOCKER-BUILD-APPS-AND-PUSH (193px) still yields. */
+  max-width: 140px;
   min-width: 0;
   overflow: hidden;
   padding: 3px 7px;
