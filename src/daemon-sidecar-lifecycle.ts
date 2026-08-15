@@ -150,21 +150,50 @@ export const bootDaemonWithRollback = async <Value>(options: {
   }
 }
 
+/** How long the owner drain may hold the process after a signal. Long enough
+ * for every well-behaved owner to settle its work; short enough that admitted
+ * context code blocking forever cannot turn SIGTERM into a hang. */
+const OWNER_DRAIN_GRACE_MS = 5_000
+
 /** One signal owner shared by SIGTERM and SIGINT. Component ownership closes
  * and drains once; lock/socket removal is then fully joined in stable order;
- * only that complete aggregate is allowed to choose the process outcome. */
+ * only that complete aggregate is allowed to choose the process outcome.
+ *
+ * The drain itself is bounded: the daemon admits code it does not control,
+ * and a signal is a promise to the operating system, not a request to that
+ * code. An owner still busy when the grace runs out is abandoned — reported,
+ * counted as an unclean shutdown, and left behind while the endpoints are
+ * removed and the process exits anyway. */
 export const createDaemonShutdown = (options: {
   readonly stopOwners: () => Promise<void>
   readonly removeLock: () => Promise<void>
   readonly removeSocket: () => Promise<void>
   readonly report: (error: unknown) => void
   readonly exit: (code: number) => void
+  readonly ownerGraceMs?: number
 }): (() => Promise<void>) => {
   let shutdown: Promise<void> | undefined
   return () => {
     if (shutdown !== undefined) return shutdown
     const running = (async () => {
-      const owners = await observe(options.stopOwners)
+      const grace = options.ownerGraceMs ?? OWNER_DRAIN_GRACE_MS
+      let graceTimer: ReturnType<typeof setTimeout> | undefined
+      const owners = await Promise.race([
+        observe(options.stopOwners),
+        new Promise<StopOutcome>((resolve) => {
+          graceTimer = setTimeout(
+            () =>
+              resolve({
+                status: "rejected",
+                reason: new Error(
+                  `Shutdown abandoned the owner drain after ${grace}ms; admitted work never settled.`,
+                ),
+              }),
+            grace,
+          )
+          graceTimer.unref?.()
+        }),
+      ]).finally(() => clearTimeout(graceTimer))
       const cleanup = await Promise.all([
         observe(options.removeLock),
         observe(options.removeSocket),

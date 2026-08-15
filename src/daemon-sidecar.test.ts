@@ -509,6 +509,33 @@ test("SIGTERM and SIGINT share one shutdown that joins both cleanup outcomes bef
   expect(exits).toEqual([1])
 })
 
+test("an owner drain that never settles is abandoned at the grace, and the endpoints still go", async () => {
+  const reports: unknown[] = []
+  const exits: number[] = []
+  let lockCalls = 0
+  let socketCalls = 0
+  const shutdown = createDaemonShutdown({
+    /* Admitted context code blocking forever: the drain never resolves. */
+    stopOwners: () => new Promise<never>(() => {}),
+    removeLock: async () => {
+      lockCalls += 1
+    },
+    removeSocket: async () => {
+      socketCalls += 1
+    },
+    report: (error) => reports.push(error),
+    exit: (code) => exits.push(code),
+    ownerGraceMs: 20,
+  })
+
+  await shutdown()
+
+  expect(lockCalls).toBe(1)
+  expect(socketCalls).toBe(1)
+  expect(String(reports[0])).toContain("abandoned the owner drain")
+  expect(exits).toEqual([1])
+})
+
 test("a boot-time signal drains every constructed owner before deciding the process outcome", async () => {
   const events: string[] = []
   const exits: number[] = []
