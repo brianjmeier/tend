@@ -153,6 +153,7 @@ export function RegionView({
   revision,
   titleId = "context-view-title",
   affordances,
+  cardOrder,
   titleActions,
   onPresentationSettled,
 }: {
@@ -163,6 +164,10 @@ export function RegionView({
   readonly revision: number
   readonly titleId?: string
   readonly affordances?: SessionAffordances
+  /** The standing this region's cards keep. The sessions handed to the view
+   *  already stand in it; this is for the kit shapes an authored view may
+   *  reach for — a drawn section sorts its own rows by it (§9). */
+  readonly cardOrder?: readonly string[]
   /** The header's action slot, lent through so an authored view's
    *  `RegionAdd` can portal the region's + onto the title bar. */
   readonly titleActions?: HTMLElement | null
@@ -325,6 +330,7 @@ export function RegionView({
         context: renderedContext,
         titleId,
         ...(affordances === undefined ? {} : { affordances }),
+        ...(cardOrder === undefined ? {} : { cardOrder }),
         ...(titleActions === undefined ? {} : { titleActions }),
         /* The shell's one door out, reached module-level; the runtime is
            only how it gets to a kit that may not import it. */

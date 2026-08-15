@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
-import { applyCardOrder, reorderedKeys } from "./card-order"
+import {
+  applyCardOrder,
+  rememberedCardOrder,
+  reorderedKeys,
+} from "./card-order"
 
 const itself = (key: string) => key
 
@@ -74,6 +78,72 @@ describe("the same sort inside a drawn section", () => {
   test("one movable row is nothing to reorder", () => {
     const single: readonly Row[] = [{ object: "row" }, { session: "sess-a" }]
     expect(applyCardOrder(single, keyOf, ["sess-a"])).toBe(single)
+  })
+})
+
+describe("the standing a region's cards keep", () => {
+  const awake = (id: string) => ({ id, alive: true })
+  const resting = (id: string) => ({ id, alive: false })
+
+  test("a region met for the first time stands the living before the resting", () => {
+    expect(
+      rememberedCardOrder(
+        [resting("a"), awake("b"), resting("c"), awake("d")],
+        undefined,
+      ),
+    ).toEqual(["b", "d", "a", "c"])
+  })
+
+  test("a remembered card never moves for waking or resting", () => {
+    const standing = ["a", "b", "c"]
+    expect(
+      rememberedCardOrder([awake("a"), resting("b"), awake("c")], standing),
+    ).toEqual(standing)
+    expect(
+      rememberedCardOrder([resting("a"), resting("b"), resting("c")], standing),
+    ).toEqual(standing)
+  })
+
+  test("a newcomer alive joins the end of the living run", () => {
+    expect(
+      rememberedCardOrder(
+        [awake("a"), resting("b"), awake("new")],
+        ["a", "b"],
+      ),
+    ).toEqual(["a", "new", "b"])
+    /* Two of them keep the order they were drawn in. */
+    expect(
+      rememberedCardOrder(
+        [awake("a"), resting("b"), awake("first"), awake("second")],
+        ["a", "b"],
+      ),
+    ).toEqual(["a", "first", "second", "b"])
+  })
+
+  test("a newcomer at rest lands at the back", () => {
+    expect(
+      rememberedCardOrder([awake("a"), resting("b"), resting("new")], ["a", "b"]),
+    ).toEqual(["a", "b", "new"])
+    /* Even when the cards it joins are all awake. */
+    expect(
+      rememberedCardOrder([awake("a"), awake("b"), resting("new")], ["a", "b"]),
+    ).toEqual(["a", "b", "new"])
+  })
+
+  test("a card the board no longer holds leaves the standing", () => {
+    expect(rememberedCardOrder([awake("b")], ["a", "b", "c"])).toEqual(["b"])
+  })
+
+  test("a document that names a card twice still names it once", () => {
+    expect(rememberedCardOrder([awake("a"), awake("b")], ["b", "b", "a"])).toEqual(
+      ["b", "a"],
+    )
+  })
+
+  test("the answer, handed back as the memory, is the very same standing", () => {
+    const sessions = [resting("a"), awake("b"), awake("c")]
+    const once = rememberedCardOrder(sessions, undefined)
+    expect(rememberedCardOrder(sessions, once)).toEqual(once)
   })
 })
 

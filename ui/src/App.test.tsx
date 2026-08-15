@@ -2698,18 +2698,23 @@ describe("dragging a card inside its own region", () => {
       })
     })
 
-    expect(rememberedBoard().orders ?? {}).toEqual({})
+    /* The region's standing is remembered from the moment it is drawn; a
+       drop on nothing is a drop that changed none of it. */
+    expect(rememberedBoard().orders).toEqual({
+      workers: ["sess-w1", "sess-w2"],
+    })
     expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
       "Worker one",
       "Worker two",
     ])
   })
 
-  /* A region drawing its own view sorts its own sessions, so a drop inside it
-     is a gesture nothing would honour. Rather than remember an order the
-     screen will never show, the shell declines to write one — while the move
-     out of the region, which the daemon does honour, still stands. */
-  test("a region with its own view keeps the move and refuses the placement", async () => {
+  /* A view is how a context draws its sessions, not a claim that the person
+     may not say which one sits on top: the sessions an authored view is
+     handed already stand in this person's order, so the placement lands
+     there exactly as it lands in the default interior — and the move out of
+     the region still stands. */
+  test("a region with its own view takes the placement, and the move too", async () => {
     const authored = (): TendBoardContext => ({
       ...aContext("workers", "Workers", [
         aSession("sess-w1", "Worker one"),
@@ -2759,8 +2764,14 @@ describe("dragging a card inside its own region", () => {
       })
     })
 
-    expect(rememberedBoard().orders ?? {}).toEqual({})
     expect(moves).toEqual([])
+    expect(rememberedBoard().orders).toEqual({
+      workers: ["sess-w2", "sess-w1"],
+    })
+    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
+      "Worker two",
+      "Worker one",
+    ])
 
     /* The same drag, out of the region: still a move. */
     fireEvent.pointerDown(cardOf(view, "Worker two"), {
@@ -2779,6 +2790,289 @@ describe("dragging a card inside its own region", () => {
     })
 
     expect(moves).toEqual([["sess-w2", "reviewers"]])
+  })
+
+  /* The rehearsal reads real rectangles, and a test DOM lays nothing out —
+     so the geometry is given to it: a region tall enough to hold the drag,
+     and two cards stacked down it with midpoints to cross. */
+  const layOut = (element: Element, top: number, height: number) => {
+    const box = {
+      top,
+      bottom: top + height,
+      height,
+      left: 0,
+      right: 300,
+      width: 300,
+      x: 0,
+      y: top,
+      toJSON: () => ({}),
+    } as DOMRect
+    ;(element as HTMLElement).getBoundingClientRect = () => box
+  }
+
+  test("crossing a neighbour sorts under the hand, and letting go keeps it", async () => {
+    const view = render(<TendApp client={createFakeTendClient(twoWorkers())} />)
+    const region = regionOf(view, "workers")
+    layOut(region, 0, 400)
+    layOut(cardOf(view, "Worker one"), 100, 40)
+    layOut(cardOf(view, "Worker two"), 150, 40)
+
+    fireEvent.pointerDown(cardOf(view, "Worker two"), {
+      pointerId: 51,
+      button: 0,
+      clientX: 100,
+      clientY: 170,
+    })
+    await act(async () => {
+      /* Past the upper card's midpoint, travelling up. */
+      fireEvent.pointerMove(window, {
+        pointerId: 51,
+        clientX: 100,
+        clientY: 115,
+      })
+    })
+
+    /* The picture stands rehearsed before the hand has let go — and nothing
+       is remembered yet, because a drag is remembered when it lands. */
+    expect(sessionNamesIn(region)).toEqual(["Worker two", "Worker one"])
+    expect(rememberedBoard().orders).toEqual({
+      workers: ["sess-w1", "sess-w2"],
+    })
+
+    await act(async () => {
+      fireEvent.pointerUp(region, {
+        pointerId: 51,
+        clientX: 100,
+        clientY: 115,
+      })
+    })
+
+    expect(sessionNamesIn(region)).toEqual(["Worker two", "Worker one"])
+    expect(rememberedBoard().orders).toEqual({
+      workers: ["sess-w2", "sess-w1"],
+    })
+  })
+
+  /* The whole point of un-gating: every context Brian runs draws its own
+     view, so the rehearsal has to be visible through one — the sessions an
+     authored view is handed stand in the order under the hand, frozen and
+     all, without the view knowing there is such a thing. */
+  test("a region with its own view rehearses under the hand too", async () => {
+    const authored: TendBoardContext = {
+      ...aContext("workers", "Workers", [
+        aSession("sess-w1", "Worker one"),
+        aSession("sess-w2", "Worker two"),
+      ]),
+      view: { href: "/v1/views/workers/own", fingerprint: "own" },
+    }
+    const client = createFakeTendClient(ready([authored]), {
+      sessions: sessionVerbs(),
+      fetchViewBundle: async () =>
+        [
+          `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+          `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/ui")]`,
+          `export default (props) =>`,
+          `  runtime.createElement("div", { className: "session-grid" },`,
+          `    props.sessions.map((session) =>`,
+          `      runtime.createElement(ui.SessionCard, { key: session.id, session })))`,
+        ].join("\n"),
+    })
+    const view = render(<TendApp client={client} />)
+    await waitFor(() => expect(cardOf(view, "Worker two")).not.toBeNull())
+    const region = regionOf(view, "workers")
+    layOut(region, 0, 400)
+    layOut(cardOf(view, "Worker one"), 100, 40)
+    layOut(cardOf(view, "Worker two"), 150, 40)
+
+    fireEvent.pointerDown(cardOf(view, "Worker two"), {
+      pointerId: 53,
+      button: 0,
+      clientX: 100,
+      clientY: 170,
+    })
+    await act(async () => {
+      fireEvent.pointerMove(window, {
+        pointerId: 53,
+        clientX: 100,
+        clientY: 115,
+      })
+    })
+
+    expect(sessionNamesIn(region)).toEqual(["Worker two", "Worker one"])
+
+    await act(async () => {
+      fireEvent.pointerUp(region, {
+        pointerId: 53,
+        clientX: 100,
+        clientY: 115,
+      })
+    })
+
+    expect(sessionNamesIn(region)).toEqual(["Worker two", "Worker one"])
+    expect(rememberedBoard().orders).toEqual({
+      workers: ["sess-w2", "sess-w1"],
+    })
+  })
+
+  test("a cancelled drag puts the rehearsal back", async () => {
+    const view = render(<TendApp client={createFakeTendClient(twoWorkers())} />)
+    const region = regionOf(view, "workers")
+    layOut(region, 0, 400)
+    layOut(cardOf(view, "Worker one"), 100, 40)
+    layOut(cardOf(view, "Worker two"), 150, 40)
+
+    fireEvent.pointerDown(cardOf(view, "Worker two"), {
+      pointerId: 52,
+      button: 0,
+      clientX: 100,
+      clientY: 170,
+    })
+    await act(async () => {
+      fireEvent.pointerMove(window, {
+        pointerId: 52,
+        clientX: 100,
+        clientY: 115,
+      })
+    })
+    expect(sessionNamesIn(region)).toEqual(["Worker two", "Worker one"])
+
+    await act(async () => {
+      fireEvent.pointerCancel(window, { pointerId: 52 })
+    })
+
+    expect(sessionNamesIn(region)).toEqual(["Worker one", "Worker two"])
+    expect(rememberedBoard().orders).toEqual({
+      workers: ["sess-w1", "sess-w2"],
+    })
+  })
+})
+
+/* ————— the standing itself ————— */
+
+describe("the standing a region's cards keep", () => {
+  const board = (sessions: readonly TendBoardSession[]) =>
+    ready([aContext("workers", "Workers", sessions)])
+
+  test("the tiers are the standing a region opens in", () => {
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(
+          board([
+            aSession("sess-a", "Alpha", false),
+            aSession("sess-b", "Bravo"),
+            aSession("sess-c", "Charlie", false),
+            aSession("sess-d", "Delta"),
+          ]),
+        )}
+      />,
+    )
+
+    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
+      "Bravo",
+      "Delta",
+      "Alpha",
+      "Charlie",
+    ])
+    expect(rememberedBoard().orders).toEqual({
+      workers: ["sess-b", "sess-d", "sess-a", "sess-c"],
+    })
+  })
+
+  /* The one thing Brian asked for by name: a card that goes to rest greys
+     where it stands. A card that moved the moment its agent stopped would
+     leave the person hunting for where it went. */
+  test("a session going to rest keeps the slot it was standing in", () => {
+    const client = createFakeTendClient(
+      board([
+        aSession("sess-a", "Alpha"),
+        aSession("sess-b", "Bravo"),
+        aSession("sess-c", "Charlie"),
+      ]),
+    )
+    const view = render(<TendApp client={client} />)
+    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
+      "Alpha",
+      "Bravo",
+      "Charlie",
+    ])
+
+    act(() =>
+      client.publish(
+        board([
+          aSession("sess-a", "Alpha"),
+          aSession("sess-b", "Bravo", false),
+          aSession("sess-c", "Charlie"),
+        ]),
+      ),
+    )
+
+    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
+      "Alpha",
+      "Bravo",
+      "Charlie",
+    ])
+    const bravo = view.getByText("Bravo").closest("article") as HTMLElement
+    expect(bravo.className).toContain("session-card--resting")
+  })
+
+  test("a newcomer joins the living or lands at the back, by its own state", () => {
+    const client = createFakeTendClient(
+      board([aSession("sess-a", "Alpha"), aSession("sess-b", "Bravo", false)]),
+    )
+    const view = render(<TendApp client={client} />)
+
+    act(() =>
+      client.publish(
+        board([
+          aSession("sess-a", "Alpha"),
+          aSession("sess-b", "Bravo", false),
+          aSession("sess-c", "Charlie"),
+          aSession("sess-d", "Delta", false),
+        ]),
+      ),
+    )
+
+    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
+      "Alpha",
+      "Charlie",
+      "Bravo",
+      "Delta",
+    ])
+  })
+
+  test("a session that leaves the board leaves the standing with it", () => {
+    const client = createFakeTendClient(
+      board([aSession("sess-a", "Alpha"), aSession("sess-b", "Bravo")]),
+    )
+    render(<TendApp client={client} />)
+
+    act(() => client.publish(board([aSession("sess-b", "Bravo")])))
+
+    expect(rememberedBoard().orders).toEqual({ workers: ["sess-b"] })
+  })
+
+  test("a drag outranks the tiers, and keeps outranking them", () => {
+    boardLeftAs({ orders: { workers: ["sess-b", "sess-a"] } })
+    const client = createFakeTendClient(
+      board([aSession("sess-a", "Alpha"), aSession("sess-b", "Bravo")]),
+    )
+    const view = render(<TendApp client={client} />)
+    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
+      "Bravo",
+      "Alpha",
+    ])
+
+    /* Bravo rests; the order this person dragged into is still the order. */
+    act(() =>
+      client.publish(
+        board([aSession("sess-a", "Alpha"), aSession("sess-b", "Bravo", false)]),
+      ),
+    )
+
+    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
+      "Bravo",
+      "Alpha",
+    ])
   })
 })
 

@@ -1374,7 +1374,12 @@ export function SessionRow({
   const title = titleOf(session)
   const agent = readCardSlot(session.card.agent)
   return (
-    <div className="session-row" data-session-id={session.id}>
+    <div
+      className={`session-row${
+        session.alive ? "" : " session-row--resting"
+      }`}
+      data-session-id={session.id}
+    >
       <span
         className={`session-row__dot${
           session.alive ? " session-row__dot--running" : ""
@@ -2161,7 +2166,11 @@ export function SessionCard({
       <article
         className={`session-card${
           cardTone === undefined ? "" : ` session-card--${cardTone}`
-        }${affordances?.isDragging(session) === true ? " session-card--dragging" : ""}`}
+        }${session.alive ? "" : " session-card--resting"}${
+          affordances?.isDragging(session) === true
+            ? " session-card--dragging"
+            : ""
+        }`}
         data-session-id={session.id}
         onPointerDown={
           affordances === undefined

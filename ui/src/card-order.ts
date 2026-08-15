@@ -8,7 +8,10 @@
  * order is allowed to touch, so both are this one function.
  *
  * Pure: no storage, no DOM, no clock. Where the order is remembered is
- * `board-preferences.ts`'s business; how a drop changes it is `reorderedKeys`.
+ * `board-preferences.ts`'s business; how a drop changes it is `reorderedKeys`;
+ * what a region stands in before anyone has dragged anything — and what
+ * happens to it when a session arrives, leaves, wakes or rests — is
+ * `rememberedCardOrder`.
  *
  * `orderSessionRows` in `tend-ui.tsx` is the same rule spelled a second time,
  * deliberately: the kit is copied whole into a context that owns it (§9), so
@@ -54,6 +57,59 @@ export const applyCardOrder = <Row>(
     next[slot] = rows[sorted[position].slot]
   })
   return next
+}
+
+/**
+ * The standing a region's cards keep, resolved from what was remembered
+ * and what the daemon is serving now.
+ *
+ * Two rules, and the second one is the whole point. A card the memory
+ * already names keeps its slot for as long as it is on the board: waking or
+ * going to rest restyles a card, it never moves one, because a card that
+ * jumped the moment its agent stopped would leave the person hunting for
+ * where it went. A card the memory has never seen is placed by tier —
+ * alive, it joins the end of the leading run of living cards; resting, it
+ * lands at the back. A region met for the first time is that same rule read
+ * over the whole draw: the living first, the resting after, each in the
+ * order the daemon listed them.
+ *
+ * So the tiers are only ever the default. Dragging overwrites this order
+ * (`reorderedKeys` is how), and once it has, the drag stands — nothing here
+ * ever sorts a remembered card back into its tier.
+ *
+ * Pure, and idempotent: handing the answer back as the memory answers the
+ * same list, which is what lets a caller write it through to storage
+ * without the writing ever becoming its own reason to write again.
+ */
+export const rememberedCardOrder = (
+  sessions: readonly { readonly id: string; readonly alive: boolean }[],
+  remembered: readonly string[] | undefined,
+): readonly string[] => {
+  const resting = new Map(
+    sessions.map((session) => [session.id, !session.alive]),
+  )
+  const standing: string[] = []
+  const placed = new Set<string>()
+  /* What was remembered, minus whatever has left the board — and minus a
+     repeat, since a document written by another hand is still just text. */
+  for (const id of remembered ?? []) {
+    if (!resting.has(id) || placed.has(id)) continue
+    placed.add(id)
+    standing.push(id)
+  }
+  for (const session of sessions) {
+    if (placed.has(session.id)) continue
+    placed.add(session.id)
+    const firstResting = session.alive
+      ? standing.findIndex((id) => resting.get(id) === true)
+      : -1
+    standing.splice(
+      firstResting < 0 ? standing.length : firstResting,
+      0,
+      session.id,
+    )
+  }
+  return standing
 }
 
 /**

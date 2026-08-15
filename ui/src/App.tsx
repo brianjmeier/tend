@@ -40,7 +40,11 @@ import {
 
 import { reducedMotionIsRequested, trapTabKey, useRestoreFocus } from "./a11y"
 import type { NativeAppearancePort } from "./appearance"
-import { applyCardOrder, reorderedKeys } from "./card-order"
+import {
+  applyCardOrder,
+  rememberedCardOrder,
+  reorderedKeys,
+} from "./card-order"
 import {
   pruneBoardPreferences,
   readBoardPreferences,
@@ -164,6 +168,11 @@ type DragCandidate = {
   readonly startY: number
   readonly width: number
   dragging: boolean
+  /** Whether the rehearsal ever read a real card rect. A world that
+   *  measures nothing — a test DOM — cannot rehearse a sort, so the drop
+   *  falls back to the card the hand let go over rather than persisting a
+   *  picture nobody saw. */
+  measured: boolean
 }
 
 type DragVisual = {
@@ -181,6 +190,13 @@ const escapeSelector = (value: string): string =>
   typeof CSS !== "undefined" && typeof CSS.escape === "function"
     ? CSS.escape(value)
     : value.replace(/["\\]/g, "\\$&")
+
+/* The containers the kit deals cards into: a region's plain list of cards,
+   and the pressed stack a drawn section keeps its own in. A card's
+   neighbours for the purpose of sorting are the ones under the nearest of
+   these — the shell reads the kit's drawn shapes here the same way the
+   morph and the staged mark read its cards. */
+const SESSION_GROUP_SELECTOR = ".session-grid, .card-stack__items"
 
 /* A session's card as the Board draws it — the column's miniature, the
    rail's line. The morph flies from it, lands on it, and the staged mark is
@@ -434,6 +450,7 @@ function ContextRegion({
                   revision={revision}
                   titleId={runtime.titleId}
                   affordances={affordances}
+                  cardOrder={cardOrder}
                   titleActions={titleActionsSlot}
                   onPresentationSettled={
                     reloadTarget === undefined ? undefined : presentationSettled
@@ -508,6 +525,15 @@ export function TendApp({
   const [frozenContextOrder, setFrozenContextOrder] = useState<
     readonly string[] | null
   >(null)
+  /* The rehearsal a card drag is standing in: the region whose cards are
+     being sorted, and the order they stand in on screen this instant. Both
+     render paths read it — the shell's own sessions array and the
+     `cardOrder` an authored view is lent — so the picture under the hand is
+     one picture. */
+  const [frozenCardOrder, setFrozenCardOrder] = useState<{
+    readonly contextId: string
+    readonly ids: readonly string[]
+  } | null>(null)
   /* The last refusal a session's affordance met — keyed by session id,
      cleared when the next attempt starts. */
   const [sessionFailures, setSessionFailures] = useState<
@@ -516,6 +542,17 @@ export function TendApp({
   const attachmentWindows = useRef<AttachmentWindowManagerHandle | null>(null)
   const boardElement = useRef<HTMLElement | null>(null)
   const dragCandidate = useRef<DragCandidate | null>(null)
+  /* Found once when the hand takes a card, because the answer must not
+     change under a drag: the region the card came from, which is where the
+     rehearsal is allowed to happen at all, and the container it shares with
+     the cards it may trade places with — a drawn section's pressed stack,
+     or the region's own grid. */
+  const sessionDragRegion = useRef<HTMLElement | null>(null)
+  const sessionDragGroup = useRef<HTMLElement | null>(null)
+  /* Every region's standing, mirrored for the window's handlers. */
+  const sessionOrders = useRef<ReadonlyMap<string, readonly string[]>>(
+    new Map(),
+  )
   /* A drag that ends over a region still fires the card's click on release;
      the take-over checks here first so a drop never also opens a window. */
   const suppressedSessionOpen = useRef(new Set<string>())
@@ -592,30 +629,70 @@ export function TendApp({
     }
   }, [mainWindowVisibility])
 
-  /* The cards stand in the order this person dragged them into — applied
-     once per snapshot, before any ordering, filtering or view sees them, so
-     an authored view that maps its sessions inherits the order without
-     knowing the preference exists, and the region an author receives whole
-     is the very object the shell already ordered. */
+  /* Every region's standing, resolved once per snapshot: what this person
+     dragged their cards into, with whatever arrived since placed by tier.
+     The board keeps this whether or not anyone has ever dragged anything —
+     that is what makes a session going to rest a restyling and never a
+     move, since the slot it stands in was written down while it was still
+     awake. */
+  const rememberedOrders = new Map(
+    (snapshot?.contexts ?? []).map((context) => [
+      context.id,
+      rememberedCardOrder(
+        context.sessions,
+        preferences.cardOrders.get(context.id),
+      ),
+    ]),
+  )
+  /* What the board is drawing right now. A live card drag freezes (and
+     rehearses) an explicit order for its own region, exactly the way a
+     column drag freezes the Board's — everything else stands as remembered. */
+  const cardOrders =
+    frozenCardOrder === null
+      ? rememberedOrders
+      : new Map(rememberedOrders).set(
+          frozenCardOrder.contextId,
+          frozenCardOrder.ids,
+        )
+  /* The resolution is written back the moment it says something the
+     document does not: a newcomer's tier is decided once, while it is still
+     news, and from then on it is just this person's order. The write is
+     idempotent — feeding the answer back in answers the same list — so this
+     settles after one pass and never chases itself. The rehearsal is
+     deliberately not written: a drag is remembered when the hand lets go. */
+  const rememberedOrdersKey = [...rememberedOrders]
+    .map(([contextId, ids]) => `${contextId}\u0000${ids.join("\u0001")}`)
+    .join("\u0002")
+  useEffect(() => {
+    for (const [contextId, ids] of rememberedOrders) {
+      setContextCardOrder(contextId, ids)
+    }
+  }, [rememberedOrdersKey])
+  /* The cards stand in that order — applied once per snapshot, before any
+     ordering, filtering or view sees them, so an authored view that maps
+     its sessions inherits the order without knowing the preference exists,
+     and the region an author receives whole is the very object the shell
+     already ordered. Authored views are ordered too: a view is how a
+     context draws its sessions, not a claim that the person may not say
+     which one sits on top. One that sorts its own rows simply keeps
+     sorting them. */
   const contextsInCardOrder = new Map(
     (snapshot?.contexts ?? []).map((context) => {
-      /* Only the default view honors the dragged order — an authored view
-         owns its interior (§8), and a preference left behind by a former
-         default view must not quietly rewrite the sessions it receives. */
-      const sessions =
-        context.view === null
-          ? applyCardOrder(
-              context.sessions,
-              (session) => session.id,
-              preferences.cardOrders.get(context.id),
-            )
-          : context.sessions
+      const sessions = applyCardOrder(
+        context.sessions,
+        (session) => session.id,
+        cardOrders.get(context.id),
+      )
       return [
         context.id,
         sessions === context.sessions ? context : { ...context, sessions },
       ]
     }),
   )
+  /* The order each region stands in, for the window's drag handlers to
+     permute — read from a ref because the window hears the pointer, not the
+     render. The columns' own gesture keeps `orderedContextIds` the same way. */
+  sessionOrders.current = cardOrders
   const orderedContexts =
     snapshot === undefined
       ? []
@@ -786,12 +863,86 @@ export function TendApp({
     const clearDrag = (removeClickSuppression = false) => {
       const candidate = dragCandidate.current
       dragCandidate.current = null
+      /* The rehearsal ends here, so whatever the cards were standing in
+         gives way to what is remembered — the kept order, or the one the
+         drag never changed. The capture reads the picture still on screen,
+         so a cancelled sort glides home and a kept one settles in place
+         without moving at all. A candidate that never crossed the threshold
+         rehearsed nothing and measures nothing. */
+      if (candidate?.dragging === true) captureCardGlide()
+      sessionDragRegion.current = null
+      sessionDragGroup.current = null
+      setFrozenCardOrder(null)
       setFrozenContextOrder(null)
       setDragTargetId(null)
       setDragVisual(null)
       if (removeClickSuppression && candidate?.dragging) {
         suppressedSessionOpen.current.delete(candidate.sessionId)
       }
+    }
+    /* The crossing that permutes a region's cards, read the way the columns
+       read theirs: settled geometry only — a card still in flight is
+       ignored until it lands, or the order flip-flops under a held pointer
+       — down the one axis cards stack on, and only once the pointer has
+       passed the candidate's midpoint in the direction of travel. Unlike
+       the columns there is no fallback for an unmeasured world: without
+       geometry there is no rehearsal to believe, and the drop reads the
+       card the hand let go over instead. */
+    const crossedCard = (event: PointerEvent, candidate: DragCandidate) => {
+      const ids = sessionOrders.current.get(candidate.sourceContextId) ?? []
+      for (const element of groupCards()) {
+        const id = element.dataset.sessionId
+        if (id === undefined || id === candidate.sessionId) continue
+        const rect = element.getBoundingClientRect()
+        if (rect.width === 0 && rect.height === 0) continue
+        candidate.measured = true
+        if (event.clientY < rect.top || event.clientY >= rect.bottom) continue
+        const flight = standingGlides.current.get(element)
+        if (flight !== undefined && flight.playState === "running") {
+          return undefined
+        }
+        const draggedIndex = ids.indexOf(candidate.sessionId)
+        const targetIndex = ids.indexOf(id)
+        if (draggedIndex < 0 || targetIndex < 0) return undefined
+        const midpoint = rect.top + rect.height / 2
+        const passed =
+          targetIndex < draggedIndex
+            ? event.clientY < midpoint
+            : event.clientY > midpoint
+        return passed ? id : undefined
+      }
+      return undefined
+    }
+    /* The rehearsal itself: while the hand is still over the region the
+       card came from, crossing a neighbour permutes the frozen order on the
+       spot and the cards glide to their rehearsed slots. Carry the card out
+       of the region and the rehearsal simply stops speaking — the preview
+       goes on following the pointer, because out there the gesture is a
+       move and the daemon answers for it. */
+    const rehearseCardDrag = (event: PointerEvent, candidate: DragCandidate) => {
+      const region = sessionDragRegion.current
+      if (region === null) return
+      const bounds = region.getBoundingClientRect()
+      const away =
+        (bounds.width > 0 || bounds.height > 0) &&
+        (event.clientX < bounds.left ||
+          event.clientX >= bounds.right ||
+          event.clientY < bounds.top ||
+          event.clientY >= bounds.bottom)
+      if (away) return
+      const over = crossedCard(event, candidate)
+      if (over === undefined) return
+      const rehearsed = reorderedKeys(
+        sessionOrders.current.get(candidate.sourceContextId) ?? [],
+        candidate.sessionId,
+        over,
+      )
+      if (rehearsed === null) return
+      captureCardGlide()
+      setFrozenCardOrder({
+        contextId: candidate.sourceContextId,
+        ids: rehearsed,
+      })
     }
     const moveDrag = (event: PointerEvent) => {
       const candidate = dragCandidate.current
@@ -810,6 +961,7 @@ export function TendApp({
         y: event.clientY,
         width: candidate.width,
       })
+      rehearseCardDrag(event, candidate)
     }
     const finishDrag = (event: PointerEvent) => {
       const candidate = dragCandidate.current
@@ -828,33 +980,32 @@ export function TendApp({
         (session) => session.id === candidate.sessionId,
       )
       /* A drop inside the card's own region is not a move — it is this
-         person saying where they want the card to sit, and the dragged card
-         takes the slot of the card it landed on. Only a region drawing the
-         default interior honours a remembered order: an authored view sorts
-         its own sessions, so persisting one there would be a gesture that
-         changes nothing on screen. */
+         person saying where they want the card to sit. Whether the region
+         draws the default interior or its own view makes no difference: a
+         view is how a context draws its sessions, not a claim that the
+         person may not say which one sits on top. */
       if (
         candidate.dragging &&
         sourceSession !== undefined &&
-        sourceContext?.view === null &&
         destinationContextId === candidate.sourceContextId
       ) {
+        /* Letting go keeps exactly the picture on screen: the rehearsed
+           order becomes the remembered one, the same way a column drag
+           keeps its rehearsal. Where nothing could be rehearsed — a world
+           with no measured geometry — the card the hand let go over is the
+           placement, which is how a drop always read. */
+        const standing =
+          sessionOrders.current.get(candidate.sourceContextId) ?? []
         const targetSessionId = releaseElement
           ?.closest<HTMLElement>("[data-session-id]")
           ?.dataset.sessionId
-        /* The order the region stands in: the snapshot's sessions as this
-           person last arranged them — the same rule the board drew with. */
-        const standing = applyCardOrder(
-          sourceContext.sessions.map((session) => session.id),
-          (id) => id,
-          readBoardPreferences().cardOrders.get(candidate.sourceContextId),
-        )
-        const reordered =
-          targetSessionId === undefined
+        const landed = candidate.measured
+          ? standing
+          : targetSessionId === undefined
             ? null
             : reorderedKeys(standing, candidate.sessionId, targetSessionId)
-        if (reordered !== null) {
-          setContextCardOrder(candidate.sourceContextId, reordered)
+        if (landed !== null) {
+          setContextCardOrder(candidate.sourceContextId, landed)
         }
       }
       /* Any other region is the move; the same-region drop above already
@@ -924,7 +1075,23 @@ export function TendApp({
       startY: event.clientY,
       width: Math.min(560, Math.max(240, bounds.width)),
       dragging: false,
+      measured: false,
     }
+    sessionDragRegion.current = event.currentTarget.closest<HTMLElement>(
+      "[data-context-id]",
+    )
+    /* Who this card may trade places with: the cards it shares a container
+       with and no others. A drawn section presses its cards into their own
+       stack, so a card lifted out of one sorts inside that section and
+       leaves the sections around it alone; in a region drawing the plain
+       list there is one container, and it is the whole list. */
+    sessionDragGroup.current =
+      event.currentTarget.closest<HTMLElement>(SESSION_GROUP_SELECTOR) ??
+      sessionDragRegion.current
+    setFrozenCardOrder({
+      contextId,
+      ids: cardOrders.get(contextId) ?? [],
+    })
     setFrozenContextOrder(orderedContexts.map((context) => context.id))
   }
 
@@ -1011,6 +1178,43 @@ export function TendApp({
       if (id !== undefined) rects.set(id, element.getBoundingClientRect())
     }
     glideCapture.current = rects
+  }
+  /* The same "before" for the cards of the group a card drag is sorting.
+     Held as the elements themselves rather than by id: a card keeps its
+     element across a permute — React deals cards by key, never by slot —
+     and the gesture that captures may be the one that lets the group go. */
+  const cardGlideCapture = useRef<Map<HTMLElement, DOMRect> | null>(null)
+  const groupCards = (): HTMLElement[] => {
+    const group = sessionDragGroup.current
+    return group === null
+      ? []
+      : [...group.querySelectorAll<HTMLElement>("[data-session-id]")]
+  }
+  const captureCardGlide = () => {
+    if (reducedMotionIsRequested()) return
+    const rects = new Map<HTMLElement, DOMRect>()
+    for (const element of groupCards()) {
+      rects.set(element, element.getBoundingClientRect())
+    }
+    cardGlideCapture.current = rects
+  }
+  /* One flight, whatever moved: from where the thing stood to where the new
+     layout put it, played on the element itself. A column crossing another
+     and a card crossing another are the same 220ms and the same easing
+     because they are the same call. */
+  const glideInto = (element: HTMLElement, before: DOMRect) => {
+    const rect = element.getBoundingClientRect()
+    const dx = before.left - rect.left
+    const dy = before.top - rect.top
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return
+    standingGlides.current.get(element)?.cancel()
+    standingGlides.current.set(
+      element,
+      element.animate(
+        [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
+        { duration: 220, easing: FLIGHT_EASING },
+      ),
+    )
   }
 
   useEffect(() => {
@@ -1131,11 +1335,22 @@ export function TendApp({
 
   /* ————— the rehearsal's glide (FLIP) —————
      Consumes the gesture's snapshot after React commits the new order:
-     every column glides from where it stood to where it landed. The same
+     every column glides from where it stood to where it landed, and every
+     card the same, in the one effect and off the one clock. The same
      elements serve the rail, so folders glide down there with the one
-     mechanism. A commit with no snapshot — the ordinary case — costs one
-     ref check and nothing else. */
+     mechanism. A commit with no snapshot — the ordinary case — costs two
+     ref checks and nothing else. */
   useLayoutEffect(() => {
+    const capturedCards = cardGlideCapture.current
+    if (capturedCards !== null) {
+      cardGlideCapture.current = null
+      /* Every card in the group glides, the dragged one included: the hand
+         is carrying the preview, not the card, so the card rides its
+         rehearsed slot like any of its neighbours. */
+      for (const [element, before] of capturedCards) {
+        if (typeof element.animate === "function") glideInto(element, before)
+      }
+    }
     const captured = glideCapture.current
     if (captured === null) return
     glideCapture.current = null
@@ -1152,18 +1367,7 @@ export function TendApp({
       }
       const before = captured.get(id)
       if (before === undefined) continue
-      const rect = element.getBoundingClientRect()
-      const dx = before.left - rect.left
-      const dy = before.top - rect.top
-      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue
-      standingGlides.current.get(element)?.cancel()
-      standingGlides.current.set(
-        element,
-        element.animate(
-          [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
-          { duration: 220, easing: FLIGHT_EASING },
-        ),
-      )
+      glideInto(element, before)
     }
   })
 
@@ -1773,7 +1977,7 @@ export function TendApp({
                   wide={context.sessions.length >= 8}
                   client={client}
                   affordances={affordancesFor(context)}
-                  cardOrder={preferences.cardOrders.get(context.id)}
+                  cardOrder={cardOrders.get(context.id)}
                   collapsed={preferences.collapsedContextIds.has(context.id)}
                   onCollapsedChange={setContextCollapsed}
                   dragVisual={dragVisual}

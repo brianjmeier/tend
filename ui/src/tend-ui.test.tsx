@@ -415,6 +415,27 @@ describe("a session's card", () => {
       view.container.querySelector('[data-session-id="sess-16"]'),
     ).not.toBeNull()
   })
+
+  /* A session at rest greys where it stands. Greying is the whole of what
+     happens to it — the card keeps its slot, and it is still the card that
+     wakes the session. */
+  test("a session at rest wears the resting card", () => {
+    const resting = inRegion(
+      <SessionCard session={aSession("sess-17", "Three", false)} />,
+    )
+    const awake = inRegion(<SessionCard session={aSession("sess-18", "Four")} />)
+
+    expect(
+      resting.container
+        .querySelector('[data-session-id="sess-17"]')
+        ?.classList.contains("session-card--resting"),
+    ).toBe(true)
+    expect(
+      awake.container
+        .querySelector('[data-session-id="sess-18"]')
+        ?.classList.contains("session-card--resting"),
+    ).toBe(false)
+  })
 })
 
 describe("the default card's slots", () => {
@@ -1621,6 +1642,14 @@ describe("the authored middle", () => {
     expect(
       view.getByRole("button", { name: "Open api-docs — resting" }),
     ).toBeDefined()
+    /* And dims with it, so the rail agrees with the column it folded out
+       of — the hollow dot already said resting; this only keeps the two
+       surfaces telling the same story. */
+    expect(
+      view.container
+        .querySelector('[data-session-id="worker-17"]')
+        ?.classList.contains("session-row--resting"),
+    ).toBe(true)
   })
 
   test("an external link leaves, marked as leaving", () => {

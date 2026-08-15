@@ -1694,6 +1694,25 @@ select:focus-visible {
     opacity var(--motion-fast) var(--ease-out);
 }
 
+/* A session at rest greys, and greying is all that happens to it: the card
+   keeps the slot it was standing in (`ui/src/card-order.ts`), because a
+   card that jumped the moment its agent stopped would leave the person
+   hunting for where it went. It is still a card to open — that is how the
+   session is woken — so the ink stays readable and the whole thing comes
+   back up under the hand rather than sitting there as a tombstone. Before
+   the dragged rule, so a resting card being carried still fades like any
+   other. */
+.session-card--resting {
+  border-color: var(--hairline);
+  background: var(--paper-deep);
+  opacity: 0.55;
+}
+
+.session-card--resting:hover,
+.session-card--resting:focus-within {
+  opacity: 0.85;
+}
+
 .session-card--dragging {
   opacity: 0.32;
 }
@@ -4078,6 +4097,13 @@ select:focus-visible {
 
 .session-row:hover {
   background: var(--paper-deep);
+}
+
+/* The same grey the card wears, in the row's smaller voice — the hollow dot
+   already says resting, so this only keeps the rail agreeing with the
+   column it folded out of. */
+.session-row--resting {
+  opacity: 0.66;
 }
 
 .session-row__dot {
