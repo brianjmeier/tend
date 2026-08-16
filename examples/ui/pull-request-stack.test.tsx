@@ -89,7 +89,7 @@ describe("the shared pull request stack", () => {
     expect(
       view
         .getByRole("button", { name: "Stack #40" })
-        .querySelector(".card-stack__fire--critical"),
+        .querySelector(".tend-fire--critical"),
     ).not.toBeNull()
   })
 })

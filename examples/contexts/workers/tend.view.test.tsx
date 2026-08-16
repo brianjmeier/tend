@@ -128,7 +128,7 @@ describe("the Workers view", () => {
     expect(
       view
         .getByRole("button", { name: "Unstack No project" })
-        .querySelector(".card-stack__fire--critical"),
+        .querySelector(".tend-fire--critical"),
     ).not.toBeNull()
   })
 

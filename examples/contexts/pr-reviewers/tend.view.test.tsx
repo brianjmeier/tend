@@ -135,7 +135,7 @@ describe("the PR Reviewers view", () => {
     fireEvent.click(stackArrow)
     const pressed = view.getByRole("button", { name: "Unstack #40" })
     expect(pressed.textContent).toContain("2")
-    expect(pressed.querySelector(".card-stack__fire--critical")).not.toBeNull()
+    expect(pressed.querySelector(".tend-fire--critical")).not.toBeNull()
   })
 
   test("a reviewed pull request wears its session card instead of the call to action", () => {
@@ -283,7 +283,7 @@ describe("the PR Reviewers view", () => {
     const forkPlate = view.getByRole("button", { name: "Unstack #43" })
     expect(forkPlate.textContent).toContain("2")
     /* The failing #42 lives on the trunk, not in the branch. */
-    expect(forkPlate.querySelector(".card-stack__fire--critical")).toBeNull()
+    expect(forkPlate.querySelector(".tend-fire--critical")).toBeNull()
 
     /* Dealing the branch opens its own line: 43 on 40, then 44 on 43. */
     fireEvent.click(forkPlate)
@@ -299,7 +299,7 @@ describe("the PR Reviewers view", () => {
     expect(
       view
         .getByRole("button", { name: "Unstack #40" })
-        .querySelector(".card-stack__fire--critical"),
+        .querySelector(".tend-fire--critical"),
     ).not.toBeNull()
   })
 

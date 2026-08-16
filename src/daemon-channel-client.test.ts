@@ -7,6 +7,10 @@ import {
   createDaemonChannelClient,
   DaemonStreamCleanupError,
 } from "./daemon-channel-client"
+/* A remote daemon of *this* build, whichever build this is: pinning the
+   version here made these fixtures speak a stale build the moment the ring
+   moved, and every stream then read as skew. */
+import { TEND_BUILD_ID } from "./wire-vocabulary"
 
 const encodeNdjson = (lines: readonly unknown[]) =>
   new TextEncoder().encode(
@@ -227,7 +231,7 @@ test("the strict remote stream opens once, ignores old revisions, and delivers c
       ndjson([
         envelope(0, {
           type: "hello",
-          buildId: "0.1.8",
+          buildId: TEND_BUILD_ID,
           artifactGeneration: "a".repeat(64),
         }),
         envelope(1, { type: "status", status: "ready" }),
@@ -270,7 +274,7 @@ test("the remote hello rejects a malformed artifact generation while retaining l
   ] as const) {
     const hello = {
       type: "hello",
-      buildId: "0.1.8",
+      buildId: TEND_BUILD_ID,
       ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
     }
     const client = createDaemonChannelClient({
@@ -312,7 +316,7 @@ test("caller abort accepts a response body's shared read and cancel AbortError",
         start(stream) {
           stream.enqueue(
             encodeNdjson([
-              envelope(0, { type: "hello", buildId: "0.1.8" }),
+              envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
               envelope(1, { type: "status", status: "ready" }),
             ]),
           )
@@ -350,7 +354,7 @@ test("caller abort preserves an independent cancellation AbortError as cleanup f
     start(stream) {
       stream.enqueue(
         encodeNdjson([
-          envelope(0, { type: "hello", buildId: "0.1.8" }),
+          envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
           envelope(1, { type: "status", status: "ready" }),
           envelope(2, {
             type: "snapshot",
@@ -392,11 +396,11 @@ test("sequence, build, and snapshot shape violations fail closed without hostile
       envelope(1, { type: "status", status: "ready" }),
     ],
     [
-      envelope(0, { type: "hello", buildId: "0.1.8" }),
+      envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
       envelope(3, { type: "status", status: "ready" }),
     ],
     [
-      envelope(0, { type: "hello", buildId: "0.1.8" }),
+      envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
       envelope(1, { type: "status", status: "ready" }),
       envelope(2, {
         type: "snapshot",
@@ -404,7 +408,7 @@ test("sequence, build, and snapshot shape violations fail closed without hostile
       }),
     ],
     [
-      envelope(0, { type: "hello", buildId: "0.1.8" }),
+      envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
       envelope(1, { type: "status", status: "ready" }),
       envelope(2, {
         type: "snapshot",
@@ -531,7 +535,7 @@ test("response cancellation failure cannot mask the primary stream failure", asy
     start(controller) {
       controller.enqueue(
         encodeNdjson([
-          envelope(0, { type: "hello", buildId: "0.1.8" }),
+          envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
           envelope(1, { type: "status", status: "ready" }),
           envelope(2, {
             type: "snapshot",
@@ -575,7 +579,7 @@ test("caller abort does not hide failure to cancel an accepted response body", a
     start(stream) {
       stream.enqueue(
         encodeNdjson([
-          envelope(0, { type: "hello", buildId: "0.1.8" }),
+          envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
           envelope(1, { type: "status", status: "ready" }),
           envelope(2, {
             type: "snapshot",
