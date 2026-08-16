@@ -31,6 +31,7 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs"
@@ -40,6 +41,7 @@ import { fileURLToPath } from "node:url"
 import ts from "typescript"
 
 import { CONTEXT_VIEW_MODULES } from "./context-view-surface"
+import { TEND_BUILD_ID } from "./wire-vocabulary"
 
 const repositoryRoot = resolve(fileURLToPath(new URL(".", import.meta.url)), "..")
 
@@ -91,6 +93,45 @@ export const installContextTypes = (configDirectory: string): void => {
     join(configDirectory, "tsconfig.json"),
     `${JSON.stringify(editorTsconfig(), null, 2)}\n`,
   )
+}
+
+/** The installed contract belongs to this build, not to an older daemon. */
+const installedByPath = (configDirectory: string): string =>
+  join(configDirectory, "types", ".installed-by")
+
+/* A bundled daemon has neither these sources nor their declaration packages.
+   Checking before emission keeps that ordinary installed shape quiet and fast. */
+const missingRepositoryInputs = (): string[] => [
+  ...Object.values(SERVED_MODULE_ENTRIES),
+  ...VENDORED_TYPE_PACKAGES.map(({ directory }) => directory),
+].filter((entry) => !existsSync(join(repositoryRoot, entry)))
+
+/**
+ * Best-effort boot installation: source-tree daemons can keep an editor's
+ * contract current; bundled ones say why they cannot and carry on.
+ */
+export const installContextTypesIfPossible = (configDirectory: string): string => {
+  try {
+    const missing = missingRepositoryInputs()
+    if (missing.length > 0) {
+      return `Context types skipped: the Tend repository environment is missing ${missing.join(", ")}.`
+    }
+
+    const stampPath = installedByPath(configDirectory)
+    if (
+      existsSync(stampPath) &&
+      readFileSync(stampPath, "utf8") === TEND_BUILD_ID
+    ) {
+      return `Context types are already current at ${join(configDirectory, "types")}.`
+    }
+
+    installContextTypes(configDirectory)
+    writeFileSync(installedByPath(configDirectory), TEND_BUILD_ID)
+    return `Context types installed at ${join(configDirectory, "types")}.`
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return `Context types were not installed: ${message}`
+  }
 }
 
 /** Editors see exactly the five icons the runtime and bundler publish. This

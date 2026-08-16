@@ -6,14 +6,24 @@
  */
 
 import { beforeAll, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import ts from "typescript"
 
 import { copyDefaultSource } from "./droppable-source"
-import { installContextTypes } from "./install-context-types"
+import {
+  installContextTypes,
+  installContextTypesIfPossible,
+} from "./install-context-types"
+import { TEND_BUILD_ID } from "./wire-vocabulary"
 
 const configDirectory = mkdtempSync(join(tmpdir(), "tend-context-types-"))
 const contextDirectory = join(configDirectory, "contexts", "sample")
@@ -183,5 +193,37 @@ describe("install-context-types", () => {
     expect(() =>
       installContextTypes(join(configDirectory, "not-here")),
     ).toThrow("does not exist — install-context-types writes into a directory")
+  })
+
+  test("best-effort installation stamps this build and leaves a current contract alone", () => {
+    const bestEffortDirectory = mkdtempSync(
+      join(tmpdir(), "tend-context-types-best-effort-"),
+    )
+
+    expect(installContextTypesIfPossible(bestEffortDirectory)).toContain(
+      "Context types installed at",
+    )
+    expect(
+      readFileSync(
+        join(bestEffortDirectory, "types", ".installed-by"),
+        "utf8",
+      ),
+    ).toBe(TEND_BUILD_ID)
+
+    const marker = join(bestEffortDirectory, "types", "survives-current")
+    writeFileSync(marker, "present")
+
+    expect(installContextTypesIfPossible(bestEffortDirectory)).toContain(
+      "Context types are already current at",
+    )
+    expect(readFileSync(marker, "utf8")).toBe("present")
+  })
+
+  test("best-effort installation returns a sentence for a missing config directory", () => {
+    const missingDirectory = join(configDirectory, "best-effort-not-here")
+
+    expect(installContextTypesIfPossible(missingDirectory)).toContain(
+      "Context types were not installed:",
+    )
   })
 })

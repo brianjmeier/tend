@@ -15,6 +15,7 @@ import { dirname } from "node:path"
 import { startContextHosting } from "./context-hosting"
 import { collectContextTransferSnapshot } from "./context-discovery"
 import { claimDaemonLock } from "./daemon-lock"
+import { installContextTypesIfPossible } from "./install-context-types"
 import {
   daemonHostingPollInterval,
   reconcileDaemonBeforeServing,
@@ -341,6 +342,17 @@ const boot = bootDaemonWithRollback({
 
 try {
   await boot
+  if (machineId === "local") {
+    /* Best-effort editor setup, after the socket is up. The emission is
+       synchronous and can take seconds, so the one boot that actually
+       installs (source-tree daemon, new build — the stamp skips the rest)
+       holds the loop that long; readiness itself never waits on it. */
+    void Promise.resolve().then(() =>
+      console.error(
+        `[tend] ${installContextTypesIfPossible(dirname(contextsRoot))}`,
+      ),
+    )
+  }
 } catch (error) {
   if (startupShutdown.signal.aborted) await shutdown()
   throw error
