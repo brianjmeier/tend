@@ -31,38 +31,32 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs"
-import { dirname, join, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
+import { dirname, join } from "node:path"
 
 import ts from "typescript"
 
 import { CONTEXT_VIEW_MODULES } from "./context-view-surface"
+import {
+  SERVED_MODULE_ENTRIES,
+  VENDORED_TYPE_PACKAGES,
+  contextTypesInstallSkipReason,
+  installedByPath,
+  installedContextTypesSentence,
+  repositoryRoot,
+} from "./install-context-types-plan"
 import { TEND_BUILD_ID } from "./wire-vocabulary"
 
-const repositoryRoot = resolve(fileURLToPath(new URL(".", import.meta.url)), "..")
-
-/** The served modules (§12), each named by its entry source. */
-const SERVED_MODULE_ENTRIES: Readonly<Record<string, string>> = Object.freeze({
-  tend: "src/tend/index.ts",
-  "tend/terminals": "src/tend/terminals.ts",
-  "tend/ui": "ui/src/tend-ui.tsx",
-})
-
-/** The declarations context code and `tend/ui` lean on, copied from the repo's own. */
-const VENDORED_TYPE_PACKAGES: ReadonlyArray<{
-  readonly name: string
-  readonly directory: string
-}> = Object.freeze([
-  { name: "react", directory: "node_modules/@types/react" },
-  { name: "react-dom", directory: "node_modules/@types/react-dom" },
-  { name: "csstype", directory: "node_modules/csstype" },
-  { name: "node", directory: "node_modules/@types/node" },
-  { name: "undici-types", directory: "node_modules/undici-types" },
-])
+/* The decision half — skip reasons, the stamp path, the shared sentence —
+   lives in `install-context-types-plan.ts`, which the daemon may import;
+   this module imports the TypeScript compiler and must never reach a
+   daemon bundle (the Linux artifact is bounded at 1 MiB). */
+export {
+  contextTypesInstallSkipReason,
+  installedContextTypesSentence,
+} from "./install-context-types-plan"
 
 const declarationPathFor = (entry: string): string =>
   `./types/modules/${entry.replace(/\.tsx?$/, ".d.ts")}`
@@ -96,45 +90,6 @@ export const installContextTypes = (configDirectory: string): void => {
   /* The stamp is written by the same hand that writes the artifacts, so
      "stamp matches" always means "these contents" — for every caller. */
   writeFileSync(installedByPath(configDirectory), TEND_BUILD_ID)
-}
-
-/** The installed contract belongs to this build, not to an older daemon. */
-const installedByPath = (configDirectory: string): string =>
-  join(configDirectory, "types", ".installed-by")
-
-/** One wording for one action, wherever it is reported from. */
-export const installedContextTypesSentence = (
-  configDirectory: string,
-): string => `Context types installed at ${join(configDirectory, "types")}.`
-
-/* A bundled daemon has neither these sources nor their declaration packages.
-   Checking before emission keeps that ordinary installed shape quiet and fast. */
-const missingRepositoryInputs = (): string[] => [
-  ...Object.values(SERVED_MODULE_ENTRIES),
-  ...VENDORED_TYPE_PACKAGES.map(({ directory }) => directory),
-].filter((entry) => !existsSync(join(repositoryRoot, entry)))
-
-/**
- * Why an install should not run — or `null` when it should. The check is a
- * handful of stats, cheap enough for every boot; the emission it guards
- * costs seconds, so a caller that must not stall can hand the install
- * itself to a child process.
- */
-export const contextTypesInstallSkipReason = (
-  configDirectory: string,
-): string | null => {
-  const missing = missingRepositoryInputs()
-  if (missing.length > 0) {
-    return `Context types skipped: the Tend repository environment is missing ${missing.join(", ")}.`
-  }
-  const stampPath = installedByPath(configDirectory)
-  if (
-    existsSync(stampPath) &&
-    readFileSync(stampPath, "utf8") === TEND_BUILD_ID
-  ) {
-    return `Context types are already current at ${join(configDirectory, "types")}.`
-  }
-  return null
 }
 
 /**

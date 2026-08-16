@@ -19,7 +19,7 @@ import { claimDaemonLock } from "./daemon-lock"
 import {
   contextTypesInstallSkipReason,
   installedContextTypesSentence,
-} from "./install-context-types"
+} from "./install-context-types-plan"
 import {
   daemonHostingPollInterval,
   reconcileDaemonBeforeServing,
