@@ -1,0 +1,210 @@
+# Tend Mobile — plan
+
+*A side project on `claude/tend-mobile` (worktree `~/dev/tend-wt-mobile`),
+deliberately separated from mainline Tend work. This document is the plan's
+single source. Vocabulary is `rebuild-plan.md`'s; the shipped shape it builds
+on is `docs/architecture.md` (§2 the wire, §6 remote machines, §9 the shell
+seam). File references below are against `1c7891b5` / v0.1.22.*
+
+## 1. Product law
+
+**Tend Mobile runs nothing.** The phone is a second renderer of the Mac's
+reading daemon — the same daemon the desktop app reads. It shows the whole
+merged canvas (local contexts *and* every SSH machine's), sends messages,
+reads mail, dispatches actions, and speaks the same verbs, because the
+reading daemon already owns all of that on the phone's behalf. Nothing is
+hosted on the phone, no context code runs there, and no state lives there
+beyond presentation preferences and the pairing credential.
+
+Consequences the user accepts by design:
+
+- **The Mac must be awake and running.** The phone connects to the reading
+  daemon on the main machine; if that machine sleeps, Mobile is offline.
+  This is the exact posture the desktop app already has toward remote
+  machines — `provisioning` / `reconnecting` are honest states, last-good
+  snapshots are not invented (`snapshot-merge.ts`).
+- **The phone is a client of one daemon, ever.** It does not know SSH, does
+  not deploy, does not merge. The reading daemon merges remote snapshots
+  onto one clock and routes verbs to hosting daemons (`remote-routing.ts`);
+  Mobile inherits the entire multi-machine world through that one wire.
+
+Why this is small: the wire is already HTTP framing — `GET /v1/health`,
+`GET /v1/board/stream` (NDJSON), `GET /v1/views/<ctx>/<fingerprint>`,
+`POST /v1/rpc/<name>` (`src/daemon-server.ts:664-719`) — it just happens to
+travel over a user-private Unix socket today. And the renderer already
+stands behind five explicit ports with three existing `TendClientPort`
+implementations (`ui/src/main.tsx` is the ~45-line composition root;
+`docs/architecture.md` §9 names the replaceability as a kept decision). The
+project is: give the wire a transport a phone can reach, give that
+transport the auth the socket's filesystem permissions used to provide, and
+supply the ports.
+
+## 2. The three roles
+
+Today there are two roles on one daemon implementation: the *reading
+daemon* (discovery, SSH custody, the merged canvas) and *hosting daemons*
+(delegated contexts). Mobile adds a third role that already almost exists:
+the **network reader** — a client with user authority that is not the
+native shell.
+
+```
+[ Phone: renderer only ] ──TLS/tailnet + token──▶ [ Mac: reading daemon ] ──ssh──▶ [ devbox: hosting daemon ]
+[ Desktop app ] ─────────────uds.rs────────────────────────┘
+```
+
+The ssh analogy Brian named holds precisely, one level up: for remote
+machines, Tend manages the connection while *authentication is
+`~/.ssh/config`'s business* (`architecture.md` §6 "Not owned"). For Mobile,
+Tend manages the channel while *reachability is the private network's
+business* — Tailscale (or any WireGuard-class overlay) makes the Mac
+addressable from the phone; Tend does not ship a relay service, NAT
+punching, or a cloud dependency. What Tend must newly own is the
+credential, because a network listener cannot inherit the "socket holder =
+user" invariant.
+
+## 3. The four pieces
+
+### 3.1 Network gateway on the reading daemon
+
+A second listener serving the exact same routes as the Unix socket — same
+handlers, same envelope, same invocation store. Not a fork of the server:
+`daemon-server.ts` gains a second `Bun.serve` whose requests flow into the
+same route table, differing only in the authorization gate (§3.2).
+
+- Off by default. Enabled by an explicit setting; the desktop app is the
+  place that turns it on (settings are shell truth, `settings.rs`).
+- Binds conservatively: the tailnet interface address when one is
+  detectable, else loopback-only (useful with any tunnel the user brings).
+  Never `0.0.0.0` silently.
+- The stream keeps `idleTimeout: 0` semantics — canvas streams are quiet
+  between revisions by design; mobile networks will additionally want
+  keepalive pings, which can ride the existing envelope as a new
+  no-op line type only if real devices prove the need (measure first).
+- The 64 KiB rpc / 1 MiB response bounds from `uds.rs` are good bounds for
+  the network arm too; adopt them server-side on this listener.
+
+### 3.2 A user credential (the new concept)
+
+Today `authorizationFor()` treats *absence* of an Authorization header as
+full user authority, and a Bearer token as a *narrowing* to one agent
+(`daemon-server.ts:184-211`). That is correct for a user-private socket and
+fatal for a network port. The network listener inverts the default:
+
+- **No credential → refused.** The network arm answers only requests
+  bearing a valid *user credential* — a new, long-lived, per-device pairing
+  token, stored hashed on the daemon side exactly as agent tokens already
+  are (digest, never the raw credential, per the invocation-store
+  discipline).
+- Pairing is physical-presence-shaped: the desktop app mints a device token
+  and shows it as a QR code; the phone scans it. Revocation is a settings
+  list on the desktop app ("Brian's iPhone — revoke").
+- Agent tokens remain agent tokens; a session credential presented on the
+  network arm keeps its existing narrow scope. The two namespaces stay
+  disjoint, as the invocation store already requires.
+- Transport privacy: on a tailnet the overlay already encrypts; the token
+  then authenticates *which device*. Direct-LAN use without an overlay
+  would require Tend to own TLS certificates — deliberately out of scope
+  for v1 (decision D1).
+
+### 3.3 The mobile client and app shell
+
+- `createNetworkTendClient(baseUrl, credential)` — a fourth
+  `TendClientPort` implementation over plain `fetch` +
+  `ReadableStream` NDJSON. The strict decoding rules of
+  `daemon-channel-client.ts:308-405` (envelope shape, sequence discipline,
+  buildId match, stale-stream rejection) port directly; the Bun-specific
+  `{unix}` fetch option is the only part that doesn't travel.
+- A mobile entry (`ui/mobile.html` + `main-mobile.tsx`) composing the
+  existing `<TendApp>` with the network client and stub implementations of
+  the four native ports (appearance → media queries, visibility → no-op,
+  directory suggestions → server-provided or hidden, external links →
+  `window.open`). The browser harness (`visual.html`, `dataset.shell`
+  gating) proves running outside Tauri is already a supported state.
+- **The daemon serves the mobile app itself**: a `GET /app/*` static arm on
+  the network listener serving the built mobile bundle. This dissolves the
+  version-skew problem — the client is always the same build as the daemon
+  that served it, so `hello`'s exact `TEND_BUILD_ID` match holds by
+  construction, and "install" on the phone is Add to Home Screen (PWA).
+  A Tauri 2 iOS/Android shell (`gen/apple` is uninitialized today) stays
+  available later if native affordances demand it; it is not the v1 path.
+- Presentation: v1 reuses the shipped UI with a responsive pass (the board
+  becomes a vertical context list; focus view is already card-and-stage
+  shaped and fits a phone naturally). No forked component tree — same
+  `tend-ui.tsx`, same view bundles, which also means authored context
+  views render on the phone unchanged.
+
+### 3.4 Terminal take-over (the one genuinely new machinery)
+
+`sessions.attach` answers an argv the *client* spawns in its own PTY
+(`procedures.ts:264-267`, `attachment.rs`); for remote sessions the argv
+arrives pre-wrapped in ssh. A phone cannot spawn argv. Full take-over on
+Mobile therefore needs a daemon-hosted PTY: the daemon runs the attach
+argv itself and streams bytes over a new wire route
+(`/v1/attach/<sessionId>` — bidirectional, so WebSocket or paired
+stream+rpc), with xterm.js rendering in the phone webview. That is a new
+daemon responsibility with real custody questions (who reaps the PTY when
+the phone vanishes mid-stream; the answer will look like the session-host
+orphan ledger).
+
+**v1 ships without it.** Cards, draws, actions, mail send/read, spawn /
+kill / revive / archive / move all work over pure RPC — including reading a
+pi conversation through the session mailbox where the context surfaces it.
+Take-over is the flagship of v2, and its wire route should be designed so
+the *desktop* app could eventually use it too (one attach implementation,
+two renderers) rather than as a mobile special.
+
+## 4. Milestones
+
+- **M0 — proof of wire (a day-scale spike).** Dev-only TCP listener flag on
+  the daemon, loopback; point the existing browser harness at it from
+  desktop Safari; see the real merged canvas render and a verb round-trip.
+  No auth yet, never leaves the machine. Kills the riskiest unknowns
+  (streaming fetch of NDJSON in WebKit, CSP, view-bundle loading over
+  network) for almost no code.
+- **M1 — the credential.** Device tokens: mint/revoke in desktop settings,
+  QR pairing, hashed storage, network arm refuses without one. The
+  security review gate for everything after.
+- **M2 — the phone app.** Network client port, mobile entry, stub ports,
+  daemon-served PWA, responsive pass. Exit: Brian's phone on the tailnet
+  shows the live canvas, sends a session a message, dispatches an action,
+  spawns and archives a session — Mac lid open, hands off.
+- **M3 — take-over.** Daemon-hosted PTY + byte streaming + xterm.js.
+  Separately reviewable; nothing in M0–M2 depends on it.
+- **M4 — creature comforts.** Push/local notifications (greenfield — no
+  notification code exists anywhere today), Tauri iOS shell if PWA limits
+  bite (e.g. iOS background socket policy), reconnect polish on network
+  flap using the supervisor's retry-ladder pattern.
+
+Gates per milestone, as mainline: `bun test`, `bun run check-types`,
+`cargo test` in `src-tauri/`, zero failures. The walking-skeleton
+discipline extends: M2 lands with a test that runs the real network
+listener through the real network client into rendered React, the same way
+`walking-skeleton.test.ts` pins the socket today.
+
+## 5. Open decisions (Brian)
+
+- **D1 — trust model.** Tailnet-required + device token (recommended: Tend
+  never touches TLS certs, both layers must fail together) vs. Tend-owned
+  TLS for bare-LAN use. Recommendation: tailnet + token for v1.
+- **D2 — shell.** Daemon-served PWA (recommended for v1; skew-proof,
+  no App Store, no `gen/apple`) vs. Tauri iOS shell from the start.
+- **D3 — terminal timing.** Is v1-without-take-over acceptable, with mail as
+  the pi-conversation surface until M3 — or is reading the live pi terminal
+  the actual point, pulling M3 forward?
+- **D4 — gateway custody.** Second listener inside the daemon process
+  (recommended: same invocation store, same shutdown owner) vs. a separate
+  gateway sidecar proxying to the socket (smaller daemon diff, but a new
+  process with custody of a credential).
+- **D5 — mobile presentation.** Responsive pass over the existing board
+  (recommended for v1) vs. a phone-first surface (e.g. attention-ordered
+  card feed) designed fresh.
+
+## 6. Non-goals
+
+- No cloud relay, no Tend-hosted service, no accounts.
+- No hosting on the phone, ever — not even "just this small loop."
+- No second wire dialect: the network listener serves the same envelope,
+  same procedures, same bounds; a request a desktop client could not make
+  is a request Mobile may not make (mobile-only routes like §3.4's attach
+  must be designed as wire citizens, not phone specials).
+- No auth changes on the Unix socket: local trust stays filesystem trust.
