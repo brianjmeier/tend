@@ -47,6 +47,7 @@ import {
 
 import {
   CONTEXT_VIEW_MODULES,
+  DAEMON_SDK_SPECIFIERS,
   SHARED_UI_ALIAS,
 } from "./context-view-surface"
 import {
@@ -59,7 +60,7 @@ import { digestEncodedContextTransferFiles } from "./context-transfer"
 
 export const CONTEXT_ENTRY_FILENAME = "tend.context.ts"
 export const CONTEXT_VIEW_FILENAME = "tend.view.tsx"
-const CONTEXT_ENTRY_EXTERNAL_SPECIFIERS = new Set(["tend", "tend/terminals"])
+const CONTEXT_ENTRY_EXTERNAL_SPECIFIERS = new Set(DAEMON_SDK_SPECIFIERS)
 const CONTEXT_VIEW_EXTERNAL_SPECIFIERS = new Set(
   Object.keys(CONTEXT_VIEW_MODULES),
 )

@@ -46,11 +46,6 @@ describe("context view world fence", () => {
         "do that work in tend.context.ts and put its result in the draw.",
       ].join(""),
     )
-    expect(message).toContain("tend.view.tsx")
-    expect(message).toContain("middle.ts")
-    expect(message).toContain("deep.ts")
-    expect(message).toContain("node:os")
-    expect(message).toContain("do that work in tend.context.ts")
     expect(message).not.toContain("\n")
     expect(message.length).toBeLessThanOrEqual(240)
   })

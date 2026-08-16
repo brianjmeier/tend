@@ -28,7 +28,11 @@ import { TEND_BUILD_ID } from "./wire-vocabulary"
 const configDirectory = mkdtempSync(join(tmpdir(), "tend-context-types-"))
 const contextDirectory = join(configDirectory, "contexts", "sample")
 
-/** The editor's own read: a program over the installed tsconfig. */
+/** The editor's own read: a program over the installed tsconfig. Each call
+ *  sees its own root files, but the ambient declarations (now including the
+ *  vendored @types/node) never change between calls — threading the prior
+ *  program through lets the compiler reuse their parsed source files. */
+let previousProgram: ts.Program | undefined
 const diagnose = (): string[] => {
   const parsed = ts.getParsedCommandLineOfConfigFile(
     join(configDirectory, "tsconfig.json"),
@@ -45,7 +49,13 @@ const diagnose = (): string[] => {
   if (parsed === undefined) {
     throw new Error("the installed tsconfig did not parse")
   }
-  const program = ts.createProgram(parsed.fileNames, parsed.options)
+  const program = ts.createProgram(
+    parsed.fileNames,
+    parsed.options,
+    ts.createCompilerHost(parsed.options),
+    previousProgram,
+  )
+  previousProgram = program
   return ts
     .getPreEmitDiagnostics(program)
     .filter(
@@ -56,8 +66,12 @@ const diagnose = (): string[] => {
     )
 }
 
+/* The suite's one full emission doubles as the best-effort path's install
+   case — a second emission just to watch the wrapper install would cost
+   seconds for no extra coverage. */
+let bestEffortInstallSentence = ""
 beforeAll(() => {
-  installContextTypes(configDirectory)
+  bestEffortInstallSentence = installContextTypesIfPossible(configDirectory)
   mkdirSync(contextDirectory, { recursive: true })
   writeFileSync(
     join(contextDirectory, "tend.context.ts"),
@@ -196,24 +210,15 @@ describe("install-context-types", () => {
   })
 
   test("best-effort installation stamps this build and leaves a current contract alone", () => {
-    const bestEffortDirectory = mkdtempSync(
-      join(tmpdir(), "tend-context-types-best-effort-"),
-    )
-
-    expect(installContextTypesIfPossible(bestEffortDirectory)).toContain(
-      "Context types installed at",
-    )
+    expect(bestEffortInstallSentence).toContain("Context types installed at")
     expect(
-      readFileSync(
-        join(bestEffortDirectory, "types", ".installed-by"),
-        "utf8",
-      ),
+      readFileSync(join(configDirectory, "types", ".installed-by"), "utf8"),
     ).toBe(TEND_BUILD_ID)
 
-    const marker = join(bestEffortDirectory, "types", "survives-current")
+    const marker = join(configDirectory, "types", "survives-current")
     writeFileSync(marker, "present")
 
-    expect(installContextTypesIfPossible(bestEffortDirectory)).toContain(
+    expect(installContextTypesIfPossible(configDirectory)).toContain(
       "Context types are already current at",
     )
     expect(readFileSync(marker, "utf8")).toBe("present")

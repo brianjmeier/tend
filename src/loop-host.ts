@@ -40,12 +40,19 @@ const SCHEDULER_RETRY_CAP_MS = 30_000
 /** The one line of a failure that fits on a frame; the fallback is the
  *  caller's own sentence, because "The loop failed." is wrong on an
  *  adapter's or an arrival's condition. */
+/** The one line a recorded detail may fill. Anything composing a message
+ *  that must survive `clampDetail` whole budgets against this bound. */
+export const MAXIMUM_DETAIL_LENGTH = 240
+
 export const clampDetail = (
   message: string,
   emptyFallback = "The loop failed.",
 ): string => {
   const line = message.split(/[\r\n]/, 1)[0]?.trim() ?? ""
-  const bounded = line.length > 240 ? `${line.slice(0, 239)}…` : line
+  const bounded =
+    line.length > MAXIMUM_DETAIL_LENGTH
+      ? `${line.slice(0, MAXIMUM_DETAIL_LENGTH - 1)}…`
+      : line
   return bounded.length === 0 ? emptyFallback : bounded
 }
 

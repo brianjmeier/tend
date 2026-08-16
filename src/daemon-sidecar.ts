@@ -11,11 +11,15 @@
  */
 
 import { dirname } from "node:path"
+import { fileURLToPath } from "node:url"
 
 import { startContextHosting } from "./context-hosting"
 import { collectContextTransferSnapshot } from "./context-discovery"
 import { claimDaemonLock } from "./daemon-lock"
-import { installContextTypesIfPossible } from "./install-context-types"
+import {
+  contextTypesInstallSkipReason,
+  installedContextTypesSentence,
+} from "./install-context-types"
 import {
   daemonHostingPollInterval,
   reconcileDaemonBeforeServing,
@@ -343,15 +347,43 @@ const boot = bootDaemonWithRollback({
 try {
   await boot
   if (machineId === "local") {
-    /* Best-effort editor setup, after the socket is up. The emission is
-       synchronous and can take seconds, so the one boot that actually
-       installs (source-tree daemon, new build — the stamp skips the rest)
-       holds the loop that long; readiness itself never waits on it. */
-    void Promise.resolve().then(() =>
-      console.error(
-        `[tend] ${installContextTypesIfPossible(dirname(contextsRoot))}`,
-      ),
-    )
+    /* Best-effort editor setup, after the socket is up. The gate is local
+       because only here is dirname(contextsRoot) the user's editor-facing
+       config directory — a remote daemon's contexts root is transfer
+       staging. The skip check costs a few stats; the emission costs
+       seconds, so it runs in a child process and never holds this loop.
+       (Reaching the install path implies a source tree, so the script
+       exists and process.execPath is the real bun.) */
+    const configDirectory = dirname(contextsRoot)
+    const skip = contextTypesInstallSkipReason(configDirectory)
+    if (skip !== null) {
+      console.error(`[tend] ${skip}`)
+    } else {
+      try {
+        const installer = fileURLToPath(
+          new URL("../scripts/install-context-types.ts", import.meta.url),
+        )
+        const child = Bun.spawn(
+          [process.execPath, "run", installer, configDirectory],
+          { stdout: "ignore", stderr: "ignore" },
+        )
+        void child.exited.then((code) =>
+          console.error(
+            `[tend] ${
+              code === 0
+                ? installedContextTypesSentence(configDirectory)
+                : `Context types were not installed (installer exited ${code}).`
+            }`,
+          ),
+        )
+      } catch (error) {
+        console.error(
+          `[tend] Context types were not installed: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        )
+      }
+    }
   }
 } catch (error) {
   if (startupShutdown.signal.aborted) await shutdown()

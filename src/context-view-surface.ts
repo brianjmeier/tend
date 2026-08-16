@@ -49,6 +49,17 @@ export const CONTEXT_VIEW_ROUTE_PATTERN =
  */
 export const SHARED_UI_ALIAS = "@ui/"
 
+/**
+ * The vocabulary's complement: the daemon SDK a controller imports and a
+ * view never may. Discovery externalizes these for the entry build; the
+ * view build's fence refuses them by name. One list, so a third SDK entry
+ * point cannot reach controllers while silently escaping the fence.
+ */
+export const DAEMON_SDK_SPECIFIERS: readonly string[] = Object.freeze([
+  "tend",
+  "tend/terminals",
+])
+
 export const CONTEXT_VIEW_MODULES: Readonly<
   Record<string, readonly string[]>
 > = Object.freeze({

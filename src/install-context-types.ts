@@ -93,11 +93,19 @@ export const installContextTypes = (configDirectory: string): void => {
     join(configDirectory, "tsconfig.json"),
     `${JSON.stringify(editorTsconfig(), null, 2)}\n`,
   )
+  /* The stamp is written by the same hand that writes the artifacts, so
+     "stamp matches" always means "these contents" — for every caller. */
+  writeFileSync(installedByPath(configDirectory), TEND_BUILD_ID)
 }
 
 /** The installed contract belongs to this build, not to an older daemon. */
 const installedByPath = (configDirectory: string): string =>
   join(configDirectory, "types", ".installed-by")
+
+/** One wording for one action, wherever it is reported from. */
+export const installedContextTypesSentence = (
+  configDirectory: string,
+): string => `Context types installed at ${join(configDirectory, "types")}.`
 
 /* A bundled daemon has neither these sources nor their declaration packages.
    Checking before emission keeps that ordinary installed shape quiet and fast. */
@@ -107,27 +115,40 @@ const missingRepositoryInputs = (): string[] => [
 ].filter((entry) => !existsSync(join(repositoryRoot, entry)))
 
 /**
- * Best-effort boot installation: source-tree daemons can keep an editor's
+ * Why an install should not run — or `null` when it should. The check is a
+ * handful of stats, cheap enough for every boot; the emission it guards
+ * costs seconds, so a caller that must not stall can hand the install
+ * itself to a child process.
+ */
+export const contextTypesInstallSkipReason = (
+  configDirectory: string,
+): string | null => {
+  const missing = missingRepositoryInputs()
+  if (missing.length > 0) {
+    return `Context types skipped: the Tend repository environment is missing ${missing.join(", ")}.`
+  }
+  const stampPath = installedByPath(configDirectory)
+  if (
+    existsSync(stampPath) &&
+    readFileSync(stampPath, "utf8") === TEND_BUILD_ID
+  ) {
+    return `Context types are already current at ${join(configDirectory, "types")}.`
+  }
+  return null
+}
+
+/**
+ * Best-effort installation: source-tree daemons can keep an editor's
  * contract current; bundled ones say why they cannot and carry on.
  */
-export const installContextTypesIfPossible = (configDirectory: string): string => {
+export const installContextTypesIfPossible = (
+  configDirectory: string,
+): string => {
   try {
-    const missing = missingRepositoryInputs()
-    if (missing.length > 0) {
-      return `Context types skipped: the Tend repository environment is missing ${missing.join(", ")}.`
-    }
-
-    const stampPath = installedByPath(configDirectory)
-    if (
-      existsSync(stampPath) &&
-      readFileSync(stampPath, "utf8") === TEND_BUILD_ID
-    ) {
-      return `Context types are already current at ${join(configDirectory, "types")}.`
-    }
-
+    const skip = contextTypesInstallSkipReason(configDirectory)
+    if (skip !== null) return skip
     installContextTypes(configDirectory)
-    writeFileSync(installedByPath(configDirectory), TEND_BUILD_ID)
-    return `Context types installed at ${join(configDirectory, "types")}.`
+    return installedContextTypesSentence(configDirectory)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     return `Context types were not installed: ${message}`

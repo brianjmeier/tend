@@ -22,13 +22,15 @@
 
 import { stat } from "node:fs/promises"
 import { builtinModules } from "node:module"
-import { basename, dirname, join, relative, resolve } from "node:path"
+import { basename, dirname, join, relative, resolve, sep } from "node:path"
 
 import {
   CONTEXT_VIEW_MODULES,
+  DAEMON_SDK_SPECIFIERS,
   MAXIMUM_CONTEXT_VIEW_BYTES,
   SHARED_UI_ALIAS,
 } from "./context-view-surface"
+import { MAXIMUM_DETAIL_LENGTH } from "./loop-host"
 import {
   buildContextViewStyles,
   contextViewStylesSnippet,
@@ -136,10 +138,18 @@ const contextViewModules = new Map(
   ]),
 )
 
-const externalSpecifierPattern = new RegExp(
-  `^(${Object.keys(CONTEXT_VIEW_MODULES)
-    .map((specifier) => specifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join("|")})$`,
+/** What `describeViewBuildFailure` prepends — the fence's chain budget
+ *  subtracts it so the whole recorded line survives `clampDetail`. */
+const VIEW_BUILD_FAILURE_PREFIX = "context view build failed: "
+
+const escapePattern = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+const specifierAlternation = (specifiers: readonly string[]): RegExp =>
+  new RegExp(`^(${specifiers.map(escapePattern).join("|")})$`)
+
+const externalSpecifierPattern = specifierAlternation(
+  Object.keys(CONTEXT_VIEW_MODULES),
 )
 
 /**
@@ -152,27 +162,22 @@ const externalSpecifierPattern = new RegExp(
  * because the offending import is usually hops away from the view and
  * invisible from it.
  *
- * The sentence is built for where it lands: `context-hosting.ts` clamps a
- * view failure to its first line and 240 characters (`clampDetail`), so the
- * chain is shortened from the middle to fit one line. Separators are plain
- * ASCII — Bun re-encodes non-ASCII in resolver errors.
+ * The sentence is built for where it lands: a recorded view failure keeps
+ * its first line, `MAXIMUM_DETAIL_LENGTH` characters (`clampDetail`,
+ * `loop-host.ts`), so the chain is shortened from the middle to fit one
+ * line under that bound less this module's own failure prefix. Separators
+ * are plain ASCII — Bun re-encodes non-ASCII in resolver errors.
  */
 const modulePathKey = (path: string): string =>
   path.replace(/\.(?:ts|tsx|js|jsx)$/, "")
 
-const escapePattern = (value: string): string =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-
-const servedViewSpecifiers = new Set(Object.keys(CONTEXT_VIEW_MODULES))
-const bareBuiltinSpecifierPattern = new RegExp(
-  `^(${builtinModules
-    .filter(
-      (specifier) =>
-        !specifier.startsWith("node:") && !servedViewSpecifiers.has(specifier),
-    )
-    .map(escapePattern)
-    .join("|")})$`,
+/* The served table claims its members before the fence sees them, so the
+   builtin list needs no carve-outs. */
+const bareBuiltinSpecifierPattern = specifierAlternation(
+  builtinModules.filter((specifier) => !specifier.startsWith("node:")),
 )
+
+const daemonSdkSpecifierPattern = specifierAlternation(DAEMON_SDK_SPECIFIERS)
 
 const viewImportChain = (
   viewPath: string,
@@ -187,6 +192,8 @@ const viewImportChain = (
   while (modules[0] !== entry) {
     const parent = parents.get(modules[0] ?? "")
     if (parent === undefined) {
+      /* No recorded parent and not the entry file itself: a hop the
+         recorder never saw (an aliased import, say) — show the gap. */
       if (basename(paths.get(modules[0] ?? "") ?? "") !== basename(viewPath)) {
         missingParent = true
         modules.unshift(entry)
@@ -196,32 +203,32 @@ const viewImportChain = (
     modules.unshift(modulePathKey(parent))
   }
   const entryPath = paths.get(modules[0] ?? "") ?? viewPath
-  const displayPath = (module: string, index: number): string => {
-    if (index === 0 && basename(paths.get(module) ?? "") === basename(viewPath)) {
-      return "tend.view.tsx"
-    }
-    const displayed = relative(dirname(entryPath), paths.get(module) ?? module)
-    return displayed === "" ? "tend.view.tsx" : displayed
-  }
+  const displayPath = (module: string): string =>
+    relative(dirname(entryPath), paths.get(module) ?? module)
+      .split(sep)
+      .join("/")
   const chain = modules.map(displayPath)
   if (missingParent) chain.splice(1, 0, "...")
   chain.push(specifier)
   return chain.join(" -> ")
 }
 
-const shortenViewImportChain = (chain: string, maximumLength: number): string => {
-  if (chain.length <= maximumLength) return chain
+const shortenViewImportChain = (
+  chain: string,
+  maximumLength: number,
+): string => {
   const hops = chain.split(" -> ")
-  if (hops.length < 3) return chain
-  const shortened = [
-    hops[0],
-    "...",
-    ...(hops.length > 3 ? [hops.at(-2)] : []),
-    hops.at(-1),
-  ].join(" -> ")
-  return shortened.length <= maximumLength
-    ? shortened
-    : [hops[0], "...", hops.at(-1)].join(" -> ")
+  const candidates = [
+    chain,
+    ...(hops.length >= 4
+      ? [[hops[0], "...", hops.at(-2), hops.at(-1)].join(" -> ")]
+      : []),
+    ...(hops.length >= 3 ? [[hops[0], "...", hops.at(-1)].join(" -> ")] : []),
+  ]
+  return (
+    candidates.find((candidate) => candidate.length <= maximumLength) ??
+    candidates.at(-1)!
+  )
 }
 
 const viewWorldFencePlugin = (viewPath: string): Bun.BunPlugin => ({
@@ -229,48 +236,45 @@ const viewWorldFencePlugin = (viewPath: string): Bun.BunPlugin => ({
   setup(build) {
     const parents = new Map<string, string>()
     const paths = new Map([[modulePathKey(viewPath), viewPath]])
+    /* `onResolve` hands over one hop; the chain needs them all. This
+       recorder claims nothing (always defers) and remembers parent edges
+       so a refusal can walk back to the entry. */
+    build.onResolve({ filter: /.*/ }, ({ path, importer }) => {
+      if (importer !== "") {
+        paths.set(modulePathKey(importer), importer)
+        if (path.startsWith(".")) {
+          parents.set(modulePathKey(resolve(dirname(importer), path)), importer)
+        }
+      }
+      return undefined
+    })
     const refuse = (specifier: string, importer: string, remedy: string) => {
-      const maximumChainLength = 200 - " -- ".length - remedy.length
-      paths.set(modulePathKey(importer), importer)
+      const maximumChainLength =
+        MAXIMUM_DETAIL_LENGTH -
+        VIEW_BUILD_FAILURE_PREFIX.length -
+        " -- ".length -
+        remedy.length
       const chain = shortenViewImportChain(
         viewImportChain(viewPath, importer, specifier, parents, paths),
         maximumChainLength,
       )
       throw new Error(`${chain} -- ${remedy}`)
     }
+    const browserRemedy = (specifier: string): string =>
+      `a view renders in the browser, where ${specifier} does not exist; do that work in tend.context.ts and put its result in the draw.`
     build.onResolve({ filter: /^node:/ }, ({ path, importer }) =>
-      refuse(
-        path,
-        importer,
-        `a view renders in the browser, where ${path} does not exist; do that work in tend.context.ts and put its result in the draw.`,
-      ),
+      refuse(path, importer, browserRemedy(path)),
     )
-    build.onResolve({ filter: /^(?:tend|tend\/terminals)$/ }, ({ path, importer }) =>
+    build.onResolve({ filter: bareBuiltinSpecifierPattern }, ({ path, importer }) =>
+      refuse(path, importer, browserRemedy(path)),
+    )
+    build.onResolve({ filter: daemonSdkSpecifierPattern }, ({ path, importer }) =>
       refuse(
         path,
         importer,
         "the daemon SDK does not reach the browser; a view receives its data through the draw and answers through dispatch.",
       ),
     )
-    build.onResolve(
-      { filter: bareBuiltinSpecifierPattern },
-      ({ path, importer }) =>
-        refuse(
-          path,
-          importer,
-          `a view renders in the browser, where ${path} does not exist; do that work in tend.context.ts and put its result in the draw.`,
-        ),
-    )
-    /* `onResolve` hands over one hop; the chain needs them all. This
-       recorder is registered last, claims nothing (always defers), and only
-       remembers parent edges so a refusal can walk back to the entry. */
-    build.onResolve({ filter: /.*/ }, ({ path, importer }) => {
-      if (importer !== "" && path.startsWith(".")) {
-        paths.set(modulePathKey(importer), importer)
-        parents.set(modulePathKey(resolve(dirname(importer), path)), importer)
-      }
-      return undefined
-    })
   },
 })
 
@@ -382,5 +386,5 @@ const describeViewBuildFailure = (reason: unknown): string => {
     .filter((message) => message.length > 0)
   return messages.length === 0
     ? "context view build failed"
-    : `context view build failed: ${messages.join("; ")}`
+    : `${VIEW_BUILD_FAILURE_PREFIX}${messages.join("; ")}`
 }
