@@ -1,8 +1,9 @@
 /**
  * The editor contract (§12): `install-context-types` writes into a GIVEN
- * config directory a `tsconfig.json` and vendored declarations for exactly
- * the modules the daemon serves a context's imports — `tend`,
- * `tend/terminals`, and the view's `tend/ui` — so an editor opening
+ * config directory a `tsconfig.json` and vendored declarations for the
+ * modules the daemon serves a context's imports — `tend`,
+ * `tend/terminals`, and the view's `tend/ui` — plus the Node builtins the
+ * daemon-side bundle genuinely supports, so an editor opening
  * `<configDir>/contexts/<dir>/tend.context.ts` or `tend.view.tsx`
  * typechecks it against exactly those surfaces.
  *
@@ -49,7 +50,7 @@ const SERVED_MODULE_ENTRIES: Readonly<Record<string, string>> = Object.freeze({
   "tend/ui": "ui/src/tend-ui.tsx",
 })
 
-/** What `tend/ui`'s declarations lean on, copied from the repo's own. */
+/** The declarations context code and `tend/ui` lean on, copied from the repo's own. */
 const VENDORED_TYPE_PACKAGES: ReadonlyArray<{
   readonly name: string
   readonly directory: string
@@ -57,6 +58,8 @@ const VENDORED_TYPE_PACKAGES: ReadonlyArray<{
   { name: "react", directory: "node_modules/@types/react" },
   { name: "react-dom", directory: "node_modules/@types/react-dom" },
   { name: "csstype", directory: "node_modules/csstype" },
+  { name: "node", directory: "node_modules/@types/node" },
+  { name: "undici-types", directory: "node_modules/undici-types" },
 ])
 
 const declarationPathFor = (entry: string): string =>
@@ -177,10 +180,11 @@ const editorTsconfig = () => ({
     strict: true,
     noEmit: true,
     skipLibCheck: true,
-    /* No ambient packages: the served modules and the vendored React types
-       are the whole contract. Runtime ambients (Bun's globals) are a
-       userland choice, not something the daemon serves. */
-    types: [],
+    /* Node's ambients are served because the daemon-side bundle really has
+       them. The view build's fence keeps `node:` imports out of shipped views;
+       Bun's globals remain a userland choice, not something the daemon serves. */
+    typeRoots: ["./types/vendor"],
+    types: ["node"],
     lib: ["ES2022", "DOM", "DOM.Iterable"],
     baseUrl: ".",
     paths: {
