@@ -34,6 +34,10 @@ import {
 } from "./daemon-sidecar-lifecycle"
 import { startDaemonServer } from "./daemon-server"
 import { captureRemoteArtifactGeneration } from "./artifact-generation-capture"
+import {
+  supervisingPidFromArgument,
+  watchSupervisingProcess,
+} from "./daemon-supervisor"
 import { buildProcedures, makeActionProcedureResolver } from "./procedures"
 import {
   assertEmbeddedProgramAdapterSources,
@@ -58,6 +62,10 @@ const argumentValue = (flag: string): string | undefined => {
   const at = Bun.argv.indexOf(flag)
   return at === -1 ? undefined : Bun.argv[at + 1]
 }
+
+const supervisingPid = supervisingPidFromArgument(
+  argumentValue("--supervising-pid"),
+)
 
 const socketPath = (() => {
   const value = argumentValue("--socket-path")
@@ -165,6 +173,14 @@ process.once("SIGTERM", () => {
 })
 process.once("SIGINT", () => {
   void shutdown()
+})
+watchSupervisingProcess({
+  supervisingPid,
+  intervalMs: 2_000,
+  onSupervisorExit: () => {
+    console.error("[tend] The supervising Tend shell exited; draining daemon.")
+    void shutdown()
+  },
 })
 
 const boot = bootDaemonWithRollback({

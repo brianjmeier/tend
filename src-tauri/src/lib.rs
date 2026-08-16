@@ -162,6 +162,9 @@ impl NativeState {
             &self.linux_runtime_path,
             &self.linux_daemon_bundle_path,
             &self.linux_artifact_descriptor_path,
+            // A LaunchAgent begins after the shell that writes this plist has
+            // gone; unlike a direct shell spawn, it has no live supervisor.
+            None,
         );
         daemon::sidecar_path()
             .and_then(|program| self.launch_agent.install(&program, &arguments))
@@ -440,6 +443,16 @@ fn begin_shutdown<R: Runtime>(app: &tauri::AppHandle<R>) {
     }
 }
 
+/// Main-window close is deliberately intercepted and hidden, so only the app
+/// exit events retire the daemon. `Destroyed` still owns its native cleanup,
+/// but hiding a window must leave sessions and their daemon alive.
+fn begin_exit_shutdown<R: Runtime>(app: &tauri::AppHandle<R>) {
+    begin_shutdown(app);
+    if let Some(state) = app.try_state::<NativeState>() {
+        state.daemon.shutdown(&state.socket_path);
+    }
+}
+
 fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
         let shown = window.show().is_ok();
@@ -559,7 +572,7 @@ pub fn run() {
             has_visible_windows: false,
             ..
         } => show_main_window(app),
-        tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => begin_shutdown(app),
+        tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => begin_exit_shutdown(app),
         _ => {}
     });
 }

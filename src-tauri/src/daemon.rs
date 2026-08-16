@@ -147,6 +147,9 @@ struct EnsureState {
     /// by a join against a matching build. One flag is the whole difference
     /// between replacing an outdated daemon and killing a daemon repeatedly.
     replace_attempted: bool,
+    /// Exit reaches both `ExitRequested` and `Exit`; the first owns retirement
+    /// so the second never signals a pid a daemon has released.
+    shutdown_started: bool,
 }
 
 #[derive(Debug, Default)]
@@ -400,18 +403,19 @@ pub(crate) fn probe_tend_health(path: &Path) -> SocketProbe {
     }
 }
 
-/// The daemon's whole command line: where to listen and where the contexts
-/// are. Everything else — the state directory included — the daemon derives
-/// from the socket path itself, so there is no repository and no registry to
-/// name here.
+/// The daemon's whole command line: where to listen, where the contexts are,
+/// and, for a shell-spawned local daemon, who supervises it. Everything else —
+/// the state directory included — the daemon derives from the socket path
+/// itself, so there is no repository and no registry to name here.
 pub fn daemon_arguments(
     socket_path: &Path,
     settings: &TendSettings,
     linux_runtime_path: &Path,
     linux_daemon_bundle_path: &Path,
     linux_artifact_descriptor_path: &Path,
+    supervising_pid: Option<u32>,
 ) -> Vec<String> {
-    vec![
+    let mut arguments = vec![
         "--socket-path".into(),
         socket_path.to_string_lossy().into_owned(),
         "--contexts-directory".into(),
@@ -424,7 +428,11 @@ pub fn daemon_arguments(
         linux_artifact_descriptor_path
             .to_string_lossy()
             .into_owned(),
-    ]
+    ];
+    if let Some(pid) = supervising_pid {
+        arguments.extend(["--supervising-pid".into(), pid.to_string()]);
+    }
+    arguments
 }
 
 pub fn sidecar_path() -> Result<std::path::PathBuf, ()> {
@@ -457,6 +465,7 @@ pub(crate) fn daemon_command(program: &Path, arguments: Vec<String>) -> StdComma
 const RETIREMENT_POLL_INTERVAL: Duration = Duration::from_millis(100);
 const RETIREMENT_TERM_GRACE: Duration = Duration::from_millis(1_500);
 const RETIREMENT_KILL_GRACE: Duration = Duration::from_millis(500);
+const SHUTDOWN_TERM_GRACE: Duration = Duration::from_secs(6);
 
 /// The pid lock the daemon writes beside its socket, as this side reads it.
 ///
@@ -593,6 +602,66 @@ fn retire_daemon(socket_path: &Path) -> bool {
     false
 }
 
+/// Retire the daemon this shell leaves behind when the app itself exits.
+///
+/// Unlike upgrade retirement, this has no safe adopt fallback: Tend's sessions
+/// survive a daemon crash already, while a shell that exits and leaves its
+/// daemon makes the next app silently join code from a past install. A child
+/// handle names the exact process this shell spawned. Once readiness released
+/// that handle, the strict lock plus a valid health response are the only
+/// authority to signal an adopted daemon.
+fn retire_daemon_on_shutdown(child: Option<&mut Child>, socket_path: &Path) {
+    if let Some(child) = child {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            return;
+        }
+        let Ok(pid) = i32::try_from(child.id()) else {
+            return;
+        };
+        if pid <= 0 {
+            return;
+        }
+        match signal_process(pid, libc::SIGTERM) {
+            Ok(()) if wait_for_child_exit(child, SHUTDOWN_TERM_GRACE) => return,
+            Ok(()) => {}
+            Err(_) => return,
+        }
+        if signal_process(pid, libc::SIGKILL).is_ok() {
+            let _ = child.wait();
+        }
+        return;
+    }
+
+    /* The valid health response is the destructive-signal gate. The lock is
+       still the only document permitted to name the pid, and the socket stays
+       the exit verdict as it does for the upgrade-retire path above. */
+    if !daemon_still_answers(socket_path) {
+        return;
+    }
+    let Some(pid) = daemon_lock_pid(socket_path) else {
+        return;
+    };
+    match signal_process(pid, libc::SIGTERM) {
+        Ok(()) if wait_for_retirement(socket_path, SHUTDOWN_TERM_GRACE) => return,
+        Ok(()) => {}
+        Err(_) => return,
+    }
+    let _ = signal_process(pid, libc::SIGKILL);
+}
+
+fn wait_for_child_exit(child: &mut Child, grace: Duration) -> bool {
+    let deadline = Instant::now() + grace;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return true,
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(RETIREMENT_POLL_INTERVAL)
+            }
+            Ok(None) | Err(_) => return false,
+        }
+    }
+}
+
 fn spawn_daemon(arguments: Vec<String>) -> Result<Child, ()> {
     let mut command = daemon_command(&sidecar_path()?, arguments);
     // Retaining this handle distinguishes a slow startup from a dead child.
@@ -602,6 +671,22 @@ fn spawn_daemon(arguments: Vec<String>) -> Result<Child, ()> {
 }
 
 impl DaemonCoordinator {
+    /// The shell, not a hidden main window, owns its local daemon's lifetime.
+    /// The exit callback is synchronous so shutdown has its bounded drain
+    /// before Tauri takes the process away from the sidecar's supervisor watch.
+    pub fn shutdown(&self, socket_path: &Path) {
+        let mut state = match self.state.lock() {
+            Ok(guard) => guard,
+            Err(_) => return,
+        };
+        if state.shutdown_started {
+            return;
+        }
+        state.shutdown_started = true;
+        retire_daemon_on_shutdown(state.spawned_child.as_mut(), socket_path);
+        state.spawned_child = None;
+    }
+
     pub fn ensure(
         &self,
         socket_path: &Path,
@@ -663,6 +748,7 @@ impl DaemonCoordinator {
                     linux_runtime_path,
                     linux_daemon_bundle_path,
                     linux_artifact_descriptor_path,
+                    Some(std::process::id()),
                 );
                 let child = match spawn_daemon(arguments) {
                     Ok(child) => child,
@@ -1266,10 +1352,9 @@ mod tests {
         std::fs::remove_dir_all(directory).expect("remove retirement fixture");
     }
 
-    /// Exactly five flags: the daemon derives its state directory from the
-    /// socket path and holds no repository and no registry. A flag added here
-    /// is a flag the daemon has to be taught to refuse or obey — the command
-    /// line is a wire contract like any other.
+    /// The shell's paths and supervisor pid are the daemon's entire local
+    /// command line. A flag added here is a flag the daemon has to be taught
+    /// to refuse or obey — the command line is a wire contract like any other.
     #[test]
     fn the_daemon_is_started_with_exactly_its_stable_paths() {
         let settings = TendSettings {
@@ -1287,6 +1372,7 @@ mod tests {
                 Path::new("/Applications/Tend.app/Contents/Resources/tend-bun-linux-x64.gz"),
                 Path::new("/Applications/Tend.app/Contents/Resources/tend-daemon-linux-x64.mjs"),
                 Path::new("/Applications/Tend.app/Contents/Resources/tend-linux-x64.artifact.json"),
+                Some(4242),
             ),
             vec![
                 "--socket-path",
@@ -1299,7 +1385,35 @@ mod tests {
                 "/Applications/Tend.app/Contents/Resources/tend-daemon-linux-x64.mjs",
                 "--linux-artifact-descriptor-path",
                 "/Applications/Tend.app/Contents/Resources/tend-linux-x64.artifact.json",
+                "--supervising-pid",
+                "4242",
             ]
+        );
+    }
+
+    /// A login agent outlives the shell that writes its plist, so a supervisor
+    /// pid there would be a dead process number that shuts the daemon down at
+    /// launch. The direct-spawn ratchet above owns the opposite contract.
+    #[test]
+    fn an_unsupervised_daemon_receives_no_shell_pid() {
+        let settings = TendSettings {
+            appearance: Default::default(),
+            contexts_directory: "/contexts".into(),
+            repository_path: None,
+            context_order: Default::default(),
+            board_enabled: false,
+        };
+
+        assert!(
+            !daemon_arguments(
+                Path::new("/runtime/tend.sock"),
+                &settings,
+                Path::new("/runtime/bun.gz"),
+                Path::new("/runtime/daemon.mjs"),
+                Path::new("/runtime/artifact.json"),
+                None,
+            )
+            .contains(&"--supervising-pid".to_owned())
         );
     }
 
