@@ -257,6 +257,31 @@ select:focus-visible {
   @apply cursor-wait opacity-[0.42];
 }
 
+/* A control with a dispatch in flight says so in place: the content yields
+   to a small turning ring, so the hand that pressed knows the press took —
+   even when the work behind it clones a whole repository. */
+.icon-action--busy {
+  @apply relative text-transparent;
+}
+
+.icon-action--busy::after {
+  content: "";
+  @apply absolute size-[13px] border-[1.5px] border-muted border-t-transparent rounded-full;
+  animation: icon-action-turn 0.8s linear infinite;
+}
+
+@keyframes icon-action-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-action--busy::after {
+    animation: none;
+  }
+}
+
 .icon-action--lg {
   @apply size-11 m-0;
 }
@@ -310,31 +335,6 @@ select:focus-visible {
 
 .app-bar__reload-failure {
   @apply max-w-[min(360px,30vw)] text-critical-text type-mono-fact;
-}
-
-.board-order {
-  @apply inline-flex h-[33px] items-center gap-1.5 px-2 border border-line/32 rounded-control bg-surface text-muted;
-  transition: var(--transition-hover);
-}
-
-.board-order:focus-within {
-  @apply border-accent text-accent;
-}
-
-.board-order select {
-  @apply max-w-[150px] border-0 outline-0 bg-transparent text-ink type-mono-fact cursor-pointer;
-}
-
-.board-order:has(select:disabled) {
-  @apply opacity-[0.42];
-}
-
-.board-order select:disabled {
-  @apply cursor-default;
-}
-
-.app-bar__order-failure {
-  @apply max-w-[min(260px,24vw)] text-critical-text type-mono-fact;
 }
 
 .board-search {
@@ -762,6 +762,20 @@ select:focus-visible {
   @apply max-w-[480px] mt-16 mx-auto mb-0 text-muted font-sans text-region leading-[1.6] text-center;
 }
 
+/* A resting session's stage: the sentence, then the one thing to do about
+   it. The wait wears the leaf, centered where the button stood. */
+.stage__resting {
+  @apply grid justify-items-center gap-[18px];
+}
+
+.stage__resting .stage__empty {
+  @apply mb-0;
+}
+
+.stage__refusal {
+  @apply max-w-[480px] m-0 text-critical-text font-sans text-card leading-[1.5] text-center;
+}
+
 /* The way back, beside the wordmark — visible only while something is on
    the stage. */
 .app-bar__back {
@@ -786,23 +800,37 @@ select:focus-visible {
   @apply outline-[3px] outline-solid outline-drop-outline bg-drop-bg;
 }
 
-/* Another context is being dragged and would take this one's slot — a
-   quieter mark than a session drop, because nothing is moving between
-   regions, only the row order. */
-.context-region--reorder-target {
-  @apply outline-2 outline-solid outline-drop-eligible-outline outline-offset-3;
+/* The dragged context, lifted: the column itself rides the pointer — still
+   a column, never a chip — carried by an inline transform the drag writes
+   directly. It floats above its neighbours, deaf to the pointer so nothing
+   under the hand lights up, while its empty slot shows where it stands in
+   the rehearsed order. No transition on transform here: the drag writes it
+   per move, and the landing is a FLIP the renderer plays. */
+.context-region--lifting {
+  @apply relative z-[5] opacity-[0.92] shadow-[0_18px_44px_var(--shadow)] pointer-events-none;
 }
 
 /* The title bar doubles as the region's own drag handle: dragging it
    reorders the contexts, in both modes. */
+/* One centered row: name, the +, the count, the caret — the fold button is
+   30px tall while the name is one text line, so anything but centering
+   leaves the caret visibly lower than the words beside it. */
 .context-region__header {
-  @apply flex items-start justify-between gap-2.5 cursor-grab select-none;
+  @apply flex items-center justify-between gap-2.5 cursor-grab select-none;
+}
+
+/* Air between the title bar and the rule below it: the + (and its hover
+   wash) reaches lower than the words, so without this it sits on the line.
+   Scoped to open regions — a closed card's title bar is its last line, and
+   owes nothing below itself. */
+.context-region:not(.context-region--collapsed) > .context-region__header {
+  @apply mb-[7px];
 }
 
 /* Name and count share the title line, the count kept to the right — the
    mockup's column header — instead of stacking into a two-line block. */
 .context-region__title {
-  @apply flex min-w-0 flex-auto items-baseline justify-between gap-2.5;
+  @apply flex min-w-0 flex-auto items-center justify-between gap-2.5;
 }
 
 /* Margin note: context-authored status. Configured presentation, not a live
@@ -910,6 +938,158 @@ select:focus-visible {
 
 .context-region__count {
   @apply flex-none text-muted text-meta font-medium tracking-[0.08em] uppercase whitespace-nowrap;
+}
+
+/* ————— the region's + —————
+   The title bar's action slot: empty chrome the interior portals the
+   region's + into (`RegionAdd`), right of the name. Empty, it must cost the
+   line nothing — hence no minimum size of its own. */
+.context-region__title-actions {
+  @apply inline-flex flex-none items-center;
+}
+
+.region-add__glyph {
+  @apply text-body leading-none;
+}
+
+/* ————— Tend's loader —————
+   The brand's leaf, swaying in the wind: an irregular rock about its stem
+   with a little sideways drift, so it reads as weather rather than as a
+   spinner's clockwork. One animation, uneven keyframes — the unevenness is
+   what makes it a leaf. */
+.tend-loader {
+  @apply inline-flex size-[30px] flex-none items-center justify-center text-muted;
+}
+
+.tend-loader__leaf {
+  transform-origin: 25% 90%;
+  animation: tend-leaf-sway 2.8s ease-in-out infinite;
+}
+
+@keyframes tend-leaf-sway {
+  0% {
+    transform: rotate(-12deg) translateX(0);
+  }
+  30% {
+    transform: rotate(8deg) translateX(1.5px);
+  }
+  50% {
+    transform: rotate(-3deg) translateX(0.5px);
+  }
+  72% {
+    transform: rotate(11deg) translateX(2px);
+  }
+  100% {
+    transform: rotate(-12deg) translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tend-loader__leaf {
+    animation: tend-leaf-breathe 2.4s ease-in-out infinite alternate;
+  }
+
+  @keyframes tend-leaf-breathe {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0.35;
+    }
+  }
+}
+
+/* ————— the skeleton card —————
+   A session card's paper holding placeholder bars: the shimmer slides a
+   brighter band through each bar so the column shows where the arriving
+   session will land. Geometry mirrors `.session-card`. */
+.skeleton-card {
+  @apply grid gap-[9px] p-2.5 border border-card-border rounded-card bg-card-bg;
+}
+
+.skeleton-card__row {
+  @apply flex gap-2;
+}
+
+.skeleton-card__bar {
+  @apply block h-2.5 rounded-bar;
+  background: linear-gradient(
+    90deg,
+    var(--hairline) 25%,
+    var(--line) 50%,
+    var(--hairline) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.8s linear infinite;
+}
+
+.skeleton-card__bar--title {
+  @apply w-[62%];
+}
+
+.skeleton-card__bar--chip {
+  @apply w-16 h-[14px];
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-card__bar {
+    animation: none;
+    background: var(--hairline);
+  }
+}
+
+/* The panel a choosing + opens: fixed and measured from the button when it
+   opens, so neither the board's horizontal scroll nor the rail's vertical
+   one can clip it. It is the one piece of the header where text is meant to
+   be typed and read, so selection comes back on inside it. */
+.region-add__panel {
+  @apply fixed z-(--z-menu) grid gap-2 w-[320px] max-h-[min(420px,60vh)] p-2.5 overflow-y-auto border border-line rounded-field bg-surface-strong shadow-[0_8px_20px_var(--shadow)] select-text;
+}
+
+.region-add__panel input[type="text"],
+.region-add__panel input[type="search"] {
+  @apply w-full h-9 py-1.5 px-2.5 border border-line rounded-field bg-paper-deep type-mono-body;
+}
+
+/* One choice: a full-width quiet row, mono like the data it names. */
+.region-add__option {
+  @apply flex items-baseline gap-2 w-full py-2 px-2.5 overflow-hidden border-0 rounded-bar bg-transparent cursor-pointer type-mono-body text-left;
+  transition: var(--transition-hover);
+}
+
+.region-add__option:hover:not(:disabled) {
+  @apply text-accent bg-accent-wash;
+}
+
+.region-add__option:disabled {
+  @apply cursor-default opacity-[0.55];
+}
+
+.region-add__option-title {
+  @apply overflow-hidden flex-auto text-ellipsis whitespace-nowrap;
+}
+
+.region-add__option-note {
+  @apply flex-none text-muted text-stamp tracking-[0.06em] uppercase;
+}
+
+/* The panel's own quiet line: an empty pile, a refusal, a hint. */
+.region-add__note {
+  @apply m-0 py-0 px-0.5 text-muted font-sans text-note leading-[1.4];
+  overflow-wrap: anywhere;
+}
+
+.region-add__note--critical {
+  @apply text-critical-text;
 }
 
 .context-status {
@@ -1037,6 +1217,23 @@ select:focus-visible {
   position: relative;
   @apply flex min-w-0 flex-wrap items-center justify-between gap-y-2 gap-x-2.5 py-2 px-2.5 border border-card-border rounded-card bg-card-bg cursor-grab font-mono select-none;
   transition: background-color var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
+}
+
+/* A session at rest greys, and greying is all that happens to it: the card
+   keeps the slot it was standing in (`ui/src/card-order.ts`), because a
+   card that jumped the moment its agent stopped would leave the person
+   hunting for where it went. It is still a card to open — that is how the
+   session is woken — so the ink stays readable and the whole thing comes
+   back up under the hand rather than sitting there as a tombstone. Before
+   the dragged rule, so a resting card being carried still fades like any
+   other. */
+.session-card--resting {
+  @apply border-hairline bg-paper-deep opacity-[0.55];
+}
+
+.session-card--resting:hover,
+.session-card--resting:focus-within {
+  @apply opacity-[0.85];
 }
 
 .session-card--dragging {
@@ -2659,6 +2856,13 @@ select:focus-visible {
 
 .session-row:hover {
   @apply bg-paper-deep;
+}
+
+/* The same grey the card wears, in the row's smaller voice — the hollow dot
+   already says resting, so this only keeps the rail agreeing with the
+   column it folded out of. */
+.session-row--resting {
+  @apply opacity-[0.66];
 }
 
 .session-row__dot {
