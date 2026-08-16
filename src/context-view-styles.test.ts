@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { compile } from "tailwindcss"
@@ -49,6 +49,66 @@ describe("context-authored view styles", () => {
     expect(files.map((file) => file.relativePath)).toEqual([
       ".tend-ui/carried.tsx",
       "z/later.ts",
+    ])
+  })
+
+  test("scans a symlinked context directory at its logical relative path", async () => {
+    const root = mkdtempSync(join(tmpdir(), "tend-style-scan-"))
+    const contextsDirectory = join(root, "contexts")
+    const linkedTarget = join(root, "elsewhere", "linked-context")
+    mkdirSync(join(contextsDirectory, "plain-context"), { recursive: true })
+    mkdirSync(linkedTarget, { recursive: true })
+    writeFileSync(
+      join(contextsDirectory, "plain-context", "tend.view.tsx"),
+      `"mt-7"`,
+    )
+    writeFileSync(join(linkedTarget, "tend.view.tsx"), `"mt-8"`)
+    symlinkSync(linkedTarget, join(contextsDirectory, "linked-context"))
+
+    const files = await scanStyleCandidates([contextsDirectory])
+
+    expect(files.map((file) => file.relativePath)).toEqual([
+      "linked-context/tend.view.tsx",
+      "plain-context/tend.view.tsx",
+    ])
+    expect(files[0]?.path).toBe(
+      join(contextsDirectory, "linked-context", "tend.view.tsx"),
+    )
+  })
+
+  test("scans a symlinked candidate file", async () => {
+    const root = mkdtempSync(join(tmpdir(), "tend-style-scan-"))
+    const targetRoot = mkdtempSync(join(tmpdir(), "tend-style-target-"))
+    const target = join(targetRoot, "candidate.tsx")
+    writeFileSync(target, `"mt-8"`)
+    symlinkSync(target, join(root, "linked.tsx"))
+
+    const files = await scanStyleCandidates([root])
+
+    expect(files.map((file) => file.relativePath)).toEqual(["linked.tsx"])
+  })
+
+  test("skips dangling symlinks", async () => {
+    const root = mkdtempSync(join(tmpdir(), "tend-style-scan-"))
+    writeFileSync(join(root, "candidate.tsx"), `"mt-8"`)
+    symlinkSync(join(root, "missing.tsx"), join(root, "dangling.tsx"))
+
+    const files = await scanStyleCandidates([root])
+
+    expect(files.map((file) => file.relativePath)).toEqual(["candidate.tsx"])
+  })
+
+  test("terminates a symlink cycle without collecting files twice", async () => {
+    const root = mkdtempSync(join(tmpdir(), "tend-style-scan-"))
+    const directory = join(root, "context")
+    mkdirSync(directory)
+    writeFileSync(join(directory, "tend.view.tsx"), `"mt-8"`)
+    symlinkSync(".", join(directory, "self"))
+
+    const files = await scanStyleCandidates([root])
+
+    expect(files.map((file) => file.relativePath)).toEqual([
+      "context/tend.view.tsx",
     ])
   })
 
@@ -104,6 +164,34 @@ describe("context-authored view styles", () => {
     expect(second.hash).not.toBe(first.hash)
     expect(second.css).toContain(".mt-8")
     expect(second.css).not.toContain(".mt-7")
+  })
+
+  test("includes and invalidates styles from a symlinked context directory", async () => {
+    const root = mkdtempSync(join(tmpdir(), "tend-view-styles-"))
+    const contextsDirectory = join(root, "contexts")
+    const linkedTarget = join(root, "elsewhere", "linked-context")
+    const contextDirectory = join(contextsDirectory, "linked-context")
+    mkdirSync(linkedTarget, { recursive: true })
+    mkdirSync(contextsDirectory, { recursive: true })
+    symlinkSync(linkedTarget, contextDirectory)
+    const viewPath = join(linkedTarget, "tend.view.tsx")
+    writeFileSync(
+      viewPath,
+      `export default () => <section className="mt-12">Linked</section>`,
+    )
+
+    const first = await buildContextViewStyles(contextDirectory)
+
+    writeFileSync(
+      viewPath,
+      `export default () => <section className="mt-13">Changed</section>`,
+    )
+    const second = await buildContextViewStyles(contextDirectory)
+
+    expect(first.css).toContain(".mt-12")
+    expect(second.hash).not.toBe(first.hash)
+    expect(second.css).toContain(".mt-13")
+    expect(second.css).not.toContain(".mt-12")
   })
 
   test("adopts each fingerprint once through its global symbol guard", () => {

@@ -1,7 +1,7 @@
 /// <reference path="./css-text.d.ts" />
 
 import { createHash } from "node:crypto"
-import { readdir, readFile } from "node:fs/promises"
+import { readdir, readFile, realpath, stat } from "node:fs/promises"
 import { extname, relative, resolve, sep } from "node:path"
 import { compile } from "tailwindcss"
 import themeCss from "tailwindcss/theme.css" with { type: "text" }
@@ -30,6 +30,11 @@ const compareText = (left: string, right: string): number =>
 const isSkippedDirectory = (name: string): boolean =>
   name === "node_modules" || (name.startsWith(".") && name !== ".tend-ui")
 
+const isMissingOrLinkCycle = (error: unknown): boolean => {
+  const code = (error as NodeJS.ErrnoException)?.code
+  return code === "ENOENT" || code === "ELOOP"
+}
+
 /** Reads every source file Tailwind may draw utility candidates from. */
 export const scanStyleCandidates = async (
   roots: readonly string[],
@@ -41,7 +46,18 @@ export const scanStyleCandidates = async (
     root: string,
     directory: string,
     rootIndex: number,
+    ancestors: ReadonlySet<string>,
   ): Promise<void> => {
+    let canonical: string
+    try {
+      canonical = await realpath(directory)
+    } catch (error) {
+      if (isMissingOrLinkCycle(error)) return
+      throw error
+    }
+    if (ancestors.has(canonical)) return
+    const nextAncestors = new Set(ancestors)
+    nextAncestors.add(canonical)
     const entries = await readdir(directory, { withFileTypes: true }).catch(
       (error: NodeJS.ErrnoException) => {
         if (error.code === "ENOENT") return []
@@ -51,13 +67,20 @@ export const scanStyleCandidates = async (
     entries.sort((left, right) => compareText(left.name, right.name))
     for (const entry of entries) {
       const path = resolve(directory, entry.name)
-      if (entry.isDirectory()) {
+      let stats
+      try {
+        stats = await stat(path)
+      } catch (error) {
+        if (isMissingOrLinkCycle(error)) continue
+        throw error
+      }
+      if (stats.isDirectory()) {
         if (!isSkippedDirectory(entry.name)) {
-          await visit(root, path, rootIndex)
+          await visit(root, path, rootIndex, nextAncestors)
         }
         continue
       }
-      if (!entry.isFile() || !STYLE_EXTENSIONS.has(extname(entry.name))) {
+      if (!stats.isFile() || !STYLE_EXTENSIONS.has(extname(entry.name))) {
         continue
       }
       if (seen.has(path)) continue
@@ -74,7 +97,7 @@ export const scanStyleCandidates = async (
   }
 
   for (const [rootIndex, root] of roots.entries()) {
-    await visit(resolve(root), resolve(root), rootIndex)
+    await visit(resolve(root), resolve(root), rootIndex, new Set())
   }
 
   return files
