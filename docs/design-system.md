@@ -60,6 +60,19 @@ instead of restating it:
 Add a voice only when a treatment recurs; one-off treatments compose
 primitives (`text-note`, `font-mono`, `leading-[1.5]`, …).
 
+## Contexts
+
+Context-authored views may use Tailwind utilities. At view build time, the
+daemon compiles one content-fingerprinted, cached sheet per contexts root and
+embeds it in the view bundle. The sheet uses the shared design-system tokens,
+so color utilities emit `var(--color-*)` references and continue to follow both
+appearances.
+
+Named component classes and type voices remain the primary authoring surface;
+use raw utilities for layout gaps. Candidate scanning covers the contexts root,
+each context's carried `.tend-ui` directory, and the shared `ui/` directory
+beside the contexts root.
+
 ## Components
 
 The semantic classes are the component names: `session-card`, `tend-chip`,

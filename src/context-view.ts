@@ -28,6 +28,10 @@ import {
   MAXIMUM_CONTEXT_VIEW_BYTES,
   SHARED_UI_ALIAS,
 } from "./context-view-surface"
+import {
+  buildContextViewStyles,
+  contextViewStylesSnippet,
+} from "./context-view-styles"
 
 /**
  * Where a context's shared components live: the `ui` directory beside the
@@ -200,7 +204,14 @@ export const buildContextViewModule = async (
   if (!build.success || output === undefined) {
     throw new Error(describeViewBuildFailure(build.logs))
   }
-  const source = await output.text()
+  const bundledSource = await output.text()
+  let source: string
+  try {
+    const { css, hash } = await buildContextViewStyles(dirname(viewPath))
+    source = `${contextViewStylesSnippet(css, hash)}\n${bundledSource}`
+  } catch (error) {
+    throw new Error(describeViewBuildFailure(error))
+  }
   const bytes = new TextEncoder().encode(source).byteLength
   if (bytes > MAXIMUM_CONTEXT_VIEW_BYTES) {
     throw new Error(

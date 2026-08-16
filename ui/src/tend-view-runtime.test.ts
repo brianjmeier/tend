@@ -109,7 +109,12 @@ describe("the complete view runtime surface", () => {
   )
 
   test("every React and ReactDOM value the editor permits builds as an import", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "tend-runtime-imports-"))
+    const directory = join(
+      mkdtempSync(join(tmpdir(), "tend-runtime-imports-")),
+      "contexts",
+      "demo",
+    )
+    mkdirSync(directory, { recursive: true })
     const react = editorValueExports("react")
     const reactDom = editorValueExports("react-dom")
     const viewPath = join(directory, "tend.view.tsx")

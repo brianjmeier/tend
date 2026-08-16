@@ -16,12 +16,14 @@ export default function PrBabysittersView({
   dispatch,
 }: RegionProps<BabysitterRegion, BabysitterCard>) {
   return (
-    <PullRequestStack
-      pullRequests={draw?.pullRequests ?? []}
-      act="babysit"
-      cta="Babysit"
-      empty="No open pull requests you authored."
-      dispatch={dispatch}
-    />
+    <div className="grid gap-4">
+      <PullRequestStack
+        pullRequests={draw?.pullRequests ?? []}
+        act="babysit"
+        cta="Babysit"
+        empty="No open pull requests you authored."
+        dispatch={dispatch}
+      />
+    </div>
   )
 }

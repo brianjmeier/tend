@@ -195,7 +195,10 @@ describe("the copied context templates", () => {
         if (userOnly !== undefined) {
           expect(context.actions?.[userOnly]?.access).toBe("user")
         }
-        if (view !== null) expect(view.length).toBeGreaterThan(0)
+        if (view !== null) {
+          expect(view.length).toBeGreaterThan(0)
+          if (id === "pr-babysitters") expect(view).toContain(".gap-4")
+        }
         expect(testFiles.length).toBeGreaterThan(0)
         expect(tests.success).toBe(true)
         if (id !== "shells") {

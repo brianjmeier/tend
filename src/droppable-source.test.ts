@@ -64,9 +64,14 @@ describe("copyDefaultSource", () => {
   })
 
   test("the tend/ui copy builds in a bare context with no install step", async () => {
-    const directory = aTargetDirectory()
-    copyDefaultSource("tend/ui", directory)
-    const viewPath = join(directory, "tend.view.tsx")
+    const contextDirectory = join(
+      aTargetDirectory(),
+      "contexts",
+      "bare-context",
+    )
+    mkdirSync(contextDirectory, { recursive: true })
+    copyDefaultSource("tend/ui", contextDirectory)
+    const viewPath = join(contextDirectory, "tend.view.tsx")
     writeFileSync(
       viewPath,
       [

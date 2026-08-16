@@ -41,6 +41,9 @@ daily driver are the remaining arcs.
   `ui/src/styles.css`. Selectors are frozen (tests and copied userland views
   depend on the names); declarations gated by `styles.test.ts` /
   `appearance.test.ts` stay literal. See `docs/design-system.md`.
+  Context-authored views may use Tailwind utilities: the daemon compiles a
+  content-fingerprinted, cached sheet per contexts root against the shared
+  tokens and embeds it in each view bundle (`src/context-view-styles.ts`).
 - Tauri is limited to window, attachment, settings, and daemon lifecycle.
 - Zellij is the first session transport.
 - Context-specific behavior belongs in trusted context code, never Tend core.

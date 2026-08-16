@@ -10,7 +10,7 @@ import "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { StrictMode } from "react"
@@ -103,7 +103,12 @@ const globalsReactSource = (body: string) =>
 
 describe("RegionView", () => {
   test("a bundle the daemon's own bundler built renders through the published globals", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "tend-region-view-"))
+    const directory = join(
+      mkdtempSync(join(tmpdir(), "tend-region-view-")),
+      "contexts",
+      "demo",
+    )
+    mkdirSync(directory, { recursive: true })
     writeFileSync(
       join(directory, "tend.view.tsx"),
       [
