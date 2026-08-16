@@ -101,10 +101,16 @@ fatal for a network port. The network listener inverts the default:
 - Agent tokens remain agent tokens; a session credential presented on the
   network arm keeps its existing narrow scope. The two namespaces stay
   disjoint, as the invocation store already requires.
-- Transport privacy: on a tailnet the overlay already encrypts; the token
-  then authenticates *which device*. Direct-LAN use without an overlay
-  would require Tend to own TLS certificates — deliberately out of scope
-  for v1 (decision D1).
+- Transport privacy (D1, decided): the overlay encrypts and authenticates
+  the *machine*; the token then authenticates the *device's Tend app*. Both
+  layers are mandatory, and both work from anywhere the phone has internet
+  — a tailnet is an overlay that follows the device, not a LAN. The Mac
+  exposes nothing to the public internet: an attacker must first be inside
+  the overlay and then hold a paired credential. Tend-owned TLS on a
+  publicly forwarded port was considered for "away from home" and
+  rejected — it is the weaker posture (a listener the whole internet can
+  reach, plus certificate custody Tend would newly own), not the more
+  capable one.
 
 ### 3.3 The mobile client and app shell
 
@@ -181,11 +187,18 @@ discipline extends: M2 lands with a test that runs the real network
 listener through the real network client into rendered React, the same way
 `walking-skeleton.test.ts` pins the socket today.
 
-## 5. Open decisions (Brian)
+## 5. Decisions
 
-- **D1 — trust model.** Tailnet-required + device token (recommended: Tend
-  never touches TLS certs, both layers must fail together) vs. Tend-owned
-  TLS for bare-LAN use. Recommendation: tailnet + token for v1.
+- **D1 — trust model. DECIDED 2026-08-16 (Brian): must work away from
+  home, and must be secure.** Both requirements point the same way: a
+  WireGuard-class overlay (Tailscale is the ready-made choice; Headscale
+  or plain WireGuard substitute freely — Tend only assumes "the daemon's
+  bind address is reachable from the phone") *plus* the device pairing
+  token, both mandatory. The overlay is what makes "leave home" work —
+  it follows the phone onto cellular and foreign networks with end-to-end
+  encryption while the Mac remains unreachable from the public internet.
+  Publicly exposing a Tend TLS port (forwarding/DDNS) is rejected as the
+  strictly weaker posture. §3.2 carries the enforcement detail.
 - **D2 — shell.** Daemon-served PWA (recommended for v1; skew-proof,
   no App Store, no `gen/apple`) vs. Tauri iOS shell from the start.
 - **D3 — terminal timing.** Is v1-without-take-over acceptable, with mail as
