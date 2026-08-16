@@ -21,7 +21,8 @@
  */
 
 import { stat } from "node:fs/promises"
-import { dirname, join, resolve } from "node:path"
+import { builtinModules } from "node:module"
+import { basename, dirname, join, relative, resolve } from "node:path"
 
 import {
   CONTEXT_VIEW_MODULES,
@@ -141,6 +142,138 @@ const externalSpecifierPattern = new RegExp(
     .join("|")})$`,
 )
 
+/**
+ * The view-world fence. A context directory is one tree compiled for two
+ * worlds, and nothing marks which files belong to which — so the fence is
+ * inferred from what the code does: a view may import local modules and the
+ * served vocabulary, but the graph it reaches may not touch `node:` (Bun's
+ * browser target would silently stub it — `homedir()` compiles to a function
+ * returning "/") or the daemon SDK. The refusal names the import chain,
+ * because the offending import is usually hops away from the view and
+ * invisible from it.
+ *
+ * The sentence is built for where it lands: `context-hosting.ts` clamps a
+ * view failure to its first line and 240 characters (`clampDetail`), so the
+ * chain is shortened from the middle to fit one line. Separators are plain
+ * ASCII — Bun re-encodes non-ASCII in resolver errors.
+ */
+const modulePathKey = (path: string): string =>
+  path.replace(/\.(?:ts|tsx|js|jsx)$/, "")
+
+const escapePattern = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+const servedViewSpecifiers = new Set(Object.keys(CONTEXT_VIEW_MODULES))
+const bareBuiltinSpecifierPattern = new RegExp(
+  `^(${builtinModules
+    .filter(
+      (specifier) =>
+        !specifier.startsWith("node:") && !servedViewSpecifiers.has(specifier),
+    )
+    .map(escapePattern)
+    .join("|")})$`,
+)
+
+const viewImportChain = (
+  viewPath: string,
+  importer: string,
+  specifier: string,
+  parents: ReadonlyMap<string, string>,
+  paths: ReadonlyMap<string, string>,
+): string => {
+  const entry = modulePathKey(viewPath)
+  const modules = [modulePathKey(importer)]
+  let missingParent = false
+  while (modules[0] !== entry) {
+    const parent = parents.get(modules[0] ?? "")
+    if (parent === undefined) {
+      if (basename(paths.get(modules[0] ?? "") ?? "") !== basename(viewPath)) {
+        missingParent = true
+        modules.unshift(entry)
+      }
+      break
+    }
+    modules.unshift(modulePathKey(parent))
+  }
+  const entryPath = paths.get(modules[0] ?? "") ?? viewPath
+  const displayPath = (module: string, index: number): string => {
+    if (index === 0 && basename(paths.get(module) ?? "") === basename(viewPath)) {
+      return "tend.view.tsx"
+    }
+    const displayed = relative(dirname(entryPath), paths.get(module) ?? module)
+    return displayed === "" ? "tend.view.tsx" : displayed
+  }
+  const chain = modules.map(displayPath)
+  if (missingParent) chain.splice(1, 0, "...")
+  chain.push(specifier)
+  return chain.join(" -> ")
+}
+
+const shortenViewImportChain = (chain: string, maximumLength: number): string => {
+  if (chain.length <= maximumLength) return chain
+  const hops = chain.split(" -> ")
+  if (hops.length < 3) return chain
+  const shortened = [
+    hops[0],
+    "...",
+    ...(hops.length > 3 ? [hops.at(-2)] : []),
+    hops.at(-1),
+  ].join(" -> ")
+  return shortened.length <= maximumLength
+    ? shortened
+    : [hops[0], "...", hops.at(-1)].join(" -> ")
+}
+
+const viewWorldFencePlugin = (viewPath: string): Bun.BunPlugin => ({
+  name: "tend-context-view-world-fence",
+  setup(build) {
+    const parents = new Map<string, string>()
+    const paths = new Map([[modulePathKey(viewPath), viewPath]])
+    const refuse = (specifier: string, importer: string, remedy: string) => {
+      const maximumChainLength = 200 - " -- ".length - remedy.length
+      paths.set(modulePathKey(importer), importer)
+      const chain = shortenViewImportChain(
+        viewImportChain(viewPath, importer, specifier, parents, paths),
+        maximumChainLength,
+      )
+      throw new Error(`${chain} -- ${remedy}`)
+    }
+    build.onResolve({ filter: /^node:/ }, ({ path, importer }) =>
+      refuse(
+        path,
+        importer,
+        `a view renders in the browser, where ${path} does not exist; do that work in tend.context.ts and put its result in the draw.`,
+      ),
+    )
+    build.onResolve({ filter: /^(?:tend|tend\/terminals)$/ }, ({ path, importer }) =>
+      refuse(
+        path,
+        importer,
+        "the daemon SDK does not reach the browser; a view receives its data through the draw and answers through dispatch.",
+      ),
+    )
+    build.onResolve(
+      { filter: bareBuiltinSpecifierPattern },
+      ({ path, importer }) =>
+        refuse(
+          path,
+          importer,
+          `a view renders in the browser, where ${path} does not exist; do that work in tend.context.ts and put its result in the draw.`,
+        ),
+    )
+    /* `onResolve` hands over one hop; the chain needs them all. This
+       recorder is registered last, claims nothing (always defers), and only
+       remembers parent edges so a refusal can walk back to the entry. */
+    build.onResolve({ filter: /.*/ }, ({ path, importer }) => {
+      if (importer !== "" && path.startsWith(".")) {
+        paths.set(modulePathKey(importer), importer)
+        parents.set(modulePathKey(resolve(dirname(importer), path)), importer)
+      }
+      return undefined
+    })
+  },
+})
+
 export const contextViewBuildPlugin: Bun.BunPlugin = {
   name: "tend-context-view-runtime",
   setup(build) {
@@ -192,6 +325,7 @@ export const buildContextViewModule = async (
       plugins: [
         contextViewBuildPlugin,
         sharedUiResolvePlugin(sharedUiProbeRootsFor(dirname(viewPath))),
+        viewWorldFencePlugin(viewPath),
       ],
       splitting: false,
       sourcemap: "none",
