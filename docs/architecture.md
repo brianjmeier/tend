@@ -311,6 +311,12 @@ bundles resolve against; `ui/src/RegionView.tsx` imports the bundle behind
 `view.href`, caches per href, and falls back to the default view inside an
 error boundary.
 
+A context view is a leaf of the render world: data reaches it through the
+draw and leaves through dispatch. `buildContextViewModule` refuses a view
+whose graph reaches `node:` or the daemon SDK (`tend`, `tend/terminals`),
+naming the import chain and the remedy; pure local modules and `@ui/` shared
+components pass untouched.
+
 `ui/src/tend-ui.tsx` is the design system *and* the droppable source users
 copy (`src/droppable-source.ts` inlines it at build time via the
 `read-source.macro` and rewrites private specifiers to public ones on
