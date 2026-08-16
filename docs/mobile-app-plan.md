@@ -97,7 +97,7 @@ fatal for a network port. The network listener inverts the default:
   discipline).
 - Pairing is physical-presence-shaped: the desktop app mints a device token
   and shows it as a QR code; the phone scans it. Revocation is a settings
-  list on the desktop app ("Brian's iPhone — revoke").
+  list on the desktop app ("Brian's phone — revoke").
 - Agent tokens remain agent tokens; a session credential presented on the
   network arm keeps its existing narrow scope. The two namespaces stay
   disjoint, as the invocation store already requires.
@@ -131,8 +131,13 @@ fatal for a network port. The network listener inverts the default:
   version-skew problem — the client is always the same build as the daemon
   that served it, so `hello`'s exact `TEND_BUILD_ID` match holds by
   construction, and "install" on the phone is Add to Home Screen (PWA).
-  A Tauri 2 iOS/Android shell (`gen/apple` is uninitialized today) stays
-  available later if native affordances demand it; it is not the v1 path.
+  Brian's phone is Android (D2), which makes the PWA unusually capable:
+  installed PWAs on Android Chrome get real Web Push notifications and
+  first-class home-screen install — the two limits that usually force a
+  native shell on iOS don't apply. A Tauri 2 Android shell
+  (`gen/android` is uninitialized today) is the committed eventual native
+  target, wrapping the same web app when OS integration beyond the PWA's
+  reach is wanted; an iOS shell is possible later but not planned for.
 - Presentation: v1 reuses the shipped UI with a responsive pass (the board
   becomes a vertical context list; focus view is already card-and-stage
   shaped and fits a phone naturally). No forked component tree — same
@@ -176,10 +181,15 @@ two renderers) rather than as a mobile special.
   spawns and archives a session — Mac lid open, hands off.
 - **M3 — take-over.** Daemon-hosted PTY + byte streaming + xterm.js.
   Separately reviewable; nothing in M0–M2 depends on it.
-- **M4 — creature comforts.** Push/local notifications (greenfield — no
-  notification code exists anywhere today), Tauri iOS shell if PWA limits
-  bite (e.g. iOS background socket policy), reconnect polish on network
-  flap using the supervisor's retry-ladder pattern.
+- **M4 — creature comforts.** Push notifications (greenfield — no
+  notification code exists anywhere today; Web Push to the installed
+  Android PWA is the first cut and may be all that's needed), reconnect
+  polish on network flap using the supervisor's retry-ladder pattern.
+- **M5 — the native Android shell (committed, D2).** Tauri 2 Android
+  target (`gen/android` bootstrap) wrapping the same app and client;
+  earns its keep with whatever the PWA can't reach (richer notification
+  actions, share targets, OS-level quick tiles). Sequenced after M3 so
+  the shell wraps a feature-complete app.
 
 Gates per milestone, as mainline: `bun test`, `bun run check-types`,
 `cargo test` in `src-tauri/`, zero failures. The walking-skeleton
@@ -199,8 +209,13 @@ listener through the real network client into rendered React, the same way
   encryption while the Mac remains unreachable from the public internet.
   Publicly exposing a Tend TLS port (forwarding/DDNS) is rejected as the
   strictly weaker posture. §3.2 carries the enforcement detail.
-- **D2 — shell.** Daemon-served PWA (recommended for v1; skew-proof,
-  no App Store, no `gen/apple`) vs. Tauri iOS shell from the start.
+- **D2 — shell. DECIDED 2026-08-16 (Brian): PWA first since it's simpler;
+  eventual native app, Android — Brian uses Android.** The daemon-served
+  PWA is v1 (skew-proof, no store, no `gen/*` bootstrap), and Android
+  keeps it capable in the interim (Web Push, real install). The native
+  Tauri 2 Android shell is a committed later milestone, not a maybe: it
+  wraps the same web app and the same network client, so nothing in
+  M0–M3 is throwaway. iOS is unplanned.
 - **D3 — terminal timing.** Is v1-without-take-over acceptable, with mail as
   the pi-conversation surface until M3 — or is reading the live pi terminal
   the actual point, pulling M3 forward?
