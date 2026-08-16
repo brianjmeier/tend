@@ -157,12 +157,14 @@ daemon responsibility with real custody questions (who reaps the PTY when
 the phone vanishes mid-stream; the answer will look like the session-host
 orphan ledger).
 
-**v1 ships without it.** Cards, draws, actions, mail send/read, spawn /
-kill / revive / archive / move all work over pure RPC — including reading a
-pi conversation through the session mailbox where the context surfaces it.
-Take-over is the flagship of v2, and its wire route should be designed so
-the *desktop* app could eventually use it too (one attach implementation,
-two renderers) rather than as a mobile special.
+**Take-over is in v1 (D3, decided).** Interacting with agents — reading
+the live pi conversation and typing into it — is the point of the app,
+not a comfort; v1 is not shipped until the phone can open a session's
+terminal. Cards, draws, actions, and mail land first (M2) because
+everything else depends on the client and credential anyway, but M3 is a
+v1 milestone, not a v2 aspiration. The wire route is still designed so
+the *desktop* app could eventually use it too (one attach
+implementation, two renderers) rather than as a mobile special.
 
 ## 4. Milestones
 
@@ -179,8 +181,9 @@ two renderers) rather than as a mobile special.
   daemon-served PWA, responsive pass. Exit: Brian's phone on the tailnet
   shows the live canvas, sends a session a message, dispatches an action,
   spawns and archives a session — Mac lid open, hands off.
-- **M3 — take-over.** Daemon-hosted PTY + byte streaming + xterm.js.
-  Separately reviewable; nothing in M0–M2 depends on it.
+- **M3 — take-over (v1-required, D3).** Daemon-hosted PTY + byte
+  streaming + xterm.js. Separately reviewable; nothing in M0–M2 depends
+  on it, but v1 = M0 through M3 — the app is not "shipped" at M2.
 - **M4 — creature comforts.** Push notifications (greenfield — no
   notification code exists anywhere today; Web Push to the installed
   Android PWA is the first cut and may be all that's needed), reconnect
@@ -216,16 +219,31 @@ listener through the real network client into rendered React, the same way
   Tauri 2 Android shell is a committed later milestone, not a maybe: it
   wraps the same web app and the same network client, so nothing in
   M0–M3 is throwaway. iOS is unplanned.
-- **D3 — terminal timing.** Is v1-without-take-over acceptable, with mail as
-  the pi-conversation surface until M3 — or is reading the live pi terminal
-  the actual point, pulling M3 forward?
-- **D4 — gateway custody.** Second listener inside the daemon process
-  (recommended: same invocation store, same shutdown owner) vs. a separate
-  gateway sidecar proxying to the socket (smaller daemon diff, but a new
-  process with custody of a credential).
-- **D5 — mobile presentation.** Responsive pass over the existing board
-  (recommended for v1) vs. a phone-first surface (e.g. attention-ordered
-  card feed) designed fresh.
+- **D3 — terminal timing. DECIDED 2026-08-16 (Brian): v1 without
+  take-over is not acceptable — interacting with agents is the point.**
+  M3 is inside v1; the app is not shipped until the phone can open a
+  session's live pi terminal and type into it. Mail/actions (M2) remain
+  the first interaction surface to land, but they are a milestone, not
+  the finish line. §3.4 carries the design.
+- **D4 — gateway custody. DECIDED 2026-08-16: second listener inside the
+  daemon process.** Brian's lean was sidecar ("more controlled,
+  overworks the daemon less"), resolved after discussion: the load of
+  one phone client is negligible next to the desktop stream and agent
+  RPCs the daemon already serves, and — decisive — the device-token
+  check cannot be delegated. The socket's "no header = full user
+  authority" rule means a sidecar proxying to it would hold total
+  authority itself, adding a second security-critical process while
+  isolating nothing. The daemon validates the credential either way, so
+  the in-daemon listener is strictly fewer parts. Brian's control
+  instinct is honored structurally: the network arm is off by default,
+  bound-limited (§3.1), and shares the daemon's shutdown custody. A
+  sidecar remains a reversible refactor if crash-isolation evidence
+  ever demands it — same "revisit with concrete pressure" posture as
+  architecture.md §9.
+- **D5 — mobile presentation. DECIDED 2026-08-16 (Brian): responsive
+  board.** A responsive pass over the existing board and focus views; no
+  phone-first fork. Same `tend-ui.tsx`, same view bundles, so authored
+  context views render unchanged.
 
 ## 6. Non-goals
 
