@@ -1,0 +1,177 @@
+/* Tend's design system: tokens (@theme) and named text voices (@utility type-*),
+   shared by ui/src/styles.css and the daemon when it compiles context-authored
+   view stylesheets. Keep importable by Vite and plain Tailwind compile(). */
+
+@theme {
+  /* ——— spacing: one step is 4px, pinned in px so a root font-size change
+     can never stretch the layout (the --space-* ramp, mechanized). ——— */
+  --spacing: 4px;
+
+  /* ——— the type ramp, named by role ———
+     stamp/meta/fact are the glance tier; note/card/label the working tier;
+     body is the chrome's print. Hand sizes are reserved for agent-authored
+     ink and the wordmark (design-qa.md: two voices, dynamic vs static). */
+  --text-stamp: 10px;         /* rubber stamps, chips, section labels */
+  --text-meta: 10px;          /* counts, unread badges, micro receipts */
+  --text-fact: 11px;          /* mono facts; smallest quiet print */
+  --text-note: 12px;          /* quiet print, mono body, rail titles */
+  --text-card: 13px;          /* session card titles */
+  --text-label: 13px;         /* CTAs, mono states, strong labels */
+  --text-region: 14px;        /* region title on the board; stage empty */
+  --text-compact: 14px;       /* compact action */
+  --text-body: 15px;          /* chrome base */
+  --text-hand: 16px;          /* agent status, in the hand */
+  --text-hand-body: 17px;     /* agent mail body, in the hand */
+  --text-window-title: 20px;  /* session window bar */
+  --text-headline: 24px;      /* board-empty and artifact heads */
+  --text-panel-title: 25px;   /* dialog and panel heads */
+  --text-wordmark: 27px;      /* the one handwritten identity accent */
+
+  /* ——— color, by role (light appearance; dark overrides below) ——— */
+  --color-paper: #faf7f0;
+  --color-paper-deep: #f2ede3;
+  --color-surface: #fffaf2;
+  --color-surface-strong: #fffdf8;
+  --color-ink: #202022;
+  --color-muted: #5d5955;
+  --color-line: #5d5a56;
+  --color-accent: #2653c5;
+  --color-accent-hover: #1647b8;
+  --color-accent-wash: rgb(38 83 197 / 10%);
+  --color-accent-line: rgb(38 83 197 / 60%);
+  --color-accent-soft: rgb(38 83 197 / 6%);
+  --color-danger: #c95f54;
+  --color-danger-line: rgb(201 95 84 / 40%);
+  --color-shadow: rgb(39 35 29 / 16%);
+  --color-button-shadow: rgb(32 32 34 / 18%);
+  --color-app-bar-bg: rgb(250 247 240 / 96%);
+  --color-region-bg: #fffdf8;
+  --color-card-bg: #ffffff;
+  --color-error-bg: #fff0ed;
+  --color-error-text: #66342f;
+  --color-positive-text: #386b34;
+  --color-warning-text: #75541e;
+  --color-critical-text: #7a302a;
+  --color-presentation-text: #4d4a46;
+  --color-positive-dot: #91c67a;
+  --color-warning-dot: #e4bb61;
+  --color-terminal-state-bg: rgb(255 250 242 / 95%);
+  --color-dialog-overlay: rgb(32 32 34 / 12%);
+  --color-hairline: rgb(93 90 86 / 62%);
+  --color-drop-outline: rgb(38 83 197 / 42%);
+  --color-drop-bg: rgb(38 83 197 / 9%);
+  --color-drop-eligible-outline: rgb(38 83 197 / 25%);
+  --color-grain-dot: rgb(93 90 86 / 3%);
+  --color-selection: rgb(38 83 197 / 18%);
+  --color-chip-bg: rgb(32 32 34 / 5%);
+  /* Layering: light separates with ink lines on close paper values; dark
+     separates with paper values and drops the lines (the landing's ramp). */
+  --color-region-border: var(--color-line);
+  --color-card-border: var(--color-line);
+  /* Hand-ink accents, reserved for agent-authored strokes (the landing's
+     vignette palette), and the board bitmap's paper. Never chrome. */
+  --color-green: #386b34;
+  --color-brick: #a2543f;
+  --color-board-paper: #fffdf8;
+  --color-board-grid: rgb(93 90 86 / 14%);
+
+  /* ——— the two voices + the machine's mono ——— */
+  --font-hand: "Caveat", "Bradley Hand", "Chalkboard SE", cursive;
+  --font-sans: -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono:
+    ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+
+  /* ——— symmetric radii, one per component role; the firm frame never
+     wobbles (sketch personality lives only in agent-authored content) ——— */
+  --radius-region: 10px;
+  --radius-card: 8px;
+  --radius-panel: 10px;
+  --radius-window: 10px;
+  --radius-drawer: 10px;
+  --radius-dialog: 12px;
+  --radius-control: 7px;
+  --radius-field: 6px;
+  --radius-bar: 4px;
+
+  /* ——— elevation, by role ——— */
+  --shadow-control: 0 1px 2px var(--color-button-shadow);
+  --shadow-raise: 0 4px 12px var(--color-shadow);
+  --shadow-popover: 0 2px 10px color-mix(in srgb, var(--color-ink) 10%, transparent);
+  --shadow-menu: 0 2px 8px color-mix(in srgb, var(--color-ink) 14%, transparent);
+  --shadow-float: 0 8px 20px var(--color-shadow);
+  --shadow-window: 0 10px 28px var(--color-shadow);
+  --shadow-dialog: 0 12px 32px var(--color-shadow);
+  --shadow-lift: 0 18px 44px var(--color-shadow);
+}
+
+/* ——— named text styles: one name per recurring voice ———
+   Component rules @apply these instead of restating size/weight/tracking/
+   transform; the sizes themselves live on the type-ramp tokens so tuning
+   moves a token, not a call site. Values below mirror the stylesheet's
+   measured states exactly; consolidation happens in the QoL pass. */
+@utility type-stamp {
+  /* Living states, rubber-stamped: RUNNING, NEEDS YOU, ERROR. */
+  font-size: var(--text-stamp);
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+@utility type-eyebrow {
+  /* The small uppercase sidebar voice: folder headers, panel eyebrows. */
+  font-size: var(--text-note);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+@utility type-mono-fact {
+  /* Machine receipts at glance size: app-bar meta, counts, selects. */
+  font-family: var(--font-mono);
+  font-size: var(--text-fact);
+}
+@utility type-mono-body {
+  /* Mono at working size: search field, session names in the bar. */
+  font-family: var(--font-mono);
+  font-size: var(--text-note);
+}
+@utility type-mono-copy {
+  /* Mono that runs long: error copy, message bodies. */
+  font-family: var(--font-mono);
+  font-size: var(--text-note);
+  line-height: 1.45;
+}
+@utility type-card-title {
+  font-size: var(--text-card);
+  line-height: 1.35;
+}
+@utility type-label {
+  /* The CTA voice: action-button, quiet-link, artifact-action. */
+  font-size: var(--text-label);
+  font-weight: 600;
+  line-height: 1.2;
+}
+@utility type-note {
+  /* Quiet print for secondary lines: statuses, errors, issues. */
+  font-size: var(--text-fact);
+  line-height: 1.4;
+}
+@utility type-region-title {
+  /* A context's name on the board: the machine prints its own furniture. */
+  font-family: var(--font-mono);
+  font-size: var(--text-region);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+}
+@utility type-hand-note {
+  /* The agent's own line. The hand is reserved for agent-authored text. */
+  font-family: var(--font-hand);
+  font-size: var(--text-hand);
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+}
+@utility type-wordmark {
+  font-family: var(--font-hand);
+  font-size: var(--text-wordmark);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}

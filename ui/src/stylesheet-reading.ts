@@ -7,9 +7,15 @@
  * through here, so there is one parser rather than one per test file.
  */
 
-export const stylesheet = await Bun.file(
-  new URL("./styles.css", import.meta.url),
-).text()
+export const stylesheet = await (async () => {
+  /* The tokens and voices live in the imported design-system partial; the
+     gates read one text, so the partial is inlined where its import sits. */
+  const sheet = await Bun.file(new URL("./styles.css", import.meta.url)).text()
+  const partial = await Bun.file(
+    new URL("./design-system.css", import.meta.url),
+  ).text()
+  return sheet.replace('@import "./design-system.css";', partial)
+})()
 
 const escaped = (selector: string) =>
   selector.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")
