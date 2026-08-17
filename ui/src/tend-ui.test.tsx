@@ -367,6 +367,20 @@ describe("the region's frame", () => {
     expect(quiet.getByText("Uploading the Tend daemon…").className).toContain(
       "context-region__frame--neutral",
     )
+
+    const repair = inRegion(
+      <RegionFrame />,
+      aContext({
+        frame: {
+          kind: "unpinned-activation",
+          detail: "This context was activated from its current files.",
+        },
+      }),
+    )
+    expect(
+      repair.getByText("This context was activated from its current files.")
+        .className,
+    ).toContain("context-region__frame--warning")
   })
 })
 

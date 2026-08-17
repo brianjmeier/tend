@@ -67,6 +67,7 @@ export const FRAME_KINDS = Object.freeze([
   "provisioning",
   "reconnecting",
   "reload-failing",
+  "unpinned-activation",
   "adapter-failing",
   "arrival-failing",
   "loop-failing",

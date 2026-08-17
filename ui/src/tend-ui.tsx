@@ -1640,6 +1640,7 @@ const frameTone: Record<FrameKind, TendTone> = {
   provisioning: "neutral",
   reconnecting: "warning",
   "reload-failing": "critical",
+  "unpinned-activation": "warning",
   "adapter-failing": "critical",
   "arrival-failing": "critical",
   "loop-failing": "critical",

@@ -1636,9 +1636,15 @@ describe("when the answer cannot be stored", () => {
       )
       const replacementWriter = await openStateWriter({ stateDirectory })
       const replacement = await openWorld(replacementWriter)
+      /* The replacement daemon restores the reload's own pin: "Workers two"
+         keeps running, and the newer files on disk stand pending — the
+         pin-until-reload law, observed across a daemon replacement. */
       expect(replacementWriter.current().contexts[0]?.title).toBe(
-        "Workers three",
+        "Workers two",
       )
+      expect(
+        replacementWriter.current().contexts[0]?.pendingVersion,
+      ).not.toBeNull()
       for (let index = 0; index < 513; index += 1) {
         const noise = await rpc(socketPath, "noise", {
           invocationId: `reload-noise-${index}`,

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import {
   mkdir,
   mkdtemp,
+  readFile,
   rename,
   rm,
   symlink,
@@ -33,6 +34,7 @@ import {
   STATE_DOCUMENT_FILENAME,
   type StateWriter,
 } from "./state-writer"
+import { TEND_BUILD_ID } from "./wire-vocabulary"
 
 const running: Array<{ host: ContextHost; writer: StateWriter }> = []
 
@@ -311,6 +313,28 @@ const writeContextDirectory = async (
 const contextsOf = (writer: StateWriter): ContextRecord[] =>
   writer.current().contexts
 
+const closeWorld = async (host: ContextHost, writer: StateWriter) => {
+  await host.stop()
+  await writer.close()
+  const index = running.findIndex((world) => world.host === host)
+  if (index >= 0) running.splice(index, 1)
+}
+
+const restartWorld = async (input: {
+  contextsRoot: string
+  stateDirectory: string
+}) => {
+  const writer = await openStateWriter({ stateDirectory: input.stateDirectory })
+  const host = startContextHosting({
+    contextsRoot: input.contextsRoot,
+    stateDirectory: input.stateDirectory,
+    writer,
+    pollIntervalMs: 0,
+  })
+  running.push({ host, writer })
+  return { host, writer }
+}
+
 const eventually = async (check: () => void): Promise<void> => {
   const deadline = Date.now() + 3_000
   for (;;) {
@@ -361,6 +385,160 @@ describe("the walking skeleton", () => {
     unsubscribe()
     expect(writer.current().revision).toBe(revision)
     expect(publications).toBe(0)
+  })
+
+  test("a restart keeps the activated controller and view pinned while the disk pair stands pending", async () => {
+    const { contextsRoot, stateDirectory, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      actionContextSource("workers", "Workers", "pinned"),
+    )
+    await writeFile(
+      join(directory, "tend.view.tsx"),
+      `export default function View() { return <p>pinned view</p> }`,
+    )
+    await host.tick()
+    const pinnedFingerprint = contextsOf(writer)[0].view!.fingerprint
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      actionContextSource("workers", "Workers", "disk"),
+    )
+    await writeFile(
+      join(directory, "tend.view.tsx"),
+      `export default function View() { return <p>disk view</p> }`,
+    )
+    await closeWorld(host, writer)
+
+    const restarted = await restartWorld({ contextsRoot, stateDirectory })
+    await restarted.host.tick()
+
+    expect(contextsOf(restarted.writer)[0].view?.fingerprint).toBe(
+      pinnedFingerprint,
+    )
+    expect(await restarted.host.invokeAction("workers", "version", {})).toEqual({
+      answer: "pinned",
+    })
+    expect(contextsOf(restarted.writer)[0].pendingVersion?.fingerprint).not.toBe(
+      pinnedFingerprint,
+    )
+    expect(contextsOf(restarted.writer)[0].conditions).not.toContainEqual(
+      expect.objectContaining({ kind: "unpinned-activation" }),
+    )
+    expect(restarted.host.views.get("workers", pinnedFingerprint)).toContain(
+      "pinned view",
+    )
+  })
+
+  test("a missing prior pin activates the disk pair behind an honest frame", async () => {
+    const { contextsRoot, stateDirectory, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      actionContextSource("workers", "Workers", "pinned"),
+    )
+    await host.tick()
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      actionContextSource("workers", "Workers", "disk"),
+    )
+    await closeWorld(host, writer)
+    await rm(join(stateDirectory, "context-pins", "workers"), {
+      recursive: true,
+      force: true,
+    })
+
+    const restarted = await restartWorld({ contextsRoot, stateDirectory })
+    await restarted.host.tick()
+
+    expect(await restarted.host.invokeAction("workers", "version", {})).toEqual({
+      answer: "disk",
+    })
+    expect(contextsOf(restarted.writer)[0].conditions).toContainEqual({
+      kind: "unpinned-activation",
+      detail:
+        "This context was activated from its current files — the pinned version was missing.",
+    })
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      actionContextSource("workers", "Workers", "reloaded"),
+    )
+    await restarted.host.tick()
+    await restarted.host.reload("workers")
+    expect(contextsOf(restarted.writer)[0].conditions).not.toContainEqual(
+      expect.objectContaining({ kind: "unpinned-activation" }),
+    )
+  })
+
+  test("a pin from a different Tend activates the disk pair behind an honest frame", async () => {
+    const { contextsRoot, stateDirectory, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      actionContextSource("workers", "Workers", "pinned"),
+    )
+    await host.tick()
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      actionContextSource("workers", "Workers", "disk"),
+    )
+    await closeWorld(host, writer)
+    const pinPath = join(stateDirectory, "context-pins", "workers", "pin.json")
+    const pin = JSON.parse(await readFile(pinPath, "utf8"))
+    await writeFile(pinPath, JSON.stringify({ ...pin, buildId: "0.0.0-other" }))
+
+    const restarted = await restartWorld({ contextsRoot, stateDirectory })
+    await restarted.host.tick()
+
+    expect(await restarted.host.invokeAction("workers", "version", {})).toEqual({
+      answer: "disk",
+    })
+    expect(contextsOf(restarted.writer)[0].conditions).toContainEqual({
+      kind: "unpinned-activation",
+      detail:
+        "This context was activated from its current files — the pinned version was built by a different Tend.",
+    })
+  })
+
+  test("a first activation writes its local receipt without an unpinned frame", async () => {
+    const { contextsRoot, stateDirectory, writer, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      staticContextSource("workers", "Workers"),
+    )
+    await host.tick()
+
+    expect(
+      JSON.parse(
+        await readFile(
+          join(stateDirectory, "context-pins", "workers", "pin.json"),
+          "utf8",
+        ),
+      ),
+    ).toMatchObject({ buildId: TEND_BUILD_ID })
+    expect(contextsOf(writer)[0].conditions).not.toContainEqual(
+      expect.objectContaining({ kind: "unpinned-activation" }),
+    )
+  })
+
+  test("a failed reload leaves the prior activated receipt in place", async () => {
+    const { contextsRoot, stateDirectory, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      staticContextSource("workers", "Workers"),
+    )
+    await host.tick()
+    const pinPath = join(stateDirectory, "context-pins", "workers", "pin.json")
+    const prior = JSON.parse(await readFile(pinPath, "utf8"))
+    await writeFile(join(directory, "tend.context.ts"), `throw new Error("broken")`)
+
+    await host.tick()
+
+    expect(JSON.parse(await readFile(pinPath, "utf8")).fingerprint).toBe(
+      prior.fingerprint,
+    )
   })
 
   test("a passing edit stands ready until explicit reload swaps the running version", async () => {

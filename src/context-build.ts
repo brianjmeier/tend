@@ -111,16 +111,79 @@ const CONTEXT_EVALUATION_TIMEOUT_MESSAGE =
 /**
  * Build one context entry into the state directory and evaluate it — a
  * fresh file every time, because an activation means the top level runs
- * and a module cache would quietly skip it. Returns the validated
- * `defineContext` value, or throws the speakable failure.
+ * and a module cache would quietly skip it. The same bytes remain available
+ * to hosting only after that evaluation accepts them.
  */
-export const buildAndLoadContext = async (options: {
+export type ContextBundle = {
+  /** The validated value the bundle's top level exported. */
+  config: tendSdk.ContextConfig
+  /** The exact controller source that activation evaluated. */
+  source: Uint8Array
+}
+
+let evaluationCounter = 0
+
+/**
+ * Evaluate one already-built controller bundle without rebuilding it. The
+ * import URL is uniqued per evaluation for the same reason builds get a
+ * fresh file: a pin lives at a stable path, and the module cache would
+ * otherwise hand back the code from before that path was rewritten.
+ */
+export const loadContextBundle = async (options: {
+  bundlePath: string
+  /** Hosting's real clock; tests inject the same narrow timer seam loops use. */
+  timers?: Timers
+}): Promise<tendSdk.ContextConfig> => {
+  let module: { default?: unknown }
+  const timeout = new Error(CONTEXT_EVALUATION_TIMEOUT_MESSAGE)
+  const timers = options.timers ?? realTimers
+  let timeoutHandle: unknown
+  evaluationCounter += 1
+  try {
+    module = (await Promise.race([
+      import(
+        `${pathToFileURL(options.bundlePath).href}?evaluation=${evaluationCounter}`
+      ),
+      new Promise<never>((_resolve, reject) => {
+        timeoutHandle = timers.setTimeout(
+          () => reject(timeout),
+          CONTEXT_EVALUATION_TIMEOUT_MS,
+        )
+      }),
+    ])) as { default?: unknown }
+  } catch (error) {
+    if (error === timeout) throw timeout
+    throw new Error(
+      describeFailure("The context's top level failed", error),
+    )
+  } finally {
+    if (timeoutHandle !== undefined) timers.clearTimeout(timeoutHandle)
+  }
+
+  if (module.default === undefined) {
+    throw new Error(
+      "The context file must default-export a defineContext({...}) value.",
+    )
+  }
+  /* Re-validating through defineContext itself: the same gate the author's
+     own call went through, applied to whatever was actually exported. */
+  try {
+    return tendSdk.defineContext(module.default as tendSdk.ContextConfig)
+  } catch (error) {
+    throw new Error(
+      describeFailure("The context's exported value is invalid", error),
+    )
+  }
+}
+
+/** Build one context entry into a fresh state file and evaluate it. */
+export const buildContextBundle = async (options: {
   entryPath: string
   directoryName: string
   stateDirectory: string
   /** Hosting's real clock; tests inject the same narrow timer seam loops use. */
   timers?: Timers
-}): Promise<tendSdk.ContextConfig> => {
+}): Promise<ContextBundle> => {
   const buildsDirectory = join(options.stateDirectory, "context-builds")
   await mkdir(buildsDirectory, { recursive: true })
 
@@ -151,46 +214,29 @@ export const buildAndLoadContext = async (options: {
     buildsDirectory,
     `${options.directoryName}-${buildCounter}.mjs`,
   )
-  await writeFile(bundlePath, new Uint8Array(await output.arrayBuffer()))
+  const source = new Uint8Array(await output.arrayBuffer())
+  await writeFile(bundlePath, source)
 
-  let module: { default?: unknown }
-  const timeout = new Error(CONTEXT_EVALUATION_TIMEOUT_MESSAGE)
-  const timers = options.timers ?? realTimers
-  let timeoutHandle: unknown
   try {
-    module = (await Promise.race([
-      import(pathToFileURL(bundlePath).href),
-      new Promise<never>((_resolve, reject) => {
-        timeoutHandle = timers.setTimeout(
-          () => reject(timeout),
-          CONTEXT_EVALUATION_TIMEOUT_MS,
-        )
+    return {
+      config: await loadContextBundle({
+        bundlePath,
+        timers: options.timers,
       }),
-    ])) as { default?: unknown }
-  } catch (error) {
-    if (error === timeout) throw timeout
-    throw new Error(
-      describeFailure("The context's top level failed", error),
-    )
+      source,
+    }
   } finally {
-    if (timeoutHandle !== undefined) timers.clearTimeout(timeoutHandle)
     /* The module is in memory now; the file has done its one job.
        `force` already accepts "already gone"; other failures may speak. */
     await rm(bundlePath, { force: true })
   }
-
-  if (module.default === undefined) {
-    throw new Error(
-      "The context file must default-export a defineContext({...}) value.",
-    )
-  }
-  /* Re-validating through defineContext itself: the same gate the author's
-     own call went through, applied to whatever was actually exported. */
-  try {
-    return tendSdk.defineContext(module.default as tendSdk.ContextConfig)
-  } catch (error) {
-    throw new Error(
-      describeFailure("The context's exported value is invalid", error),
-    )
-  }
 }
+
+/** Build and evaluate one context, retaining no artifact after the load. */
+export const buildAndLoadContext = async (options: {
+  entryPath: string
+  directoryName: string
+  stateDirectory: string
+  /** Hosting's real clock; tests inject the same narrow timer seam loops use. */
+  timers?: Timers
+}): Promise<tendSdk.ContextConfig> => (await buildContextBundle(options)).config

@@ -3,7 +3,11 @@ import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { buildAndLoadContext } from "./context-build"
+import {
+  buildAndLoadContext,
+  buildContextBundle,
+  loadContextBundle,
+} from "./context-build"
 
 const temporaryDirectory = () => mkdtemp(join(tmpdir(), "tend-build-"))
 
@@ -236,5 +240,16 @@ describe("buildAndLoadContext", () => {
     await buildAndLoadContext(options)
     const remaining = await readdir(join(options.stateDirectory, "context-builds"))
     expect(remaining).toEqual([])
+  })
+
+  test("an accepted bundle can be retained and evaluated again without rebuilding", async () => {
+    const options = await writeContext(VALID_CONTEXT)
+    const bundle = await buildContextBundle(options)
+    const retainedPath = join(options.stateDirectory, "retained.mjs")
+    await writeFile(retainedPath, bundle.source)
+
+    expect((await loadContextBundle({ bundlePath: retainedPath })).title).toBe(
+      "Sample",
+    )
   })
 })

@@ -42,7 +42,18 @@ import {
   type DirectoryFingerprint,
 } from "./context-discovery"
 import { narrateCondition } from "./condition-narration"
-import { buildAndLoadContext } from "./context-build"
+import {
+  buildContextBundle,
+  loadContextBundle,
+  type ContextBundle,
+} from "./context-build"
+import {
+  pruneContextPins,
+  readContextPin,
+  removeContextPin,
+  writeContextPin,
+  type ContextPinRefusal,
+} from "./context-pin"
 import { buildContextViewModule } from "./context-view"
 import { MAXIMUM_RECENT_CONTEXT_VIEWS } from "./context-view-surface"
 import { CONTEXT_VIEW_FILENAME } from "./context-discovery"
@@ -86,6 +97,7 @@ const RECONCILER_KINDS: readonly FrameKind[] = [
   "duplicate-id",
   "reload-failing",
   "context-unavailable",
+  "unpinned-activation",
 ]
 
 type Activation = {
@@ -93,6 +105,8 @@ type Activation = {
   activationFingerprint: string
   /** The whole code/view pair currently published on the snapshot. */
   versionFingerprint: string
+  /** The exact controller source this activation evaluated, when retained. */
+  contextSource?: Uint8Array
   config: ContextConfig
   actionTools: readonly ActionTool[]
   /** The same list without the actions declared `access: "user"` (§6). */
@@ -137,9 +151,18 @@ type DirectoryState = {
   directory: string
   entryPath: string
   fingerprint?: DirectoryFingerprint
-  evaluated?: { fingerprint: string; config: ContextConfig }
+  evaluated?: { fingerprint: string; config: ContextConfig; bundle: ContextBundle }
+  /** Controller sources stay beside their passing entry fingerprints, never
+   * changing which whole pair discovery considers ready. */
+  controllerSources?: Map<string, Uint8Array>
   failed?: { fingerprint: string; message: string }
   activation?: Activation
+  /** The valid durable pair selected for this daemon boot. */
+  restored?: ReadyVersion
+  /** A pin is inspected once at boot; later discovery is source-only. */
+  pinInspected?: boolean
+  /** The repair narration carried by the one disk activation that replaced it. */
+  unpinnedFrame?: string
   /** The newest passing whole pair; active or waiting for explicit reload. */
   ready?: ReadyVersion
   /** Built views, each paired to the entry graph it was built beside (§8).
@@ -324,6 +347,7 @@ export const startContextHosting = (options: {
   let pollingStarted = false
   let pendingReconciliationFailure: unknown | undefined
   let pollTimer: unknown
+  let pinsPruned = false
   const reportReconciliationFailure =
     options.reportReconciliationFailure ??
     ((error: unknown) =>
@@ -468,6 +492,9 @@ export const startContextHosting = (options: {
     const next: Activation = {
       activationFingerprint: ready.activationFingerprint,
       versionFingerprint: ready.versionFingerprint,
+      contextSource: state.controllerSources?.get(
+        ready.activationFingerprint,
+      ),
       config,
       actionTools,
       agentActionTools,
@@ -495,6 +522,8 @@ export const startContextHosting = (options: {
         void current?.retire()
         installed = true
         state.activation = next
+        state.restored = undefined
+        state.unpinnedFrame = undefined
       },
       registryReplacement: {
         contextId: config.id,
@@ -695,11 +724,12 @@ export const startContextHosting = (options: {
 
   const evaluate = async (state: DirectoryState, fingerprint: string) => {
     try {
-      const config = await buildAndLoadContext({
+      const bundle = await buildContextBundle({
         entryPath: state.entryPath,
         directoryName: state.name,
         stateDirectory,
       })
+      const config = bundle.config
       if (
         machineId === "local" &&
         config.machine.transport !== "local" &&
@@ -714,7 +744,10 @@ export const startContextHosting = (options: {
           "The synced context does not declare the remote machine that received it.",
         )
       }
-      state.evaluated = { fingerprint, config }
+      state.evaluated = { fingerprint, config, bundle }
+      const controllerSources = state.controllerSources ?? new Map()
+      controllerSources.set(fingerprint, bundle.source)
+      state.controllerSources = controllerSources
       state.remote =
         machineId === "local" && config.machine.transport === "ssh"
       state.failed = undefined
@@ -725,6 +758,74 @@ export const startContextHosting = (options: {
         message: clampDetail(message, "The reload failed."),
       }
       state.evaluated = undefined
+    }
+  }
+
+  const unpinnedActivationDetail = (refusal: ContextPinRefusal): string => {
+    switch (refusal) {
+      case "missing":
+        return "This context was activated from its current files — the pinned version was missing."
+      case "different-build":
+        return "This context was activated from its current files — the pinned version was built by a different Tend."
+      case "invalid":
+        return "This context was activated from its current files — the pinned version was invalid."
+    }
+  }
+
+  /** Restore one local receipt once. Discovery remains the authority for the
+   * current directory, which may stand ready behind the restored pair. */
+  const restorePinnedActivation = async (state: DirectoryState): Promise<void> => {
+    if (state.pinInspected || machineId !== "local") return
+    state.pinInspected = true
+    const pinRead = await readContextPin({
+      stateDirectory,
+      directoryName: state.name,
+    })
+    if ("pin" in pinRead) {
+      try {
+        const config = await loadContextBundle({ bundlePath: pinRead.pin.contextPath })
+        if (config.machine.transport !== "local") {
+          await removeContextPin({ stateDirectory, directoryName: state.name })
+          return
+        }
+        const viewSource = pinRead.pin.viewSource
+        const views = (state.views ??= [])
+        if (!views.some((view) => view.fingerprint === pinRead.pin.fingerprint)) {
+          views.push({
+            fingerprint: pinRead.pin.fingerprint,
+            activationFingerprint: pinRead.pin.activationFingerprint,
+            source: viewSource,
+          })
+        }
+        state.restored = Object.freeze({
+          versionFingerprint: pinRead.pin.fingerprint,
+          activationFingerprint: pinRead.pin.activationFingerprint,
+          config,
+        })
+        const controllerSources = state.controllerSources ?? new Map()
+        controllerSources.set(
+          pinRead.pin.activationFingerprint,
+          pinRead.pin.contextSource,
+        )
+        state.controllerSources = controllerSources
+        return
+      } catch {
+        const config = state.evaluated?.config
+        if (
+          config?.machine.transport === "local" &&
+          writer.current().contexts.some((context) => context.id === config.id)
+        ) {
+          state.unpinnedFrame = unpinnedActivationDetail("invalid")
+        }
+        return
+      }
+    }
+    const config = state.evaluated?.config
+    if (
+      config?.machine.transport === "local" &&
+      writer.current().contexts.some((context) => context.id === config.id)
+    ) {
+      state.unpinnedFrame = unpinnedActivationDetail(pinRead.refusal)
     }
   }
 
@@ -788,6 +889,26 @@ export const startContextHosting = (options: {
     state.views = versions.filter((version) => retained.has(version))
   }
 
+  /* Controller bytes are kept only while their activation fingerprint can
+     still be pinned or re-activated — the current activation, a restored
+     receipt, the ready pair, and the newest evaluation. Without this, every
+     edit would park a whole bundle in memory for the daemon's lifetime. */
+  const pruneControllerSources = (state: DirectoryState): void => {
+    const sources = state.controllerSources
+    if (sources === undefined) return
+    const reachable = new Set(
+      [
+        state.activation?.activationFingerprint,
+        state.restored?.activationFingerprint,
+        state.ready?.activationFingerprint,
+        state.evaluated?.fingerprint,
+      ].filter((fingerprint) => fingerprint !== undefined),
+    )
+    for (const fingerprint of sources.keys()) {
+      if (!reachable.has(fingerprint)) sources.delete(fingerprint)
+    }
+  }
+
   let durableOwnershipClaims: readonly {
     readonly contextId: string
     readonly sourceName: string
@@ -815,7 +936,7 @@ export const startContextHosting = (options: {
       state === reloadTarget?.state
         ? reloadTarget.ready
         : state.activation === undefined
-          ? state.ready
+          ? state.restored ?? state.ready
           : undefined
     const willRunOf = (state: DirectoryState): ContextConfig | undefined =>
       readyToRun(state)?.config ?? state.activation?.config
@@ -932,10 +1053,19 @@ export const startContextHosting = (options: {
           detail: duplicateContextMessage(willRun.id),
         })
       }
-      if (failedCurrent !== undefined && state.activation !== undefined) {
+      if (
+        failedCurrent !== undefined &&
+        (state.activation !== undefined || state.restored !== undefined)
+      ) {
         conditions.push({
           kind: "reload-failing",
           detail: failedCurrent.message,
+        })
+      }
+      if (state.unpinnedFrame !== undefined) {
+        conditions.push({
+          kind: "unpinned-activation",
+          detail: state.unpinnedFrame,
         })
       }
       /* A broken view narrates on the same kind — the entry may be healthy
@@ -1107,6 +1237,9 @@ export const startContextHosting = (options: {
     const prepared = actions.map((action) =>
       prepareActivationCommit(action.state, action.ready),
     )
+    const pinActivations = actions.filter(
+      ({ state, ready }) => state.restored !== ready,
+    )
     const retiring = [...retirements]
     const remoteRetiring =
       remoteHandoff?.activation === undefined
@@ -1241,6 +1374,7 @@ export const startContextHosting = (options: {
         for (const activation of prepared) activation.commit()
       },
     )
+    await persistActivatedPins(pinActivations)
     for (const activation of prepared) activation.startNext()
     for (const activation of prepared) activation.drainPrevious()
     for (const state of retiring) {
@@ -1280,10 +1414,47 @@ export const startContextHosting = (options: {
     reloadTarget?: ReloadTarget,
     remoteHandoff?: DirectoryState,
     deferredRemoteStates?: ReadonlySet<DirectoryState>,
-  ): Promise<{ document: StateDocument; receipt?: ContextReloadReceipt }> => {
+  ): Promise<{
+    document: StateDocument
+    receipt?: ContextReloadReceipt
+  }> => {
     return serializePublication(() =>
       publishWorld(reloadTarget, remoteHandoff, deferredRemoteStates),
     )
+  }
+
+  /** A successful disk activation leaves its receipt after its pointer is
+   * published and before its loop begins; a failed reload keeps the old pin. */
+  const persistActivatedPins = async (
+    activations: readonly ActivationAction[],
+  ): Promise<void> => {
+    if (machineId !== "local") return
+    for (const { state, ready } of activations) {
+      if (state.remote === true) continue
+      const active = state.activation
+      if (
+        active === undefined ||
+        active.versionFingerprint !== ready.versionFingerprint ||
+        active.contextSource === undefined
+      ) {
+        continue
+      }
+      const viewSource = state.views?.find(
+        (view) =>
+          view.fingerprint === ready.versionFingerprint &&
+          view.activationFingerprint === ready.activationFingerprint,
+      )?.source
+      if (viewSource === undefined) continue
+      await writeContextPin({
+        stateDirectory,
+        directoryName: state.name,
+        fingerprint: ready.versionFingerprint,
+        activationFingerprint: ready.activationFingerprint,
+        viewFingerprint: viewSource === null ? null : ready.versionFingerprint,
+        contextSource: active.contextSource,
+        viewSource,
+      })
+    }
   }
 
   const activeCollisions = new Set<string>()
@@ -1296,6 +1467,10 @@ export const startContextHosting = (options: {
     const found = await discoverContextDirectories(contextsRoot)
     if (stopped) return
     const present = new Set(found.map((entry) => entry.name))
+    if (!pinsPruned && machineId === "local") {
+      await pruneContextPins({ stateDirectory, directoryNames: present })
+      pinsPruned = true
+    }
     durableOwnershipClaims = options.remoteContexts?.ownershipClaims() ?? []
     const durableClaims = durableOwnershipClaims
 
@@ -1340,6 +1515,15 @@ export const startContextHosting = (options: {
       if (!alreadyKnown) {
         await evaluate(state, target)
         if (stopped) return
+      }
+      if (
+        machineId === "local" &&
+        state.evaluated?.config.machine.transport === "ssh"
+      ) {
+        state.pinInspected = true
+        await removeContextPin({ stateDirectory, directoryName: state.name })
+      } else {
+        await restorePinnedActivation(state)
       }
     }
 
@@ -1533,12 +1717,12 @@ export const startContextHosting = (options: {
                 "The view could not be built.",
               ),
             }
-            /* Boot/restore still activates the current disk state. A view
-               that has never built therefore starts the valid entry behind
-               the established default-view fallback and narration. Once a
-               context is running, a broken replacement never becomes ready:
-               the old code/view pair remains whole until a passing build. */
-            if (state.activation === undefined) {
+            /* A first activation with no retained receipt starts the valid
+               entry behind the established default-view fallback and
+               narration. Once a context is active or restored, a broken
+               replacement never becomes ready: the old code/view pair
+               remains whole until a passing build. */
+            if (state.activation === undefined && state.restored === undefined) {
               const views = (state.views ??= [])
               views.push({
                 fingerprint: fingerprint.whole,
@@ -1625,7 +1809,10 @@ export const startContextHosting = (options: {
       undefined,
       localOnly ? deferredRemoteStates : undefined,
     )
-    for (const state of directories.values()) pruneViewHistory(state)
+    for (const state of directories.values()) {
+      pruneViewHistory(state)
+      pruneControllerSources(state)
+    }
   }
 
   const runSingleFlight = (run: () => Promise<void>): Promise<void> => {
