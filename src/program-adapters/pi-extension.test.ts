@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test"
+import { mkdtemp, rmdir, unlink } from "node:fs/promises"
+import { join } from "node:path"
 
 import {
   createTendPiExtension,
+  hashedPiToolNameFor,
   piToolNameFor,
   type PiExtensionApi,
   type PiToolDefinition,
@@ -71,6 +74,82 @@ const fakePi = (
     on: (event, handler) => {
       handlers[event] = handler
     },
+  }
+}
+
+const rejectedMessage = async (promise: Promise<unknown>): Promise<string> => {
+  try {
+    await promise
+  } catch (error) {
+    expect(error).toBeInstanceOf(Error)
+    return (error as Error).message
+  }
+  throw new Error("expected the Pi tool call to reject")
+}
+
+const withDefaultWireTool = async (
+  run: (
+    tool: PiToolDefinition,
+    controls: {
+      reply(status: number, body: string): void
+      stopServer(): Promise<void>
+    },
+  ) => Promise<void>,
+) => {
+  const directory = await mkdtemp("/tmp/tend-pi-extension-")
+  const socketPath = join(directory, "tend.sock")
+  let response = { status: 200, body: "{}" }
+  let stopped = false
+  const server = Bun.serve({
+    unix: socketPath,
+    fetch: (request) => {
+      const path = new URL(request.url).pathname
+      if (path === "/v1/rpc/tools") {
+        return Response.json({
+          tools: [
+            {
+              name: "sessions.kill",
+              description: "Kill this session.",
+              input: { type: "object", additionalProperties: false },
+            },
+          ],
+        })
+      }
+      if (path === "/v1/rpc/sessions.kill") {
+        return new Response(response.body, { status: response.status })
+      }
+      return new Response(null, { status: 404 })
+    },
+  })
+  const handlers: PiHandlers = {}
+  const registrations: PiToolDefinition[] = []
+  createTendPiExtension({
+    environment: {
+      TEND_SOCKET: socketPath,
+      TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+    },
+  })(fakePi(handlers, registrations, [["read"]]))
+
+  const stopServer = async () => {
+    if (stopped) return
+    stopped = true
+    await server.stop(true)
+  }
+
+  try {
+    await handlers.session_start?.()
+    expect(registrations).toHaveLength(1)
+    await run(registrations[0]!, {
+      reply: (status, body) => {
+        response = { status, body }
+      },
+      stopServer,
+    })
+  } finally {
+    await handlers.session_shutdown?.()
+    await stopServer()
+    await unlink(socketPath).catch(() => undefined)
+    await rmdir(directory)
   }
 }
 
@@ -144,12 +223,21 @@ describe("the shipped Pi program adapter", () => {
         ({ name }) => /^[a-z][a-z0-9_]{0,63}$/.test(name),
       ),
     ).toBe(true)
-    expect(
-      piToolNameFor(`actions.${"long_context_".repeat(8)}.work`).length,
-    ).toBeLessThanOrEqual(64)
-    expect(piToolNameFor("actions.workers.work").split("_").at(-1)).toHaveLength(
-      32,
+    expect(piToolNameFor("actions.workers.work")).toBe(
+      "tend_actions_workers_work",
     )
+    expect(piToolNameFor("actions.pr-reviewers.delegate")).toBe(
+      "tend_actions_pr_reviewers_delegate",
+    )
+    const overlongName = piToolNameFor(
+      `actions.${"long_context_".repeat(8)}.work`,
+    )
+    expect(overlongName).toBe(
+      "tend_actions_long_context_long_b6715d307b555885d0ab23e86dfbae01",
+    )
+    expect(overlongName).toHaveLength(63)
+    expect(overlongName.length).toBeLessThanOrEqual(64)
+    expect(overlongName.split("_").at(-1)).toMatch(/^[0-9a-f]{32}$/)
     expect(registrations[1]!.parameters).toEqual(descriptors[1]!.input)
     expect(active.at(-1)).toEqual([
       "read",
@@ -177,6 +265,275 @@ describe("the shipped Pi program adapter", () => {
 
     await handlers.session_shutdown?.()
     expect(watched).toBeUndefined()
+  })
+
+  test("surfaces an exact speakable daemon refusal from an invoke", async () => {
+    await withDefaultWireTool(async (tool, { reply }) => {
+      reply(
+        400,
+        JSON.stringify({
+          error: { message: "The worker model route is invalid." },
+        }),
+      )
+
+      expect(
+        await rejectedMessage(tool.execute("pi-refusal-1", {}, undefined)),
+      ).toBe("The worker model route is invalid.")
+    })
+  })
+
+  test("keeps malformed daemon refusal bodies opaque", async () => {
+    await withDefaultWireTool(async (tool, { reply }) => {
+      const malformed = [
+        "not JSON",
+        JSON.stringify({
+          error: { message: "hostile detail", secret: "must not cross" },
+        }),
+        JSON.stringify({ error: { message: "x".repeat(513) } }),
+        JSON.stringify({ error: { message: "invalid\nroute" } }),
+      ]
+
+      for (const [index, body] of malformed.entries()) {
+        reply(400, body)
+        expect(
+          await rejectedMessage(
+            tool.execute(`pi-malformed-${index}`, {}, undefined),
+          ),
+        ).toBe("Tend's agent tools are unavailable.")
+      }
+    })
+  })
+
+  test("keeps server and network failures opaque", async () => {
+    await withDefaultWireTool(async (tool, { reply, stopServer }) => {
+      reply(
+        500,
+        JSON.stringify({
+          error: { message: "The worker model route is invalid." },
+        }),
+      )
+      expect(
+        await rejectedMessage(tool.execute("pi-server-failure", {}, undefined)),
+      ).toBe("Tend's agent tools are unavailable.")
+
+      await stopServer()
+      expect(
+        await rejectedMessage(tool.execute("pi-network-failure", {}, undefined)),
+      ).toBe("Tend's agent tools are unavailable.")
+    })
+  })
+
+  test("sanitization collisions hash every colliding procedure and keep the surface active", async () => {
+    const descriptors = [
+      {
+        name: "actions.foo.bar",
+        description: "Use the dotted action.",
+        input: { type: "object", additionalProperties: false },
+      },
+      {
+        name: "actions.foo_bar",
+        description: "Use the underscored action.",
+        input: { type: "object", additionalProperties: false },
+      },
+    ]
+    const wire: TendPiWire = {
+      listTools: async () => ({ tools: descriptors }),
+      invoke: async () => ({}),
+      watch: () => () => {},
+    }
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    const active = [["read"]]
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+    })(fakePi(handlers, registrations, active))
+
+    await handlers.session_start?.()
+
+    const hashedNames = descriptors.map(({ name }) => hashedPiToolNameFor(name))
+    expect(registrations.map(({ name, label }) => ({ name, label }))).toEqual(
+      descriptors.map((descriptor, index) => ({
+        name: hashedNames[index],
+        label: descriptor.name,
+      })),
+    )
+    expect(new Set(hashedNames).size).toBe(2)
+    expect(
+      hashedNames.every(
+        (name) =>
+          name.length <= 64 && /_[0-9a-f]{32}$/.test(name),
+      ),
+    ).toBe(true)
+    expect(active.at(-1)).toEqual(["read", ...hashedNames])
+    expect(active.at(-1)).not.toContain(piToolNameFor(descriptors[0]!.name))
+    await handlers.session_shutdown?.()
+  })
+
+  test("a mandatory hash wins its cross-domain clean collision in either descriptor order", async () => {
+    const overlong = {
+      name: `actions.${"overlong_context_".repeat(8)}.work`,
+      description: "Use the overlong action.",
+      input: { type: "object", additionalProperties: false },
+    }
+    const mandatoryHash = hashedPiToolNameFor(overlong.name)
+    /* Build the adversarial short procedure from the legacy hash itself: its
+     * clean projection is byte-for-byte the overlong procedure's mandatory
+     * final name, without pinning this test to one hand-copied digest. */
+    const short = {
+      name: `actions.${mandatoryHash.slice("tend_actions_".length)}`,
+      description: "Use the short action.",
+      input: { type: "object", additionalProperties: false },
+    }
+    expect(piToolNameFor(short.name)).toBe(mandatoryHash)
+
+    for (const descriptors of [
+      [short, overlong],
+      [overlong, short],
+    ]) {
+      const wire: TendPiWire = {
+        listTools: async () => ({ tools: descriptors }),
+        invoke: async () => ({}),
+        watch: () => () => {},
+      }
+      const handlers: PiHandlers = {}
+      const registrations: PiToolDefinition[] = []
+      const active = [["read"]]
+      createTendPiExtension({
+        environment: {
+          TEND_SOCKET: "/tmp/tend.sock",
+          TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+        },
+        connect: () => wire,
+      })(fakePi(handlers, registrations, active))
+
+      await handlers.session_start?.()
+
+      const names = registrations.map(({ name }) => name)
+      expect(names).toHaveLength(2)
+      expect(new Set(names).size).toBe(2)
+      expect(
+        registrations.find(({ label }) => label === overlong.name)?.name,
+      ).toBe(mandatoryHash)
+      expect(
+        registrations.find(({ label }) => label === short.name)?.name,
+      ).toBe(hashedPiToolNameFor(short.name))
+      expect(active.at(-1)).toEqual(["read", ...names])
+      await handlers.session_shutdown?.()
+    }
+  })
+
+  test("a renamed procedure cannot claim a clean name bound before reload", async () => {
+    const clock = fakeTimers()
+    let descriptors = [
+      {
+        name: "actions.foo-bar.x",
+        description: "Use the original action.",
+        input: { type: "object", additionalProperties: false },
+      },
+    ]
+    let changed: (() => void) | undefined
+    const wire: TendPiWire = {
+      listTools: async () => ({ tools: descriptors }),
+      invoke: async () => ({}),
+      watch: (onChange) => {
+        changed = onChange
+        return () => {}
+      },
+    }
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    const active = [["read"]]
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+      timers: clock.api,
+    })(fakePi(handlers, registrations, active))
+    await handlers.session_start?.()
+
+    const cleanName = piToolNameFor(descriptors[0]!.name)
+    expect(active.at(-1)).toEqual(["read", cleanName])
+    descriptors = [
+      {
+        name: "actions.foo_bar.x",
+        description: "Use the renamed action.",
+        input: { type: "object", additionalProperties: false },
+      },
+    ]
+    changed?.()
+    await flush()
+
+    const renamedHashedName = hashedPiToolNameFor(descriptors[0]!.name)
+    expect(registrations.map(({ name, label }) => ({ name, label }))).toEqual([
+      { name: cleanName, label: "actions.foo-bar.x" },
+      { name: renamedHashedName, label: "actions.foo_bar.x" },
+    ])
+    expect(active.at(-1)).toEqual(["read", renamedHashedName])
+    expect(active.at(-1)).not.toContain(cleanName)
+    expect(clock.pending()).toEqual([])
+    await handlers.session_shutdown?.()
+  })
+
+  test("an overlong procedure escapes a mandatory hash bound before reload", async () => {
+    const clock = fakeTimers()
+    const overlong = {
+      name: `actions.${"overlong_context_".repeat(8)}.work`,
+      description: "Use the overlong action.",
+      input: { type: "object", additionalProperties: false },
+    }
+    const mandatoryHash = hashedPiToolNameFor(overlong.name)
+    const short = {
+      name: `actions.${mandatoryHash.slice("tend_actions_".length)}`,
+      description: "Use the short action.",
+      input: { type: "object", additionalProperties: false },
+    }
+    let descriptors = [short]
+    let changed: (() => void) | undefined
+    const wire: TendPiWire = {
+      listTools: async () => ({ tools: descriptors }),
+      invoke: async () => ({}),
+      watch: (onChange) => {
+        changed = onChange
+        return () => {}
+      },
+    }
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    const active = [["read"]]
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+      timers: clock.api,
+    })(fakePi(handlers, registrations, active))
+    await handlers.session_start?.()
+
+    expect(active.at(-1)).toEqual(["read", mandatoryHash])
+    descriptors = []
+    changed?.()
+    await flush()
+    expect(active.at(-1)).toEqual(["read"])
+
+    descriptors = [overlong]
+    changed?.()
+    await flush()
+
+    const escaped = registrations.at(-1)!
+    expect(escaped.label).toBe(overlong.name)
+    expect(escaped.name).not.toBe(mandatoryHash)
+    expect(escaped.name).toMatch(/_[0-9a-f]{32}$/)
+    expect(escaped.name.length).toBeLessThanOrEqual(64)
+    expect(active.at(-1)).toEqual(["read", escaped.name])
+    expect(clock.pending()).toEqual([])
+    await handlers.session_shutdown?.()
   })
 
   test("a stream revision replaces the active owned tools after a move", async () => {

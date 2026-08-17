@@ -9,6 +9,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test"
+import { readdirSync } from "node:fs"
 import { join } from "node:path"
 
 import {
@@ -146,9 +147,13 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       const sessions = liveSessions(world)
       expect(sessions).toHaveLength(1)
       expect(sessions[0]!.displayName).toContain("#101")
-      const slot = sessions[0]!.displayName.split(" · ")[0]!.split(":")[1]!
+      const workspaceRoot = statePath(world, "pr-reviewers", "workspaces")
+      const slots = readdirSync(workspaceRoot).filter(
+        (entry) => !entry.startsWith("."),
+      )
+      expect(slots).toHaveLength(1)
       expect(
-        exists(statePath(world, "pr-reviewers", "workspaces", slot, "checkout", ".git")),
+        exists(join(workspaceRoot, slots[0]!, "checkout", ".git")),
       ).toBe(true)
 
       /* Pressing Review again reuses the session instead of cloning twice. */

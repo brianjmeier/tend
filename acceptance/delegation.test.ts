@@ -36,8 +36,10 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 } else {
   afterEach(closeWorlds)
 
-  const CODE_MODEL = "openai/gpt-5.6-sol"
-  const ADR_MODEL = "anthropic/claude-fable-5"
+  const CODE_MODEL = "accounts/fireworks/routers/kimi-k3-us"
+  const ADR_MODEL = "fireworks/accounts/fireworks/routers/kimi-k3-us"
+  const MODEL_ROUTE_ERROR =
+    "The worker model route is invalid: expected provider/model, e.g. fireworks/accounts/fireworks/routers/kimi-k3-us."
 
   const reviewPlan = {
     lanes: [
@@ -107,7 +109,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   })
 
   describe("A5/A6 — the coordinator delegates nested background lanes", () => {
-    test("each lane is rostered under its supervisor and launched on the model the coordinator named", async () => {
+    test("each lane is rostered under its supervisor and launches with its multi-segment model route", async () => {
       const world = await openWorld()
       await installContext(world, "workers")
 
@@ -174,6 +176,25 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         ["background", 1],
       ])
       expect(inspected.ungrouped).toEqual([])
+    }, TEST_TIMEOUT_MS)
+
+    test("option-like and empty model-route segments are refused before spawn", async () => {
+      const world = await openWorld()
+      await installContext(world, "workers")
+
+      for (const model of ["-x/y", "a//b"]) {
+        const refused = await rpc(world, "actions.workers.delegate", {
+          role: "frontline",
+          goal: `A Worker with invalid model route ${model}`,
+          model,
+        })
+        expect(refused.status).toBe(400)
+        expect(refused.body.error.message).toBe(MODEL_ROUTE_ERROR)
+      }
+
+      expect(await rosterEntries(world)).toEqual([])
+      expect(events(world).filter((event) => event.kind === "spawn")).toEqual([])
+      expect(liveSessions(world)).toEqual([])
     }, TEST_TIMEOUT_MS)
   })
 

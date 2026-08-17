@@ -84,6 +84,13 @@ class TendPiAdapterError extends Error {
   }
 }
 
+class TendPiRefusal extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "TendPiRefusal"
+  }
+}
+
 const unavailable = (): TendPiAdapterError => new TendPiAdapterError()
 
 const readCredential = (
@@ -102,12 +109,16 @@ const readCredential = (
   return { socketPath, token }
 }
 
-/** Pi tool names cannot contain the dots carried by procedure names. */
-export const piToolNameFor = (procedureName: string): string => {
-  const readable = `tend_${procedureName
+const readablePiToolNameFor = (procedureName: string): string =>
+  `tend_${procedureName
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")}`
+
+/** The collision escape hatch is the adapter's old projection verbatim: the
+ *  procedure spelling, not its lossy readable stem, owns the hash. */
+export const hashedPiToolNameFor = (procedureName: string): string => {
+  const readable = readablePiToolNameFor(procedureName)
   const suffix = createHash("sha256")
     .update(procedureName)
     .digest("hex")
@@ -116,8 +127,45 @@ export const piToolNameFor = (procedureName: string): string => {
   return `${stem}_${suffix}`
 }
 
+/** A final-name collision has already exhausted the legacy hash namespace.
+ *  Keep the same bounded readable shape, but separate this second digest so
+ *  no procedure can make its ordinary hash equal its deliberate escape. */
+const escapedPiToolNameFor = (procedureName: string): string => {
+  const readable = readablePiToolNameFor(procedureName)
+  const suffix = createHash("sha256")
+    .update(`pi-tool-name-escape\n${procedureName}`)
+    .digest("hex")
+    .slice(0, 32)
+  const stem = readable.slice(0, 64 - suffix.length - 1).replace(/_+$/g, "")
+  return `${stem}_${suffix}`
+}
+
+/** Pi tool names cannot contain procedure dots or exceed 64 characters. Keep
+ *  the agent-facing name readable whenever that constraint alone permits it;
+ *  registration adds hashes only when a set or an old binding makes it unsafe. */
+export const piToolNameFor = (procedureName: string): string => {
+  const readable = readablePiToolNameFor(procedureName)
+  return readable.length <= 64 ? readable : hashedPiToolNameFor(procedureName)
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
+
+const readRefusalMessage = (value: unknown): string | undefined => {
+  if (
+    !isRecord(value) ||
+    Object.keys(value).join(",") !== "error" ||
+    !isRecord(value.error) ||
+    Object.keys(value.error).join(",") !== "message" ||
+    typeof value.error.message !== "string" ||
+    value.error.message.length === 0 ||
+    value.error.message.length > 512 ||
+    /[\u0000-\u001f\u007f-\u009f]/.test(value.error.message)
+  ) {
+    return undefined
+  }
+  return value.error.message
+}
 
 const readToolDescriptors = (value: unknown): readonly ToolDescriptor[] => {
   if (
@@ -150,6 +198,117 @@ const readToolDescriptors = (value: unknown): readonly ToolDescriptor[] => {
       input: candidate.input,
     }
   })
+}
+
+const assignPiToolNames = (
+  descriptors: readonly ToolDescriptor[],
+  procedureByToolName: ReadonlyMap<string, string>,
+): readonly { readonly descriptor: ToolDescriptor; readonly name: string }[] => {
+  const cleanNames = descriptors.map(({ name }) => readablePiToolNameFor(name))
+  const cleanNameCounts = new Map<string, number>()
+  for (const name of cleanNames) {
+    cleanNameCounts.set(name, (cleanNameCounts.get(name) ?? 0) + 1)
+  }
+
+  /* Reserve every mandatory hash before approving a clean name. A clean name
+   * displaced by that reservation becomes a hash in turn, and its hash can
+   * displace another clean name; close that chain to its fixed point before
+   * any final name is chosen. */
+  const mustHash = descriptors.map((descriptor, index) => {
+    const cleanName = cleanNames[index]!
+    const boundProcedure = procedureByToolName.get(cleanName)
+    return !(
+      cleanName.length <= 64 &&
+      cleanNameCounts.get(cleanName) === 1 &&
+      (boundProcedure === undefined || boundProcedure === descriptor.name)
+    )
+  })
+  const reservedHashedNames = new Set<string>()
+  for (const [index, reserved] of mustHash.entries()) {
+    if (reserved) {
+      reservedHashedNames.add(hashedPiToolNameFor(descriptors[index]!.name))
+    }
+  }
+  let reservationExpanded = true
+  while (reservationExpanded) {
+    reservationExpanded = false
+    for (const [index, cleanName] of cleanNames.entries()) {
+      if (mustHash[index] || !reservedHashedNames.has(cleanName)) continue
+      mustHash[index] = true
+      reservedHashedNames.add(hashedPiToolNameFor(descriptors[index]!.name))
+      reservationExpanded = true
+    }
+  }
+
+  const primaryNames = descriptors.map((descriptor, index) =>
+    mustHash[index]
+      ? hashedPiToolNameFor(descriptor.name)
+      : cleanNames[index]!,
+  )
+  const indicesByPrimaryName = new Map<string, number[]>()
+  for (const [index, name] of primaryNames.entries()) {
+    const indices = indicesByPrimaryName.get(name) ?? []
+    indices.push(index)
+    indicesByPrimaryName.set(name, indices)
+  }
+
+  /* A historical binding owns its spelling even when its descriptor is no
+   * longer present. Otherwise the first descriptor keeps a shared primary;
+   * every newcomer takes the domain-separated secondary escape below. */
+  const keepsPrimaryName = descriptors.map(() => false)
+  for (const [name, indices] of indicesByPrimaryName) {
+    const boundProcedure = procedureByToolName.get(name)
+    const winner =
+      boundProcedure === undefined
+        ? indices[0]
+        : indices.find(
+            (index) => descriptors[index]!.name === boundProcedure,
+          )
+    if (winner !== undefined) keepsPrimaryName[winner] = true
+  }
+
+  /* Populate every retained primary first so an escape cannot steal a name
+   * already approved elsewhere in this catalogue. The escape namespace is the
+   * final deterministic route; a collision there is a truly impossible state
+   * left to the same opaque backstop as a foreign Pi registration. */
+  const finalNames = primaryNames.map((name, index) =>
+    keepsPrimaryName[index] ? name : "",
+  )
+  const assignedNames = new Set(finalNames.filter((name) => name.length > 0))
+  for (const [index, descriptor] of descriptors.entries()) {
+    if (keepsPrimaryName[index]) continue
+    const escapedName = escapedPiToolNameFor(descriptor.name)
+    const boundProcedure = procedureByToolName.get(escapedName)
+    if (
+      assignedNames.has(escapedName) ||
+      (boundProcedure !== undefined && boundProcedure !== descriptor.name)
+    ) {
+      throw unavailable()
+    }
+    finalNames[index] = escapedName
+    assignedNames.add(escapedName)
+  }
+
+  /* Verify the complete assignment before registration can make any of it
+   * durable inside Pi. Registration repeats the ownership check as a backstop
+   * for foreign tools and states the allocator could not observe. */
+  if (
+    finalNames.some((name) => name.length === 0) ||
+    new Set(finalNames).size !== descriptors.length ||
+    finalNames.some((name, index) => {
+      const boundProcedure = procedureByToolName.get(name)
+      return (
+        boundProcedure !== undefined &&
+        boundProcedure !== descriptors[index]!.name
+      )
+    })
+  ) {
+    throw unavailable()
+  }
+  return descriptors.map((descriptor, index) => ({
+    descriptor,
+    name: finalNames[index]!,
+  }))
 }
 
 const requestJson = async (
@@ -218,9 +377,14 @@ const requestJson = async (
         request.end(source)
       },
     )
-    if (response.status < 200 || response.status >= 300) throw unavailable()
+    if (response.status < 200 || response.status >= 300) {
+      const message = readRefusalMessage(JSON.parse(response.body))
+      if (response.status !== 400 || message === undefined) throw unavailable()
+      throw new TendPiRefusal(message)
+    }
     return JSON.parse(response.body)
-  } catch {
+  } catch (error) {
+    if (error instanceof TendPiRefusal) throw error
     throw unavailable()
   }
 }
@@ -369,8 +533,10 @@ export const createTendPiExtension = (
         .getActiveTools()
         .filter((name) => !ownedToolNames.has(name))
       const nextNames: string[] = []
-      for (const descriptor of descriptors) {
-        const name = piToolNameFor(descriptor.name)
+      for (const { descriptor, name } of assignPiToolNames(
+        descriptors,
+        procedureByToolName,
+      )) {
         const ownedProcedure = procedureByToolName.get(name)
         if (
           (ownedProcedure !== undefined && ownedProcedure !== descriptor.name) ||
@@ -405,7 +571,8 @@ export const createTendPiExtension = (
                   content: [{ type: "text", text: JSON.stringify(result) }],
                   details: result,
                 }
-              } catch {
+              } catch (error) {
+                if (error instanceof TendPiRefusal) throw error
                 throw unavailable()
               }
             },
