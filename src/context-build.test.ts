@@ -4,7 +4,6 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
-  buildAndLoadContext,
   buildContextBundle,
   loadContextBundle,
 } from "./context-build"
@@ -42,10 +41,10 @@ export default defineContext({
 })
 `
 
-describe("buildAndLoadContext", () => {
+describe("buildContextBundle", () => {
   test("a context importing tend builds, evaluates, and answers its config", async () => {
     const options = await writeContext(VALID_CONTEXT)
-    const config = await buildAndLoadContext(options)
+    const config = (await buildContextBundle(options)).config
     expect(config.id).toBe("sample")
     expect(config.title).toBe("Sample")
     expect(config.machine.transport).toBe("local")
@@ -56,7 +55,7 @@ describe("buildAndLoadContext", () => {
       import { defineContext, local } from "tend"
       export default defineContext({ id: "bad id with spaces", title: "X" } as never)
     `)
-    await expect(buildAndLoadContext(options)).rejects.toThrow(/top level failed.*machine|top level failed.*id/)
+    await expect(buildContextBundle(options)).rejects.toThrow(/top level failed.*machine|top level failed.*id/)
   })
 
   test("an import that resolves nowhere fails the build, naming the specifier", async () => {
@@ -64,7 +63,7 @@ describe("buildAndLoadContext", () => {
       import { mystery } from "no-such-package-anywhere"
       export default mystery
     `)
-    await expect(buildAndLoadContext(options)).rejects.toThrow(
+    await expect(buildContextBundle(options)).rejects.toThrow(
       /could not be built.*no-such-package-anywhere/,
     )
   })
@@ -74,7 +73,7 @@ describe("buildAndLoadContext", () => {
       throw new Error("the top level could not decide")
       export default {}
     `)
-    await expect(buildAndLoadContext(options)).rejects.toThrow(
+    await expect(buildContextBundle(options)).rejects.toThrow(
       /top level failed.*the top level could not decide/,
     )
   })
@@ -85,7 +84,7 @@ describe("buildAndLoadContext", () => {
       export default {}
     `)
     let scheduledFor: number | undefined
-    const loading = buildAndLoadContext({
+    const loading = buildContextBundle({
       ...options,
       timers: {
         setTimeout: (callback, delayMs) => {
@@ -123,7 +122,7 @@ describe("buildAndLoadContext", () => {
     `)
     let fireTimeout: (() => void) | undefined
     const cleared: unknown[] = []
-    const loading = buildAndLoadContext({
+    const loading = buildContextBundle({
       ...options,
       timers: {
         setTimeout: (callback) => {
@@ -152,14 +151,14 @@ describe("buildAndLoadContext", () => {
 
   test("a file without a default export is refused speakably", async () => {
     const options = await writeContext(`export const x = 1`)
-    await expect(buildAndLoadContext(options)).rejects.toThrow(
+    await expect(buildContextBundle(options)).rejects.toThrow(
       /default-export a defineContext/,
     )
   })
 
   test("a default export that is not a defineContext value is refused", async () => {
     const options = await writeContext(`export default { id: "x" }`)
-    await expect(buildAndLoadContext(options)).rejects.toThrow(
+    await expect(buildContextBundle(options)).rejects.toThrow(
       /exported value is invalid/,
     )
   })
@@ -179,8 +178,8 @@ describe("buildAndLoadContext", () => {
       }
       export default defineContext({ id: "sample", title: "S", machine: local({ terminal }) })
     `)
-    await buildAndLoadContext(options)
-    await buildAndLoadContext(options)
+    await buildContextBundle(options)
+    await buildContextBundle(options)
     expect((globalThis as Record<string, unknown>)[key]).toBe(2)
   })
 
@@ -194,7 +193,7 @@ describe("buildAndLoadContext", () => {
         machine: local({ terminal: zellij() }),
       })
     `)
-    const config = await buildAndLoadContext(options)
+    const config = (await buildContextBundle(options)).config
     expect(config.machine.terminal.id).toBe("zellij")
   })
 
@@ -203,7 +202,7 @@ describe("buildAndLoadContext", () => {
       import { anything } from "tend/mystery"
       export default anything
     `)
-    await expect(buildAndLoadContext(options)).rejects.toThrow(/tend\/mystery/)
+    await expect(buildContextBundle(options)).rejects.toThrow(/tend\/mystery/)
   })
 
   test("relative imports bundle in", async () => {
@@ -226,18 +225,18 @@ describe("buildAndLoadContext", () => {
       export default defineContext({ id: "sample", title, machine: local({ terminal }) })
       `,
     )
-    const config = await buildAndLoadContext({
+    const bundled = await buildContextBundle({
       entryPath: join(directory, "tend.context.ts"),
       directoryName: "sample",
       stateDirectory: join(root, "state"),
     })
-    expect(config.title).toBe("From Beside")
+    expect(bundled.config.title).toBe("From Beside")
   })
 
   test("built bundles do not accumulate in the state directory", async () => {
     const options = await writeContext(VALID_CONTEXT)
-    await buildAndLoadContext(options)
-    await buildAndLoadContext(options)
+    await buildContextBundle(options)
+    await buildContextBundle(options)
     const remaining = await readdir(join(options.stateDirectory, "context-builds"))
     expect(remaining).toEqual([])
   })

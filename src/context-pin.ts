@@ -3,12 +3,15 @@
  *
  * A pin is deliberately only the pair that activation already accepted. It
  * is never watched or treated as a second source of context declarations.
+ * The controller bundle is kept as a file for boot to import, never read
+ * back into memory here — a restored activation is already pinned, so its
+ * bytes have no second consumer.
  */
 
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
-import { join } from "node:path"
+import { mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { dirname, join } from "node:path"
 
-import { TEND_BUILD_ID } from "./wire-vocabulary"
+import { TEND_BUILD_ID, hasExactKeys, isRecord, isVersionFingerprint } from "./wire-vocabulary"
 
 const PINS_DIRECTORY = "context-pins"
 const PIN_FILENAME = "pin.json"
@@ -18,9 +21,7 @@ const VIEW_FILENAME = "view.js"
 export type ContextPin = {
   fingerprint: string
   activationFingerprint: string
-  viewFingerprint: string | null
   contextPath: string
-  contextSource: Uint8Array
   viewSource: string | null
 }
 
@@ -32,42 +33,35 @@ export type ContextPinRefusal =
 const pinDirectory = (stateDirectory: string, directoryName: string): string =>
   join(stateDirectory, PINS_DIRECTORY, directoryName)
 
-const isFingerprint = (value: unknown): value is string =>
-  typeof value === "string" &&
-  value.length > 0 &&
-  value.length <= 256 &&
-  /\S/.test(value)
+const errorCode = (error: unknown): unknown =>
+  isRecord(error as object) ? Reflect.get(error as object, "code") : undefined
 
 const decodePin = (value: unknown): {
   buildId: string
   fingerprint: string
   activationFingerprint: string
-  viewFingerprint: string | null
+  hasView: boolean
 } | undefined => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return undefined
-  }
-  const record = value as Record<string, unknown>
   if (
-    Object.keys(record).length !== 4 ||
-    !Object.hasOwn(record, "buildId") ||
-    !Object.hasOwn(record, "fingerprint") ||
-    !Object.hasOwn(record, "activationFingerprint") ||
-    !Object.hasOwn(record, "viewFingerprint") ||
-    typeof record.buildId !== "string" ||
-    !isFingerprint(record.fingerprint) ||
-    !isFingerprint(record.activationFingerprint) ||
-    (record.viewFingerprint !== null &&
-      (!isFingerprint(record.viewFingerprint) ||
-        record.viewFingerprint !== record.fingerprint))
+    !isRecord(value) ||
+    !hasExactKeys(value, [
+      "buildId",
+      "fingerprint",
+      "activationFingerprint",
+      "hasView",
+    ]) ||
+    typeof value.buildId !== "string" ||
+    !isVersionFingerprint(value.fingerprint) ||
+    !isVersionFingerprint(value.activationFingerprint) ||
+    typeof value.hasView !== "boolean"
   ) {
     return undefined
   }
   return {
-    buildId: record.buildId,
-    fingerprint: record.fingerprint,
-    activationFingerprint: record.activationFingerprint,
-    viewFingerprint: record.viewFingerprint,
+    buildId: value.buildId,
+    fingerprint: value.fingerprint,
+    activationFingerprint: value.activationFingerprint,
+    hasView: value.hasView,
   }
 }
 
@@ -77,29 +71,31 @@ export const readContextPin = async (input: {
   directoryName: string
 }): Promise<{ pin: ContextPin } | { refusal: ContextPinRefusal }> => {
   const directory = pinDirectory(input.stateDirectory, input.directoryName)
+  let raw: string
+  try {
+    raw = await readFile(join(directory, PIN_FILENAME), "utf8")
+  } catch (error) {
+    return {
+      refusal: errorCode(error) === "ENOENT" ? "missing" : "invalid",
+    }
+  }
   let decoded: ReturnType<typeof decodePin>
   try {
-    decoded = decodePin(JSON.parse(await readFile(join(directory, PIN_FILENAME), "utf8")))
+    decoded = decodePin(JSON.parse(raw))
   } catch {
-    return { refusal: "missing" }
+    return { refusal: "invalid" }
   }
   if (decoded === undefined) return { refusal: "invalid" }
   if (decoded.buildId !== TEND_BUILD_ID) return { refusal: "different-build" }
   try {
-    const [contextSource, viewSource] = await Promise.all([
-      readFile(join(directory, CONTEXT_FILENAME)),
-      decoded.viewFingerprint === null
-        ? Promise.resolve(null)
-        : readFile(join(directory, VIEW_FILENAME), "utf8"),
-    ])
     return {
       pin: {
         fingerprint: decoded.fingerprint,
         activationFingerprint: decoded.activationFingerprint,
-        viewFingerprint: decoded.viewFingerprint,
         contextPath: join(directory, CONTEXT_FILENAME),
-        contextSource,
-        viewSource,
+        viewSource: decoded.hasView
+          ? await readFile(join(directory, VIEW_FILENAME), "utf8")
+          : null,
       },
     }
   } catch {
@@ -107,20 +103,25 @@ export const readContextPin = async (input: {
   }
 }
 
-/** Replace one activation receipt after the new pair is already running. */
+/**
+ * Replace one activation receipt after the new pair is already running. A
+ * crash between the removal and the rename leaves no pin, which the next
+ * boot already treats as an honest disk activation — narrower than the
+ * window boot covers anyway, so no rollback ceremony is owed. The parent
+ * is fsynced so the rename survives power loss, matching the durability
+ * of the other stored generations.
+ */
 export const writeContextPin = async (input: {
   stateDirectory: string
   directoryName: string
   fingerprint: string
   activationFingerprint: string
-  viewFingerprint: string | null
   contextSource: Uint8Array
   viewSource: string | null
 }): Promise<void> => {
   const root = join(input.stateDirectory, PINS_DIRECTORY)
   const target = pinDirectory(input.stateDirectory, input.directoryName)
   const staging = join(root, `.${input.directoryName}-${crypto.randomUUID()}`)
-  const previous = join(root, `.${input.directoryName}-previous-${crypto.randomUUID()}`)
   await mkdir(staging, { recursive: true })
   try {
     await writeFile(join(staging, CONTEXT_FILENAME), input.contextSource)
@@ -133,27 +134,20 @@ export const writeContextPin = async (input: {
         buildId: TEND_BUILD_ID,
         fingerprint: input.fingerprint,
         activationFingerprint: input.activationFingerprint,
-        viewFingerprint: input.viewFingerprint,
+        hasView: input.viewSource !== null,
       }),
     )
-    let movedPrevious = false
-    try {
-      await rename(target, previous)
-      movedPrevious = true
-    } catch (error) {
-      if (!(typeof error === "object" && error !== null && Reflect.get(error, "code") === "ENOENT")) {
-        throw error
-      }
-    }
-    try {
-      await rename(staging, target)
-    } catch (error) {
-      if (movedPrevious) await rename(previous, target)
-      throw error
-    }
-    if (movedPrevious) await rm(previous, { recursive: true, force: true })
-  } finally {
+    await rm(target, { recursive: true, force: true })
+    await rename(staging, target)
+  } catch (error) {
     await rm(staging, { recursive: true, force: true })
+    throw error
+  }
+  const handle = await open(dirname(target), "r")
+  try {
+    await handle.sync()
+  } finally {
+    await handle.close()
   }
 }
 
@@ -167,7 +161,7 @@ export const pruneContextPins = async (input: {
   try {
     names = await readdir(root)
   } catch (error) {
-    if (typeof error === "object" && error !== null && Reflect.get(error, "code") === "ENOENT") return
+    if (errorCode(error) === "ENOENT") return
     throw error
   }
   await Promise.all(

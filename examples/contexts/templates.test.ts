@@ -4,7 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve, sep } from "node:path"
 
-import { buildAndLoadContext } from "../../src/context-build"
+import { buildContextBundle } from "../../src/context-build"
 import {
   buildContextViewModule,
   sharedUiProbeRootsFor,
@@ -150,11 +150,13 @@ describe("the copied context templates", () => {
         const stateDirectory = join(isolated, "state")
         await cp(join(import.meta.dir, id), copiedDirectory, { recursive: true })
         await cp(sharedUi, join(isolated, "ui"), { recursive: true })
-        const context = await buildAndLoadContext({
-          entryPath: join(copiedDirectory, "tend.context.ts"),
-          directoryName: id,
-          stateDirectory,
-        })
+        const context = (
+          await buildContextBundle({
+            entryPath: join(copiedDirectory, "tend.context.ts"),
+            directoryName: id,
+            stateDirectory,
+          })
+        ).config
         /* A view is optional (§8): a template that draws the default region
            shape ships none, and the default view is its face. When one
            exists it must build through the real pipeline. */

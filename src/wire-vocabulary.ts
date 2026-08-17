@@ -52,6 +52,11 @@ export const hasExactKeys = (
   Object.keys(value).length === keys.length &&
   keys.every((key) => Object.hasOwn(value, key))
 
+/** One definition of what a version fingerprint is, wherever one crosses a
+ *  trust boundary — the wire, a transfer manifest, a pinned activation. */
+export const isVersionFingerprint = (value: unknown): value is string =>
+  typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/.test(value)
+
 // ---------------------------------------------------------------------------
 // The frame
 //

@@ -21,6 +21,7 @@ import { join } from "node:path"
 import type { ContextHost } from "./context-hosting"
 import { digestContextTransferBytes } from "./context-transfer"
 import type { StateWriter } from "./state-writer"
+import { isVersionFingerprint } from "./wire-vocabulary"
 
 type HostSyncIdentity = {
   readonly machineId: string
@@ -83,7 +84,6 @@ const transactionDirectory =
   /^\.(incoming|previous)-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const stagedDirectory = /^[0-9a-f]{64}$/
 const contextName = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
-const fingerprintValue = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/
 const transferDigestValue = /^[0-9a-f]{64}$/
 const maximumFiles = 4_096
 const maximumBytes = 64 * 1024 * 1024
@@ -283,7 +283,7 @@ const decodeIdentity = (
   if (
     input.machineId !== machineId ||
     !contextName.test(input.contextId) ||
-    !fingerprintValue.test(input.fingerprint) ||
+    !isVersionFingerprint(input.fingerprint) ||
     !transferDigestValue.test(input.transferDigest)
   ) {
     throw refused()

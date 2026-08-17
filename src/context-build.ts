@@ -109,10 +109,11 @@ const CONTEXT_EVALUATION_TIMEOUT_MESSAGE =
   "The context did not finish loading within 30 seconds."
 
 /**
- * Build one context entry into the state directory and evaluate it — a
- * fresh file every time, because an activation means the top level runs
- * and a module cache would quietly skip it. The same bytes remain available
- * to hosting only after that evaluation accepts them.
+ * Build one context entry into the state directory and evaluate it. Fresh
+ * evaluation — an activation means the top level runs — is owed to
+ * `loadContextBundle`'s per-evaluation import URL; the counter-named build
+ * file only keeps concurrent builds off each other's paths. The same bytes
+ * remain available to hosting only after that evaluation accepts them.
  */
 export type ContextBundle = {
   /** The validated value the bundle's top level exported. */
@@ -231,12 +232,3 @@ export const buildContextBundle = async (options: {
     await rm(bundlePath, { force: true })
   }
 }
-
-/** Build and evaluate one context, retaining no artifact after the load. */
-export const buildAndLoadContext = async (options: {
-  entryPath: string
-  directoryName: string
-  stateDirectory: string
-  /** Hosting's real clock; tests inject the same narrow timer seam loops use. */
-  timers?: Timers
-}): Promise<tendSdk.ContextConfig> => (await buildContextBundle(options)).config

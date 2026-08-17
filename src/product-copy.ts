@@ -14,3 +14,14 @@ export const duplicateContextMessage = (contextId: string): string =>
 
 export const duplicateSessionMessage = (sessionId: string): string =>
   `More than one machine claims the session "${sessionId}".`
+
+export const unpinnedActivationMessage = (
+  refusal: "missing" | "different-build" | "invalid",
+): string =>
+  `This context was activated from its current files — the pinned version was ${
+    refusal === "missing"
+      ? "missing"
+      : refusal === "different-build"
+        ? "built by a different Tend"
+        : "invalid"
+  }.`

@@ -18,6 +18,7 @@ import {
   type SessionWiring,
 } from "./context-hosting"
 import type { DaemonChannelClient } from "./daemon-channel-client"
+import { unpinnedActivationMessage } from "./product-copy"
 import type { Procedure } from "./daemon-server"
 import { makeDirectoryFingerprinter } from "./context-discovery"
 import { startLoopHost } from "./loop-host"
@@ -457,7 +458,7 @@ describe("the walking skeleton", () => {
     expect(contextsOf(restarted.writer)[0].conditions).toContainEqual({
       kind: "unpinned-activation",
       detail:
-        "This context was activated from its current files — the pinned version was missing.",
+        unpinnedActivationMessage("missing"),
     })
     await writeFile(
       join(directory, "tend.context.ts"),
@@ -496,7 +497,7 @@ describe("the walking skeleton", () => {
     expect(contextsOf(restarted.writer)[0].conditions).toContainEqual({
       kind: "unpinned-activation",
       detail:
-        "This context was activated from its current files — the pinned version was built by a different Tend.",
+        unpinnedActivationMessage("different-build"),
     })
   })
 
