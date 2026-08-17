@@ -312,8 +312,11 @@ function ContextRegion({
      the daemon's call at commit, and its refusal prints on the card. */
   const isDropEligible =
     dragVisual !== null && context.id !== dragVisual.sourceContextId
+  const lastSettled = useRef<string | undefined>(undefined)
+  const missedPresentation = useRef({ count: 0, revision: -1 })
   const presentationSettled = useCallback(
     (fingerprint: string) => {
+      lastSettled.current = fingerprint
       if (
         reloadTarget !== undefined &&
         fingerprint === reloadTarget.fingerprint
@@ -323,6 +326,36 @@ function ContextRegion({
     },
     [context.id, onReloadPresented, reloadTarget],
   )
+  /* The presentation fence holds while presenting is still possible — a
+     daemon outage republishes without advancing, so the fence test's outage
+     never counts here. But a board that keeps delivering NEW revisions while
+     this region stands settled on some other fingerprint is a receipt no
+     snapshot will honor (a stalled remote stream, live-observed 2026-08-16):
+     after two such revisions the lock releases and the pending chip keeps
+     telling the truth about the reload. */
+  useEffect(() => {
+    if (reloadTarget === undefined) {
+      lastSettled.current = undefined
+      missedPresentation.current = { count: 0, revision: -1 }
+      return
+    }
+    const settled = lastSettled.current
+    const missed = missedPresentation.current
+    if (
+      settled === undefined ||
+      settled === reloadTarget.fingerprint ||
+      revision === missed.revision
+    ) {
+      return
+    }
+    missedPresentation.current = {
+      count: missed.count + 1,
+      revision,
+    }
+    if (missedPresentation.current.count >= 2) {
+      onReloadPresented(context.id, reloadTarget.fingerprint)
+    }
+  }, [context.id, onReloadPresented, reloadTarget, revision])
   useEffect(() => {
     if (
       reloadTarget !== undefined &&

@@ -569,6 +569,68 @@ describe("explicit reload", () => {
     ).toBe(false)
   })
 
+  test("a receipt the snapshot never honors releases the region once its view settles", async () => {
+    /* The remote case observed live (2026-08-16): reload answers a receipt
+       for the next fingerprint, but the machine's snapshot stream stalls, so
+       the board keeps standing on the old fingerprint — whose bundle the
+       daemon no longer serves. The region must not stay inert forever on a
+       presentation that can no longer happen: once the view it actually has
+       settles (here: its failure, after bounded retries) and further
+       snapshots arrive without the receipt's fingerprint, the person gets
+       their sessions back. */
+    const stalled: TendBoardContext = {
+      ...aContext("reviewers", "PR Reviewers", [
+        aSession("s-review", "reviewing"),
+      ]),
+      view: {
+        href: "/v1/views/reviewers/revision-a",
+        fingerprint: "revision-a",
+      },
+      pendingVersion: { fingerprint: "revision-b" },
+    }
+    const client = createFakeTendClient(ready([stalled]), {
+      fetchViewBundle: async () => {
+        throw new Error(
+          "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot.",
+        )
+      },
+      reloadContext: async () => ({ fingerprint: "revision-b", revision: 2 }),
+    })
+    const view = render(<TendApp client={client} />)
+    await waitFor(() =>
+      expect(view.getByText(/no longer serves this view bundle/)).toBeDefined(),
+    )
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Reload all contexts" }),
+    )
+    /* The stream still ticks — sessions keep resting and running — but no
+       snapshot ever carries revision-b. The first ticks land while the
+       view's bounded retries are still settling its failure; the later
+       ones are the revisions that prove the presentation is not coming. */
+    for (const revision of [2, 3, 4, 5, 6]) {
+      act(() =>
+        client.publish({
+          ...ready([stalled]),
+          snapshot: { revision, contexts: [stalled] },
+        }),
+      )
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 700))
+      })
+    }
+
+    await waitFor(
+      () =>
+        expect(
+          regionOf(view, "reviewers")
+            .querySelector(".context-region__interior")!
+            .hasAttribute("inert"),
+        ).toBe(false),
+      { timeout: 4_000 },
+    )
+  })
+
   test("a committed reload keeps its presentation fence across a stream outage", async () => {
     const oldContext: TendBoardContext = {
       ...aContext("workers", "Workers"),
