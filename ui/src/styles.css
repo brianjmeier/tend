@@ -483,7 +483,11 @@ select:focus-visible {
    hold cannot be reached. It stands closed, wearing the same caret every
    stacked context wears; pressing that gives the column back. */
 .context-region--stub {
-  width: 148px;
+  /* Wide enough that the longest working name ("PR Babysitters", 120px)
+     prints whole beside its caret — 120 name + 10 gap + 40 fold + 28 pad —
+     a stub whose cut word is the one that distinguishes it stops naming
+     anything (Brian's ruling: widen). */
+  width: 200px;
   @apply min-w-0 flex-none;
 }
 
@@ -580,7 +584,7 @@ select:focus-visible {
 
 /* Width is the Board's language, not the rail's: folded in, a stub is one
    more closed folder in a stack of them. It keeps its dimmed pin and its
-   caret; it does not keep its 148px. */
+   caret; it does not keep its stub width. */
 .board-scroll--focus .context-region--stub {
   @apply w-auto;
 }

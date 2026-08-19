@@ -165,8 +165,9 @@ describe("a column's title bar holds one line", () => {
 describe("a stub column", () => {
   /* An unreachable machine with nothing running costs a name's width, not a
      column's — and it is `flex-none`, so the row's growth never gives it
-     back what it just handed over. */
+     back what it just handed over. 200px is the width at which the longest
+     working name ("PR Babysitters") prints whole beside its caret. */
   test("stands at a name's width and never grows", () => {
-    expect(declaration(".context-region--stub", "width")).toBe("148px")
+    expect(declaration(".context-region--stub", "width")).toBe("200px")
   })
 })
