@@ -4,6 +4,22 @@ import { defineConfig } from "vite"
 
 export default defineConfig({
   root: new URL(".", import.meta.url).pathname,
+  server: {
+    proxy: {
+      /* The live harness (live.html): /v1 rides straight to the local
+         daemon's unix socket, so a browser tab stays same-origin while
+         speaking the real board stream and RPC routes. */
+      "/v1": {
+        target: {
+          socketPath:
+            process.env.TEND_LIVE_SOCKET ??
+            `${process.env.HOME}/Library/Application Support/dev.michiadas.tend/tend.sock`,
+          host: "tend.local",
+          port: 0,
+        } as never,
+      },
+    },
+  },
   plugins: [tailwindcss(), react()],
   resolve: {
     alias: {
