@@ -55,6 +55,11 @@ import {
   setContextCollapsed,
   subscribeBoardPreferences,
 } from "./board-preferences"
+import {
+  columnWidthOf,
+  isUnreachable,
+  type ColumnWidth,
+} from "./board-sizing"
 import { useMeasuredHeight } from "./fold"
 import {
   AttachmentWindowManager,
@@ -242,6 +247,7 @@ function MachinePin({
   pin,
   title,
   liveSessions,
+  unreachable,
   releasing,
   refusal,
   onRelease,
@@ -249,6 +255,10 @@ function MachinePin({
   readonly pin: TendBoardMachinePin
   readonly title: string
   readonly liveSessions: number
+  /** Tend cannot reach the machine holding this context. The held chip
+   *  dims and breaks its line — that IS the unreachable line now, and it
+   *  is why no region prints the sentence beside it. */
+  readonly unreachable: boolean
   readonly releasing: boolean
   readonly refusal?: string
   readonly onRelease: () => void
@@ -260,7 +270,7 @@ function MachinePin({
       <span
         className={`tend-chip machine-pin__machine${
           adrift ? " tend-chip--warning" : " tend-chip--neutral"
-        }`}
+        }${unreachable ? " machine-pin__machine--unreachable" : ""}`}
       >
         {pin.pinned}
       </span>
@@ -300,7 +310,7 @@ function ContextRegion({
   wholeContext,
   revision,
   index,
-  wide,
+  width,
   client,
   affordances,
   cardOrder,
@@ -325,7 +335,10 @@ function ContextRegion({
   readonly wholeContext: TendBoardContext
   readonly revision: number
   readonly index: number
-  readonly wide: boolean
+  /** What this context earns of the row (`board-sizing`): a slim stub
+   *  when its machine is out of reach with nothing running, wider when
+   *  something of it is alive, today's column otherwise. */
+  readonly width: ColumnWidth
   readonly client: TendClientPort
   readonly affordances?: SessionAffordances
   /** The order this person dragged these cards into, if they have. */
@@ -463,7 +476,9 @@ function ContextRegion({
   const fire = attentionToneOf(wholeContext)
   return (
     <section
-      className={`context-region${wide ? " context-region--wide" : ""}${
+      className={`context-region${
+        width === "wide" ? " context-region--wide" : ""
+      }${width === "stub" ? " context-region--stub" : ""}${
         critical ? " context-region--error" : ""
       }${isDropEligible ? " context-region--drop-eligible" : ""}${
         isDropEligible && dragTargetId === context.id
@@ -506,6 +521,7 @@ function ContextRegion({
               liveSessions={
                 wholeContext.sessions.filter((session) => session.alive).length
               }
+              unreachable={isUnreachable(wholeContext)}
               releasing={releasing}
               {...(releaseRefusal === undefined ? {} : { refusal: releaseRefusal })}
               onRelease={() => onRelease(context.id)}
@@ -669,6 +685,26 @@ export function TendApp({
   const [releaseRefusals, setReleaseRefusals] = useState<
     Readonly<Record<string, string>>
   >({})
+  /* Stubs this person unstacked by hand. A stub is a context whose machine
+     is out of reach with nothing running (F4): it stands closed and slim by
+     default, and the fold's own caret is what gives the column back — the
+     same handle every stacked context wears, so a stub is never a dead end.
+     Held here rather than in the board document on purpose: "the machine is
+     unreachable" is a fact about right now, and a preference remembered
+     across launches would open a column the next launch has no reason to. */
+  const [openedStubIds, setOpenedStubIds] = useState<ReadonlySet<string>>(
+    new Set(),
+  )
+  const changeContextCollapsed = (contextId: string, collapsed: boolean) => {
+    setContextCollapsed(contextId, collapsed)
+    setOpenedStubIds((current) => {
+      if (current.has(contextId) === !collapsed) return current
+      const next = new Set(current)
+      if (collapsed) next.delete(contextId)
+      else next.add(contextId)
+      return next
+    })
+  }
   const attachmentWindows = useRef<AttachmentWindowManagerHandle | null>(null)
   const boardElement = useRef<HTMLElement | null>(null)
   const dragCandidate = useRef<DragCandidate | null>(null)
@@ -2121,42 +2157,56 @@ export function TendApp({
                     : "No matching contexts or sessions."}
                 </p>
               ) : null}
-              {visibleContexts.map((context, index) => (
-                <ContextRegion
-                  key={context.id}
-                  context={context}
-                  wholeContext={
-                    contextsInCardOrder.get(context.id) ?? context
-                  }
-                  revision={snapshot.revision}
-                  index={index}
-                  /* A crowded column earns more of the row — the board's only
-                     width rule. The shell can count sessions, not an authored
-                     draw's rows, so the growth is a session-count fact. */
-                  wide={context.sessions.length >= 8}
-                  client={client}
-                  affordances={affordancesFor(context)}
-                  cardOrder={cardOrders.get(context.id)}
-                  collapsed={preferences.collapsedContextIds.has(context.id)}
-                  onCollapsedChange={setContextCollapsed}
-                  dragVisual={dragVisual}
-                  dragTargetId={dragTargetId}
-                  onDragTargetChange={changeDragTarget}
-                  onTitleBarPointerDown={beginContextDrag}
-                  lifting={carriedContextId === context.id}
-                  reloading={reloadingContextIds.has(context.id)}
-                  reloadTarget={reloadTargets.get(context.id)}
-                  onReloadPresented={completeReloadPresentation}
-                  {...(machinePins.get(context.id) === undefined
-                    ? {}
-                    : { machinePin: machinePins.get(context.id) })}
-                  releasing={releasingContextIds.has(context.id)}
-                  {...(releaseRefusals[context.id] === undefined
-                    ? {}
-                    : { releaseRefusal: releaseRefusals[context.id] })}
-                  onRelease={releaseContext}
-                />
-              ))}
+              {visibleContexts.map((context, index) => {
+                /* What this context earns of the row. The whole context is
+                   asked, never the search-narrowed copy: a query that hides
+                   a region's live sessions must not shrink its column.
+                   A stub unstacked by hand stands at the ordinary width
+                   until its machine comes back or it is folded again. */
+                const earned = columnWidthOf(
+                  contextsInCardOrder.get(context.id) ?? context,
+                )
+                const width =
+                  earned === "stub" && openedStubIds.has(context.id)
+                    ? "standard"
+                    : earned
+                return (
+                  <ContextRegion
+                    key={context.id}
+                    context={context}
+                    wholeContext={
+                      contextsInCardOrder.get(context.id) ?? context
+                    }
+                    revision={snapshot.revision}
+                    index={index}
+                    width={width}
+                    client={client}
+                    affordances={affordancesFor(context)}
+                    cardOrder={cardOrders.get(context.id)}
+                    collapsed={
+                      width === "stub" ||
+                      preferences.collapsedContextIds.has(context.id)
+                    }
+                    onCollapsedChange={changeContextCollapsed}
+                    dragVisual={dragVisual}
+                    dragTargetId={dragTargetId}
+                    onDragTargetChange={changeDragTarget}
+                    onTitleBarPointerDown={beginContextDrag}
+                    lifting={carriedContextId === context.id}
+                    reloading={reloadingContextIds.has(context.id)}
+                    reloadTarget={reloadTargets.get(context.id)}
+                    onReloadPresented={completeReloadPresentation}
+                    {...(machinePins.get(context.id) === undefined
+                      ? {}
+                      : { machinePin: machinePins.get(context.id) })}
+                    releasing={releasingContextIds.has(context.id)}
+                    {...(releaseRefusals[context.id] === undefined
+                      ? {}
+                      : { releaseRefusal: releaseRefusals[context.id] })}
+                    onRelease={releaseContext}
+                  />
+                )
+              })}
             </div>
             {stage === null || focusedContext === undefined ? (
               stage

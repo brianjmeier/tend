@@ -115,3 +115,58 @@ describe("a region closed into its title bar", () => {
     expect(() => declaration(".context-region__header", "margin-bottom")).toThrow()
   })
 })
+
+describe("a column's title bar holds one line", () => {
+  /* "Toolwrights" broke to "Toolwright / s" in a narrow column. A name is a
+     name: it shortens, it never breaks. */
+  test("the name shortens instead of breaking mid-word", () => {
+    expect(declaration(".context-region h2", "white-space")).toBe("nowrap")
+    expect(declaration(".context-region h2", "overflow")).toBe("hidden")
+    expect(declaration(".context-region h2", "text-overflow")).toBe("ellipsis")
+  })
+
+  /* And the count is what pays for it: the deficit lands there first, all
+     of it, before the name is asked for a pixel. */
+  test("the count yields the header's width before the name does", () => {
+    expect(declaration(".context-region__count", "overflow")).toBe("hidden")
+    expect(declaration(".context-region__count", "text-overflow")).toBe(
+      "ellipsis",
+    )
+    expect(declaration(".context-region__count", "font-variant-numeric")).toBe(
+      "tabular-nums",
+    )
+  })
+
+  /* The ranking only exists because the name and the count are siblings of
+     the pin and the caret rather than a block beside them — a wrapper with
+     a box of its own would rank the pair against the pin as one item, and
+     the count would keep a slice of the bar while the name shortened. */
+  test("the name and the count are items on the bar, not a block on it", () => {
+    expect(declaration(".context-region__title", "display")).toBe("contents")
+  })
+
+  /* The name's floor: what it keeps whatever else is on the bar. */
+  test("the name keeps a name's worth of width", () => {
+    expect(declaration(".context-region__title-line", "min-width")).toBe("96px")
+    expect(
+      declaration(".context-region--stub .context-region__title-line", "min-width"),
+    ).toBe("0")
+  })
+
+  /* An empty + slot used to spend 14px of the line on air, which is what
+     put "Workers" into an ellipsis on a crowded board. */
+  test("an empty action slot costs the line nothing", () => {
+    expect(declaration(".context-region__title-actions:empty", "display")).toBe(
+      "none",
+    )
+  })
+})
+
+describe("a stub column", () => {
+  /* An unreachable machine with nothing running costs a name's width, not a
+     column's — and it is `flex-none`, so the row's growth never gives it
+     back what it just handed over. */
+  test("stands at a name's width and never grows", () => {
+    expect(declaration(".context-region--stub", "width")).toBe("148px")
+  })
+})

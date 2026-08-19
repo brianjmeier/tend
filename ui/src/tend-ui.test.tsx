@@ -155,10 +155,7 @@ describe("the region's title", () => {
     expect(view.getByText("1 session")).toBeDefined()
   })
 
-  test("counts none and many in the plural", () => {
-    const none = inRegion(<RegionTitle />, aContext({ sessions: [] }))
-    expect(none.getByText("0 sessions")).toBeDefined()
-
+  test("counts many in the plural", () => {
     const many = inRegion(
       <RegionTitle />,
       aContext({
@@ -166,6 +163,30 @@ describe("the region's title", () => {
       }),
     )
     expect(many.getByText("3 sessions")).toBeDefined()
+  })
+
+  /* A "0" at glance size reads as a mark on the title bar rather than as
+     nothing at all; the rule under the header already says the region is
+     empty. */
+  test("prints no count at all when the region holds nothing", () => {
+    const none = inRegion(<RegionTitle />, aContext({ sessions: [] }))
+
+    expect(none.container.querySelector(".context-region__count")).toBeNull()
+    expect(none.queryByText("0 sessions")).toBeNull()
+  })
+
+  /* "Toolwrights" wrapped to "Toolwright / s" in a narrow column. The name
+     runs on one line now and wears its whole self — the name, never a
+     sentence about it. */
+  test("carries the whole name as the heading's title", () => {
+    const view = inRegion(
+      <RegionTitle />,
+      aContext({ title: "Toolwrights" }),
+    )
+
+    expect(view.getByRole("heading", { level: 2 }).getAttribute("title")).toBe(
+      "Toolwrights",
+    )
   })
 
   test("lets an author add to the title line", () => {

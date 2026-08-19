@@ -467,9 +467,44 @@ select:focus-visible {
   transition: border-color var(--motion-fast) var(--ease-out), outline-color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
 }
 
-/* A crowded column earns more of the row, never a second card column. */
+/* A context earns width from what it is holding, and the shell can only
+   honestly see one thing inside a region: how many of its sessions are
+   alive (`board-sizing.ts`). Live work takes half a column more of the row;
+   nothing else buys width, because nothing else is Tend's to read. */
 .context-region--wide {
-  @apply grow-[1.7];
+  @apply grow-[1.5];
+}
+
+/* ————— a stub column —————
+   The machine holding this context is out of reach and nothing of it is
+   running: every card it could draw is a card nobody can act on. So it
+   stops spending a column on saying so — the name and the dimmed pin are
+   the whole region, and the pin is what says where it is held and that the
+   hold cannot be reached. It stands closed, wearing the same caret every
+   stacked context wears; pressing that gives the column back. */
+.context-region--stub {
+  width: 148px;
+  @apply min-w-0 flex-none;
+}
+
+/* A stub is narrower than the name's floor by design — that is the point
+   of it — so the floor comes off and the name takes what the column has. */
+.context-region--stub .context-region__title-line {
+  min-width: 0;
+}
+
+/* A stub is a name and a pin. The count belongs to a column. */
+.context-region--stub .context-region__count {
+  display: none;
+}
+
+/* Two lines in a name's width: the name and its caret, the pin under. */
+.context-region--stub .context-region__header {
+  @apply flex-wrap gap-y-1.5;
+}
+
+.context-region--stub .machine-pin {
+  @apply basis-full;
 }
 
 /* Columns keep calls to action at glance size — the mockup's `.act` scale.
@@ -535,6 +570,23 @@ select:focus-visible {
 
 .board-scroll--focus .context-region--wide {
   @apply grow-0;
+}
+
+/* Width is the Board's language, not the rail's: folded in, a stub is one
+   more closed folder in a stack of them. It keeps its dimmed pin and its
+   caret; it does not keep its 148px. */
+.board-scroll--focus .context-region--stub {
+  @apply w-auto;
+}
+
+/* …and its second line with it: the rail is wider than a stub column, so
+   the pin sits on the name's line here like every other folder's. */
+.board-scroll--focus .context-region--stub .context-region__header {
+  @apply flex-nowrap;
+}
+
+.board-scroll--focus .context-region--stub .machine-pin {
+  @apply basis-auto;
 }
 
 /* Folder headers speak the mockup's sidebar voice: a small uppercase
@@ -828,9 +880,13 @@ select:focus-visible {
 }
 
 /* Name and count share the title line, the count kept to the right — the
-   mockup's column header — instead of stacking into a two-line block. */
+   mockup's column header — instead of stacking into a two-line block. They
+   are two items on that bar, though, not one block holding two: only as
+   siblings of the pin and the caret can the bar rank what yields to what
+   (see `.context-region__title-line`). So the wrapper is nothing but a
+   wrapper. */
 .context-region__title {
-  @apply flex min-w-0 flex-auto items-center justify-between gap-2.5;
+  display: contents;
 }
 
 /* Margin note: context-authored status. Configured presentation, not a live
@@ -926,18 +982,39 @@ select:focus-visible {
   @apply grayscale opacity-[0.55];
 }
 
+/* The name's floor, and the bar's ranking. Under pressure the title bar
+   spends the count first — it collapses to nothing before anything else is
+   asked for a pixel — the machine's chips second, and the name last: it
+   keeps this much whatever else is on the bar, which is what stops a
+   crowded board from printing a column called "Work…". Past that floor a
+   long name still shortens; there is nothing left to take from anyone
+   else. The caret yields nothing at any width. */
 .context-region__title-line {
-  @apply flex min-w-0 items-center gap-3.5;
+  min-width: 96px;
+  @apply flex grow shrink items-center gap-3.5;
 }
 
+/* One line, then the ellipsis. A name broken mid-word ("Toolwright / s")
+   is a worse reading of the name than a shortened one, and the element
+   carries its whole self as its `title` — the name, not a sentence. */
 .context-region h2 {
-  @apply m-0;
-  overflow-wrap: anywhere;
+  @apply m-0 min-w-0 flex-initial;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   @apply type-region-title;
 }
 
+/* The count is the first thing on the title bar to give ground, and gives
+   all of it: a squeezed header spends its deficit here before the name is
+   touched, and the caret (`flex-none`) never yields at all. Non-zero only —
+   `RegionTitle` prints nothing at zero — and figures on the tabular ramp so
+   a count changing under a live board does not shift the words beside it. */
 .context-region__count {
-  @apply flex-none text-muted text-meta font-medium tracking-[0.08em] uppercase whitespace-nowrap;
+  @apply shrink-[999] min-w-0 text-muted text-fact font-medium tracking-[0.08em] uppercase whitespace-nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ————— the region's machine pin —————
@@ -946,13 +1023,25 @@ select:focus-visible {
    when they do not — the arrow between them is the whole explanation. The
    release control sits inside the group so the pin and its one action read
    as a single mark rather than a chip beside a button. */
+/* The pin gives ground only once the title block has given all of its own:
+   a machine name is a short fixed token and a chip crushed to one letter
+   is a fact destroyed, while a name shortened still reads and keeps its
+   whole self in the heading's `title`. The caret yields nothing at all. */
 .machine-pin {
-  @apply inline-flex min-w-0 flex-none items-center gap-1.5;
+  @apply inline-flex min-w-0 grow-0 shrink items-center gap-1.5;
 }
 
 /* The names themselves are ordinary chips (`.tend-chip`): same geometry,
    same 140px truncation, so a long host name cannot set the header's
    width. This class is the group's hook, not a second geometry. */
+
+/* Held by a machine Tend cannot reach: the chip stays — the hold is still
+   true — dimmed, and drawn in a broken line. This is the whole of what the
+   unreachable sentence used to say, on the one mark that already names the
+   machine, so no region spends a paragraph repeating it. */
+.machine-pin__machine--unreachable {
+  @apply border-dashed border-hairline bg-transparent opacity-[0.55];
+}
 
 .machine-pin__drift {
   @apply flex-none text-muted text-stamp leading-none;
@@ -983,6 +1072,13 @@ select:focus-visible {
    line nothing — hence no minimum size of its own. */
 .context-region__title-actions {
   @apply inline-flex flex-none items-center;
+}
+
+/* And the line's gap is part of that cost. A slot standing empty was still
+   spending 14px of the title line on air, which is what pushed a name as
+   short as "Workers" into an ellipsis on a crowded board. */
+.context-region__title-actions:empty {
+  display: none;
 }
 
 .region-add__glyph {

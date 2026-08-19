@@ -3374,3 +3374,175 @@ describe("the machine pin", () => {
   })
 })
 
+
+describe("what a column is worth", () => {
+  const boardWith = (
+    contexts: readonly TendBoardContext[],
+    machinePins: readonly TendBoardMachinePin[] = [],
+  ): TendClientState => ({
+    status: "ready",
+    settings: someSettings,
+    snapshot: { revision: 1, contexts, machinePins },
+  })
+
+  const unreachable = {
+    kind: "reconnecting",
+    detail: 'The machine "dev-brian" is unreachable.',
+  } as const
+
+  test("live work earns the wider column; a resting history does not", () => {
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(
+          boardWith([
+            aContext("workers", "Workers", [aSession("s-1", "Worker 1")]),
+            aContext("attic", "Attic", [
+              aSession("s-2", "Last month", false),
+              aSession("s-3", "The month before", false),
+            ]),
+            aContext("planner", "Planner"),
+          ]),
+        )}
+      />,
+    )
+
+    expect(regionOf(view, "workers").className).toContain(
+      "context-region--wide",
+    )
+    expect(regionOf(view, "attic").className).not.toContain(
+      "context-region--wide",
+    )
+    expect(regionOf(view, "planner").className).not.toContain(
+      "context-region--wide",
+    )
+  })
+
+  test("a machine out of reach with nothing running gives its column back", () => {
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(
+          boardWith(
+            [
+              aContext(
+                "toolwrights",
+                "Toolwrights",
+                [aSession("s-9", "Yesterday's shell", false)],
+                unreachable,
+              ),
+            ],
+            [
+              {
+                contextId: "toolwrights",
+                pinned: "dev-brian",
+                declared: "dev-brian",
+              },
+            ],
+          ),
+        )}
+      />,
+    )
+
+    const region = regionOf(view, "toolwrights")
+    expect(region.className).toContain("context-region--stub")
+    /* Closed, like any stacked context — so the unreachable sentence is
+       sealed away with the rest of the interior rather than printed. */
+    expect(region.className).toContain("context-region--collapsed")
+    const slot = region.querySelector(".context-region__fold-slot")
+    expect(slot?.getAttribute("aria-hidden")).toBe("true")
+    expect(slot?.querySelector("[data-frame-kind='reconnecting']")).not.toBeNull()
+    /* What is left standing says it instead: the name and the dimmed pin. */
+    expect(view.getByRole("heading", { name: "Toolwrights" })).toBeDefined()
+    expect(
+      region.querySelector(".machine-pin__machine")?.className,
+    ).toContain("machine-pin__machine--unreachable")
+  })
+
+  test("the stub's own caret gives the column back, and folding takes it again", () => {
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(
+          boardWith([
+            aContext("toolwrights", "Toolwrights", [], unreachable),
+          ]),
+        )}
+      />,
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Unstack Toolwrights" }))
+    const opened = regionOf(view, "toolwrights")
+    expect(opened.className).not.toContain("context-region--stub")
+    expect(opened.className).not.toContain("context-region--collapsed")
+
+    fireEvent.click(view.getByRole("button", { name: "Stack Toolwrights" }))
+    expect(regionOf(view, "toolwrights").className).toContain(
+      "context-region--stub",
+    )
+  })
+
+  test("work still running on a machine out of reach keeps its column", () => {
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(
+          boardWith(
+            [
+              aContext(
+                "workers",
+                "Workers",
+                [aSession("s-1", "Worker 1"), aSession("s-2", "Worker 2", false)],
+                unreachable,
+              ),
+            ],
+            [{ contextId: "workers", pinned: "dev-brian", declared: "dev-brian" }],
+          ),
+        )}
+      />,
+    )
+
+    const region = regionOf(view, "workers")
+    expect(region.className).not.toContain("context-region--stub")
+    expect(region.className).toContain("context-region--wide")
+    /* The reach is still gone, and the pin still says so. */
+    expect(
+      region.querySelector(".machine-pin__machine")?.className,
+    ).toContain("machine-pin__machine--unreachable")
+  })
+
+  test("a machine within reach wears no dimming", () => {
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(
+          boardWith(
+            [aContext("workers", "Workers")],
+            [{ contextId: "workers", pinned: "dev-brian", declared: "dev-brian" }],
+          ),
+        )}
+      />,
+    )
+
+    expect(
+      regionOf(view, "workers").querySelector(".machine-pin__machine")
+        ?.className,
+    ).not.toContain("machine-pin__machine--unreachable")
+  })
+
+  test("an empty region prints no session count", () => {
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(
+          boardWith([
+            aContext("planner", "Planner"),
+            aContext("workers", "Workers", [aSession("s-1", "Worker 1")]),
+          ]),
+        )}
+      />,
+    )
+
+    expect(
+      regionOf(view, "planner").querySelector(".context-region__count"),
+    ).toBeNull()
+    expect(
+      regionOf(view, "workers").querySelector(".context-region__count")
+        ?.textContent,
+    ).toBe("1 session")
+  })
+})

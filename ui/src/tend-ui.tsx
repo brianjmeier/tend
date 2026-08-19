@@ -1409,6 +1409,12 @@ export function SessionRow({
 /**
  * The region's name and its session count, exactly as the board prints
  * them. `children` land on the title line.
+ *
+ * The name never breaks mid-word: it runs on one line and ends in an
+ * ellipsis, wearing its whole self as the `title` — the name, not a
+ * sentence about it. And the count rests silent at zero: the rule under
+ * the title bar already says the region is empty, and a "0" printed at
+ * glance size reads as a mark rather than as nothing.
  */
 export function RegionTitle({ children }: { readonly children?: ReactNode }) {
   const runtime = useRuntime()
@@ -1416,7 +1422,9 @@ export function RegionTitle({ children }: { readonly children?: ReactNode }) {
   return (
     <div className="context-region__title">
       <div className="context-region__title-line">
-        <h2 id={runtime.titleId}>{runtime.context.title}</h2>
+        <h2 id={runtime.titleId} title={runtime.context.title}>
+          {runtime.context.title}
+        </h2>
         {/* Where a region's + lands (`RegionAdd`): right of the name, on the
             one line a closed context keeps. Rendered empty here — the button
             arrives by portal from the interior, which owns its behavior. */}
@@ -1426,9 +1434,11 @@ export function RegionTitle({ children }: { readonly children?: ReactNode }) {
         />
         {children}
       </div>
-      <span className="context-region__count">
-        {count} {count === 1 ? "session" : "sessions"}
-      </span>
+      {count === 0 ? null : (
+        <span className="context-region__count">
+          {count} {count === 1 ? "session" : "sessions"}
+        </span>
+      )}
     </div>
   )
 }

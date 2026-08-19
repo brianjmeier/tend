@@ -130,6 +130,48 @@ describe("the states themselves", () => {
     expect(sessions.some((session) => !session.alive)).toBe(true)
   })
 
+  test("machines stages every reach: held, adrift, out of reach, and a stub", () => {
+    const contexts = getVisualState("machines").snapshot?.contexts ?? []
+    const pins = getVisualState("machines").snapshot?.machinePins ?? []
+    const byId = new Map(contexts.map((entry) => [entry.id, entry]))
+
+    /* Every context on the board wears a pin, so no state is unlabelled. */
+    expect(new Set(pins.map((pin) => pin.contextId))).toEqual(
+      new Set(contexts.map((entry) => entry.id)),
+    )
+    expect(pins.some((pin) => pin.declared !== pin.pinned)).toBe(true)
+
+    /* Out of reach with work still running: keeps its column. */
+    const builders = byId.get("builders")
+    expect(builders?.frame?.kind).toBe("reconnecting")
+    expect(builders?.sessions.some((entry) => entry.alive)).toBe(true)
+
+    /* Out of reach with nothing running: the stubs. More than one, because
+       the finding was five columns printing one sentence. */
+    const stubs = contexts.filter(
+      (entry) =>
+        entry.frame?.kind === "reconnecting" &&
+        !entry.sessions.some((session) => session.alive),
+    )
+    expect(stubs.map((entry) => entry.id)).toEqual([
+      "toolwrights",
+      "pr-medics",
+      "reviewers",
+    ])
+  })
+
+  test("dense stands wide columns beside resting ones", () => {
+    const contexts = getVisualState("dense").snapshot?.contexts ?? []
+    const alive = (entry: (typeof contexts)[number]) =>
+      entry.sessions.some((session) => session.alive)
+
+    expect(contexts.some(alive)).toBe(true)
+    /* And every context still holds cards — the difference is liveness,
+       not emptiness, which is the whole point of the comparison. */
+    expect(contexts.filter((entry) => !alive(entry)).length).toBeGreaterThan(0)
+    expect(contexts.every((entry) => entry.sessions.length > 0)).toBe(true)
+  })
+
   test("mail stages an unread card, a quiet one, and a mailbox never spoken to", () => {
     const sessions = (getVisualState("mail").snapshot?.contexts ?? []).flatMap(
       (context) => context.sessions,

@@ -229,20 +229,27 @@ const mailbox: readonly TendSessionMessage[] = [
   },
 ]
 
+/* A crowded board, and the width rule running down it: every third context
+   is a resting history — no session alive in it — so the wide columns and
+   the ordinary ones stand side by side to be compared. */
 const denseContexts: readonly TendBoardContext[] = Array.from(
   { length: 6 },
-  (_, contextIndex) =>
-    context(
+  (_, contextIndex) => {
+    const resting = contextIndex % 3 === 2
+    return context(
       `context-${contextIndex}`,
-      `Context ${contextIndex + 1}`,
+      resting
+        ? `Context ${contextIndex + 1}, resting`
+        : `Context ${contextIndex + 1}`,
       Array.from({ length: 5 + (contextIndex % 3) }, (_, sessionIndex) =>
         session(
           `sess-${contextIndex}-${sessionIndex}`,
           `Session ${sessionIndex + 1} of a busy context`,
-          sessionIndex % 4 !== 3,
+          !resting && sessionIndex % 4 !== 3,
         ),
       ),
-    ),
+    )
+  },
 )
 
 const ready = (
@@ -255,12 +262,48 @@ const ready = (
   snapshot: { revision: 7, contexts, machinePins },
 })
 
-/* Every shape a machine pin takes at once: held here, held away and agreed
-   on, and held away while the definition says otherwise. */
+/* Every shape a machine pin takes at once — held here, held away and agreed
+   on, held away while the definition says otherwise — and every reach: two
+   contexts on a machine that has dropped, one of them still running work
+   and one of them not. */
+const unreachableFrame = (machineId: string): TendBoardContext["frame"] => ({
+  kind: "reconnecting",
+  detail: `The machine "${machineId}" is unreachable.`,
+})
+
+const machineContexts: readonly TendBoardContext[] = [
+  ...populatedContexts,
+  /* Out of reach, work still standing on it: a full column, and the pin
+     dimmed. */
+  context(
+    "builders",
+    "Builders",
+    [
+      session("sess-b1", "TICKET-131 · sidecar bundle"),
+      session("sess-b2", "TICKET-129 · flake pin", false),
+    ],
+    unreachableFrame("dev-cloud"),
+  ),
+  /* Out of reach with nothing running: stubs. Before this each of them
+     spent a whole column printing the same unreachable sentence. */
+  context(
+    "toolwrights",
+    "Toolwrights",
+    [session("sess-t1", "Yesterday's shell", false)],
+    unreachableFrame("dev-cloud"),
+  ),
+  context("pr-medics", "PR Medics", [], unreachableFrame("dev-cloud")),
+  context("reviewers", "Reviewers", [], unreachableFrame("dev-cloud")),
+]
+
 const machinePins: readonly TendBoardMachinePin[] = [
   { contextId: "pr-babysitters", pinned: "local", declared: "local" },
   { contextId: "workers", pinned: "dev-brian", declared: "dev-brian" },
   { contextId: "planner", pinned: "dev-brian", declared: "local" },
+  { contextId: "builders", pinned: "dev-cloud", declared: "dev-cloud" },
+  { contextId: "toolwrights", pinned: "dev-cloud", declared: "dev-cloud" },
+  { contextId: "pr-medics", pinned: "dev-cloud", declared: "local" },
+  { contextId: "reviewers", pinned: "dev-cloud", declared: "dev-cloud" },
 ]
 
 const unavailable = (
@@ -291,8 +334,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "mail-dark": ready(mailContexts, "dark"),
   dense: ready(denseContexts),
   "dense-dark": ready(denseContexts, "dark"),
-  machines: ready(populatedContexts, "light", machinePins),
-  "machines-dark": ready(populatedContexts, "dark", machinePins),
+  machines: ready(machineContexts, "light", machinePins),
+  "machines-dark": ready(machineContexts, "dark", machinePins),
   /* The Session-history drawer's world: open it from the app bar's box; the
      entries come from this fixture's client options, not the snapshot. */
   archived: ready(populatedContexts),
