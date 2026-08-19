@@ -109,6 +109,61 @@ describe("createBoardStreamConsumer", () => {
     })
   })
 
+  test("machine pins ride the snapshot, and a board without them carries none", () => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(
+      snapshotLine(
+        {
+          revision: 1,
+          contexts: [wireContext()],
+          machinePins: [
+            {
+              contextId: "pr-babysitters",
+              pinned: "dev-brian",
+              declared: "local",
+            },
+          ],
+        },
+        2,
+      ),
+    )
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[0].machinePins).toEqual([
+      { contextId: "pr-babysitters", pinned: "dev-brian", declared: "local" },
+    ])
+
+    consumer.receive(snapshotLine({ revision: 2, contexts: [wireContext()] }, 3))
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[1].machinePins).toEqual([])
+  })
+
+  test("a machine pin the wire never promised is a protocol failure", () => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(
+      snapshotLine(
+        {
+          revision: 1,
+          contexts: [wireContext()],
+          machinePins: [
+            {
+              contextId: "pr-babysitters",
+              pinned: "dev-brian",
+              declared: "local",
+              since: "yesterday",
+            },
+          ],
+        },
+        2,
+      ),
+    )
+    expect(world.snapshots).toEqual([])
+    expect(world.failures[0]).toContain('machinePins[0] carries an unknown key "since"')
+  })
+
   test("a context without its live recency stamp is a protocol failure", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)

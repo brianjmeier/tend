@@ -42,6 +42,7 @@ import {
   openRemoteOwnershipLedger,
   type RemoteContextOwnership,
 } from "./remote-ownership"
+import { machineUnreachableMessage } from "./product-copy"
 import { createSnapshotMerger, type SnapshotSource } from "./snapshot-merge"
 import type { WireSnapshot } from "./state-document"
 import { TEND_BUILD_ID } from "./wire-vocabulary"
@@ -4498,4 +4499,163 @@ test("coordinator stop closes synchronous condition mutation", async () => {
   world.coordinator.setCollision("workers", "late collision", "remote")
 
   expect(world.merger.current()).toEqual(stoppedSnapshot)
+})
+
+/** One coordinator holding exactly one pinned context, over a client the
+ *  test drives — the shape every release case starts from. */
+const pinnedWorld = async (options: {
+  readonly rpc?: (name: string) => void
+} = {}) => {
+  let durableEntries: readonly RemoteContextOwnership[] = []
+  const calls: string[] = []
+  const client: DaemonChannelClient = {
+    rpc: async (name, input) => {
+      calls.push(name)
+      options.rpc?.(name)
+      return name === "host.sync"
+        ? {
+            fingerprint: input.fingerprint,
+            transferDigest: input.transferDigest,
+            activeFingerprint: null,
+          }
+        : {
+            fingerprint: input.fingerprint,
+            transferDigest: input.transferDigest,
+            revision: 1,
+          }
+    },
+    view: async () => "",
+    readSnapshots: async ({ signal }) => {
+      await new Promise<void>((resolve) =>
+        signal?.addEventListener("abort", () => resolve(), { once: true }),
+      )
+    },
+  }
+  const merger = createSnapshotMerger({ local: empty })
+  const coordinator = createRemoteContextCoordinator({
+    gateway: {
+      resolve: async () => ({
+        id: "brian@dev.internal",
+        label: "dev-brian",
+        deployDaemon: async () => client,
+        wrapAttach: (command) => command,
+      }),
+      stop: async () => {},
+    },
+    merger,
+    collectFiles: async () => [...transferredFiles],
+    stateDirectory: "/unused-release-ledger",
+    openOwnershipLedger: async () => ({
+      entries: [],
+      replace: async (entries) => {
+        durableEntries = entries.map((entry) => ({ ...entry }))
+      },
+    }),
+  })
+  await coordinator.syncContext({
+    directoryName: "workers-home",
+    directory: "/contexts/workers-home",
+    contextId: "workers",
+    title: "Workers",
+    host: "dev-brian",
+    terminalId: "fake",
+    fingerprint: "fp-1",
+  })
+  calls.length = 0
+  return {
+    coordinator,
+    merger,
+    calls,
+    entries: () => durableEntries,
+  }
+}
+
+test("a release tells a reachable machine before it drops the pin", async () => {
+  const world = await pinnedWorld()
+  expect(world.entries()).toHaveLength(1)
+
+  await world.coordinator.releaseContext("workers")
+
+  expect(world.calls).toEqual(["host.sync", "host.activate"])
+  expect(world.entries()).toEqual([])
+  expect(world.coordinator.ownershipClaims()).toEqual([])
+  expect(world.coordinator.ownershipForSource("workers-home")).toBeUndefined()
+  expect(world.coordinator.machineForContext("workers")).toBeUndefined()
+  expect(world.merger.current().contexts).toEqual([])
+  await world.coordinator.stop()
+})
+
+test("a release drops the pin even when the machine holding it cannot be reached", async () => {
+  const world = await pinnedWorld({
+    rpc: (name) => {
+      if (name === "host.sync") {
+        throw new Error(machineUnreachableMessage("brian@dev.internal"))
+      }
+    },
+  })
+
+  await world.coordinator.releaseContext("workers")
+
+  /* The tombstone was attempted and lost; the pin goes anyway — an
+     unreachable machine is the whole reason this verb exists. */
+  expect(world.calls).toEqual(["host.sync"])
+  expect(world.entries()).toEqual([])
+  expect(world.coordinator.ownershipClaims()).toEqual([])
+  expect(world.coordinator.machineForContext("workers")).toBeUndefined()
+  await world.coordinator.stop()
+})
+
+test("a release refuses while the pinned machine still reports live sessions", async () => {
+  const world = await pinnedWorld()
+  world.merger
+    .machine("brian@dev.internal", "dev-brian")
+    .beginStream("daemon", "stream")
+    .publish({
+      revision: 1,
+      contexts: [
+        {
+          id: "workers",
+          title: "Workers",
+          updatedRevision: 1,
+          draw: null,
+          view: null,
+          pendingVersion: null,
+          sessions: [
+            {
+              id: "worker-1",
+              displayName: "Worker 1",
+              alive: true,
+              machine: "brian@dev.internal",
+              terminal: "fake",
+              mail: { revision: 0, count: 0 },
+              card: { context: null, agent: null },
+            },
+          ],
+          frame: null,
+        },
+      ],
+    })
+
+  await expect(world.coordinator.releaseContext("workers")).rejects.toThrow(
+    /still has 1 live session on dev-brian/,
+  )
+  expect(world.calls).toEqual([])
+  expect(world.entries()).toHaveLength(1)
+  expect(world.coordinator.machineForContext("workers")).toBe(
+    "brian@dev.internal",
+  )
+  await world.coordinator.stop()
+})
+
+test("a release names the contexts no pin holds instead of quietly passing", async () => {
+  const world = await pinnedWorld()
+  await expect(world.coordinator.releaseContext("elsewhere")).rejects.toThrow(
+    /is not held by another machine/,
+  )
+  expect(world.entries()).toHaveLength(1)
+
+  await world.coordinator.stop()
+  await expect(world.coordinator.releaseContext("workers")).rejects.toThrow(
+    /is not held by another machine/,
+  )
 })

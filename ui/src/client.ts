@@ -62,9 +62,20 @@ export interface TendBoardContext {
   readonly frame: TendBoardFrame | null
 }
 
+/** Where a context is held, beside the machine its definition declares.
+ *  Absent for a context two machines claim — the frame carries that. */
+export interface TendBoardMachinePin {
+  readonly contextId: string
+  readonly pinned: string
+  readonly declared: string | null
+}
+
 export interface TendBoardSnapshot {
   readonly revision: number
   readonly contexts: readonly TendBoardContext[]
+  /** Absent only from a board built by hand: the stream always decodes a
+   *  list, empty included. */
+  readonly machinePins?: readonly TendBoardMachinePin[]
 }
 
 // ---------------------------------------------------------------------------
@@ -219,6 +230,9 @@ export interface TendClientPort {
     expectedFingerprint: string,
     signal?: AbortSignal,
   ) => Promise<TendReloadReceipt>
+  /** Drop one context's machine pin so the next load honors its
+   *  definition. Rejects with the daemon's speakable refusal. */
+  readonly releaseContext: (contextId: string) => Promise<void>
   readonly sessions: TendSessionVerbsPort
   readonly attachment: TendAttachmentPort
   /** The §8 view pipeline's read: the built bundle behind a snapshot's
@@ -248,6 +262,7 @@ export interface FakeTendClientOptions {
     expectedFingerprint: string,
     signal?: AbortSignal,
   ) => Promise<TendReloadReceipt>
+  readonly releaseContext?: (contextId: string) => Promise<void>
   readonly sessions?: TendSessionVerbsPort
   readonly attachment?: TendAttachmentPort
   readonly fetchViewBundle?: (href: string) => Promise<string>
@@ -353,6 +368,7 @@ export const createFakeTendClient = (
        bundle, no action route — a test that renders a custom view passes its
        own. */
     reloadContext: options.reloadContext ?? noDaemon,
+    releaseContext: options.releaseContext ?? noDaemon,
     sessions: options.sessions ?? sessionVerbsUnavailable,
     attachment: options.attachment ?? attachmentUnavailable,
     fetchViewBundle: options.fetchViewBundle ?? noDaemon,

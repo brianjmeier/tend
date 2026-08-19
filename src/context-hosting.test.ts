@@ -2410,6 +2410,7 @@ describe("the walking skeleton", () => {
             directoryName: input.directoryName,
           })
         },
+        releaseContext: async () => {},
         removeContext: async (contextId) => {
           removed.push(contextId)
           return true
@@ -2536,6 +2537,7 @@ describe("the walking skeleton", () => {
           await syncHeld
           syncCompleted = true
         },
+        releaseContext: async () => {},
         removeContext: async () => true,
         setReloadFailure: () => {},
         setCollision: () => {},
@@ -2589,6 +2591,7 @@ describe("the walking skeleton", () => {
         syncContext: async () => {
           syncs += 1
         },
+        releaseContext: async () => {},
         removeContext: async () => true,
         setReloadFailure: () => {},
         setCollision: (contextId, detail) => {
@@ -2652,6 +2655,7 @@ describe("the walking skeleton", () => {
           { contextId: "shared", sourceName: "shared-home" },
         ],
         syncContext: async () => {},
+        releaseContext: async () => {},
         removeContext: async () => {
           noteRemovalEntered()
           await removalHeld
@@ -2715,6 +2719,7 @@ describe("the walking skeleton", () => {
           noteSyncEntered()
           await syncHeld
         },
+        releaseContext: async () => {},
         removeContext: async () => true,
         setReloadFailure: () => {},
         setCollision: () => {},
@@ -2777,6 +2782,7 @@ describe("the walking skeleton", () => {
         syncContext: async () => {
           throw failure
         },
+        releaseContext: async () => {},
         removeContext: async () => true,
         setReloadFailure: () => {},
         setCollision: () => {},
@@ -3016,6 +3022,7 @@ describe("the walking skeleton", () => {
             ],
           })
         },
+        releaseContext: async () => {},
         removeContext: async () => true,
         setReloadFailure: () => {},
         setCollision: () => {},
@@ -3184,6 +3191,7 @@ describe("the walking skeleton", () => {
         syncContext: async ({ directoryName }) => {
           syncs.push(directoryName)
         },
+        releaseContext: async () => {},
         removeContext: async () => true,
         setReloadFailure: () => {},
         setCollision: (contextId, detail) => {
@@ -3256,6 +3264,7 @@ describe("the walking skeleton", () => {
         syncContext: async () => {
           throw new Error("the competing local source must not sync remotely")
         },
+        releaseContext: async () => {},
         removeContext: async (contextId) => {
           removals.push(contextId)
           return false
@@ -3310,6 +3319,7 @@ describe("the walking skeleton", () => {
         syncContext: async ({ directoryName }) => {
           syncs.push(directoryName)
         },
+        releaseContext: async () => {},
         removeContext: async () => true,
         setReloadFailure: () => {},
         setCollision: (contextId, detail) => {
@@ -3364,6 +3374,7 @@ describe("the walking skeleton", () => {
         syncContext: async ({ directoryName }) => {
           syncs.push(directoryName)
         },
+        releaseContext: async () => {},
         removeContext: async () => true,
         setReloadFailure: () => {},
         setCollision: (contextId, detail) => {
@@ -3423,6 +3434,7 @@ describe("the walking skeleton", () => {
         syncContext: async ({ directoryName }) => {
           syncs.push(directoryName)
         },
+        releaseContext: async () => {},
         removeContext: async () => true,
         setReloadFailure: () => {},
         setCollision: (contextId, detail, frozenOwner) => {
@@ -3489,6 +3501,7 @@ describe("the walking skeleton", () => {
         syncContext: async ({ directoryName }) => {
           syncs.push(directoryName)
         },
+        releaseContext: async () => {},
         removeContext: async () => true,
         setReloadFailure: () => {},
         setCollision: (contextId, detail, frozenOwner) => {
@@ -4186,6 +4199,106 @@ describe("the walking skeleton", () => {
     )
     await host.tick()
     expect(contextsOf(writer)[0].draw).toEqual({ mark: "v1" })
+  })
+
+  test("the board hears what each definition declares, and a released pin hands the context back", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-machine-pin-"))
+    const contextsRoot = join(root, "contexts")
+    const stateDirectory = join(root, "state")
+    await mkdir(contextsRoot, { recursive: true })
+    const writer = await openStateWriter({ stateDirectory })
+    const declarations: Array<ReadonlyMap<string, string>> = []
+    const released: string[] = []
+    let pinnedRemotely = true
+    /* The pin outlives an unreachable machine: removal keeps failing, which
+       is exactly the standoff the release verb exists to end. */
+    const host = startContextHosting({
+      contextsRoot,
+      stateDirectory,
+      writer,
+      pollIntervalMs: 0,
+      machinePins: {
+        declareMachines: (machines) => declarations.push(new Map(machines)),
+      },
+      remoteContexts: {
+        ready: async () => {},
+        ownershipForSource: (directoryName) =>
+          pinnedRemotely && directoryName === "roamer-home"
+            ? { contextId: "roamer" }
+            : undefined,
+        ownershipClaims: () =>
+          pinnedRemotely
+            ? [{ contextId: "roamer", sourceName: "roamer-home" }]
+            : [],
+        syncContext: async () => {},
+        releaseContext: async (contextId) => {
+          released.push(contextId)
+          pinnedRemotely = false
+        },
+        removeContext: async () => false,
+        setReloadFailure: () => {},
+        setCollision: () => {},
+        reconcileSources: async () => {},
+      },
+    })
+    running.push({ host, writer })
+    const roamer = (machine: string) => `
+      import { defineContext, local, ssh, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "roamer",
+        title: "Roamer",
+        machine: ${machine},
+      })
+      `
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "roamer-home",
+      roamer(`ssh({ host: "dev-brian", terminal })`),
+    )
+
+    await host.tick()
+    expect(declarations.at(-1)).toEqual(new Map([["roamer", "dev-brian"]]))
+    expect(contextsOf(writer)).toEqual([])
+
+    /* The definition comes home while the pin cannot be handed back. The
+       board now carries both names — that disagreement is the whole point. */
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      roamer(`local({ terminal })`),
+    )
+    await host.tick()
+    expect(declarations.at(-1)).toEqual(new Map([["roamer", "local"]]))
+    expect(contextsOf(writer)).toEqual([])
+
+    await host.releaseMachinePin("roamer")
+    expect(released).toEqual(["roamer"])
+    expect(contextsOf(writer).map(({ id }) => id)).toEqual(["roamer"])
+    expect(declarations.at(-1)).toEqual(new Map([["roamer", "local"]]))
+  })
+
+  test("a context no pin holds is refused a release rather than quietly reconciled", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-machine-pin-absent-"))
+    const contextsRoot = join(root, "contexts")
+    const stateDirectory = join(root, "state")
+    await mkdir(contextsRoot, { recursive: true })
+    const writer = await openStateWriter({ stateDirectory })
+    const host = startContextHosting({
+      contextsRoot,
+      stateDirectory,
+      writer,
+      pollIntervalMs: 0,
+    })
+    running.push({ host, writer })
+    await expect(host.releaseMachinePin("roamer")).rejects.toThrow(
+      /is not held by another machine/,
+    )
   })
 })
 

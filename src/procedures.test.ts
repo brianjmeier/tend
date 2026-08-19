@@ -45,10 +45,12 @@ const openWorld = async () => {
     retainedInvocationId?: string
   }> = []
   const hosted: Array<{ name: string; input: unknown }> = []
+  const releases: string[] = []
   return {
     writer,
     reloads,
     hosted,
+    releases,
     procedures: buildProcedures({
       sessions,
       drawContext: async (contextId, view) => {
@@ -60,6 +62,9 @@ const openWorld = async () => {
         }))
       },
       actionTools: () => [],
+      releaseMachinePin: async (contextId: string) => {
+        releases.push(contextId)
+      },
       reloadContext: async (
         contextId: string,
         expectedFingerprint: string,
@@ -402,6 +407,26 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["host.reload"]({ contextId: "workers" }),
     ).rejects.toThrow(/expectedFingerprint/)
+    await writer.close()
+  })
+
+  test("host.release carries one strict contextId and is the user's alone", async () => {
+    const { writer, procedures, releases } = await openWorld()
+    expect(
+      await procedures["host.release"]({ contextId: "workers" }),
+    ).toBeUndefined()
+    expect(releases).toEqual(["workers"])
+    await expect(
+      procedures["host.release"]({ contextId: "workers", force: true }),
+    ).rejects.toThrow(/force/)
+    await expect(procedures["host.release"]({})).rejects.toThrow(/contextId/)
+    await expect(
+      procedures["host.release"](
+        { contextId: "workers" },
+        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+      ),
+    ).rejects.toThrow(/cannot reach that procedure/)
+    expect(releases).toEqual(["workers"])
     await writer.close()
   })
 

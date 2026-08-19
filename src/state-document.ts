@@ -186,9 +186,24 @@ export type WireContext = {
   frame: FrameCondition | null
 }
 
+/** Where a context is held, beside the machine its definition declares —
+ *  the ownership ledger's pin and the source tree's word, side by side, so
+ *  a disagreement is a fact on the board rather than a discovery. */
+export type WireMachinePin = {
+  contextId: string
+  /** The machine holding it now: an authored ssh alias, or `"local"`. */
+  pinned: string
+  /** What the definition declares now; null when nothing declares it. */
+  declared: string | null
+}
+
 export type WireSnapshot = {
   revision: number
   contexts: WireContext[]
+  /** The reading daemon's own fact, filled by the merger. A machine daemon
+   *  keeps no ledger, so its snapshot never carries one — and the hostile
+   *  decoder between daemons refuses the key precisely for that reason. */
+  machinePins?: WireMachinePin[]
 }
 
 /** One context's public face. Keeping this projection singular lets the

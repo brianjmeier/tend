@@ -264,6 +264,7 @@ const boot = bootDaemonWithRollback({
       sessions,
       machineId,
       remoteContexts,
+      ...(mergedSnapshots === undefined ? {} : { machinePins: mergedSnapshots }),
       ...(daemonHostingPollInterval(machineId) === undefined
         ? {}
         : { pollIntervalMs: 0 }),
@@ -306,6 +307,7 @@ const boot = bootDaemonWithRollback({
       actionTools: (audience) => hosting.actionTools(audience),
       reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
         hosting.reload(contextId, expectedFingerprint, retainedInvocationId),
+      releaseMachinePin: (contextId) => hosting.releaseMachinePin(contextId),
       remoteHosting,
     })
     const localActionResolver = makeActionProcedureResolver(

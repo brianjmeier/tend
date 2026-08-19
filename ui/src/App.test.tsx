@@ -23,6 +23,7 @@ import {
   createFakeTendClient,
   type TendArchivedSession,
   type TendBoardContext,
+  type TendBoardMachinePin,
   type TendBoardSession,
   type TendClientState,
   type TendSessionVerbsPort,
@@ -3242,3 +3243,134 @@ describe("the appearance across a restart", () => {
     expect(rememberedBoard().appearance).toBe("light")
   })
 })
+
+describe("the machine pin", () => {
+  const pinnedBoard = (
+    contexts: readonly TendBoardContext[],
+    machinePins: readonly TendBoardMachinePin[],
+  ): TendClientState => ({
+    status: "ready",
+    settings: someSettings,
+    snapshot: { revision: 1, contexts, machinePins },
+  })
+
+  const machineNamesIn = (region: Element) =>
+    Array.from(region.querySelectorAll(".machine-pin__machine")).map(
+      (chip) => chip.textContent,
+    )
+
+  test("prints one machine when the ledger and the definition agree", () => {
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(
+          pinnedBoard(
+            [aContext("workers", "Workers")],
+            [{ contextId: "workers", pinned: "local", declared: "local" }],
+          ),
+        )}
+      />,
+    )
+
+    expect(machineNamesIn(regionOf(view, "workers"))).toEqual(["local"])
+    /* Nothing holds a local context, so there is nothing to release. */
+    expect(
+      view.queryByRole("button", { name: /^Release Workers/ }),
+    ).toBeNull()
+  })
+
+  test("prints both machines when the pin and the definition disagree", () => {
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(
+          pinnedBoard(
+            [aContext("workers", "Workers")],
+            [{ contextId: "workers", pinned: "dev-brian", declared: "local" }],
+          ),
+        )}
+      />,
+    )
+
+    const region = regionOf(view, "workers")
+    expect(machineNamesIn(region)).toEqual(["dev-brian", "local"])
+    expect(
+      region.querySelector(".machine-pin__machine")?.className,
+    ).toContain("tend-chip--warning")
+  })
+
+  test("releasing a pin asks the daemon, and its refusal stands on the board", async () => {
+    const released: string[] = []
+    let refuse = true
+    const client = createFakeTendClient(
+      pinnedBoard(
+        [aContext("workers", "Workers")],
+        [{ contextId: "workers", pinned: "dev-brian", declared: "local" }],
+      ),
+      {
+        releaseContext: async (contextId) => {
+          released.push(contextId)
+          if (refuse) {
+            throw new Error(
+              'The context "workers" still has 2 live sessions on dev-brian.',
+            )
+          }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    const release = view.getByRole("button", {
+      name: "Release Workers from dev-brian",
+    })
+    await act(async () => {
+      fireEvent.click(release)
+    })
+    expect(released).toEqual(["workers"])
+    await waitFor(() => {
+      expect(
+        regionOf(view, "workers").querySelector(".machine-pin__refusal")
+          ?.textContent,
+      ).toContain("still has 2 live sessions on dev-brian")
+    })
+
+    refuse = false
+    await act(async () => {
+      fireEvent.click(release)
+    })
+    expect(released).toEqual(["workers", "workers"])
+    await waitFor(() => {
+      expect(
+        regionOf(view, "workers").querySelector(".machine-pin__refusal"),
+      ).toBeNull()
+    })
+  })
+
+  test("a machine still running sessions keeps its release control shut", () => {
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(
+          pinnedBoard(
+            [aContext("workers", "Workers", [aSession("s-1", "Worker 1")])],
+            [{ contextId: "workers", pinned: "dev-brian", declared: "local" }],
+          ),
+        )}
+      />,
+    )
+
+    expect(
+      view
+        .getByRole("button", { name: "Release Workers from dev-brian" })
+        .hasAttribute("disabled"),
+    ).toBe(true)
+  })
+
+  test("a board carrying no pins draws no machines", () => {
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(ready([aContext("workers", "Workers")]))}
+      />,
+    )
+
+    expect(machineNamesIn(regionOf(view, "workers"))).toEqual([])
+  })
+})
+

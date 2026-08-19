@@ -303,6 +303,11 @@ export type RemoteContextCoordinator = {
   /** Retire the hosting activation before local discovery forgets it. False
    *  keeps the declaration eligible for the next reconciliation attempt. */
   removeContext(contextId: string): Promise<boolean>
+  /** The user's hand on the ledger: drop this context's pin so the next
+   *  load honors its definition again. A reachable machine is retired
+   *  first; an unreachable one — the case this exists for — loses the pin
+   *  anyway. Refuses while the pinned machine still reports live sessions. */
+  releaseContext(contextId: string): Promise<void>
   setReloadFailure(contextId: string, detail: string | null): void
   setCollision(
     contextId: string,
@@ -691,6 +696,20 @@ export const createRemoteContextCoordinator = (options: {
   const noUpdate = (contextId: string): Error =>
     new Error(`The context "${contextId}" has no update ready to reload.`)
 
+  const notHeld = (contextId: string): Error =>
+    new Error(`The context "${contextId}" is not held by another machine.`)
+
+  const sessionsStillLive = (
+    contextId: string,
+    host: string,
+    live: number,
+  ): Error =>
+    new Error(
+      `The context "${contextId}" still has ${live} live session${
+        live === 1 ? "" : "s"
+      } on ${host}; it can be released once they are gone.`,
+    )
+
   const resolveMachine = async (
     input: RemoteContextInput,
     resolvedMachine?: RemoteMachineHandle,
@@ -773,7 +792,17 @@ export const createRemoteContextCoordinator = (options: {
       remotelyRetired.add(declaration)
     }
     if (stopped) return false
-    return serializeOwnership(async () => {
+    return forgetDeclaration(contextId, declaration)
+  }
+
+  /** Drop one declaration's durable claim, then everything standing on it.
+   *  The ledger write lands first: a claim that outlives its entry is
+   *  recoverable, an entry that outlives its claim orphans a machine. */
+  const forgetDeclaration = (
+    contextId: string,
+    declaration: RemoteDeclaration,
+  ): Promise<boolean> =>
+    serializeOwnership(async () => {
       if (declarations.get(contextId) !== declaration) return false
       await ownershipLedger?.replace(
         [...declarations.values()]
@@ -787,7 +816,6 @@ export const createRemoteContextCoordinator = (options: {
       pruneViewSources(declaration.machine.id, contextId)
       return true
     })
-  }
 
   return {
     ready: () => ready,
@@ -1035,6 +1063,24 @@ export const createRemoteContextCoordinator = (options: {
     }, async () => {}),
     removeContext: (contextId) =>
       admit(() => retireContext(contextId), async () => false),
+    releaseContext: (contextId) => admit(async () => {
+      await ready
+      const declaration = declarations.get(contextId)
+      if (declaration === undefined) throw notHeld(contextId)
+      const live = options.merger.liveSessions(
+        contextId,
+        declaration.machine.id,
+      )
+      if (live > 0) throw sessionsStillLive(contextId, declaration.host, live)
+      /* Told first, forgotten second: a machine that answers stops running
+         the context, and one that cannot be reached is exactly the case
+         this verb exists for — the pin goes either way. */
+      if (await retireContext(contextId)) return
+      if (stopped) throw notHeld(contextId)
+      await forgetDeclaration(contextId, declaration)
+    }, async () => {
+      throw notHeld(contextId)
+    }),
     setReloadFailure: (contextId, detail) => {
       if (stopped) return
       const declaration = declarations.get(contextId)
