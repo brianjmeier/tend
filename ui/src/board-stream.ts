@@ -21,6 +21,7 @@ import {
 } from "../../src/wire-vocabulary"
 import type {
   TendBoardContext,
+  TendBoardMachinePin,
   TendBoardSession,
   TendBoardSnapshot,
 } from "./client"
@@ -55,18 +56,27 @@ const refuse: (detail: string) => never = (detail) => {
   throw new Refusal(detail)
 }
 
+const expectKeys = (
+  value: Record<string, unknown>,
+  required: readonly string[],
+  optional: readonly string[],
+  where: string,
+): void => {
+  for (const key of Object.keys(value)) {
+    if (!required.includes(key) && !optional.includes(key)) {
+      refuse(`${where} carries an unknown key "${key}"`)
+    }
+  }
+  for (const key of required) {
+    if (!Object.hasOwn(value, key)) refuse(`${where} is missing "${key}"`)
+  }
+}
+
 const expectExactKeys = (
   value: Record<string, unknown>,
   keys: readonly string[],
   where: string,
-): void => {
-  for (const key of Object.keys(value)) {
-    if (!keys.includes(key)) refuse(`${where} carries an unknown key "${key}"`)
-  }
-  for (const key of keys) {
-    if (!Object.hasOwn(value, key)) refuse(`${where} is missing "${key}"`)
-  }
-}
+): void => expectKeys(value, keys, [], where)
 
 const expectString = (value: unknown, where: string): string => {
   if (typeof value !== "string") refuse(`${where} must be a string`)
@@ -201,10 +211,30 @@ const decodeContext = (value: unknown, where: string): TendBoardContext => {
   }
 }
 
+const decodeMachinePin = (
+  value: unknown,
+  where: string,
+): TendBoardMachinePin => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  const record = value
+  expectExactKeys(record, ["contextId", "pinned", "declared"], where)
+  return {
+    contextId: expectString(record.contextId, `${where}.contextId`),
+    pinned: expectString(record.pinned, `${where}.pinned`),
+    declared:
+      record.declared === null
+        ? null
+        : expectString(record.declared, `${where}.declared`),
+  }
+}
+
 const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
   if (!isRecord(value)) refuse("the snapshot must be an object")
   const record = value
-  expectExactKeys(record, ["revision", "contexts"], "the snapshot")
+  /* The pin list is the reading daemon's own fact, so it is optional on the
+     envelope rather than on the board: a daemon that keeps no ledger sends
+     no key, and the board it draws simply carries no pins. */
+  expectKeys(record, ["revision", "contexts"], ["machinePins"], "the snapshot")
   if (
     typeof record.revision !== "number" ||
     !Number.isSafeInteger(record.revision) ||
@@ -215,10 +245,20 @@ const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
   if (!Array.isArray(record.contexts)) {
     refuse("the snapshot contexts must be an array")
   }
+  if (
+    record.machinePins !== undefined &&
+    !Array.isArray(record.machinePins)
+  ) {
+    refuse("the snapshot machinePins must be an array")
+  }
   return {
     revision: record.revision,
     contexts: record.contexts.map((context: unknown, index: number) =>
       decodeContext(context, `contexts[${index}]`),
+    ),
+    machinePins: (record.machinePins ?? []).map(
+      (pin: unknown, index: number) =>
+        decodeMachinePin(pin, `machinePins[${index}]`),
     ),
   }
 }

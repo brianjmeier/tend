@@ -104,6 +104,7 @@ export const buildProcedures = (options: {
     expectedFingerprint: string,
     retainedInvocationId?: string,
   ): Promise<ContextReloadReceipt>
+  releaseMachinePin(contextId: string): Promise<void>
   remoteHosting?: RemoteHostingController
 }): Record<string, Procedure> => {
   const user = options.sessions.userVerbs()
@@ -276,6 +277,11 @@ export const buildProcedures = (options: {
         expectString(body.expectedFingerprint, "expectedFingerprint"),
         execution?.retainedInvocationId,
       )
+    },
+    "host.release": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "host.release", ["contextId"])
+      await options.releaseMachinePin(expectString(body.contextId, "contextId"))
     },
     "host.sync": async (input, execution) => {
       requireUser(execution)

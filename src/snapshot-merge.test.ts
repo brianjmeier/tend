@@ -579,3 +579,92 @@ test("a unique session claim is ambiguous while its owning context is ambiguous"
   expect(merger.sessionIsAmbiguous("shared-session")).toBe(true)
   expect(merger.machineForSession("shared-session")).toBeUndefined()
 })
+
+test("a machine pin names the holder and what the definition declares beside it", () => {
+  const local = mutableSource({
+    revision: 1,
+    contexts: [context("here", "Here")],
+  })
+  const merger = createSnapshotMerger({ local: local.source })
+  merger.declareMachines(new Map([["here", "local"]]))
+  expect(merger.current().machinePins).toEqual([
+    { contextId: "here", pinned: "local", declared: "local" },
+  ])
+
+  const machine = merger.machine("brian@dev", "dev-brian")
+  machine.registerContext("away", "Away")
+  merger.declareMachines(
+    new Map([
+      ["here", "local"],
+      ["away", "dev-brian"],
+    ]),
+  )
+  expect(merger.current().machinePins).toEqual([
+    { contextId: "here", pinned: "local", declared: "local" },
+    { contextId: "away", pinned: "dev-brian", declared: "dev-brian" },
+  ])
+
+  /* The definition moved home; the ledger has not. Both names stand. */
+  merger.declareMachines(
+    new Map([
+      ["here", "local"],
+      ["away", "local"],
+    ]),
+  )
+  expect(
+    merger.current().machinePins?.find(({ contextId }) => contextId === "away"),
+  ).toEqual({ contextId: "away", pinned: "dev-brian", declared: "local" })
+
+  /* A directory that stopped declaring anything leaves the pin half-blank
+     rather than claiming the definition agrees. */
+  merger.declareMachines(new Map([["here", "local"]]))
+  expect(
+    merger.current().machinePins?.find(({ contextId }) => contextId === "away"),
+  ).toEqual({ contextId: "away", pinned: "dev-brian", declared: null })
+})
+
+test("a pin change alone publishes, and a context two machines claim takes none", () => {
+  const local = mutableSource({
+    revision: 1,
+    contexts: [context("shared", "Shared")],
+  })
+  const merger = createSnapshotMerger({ local: local.source })
+  const seen: (readonly unknown[])[] = []
+  merger.subscribe((snapshot) => seen.push(snapshot.machinePins ?? []))
+
+  merger.declareMachines(new Map([["shared", "local"]]))
+  expect(seen).toHaveLength(1)
+  /* The same world twice is not news. */
+  merger.declareMachines(new Map([["shared", "local"]]))
+  expect(seen).toHaveLength(1)
+
+  const machine = merger.machine("brian@dev", "dev-brian")
+  machine.registerContext("shared", "Shared")
+  expect(merger.contextIsAmbiguous("shared")).toBe(true)
+  expect(merger.current().machinePins).toEqual([])
+})
+
+test("live sessions are counted from the pinned machine's own last-good word", () => {
+  const local = mutableSource({ revision: 1, contexts: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const machine = merger.machine("brian@dev", "dev-brian")
+  machine.registerContext("away", "Away")
+  expect(merger.liveSessions("away", "brian@dev")).toBe(0)
+  expect(merger.liveSessions("away", "nobody@nowhere")).toBe(0)
+
+  const stream = machine.beginStream("daemon", "stream")
+  stream.publish({
+    revision: 2,
+    contexts: [context("away", "Away", "brian@dev")],
+  })
+  expect(merger.liveSessions("away", "brian@dev")).toBe(1)
+
+  const asleep = context("away", "Away", "brian@dev")
+  stream.publish({
+    revision: 3,
+    contexts: [
+      { ...asleep, sessions: asleep.sessions.map((s) => ({ ...s, alive: false })) },
+    ],
+  })
+  expect(merger.liveSessions("away", "brian@dev")).toBe(0)
+})

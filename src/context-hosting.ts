@@ -70,6 +70,7 @@ import {
   validateActionInput,
 } from "./tend/action-schema"
 import { createManagedWorkScope } from "./managed-work"
+import type { MachinePinSink } from "./snapshot-merge"
 import {
   duplicateContextMessage,
   unpinnedActivationMessage,
@@ -201,6 +202,7 @@ export type RemoteContextDelegate = {
     readonly fingerprint: string
   }): Promise<void>
   removeContext(contextId: string): Promise<boolean>
+  releaseContext(contextId: string): Promise<void>
   setReloadFailure(contextId: string, detail: string | null): void
   setCollision(
     contextId: string,
@@ -249,6 +251,10 @@ export type ContextHost = {
     expectedFingerprint?: string,
     retainedInvocationId?: string,
   ): Promise<ContextReloadReceipt>
+  /** Drop one context's machine pin, then reconcile: the ledger stops
+   *  overriding the definition, and the next pass hosts it where the
+   *  definition says. Refuses in the coordinator's own voice. */
+  releaseMachinePin(contextId: string): Promise<void>
   /** The §8 view store the wire serves — built bundles per fingerprint. */
   views: import("./daemon-server").ViewStore
   /** Run a context's action (§6): validated input in, JSON answer out.
@@ -314,6 +320,9 @@ export const startContextHosting = (options: {
   /** Present only on the reading daemon. Remote daemons host their already
    *  synced ssh declarations through the ordinary activation path. */
   remoteContexts?: RemoteContextDelegate
+  /** Where the board learns what each definition declares — the half of a
+   *  machine pin only the source tree knows. Reading daemon only. */
+  machinePins?: MachinePinSink
   /** Fault-injection seam for proving loop construction and start
    *  preparation happen before persistence. */
   prepareLoopHost?: (options: LoopHostOptions) => {
@@ -1523,17 +1532,29 @@ export const startContextHosting = (options: {
       sources.add(sourceName)
       claims.set(contextId, sources)
     }
+    /* The machine each definition names, gathered in the one pass that reads
+       every source. A directory whose entry no longer evaluates declares
+       nothing, and simply leaves this map. */
+    const declaredMachines = new Map<string, string>()
     for (const state of directories.values()) {
       if (!present.has(state.name)) continue
       const target = state.fingerprint?.activation
-      const contextId =
+      const config =
         target !== undefined && state.evaluated?.fingerprint === target
-          ? state.evaluated.config.id
-          : state.activation?.config.id ?? state.delegatedContextId
+          ? state.evaluated.config
+          : state.activation?.config
+      const contextId = config?.id ?? state.delegatedContextId
       if (contextId !== undefined) {
         addClaim(contextId, state.name)
       }
+      if (contextId !== undefined && config !== undefined) {
+        declaredMachines.set(
+          contextId,
+          config.machine.transport === "ssh" ? config.machine.host : "local",
+        )
+      }
     }
+    options.machinePins?.declareMachines(declaredMachines)
     for (const claim of durableClaims) {
       addClaim(claim.contextId, claim.sourceName)
     }
@@ -1988,6 +2009,23 @@ export const startContextHosting = (options: {
         fingerprint: installed.versionFingerprint,
         revision: published.document.revision,
       }
+    },
+    releaseMachinePin: async (contextId) => {
+      if (stopped || options.remoteContexts === undefined) {
+        throw new Error(
+          `The context "${contextId}" is not held by another machine.`,
+        )
+      }
+      await options.remoteContexts.releaseContext(contextId)
+      /* The delegation the released pin stood on. Discovery re-reads the
+         definition from here; `state.remote` already follows the entry's
+         own transport, so only the delegation is ours to drop. */
+      for (const state of directories.values()) {
+        if (state.delegatedContextId === contextId) {
+          state.delegatedContextId = undefined
+        }
+      }
+      await tick()
     },
     views,
     invokeAction,

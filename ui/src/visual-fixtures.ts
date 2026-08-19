@@ -11,6 +11,7 @@ import type {
   FakeTendClientOptions,
   TendArchivedSession,
   TendBoardContext,
+  TendBoardMachinePin,
   TendClientState,
   TendSessionMessage,
   TendSessionVerbsPort,
@@ -247,11 +248,20 @@ const denseContexts: readonly TendBoardContext[] = Array.from(
 const ready = (
   contexts: readonly TendBoardContext[],
   appearance: TendSettings["appearance"] = "light",
+  machinePins: readonly TendBoardMachinePin[] = [],
 ): TendClientState => ({
   status: "ready",
   settings: settings(appearance),
-  snapshot: { revision: 7, contexts },
+  snapshot: { revision: 7, contexts, machinePins },
 })
+
+/* Every shape a machine pin takes at once: held here, held away and agreed
+   on, and held away while the definition says otherwise. */
+const machinePins: readonly TendBoardMachinePin[] = [
+  { contextId: "pr-babysitters", pinned: "local", declared: "local" },
+  { contextId: "workers", pinned: "dev-brian", declared: "dev-brian" },
+  { contextId: "planner", pinned: "dev-brian", declared: "local" },
+]
 
 const unavailable = (
   appearance: TendSettings["appearance"],
@@ -281,6 +291,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "mail-dark": ready(mailContexts, "dark"),
   dense: ready(denseContexts),
   "dense-dark": ready(denseContexts, "dark"),
+  machines: ready(populatedContexts, "light", machinePins),
+  "machines-dark": ready(populatedContexts, "dark", machinePins),
   /* The Session-history drawer's world: open it from the app bar's box; the
      entries come from this fixture's client options, not the snapshot. */
   archived: ready(populatedContexts),

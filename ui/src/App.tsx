@@ -23,6 +23,7 @@ import {
   ArrowLeft,
   ChevronDown,
   Leaf,
+  PinOff,
   RotateCcw,
   Search,
   Settings,
@@ -61,6 +62,7 @@ import {
 } from "./AttachmentWindowManager"
 import type {
   TendBoardContext,
+  TendBoardMachinePin,
   TendBoardSession,
   TendClientPort,
   TendReloadReceipt,
@@ -227,6 +229,72 @@ type ArchivedSessionsSurface = {
   readonly message?: string
 }
 
+/**
+ * Where a context is held, on the one line a closed region keeps. One
+ * machine name when the ledger and the definition agree; both names, the
+ * held one first, when they do not — the disagreement is the drawing, not
+ * a sentence about it. The pin's own control releases it: the ledger stops
+ * overriding the definition and the next pass hosts it where the source
+ * says. A machine still running sessions keeps the control shut — the
+ * region's own session count is the reason, so nothing here repeats it.
+ */
+function MachinePin({
+  pin,
+  title,
+  liveSessions,
+  releasing,
+  refusal,
+  onRelease,
+}: {
+  readonly pin: TendBoardMachinePin
+  readonly title: string
+  readonly liveSessions: number
+  readonly releasing: boolean
+  readonly refusal?: string
+  readonly onRelease: () => void
+}) {
+  const adrift = pin.declared !== null && pin.declared !== pin.pinned
+  const held = pin.pinned !== "local"
+  return (
+    <span className="machine-pin">
+      <span
+        className={`tend-chip machine-pin__machine${
+          adrift ? " tend-chip--warning" : " tend-chip--neutral"
+        }`}
+      >
+        {pin.pinned}
+      </span>
+      {adrift ? (
+        <>
+          <span className="machine-pin__drift" aria-hidden="true">
+            →
+          </span>
+          <span className="tend-chip tend-chip--neutral machine-pin__machine">
+            {pin.declared}
+          </span>
+        </>
+      ) : null}
+      {held ? (
+        <button
+          className="machine-pin__release"
+          type="button"
+          aria-label={`Release ${title} from ${pin.pinned}`}
+          title={`Release ${title} from ${pin.pinned}`}
+          disabled={releasing || liveSessions > 0}
+          onClick={onRelease}
+        >
+          <PinOff size={13} aria-hidden="true" />
+        </button>
+      ) : null}
+      {refusal === undefined ? null : (
+        <span className="machine-pin__refusal" role="alert">
+          {refusal}
+        </span>
+      )}
+    </span>
+  )
+}
+
 function ContextRegion({
   context,
   wholeContext,
@@ -246,6 +314,10 @@ function ContextRegion({
   reloading,
   reloadTarget,
   onReloadPresented,
+  machinePin,
+  releasing,
+  releaseRefusal,
+  onRelease,
 }: {
   readonly context: TendBoardContext
   /** Search may narrow the shell/default cards; authored views receive the
@@ -282,6 +354,11 @@ function ContextRegion({
     contextId: string,
     fingerprint: string,
   ) => void
+  /** Where this context is held, when the board can name one holder. */
+  readonly machinePin?: TendBoardMachinePin
+  readonly releasing: boolean
+  readonly releaseRefusal?: string
+  readonly onRelease: (contextId: string) => void
 }) {
   /* The title bar's action slot, held as state so the interior re-renders
      once the header has an element to portal the region's + into. The
@@ -422,6 +499,18 @@ function ContextRegion({
           }}
         >
           <RegionTitle />
+          {machinePin === undefined ? null : (
+            <MachinePin
+              pin={machinePin}
+              title={context.title}
+              liveSessions={
+                wholeContext.sessions.filter((session) => session.alive).length
+              }
+              releasing={releasing}
+              {...(releaseRefusal === undefined ? {} : { refusal: releaseRefusal })}
+              onRelease={() => onRelease(context.id)}
+            />
+          )}
           {/* The one handle on the region's fold: the title bar is what a
               closed context keeps, so the toggle lives on it. The fire rides
               here too — closed, it is the only thing left to call with. */}
@@ -570,6 +659,14 @@ export function TendApp({
   /* The last refusal a session's affordance met — keyed by session id,
      cleared when the next attempt starts. */
   const [sessionFailures, setSessionFailures] = useState<
+    Readonly<Record<string, string>>
+  >({})
+  /* A release in flight, and the last refusal one met — both keyed by
+     context id, the refusal cleared when the next attempt starts. */
+  const [releasingContextIds, setReleasingContextIds] = useState<
+    ReadonlySet<string>
+  >(new Set())
+  const [releaseRefusals, setReleaseRefusals] = useState<
     Readonly<Record<string, string>>
   >({})
   const attachmentWindows = useRef<AttachmentWindowManagerHandle | null>(null)
@@ -735,6 +832,10 @@ export function TendApp({
           frozenContextOrder,
         )
   const visibleContexts = filterBoardContexts(orderedContexts, boardSearch)
+  /* The board's machine pins, by context, so a region asks only for its own. */
+  const machinePins = new Map(
+    (snapshot?.machinePins ?? []).map((pin) => [pin.contextId, pin]),
+  )
   /* The focused session is found by its id first — a move mid-focus follows
      the session to its new context — and only then by the remembered
      context, so a session that left entirely still leaves a stage standing
@@ -872,6 +973,31 @@ export function TendApp({
       publication.abort()
     }
   }, [client, reloadBatch, waitForReloadPresentation])
+
+  const releaseContext = (contextId: string) => {
+    setReleaseRefusals((current) => {
+      if (!Object.hasOwn(current, contextId)) return current
+      const { [contextId]: _, ...rest } = current
+      return rest
+    })
+    setReleasingContextIds((current) => new Set(current).add(contextId))
+    const settle = () =>
+      setReleasingContextIds((current) => {
+        const next = new Set(current)
+        next.delete(contextId)
+        return next
+      })
+    void client.releaseContext(contextId).then(settle, (error: unknown) => {
+      settle()
+      setReleaseRefusals((current) => ({
+        ...current,
+        [contextId]:
+          error instanceof Error
+            ? error.message
+            : "The pin could not be released.",
+      }))
+    })
+  }
 
   const noteFailure = (sessionId: string, error: unknown) => {
     setSessionFailures((current) => ({
@@ -2021,6 +2147,14 @@ export function TendApp({
                   reloading={reloadingContextIds.has(context.id)}
                   reloadTarget={reloadTargets.get(context.id)}
                   onReloadPresented={completeReloadPresentation}
+                  {...(machinePins.get(context.id) === undefined
+                    ? {}
+                    : { machinePin: machinePins.get(context.id) })}
+                  releasing={releasingContextIds.has(context.id)}
+                  {...(releaseRefusals[context.id] === undefined
+                    ? {}
+                    : { releaseRefusal: releaseRefusals[context.id] })}
+                  onRelease={releaseContext}
                 />
               ))}
             </div>

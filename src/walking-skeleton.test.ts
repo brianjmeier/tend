@@ -222,6 +222,7 @@ const openWorld = async (): Promise<World> => {
       sessions,
       drawContext: (contextId, view) => host.drawContext(contextId, view),
       actionTools: (audience) => host.actionTools(audience),
+      releaseMachinePin: async () => {},
       reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
         host.reload(contextId, expectedFingerprint, retainedInvocationId),
     }),

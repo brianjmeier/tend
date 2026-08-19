@@ -940,6 +940,43 @@ select:focus-visible {
   @apply flex-none text-muted text-meta font-medium tracking-[0.08em] uppercase whitespace-nowrap;
 }
 
+/* ————— the region's machine pin —————
+   Where the context is held, on the one line a closed region keeps. One
+   chip when the ledger and the definition agree; two, held name first,
+   when they do not — the arrow between them is the whole explanation. The
+   release control sits inside the group so the pin and its one action read
+   as a single mark rather than a chip beside a button. */
+.machine-pin {
+  @apply inline-flex min-w-0 flex-none items-center gap-1.5;
+}
+
+/* The names themselves are ordinary chips (`.tend-chip`): same geometry,
+   same 140px truncation, so a long host name cannot set the header's
+   width. This class is the group's hook, not a second geometry. */
+
+.machine-pin__drift {
+  @apply flex-none text-muted text-stamp leading-none;
+}
+
+.machine-pin__release {
+  @apply inline-grid size-[22px] flex-none place-items-center p-0 border-0 rounded-field bg-transparent text-muted cursor-pointer;
+  transition: var(--transition-hover);
+}
+
+.machine-pin__release:hover:not(:disabled) {
+  @apply text-accent bg-accent-wash;
+}
+
+/* Held by a machine still running sessions: the control stays in place and
+   stops answering. The region's own session count is the reason. */
+.machine-pin__release:disabled {
+  @apply cursor-default opacity-[0.35];
+}
+
+.machine-pin__refusal {
+  @apply max-w-[240px] text-critical-text type-mono-fact;
+}
+
 /* ————— the region's + —————
    The title bar's action slot: empty chrome the interior portals the
    region's + into (`RegionAdd`), right of the name. Empty, it must cost the

@@ -4,6 +4,7 @@ import {
   sameVisibleContext,
   type FrameCondition,
   type WireContext,
+  type WireMachinePin,
   type WireSnapshot,
 } from "./state-document"
 import {
@@ -36,7 +37,16 @@ export type RemoteSnapshotMachine = {
   beginStream(daemonInstanceId: string, streamId: string): RemoteSnapshotStream
 }
 
-export type SnapshotMerger = SnapshotSource & {
+/** What the definitions declare, told to the board by whoever reads the
+ *  source tree. Half of every machine pin; the other half is where the
+ *  context is actually held, which the merger already knows. The whole
+ *  world arrives at once — the one pass that reads every source is also
+ *  the only one that can say a definition stopped declaring anything. */
+export type MachinePinSink = {
+  declareMachines(machines: ReadonlyMap<string, string>): void
+}
+
+export type SnapshotMerger = SnapshotSource & MachinePinSink & {
   machine(machineId: string, label: string): RemoteSnapshotMachine
   setContextCollision(
     contextId: string,
@@ -47,6 +57,9 @@ export type SnapshotMerger = SnapshotSource & {
   sessionIsAmbiguous(sessionId: string): boolean
   machineForContext(contextId: string): string | undefined
   machineForSession(sessionId: string): string | undefined
+  /** How many sessions the named machine still reports alive for this
+   *  context — its own last-good word, not the merged claimant's. */
+  liveSessions(contextId: string, machineId: string): number
   stop(): void
 }
 
@@ -138,8 +151,10 @@ export const createSnapshotMerger = (options: {
   let current: WireSnapshot = {
     revision,
     contexts: local.contexts.map(cloneContext),
+    machinePins: [],
   }
   const machines = new Map<string, MachineState>()
+  const declaredMachines = new Map<string, string>()
   const contextCollisions = new Map<
     string,
     {
@@ -348,6 +363,40 @@ export const createSnapshotMerger = (options: {
     )
   }
 
+  /** One pin per projected context, in the board's own order. A context
+   *  claimed by two machines has no single holder to name — its frame
+   *  already carries the standoff — so it takes no pin. */
+  const projectMachinePins = (
+    contexts: readonly WireContext[],
+  ): WireMachinePin[] =>
+    contexts.flatMap((context) => {
+      const owners = contextMachines(context.id)
+      if (owners.size !== 1) return []
+      const owner = [...owners][0]!
+      return [
+        {
+          contextId: context.id,
+          pinned: owner === "local" ? "local" : machines.get(owner)?.label ?? owner,
+          declared: declaredMachines.get(context.id) ?? null,
+        },
+      ]
+    })
+
+  const samePins = (
+    left: readonly WireMachinePin[],
+    right: readonly WireMachinePin[],
+  ): boolean =>
+    left.length === right.length &&
+    left.every((pin, index) => {
+      const candidate = right[index]
+      return (
+        candidate !== undefined &&
+        pin.contextId === candidate.contextId &&
+        pin.pinned === candidate.pinned &&
+        pin.declared === candidate.declared
+      )
+    })
+
   const publishIfChanged = (
     baselineContextIds: ReadonlySet<string> = new Set(),
   ): void => {
@@ -358,9 +407,15 @@ export const createSnapshotMerger = (options: {
       nextRevision,
       baselineContextIds,
     )
-    if (sameContexts(contexts, current.contexts)) return
+    const machinePins = projectMachinePins(contexts)
+    if (
+      sameContexts(contexts, current.contexts) &&
+      samePins(machinePins, current.machinePins ?? [])
+    ) {
+      return
+    }
     revision = nextRevision
-    current = { revision, contexts }
+    current = { revision, contexts, machinePins }
     for (const subscriber of subscribers) subscriber(current)
   }
 
@@ -539,6 +594,22 @@ export const createSnapshotMerger = (options: {
       const owners = sessionMachines(sessionId)
       return owners.size === 1 ? [...owners][0] : undefined
     },
+    declareMachines: (machines) => {
+      if (
+        machines.size === declaredMachines.size &&
+        [...machines].every(([id, machine]) => declaredMachines.get(id) === machine)
+      ) {
+        return
+      }
+      declaredMachines.clear()
+      for (const [id, machine] of machines) declaredMachines.set(id, machine)
+      publishIfChanged()
+    },
+    liveSessions: (contextId, machineId) =>
+      machines
+        .get(machineId)
+        ?.snapshot?.contexts.find((context) => context.id === contextId)
+        ?.sessions.filter((session) => session.alive).length ?? 0,
     stop: () => {
       unsubscribeLocal()
       subscribers.clear()

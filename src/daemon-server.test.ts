@@ -177,6 +177,7 @@ const startSessionDaemon = async (
       sessions,
       drawContext: async () => {},
       actionTools: () => [],
+      releaseMachinePin: async () => {},
       reloadContext: async () => ({ fingerprint: "unused", revision: 0 }),
     }),
     resolveAgent: (token) => sessions.resolveAgent(token),
@@ -1528,6 +1529,7 @@ describe("when the answer cannot be stored", () => {
         sessions,
         drawContext: (contextId, view) => host.drawContext(contextId, view),
         actionTools: (audience) => host.actionTools(audience),
+        releaseMachinePin: async () => {},
         reloadContext: async (
           contextId,
           expectedFingerprint,
