@@ -362,9 +362,14 @@ const requestJson = async (
           },
         )
         const abort = () => {
+          /* A teardown listener survives the sweep: destroy() can surface a
+             late ECONNRESET on the next tick, and an 'error' with no listener
+             kills the whole Pi process — the lane dies before its first word. */
           incomingResponse?.removeAllListeners()
+          incomingResponse?.on("error", () => {})
           incomingResponse?.destroy()
           request.removeAllListeners()
+          request.on("error", () => {})
           request.destroy()
           finish(() => reject(unavailable()))
         }
