@@ -520,7 +520,9 @@ select:focus-visible {
 }
 
 .context-board .compact-action {
-  @apply min-h-7 py-1 px-2 text-note;
+  /* Same 24px line as the board's action-button — a Post and a Discard on
+     one footer row read as one rank of press, only the tone differs. */
+  @apply min-h-6 py-[3px] px-2 text-note;
 }
 
 .context-board .icon-action {
