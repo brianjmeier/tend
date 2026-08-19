@@ -1,12 +1,13 @@
 /**
  * The board as this person left it.
  *
- * Two facts belong to whoever is looking, not to the state document: which
- * contexts they closed into their title bar, and what order they dragged a
- * region's cards into. Neither is anything the daemon should know — a
- * closed context still receives every snapshot, and a card order is a
- * preference about drawing, not about the work — so both live in the
- * renderer's own storage, and nothing about them ever rides the wire.
+ * Three facts belong to whoever is looking, not to the state document: which
+ * contexts they closed into their title bar, what order they dragged a
+ * region's cards into, and the width their hand pinned a column to. None of
+ * it is anything the daemon should know — a closed context still receives
+ * every snapshot, and an order or a width is a preference about drawing,
+ * not about the work — so all of it lives in the renderer's own storage,
+ * and nothing about it ever rides the wire.
  *
  * One document under one key, read once and written back whole. The cached
  * snapshot is what the board obeys: a change lands on it first and always,
@@ -34,6 +35,9 @@ export type BoardPreferences = {
   readonly collapsedContextIds: ReadonlySet<string>
   /** Per context: the card keys in the order the user dragged them into. */
   readonly cardOrders: ReadonlyMap<string, readonly string[]>
+  /** Per context: the column width (px) the person's hand pinned, standing
+   *  above the sizing law until the grip hands the column back. */
+  readonly columnWidths: ReadonlyMap<string, number>
   /** The context ids in the order this person dragged the columns into —
    *  absent until they move one. This is the one ordering preference there
    *  is: without it the Board stands in the daemon's own listing order, and
@@ -49,6 +53,7 @@ export type BoardPreferences = {
 const EMPTY: BoardPreferences = {
   collapsedContextIds: new Set(),
   cardOrders: new Map(),
+  columnWidths: new Map(),
 }
 
 /* Resolved per call: the test DOM installs `window` after this module loads,
@@ -86,12 +91,14 @@ const load = (): BoardPreferences => {
     return EMPTY
   }
   if (typeof document !== "object" || document === null) return EMPTY
-  const { appearance, collapsed, orders, contextOrder } = document as {
-    readonly appearance?: unknown
-    readonly collapsed?: unknown
-    readonly orders?: unknown
-    readonly contextOrder?: unknown
-  }
+  const { appearance, collapsed, orders, contextOrder, widths } =
+    document as {
+      readonly appearance?: unknown
+      readonly collapsed?: unknown
+      readonly orders?: unknown
+      readonly contextOrder?: unknown
+      readonly widths?: unknown
+    }
   const cardOrders = new Map<string, readonly string[]>()
   if (typeof orders === "object" && orders !== null) {
     for (const [contextId, value] of Object.entries(orders)) {
@@ -99,10 +106,19 @@ const load = (): BoardPreferences => {
       if (keys.length > 0) cardOrders.set(contextId, keys)
     }
   }
+  const columnWidths = new Map<string, number>()
+  if (typeof widths === "object" && widths !== null) {
+    for (const [contextId, value] of Object.entries(widths)) {
+      if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+        columnWidths.set(contextId, Math.round(value))
+      }
+    }
+  }
   const contextIds = stringsIn(contextOrder)
   return {
     collapsedContextIds: new Set(stringsIn(collapsed)),
     cardOrders,
+    columnWidths,
     ...(contextIds.length === 0 ? {} : { contextOrder: contextIds }),
     ...(appearance === "light" || appearance === "dark" ? { appearance } : {}),
   }
@@ -115,6 +131,9 @@ const serialize = (preferences: BoardPreferences): string =>
       : { appearance: preferences.appearance }),
     collapsed: [...preferences.collapsedContextIds],
     orders: Object.fromEntries(preferences.cardOrders),
+    ...(preferences.columnWidths.size === 0
+      ? {}
+      : { widths: Object.fromEntries(preferences.columnWidths) }),
     ...(preferences.contextOrder === undefined
       ? {}
       : { contextOrder: preferences.contextOrder }),
@@ -201,6 +220,29 @@ export const setContextCardOrder = (
     return { ...current, cardOrders }
   })
 
+/** The width this person's hand pinned a column to; null forgets it and
+ *  hands the column back to the sizing law. */
+export const setContextColumnWidth = (
+  contextId: string,
+  width: number | null,
+): void =>
+  commit((current) => {
+    const standing = current.columnWidths.get(contextId)
+    if (width === null) {
+      if (standing === undefined) return current
+      const columnWidths = new Map(current.columnWidths)
+      columnWidths.delete(contextId)
+      return { ...current, columnWidths }
+    }
+    const rounded = Math.round(width)
+    if (!Number.isFinite(rounded) || rounded <= 0 || standing === rounded) {
+      return current
+    }
+    const columnWidths = new Map(current.columnWidths)
+    columnWidths.set(contextId, rounded)
+    return { ...current, columnWidths }
+  })
+
 /** The order this person dragged the contexts into; empty forgets it and
  *  hands ordering back to the settings policy. */
 export const setBoardContextOrder = (ids: readonly string[]): void =>
@@ -233,10 +275,12 @@ export const pruneBoardPreferences = (
       live.has(id),
     )
     const orders = [...current.cardOrders].filter(([id]) => live.has(id))
+    const widths = [...current.columnWidths].filter(([id]) => live.has(id))
     const contextOrder = current.contextOrder?.filter((id) => live.has(id))
     if (
       collapsed.length === current.collapsedContextIds.size &&
       orders.length === current.cardOrders.size &&
+      widths.length === current.columnWidths.size &&
       (contextOrder?.length ?? 0) === (current.contextOrder?.length ?? 0)
     ) {
       return current
@@ -246,6 +290,7 @@ export const pruneBoardPreferences = (
       ...rest,
       collapsedContextIds: new Set(collapsed),
       cardOrders: new Map(orders),
+      columnWidths: new Map(widths),
       ...(contextOrder === undefined || contextOrder.length === 0
         ? {}
         : { contextOrder }),

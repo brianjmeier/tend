@@ -36,6 +36,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from "react"
 
@@ -53,9 +54,11 @@ import {
   setBoardContextOrder,
   setContextCardOrder,
   setContextCollapsed,
+  setContextColumnWidth,
   subscribeBoardPreferences,
 } from "./board-preferences"
 import {
+  clampHandWidth,
   columnWidthOf,
   isUnreachable,
   type ColumnWidth,
@@ -316,6 +319,8 @@ function ContextRegion({
   cardOrder,
   collapsed,
   onCollapsedChange,
+  handWidth,
+  onWidthChange,
   dragVisual,
   dragTargetId,
   onDragTargetChange,
@@ -347,6 +352,10 @@ function ContextRegion({
    *  the renderer and never anything the daemon hears about. */
   readonly collapsed: boolean
   readonly onCollapsedChange: (contextId: string, collapsed: boolean) => void
+  /** The width this person's hand pinned this column to, if they have —
+   *  standing above the sizing law until the grip's double press lets go. */
+  readonly handWidth?: number
+  readonly onWidthChange: (contextId: string, width: number | null) => void
   readonly dragVisual: DragVisual | null
   readonly dragTargetId: string | null
   readonly onDragTargetChange: (
@@ -474,11 +483,22 @@ function ContextRegion({
      asked, not the search-narrowed copy — a query matching one calm session
      must not hide another's alarm. */
   const fire = attentionToneOf(wholeContext)
+  /* The hand on the column's edge. While the grip is held the width lives
+     here and follows the pointer; the preference is written once, on
+     release — and only if the pointer actually travelled, so a stray press
+     (or the first half of the letting-go double press) writes nothing. */
+  const [draggingWidth, setDraggingWidth] = useState<number | null>(null)
+  const gripCleanup = useRef<(() => void) | null>(null)
+  useEffect(() => () => gripCleanup.current?.(), [])
+  const pinnedWidth = draggingWidth ?? handWidth
+  const handHolds = pinnedWidth !== undefined && width !== "stub"
   return (
     <section
       className={`context-region${
         width === "wide" ? " context-region--wide" : ""
       }${width === "stub" ? " context-region--stub" : ""}${
+        handHolds ? " context-region--hand" : ""
+      }${
         critical ? " context-region--error" : ""
       }${isDropEligible ? " context-region--drop-eligible" : ""}${
         isDropEligible && dragTargetId === context.id
@@ -489,6 +509,9 @@ function ContextRegion({
       }`}
       aria-labelledby={runtime.titleId}
       data-context-id={context.id}
+      {...(handHolds
+        ? { style: { "--hand-width": `${pinnedWidth}px` } as CSSProperties }
+        : {})}
       onPointerEnter={(event) => {
         if (isDropEligible) onDragTargetChange(event.pointerId, context.id)
       }}
@@ -599,6 +622,65 @@ function ContextRegion({
           </div>
         </div>
       </TendViewProvider>
+      {/* The one handle on the column's width. Stubs have none: a stub's
+          width IS the law. The pointer is the grip's own — a resize must
+          never read as taking the context's drag handle. */}
+      {width === "stub" ? null : (
+        <div
+          className="context-region__grip"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={`Resize ${context.title}`}
+          onDoubleClick={() => {
+            setDraggingWidth(null)
+            onWidthChange(context.id, null)
+          }}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return
+            event.preventDefault()
+            event.stopPropagation()
+            gripCleanup.current?.()
+            const pointerId = event.pointerId
+            const startX = event.clientX
+            const startWidth = clampHandWidth(
+              handWidth ??
+                event.currentTarget.parentElement?.getBoundingClientRect()
+                  .width ??
+                0,
+            )
+            let latest = startWidth
+            let moved = false
+            const move = (pointer: PointerEvent) => {
+              if (pointer.pointerId !== pointerId) return
+              const dx = pointer.clientX - startX
+              if (Math.abs(dx) >= 3) moved = true
+              latest = clampHandWidth(startWidth + dx)
+              setDraggingWidth(latest)
+            }
+            const settle = (commit: boolean) => {
+              gripCleanup.current?.()
+              if (commit && moved) onWidthChange(context.id, latest)
+              setDraggingWidth(null)
+            }
+            const up = (pointer: PointerEvent) => {
+              if (pointer.pointerId === pointerId) settle(true)
+            }
+            const cancel = (pointer: PointerEvent) => {
+              if (pointer.pointerId === pointerId) settle(false)
+            }
+            window.addEventListener("pointermove", move)
+            window.addEventListener("pointerup", up)
+            window.addEventListener("pointercancel", cancel)
+            gripCleanup.current = () => {
+              window.removeEventListener("pointermove", move)
+              window.removeEventListener("pointerup", up)
+              window.removeEventListener("pointercancel", cancel)
+              gripCleanup.current = null
+            }
+            setDraggingWidth(startWidth)
+          }}
+        />
+      )}
     </section>
   )
 }
@@ -695,6 +777,11 @@ export function TendApp({
   const [openedStubIds, setOpenedStubIds] = useState<ReadonlySet<string>>(
     new Set(),
   )
+  /* The hand's width goes straight to the preference document — clamped
+     here so the stored number is always one the board can stand in. */
+  const changeContextWidth = (contextId: string, width: number | null) => {
+    setContextColumnWidth(contextId, width === null ? null : clampHandWidth(width))
+  }
   const changeContextCollapsed = (contextId: string, collapsed: boolean) => {
     setContextCollapsed(contextId, collapsed)
     setOpenedStubIds((current) => {
@@ -2188,6 +2275,10 @@ export function TendApp({
                       preferences.collapsedContextIds.has(context.id)
                     }
                     onCollapsedChange={changeContextCollapsed}
+                    {...(preferences.columnWidths.get(context.id) === undefined
+                      ? {}
+                      : { handWidth: preferences.columnWidths.get(context.id) })}
+                    onWidthChange={changeContextWidth}
                     dragVisual={dragVisual}
                     dragTargetId={dragTargetId}
                     onDragTargetChange={changeDragTarget}

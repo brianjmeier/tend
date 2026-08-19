@@ -17,7 +17,11 @@ import {
 } from "@testing-library/react"
 
 import { TendApp } from "./App"
-import { reloadBoardPreferences } from "./board-preferences"
+import {
+  readBoardPreferences,
+  reloadBoardPreferences,
+  setContextColumnWidth,
+} from "./board-preferences"
 import { installExternalLinkPort } from "./external-links"
 import {
   createFakeTendClient,
@@ -3544,5 +3548,99 @@ describe("what a column is worth", () => {
       regionOf(view, "workers").querySelector(".context-region__count")
         ?.textContent,
     ).toBe("1 session")
+  })
+})
+
+describe("the hand on a column's edge", () => {
+  const twoContexts = () =>
+    ready([aContext("prs", "Pull Requests"), aContext("workers", "Workers")])
+
+  const gripOf = (view: RenderResult, contextId: string) =>
+    regionOf(view, contextId).querySelector(
+      ".context-region__grip",
+    ) as HTMLElement | null
+
+  test("every open column wears a grip; a stub wears none — its width IS the law", () => {
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(
+          ready([
+            aContext("prs", "Pull Requests"),
+            aContext("attic", "Attic", [], {
+              kind: "reconnecting",
+              detail: 'The machine "dev-brian" is unreachable.',
+            }),
+          ]),
+        )}
+      />,
+    )
+    expect(gripOf(view, "prs")).not.toBeNull()
+    expect(gripOf(view, "attic")).toBeNull()
+  })
+
+  test("a drag pins the column and writes the width once, on release", async () => {
+    const view = render(<TendApp client={createFakeTendClient(twoContexts())} />)
+    const grip = gripOf(view, "prs") as HTMLElement
+
+    fireEvent.pointerDown(grip, { pointerId: 7, button: 0, clientX: 500 })
+    await act(async () => {
+      fireEvent.pointerMove(window, { pointerId: 7, clientX: 800 })
+    })
+    /* Mid-drag the column is already pinned, but nothing is written yet. */
+    expect(regionOf(view, "prs").classList.contains("context-region--hand")).toBe(true)
+    expect(readBoardPreferences().columnWidths.has("prs")).toBe(false)
+
+    await act(async () => {
+      fireEvent.pointerUp(window, { pointerId: 7, clientX: 800 })
+    })
+    /* JSDOM measures the region at 0, so the start is the clamp floor:
+       280 + 300 of travel = 580. */
+    expect(readBoardPreferences().columnWidths.get("prs")).toBe(580)
+    expect(
+      (regionOf(view, "prs") as HTMLElement).style.getPropertyValue(
+        "--hand-width",
+      ),
+    ).toBe("580px")
+  })
+
+  test("the hand cannot drag a column past its bounds", async () => {
+    const view = render(<TendApp client={createFakeTendClient(twoContexts())} />)
+    fireEvent.pointerDown(gripOf(view, "prs") as HTMLElement, {
+      pointerId: 8,
+      button: 0,
+      clientX: 100,
+    })
+    await act(async () => {
+      fireEvent.pointerMove(window, { pointerId: 8, clientX: 9999 })
+      fireEvent.pointerUp(window, { pointerId: 8, clientX: 9999 })
+    })
+    expect(readBoardPreferences().columnWidths.get("prs")).toBe(720)
+  })
+
+  test("a press that never travels writes nothing", async () => {
+    const view = render(<TendApp client={createFakeTendClient(twoContexts())} />)
+    fireEvent.pointerDown(gripOf(view, "prs") as HTMLElement, {
+      pointerId: 9,
+      button: 0,
+      clientX: 500,
+    })
+    await act(async () => {
+      fireEvent.pointerMove(window, { pointerId: 9, clientX: 501 })
+      fireEvent.pointerUp(window, { pointerId: 9, clientX: 501 })
+    })
+    expect(readBoardPreferences().columnWidths.has("prs")).toBe(false)
+    expect(regionOf(view, "prs").classList.contains("context-region--hand")).toBe(false)
+  })
+
+  test("a double press on the grip hands the column back to the law", async () => {
+    setContextColumnWidth("prs", 500)
+    const view = render(<TendApp client={createFakeTendClient(twoContexts())} />)
+    expect(regionOf(view, "prs").classList.contains("context-region--hand")).toBe(true)
+
+    await act(async () => {
+      fireEvent.doubleClick(gripOf(view, "prs") as HTMLElement)
+    })
+    expect(readBoardPreferences().columnWidths.has("prs")).toBe(false)
+    expect(regionOf(view, "prs").classList.contains("context-region--hand")).toBe(false)
   })
 })

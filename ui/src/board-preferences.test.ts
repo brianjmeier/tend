@@ -11,6 +11,7 @@ import {
   setBoardContextOrder,
   setContextCardOrder,
   setContextCollapsed,
+  setContextColumnWidth,
   subscribeBoardPreferences,
 } from "./board-preferences"
 
@@ -53,6 +54,25 @@ describe("what the board remembers about how it was left", () => {
     setContextCardOrder("workers", [])
     expect(stored().orders).toEqual({})
     expect(readBoardPreferences().cardOrders.has("workers")).toBe(false)
+  })
+
+  test("a hand-pinned width stands in the document, and null hands it back", () => {
+    setContextColumnWidth("prs", 460)
+    expect(stored().widths).toEqual({ prs: 460 })
+    expect(readBoardPreferences().columnWidths.get("prs")).toBe(460)
+
+    setContextColumnWidth("prs", null)
+    expect(stored().widths).toBeUndefined()
+    expect(readBoardPreferences().columnWidths.has("prs")).toBe(false)
+  })
+
+  test("a width that is no number at all never lands", () => {
+    setContextColumnWidth("prs", Number.NaN)
+    setContextColumnWidth("prs", -40)
+    expect(readBoardPreferences().columnWidths.size).toBe(0)
+    writeDocument({ widths: { prs: "wide", workers: 333.4 } })
+    expect(readBoardPreferences().columnWidths.get("prs")).toBeUndefined()
+    expect(readBoardPreferences().columnWidths.get("workers")).toBe(333)
   })
 
   test("one write does not disturb what the others wrote", () => {
@@ -149,6 +169,14 @@ describe("what the board remembers about how it was left", () => {
 })
 
 describe("forgetting the contexts that left the board", () => {
+  test("a pruned context loses its width with everything else", () => {
+    setContextColumnWidth("gone", 500)
+    setContextColumnWidth("prs", 460)
+    pruneBoardPreferences(["prs"])
+    expect(readBoardPreferences().columnWidths.get("gone")).toBeUndefined()
+    expect(readBoardPreferences().columnWidths.get("prs")).toBe(460)
+  })
+
   test("drops what was remembered about a context that is gone", () => {
     setContextCollapsed("workers", true)
     setContextCollapsed("retired", true)

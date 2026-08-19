@@ -11,7 +11,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { declaration } from "./stylesheet-reading"
+import { declaration, rule } from "./stylesheet-reading"
 
 describe("the drawn box is the target", () => {
   /* The card is drawn as one tile and reads as one button. Before this, the
@@ -159,6 +159,24 @@ describe("a column's title bar holds one line", () => {
     expect(declaration(".context-region__title-actions:empty", "display")).toBe(
       "none",
     )
+  })
+})
+
+describe("a column under the hand", () => {
+  /* The pinned width must beat the sizing law (flex none), and must yield
+     the moment the Board folds into the focus rail — a hand's number is
+     Board language, not rail language. */
+  test("stands at the hand's number and never flexes", () => {
+    expect(declaration(".context-region--hand", "width")).toBe(
+      "var(--hand-width)",
+    )
+    expect(rule(".context-region--hand")).toContain("flex-none")
+  })
+
+  test("folded into the rail, the hand lets go", () => {
+    expect(
+      declaration(".board-scroll--focus .context-region--hand", "width"),
+    ).toBe("auto")
   })
 })
 
