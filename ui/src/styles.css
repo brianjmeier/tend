@@ -488,9 +488,13 @@ select:focus-visible {
 }
 
 /* A stub is narrower than the name's floor by design — that is the point
-   of it — so the floor comes off and the name takes what the column has. */
+   of it — so the floor comes off and the name takes what the column has.
+   Basis zero, not auto: a long name's content width would otherwise push
+   the caret onto the wrapped line reserved for the pin — the name must
+   shorten before the caret ever moves. */
 .context-region--stub .context-region__title-line {
   min-width: 0;
+  flex-basis: 0;
 }
 
 /* A stub is a name and a pin. The count belongs to a column. */
@@ -2748,7 +2752,7 @@ select:focus-visible {
   min-height: 34px;
   @apply items-center justify-center gap-1.5;
   padding: 7px 16px;
-  @apply border border-accent rounded-field text-accent font-sans text-label font-semibold leading-[1.2];
+  @apply border border-accent rounded-field bg-transparent text-accent cursor-pointer font-sans text-label font-semibold leading-[1.2];
   text-decoration: none;
   transition: color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
 }
