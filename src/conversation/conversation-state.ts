@@ -159,9 +159,11 @@ export const reduceConversationEvent = (
         } else {
           delete statusLines[key]
         }
+        /* Coarse: the agent's hand-line rides the card glance (S9) — and
+           it moves at the extension's narration pace, not per delta. */
         return {
           state: { ...state, revision: state.revision + 1, statusLines },
-          coarse: false,
+          coarse: true,
         }
       }
       break
@@ -257,12 +259,23 @@ export const summarizeConversation = (
 ): ConversationSummary => {
   const model = modelNameOf(state.model)
   const contextPercent = contextPercentOf(state.stats)
+  /* The one sanctioned sentence on the glance (decision D3): the agent's
+     own `setStatus` hand-line, first line standing, clamped — and silent
+     once the agent is gone: a dead hand narrates nothing. */
+  const status = wireStatus(state)
+  const statusLine =
+    status === "exited"
+      ? undefined
+      : Object.values(state.statusLines)
+          .find((line) => line.trim() !== "")
+          ?.slice(0, 140)
   return {
-    status: wireStatus(state),
+    status,
     revision: state.revision,
     epoch: state.epoch,
     pendingRequests: state.pendingRequests.length,
     ...(model === undefined ? {} : { model }),
     ...(contextPercent === undefined ? {} : { contextPercent }),
+    ...(statusLine === undefined ? {} : { statusLine }),
   }
 }

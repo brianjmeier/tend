@@ -35,6 +35,13 @@ export type DaemonChannelClient = {
     fingerprint: string,
     options?: { readonly signal?: AbortSignal },
   ): Promise<string>
+  /** One conversation's NDJSON stream, as raw bytes — a pure relay for the
+   *  reading daemon's proxy arm (chat-surface S10). The hello, epoch, and
+   *  revisions inside are the HOSTING daemon's; nothing here reads them.
+   *  Long-lived on purpose: the caller cancels the stream to hang up. */
+  openConversationStream(
+    sessionId: string,
+  ): Promise<ReadableStream<Uint8Array>>
   readSnapshots(handlers: {
     readonly onOpen: (identity: {
       daemonInstanceId: string
@@ -103,6 +110,11 @@ const decodeConversation = (
     const percent = expectRevision(value.contextPercent)
     if (percent > 100) refuse()
     summary.contextPercent = percent
+  }
+  if (Object.hasOwn(value, "statusLine")) {
+    const statusLine = expectString(value.statusLine)
+    if (statusLine.length > 140) refuse()
+    summary.statusLine = statusLine
   }
   /* waiting ⇔ pending requests — one writer sets both in one stroke. */
   if ((summary.status === "waiting") !== (summary.pendingRequests > 0)) refuse()
@@ -209,6 +221,7 @@ const contentType = (response: Response): string =>
   response.headers.get("content-type")?.split(";", 1)[0]?.trim() ?? ""
 
 const namePattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/
+const sessionPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const contextPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
 const fingerprintPattern = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/
 const DAEMON_REQUEST_TIMEOUT_MS = 5_000
@@ -324,6 +337,48 @@ export const createDaemonChannelClient = (options: {
           throw unavailable()
         }
         return source
+      })
+    },
+    openConversationStream: async (sessionId) => {
+      if (!sessionPattern.test(sessionId)) throw unavailable()
+      /* The OPEN is bounded — a stalled tunnel must not pin the relay
+         connection while it waits for headers. The stream itself, once
+         established, is long-lived on purpose. */
+      const response = await bounded(undefined, (signal) =>
+        request(`/v1/sessions/${sessionId}/conversation/stream`, { signal }),
+      )
+      if (
+        response.status !== 200 ||
+        contentType(response) !== "application/x-ndjson" ||
+        response.body === null
+      ) {
+        throw unavailable()
+      }
+      /* An explicit pump, not the fetch body itself: a Response built on a
+         raw fetch stream does not propagate the consumer's cancel back to
+         this connection, and a relay that cannot be hung up on pins both
+         daemons' sockets open forever. */
+      const upstream = response.body.getReader()
+      return new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          try {
+            const { value, done } = await upstream.read()
+            if (done) {
+              controller.close()
+              return
+            }
+            controller.enqueue(value)
+          } catch {
+            try {
+              controller.close()
+            } catch {
+              /* already closed */
+            }
+          }
+        },
+        cancel() {
+          void upstream.cancel().catch(() => {})
+        },
       })
     },
     readSnapshots: async (handlers) => {

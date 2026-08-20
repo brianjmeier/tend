@@ -80,12 +80,12 @@ const requireAnswer = (answer: {
   }
 }
 
-/** A summary at rest: the child is gone, and so is anything waiting on it. */
-const restingSummary = (summary: ConversationSummary): ConversationSummary => ({
-  ...summary,
-  status: "exited",
-  pendingRequests: 0,
-})
+/** A summary at rest: the child is gone, and so is anything waiting on
+ *  it — including the hand-line; a dead agent narrates nothing. */
+const restingSummary = (summary: ConversationSummary): ConversationSummary => {
+  const { statusLine: _statusLine, ...rest } = summary
+  return { ...rest, status: "exited", pendingRequests: 0 }
+}
 
 // ---------------------------------------------------------------------------
 // The authoring-side spawn shape (S6's AgentProgram plugs in here verbatim)

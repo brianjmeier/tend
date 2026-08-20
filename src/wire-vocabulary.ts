@@ -188,6 +188,7 @@ export const CONVERSATION_SUMMARY_REQUIRED_KEYS = Object.freeze([
 export const CONVERSATION_SUMMARY_OPTIONAL_KEYS = Object.freeze([
   "model",
   "contextPercent",
+  "statusLine",
 ] as const)
 
 // ---------------------------------------------------------------------------

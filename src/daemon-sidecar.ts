@@ -357,6 +357,25 @@ const boot = bootDaemonWithRollback({
         },
       },
       conversations,
+      /* The reading daemon's relay (chat-surface S10): a remote session's
+         stream is the hosting daemon's, piped whole. */
+      ...(mergedSnapshots !== undefined && remoteContexts !== undefined
+        ? {
+            /* A collision is refused before EITHER side answers — the
+               local-first route must not short-circuit the guard. */
+            refuseConversationStream: (sessionId: string) =>
+              mergedSnapshots.sessionIsAmbiguous(sessionId),
+            conversationStreamProxy: async (sessionId: string) => {
+              const machineId = mergedSnapshots.machineForSession(sessionId)
+              if (machineId === undefined || machineId === "local") {
+                return undefined
+              }
+              return remoteContexts
+                .clientForMachine(machineId)
+                ?.openConversationStream(sessionId)
+            },
+          }
+        : {}),
       resolveAgent: (token) => sessions.resolveAgent(token),
       resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
       resolveProcedure:

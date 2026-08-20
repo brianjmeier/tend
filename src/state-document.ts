@@ -61,11 +61,12 @@ export type MailboxRecord = {
 }
 
 /**
- * The board's whole glance at a conversation: facts only, written through
- * the state writer on coarse transitions (agent start/settled, a dialog
+ * The board's whole glance at a conversation: facts, written through the
+ * state writer on coarse transitions (agent start/settled, a dialog
  * asked/answered, model change, child exit) and never per delta. Transcript
- * bodies live with the ConversationHost and the pi session file — a summary
- * that grew a sentence would be copy, and copy never rides the snapshot.
+ * bodies live with the ConversationHost and the pi session file. The one
+ * sanctioned sentence is `statusLine` — the agent's own `setStatus` hand,
+ * opt-in and agent-authored (D3); Tend itself never writes copy here.
  */
 export type ConversationSummary = {
   status: ConversationStatus
@@ -78,6 +79,9 @@ export type ConversationSummary = {
   model?: string
   /** Rounded 0–100, from pi's session stats. */
   contextPercent?: number
+  /** The agent's own `setStatus` hand-line — the one sanctioned sentence
+   *  on the glance (D3), agent-authored and opt-in. */
+  statusLine?: string
 }
 
 /**
@@ -543,6 +547,13 @@ const decodeConversationSummary = (
     const percent = expectRevision(record.contextPercent, `${where}.contextPercent`)
     if (percent > 100) refuse(`${where}.contextPercent must be at most 100`)
     summary.contextPercent = percent
+  }
+  if (Object.hasOwn(record, "statusLine")) {
+    const statusLine = expectString(record.statusLine, `${where}.statusLine`)
+    if (statusLine.length > 140) {
+      refuse(`${where}.statusLine must be at most 140 characters`)
+    }
+    summary.statusLine = statusLine
   }
   /* The writer sets both in one stroke, so a split is corruption: waiting
      is what having pending requests is called. */

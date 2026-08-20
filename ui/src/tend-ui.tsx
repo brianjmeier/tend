@@ -164,6 +164,7 @@ export type RegionProps<Region = unknown, Card = unknown> = {
       pendingRequests: number
       model?: string
       contextPercent?: number
+      statusLine?: string
     }
   }>
   frame: { kind: string; detail: string } | null
@@ -1712,6 +1713,33 @@ export function SessionState({
 }: {
   readonly session: TendBoardSession
 }) {
+  /* A conversation session speaks its agent's state (chat-surface S9):
+     waiting is the needs-you stamp — the one state that summons a person —
+     running keeps the living green, and a settled agent sits quiet. */
+  const conversation = session.conversation
+  if (conversation !== undefined && session.alive) {
+    if (conversation.status === "waiting") {
+      return (
+        <span className="session-card__liveness session-card__liveness--needs-you">
+          needs you
+        </span>
+      )
+    }
+    if (conversation.status === "running") {
+      return (
+        <span className="session-card__liveness session-card__liveness--running">
+          running
+        </span>
+      )
+    }
+    /* The settled mark wears the hand (ruling 2): the agent's presence,
+       not the machine's print. */
+    return (
+      <span className="session-card__liveness session-card__liveness--settled">
+        settled ✓
+      </span>
+    )
+  }
   return (
     <span
       className={`session-card__liveness${
@@ -2214,6 +2242,20 @@ export function SessionCard({
             <SessionTitle session={session} />
             <CardSlot reading={contextSlot} voice="print" />
             <CardSlot reading={agentSlot} voice="hand" />
+            {/* The setStatus hand-line (S9): the agent narrating its own
+                work. The drawn agent slot — title OR chips — outranks it:
+                one hand at a time on a card. A resting card says nothing
+                in a dead agent's voice. */}
+            {agentSlot.title === undefined &&
+            agentSlot.chips.length === 0 &&
+            session.alive &&
+            session.conversation?.statusLine !== undefined ? (
+              <span className="session-card__slot session-card__slot--hand">
+                <span className="session-card__agent-status">
+                  {session.conversation.statusLine}
+                </span>
+              </span>
+            ) : null}
           </span>
           <SessionState session={session} />
         </button>

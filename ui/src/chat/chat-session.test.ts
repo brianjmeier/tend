@@ -268,6 +268,34 @@ describe("the chat controller", () => {
     ).toBe(2)
   })
 
+  test("an answered dialog leaves a receipt; a new epoch clears them", async () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({
+      kind: "snapshot",
+      state: {
+        epoch: 1,
+        revision: 1,
+        status: "running",
+        messages: [],
+        pendingRequests: [
+          { id: "req-1", method: "confirm", title: "Push the branch?" },
+        ],
+      },
+    })
+    w.flush()
+
+    await w.controller.respond("req-1", { confirmed: true })
+    w.flush()
+    expect(w.controller.getModel().answered).toMatchObject([
+      { title: "Push the branch?", verdict: "yes" },
+    ])
+
+    w.emit({ kind: "hello", epoch: 2 })
+    w.flush()
+    expect(w.controller.getModel().answered).toEqual([])
+  })
+
   test("an end line marks the conversation over; stop unsubscribes", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })

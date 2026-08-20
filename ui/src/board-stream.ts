@@ -142,6 +142,13 @@ const decodeConversation = (
     if (percent > 100) refuse(`${where}.contextPercent must be at most 100`)
     summary.contextPercent = percent
   }
+  if (Object.hasOwn(record, "statusLine")) {
+    const statusLine = expectString(record.statusLine, `${where}.statusLine`)
+    if (statusLine.length > 140) {
+      refuse(`${where}.statusLine must be at most 140 characters`)
+    }
+    summary.statusLine = statusLine
+  }
   /* waiting ⇔ pending requests — one writer sets both in one stroke. */
   if ((summary.status === "waiting") !== (summary.pendingRequests > 0)) {
     refuse(

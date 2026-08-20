@@ -39,6 +39,8 @@ export interface TendBoardConversation {
   readonly pendingRequests: number
   readonly model?: string
   readonly contextPercent?: number
+  /** The agent's own `setStatus` hand-line — the glance's one sentence. */
+  readonly statusLine?: string
 }
 
 export interface TendBoardSession {

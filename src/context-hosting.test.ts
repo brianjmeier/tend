@@ -2822,6 +2822,9 @@ describe("the walking skeleton", () => {
     const machineId = "brian@dev.internal"
     const remoteCalls: string[] = []
     const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
       rpc: async (name, input) => {
         remoteCalls.push(name)
         if (name === "host.sync") {
@@ -3102,6 +3105,9 @@ describe("the walking skeleton", () => {
       input: Record<string, unknown>
     }> = []
     const remoteClient: DaemonChannelClient = {
+      openConversationStream: async () => {
+        throw new Error("no conversation stream in this fixture")
+      },
       rpc: async (name, input) => {
         remoteCalls.push({ name, input })
         return name === "sessions.archived"

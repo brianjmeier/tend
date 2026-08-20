@@ -649,6 +649,9 @@ const transferredDigest = digestEncodedContextTransferFiles(transferredFiles)
 const fakeWorld = (activeFingerprints: Array<string | null>) => {
   const calls: Array<{ name: string; input: Record<string, unknown> }> = []
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       calls.push({ name, input })
       if (name === "host.sync") {
@@ -742,6 +745,9 @@ test("confirmed unchanged ownership restores an active generation lost with the 
   let durableEntries: readonly RemoteContextOwnership[] = []
   const calls: string[] = []
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       calls.push(name)
       if (name === "host.sync") {
@@ -844,6 +850,9 @@ test("an untransferable local graph is refused before remote ownership or machin
   let daemonStarts = 0
   let remoteCalls = 0
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async () => {
       remoteCalls += 1
       return {}
@@ -907,6 +916,9 @@ test("remote sync refuses collected bytes that do not produce the authored finge
   let collections = 0
   let resolutions = 0
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       calls.push({ name, input })
       return name === "host.sync"
@@ -987,6 +999,9 @@ test("an ABA retry sends the fingerprint and digest of the one accepted byte sna
     ReturnType<typeof collectContextTransferSnapshot>
   > | undefined
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       calls.push({ name, input })
       return name === "host.sync"
@@ -1094,6 +1109,9 @@ test("an edited remote context stays pending until exact activation", async () =
 test("a delegated context keeps its remote record and overlays a failed local reload", async () => {
   let publishRemote: (() => void) | undefined
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) =>
       name === "host.sync"
         ? {
@@ -1223,6 +1241,9 @@ test("a rejected initial ownership write publishes no remote claim and an exact 
   let daemonStarts = 0
   const calls: string[] = []
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       calls.push(name)
       return name === "host.sync"
@@ -1330,6 +1351,9 @@ test("a rejected replacement ownership write preserves the exact durable generat
   let activeFingerprint: string | null = null
   const calls: string[] = []
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       calls.push(name)
       if (name === "host.sync") {
@@ -1465,6 +1489,9 @@ test("a failed ownership removal keeps the retired claim authoritative until an 
   let durableEntries: readonly RemoteContextOwnership[] = []
   const calls: Array<{ name: string; input: Record<string, unknown> }> = []
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       calls.push({ name, input })
       return name === "host.sync"
@@ -1560,6 +1587,9 @@ test("a restart retires a remotely owned context whose source disappeared while 
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-remote-ledger-"))
   const calls: Array<{ name: string; input: Record<string, unknown> }> = []
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       calls.push({ name, input })
       if (name === "host.sync") {
@@ -1634,6 +1664,9 @@ test("an unreachable retirement stays durable across restart and retries on reco
   const calls: string[] = []
   let reachable = true
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       calls.push(name)
       return name === "host.sync"
@@ -1727,6 +1760,9 @@ test("reconciliation drains every removed source before reporting the first reti
     releaseBeta = resolve
   })
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       const contextId = input.contextId as string
       if (name === "host.sync") {
@@ -1819,6 +1855,9 @@ test("same-id same-machine directory renames are ownership-only across live and 
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-remote-rename-"))
   const calls: string[] = []
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       calls.push(name)
       return name === "host.sync"
@@ -1903,6 +1942,9 @@ test("source ownership rejects a second directory before side effects and permit
   const calls: string[] = []
   let resolutions = 0
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       calls.push(name)
       return name === "host.sync"
@@ -1988,6 +2030,9 @@ test("a pending remote edit survives coordinator restart and remains activatable
   const calls: string[] = []
   let activeFingerprint: string | null = null
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       calls.push(name)
       if (name === "host.sync") {
@@ -2081,6 +2126,9 @@ test("a lost activation response is exactly re-confirmed after restart", async (
   let refuseConfirmation = false
   const activationFingerprints: string[] = []
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       if (name === "host.sync") {
         return {
@@ -2208,6 +2256,9 @@ test("retained reload retries replay the exact remote activation invocation", as
   let revision = 0
   let loseFp2Response = true
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       if (name === "host.sync") {
         return {
@@ -2316,6 +2367,9 @@ test("an obsolete activation receipt cannot confirm or clear a newer generation"
   const acknowledged: string[] = []
   let durableEntries: readonly RemoteContextOwnership[] = []
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       if (name === "host.sync") {
         return {
@@ -2455,6 +2509,9 @@ test("an acknowledged retained activation cannot be regressed by a queued owners
   })
   const retained = new Map<string, Record<string, unknown>>()
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       const contextId = input.contextId as string
       if (name === "host.sync") {
@@ -2615,6 +2672,9 @@ test("retained reload persists confirmation before publication and acknowledgeme
   let revision = 0
   let fp2Executions = 0
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       if (name === "host.sync") {
         return {
@@ -2717,6 +2777,9 @@ test("restart ownership reconnects by canonical machine when the authored alias 
   let aliasAvailable = true
   let deployments = 0
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) =>
       name === "host.sync"
         ? {
@@ -2798,6 +2861,9 @@ test("relocating a context retires its old machine before syncing the new one", 
     ["dev-two", "brian@two.internal"],
   ] as const) {
     const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
       rpc: async (name, input) => {
         calls.push({ machineId, name, input })
         if (name === "host.sync") {
@@ -2928,6 +2994,9 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
   }> = []
   let streamAttempt = 0
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) =>
       name === "host.sync"
         ? {
@@ -3105,6 +3174,9 @@ test("concurrent aliases for one canonical machine share one deployment and one 
   let deployments = 0
   let streams = 0
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) =>
       name === "host.sync"
         ? {
@@ -3237,6 +3309,9 @@ test("an initially unreachable declaration stays durable and heals in the backgr
     releaseRetry = resolve
   })
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async () => {
       throw new Error("no coordinator rpc is expected during background healing")
     },
@@ -3360,6 +3435,9 @@ test("a multi-cause provisioning failure is preserved instead of presented as ma
   let daemonFailure: Error | undefined = provisioningFailure
   const calls: string[] = []
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name) => {
       calls.push(name)
       throw new Error(`unexpected ${name}`)
@@ -3409,6 +3487,9 @@ test("an ambiguous first activation is re-synced instead of cached as complete",
   let syncs = 0
   let activations = 0
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       if (name === "host.sync") {
         syncs += 1
@@ -3470,6 +3551,9 @@ test("an ambiguous first activation is re-synced instead of cached as complete",
 test("remote snapshots cache their immutable view before publication", async () => {
   let deliver: (() => void) | undefined
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (_name, input) => ({
       fingerprint: input.fingerprint,
       transferDigest: input.transferDigest,
@@ -3552,6 +3636,9 @@ test("remote view custody retains only semantic references and clears on retirem
     | undefined
   const viewRequests = new Map<string, number>()
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       if (name === "host.sync") {
         return {
@@ -3683,6 +3770,9 @@ test("remote view custody includes machine identity across relocation", async ()
     ["dev-two", "brian@two.internal"],
   ] as const) {
     const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
       rpc: async (name, input) =>
         name === "host.sync"
           ? {
@@ -3782,6 +3872,9 @@ test("coordinator stop aborts a view fetch before draining its machine stream", 
   let viewSignal: AbortSignal | undefined
   let gatewayStopped = false
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (_name, input) => ({
       fingerprint: input.fingerprint,
       transferDigest: input.transferDigest,
@@ -3874,6 +3967,9 @@ test("coordinator stop reports an accepted stream that could not be released", a
   })
   let gatewayStopped = false
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (_name, input) => ({
       fingerprint: input.fingerprint,
       transferDigest: input.transferDigest,
@@ -3929,6 +4025,9 @@ test("coordinator stop aggregates supervisor custody and gateway release failure
     streamStarted = resolve
   })
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (_name, input) => ({
       fingerprint: input.fingerprint,
       transferDigest: input.transferDigest,
@@ -4098,6 +4197,9 @@ test("coordinator stop drains an admitted sync before any post-stop RPC or owner
   })
   const rpcCalls: string[] = []
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       rpcCalls.push(name)
       return name === "host.sync"
@@ -4170,6 +4272,9 @@ test("coordinator stop cancels an admitted sync RPC before activation", async ()
   let syncSignal: AbortSignal | undefined
   const rpcCalls: string[] = []
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input, request) => {
       rpcCalls.push(name)
       if (name === "host.sync") {
@@ -4242,6 +4347,9 @@ test("coordinator stop joins an admitted ownership write and forbids its later R
   })
   const rpcCalls: string[] = []
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       rpcCalls.push(name)
       return name === "host.sync"
@@ -4321,6 +4429,9 @@ test("coordinator stop cancels and joins an admitted activation without publishi
   })
   let activationSignal: AbortSignal | undefined
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input, request) => {
       if (name === "host.sync") {
         return {
@@ -4410,6 +4521,9 @@ test("coordinator stop cancels and joins an admitted removal without forgetting 
   })
   let removalSignal: AbortSignal | undefined
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input, request) => {
       if (name === "host.sync" && input.removed === true) {
         removalSignal = request?.signal
@@ -4509,6 +4623,9 @@ const pinnedWorld = async (options: {
   let durableEntries: readonly RemoteContextOwnership[] = []
   const calls: string[] = []
   const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
     rpc: async (name, input) => {
       calls.push(name)
       options.rpc?.(name)

@@ -148,6 +148,17 @@ const playTurn = (message: string): void => {
     appendMessage(toolResult)
   }
 
+  if (message.includes("narrate")) {
+    /* The extension's hand on its own card: a setStatus line. */
+    emit({
+      type: "extension_ui_request",
+      id: `fake-status-${(confirmCounter += 1)}`,
+      method: "setStatus",
+      statusKey: "fake",
+      statusText: "tending the garden",
+    })
+  }
+
   if (message.includes("sleep")) return /* never settles; abort or kill ends it */
 
   if (message.includes("die")) {

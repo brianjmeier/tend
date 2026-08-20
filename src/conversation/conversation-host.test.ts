@@ -165,6 +165,22 @@ describe("the conversation host", () => {
     )
   })
 
+  test("a setStatus line rides the summary as the agent's hand (S9)", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", {
+      displayName: "Narrator",
+      program: fakeProgram,
+      prompt: "narrate your work",
+    })
+    await until(() => {
+      const record = recordOf(writer, id)
+      return record?.run?.kind === "conversation" &&
+        record.run.summary.statusLine === "tending the garden"
+        ? true
+        : undefined
+    }, "the status line on the record")
+  })
+
   test("kill removes the record and keeps the transcript file", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", {

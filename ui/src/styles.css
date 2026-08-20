@@ -1513,6 +1513,18 @@ select:focus-visible {
   @apply py-[3px] px-[7px] border border-current rounded-[4px] text-positive-text font-sans text-stamp font-bold tracking-[0.13em] uppercase;
 }
 
+/* The needs-you stamp (chat-surface S9): a conversation blocked on a
+   dialog summons a person — same stamp geometry, the warning's ink. */
+.session-card__liveness--needs-you {
+  @apply py-[3px] px-[7px] border border-current rounded-[4px] text-warning-text font-sans text-stamp font-bold tracking-[0.13em] uppercase;
+}
+
+/* A settled agent's mark wears the hand (ruling 2) — quiet, lowercase,
+   the agent's own presence rather than the machine's print. */
+.session-card__liveness--settled {
+  @apply font-hand text-hand-note text-muted normal-case tracking-normal;
+}
+
 /* Optional authored stamps keep their firmer glance-token geometry. */
 .session-card__state {
   @apply flex-none text-muted type-mono-fact;

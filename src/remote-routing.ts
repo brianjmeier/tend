@@ -322,6 +322,14 @@ export const createRemoteProcedureRouter = (options: {
        follow the session like every other session-addressed call. */
     "sessions.send",
     "sessions.messages",
+    /* The conversation calls (chat-surface S10): the pi child is the
+       hosting daemon's, so every one follows the session. */
+    "sessions.prompt",
+    "sessions.abort",
+    "sessions.respond",
+    "sessions.configure",
+    "sessions.transcript",
+    "sessions.agentInfo",
   ] as const) {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardSession(name, local)

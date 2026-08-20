@@ -89,6 +89,11 @@ export const ChatTranscript = ({
           {running && model.live === null ? (
             <p className="chat-working type-hand-note">working…</p>
           ) : null}
+          {model.answered.map((receipt) => (
+            <p key={receipt.key} className="chat-receipt">
+              {receipt.title} · {receipt.verdict}
+            </p>
+          ))}
           {model.pendingRequests.map((request) => (
             <RequestCard key={request.id} request={request} respond={respond} />
           ))}

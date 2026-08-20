@@ -75,6 +75,9 @@ test("first contact adopts one client but stays provisioning until its prepared 
   let deployments = 0
   const preparation: string[] = []
   const client: DaemonChannelClient = {
+  openConversationStream: async () => {
+    throw new Error("no conversation stream in this fixture")
+  },
     rpc: inertRpc,
     view: async () => "",
     readSnapshots: async (next) => {
@@ -124,6 +127,9 @@ test("an unavailable first convergence returns promptly and heals in the backgro
   let deployments = 0
   let streamAttempts = 0
   const client: DaemonChannelClient = {
+  openConversationStream: async () => {
+    throw new Error("no conversation stream in this fixture")
+  },
     rpc: inertRpc,
     view: async () => "",
     readSnapshots: async ({ signal }) => {
@@ -168,6 +174,9 @@ test("an explicit connect cancels unavailable backoff and shares the next attemp
   const waits = controlledWait()
   let deployments = 0
   const client: DaemonChannelClient = {
+  openConversationStream: async () => {
+    throw new Error("no conversation stream in this fixture")
+  },
     rpc: inertRpc,
     view: async () => "",
     readSnapshots: async ({ signal }) => {
@@ -208,6 +217,9 @@ test("an immediate connect after unavailable skips a backoff not yet installed",
   const waits = controlledWait()
   let deployments = 0
   const client: DaemonChannelClient = {
+  openConversationStream: async () => {
+    throw new Error("no conversation stream in this fixture")
+  },
     rpc: inertRpc,
     view: async () => "",
     readSnapshots: async ({ signal }) => {
@@ -251,6 +263,9 @@ test("a fatal convergence is preserved and parked until a later explicit attempt
   const fatal = new AggregateError([primary, cleanup], primary.message)
   let deployments = 0
   const client: DaemonChannelClient = {
+  openConversationStream: async () => {
+    throw new Error("no conversation stream in this fixture")
+  },
     rpc: inertRpc,
     view: async () => "",
     readSnapshots: async ({ signal }) => {
@@ -297,6 +312,9 @@ test("three consecutive pre-open failures escalate once and both deployment and 
   let deployments = 0
   let streamAttempts = 0
   const client: DaemonChannelClient = {
+  openConversationStream: async () => {
+    throw new Error("no conversation stream in this fixture")
+  },
     rpc: inertRpc,
     view: async () => "",
     readSnapshots: async (handlers) => {
@@ -428,6 +446,9 @@ test("stop propagates a stream cleanup failure while dropping the adopted client
     streamStarted = resolve
   })
   const client: DaemonChannelClient = {
+  openConversationStream: async () => {
+    throw new Error("no conversation stream in this fixture")
+  },
     rpc: inertRpc,
     view: async () => "",
     readSnapshots: async ({ signal }) => {

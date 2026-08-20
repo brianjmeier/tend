@@ -86,6 +86,9 @@ export type ChatModel = {
   live: LiveTail | null
   queue: { steering: string[]; followUp: string[] }
   pendingRequests: PendingRequest[]
+  /** Dialogs already answered this epoch — the receipts that remain when
+   *  the cards leave (chat-surface S9). */
+  answered: { key: string; title: string; verdict: string }[]
   statusLines: string[]
   exit: { code: number | null; stderrTail: string } | null
   notices: { key: string; tone: string; message: string }[]
@@ -287,6 +290,7 @@ export const createChatController = (
     live: null,
     queue: { steering: [], followUp: [] },
     pendingRequests: [],
+    answered: [],
     statusLines: [],
     exit: null,
     notices: [],
@@ -427,7 +431,7 @@ export const createChatController = (
     liveTools.clear()
     entryCache = []
     lastRevision = -1
-    model = { ...model, epoch, exit: null }
+    model = { ...model, epoch, exit: null, answered: [] }
     publish()
   }
 
@@ -801,6 +805,10 @@ export const createChatController = (
       await port.abort(sessionId).catch(() => {})
     },
     respond: async (requestId, response) => {
+      const request = model.pendingRequests.find(
+        (pending) => pending.id === requestId,
+      )
+      const askedEpoch = model.epoch
       try {
         await port.respond(sessionId, requestId, response)
       } catch (error) {
@@ -808,7 +816,37 @@ export const createChatController = (
           "error",
           error instanceof Error ? error.message : "the answer was refused",
         )
+        return
       }
+      /* The card leaves with the snapshot; the receipt remains (S9). */
+      const answer = response as {
+        confirmed?: boolean
+        cancelled?: boolean
+        value?: unknown
+      }
+      const verdict =
+        answer.cancelled === true
+          ? "dismissed"
+          : typeof answer.confirmed === "boolean"
+            ? answer.confirmed
+              ? "yes"
+              : "no"
+            : String(answer.value ?? "answered").slice(0, 80)
+      const title =
+        typeof request?.title === "string"
+          ? request.title
+          : (request?.method ?? "dialog")
+      /* A revive raced the answer: the receipt belongs to a life that is
+         over, and the new epoch starts clean. */
+      if (model.epoch !== askedEpoch) return
+      model = {
+        ...model,
+        answered: [
+          ...model.answered.slice(-7),
+          { key: nextKey("a"), title, verdict },
+        ],
+      }
+      publish()
     },
     configure: async (change) => {
       try {

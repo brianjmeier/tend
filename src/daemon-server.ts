@@ -153,6 +153,16 @@ export const startDaemonServer = async (options: {
     ): () => void
     transcript(id: string): ConversationState | undefined
   }
+  /** The reading daemon's relay (chat-surface S10): a session another
+   *  machine hosts answers with THAT daemon's stream, bytes piped whole.
+   *  Undefined answers fall through to 404. */
+  conversationStreamProxy?: (
+    sessionId: string,
+  ) => Promise<ReadableStream<Uint8Array> | undefined>
+  /** A session id two machines claim has no honest stream — refused BEFORE
+   *  the local record is even consulted, exactly like the merged board's
+   *  own collision handling. */
+  refuseConversationStream?: (sessionId: string) => boolean
   /** Resolve only against the durable current document. A supplied but
    *  invalid credential never falls back to user identity. */
   resolveAgent?: (
@@ -757,7 +767,15 @@ export const startDaemonServer = async (options: {
           /^\/v1\/sessions\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/conversation\/stream$/,
         )
         if (conversationMatch !== null) {
-          const stream = conversationStream(conversationMatch[1]!)
+          const sessionId = conversationMatch[1]!
+          if (options.refuseConversationStream?.(sessionId) === true) {
+            return new Response(null, { status: 404 })
+          }
+          const stream =
+            conversationStream(sessionId) ??
+            (await options
+              .conversationStreamProxy?.(sessionId)
+              .catch(() => undefined))
           if (stream === undefined) return new Response(null, { status: 404 })
           return new Response(stream, {
             headers: {

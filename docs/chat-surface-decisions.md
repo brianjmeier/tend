@@ -210,6 +210,37 @@ decision, why.)
   spawn a process per call and blew bun's default 5s per-test bound on a
   loaded machine — failing at the BASE commit too. `setDefaultTimeout(30s)`
   in the two files; the bound is about hangs, not speed.
+- **S9 review triage (Codex gpt-5.6-sol, 6 findings — 5 taken, 1
+  declined).** Taken: a chips-only agent draw also outranks the statusLine
+  (one hand per card); the statusLine dies with the child (dropped at
+  exit/rest everywhere it could linger); the settled mark wears the hand
+  voice, not the mono print; all three decoders enforce the 140-char bound;
+  a respond racing a revive keeps its receipt out of the new epoch.
+  **Declined:** anchoring answered receipts in transcript chronology — the
+  dialog cards themselves live at the transcript tail, and the receipt
+  stands exactly where the card stood; inline anchoring would need
+  positions the daemon never records.
+- **S9 — the real-extension live check rides S10/S11.** M0 already verified
+  Tend's pi-extension and a live confirm under rpc against real GPT-5.4;
+  the re-verification on Brian's permission extensions lands when the real
+  contexts migrate (S11), where real pi runs anyway.
+- **S10 — the relay pumps; it does not hand over the fetch body.** A
+  Response built on a raw fetch stream never propagates the consumer's
+  cancel back to the upstream connection — a folded remote chat would have
+  pinned both daemons' sockets forever. The channel client wraps the relay
+  in an explicit pull/cancel pump (found by the two-daemon relay test's
+  teardown hanging).
+- **S10 follow-up (Codex gpt-5.6-sol, 2 findings, both taken):** an
+  ambiguous session id is refused BEFORE the local record is consulted
+  (the local-first route had short-circuited the collision guard), and the
+  relay's OPEN is bounded by the channel's unary deadline so a stalled
+  tunnel cannot pin the relay connection (the stream, once open, stays
+  long-lived on purpose).
+- **S10 — dev-brian's pi upgraded to 0.84.2** (was 0.80.3, npm -g). The
+  cross-machine LIVE run (remote conversation in the local app, quit
+  survival, bounce revive) needs this build installed as the deploy
+  vehicle — it lands with S11's install step, alongside migrating the real
+  workers context on brian-setup.
 - **S1 — summary statuses are exactly `idle | running | waiting | exited`**
   (the plan's §5 list). "Resting" is not a fifth status: a resting
   conversation is `exited` at the conversation level plus the session's

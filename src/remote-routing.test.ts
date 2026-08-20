@@ -91,6 +91,9 @@ const world = (options?: {
     deadlineMs?: number
   }> = []
   const client: DaemonChannelClient = {
+  openConversationStream: async () => {
+    throw new Error("no conversation stream in this fixture")
+  },
     rpc: async (name, input, callOptions) => {
       remoteCalls.push({
         name,
@@ -135,6 +138,12 @@ const world = (options?: {
       "sessions.send",
       "sessions.messages",
       "sessions.await",
+      "sessions.prompt",
+      "sessions.abort",
+      "sessions.respond",
+      "sessions.configure",
+      "sessions.transcript",
+      "sessions.agentInfo",
       "sessions.archived",
       "sessions.attach",
       "tools",
@@ -590,6 +599,9 @@ test("a retained remote reload replays its exact remote activation after a lost 
   const merger = createSnapshotMerger({ local: localSource })
   const machineId = "brian@dev.internal"
   const client: DaemonChannelClient = {
+  openConversationStream: async () => {
+    throw new Error("no conversation stream in this fixture")
+  },
     rpc: async (name, input) => {
       if (name === "host.sync") {
         return {
@@ -1004,6 +1016,9 @@ test("archive refresh starts every remote read together and collects in stable m
   const clients = new Map<string, DaemonChannelClient>()
   for (const machineId of ["brian@one.internal", "brian@two.internal"]) {
     clients.set(machineId, {
+      openConversationStream: async () => {
+        throw new Error("no conversation stream in this fixture")
+      },
       rpc: async (name) => {
         if (name !== "sessions.archived") return {}
         entered.push(machineId)
@@ -1083,6 +1098,9 @@ test("tool discovery starts every remote read together and preserves machine ord
   const clients = new Map<string, DaemonChannelClient>()
   for (const machineId of machineIds) {
     clients.set(machineId, {
+      openConversationStream: async () => {
+        throw new Error("no conversation stream in this fixture")
+      },
       rpc: async (name) => {
         if (name !== "tools") return {}
         entered.push(machineId)
@@ -1149,6 +1167,9 @@ test("archive refresh drains every started machine read before reporting the fir
         },
         view: async () => "",
         readSnapshots: async () => {},
+        openConversationStream: async () => {
+          throw new Error("no conversation stream in this fixture")
+        },
       },
     ],
     [
@@ -1161,6 +1182,9 @@ test("archive refresh drains every started machine read before reporting the fir
         },
         view: async () => "",
         readSnapshots: async () => {},
+        openConversationStream: async () => {
+          throw new Error("no conversation stream in this fixture")
+        },
       },
     ],
   ])
@@ -1357,6 +1381,9 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
   let remoteClaims = true
   for (const machineId of ["brian@one.internal", "brian@two.internal"]) {
     clients.set(machineId, {
+      openConversationStream: async () => {
+        throw new Error("no conversation stream in this fixture")
+      },
       rpc: async (name, input) => {
         calls.push({ machineId, name, input })
         if (name === "sessions.archived") {
@@ -1472,4 +1499,44 @@ test("a forwarded archive, kill or restore outlives the owner's bounded lifecycl
     { name: "sessions.restore", deadlineMs: 70_000 },
     { name: "sessions.rename", deadlineMs: undefined },
   ])
+})
+
+test("the conversation calls follow the session to its hosting daemon (S10)", async () => {
+  const { routed, remoteCalls, localCalls } = world()
+
+  await routed.procedures["sessions.prompt"]!({
+    id: "session-remote",
+    message: "over the tunnel",
+  })
+  await routed.procedures["sessions.abort"]!({ id: "session-remote" })
+  await routed.procedures["sessions.respond"]!({
+    id: "session-remote",
+    requestId: "req-1",
+    response: { confirmed: true },
+  })
+  await routed.procedures["sessions.configure"]!({
+    id: "session-remote",
+    thinkingLevel: "low",
+  })
+  await routed.procedures["sessions.transcript"]!({ id: "session-remote" })
+  await routed.procedures["sessions.agentInfo"]!({ id: "session-remote" })
+  /* A local session's calls stay home. */
+  await routed.procedures["sessions.prompt"]!({
+    id: "session-local",
+    message: "stays home",
+  })
+
+  expect(
+    remoteCalls
+      .filter(({ name }) => name !== "sessions.archived")
+      .map(({ name }) => name),
+  ).toEqual([
+    "sessions.prompt",
+    "sessions.abort",
+    "sessions.respond",
+    "sessions.configure",
+    "sessions.transcript",
+    "sessions.agentInfo",
+  ])
+  expect(localCalls.map(({ name }) => name)).toContain("sessions.prompt")
 })
