@@ -114,6 +114,7 @@ struct NativeState {
     launch_agent: LaunchAgent,
     attachments: AttachmentManager,
     board_stream_cancellation: Mutex<Option<Arc<AtomicBool>>>,
+    conversation_stream_cancellation: Mutex<Option<Arc<AtomicBool>>>,
 }
 
 impl NativeState {
@@ -137,6 +138,7 @@ impl NativeState {
             launch_agent: LaunchAgent::new(&home_directory),
             attachments: AttachmentManager::new(),
             board_stream_cancellation: Mutex::new(None),
+            conversation_stream_cancellation: Mutex::new(None),
         })
     }
 
@@ -144,11 +146,23 @@ impl NativeState {
         replace_board_stream_cancellation(&self.board_stream_cancellation)
     }
 
+    /// One live conversation stream at a time (chat-surface performance
+    /// rule): opening the staged session's stream replaces — and cancels —
+    /// the previous one, exactly like the board's slot.
+    fn begin_conversation_stream(&self) -> Result<Arc<AtomicBool>, BridgeIssue> {
+        replace_board_stream_cancellation(&self.conversation_stream_cancellation)
+    }
+
     fn cancel_board_streams(&self) {
-        if let Ok(mut current) = self.board_stream_cancellation.lock()
-            && let Some(cancellation) = current.take()
-        {
-            cancellation.store(true, Ordering::Release);
+        for slot in [
+            &self.board_stream_cancellation,
+            &self.conversation_stream_cancellation,
+        ] {
+            if let Ok(mut current) = slot.lock()
+                && let Some(cancellation) = current.take()
+            {
+                cancellation.store(true, Ordering::Release);
+            }
         }
     }
 
@@ -375,6 +389,23 @@ async fn native_board_stream(
 /// Take-over. The argv and env arrive verbatim from `sessions.attach` — the
 /// shell runs what it was told and knows nothing about the terminal behind
 /// the string (docs/rebuild-plan.md §10).
+/// One conversation's NDJSON stream (chat-surface S5), forwarded as bytes
+/// over a channel exactly like the board's.
+#[tauri::command]
+async fn native_conversation_stream(
+    session_id: String,
+    channel: tauri::ipc::Channel<board_stream::NativeBoardTransportEvent>,
+    state: State<'_, NativeState>,
+) -> Result<(), BridgeIssue> {
+    let socket_path = state.socket_path.clone();
+    let cancellation = state.begin_conversation_stream()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        board_stream::stream_conversation(&socket_path, &session_id, channel, cancellation)
+    })
+    .await
+    .map_err(|_| BridgeIssue::unavailable())?
+}
+
 #[tauri::command]
 async fn native_attachment_attach(
     attachment_id: String,
@@ -524,6 +555,7 @@ pub fn run() {
             native_directory_suggestions,
             native_daemon_request,
             native_board_stream,
+            native_conversation_stream,
             native_attachment_attach,
             native_attachment_write,
             native_attachment_resize,

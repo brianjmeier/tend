@@ -22,6 +22,9 @@
 import { createHash } from "node:crypto"
 import { unlink } from "node:fs/promises"
 
+import type { ConversationStreamLine } from "./conversation/conversation-host"
+import type { ConversationState } from "./conversation/conversation-state"
+import { createConversationStreamSource } from "./conversation/conversation-stream"
 import {
   projectSnapshot,
   type StoredInvocationAnswer,
@@ -141,6 +144,15 @@ export const startDaemonServer = async (options: {
   /** Consulted when the static table misses — actions live and die with
    *  their contexts, so their arms resolve at call time. */
   resolveProcedure?: (name: string) => Procedure | undefined
+  /** The conversation host's stream surface (chat-surface S5): absent on a
+   *  daemon without conversations, and the route answers 404 there. */
+  conversations?: {
+    subscribe(
+      id: string,
+      listener: (line: ConversationStreamLine) => void,
+    ): () => void
+    transcript(id: string): ConversationState | undefined
+  }
   /** Resolve only against the durable current document. A supplied but
    *  invalid credential never falls back to user identity. */
   resolveAgent?: (
@@ -336,6 +348,44 @@ export const startDaemonServer = async (options: {
         cancelled = true
         unsubscribe()
       },
+    })
+  }
+
+  /** One conversation's stream (chat-surface S5): the same envelope
+   *  discipline as the board stream, the coalescing law in
+   *  `conversation-stream.ts`. Answers undefined when the session is not a
+   *  conversation on this daemon's board — the route 404s. */
+  const conversationStream = (
+    sessionId: string,
+  ): ReadableStream<Uint8Array> | undefined => {
+    const conversations = options.conversations
+    if (conversations === undefined) return undefined
+    const record = writer
+      .current()
+      .contexts.flatMap((context) => context.sessions)
+      .find((session) => session.id === sessionId)
+    if (record?.run?.kind !== "conversation") return undefined
+    const streamId = crypto.randomUUID()
+    const encoder = new TextEncoder()
+    let sequence = 0
+    return createConversationStreamSource({
+      subscribe: (listener) => conversations.subscribe(sessionId, listener),
+      current: () => conversations.transcript(sessionId),
+      /* A resting session greets with its durable epoch, never null. */
+      fallbackEpoch: record.run.summary.epoch,
+      encode: (line) =>
+        encoder.encode(
+          `${JSON.stringify({
+            protocolVersion: WIRE_PROTOCOL_VERSION,
+            daemonInstanceId,
+            streamId,
+            sequence: sequence++,
+            /* Build identity travels once, on the greeting — like the
+               board stream's hello. */
+            ...(line.type === "hello" ? { buildId: TEND_BUILD_ID } : {}),
+            ...line,
+          })}\n`,
+        ),
     })
   }
 
@@ -695,6 +745,21 @@ export const startDaemonServer = async (options: {
         }
         if (pathname === "/v1/board/stream") {
           return new Response(boardStream(), {
+            headers: {
+              "cache-control": "no-store",
+              "content-type": "application/x-ndjson",
+            },
+          })
+        }
+        /* GET /v1/sessions/<id>/conversation/stream — one conversation's
+           hello/snapshot/progress feed (chat-surface S5). */
+        const conversationMatch = pathname.match(
+          /^\/v1\/sessions\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/conversation\/stream$/,
+        )
+        if (conversationMatch !== null) {
+          const stream = conversationStream(conversationMatch[1]!)
+          if (stream === undefined) return new Response(null, { status: 404 })
+          return new Response(stream, {
             headers: {
               "cache-control": "no-store",
               "content-type": "application/x-ndjson",

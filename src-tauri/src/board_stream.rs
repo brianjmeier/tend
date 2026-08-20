@@ -14,7 +14,27 @@ use tauri::ipc::Channel;
 
 use crate::uds::BridgeIssue;
 
-const REQUEST: &[u8] = b"GET /v1/board/stream HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+const BOARD_STREAM_PATH: &str = "/v1/board/stream";
+
+fn ndjson_request(path: &str) -> Vec<u8> {
+    format!(
+        "GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+    )
+    .into_bytes()
+}
+
+/// The daemon's shape for a conversation session id, mirrored: opens
+/// alphanumeric, then up to 63 more of [A-Za-z0-9_-]. Anything else never
+/// reaches the socket.
+fn is_conversation_session_id(id: &str) -> bool {
+    let mut bytes = id.bytes();
+    let Some(first) = bytes.next() else {
+        return false;
+    };
+    id.len() <= 64
+        && first.is_ascii_alphanumeric()
+        && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+}
 const MAX_HEADER_BYTES: usize = 16 * 1024;
 const MAX_LINE_BYTES: usize = 1024;
 const BODY_CHUNK_BYTES: usize = 8 * 1024;
@@ -257,8 +277,9 @@ fn forward_response<R: Read>(
     send(NativeBoardTransportEvent::Closed).map_err(|_| StreamFailure::Bridge)
 }
 
-pub fn stream_board(
+fn stream_ndjson(
     socket_path: &Path,
+    request_path: &str,
     channel: Channel<NativeBoardTransportEvent>,
     shutdown: Arc<AtomicBool>,
 ) -> Result<(), BridgeIssue> {
@@ -283,7 +304,7 @@ pub fn stream_board(
             .and_then(|()| stream.set_read_timeout(Some(Duration::from_millis(500))))
             .map_err(|_| BridgeIssue::unavailable())?;
         stream
-            .write_all(REQUEST)
+            .write_all(&ndjson_request(request_path))
             .map_err(|_| BridgeIssue::unavailable())?;
         let outcome = forward_response(
             &mut stream,
@@ -297,9 +318,37 @@ pub fn stream_board(
     }
     #[cfg(not(unix))]
     {
-        let _ = (socket_path, channel, shutdown);
+        let _ = (socket_path, request_path, channel, shutdown);
         Err(BridgeIssue::unavailable())
     }
+}
+
+pub fn stream_board(
+    socket_path: &Path,
+    channel: Channel<NativeBoardTransportEvent>,
+    shutdown: Arc<AtomicBool>,
+) -> Result<(), BridgeIssue> {
+    stream_ndjson(socket_path, BOARD_STREAM_PATH, channel, shutdown)
+}
+
+/// One conversation's stream (chat-surface S5): the same NDJSON forwarding
+/// as the board, on the session's route. The id is validated here so the
+/// renderer can never smuggle path bytes into the request line.
+pub fn stream_conversation(
+    socket_path: &Path,
+    session_id: &str,
+    channel: Channel<NativeBoardTransportEvent>,
+    shutdown: Arc<AtomicBool>,
+) -> Result<(), BridgeIssue> {
+    if !is_conversation_session_id(session_id) {
+        return Err(BridgeIssue::invalid_request());
+    }
+    stream_ndjson(
+        socket_path,
+        &format!("/v1/sessions/{session_id}/conversation/stream"),
+        channel,
+        shutdown,
+    )
 }
 
 #[cfg(test)]

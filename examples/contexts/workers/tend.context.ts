@@ -2,9 +2,10 @@ import {
   defineContext,
   local,
   type ContextProps,
-  type Launch,
+  type ConversationSpawnDetails,
   type Tend,
 } from "tend"
+import { pi } from "tend/agents"
 import { zellij } from "tend/terminals"
 
 import {
@@ -17,14 +18,11 @@ import { boundedDisplayName, identityFromDisplayName } from "./display-name"
 import { createCommandRunner } from "./command"
 import { isLinearIdentifier } from "./linear-data"
 
-export const agentArgv = ["pi"] as const
-
-const launchFor = (ticket: LinearTicket): Launch => ({
-  executable: agentArgv[0],
-  args: [
-    ...agentArgv.slice(1),
-    `Work on Linear ticket ${ticket.identifier}: ${ticket.title}. Drive it to done.`,
-  ],
+/* Workers are conversations now (chat-surface S6): the ticket's goal is
+   the first prompt, and the daemon holds the pi child — the chat surface
+   replaces the terminal for agents; terminals stay for shells. */
+const conversationFor = (ticket: LinearTicket): ConversationSpawnDetails => ({
+  prompt: `Work on Linear ticket ${ticket.identifier}: ${ticket.title}. Drive it to done.`,
 })
 
 const displayNameFor = (ticket: LinearTicket): string =>
@@ -76,7 +74,7 @@ export const synchronizeWorkers = async (
 
     const spawned = await tend.sessions.spawn({
       displayName: expectedName,
-      launch: launchFor(ticket),
+      conversation: conversationFor(ticket),
     })
     sessionByIdentifier.set(ticket.identifier, {
       id: spawned.id,
@@ -103,7 +101,7 @@ export const synchronizeWorkers = async (
 export default defineContext<unknown, WorkerCard>({
   id: "workers",
   title: "Workers",
-  machine: local({ terminal: zellij() }),
+  machine: local({ terminal: zellij(), agent: pi() }),
   loop: {
     every: "30s",
     run: synchronizeWorkers,

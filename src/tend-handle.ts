@@ -31,6 +31,7 @@ import type {
   ConversationConfigureInput,
   ConversationPromptInput,
   ConversationRespondInput,
+  ConversationSpawnDetails,
   ConversationTranscriptAnswer,
   Launch,
   SessionAwaitAnswer,
@@ -182,7 +183,15 @@ const paint = (value: unknown, what: string): unknown => {
  *  implementation of this. `await` takes the caller's cancellation so a
  *  retired activation's parked wait ends with the activation. */
 export type SessionVerbs = {
-  spawn(input: { displayName: string; launch: Launch }): Promise<{ id: string }>
+  spawn(
+    input:
+      | { displayName: string; launch: Launch; conversation?: never }
+      | {
+          displayName: string
+          conversation: ConversationSpawnDetails
+          launch?: never
+        },
+  ): Promise<{ id: string }>
   kill(id: string): Promise<void>
   revive(id: string): Promise<void>
   move(id: string, contextId: string): Promise<void>

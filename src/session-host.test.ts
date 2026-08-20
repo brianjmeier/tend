@@ -105,6 +105,7 @@ const openWorld = async (
 const hostingPort = (
   port: Partial<HostingPort> & Pick<HostingPort, "declaredFacts">,
 ): HostingPort => ({
+  agentProgram: () => undefined,
   runArrival: async () => {},
   declaresSessionLifecycle: () => false,
   runSessionRemoval: async () => {},

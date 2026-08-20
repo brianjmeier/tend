@@ -86,6 +86,7 @@ import { makeTendHandle } from "./tend-handle"
 import {
   parseEvery,
   type ActionCaller,
+  type AgentProgram,
   type ContextConfig,
   type ContextProps,
   type SessionRemovalReason,
@@ -273,10 +274,13 @@ export type ContextHost = {
    *  every running context's actions, an agent its current owner's reachable
    *  ones. */
   actionTools(audience: ActionToolAudience): ActionTool[]
-  /** A running context's declared facts, for move legality (§5). */
+  /** A running context's declared facts, for move legality (§5). `agent`
+   *  is the declared agent program's id, when one is declared. */
   declaredFacts(
     contextId: string,
-  ): { machine: string; terminal: string } | undefined
+  ): { machine: string; terminal: string; agent?: string } | undefined
+  /** The declared agent program, for conversation spawns (chat-surface §5). */
+  agentProgram(contextId: string): AgentProgram | undefined
   /** The destination's arrival (§6): runs after a move commits; its
    *  failure lands on the frame, never on the mover. */
   runArrival(
@@ -595,14 +599,21 @@ export const startContextHosting = (options: {
 
   const declaredFacts = (
     contextId: string,
-  ): { machine: string; terminal: string } | undefined => {
+  ): { machine: string; terminal: string; agent?: string } | undefined => {
     const activation = activationOf(contextId)
     if (activation === undefined) return undefined
+    const agent = activation.config.machine.agent
     return {
       machine: machineId,
       terminal: activation.config.machine.terminal.id,
+      ...(agent === undefined ? {} : { agent: agent.id }),
     }
   }
+
+  /** The declared agent program itself — conversation spawn's half of the
+   *  declaration, live from the activation like every other lookup here. */
+  const agentProgram = (contextId: string) =>
+    activationOf(contextId)?.config.machine.agent
 
   const runArrival = async (
     contextId: string,
@@ -2033,6 +2044,7 @@ export const startContextHosting = (options: {
       makeTendHandle({ contextId, writer }).draw(view),
     actionTools,
     declaredFacts,
+    agentProgram,
     runArrival,
     declaresSessionLifecycle,
     runSessionRemoval,

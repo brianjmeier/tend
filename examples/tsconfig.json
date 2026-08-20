@@ -7,6 +7,7 @@
     "paths": {
       "tend": ["src/tend/index.ts"],
       "tend/terminals": ["src/tend/terminals.ts"],
+      "tend/agents": ["src/tend/agents.ts"],
       "tend/ui": ["ui/src/tend-ui.tsx"],
       /* The shared component layer, as a context meets it: `@ui/…` resolves
          into the `ui` directory beside the contexts root — here

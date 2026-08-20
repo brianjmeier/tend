@@ -31,6 +31,7 @@ import {
   type ConversationConfigureInput,
   type ConversationPromptInput,
   type ConversationRespondInput,
+  type ConversationSpawnDetails,
   type Launch,
   type TendReadName,
   type TendToolName,
@@ -144,11 +145,13 @@ export const buildProcedures = (options: {
     },
     "sessions.spawn": async (input, execution) => {
       requireUser(execution)
-      const body = input as Record<string, unknown>
-      return user.spawnInto(body.contextId as string, {
-        displayName: body.displayName as string,
-        launch: body.launch as Launch,
-      })
+      /* The union rides whole: launch or conversation, exactly one —
+         the host's validation is the arbiter. */
+      const { contextId, ...spawn } = input as { contextId: string } & (
+        | { displayName: string; launch: Launch }
+        | { displayName: string; conversation: ConversationSpawnDetails }
+      )
+      return user.spawnInto(contextId, spawn)
     },
     "sessions.kill": async (input, execution) => {
       if (execution?.caller?.kind === "agent") {

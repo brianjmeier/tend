@@ -43,12 +43,14 @@ import {
   type SessionVerbs,
 } from "./tend-handle"
 import type {
+  AgentProgram,
   ConversationAgentInfoAnswer,
   ConversationConfigureInput,
   ConversationImage,
   ConversationPromptInput,
   ConversationRespondInput,
   ConversationResponse,
+  ConversationSpawnDetails,
   ConversationTranscriptAnswer,
   Launch,
   RetirableTerminalSpawn,
@@ -83,6 +85,18 @@ const speakably: (message: string) => never = (message) => {
   throw new Error(message)
 }
 
+/** The union the tool-schema subset cannot spell: exactly one of `keys`
+ *  present, or the refusal. Answers which one. */
+const exactlyOneOf = <Key extends string>(
+  record: Record<string, unknown>,
+  keys: readonly Key[],
+  refusal: string,
+): Key => {
+  const present = keys.filter((key) => Object.hasOwn(record, key))
+  if (present.length !== 1) speakably(refusal)
+  return present[0]!
+}
+
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
@@ -111,21 +125,43 @@ const mapConcurrent = async <Item, Result>(
 }
 
 /** The context-side SDK uses the same advertised contract as the wire. */
-const validateSpawnInput = (input: {
-  displayName: string
-  launch: Launch
-}): { displayName: string; launch: Launch } => {
-  const decoded = decodeTendToolInput("sessions.spawn", input, ["contextId"])
-  return {
-    displayName: decoded.displayName as string,
-    launch: decoded.launch as Launch,
-  }
+/** What a spawn asks for, discriminated: a terminal launch, or a
+ *  conversation on the context's declared agent program. */
+type SpawnInput =
+  | { kind: "terminal"; displayName: string; launch: Launch }
+  | {
+      kind: "conversation"
+      displayName: string
+      conversation: ConversationSpawnDetails
+    }
+
+const validateSpawnInput = (input: unknown): SpawnInput => {
+  const decoded = decodeTendToolInput(
+    "sessions.spawn",
+    input as Record<string, unknown>,
+    ["contextId"],
+  )
+  const kind = exactlyOneOf(
+    decoded,
+    ["launch", "conversation"],
+    "sessions.spawn takes exactly one of launch or conversation.",
+  )
+  const displayName = decoded.displayName as string
+  return kind === "launch"
+    ? { kind: "terminal", displayName, launch: decoded.launch as Launch }
+    : {
+        kind: "conversation",
+        displayName,
+        conversation: decoded.conversation as ConversationSpawnDetails,
+      }
 }
 
 export type UserSessionVerbs = {
   spawnInto(
     contextId: string,
-    input: { displayName: string; launch: Launch },
+    input:
+      | { displayName: string; launch: Launch }
+      | { displayName: string; conversation: ConversationSpawnDetails },
   ): Promise<{ id: string }>
   kill(id: string): Promise<void>
   revive(id: string): Promise<void>
@@ -164,10 +200,15 @@ export type AgentSessionVerbs = {
 /** What move, arrival and the session lifecycle hooks need from hosting —
  *  wired by the daemon entry. */
 export type HostingPort = {
-  /** The destination's declared facts, when it is running. */
+  /** The destination's declared facts, when it is running. `agent` is the
+   *  declared agent program's id — conversation move legality's half. */
   declaredFacts(
     contextId: string,
-  ): { machine: string; terminal: string } | undefined
+  ): { machine: string; terminal: string; agent?: string } | undefined
+  /** The context's declared agent program object, for conversation spawns.
+   *  Live from the activation — a conversation spawns only into a running
+   *  context, and a revive re-runs the recorded launch without this. */
+  agentProgram(contextId: string): AgentProgram | undefined
   /** Fire the destination's arrival (§6) — after the move commits. */
   runArrival(
     contextId: string,
@@ -197,7 +238,26 @@ export type HostingPort = {
  *  custody by session id, walls stay here. Wired like HostingPort so the
  *  two hosts share the writer without importing each other's insides. */
 export type ConversationCustody = {
-  kill(id: string): Promise<void>
+  spawnInto(
+    contextId: string,
+    input: {
+      displayName: string
+      program: AgentProgram
+      prompt?: string
+      cwd?: string
+      env?: Record<string, string>
+      lifecycleOwner?: { contextId: string }
+      /** Runs inside the record commit — the lease's recheck. */
+      guard?: () => void
+    },
+  ): Promise<{ id: string }>
+  kill(
+    id: string,
+    options?: {
+      /** Runs inside the removal commit with the record as it stands. */
+      guard?: (record: SessionRecord, ownerContextId: string) => void
+    },
+  ): Promise<void>
   revive(id: string): Promise<void>
   /** Archive's half: stop the child, keep the record, mark it resting. */
   rest(id: string): Promise<void>
@@ -467,6 +527,41 @@ export const createSessionHost = (options: {
     session.terminalSessionId === expected.terminalSessionId &&
     (session.alive === expected.alive || (expected.alive && !session.alive))
 
+  /** §5's move wall, judged twice — at the precheck and again inside the
+   *  commit, one implementation so the two can never disagree. A
+   *  conversation's home is its machine and agent program; a terminal
+   *  session's, its machine and terminal (chat-surface §5). */
+  const requireLikeHomes = (
+    id: string,
+    session: SessionRecord,
+    targetContextId: string,
+    destination: { machine: string; terminal: string; agent?: string },
+  ): void => {
+    if (session.run?.kind === "conversation") {
+      if (
+        destination.machine !== session.machine ||
+        destination.agent !== session.run.program
+      ) {
+        speakably(
+          `The session "${id}" is a conversation on ${session.machine}/${session.run.program}; ` +
+            `"${targetContextId}" declares ${destination.machine}/${destination.agent ?? "no agent"} — ` +
+            `a conversation moves only between contexts declaring the same machine and agent program.`,
+        )
+      }
+      return
+    }
+    if (
+      destination.machine !== session.machine ||
+      destination.terminal !== session.terminal
+    ) {
+      speakably(
+        `The session "${id}" lives on ${session.machine}/${session.terminal}; ` +
+          `"${targetContextId}" declares ${destination.machine}/${destination.terminal} — ` +
+          `a move is legal only between contexts declaring the same machine and terminal.`,
+      )
+    }
+  }
+
   /** Move's width: ownership never judges `alive` — §5 keeps a dead session
    *  owned and movable — but a revive mid-move re-spawns under a new
    *  terminalSessionId, a world the commit never judged. */
@@ -596,18 +691,19 @@ export const createSessionHost = (options: {
       "a context answers only its own sessions' dialogs",
     )
     const response = input.response as Record<string, unknown>
-    const shapes = ["value", "confirmed", "cancelled"].filter((key) =>
-      Object.hasOwn(response, key),
+    const REFUSAL =
+      "A dialog response is exactly one of: {value}, {confirmed: boolean}, or {cancelled: true}."
+    const shape = exactlyOneOf(
+      response,
+      ["value", "confirmed", "cancelled"] as const,
+      REFUSAL,
     )
     if (
-      shapes.length !== 1 ||
       Object.keys(response).length !== 1 ||
-      (shapes[0] === "confirmed" && typeof response.confirmed !== "boolean") ||
-      (shapes[0] === "cancelled" && response.cancelled !== true)
+      (shape === "confirmed" && typeof response.confirmed !== "boolean") ||
+      (shape === "cancelled" && response.cancelled !== true)
     ) {
-      speakably(
-        "A dialog response is exactly one of: {value}, {confirmed: boolean}, or {cancelled: true}.",
-      )
+      speakably(REFUSAL)
     }
     await conversationsOr().respond(
       input.id,
@@ -627,15 +723,11 @@ export const createSessionHost = (options: {
     )
     /* Decision D2: exactly one change per call, so a stored invocation
        answer always corresponds to one gesture. */
-    const changes = (["model", "thinkingLevel", "compact"] as const).filter(
-      (key) => Object.hasOwn(input, key),
+    const change = exactlyOneOf(
+      input as unknown as Record<string, unknown>,
+      ["model", "thinkingLevel", "compact"] as const,
+      "sessions.configure takes exactly one of model, thinkingLevel, or compact.",
     )
-    if (changes.length !== 1) {
-      speakably(
-        "sessions.configure takes exactly one of model, thinkingLevel, or compact.",
-      )
-    }
-    const change = changes[0]!
     if (change === "compact" && input.compact !== true) {
       speakably("compact must be true — omit it to change nothing.")
     }
@@ -1341,11 +1433,44 @@ export const createSessionHost = (options: {
 
   const spawnInto = async (
     contextId: string,
-    rawInput: { displayName: string; launch: Launch },
+    rawInput:
+      | { displayName: string; launch: Launch }
+      | { displayName: string; conversation: ConversationSpawnDetails },
     lease?: MutationLease,
   ): Promise<{ id: string }> => {
     assertProcessAdmissionOpen()
-    const { displayName, launch } = validateSpawnInput(rawInput)
+    const input = validateSpawnInput(rawInput)
+    if (input.kind === "conversation") {
+      const program = hostingPort?.agentProgram(contextId)
+      if (program === undefined) {
+        speakably(
+          `The context "${contextId}" declares no agent program — a conversation needs one: machine: local({ terminal, agent: pi() }).`,
+        )
+      }
+      const owner =
+        hostingPort?.declaresSessionLifecycle(contextId) === true
+          ? { contextId }
+          : undefined
+      lease?.assertLive()
+      return conversationsOr().spawnInto(contextId, {
+        displayName: input.displayName,
+        program,
+        /* The retired-activation law, at the commit itself: a reload
+           between this verb starting and the document accepting refuses. */
+        ...(lease === undefined ? {} : { guard: () => lease.assertLive() }),
+        ...(input.conversation.prompt === undefined
+          ? {}
+          : { prompt: input.conversation.prompt }),
+        ...(input.conversation.cwd === undefined
+          ? {}
+          : { cwd: input.conversation.cwd }),
+        ...(input.conversation.env === undefined
+          ? {}
+          : { env: input.conversation.env }),
+        ...(owner === undefined ? {} : { lifecycleOwner: owner }),
+      })
+    }
+    const { displayName, launch } = input
     const context = writer
       .current()
       .contexts.find((candidate) => candidate.id === contextId)
@@ -1454,12 +1579,38 @@ export const createSessionHost = (options: {
     const lifecycleOwner = found.session.lifecycleOwner?.contextId
     if (lifecycleOwner !== undefined) refuseNestedDispatch(id, lifecycleOwner)
     refuseHeldForRemoval(id, "it can be killed")
-    /* A conversation's custody is the conversation host's: child and record
-       leave together, no terminal adapter involved. (Lifecycle hooks for
-       conversations arrive with the S6 spawn union — nothing records an
-       owner on one yet.) */
+    /* A conversation's custody is the conversation host's — but the verb's
+       shape is this one: custody stops first (rest), the owner's hook runs
+       outside the writer lock, and the removal commit re-judges the walls
+       through the guard. */
     if (found.session.run?.kind === "conversation") {
-      await conversationsOr().kill(id)
+      const releaseConversationHold =
+        lifecycleOwner === undefined ? () => {} : holdForRemoval(id, "kill")
+      try {
+        await conversationsOr().rest(id)
+        if (lifecycleOwner !== undefined) {
+          await dispatchRemoval(id, lifecycleOwner, "kill", found.session)
+        }
+        await conversationsOr().kill(id, {
+          guard: (record, ownerContextId) => {
+            lease?.assertLive()
+            if (
+              credentialToken !== undefined &&
+              record.token !== credentialToken
+            ) {
+              speakably("The Tend session credential is invalid.")
+            }
+            requireOwnership(
+              id,
+              ownerContextId,
+              withinContextId,
+              "a context kills only its own sessions",
+            )
+          },
+        })
+      } finally {
+        releaseConversationHold()
+      }
       return
     }
     /* Only an owned kill dispatches a hook, so only an owned kill has side
@@ -1656,19 +1807,7 @@ export const createSessionHost = (options: {
     if (destination === undefined) {
       speakably(`The context "${targetContextId}" is not running.`)
     }
-    /* §5: legal only between like homes. The session's recorded facts are
-       compared to the destination's declaration — which also covers a
-       session whose own context left the board. */
-    if (
-      destination.machine !== found.session.machine ||
-      destination.terminal !== found.session.terminal
-    ) {
-      speakably(
-        `The session "${id}" lives on ${found.session.machine}/${found.session.terminal}; ` +
-          `"${targetContextId}" declares ${destination.machine}/${destination.terminal} — ` +
-          `a move is legal only between contexts declaring the same machine and terminal.`,
-      )
-    }
+    requireLikeHomes(id, found.session, targetContextId, destination)
     await writer.write((document: StateDocument) => {
       lease?.assertLive()
       /* A removal that began after this move's precheck is already stopping
@@ -1703,16 +1842,7 @@ export const createSessionHost = (options: {
       if (currentDestination === undefined) {
         speakably(`The context "${targetContextId}" is not running.`)
       }
-      if (
-        currentDestination.machine !== moving.machine ||
-        currentDestination.terminal !== moving.terminal
-      ) {
-        speakably(
-          `The session "${id}" lives on ${moving.machine}/${moving.terminal}; ` +
-            `"${targetContextId}" declares ${currentDestination.machine}/${currentDestination.terminal} — ` +
-            `a move is legal only between contexts declaring the same machine and terminal.`,
-        )
-      }
+      requireLikeHomes(id, moving, targetContextId, currentDestination)
       return {
         ...document,
         contexts: document.contexts.map((context) =>
@@ -1794,17 +1924,17 @@ export const createSessionHost = (options: {
     const lifecycleOwner = found.session.lifecycleOwner?.contextId
     if (lifecycleOwner !== undefined) refuseNestedDispatch(id, lifecycleOwner)
     refuseHeldForRemoval(id, "it can be archived")
-    /* Archive's contract holds for conversations too: custody stops, the
-       record survives whole. The child is rested through the conversation
-       host (terminal custody below is naturally a no-op — the record's
-       terminalSessionId is null), and the commit's CAS width already
-       tolerates the alive→dead drift this causes. */
-    if (found.session.run?.kind === "conversation" && found.session.alive) {
-      await conversationsOr().rest(id)
-    }
     const releaseHold =
       lifecycleOwner === undefined ? () => {} : holdForRemoval(id, "archive")
     try {
+      /* Archive's contract holds for conversations too: custody stops, the
+         record survives whole. The child is rested through the conversation
+         host (terminal custody below is naturally a no-op — the record's
+         terminalSessionId is null), and the commit's CAS width already
+         tolerates the alive→dead drift this causes. */
+      if (found.session.run?.kind === "conversation" && found.session.alive) {
+        await conversationsOr().rest(id)
+      }
       /* The record survives; the terminal's session does not. A gone adapter
          still archives — the record is the point, and the terminal side is
          already beyond reach. */

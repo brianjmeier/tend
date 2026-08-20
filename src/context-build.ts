@@ -27,12 +27,15 @@ import { pathToFileURL } from "node:url"
 
 import * as tendSdk from "./tend/index"
 import * as tendTerminals from "./tend/terminals"
+import * as tendAgents from "./tend/agents"
 import { realTimers, type Timers } from "./loop-host"
 
 const TEND_SDK_SYMBOL_KEY = "tend.sdk"
 Reflect.set(globalThis, Symbol.for(TEND_SDK_SYMBOL_KEY), tendSdk)
 const TEND_TERMINALS_SYMBOL_KEY = "tend.terminals"
 Reflect.set(globalThis, Symbol.for(TEND_TERMINALS_SYMBOL_KEY), tendTerminals)
+const TEND_AGENTS_SYMBOL_KEY = "tend.agents"
+Reflect.set(globalThis, Symbol.for(TEND_AGENTS_SYMBOL_KEY), tendAgents)
 
 /**
  * A module of re-exports read off the daemon's own namespace — the names a
@@ -56,6 +59,7 @@ const builtinModules = new Map([
     "tend/terminals",
     runtimeModuleSource(TEND_TERMINALS_SYMBOL_KEY, tendTerminals),
   ],
+  ["tend/agents", runtimeModuleSource(TEND_AGENTS_SYMBOL_KEY, tendAgents)],
 ])
 
 const builtinModulePlugin: Bun.BunPlugin = {

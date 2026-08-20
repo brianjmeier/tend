@@ -105,6 +105,7 @@ const openWorld = async (): Promise<World> => {
   host.registerAdapter("planner", fake.terminal)
   host.wireHosting({
     declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    agentProgram: () => undefined,
     runArrival: async () => {},
     declaresSessionLifecycle: () => false,
     runSessionRemoval: async () => {},

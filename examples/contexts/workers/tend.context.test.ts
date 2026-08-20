@@ -53,11 +53,9 @@ describe("the Workers context", () => {
     expect(recording.spawned).toEqual([
       {
         displayName: "TEN-15 · Ship workers",
-        launch: {
-          executable: "pi",
-          args: [
+        conversation: {
+          prompt:
             "Work on Linear ticket TEN-15: Ship workers. Drive it to done.",
-          ],
         },
       },
     ])

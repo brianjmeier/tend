@@ -356,6 +356,7 @@ const boot = bootDaemonWithRollback({
           )
         },
       },
+      conversations,
       resolveAgent: (token) => sessions.resolveAgent(token),
       resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
       resolveProcedure:

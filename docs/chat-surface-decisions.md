@@ -124,6 +124,66 @@ decision, why.)
   the real-pi smoke opt-in gate — a box with pi installed but broken should
   fail its smoke loudly; that is what a smoke is for (it already skips where
   pi is absent).
+- **S3 review triage (Codex gpt-5.6-sol, 10 findings, all taken).** The
+  rework: the record commits BEFORE the child stands (closes the
+  credential-publication race by construction), per-id gates serialize
+  spawn/kill/revive, adoption precedes handler attachment so boot events
+  replay, settle clears pending dialogs, the reconcile carries a generation
+  guard and never broadcasts a failed read, subscribers live at host level
+  and survive incarnations, revive-alive is a no-op, write failures are
+  reported, stop() drains gates. Custody wiring into the session verbs — the
+  review's finding 2 — is S4's core, so S3+S4 landed together.
+- **S4 review triage (Codex gpt-5.6-sol, 5 findings).** Fixed four: archive
+  now RESTS a running conversation (new `rest` custody — child stops, record
+  survives, restore+revive proven) instead of refusing; the coarse settled
+  summary writes even when the reconcile's re-read fails; images with
+  steer/followUp are refused speakably (pi's steer carries text only) rather
+  than silently dropped; agentInfo refuses whole rather than answering a
+  partial palette as success. **Declined one:** remote routing arms for the
+  six verbs — that is S10's named scope; until S10, conversations exist only
+  on the local daemon.
+- **S5 — the shell's stream arm is a channel, not a uds.rs entry.** The
+  plan said "uds.rs allowlist arm", but streams bypass the unary bridge by
+  design (the board stream already rides its own channel). S5 therefore
+  generalizes `board_stream.rs` into `stream_ndjson` and adds
+  `native_conversation_stream` with the same replace-and-cancel slot —
+  one live conversation stream at a time, the plan's own performance rule.
+  The Vite side needed nothing: the existing `/v1` proxy arm covers the
+  route.
+- **S5 — the stream primes unconditionally.** A Response-consumed
+  ReadableStream may report no demand before its first byte, so the
+  greeting (hello + snapshot) is enqueued without consulting
+  `desiredSize`; only progress is demand-gated. Under lag, progress may be
+  wholly replaced by catch-up snapshots — consumers must not expect any
+  particular progress line (the acceptance test learned this the honest
+  way).
+- **S6 review triage (Codex gpt-5.6-sol, 6 findings, all taken).** The move
+  wall is now ONE implementation judged at precheck and commit (the commit
+  had kept the terminal comparison); conversation kill runs the full verb
+  shape — rest (custody stops) → owner's hook → removal commit with a
+  guard re-judging ownership, credential, and lease inside the write;
+  conversation spawn's record commit runs the lease guard; a spawn whose
+  first prompt is refused takes its child and record back (retry-safe); the
+  stream's `end` verdict now rides the wire before the close (a bare EOF
+  reads as a lost connection); the SDK spawn union carries `never` halves so
+  both-keys is a compile error.
+- **S7 — the whole prototype promotes at once.** The proto panel already
+  carried S8/S9 features (palette, stash, queue chips, dialog cards); the
+  promotion moves them with it rather than stripping and re-adding — S8/S9
+  become verify-and-wire slices over the promoted code. Code moves once.
+- **S7 — the Esc contract is `data-running`.** The shell's Esc exclusion is
+  `.chat-panel[data-running]`: a streaming chat owns its Esc (abort), an
+  idle one lets the key fold the stage — one press never does both, and the
+  double-Esc guard is the attribute flipping between presses.
+- **S7 — windowed transcript, not a virtual scroller.** End-anchored window
+  of 200 entries with "show earlier" paging and jump-to-latest; memoized
+  rows with controller-kept identity make snapshots cheap. A real
+  virtualization library is v2 if ten-thousand-turn conversations ever feel
+  it.
+- **S7 — the gap reconcile is a pull.** A progress revision beyond
+  last+1 pulls `sessions.transcript` once and applies it as a snapshot;
+  ordinary lag needs nothing (the stream's coalescing law already follows
+  drops with a whole snapshot).
 - **S1 — summary statuses are exactly `idle | running | waiting | exited`**
   (the plan's §5 list). "Resting" is not a fifth status: a resting
   conversation is `exited` at the conversation level plus the session's

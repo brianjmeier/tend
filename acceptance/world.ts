@@ -240,6 +240,7 @@ const boot = async (world: {
         host.reload(contextId, expectedFingerprint, retainedInvocationId),
     }),
     views: host.views,
+    conversations,
     resolveAgent: (token) => sessions.resolveAgent(token),
     resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
     resolveProcedure: makeActionProcedureResolver(host.invokeAction),

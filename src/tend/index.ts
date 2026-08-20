@@ -180,8 +180,20 @@ export interface Tend<Region = unknown, Card = unknown> {
   draw(view: Region): Promise<void>
 
   sessions: {
-    /** Verb: spawn a session. Records the context's machine + terminal on it. */
-    spawn(input: { displayName: string; launch: Launch }): Promise<{ id: string }>
+    /** Verb: spawn a session — a terminal launch, or a conversation on the
+     *  context's declared agent program (§4 law: a conversation is still a
+     *  session, so there is no second spawn verb). Exactly one of the two —
+     *  the `never` halves make carrying both a compile error, not just a
+     *  runtime refusal. */
+    spawn(
+      input:
+        | { displayName: string; launch: Launch; conversation?: never }
+        | {
+            displayName: string
+            conversation: ConversationSpawnDetails
+            launch?: never
+          },
+    ): Promise<{ id: string }>
     /** Verb: kill a session — removes it from the board. */
     kill(id: string): Promise<void>
     /** Verb: revive a dead session — clears the terminal's remnant of it,
@@ -340,15 +352,31 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "sessions.spawn",
     kind: "verb",
-    description: "Spawn a session in a context.",
+    description:
+      "Spawn a session in a context: a terminal launch, or a conversation on the context's agent program.",
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["contextId", "displayName", "launch"],
+      required: ["contextId", "displayName"],
       properties: {
         contextId: nonEmptyStringToolSchema,
         displayName: displayNameToolSchema,
+        /* Exactly one of launch/conversation — a union the schema subset
+           cannot spell; the implementation refuses the rest. */
         launch: launchToolSchema,
+        conversation: {
+          type: "object",
+          additionalProperties: false,
+          required: [],
+          properties: {
+            prompt: { type: "string" },
+            cwd: { type: "string" },
+            env: {
+              type: "object",
+              additionalProperties: { type: "string" },
+            },
+          },
+        },
       },
     },
   },
@@ -735,6 +763,30 @@ export interface Terminal {
   attach(id: TerminalSessionId): AttachCommand
 }
 
+/**
+ * The agent program a context's conversations run (chat-surface §5) — the
+ * conversation counterpart of `Terminal`, and like it, authoring-side code
+ * against a public interface. The daemon owns the session file's path and
+ * the child's custody; the program owns only what to run for one file.
+ * `id` names a program universe — compared, never interpreted.
+ */
+export interface AgentProgram {
+  readonly id: string
+  command(input: { sessionFile: string }): {
+    executable: string
+    args: string[]
+  }
+}
+
+/** What a conversation spawn asks for — the launch is derived from the
+ *  context's declared agent program, so only the conversation's own facts
+ *  ride here. */
+export type ConversationSpawnDetails = {
+  prompt?: string
+  cwd?: string
+  env?: Record<string, string>
+}
+
 // ---------------------------------------------------------------------------
 // Machines (§10) — where a context runs, written explicitly in every context.
 // ---------------------------------------------------------------------------
@@ -760,8 +812,17 @@ export interface Machine {
  * the connections are.
  */
 export type MachineDeclaration =
-  | { readonly transport: "local"; readonly terminal: Terminal }
-  | { readonly transport: "ssh"; readonly host: string; readonly terminal: Terminal }
+  | {
+      readonly transport: "local"
+      readonly terminal: Terminal
+      readonly agent?: AgentProgram
+    }
+  | {
+      readonly transport: "ssh"
+      readonly host: string
+      readonly terminal: Terminal
+      readonly agent?: AgentProgram
+    }
 
 const speakably = (message: string): never => {
   throw new Error(message)
@@ -786,19 +847,42 @@ const expectTerminal = (value: unknown, where: string): Terminal => {
   return terminal as Terminal
 }
 
-/** This machine: the user's computer. The terminal is still yours to name. */
-export const local = (options: { terminal: Terminal }): MachineDeclaration => {
+const expectAgentProgram = (value: unknown, where: string): AgentProgram => {
+  const agent = value as AgentProgram | undefined
+  if (
+    typeof agent !== "object" ||
+    agent === null ||
+    typeof agent.id !== "string" ||
+    agent.id.length === 0 ||
+    typeof agent.command !== "function"
+  ) {
+    speakably(
+      `${where} needs an agent implementing the AgentProgram interface — id, command.`,
+    )
+  }
+  return agent as AgentProgram
+}
+
+/** This machine: the user's computer. The terminal is still yours to name;
+ *  the agent is optional — a context without one spawns no conversations. */
+export const local = (options: {
+  terminal: Terminal
+  agent?: AgentProgram
+}): MachineDeclaration => {
   if (typeof options !== "object" || options === null) {
     speakably("local(...) needs an options object naming its terminal.")
   }
   for (const key of Object.keys(options)) {
-    if (key !== "terminal") {
+    if (key !== "terminal" && key !== "agent") {
       speakably(`local(...) does not know the key "${key}".`)
     }
   }
   return Object.freeze({
     transport: "local" as const,
     terminal: expectTerminal(options.terminal, "local(...)"),
+    ...(options.agent === undefined
+      ? {}
+      : { agent: expectAgentProgram(options.agent, "local(...)") }),
   })
 }
 
@@ -806,12 +890,13 @@ export const local = (options: { terminal: Terminal }): MachineDeclaration => {
 export const ssh = (options: {
   host: string
   terminal: Terminal
+  agent?: AgentProgram
 }): MachineDeclaration => {
   if (typeof options !== "object" || options === null) {
     speakably("ssh(...) needs an options object naming its host and terminal.")
   }
   for (const key of Object.keys(options)) {
-    if (key !== "host" && key !== "terminal") {
+    if (key !== "host" && key !== "terminal" && key !== "agent") {
       speakably(`ssh(...) does not know the key "${key}".`)
     }
   }
@@ -822,6 +907,9 @@ export const ssh = (options: {
     transport: "ssh" as const,
     host: options.host,
     terminal: expectTerminal(options.terminal, "ssh(...)"),
+    ...(options.agent === undefined
+      ? {}
+      : { agent: expectAgentProgram(options.agent, "ssh(...)") }),
   })
 }
 

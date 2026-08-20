@@ -209,6 +209,9 @@ const editorTsconfig = () => ({
       "tend/terminals": [
         declarationPathFor(SERVED_MODULE_ENTRIES["tend/terminals"]!),
       ],
+      "tend/agents": [
+        declarationPathFor(SERVED_MODULE_ENTRIES["tend/agents"]!),
+      ],
       "tend/ui": [declarationPathFor(SERVED_MODULE_ENTRIES["tend/ui"]!)],
       react: ["./types/vendor/react/index.d.ts"],
       "react/jsx-runtime": ["./types/vendor/react/jsx-runtime.d.ts"],

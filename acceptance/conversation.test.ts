@@ -31,20 +31,30 @@ const fakeProgram: AgentProgramSpawn = {
   }),
 }
 
-/** A context with no source tree behind it — just a place to spawn into. */
+/** A context with no source tree behind it — a place to spawn into, its
+ *  machine declaring both halves: the acceptance terminal and the fake
+ *  agent program (chat-surface S6). */
 const installBareContext = async (world: World, id: string): Promise<void> => {
   const directory = join(world.contextsRoot, id)
   await mkdir(directory, { recursive: true })
   await cp(join(HERE, "terminal.ts"), join(directory, "terminal.ts"))
   await writeFile(
     join(directory, "tend.context.ts"),
-    `import { defineContext, local } from "tend"
+    `import { defineContext, local, type AgentProgram } from "tend"
 import { acceptanceTerminal } from "./terminal"
+
+const fakePi: AgentProgram = {
+  id: "fake-pi",
+  command: ({ sessionFile }: { sessionFile: string }) => ({
+    executable: "bun",
+    args: [${JSON.stringify(FAKE_PI)}, "--mode", "rpc", "--session", sessionFile],
+  }),
+}
 
 export default defineContext({
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(id)},
-  machine: local({ terminal: acceptanceTerminal() }),
+  machine: local({ terminal: acceptanceTerminal(), agent: fakePi }),
 })
 `,
   )
@@ -181,6 +191,175 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
         /* Reviving the alive session again is a successful no-op. */
         await expectOk(world, "sessions.revive", { id })
+      },
+      TEST_TIMEOUT_MS,
+    )
+
+    test(
+      "the stream route greets, snapshots, and paints over the real socket",
+      async () => {
+        const world = await openWorld()
+        await installBareContext(world, "chats")
+        const { id } = await world.conversations.spawnInto("chats", {
+          displayName: "Streamed",
+          program: fakeProgram,
+        })
+
+        const missing = await fetch(
+          `http://tend.local/v1/sessions/sess-nobody/conversation/stream`,
+          { unix: world.socketPath },
+        )
+        expect(missing.status).toBe(404)
+
+        const response = await fetch(
+          `http://tend.local/v1/sessions/${id}/conversation/stream`,
+          { unix: world.socketPath },
+        )
+        expect(response.status).toBe(200)
+        expect(response.headers.get("content-type")).toBe(
+          "application/x-ndjson",
+        )
+        const reader = response.body!.getReader()
+        const decoder = new TextDecoder()
+        let buffered = ""
+        const lines: Record<string, unknown>[] = []
+        const readUntil = async (
+          predicate: (line: Record<string, unknown>) => boolean,
+        ): Promise<Record<string, unknown>> => {
+          const deadline = Date.now() + 8_000
+          for (;;) {
+            const already = lines.find(predicate)
+            if (already !== undefined) return already
+            if (Date.now() > deadline) {
+              throw new Error(
+                `stream timed out; saw ${JSON.stringify(lines.map((line) => line.type))}`,
+              )
+            }
+            const { value, done } = await reader.read()
+            if (done) throw new Error("the stream ended early")
+            buffered += decoder.decode(value, { stream: true })
+            let newline = buffered.indexOf("\n")
+            while (newline !== -1) {
+              lines.push(
+                JSON.parse(buffered.slice(0, newline)) as Record<
+                  string,
+                  unknown
+                >,
+              )
+              buffered = buffered.slice(newline + 1)
+              newline = buffered.indexOf("\n")
+            }
+          }
+        }
+
+        const hello = await readUntil((line) => line.type === "hello")
+        expect(hello.epoch).toBe(1)
+        expect(typeof hello.buildId).toBe("string")
+        await readUntil((line) => line.type === "snapshot")
+
+        await expectOk(world, "sessions.prompt", { id, message: "paint me" })
+        /* SOME paint arrives live; which lines exactly is the coalescing
+           law's call — a lagging consumer legitimately sees progress
+           replaced by whole snapshots. What must always land is the settle
+           reconcile's authoritative snapshot. */
+        await readUntil((line) => line.type === "progress")
+        await readUntil(
+          (line) =>
+            line.type === "snapshot" &&
+            JSON.stringify(line).includes("You said: paint me"),
+        )
+        await reader.cancel()
+      },
+      TEST_TIMEOUT_MS,
+    )
+
+    test(
+      "the spawn union: launch and conversation coexist in one context (S6)",
+      async () => {
+        const world = await openWorld()
+        await installBareContext(world, "chats")
+
+        /* A conversation, spawned by declaration: the agent program comes
+           from the context's machine, the prompt is the first word. */
+        const conversation = await expectOk(world, "sessions.spawn", {
+          contextId: "chats",
+          displayName: "Declared conversation",
+          conversation: { prompt: "hello union" },
+        })
+        await until("the spawned settle", async () =>
+          JSON.stringify(
+            (await transcriptOf(world, conversation.id)).items,
+          ).includes("You said: hello union")
+            ? true
+            : undefined,
+        )
+        const record = conversationRecord(world, conversation.id)
+        expect(record?.run?.kind).toBe("conversation")
+        expect(record?.terminal).toBe("fake-pi")
+
+        /* A terminal launch in the same context, coexisting. */
+        const terminal = await expectOk(world, "sessions.spawn", {
+          contextId: "chats",
+          displayName: "Plain shell",
+          launch: { executable: "sh", args: ["-c", "sleep 5"] },
+        })
+        const terminalRecord = conversationRecord(world, terminal.id)
+        expect(terminalRecord?.run).toBeUndefined()
+        expect(terminalRecord?.alive).toBe(true)
+
+        /* Exactly one of launch/conversation — both and neither refuse. */
+        const both = await rpc(world, "sessions.spawn", {
+          contextId: "chats",
+          displayName: "Confused",
+          launch: { executable: "sh" },
+          conversation: {},
+        })
+        expect(both.status).toBe(400)
+        expect(JSON.stringify(both.body)).toContain("exactly one")
+        const neither = await rpc(world, "sessions.spawn", {
+          contextId: "chats",
+          displayName: "Empty-handed",
+        })
+        expect(neither.status).toBe(400)
+      },
+      TEST_TIMEOUT_MS,
+    )
+
+    test(
+      "archive rests a running conversation; restore + revive resume it",
+      async () => {
+        const world = await openWorld()
+        await installBareContext(world, "chats")
+        const { id } = await world.conversations.spawnInto("chats", {
+          displayName: "Shelved",
+          program: fakeProgram,
+          prompt: "remember the shelf",
+        })
+        await until("the settle", async () =>
+          JSON.stringify((await transcriptOf(world, id)).items).includes(
+            "You said: remember the shelf",
+          )
+            ? true
+            : undefined,
+        )
+
+        await expectOk(world, "sessions.archive", { id })
+        expect(conversationRecord(world, id)).toBeUndefined()
+        const archived = world.writer
+          .current()
+          .archived.find((entry) => entry.session.id === id)
+        expect(archived?.session.alive).toBe(false)
+        if (archived?.session.run?.kind !== "conversation") {
+          throw new Error("the archived record lost its run")
+        }
+
+        await expectOk(world, "sessions.restore", { id })
+        await expectOk(world, "sessions.revive", { id })
+        const revived = await transcriptOf(world, id)
+        expect(revived.held).toBe(true)
+        expect(JSON.stringify(revived.items)).toContain(
+          "You said: remember the shelf",
+        )
       },
       TEST_TIMEOUT_MS,
     )

@@ -24,6 +24,7 @@ export const SERVED_MODULE_ENTRIES: Readonly<Record<string, string>> =
   Object.freeze({
     tend: "src/tend/index.ts",
     "tend/terminals": "src/tend/terminals.ts",
+    "tend/agents": "src/tend/agents.ts",
     "tend/ui": "ui/src/tend-ui.tsx",
   })
 

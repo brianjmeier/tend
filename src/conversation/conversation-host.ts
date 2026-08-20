@@ -110,6 +110,9 @@ export type ConversationSpawnInput = {
   cwd?: string
   env?: Record<string, string>
   lifecycleOwner?: SessionLifecycleOwner
+  /** Runs inside the record commit — the caller's lease/authority recheck
+   *  at the exact moment the document accepts the session. */
+  guard?: () => void
 }
 
 /** What a stream consumer hears. S5 wraps these in the wire envelope.
@@ -119,6 +122,8 @@ export type ConversationStreamLine =
   | { type: "hello"; epoch: number }
   | { type: "snapshot"; state: ConversationState }
   | { type: "progress"; revision: number; event: PiEvent }
+  /** The conversation left the board (kill): the stream is over, not idle. */
+  | { type: "end" }
 
 export type ConversationHost = {
   spawnInto(
@@ -126,8 +131,13 @@ export type ConversationHost = {
     input: ConversationSpawnInput,
   ): Promise<{ id: string }>
   /** Ends the child and removes the record. The session file stays — a
-   *  transcript is not the daemon's to destroy. */
-  kill(id: string): Promise<void>
+   *  transcript is not the daemon's to destroy. `guard` runs inside the
+   *  removal commit with the record as it stands then — the caller's
+   *  ownership and lease recheck at the moment it matters. */
+  kill(
+    id: string,
+    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void },
+  ): Promise<void>
   /** Resumes the session file under a fresh token and the next epoch.
    *  Reviving an alive conversation is a successful no-op (§5). */
   revive(id: string): Promise<void>
@@ -530,6 +540,10 @@ export const createConversationHost = (options: {
          document at boot, so the token must be published before the child
          exists. A child that fails to stand takes the record back below. */
       await writer.write((document: StateDocument) => {
+        /* The caller's authority is judged when the document accepts the
+           record, not when the verb began — a retired activation's spawn
+           refuses here. */
+        input.guard?.()
         if (!document.contexts.some((candidate) => candidate.id === contextId)) {
           speakably(`The context "${contextId}" is not on the board.`)
         }
@@ -574,6 +588,24 @@ export const createConversationHost = (options: {
           ),
         }
       })
+      const removeRecord = async (): Promise<void> => {
+        await writer
+          .write((document: StateDocument) => ({
+            ...document,
+            contexts: document.contexts.map((candidate) => ({
+              ...candidate,
+              sessions: candidate.sessions.filter(
+                (session) => session.id !== id,
+              ),
+            })),
+          }))
+          .catch((writeError) => {
+            console.error(
+              `[tend] a failed conversation spawn could not remove "${id}":`,
+              messageOf(writeError),
+            )
+          })
+      }
       let entry: Running
       try {
         entry = await standUpChild({
@@ -591,22 +623,7 @@ export const createConversationHost = (options: {
         }
       } catch (error) {
         /* The child never stood: the record leaves with the refusal. */
-        await writer
-          .write((document: StateDocument) => ({
-            ...document,
-            contexts: document.contexts.map((candidate) => ({
-              ...candidate,
-              sessions: candidate.sessions.filter(
-                (session) => session.id !== id,
-              ),
-            })),
-          }))
-          .catch((writeError) => {
-            console.error(
-              `[tend] a failed conversation spawn could not remove "${id}":`,
-              messageOf(writeError),
-            )
-          })
+        await removeRecord()
         throw error
       }
       adopt(entry)
@@ -617,8 +634,14 @@ export const createConversationHost = (options: {
           message: input.prompt,
         })
         if (!answer.success) {
+          /* A spawn that cannot speak its first word did not happen: the
+             child and the record both leave, so a retry cannot pile up
+             sessions the caller never learned the ids of. */
+          running.delete(id)
+          await takeChild(entry)
+          await removeRecord()
           speakably(
-            `The conversation started but refused its first prompt: ${answer.error ?? "no answer"}.`,
+            `The conversation refused its first prompt: ${answer.error ?? "no answer"}.`,
           )
         }
       }
@@ -626,7 +649,12 @@ export const createConversationHost = (options: {
     })
   }
 
-  const kill = async (id: string): Promise<void> =>
+  const kill = async (
+    id: string,
+    options?: {
+      guard?: (record: SessionRecord, ownerContextId: string) => void
+    },
+  ): Promise<void> =>
     withGate(id, async () => {
       const found = requireConversation(id)
       const epoch =
@@ -641,6 +669,9 @@ export const createConversationHost = (options: {
         await takeChild(entry)
       }
       retained.delete(id)
+      /* An open stream on a killed conversation would otherwise wait
+         forever on a socket with no idle timeout — say goodbye first. */
+      broadcast(id, { type: "end" })
       subscribers.delete(id)
       await writer.write((document: StateDocument) => {
         for (const context of document.contexts) {
@@ -654,6 +685,10 @@ export const createConversationHost = (options: {
           ) {
             speakably(`The session "${id}" was revived mid-kill.`)
           }
+          /* The caller's walls, re-judged against the record as it stands
+             at commit — ownership after a concurrent move, a lease after a
+             reload. */
+          options?.guard?.(current, context.id)
         }
         return {
           ...document,
