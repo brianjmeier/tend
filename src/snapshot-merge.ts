@@ -86,6 +86,9 @@ const cloneContext = (context: WireContext): WireContext => ({
     ...session,
     mail: { ...session.mail },
     card: { ...session.card },
+    ...(session.conversation === undefined
+      ? {}
+      : { conversation: { ...session.conversation } }),
   })),
   frame: context.frame === null ? null : { ...context.frame },
 })
@@ -267,6 +270,9 @@ export const createSnapshotMerger = (options: {
                 ...session,
                 mail: { ...session.mail },
                 card: { ...session.card },
+                ...(session.conversation === undefined
+                  ? {}
+                  : { conversation: { ...session.conversation } }),
               })
             }
           }

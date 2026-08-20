@@ -15,12 +15,14 @@
 
 import {
   isBuildIdentity,
+  isConversationStatus,
   isFrameKind,
   isRecord,
   TEND_BUILD_ID,
 } from "../../src/wire-vocabulary"
 import type {
   TendBoardContext,
+  TendBoardConversation,
   TendBoardMachinePin,
   TendBoardSession,
   TendBoardSnapshot,
@@ -99,12 +101,62 @@ const expectRevision = (value: unknown, where: string): number => {
   return value
 }
 
+const decodeConversation = (
+  value: unknown,
+  where: string,
+): TendBoardConversation => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  const record = value
+  expectKeys(
+    record,
+    ["program", "status", "revision", "epoch", "pendingRequests"],
+    ["model", "contextPercent"],
+    where,
+  )
+  const status = expectString(record.status, `${where}.status`)
+  if (!isConversationStatus(status)) {
+    refuse(`${where}.status "${status}" is not a conversation status`)
+  }
+  const summary: {
+    -readonly [Key in keyof TendBoardConversation]: TendBoardConversation[Key]
+  } = {
+    program: expectString(record.program, `${where}.program`),
+    status,
+    revision: expectRevision(record.revision, `${where}.revision`),
+    epoch: expectRevision(record.epoch, `${where}.epoch`),
+    pendingRequests: expectRevision(
+      record.pendingRequests,
+      `${where}.pendingRequests`,
+    ),
+  }
+  if (Object.hasOwn(record, "model")) {
+    summary.model = expectString(record.model, `${where}.model`)
+  }
+  if (Object.hasOwn(record, "contextPercent")) {
+    const percent = expectRevision(
+      record.contextPercent,
+      `${where}.contextPercent`,
+    )
+    if (percent > 100) refuse(`${where}.contextPercent must be at most 100`)
+    summary.contextPercent = percent
+  }
+  /* waiting ⇔ pending requests — one writer sets both in one stroke. */
+  if ((summary.status === "waiting") !== (summary.pendingRequests > 0)) {
+    refuse(
+      `${where} says "${summary.status}" with ${summary.pendingRequests} pending requests`,
+    )
+  }
+  return summary
+}
+
 const decodeSession = (value: unknown, where: string): TendBoardSession => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
-  expectExactKeys(
+  /* `conversation` is the one optional session key: absent = terminal. */
+  expectKeys(
     record,
     ["id", "displayName", "alive", "machine", "terminal", "mail", "card"],
+    ["conversation"],
     where,
   )
   if (!isRecord(record.card)) refuse(`${where}.card must be an object`)
@@ -124,6 +176,14 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
       count: expectRevision(mail.count, `${where}.mail.count`),
     },
     card: { context: card.context, agent: card.agent },
+    ...(Object.hasOwn(record, "conversation")
+      ? {
+          conversation: decodeConversation(
+            record.conversation,
+            `${where}.conversation`,
+          ),
+        }
+      : {}),
   }
 }
 

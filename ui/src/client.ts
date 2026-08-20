@@ -13,7 +13,7 @@
  * the wire no longer speaks.
  */
 
-import type { FrameKind } from "../../src/wire-vocabulary"
+import type { ConversationStatus, FrameKind } from "../../src/wire-vocabulary"
 
 // ---------------------------------------------------------------------------
 // Settings — the shell's, decoded as served.
@@ -27,6 +27,19 @@ export interface TendSettings {
 // ---------------------------------------------------------------------------
 // The board (§7), one-to-one with the snapshot document.
 // ---------------------------------------------------------------------------
+
+/** The board's whole glance at a conversation — facts only, no transcript
+ *  text. Written by the daemon on coarse transitions, so a card can pulse
+ *  and stamp without subscribing to the conversation's own stream. */
+export interface TendBoardConversation {
+  readonly program: string
+  readonly status: ConversationStatus
+  readonly revision: number
+  readonly epoch: number
+  readonly pendingRequests: number
+  readonly model?: string
+  readonly contextPercent?: number
+}
 
 export interface TendBoardSession {
   readonly id: string
@@ -42,6 +55,8 @@ export interface TendBoardSession {
   readonly mail: { readonly revision: number; readonly count: number }
   /** Two independent draws; both opaque paint. */
   readonly card: { readonly context: unknown; readonly agent: unknown }
+  /** Present exactly when this session runs an agent conversation. */
+  readonly conversation?: TendBoardConversation
 }
 
 export interface TendBoardFrame {

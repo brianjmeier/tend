@@ -23,8 +23,10 @@
 
 import {
   FRAME_KINDS,
+  isConversationStatus,
   isFrameKind,
   isRecord,
+  type ConversationStatus,
   type FrameKind,
 } from "./wire-vocabulary"
 import type { MessageAuthor, SessionMessage } from "./tend/index"
@@ -57,6 +59,43 @@ export type MailboxRecord = {
 }
 
 /**
+ * The board's whole glance at a conversation: facts only, written through
+ * the state writer on coarse transitions (agent start/settled, a dialog
+ * asked/answered, model change, child exit) and never per delta. Transcript
+ * bodies live with the ConversationHost and the pi session file — a summary
+ * that grew a sentence would be copy, and copy never rides the snapshot.
+ */
+export type ConversationSummary = {
+  status: ConversationStatus
+  /** The host's monotonic transcript revision at the last coarse write. */
+  revision: number
+  /** Which child incarnation the revision belongs to. */
+  epoch: number
+  /** Extension-UI dialogs currently blocked on the user. */
+  pendingRequests: number
+  model?: string
+  /** Rounded 0–100, from pi's session stats. */
+  contextPercent?: number
+}
+
+/**
+ * What a session runs (§5 of the chat-surface plan). Absent means terminal —
+ * every document written before conversations existed restores unchanged.
+ * The summary lives inside the conversation arm so a terminal session
+ * cannot carry one: the invalid state is unrepresentable, not policed.
+ */
+export type RunRecord =
+  | { kind: "terminal" }
+  | {
+      kind: "conversation"
+      /** The AgentProgram's self-declared id at spawn, e.g. "pi". */
+      program: string
+      /** The pi session JSONL path — the durable transcript, revive reaches. */
+      sessionFile: string
+      summary: ConversationSummary
+    }
+
+/**
  * A session as the document knows it: the wire facts plus the recorded
  * launch, the terminal's own name for it, and the credential token — the
  * facts a revive or a replacement daemon needs and the wire must never see.
@@ -84,6 +123,9 @@ export type SessionRecord = {
    *  reach. Absent means no owner: those verbs behave as they always did.
    *  It never changes on move and rides the archived record. */
   lifecycleOwner?: SessionLifecycleOwner
+  /** What this session runs. Absent = terminal (pre-conversation documents
+   *  restore unchanged). */
+  run?: RunRecord
 }
 
 /** Narrow by design: the address of the code owning a session's external
@@ -164,6 +206,11 @@ export const frameOf = (
 // The snapshot projection
 // ---------------------------------------------------------------------------
 
+/** The conversation summary as the wire carries it: the document's summary
+ *  plus the program id, so a card can say what agent it is glancing at.
+ *  Absent from the wire session = a terminal session. */
+export type WireConversationSummary = ConversationSummary & { program: string }
+
 export type WireSession = {
   id: string
   displayName: string
@@ -173,6 +220,7 @@ export type WireSession = {
   /** The whole mail summary (§7) — bodies never ride the snapshot. */
   mail: { revision: number; count: number }
   card: { context: unknown; agent: unknown }
+  conversation?: WireConversationSummary
 }
 
 export type WireContext = {
@@ -228,6 +276,16 @@ export const projectContext = (context: ContextRecord): WireContext => ({
       count: session.mail?.messages.length ?? 0,
     },
     card: { context: session.card.context, agent: session.card.agent },
+    /* The sessionFile never rides the wire — like the launch and the token,
+       it is a path on the owning machine, a revive fact and not a board fact. */
+    ...(session.run?.kind === "conversation"
+      ? {
+          conversation: {
+            program: session.run.program,
+            ...session.run.summary,
+          },
+        }
+      : {}),
   })),
   frame: frameOf(context.conditions),
 })
@@ -451,12 +509,76 @@ const decodeLifecycleOwner = (
   return { contextId: expectString(value.contextId, `${where}.contextId`) }
 }
 
+const decodeConversationSummary = (
+  value: unknown,
+  where: string,
+): ConversationSummary => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  const record = value
+  expectKeys(
+    record,
+    ["status", "revision", "epoch", "pendingRequests"],
+    ["model", "contextPercent"],
+    where,
+  )
+  const status = expectString(record.status, `${where}.status`)
+  if (!isConversationStatus(status)) {
+    refuse(`${where}.status "${status}" is not a conversation status`)
+  }
+  const summary: ConversationSummary = {
+    status,
+    revision: expectRevision(record.revision, `${where}.revision`),
+    epoch: expectRevision(record.epoch, `${where}.epoch`),
+    pendingRequests: expectRevision(
+      record.pendingRequests,
+      `${where}.pendingRequests`,
+    ),
+  }
+  if (Object.hasOwn(record, "model")) {
+    summary.model = expectString(record.model, `${where}.model`)
+  }
+  if (Object.hasOwn(record, "contextPercent")) {
+    const percent = expectRevision(record.contextPercent, `${where}.contextPercent`)
+    if (percent > 100) refuse(`${where}.contextPercent must be at most 100`)
+    summary.contextPercent = percent
+  }
+  /* The writer sets both in one stroke, so a split is corruption: waiting
+     is what having pending requests is called. */
+  if ((summary.status === "waiting") !== (summary.pendingRequests > 0)) {
+    refuse(`${where} says "${summary.status}" with ${summary.pendingRequests} pending requests`)
+  }
+  return summary
+}
+
+const decodeRun = (value: unknown, where: string): RunRecord => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  const record = value
+  if (record.kind === "terminal") {
+    expectExactKeys(record, ["kind"], where)
+    return { kind: "terminal" }
+  }
+  if (record.kind === "conversation") {
+    expectExactKeys(
+      record,
+      ["kind", "program", "sessionFile", "summary"],
+      where,
+    )
+    return {
+      kind: "conversation",
+      program: expectString(record.program, `${where}.program`),
+      sessionFile: expectString(record.sessionFile, `${where}.sessionFile`),
+      summary: decodeConversationSummary(record.summary, `${where}.summary`),
+    }
+  }
+  refuse(`${where}.kind must be "terminal" or "conversation"`)
+}
+
 const decodeSession = (value: unknown, where: string): SessionRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
-  /* `mail` and `lifecycleOwner` are optional exactly like `updatedRevision`
-     above: a document written before either existed must restore, not
-     refuse. */
+  /* `mail`, `lifecycleOwner`, and `run` are optional exactly like
+     `updatedRevision` above: a document written before any of them existed
+     must restore, not refuse. */
   expectKeys(
     record,
     [
@@ -470,7 +592,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       "launch",
       "card",
     ],
-    ["mail", "lifecycleOwner"],
+    ["mail", "lifecycleOwner", "run"],
     where,
   )
   return {
@@ -496,6 +618,9 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
             `${where}.lifecycleOwner`,
           ),
         }
+      : {}),
+    ...(Object.hasOwn(record, "run")
+      ? { run: decodeRun(record.run, `${where}.run`) }
       : {}),
   }
 }

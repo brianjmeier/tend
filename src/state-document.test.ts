@@ -383,6 +383,150 @@ describe("decodeStateDocument", () => {
     ).toThrow(/older than its newest message/)
   })
 
+  test("a run record round-trips, both kinds", () => {
+    const document = populatedDocument()
+    const withRuns: StateDocument = {
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: [
+          { ...context.sessions[0]!, run: { kind: "terminal" as const } },
+          {
+            ...context.sessions[0]!,
+            id: "sess-c9",
+            run: {
+              kind: "conversation" as const,
+              program: "pi",
+              sessionFile: "/state/conversations/sess-c9.jsonl",
+              summary: {
+                status: "waiting" as const,
+                revision: 12,
+                epoch: 2,
+                pendingRequests: 1,
+                model: "gpt-5.4",
+                contextPercent: 61,
+              },
+            },
+          },
+        ],
+      })),
+    }
+
+    expect(decodeStateDocument(JSON.parse(JSON.stringify(withRuns)))).toEqual(
+      withRuns,
+    )
+  })
+
+  test("a session written before runs existed restores with no run", () => {
+    const raw = JSON.parse(JSON.stringify(populatedDocument()))
+    expect(Object.hasOwn(raw.contexts[0].sessions[0], "run")).toBe(false)
+
+    expect(
+      decodeStateDocument(raw).contexts[0]?.sessions[0]?.run,
+    ).toBeUndefined()
+  })
+
+  test("the wire glances at a conversation; the session file stays home", () => {
+    const document = populatedDocument()
+    const withConversation: StateDocument = {
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) => ({
+          ...session,
+          run: {
+            kind: "conversation" as const,
+            program: "pi",
+            sessionFile: "/state/conversations/sess-a1.jsonl",
+            summary: {
+              status: "running" as const,
+              revision: 4,
+              epoch: 1,
+              pendingRequests: 0,
+            },
+          },
+        })),
+      })),
+    }
+
+    const projected = projectSnapshot(withConversation).contexts[0]!.sessions[0]!
+    expect(projected.conversation).toEqual({
+      program: "pi",
+      status: "running",
+      revision: 4,
+      epoch: 1,
+      pendingRequests: 0,
+    })
+    expect(JSON.stringify(projected)).not.toContain("sessionFile")
+
+    /* A terminal-kind run — and an absent one — put nothing on the wire. */
+    const terminal = projectSnapshot({
+      ...withConversation,
+      contexts: withConversation.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) => ({
+          ...session,
+          run: { kind: "terminal" as const },
+        })),
+      })),
+    }).contexts[0]!.sessions[0]!
+    expect(Object.hasOwn(terminal, "conversation")).toBe(false)
+    expect(
+      Object.hasOwn(
+        projectSnapshot(populatedDocument()).contexts[0]!.sessions[0]!,
+        "conversation",
+      ),
+    ).toBe(false)
+  })
+
+  test("a malformed run refuses loudly rather than booting without it", () => {
+    const withRun = (run: unknown) => {
+      const raw = JSON.parse(JSON.stringify(populatedDocument()))
+      raw.contexts[0].sessions[0].run = run
+      return raw
+    }
+    const summary = {
+      status: "idle",
+      revision: 0,
+      epoch: 1,
+      pendingRequests: 0,
+    }
+    const conversation = {
+      kind: "conversation",
+      program: "pi",
+      sessionFile: "/state/c.jsonl",
+      summary,
+    }
+
+    expect(() => decodeStateDocument(withRun({ kind: "screensaver" }))).toThrow(
+      /"terminal" or "conversation"/,
+    )
+    expect(() =>
+      decodeStateDocument(withRun({ kind: "terminal", extra: 1 })),
+    ).toThrow(/extra/)
+    expect(() =>
+      decodeStateDocument(withRun({ ...conversation, sneaky: true })),
+    ).toThrow(/sneaky/)
+    expect(() =>
+      decodeStateDocument(
+        withRun({ ...conversation, summary: { ...summary, status: "vibing" } }),
+      ),
+    ).toThrow(/vibing/)
+    expect(() =>
+      decodeStateDocument(
+        withRun({
+          ...conversation,
+          summary: { ...summary, contextPercent: 101 },
+        }),
+      ),
+    ).toThrow(/contextPercent/)
+    expect(() =>
+      decodeStateDocument(
+        withRun({ kind: "conversation", program: "pi", summary }),
+      ),
+    ).toThrow(/sessionFile/)
+  })
+
   test("an unknown key on a session is refused", () => {
     const document = populatedDocument()
     const raw = JSON.parse(JSON.stringify(document))

@@ -114,7 +114,7 @@ export const isFrameKind = (value: unknown): value is FrameKind =>
  * the daemon binary and the renderer bundle from one place; until that exists,
  * bumping the version is what marks a build as a different one.
  */
-export const TEND_BUILD_ID = "0.1.26"
+export const TEND_BUILD_ID = "0.1.27"
 
 /**
  * A build identity that is *shaped* like one, whoever's build it is. The
@@ -149,6 +149,31 @@ export const decodeArtifactGeneration = (
   typeof value === "string" && /^[0-9a-f]{64}$/.test(value)
     ? (value as ArtifactGeneration)
     : undefined
+
+// ---------------------------------------------------------------------------
+// Conversations
+//
+// A session whose program is an agent spoken to over RPC rather than a
+// terminal. The board glances at one through a summary of facts; these are
+// the words that summary is allowed to use. The statuses are a closed list:
+// idle (child up, agent settled), running (a turn in flight), waiting (a
+// dialog needs the user), exited (no child — resting or dead).
+// ---------------------------------------------------------------------------
+
+export const CONVERSATION_STATUSES = Object.freeze([
+  "idle",
+  "running",
+  "waiting",
+  "exited",
+] as const)
+
+export type ConversationStatus = (typeof CONVERSATION_STATUSES)[number]
+
+export const isConversationStatus = (
+  value: unknown,
+): value is ConversationStatus =>
+  typeof value === "string" &&
+  (CONVERSATION_STATUSES as readonly string[]).includes(value)
 
 // ---------------------------------------------------------------------------
 // Retired health statuses, pinned for the shell

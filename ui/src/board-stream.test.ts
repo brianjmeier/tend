@@ -109,6 +109,105 @@ describe("createBoardStreamConsumer", () => {
     })
   })
 
+  test("a conversation glance rides the session; a terminal session carries none", () => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    const conversation = {
+      program: "pi",
+      status: "waiting" as const,
+      revision: 7,
+      epoch: 2,
+      pendingRequests: 1,
+      model: "gpt-5.4",
+      contextPercent: 61,
+    }
+    consumer.receive(
+      snapshotLine(
+        {
+          revision: 1,
+          contexts: [
+            wireContext({
+              sessions: [
+                {
+                  id: "sess-a1",
+                  displayName: "PR #15",
+                  alive: true,
+                  machine: "local",
+                  terminal: "zellij",
+                  mail: { revision: 0, count: 0 },
+                  card: { context: null, agent: null },
+                  conversation,
+                },
+              ],
+            }),
+          ],
+        },
+        2,
+      ),
+    )
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[0].contexts[0].sessions[0].conversation).toEqual(
+      conversation,
+    )
+
+    consumer.receive(snapshotLine({ revision: 2, contexts: [wireContext()] }, 3))
+    expect(world.failures).toEqual([])
+    expect(
+      Object.hasOwn(world.snapshots[1].contexts[0].sessions[0], "conversation"),
+    ).toBe(false)
+  })
+
+  test("a conversation glance outside the vocabulary is refused, named", () => {
+    const receiveConversation = (conversation: unknown) => {
+      const world = collect()
+      const consumer = createBoardStreamConsumer(world.handlers)
+      opening(consumer)
+      consumer.receive(
+        snapshotLine(
+          {
+            revision: 1,
+            contexts: [
+              wireContext({
+                sessions: [
+                  {
+                    id: "sess-a1",
+                    displayName: "PR #15",
+                    alive: true,
+                    machine: "local",
+                    terminal: "zellij",
+                    mail: { revision: 0, count: 0 },
+                    card: { context: null, agent: null },
+                    conversation,
+                  },
+                ],
+              }),
+            ],
+          },
+          2,
+        ),
+      )
+      return world
+    }
+    const summary = {
+      program: "pi",
+      status: "idle",
+      revision: 0,
+      epoch: 1,
+      pendingRequests: 0,
+    }
+
+    expect(
+      receiveConversation({ ...summary, status: "vibing" }).failures[0],
+    ).toMatch(/vibing/)
+    expect(
+      receiveConversation({ ...summary, transcript: "hi" }).failures[0],
+    ).toMatch(/transcript/)
+    expect(
+      receiveConversation({ ...summary, contextPercent: 101 }).failures[0],
+    ).toMatch(/contextPercent/)
+  })
+
   test("machine pins ride the snapshot, and a board without them carries none", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)

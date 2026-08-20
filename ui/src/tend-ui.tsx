@@ -152,6 +152,19 @@ export type RegionProps<Region = unknown, Card = unknown> = {
     mail: { revision: number; count: number }
     /** The agent's shape is its own. */
     card: { context: Card | null; agent: unknown }
+    /** Present when the session runs an agent conversation — the board's
+     *  facts-only glance, exactly as the snapshot carries it. The status
+     *  list is the pinned wire vocabulary, restated literally so this
+     *  contract keeps importing nothing. */
+    conversation?: {
+      program: string
+      status: "idle" | "running" | "waiting" | "exited"
+      revision: number
+      epoch: number
+      pendingRequests: number
+      model?: string
+      contextPercent?: number
+    }
   }>
   frame: { kind: string; detail: string } | null
   dispatch: (action: string, input: object) => Promise<object>

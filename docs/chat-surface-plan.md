@@ -199,8 +199,9 @@ sessions.spawn({ displayName, launch: Launch } | { displayName, conversation: { 
 
 SessionRecord gains `run: {kind:"terminal"} | {kind:"conversation", program,
 sessionFile}` (absent = terminal, restore-compat). Move legality extends
-`declaredFacts` with the agent program id. **Naming still open for Brian**:
-`conversation` vs `chat` for the kind/spawn key; `agent` for the adapter.
+`declaredFacts` with the agent program id. Naming DECIDED (D1 in
+`chat-surface-decisions.md`): `conversation` for the kind/spawn key; `agent`
+for the adapter.
 
 ### Wire
 
@@ -363,15 +364,21 @@ triaged → commit. Base every review diff on the previous slice's commit.
 - Board stream is NDJSON (not SSE); snapshots ride
   `{type:"snapshot", snapshot:{revision, contexts}}`.
 
-## 8. Open items for Brian (ask when reached, not before)
+## 8. Open items — all DECIDED (see `chat-surface-decisions.md`)
 
-- Naming: `conversation` vs `chat` for the session kind and spawn key.
-- `sessions.configure` as one control verb vs split verbs.
-- Card glance stays facts-only, or a last-agent-sentence snapshot fact.
-- Drain-on-shutdown grace (ruling 3's optional hardening) — worth a slice?
-- v2 backlog: kit promotion + pins, floating chat windows, fork/tree UI,
-  Shiki, setWidget strip, queue removal (needs pi upstream), per-session
-  stash migration of the localStorage key.
+Brian's standing instruction 2026-08-19: everything is decided; anything
+still open gets a good decision, written down. The decisions live in
+`tend/docs/chat-surface-decisions.md` (D1–D7 + in-flight rulings), each
+revisitable by a one-line ruling:
+
+- Naming: **`conversation`** for kind/spawn key/verbs/route; `chat` = the
+  renderer surface only (D1).
+- `sessions.configure` = **one verb, exactly one field per call** (D2).
+- Card glance stays **facts-only** (D3).
+- Drain-on-shutdown grace: **no slice, v2 backlog** (D4).
+- Resting-transcript read: **parse the JSONL locally, no pi library** (D5).
+- Stash: **per-session key, no migration from the proto key** (D6).
+- v2 backlog confirmed as backlog, nothing promoted (D7).
 
 ## 9. Verification standard
 

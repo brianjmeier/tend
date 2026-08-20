@@ -6,6 +6,7 @@ import {
   decodeArtifactGeneration,
   hasExactKeys,
   isBuildIdentity,
+  isConversationStatus,
   isFrameKind,
   isRecord,
   TEND_BUILD_ID,
@@ -73,16 +74,55 @@ const exact = (value: unknown, keys: readonly string[]): Record<string, unknown>
   return value
 }
 
+const decodeConversation = (
+  value: unknown,
+): NonNullable<WireSession["conversation"]> => {
+  if (!isRecord(value)) refuse()
+  const required = ["program", "status", "revision", "epoch", "pendingRequests"]
+  const optional = ["model", "contextPercent"]
+  for (const key of Object.keys(value)) {
+    if (!required.includes(key) && !optional.includes(key)) refuse()
+  }
+  for (const key of required) {
+    if (!Object.hasOwn(value, key)) refuse()
+  }
+  if (!isConversationStatus(value.status)) refuse()
+  const summary: NonNullable<WireSession["conversation"]> = {
+    program: expectString(value.program),
+    status: value.status,
+    revision: expectRevision(value.revision),
+    epoch: expectRevision(value.epoch),
+    pendingRequests: expectRevision(value.pendingRequests),
+  }
+  if (Object.hasOwn(value, "model")) {
+    summary.model = expectString(value.model)
+  }
+  if (Object.hasOwn(value, "contextPercent")) {
+    const percent = expectRevision(value.contextPercent)
+    if (percent > 100) refuse()
+    summary.contextPercent = percent
+  }
+  /* waiting ⇔ pending requests — one writer sets both in one stroke. */
+  if ((summary.status === "waiting") !== (summary.pendingRequests > 0)) refuse()
+  return summary
+}
+
+const SESSION_KEYS = [
+  "id",
+  "displayName",
+  "alive",
+  "machine",
+  "terminal",
+  "mail",
+  "card",
+] as const
+
 const decodeSession = (value: unknown): WireSession => {
-  const record = exact(value, [
-    "id",
-    "displayName",
-    "alive",
-    "machine",
-    "terminal",
-    "mail",
-    "card",
-  ])
+  if (!isRecord(value)) refuse()
+  /* `conversation` is the one optional session key: absent = terminal. */
+  const record = Object.hasOwn(value, "conversation")
+    ? exact(value, [...SESSION_KEYS, "conversation"])
+    : exact(value, SESSION_KEYS)
   const card = exact(record.card, ["context", "agent"])
   const mail = exact(record.mail, ["revision", "count"])
   return {
@@ -96,6 +136,9 @@ const decodeSession = (value: unknown): WireSession => {
       count: expectRevision(mail.count),
     },
     card: { context: card.context, agent: card.agent },
+    ...(Object.hasOwn(record, "conversation")
+      ? { conversation: decodeConversation(record.conversation) }
+      : {}),
   }
 }
 

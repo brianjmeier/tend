@@ -313,6 +313,9 @@ export function RegionView({
         context: session.card.context ?? null,
         agent: session.card.agent,
       },
+      ...(session.conversation === undefined
+        ? {}
+        : { conversation: { ...session.conversation } }),
     })),
     frame:
       renderedContext.frame === null
