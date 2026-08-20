@@ -14,6 +14,8 @@
  */
 
 import {
+  CONVERSATION_SUMMARY_OPTIONAL_KEYS,
+  CONVERSATION_SUMMARY_REQUIRED_KEYS,
   isBuildIdentity,
   isConversationStatus,
   isFrameKind,
@@ -109,8 +111,8 @@ const decodeConversation = (
   const record = value
   expectKeys(
     record,
-    ["program", "status", "revision", "epoch", "pendingRequests"],
-    ["model", "contextPercent"],
+    ["program", ...CONVERSATION_SUMMARY_REQUIRED_KEYS],
+    CONVERSATION_SUMMARY_OPTIONAL_KEYS,
     where,
   )
   const status = expectString(record.status, `${where}.status`)

@@ -29,6 +29,12 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     send: refuse,
     messages: refuse,
     await: refuse,
+    prompt: refuse,
+    abort: refuse,
+    respond: refuse,
+    configure: refuse,
+    transcript: refuse,
+    agentInfo: refuse,
   }
 }
 

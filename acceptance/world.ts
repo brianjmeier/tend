@@ -23,6 +23,10 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import { startContextHosting, type ContextHost } from "../src/context-hosting"
+import {
+  createConversationHost,
+  type ConversationHost,
+} from "../src/conversation/conversation-host"
 import { startDaemonServer, type DaemonServer } from "../src/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../src/procedures"
 import { createSessionHost, type SessionHost } from "../src/session-host"
@@ -64,6 +68,7 @@ export type World = {
   host: ContextHost
   server: DaemonServer
   sessions: SessionHost
+  conversations: ConversationHost
   /** Stop the daemon and boot a new one on the same durable state. */
   restart(): Promise<void>
 }
@@ -107,6 +112,7 @@ export const closeWorlds = async (): Promise<void> => {
   for (const world of running.splice(0)) {
     stopEveryProcess(world.home)
     await world.server.stop()
+    await world.conversations.stop()
     await world.host.stop()
     await world.writer.close()
     await rm(world.root, { recursive: true, force: true })
@@ -203,9 +209,17 @@ const boot = async (world: {
   host: ContextHost
   server: DaemonServer
   sessions: SessionHost
+  conversations: ConversationHost
 }> => {
   const writer = await openStateWriter({ stateDirectory: world.stateDirectory })
   const sessions = createSessionHost({ writer, socketPath: world.socketPath })
+  const conversations = createConversationHost({
+    writer,
+    socketPath: world.socketPath,
+    conversationsDirectory: join(world.stateDirectory, "conversations"),
+  })
+  await conversations.bootReconcile()
+  sessions.wireConversations(conversations)
   const host = startContextHosting({
     contextsRoot: world.contextsRoot,
     stateDirectory: world.stateDirectory,
@@ -230,7 +244,7 @@ const boot = async (world: {
     resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
     resolveProcedure: makeActionProcedureResolver(host.invokeAction),
   })
-  return { writer, host, server, sessions }
+  return { writer, host, server, sessions, conversations }
 }
 
 export const openWorld = async (): Promise<World> => {
@@ -280,6 +294,7 @@ export const openWorld = async (): Promise<World> => {
     ...started,
     restart: async () => {
       await world.server.stop()
+      await world.conversations.stop()
       await world.host.stop()
       await world.writer.close()
       const rebooted = await boot({ contextsRoot, stateDirectory, socketPath })
@@ -287,6 +302,7 @@ export const openWorld = async (): Promise<World> => {
       world.host = rebooted.host
       world.server = rebooted.server
       world.sessions = rebooted.sessions
+      world.conversations = rebooted.conversations
       await world.host.tick()
     },
   }

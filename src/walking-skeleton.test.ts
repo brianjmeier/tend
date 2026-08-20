@@ -611,7 +611,7 @@ describe("an action over the wire — §7's complete integration", () => {
     })
   })
 
-  test("tools serves the ten verbs, the two reads, and each active context action from its declared input", async () => {
+  test("tools serves the verbs, the reads, and each active context action from its declared input", async () => {
     const world = await openWorld()
     const directory = join(world.contextsRoot, "workers")
     await mkdir(directory, { recursive: true })
@@ -664,6 +664,12 @@ describe("an action over the wire — §7's complete integration", () => {
       "sessions.restore",
       "sessions.rename",
       "sessions.send",
+      "sessions.prompt",
+      "sessions.abort",
+      "sessions.respond",
+      "sessions.configure",
+      "sessions.transcript",
+      "sessions.agentInfo",
       "sessions.messages",
       "sessions.await",
       "actions.workers.plan",

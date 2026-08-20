@@ -3,6 +3,8 @@
 import { machineUnreachableMessage } from "./product-copy"
 import type { WireContext, WireSession, WireSnapshot } from "./state-document"
 import {
+  CONVERSATION_SUMMARY_OPTIONAL_KEYS,
+  CONVERSATION_SUMMARY_REQUIRED_KEYS,
   decodeArtifactGeneration,
   hasExactKeys,
   isBuildIdentity,
@@ -78,8 +80,8 @@ const decodeConversation = (
   value: unknown,
 ): NonNullable<WireSession["conversation"]> => {
   if (!isRecord(value)) refuse()
-  const required = ["program", "status", "revision", "epoch", "pendingRequests"]
-  const optional = ["model", "contextPercent"]
+  const required = ["program", ...CONVERSATION_SUMMARY_REQUIRED_KEYS]
+  const optional: readonly string[] = CONVERSATION_SUMMARY_OPTIONAL_KEYS
   for (const key of Object.keys(value)) {
     if (!required.includes(key) && !optional.includes(key)) refuse()
   }

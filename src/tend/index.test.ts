@@ -61,6 +61,12 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "sessions.restore",
     "sessions.rename",
     "sessions.send",
+    "sessions.prompt",
+    "sessions.abort",
+    "sessions.respond",
+    "sessions.configure",
+    "sessions.transcript",
+    "sessions.agentInfo",
     "sessions.messages",
     "sessions.await",
   ])
@@ -74,17 +80,22 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is ten writes and two reads, each wearing its kind", () => {
+test("the catalogue is fourteen writes and four reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
 
   expect(
     [...kinds].filter(([, kind]) => kind === "verb").map(([name]) => name),
-  ).toHaveLength(10)
+  ).toHaveLength(14)
   expect(
     [...kinds].filter(([, kind]) => kind === "read").map(([name]) => name),
-  ).toEqual(["sessions.messages", "sessions.await"])
+  ).toEqual([
+    "sessions.transcript",
+    "sessions.agentInfo",
+    "sessions.messages",
+    "sessions.await",
+  ])
 })
 
 test("mail's direct reach is served to agents with nothing implied away", () => {

@@ -10,7 +10,7 @@
  * lands.
  */
 
-import { dirname } from "node:path"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { startContextHosting } from "./context-hosting"
@@ -43,6 +43,7 @@ import {
   assertEmbeddedProgramAdapterSources,
   materializeProgramAdapters,
 } from "./program-adapters/source"
+import { createConversationHost } from "./conversation/conversation-host"
 import { createSessionHost } from "./session-host"
 import { startRemoteHostingController } from "./remote-hosting"
 import {
@@ -155,6 +156,7 @@ const shutdown = createDaemonShutdown({
         remoteHosting: booted.remoteHosting,
         hosting: booted.hosting,
         sessions: booted.sessions,
+        conversations: booted.conversations,
         mergedSnapshots: booted.mergedSnapshots,
         writer: booted.writer,
       })
@@ -219,6 +221,21 @@ const boot = bootDaemonWithRollback({
       programAdapterBinDirectory: programAdapters.binDirectory,
     })
     if (machineId === "local") custody.addOwner(() => sessions.stop())
+
+    /* The conversation host, beside the terminal registry: pi children as
+       direct daemon children (chat-surface plan §5). A fresh daemon has no
+       children, so every conversation record claiming alive is reconciled
+       to resting before the wire opens. */
+    const conversations = createConversationHost({
+      writer,
+      socketPath,
+      machineId,
+      conversationsDirectory: join(stateDirectory, "conversations"),
+      programAdapterBinDirectory: programAdapters.binDirectory,
+    })
+    custody.addOwner(() => conversations.stop())
+    await conversations.bootReconcile()
+    sessions.wireConversations(conversations)
 
     const mergedSnapshots =
       machineId === "local"
@@ -353,6 +370,7 @@ const boot = bootDaemonWithRollback({
     return {
       writer,
       sessions,
+      conversations,
       mergedSnapshots,
       remoteContexts,
       remoteHosting,

@@ -150,6 +150,12 @@ const playTurn = (message: string): void => {
 
   if (message.includes("sleep")) return /* never settles; abort or kill ends it */
 
+  if (message.includes("die")) {
+    /* A crash mid-turn: no settle, no goodbye, exit 3. */
+    process.stderr.write("fake-pi: dying on request\n")
+    process.exit(3)
+  }
+
   if (message.includes("ask me")) {
     const id = `fake-confirm-${(confirmCounter += 1)}`
     const assistant: Json = {

@@ -1,0 +1,265 @@
+/**
+ * A conversation's state, shaped like pi-protocol on purpose: **snapshots
+ * are authoritative, progress events are transient paint**, and a monotonic
+ * revision orders both. The future pi-server is then a transport swap — the
+ * daemon already thinks in its shapes.
+ *
+ * The reducer here is pure and folds only what the snapshot owns: completed
+ * messages, the queue, pending dialogs, status lines, liveness. Streaming
+ * deltas (message_update, tool_execution_*) are NOT folded — they relay to
+ * subscribers as progress and are superseded whole by the settle reconcile.
+ * That split is the M0 lesson written into types: a snapshot missing a
+ * field wipes that field renderer-side, so everything a snapshot carries
+ * must be complete, and everything transient must never be in it.
+ *
+ * pi's message shapes ride through as `unknown` — opaque paint, like draws.
+ * Tend transports them to the chat renderer, which reads them tolerantly;
+ * an exact-key decode here would break every time pi grows a field, and
+ * pi's side of the boundary is somebody else's protocol.
+ */
+
+import type { ConversationStatus } from "../wire-vocabulary"
+import type { ConversationSummary } from "../state-document"
+import type { PiEvent } from "./pi-rpc-client"
+
+/** A dialog pi is blocked on — pi's own request object, carried whole so
+ *  the renderer can draw exactly what pi asked. `id` and `method` are the
+ *  two fields Tend itself reads. */
+export type ConversationPendingRequest = {
+  id: string
+  method: string
+} & Record<string, unknown>
+
+export type ConversationState = {
+  /** Which child incarnation this is — bumped at every revive. */
+  epoch: number
+  /** Monotonic across the session's daemon lifetime, never reset. */
+  revision: number
+  /** The base liveness: waiting is DERIVED (pending requests exist), so it
+   *  cannot drift from the queue that defines it. */
+  status: "starting" | "idle" | "running" | "exited"
+  /** pi's completed messages, authoritative after every settle reconcile. */
+  messages: unknown[]
+  queue: { steering: unknown[]; followUp: unknown[] }
+  pendingRequests: ConversationPendingRequest[]
+  /** `setStatus`-fed lines by key — the agent's hand on its own card. */
+  statusLines: Record<string, string>
+  /** pi's model/thinking/stats facts, refreshed at spawn and settle. */
+  model: unknown
+  thinkingLevel: string | null
+  stats: unknown
+  exit: { code: number | null; stderrTail: string } | null
+}
+
+export const initialConversationState = (epoch: number): ConversationState => ({
+  epoch,
+  revision: 0,
+  status: "starting",
+  messages: [],
+  queue: { steering: [], followUp: [] },
+  pendingRequests: [],
+  statusLines: {},
+  model: null,
+  thinkingLevel: null,
+  stats: null,
+  exit: null,
+})
+
+const DIALOG_METHODS = ["select", "confirm", "input", "editor"] as const
+
+/**
+ * What one event does to the snapshot. `coarse` marks the transitions the
+ * board summary is written on — agent start/settled, a dialog asked,
+ * exit — and nothing per-delta ever is.
+ */
+export type Reduction = {
+  state: ConversationState
+  coarse: boolean
+}
+
+export const reduceConversationEvent = (
+  state: ConversationState,
+  event: PiEvent,
+): Reduction => {
+  switch (event.type) {
+    case "agent_start":
+      return {
+        state: { ...state, revision: state.revision + 1, status: "running" },
+        coarse: true,
+      }
+    case "agent_settled":
+      /* The host follows this with the authoritative re-read; the status
+         flip is still snapshot truth on its own. Pending dialogs clear: a
+         blocking dialog holds its turn open, so a settle means every
+         mid-turn dialog was answered or timed out by pi — one it asked
+         after settling arrives after this and stands. */
+      return {
+        state: {
+          ...state,
+          revision: state.revision + 1,
+          status: "idle",
+          pendingRequests: [],
+        },
+        coarse: true,
+      }
+    case "message_end": {
+      if (!Object.hasOwn(event, "message")) break
+      return {
+        state: {
+          ...state,
+          revision: state.revision + 1,
+          messages: [...state.messages, event.message],
+        },
+        coarse: false,
+      }
+    }
+    case "queue_update":
+      return {
+        state: {
+          ...state,
+          revision: state.revision + 1,
+          queue: {
+            steering: Array.isArray(event.steeringMessages)
+              ? event.steeringMessages
+              : [],
+            followUp: Array.isArray(event.followUpMessages)
+              ? event.followUpMessages
+              : [],
+          },
+        },
+        coarse: false,
+      }
+    case "extension_ui_request": {
+      const method = typeof event.method === "string" ? event.method : ""
+      const id = typeof event.id === "string" ? event.id : undefined
+      if (
+        id !== undefined &&
+        (DIALOG_METHODS as readonly string[]).includes(method)
+      ) {
+        return {
+          state: {
+            ...state,
+            revision: state.revision + 1,
+            pendingRequests: [
+              ...state.pendingRequests,
+              { ...event, id, method } as ConversationPendingRequest,
+            ],
+          },
+          coarse: true,
+        }
+      }
+      if (method === "setStatus") {
+        const key = typeof event.statusKey === "string" ? event.statusKey : ""
+        const statusLines = { ...state.statusLines }
+        if (typeof event.statusText === "string") {
+          statusLines[key] = event.statusText
+        } else {
+          delete statusLines[key]
+        }
+        return {
+          state: { ...state, revision: state.revision + 1, statusLines },
+          coarse: false,
+        }
+      }
+      break
+    }
+    default:
+      break
+  }
+  /* Everything else — deltas, tool executions, retries, strangers — is
+     transient paint: the revision moves so progress lines are ordered, and
+     the snapshot stays untouched. */
+  return { state: { ...state, revision: state.revision + 1 }, coarse: false }
+}
+
+/** A dialog answered: the request leaves the queue. Coarse — the card's
+ *  needs-you stamp rides on this count. */
+export const withRequestAnswered = (
+  state: ConversationState,
+  requestId: string,
+): ConversationState => ({
+  ...state,
+  revision: state.revision + 1,
+  pendingRequests: state.pendingRequests.filter(
+    (request) => request.id !== requestId,
+  ),
+})
+
+/** The settle reconcile, applied: pi's whole message list and fresh facts
+ *  replace the streamed approximation. */
+export const withReconciled = (
+  state: ConversationState,
+  facts: {
+    messages?: unknown[]
+    model?: unknown
+    thinkingLevel?: string | null
+    stats?: unknown
+  },
+): ConversationState => ({
+  ...state,
+  revision: state.revision + 1,
+  ...(facts.messages === undefined ? {} : { messages: facts.messages }),
+  ...(facts.model === undefined ? {} : { model: facts.model }),
+  ...(facts.thinkingLevel === undefined
+    ? {}
+    : { thinkingLevel: facts.thinkingLevel }),
+  ...(facts.stats === undefined ? {} : { stats: facts.stats }),
+})
+
+export const withExit = (
+  state: ConversationState,
+  exit: { code: number | null; stderrTail: string },
+): ConversationState => ({
+  ...state,
+  revision: state.revision + 1,
+  status: "exited",
+  /* The asker is gone: a dialog no child is waiting on is not pending. */
+  pendingRequests: [],
+  exit,
+})
+
+// ---------------------------------------------------------------------------
+// The board's glance
+// ---------------------------------------------------------------------------
+
+const wireStatus = (state: ConversationState): ConversationStatus => {
+  if (state.status === "exited") return "exited"
+  if (state.pendingRequests.length > 0) return "waiting"
+  if (state.status === "running") return "running"
+  return "idle"
+}
+
+const modelNameOf = (model: unknown): string | undefined => {
+  if (typeof model !== "object" || model === null) return undefined
+  const record = model as Record<string, unknown>
+  if (typeof record.name === "string") return record.name
+  if (typeof record.id === "string") return record.id
+  return undefined
+}
+
+const contextPercentOf = (stats: unknown): number | undefined => {
+  if (typeof stats !== "object" || stats === null) return undefined
+  const usage = (stats as Record<string, unknown>).contextUsage
+  if (typeof usage !== "object" || usage === null) return undefined
+  const percent = (usage as Record<string, unknown>).percent
+  if (typeof percent !== "number" || !Number.isFinite(percent)) return undefined
+  return Math.max(0, Math.min(100, Math.round(percent)))
+}
+
+/** The facts-only summary the state writer persists on coarse transitions.
+ *  Waiting is derived from the pending queue, so the S1 decoder invariant
+ *  (waiting ⇔ pendingRequests > 0) holds by construction. */
+export const summarizeConversation = (
+  state: ConversationState,
+): ConversationSummary => {
+  const model = modelNameOf(state.model)
+  const contextPercent = contextPercentOf(state.stats)
+  return {
+    status: wireStatus(state),
+    revision: state.revision,
+    epoch: state.epoch,
+    pendingRequests: state.pendingRequests.length,
+    ...(model === undefined ? {} : { model }),
+    ...(contextPercent === undefined ? {} : { contextPercent }),
+  }
+}

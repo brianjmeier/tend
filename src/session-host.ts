@@ -31,6 +31,7 @@ import { narrateCondition } from "./condition-narration"
 import { createProgramAdapterPathPolicy } from "./program-adapters/source"
 import { createSessionMail, type SessionMail } from "./session-mail"
 import type {
+  RunRecord,
   SessionRecord,
   StateDocument,
 } from "./state-document"
@@ -42,12 +43,23 @@ import {
   type SessionVerbs,
 } from "./tend-handle"
 import type {
+  ConversationAgentInfoAnswer,
+  ConversationConfigureInput,
+  ConversationImage,
+  ConversationPromptInput,
+  ConversationRespondInput,
+  ConversationResponse,
+  ConversationTranscriptAnswer,
   Launch,
   RetirableTerminalSpawn,
   SessionRemovalReason,
   Terminal,
 } from "./tend/index"
 import { decodeTendToolInput } from "./tend/index"
+import {
+  summarizeConversation,
+  type ConversationState,
+} from "./conversation/conversation-state"
 
 const LOCAL_MACHINE_ID = "local"
 
@@ -125,6 +137,12 @@ export type UserSessionVerbs = {
   draw(id: string, card: unknown): Promise<void>
   /** The Session-history drawer's read: the archived records. */
   archived(): Array<{ contextId: string; id: string; displayName: string }>
+  prompt(input: ConversationPromptInput): Promise<void>
+  abort(id: string): Promise<void>
+  respond(input: ConversationRespondInput): Promise<void>
+  configure(input: ConversationConfigureInput): Promise<void>
+  transcript(input: { id: string }): ConversationTranscriptAnswer
+  agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
 }
 
 export type AgentIdentity = {
@@ -175,6 +193,39 @@ export type HostingPort = {
   ): Promise<void>
 }
 
+/** What the conversation host owes the session verbs (chat-surface §5):
+ *  custody by session id, walls stay here. Wired like HostingPort so the
+ *  two hosts share the writer without importing each other's insides. */
+export type ConversationCustody = {
+  kill(id: string): Promise<void>
+  revive(id: string): Promise<void>
+  /** Archive's half: stop the child, keep the record, mark it resting. */
+  rest(id: string): Promise<void>
+  prompt(
+    id: string,
+    input: {
+      message: string
+      images?: ConversationImage[]
+      mode?: "steer" | "followUp"
+    },
+  ): Promise<void>
+  abort(id: string): Promise<void>
+  respond(
+    id: string,
+    requestId: string,
+    response: ConversationResponse,
+  ): Promise<void>
+  configure(
+    id: string,
+    change:
+      | { model: { provider: string; modelId: string } }
+      | { thinkingLevel: string }
+      | { compact: true },
+  ): Promise<void>
+  agentInfo(id: string): Promise<ConversationAgentInfoAnswer>
+  transcript(id: string): ConversationState | undefined
+}
+
 export type AdapterRegistryUpdate = {
   readonly removeContextIds: readonly string[]
   readonly replacements: readonly {
@@ -194,6 +245,8 @@ export type SessionHost = {
   mail: SessionMail
   /** Hosting's surface for move legality and arrivals. */
   wireHosting(port: HostingPort): void
+  /** The conversation host's custody, wired at boot like hosting is. */
+  wireConversations(custody: ConversationCustody): void
   /** §7's read procedure: the AttachCommand take-over runs, from the
    *  session's own recorded terminal. */
   attachCommandFor(id: string): { argv: string[]; env?: Record<string, string> }
@@ -252,6 +305,7 @@ export const createSessionHost = (options: {
   let byContext = new Map<string, Terminal>()
   let byTerminalId = new Map<string, Terminal>()
   let hostingPort: HostingPort | undefined
+  let conversationCustody: ConversationCustody | undefined
   let pollTimer: unknown
   let stopped = false
   let inFlightPoll: Promise<void> | null = null
@@ -471,6 +525,182 @@ export const createSessionHost = (options: {
   }
 
   const mintToken = (): string => crypto.randomUUID().replaceAll("-", "")
+
+  // -------------------------------------------------------------------------
+  // Conversations (chat-surface §5): the walls live here, the custody in the
+  // conversation host. Every arm is the same three moves — find the session,
+  // judge the wall, delegate by id.
+  // -------------------------------------------------------------------------
+
+  const conversationsOr = (): ConversationCustody => {
+    if (conversationCustody === undefined) {
+      speakably("Conversations are not available on this daemon.")
+    }
+    return conversationCustody
+  }
+
+  /** The wall every conversation verb shares: the session exists, the caller
+   *  reaches it, and it is a conversation. */
+  const requireOwnedConversation = (
+    id: string,
+    withinContextId: string | undefined,
+    clause: string,
+  ): {
+    contextId: string
+    session: SessionRecord
+    run: Extract<RunRecord, { kind: "conversation" }>
+  } => {
+    const found = requireSession(id)
+    requireOwnership(id, found.contextId, withinContextId, clause)
+    if (found.session.run?.kind !== "conversation") {
+      speakably(`The session "${id}" is not a conversation.`)
+    }
+    return { ...found, run: found.session.run }
+  }
+
+  const conversationPrompt = async (
+    input: ConversationPromptInput,
+    withinContextId?: string,
+  ): Promise<void> => {
+    requireOwnedConversation(
+      input.id,
+      withinContextId,
+      "a context prompts only its own sessions",
+    )
+    await conversationsOr().prompt(input.id, {
+      message: input.message,
+      ...(input.images === undefined ? {} : { images: input.images }),
+      ...(input.mode === undefined ? {} : { mode: input.mode }),
+    })
+  }
+
+  const conversationAbort = async (
+    id: string,
+    withinContextId?: string,
+  ): Promise<void> => {
+    requireOwnedConversation(
+      id,
+      withinContextId,
+      "a context aborts only its own sessions",
+    )
+    await conversationsOr().abort(id)
+  }
+
+  const conversationRespond = async (
+    input: ConversationRespondInput,
+    withinContextId?: string,
+  ): Promise<void> => {
+    requireOwnedConversation(
+      input.id,
+      withinContextId,
+      "a context answers only its own sessions' dialogs",
+    )
+    const response = input.response as Record<string, unknown>
+    const shapes = ["value", "confirmed", "cancelled"].filter((key) =>
+      Object.hasOwn(response, key),
+    )
+    if (
+      shapes.length !== 1 ||
+      Object.keys(response).length !== 1 ||
+      (shapes[0] === "confirmed" && typeof response.confirmed !== "boolean") ||
+      (shapes[0] === "cancelled" && response.cancelled !== true)
+    ) {
+      speakably(
+        "A dialog response is exactly one of: {value}, {confirmed: boolean}, or {cancelled: true}.",
+      )
+    }
+    await conversationsOr().respond(
+      input.id,
+      input.requestId,
+      input.response,
+    )
+  }
+
+  const conversationConfigure = async (
+    input: ConversationConfigureInput,
+    withinContextId?: string,
+  ): Promise<void> => {
+    requireOwnedConversation(
+      input.id,
+      withinContextId,
+      "a context configures only its own sessions",
+    )
+    /* Decision D2: exactly one change per call, so a stored invocation
+       answer always corresponds to one gesture. */
+    const changes = (["model", "thinkingLevel", "compact"] as const).filter(
+      (key) => Object.hasOwn(input, key),
+    )
+    if (changes.length !== 1) {
+      speakably(
+        "sessions.configure takes exactly one of model, thinkingLevel, or compact.",
+      )
+    }
+    const change = changes[0]!
+    if (change === "compact" && input.compact !== true) {
+      speakably("compact must be true — omit it to change nothing.")
+    }
+    await conversationsOr().configure(
+      input.id,
+      change === "model"
+        ? { model: input.model! }
+        : change === "thinkingLevel"
+          ? { thinkingLevel: input.thinkingLevel! }
+          : { compact: true },
+    )
+  }
+
+  const conversationTranscript = (
+    input: { id: string },
+    withinContextId?: string,
+  ): ConversationTranscriptAnswer => {
+    const { run } = requireOwnedConversation(
+      input.id,
+      withinContextId,
+      "a context reads only its own sessions",
+    )
+    const state = conversationCustody?.transcript(input.id)
+    if (state !== undefined) {
+      const summary = summarizeConversation(state)
+      return {
+        epoch: state.epoch,
+        revision: state.revision,
+        status: summary.status,
+        held: true,
+        items: state.messages,
+        pendingRequests: state.pendingRequests,
+        statusLines: state.statusLines,
+        model: state.model,
+        thinkingLevel: state.thinkingLevel,
+        stats: state.stats,
+      }
+    }
+    /* After a daemon restart nothing is held: the summary's facts stand in
+       until revive brings the transcript back from the session file. */
+    return {
+      epoch: run.summary.epoch,
+      revision: run.summary.revision,
+      status: run.summary.status,
+      held: false,
+      items: [],
+      pendingRequests: [],
+      statusLines: {},
+      model: run.summary.model ?? null,
+      thinkingLevel: null,
+      stats: null,
+    }
+  }
+
+  const conversationAgentInfo = async (
+    input: { id: string },
+    withinContextId?: string,
+  ): Promise<ConversationAgentInfoAnswer> => {
+    requireOwnedConversation(
+      input.id,
+      withinContextId,
+      "a context reads only its own sessions",
+    )
+    return conversationsOr().agentInfo(input.id)
+  }
 
   /** The credential, laid over the recorded launch: minted at spawn,
    *  re-minted at revive, never part of the record itself. */
@@ -1224,6 +1454,14 @@ export const createSessionHost = (options: {
     const lifecycleOwner = found.session.lifecycleOwner?.contextId
     if (lifecycleOwner !== undefined) refuseNestedDispatch(id, lifecycleOwner)
     refuseHeldForRemoval(id, "it can be killed")
+    /* A conversation's custody is the conversation host's: child and record
+       leave together, no terminal adapter involved. (Lifecycle hooks for
+       conversations arrive with the S6 spawn union — nothing records an
+       owner on one yet.) */
+    if (found.session.run?.kind === "conversation") {
+      await conversationsOr().kill(id)
+      return
+    }
     /* Only an owned kill dispatches a hook, so only an owned kill has side
        effects the commit cannot take back — an unowned one keeps its old,
        narrower span. */
@@ -1319,6 +1557,12 @@ export const createSessionHost = (options: {
     /* A revive during a removal would hand the owner's hook a session whose
        custody it just released — the same interleaving move is refused for. */
     refuseHeldForRemoval(id, "it can be revived")
+    /* A conversation revives by resuming its session file, not through a
+       terminal adapter. */
+    if (found.session.run?.kind === "conversation") {
+      await conversationsOr().revive(id)
+      return
+    }
     const expected = incarnationOf(found.session)
     const adapter = adapterFor(found.contextId, found.session.terminal)
     if (adapter === undefined) {
@@ -1550,6 +1794,14 @@ export const createSessionHost = (options: {
     const lifecycleOwner = found.session.lifecycleOwner?.contextId
     if (lifecycleOwner !== undefined) refuseNestedDispatch(id, lifecycleOwner)
     refuseHeldForRemoval(id, "it can be archived")
+    /* Archive's contract holds for conversations too: custody stops, the
+       record survives whole. The child is rested through the conversation
+       host (terminal custody below is naturally a no-op — the record's
+       terminalSessionId is null), and the commit's CAS width already
+       tolerates the alive→dead drift this causes. */
+    if (found.session.run?.kind === "conversation" && found.session.alive) {
+      await conversationsOr().rest(id)
+    }
     const releaseHold =
       lifecycleOwner === undefined ? () => {} : holdForRemoval(id, "archive")
     try {
@@ -1980,6 +2232,12 @@ export const createSessionHost = (options: {
         renameSession(id, displayName, contextId, lease),
       draw: (id, card) =>
         drawCard(id, card, "context", contextId, lease),
+      prompt: (input) => conversationPrompt(input, contextId),
+      abort: (id) => conversationAbort(id, contextId),
+      respond: (input) => conversationRespond(input, contextId),
+      configure: (input) => conversationConfigure(input, contextId),
+      transcript: async (input) => conversationTranscript(input, contextId),
+      agentInfo: (input) => conversationAgentInfo(input, contextId),
     }),
     userVerbs: (): UserSessionVerbs => ({
       spawnInto: (contextId, input) => spawnInto(contextId, input),
@@ -1990,6 +2248,12 @@ export const createSessionHost = (options: {
       restore: (id) => restoreSession(id),
       rename: (id, displayName) => renameSession(id, displayName),
       draw: (id, card) => drawCard(id, card, "context"),
+      prompt: (input) => conversationPrompt(input),
+      abort: (id) => conversationAbort(id),
+      respond: (input) => conversationRespond(input),
+      configure: (input) => conversationConfigure(input),
+      transcript: (input) => conversationTranscript(input),
+      agentInfo: (input) => conversationAgentInfo(input),
       archived: () =>
         writer.current().archived.map((entry) => ({
           contextId: entry.contextId,
@@ -2019,6 +2283,9 @@ export const createSessionHost = (options: {
     }),
     wireHosting: (port) => {
       hostingPort = port
+    },
+    wireConversations: (custody) => {
+      conversationCustody = custody
     },
     attachCommandFor,
     registerAdapter: (contextId, terminal) => {

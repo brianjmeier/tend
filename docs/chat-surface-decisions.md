@@ -82,6 +82,14 @@ highlighting, `setWidget` strip, queue removal (blocked on pi upstream) all
 stay v2. Nothing in S1–S11 depends on them, and each adds surface the M0
 sign-off never saw.
 
+## Process rulings (Brian, live)
+
+- **2026-08-19: simplify pass per slice, before the Codex review.** DRY +
+  single-responsibility, reaching all previous slices' arc code. Then Codex
+  reviews the result. (Plan §0 step 2b.)
+- **2026-08-19: push back when sol widens scope.** Review findings that
+  exceed the slice's promise are declined and recorded here, not built.
+
 ## In-flight rulings made during the build
 
 (Appended as slices surface genuinely undecided details. Each entry: slice,

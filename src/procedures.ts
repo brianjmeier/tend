@@ -28,6 +28,9 @@ import {
   decodeTendToolInput,
   tendToolInputSchema,
   TEND_TOOL_DEFINITIONS,
+  type ConversationConfigureInput,
+  type ConversationPromptInput,
+  type ConversationRespondInput,
   type Launch,
   type TendReadName,
   type TendToolName,
@@ -192,6 +195,25 @@ export const buildProcedures = (options: {
         body.displayName as string,
       )
     },
+    /* The conversation verbs (chat-surface §5): user + owning-context only —
+       and context calls arrive through the tend handle, not this wire, so
+       here every one refuses the agent credential outright. */
+    "sessions.prompt": async (input, execution) => {
+      requireUser(execution)
+      await user.prompt(input as ConversationPromptInput)
+    },
+    "sessions.abort": async (input, execution) => {
+      requireUser(execution)
+      await user.abort((input as Record<string, unknown>).id as string)
+    },
+    "sessions.respond": async (input, execution) => {
+      requireUser(execution)
+      await user.respond(input as ConversationRespondInput)
+    },
+    "sessions.configure": async (input, execution) => {
+      requireUser(execution)
+      await user.configure(input as ConversationConfigureInput)
+    },
     /* Mail widens where the other verbs wall (§5): an agent may speak to
        any session on its daemon. What it may never do is speak as someone
        else — the author is stamped here, from the verified credential. */
@@ -213,6 +235,14 @@ export const buildProcedures = (options: {
       options.sessions.mail.await(input, mailCaller(execution), {
         ...(execution?.signal === undefined ? {} : { signal: execution.signal }),
       }),
+    "sessions.transcript": async (input, execution) => {
+      requireUser(execution)
+      return user.transcript(input as { id: string })
+    },
+    "sessions.agentInfo": async (input, execution) => {
+      requireUser(execution)
+      return user.agentInfo(input as { id: string })
+    },
   } satisfies Record<TendReadName, Procedure>
 
   const calls: Record<TendToolName, Procedure> = { ...verbs, ...reads }

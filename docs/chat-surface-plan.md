@@ -16,6 +16,11 @@ slice, until done.** The loop per slice:
    files first).
 2. Gates: `bun run check-types` (all three tsconfigs) + `bun test` +
    the slice's own acceptance/exit criterion, all from `tend/`.
+2b. **Simplify pass (Brian, 2026-08-19): before every Codex review.** Hunt
+   DRY opportunities and split functions doing more than one thing —
+   behavior locked, gates re-run after. Each slice's pass reaches ALL the
+   arc's previous slices' code, not just the new diff, so duplication that
+   only becomes visible when the third copy lands still gets folded.
 3. Codex review of the slice's diff:
    ```sh
    git diff <base>..HEAD | codex exec -m gpt-5.6-sol \

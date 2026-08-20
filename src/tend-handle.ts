@@ -27,6 +27,11 @@ import {
 import type { StateDocument } from "./state-document"
 import type { StateWriter } from "./state-writer"
 import type {
+  ConversationAgentInfoAnswer,
+  ConversationConfigureInput,
+  ConversationPromptInput,
+  ConversationRespondInput,
+  ConversationTranscriptAnswer,
   Launch,
   SessionAwaitAnswer,
   SessionAwaitInput,
@@ -191,6 +196,12 @@ export type SessionVerbs = {
     input: SessionAwaitInput,
     options?: { signal?: AbortSignal },
   ): Promise<SessionAwaitAnswer>
+  prompt(input: ConversationPromptInput): Promise<void>
+  abort(id: string): Promise<void>
+  respond(input: ConversationRespondInput): Promise<void>
+  configure(input: ConversationConfigureInput): Promise<void>
+  transcript(input: { id: string }): Promise<ConversationTranscriptAnswer>
+  agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
 }
 
 /** A context activation's commit authority. Async session work carries this
@@ -219,6 +230,12 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   send: () => notBuilt("send"),
   messages: () => notBuilt("messages"),
   await: () => notBuilt("await"),
+  prompt: () => notBuilt("prompt"),
+  abort: () => notBuilt("abort"),
+  respond: () => notBuilt("respond"),
+  configure: () => notBuilt("configure"),
+  transcript: () => notBuilt("transcript"),
+  agentInfo: () => notBuilt("agentInfo"),
 }
 
 export const makeTendHandle = (options: {
@@ -307,6 +324,30 @@ export const makeTendHandle = (options: {
       messages: async (input) => {
         assertLive()
         return sessionVerbs.messages(input)
+      },
+      prompt: async (input) => {
+        assertLive()
+        return sessionVerbs.prompt(input)
+      },
+      abort: async (id) => {
+        assertLive()
+        return sessionVerbs.abort(id)
+      },
+      respond: async (input) => {
+        assertLive()
+        return sessionVerbs.respond(input)
+      },
+      configure: async (input) => {
+        assertLive()
+        return sessionVerbs.configure(input)
+      },
+      transcript: async (input) => {
+        assertLive()
+        return sessionVerbs.transcript(input)
+      },
+      agentInfo: async (input) => {
+        assertLive()
+        return sessionVerbs.agentInfo(input)
       },
       /* A wait can outlive the closure that started it, so it is managed
          work: retirement claims it and its teardown cancels the wait

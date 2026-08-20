@@ -175,6 +175,21 @@ export const isConversationStatus = (
   typeof value === "string" &&
   (CONVERSATION_STATUSES as readonly string[]).includes(value)
 
+/** The summary's field lists, written once: three hostile decoders (the
+ *  document's, the daemon-to-daemon one, the renderer's) check against
+ *  these, so a field added to the glance cannot drift out of one of them. */
+export const CONVERSATION_SUMMARY_REQUIRED_KEYS = Object.freeze([
+  "status",
+  "revision",
+  "epoch",
+  "pendingRequests",
+] as const)
+
+export const CONVERSATION_SUMMARY_OPTIONAL_KEYS = Object.freeze([
+  "model",
+  "contextPercent",
+] as const)
+
 // ---------------------------------------------------------------------------
 // Retired health statuses, pinned for the shell
 //

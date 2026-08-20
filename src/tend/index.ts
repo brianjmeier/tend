@@ -96,6 +96,74 @@ export type SessionAwaitInput = {
   timeoutMs?: number
 }
 
+// ---------------------------------------------------------------------------
+// Conversations (chat-surface plan §5) — the verbs and reads for a session
+// whose program is an agent spoken to over RPC. The agent credential gets
+// none of these; contexts reach their own sessions, the user reaches all.
+// ---------------------------------------------------------------------------
+
+export type ConversationImage = {
+  type: "image"
+  data: string
+  mimeType: string
+}
+
+export type ConversationPromptInput = {
+  id: string
+  message: string
+  images?: ConversationImage[]
+  /** How to land while a turn is streaming: steer interrupts after the
+   *  current tool call; followUp queues for when the run is done. Absent =
+   *  an ordinary prompt (refused by pi mid-stream — surface its sentence). */
+  mode?: "steer" | "followUp"
+}
+
+/** Exactly one of the three shapes, mirroring pi's dialog protocol. */
+export type ConversationResponse =
+  | { value: unknown }
+  | { confirmed: boolean }
+  | { cancelled: true }
+
+export type ConversationRespondInput = {
+  id: string
+  requestId: string
+  response: ConversationResponse
+}
+
+/** One control change per call (decision D2): a stored invocation answer
+ *  then always corresponds to one gesture, so a retry can never half-apply
+ *  a pair. */
+export type ConversationConfigureInput = {
+  id: string
+  model?: { provider: string; modelId: string }
+  thinkingLevel?: string
+  compact?: true
+}
+
+/** The pull-read of a conversation. `held` says whether this daemon holds
+ *  the transcript (running, or retained since the child exited); after a
+ *  daemon restart it is false and `items` is empty until revive. */
+export type ConversationTranscriptAnswer = {
+  epoch: number
+  revision: number
+  status: "idle" | "running" | "waiting" | "exited"
+  held: boolean
+  /** pi's message shapes, carried whole and read tolerantly. */
+  items: unknown[]
+  pendingRequests: unknown[]
+  statusLines: Record<string, string>
+  model: unknown
+  thinkingLevel: string | null
+  stats: unknown
+}
+
+export type ConversationAgentInfoAnswer = {
+  commands: unknown
+  models: unknown
+  thinkingLevels: unknown
+  stats: unknown
+}
+
 /**
  * The one handle, generic over YOUR draw shapes. Declare the region and
  * card types once in your context dir; both the context and the view
@@ -146,6 +214,21 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  reaches a state, or the bounded wait times out. Never polls, never
      *  holds the state writer. */
     await(input: SessionAwaitInput): Promise<SessionAwaitAnswer>
+    /** Verb: speak into a conversation session — a prompt, a steer, or a
+     *  queued follow-up. Refused for terminal sessions and resting ones. */
+    prompt(input: ConversationPromptInput): Promise<void>
+    /** Verb: abort a conversation's streaming turn. */
+    abort(id: string): Promise<void>
+    /** Verb: answer a conversation's pending extension-UI dialog. Tend
+     *  relays the answer; it never answers for the user. */
+    respond(input: ConversationRespondInput): Promise<void>
+    /** Verb: one control change — model, thinking level, or compaction. */
+    configure(input: ConversationConfigureInput): Promise<void>
+    /** Read: the conversation's snapshot — epoch, revision, items. */
+    transcript(input: { id: string }): Promise<ConversationTranscriptAnswer>
+    /** Read: the agent's palette — commands, models, thinking levels,
+     *  session stats. Needs a running child. */
+    agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
   }
 }
 
@@ -164,17 +247,21 @@ type MethodName<Value, Prefix extends string = ""> = {
 /** Public lifecycle machinery is explicit and excluded from the call paths. */
 type TendLifecycleOnlyKey = "manage"
 
-/** Every catalogue entry's path — the ten verbs and the two reads —
+/** Every catalogue entry's path — the verbs and the reads —
  *  derived from the whole interface rather than copied. */
 export type TendToolName<Handle = Tend> = MethodName<
   Omit<Handle, TendLifecycleOnlyKey>
 >
 
-/** The two reads (§4): they change nothing and are projected with the same
+/** The reads (§4): they change nothing and are projected with the same
  *  one-list discipline as the verbs. */
-export type TendReadName = "sessions.messages" | "sessions.await"
+export type TendReadName =
+  | "sessions.messages"
+  | "sessions.await"
+  | "sessions.transcript"
+  | "sessions.agentInfo"
 
-/** The ten public verb paths: every call path that is not a read. */
+/** The public verb paths: every call path that is not a read. */
 export type TendVerbName<Handle = Tend> = Exclude<
   TendToolName<Handle>,
   TendReadName
@@ -233,8 +320,8 @@ const revisionToolSchema = {
 } as const satisfies ToolJsonSchema
 
 /**
- * The SDK's schemas, written once beside its interface (§5) — the ten verbs
- * and the two reads, each wearing its `kind`. The procedure table and the
+ * The SDK's schemas, written once beside its interface (§5) — the fourteen
+ * verbs and the four reads, each wearing its `kind`. The procedure table and the
  * `tools` read both consume this one list; agent scope only filters it and
  * removes targets already implied by the credential.
  */
@@ -367,6 +454,114 @@ export const TEND_TOOL_DEFINITIONS = [
     /* The target stays explicit: an agent may speak to any session on its
        hosting daemon, so nothing here is implied by the credential. */
     agent: { omit: [] },
+  },
+  {
+    name: "sessions.prompt",
+    kind: "verb",
+    description:
+      "Speak into a conversation session: a prompt, a steer, or a queued follow-up.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "message"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        message: messageBodyToolSchema,
+        images: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["type", "data", "mimeType"],
+            properties: {
+              type: { type: "string", enum: ["image"] },
+              data: nonEmptyStringToolSchema,
+              mimeType: nonEmptyStringToolSchema,
+            },
+          },
+        },
+        mode: { type: "string", enum: ["steer", "followUp"] },
+      },
+    },
+    /* No agent projection: the agent credential gets no conversation
+       verbs — an agent prompting agents is a decision nobody made. */
+  },
+  {
+    name: "sessions.abort",
+    kind: "verb",
+    description: "Abort a conversation's streaming turn.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: nonEmptyStringToolSchema },
+    },
+  },
+  {
+    name: "sessions.respond",
+    kind: "verb",
+    description: "Answer a conversation's pending dialog.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "requestId", "response"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        requestId: nonEmptyStringToolSchema,
+        /* Exactly one of value/confirmed/cancelled — a union the schema
+           subset cannot spell; the implementation refuses the rest. */
+        response: { type: "object" },
+      },
+    },
+  },
+  {
+    name: "sessions.configure",
+    kind: "verb",
+    description:
+      "One control change on a conversation: model, thinking level, or compaction.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        model: {
+          type: "object",
+          additionalProperties: false,
+          required: ["provider", "modelId"],
+          properties: {
+            provider: nonEmptyStringToolSchema,
+            modelId: nonEmptyStringToolSchema,
+          },
+        },
+        thinkingLevel: nonEmptyStringToolSchema,
+        compact: { type: "boolean" },
+      },
+    },
+  },
+  {
+    name: "sessions.transcript",
+    kind: "read",
+    description:
+      "Read a conversation's snapshot: epoch, revision, and the items.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: nonEmptyStringToolSchema },
+    },
+  },
+  {
+    name: "sessions.agentInfo",
+    kind: "read",
+    description:
+      "Read a conversation agent's palette: commands, models, thinking levels, stats.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: nonEmptyStringToolSchema },
+    },
   },
   {
     name: "sessions.messages",

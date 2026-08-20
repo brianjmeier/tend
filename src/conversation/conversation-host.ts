@@ -1,0 +1,977 @@
+/**
+ * The conversation host: pi children held as direct daemon children, beside
+ * the terminal registry — same document, same writer, different custody.
+ *
+ * Custody rules (ruling 3 of the chat-surface plan):
+ *   - pi is a child of the owning daemon. The owning daemon stopping stops
+ *     its conversations; the session file is the durable transcript, so a
+ *     revive resumes the conversation whole. Only an in-flight turn is lost.
+ *   - Daemon restart marks conversation records resting (`bootReconcile`):
+ *     alive false, status exited, pending dialogs dropped — the asker died
+ *     with the child, and a dialog nobody is waiting on is not pending.
+ *   - Revive re-mints the credential token and bumps the epoch — the child
+ *     incarnation counter every stream consumer keys its cache on.
+ *
+ * Ordering law: **the record commits before the child stands.** pi's
+ * extension resolves its credential against the durable document at boot,
+ * so a child spawned before its token is published would discover no Tend
+ * tools — the credential-publication race, closed here by construction. A
+ * child that then fails to stand takes its record back (spawn) or rests it
+ * (revive).
+ *
+ * Verbs on one session are serialized through a per-id gate: a kill cannot
+ * interleave a revive's publish-then-adopt, and stop() drains every gate
+ * before it takes the children.
+ *
+ * Summary writes are COARSE-TRANSITION-ONLY: agent start/settled, a dialog
+ * asked or answered, exit, revive. Never per delta — the board snapshot is
+ * a glance, not a feed. Transcript bodies live here in memory and in pi's
+ * session file; the state document never carries them.
+ */
+
+import { mkdir } from "node:fs/promises"
+import { join } from "node:path"
+
+import { createProgramAdapterPathPolicy } from "../program-adapters/source"
+import type {
+  ConversationSummary,
+  SessionLifecycleOwner,
+  SessionRecord,
+  StateDocument,
+} from "../state-document"
+import type { StateWriter } from "../state-writer"
+import {
+  initialConversationState,
+  reduceConversationEvent,
+  summarizeConversation,
+  withExit,
+  withReconciled,
+  withRequestAnswered,
+  type ConversationState,
+} from "./conversation-state"
+import {
+  PiRpcRefusal,
+  spawnPiRpc,
+  type PiCommand,
+  type PiEvent,
+  type PiImage,
+  type PiRpcClient,
+} from "./pi-rpc-client"
+
+const LOCAL_MACHINE_ID = "local"
+
+const speakably: (message: string) => never = (message) => {
+  throw new Error(message)
+}
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error)
+
+/** pi's refusal, surfaced speakably — every command answer passes here. */
+const requireAnswer = (answer: {
+  command: string
+  success: boolean
+  error?: string
+}): void => {
+  if (!answer.success) {
+    speakably(
+      `pi refused the ${answer.command}: ${answer.error ?? "no answer"}.`,
+    )
+  }
+}
+
+/** A summary at rest: the child is gone, and so is anything waiting on it. */
+const restingSummary = (summary: ConversationSummary): ConversationSummary => ({
+  ...summary,
+  status: "exited",
+  pendingRequests: 0,
+})
+
+// ---------------------------------------------------------------------------
+// The authoring-side spawn shape (S6's AgentProgram plugs in here verbatim)
+// ---------------------------------------------------------------------------
+
+export type AgentProgramSpawn = {
+  /** The program's self-declared id — recorded on `run.program` and shown
+   *  where a terminal session would show its terminal. */
+  id: string
+  /** The launch for one session file. The host owns the file's path. */
+  command(input: { sessionFile: string }): {
+    executable: string
+    args: string[]
+  }
+}
+
+export type ConversationSpawnInput = {
+  displayName: string
+  program: AgentProgramSpawn
+  /** Sent as the first prompt once the child stands. */
+  prompt?: string
+  cwd?: string
+  env?: Record<string, string>
+  lifecycleOwner?: SessionLifecycleOwner
+}
+
+/** What a stream consumer hears. S5 wraps these in the wire envelope.
+ *  Subscriptions outlive child incarnations: a revive re-greets every
+ *  standing subscriber with the new epoch's hello + snapshot. */
+export type ConversationStreamLine =
+  | { type: "hello"; epoch: number }
+  | { type: "snapshot"; state: ConversationState }
+  | { type: "progress"; revision: number; event: PiEvent }
+
+export type ConversationHost = {
+  spawnInto(
+    contextId: string,
+    input: ConversationSpawnInput,
+  ): Promise<{ id: string }>
+  /** Ends the child and removes the record. The session file stays — a
+   *  transcript is not the daemon's to destroy. */
+  kill(id: string): Promise<void>
+  /** Resumes the session file under a fresh token and the next epoch.
+   *  Reviving an alive conversation is a successful no-op (§5). */
+  revive(id: string): Promise<void>
+  /** Stops the child and rests the record in place — archive's half of
+   *  custody, where kill removes the record and this keeps it whole. A
+   *  resting conversation is a no-op. */
+  rest(id: string): Promise<void>
+  prompt(
+    id: string,
+    input: {
+      message: string
+      images?: PiImage[]
+      mode?: "steer" | "followUp"
+    },
+  ): Promise<void>
+  abort(id: string): Promise<void>
+  /** Relays a dialog answer and clears it from the pending queue. */
+  respond(
+    id: string,
+    requestId: string,
+    response:
+      | { value: unknown }
+      | { confirmed: boolean }
+      | { cancelled: true },
+  ): Promise<void>
+  configure(
+    id: string,
+    change:
+      | { model: { provider: string; modelId: string } }
+      | { thinkingLevel: string }
+      | { compact: true },
+  ): Promise<void>
+  agentInfo(id: string): Promise<{
+    commands: unknown
+    models: unknown
+    thinkingLevels: unknown
+    stats: unknown
+  }>
+  /** The in-memory snapshot — running, or retained from the last exit. */
+  transcript(id: string): ConversationState | undefined
+  subscribe(
+    id: string,
+    listener: (line: ConversationStreamLine) => void,
+  ): () => void
+  /** Boot reconciliation: every conversation record claiming alive has no
+   *  child in a fresh daemon — mark them resting. */
+  bootReconcile(): Promise<void>
+  stop(): Promise<void>
+}
+
+// ---------------------------------------------------------------------------
+
+type Running = {
+  readonly sessionId: string
+  readonly epoch: number
+  client: PiRpcClient
+  state: ConversationState
+  reconcileGeneration: number
+}
+
+const mapConversationRecord = (
+  document: StateDocument,
+  id: string,
+  map: (session: SessionRecord) => SessionRecord,
+): { document: StateDocument; changed: boolean } => {
+  let changed = false
+  const next = {
+    ...document,
+    contexts: document.contexts.map((context) => ({
+      ...context,
+      sessions: context.sessions.map((session) => {
+        if (session.id !== id) return session
+        const mapped = map(session)
+        if (mapped !== session) changed = true
+        return mapped
+      }),
+    })),
+  }
+  return { document: next, changed }
+}
+
+export const createConversationHost = (options: {
+  writer: StateWriter
+  socketPath: string
+  conversationsDirectory: string
+  machineId?: string
+  programAdapterBinDirectory?: string
+  inheritedPath?: string
+}): ConversationHost => {
+  const { writer, socketPath, conversationsDirectory } = options
+  const machineId = options.machineId ?? LOCAL_MACHINE_ID
+  const pathPolicy =
+    options.programAdapterBinDirectory === undefined
+      ? undefined
+      : createProgramAdapterPathPolicy(options.programAdapterBinDirectory)
+  const inheritedPath = options.inheritedPath ?? process.env.PATH
+
+  const running = new Map<string, Running>()
+  /** Last snapshot of an exited child, kept for the daemon's lifetime so a
+   *  resting session still shows its transcript without re-reading disk. */
+  const retained = new Map<string, ConversationState>()
+  /** Subscribers by session — deliberately OUTSIDE Running, so a stream
+   *  opened on a resting session hears the revive, and one opened on a
+   *  running session survives its exit. */
+  const subscribers = new Map<string, Set<(line: ConversationStreamLine) => void>>()
+  /** One verb at a time per session: spawn/kill/revive interleavings are
+   *  unrepresentable rather than CAS-caught after the fact. */
+  const gates = new Map<string, Promise<void>>()
+  let stopped = false
+
+  const withGate = async <Value>(
+    id: string,
+    work: () => Promise<Value>,
+  ): Promise<Value> => {
+    const previous = gates.get(id) ?? Promise.resolve()
+    let release!: () => void
+    const turn = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const queued = previous.then(() => turn)
+    gates.set(id, queued)
+    await previous
+    try {
+      return await work()
+    } finally {
+      release()
+      if (gates.get(id) === queued) gates.delete(id)
+    }
+  }
+
+  const mintToken = (): string => crypto.randomUUID().replaceAll("-", "")
+
+  /** The same credential sandwich terminal spawns get (§5): injected at
+   *  spawn over the authored env, never part of the record. */
+  const credentialedEnv = (
+    authored: Record<string, string> | undefined,
+    token: string,
+  ): Record<string, string> => ({
+    ...(process.env as Record<string, string>),
+    ...authored,
+    ...(pathPolicy === undefined
+      ? {}
+      : pathPolicy.environmentFor(authored?.PATH ?? inheritedPath)),
+    TEND_SOCKET: socketPath,
+    TEND_SESSION_TOKEN: token,
+  })
+
+  const requireConversation = (
+    id: string,
+  ): { contextId: string; session: SessionRecord } => {
+    for (const context of writer.current().contexts) {
+      const session = context.sessions.find((candidate) => candidate.id === id)
+      if (session !== undefined) {
+        if (session.run?.kind !== "conversation") {
+          speakably(`The session "${id}" is not a conversation.`)
+        }
+        return { contextId: context.id, session }
+      }
+    }
+    return speakably(`The session "${id}" does not exist.`)
+  }
+
+  const requireRunning = (id: string): Running => {
+    requireConversation(id)
+    const current = running.get(id)
+    if (current === undefined) {
+      speakably(`The session "${id}" is resting — revive it first.`)
+    }
+    return current
+  }
+
+  const broadcast = (id: string, line: ConversationStreamLine): void => {
+    for (const listener of [...(subscribers.get(id) ?? [])]) {
+      try {
+        listener(line)
+      } catch {
+        /* a subscriber's bug is its own */
+      }
+    }
+  }
+
+  const writeSummary = async (
+    entry: Running,
+    aliveOverride?: boolean,
+  ): Promise<void> => {
+    const summary: ConversationSummary = summarizeConversation(entry.state)
+    await writer.writeIfChanged((document) => {
+      const { document: next, changed } = mapConversationRecord(
+        document,
+        entry.sessionId,
+        (session) => {
+          if (session.run?.kind !== "conversation") return session
+          /* A newer incarnation owns the record now — this write is stale. */
+          if (session.run.summary.epoch > entry.epoch) return session
+          return {
+            ...session,
+            ...(aliveOverride === undefined ? {} : { alive: aliveOverride }),
+            run: { ...session.run, summary },
+          }
+        },
+      )
+      return changed ? next : undefined
+    })
+  }
+
+  /** A summary write behind an event has no caller to answer — a failure is
+   *  reported, never swallowed. */
+  const writeSummaryReported = (entry: Running): void => {
+    void writeSummary(entry).catch((error) => {
+      console.error(
+        `[tend] a conversation summary write failed for "${entry.sessionId}":`,
+        messageOf(error),
+      )
+    })
+  }
+
+  /** pi's current facts, read tolerantly: the transcript plus model,
+   *  thinking level, and stats. One reader for the spawn seed and the
+   *  settle reconcile — they must never drift apart. */
+  const readAgentFacts = async (
+    client: PiRpcClient,
+    options?: { stats?: boolean },
+  ): Promise<{
+    messages?: unknown[]
+    model?: unknown
+    thinkingLevel?: string
+    stats?: unknown
+    failure?: string
+  }> => {
+    const [messages, state, stats] = await Promise.all([
+      client.request({ type: "get_messages" }),
+      client.request({ type: "get_state" }),
+      options?.stats === true
+        ? client.request({ type: "get_session_stats" })
+        : Promise.resolve(undefined),
+    ])
+    const messagesData = (messages.success ? messages.data : undefined) as
+      | { messages?: unknown[] }
+      | undefined
+    const stateData = (state.success ? state.data : undefined) as
+      | { model?: unknown; thinkingLevel?: string }
+      | undefined
+    return {
+      ...(Array.isArray(messagesData?.messages)
+        ? { messages: messagesData.messages }
+        : { failure: messages.error ?? "malformed answer" }),
+      ...(stateData?.model === undefined ? {} : { model: stateData.model }),
+      ...(typeof stateData?.thinkingLevel === "string"
+        ? { thinkingLevel: stateData.thinkingLevel }
+        : {}),
+      ...(stats?.success === true && stats.data !== undefined
+        ? { stats: stats.data }
+        : {}),
+    }
+  }
+
+  /** The settle reconcile: progress was paint; the transcript is re-read
+   *  whole, with the model/thinking/stats facts beside it. A failed or
+   *  superseded read is NOT authoritative — nothing is broadcast then. */
+  const reconcile = async (entry: Running): Promise<void> => {
+    const generation = (entry.reconcileGeneration += 1)
+    const facts = await readAgentFacts(entry.client, { stats: true })
+    if (
+      running.get(entry.sessionId) !== entry ||
+      entry.reconcileGeneration !== generation
+    ) {
+      return
+    }
+    if (facts.messages === undefined) {
+      console.error(
+        `[tend] a settle reconcile could not re-read "${entry.sessionId}": ${facts.failure}`,
+      )
+      return
+    }
+    entry.state = withReconciled(entry.state, facts)
+    broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
+    await writeSummary(entry)
+  }
+
+  const handleEvent = (entry: Running, event: PiEvent): void => {
+    if (running.get(entry.sessionId) !== entry) return
+    const { state, coarse } = reduceConversationEvent(entry.state, event)
+    entry.state = state
+    broadcast(entry.sessionId, {
+      type: "progress",
+      revision: state.revision,
+      event,
+    })
+    if (coarse) {
+      /* The coarse transition lands on the board NOW — a reconcile that
+         cannot re-read the transcript must not leave the glance saying
+         running forever. */
+      writeSummaryReported(entry)
+    }
+    if (event.type === "agent_settled") {
+      void reconcile(entry).catch((error) => {
+        console.error(
+          `[tend] a settle reconcile failed for "${entry.sessionId}":`,
+          messageOf(error),
+        )
+      })
+    }
+  }
+
+  const handleExit = async (
+    entry: Running,
+    exit: { code: number | null; stderrTail: string },
+  ): Promise<void> => {
+    /* A kill or revive that already replaced this incarnation owns the
+       record; this exit is then history, not news. */
+    if (running.get(entry.sessionId) !== entry) return
+    running.delete(entry.sessionId)
+    entry.state = withExit(entry.state, exit)
+    retained.set(entry.sessionId, entry.state)
+    broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
+    await writeSummary(entry, false)
+  }
+
+  /** Spawn the child and seed its facts. The record already exists (the
+   *  ordering law above); adoption into the registry is the caller's next
+   *  act, after which boot events replay to the handlers. */
+  const standUpChild = async (input: {
+    sessionId: string
+    epoch: number
+    token: string
+    executable: string
+    args: string[]
+    cwd?: string
+    env?: Record<string, string>
+  }): Promise<Running> => {
+    let client: PiRpcClient
+    try {
+      client = await spawnPiRpc({
+        executable: input.executable,
+        args: input.args,
+        ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
+        env: credentialedEnv(input.env, input.token),
+      })
+    } catch (error) {
+      if (error instanceof PiRpcRefusal) speakably(error.message)
+      throw error
+    }
+    const entry: Running = {
+      sessionId: input.sessionId,
+      epoch: input.epoch,
+      client,
+      state: { ...initialConversationState(input.epoch), status: "idle" },
+      reconcileGeneration: 0,
+    }
+    /* Seed the transcript and facts from the session file pi just opened —
+       for a fresh session this is empty; for a revive it is the whole
+       history, returned without a model call. */
+    const facts = await readAgentFacts(client)
+    entry.state = withReconciled(entry.state, facts)
+    return entry
+  }
+
+  /** Registry first, handlers second: `events()` replays everything the
+   *  child said before adoption, and the replay must find an adopted entry
+   *  or boot-time dialogs would be dropped on the floor. */
+  const adopt = (entry: Running): void => {
+    running.set(entry.sessionId, entry)
+    entry.client.events((event) => handleEvent(entry, event))
+    void entry.client.exited
+      .then((exit) => handleExit(entry, exit))
+      .catch((error) => {
+        console.error(
+          `[tend] a conversation exit could not be recorded for "${entry.sessionId}":`,
+          messageOf(error),
+        )
+      })
+  }
+
+  const takeChild = async (entry: Running): Promise<void> => {
+    entry.client.kill()
+    await entry.client.exited
+  }
+
+  const spawnInto = async (
+    contextId: string,
+    input: ConversationSpawnInput,
+  ): Promise<{ id: string }> => {
+    if (stopped) speakably("The daemon is stopping.")
+    if (typeof input.displayName !== "string" || input.displayName === "") {
+      speakably("A conversation needs a display name.")
+    }
+    const context = writer
+      .current()
+      .contexts.find((candidate) => candidate.id === contextId)
+    if (context === undefined) {
+      speakably(`The context "${contextId}" is not on the board.`)
+    }
+    await mkdir(conversationsDirectory, { recursive: true, mode: 0o700 })
+    const id = `sess-${crypto.randomUUID().slice(0, 13)}`
+    const token = mintToken()
+    const sessionFile = join(conversationsDirectory, `${id}.jsonl`)
+    const launch = input.program.command({ sessionFile })
+    return withGate(id, async () => {
+      /* Record FIRST: pi resolves its credential against the durable
+         document at boot, so the token must be published before the child
+         exists. A child that fails to stand takes the record back below. */
+      await writer.write((document: StateDocument) => {
+        if (!document.contexts.some((candidate) => candidate.id === contextId)) {
+          speakably(`The context "${contextId}" is not on the board.`)
+        }
+        return {
+          ...document,
+          contexts: document.contexts.map((candidate) =>
+            candidate.id === contextId
+              ? {
+                  ...candidate,
+                  sessions: [
+                    ...candidate.sessions,
+                    {
+                      id,
+                      displayName: input.displayName,
+                      alive: true,
+                      machine: machineId,
+                      terminal: input.program.id,
+                      terminalSessionId: null,
+                      token,
+                      launch: {
+                        executable: launch.executable,
+                        args: launch.args,
+                        ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
+                        ...(input.env === undefined ? {} : { env: input.env }),
+                      },
+                      card: { context: null, agent: null },
+                      ...(input.lifecycleOwner === undefined
+                        ? {}
+                        : { lifecycleOwner: input.lifecycleOwner }),
+                      run: {
+                        kind: "conversation",
+                        program: input.program.id,
+                        sessionFile,
+                        summary: summarizeConversation(
+                          initialConversationState(1),
+                        ),
+                      },
+                    },
+                  ],
+                }
+              : candidate,
+          ),
+        }
+      })
+      let entry: Running
+      try {
+        entry = await standUpChild({
+          sessionId: id,
+          epoch: 1,
+          token,
+          executable: launch.executable,
+          args: launch.args,
+          ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
+          ...(input.env === undefined ? {} : { env: input.env }),
+        })
+        if (stopped) {
+          await takeChild(entry)
+          speakably("The daemon is stopping.")
+        }
+      } catch (error) {
+        /* The child never stood: the record leaves with the refusal. */
+        await writer
+          .write((document: StateDocument) => ({
+            ...document,
+            contexts: document.contexts.map((candidate) => ({
+              ...candidate,
+              sessions: candidate.sessions.filter(
+                (session) => session.id !== id,
+              ),
+            })),
+          }))
+          .catch((writeError) => {
+            console.error(
+              `[tend] a failed conversation spawn could not remove "${id}":`,
+              messageOf(writeError),
+            )
+          })
+        throw error
+      }
+      adopt(entry)
+      writeSummaryReported(entry)
+      if (input.prompt !== undefined && input.prompt !== "") {
+        const answer = await entry.client.request({
+          type: "prompt",
+          message: input.prompt,
+        })
+        if (!answer.success) {
+          speakably(
+            `The conversation started but refused its first prompt: ${answer.error ?? "no answer"}.`,
+          )
+        }
+      }
+      return { id }
+    })
+  }
+
+  const kill = async (id: string): Promise<void> =>
+    withGate(id, async () => {
+      const found = requireConversation(id)
+      const epoch =
+        found.session.run?.kind === "conversation"
+          ? found.session.run.summary.epoch
+          : 0
+      const entry = running.get(id)
+      if (entry !== undefined) {
+        /* Leave the registry first: the exit handler must not write a
+           resting summary over a record this verb is removing. */
+        running.delete(id)
+        await takeChild(entry)
+      }
+      retained.delete(id)
+      subscribers.delete(id)
+      await writer.write((document: StateDocument) => {
+        for (const context of document.contexts) {
+          const current = context.sessions.find(
+            (candidate) => candidate.id === id,
+          )
+          if (current === undefined) continue
+          if (
+            current.run?.kind === "conversation" &&
+            current.run.summary.epoch > epoch
+          ) {
+            speakably(`The session "${id}" was revived mid-kill.`)
+          }
+        }
+        return {
+          ...document,
+          contexts: document.contexts.map((candidate) => ({
+            ...candidate,
+            sessions: candidate.sessions.filter(
+              (session) => session.id !== id,
+            ),
+          })),
+        }
+      })
+    })
+
+  const rest = async (id: string): Promise<void> =>
+    withGate(id, async () => {
+      requireConversation(id)
+      const entry = running.get(id)
+      if (entry === undefined) return
+      /* Same custody order as an exit: registry first, then the child, then
+         the record — the exit handler stays out because the entry left. */
+      running.delete(id)
+      await takeChild(entry)
+      entry.state = withExit(entry.state, { code: null, stderrTail: "" })
+      retained.set(id, entry.state)
+      broadcast(id, { type: "snapshot", state: entry.state })
+      await writeSummary(entry, false)
+    })
+
+  const revive = async (id: string): Promise<void> =>
+    withGate(id, async () => {
+      if (stopped) speakably("The daemon is stopping.")
+      const found = requireConversation(id)
+      /* §5: reviving an alive session is a successful no-op. */
+      if (found.session.alive || running.has(id)) return
+      const run = found.session.run
+      if (run?.kind !== "conversation") {
+        speakably(`The session "${id}" is not a conversation.`)
+      }
+      const expectedEpoch = run.summary.epoch
+      const epoch = expectedEpoch + 1
+      const token = mintToken()
+      /* Publish the incarnation first — the credential law again. The gate
+         holds kill/revive callers out until this settles one way. */
+      await writer.write((document: StateDocument) => {
+        const { document: next, changed } = mapConversationRecord(
+          document,
+          id,
+          (session) => {
+            if (
+              session.run?.kind !== "conversation" ||
+              session.alive ||
+              session.run.summary.epoch !== expectedEpoch
+            ) {
+              speakably(`The session "${id}" changed mid-revive.`)
+            }
+            return {
+              ...session,
+              alive: true,
+              token,
+              run: {
+                ...session.run,
+                summary: {
+                  ...summarizeConversation(initialConversationState(epoch)),
+                  epoch,
+                },
+              },
+            }
+          },
+        )
+        if (!changed) speakably(`The session "${id}" left the board mid-revive.`)
+        return next
+      })
+      const restRecord = async (): Promise<void> => {
+        await writer
+          .writeIfChanged((document) => {
+            const { document: next, changed } = mapConversationRecord(
+              document,
+              id,
+              (session) =>
+                session.run?.kind === "conversation" &&
+                session.run.summary.epoch === epoch
+                  ? {
+                      ...session,
+                      alive: false,
+                      run: {
+                        ...session.run,
+                        summary: restingSummary(session.run.summary),
+                      },
+                    }
+                  : session,
+            )
+            return changed ? next : undefined
+          })
+          .catch((error) => {
+            console.error(
+              `[tend] a failed revive could not rest "${id}":`,
+              messageOf(error),
+            )
+          })
+      }
+      let entry: Running
+      try {
+        /* The recorded launch is the author's word, re-run verbatim — the
+           session file inside it is what makes the resume whole. */
+        entry = await standUpChild({
+          sessionId: id,
+          epoch,
+          token,
+          executable: found.session.launch.executable,
+          args: found.session.launch.args ?? [],
+          ...(found.session.launch.cwd === undefined
+            ? {}
+            : { cwd: found.session.launch.cwd }),
+          ...(found.session.launch.env === undefined
+            ? {}
+            : { env: found.session.launch.env }),
+        })
+        if (stopped) {
+          await takeChild(entry)
+          await restRecord()
+          speakably("The daemon is stopping.")
+        }
+      } catch (error) {
+        await restRecord()
+        throw error
+      }
+      adopt(entry)
+      retained.delete(id)
+      broadcast(id, { type: "hello", epoch })
+      broadcast(id, { type: "snapshot", state: entry.state })
+      await writeSummary(entry)
+    })
+
+  const prompt = async (
+    id: string,
+    input: { message: string; images?: PiImage[]; mode?: "steer" | "followUp" },
+  ): Promise<void> => {
+    const entry = requireRunning(id)
+    if (input.mode !== undefined && input.images !== undefined) {
+      /* pi's steer/follow_up carry text only — dropping the images and
+         reporting success would be a lie. */
+      speakably("Images ride only an ordinary prompt, not a steer or follow-up.")
+    }
+    const command: PiCommand =
+      input.mode === "steer"
+        ? { type: "steer", message: input.message }
+        : input.mode === "followUp"
+          ? { type: "follow_up", message: input.message }
+          : {
+              type: "prompt",
+              message: input.message,
+              ...(input.images === undefined ? {} : { images: input.images }),
+            }
+    requireAnswer(await entry.client.request(command))
+  }
+
+  const abort = async (id: string): Promise<void> => {
+    const entry = requireRunning(id)
+    requireAnswer(await entry.client.request({ type: "abort" }))
+  }
+
+  const respond = async (
+    id: string,
+    requestId: string,
+    response:
+      | { value: unknown }
+      | { confirmed: boolean }
+      | { cancelled: true },
+  ): Promise<void> => {
+    const entry = requireRunning(id)
+    if (
+      !entry.state.pendingRequests.some((request) => request.id === requestId)
+    ) {
+      speakably(
+        `The dialog "${requestId}" is not pending — pi may have resolved it already.`,
+      )
+    }
+    entry.client.notify({
+      type: "extension_ui_response",
+      id: requestId,
+      ...response,
+    })
+    entry.state = withRequestAnswered(entry.state, requestId)
+    broadcast(id, { type: "snapshot", state: entry.state })
+    await writeSummary(entry)
+  }
+
+  const configure = async (
+    id: string,
+    change:
+      | { model: { provider: string; modelId: string } }
+      | { thinkingLevel: string }
+      | { compact: true },
+  ): Promise<void> => {
+    const entry = requireRunning(id)
+    const command: PiCommand =
+      "model" in change
+        ? {
+            type: "set_model",
+            provider: change.model.provider,
+            modelId: change.model.modelId,
+          }
+        : "thinkingLevel" in change
+          ? { type: "set_thinking_level", level: change.thinkingLevel }
+          : { type: "compact" }
+    requireAnswer(await entry.client.request(command))
+    /* Control commands change facts the summary glances at. */
+    await reconcile(entry)
+  }
+
+  const agentInfo = async (
+    id: string,
+  ): Promise<{
+    commands: unknown
+    models: unknown
+    thinkingLevels: unknown
+    stats: unknown
+  }> => {
+    const entry = requireRunning(id)
+    const answers = await Promise.all([
+      entry.client.request({ type: "get_commands" }),
+      entry.client.request({ type: "get_available_models" }),
+      entry.client.request({ type: "get_available_thinking_levels" }),
+      entry.client.request({ type: "get_session_stats" }),
+    ])
+    /* All four or none: a partial palette dressed as success would violate
+       the answer's shape at the first caller. */
+    for (const answer of answers) requireAnswer(answer)
+    const [commands, models, thinkingLevels, stats] = answers
+    return {
+      commands: commands!.data,
+      models: models!.data,
+      thinkingLevels: thinkingLevels!.data,
+      stats: stats!.data,
+    }
+  }
+
+  const transcript = (id: string): ConversationState | undefined =>
+    running.get(id)?.state ?? retained.get(id)
+
+  const subscribe = (
+    id: string,
+    listener: (line: ConversationStreamLine) => void,
+  ): (() => void) => {
+    let listeners = subscribers.get(id)
+    if (listeners === undefined) {
+      listeners = new Set()
+      subscribers.set(id, listeners)
+    }
+    listeners.add(listener)
+    const state = transcript(id)
+    if (state !== undefined) {
+      listener({ type: "hello", epoch: state.epoch })
+      listener({ type: "snapshot", state })
+    }
+    return () => {
+      const standing = subscribers.get(id)
+      standing?.delete(listener)
+      if (standing?.size === 0) subscribers.delete(id)
+    }
+  }
+
+  const bootReconcile = async (): Promise<void> => {
+    await writer.writeIfChanged((document) => {
+      let changed = false
+      const next = {
+        ...document,
+        contexts: document.contexts.map((context) => ({
+          ...context,
+          sessions: context.sessions.map((session) => {
+            if (session.run?.kind !== "conversation") return session
+            if (!session.alive && session.run.summary.status === "exited") {
+              return session
+            }
+            if (running.has(session.id)) return session
+            changed = true
+            /* The asker died with the child — pending requests go too. */
+            return {
+              ...session,
+              alive: false,
+              run: {
+                ...session.run,
+                summary: restingSummary(session.run.summary),
+              },
+            }
+          }),
+        })),
+      }
+      return changed ? next : undefined
+    })
+  }
+
+  const stop = async (): Promise<void> => {
+    stopped = true
+    /* Drain the verbs: an in-flight spawn or revive finishes (and sees
+       `stopped` before adopting) before custody is taken. */
+    await Promise.all([...gates.values()].map((gate) => gate.catch(() => {})))
+    const entries = [...running.values()]
+    running.clear()
+    await Promise.all(entries.map((entry) => takeChild(entry)))
+    /* The records rest honestly even before the next boot reconciles; a
+       failure here fails the stop — lifecycle reports it. */
+    await bootReconcile()
+  }
+
+  return {
+    spawnInto,
+    kill,
+    revive,
+    rest,
+    prompt,
+    abort,
+    respond,
+    configure,
+    agentInfo,
+    transcript,
+    subscribe,
+    bootReconcile,
+    stop,
+  }
+}

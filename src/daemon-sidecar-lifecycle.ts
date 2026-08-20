@@ -233,10 +233,18 @@ export const stopDaemonLifecycle = async (services: {
   readonly remoteHosting?: AsyncStop
   readonly hosting: AsyncStop
   readonly sessions: AsyncStop
+  /** The conversation host: its children die with the daemon, and its
+   *  resting write needs the writer still open — so it drains before
+   *  `writer.close()`. */
+  readonly conversations?: AsyncStop
   readonly mergedSnapshots?: SyncStop
   readonly writer: { close(): Promise<void> }
 }): Promise<void> => {
   const serverStopping = observe(() => services.server.stop())
+  const conversationsStopping =
+    services.conversations === undefined
+      ? Promise.resolve<StopOutcome>({ status: "fulfilled" })
+      : observe(() => services.conversations!.stop())
   const remoteContextsStopping =
     services.remoteContexts === undefined
       ? Promise.resolve<StopOutcome>({ status: "fulfilled" })
@@ -262,6 +270,7 @@ export const stopDaemonLifecycle = async (services: {
 
   const outcomes = [
     await serverStopping,
+    await conversationsStopping,
     ...(hostingStackStopping === undefined
       ? [await hostingStopping!, await sessionsStopping!]
       : [await hostingStackStopping]),
