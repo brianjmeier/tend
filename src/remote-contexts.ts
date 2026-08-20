@@ -733,6 +733,12 @@ export const createRemoteContextCoordinator = (options: {
     const declaration = await publishDeclaration(input, machine, snapshots)
     if (declaration === undefined) return undefined
     if (stopped) return undefined
+    /* The boot restore names a machine by its canonical id — the only
+       durable spelling — so the merger may still be wearing it as the
+       label. The declaration's host is the human name; now that the
+       declaration durably stands, hand it over — the merger keeps the
+       friendlier of the two. */
+    options.merger.machine(machine.id, input.host)
     const client = await running.supervisor.connect()
     if (stopped || client === undefined) return undefined
     return { machine, client, snapshots }

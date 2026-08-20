@@ -623,6 +623,29 @@ test("a machine pin names the holder and what the definition declares beside it"
   ).toEqual({ contextId: "away", pinned: "dev-brian", declared: null })
 })
 
+test("the first human spelling renames a machine the boot knew only by id", () => {
+  /* Boot restores the machine by its canonical id; the declaration's host
+     arrives later through the same door. The friendlier name takes the
+     label — and the pins — while the id itself never overwrites it back. */
+  const local = mutableSource({ revision: 1, contexts: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  merger
+    .machine("brian@dev.internal", "brian@dev.internal")
+    .registerContext("away", "Away")
+  merger.declareMachines(new Map([["away", "dev-brian"]]))
+
+  merger.machine("brian@dev.internal", "dev-brian")
+  expect(
+    merger.current().machinePins?.find(({ contextId }) => contextId === "away"),
+  ).toEqual({ contextId: "away", pinned: "dev-brian", declared: "dev-brian" })
+
+  /* A later boot-path registration speaks the id again; the name stands. */
+  merger.machine("brian@dev.internal", "brian@dev.internal")
+  expect(
+    merger.current().machinePins?.find(({ contextId }) => contextId === "away"),
+  ).toEqual({ contextId: "away", pinned: "dev-brian", declared: "dev-brian" })
+})
+
 test("one machine under two spellings is agreement, not drift", () => {
   /* The ledger knows the holder by its canonical `user@hostname` id — the
      resolve that would teach the merger its label has not happened yet —

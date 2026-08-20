@@ -65,7 +65,10 @@ export type SnapshotMerger = SnapshotSource & MachinePinSink & {
 
 type MachineState = {
   readonly id: string
-  readonly label: string
+  /** The human spelling of this machine — a declaration's host when one has
+   *  named it, the canonical `user@hostname` id until then. Refreshed when a
+   *  friendlier name arrives, so no machine wears two names for long. */
+  label: string
   state: "provisioning" | "ready" | "reconnecting"
   readonly declarations: Map<string, string>
   readonly pending: Map<string, string>
@@ -465,6 +468,13 @@ export const createSnapshotMerger = (options: {
           observedSnapshotContexts: new Set(),
         }
         machines.set(machineId, machine)
+      } else if (label !== machineId && label !== machine.label) {
+        /* The boot path restores a machine by its canonical id before any
+           declaration has named it; the first human spelling to arrive is
+           the machine's name from then on. The id itself never overwrites
+           a friendlier label. Pins print labels, so the board re-projects. */
+        machine.label = label
+        publishIfChanged()
       }
       const state = machine
       return {
