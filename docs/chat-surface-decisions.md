@@ -266,3 +266,13 @@ decision, why.)
   (the plan's §5 list). "Resting" is not a fifth status: a resting
   conversation is `exited` at the conversation level plus the session's
   existing `alive:false` — same word the rest of the board already uses.
+- **S11 — the four delegation-heavy contexts migrate later, under Brian's
+  eye.** Toolwrights is migrated, committed (brian-setup 19f27d39), and
+  proven live end-to-end: real GPT-5.4 conversation, daemon restart,
+  boot-reconcile to resting, revive on epoch 2, prompt answered. That is
+  the recipe. workers, prs, pr-reviewers and pr-babysitters stay on
+  terminals for now because their delegation machinery reads pi session
+  files directly for stall detection and babysitter revival — moving them
+  is a redesign of that probing (the conversation summary already carries
+  what most of it grep'd for), not a mechanical swap, and it deserves its
+  own pass rather than a tail-end edit to this arc.
