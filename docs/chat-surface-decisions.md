@@ -102,6 +102,20 @@ decision, why.)
   writer's job, and a decoder invariant across that boundary would have to
   guess it first. (3) Fixed the stale §5 naming sentence; the decisions file
   itself was untracked, which is why the reviewer's diff lacked it.
+- **S2 review triage (Codex gpt-5.6-sol, 9 findings).** Fixed seven: boot
+  events now buffer and replay to the first subscriber (bounded); a throwing
+  listener is isolated instead of tearing the stream; kill() escalates
+  TERM→KILL after 2s; the 1 MiB bound applies per line (not per buffer) and
+  a corrupt stream reads nothing further; fake-pi appends synchronously
+  before announcing settlement; a pi that dies during the probe is reported
+  dead (with its stderr) rather than "old"; the probe now covers all six
+  read-only commands the floor depends on. **Declined two, in part:** the
+  fully-typed PiEvent union — events are pi's side of the boundary, read
+  tolerantly by design; a rich union would promise shapes pi never signed
+  (the missing commands and the exact PiNotification union WERE added). And
+  the real-pi smoke opt-in gate — a box with pi installed but broken should
+  fail its smoke loudly; that is what a smoke is for (it already skips where
+  pi is absent).
 - **S1 — summary statuses are exactly `idle | running | waiting | exited`**
   (the plan's §5 list). "Resting" is not a fifth status: a resting
   conversation is `exited` at the conversation level plus the session's
