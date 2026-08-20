@@ -18,6 +18,11 @@ export default defineConfig({
           port: 0,
         } as never,
       },
+      /* The chat prototype (chat-proto.html): /proto rides to the bridge
+         that hosts one real `pi --mode rpc` (ui/chat-proto-bridge.ts). */
+      "/proto": {
+        target: `http://127.0.0.1:${process.env.CHAT_PROTO_PORT ?? 4519}`,
+      },
     },
   },
   plugins: [tailwindcss(), react()],

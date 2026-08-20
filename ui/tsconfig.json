@@ -19,5 +19,5 @@
     "strict": true,
     "types": ["bun", "vite/client"]
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "vite.config.ts", "chat-proto-bridge.ts"]
 }
