@@ -1091,25 +1091,6 @@ select:focus-visible {
   @apply border-dashed border-hairline bg-transparent opacity-[0.55];
 }
 
-.machine-pin__drift {
-  @apply flex-none text-muted text-stamp leading-none;
-}
-
-.machine-pin__release {
-  @apply inline-grid size-[22px] flex-none place-items-center p-0 border-0 rounded-field bg-transparent text-muted cursor-pointer;
-  transition: var(--transition-hover);
-}
-
-.machine-pin__release:hover:not(:disabled) {
-  @apply text-accent bg-accent-wash;
-}
-
-/* Held by a machine still running sessions: the control stays in place and
-   stops answering. The region's own session count is the reason. */
-.machine-pin__release:disabled {
-  @apply cursor-default opacity-[0.35];
-}
-
 .machine-pin__refusal {
   @apply max-w-[240px] text-critical-text type-mono-fact;
 }

@@ -10,6 +10,10 @@ import {
 } from "./external-links"
 import { createTauriMainWindowVisibilityPort } from "./main-window-visibility"
 import { createTauriTendClient } from "./tauri-client"
+import {
+  createTauriBoardZoomPort,
+  installBoardZoomPort,
+} from "./use-board-zoom"
 
 const rootElement = document.querySelector("#root")
 
@@ -29,6 +33,10 @@ applyRememberedAppearance()
 // every link that leaves Tend goes through the shell — installed once, here,
 // rather than lent to each region.
 installExternalLinkPort(createTauriExternalLinkPort())
+
+// ⌘+ / ⌘− / ⌘0: the shell's own page zoom, installed the same way. The
+// browser harness installs nothing and keeps the browser's native zoom.
+installBoardZoomPort(createTauriBoardZoomPort())
 
 // The visibility port the App's attachment windows read.
 const mainWindowVisibility = createTauriMainWindowVisibilityPort()

@@ -23,7 +23,6 @@ import {
   ArrowLeft,
   ChevronDown,
   Leaf,
-  PinOff,
   RotateCcw,
   Search,
   Settings,
@@ -57,6 +56,7 @@ import {
   setContextColumnWidth,
   subscribeBoardPreferences,
 } from "./board-preferences"
+import { useBoardZoom } from "./use-board-zoom"
 import {
   clampHandWidth,
   columnWidthOf,
@@ -239,12 +239,13 @@ type ArchivedSessionsSurface = {
 
 /**
  * Where a context is held, on the one line a closed region keeps. One
- * machine name when the ledger and the definition agree; both names, the
- * held one first, when they do not — the disagreement is the drawing, not
- * a sentence about it. The pin's own control releases it: the ledger stops
- * overriding the definition and the next pass hosts it where the source
- * says. A machine still running sessions keeps the control shut — the
- * region's own session count is the reason, so nothing here repeats it.
+ * machine name when the ledger and the definition agree — a fact, so a
+ * chip. When they disagree the name becomes a dropdown holding exactly the
+ * two places the daemon can honour: the machine the ledger holds it on
+ * (current) and the machine the definition declares; choosing the declared
+ * one releases the hold and the next pass moves the context there. A
+ * machine still running sessions keeps the control shut — the region's own
+ * session count is the reason, so nothing here repeats it.
  */
 function MachinePin({
   pin,
@@ -267,38 +268,35 @@ function MachinePin({
   readonly onRelease: () => void
 }) {
   const adrift = pin.declared !== null && pin.declared !== pin.pinned
-  const held = pin.pinned !== "local"
+  const chipTone = `tend-chip machine-pin__machine${
+    adrift ? " tend-chip--warning" : " tend-chip--neutral"
+  }${unreachable ? " machine-pin__machine--unreachable" : ""}`
   return (
     <span className="machine-pin">
-      <span
-        className={`tend-chip machine-pin__machine${
-          adrift ? " tend-chip--warning" : " tend-chip--neutral"
-        }${unreachable ? " machine-pin__machine--unreachable" : ""}`}
-      >
-        {pin.pinned}
-      </span>
       {adrift ? (
-        <>
-          <span className="machine-pin__drift" aria-hidden="true">
-            →
-          </span>
-          <span className="tend-chip tend-chip--neutral machine-pin__machine">
-            {pin.declared}
-          </span>
-        </>
-      ) : null}
-      {held ? (
-        <button
-          className="machine-pin__release"
-          type="button"
-          aria-label={`Release ${title} from ${pin.pinned}`}
-          title={`Release ${title} from ${pin.pinned}`}
-          disabled={releasing || liveSessions > 0}
-          onClick={onRelease}
-        >
-          <PinOff size={13} aria-hidden="true" />
-        </button>
-      ) : null}
+        <span className="relative inline-flex min-w-0 items-center">
+          <select
+            className={`${chipTone} appearance-none cursor-pointer pe-5`}
+            aria-label={`Machine for ${title}`}
+            title={`Move ${title} to ${pin.declared}`}
+            disabled={releasing || liveSessions > 0}
+            value={pin.pinned}
+            onChange={(event) => {
+              if (event.target.value === pin.declared) onRelease()
+            }}
+          >
+            <option value={pin.pinned}>{pin.pinned}</option>
+            <option value={pin.declared ?? ""}>{pin.declared}</option>
+          </select>
+          <ChevronDown
+            className="pointer-events-none absolute end-1 text-muted"
+            size={12}
+            aria-hidden="true"
+          />
+        </span>
+      ) : (
+        <span className={chipTone}>{pin.pinned}</span>
+      )}
       {refusal === undefined ? null : (
         <span className="machine-pin__refusal" role="alert">
           {refusal}
@@ -525,11 +523,13 @@ function ContextRegion({
         <header
           className="context-region__header"
           onPointerDown={(event) => {
-            /* The fold toggle keeps its own pointer; everything else on the
-               title bar is the handle for dragging the context itself. */
+            /* The fold toggle and the machine pin keep their own pointer —
+               a press on the pin must switch machines, never lift the
+               region; everything else on the title bar is the handle for
+               dragging the context itself. */
             if (
               event.target instanceof HTMLElement &&
-              event.target.closest("button") !== null
+              event.target.closest("button, .machine-pin") !== null
             ) {
               return
             }
@@ -825,6 +825,7 @@ export function TendApp({
   const [archivedSessionsSurface, setArchivedSessionsSurface] =
     useState<ArchivedSessionsSurface | null>(null)
   const archivedSessionsRequest = useRef(0)
+  useBoardZoom()
   const archivedSessionsRef = useRef<HTMLElement | null>(null)
   const [settingsDraft, setSettingsDraft] = useState<TendSettings | null>(null)
   const [settingsSaveState, setSettingsSaveState] =

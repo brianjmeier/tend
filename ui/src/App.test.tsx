@@ -20,8 +20,10 @@ import { TendApp } from "./App"
 import {
   readBoardPreferences,
   reloadBoardPreferences,
+  setBoardZoom,
   setContextColumnWidth,
 } from "./board-preferences"
+import { installBoardZoomPort } from "./use-board-zoom"
 import { installExternalLinkPort } from "./external-links"
 import {
   createFakeTendClient,
@@ -3263,7 +3265,7 @@ describe("the machine pin", () => {
       (chip) => chip.textContent,
     )
 
-  test("prints one machine when the ledger and the definition agree", () => {
+  test("prints one machine as a plain chip when the ledger and the definition agree", () => {
     const view = render(
       <TendApp
         client={createFakeTendClient(
@@ -3276,13 +3278,13 @@ describe("the machine pin", () => {
     )
 
     expect(machineNamesIn(regionOf(view, "workers"))).toEqual(["local"])
-    /* Nothing holds a local context, so there is nothing to release. */
+    /* One machine is a fact, not a choice — no dropdown. */
     expect(
-      view.queryByRole("button", { name: /^Release Workers/ }),
+      view.queryByRole("combobox", { name: "Machine for Workers" }),
     ).toBeNull()
   })
 
-  test("prints both machines when the pin and the definition disagree", () => {
+  test("a disagreeing pin becomes a dropdown holding exactly both machines", () => {
     const view = render(
       <TendApp
         client={createFakeTendClient(
@@ -3294,14 +3296,17 @@ describe("the machine pin", () => {
       />,
     )
 
-    const region = regionOf(view, "workers")
-    expect(machineNamesIn(region)).toEqual(["dev-brian", "local"])
+    const machine = view.getByRole("combobox", {
+      name: "Machine for Workers",
+    }) as HTMLSelectElement
+    expect(machine.value).toBe("dev-brian")
     expect(
-      region.querySelector(".machine-pin__machine")?.className,
-    ).toContain("tend-chip--warning")
+      Array.from(machine.options).map((option) => option.value),
+    ).toEqual(["dev-brian", "local"])
+    expect(machine.className).toContain("tend-chip--warning")
   })
 
-  test("releasing a pin asks the daemon, and its refusal stands on the board", async () => {
+  test("choosing the declared machine asks the daemon; a refusal stands on the board", async () => {
     const released: string[] = []
     let refuse = true
     const client = createFakeTendClient(
@@ -3322,12 +3327,10 @@ describe("the machine pin", () => {
     )
     const view = render(<TendApp client={client} />)
 
-    const release = view.getByRole("button", {
-      name: "Release Workers from dev-brian",
+    const machine = view.getByRole("combobox", {
+      name: "Machine for Workers",
     })
-    await act(async () => {
-      fireEvent.click(release)
-    })
+    fireEvent.change(machine, { target: { value: "local" } })
     expect(released).toEqual(["workers"])
     await waitFor(() => {
       expect(
@@ -3337,9 +3340,7 @@ describe("the machine pin", () => {
     })
 
     refuse = false
-    await act(async () => {
-      fireEvent.click(release)
-    })
+    fireEvent.change(machine, { target: { value: "local" } })
     expect(released).toEqual(["workers", "workers"])
     await waitFor(() => {
       expect(
@@ -3348,7 +3349,7 @@ describe("the machine pin", () => {
     })
   })
 
-  test("a machine still running sessions keeps its release control shut", () => {
+  test("a machine still running sessions keeps its dropdown shut", () => {
     const view = render(
       <TendApp
         client={createFakeTendClient(
@@ -3362,7 +3363,7 @@ describe("the machine pin", () => {
 
     expect(
       view
-        .getByRole("button", { name: "Release Workers from dev-brian" })
+        .getByRole("combobox", { name: "Machine for Workers" })
         .hasAttribute("disabled"),
     ).toBe(true)
   })
@@ -3375,6 +3376,68 @@ describe("the machine pin", () => {
     )
 
     expect(machineNamesIn(regionOf(view, "workers"))).toEqual([])
+  })
+})
+
+describe("the board zoom", () => {
+  const withZoomPort = () => {
+    const applied: number[] = []
+    installBoardZoomPort({
+      apply: async (factor) => {
+        applied.push(factor)
+      },
+    })
+    return applied
+  }
+
+  afterEach(() => {
+    installBoardZoomPort()
+  })
+
+  test("⌘− and ⌘+ hand the shell a factor; ⌘0 stands it back up", () => {
+    const applied = withZoomPort()
+    render(
+      <TendApp
+        client={createFakeTendClient(ready([aContext("workers", "Workers")]))}
+      />,
+    )
+
+    fireEvent.keyDown(window, { key: "-", metaKey: true })
+    expect(applied).toEqual([0.9])
+    expect(readBoardPreferences().zoom).toBe(0.9)
+
+    fireEvent.keyDown(window, { key: "=", metaKey: true })
+    fireEvent.keyDown(window, { key: "=", metaKey: true })
+    expect(applied).toEqual([0.9, 1, 1.1])
+    expect(readBoardPreferences().zoom).toBe(1.1)
+
+    fireEvent.keyDown(window, { key: "0", metaKey: true })
+    expect(applied).toEqual([0.9, 1, 1.1, 1])
+    /* Standing scale is no preference at all — the document forgets it. */
+    expect(readBoardPreferences().zoom).toBeUndefined()
+  })
+
+  test("a remembered scale is applied at mount, once", () => {
+    setBoardZoom(1.2)
+    const applied = withZoomPort()
+    render(
+      <TendApp
+        client={createFakeTendClient(ready([aContext("workers", "Workers")]))}
+      />,
+    )
+    expect(applied).toEqual([1.2])
+  })
+
+  test("a plain minus keeps typing, and without a shell nothing listens", () => {
+    const applied = withZoomPort()
+    render(
+      <TendApp
+        client={createFakeTendClient(ready([aContext("workers", "Workers")]))}
+      />,
+    )
+    fireEvent.keyDown(window, { key: "-" })
+    expect(applied).toEqual([])
+    expect(readBoardPreferences().zoom).toBeUndefined()
   })
 })
 

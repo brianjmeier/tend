@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { buildContextViewModule } from "./context-view"
+import { DAEMON_SDK_SPECIFIERS } from "./context-view-surface"
 
 const viewFixture = () => {
   const root = mkdtempSync(join(tmpdir(), "tend-context-view-"))
@@ -72,7 +73,9 @@ describe("context view world fence", () => {
     expect(message).toContain("do that work in tend.context.ts")
   })
 
-  test.each(["tend", "tend/terminals"])(
+  /* Derived from the one list, so a fourth SDK entry point cannot ship
+     with its refusal unverified. */
+  test.each([...DAEMON_SDK_SPECIFIERS])(
     "refuses the daemon SDK specifier %s",
     async (specifier) => {
       const { viewPath } = viewFixture()

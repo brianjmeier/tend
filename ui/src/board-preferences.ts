@@ -48,6 +48,10 @@ export type BoardPreferences = {
    *  so the first paint of the next launch is already the right ramp instead
    *  of a dark flash waiting for the shell to answer. */
   readonly appearance?: "light" | "dark"
+  /** The scale this person's hand set the whole canvas to (⌘+/⌘−) —
+   *  absent at 1. A drawing preference like a column width, so it lives
+   *  here and never rides the wire. */
+  readonly zoom?: number
 }
 
 const EMPTY: BoardPreferences = {
@@ -91,13 +95,14 @@ const load = (): BoardPreferences => {
     return EMPTY
   }
   if (typeof document !== "object" || document === null) return EMPTY
-  const { appearance, collapsed, orders, contextOrder, widths } =
+  const { appearance, collapsed, orders, contextOrder, widths, zoom } =
     document as {
       readonly appearance?: unknown
       readonly collapsed?: unknown
       readonly orders?: unknown
       readonly contextOrder?: unknown
       readonly widths?: unknown
+      readonly zoom?: unknown
     }
   const cardOrders = new Map<string, readonly string[]>()
   if (typeof orders === "object" && orders !== null) {
@@ -121,6 +126,9 @@ const load = (): BoardPreferences => {
     columnWidths,
     ...(contextIds.length === 0 ? {} : { contextOrder: contextIds }),
     ...(appearance === "light" || appearance === "dark" ? { appearance } : {}),
+    ...(typeof zoom === "number" && zoomStands(zoom) && zoom !== 1
+      ? { zoom }
+      : {}),
   }
 }
 
@@ -137,6 +145,7 @@ const serialize = (preferences: BoardPreferences): string =>
     ...(preferences.contextOrder === undefined
       ? {}
       : { contextOrder: preferences.contextOrder }),
+    ...(preferences.zoom === undefined ? {} : { zoom: preferences.zoom }),
   })
 
 let snapshot: BoardPreferences | null = null
@@ -260,6 +269,26 @@ export const rememberAppearance = (appearance: "light" | "dark"): void =>
   commit((current) =>
     current.appearance === appearance ? current : { ...current, appearance },
   )
+
+/** The bounds a canvas scale must stand inside to be remembered. */
+export const BOARD_ZOOM_BOUNDS = { minimum: 0.5, maximum: 2 } as const
+
+const zoomStands = (zoom: number): boolean =>
+  Number.isFinite(zoom) &&
+  zoom >= BOARD_ZOOM_BOUNDS.minimum &&
+  zoom <= BOARD_ZOOM_BOUNDS.maximum
+
+/** The scale the person set the canvas to; 1 forgets it. */
+export const setBoardZoom = (zoom: number): void =>
+  commit((current) => {
+    if (!zoomStands(zoom)) return current
+    if (zoom === 1) {
+      if (current.zoom === undefined) return current
+      const { zoom: _, ...rest } = current
+      return rest
+    }
+    return current.zoom === zoom ? current : { ...current, zoom }
+  })
 
 /**
  * Forgets the contexts that are no longer on the board. A preference is

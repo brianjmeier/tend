@@ -324,6 +324,18 @@ fn native_open_external(url: String) -> Result<(), ExternalLinkIssue> {
     Ok(())
 }
 
+/// Hands the renderer's ⌘+/⌘− factor to the webview's own page zoom, which
+/// rescales CSS pixels whole — every rect, pointer, and written length stays
+/// in one coordinate space, so no renderer math has to know about it. The
+/// bounds mirror the renderer's own (`BOARD_ZOOM_BOUNDS`).
+#[tauri::command]
+fn native_set_zoom(window: tauri::WebviewWindow, factor: f64) -> Result<(), String> {
+    if !factor.is_finite() || !(0.5..=2.0).contains(&factor) {
+        return Err("The zoom factor must sit between 0.5 and 2.".to_string());
+    }
+    window.set_zoom(factor).map_err(|error| error.to_string())
+}
+
 const DIRECTORY_SUGGESTION_LIMIT: usize = 12;
 
 /// Complete a partially typed absolute (or ~-prefixed) path to existing
@@ -570,6 +582,7 @@ pub fn run() {
             native_settings_get,
             native_settings_update,
             native_open_external,
+            native_set_zoom,
             native_directory_suggestions,
             native_daemon_request,
             native_board_stream,

@@ -379,11 +379,23 @@ export const createSnapshotMerger = (options: {
       const owners = contextMachines(context.id)
       if (owners.size !== 1) return []
       const owner = [...owners][0]!
+      const pinned =
+        owner === "local" ? "local" : machines.get(owner)?.label ?? owner
+      const declared = declaredMachines.get(context.id) ?? null
+      /* An ssh machine answers to three spellings — the declaration's host,
+         the canonical `user@hostname` id, and the label the resolve gave
+         it. A declaration naming the machine that already holds the context
+         is agreement, whatever the spelling, so it is printed in the pin's
+         own words rather than drawn as drift. */
+      const ownerHost = owner.slice(owner.indexOf("@") + 1)
+      const agrees =
+        declared !== null &&
+        (declared === pinned || declared === owner || declared === ownerHost)
       return [
         {
           contextId: context.id,
-          pinned: owner === "local" ? "local" : machines.get(owner)?.label ?? owner,
-          declared: declaredMachines.get(context.id) ?? null,
+          pinned,
+          declared: agrees ? pinned : declared,
         },
       ]
     })

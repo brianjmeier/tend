@@ -9,6 +9,7 @@ import {
   reloadBoardPreferences,
   rememberAppearance,
   setBoardContextOrder,
+  setBoardZoom,
   setContextCardOrder,
   setContextCollapsed,
   setContextColumnWidth,
@@ -278,5 +279,31 @@ describe("the appearance the board last stood in", () => {
     writeDocument({ appearance: "sepia" })
 
     expect(readBoardPreferences().appearance).toBeUndefined()
+  })
+})
+
+describe("the scale the hand set the canvas to", () => {
+  test("stands in the one document and is read back", () => {
+    setBoardZoom(0.9)
+    expect(stored().zoom).toBe(0.9)
+    expect(readBoardPreferences().zoom).toBe(0.9)
+  })
+
+  test("a standing scale is no preference at all", () => {
+    setBoardZoom(0.9)
+    setBoardZoom(1)
+    expect(stored().zoom).toBeUndefined()
+    expect(readBoardPreferences().zoom).toBeUndefined()
+  })
+
+  test("a scale outside the bounds is never remembered", () => {
+    setBoardZoom(4)
+    expect(readBoardPreferences().zoom).toBeUndefined()
+
+    writeDocument({ zoom: 12 })
+    expect(readBoardPreferences().zoom).toBeUndefined()
+
+    writeDocument({ zoom: "large" })
+    expect(readBoardPreferences().zoom).toBeUndefined()
   })
 })

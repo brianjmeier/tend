@@ -623,6 +623,29 @@ test("a machine pin names the holder and what the definition declares beside it"
   ).toEqual({ contextId: "away", pinned: "dev-brian", declared: null })
 })
 
+test("one machine under two spellings is agreement, not drift", () => {
+  /* The ledger knows the holder by its canonical `user@hostname` id — the
+     resolve that would teach the merger its label has not happened yet —
+     while the definition says the bare host. The board once drew that as
+     `brian@dev.internal → dev.internal` with a control offering to "move"
+     a context to the machine it is already on. */
+  const local = mutableSource({ revision: 1, contexts: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const machine = merger.machine(
+    "brian@dev.internal",
+    "brian@dev.internal",
+  )
+  machine.registerContext("away", "Away")
+  merger.declareMachines(new Map([["away", "dev.internal"]]))
+  expect(
+    merger.current().machinePins?.find(({ contextId }) => contextId === "away"),
+  ).toEqual({
+    contextId: "away",
+    pinned: "brian@dev.internal",
+    declared: "brian@dev.internal",
+  })
+})
+
 test("a pin change alone publishes, and a context two machines claim takes none", () => {
   const local = mutableSource({
     revision: 1,
