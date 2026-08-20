@@ -58,6 +58,7 @@ export const SHARED_UI_ALIAS = "@ui/"
 export const DAEMON_SDK_SPECIFIERS: readonly string[] = Object.freeze([
   "tend",
   "tend/terminals",
+  "tend/agents",
 ])
 
 export const CONTEXT_VIEW_MODULES: Readonly<

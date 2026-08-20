@@ -1073,6 +1073,62 @@ describe("collectContextTransferFiles", () => {
     }
   })
 
+  test("every SDK specifier stays external even when a neighboring tsconfig maps it onto disk", async () => {
+    /* The live shape that once crash-looped the daemon: install-context-types
+       writes a tsconfig whose `paths` map `tend/agents` to a generated .d.ts
+       OUTSIDE the context directory. If a specifier is served by the runtime
+       but missing from DAEMON_SDK_SPECIFIERS, the transfer graph resolves it
+       through that mapping into files it can never project — and the whole
+       snapshot dies as "changed". One list, all three entries, or the fence
+       leaks. */
+    const root = await temporaryRoot()
+    const tree = join(root, "setup")
+    const contexts = join(tree, "contexts")
+    await mkdir(contexts, { recursive: true })
+    const directory = await contextDirectory(contexts, "toolish")
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      [
+        `import { defineContext, local } from "tend"`,
+        `import { zellij } from "tend/terminals"`,
+        `import { pi } from "tend/agents"`,
+        `export default defineContext({ id: "toolish", title: "Toolish",`,
+        `  machine: local({ terminal: zellij(), agent: pi() }) })`,
+      ].join("\n"),
+    )
+    const declarations = join(tree, "types", "modules", "src", "tend")
+    await mkdir(declarations, { recursive: true })
+    for (const name of ["index", "terminals", "agents"]) {
+      await writeFile(
+        join(declarations, `${name}.d.ts`),
+        `export declare const ${name}: unknown\n`,
+      )
+    }
+    await writeFile(
+      join(tree, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: {
+          baseUrl: ".",
+          paths: {
+            tend: ["./types/modules/src/tend/index.d.ts"],
+            "tend/terminals": ["./types/modules/src/tend/terminals.d.ts"],
+            "tend/agents": ["./types/modules/src/tend/agents.d.ts"],
+          },
+        },
+      }),
+    )
+
+    const snapshot = await collectContextTransferSnapshotInProcess(directory)
+    /* The declarations answer the editor, never the transfer: no mapped
+       file crosses into the snapshot. */
+    expect(
+      snapshot.files.some((file) => file.path.includes(".d.ts")),
+    ).toBe(false)
+    expect(snapshot.files.map((file) => file.path)).toContain(
+      "tend.context.ts",
+    )
+  })
+
   test("refuses an emitted tree whose successful resolver transcript selects a different captured module", async () => {
     const root = await temporaryRoot()
     const directory = await contextDirectory(root, "workers")
