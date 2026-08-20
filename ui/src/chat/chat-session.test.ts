@@ -1,0 +1,304 @@
+import { describe, expect, test } from "bun:test"
+
+import type { TendChatPort, TendChatStreamLine } from "../client"
+import { createChatController, type ChatController } from "./chat-session"
+
+/** A hand-cranked port: the test IS the daemon, and the schedule seam makes
+ *  every publish deliberate — no frames, no timers. */
+const world = (options?: {
+  transcript?: () => Promise<unknown>
+}) => {
+  let emit: ((line: TendChatStreamLine) => void) | undefined
+  let close: (() => void) | undefined
+  let subscribes = 0
+  const calls: string[] = []
+  const scheduled: (() => void)[] = []
+  const port: TendChatPort = {
+    subscribe: (_sessionId, handlers) => {
+      subscribes += 1
+      emit = handlers.onLine
+      close = handlers.onClosed
+      return () => {
+        calls.push("unsubscribe")
+      }
+    },
+    transcript: () => {
+      calls.push("transcript")
+      return (options?.transcript ?? (() => Promise.resolve({})))()
+    },
+    prompt: async (_id, input) => {
+      calls.push(`prompt:${input.mode ?? "plain"}`)
+    },
+    abort: async () => {
+      calls.push("abort")
+    },
+    respond: async (_id, requestId) => {
+      calls.push(`respond:${requestId}`)
+    },
+    configure: async () => {
+      calls.push("configure")
+    },
+    agentInfo: async () => ({}),
+  }
+  const controller: ChatController = createChatController(port, "sess-1", {
+    schedule: (run) => scheduled.push(run),
+    reconnectDelayMs: 5,
+  })
+  let renders = 0
+  controller.subscribe(() => {
+    renders += 1
+  })
+  const flush = (): void => {
+    while (scheduled.length > 0) scheduled.shift()!()
+  }
+  return {
+    controller,
+    calls,
+    emit: (line: TendChatStreamLine) => emit!(line),
+    close: () => close!(),
+    subscribes: () => subscribes,
+    flush,
+    renders: () => renders,
+    pendingFrames: () => scheduled.length,
+  }
+}
+
+const snapshotAt = (
+  revision: number,
+  messages: unknown[],
+  epoch = 1,
+): TendChatStreamLine => ({
+  kind: "snapshot",
+  state: {
+    epoch,
+    revision,
+    status: "idle",
+    messages,
+    queue: { steering: [], followUp: [] },
+    pendingRequests: [],
+    statusLines: {},
+    model: { id: "fake", name: "Fake" },
+    thinkingLevel: "high",
+    stats: null,
+    exit: null,
+  },
+})
+
+const textDelta = (revision: number, delta: string): TendChatStreamLine => ({
+  kind: "progress",
+  revision,
+  event: {
+    type: "message_update",
+    assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta },
+  },
+})
+
+describe("the chat controller", () => {
+  test("a 10k-delta storm coalesces to one publish per frame", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    const before = w.renders()
+
+    for (let i = 0; i < 10_000; i += 1) {
+      w.emit(textDelta(2 + i, "x"))
+    }
+    /* Ten thousand deltas, ONE pending frame — the storm never outruns the
+       scheduler. */
+    expect(w.pendingFrames()).toBe(1)
+    w.flush()
+    expect(w.renders()).toBe(before + 1)
+    const live = w.controller.getModel().live
+    expect(live?.textParts[0]?.length).toBe(10_000)
+  })
+
+  test("completed entries keep identity across snapshots that did not touch them", () => {
+    const w = world()
+    const userA = { role: "user", content: "first" }
+    const assistantA = {
+      role: "assistant",
+      content: [{ type: "text", text: "answer one" }],
+      stopReason: "stop",
+    }
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(1, [userA, assistantA]))
+    w.flush()
+    const firstEntries = w.controller.getModel().entries
+    expect(firstEntries.length).toBe(2)
+
+    /* The next settle re-reads the WHOLE list (fresh JSON, new references)
+       and appends a turn; the untouched rows keep their object identity. */
+    w.emit(
+      snapshotAt(2, [
+        JSON.parse(JSON.stringify(userA)),
+        JSON.parse(JSON.stringify(assistantA)),
+        { role: "user", content: "second" },
+      ]),
+    )
+    w.flush()
+    const nextEntries = w.controller.getModel().entries
+    expect(nextEntries.length).toBe(3)
+    expect(nextEntries[0]).toBe(firstEntries[0]!)
+    expect(nextEntries[1]).toBe(firstEntries[1]!)
+  })
+
+  test("a revision gap pulls the transcript once and applies it as the snapshot it is", async () => {
+    let answer: Record<string, unknown> = {}
+    const w = world({ transcript: () => Promise.resolve(answer) })
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(5, [{ role: "user", content: "seen" }]))
+    w.flush()
+
+    answer = {
+      held: true,
+      epoch: 1,
+      revision: 40,
+      status: "idle",
+      items: [
+        { role: "user", content: "seen" },
+        { role: "user", content: "missed" },
+      ],
+      pendingRequests: [],
+      statusLines: {},
+      thinkingLevel: "high",
+      stats: null,
+      exit: null,
+    }
+    /* Revision 6 was never seen: 5 → 12 is a hole. */
+    w.emit(textDelta(12, "lost paint"))
+    await Promise.resolve()
+    await Promise.resolve()
+    w.flush()
+
+    expect(w.calls).toContain("transcript")
+    expect(
+      w.controller
+        .getModel()
+        .entries.some((entry) => entry.kind === "user" && entry.text === "missed"),
+    ).toBe(true)
+  })
+
+  test("a new epoch resets the previous child's caches whole", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(3, [{ role: "user", content: "old life" }]))
+    w.flush()
+    expect(w.controller.getModel().entries.length).toBe(1)
+
+    w.emit({ kind: "hello", epoch: 2 })
+    w.flush()
+    expect(w.controller.getModel().entries.length).toBe(0)
+    expect(w.controller.getModel().epoch).toBe(2)
+
+    w.emit(snapshotAt(4, [{ role: "user", content: "new life" }], 2))
+    w.flush()
+    const entries = w.controller.getModel().entries
+    expect(entries.length).toBe(1)
+    expect(entries[0]?.kind === "user" && entries[0].text).toBe("new life")
+  })
+
+  test("a lost stream knocks again; the fresh greeting re-syncs", async () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(1, [{ role: "user", content: "before" }]))
+    w.flush()
+    expect(w.subscribes()).toBe(1)
+
+    w.close()
+    w.flush()
+    expect(w.controller.getModel().connection).toBe("lost")
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    expect(w.subscribes()).toBe(2)
+    /* The new daemon greets; the panel is live again without a remount. */
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(2, [{ role: "user", content: "before" }]))
+    w.flush()
+    expect(w.controller.getModel().connection).toBe("live")
+  })
+
+  test("a mid-run snapshot retires one optimistic copy per NEWLY confirmed one", async () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    /* History already contains this exact sentence. */
+    w.emit(snapshotAt(1, [{ role: "user", content: "do it" }]))
+    w.flush()
+
+    await w.controller.prompt("do it")
+    w.flush()
+    expect(
+      w.controller.getModel().entries.filter((entry) => entry.kind === "user")
+        .length,
+    ).toBe(2)
+
+    /* A dialog snapshot arrives mid-run WITHOUT the new message folded yet:
+       the optimistic copy must survive — history is not confirmation. */
+    w.emit({
+      kind: "snapshot",
+      state: {
+        epoch: 1,
+        revision: 2,
+        status: "running",
+        messages: [{ role: "user", content: "do it" }],
+      },
+    })
+    w.flush()
+    expect(
+      w.controller.getModel().entries.filter((entry) => entry.kind === "user")
+        .length,
+    ).toBe(2)
+
+    /* And once the daemon folds it, exactly one optimistic copy retires. */
+    w.emit({
+      kind: "snapshot",
+      state: {
+        epoch: 1,
+        revision: 3,
+        status: "running",
+        messages: [
+          { role: "user", content: "do it" },
+          { role: "user", content: "do it" },
+        ],
+      },
+    })
+    w.flush()
+    expect(
+      w.controller.getModel().entries.filter((entry) => entry.kind === "user")
+        .length,
+    ).toBe(2)
+  })
+
+  test("an end line marks the conversation over; stop unsubscribes", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({ kind: "end" })
+    w.flush()
+    expect(w.controller.getModel().connection).toBe("over")
+    w.controller.stop()
+    expect(w.calls).toContain("unsubscribe")
+  })
+
+  test("prompting mid-run steers; images mid-run refuse without a wire call", async () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({
+      kind: "snapshot",
+      state: { epoch: 1, revision: 1, status: "running", messages: [] },
+    })
+    w.flush()
+
+    await w.controller.prompt("steer this")
+    expect(w.calls).toContain("prompt:steer")
+
+    await w.controller.prompt("with a picture", [
+      { type: "image", data: "aGk=", mimeType: "image/png" },
+    ])
+    expect(w.calls.filter((call) => call.startsWith("prompt:")).length).toBe(1)
+    w.flush()
+    expect(
+      w.controller
+        .getModel()
+        .notices.some((notice) => notice.message.includes("Images ride only")),
+    ).toBe(true)
+  })
+})

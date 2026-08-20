@@ -18,6 +18,8 @@
 
 import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core"
 
+import { createChatStreamConsumer } from "./chat/chat-stream"
+
 import { hasExactKeys, isRecord } from "../../src/wire-vocabulary"
 import {
   createBoardStreamConsumer,
@@ -74,6 +76,8 @@ export type NativeInvoke = (
     | "native_settings_get"
     | "native_settings_update"
     | "native_board_stream"
+    | "native_conversation_stream"
+    | "native_conversation_stream_stop"
     | "native_daemon_request"
     | "native_attachment_attach"
     | "native_attachment_write"
@@ -1056,6 +1060,80 @@ export const createTauriTendClient = (
         decodeArchivedSessions(
           await callProcedure(invoke, "sessions.archived", {}),
         ),
+    },
+    /* The conversation surface (chat-surface S7): the stream rides its own
+       native channel — same replace-and-cancel slot discipline as the
+       board's — and the verbs ride the unary bridge like every other. */
+    chat: {
+      subscribe: (sessionId, handlers) => {
+        let cancelled = false
+        const consumer = createChatStreamConsumer({
+          onLine: (line) => {
+            if (!cancelled) handlers.onLine(line)
+          },
+          onProtocolFailure: () => {
+            if (!cancelled) handlers.onClosed()
+          },
+          onClosed: () => {
+            if (!cancelled) handlers.onClosed()
+          },
+        })
+        const channel = (options.createChannel ?? createTauriChannel)()
+        channel.onmessage = (event) => {
+          if (cancelled || !isRecord(event)) return
+          if (
+            event.kind === "chunk" &&
+            Array.isArray(event.bytes) &&
+            event.bytes.every(isByte)
+          ) {
+            consumer.receive(Uint8Array.from(event.bytes as number[]))
+          } else if (event.kind === "closed") {
+            consumer.closed()
+          }
+        }
+        void invoke("native_conversation_stream", { sessionId, channel }).then(
+          () => {
+            if (!cancelled) consumer.closed()
+          },
+          () => {
+            if (!cancelled) consumer.closed()
+          },
+        )
+        return () => {
+          cancelled = true
+          /* Folding the stage must CLOSE the native stream, not merely go
+             deaf to it — a daemon subscription with no listener is a leak.
+             Safe against the replace-and-cancel slot because React runs the
+             old panel's cleanup before the next panel's effect opens. */
+          void invoke("native_conversation_stream_stop").catch(() => {})
+        }
+      },
+      transcript: (sessionId) =>
+        callProcedure(invoke, "sessions.transcript", { id: sessionId }),
+      prompt: async (sessionId, input) => {
+        await callProcedure(invoke, "sessions.prompt", {
+          id: sessionId,
+          ...input,
+        })
+      },
+      abort: async (sessionId) => {
+        await callProcedure(invoke, "sessions.abort", { id: sessionId })
+      },
+      respond: async (sessionId, requestId, response) => {
+        await callProcedure(invoke, "sessions.respond", {
+          id: sessionId,
+          requestId,
+          response,
+        })
+      },
+      configure: async (sessionId, change) => {
+        await callProcedure(invoke, "sessions.configure", {
+          id: sessionId,
+          ...change,
+        })
+      },
+      agentInfo: (sessionId) =>
+        callProcedure(invoke, "sessions.agentInfo", { id: sessionId }),
     },
     fetchViewBundle: (href) => fetchViewBundleOverBridge(invoke, href),
     /* The §8 dispatcher: the context's own action route, the answer's JSON

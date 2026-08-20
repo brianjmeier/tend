@@ -232,6 +232,67 @@ export interface TendSessionVerbsPort {
   readonly archived: () => Promise<readonly TendArchivedSession[]>
 }
 
+// ---------------------------------------------------------------------------
+// Conversations (chat-surface S7): the chat port.
+// ---------------------------------------------------------------------------
+
+/**
+ * One line of a conversation stream, decoded to the envelope only. The
+ * payloads (`state`, `event`) are pi-shaped and read tolerantly by the chat
+ * controller — an exact-key decode here would break every time pi grows a
+ * field, and pi's side of the boundary is somebody else's protocol.
+ */
+export type TendChatStreamLine =
+  | { readonly kind: "hello"; readonly epoch: number }
+  | { readonly kind: "snapshot"; readonly state: unknown }
+  | {
+      readonly kind: "progress"
+      readonly revision: number
+      readonly event: unknown
+    }
+  /** The conversation left the board — the stream is over, not idle. */
+  | { readonly kind: "end" }
+
+export type TendChatImage = {
+  readonly type: "image"
+  readonly data: string
+  readonly mimeType: string
+}
+
+/** The conversation surface (chat-surface §5): one stream in, the verbs
+ *  out. Implemented by the shell bridge and the live harness; refused
+ *  politely by the daemonless fake. */
+export interface TendChatPort {
+  /** Open the session's conversation stream. Answers the disposer. */
+  readonly subscribe: (
+    sessionId: string,
+    handlers: {
+      readonly onLine: (line: TendChatStreamLine) => void
+      readonly onClosed: () => void
+    },
+  ) => () => void
+  /** The pull-read: `sessions.transcript`, answered tolerantly. */
+  readonly transcript: (sessionId: string) => Promise<unknown>
+  readonly prompt: (
+    sessionId: string,
+    input: {
+      readonly message: string
+      readonly images?: readonly TendChatImage[]
+      readonly mode?: "steer" | "followUp"
+    },
+  ) => Promise<void>
+  readonly abort: (sessionId: string) => Promise<void>
+  readonly respond: (
+    sessionId: string,
+    requestId: string,
+    response: object,
+  ) => Promise<void>
+  /** One control change per call: {model} | {thinkingLevel} | {compact}. */
+  readonly configure: (sessionId: string, change: object) => Promise<void>
+  /** The agent's palette: commands, models, thinking levels, stats. */
+  readonly agentInfo: (sessionId: string) => Promise<unknown>
+}
+
 export interface TendClientPort {
   readonly getState: () => TendClientState
   readonly subscribe: (listener: () => void) => () => void
@@ -250,6 +311,8 @@ export interface TendClientPort {
   readonly releaseContext: (contextId: string) => Promise<void>
   readonly sessions: TendSessionVerbsPort
   readonly attachment: TendAttachmentPort
+  /** The conversation surface (chat-surface S7). */
+  readonly chat: TendChatPort
   /** The §8 view pipeline's read: the built bundle behind a snapshot's
    *  `view.href`, immutable per fingerprint — the source the loader
    *  blob-imports. */
@@ -280,6 +343,7 @@ export interface FakeTendClientOptions {
   readonly releaseContext?: (contextId: string) => Promise<void>
   readonly sessions?: TendSessionVerbsPort
   readonly attachment?: TendAttachmentPort
+  readonly chat?: TendChatPort
   readonly fetchViewBundle?: (href: string) => Promise<string>
   readonly dispatchAction?: (
     contextId: string,
@@ -346,6 +410,25 @@ const attachmentUnavailable: TendAttachmentPort = {
     Promise.reject(new Error("The Tend session attachment is unavailable.")),
 }
 
+const chatUnavailableRefusal = (): Promise<never> =>
+  Promise.reject(new Error("Conversations are unavailable here."))
+
+/** The daemonless refusal, like the attachment's: a stream that closes
+ *  immediately, verbs that say why. A test that needs a conversation
+ *  passes its own port. */
+const chatUnavailable: TendChatPort = {
+  subscribe: (_sessionId, handlers) => {
+    queueMicrotask(handlers.onClosed)
+    return () => {}
+  },
+  transcript: chatUnavailableRefusal,
+  prompt: chatUnavailableRefusal,
+  abort: chatUnavailableRefusal,
+  respond: chatUnavailableRefusal,
+  configure: chatUnavailableRefusal,
+  agentInfo: chatUnavailableRefusal,
+}
+
 export interface FakeTendClient extends TendClientPort {
   readonly publish: (state: TendClientState) => void
 }
@@ -386,6 +469,7 @@ export const createFakeTendClient = (
     releaseContext: options.releaseContext ?? noDaemon,
     sessions: options.sessions ?? sessionVerbsUnavailable,
     attachment: options.attachment ?? attachmentUnavailable,
+    chat: options.chat ?? chatUnavailable,
     fetchViewBundle: options.fetchViewBundle ?? noDaemon,
     dispatchAction: options.dispatchAction ?? noDaemon,
     publish,

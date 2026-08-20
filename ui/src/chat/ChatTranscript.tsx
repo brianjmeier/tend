@@ -1,0 +1,122 @@
+/**
+ * The transcript: end-anchored, tail-following while pinned, windowed so a
+ * ten-thousand-turn conversation renders its recent page rather than its
+ * life story. "Show earlier" widens the window by pages; jump-to-latest
+ * re-pins. Completed rows are memoized (`ChatMessage`) and keep identity
+ * across snapshots, so the live tail is the only thing that repaints per
+ * delta.
+ */
+
+import { useEffect, useRef, useState } from "react"
+
+import type { ChatModel } from "./chat-session"
+import {
+  ChatMessage,
+  LiveTailView,
+  RequestCard,
+  speakerOf,
+  type Speaker,
+} from "./ChatMessage"
+
+/** The window's page: how many entries "show earlier" reveals at a time. */
+const PAGE = 200
+
+export const ChatTranscript = ({
+  model,
+  respond,
+}: {
+  model: ChatModel
+  respond: (requestId: string, response: object) => void
+}) => {
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const pinnedRef = useRef(true)
+  const [visibleCount, setVisibleCount] = useState(PAGE)
+  const [, repaint] = useState(0)
+
+  useEffect(() => {
+    const element = scrollRef.current
+    if (element !== null && pinnedRef.current) {
+      element.scrollTop = element.scrollHeight
+    }
+  }, [model])
+
+  const total = model.entries.length
+  const start = Math.max(0, total - visibleCount)
+  const shown = start === 0 ? model.entries : model.entries.slice(start)
+
+  /* Speaker-change ticks: one pass over what the transcript will show. The
+     window's first visible entry keeps its tick — it opens the page. */
+  let previousSpeaker: Speaker = null
+  const rows = shown.map((entry) => {
+    const speaker = speakerOf(entry)
+    const showTick = speaker !== null && speaker !== previousSpeaker
+    previousSpeaker = speaker
+    return { entry, showTick }
+  })
+  const liveShowsTick = previousSpeaker !== "pi" && model.live !== null
+  const running = model.status === "running"
+
+  return (
+    <>
+      <div
+        ref={scrollRef}
+        className="chat-transcript"
+        onScroll={(e) => {
+          const el = e.currentTarget
+          const pinned = el.scrollTop + el.clientHeight >= el.scrollHeight - 48
+          if (pinned !== pinnedRef.current) {
+            pinnedRef.current = pinned
+            repaint((n) => n + 1)
+          }
+        }}
+      >
+        <div className="chat-transcript__inner">
+          {start > 0 ? (
+            <button
+              type="button"
+              className="chat-earlier"
+              onClick={() => setVisibleCount((count) => count + PAGE)}
+            >
+              show {Math.min(PAGE, start)} earlier · {start} above
+            </button>
+          ) : null}
+          {rows.map(({ entry, showTick }) => (
+            <ChatMessage key={entry.key} entry={entry} showTick={showTick} />
+          ))}
+          {model.live !== null ? (
+            <LiveTailView live={model.live} showTick={liveShowsTick} />
+          ) : null}
+          {running && model.live === null ? (
+            <p className="chat-working type-hand-note">working…</p>
+          ) : null}
+          {model.pendingRequests.map((request) => (
+            <RequestCard key={request.id} request={request} respond={respond} />
+          ))}
+          {model.exit !== null ? (
+            <p className="chat-receipt chat-receipt--error">
+              the agent exited ({model.exit.code ?? "?"}) {model.exit.stderrTail.slice(-300)}
+            </p>
+          ) : null}
+          {model.connection === "over" ? (
+            <p className="chat-receipt">this conversation left the board</p>
+          ) : null}
+        </div>
+      </div>
+
+      {!pinnedRef.current && running ? (
+        <button
+          type="button"
+          className="chat-jump"
+          onClick={() => {
+            pinnedRef.current = true
+            const el = scrollRef.current
+            if (el !== null) el.scrollTop = el.scrollHeight
+            repaint((n) => n + 1)
+          }}
+        >
+          jump to latest
+        </button>
+      ) : null}
+    </>
+  )
+}

@@ -1,4 +1,8 @@
-import { expect, test } from "bun:test"
+import { expect, test, setDefaultTimeout } from "bun:test"
+
+/* Worker-per-call tests spawn real processes; under a loaded machine the
+   default 5s per-test bound flakes. The bound is about hangs, not speed. */
+setDefaultTimeout(30_000)
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"

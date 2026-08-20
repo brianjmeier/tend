@@ -1861,7 +1861,10 @@ export function TendApp({
         event.target.closest(
           ".terminal-panel, .dialog-layer, .archived-sessions, " +
             ".session-window, .session-card--editing, " +
-            ".session-card__rename-form, .session-card__mail",
+            ".session-card__rename-form, .session-card__mail, " +
+            /* A streaming chat owns its Esc (abort); at rest the key falls
+               through and folds — one press never does both. */
+            ".chat-panel[data-running]",
         ) !== null
       ) {
         return

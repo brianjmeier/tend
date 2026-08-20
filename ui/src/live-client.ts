@@ -10,7 +10,9 @@
  */
 
 import { createBoardStreamConsumer } from "./board-stream"
+import { createChatStreamConsumer } from "./chat/chat-stream"
 import type {
+  TendChatPort,
   TendClientPort,
   TendClientState,
   TendMailboxPage,
@@ -36,6 +38,69 @@ const rpc = async (name: string, body: object): Promise<unknown> => {
     throw new Error(message)
   }
   return text === "" ? {} : (JSON.parse(text) as unknown)
+}
+
+/** The conversation surface over the same `/v1` proxy the board rides —
+ *  which is exactly the mobile-readiness proof: a browser tab speaks the
+ *  whole chat with zero new transport. */
+const liveChatPort: TendChatPort = {
+  subscribe: (sessionId, handlers) => {
+    let cancelled = false
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+    const consumer = createChatStreamConsumer({
+      onLine: (line) => {
+        if (!cancelled) handlers.onLine(line)
+      },
+      onProtocolFailure: () => {
+        if (!cancelled) handlers.onClosed()
+      },
+      onClosed: () => {
+        if (!cancelled) handlers.onClosed()
+      },
+    })
+    void (async () => {
+      try {
+        const response = await fetch(
+          `/v1/sessions/${sessionId}/conversation/stream`,
+        )
+        if (!response.ok || response.body === null) {
+          throw new Error(`the stream answered ${response.status}`)
+        }
+        reader = response.body.getReader()
+        if (cancelled) {
+          /* The unsubscribe raced the fetch: close what just opened. */
+          await reader.cancel().catch(() => {})
+          return
+        }
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done || cancelled) break
+          consumer.receive(value)
+        }
+      } catch {
+        /* fall through to closed */
+      }
+      if (!cancelled) consumer.closed()
+    })()
+    return () => {
+      cancelled = true
+      void reader?.cancel().catch(() => {})
+    }
+  },
+  transcript: (sessionId) => rpc("sessions.transcript", { id: sessionId }),
+  prompt: async (sessionId, input) => {
+    await rpc("sessions.prompt", { id: sessionId, ...input })
+  },
+  abort: async (sessionId) => {
+    await rpc("sessions.abort", { id: sessionId })
+  },
+  respond: async (sessionId, requestId, response) => {
+    await rpc("sessions.respond", { id: sessionId, requestId, response })
+  },
+  configure: async (sessionId, change) => {
+    await rpc("sessions.configure", { id: sessionId, ...change })
+  },
+  agentInfo: (sessionId) => rpc("sessions.agentInfo", { id: sessionId }),
 }
 
 export const createLiveTendClient = (): TendClientPort => {
@@ -182,6 +247,7 @@ export const createLiveTendClient = (): TendClientPort => {
       resize: async () => {},
       detach: async () => {},
     },
+    chat: liveChatPort,
     fetchViewBundle: async (href) => {
       const response = await fetch(href)
       if (!response.ok) throw new Error(`the view bundle answered ${response.status}`)

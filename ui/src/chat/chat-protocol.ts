@@ -1,0 +1,64 @@
+/**
+ * The pi shapes the chat renderer reads — deliberately tolerant. Every
+ * field the renderer does not read stays `unknown`; pi may grow fields and
+ * this surface must survive strangers. (The exact-decoded half of the wire
+ * is the envelope, in `chat-stream.ts`.)
+ */
+
+export type Json = Record<string, unknown>
+
+export type TextBlock = { type: "text"; text: string }
+export type ThinkingBlock = { type: "thinking"; thinking: string }
+export type ToolCallBlock = {
+  type: "toolCall"
+  id: string
+  name: string
+  arguments: Json
+}
+export type AssistantBlock = TextBlock | ThinkingBlock | ToolCallBlock
+
+export type PiMessage = {
+  role: string
+  content?: unknown
+  /* assistant */
+  stopReason?: string
+  model?: string
+  errorMessage?: string
+  /* toolResult */
+  toolCallId?: string
+  toolName?: string
+  isError?: boolean
+  details?: unknown
+  /* bashExecution */
+  command?: string
+  output?: string
+  exitCode?: number | null
+  /* custom (extension-authored) */
+  customType?: string
+  display?: boolean
+}
+
+export type PiCommandInfo = {
+  name: string
+  description?: string
+  source: "extension" | "prompt" | "skill"
+  location?: string
+}
+
+export type PendingRequest = Json & { id: string; method: string }
+
+/** The conversation snapshot as the stream carries it — the daemon's
+ *  ConversationState, read tolerantly. */
+export type ConversationSnapshot = {
+  epoch?: number
+  revision?: number
+  status?: string
+  messages?: unknown[]
+  queue?: { steering?: unknown[]; followUp?: unknown[] }
+  pendingRequests?: PendingRequest[]
+  statusLines?: Record<string, string>
+  model?: unknown
+  thinkingLevel?: string | null
+  stats?: unknown
+  exit?: { code: number | null; stderrTail: string } | null
+}

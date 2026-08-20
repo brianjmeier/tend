@@ -153,6 +153,14 @@ impl NativeState {
         replace_board_stream_cancellation(&self.conversation_stream_cancellation)
     }
 
+    fn cancel_conversation_stream(&self) {
+        if let Ok(mut current) = self.conversation_stream_cancellation.lock()
+            && let Some(cancellation) = current.take()
+        {
+            cancellation.store(true, Ordering::Release);
+        }
+    }
+
     fn cancel_board_streams(&self) {
         for slot in [
             &self.board_stream_cancellation,
@@ -406,6 +414,16 @@ async fn native_conversation_stream(
     .map_err(|_| BridgeIssue::unavailable())?
 }
 
+/// Close the standing conversation stream (the panel folded). Opening a new
+/// one replaces the slot anyway; this is for closing WITHOUT reopening.
+#[tauri::command]
+async fn native_conversation_stream_stop(
+    state: State<'_, NativeState>,
+) -> Result<(), BridgeIssue> {
+    state.cancel_conversation_stream();
+    Ok(())
+}
+
 #[tauri::command]
 async fn native_attachment_attach(
     attachment_id: String,
@@ -556,6 +574,7 @@ pub fn run() {
             native_daemon_request,
             native_board_stream,
             native_conversation_stream,
+            native_conversation_stream_stop,
             native_attachment_attach,
             native_attachment_write,
             native_attachment_resize,

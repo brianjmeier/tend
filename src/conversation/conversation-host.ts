@@ -427,9 +427,13 @@ export const createConversationHost = (options: {
       event,
     })
     if (coarse) {
-      /* The coarse transition lands on the board NOW — a reconcile that
-         cannot re-read the transcript must not leave the glance saying
-         running forever. */
+      /* A coarse transition is snapshot truth (a dialog joined the pending
+         queue, the agent started): subscribers hear it as the snapshot it
+         is — the progress line alone would leave a consumer that missed it
+         waiting on a settle that a blocked dialog forbids. */
+      broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
+      /* And it lands on the board NOW — a reconcile that cannot re-read
+         the transcript must not leave the glance saying running forever. */
       writeSummaryReported(entry)
     }
     if (event.type === "agent_settled") {

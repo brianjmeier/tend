@@ -114,6 +114,9 @@ export const reduceConversationEvent = (
       }
     }
     case "queue_update":
+      /* Coarse: the queue is snapshot-owned (the composer's chips read it)
+         and it moves at user pace — a steer or follow-up per gesture, never
+         per delta. */
       return {
         state: {
           ...state,
@@ -127,7 +130,7 @@ export const reduceConversationEvent = (
               : [],
           },
         },
-        coarse: false,
+        coarse: true,
       }
     case "extension_ui_request": {
       const method = typeof event.method === "string" ? event.method : ""

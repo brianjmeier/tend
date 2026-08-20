@@ -184,6 +184,32 @@ decision, why.)
   last+1 pulls `sessions.transcript` once and applies it as a snapshot;
   ordinary lag needs nothing (the stream's coalescing law already follows
   drops with a whole snapshot).
+- **S7 review triage (Codex gpt-5.6-sol, 9 findings; follow-up pass, 5).**
+  All lifecycle/authority findings taken: mount-owned subscriptions with a
+  native stop command (`native_conversation_stream_stop`), controller
+  self-reconnect after daemon restarts (fresh greeting re-syncs, no
+  remount), reconcile guarded by epoch+revision with stale progress
+  skipped, snapshot authority total (absent messages wipes; optimistic
+  copies retire one-per-NEWLY-confirmed, never against history), mid-run
+  snapshots reconnect in-flight tools to their live execution state,
+  panel-root Esc from any focus (palette dismiss deliberately outranks —
+  one press dismisses, the next aborts), exact envelope both directions
+  (unknown AND missing keys refuse; hello-first; buildId equality), agentInfo
+  generation guard, wake refusals hand the words back to the composer.
+  **Declined:** rewriting chat.css into styles.css Tailwind utilities — the
+  sheet is the Brian-approved M0 look; its two invented raw colors were
+  tokenized (`--accent-wash`, accent color-mix) and nothing else invents a
+  value.
+- **S8 — coarse transitions broadcast the snapshot they are.** Found live:
+  a dialog (and a queue change) reached subscribers only as a progress
+  line, which the controller rightly ignores for snapshot-owned facts — so
+  the card never appeared until a settle a blocked dialog forbids. The
+  host now broadcasts the ConversationState snapshot on every coarse
+  transition; queue_update joined the coarse set (user-paced).
+- **Full-suite flake fix (babysitter law):** the discovery-worker tests
+  spawn a process per call and blew bun's default 5s per-test bound on a
+  loaded machine — failing at the BASE commit too. `setDefaultTimeout(30s)`
+  in the two files; the bound is about hangs, not speed.
 - **S1 — summary statuses are exactly `idle | running | waiting | exited`**
   (the plan's §5 list). "Resting" is not a fifth status: a resting
   conversation is `exited` at the conversation level plus the session's

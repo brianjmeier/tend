@@ -27,6 +27,7 @@ import { useEffect, useState } from "react"
 
 import type { TendAppearance } from "./appearance"
 import type { TendBoardSession, TendClientPort } from "./client"
+import { ChatPanel } from "./chat/ChatPanel"
 import { TendLoader } from "./tend-ui"
 import { TerminalAttachmentPanel } from "./TerminalAttachmentPanel"
 
@@ -68,6 +69,19 @@ export function Stage({
     )
   }
   const name = session.displayName.length > 0 ? session.displayName : session.id
+  /* A conversation session's stage is the chat, alive or resting — the
+     panel itself offers wake-on-send, so the resting affordance below stays
+     terminal-only. An rpc child has no TTY and there is deliberately no
+     "Screen" toggle; the escape hatch is a sibling shell in the same cwd. */
+  if (session.conversation !== undefined) {
+    return (
+      <section className="stage" aria-label={`${name} on stage`}>
+        {/* Keyed on the session so switching focus opens the new session's
+            stream instead of writing into the old one. */}
+        <ChatPanel key={session.id} client={client} session={session} />
+      </section>
+    )
+  }
   if (!session.alive) {
     return (
       <section className="stage" aria-label={`${name} on stage`}>

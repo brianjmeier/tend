@@ -1,4 +1,8 @@
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test, setDefaultTimeout } from "bun:test"
+
+/* Discovery rides a worker process per call; a loaded machine can blow
+   the default 5s per-test bound without anything being wrong. */
+setDefaultTimeout(30_000)
 import {
   mkdir,
   mkdtemp,
