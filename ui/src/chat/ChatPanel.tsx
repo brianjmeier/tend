@@ -75,6 +75,12 @@ const ConnectedChatPanel = ({
   const resting = !session.alive && !waking
   const alive = session.alive
 
+  /* A resting session's words come off the durable record (D5): one pull,
+     applied only while nothing live has spoken. */
+  useEffect(() => {
+    if (!alive) void controller.seed()
+  }, [alive, controller])
+
   /* The palette and the control facts, once the child answers — and again
      after a wake (the epoch changes, the palette may too). */
   useEffect(() => {
@@ -143,7 +149,10 @@ const ConnectedChatPanel = ({
   /* Wake-on-send (§5): revive through the ordinary verb, then speak. The
      composer is live on a resting session precisely for this gesture. A
      refused wake rethrows so the composer can hand the words back. */
-  const wakeAndPrompt = async (message: string): Promise<void> => {
+  const wakeAndPrompt = async (
+    message: string,
+    images?: import("../client").TendChatImage[],
+  ): Promise<void> => {
     setWaking(true)
     try {
       await client.sessions.revive(sessionId)
@@ -158,7 +167,7 @@ const ConnectedChatPanel = ({
     } finally {
       setWaking(false)
     }
-    await controller.prompt(message)
+    await controller.prompt(message, images)
   }
 
   const running = model.status === "running" && alive
@@ -256,13 +265,16 @@ const ConnectedChatPanel = ({
         sessionId={sessionId}
         commands={commands}
         resting={resting}
-        onPrompt={(message) =>
-          resting ? wakeAndPrompt(message) : controller.prompt(message)
+        onPrompt={(message, images) =>
+          resting
+            ? wakeAndPrompt(message, images)
+            : controller.prompt(message, images)
         }
         onFollowUp={(message) => controller.followUp(message)}
         onAbort={() => void controller.abort()}
         onCycleModel={cycleModel}
         onCycleThinking={cycleThinking}
+        onNotice={(message) => controller.notify("error", message)}
       />
     </div>
   )

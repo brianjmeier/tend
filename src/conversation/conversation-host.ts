@@ -29,7 +29,7 @@
  * session file; the state document never carries them.
  */
 
-import { mkdir } from "node:fs/promises"
+import { mkdir, readFile, stat } from "node:fs/promises"
 import { join } from "node:path"
 
 import { createProgramAdapterPathPolicy } from "../program-adapters/source"
@@ -78,6 +78,77 @@ const requireAnswer = (answer: {
       `pi refused the ${answer.command}: ${answer.error ?? "no answer"}.`,
     )
   }
+}
+
+/** How much of a resting transcript one read returns — the tail, which is
+ *  what a windowed panel shows anyway. */
+const RESTING_TRANSCRIPT_MESSAGE_CAP = 500
+const RESTING_TRANSCRIPT_MAX_BYTES = 64 * 1024 * 1024
+
+/**
+ * Read a resting session's transcript straight from pi's session JSONL —
+ * with local types, never pi's library (decision D5). The file is a header
+ * line plus an id/parentId entry tree; the active path is the chain from
+ * the last entry back to the root, and the messages on it are the
+ * transcript. Read tolerantly: this is pi's file, and a line we do not
+ * understand is skipped, not fatal.
+ */
+export const readRestingTranscript = async (
+  sessionFile: string,
+): Promise<unknown[]> => {
+  let text: string
+  try {
+    /* The bound is judged on the FILE's bytes, before anything loads. */
+    const stats = await stat(sessionFile)
+    if (!stats.isFile() || stats.size > RESTING_TRANSCRIPT_MAX_BYTES) return []
+    text = await readFile(sessionFile, "utf8")
+  } catch {
+    return []
+  }
+  type Entry = {
+    id?: unknown
+    parentId?: unknown
+    type?: unknown
+    message?: unknown
+  }
+  const entries: Entry[] = []
+  for (const line of text.split("\n")) {
+    if (line.trim() === "") continue
+    try {
+      const parsed = JSON.parse(line) as Entry
+      if (typeof parsed === "object" && parsed !== null) entries.push(parsed)
+    } catch {
+      /* pi's file, pi's business */
+    }
+  }
+  const byId = new Map<string, Entry>()
+  for (const entry of entries) {
+    if (typeof entry.id === "string") byId.set(entry.id, entry)
+  }
+  /* Walk the active path from the leaf — the LAST id-bearing entry. */
+  const leaf = [...entries].reverse().find((entry) => typeof entry.id === "string")
+  const path: Entry[] = []
+  let cursor: Entry | undefined = leaf
+  const visited = new Set<string>()
+  while (cursor !== undefined) {
+    if (typeof cursor.id === "string") {
+      if (visited.has(cursor.id)) break
+      visited.add(cursor.id)
+    }
+    path.push(cursor)
+    cursor =
+      typeof cursor.parentId === "string" ? byId.get(cursor.parentId) : undefined
+  }
+  path.reverse()
+  const messagesOf = (source: Entry[]): unknown[] =>
+    source
+      .filter((entry) => entry.type === "message" && entry.message !== undefined)
+      .map((entry) => entry.message)
+  /* A strange trailing line must not blank the transcript: when the walked
+     path carries no messages but the file does, file order stands in. */
+  const walked = messagesOf(path)
+  const chosen = walked.length > 0 ? walked : messagesOf(entries)
+  return chosen.slice(-RESTING_TRANSCRIPT_MESSAGE_CAP)
 }
 
 /** A summary at rest: the child is gone, and so is anything waiting on
@@ -178,6 +249,8 @@ export type ConversationHost = {
   }>
   /** The in-memory snapshot — running, or retained from the last exit. */
   transcript(id: string): ConversationState | undefined
+  /** The durable transcript off the session file (decision D5). */
+  readRestingTranscript(sessionFile: string): Promise<unknown[]>
   subscribe(
     id: string,
     listener: (line: ConversationStreamLine) => void,
@@ -1004,6 +1077,7 @@ export const createConversationHost = (options: {
     revive,
     rest,
     prompt,
+    readRestingTranscript,
     abort,
     respond,
     configure,

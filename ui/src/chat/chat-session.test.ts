@@ -318,9 +318,12 @@ describe("the chat controller", () => {
     await w.controller.prompt("steer this")
     expect(w.calls).toContain("prompt:steer")
 
-    await w.controller.prompt("with a picture", [
-      { type: "image", data: "aGk=", mimeType: "image/png" },
-    ])
+    /* Mid-run images refuse — loudly, so the composer can restore them. */
+    await expect(
+      w.controller.prompt("with a picture", [
+        { type: "image", data: "aGk=", mimeType: "image/png" },
+      ]),
+    ).rejects.toThrow()
     expect(w.calls.filter((call) => call.startsWith("prompt:")).length).toBe(1)
     w.flush()
     expect(

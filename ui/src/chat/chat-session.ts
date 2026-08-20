@@ -255,6 +255,10 @@ export type ChatController = {
   respond: (requestId: string, response: object) => Promise<void>
   configure: (change: object) => Promise<void>
   agentInfo: () => Promise<unknown>
+  /** A resting session's transcript, pulled once off the durable record —
+   *  the stream cannot snapshot what no child holds (S11/D5). Applied only
+   *  while nothing live has arrived. */
+  seed: () => Promise<void>
   /** A panel-side refusal joining the same notice channel the stream feeds. */
   notify: (tone: string, message: string) => void
   stop: () => void
@@ -763,7 +767,7 @@ export const createChatController = (
       const streaming = model.status === "running"
       if (streaming && images !== undefined && images.length > 0) {
         notice("error", "Images ride only an ordinary prompt — send them after the run settles.")
-        return
+        throw new Error("images wait for the settle")
       }
       localUser = [
         ...localUser,
@@ -789,6 +793,8 @@ export const createChatController = (
           error instanceof Error ? error.message : "the prompt was refused",
         )
         publish()
+        /* The refusal travels: the composer hands the words back. */
+        throw error
       }
     },
     followUp: async (message) => {
@@ -799,6 +805,7 @@ export const createChatController = (
           "error",
           error instanceof Error ? error.message : "the follow-up was refused",
         )
+        throw error
       }
     },
     abort: async () => {
@@ -859,6 +866,17 @@ export const createChatController = (
       }
     },
     agentInfo: () => port.agentInfo(sessionId),
+    seed: async () => {
+      const answer = await port.transcript(sessionId).catch(() => undefined)
+      if (stopped || answer === undefined) return
+      /* A live snapshot outranks a seed that resolved late. */
+      if (confirmed.length > 0 || lastRevision !== -1) return
+      const record = (answer ?? {}) as {
+        items?: unknown[]
+      } & ConversationSnapshot
+      if (!Array.isArray(record.items) || record.items.length === 0) return
+      applySnapshot({ ...record, messages: record.items })
+    },
     notify: (tone, message) => {
       notice(tone, message)
     },

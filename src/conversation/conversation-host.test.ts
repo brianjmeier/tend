@@ -233,6 +233,17 @@ describe("the conversation host", () => {
       rebooted.host.prompt(id, { message: "anyone home?" }),
     ).rejects.toThrow(/resting/)
 
+    /* But the transcript is durable (D5): the fresh daemon reads it off
+       the session file with no child and no model call. */
+    const restingRun = recordOf(rebooted.writer, id)?.run
+    if (restingRun?.kind !== "conversation") throw new Error("unreachable")
+    const restingItems = await rebooted.host.readRestingTranscript(
+      restingRun.sessionFile,
+    )
+    expect(JSON.stringify(restingItems)).toContain(
+      "You said: remember this line",
+    )
+
     await rebooted.host.revive(id)
     const revived = recordOf(rebooted.writer, id)
     expect(revived?.alive).toBe(true)

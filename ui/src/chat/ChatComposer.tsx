@@ -12,8 +12,34 @@
 
 import { useState } from "react"
 
+import type { TendChatImage } from "../client"
 import type { ChatModel } from "./chat-session"
 import type { PiCommandInfo } from "./chat-protocol"
+
+/* ————— attachments: paste or drop an image, it rides the next prompt ————— */
+
+const MAX_ATTACHED_IMAGES = 4
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024
+
+const imageFromFile = (file: File): Promise<TendChatImage | null> =>
+  new Promise((resolve) => {
+    if (!file.type.startsWith("image/") || file.size > MAX_IMAGE_BYTES) {
+      resolve(null)
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      const url = typeof reader.result === "string" ? reader.result : ""
+      const comma = url.indexOf(",")
+      if (comma === -1) {
+        resolve(null)
+        return
+      }
+      resolve({ type: "image", data: url.slice(comma + 1), mimeType: file.type })
+    }
+    reader.onerror = () => resolve(null)
+    reader.readAsDataURL(file)
+  })
 
 /* ————— glyphs: the leaf-plane send mark and the stop square ————— */
 
@@ -98,6 +124,7 @@ export const ChatComposer = ({
   onAbort,
   onCycleModel,
   onCycleThinking,
+  onNotice,
 }: {
   model: ChatModel
   sessionId: string
@@ -105,13 +132,16 @@ export const ChatComposer = ({
   /** True for a resting session: the send becomes Wake & send, and the
    *  caller's onPrompt carries the revive. */
   resting: boolean
-  onPrompt: (message: string) => Promise<void>
+  onPrompt: (message: string, images?: TendChatImage[]) => Promise<void>
   onFollowUp: (message: string) => Promise<void>
   onAbort: () => void
   onCycleModel: () => void
   onCycleThinking: () => void
+  onNotice: (message: string) => void
 }) => {
   const [draft, setDraft] = useState("")
+  const [images, setImages] = useState<TendChatImage[]>([])
+  const [encoding, setEncoding] = useState(0)
   const [stash, setStash] = useState<string[]>(() => loadStash(sessionId))
   const [paletteIndex, setPaletteIndex] = useState(0)
   const [paletteDismissed, setPaletteDismissed] = useState<string | null>(null)
@@ -159,6 +189,26 @@ export const ChatComposer = ({
     setPaletteIndex(0)
   }
 
+  const attach = (files: Iterable<File>): void => {
+    /* Cap BEFORE encoding: a hundred-file drop must not base64 a hundred
+       files to keep four. */
+    const room = Math.max(0, MAX_ATTACHED_IMAGES - images.length)
+    const chosen = [...files].slice(0, room)
+    if (chosen.length === 0) return
+    setEncoding((count) => count + 1)
+    void Promise.all(chosen.map(imageFromFile))
+      .then((loaded) => {
+        const accepted = loaded.filter(
+          (image): image is TendChatImage => image !== null,
+        )
+        if (accepted.length === 0) return
+        setImages((current) =>
+          [...current, ...accepted].slice(0, MAX_ATTACHED_IMAGES),
+        )
+      })
+      .finally(() => setEncoding((count) => count - 1))
+  }
+
   const send = (mode: "auto" | "followUp"): void => {
     const message = draft.trim()
     if (message === "") return
@@ -173,11 +223,33 @@ export const ChatComposer = ({
       onCycleThinking()
       return
     }
-    const spoken = mode === "followUp" ? onFollowUp(message) : onPrompt(message)
+    if (encoding > 0) {
+      /* An attachment is still encoding: sending now would silently hand
+         it to a LATER prompt. Keep the words; say why. */
+      setDraft(message)
+      onNotice("An image is still attaching — one moment.")
+      return
+    }
+    if (mode === "followUp" && images.length > 0) {
+      /* pi's follow_up carries text only (S4's law): refuse the whole
+         submission rather than quietly leaving the images behind. */
+      setDraft(message)
+      onNotice("Images ride only an ordinary prompt — send them after the run settles.")
+      return
+    }
+    const attached = images
+    if (mode !== "followUp") setImages([])
+    const spoken =
+      mode === "followUp"
+        ? onFollowUp(message)
+        : onPrompt(message, attached.length > 0 ? attached : undefined)
     void spoken.catch(() => {
       /* A refusal hands the words back — into an empty composer only, so a
          newer draft is never clobbered. */
       setDraft((current) => (current === "" ? message : current))
+      if (mode !== "followUp" && attached.length > 0) {
+        setImages((current) => (current.length === 0 ? attached : current))
+      }
     })
   }
 
@@ -188,6 +260,28 @@ export const ChatComposer = ({
           {notice.message}
         </p>
       ))}
+      {images.length > 0 ? (
+        <div className="chat-queue">
+          {images.map((image, i) => (
+            <span key={`img${i}`} className="chat-stash__chip">
+              <span className="chat-stash__restore">
+                image · {image.mimeType.replace("image/", "")} ·{" "}
+                {Math.max(1, Math.round((image.data.length * 3) / 4 / 1024))}kb
+              </span>
+              <button
+                type="button"
+                className="chat-stash__drop"
+                aria-label="Remove attached image"
+                onClick={() =>
+                  setImages((current) => current.filter((_, j) => j !== i))
+                }
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
       {stash.length > 0 ? (
         <div className="chat-queue">
           {stash.map((text, i) => (
@@ -256,6 +350,23 @@ export const ChatComposer = ({
           className="chat-composer__input"
           rows={Math.min(6, Math.max(1, draft.split("\n").length))}
           value={draft}
+          onPaste={(e) => {
+            const files = [...e.clipboardData.items]
+              .filter((item) => item.kind === "file")
+              .map((item) => item.getAsFile())
+              .filter((file): file is File => file !== null)
+            if (files.length > 0) {
+              e.preventDefault()
+              attach(files)
+            }
+          }}
+          onDrop={(e) => {
+            if (e.dataTransfer.files.length > 0) {
+              e.preventDefault()
+              attach(e.dataTransfer.files)
+            }
+          }}
+          onDragOver={(e) => e.preventDefault()}
           placeholder={
             resting
               ? "This conversation is resting — speak to wake it"

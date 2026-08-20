@@ -177,7 +177,7 @@ export type UserSessionVerbs = {
   abort(id: string): Promise<void>
   respond(input: ConversationRespondInput): Promise<void>
   configure(input: ConversationConfigureInput): Promise<void>
-  transcript(input: { id: string }): ConversationTranscriptAnswer
+  transcript(input: { id: string }): Promise<ConversationTranscriptAnswer>
   agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
 }
 
@@ -284,6 +284,8 @@ export type ConversationCustody = {
   ): Promise<void>
   agentInfo(id: string): Promise<ConversationAgentInfoAnswer>
   transcript(id: string): ConversationState | undefined
+  /** The durable transcript off the session file (D5), for resting reads. */
+  readRestingTranscript(sessionFile: string): Promise<unknown[]>
 }
 
 export type AdapterRegistryUpdate = {
@@ -741,10 +743,10 @@ export const createSessionHost = (options: {
     )
   }
 
-  const conversationTranscript = (
+  const conversationTranscript = async (
     input: { id: string },
     withinContextId?: string,
-  ): ConversationTranscriptAnswer => {
+  ): Promise<ConversationTranscriptAnswer> => {
     const { run } = requireOwnedConversation(
       input.id,
       withinContextId,
@@ -766,14 +768,20 @@ export const createSessionHost = (options: {
         stats: state.stats,
       }
     }
-    /* After a daemon restart nothing is held: the summary's facts stand in
-       until revive brings the transcript back from the session file. */
+    /* After a daemon restart nothing lives in memory — but the session
+       file is the durable transcript (decision D5): read it whole, no
+       model call, no child. `held` stays false: this is the record's word,
+       not a live child's. */
+    const items =
+      conversationCustody === undefined
+        ? []
+        : await conversationCustody.readRestingTranscript(run.sessionFile)
     return {
       epoch: run.summary.epoch,
       revision: run.summary.revision,
       status: run.summary.status,
       held: false,
-      items: [],
+      items,
       pendingRequests: [],
       statusLines: {},
       model: run.summary.model ?? null,
@@ -2366,7 +2374,7 @@ export const createSessionHost = (options: {
       abort: (id) => conversationAbort(id, contextId),
       respond: (input) => conversationRespond(input, contextId),
       configure: (input) => conversationConfigure(input, contextId),
-      transcript: async (input) => conversationTranscript(input, contextId),
+      transcript: (input) => conversationTranscript(input, contextId),
       agentInfo: (input) => conversationAgentInfo(input, contextId),
     }),
     userVerbs: (): UserSessionVerbs => ({

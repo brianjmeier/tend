@@ -1522,7 +1522,7 @@ select:focus-visible {
 /* A settled agent's mark wears the hand (ruling 2) — quiet, lowercase,
    the agent's own presence rather than the machine's print. */
 .session-card__liveness--settled {
-  @apply font-hand text-hand-note text-muted normal-case tracking-normal;
+  @apply type-hand-note text-muted normal-case tracking-normal;
 }
 
 /* Optional authored stamps keep their firmer glance-token geometry. */

@@ -241,6 +241,27 @@ decision, why.)
   survival, bounce revive) needs this build installed as the deploy
   vehicle — it lands with S11's install step, alongside migrating the real
   workers context on brian-setup.
+- **S11 — the bash affordance is deferred to v2.** §5's own words: the
+  escape hatch is a sibling shell in the same cwd (spawnable today) and
+  pi's `bash` command "surfaced later". Surfacing it now means a new wire
+  verb (catalogue + ports churn) for a hatch that already exists.
+- **S11 — the resting read seeds the panel once.** `sessions.transcript`
+  on a resting session reads the session JSONL (D5: local parse — header
+  line skipped, id/parentId active path walked from the leaf, tolerant of
+  strange lines, capped at the last 500 messages / 64MB); the controller
+  `seed()`s once on a resting mount and a live snapshot always outranks a
+  late seed.
+- **S11 — images ride the composer.** Paste or drop, up to 4 × 8MB, chips
+  beside the stash, cleared on send and restored on refusal. Mid-run they
+  still refuse (S4's law: steer carries text only).
+- **S11 — the prototype is deleted, not demoted.** chat-proto.html, the
+  proto sources, the bridge, its vite arm and tsconfig include are gone;
+  the deterministic tape lives on as fake-pi in the test suites, which is
+  the fixture harness the plan wanted.
+- **S11 — context migration follows the install.** The live 0.1.26 daemon
+  would refuse `agent:` in a machine declaration outright, so brian-setup's
+  contexts migrate only after the 0.1.27 install stands — install first,
+  then migrate, then prove live.
 - **S1 — summary statuses are exactly `idle | running | waiting | exited`**
   (the plan's §5 list). "Resting" is not a fifth status: a resting
   conversation is `exited` at the conversation level plus the session's
