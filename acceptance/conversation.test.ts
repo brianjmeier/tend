@@ -196,6 +196,91 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     )
 
     test(
+      "a context's own loop reads the conversation glance on its sessions",
+      async () => {
+        const world = await openWorld()
+        const directory = join(world.contextsRoot, "glances")
+        await mkdir(directory, { recursive: true })
+        await cp(join(HERE, "terminal.ts"), join(directory, "terminal.ts"))
+        await writeFile(
+          join(directory, "tend.context.ts"),
+          `import { defineContext, local, type AgentProgram } from "tend"
+import { acceptanceTerminal } from "./terminal"
+
+const fakePi: AgentProgram = {
+  id: "fake-pi",
+  command: ({ sessionFile }: { sessionFile: string }) => ({
+    executable: "bun",
+    args: [${JSON.stringify(FAKE_PI)}, "--mode", "rpc", "--session", sessionFile],
+  }),
+}
+
+export default defineContext({
+  id: "glances",
+  title: "Glances",
+  machine: local({ terminal: acceptanceTerminal(), agent: fakePi }),
+  loop: {
+    every: "30s",
+    async run(tend, ctx) {
+      /* The stall probe's whole diet: the glance, straight off the props. */
+      await tend.draw({ glances: ctx.sessions.map((session) => ({
+        id: session.id,
+        conversation: session.conversation ?? null,
+      })) })
+    },
+  },
+})
+`,
+        )
+        await world.host.tick()
+        const { id } = await world.conversations.spawnInto("glances", {
+          displayName: "Glanced",
+          program: fakeProgram,
+          prompt: "hello glance",
+        })
+        await until("the settle", async () =>
+          JSON.stringify((await transcriptOf(world, id)).items).includes(
+            "You said: hello glance",
+          )
+            ? true
+            : undefined,
+        )
+
+        /* The record's summary lands on the coarse write behind the
+           in-memory transcript, and the loop redraws on its own 30s
+           cadence — so the settled glance is at most one turn away. */
+        const glance = await until(
+          "the settled glance",
+          async () => {
+          const drawn = world.writer
+            .current()
+            .contexts.find((context) => context.id === "glances")?.draw as
+            | {
+                glances: {
+                  id: string
+                  conversation: Record<string, unknown> | null
+                }[]
+              }
+            | undefined
+          const found = drawn?.glances.find((entry) => entry.id === id)
+          return found?.conversation?.status === "idle" &&
+            (found.conversation.revision as number) > 0
+            ? found.conversation
+            : undefined
+          },
+          70_000,
+        )
+        expect(glance).toMatchObject({
+          program: "fake-pi",
+          status: "idle",
+          epoch: 1,
+          pendingRequests: 0,
+        })
+      },
+      TEST_TIMEOUT_MS,
+    )
+
+    test(
       "the stream route greets, snapshots, and paints over the real socket",
       async () => {
         const world = await openWorld()

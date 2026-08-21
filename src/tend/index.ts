@@ -709,11 +709,36 @@ export const decodeTendToolInput = (
 ): Record<string, unknown> =>
   decodeToolInput(tendToolInputSchema(name, omit), input, name)
 
+/**
+ * The board's glance at a conversation, as a context reads it on its own
+ * sessions: facts written on coarse transitions (agent start/settled, a
+ * dialog asked/answered, model change, child exit), never per delta. An
+ * orchestrating context watches `revision` move to know a lane is alive —
+ * no transcript pull, no session-file path. `statusLine` is the agent's own
+ * `setStatus` hand, opt-in and agent-authored.
+ */
+export type ConversationGlance = {
+  program: string
+  status: "idle" | "running" | "waiting" | "exited"
+  revision: number
+  epoch: number
+  pendingRequests: number
+  model?: string
+  contextPercent?: number
+  statusLine?: string
+}
+
 /** Reads are props (§5): what a closure needs to know arrives as this. */
 export type ContextProps = {
   id: string
   title: string
-  sessions: Array<{ id: string; displayName: string; alive: boolean }>
+  sessions: Array<{
+    id: string
+    displayName: string
+    alive: boolean
+    /** Present exactly when the session is a conversation. */
+    conversation?: ConversationGlance
+  }>
 }
 
 // ---------------------------------------------------------------------------

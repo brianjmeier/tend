@@ -411,6 +411,16 @@ export const startContextHosting = (options: {
         id: session.id,
         displayName: session.displayName,
         alive: session.alive,
+        /* The same glance the board carries — program beside the summary,
+           exactly the wire projection's shape. */
+        ...(session.run?.kind === "conversation"
+          ? {
+              conversation: {
+                program: session.run.program,
+                ...session.run.summary,
+              },
+            }
+          : {}),
       })),
     }
   }
