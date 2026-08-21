@@ -22,6 +22,8 @@
  * start from a known one.
  */
 
+import type { WorkspaceMode } from "./workspace-layout"
+
 const BOARD_KEY = "tend.board"
 
 /* The document's key from the canvas era. Read once when the board key holds
@@ -52,6 +54,32 @@ export type BoardPreferences = {
    *  absent at 1. A drawing preference like a column width, so it lives
    *  here and never rides the wire. */
   readonly zoom?: number
+  /** How the collection is drawn: the one row, a tab strip, or a pinned
+   *  grid — plus the strip's own facts. A drawing preference like the rest:
+   *  the daemon never hears about views (docs/views.md). Absent until the
+   *  person first leaves the Board. */
+  readonly workspace?: WorkspacePreferences
+}
+
+/** The workspace slice: the mode, and the strip's standing within it. */
+export type WorkspacePreferences = {
+  /** The one row, one context at a time, or the pinned wall. */
+  readonly mode: WorkspaceMode
+  /** The strip's order, when this person arranged one — absent-minded like
+   *  `contextOrder`: empty means the board's own listing order. */
+  readonly tabOrder: readonly string[]
+  /** The tab that stands open in tabs mode; null while none was chosen. */
+  readonly activeTab: string | null
+  /** The contexts pinned into the grid, in tile order. */
+  readonly grid: readonly string[]
+}
+
+/** A workspace that was never touched: the Board, and nothing remembered. */
+export const DEFAULT_WORKSPACE: WorkspacePreferences = {
+  mode: "board",
+  tabOrder: [],
+  activeTab: null,
+  grid: [],
 }
 
 const EMPTY: BoardPreferences = {
@@ -82,6 +110,35 @@ const stringsIn = (value: unknown): readonly string[] =>
     ? value.filter((entry): entry is string => typeof entry === "string")
     : []
 
+/* The workspace slice, read the same way: a mode only when it names one of
+   the three, and a slice at all only when the document holds one. */
+const workspaceIn = (value: unknown): WorkspacePreferences | undefined => {
+  if (typeof value !== "object" || value === null) return undefined
+  const { mode, tabOrder, activeTab, grid } = value as {
+    readonly mode?: unknown
+    readonly tabOrder?: unknown
+    readonly activeTab?: unknown
+    readonly grid?: unknown
+  }
+  return {
+    mode:
+      mode === "tabs" || mode === "grid" || mode === "board"
+        ? mode
+        : DEFAULT_WORKSPACE.mode,
+    tabOrder: stringsIn(tabOrder),
+    activeTab: typeof activeTab === "string" ? activeTab : null,
+    grid: stringsIn(grid),
+  }
+}
+
+/* A slice back at every default is no preference at all — it writes as
+   nothing, the way an empty order does. */
+const workspaceIsDefault = (workspace: WorkspacePreferences): boolean =>
+  workspace.mode === DEFAULT_WORKSPACE.mode &&
+  workspace.tabOrder.length === 0 &&
+  workspace.activeTab === null &&
+  workspace.grid.length === 0
+
 const load = (): BoardPreferences => {
   const store = storage()
   if (store === null) return EMPTY
@@ -95,13 +152,14 @@ const load = (): BoardPreferences => {
     return EMPTY
   }
   if (typeof document !== "object" || document === null) return EMPTY
-  const { appearance, collapsed, orders, contextOrder, widths, zoom } =
+  const { appearance, collapsed, orders, contextOrder, widths, workspace, zoom } =
     document as {
       readonly appearance?: unknown
       readonly collapsed?: unknown
       readonly orders?: unknown
       readonly contextOrder?: unknown
       readonly widths?: unknown
+      readonly workspace?: unknown
       readonly zoom?: unknown
     }
   const cardOrders = new Map<string, readonly string[]>()
@@ -120,6 +178,7 @@ const load = (): BoardPreferences => {
     }
   }
   const contextIds = stringsIn(contextOrder)
+  const workspaceSlice = workspaceIn(workspace)
   return {
     collapsedContextIds: new Set(stringsIn(collapsed)),
     cardOrders,
@@ -129,6 +188,9 @@ const load = (): BoardPreferences => {
     ...(typeof zoom === "number" && zoomStands(zoom) && zoom !== 1
       ? { zoom }
       : {}),
+    ...(workspaceSlice === undefined || workspaceIsDefault(workspaceSlice)
+      ? {}
+      : { workspace: workspaceSlice }),
   }
 }
 
@@ -146,6 +208,17 @@ const serialize = (preferences: BoardPreferences): string =>
       ? {}
       : { contextOrder: preferences.contextOrder }),
     ...(preferences.zoom === undefined ? {} : { zoom: preferences.zoom }),
+    ...(preferences.workspace === undefined ||
+    workspaceIsDefault(preferences.workspace)
+      ? {}
+      : {
+          workspace: {
+            mode: preferences.workspace.mode,
+            tabOrder: preferences.workspace.tabOrder,
+            activeTab: preferences.workspace.activeTab,
+            grid: preferences.workspace.grid,
+          },
+        }),
   })
 
 let snapshot: BoardPreferences | null = null
@@ -290,6 +363,59 @@ export const setBoardZoom = (zoom: number): void =>
     return current.zoom === zoom ? current : { ...current, zoom }
   })
 
+/* The workspace writers all speak through one change to the slice, so the
+   slice's own no-op rule — nothing changed, nothing written — lives once. */
+const commitWorkspace = (
+  change: (current: WorkspacePreferences) => WorkspacePreferences,
+): void =>
+  commit((current) => {
+    const standing = current.workspace ?? DEFAULT_WORKSPACE
+    const next = change(standing)
+    if (next === standing) return current
+    if (workspaceIsDefault(next)) {
+      if (current.workspace === undefined) return current
+      const { workspace: _, ...rest } = current
+      return rest
+    }
+    return { ...current, workspace: next }
+  })
+
+/** The mode the collection is drawn in — the one row, tabs, or the grid. */
+export const setWorkspaceMode = (mode: WorkspaceMode): void =>
+  commitWorkspace((current) =>
+    current.mode === mode ? current : { ...current, mode },
+  )
+
+/** The tab that stands open in tabs mode; null forgets the choice. */
+export const setWorkspaceActiveTab = (contextId: string | null): void =>
+  commitWorkspace((current) =>
+    current.activeTab === contextId
+      ? current
+      : { ...current, activeTab: contextId },
+  )
+
+/** The strip's order as this person arranged it; empty forgets it. */
+export const setWorkspaceTabOrder = (ids: readonly string[]): void =>
+  commitWorkspace((current) =>
+    orderStands(current.tabOrder, ids) ? current : { ...current, tabOrder: [...ids] },
+  )
+
+/** Pins a context into the grid, at the wall's end; pinning twice stands. */
+export const pinWorkspaceTile = (contextId: string): void =>
+  commitWorkspace((current) =>
+    current.grid.includes(contextId)
+      ? current
+      : { ...current, grid: [...current.grid, contextId] },
+  )
+
+/** Lifts a context out of the grid; one that was never pinned stands. */
+export const unpinWorkspaceTile = (contextId: string): void =>
+  commitWorkspace((current) =>
+    current.grid.includes(contextId)
+      ? { ...current, grid: current.grid.filter((id) => id !== contextId) }
+      : current,
+  )
+
 /**
  * Forgets the contexts that are no longer on the board. A preference is
  * about something the person is looking at; a context they deleted last
@@ -306,11 +432,26 @@ export const pruneBoardPreferences = (
     const orders = [...current.cardOrders].filter(([id]) => live.has(id))
     const widths = [...current.columnWidths].filter(([id]) => live.has(id))
     const contextOrder = current.contextOrder?.filter((id) => live.has(id))
+    const workspace = current.workspace
+    const tabOrder = workspace?.tabOrder.filter((id) => live.has(id))
+    const grid = workspace?.grid.filter((id) => live.has(id))
+    const activeTab =
+      workspace?.activeTab !== null && workspace?.activeTab !== undefined
+        ? live.has(workspace.activeTab)
+          ? workspace.activeTab
+          : null
+        : null
+    const workspaceStands =
+      workspace === undefined ||
+      (tabOrder?.length === workspace.tabOrder.length &&
+        grid?.length === workspace.grid.length &&
+        activeTab === workspace.activeTab)
     if (
       collapsed.length === current.collapsedContextIds.size &&
       orders.length === current.cardOrders.size &&
       widths.length === current.columnWidths.size &&
-      (contextOrder?.length ?? 0) === (current.contextOrder?.length ?? 0)
+      (contextOrder?.length ?? 0) === (current.contextOrder?.length ?? 0) &&
+      workspaceStands
     ) {
       return current
     }
@@ -323,6 +464,16 @@ export const pruneBoardPreferences = (
       ...(contextOrder === undefined || contextOrder.length === 0
         ? {}
         : { contextOrder }),
+      ...(workspace === undefined || tabOrder === undefined || grid === undefined
+        ? {}
+        : {
+            workspace: {
+              ...workspace,
+              tabOrder,
+              grid,
+              activeTab,
+            },
+          }),
     }
   })
 

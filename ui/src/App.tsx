@@ -22,7 +22,9 @@ import {
   Archive,
   ArrowLeft,
   ChevronDown,
+  LayoutGrid,
   Leaf,
+  Pin,
   RotateCcw,
   Search,
   Settings,
@@ -36,6 +38,7 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react"
 
@@ -47,6 +50,8 @@ import {
   reorderedKeys,
 } from "./card-order"
 import {
+  DEFAULT_WORKSPACE,
+  pinWorkspaceTile,
   pruneBoardPreferences,
   readBoardPreferences,
   rememberAppearance,
@@ -54,9 +59,19 @@ import {
   setContextCardOrder,
   setContextCollapsed,
   setContextColumnWidth,
+  setWorkspaceActiveTab,
+  setWorkspaceMode,
   subscribeBoardPreferences,
+  unpinWorkspaceTile,
 } from "./board-preferences"
 import { useBoardZoom } from "./use-board-zoom"
+import {
+  cycleActiveTab,
+  GRID_TILE_MIN_HEIGHT,
+  gridSizeFor,
+  orderWorkspaceTabs,
+  resolveActiveTab,
+} from "./workspace-layout"
 import {
   clampHandWidth,
   columnWidthOf,
@@ -822,6 +837,11 @@ export function TendApp({
     readonly contextId: string
     readonly sessionId: string
   } | null>(null)
+  /* Overview: the GNOME-style zoom-out — every context on screen at once,
+     live and scaled down. Momentary renderer state like the focus fold, not
+     a preference: a launch opens on the workspace, not on the wall. */
+  const [overviewOpen, setOverviewOpen] = useState(false)
+  const [overviewScale, setOverviewScale] = useState(1)
   const [archivedSessionsSurface, setArchivedSessionsSurface] =
     useState<ArchivedSessionsSurface | null>(null)
   const archivedSessionsRequest = useRef(0)
@@ -956,6 +976,49 @@ export function TendApp({
           frozenContextOrder,
         )
   const visibleContexts = filterBoardContexts(orderedContexts, boardSearch)
+
+  /* ————— the workspace: one row, a tab strip, or a pinned grid —————
+     All three are renderer readings of the same regions; the daemon never
+     hears about views (docs/views.md). The mode and the strip's facts are
+     drawing preferences from the board document; which context a tab stands
+     for derives from what is visible right now. */
+  const workspace = preferences.workspace ?? DEFAULT_WORKSPACE
+  const workspaceMode = workspace.mode
+  const visibleContextsById = new Map(
+    visibleContexts.map((context) => [context.id, context]),
+  )
+  const tabIds = orderWorkspaceTabs(
+    visibleContexts.map((context) => context.id),
+    workspace.tabOrder,
+  )
+  const activeTabId = resolveActiveTab(tabIds, workspace.activeTab)
+  /* Tiles follow the strip: a pinned context hidden by search keeps its
+     pin but not its cell. */
+  const pinnedTileIds = workspace.grid.filter((id) =>
+    visibleContextsById.has(id),
+  )
+
+  /* The grid law reads the viewport the board actually has. */
+  const [boardSize, setBoardSize] = useState<{
+    readonly width: number
+    readonly height: number
+  } | null>(null)
+  useEffect(() => {
+    const element = boardElement.current
+    if (element === null || typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect
+      if (rect !== undefined) {
+        setBoardSize({ width: rect.width, height: rect.height })
+      }
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  const gridSize = gridSizeFor(
+    boardSize ?? { width: 1440, height: 900 },
+    pinnedTileIds.length,
+  )
   /* The board's machine pins, by context, so a region asks only for its own. */
   const machinePins = new Map(
     (snapshot?.machinePins ?? []).map((pin) => [pin.contextId, pin]),
@@ -1893,6 +1956,164 @@ export function TendApp({
       ?.classList.add("session-card--staged")
   })
 
+  /* The workspace's marks on the regions, painted from the shell for the
+     same reason the staged mark is: which region is the standing tab, which
+     are the grid's tiles, is view state — a prop for it would put the
+     workspace on the region's surface. Same rule as the staged card:
+     re-applied every render, before paint. The fold into focus clears them —
+     the rail shows every region. */
+  useLayoutEffect(() => {
+    const board = boardElement.current
+    if (board === null) return
+    for (const element of board.querySelectorAll(
+      ".context-region--tab-active, .context-region--tile",
+    )) {
+      element.classList.remove("context-region--tab-active")
+      element.classList.remove("context-region--tile")
+    }
+    if (focus !== null) return
+    if (workspaceMode === "tabs" && activeTabId !== null) {
+      board
+        .querySelector(
+          `.context-region[data-context-id="${escapeSelector(activeTabId)}"]`,
+        )
+        ?.classList.add("context-region--tab-active")
+    }
+    if (workspaceMode === "grid") {
+      for (const id of pinnedTileIds) {
+        board
+          .querySelector(
+            `.context-region[data-context-id="${escapeSelector(id)}"]`,
+          )
+          ?.classList.add("context-region--tile")
+      }
+    }
+  })
+
+  /* The overview's scale: small enough that the whole wall — the widest
+     Board row included — stands inside the viewport, and the shift that
+     centers what is left. scrollWidth/scrollHeight are layout numbers, so a
+     scale still standing from the last opening never bends the measure.
+     Measured when the wall opens, not continuously: a snapshot redraw
+     mid-overview re-running the number would swim under the eye. */
+  const [overviewShift, setOverviewShift] = useState(0)
+  useLayoutEffect(() => {
+    if (!overviewOpen) return
+    const board = boardElement.current
+    const wall = board?.querySelector<HTMLElement>(".context-board")
+    if (board == null || wall == null) return
+    const width = wall.scrollWidth || 1
+    const height = wall.scrollHeight || 1
+    const scale = Math.max(
+      0.1,
+      Math.min(
+        1,
+        (board.clientWidth - 48) / width,
+        (board.clientHeight - 48) / height,
+      ),
+    )
+    setOverviewScale(scale)
+    setOverviewShift(Math.max(0, (board.clientWidth - width * scale) / 2))
+  }, [overviewOpen])
+
+  /* The workspace's chords. F9 zooms the wall out and back — chosen over
+     Ctrl+O because a terminal's Ctrl is the session's own, and nothing in
+     the shell (zoom's ⌘= /⌘− /⌘0, the fold's Esc) speaks F-keys. ⌘1..9 jump
+     to a tab, Ctrl+Tab walks them — both only where a strip stands, and
+     never over a surface that owns its own keys (the terminal's xterm
+     handler passes every chord it does not consume through, so the terminal
+     is excluded by place, the way the fold's Esc excludes it). */
+  const tabIdsKey = tabIds.join("\u0000")
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
+      const owned =
+        event.target instanceof HTMLElement &&
+        event.target.closest(
+          ".terminal-panel, input, textarea, select, .dialog-layer, .archived-sessions",
+        ) !== null
+      if (event.key === "F9") {
+        /* The wall reads the whole collection; inside the fold it would be
+           a picture of a rail. */
+        if (owned || focus !== null) return
+        event.preventDefault()
+        setOverviewOpen((open) => !open)
+        return
+      }
+      if (overviewOpen) {
+        if (event.key === "Escape" && !owned) {
+          event.preventDefault()
+          setOverviewOpen(false)
+        }
+        return
+      }
+      if (workspaceMode !== "tabs" || owned) return
+      const ids = tabIdsKey.length === 0 ? [] : tabIdsKey.split("\u0000")
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey &&
+        !event.altKey &&
+        /^[1-9]$/.test(event.key)
+      ) {
+        const id = ids[Number(event.key) - 1]
+        if (id === undefined) return
+        event.preventDefault()
+        setWorkspaceActiveTab(id)
+        return
+      }
+      if (event.ctrlKey && event.key === "Tab") {
+        const next = cycleActiveTab(ids, activeTabId, event.shiftKey ? -1 : 1)
+        if (next === null) return
+        event.preventDefault()
+        setWorkspaceActiveTab(next)
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+    /* tabIdsKey stands for the ids it joins. */
+  }, [focus, workspaceMode, tabIdsKey, activeTabId, overviewOpen])
+
+  /* A press on the wall: the wall closes and the context stood on becomes
+     the one being looked at — the active tab in tabs mode, a new tile in
+     grid mode, the column scrolled into reach on the Board. Capture phase
+     with inner pointer-events off, so no card under the press ever reads it
+     as its own, and no coordinate remapping is needed through the scale. */
+  const pressOverviewTile = (event: ReactMouseEvent<HTMLElement>) => {
+    /* A press on the strip is the strip's own business — the wall closes
+       and lets the tab answer for itself. */
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.closest(".workspace-tabs") !== null
+    ) {
+      setOverviewOpen(false)
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    const regionElement =
+      event.target instanceof HTMLElement
+        ? event.target.closest<HTMLElement>("[data-context-id]")
+        : null
+    setOverviewOpen(false)
+    const contextId = regionElement?.dataset.contextId
+    if (contextId === undefined) return
+    if (workspaceMode === "tabs") {
+      setWorkspaceActiveTab(contextId)
+      return
+    }
+    if (workspaceMode === "grid") {
+      if (!pinnedTileIds.includes(contextId)) pinWorkspaceTile(contextId)
+      return
+    }
+    requestAnimationFrame(() => {
+      boardElement.current
+        ?.querySelector(
+          `.context-region[data-context-id="${escapeSelector(contextId)}"]`,
+        )
+        ?.scrollIntoView({ block: "nearest" })
+    })
+  }
+
   const affordancesFor = (context: TendBoardContext): SessionAffordances => ({
     /* Opening a session is now the fold into focus: the Board becomes the
        rail and the session takes the stage with its live terminal. The
@@ -2137,6 +2358,31 @@ export function TendApp({
             )}
           </div>
         ) : null}
+        {/* The workspace switcher: the one row, a tab strip, or the pinned
+            grid. A drawing preference — the daemon never hears about it. */}
+        <div className="workspace-switcher" aria-label="Workspace mode">
+          {(
+            [
+              ["board", "Board"],
+              ["tabs", "Tabs"],
+              ["grid", "Grid"],
+            ] as const
+          ).map(([mode, label]) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={workspaceMode === mode}
+              className={`workspace-switcher__mode${
+                workspaceMode === mode
+                  ? " workspace-switcher__mode--active"
+                  : ""
+              }`}
+              onClick={() => setWorkspaceMode(mode)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <label className="board-search">
           <Search size={16} aria-hidden="true" />
           <input
@@ -2148,6 +2394,17 @@ export function TendApp({
           />
         </label>
         <div className="app-bar__actions">
+          <button
+            className="icon-button app-bar__action"
+            type="button"
+            aria-label="Workspace overview"
+            aria-pressed={overviewOpen}
+            title="Workspace overview (F9)"
+            disabled={focus !== null}
+            onClick={() => setOverviewOpen((open) => !open)}
+          >
+            <LayoutGrid size={15} strokeWidth={1.8} aria-hidden="true" />
+          </button>
           {pendingContexts.length === 0 && reloadBatch === null ? null : (
             <button
               ref={reloadButtonRef}
@@ -2207,10 +2464,110 @@ export function TendApp({
         ref={boardElement}
         className={`board-scroll${
           focus === null ? "" : " board-scroll--focus"
-        }`}
+        }${
+          focus === null && workspaceMode !== "board" && !overviewOpen
+            ? ` board-scroll--${workspaceMode}`
+            : ""
+        }${overviewOpen && focus === null ? " board-scroll--overview" : ""}`}
         aria-label="Tend board"
         inert={fullScreenTakeOver ? true : undefined}
+        {...(overviewOpen && focus === null
+          ? {
+              style: {
+                "--overview-scale": overviewScale,
+                "--overview-shift": `${overviewShift}px`,
+              } as CSSProperties,
+              onClickCapture: pressOverviewTile,
+            }
+          : {})}
       >
+        {/* The strip the tabs and grid modes share: in tabs it switches the
+            one standing region, in grid it is the pinboard — a press pins an
+            unpinned context into the wall, lifts a pinned one out. Rendered
+            (and hidden by the sheet) through the focus fold, so the rail
+            never shares the window with it. */}
+        {workspaceMode === "board" || snapshot === undefined ? null : (
+          <div
+            className="workspace-tabs"
+            role="tablist"
+            aria-label="Workspace contexts"
+          >
+            {tabIds.map((id, index) => {
+              const context = visibleContextsById.get(id)
+              if (context === undefined) return null
+              const fire = attentionToneOf(
+                contextsInCardOrder.get(id) ?? context,
+              )
+              const pinned = workspace.grid.includes(id)
+              const active =
+                workspaceMode === "tabs" ? id === activeTabId : pinned
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`workspace-tab${
+                    active ? " workspace-tab--active" : ""
+                  }${pinned ? " workspace-tab--pinned" : ""}`}
+                  title={
+                    workspaceMode === "tabs" && index < 9
+                      ? `${context.title} (⌘${index + 1})`
+                      : context.title
+                  }
+                  onClick={() => {
+                    if (workspaceMode === "grid") {
+                      if (pinned) unpinWorkspaceTile(id)
+                      else pinWorkspaceTile(id)
+                    } else {
+                      setWorkspaceActiveTab(id)
+                    }
+                  }}
+                >
+                  {fire === undefined ? null : (
+                    <span
+                      className={`tend-fire tend-fire--${fire}`}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="workspace-tab__title">{context.title}</span>
+                  <span className="workspace-tab__count">
+                    {context.sessions.length}
+                  </span>
+                  {workspaceMode === "grid" && pinned ? (
+                    <X
+                      className="workspace-tab__unpin"
+                      size={11}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                </button>
+              )
+            })}
+            {workspaceMode !== "tabs" || activeTabId === null ? null : (
+              <button
+                className="workspace-tabs__pin"
+                type="button"
+                aria-label="Pin the active tab into the grid"
+                title="Pin the active tab into the grid"
+                onClick={() => {
+                  pinWorkspaceTile(activeTabId)
+                  /* The split starts 2-up: pinning into an empty grid takes
+                     the next tab along, so the wall never opens on a split
+                     of one. */
+                  if (workspace.grid.length === 0) {
+                    const neighbor = tabIds.find((id) => id !== activeTabId)
+                    if (neighbor !== undefined) pinWorkspaceTile(neighbor)
+                  }
+                  setWorkspaceMode("grid")
+                }}
+              >
+                <Pin size={12} aria-hidden="true" />
+                <span>Pin to grid</span>
+              </button>
+            )}
+          </div>
+        )}
         {snapshot === undefined ? (
           <p
             className="board-state"
@@ -2240,12 +2597,30 @@ export function TendApp({
              query with no matches must not unmount the stage and detach its
              terminal; the rail says so in place instead. */
           <div className="board-shell">
-            <div className="context-board">
+            <div
+              className="context-board"
+              {...(workspaceMode === "grid" && focus === null
+                ? {
+                    style: {
+                      gridTemplateColumns: `repeat(${gridSize.cols}, minmax(0, 1fr))`,
+                      gridTemplateRows: `repeat(${gridSize.rows}, minmax(${GRID_TILE_MIN_HEIGHT}px, 1fr))`,
+                    } as CSSProperties,
+                  }
+                : {})}
+            >
               {visibleContexts.length === 0 ? (
                 <p className="board-state" role="status">
                   {snapshot.contexts.length === 0
                     ? "No contexts yet."
                     : "No matching contexts or sessions."}
+                </p>
+              ) : null}
+              {workspaceMode === "grid" &&
+              pinnedTileIds.length === 0 &&
+              visibleContexts.length > 0 ? (
+                <p className="board-state" role="status">
+                  Nothing pinned. Press a context on the strip to pin it into
+                  the grid.
                 </p>
               ) : null}
               {visibleContexts.map((context, index) => {

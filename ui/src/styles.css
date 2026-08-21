@@ -3087,3 +3087,217 @@ select:focus-visible {
 .tend-stack {
   @apply grid gap-4.5;
 }
+
+/* ————— the workspace: one row, a tab strip, a pinned grid, and the wall —————
+   The Board's row is one reading of the collection; tabs and the grid are
+   two more, and the overview is all of them at once. The regions never
+   unmount between readings — the mode classes on the shell hide and re-lay
+   the same elements, which is what keeps a mode switch as cheap as the
+   focus fold. */
+
+.workspace-switcher {
+  @apply flex items-center gap-0.5 p-0.5 border border-line/32 rounded-control bg-surface shadow-control;
+}
+
+.workspace-switcher__mode {
+  @apply px-2 py-1 border-0 rounded-control bg-transparent text-muted type-mono-fact cursor-pointer;
+  transition: var(--transition-hover);
+}
+
+.workspace-switcher__mode:hover {
+  @apply text-accent;
+}
+
+.workspace-switcher__mode--active {
+  @apply text-ink bg-accent-wash;
+}
+
+/* The strip tabs and grid share: one line of contexts under the app bar.
+   In tabs a press switches the standing region; in grid the strip is the
+   pinboard — a press pins, a pinned tab's × lifts. */
+.workspace-tabs {
+  @apply flex items-center gap-1 overflow-x-auto px-5 py-2 border-b border-hairline;
+}
+
+.workspace-tab {
+  @apply inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-transparent rounded-control bg-transparent text-muted type-mono-fact cursor-pointer;
+  transition: var(--transition-hover);
+}
+
+.workspace-tab:hover {
+  @apply text-accent bg-accent-wash;
+}
+
+.workspace-tab--active {
+  @apply text-ink border-line/32 bg-surface shadow-control;
+}
+
+.workspace-tab--pinned {
+  @apply text-ink;
+}
+
+.workspace-tab__title {
+  @apply overflow-hidden max-w-48 text-ellipsis whitespace-nowrap;
+}
+
+.workspace-tab__count {
+  @apply text-stamp text-muted;
+}
+
+.workspace-tab__unpin {
+  @apply text-muted;
+}
+
+.workspace-tabs__pin {
+  @apply inline-flex items-center gap-1 ml-auto px-2 py-1 border-0 rounded-control bg-transparent text-muted type-mono-fact cursor-pointer;
+  transition: var(--transition-hover);
+}
+
+.workspace-tabs__pin:hover {
+  @apply text-accent bg-accent-wash;
+}
+
+/* The fold owns the window while it stands — the strip waits for the
+   Board's return like the columns do. */
+.board-scroll--focus .workspace-tabs {
+  display: none;
+}
+
+/* ————— tabs: one context at a time, at the row's full width ————— */
+.board-scroll--tabs {
+  @apply flex flex-col overflow-hidden;
+}
+
+.board-scroll--tabs .board-shell {
+  @apply flex-1 min-h-0 items-stretch;
+}
+
+.board-scroll--tabs .context-board {
+  @apply flex-1 min-h-0 items-stretch;
+}
+
+.board-scroll--tabs .context-region {
+  display: none;
+}
+
+.board-scroll--tabs .context-region--tab-active {
+  @apply flex flex-1 min-w-0;
+  width: auto;
+}
+
+/* Width is the Board's language: one standing region takes the whole row,
+   and the hand's pinned number waits for the Board's return. */
+.board-scroll--tabs .context-region--hand {
+  width: auto;
+}
+
+.board-scroll--tabs .context-region__grip {
+  display: none;
+}
+
+/* ————— grid: the pinned contexts, tiled by the sizing law —————
+   Cols and rows come from `workspace-layout`'s law, written inline on the
+   board; the sheet owns what a tile looks like. Tiles keep the tile floor
+   and the wall scrolls past it — tiles never shrink under their honest
+   size. */
+.board-scroll--grid {
+  @apply flex flex-col;
+}
+
+.board-scroll--grid .board-shell {
+  @apply flex-1 min-h-0 items-stretch overflow-y-auto;
+}
+
+.board-scroll--grid .context-board {
+  display: grid;
+  /* items-start is the row's voice; a tile stretches to its cell. */
+  @apply flex-auto items-stretch;
+}
+
+.board-scroll--grid .context-region {
+  display: none;
+}
+
+.board-scroll--grid .context-region--tile {
+  @apply flex min-w-0;
+  width: auto;
+}
+
+.board-scroll--grid .context-region--wide {
+  @apply grow-0;
+}
+
+.board-scroll--grid .context-region--hand {
+  width: auto;
+}
+
+.board-scroll--grid .context-region__grip {
+  display: none;
+}
+
+/* A tile is shorter than a column: the fold's measured height yields to
+   the cell, and the interior scrolls inside it. */
+.board-scroll--grid
+  .context-region:not(.context-region--collapsed)
+  > .context-region__fold-slot {
+  height: auto;
+  @apply flex-1 min-h-0;
+}
+
+.board-scroll--grid .context-region__fold-body {
+  @apply h-full max-h-none overflow-y-auto;
+}
+
+/* ————— overview: the whole collection on one wall —————
+   The real regions, scaled down whole — nothing re-rendered, nothing
+   remapped. The zoom is a plain transform transition, not the morph: the
+   morph flies measured rects between two standings of the same elements,
+   and the wall has no second standing to measure against. */
+.board-shell {
+  transition: transform var(--motion-med) var(--ease-out);
+}
+
+.board-scroll--overview {
+  @apply overflow-hidden;
+}
+
+.board-scroll--overview .board-shell {
+  transform: translateX(var(--overview-shift, 0px))
+    scale(var(--overview-scale, 1));
+  transform-origin: top left;
+  @apply overflow-visible;
+}
+
+/* The wall is always the Board's row — the tabs and grid classes stand
+   down while it is open, so every context is on it. */
+.board-scroll--overview .context-region {
+  cursor: pointer;
+}
+
+.board-scroll--overview .context-region:hover {
+  @apply border-accent;
+}
+
+/* A press selects a tile; nothing inside answers the pointer, so no
+   coordinate ever crosses the scale. */
+.board-scroll--overview .context-region * {
+  pointer-events: none;
+}
+
+/* Glance tier: at wall scale a card is its title and its liveness — the
+   slots, chips, and affordances belong to working size. */
+.board-scroll--overview .session-card__side,
+.board-scroll--overview .session-card__slot,
+.board-scroll--overview .session-card__trailing,
+.board-scroll--overview .session-card__mail,
+.board-scroll--overview .context-presentation,
+.board-scroll--overview .artifact-copy,
+.board-scroll--overview .context-region__grip {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-shell {
+    transition: none;
+  }
+}
