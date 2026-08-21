@@ -98,11 +98,8 @@ elements, the same invariant the focus fold relies on.*
 
 ## Open questions for Brian
 
-- **Grid × Focus.** Today focus stands the modes down and folds to the
-  rail. Should a session opened from a grid tile instead take the *tile's*
-  place (tile zooms to a stage while siblings stay), or is the rail the
-  one answer? The multiplexer reading suggests tile-local focus; views.md's
-  fold is rail-shaped.
+- **Grid × Focus** — parked as `issues/01-grid-focus-tile-vs-rail.md`; Brian
+  rules after daily-driving the prototype.
 - **Authored views in tiles.** A custom view that assumes column width
   (~280–460px) gets a 480px+ tile — probably fine. But should a view be
   able to declare a preferred tile span (2-wide), or does Tend never look
