@@ -20,7 +20,11 @@
 const MAX_STREAM_LINE_BYTES = 1024 * 1024
 const STDERR_TAIL_BYTES = 2_000
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
-const PROBE_TIMEOUT_MS = 10_000
+/* Generous, because an agent program may stand slowly for honest reasons —
+ * a devbox agent evaluates a Nix dev shell before pi even boots. A ready
+ * agent answers the probe the moment it stands, and a dead one settles the
+ * race through its exit — the timeout only bounds a truly hung child. */
+const PROBE_TIMEOUT_MS = 120_000
 const KILL_ESCALATION_MS = 2_000
 const REPLAY_CAP = 1_000
 

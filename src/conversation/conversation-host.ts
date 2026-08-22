@@ -274,6 +274,9 @@ type Running = {
   client: PiRpcClient
   state: ConversationState
   reconcileGeneration: number
+  /** When the summary last reached the writer — the heartbeat throttle's
+   *  clock, so a long streaming turn still moves the durable revision. */
+  summaryWrittenAt?: number
 }
 
 const mapConversationRecord = (
@@ -423,7 +426,10 @@ export const createConversationHost = (options: {
 
   /** A summary write behind an event has no caller to answer — a failure is
    *  reported, never swallowed. */
+  const SUMMARY_HEARTBEAT_MS = 60_000
+
   const writeSummaryReported = (entry: Running): void => {
+    entry.summaryWrittenAt = Date.now()
     void writeSummary(entry).catch((error) => {
       console.error(
         `[tend] a conversation summary write failed for "${entry.sessionId}":`,
@@ -512,6 +518,14 @@ export const createConversationHost = (options: {
       broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
       /* And it lands on the board NOW — a reconcile that cannot re-read
          the transcript must not leave the glance saying running forever. */
+      writeSummaryReported(entry)
+    } else if (
+      Date.now() - (entry.summaryWrittenAt ?? 0) >= SUMMARY_HEARTBEAT_MS
+    ) {
+      /* The heartbeat: a healthy turn can stream and run tools for many
+         minutes without one coarse transition, and a stall watcher reading
+         the durable revision must see THIS liveness — so the summary lands
+         on a throttle during progress, never per delta. */
       writeSummaryReported(entry)
     }
     if (event.type === "agent_settled") {
@@ -742,6 +756,11 @@ export const createConversationHost = (options: {
       if (worn !== undefined) {
         await unspawn(`The conversation refused its configuration: ${worn}.`)
       }
+      if (input.model !== undefined || input.thinkingLevel !== undefined) {
+        /* The glance must not sit on the profile default a promptless
+           spawn would otherwise show until its first coarse transition. */
+        writeSummaryReported(entry)
+      }
       if (input.prompt !== undefined && input.prompt !== "") {
         const answer = await entry.client.request({
           type: "prompt",
@@ -965,6 +984,9 @@ export const createConversationHost = (options: {
       if (worn !== undefined) {
         running.delete(id)
         await takeChild(entry)
+        entry.state = withExit(entry.state, { code: null, stderrTail: "" })
+        retained.set(id, entry.state)
+        broadcast(id, { type: "snapshot", state: entry.state })
         await restRecord()
         speakably(`The revived conversation refused its configuration: ${worn}.`)
       }
@@ -1034,11 +1056,13 @@ export const createConversationHost = (options: {
       | { model: { provider: string; modelId: string } }
       | { thinkingLevel: string }
       | { compact: true },
-  ): Promise<void> => {
+  ): Promise<void> =>
     /* Model and thinking level are part of what the lane WEARS (the
        recorded configuration a revive replays) — so a resting conversation
        takes them onto the record alone, and the next revive applies them.
-       Compaction needs a live child. */
+       Compaction needs a live child. Gated: the record mutation must never
+       interleave a revive's read-wear-write. */
+    withGate(id, async () => {
     const entry = running.get(id)
     if (entry === undefined && !("compact" in change)) {
       const found = requireConversation(id)
@@ -1063,7 +1087,7 @@ export const createConversationHost = (options: {
     if (!("compact" in change)) await recordConfigured(id, change)
     /* Control commands change facts the summary glances at. */
     await reconcile(live)
-  }
+    })
 
   /** Folds one accepted control change into the recorded configuration —
    *  what the next revive will wear. */

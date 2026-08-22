@@ -362,6 +362,10 @@ test("remote verbs and actions cross the tunnel with the retained invocation id"
     {
       name: "actions.workers.run",
       input: { value: 1, invocationId: "invocation-1" },
+      /* An action is the context's own code doing real work — a delegation
+         can stand a conversation whose agent evaluates a Nix dev shell —
+         so its forward gets minutes, not the wire's five seconds. */
+      deadlineMs: 600000,
     },
   ])
 })

@@ -78,6 +78,12 @@ const LIFECYCLE_VERBS = new Set([
 ])
 const LIFECYCLE_FORWARD_DEADLINE_MS =
   SESSION_LIFECYCLE_HOOK_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
+/* An action is the context's own code doing real work — a delegation clones
+ * a repository and stands a conversation whose agent may evaluate a Nix dev
+ * shell before it answers the probe. The wire's 5-second default reported
+ * that honest slowness as "machine unreachable" (conversations-everywhere);
+ * ten minutes is the same generosity the action would get running locally. */
+const ACTION_FORWARD_DEADLINE_MS = 10 * 60_000
 const awaitDeadlineOf = (input: unknown): number => {
   const asked =
     isRecord(input) && typeof input.timeoutMs === "number"
@@ -647,7 +653,9 @@ export const createRemoteProcedureRouter = (options: {
         }
       }
       return (input, execution) =>
-        callRemote({ machineId, client }, name, input, execution)
+        callRemote({ machineId, client }, name, input, execution, {
+          deadlineMs: ACTION_FORWARD_DEADLINE_MS,
+        })
     },
   }
 }

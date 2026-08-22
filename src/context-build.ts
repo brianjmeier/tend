@@ -78,6 +78,13 @@ const builtinModulePlugin: Bun.BunPlugin = {
     build.onResolve({ filter: /^tend(\/.+)?$/ }, ({ path }) =>
       builtinModules.has(path) ? { namespace: "tend-builtin", path } : undefined,
     )
+    /* The one served module installed as REAL source (tend/testing) could
+       otherwise be reached around the fence by its installed path — the
+       refusal covers the file, not just the name. */
+    build.onResolve(
+      { filter: /types\/modules\/src\/tend\/testing(\.ts)?$/ },
+      () => ({ namespace: "tend-builtin", path: "tend/testing" }),
+    )
     build.onLoad({ filter: /.*/, namespace: "tend-builtin" }, ({ path }) => ({
       contents: builtinModules.get(path) ?? "",
       loader: "js",
