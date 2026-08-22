@@ -207,7 +207,7 @@ select:focus-visible {
 }
 
 .tend-app {
-  @apply min-h-screen;
+  @apply h-screen overflow-hidden;
 }
 
 .app-bar {
@@ -364,7 +364,41 @@ select:focus-visible {
 }
 
 .board-scroll {
-  @apply relative h-[calc(100vh-56px)] overflow-auto;
+  @apply relative h-screen overflow-auto;
+}
+
+/* Utility surfaces are invoked from native-feeling shortcuts instead of a
+   permanent toolbar. They float over the tab workspace only while useful. */
+.workspace-find {
+  @apply fixed z-[80] top-2.5 right-3 flex w-[min(360px,calc(100vw-24px))] items-center gap-2 py-1.5 px-2 border border-line rounded-control bg-surface-strong shadow-raise;
+}
+
+.workspace-find input {
+  @apply min-w-0 flex-1 border-0 outline-0 bg-transparent text-ink type-mono-body;
+}
+
+.workspace-find button {
+  @apply inline-grid size-7 place-items-center p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer;
+}
+
+.workspace-find button:hover {
+  @apply text-accent bg-accent-wash;
+}
+
+.workspace-notice {
+  @apply fixed z-[75] right-3 flex max-w-[min(480px,calc(100vw-24px))] items-center gap-2.5 py-2 px-3 border border-line rounded-control bg-surface-strong shadow-raise type-mono-fact;
+}
+
+.workspace-notice--connection {
+  @apply top-3;
+}
+
+.workspace-notice--reload {
+  @apply right-3 bottom-3 cursor-pointer;
+}
+
+.workspace-notice--failure {
+  @apply right-3 bottom-14 border-danger text-error-text;
 }
 
 .board-state {
@@ -397,7 +431,7 @@ select:focus-visible {
 }
 
 .archived-sessions {
-  @apply fixed z-(--z-panel) top-[76px] right-6 w-[min(390px,calc(100vw-48px))] overflow-hidden border border-line rounded-drawer bg-surface-strong shadow-raise;
+  @apply fixed z-(--z-panel) top-4 right-6 w-[min(390px,calc(100vw-48px))] overflow-hidden border border-line rounded-drawer bg-surface-strong shadow-raise;
   animation: tend-surface-in var(--motion-med) var(--ease-out);
 }
 
@@ -589,7 +623,7 @@ select:focus-visible {
   flex: 0 0 276px;
   @apply flex-col items-stretch;
   gap: 0;
-  @apply h-[calc(100vh_-_56px)];
+  @apply h-screen;
   overflow: hidden auto;
   @apply p-0 border-r border-hairline bg-region-bg;
 }
@@ -790,7 +824,7 @@ select:focus-visible {
    takes every pixel that is not the rail or the app bar. Nothing scrolls —
    the terminal owns its own screen. */
 .stage {
-  @apply flex min-w-0 min-h-0 flex-auto flex-col gap-2.5 h-[calc(100vh_-_56px)] overflow-hidden pt-3 px-4 pb-4;
+  @apply flex min-w-0 min-h-0 flex-auto flex-col gap-2.5 h-screen overflow-hidden pt-3 px-4 pb-4;
 }
 
 /* The room arrives under the flight: the terminal, the head's tools, and
@@ -3088,39 +3122,112 @@ select:focus-visible {
   @apply grid gap-4.5;
 }
 
-/* ————— the workspace: one row, a tab strip, a pinned grid, and the wall —————
-   The Board's row is one reading of the collection; tabs and the grid are
-   two more, and the overview is all of them at once. The regions never
-   unmount between readings — the mode classes on the shell hide and re-lay
-   the same elements, which is what keeps a mode switch as cheap as the
-   focus fold. */
+/* ————— the workspace: browser tabs in a Ghostty-shaped split tree —————
+   The normal opening is one tile with every context on its tab strip.
+   Dragging a tab to an edge creates another tile; dragging to a strip joins
+   it. There is no Board mode and no application toolbar above the tree. */
 
-.workspace-switcher {
-  @apply flex items-center gap-0.5 p-0.5 border border-line/32 rounded-control bg-surface shadow-control;
+.board-scroll--workspace {
+  @apply flex flex-col;
 }
 
-.workspace-switcher__mode {
-  @apply px-2 py-1 border-0 rounded-control bg-transparent text-muted type-mono-fact cursor-pointer;
-  transition: var(--transition-hover);
+.board-scroll--workspace .board-shell,
+.board-scroll--workspace .context-board {
+  @apply flex-1 min-h-0 items-stretch;
 }
 
-.workspace-switcher__mode:hover {
-  @apply text-accent;
+.board-scroll--workspace .context-board {
+  @apply gap-0 p-0;
 }
 
-.workspace-switcher__mode--active {
-  @apply text-ink bg-accent-wash;
+.workspace-tree {
+  @apply flex flex-1 min-w-0 min-h-0;
 }
 
-/* The strip tabs and grid share: one line of contexts under the app bar.
-   In tabs a press switches the standing region; in grid the strip is the
-   pinboard — a press pins, a pinned tab's × lifts. */
-.workspace-tabs {
-  @apply flex items-center gap-1 overflow-x-auto px-5 py-2 border-b border-hairline;
+.workspace-split {
+  @apply flex flex-1 min-w-0 min-h-0;
+}
+
+.workspace-split--row {
+  @apply flex-row;
+}
+
+.workspace-split--column {
+  @apply flex-col;
+}
+
+.workspace-split__child {
+  @apply flex flex-auto basis-0 min-w-0 min-h-0;
+}
+
+/* An authored split never crushes a working tile below the same floor the
+   drop law checks. A small window scrolls the tree instead. */
+.workspace-split--row > .workspace-split__child {
+  min-width: 480px;
+}
+
+.workspace-split--column > .workspace-split__child {
+  min-height: 360px;
+}
+
+.workspace-tile {
+  @apply flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden bg-region-bg;
+}
+
+.workspace-tile__tabs {
+  min-height: 42px;
+  @apply flex flex-none items-end gap-0.5 overflow-x-auto px-1.5 pt-1.5 border-b border-line bg-surface;
+}
+
+.workspace-tile--root > .workspace-tile__tabs {
+  @apply ps-3;
+}
+
+:root[data-shell="tauri"]
+  .workspace-tile--window-origin
+  > .workspace-tile__tabs {
+  @apply ps-[102px];
+}
+
+.workspace-tree .workspace-tile__regions,
+.workspace-tree .workspace-tile__region--active {
+  @apply flex flex-1 min-w-0 min-h-0;
+}
+
+.workspace-tile__region--inactive {
+  display: none;
+}
+
+.workspace-tree
+  .workspace-tile__region
+  > .context-region {
+  @apply flex-1 min-w-0 min-h-0;
+  width: auto;
+  @apply border-0 rounded-none shadow-none;
+}
+
+.workspace-tree
+  .workspace-tile__region
+  .context-region__grip {
+  display: none;
+}
+
+.workspace-tree
+  .workspace-tile__region
+  .context-region:not(.context-region--collapsed)
+  > .context-region__fold-slot {
+  @apply flex-1 min-h-0;
+  height: auto;
+}
+
+.workspace-tree
+  .workspace-tile__region
+  .context-region__fold-body {
+  @apply h-full max-h-none overflow-y-auto;
 }
 
 .workspace-tab {
-  @apply inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-transparent rounded-control bg-transparent text-muted type-mono-fact cursor-pointer;
+  @apply inline-flex min-w-28 max-w-56 flex-[0_1_220px] items-center gap-1.5 px-3 py-2 border border-transparent border-b-0 rounded-t-control bg-transparent text-muted type-mono-fact cursor-grab;
   transition: var(--transition-hover);
 }
 
@@ -3129,11 +3236,7 @@ select:focus-visible {
 }
 
 .workspace-tab--active {
-  @apply text-ink border-line/32 bg-surface shadow-control;
-}
-
-.workspace-tab--pinned {
-  @apply text-ink;
+  @apply text-ink border-line bg-region-bg shadow-[0_-1px_0_var(--surface),1px_0_0_var(--line),-1px_0_0_var(--line)];
 }
 
 .workspace-tab__title {
@@ -3144,108 +3247,88 @@ select:focus-visible {
   @apply text-stamp text-muted;
 }
 
-.workspace-tab__unpin {
-  @apply text-muted;
+.workspace-tab--lifting {
+  @apply relative z-[5] opacity-80 shadow-control pointer-events-none;
 }
 
-.workspace-tabs__pin {
-  @apply inline-flex items-center gap-1 ml-auto px-2 py-1 border-0 rounded-control bg-transparent text-muted type-mono-fact cursor-pointer;
-  transition: var(--transition-hover);
+.workspace-divider {
+  @apply relative flex-none p-0 border-0 bg-transparent;
+  touch-action: none;
 }
 
-.workspace-tabs__pin:hover {
-  @apply text-accent bg-accent-wash;
+.workspace-divider::after {
+  content: "";
+  @apply absolute rounded-full bg-line/32;
+  transition: background-color var(--motion-fast) var(--ease-out);
 }
 
-/* The fold owns the window while it stands — the strip waits for the
-   Board's return like the columns do. */
-.board-scroll--focus .workspace-tabs {
+.workspace-divider:hover::after,
+.workspace-divider:active::after {
+  @apply bg-accent;
+}
+
+.workspace-split--row > .workspace-divider {
+  @apply w-3 cursor-ew-resize;
+}
+
+.workspace-split--row > .workspace-divider::after {
+  @apply inset-y-2 left-[5px] w-0.5;
+}
+
+.workspace-split--column > .workspace-divider {
+  @apply h-3 cursor-ns-resize;
+}
+
+.workspace-split--column > .workspace-divider::after {
+  @apply inset-x-2 top-[5px] h-0.5;
+}
+
+/* Focus folds every tab back into the unchanged region rail. The tree and
+   its local tab bars stand down, but every ContextRegion stays mounted. */
+.board-scroll--focus .workspace-tree,
+.board-scroll--focus .workspace-tree .workspace-split,
+.board-scroll--focus .workspace-tree .workspace-split__child,
+.board-scroll--focus .workspace-tree .workspace-tile,
+.board-scroll--focus .workspace-tree .workspace-tile__regions,
+.board-scroll--focus .workspace-tree .workspace-tile__region {
+  display: contents;
+}
+
+.board-scroll--focus .workspace-tile__tabs,
+.board-scroll--focus .workspace-divider {
   display: none;
 }
 
-/* ————— tabs: one context at a time, at the row's full width ————— */
-.board-scroll--tabs {
-  @apply flex flex-col overflow-hidden;
-}
-
-.board-scroll--tabs .board-shell {
-  @apply flex-1 min-h-0 items-stretch;
-}
-
-.board-scroll--tabs .context-board {
-  @apply flex-1 min-h-0 items-stretch;
-}
-
-.board-scroll--tabs .context-region {
-  display: none;
-}
-
-.board-scroll--tabs .context-region--tab-active {
-  @apply flex flex-1 min-w-0;
+.board-scroll--focus
+  .workspace-tree
+  .workspace-tile__region
+  > .context-region {
+  @apply flex-none;
   width: auto;
 }
 
-/* Width is the Board's language: one standing region takes the whole row,
-   and the hand's pinned number waits for the Board's return. */
-.board-scroll--tabs .context-region--hand {
-  width: auto;
+.board-scroll--focus
+  .workspace-tree
+  .workspace-tile__region
+  .context-region__fold-body {
+  @apply h-auto overflow-y-visible max-h-none;
 }
 
-.board-scroll--tabs .context-region__grip {
-  display: none;
+.workspace-drop-indicator {
+  @apply fixed z-[70] border-2 border-accent rounded-region bg-accent-wash pointer-events-none;
+  box-shadow: inset 0 0 0 1px var(--surface);
 }
 
-/* ————— grid: the pinned contexts, tiled by the sizing law —————
-   Cols and rows come from `workspace-layout`'s law, written inline on the
-   board; the sheet owns what a tile looks like. Tiles keep the tile floor
-   and the wall scrolls past it — tiles never shrink under their honest
-   size. */
-.board-scroll--grid {
-  @apply flex flex-col;
+.workspace-drop-indicator--center {
+  @apply border-dashed;
 }
 
-.board-scroll--grid .board-shell {
-  @apply flex-1 min-h-0 items-stretch overflow-y-auto;
+.workspace-back {
+  @apply flex-none m-2 mb-0 py-1.5 px-2.5 border border-line rounded-control bg-surface text-accent type-mono-fact cursor-pointer;
 }
 
-.board-scroll--grid .context-board {
-  display: grid;
-  /* items-start is the row's voice; a tile stretches to its cell. */
-  @apply flex-auto items-stretch;
-}
-
-.board-scroll--grid .context-region {
-  display: none;
-}
-
-.board-scroll--grid .context-region--tile {
-  @apply flex min-w-0;
-  width: auto;
-}
-
-.board-scroll--grid .context-region--wide {
-  @apply grow-0;
-}
-
-.board-scroll--grid .context-region--hand {
-  width: auto;
-}
-
-.board-scroll--grid .context-region__grip {
-  display: none;
-}
-
-/* A tile is shorter than a column: the fold's measured height yields to
-   the cell, and the interior scrolls inside it. */
-.board-scroll--grid
-  .context-region:not(.context-region--collapsed)
-  > .context-region__fold-slot {
-  height: auto;
-  @apply flex-1 min-h-0;
-}
-
-.board-scroll--grid .context-region__fold-body {
-  @apply h-full max-h-none overflow-y-auto;
+.workspace-back:hover {
+  @apply bg-accent-wash;
 }
 
 /* ————— overview: the whole collection on one wall —————

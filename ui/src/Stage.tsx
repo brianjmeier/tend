@@ -2,14 +2,13 @@
  * The stage: the opened session's terminal, whole.
  *
  * Focus mode's right-hand side is the terminal and nothing else — the main
- * character of the fold, filling every pixel that is not the rail or the
- * app bar. The session's name prints small beside the app bar's way back;
- * operating the session (rename, archive, kill, mail) belongs to the
- * Board's cards. There is deliberately no chrome here to compete with the
- * screen a TUI is drawing.
+ * character of the fold, filling every pixel that is not the rail. The way
+ * back lives on that rail; operating the session (rename, archive, kill,
+ * mail) belongs to the context's cards. There is deliberately no toolbar
+ * here to compete with the screen a TUI is drawing.
  *
- * The stage is the shell's furniture, like the app bar — it is not a kit
- * export and no authored view renders here.
+ * The stage is the shell's furniture — it is not a kit export and no
+ * authored view renders here.
  *
  * A selection whose session has left the snapshot still holds the stage —
  * exiting on the session's behalf would yank the person out of a fold they

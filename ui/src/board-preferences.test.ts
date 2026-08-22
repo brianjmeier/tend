@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, test } from "bun:test"
 
 import {
   applyRememberedAppearance,
-  pinWorkspaceTile,
   pruneBoardPreferences,
   readBoardPreferences,
   reloadBoardPreferences,
@@ -14,12 +13,11 @@ import {
   setContextCardOrder,
   setContextCollapsed,
   setContextColumnWidth,
-  setWorkspaceActiveTab,
-  setWorkspaceMode,
-  setWorkspaceTabOrder,
+  setWorkspaceActiveContext,
+  setWorkspaceTree,
   subscribeBoardPreferences,
-  unpinWorkspaceTile,
 } from "./board-preferences"
+import type { WorkspaceTree } from "./workspace-layout"
 
 const store = () => window.localStorage
 
@@ -314,89 +312,154 @@ describe("the scale the hand set the canvas to", () => {
 })
 
 describe("the workspace the board was left in", () => {
-  test("nothing remembered is the Board, and no slice at all", () => {
+  test("nothing remembered is the derived tab group, and no slice at all", () => {
     expect(readBoardPreferences().workspace).toBeUndefined()
   })
 
-  test("the mode stands in the one document and is read back", () => {
-    setWorkspaceMode("tabs")
-    expect(stored().workspace.mode).toBe("tabs")
-    expect(readBoardPreferences().workspace?.mode).toBe("tabs")
-  })
+  test("the split tree and current context stand in the one document", () => {
+    const tree: WorkspaceTree = {
+      kind: "split",
+      direction: "row",
+      children: [
+        {
+          node: { kind: "tile", tabs: ["workers"], active: "workers" },
+          ratio: 1.5,
+        },
+        {
+          node: {
+            kind: "tile",
+            tabs: ["planner", "reviewers"],
+            active: "planner",
+          },
+          ratio: 1,
+        },
+      ],
+    }
 
-  test("the strip's facts stand beside the mode", () => {
-    setWorkspaceMode("grid")
-    setWorkspaceTabOrder(["workers", "planner"])
-    setWorkspaceActiveTab("workers")
-    pinWorkspaceTile("workers")
-    pinWorkspaceTile("planner")
+    setWorkspaceTree(tree)
+    setWorkspaceActiveContext("planner")
 
-    expect(stored().workspace).toEqual({
-      mode: "grid",
-      tabOrder: ["workers", "planner"],
-      activeTab: "workers",
-      grid: ["workers", "planner"],
+    expect(stored().workspace).toEqual({ tree, active: "planner" })
+    expect(readBoardPreferences().workspace).toEqual({
+      tree,
+      active: "planner",
     })
-    const workspace = readBoardPreferences().workspace
-    expect(workspace?.tabOrder).toEqual(["workers", "planner"])
-    expect(workspace?.activeTab).toBe("workers")
-    expect(workspace?.grid).toEqual(["workers", "planner"])
   })
 
-  test("pinning twice is one tile; unpinning lifts it", () => {
-    setWorkspaceMode("grid")
-    pinWorkspaceTile("workers")
-    pinWorkspaceTile("workers")
-    expect(readBoardPreferences().workspace?.grid).toEqual(["workers"])
-
-    unpinWorkspaceTile("workers")
-    expect(readBoardPreferences().workspace?.grid).toEqual([])
-  })
-
-  test("back at every default, the slice is no preference at all", () => {
-    setWorkspaceMode("tabs")
-    setWorkspaceMode("board")
+  test("handing the tree back at the default removes the whole slice", () => {
+    setWorkspaceTree({
+      kind: "tile",
+      tabs: ["workers"],
+      active: "workers",
+    })
+    setWorkspaceTree(null)
     expect(readBoardPreferences().workspace).toBeUndefined()
     expect(stored().workspace).toBeUndefined()
   })
 
-  test("a mode the document does not know reads as the Board", () => {
+  test("the modes prototype migrates tabs into one tile on its next write", () => {
     writeDocument({
-      workspace: { mode: "mosaic", activeTab: 42, grid: ["workers"] },
+      workspace: {
+        mode: "tabs",
+        tabOrder: ["workers", "planner"],
+        activeTab: "planner",
+        grid: [],
+      },
     })
-    const workspace = readBoardPreferences().workspace
-    expect(workspace?.mode).toBe("board")
-    expect(workspace?.activeTab).toBeNull()
-    expect(workspace?.grid).toEqual(["workers"])
+    expect(readBoardPreferences().workspace).toEqual({
+      tree: {
+        kind: "tile",
+        tabs: ["workers", "planner"],
+        active: "planner",
+      },
+      active: "planner",
+    })
+
+    setWorkspaceActiveContext("workers")
+    expect(stored().workspace).toEqual({
+      tree: {
+        kind: "tile",
+        tabs: ["workers", "planner"],
+        active: "planner",
+      },
+      active: "workers",
+    })
   })
 
-  test("a slice that is nonsense whole is no preference at all", () => {
+  test("the modes prototype migrates a pinned grid into a row of tiles", () => {
     writeDocument({
-      workspace: { mode: "mosaic", activeTab: 42, grid: "workers" },
+      workspace: {
+        mode: "grid",
+        tabOrder: ["workers", "planner", "reviewers"],
+        activeTab: "planner",
+        grid: ["workers", "planner"],
+      },
+    })
+    expect(readBoardPreferences().workspace).toEqual({
+      tree: {
+        kind: "split",
+        direction: "row",
+        children: [
+          {
+            node: { kind: "tile", tabs: ["workers"], active: "workers" },
+            ratio: 1,
+          },
+          {
+            node: { kind: "tile", tabs: ["planner"], active: "planner" },
+            ratio: 1,
+          },
+        ],
+      },
+      active: "planner",
+    })
+  })
+
+  test("a malformed tree is no workspace preference at all", () => {
+    writeDocument({
+      workspace: {
+        tree: { kind: "tile", tabs: [], active: "workers" },
+        active: 42,
+      },
     })
     expect(readBoardPreferences().workspace).toBeUndefined()
   })
 
-  test("a prune sheds the tabs and tiles of contexts that left", () => {
-    setWorkspaceMode("grid")
-    setWorkspaceTabOrder(["workers", "retired"])
-    setWorkspaceActiveTab("retired")
-    pinWorkspaceTile("workers")
-    pinWorkspaceTile("retired")
+  test("a prune sheds departed tabs, dissolves empty tiles, and clears current", () => {
+    setWorkspaceTree({
+      kind: "split",
+      direction: "row",
+      children: [
+        {
+          node: { kind: "tile", tabs: ["workers"], active: "workers" },
+          ratio: 1,
+        },
+        {
+          node: { kind: "tile", tabs: ["retired"], active: "retired" },
+          ratio: 1,
+        },
+      ],
+    })
+    setWorkspaceActiveContext("retired")
 
     pruneBoardPreferences(["workers"])
 
-    const workspace = readBoardPreferences().workspace
-    expect(workspace?.mode).toBe("grid")
-    expect(workspace?.tabOrder).toEqual(["workers"])
-    expect(workspace?.activeTab).toBeNull()
-    expect(workspace?.grid).toEqual(["workers"])
-    expect(stored().workspace.grid).toEqual(["workers"])
+    expect(readBoardPreferences().workspace).toEqual({
+      tree: { kind: "tile", tabs: ["workers"], active: "workers" },
+      active: null,
+    })
+    expect(stored().workspace).toEqual({
+      tree: { kind: "tile", tabs: ["workers"], active: "workers" },
+      active: null,
+    })
   })
 
   test("a prune that drops nothing from the slice is not a write", () => {
-    setWorkspaceMode("tabs")
-    setWorkspaceActiveTab("workers")
+    setWorkspaceTree({
+      kind: "tile",
+      tabs: ["workers"],
+      active: "workers",
+    })
+    setWorkspaceActiveContext("workers")
     const standing = readBoardPreferences()
 
     pruneBoardPreferences(["workers"])

@@ -22,7 +22,11 @@
  * start from a known one.
  */
 
-import type { WorkspaceMode } from "./workspace-layout"
+import {
+  parseWorkspaceTree,
+  pruneDeparted,
+  type WorkspaceTree,
+} from "./workspace-layout"
 
 const BOARD_KEY = "tend.board"
 
@@ -54,32 +58,27 @@ export type BoardPreferences = {
    *  absent at 1. A drawing preference like a column width, so it lives
    *  here and never rides the wire. */
   readonly zoom?: number
-  /** How the collection is drawn: the one row, a tab strip, or a pinned
-   *  grid — plus the strip's own facts. A drawing preference like the rest:
-   *  the daemon never hears about views (docs/views.md). Absent until the
-   *  person first leaves the Board. */
+  /** How the collection is drawn: one split tree of tiles and tabs. A fresh
+   *  workspace is one derived tab group; everything persisted here is a
+   *  shape the hand built by moving tabs. A drawing preference like the
+   *  rest: the daemon never hears about views (docs/views.md). */
   readonly workspace?: WorkspacePreferences
 }
 
-/** The workspace slice: the mode, and the strip's standing within it. */
+/** The workspace slice: the split tree, and which context stands current. */
 export type WorkspacePreferences = {
-  /** The one row, one context at a time, or the pinned wall. */
-  readonly mode: WorkspaceMode
-  /** The strip's order, when this person arranged one — absent-minded like
-   *  `contextOrder`: empty means the board's own listing order. */
-  readonly tabOrder: readonly string[]
-  /** The tab that stands open in tabs mode; null while none was chosen. */
-  readonly activeTab: string | null
-  /** The contexts pinned into the grid, in tile order. */
-  readonly grid: readonly string[]
+  /** The split tree (`workspace-layout`). Absent is the sentinel for
+   *  "derive one tab group" from the live contexts, so a fresh install
+   *  stays silent until the hand first splits or reorders a tab. */
+  readonly tree?: WorkspaceTree
+  /** The context that stands current across the whole workspace — the
+   *  active tile is whichever tile holds it. Null until a choice lands. */
+  readonly active: string | null
 }
 
-/** A workspace that was never touched: the Board, and nothing remembered. */
+/** A workspace that was never touched: one derived tab group, nothing current. */
 export const DEFAULT_WORKSPACE: WorkspacePreferences = {
-  mode: "board",
-  tabOrder: [],
-  activeTab: null,
-  grid: [],
+  active: null,
 }
 
 const EMPTY: BoardPreferences = {
@@ -110,34 +109,83 @@ const stringsIn = (value: unknown): readonly string[] =>
     ? value.filter((entry): entry is string => typeof entry === "string")
     : []
 
-/* The workspace slice, read the same way: a mode only when it names one of
-   the three, and a slice at all only when the document holds one. */
+/* The v1 workspace slice (the modes prototype): a mode, a strip order, an
+   active tab, and a pinned grid. Read once, written back as a tree with
+   the next write — and the old keys are gone from the document from then
+   on. What v1 never persisted (tabs mode's full tab list, a grid's
+   unpinned contexts) cannot be rebuilt here — the renderer's coverage law
+   admits whatever the tree lacks, which lands the same shapes: tabs mode
+   gathers everything into its one tile, a migrated grid's row of pinned
+   tiles takes the rest as tabs of the first. */
+const migrateWorkspaceV1 = (value: {
+  readonly mode?: unknown
+  readonly tabOrder?: unknown
+  readonly activeTab?: unknown
+  readonly grid?: unknown
+}): WorkspacePreferences | undefined => {
+  const activeTab =
+    typeof value.activeTab === "string" ? value.activeTab : null
+  if (value.mode === "tabs") {
+    const order = stringsIn(value.tabOrder)
+    const tabs =
+      activeTab !== null && !order.includes(activeTab)
+        ? [...order, activeTab]
+        : order
+    if (tabs.length === 0) {
+      return activeTab === null ? undefined : { active: activeTab }
+    }
+    const active = activeTab ?? tabs[0]!
+    return { tree: { kind: "tile", tabs, active }, active }
+  }
+  if (value.mode === "grid") {
+    const pinned = stringsIn(value.grid)
+    if (pinned.length === 0) {
+      return activeTab === null ? undefined : { active: activeTab }
+    }
+    const tree: WorkspaceTree =
+      pinned.length === 1
+        ? { kind: "tile", tabs: [pinned[0]!], active: pinned[0]! }
+        : {
+            kind: "split",
+            direction: "row",
+            children: pinned.map((id) => ({
+              node: { kind: "tile", tabs: [id], active: id },
+              ratio: 1,
+            })),
+          }
+    return {
+      tree,
+      active: activeTab !== null && pinned.includes(activeTab)
+        ? activeTab
+        : pinned[0]!,
+    }
+  }
+  /* Board mode carried no tree at all. */
+  return activeTab === null ? undefined : { active: activeTab }
+}
+
+/* The workspace slice, read the same way: a tree only when it parses, and
+   a slice at all only when the document holds one. */
 const workspaceIn = (value: unknown): WorkspacePreferences | undefined => {
   if (typeof value !== "object" || value === null) return undefined
-  const { mode, tabOrder, activeTab, grid } = value as {
+  const { mode, tree, active } = value as {
     readonly mode?: unknown
-    readonly tabOrder?: unknown
-    readonly activeTab?: unknown
-    readonly grid?: unknown
+    readonly tree?: unknown
+    readonly active?: unknown
   }
-  return {
-    mode:
-      mode === "tabs" || mode === "grid" || mode === "board"
-        ? mode
-        : DEFAULT_WORKSPACE.mode,
-    tabOrder: stringsIn(tabOrder),
-    activeTab: typeof activeTab === "string" ? activeTab : null,
-    grid: stringsIn(grid),
+  if (typeof mode === "string") {
+    return migrateWorkspaceV1(value as Parameters<typeof migrateWorkspaceV1>[0])
   }
+  const parsed = parseWorkspaceTree(tree)
+  const current = typeof active === "string" ? active : null
+  if (parsed === undefined && current === null) return undefined
+  return { ...(parsed === undefined ? {} : { tree: parsed }), active: current }
 }
 
 /* A slice back at every default is no preference at all — it writes as
    nothing, the way an empty order does. */
 const workspaceIsDefault = (workspace: WorkspacePreferences): boolean =>
-  workspace.mode === DEFAULT_WORKSPACE.mode &&
-  workspace.tabOrder.length === 0 &&
-  workspace.activeTab === null &&
-  workspace.grid.length === 0
+  workspace.tree === undefined && workspace.active === null
 
 const load = (): BoardPreferences => {
   const store = storage()
@@ -213,10 +261,10 @@ const serialize = (preferences: BoardPreferences): string =>
       ? {}
       : {
           workspace: {
-            mode: preferences.workspace.mode,
-            tabOrder: preferences.workspace.tabOrder,
-            activeTab: preferences.workspace.activeTab,
-            grid: preferences.workspace.grid,
+            ...(preferences.workspace.tree === undefined
+              ? {}
+              : { tree: preferences.workspace.tree }),
+            active: preferences.workspace.active,
           },
         }),
   })
@@ -364,7 +412,9 @@ export const setBoardZoom = (zoom: number): void =>
   })
 
 /* The workspace writers all speak through one change to the slice, so the
-   slice's own no-op rule — nothing changed, nothing written — lives once. */
+   slice's own no-op rule — nothing changed, nothing written — lives once.
+   The tree's laws return their input reference when an edit changes
+   nothing, so reference identity is the whole no-op check. */
 const commitWorkspace = (
   change: (current: WorkspacePreferences) => WorkspacePreferences,
 ): void =>
@@ -380,40 +430,23 @@ const commitWorkspace = (
     return { ...current, workspace: next }
   })
 
-/** The mode the collection is drawn in — the one row, tabs, or the grid. */
-export const setWorkspaceMode = (mode: WorkspaceMode): void =>
-  commitWorkspace((current) =>
-    current.mode === mode ? current : { ...current, mode },
-  )
+/** The split tree the workspace stands in; null hands it back to the
+ *  derived tab group. */
+export const setWorkspaceTree = (tree: WorkspaceTree | null): void =>
+  commitWorkspace((current) => {
+    if (tree === null) {
+      if (current.tree === undefined) return current
+      const { tree: _, ...rest } = current
+      return rest
+    }
+    return current.tree === tree ? current : { ...current, tree }
+  })
 
-/** The tab that stands open in tabs mode; null forgets the choice. */
-export const setWorkspaceActiveTab = (contextId: string | null): void =>
+/** The context that stands current across the workspace; null forgets the
+ *  choice. */
+export const setWorkspaceActiveContext = (contextId: string | null): void =>
   commitWorkspace((current) =>
-    current.activeTab === contextId
-      ? current
-      : { ...current, activeTab: contextId },
-  )
-
-/** The strip's order as this person arranged it; empty forgets it. */
-export const setWorkspaceTabOrder = (ids: readonly string[]): void =>
-  commitWorkspace((current) =>
-    orderStands(current.tabOrder, ids) ? current : { ...current, tabOrder: [...ids] },
-  )
-
-/** Pins a context into the grid, at the wall's end; pinning twice stands. */
-export const pinWorkspaceTile = (contextId: string): void =>
-  commitWorkspace((current) =>
-    current.grid.includes(contextId)
-      ? current
-      : { ...current, grid: [...current.grid, contextId] },
-  )
-
-/** Lifts a context out of the grid; one that was never pinned stands. */
-export const unpinWorkspaceTile = (contextId: string): void =>
-  commitWorkspace((current) =>
-    current.grid.includes(contextId)
-      ? { ...current, grid: current.grid.filter((id) => id !== contextId) }
-      : current,
+    current.active === contextId ? current : { ...current, active: contextId },
   )
 
 /**
@@ -433,19 +466,19 @@ export const pruneBoardPreferences = (
     const widths = [...current.columnWidths].filter(([id]) => live.has(id))
     const contextOrder = current.contextOrder?.filter((id) => live.has(id))
     const workspace = current.workspace
-    const tabOrder = workspace?.tabOrder.filter((id) => live.has(id))
-    const grid = workspace?.grid.filter((id) => live.has(id))
-    const activeTab =
-      workspace?.activeTab !== null && workspace?.activeTab !== undefined
-        ? live.has(workspace.activeTab)
-          ? workspace.activeTab
+    const workspaceTree =
+      workspace?.tree === undefined
+        ? undefined
+        : (pruneDeparted(workspace.tree, liveContextIds) ?? undefined)
+    const active =
+      workspace?.active !== null && workspace?.active !== undefined
+        ? live.has(workspace.active)
+          ? workspace.active
           : null
         : null
     const workspaceStands =
       workspace === undefined ||
-      (tabOrder?.length === workspace.tabOrder.length &&
-        grid?.length === workspace.grid.length &&
-        activeTab === workspace.activeTab)
+      (workspaceTree === workspace.tree && active === workspace.active)
     if (
       collapsed.length === current.collapsedContextIds.size &&
       orders.length === current.cardOrders.size &&
@@ -464,14 +497,16 @@ export const pruneBoardPreferences = (
       ...(contextOrder === undefined || contextOrder.length === 0
         ? {}
         : { contextOrder }),
-      ...(workspace === undefined || tabOrder === undefined || grid === undefined
+      ...(workspace === undefined ||
+      workspaceIsDefault({
+        ...(workspaceTree === undefined ? {} : { tree: workspaceTree }),
+        active,
+      })
         ? {}
         : {
             workspace: {
-              ...workspace,
-              tabOrder,
-              grid,
-              activeTab,
+              ...(workspaceTree === undefined ? {} : { tree: workspaceTree }),
+              active,
             },
           }),
     }

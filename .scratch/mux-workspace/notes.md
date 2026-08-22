@@ -1,10 +1,40 @@
 # tend-as-multiplexer — prototype notes
 
-*2026-08-21, branch `mux-workspace` in the `tend-mux` worktree. Three
-workspace modes, renderer-side only; the daemon never hears about views.
-`ContextRegion` is reused unmodified; regions never unmount across mode
-switches — the mode classes on `board-scroll` hide and re-lay the same
-elements, the same invariant the focus fold relies on.*
+*2026-08-21, branch `mux-workspace` in the `tend-mux` worktree. This document
+keeps the first three-mode prototype below as history. The convergence section
+is the current design.*
+
+## Convergence: tabs are the workspace
+
+The Board / Tabs / Grid modes and their switcher are gone. Tend now opens as
+one browser-like tile whose strip contains every context. A workspace is only a
+tree of tabbed tiles: drag a tab to another strip to join or reorder it, or to a
+tile edge to create a row/column split. This keeps the useful multiplexer model
+without exposing its degenerate tree shapes as product concepts.
+
+- The persistent app header, brand, search field, layout commands, and action
+  icons are removed. `/` or Cmd+F opens find as a temporary overlay; Cmd+,
+  opens settings; Cmd+Shift+A opens archived sessions; F9 opens overview.
+- Every tile shows its tab strip, including a one-tab tile. Context title bars
+  no longer double as workspace drag handles; the tab is the one honest handle.
+- A tab dropped on a roomy left/right/top/bottom edge authors a split. Center
+  and strip drops join the target tile. Split dividers resize and persist.
+- The focused-session fold still keeps every context mounted. Its rail begins
+  with **Back to tabs**, while the stage owns the rest of the window.
+- Old v1 mode preferences still migrate into the split tree, but a new or
+  cleared workspace derives one tile containing all current contexts.
+- Visual harness layouts are now `single` and `nested`; legacy fixture query
+  values map forward to one of those shapes.
+
+Current smoke evidence lives in `/tmp/agent-browser-smoke/tend-mux-workspace/`:
+`tabbed-default.png`, `edge-split.png`, `tabbed-split.png`, and
+`focus-regression.png`. A real pointer drag exposed the right-edge drop zone and
+produced two tiles. The fresh browser session had no application errors.
+
+Verification after convergence: `bun test` (1,737 pass, 12 intentionally
+skipped, 0 fail), `bun run check-types`, and `bun run build` all pass.
+
+## First prototype (superseded)
 
 ## What works
 
