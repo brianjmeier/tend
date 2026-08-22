@@ -268,6 +268,85 @@ describe("the conversation host", () => {
     )
   })
 
+  test("a spawn wears its model and thinking level, and every revive re-wears them", async () => {
+    const { host, writer, directory } = await world()
+    const { id } = await host.spawnInto("workers", {
+      displayName: "Dressed",
+      program: fakeProgram,
+      prompt: "hello",
+      model: { provider: "fake", modelId: "fancy" },
+      thinkingLevel: "low",
+    })
+    await until(
+      () => ((host.transcript(id)?.messages.length ?? 0) >= 2 ? true : undefined),
+      "the settle",
+    )
+    const record = recordOf(writer, id)
+    if (record?.run?.kind !== "conversation") throw new Error("unreachable")
+    expect(record.run.configured).toEqual({
+      model: { provider: "fake", modelId: "fancy" },
+      thinkingLevel: "low",
+    })
+    expect(JSON.stringify(host.transcript(id)?.model)).toContain("fancy")
+    expect(host.transcript(id)?.thinkingLevel).toBe("low")
+
+    /* The daemon dies; the revived lane wears the same clothes — never the
+       profile default a fresh child boots with. */
+    await host.stop()
+    await writer.close()
+    worlds.splice(0)
+    const rebooted = await rebootedWorld(directory)
+    await rebooted.host.bootReconcile()
+    await rebooted.host.revive(id)
+    expect(JSON.stringify(rebooted.host.transcript(id)?.model)).toContain(
+      "fancy",
+    )
+    expect(rebooted.host.transcript(id)?.thinkingLevel).toBe("low")
+  })
+
+  test("configuring a resting conversation dresses the next revive", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", {
+      displayName: "Redressed",
+      program: fakeProgram,
+      prompt: "hello",
+    })
+    await until(
+      () => ((host.transcript(id)?.messages.length ?? 0) >= 2 ? true : undefined),
+      "the settle",
+    )
+    await host.rest(id)
+    /* The lane is resting: the change lands on the record alone. */
+    await host.configure(id, { model: { provider: "fake", modelId: "later" } })
+    const resting = recordOf(writer, id)
+    if (resting?.run?.kind !== "conversation") throw new Error("unreachable")
+    expect(resting.run.configured).toEqual({
+      model: { provider: "fake", modelId: "later" },
+    })
+    /* Compaction needs a live child, and says so. */
+    await expect(host.configure(id, { compact: true })).rejects.toThrow(
+      /resting/,
+    )
+
+    await host.revive(id)
+    expect(JSON.stringify(host.transcript(id)?.model)).toContain("later")
+  })
+
+  test("a spawn whose model the agent refuses did not happen", async () => {
+    const { host, writer } = await world()
+    await expect(
+      host.spawnInto("workers", {
+        displayName: "Refused",
+        program: fakeProgram,
+        prompt: "hello",
+        model: { provider: "fake", modelId: "refused" },
+      }),
+    ).rejects.toThrow(/refused its configuration/)
+    expect(
+      writer.current().contexts.flatMap((context) => context.sessions),
+    ).toHaveLength(0)
+  })
+
   test("a child dying on its own rests the record with its exit note", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", {

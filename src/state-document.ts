@@ -90,6 +90,15 @@ export type ConversationSummary = {
  * The summary lives inside the conversation arm so a terminal session
  * cannot carry one: the invalid state is unrepresentable, not policed.
  */
+/** The configuration a conversation was asked to wear: applied after the
+ *  child stands, at spawn and at every revive — so a resumed lane can never
+ *  silently fall back to the agent profile's defaults. `configure` keeps it
+ *  current, alive or resting. */
+export type ConversationConfigured = {
+  model?: { provider: string; modelId: string }
+  thinkingLevel?: string
+}
+
 export type RunRecord =
   | { kind: "terminal" }
   | {
@@ -99,6 +108,7 @@ export type RunRecord =
       /** The pi session JSONL path — the durable transcript, revive reaches. */
       sessionFile: string
       summary: ConversationSummary
+      configured?: ConversationConfigured
     }
 
 /**
@@ -563,6 +573,30 @@ const decodeConversationSummary = (
   return summary
 }
 
+const decodeConversationConfigured = (
+  value: unknown,
+  where: string,
+): ConversationConfigured => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectKeys(value, [], ["model", "thinkingLevel"], where)
+  const configured: ConversationConfigured = {}
+  if (value.model !== undefined) {
+    if (!isRecord(value.model)) refuse(`${where}.model must be an object`)
+    expectExactKeys(value.model, ["provider", "modelId"], `${where}.model`)
+    configured.model = {
+      provider: expectString(value.model.provider, `${where}.model.provider`),
+      modelId: expectString(value.model.modelId, `${where}.model.modelId`),
+    }
+  }
+  if (value.thinkingLevel !== undefined) {
+    configured.thinkingLevel = expectString(
+      value.thinkingLevel,
+      `${where}.thinkingLevel`,
+    )
+  }
+  return configured
+}
+
 const decodeRun = (value: unknown, where: string): RunRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
@@ -571,9 +605,10 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
     return { kind: "terminal" }
   }
   if (record.kind === "conversation") {
-    expectExactKeys(
+    expectKeys(
       record,
       ["kind", "program", "sessionFile", "summary"],
+      ["configured"],
       where,
     )
     return {
@@ -581,6 +616,14 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
       program: expectString(record.program, `${where}.program`),
       sessionFile: expectString(record.sessionFile, `${where}.sessionFile`),
       summary: decodeConversationSummary(record.summary, `${where}.summary`),
+      ...(record.configured === undefined
+        ? {}
+        : {
+            configured: decodeConversationConfigured(
+              record.configured,
+              `${where}.configured`,
+            ),
+          }),
     }
   }
   refuse(`${where}.kind must be "terminal" or "conversation"`)

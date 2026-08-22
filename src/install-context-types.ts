@@ -83,6 +83,13 @@ export const installContextTypes = (configDirectory: string): void => {
   emitServedModuleDeclarations(join(typesDirectory, "modules"))
   vendorTypePackages(join(typesDirectory, "vendor"))
   writeLucideFacade(join(typesDirectory, "modules", "lucide-react.d.ts"))
+  /* `tend/testing` is the one served module your own tests RUN, not just
+     typecheck — bun resolves it through the tsconfig paths, so the mapped
+     file is the source itself (its imports are type-only and erase). */
+  cpSync(
+    join(repositoryRoot, SERVED_MODULE_ENTRIES["tend/testing"]!),
+    join(typesDirectory, "modules", SERVED_MODULE_ENTRIES["tend/testing"]!),
+  )
   write(
     join(configDirectory, "tsconfig.json"),
     `${JSON.stringify(editorTsconfig(), null, 2)}\n`,
@@ -211,6 +218,9 @@ const editorTsconfig = () => ({
       ],
       "tend/agents": [
         declarationPathFor(SERVED_MODULE_ENTRIES["tend/agents"]!),
+      ],
+      "tend/testing": [
+        `./types/modules/${SERVED_MODULE_ENTRIES["tend/testing"]!}`,
       ],
       "tend/ui": [declarationPathFor(SERVED_MODULE_ENTRIES["tend/ui"]!)],
       react: ["./types/vendor/react/index.d.ts"],

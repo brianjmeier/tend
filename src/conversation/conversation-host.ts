@@ -34,6 +34,7 @@ import { join } from "node:path"
 
 import { createProgramAdapterPathPolicy } from "../program-adapters/source"
 import type {
+  ConversationConfigured,
   ConversationSummary,
   SessionLifecycleOwner,
   SessionRecord,
@@ -180,6 +181,10 @@ export type ConversationSpawnInput = {
   prompt?: string
   cwd?: string
   env?: Record<string, string>
+  /** Worn before the first prompt, recorded, and re-worn at every revive —
+   *  the one way a lane carries an explicit model. */
+  model?: { provider: string; modelId: string }
+  thinkingLevel?: string
   lifecycleOwner?: SessionLifecycleOwner
   /** Runs inside the record commit — the caller's lease/authority recheck
    *  at the exact moment the document accepts the session. */
@@ -657,6 +662,19 @@ export const createConversationHost = (options: {
                         summary: summarizeConversation(
                           initialConversationState(1),
                         ),
+                        ...(input.model === undefined &&
+                        input.thinkingLevel === undefined
+                          ? {}
+                          : {
+                              configured: {
+                                ...(input.model === undefined
+                                  ? {}
+                                  : { model: input.model }),
+                                ...(input.thinkingLevel === undefined
+                                  ? {}
+                                  : { thinkingLevel: input.thinkingLevel }),
+                              },
+                            }),
                       },
                     },
                   ],
@@ -705,25 +723,73 @@ export const createConversationHost = (options: {
       }
       adopt(entry)
       writeSummaryReported(entry)
+      const unspawn = async (refusal: string): Promise<never> => {
+        /* A spawn that cannot wear its configuration or speak its first
+           word did not happen: the child and the record both leave, so a
+           retry cannot pile up sessions the caller never learned the ids
+           of. */
+        running.delete(id)
+        await takeChild(entry)
+        await removeRecord()
+        speakably(refusal)
+      }
+      const worn = await wearConfigured(entry, {
+        ...(input.model === undefined ? {} : { model: input.model }),
+        ...(input.thinkingLevel === undefined
+          ? {}
+          : { thinkingLevel: input.thinkingLevel }),
+      })
+      if (worn !== undefined) {
+        await unspawn(`The conversation refused its configuration: ${worn}.`)
+      }
       if (input.prompt !== undefined && input.prompt !== "") {
         const answer = await entry.client.request({
           type: "prompt",
           message: input.prompt,
         })
         if (!answer.success) {
-          /* A spawn that cannot speak its first word did not happen: the
-             child and the record both leave, so a retry cannot pile up
-             sessions the caller never learned the ids of. */
-          running.delete(id)
-          await takeChild(entry)
-          await removeRecord()
-          speakably(
+          await unspawn(
             `The conversation refused its first prompt: ${answer.error ?? "no answer"}.`,
           )
         }
       }
       return { id }
     })
+  }
+
+  /** Puts the recorded configuration on a standing child — spawn's and
+   *  revive's shared half. Answers the refusal instead of throwing so the
+   *  callers own their distinct cleanups. */
+  const wearConfigured = async (
+    entry: Running,
+    configured: ConversationConfigured,
+  ): Promise<string | undefined> => {
+    if (configured.model !== undefined) {
+      const answer = await entry.client.request({
+        type: "set_model",
+        provider: configured.model.provider,
+        modelId: configured.model.modelId,
+      })
+      if (!answer.success) return answer.error ?? "the model was refused"
+    }
+    if (configured.thinkingLevel !== undefined) {
+      const answer = await entry.client.request({
+        type: "set_thinking_level",
+        level: configured.thinkingLevel,
+      })
+      if (!answer.success) {
+        return answer.error ?? "the thinking level was refused"
+      }
+    }
+    if (
+      configured.model !== undefined ||
+      configured.thinkingLevel !== undefined
+    ) {
+      /* The seeded facts predate the wearing — re-read them, so the first
+         glance already tells the truth about the model. */
+      entry.state = withReconciled(entry.state, await readAgentFacts(entry.client))
+    }
+    return undefined
   }
 
   const kill = async (
@@ -893,6 +959,15 @@ export const createConversationHost = (options: {
         throw error
       }
       adopt(entry)
+      /* The lane wears what it was configured with — a revive that would
+         silently fall back to the profile default did not happen. */
+      const worn = await wearConfigured(entry, run.configured ?? {})
+      if (worn !== undefined) {
+        running.delete(id)
+        await takeChild(entry)
+        await restRecord()
+        speakably(`The revived conversation refused its configuration: ${worn}.`)
+      }
       retained.delete(id)
       broadcast(id, { type: "hello", epoch })
       broadcast(id, { type: "snapshot", state: entry.state })
@@ -960,7 +1035,20 @@ export const createConversationHost = (options: {
       | { thinkingLevel: string }
       | { compact: true },
   ): Promise<void> => {
-    const entry = requireRunning(id)
+    /* Model and thinking level are part of what the lane WEARS (the
+       recorded configuration a revive replays) — so a resting conversation
+       takes them onto the record alone, and the next revive applies them.
+       Compaction needs a live child. */
+    const entry = running.get(id)
+    if (entry === undefined && !("compact" in change)) {
+      const found = requireConversation(id)
+      if (found.session.run?.kind !== "conversation") {
+        speakably(`The session "${id}" is not a conversation.`)
+      }
+      await recordConfigured(id, change)
+      return
+    }
+    const live = requireRunning(id)
     const command: PiCommand =
       "model" in change
         ? {
@@ -971,9 +1059,35 @@ export const createConversationHost = (options: {
         : "thinkingLevel" in change
           ? { type: "set_thinking_level", level: change.thinkingLevel }
           : { type: "compact" }
-    requireAnswer(await entry.client.request(command))
+    requireAnswer(await live.client.request(command))
+    if (!("compact" in change)) await recordConfigured(id, change)
     /* Control commands change facts the summary glances at. */
-    await reconcile(entry)
+    await reconcile(live)
+  }
+
+  /** Folds one accepted control change into the recorded configuration —
+   *  what the next revive will wear. */
+  const recordConfigured = async (
+    id: string,
+    change: { model: { provider: string; modelId: string } } | { thinkingLevel: string },
+  ): Promise<void> => {
+    await writer.writeIfChanged((document) => {
+      const { document: next, changed } = mapConversationRecord(
+        document,
+        id,
+        (session) =>
+          session.run?.kind !== "conversation"
+            ? session
+            : {
+                ...session,
+                run: {
+                  ...session.run,
+                  configured: { ...session.run.configured, ...change },
+                },
+              },
+      )
+      return changed ? next : undefined
+    })
   }
 
   const agentInfo = async (

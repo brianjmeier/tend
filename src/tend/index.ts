@@ -375,6 +375,16 @@ export const TEND_TOOL_DEFINITIONS = [
               type: "object",
               additionalProperties: { type: "string" },
             },
+            model: {
+              type: "object",
+              additionalProperties: false,
+              required: ["provider", "modelId"],
+              properties: {
+                provider: { type: "string" },
+                modelId: { type: "string" },
+              },
+            },
+            thinkingLevel: { type: "string" },
           },
         },
       },
@@ -805,11 +815,15 @@ export interface AgentProgram {
 
 /** What a conversation spawn asks for — the launch is derived from the
  *  context's declared agent program, so only the conversation's own facts
- *  ride here. */
+ *  ride here. `model` and `thinkingLevel` are worn before the first prompt,
+ *  recorded, and re-worn at every revive: the one way a lane carries an
+ *  explicit configuration. */
 export type ConversationSpawnDetails = {
   prompt?: string
   cwd?: string
   env?: Record<string, string>
+  model?: { provider: string; modelId: string }
+  thinkingLevel?: string
 }
 
 // ---------------------------------------------------------------------------

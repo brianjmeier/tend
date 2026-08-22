@@ -1,0 +1,95 @@
+import { describe, expect, test } from "bun:test"
+
+import { conversationTestKit } from "./testing"
+
+describe("the conversation test kit", () => {
+  test("a spawn is recorded whole and the props answer the glance", async () => {
+    const kit = conversationTestKit()
+    const { id } = await kit.sessions.spawn({
+      displayName: "worker:one · fix the loop",
+      conversation: {
+        prompt: "the brief",
+        cwd: "/tmp/checkout",
+        model: { provider: "openai", modelId: "gpt-5.6-terra" },
+        thinkingLevel: "xhigh",
+      },
+    })
+
+    const lane = kit.get(id)
+    expect(lane.details.cwd).toBe("/tmp/checkout")
+    expect(lane.prompts).toEqual([{ message: "the brief" }])
+    expect(kit.props()).toEqual([
+      {
+        id,
+        displayName: "worker:one · fix the loop",
+        alive: true,
+        conversation: {
+          program: "test",
+          status: "running",
+          revision: 1,
+          epoch: 1,
+          pendingRequests: 0,
+          model: "openai/gpt-5.6-terra",
+        },
+      },
+    ])
+  })
+
+  test("settle and rest script a lane's life; revive raises the epoch", async () => {
+    const kit = conversationTestKit()
+    const { id } = await kit.sessions.spawn({
+      displayName: "lane",
+      conversation: { prompt: "go" },
+    })
+    kit.settle(id, { statusLine: "tending" })
+    expect(kit.get(id).glance).toMatchObject({
+      status: "idle",
+      revision: 2,
+      statusLine: "tending",
+    })
+
+    kit.rest(id)
+    expect(kit.props()[0]).toMatchObject({
+      alive: false,
+      conversation: { status: "exited" },
+    })
+    /* A resting lane refuses a prompt the way the daemon does. */
+    await expect(
+      kit.sessions.prompt({ id, message: "anyone home?" }),
+    ).rejects.toThrow(/resting/)
+
+    await kit.sessions.revive(id)
+    expect(kit.get(id).glance.epoch).toBe(2)
+    expect(kit.get(id).revives).toBe(1)
+  })
+
+  test("configure is recorded and moves the glance's model", async () => {
+    const kit = conversationTestKit()
+    const { id } = await kit.sessions.spawn({
+      displayName: "lane",
+      conversation: {},
+    })
+    await kit.sessions.configure({
+      id,
+      model: { provider: "fireworks", modelId: "kimi-k3" },
+    })
+    await kit.sessions.configure({ id, thinkingLevel: "low" })
+    expect(kit.get(id).configures).toEqual([
+      { model: { provider: "fireworks", modelId: "kimi-k3" } },
+      { thinkingLevel: "low" },
+    ])
+    expect(kit.get(id).glance.model).toBe("fireworks/kimi-k3")
+  })
+
+  test("a killed lane leaves the board but keeps its record", async () => {
+    const kit = conversationTestKit()
+    const { id } = await kit.sessions.spawn({
+      displayName: "brief",
+      conversation: {},
+    })
+    await kit.sessions.kill(id)
+    expect(kit.props()).toEqual([])
+    expect(kit.conversations).toHaveLength(1)
+    expect(() => kit.get(id)).toThrow(/not on the board/)
+  })
+})

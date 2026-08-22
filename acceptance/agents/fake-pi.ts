@@ -93,6 +93,8 @@ const EDIT_DETAILS = {
 let streaming = false
 let pendingConfirm: { id: string; answer: Json } | null = null
 let confirmCounter = 0
+let currentModel = { id: "fake/fake-pi", name: "Fake Pi", provider: "fake" }
+let currentThinkingLevel = "high"
 
 const settle = (assistant: Json): void => {
   emit({ type: "message_end", message: assistant })
@@ -256,8 +258,8 @@ const handle = (command: Json): void => {
       respond(command, {
         success: true,
         data: {
-          model: { id: "fake/fake-pi", name: "Fake Pi", provider: "fake" },
-          thinkingLevel: "high",
+          model: { id: currentModel.id, name: currentModel.name, provider: currentModel.provider },
+          thinkingLevel: currentThinkingLevel,
           isStreaming: streaming,
         },
       })
@@ -314,9 +316,27 @@ const handle = (command: Json): void => {
         data: { levels: ["low", "medium", "high"] },
       })
       return
-    case "set_model":
-    case "cycle_model":
+    case "set_model": {
+      /* Stateful, so a reapply is observable — and a scripted refusal, so a
+         spawn wearing a model the agent does not have is testable. */
+      const modelId = String(command.modelId ?? "")
+      if (modelId === "refused") {
+        respond(command, { success: false, error: "no such model: refused" })
+        return
+      }
+      currentModel = {
+        id: `${String(command.provider ?? "fake")}/${modelId}`,
+        name: modelId,
+        provider: String(command.provider ?? "fake"),
+      }
+      respond(command, { success: true })
+      return
+    }
     case "set_thinking_level":
+      currentThinkingLevel = String(command.level ?? "high")
+      respond(command, { success: true })
+      return
+    case "cycle_model":
     case "cycle_thinking_level":
     case "compact":
     case "set_session_name":

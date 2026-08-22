@@ -59,6 +59,7 @@ export const DAEMON_SDK_SPECIFIERS: readonly string[] = Object.freeze([
   "tend",
   "tend/terminals",
   "tend/agents",
+  "tend/testing",
 ])
 
 export const CONTEXT_VIEW_MODULES: Readonly<

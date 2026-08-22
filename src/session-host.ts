@@ -1475,6 +1475,12 @@ export const createSessionHost = (options: {
         ...(input.conversation.env === undefined
           ? {}
           : { env: input.conversation.env }),
+        ...(input.conversation.model === undefined
+          ? {}
+          : { model: input.conversation.model }),
+        ...(input.conversation.thinkingLevel === undefined
+          ? {}
+          : { thinkingLevel: input.conversation.thinkingLevel }),
         ...(owner === undefined ? {} : { lifecycleOwner: owner }),
       })
     }

@@ -60,6 +60,13 @@ const builtinModules = new Map([
     runtimeModuleSource(TEND_TERMINALS_SYMBOL_KEY, tendTerminals),
   ],
   ["tend/agents", runtimeModuleSource(TEND_AGENTS_SYMBOL_KEY, tendAgents)],
+  /* Claimed so discovery's externalization and this build agree on the
+     SDK's doors — and refused at load, so a context that imports its own
+     test kit hears why at activation instead of shipping it. */
+  [
+    "tend/testing",
+    `throw new Error("tend/testing serves your tests — a running context must not import it.")`,
+  ],
 ])
 
 const builtinModulePlugin: Bun.BunPlugin = {
