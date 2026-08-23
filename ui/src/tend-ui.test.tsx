@@ -405,6 +405,85 @@ describe("the region's frame", () => {
   })
 })
 
+/* The humanized summary line a region's frame prints, read off the screen.
+   The humanizer itself is private to tend/ui (the droppable copy is one
+   self-contained file), so these tests speak to it through RegionFrame. */
+const frameSummaryOf = (detail: string) =>
+  inRegion(
+    <RegionFrame />,
+    aContext({ frame: { kind: "loop-failing", detail } }),
+  ).container.querySelector(
+    ".context-region__frame-summary",
+  ) as HTMLElement
+
+describe("the frame detail, spoken for humans", () => {
+  test("a plain sentence stands as it is", () => {
+    expect(frameSummaryOf("poll: gh timeout after 20s").textContent).toBe(
+      "poll: gh timeout after 20s",
+    )
+  })
+
+  test("a JSON envelope's own message is the line", () => {
+    expect(
+      frameSummaryOf(
+        'linear exited with status 1. {"errors":[{"message":"Authentication required"}]}',
+      ).textContent,
+    ).toBe("linear exited with status 1 — Authentication required")
+  })
+
+  test("a presentable message wins over the envelope's bare message", () => {
+    expect(
+      frameSummaryOf(
+        '{"userPresentableMessage":"Sign in again","message":"HTTP 401"}',
+      ).textContent,
+    ).toBe("Sign in again")
+  })
+
+  test("a truncated envelope falls back to the prose before it", () => {
+    expect(
+      frameSummaryOf(
+        'linear exited with status 1. {"errors":[{"message":"Authentication requ',
+      ).textContent,
+    ).toBe("linear exited with status 1.")
+  })
+
+  test("a long detail is one sentence, and an unbroken one is capped", () => {
+    expect(
+      frameSummaryOf("the poll failed again. the poll failed again.")
+        .textContent,
+    ).toBe("the poll failed again.")
+    const summary = frameSummaryOf("word ".repeat(60)).textContent ?? ""
+    expect(summary.endsWith("…")).toBe(true)
+    expect(summary.length).toBeLessThanOrEqual(140)
+  })
+
+  test("the summary line keeps the kind's temperature and tag", () => {
+    const view = inRegion(
+      <RegionFrame />,
+      aContext({
+        frame: {
+          kind: "loop-failing",
+          detail:
+            'linear exited with status 1. {"errors":[{"message":"Authentication required"}]}',
+        },
+      }),
+    )
+    const line = view.getByText("linear exited with status 1 — Authentication required")
+    expect(line.dataset.frameKind).toBe("loop-failing")
+    expect(line.className).toContain("context-region__frame--critical")
+    /* …and the raw print waits behind the disclosure. */
+    expect(view.getByText("details")).toBeDefined()
+  })
+
+  test("a detail that needs no shortening wears no disclosure", () => {
+    const view = inRegion(
+      <RegionFrame />,
+      aContext({ frame: { kind: "provisioning", detail: "Uploading the daemon." } }),
+    )
+    expect(view.queryByText("details")).toBeNull()
+  })
+})
+
 describe("a session's state", () => {
   test("reads running while it is alive", () => {
     const view = inRegion(<SessionState session={aSession("s", "One", true)} />)

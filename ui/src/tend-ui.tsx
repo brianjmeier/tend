@@ -1677,16 +1677,90 @@ const frameTone: Record<FrameKind, TendTone> = {
 export const isCriticalFrameKind = (kind: FrameKind): boolean =>
   frameTone[kind] === "critical"
 
+/* ————— the frame's detail, spoken for humans —————
+   The wire carries whatever the machinery printed — often a sentence with
+   a JSON envelope stapled to it. The region's one line says what a person
+   needs (the envelope's own message when it carries one, the plain first
+   sentence otherwise); the raw print waits behind the disclosure. Private
+   here on purpose: the droppable tend/ui copy is one self-contained file
+   speaking only public module names, so this cannot be a sibling import
+   or a promised surface export. */
+
+const FRAME_SUMMARY_MAX = 140
+
+const truncate = (text: string): string =>
+  text.length <= FRAME_SUMMARY_MAX
+    ? text
+    : `${text.slice(0, FRAME_SUMMARY_MAX - 1).trimEnd()}…`
+
+/** The one-line human reading of a frame's detail. */
+const humanizeFrameDetail = (detail: string): string => {
+  const trimmed = detail.trim()
+  const envelopeAt = trimmed.search(/[{[]/)
+  const prose = (envelopeAt >= 0 ? trimmed.slice(0, envelopeAt) : trimmed)
+    .trim()
+  if (envelopeAt >= 0) {
+    try {
+      const envelope: unknown = JSON.parse(trimmed.slice(envelopeAt))
+      if (typeof envelope === "object" && envelope !== null) {
+        const record = envelope as {
+          readonly userPresentableMessage?: unknown
+          readonly message?: unknown
+          readonly errors?: unknown
+        }
+        const spoken =
+          [record.userPresentableMessage, record.message]
+            .find(
+              (value): value is string =>
+                typeof value === "string" && value.trim().length > 0,
+            ) ??
+          (Array.isArray(record.errors)
+            ? record.errors.find(
+                (entry): entry is { readonly message: string } =>
+                  typeof entry === "object" &&
+                  entry !== null &&
+                  typeof (entry as { message?: unknown }).message ===
+                    "string" &&
+                  (entry as { message: string }).message.trim().length > 0,
+              )?.message
+            : undefined)
+        if (spoken !== undefined) {
+          const lead = prose.replace(/[\s.]+$/, "")
+          return truncate(
+            lead.length > 0 ? `${lead} — ${spoken.trim()}` : spoken.trim(),
+          )
+        }
+      }
+    } catch {
+      /* A truncated envelope is no envelope — the prose carries the line. */
+    }
+  }
+  const text = prose.length > 0 ? prose : trimmed
+  const firstSentence = text.split(/(?<=[.!?])\s|\n/)[0] ?? text
+  return truncate(firstSentence)
+}
+
 export function RegionFrame() {
   const { context } = useRuntime()
   if (context.frame === null) return null
+  const detail = context.frame.detail
+  const summary = humanizeFrameDetail(detail)
   return (
-    <p
-      className={`context-region__frame context-region__frame--${frameTone[context.frame.kind]}`}
-      data-frame-kind={context.frame.kind}
-    >
-      {context.frame.detail}
-    </p>
+    <div className="context-region__frame-block">
+      <p
+        className={`context-region__frame context-region__frame-summary context-region__frame--${frameTone[context.frame.kind]}`}
+        data-frame-kind={context.frame.kind}
+        title={summary === detail.trim() ? undefined : detail}
+      >
+        {summary}
+      </p>
+      {summary === detail.trim() ? null : (
+        <details className="context-region__frame-details">
+          <summary>details</summary>
+          <p className="context-region__frame-raw">{detail}</p>
+        </details>
+      )}
+    </div>
   )
 }
 

@@ -205,29 +205,29 @@ export const createLiveTendClient = (): TendClientPort => {
     },
     sessions: {
       kill: async (id) => {
-        await rpc("sessions.kill", { sessionId: id })
+        await rpc("sessions.kill", { id })
       },
       revive: async (id) => {
-        await rpc("sessions.revive", { sessionId: id })
+        await rpc("sessions.revive", { id })
       },
       move: async (id, contextId) => {
-        await rpc("sessions.move", { sessionId: id, contextId })
+        await rpc("sessions.move", { id, contextId })
       },
       archive: async (id) => {
-        await rpc("sessions.archive", { sessionId: id })
+        await rpc("sessions.archive", { id })
       },
       restore: async (id) => {
-        await rpc("sessions.restore", { sessionId: id })
+        await rpc("sessions.restore", { id })
       },
       rename: async (id, displayName) => {
-        await rpc("sessions.rename", { sessionId: id, displayName })
+        await rpc("sessions.rename", { id, displayName })
       },
       send: async (id, body) => {
-        await rpc("sessions.send", { sessionId: id, body })
+        await rpc("sessions.send", { id, body })
       },
       messages: async (id, afterRevision) =>
         (await rpc("sessions.messages", {
-          sessionId: id,
+          id,
           afterRevision,
         })) as TendMailboxPage,
       archived: async () =>

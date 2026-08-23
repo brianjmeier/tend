@@ -60,9 +60,21 @@ const boardLeftAs = (document: {
   collapsed?: string[]
   orders?: Record<string, string[]>
   contextOrder?: string[]
+  workspace?: unknown
 }) => {
   window.localStorage.setItem("tend.board", JSON.stringify(document))
   reloadBoardPreferences()
+}
+
+/** A previous run that gathered every context into one tile — the hand's
+    shape, the only one whose tiles carry a tab strip. */
+const gatheredTreeLeftAs = (ids: readonly string[]) => {
+  boardLeftAs({
+    workspace: {
+      active: ids[0]!,
+      tree: { kind: "tile", tabs: ids, active: ids[0]! },
+    },
+  })
 }
 
 /** A whole verbs port from the overrides a test cares about. */
@@ -148,10 +160,7 @@ const sessionNamesIn = (region: Element) =>
   )
 
 const search = (view: RenderResult, query: string) => {
-  if (view.queryByRole("searchbox", { name: "Find tabs" }) === null) {
-    fireEvent.keyDown(window, { key: "/" })
-  }
-  fireEvent.input(view.getByRole("searchbox", { name: "Find tabs" }), {
+  fireEvent.input(view.getByRole("searchbox", { name: "Search board" }), {
     target: { value: query },
   })
 }
@@ -327,20 +336,21 @@ describe("the workspace tree", () => {
       aContext("planner", "Planner"),
     ])
 
-  test("opens as one browser-like tile with every context on its tab strip", () => {
+  test("opens as the flattened Board — one tile per context, no strip", () => {
     const view = render(
       <TendApp client={createFakeTendClient(workspaceContexts())} />,
     )
 
-    expect(view.container.querySelectorAll(".workspace-tile")).toHaveLength(1)
-    expect(view.getByRole("tablist")).toBeDefined()
+    expect(view.container.querySelectorAll(".workspace-tile")).toHaveLength(3)
+    expect(view.queryByRole("tablist")).toBeNull()
     expect(
       view.container.querySelectorAll("[data-workspace-tab-id]"),
-    ).toHaveLength(3)
+    ).toHaveLength(0)
     expect(regionIds(view)).toEqual(["workers", "reviewers", "planner"])
   })
 
   test("activates a tab within its tile without changing the workspace shape", () => {
+    gatheredTreeLeftAs(["workers", "reviewers", "planner"])
     const view = render(
       <TendApp client={createFakeTendClient(workspaceContexts())} />,
     )
@@ -367,6 +377,7 @@ describe("the workspace tree", () => {
   })
 
   test("dropping a tab on a roomy tile edge authors a split", async () => {
+    gatheredTreeLeftAs(["workers", "reviewers", "planner"])
     const view = render(
       <TendApp client={createFakeTendClient(workspaceContexts())} />,
     )
@@ -1681,11 +1692,11 @@ describe("a region's frame", () => {
 
 describe("settings", () => {
   const openSettings = (view: RenderResult) => {
-    fireEvent.keyDown(window, { key: ",", metaKey: true })
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
     return view.getByRole("dialog", { name: "Settings" })
   }
 
-  test("opens from the standard settings chord with the served settings in it", () => {
+  test("opens from the app bar with the served settings in it", () => {
     const view = render(<TendApp client={createFakeTendClient(ready([]))} />)
 
     expect(view.queryByRole("dialog")).toBeNull()
@@ -1980,7 +1991,7 @@ describe("session affordances", () => {
 
     /* The way back is the rail's first row, and it folds the stage away. */
     await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Back to tabs" }))
+      fireEvent.click(view.getByRole("button", { name: "Back to the Board" }))
     })
     expect(view.container.querySelector(".board-scroll--focus")).toBeNull()
     expect(view.container.querySelector(".stage")).toBeNull()
@@ -2096,7 +2107,7 @@ describe("session affordances", () => {
     expect(view.container.querySelector(".stage .session-card")).toBeNull()
     expect(view.queryByRole("button", { name: "Pop out" })).toBeNull()
     expect(view.getByRole("region", { name: "Worker one on stage" })).toBeDefined()
-    expect(view.getByRole("button", { name: "Back to tabs" })).toBeDefined()
+    expect(view.getByRole("button", { name: "Back to the Board" })).toBeDefined()
   })
 
   test("Esc returns to the tab workspace", async () => {
@@ -2122,7 +2133,7 @@ describe("session affordances", () => {
       fireEvent.keyDown(window, { key: "Escape" })
     })
     expect(view.container.querySelector(".stage")).toBeNull()
-    expect(view.queryByRole("button", { name: "Back to tabs" })).toBeNull()
+    expect(view.queryByRole("button", { name: "Back to the Board" })).toBeNull()
   })
 })
 
@@ -2350,7 +2361,7 @@ describe("the Session-history drawer", () => {
     })
 
     await act(async () => {
-      fireEvent.keyDown(window, { key: "A", metaKey: true, shiftKey: true })
+      fireEvent.click(view.getByRole("button", { name: "Archived sessions" }))
     })
     const drawer = view.getByRole("dialog", { name: "Archived sessions" })
     expect(drawer.textContent).toContain("Session history")
@@ -2378,7 +2389,7 @@ describe("the Session-history drawer", () => {
     const view = render(<TendApp client={client} />)
 
     await act(async () => {
-      fireEvent.keyDown(window, { key: "A", metaKey: true, shiftKey: true })
+      fireEvent.click(view.getByRole("button", { name: "Archived sessions" }))
     })
 
     const drawer = view.getByRole("dialog", { name: "Archived sessions" })
@@ -2393,7 +2404,7 @@ describe("the Session-history drawer", () => {
     const view = render(<TendApp client={client} />)
 
     await act(async () => {
-      fireEvent.keyDown(window, { key: "A", metaKey: true, shiftKey: true })
+      fireEvent.click(view.getByRole("button", { name: "Archived sessions" }))
     })
     expect(
       view.getByRole("dialog", { name: "Archived sessions" }).textContent,
@@ -2653,6 +2664,7 @@ describe("dragging a workspace tab", () => {
     ).map((tab) => tab.dataset.workspaceTabId)
 
   test("a cancelled trip across a tab keeps the strip unchanged", async () => {
+    gatheredTreeLeftAs(["workers", "reviewers", "planner"])
     const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
     expect(tabIds(view)).toEqual(["workers", "reviewers", "planner"])
 
@@ -2673,10 +2685,15 @@ describe("dragging a workspace tab", () => {
       fireEvent.pointerCancel(window, { pointerId: 44 })
     })
     expect(tabIds(view)).toEqual(["workers", "reviewers", "planner"])
-    expect(readBoardPreferences().workspace?.tree).toBeUndefined()
+    expect(readBoardPreferences().workspace?.tree).toEqual({
+      kind: "tile",
+      tabs: ["workers", "reviewers", "planner"],
+      active: "workers",
+    })
   })
 
   test("dropping before a tab reorders the strip and the next run keeps it", async () => {
+    gatheredTreeLeftAs(["workers", "reviewers", "planner"])
     const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
 
     fireEvent.pointerDown(tabOf(view, "planner"), {
@@ -2715,7 +2732,8 @@ describe("dragging a workspace tab", () => {
     expect(tabIds(nextRun)).toEqual(["planner", "workers", "reviewers"])
   })
 
-  test("the tab is the handle; the region title and fold keep their pointers", () => {
+  test("the tab and the title bar are drag handles; the fold keeps its pointer", () => {
+    gatheredTreeLeftAs(["workers", "reviewers", "planner"])
     const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
 
     const taken = fireEvent.pointerDown(tabOf(view, "workers"), {
@@ -2728,6 +2746,8 @@ describe("dragging a workspace tab", () => {
     expect(taken).toBe(false)
 
     fireEvent.pointerCancel(window, { pointerId: 45 })
+    /* The title bar is a lone tile's only handle, so it takes the drag
+       too — cancelling the pointerdown the same way. */
     const header = regionOf(view, "workers").querySelector(
       ".context-region__header",
     ) as HTMLElement
@@ -2737,7 +2757,8 @@ describe("dragging a workspace tab", () => {
         button: 0,
         cancelable: true,
       }),
-    ).toBe(true)
+    ).toBe(false)
+    fireEvent.pointerCancel(window, { pointerId: 46 })
     const fold = view.getByRole("button", { name: "Stack Workers" })
     expect(
       fireEvent.pointerDown(fold, {

@@ -337,6 +337,22 @@ select:focus-visible {
   @apply max-w-[min(360px,30vw)] text-critical-text type-mono-fact;
 }
 
+/* The archive's count rides its button: state that exists must be
+   visible. */
+.app-bar__action--badged {
+  @apply relative;
+}
+
+.app-bar__badge {
+  @apply absolute -top-1.5 -right-1.5 grid min-w-4 h-4 place-items-center px-1 rounded-full bg-accent text-stamp font-semibold;
+  color: var(--paper);
+}
+
+/* The tree's two commands — home to columns, gather to one tile. */
+.workspace-commands {
+  @apply flex items-center gap-2;
+}
+
 .board-search {
   @apply flex w-[min(290px,28vw)] min-w-40 items-center gap-[7px] ml-auto px-2.5 py-2 border border-hairline rounded-control bg-surface text-muted;
   transition:
@@ -364,41 +380,14 @@ select:focus-visible {
 }
 
 .board-scroll {
-  @apply relative h-screen overflow-auto;
+  @apply relative h-[calc(100vh-56px)] overflow-auto;
 }
 
-/* Utility surfaces are invoked from native-feeling shortcuts instead of a
-   permanent toolbar. They float over the tab workspace only while useful. */
-.workspace-find {
-  @apply fixed z-[80] top-2.5 right-3 flex w-[min(360px,calc(100vw-24px))] items-center gap-2 py-1.5 px-2 border border-line rounded-control bg-surface-strong shadow-raise;
-}
-
-.workspace-find input {
-  @apply min-w-0 flex-1 border-0 outline-0 bg-transparent text-ink type-mono-body;
-}
-
-.workspace-find button {
-  @apply inline-grid size-7 place-items-center p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer;
-}
-
-.workspace-find button:hover {
-  @apply text-accent bg-accent-wash;
-}
-
-.workspace-notice {
-  @apply fixed z-[75] right-3 flex max-w-[min(480px,calc(100vw-24px))] items-center gap-2.5 py-2 px-3 border border-line rounded-control bg-surface-strong shadow-raise type-mono-fact;
-}
-
-.workspace-notice--connection {
-  @apply top-3;
-}
-
-.workspace-notice--reload {
-  @apply right-3 bottom-3 cursor-pointer;
-}
-
-.workspace-notice--failure {
-  @apply right-3 bottom-14 border-danger text-error-text;
+/* More columns than fit stand offscreen right — the edge says so with a
+   paper fade, and goes away when the scroll reaches the end. */
+.board-overflow-edge {
+  @apply fixed top-14 right-0 bottom-0 w-10 pointer-events-none z-(--z-create);
+  background: linear-gradient(to right, transparent, var(--paper));
 }
 
 .board-state {
@@ -415,6 +404,11 @@ select:focus-visible {
 
 .board-empty__hint {
   @apply m-0 text-muted font-mono text-label leading-[1.5];
+}
+
+/* The whole-window states (opening, unreachable) stand under the mark. */
+.board-empty__mark {
+  @apply size-[27px] stroke-[1.7];
 }
 
 .board-create-control {
@@ -1003,6 +997,24 @@ select:focus-visible {
 
 .context-region__frame--critical {
   @apply text-critical-text;
+}
+
+/* The one line a frame gets: the human sentence, never the raw dump. The
+   print itself waits behind the disclosure. */
+.context-region__frame-summary {
+  @apply m-0 overflow-hidden text-ellipsis whitespace-nowrap;
+}
+
+.context-region__frame-details {
+  @apply mt-1 font-normal;
+}
+
+.context-region__frame-details > summary {
+  @apply w-fit cursor-pointer text-accent type-mono-fact;
+}
+
+.context-region__frame-raw {
+  @apply mt-1 mb-0 whitespace-pre-wrap break-words text-muted type-mono-fact font-normal;
 }
 
 /* ————— the region's own fold —————
@@ -3122,10 +3134,12 @@ select:focus-visible {
   @apply grid gap-4.5;
 }
 
-/* ————— the workspace: browser tabs in a Ghostty-shaped split tree —————
-   The normal opening is one tile with every context on its tab strip.
-   Dragging a tab to an edge creates another tile; dragging to a strip joins
-   it. There is no Board mode and no application toolbar above the tree. */
+/* ————— the workspace: one split tree under the app bar —————
+   The Board is the tree's flattened reading: one tile per context across a
+   root row, each tile a paper card exactly like the old board's columns.
+   Every other shape is the hand's — tabs dragged to edges. A tile with one
+   tab wears no tab bar (the region's title bar stands); two or more tabs
+   get a compact strip inside the tile's top edge. */
 
 .board-scroll--workspace {
   @apply flex flex-col;
@@ -3136,8 +3150,9 @@ select:focus-visible {
   @apply flex-1 min-h-0 items-stretch;
 }
 
+/* The tree owns the gaps between cards; the board's own padding stands. */
 .board-scroll--workspace .context-board {
-  @apply gap-0 p-0;
+  @apply gap-0;
 }
 
 .workspace-tree {
@@ -3170,23 +3185,57 @@ select:focus-visible {
   min-height: 360px;
 }
 
+/* The flattened Board keeps the old row's floor and its stub width — the
+   split floor is the law for what the hand authored, not for the row. */
+.workspace-tree--flat .workspace-split--row > .workspace-split__child {
+  min-width: 280px;
+}
+
+.workspace-tree--flat .workspace-split__child--stub {
+  @apply flex-none;
+  width: 200px;
+  min-width: 200px;
+}
+
+/* The tile is the card: the region's own paper, border, and shadow move
+   out to the tile so a tab strip can sit inside the same card. The region
+   within is its interior, flattened by the rule below (Brian's tree
+   flattening keeps it chromeless). */
 .workspace-tile {
-  @apply flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden bg-region-bg;
+  @apply relative flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden border border-region-border rounded-region bg-region-bg;
+  box-shadow: var(--region-shadow);
+  transition: border-color var(--motion-fast) var(--ease-out);
 }
 
+/* The strip: compact chips on the tile's own paper, left-aligned, never
+   stretched edge to edge. */
 .workspace-tile__tabs {
-  min-height: 42px;
-  @apply flex flex-none items-end gap-0.5 overflow-x-auto px-1.5 pt-1.5 border-b border-line bg-surface;
+  @apply flex flex-none items-center gap-1 overflow-x-auto px-2 pt-2;
 }
 
-.workspace-tile--root > .workspace-tile__tabs {
-  @apply ps-3;
+.workspace-tab {
+  @apply inline-flex flex-none items-center gap-1.5 px-2.5 py-1.5 border border-transparent rounded-control bg-transparent text-muted type-mono-fact cursor-grab;
+  transition: var(--transition-hover);
 }
 
-:root[data-shell="tauri"]
-  .workspace-tile--window-origin
-  > .workspace-tile__tabs {
-  @apply ps-[102px];
+.workspace-tab:hover {
+  @apply text-accent bg-accent-wash;
+}
+
+.workspace-tab--active {
+  @apply text-ink border-line/32 bg-surface shadow-control;
+}
+
+.workspace-tab__title {
+  @apply overflow-hidden max-w-48 text-ellipsis whitespace-nowrap;
+}
+
+.workspace-tab__count {
+  @apply text-stamp text-muted;
+}
+
+.workspace-tab--lifting {
+  @apply relative z-[5] opacity-80 shadow-control pointer-events-none;
 }
 
 .workspace-tree .workspace-tile__regions,
@@ -3226,31 +3275,9 @@ select:focus-visible {
   @apply h-full max-h-none overflow-y-auto;
 }
 
-.workspace-tab {
-  @apply inline-flex min-w-28 max-w-56 flex-[0_1_220px] items-center gap-1.5 px-3 py-2 border border-transparent border-b-0 rounded-t-control bg-transparent text-muted type-mono-fact cursor-grab;
-  transition: var(--transition-hover);
-}
-
-.workspace-tab:hover {
-  @apply text-accent bg-accent-wash;
-}
-
-.workspace-tab--active {
-  @apply text-ink border-line bg-region-bg shadow-[0_-1px_0_var(--surface),1px_0_0_var(--line),-1px_0_0_var(--line)];
-}
-
-.workspace-tab__title {
-  @apply overflow-hidden max-w-48 text-ellipsis whitespace-nowrap;
-}
-
-.workspace-tab__count {
-  @apply text-stamp text-muted;
-}
-
-.workspace-tab--lifting {
-  @apply relative z-[5] opacity-80 shadow-control pointer-events-none;
-}
-
+/* The divider IS the gutter: a sixteen-pixel strip between cards with the
+   grip's own affordance — a hairline that speaks under the pointer, accent
+   while held, exactly the old width grip's manners. */
 .workspace-divider {
   @apply relative flex-none p-0 border-0 bg-transparent;
   touch-action: none;
@@ -3258,29 +3285,32 @@ select:focus-visible {
 
 .workspace-divider::after {
   content: "";
-  @apply absolute rounded-full bg-line/32;
+  @apply absolute rounded-full bg-transparent;
   transition: background-color var(--motion-fast) var(--ease-out);
 }
 
-.workspace-divider:hover::after,
+.workspace-divider:hover::after {
+  @apply bg-line;
+}
+
 .workspace-divider:active::after {
   @apply bg-accent;
 }
 
 .workspace-split--row > .workspace-divider {
-  @apply w-3 cursor-ew-resize;
+  @apply w-4 cursor-ew-resize;
 }
 
 .workspace-split--row > .workspace-divider::after {
-  @apply inset-y-2 left-[5px] w-0.5;
+  @apply inset-y-3 left-[7px] w-[2px];
 }
 
 .workspace-split--column > .workspace-divider {
-  @apply h-3 cursor-ns-resize;
+  @apply h-4 cursor-ns-resize;
 }
 
 .workspace-split--column > .workspace-divider::after {
-  @apply inset-x-2 top-[5px] h-0.5;
+  @apply inset-x-3 top-[7px] h-[2px];
 }
 
 /* Focus folds every tab back into the unchanged region rail. The tree and

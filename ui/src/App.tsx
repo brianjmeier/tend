@@ -8,9 +8,11 @@
  * is why the chrome and the interior are separate elements here rather
  * than one component's children.
  *
- * Renderer utilities appear only when invoked: connection and reload
- * notices float over the workspace, while find, settings, and archive use
- * native-feeling chords instead of a permanent application toolbar.
+ * The app bar carries the connection truth: a daemon that cannot be
+ * reached offers Retry; a daemon of a different build does not, because
+ * retrying cannot change which binary is on the far end. The workspace
+ * below it is one split tree (workspace-layout) — the Board is the tree's
+ * flattened reading, and every other shape is the hand's own work.
  *
  * The shell also runs the two gestures the cards cannot run alone: the
  * drag that moves a session between regions (the pointer leaves the card,
@@ -19,9 +21,16 @@
  */
 
 import {
+  Archive,
+  ArrowLeft,
   ChevronDown,
+  Columns3,
+  LayoutGrid,
+  Leaf,
   RotateCcw,
   Search,
+  Settings,
+  Square,
   X,
 } from "lucide-react"
 import {
@@ -62,7 +71,9 @@ import {
   adjustDivider,
   admitNewcomers,
   firstTilePath,
+  flattenToColumns,
   gatherToOneTile,
+  isPureBoardShape,
   moveTab,
   pruneDeparted,
   splitTileAt,
@@ -540,10 +551,10 @@ function ContextRegion({
         <header
           className="context-region__header"
           onPointerDown={(event) => {
-            /* The fold toggle and machine pin keep their own pointer. The
-               shell decides whether the remaining title bar is a handle;
-               the tabbed workspace passes a no-op because tabs are its one
-               honest context-drag handle. */
+            /* The fold toggle and machine pin keep their own pointer.
+               Everything else on the title bar is the handle for dragging
+               the context — the one handle a one-tab tile has, since a
+               lone tab wears no bar. */
             if (
               event.target instanceof HTMLElement &&
               event.target.closest("button, .machine-pin") !== null
@@ -553,7 +564,15 @@ function ContextRegion({
             onTitleBarPointerDown(event, context.id)
           }}
         >
-          <RegionTitle />
+          <RegionTitle>
+            {/* A version waiting to load rides the title bar — state that
+                exists must be visible. */}
+            {context.pendingVersion === null ? null : (
+              <span className="tend-chip tend-chip--warning context-region__pending">
+                pending
+              </span>
+            )}
+          </RegionTitle>
           {machinePin === undefined ? null : (
             <MachinePin
               pin={machinePin}
@@ -756,8 +775,6 @@ export function TendApp({
   }, [liveContextKey])
 
   const [boardSearch, setBoardSearch] = useState("")
-  const [boardSearchOpen, setBoardSearchOpen] = useState(false)
-  const boardSearchRef = useRef<HTMLInputElement | null>(null)
   const [appVisible, setAppVisible] = useState(true)
   const [windowsOpen, setWindowsOpen] = useState(false)
   const [fullScreenTakeOver, setFullScreenTakeOver] = useState(false)
@@ -849,6 +866,49 @@ export function TendApp({
   const [archivedSessionsSurface, setArchivedSessionsSurface] =
     useState<ArchivedSessionsSurface | null>(null)
   const archivedSessionsRequest = useRef(0)
+  /* The archive's badge: how many sessions rest in history, read once the
+     daemon answers ready and refreshed whenever the drawer is read. */
+  const [archivedCount, setArchivedCount] = useState(0)
+  useEffect(() => {
+    if (state.status !== "ready") return
+    let current = true
+    void client.sessions.archived().then(
+      (sessions) => {
+        if (current) setArchivedCount(sessions.length)
+      },
+      () => {},
+    )
+    return () => {
+      current = false
+    }
+  }, [state.status, client])
+  /* The board's overflow affordance: more columns stand offscreen than fit,
+     and nothing said so. A fade at the right edge says it — shown only while
+     scrolling right would reveal something. */
+  const [boardOverflowsRight, setBoardOverflowsRight] = useState(false)
+  const snapshotRevision = snapshot?.revision
+  useEffect(() => {
+    const element = boardElement.current
+    if (element === null) return
+    const update = () => {
+      setBoardOverflowsRight(
+        element.scrollWidth > element.clientWidth + 1 &&
+          element.scrollLeft <
+            element.scrollWidth - element.clientWidth - 1,
+      )
+    }
+    update()
+    element.addEventListener("scroll", update, { passive: true })
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(update)
+    observer?.observe(element)
+    return () => {
+      element.removeEventListener("scroll", update)
+      observer?.disconnect()
+    }
+  }, [snapshotRevision])
   useBoardZoom()
   const archivedSessionsRef = useRef<HTMLElement | null>(null)
   const [settingsDraft, setSettingsDraft] = useState<TendSettings | null>(null)
@@ -866,6 +926,7 @@ export function TendApp({
     >(),
   )
   const reloadButtonRef = useRef<HTMLButtonElement | null>(null)
+  const archiveButtonRef = useRef<HTMLButtonElement | null>(null)
   const settingsDialogRef = useRef<HTMLElement | null>(null)
   const settingsFormRef = useRef<HTMLFormElement | null>(null)
   const settingsCancelling = useRef(false)
@@ -980,9 +1041,10 @@ export function TendApp({
   const visibleContexts = filterBoardContexts(orderedContexts, boardSearch)
 
   /* ————— the workspace: one split tree —————
-     A fresh workspace is one browser-like tab group. Every other shape is
-     what the hand built by dragging tabs to an edge. One renderer-owned
-     tree, with no daemon-visible layout state. */
+     A fresh workspace is the Board — the tree's flattened reading, one
+     column per context, ratios from the earned-width law. Every other
+     shape is what the hand built by dragging tabs to an edge. One
+     renderer-owned tree, with no daemon-visible layout state. */
   const workspace = preferences.workspace ?? DEFAULT_WORKSPACE
   const allContextIds = orderedContexts.map((context) => context.id)
   const visibleContextsById = new Map(
@@ -994,7 +1056,7 @@ export function TendApp({
     const width = columnWidthOf(context)
     return width === "wide" ? 1.5 : width === "stub" ? 0.5 : 1
   }
-  const derivedWorkspaceTree = gatherToOneTile(allContextIds, workspace.active)
+  const derivedWorkspaceTree = flattenToColumns(allContextIds, workspaceWeight)
   const rememberedTree = workspace.tree
   const rememberedLiveTree =
     rememberedTree === undefined
@@ -1023,6 +1085,11 @@ export function TendApp({
           workspaceTree,
           visibleContexts.map((context) => context.id),
         )
+  /* The Board reading: a root row of one-tab tiles. That shape keeps the
+     old board's floor and stub widths — the split floor (480) is the law
+     for what the hand authored, not for the flattened row. */
+  const flatWorkspace =
+    visibleWorkspaceTree !== null && isPureBoardShape(visibleWorkspaceTree)
   const activeTilePath =
     workspaceTree === null
       ? null
@@ -2238,6 +2305,7 @@ export function TendApp({
     void client.sessions.archived().then(
       (sessions) => {
         if (archivedSessionsRequest.current !== request) return
+        setArchivedCount(sessions.length)
         setArchivedSessionsSurface({
           phase: "ready",
           sessions: sessions.map((session) => ({
@@ -2352,60 +2420,6 @@ export function TendApp({
     closeSettings()
   }
 
-  useEffect(() => {
-    if (boardSearchOpen) boardSearchRef.current?.focus()
-  }, [boardSearchOpen])
-
-  /* The workspace has no permanent application toolbar. Native-feeling
-     chords open the renderer utilities instead: browser find, standard
-     settings, and the archive drawer. Their surfaces remain ordinary,
-     focus-trapped Tend UI once invoked. */
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return
-      const typing =
-        event.target instanceof HTMLElement &&
-        event.target.closest("input, textarea, select, [contenteditable]") !==
-          null
-      if (event.metaKey && !event.altKey && event.key === ",") {
-        if (availableSettings === undefined || settingsDraft !== null) return
-        event.preventDefault()
-        openSettings()
-        return
-      }
-      if (
-        event.metaKey &&
-        event.shiftKey &&
-        !event.altKey &&
-        event.key.toLowerCase() === "a"
-      ) {
-        if (state.status !== "ready") return
-        event.preventDefault()
-        openArchivedSessions()
-        return
-      }
-      if (
-        !typing &&
-        ((event.metaKey && event.key.toLowerCase() === "f") ||
-          (!event.metaKey &&
-            !event.ctrlKey &&
-            !event.altKey &&
-            event.key === "/"))
-      ) {
-        event.preventDefault()
-        setBoardSearchOpen(true)
-        return
-      }
-      if (event.key === "Escape" && boardSearchOpen) {
-        event.preventDefault()
-        setBoardSearchOpen(false)
-        setBoardSearch("")
-      }
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [availableSettings, boardSearchOpen, focus, settingsDraft, state.status])
-
   const beginWorkspaceDividerDrag = (
     event: ReactPointerEvent<HTMLButtonElement>,
     path: readonly number[],
@@ -2502,7 +2516,7 @@ export function TendApp({
         dragVisual={dragVisual}
         dragTargetId={dragTargetId}
         onDragTargetChange={changeDragTarget}
-        onTitleBarPointerDown={() => {}}
+        onTitleBarPointerDown={beginContextDrag}
         lifting={carriedContextId === context.id}
         reloading={reloadingContextIds.has(context.id)}
         reloadTarget={reloadTargets.get(context.id)}
@@ -2531,7 +2545,18 @@ export function TendApp({
         >
           {node.children.flatMap((child, index) => [
             <div
-              className="workspace-split__child"
+              className={`workspace-split__child${
+                flatWorkspace &&
+                child.node.kind === "tile" &&
+                child.node.tabs.length === 1 &&
+                (contextsInCardOrder.get(child.node.tabs[0]!) ??
+                  undefined) !== undefined &&
+                columnWidthOf(
+                  contextsInCardOrder.get(child.node.tabs[0]!)!,
+                ) === "stub"
+                  ? " workspace-split__child--stub"
+                  : ""
+              }`}
               key={`child-${index}`}
               style={{ flexGrow: child.ratio } as CSSProperties}
             >
@@ -2575,39 +2600,51 @@ export function TendApp({
         data-workspace-tile-path={path.join(".")}
         data-workspace-context-id={active}
       >
-        <div
-          className="workspace-tile__tabs"
-          role="tablist"
-          data-tauri-drag-region
-        >
-          {node.tabs.map((contextId) => {
-            const context = contextsInCardOrder.get(contextId)
-            if (context === undefined) return null
-            return (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={contextId === active}
-                className={`workspace-tab${
-                  contextId === active ? " workspace-tab--active" : ""
-                }${
-                  carriedContextId === contextId
-                    ? " workspace-tab--lifting"
-                    : ""
-                }`}
-                data-workspace-tab-id={contextId}
-                key={contextId}
-                onClick={() => activateWorkspaceContext(contextId)}
-                onPointerDown={(event) => beginContextDrag(event, contextId)}
-              >
-                <span className="workspace-tab__title">{context.title}</span>
-                <span className="workspace-tab__count">
-                  {context.sessions.length}
-                </span>
-              </button>
-            )
-          })}
-        </div>
+        {/* One tab is no bar: a lone tab's region title bar already names
+            the tile, and a strip of one would say nothing. */}
+        {node.tabs.length < 2 ? null : (
+          <div
+            className="workspace-tile__tabs"
+            role="tablist"
+            data-tauri-drag-region
+          >
+            {node.tabs.map((contextId, index) => {
+              const context = contextsInCardOrder.get(contextId)
+              if (context === undefined) return null
+              const fire = attentionToneOf(context)
+              return (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={contextId === active}
+                  className={`workspace-tab${
+                    contextId === active ? " workspace-tab--active" : ""
+                  }${
+                    carriedContextId === contextId
+                      ? " workspace-tab--lifting"
+                      : ""
+                  }`}
+                  title={index < 9 ? `${context.title} (⌘${index + 1})` : context.title}
+                  data-workspace-tab-id={contextId}
+                  key={contextId}
+                  onClick={() => activateWorkspaceContext(contextId)}
+                  onPointerDown={(event) => beginContextDrag(event, contextId)}
+                >
+                  {fire === undefined ? null : (
+                    <span
+                      className={`tend-fire tend-fire--${fire}`}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="workspace-tab__title">{context.title}</span>
+                  <span className="workspace-tab__count">
+                    {context.sessions.length}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        )}
         <div className="workspace-tile__regions">
           {node.tabs.map((contextId) => (
             <div
@@ -2666,75 +2703,176 @@ export function TendApp({
 
   return (
     <div className={`tend-app${windowsOpen ? " tend-app--windows-open" : ""}`}>
-      {state.status === "unavailable" ? (
-        <div className="workspace-notice workspace-notice--connection" role="alert">
-          <span className="connection-issue__dot" aria-hidden="true" />
-          <span>{state.issue.message}</span>
-          {state.issue.code === "daemon-build-skew" ? null : (
+      <header
+        className="app-bar"
+        data-tauri-drag-region
+        inert={fullScreenTakeOver ? true : undefined}
+      >
+        <div className="brand" aria-label="Tend" data-tauri-drag-region>
+          <Leaf className="brand__mark" aria-hidden="true" />
+          <span className="brand__name">Tend</span>
+        </div>
+        {focus === null ? null : (
+          <>
             <button
-              className="quiet-icon-button"
+              className="app-bar__back"
               type="button"
-              aria-label="Retry connection"
-              title="Retry connection"
-              onClick={() => void client.retry()}
+              aria-label="Back to the Board"
+              title="Back to the Board (Esc)"
+              onClick={closeFocus}
             >
-              <RotateCcw size={17} aria-hidden="true" />
+              <ArrowLeft size={14} aria-hidden="true" />
+              <span>Board</span>
             </button>
-          )}
+            {/* The session's name, small, where a path would print: the
+                stage below is all terminal, so the name lives up here
+                instead of costing the terminal a line. */}
+            {focusedSession === undefined ? null : (
+              <span className="app-bar__session" data-tauri-drag-region>
+                {focusedSession.displayName.length > 0
+                  ? focusedSession.displayName
+                  : focusedSession.id}
+              </span>
+            )}
+          </>
+        )}
+        {state.status === "unavailable" ? (
+          <div className="connection-issue" role="alert">
+            <span className="connection-issue__dot" aria-hidden="true" />
+            <span>{state.issue.message}</span>
+            {/* Retry re-bootstraps and re-probes, which cannot change which
+                binary is on the far end — the same reason the ensure loop
+                deliberately stops retrying a skewed daemon. Offering it
+                beside a sentence that says to quit and reopen points at the
+                one action that will not work. */}
+            {state.issue.code === "daemon-build-skew" ? null : (
+              <button
+                className="quiet-icon-button"
+                type="button"
+                aria-label="Retry connection"
+                title="Retry connection"
+                onClick={() => void client.retry()}
+              >
+                <RotateCcw size={17} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        ) : null}
+        {/* The tree's two commands: back to the Board's own reading, or
+            everything gathered into one tile. Every other shape is the
+            hand's drag work; these two are the way home. */}
+        <div className="workspace-commands" aria-label="Workspace layout">
+          <button
+            className="icon-button app-bar__action"
+            type="button"
+            aria-label="Flatten to columns"
+            title="Flatten to columns"
+            disabled={
+              workspaceTree === null ||
+              rememberedTree === undefined ||
+              isPureBoardShape(workspaceTree)
+            }
+            onClick={() =>
+              setWorkspaceTree(
+                flattenToColumns(allContextIds, workspaceWeight),
+              )
+            }
+          >
+            <Columns3 size={15} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+          <button
+            className="icon-button app-bar__action"
+            type="button"
+            aria-label="Gather into one tile"
+            title="Gather into one tile"
+            disabled={workspaceTree === null || workspaceTree.kind === "tile"}
+            onClick={() =>
+              setWorkspaceTree(gatherToOneTile(allContextIds, activeContextId))
+            }
+          >
+            <Square size={14} strokeWidth={1.8} aria-hidden="true" />
+          </button>
         </div>
-      ) : null}
-      {pendingContexts.length === 0 && reloadBatch === null ? null : (
-        <button
-          ref={reloadButtonRef}
-          className="workspace-notice workspace-notice--reload"
-          type="button"
-          aria-label="Reload all contexts"
-          title="Reload all contexts"
-          disabled={reloadBatch !== null}
-          onClick={() => {
-            if (reloadBatch !== null) return
-            setReloadFailure(null)
-            setReloadBatch({
-              targets: pendingContexts.map((context) => ({
-                contextId: context.id,
-                expectedFingerprint: context.pendingVersion!.fingerprint,
-              })),
-              restoreFocus: document.activeElement === reloadButtonRef.current,
-            })
-          }}
-        >
-          <RotateCcw size={15} strokeWidth={1.8} aria-hidden="true" />
-          <span>Reload all contexts</span>
-        </button>
-      )}
-      {reloadFailure === null ? null : (
-        <div className="workspace-notice workspace-notice--failure" role="alert">
-          {reloadFailure}
-        </div>
-      )}
-      {boardSearchOpen ? (
-        <label className="workspace-find">
-          <Search size={15} aria-hidden="true" />
+        <label className="board-search">
+          <Search size={16} aria-hidden="true" />
           <input
-            ref={boardSearchRef}
             type="search"
-            aria-label="Find tabs"
-            placeholder="Find tabs"
+            aria-label="Search board"
+            placeholder="Search board"
             value={boardSearch}
             onInput={(event) => setBoardSearch(event.currentTarget.value)}
           />
-          <button
-            type="button"
-            aria-label="Close find"
-            onClick={() => {
-              setBoardSearchOpen(false)
-              setBoardSearch("")
-            }}
-          >
-            <X size={14} aria-hidden="true" />
-          </button>
         </label>
-      ) : null}
+        <div className="app-bar__actions">
+          <button
+            className="icon-button app-bar__action"
+            type="button"
+            aria-label="Workspace overview"
+            aria-pressed={overviewOpen}
+            title="Workspace overview (F9)"
+            disabled={focus !== null}
+            onClick={() => setOverviewOpen((open) => !open)}
+          >
+            <LayoutGrid size={15} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+          {pendingContexts.length === 0 && reloadBatch === null ? null : (
+            <button
+              ref={reloadButtonRef}
+              className="app-bar__reload-action app-bar__action"
+              type="button"
+              aria-label="Reload all contexts"
+              title="Reload all contexts"
+              disabled={reloadBatch !== null}
+              onClick={() => {
+                if (reloadBatch !== null) return
+                setReloadFailure(null)
+                setReloadBatch({
+                  targets: pendingContexts.map((context) => ({
+                    contextId: context.id,
+                    expectedFingerprint: context.pendingVersion!.fingerprint,
+                  })),
+                  restoreFocus: document.activeElement === reloadButtonRef.current,
+                })
+              }}
+            >
+              <RotateCcw size={15} strokeWidth={1.8} aria-hidden="true" />
+              <span>Reload all contexts</span>
+            </button>
+          )}
+          {reloadFailure === null ? null : (
+            <span className="app-bar__reload-failure" role="alert">
+              {reloadFailure}
+            </span>
+          )}
+          <button
+            ref={archiveButtonRef}
+            className="icon-button app-bar__action app-bar__action--badged"
+            type="button"
+            aria-label="Archived sessions"
+            title="Archived sessions"
+            disabled={
+              state.status !== "ready" ||
+              archivedSessionsSurface?.restoringSessionId !== undefined
+            }
+            onClick={openArchivedSessions}
+          >
+            <Archive size={15} strokeWidth={1.8} aria-hidden="true" />
+            {archivedCount === 0 ? null : (
+              <span className="app-bar__badge">{archivedCount}</span>
+            )}
+          </button>
+          <button
+            className="icon-button app-bar__action"
+            type="button"
+            aria-label="Settings"
+            title="Settings"
+            disabled={availableSettings === undefined || settingsDraft !== null}
+            onClick={openSettings}
+          >
+            <Settings size={15} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        </div>
+      </header>
       <main
         ref={boardElement}
         className={`board-scroll${
@@ -2755,14 +2893,19 @@ export function TendApp({
           : {})}
       >
         {snapshot === undefined ? (
-          <p
-            className="board-state"
+          /* The whole-window states stand centered, under the mark, the
+             way the empty board does. */
+          <div
+            className="board-empty"
             role={state.status === "connecting" ? "status" : undefined}
           >
-            {state.status === "connecting"
-              ? "Opening Tend…"
-              : "The board could not be loaded."}
-          </p>
+            <Leaf className="brand__mark board-empty__mark" aria-hidden="true" />
+            <h2 className="board-empty__title">
+              {state.status === "connecting"
+                ? "Opening Tend…"
+                : "The board could not be loaded."}
+            </h2>
+          </div>
         ) : focus === null && snapshot.contexts.length === 0 ? (
           <div className="board-empty">
             <h2 className="board-empty__title">No contexts yet.</h2>
@@ -2784,15 +2927,6 @@ export function TendApp({
              terminal; the rail says so in place instead. */
           <div className="board-shell">
             <div className="context-board">
-              {focus === null ? null : (
-                <button
-                  className="workspace-back"
-                  type="button"
-                  onClick={closeFocus}
-                >
-                  Back to tabs
-                </button>
-              )}
               {visibleContexts.length === 0 ? (
                 <p className="board-state" role="status">
                   {snapshot.contexts.length === 0
@@ -2801,7 +2935,11 @@ export function TendApp({
                 </p>
               ) : null}
               {visibleWorkspaceTree === null ? null : (
-                <div className="workspace-tree">
+                <div
+                  className={`workspace-tree${
+                    flatWorkspace ? " workspace-tree--flat" : ""
+                  }`}
+                >
                   {renderWorkspaceNode(visibleWorkspaceTree)}
                 </div>
               )}
@@ -2829,6 +2967,9 @@ export function TendApp({
           </div>
         )}
       </main>
+      {boardOverflowsRight && focus === null && !overviewOpen ? (
+        <div className="board-overflow-edge" aria-hidden="true" />
+      ) : null}
       {workspaceDropIndicator === null || workspaceDropStyle === undefined ? null : (
         <div
           className={`workspace-drop-indicator workspace-drop-indicator--${workspaceDropIndicator.kind}`}
