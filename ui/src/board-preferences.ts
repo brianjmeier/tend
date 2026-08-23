@@ -41,14 +41,6 @@ export type BoardPreferences = {
   readonly collapsedContextIds: ReadonlySet<string>
   /** Per context: the card keys in the order the user dragged them into. */
   readonly cardOrders: ReadonlyMap<string, readonly string[]>
-  /** Per context: the column width (px) the person's hand pinned, standing
-   *  above the sizing law until the grip hands the column back. */
-  readonly columnWidths: ReadonlyMap<string, number>
-  /** The context ids in the order this person dragged the columns into —
-   *  absent until they move one. This is the one ordering preference there
-   *  is: without it the Board stands in the daemon's own listing order, and
-   *  dragging is the one way to change it. */
-  readonly contextOrder?: readonly string[]
   /** The appearance this board last stood in. The settings document is the
    *  source of truth; this is the renderer's memory of what it last showed,
    *  so the first paint of the next launch is already the right ramp instead
@@ -67,16 +59,15 @@ export type BoardPreferences = {
 
 /** The workspace slice: the split tree, and which context stands current. */
 export type WorkspacePreferences = {
-  /** The split tree (`workspace-layout`). Absent is the sentinel for
-   *  "derive one tab group" from the live contexts, so a fresh install
-   *  stays silent until the hand first splits or reorders a tab. */
+  /** The split tree (`workspace-layout`). Absent is the empty workspace:
+   *  no tiles yet, every context waiting in the picker. */
   readonly tree?: WorkspaceTree
   /** The context that stands current across the whole workspace — the
    *  active tile is whichever tile holds it. Null until a choice lands. */
   readonly active: string | null
 }
 
-/** A workspace that was never touched: one derived tab group, nothing current. */
+/** A workspace that was never touched: no tiles, nothing current. */
 export const DEFAULT_WORKSPACE: WorkspacePreferences = {
   active: null,
 }
@@ -84,7 +75,6 @@ export const DEFAULT_WORKSPACE: WorkspacePreferences = {
 const EMPTY: BoardPreferences = {
   collapsedContextIds: new Set(),
   cardOrders: new Map(),
-  columnWidths: new Map(),
 }
 
 /* Resolved per call: the test DOM installs `window` after this module loads,
@@ -200,16 +190,13 @@ const load = (): BoardPreferences => {
     return EMPTY
   }
   if (typeof document !== "object" || document === null) return EMPTY
-  const { appearance, collapsed, orders, contextOrder, widths, workspace, zoom } =
-    document as {
-      readonly appearance?: unknown
-      readonly collapsed?: unknown
-      readonly orders?: unknown
-      readonly contextOrder?: unknown
-      readonly widths?: unknown
-      readonly workspace?: unknown
-      readonly zoom?: unknown
-    }
+  const { appearance, collapsed, orders, workspace, zoom } = document as {
+    readonly appearance?: unknown
+    readonly collapsed?: unknown
+    readonly orders?: unknown
+    readonly workspace?: unknown
+    readonly zoom?: unknown
+  }
   const cardOrders = new Map<string, readonly string[]>()
   if (typeof orders === "object" && orders !== null) {
     for (const [contextId, value] of Object.entries(orders)) {
@@ -217,21 +204,10 @@ const load = (): BoardPreferences => {
       if (keys.length > 0) cardOrders.set(contextId, keys)
     }
   }
-  const columnWidths = new Map<string, number>()
-  if (typeof widths === "object" && widths !== null) {
-    for (const [contextId, value] of Object.entries(widths)) {
-      if (typeof value === "number" && Number.isFinite(value) && value > 0) {
-        columnWidths.set(contextId, Math.round(value))
-      }
-    }
-  }
-  const contextIds = stringsIn(contextOrder)
   const workspaceSlice = workspaceIn(workspace)
   return {
     collapsedContextIds: new Set(stringsIn(collapsed)),
     cardOrders,
-    columnWidths,
-    ...(contextIds.length === 0 ? {} : { contextOrder: contextIds }),
     ...(appearance === "light" || appearance === "dark" ? { appearance } : {}),
     ...(typeof zoom === "number" && zoomStands(zoom) && zoom !== 1
       ? { zoom }
@@ -249,12 +225,6 @@ const serialize = (preferences: BoardPreferences): string =>
       : { appearance: preferences.appearance }),
     collapsed: [...preferences.collapsedContextIds],
     orders: Object.fromEntries(preferences.cardOrders),
-    ...(preferences.columnWidths.size === 0
-      ? {}
-      : { widths: Object.fromEntries(preferences.columnWidths) }),
-    ...(preferences.contextOrder === undefined
-      ? {}
-      : { contextOrder: preferences.contextOrder }),
     ...(preferences.zoom === undefined ? {} : { zoom: preferences.zoom }),
     ...(preferences.workspace === undefined ||
     workspaceIsDefault(preferences.workspace)
@@ -350,40 +320,6 @@ export const setContextCardOrder = (
     return { ...current, cardOrders }
   })
 
-/** The width this person's hand pinned a column to; null forgets it and
- *  hands the column back to the sizing law. */
-export const setContextColumnWidth = (
-  contextId: string,
-  width: number | null,
-): void =>
-  commit((current) => {
-    const standing = current.columnWidths.get(contextId)
-    if (width === null) {
-      if (standing === undefined) return current
-      const columnWidths = new Map(current.columnWidths)
-      columnWidths.delete(contextId)
-      return { ...current, columnWidths }
-    }
-    const rounded = Math.round(width)
-    if (!Number.isFinite(rounded) || rounded <= 0 || standing === rounded) {
-      return current
-    }
-    const columnWidths = new Map(current.columnWidths)
-    columnWidths.set(contextId, rounded)
-    return { ...current, columnWidths }
-  })
-
-/** The order this person dragged the contexts into; empty forgets it and
- *  hands ordering back to the settings policy. */
-export const setBoardContextOrder = (ids: readonly string[]): void =>
-  commit((current) => {
-    if (orderStands(current.contextOrder, ids)) return current
-    if (ids.length === 0) {
-      const { contextOrder: _, ...rest } = current
-      return rest
-    }
-    return { ...current, contextOrder: [...ids] }
-  })
 
 /** Remembers the appearance the board is standing in. */
 export const rememberAppearance = (appearance: "light" | "dark"): void =>
@@ -463,8 +399,6 @@ export const pruneBoardPreferences = (
       live.has(id),
     )
     const orders = [...current.cardOrders].filter(([id]) => live.has(id))
-    const widths = [...current.columnWidths].filter(([id]) => live.has(id))
-    const contextOrder = current.contextOrder?.filter((id) => live.has(id))
     const workspace = current.workspace
     const workspaceTree =
       workspace?.tree === undefined
@@ -482,21 +416,14 @@ export const pruneBoardPreferences = (
     if (
       collapsed.length === current.collapsedContextIds.size &&
       orders.length === current.cardOrders.size &&
-      widths.length === current.columnWidths.size &&
-      (contextOrder?.length ?? 0) === (current.contextOrder?.length ?? 0) &&
       workspaceStands
     ) {
       return current
     }
-    const { contextOrder: _, ...rest } = current
     return {
-      ...rest,
+      ...current,
       collapsedContextIds: new Set(collapsed),
       cardOrders: new Map(orders),
-      columnWidths: new Map(widths),
-      ...(contextOrder === undefined || contextOrder.length === 0
-        ? {}
-        : { contextOrder }),
       ...(workspace === undefined ||
       workspaceIsDefault({
         ...(workspaceTree === undefined ? {} : { tree: workspaceTree }),

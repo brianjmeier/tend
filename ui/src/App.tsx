@@ -24,13 +24,12 @@ import {
   Archive,
   ArrowLeft,
   ChevronDown,
-  Columns3,
   LayoutGrid,
   Leaf,
+  Plus,
   RotateCcw,
   Search,
   Settings,
-  Square,
   X,
 } from "lucide-react"
 import {
@@ -60,7 +59,6 @@ import {
   rememberAppearance,
   setContextCardOrder,
   setContextCollapsed,
-  setContextColumnWidth,
   setWorkspaceActiveContext,
   setWorkspaceTree,
   subscribeBoardPreferences,
@@ -69,12 +67,9 @@ import { useBoardZoom } from "./use-board-zoom"
 import {
   activateTab,
   adjustDivider,
-  admitNewcomers,
+  closeTab,
   firstTilePath,
-  flattenToColumns,
-  gatherToOneTile,
-  isPureBoardShape,
-  moveTab,
+  placeTab,
   pruneDeparted,
   splitTileAt,
   TILE_MIN_HEIGHT,
@@ -82,11 +77,11 @@ import {
   tileAtPath,
   tilePathContaining,
   treeTabs,
+  unplacedContextIds,
   type SplitEdge,
   type WorkspaceTree,
 } from "./workspace-layout"
 import {
-  clampHandWidth,
   columnWidthOf,
   isUnreachable,
   type ColumnWidth,
@@ -130,35 +125,18 @@ export interface TendAppProps {
   readonly directorySuggestions?: DirectorySuggestionsPort
 }
 
-/** Search filters whole regions in, or the matching sessions of one. */
-const filterBoardContexts = (
-  contexts: readonly TendBoardContext[],
-  query: string,
-) => {
-  const normalizedQuery = query.trim().toLowerCase()
-  if (normalizedQuery.length === 0) return contexts
-  const matches = (value: string) =>
-    value.toLowerCase().includes(normalizedQuery)
-  return contexts.flatMap((context) => {
-    if (matches(context.title) || matches(context.id)) return [context]
-    const sessions = context.sessions.filter(
-      (session) => matches(session.displayName) || matches(session.id),
-    )
-    return sessions.length === 0 ? [] : [{ ...context, sessions }]
-  })
-}
-
-/* A live drag freezes (and rehearses) an explicit order; otherwise the
-   dragged preference stands; otherwise the daemon's own listing order — the
-   Board is deterministic, and dragging is the one way to change it. All
-   three readings are applyCardOrder's one contract: named ids first,
-   newcomers follow in draw order. */
+/* A live card drag freezes (and rehearses) an explicit order; otherwise
+   the daemon's own listing order stands. The one contract is
+   applyCardOrder's: named ids first, newcomers follow in draw order. */
 const orderBoardContexts = (
   contexts: readonly TendBoardContext[],
-  draggedOrder: readonly string[] | undefined,
   frozenIds: readonly string[] | null,
 ): readonly TendBoardContext[] =>
-  applyCardOrder(contexts, (context) => context.id, frozenIds ?? draggedOrder)
+  applyCardOrder(
+    contexts,
+    (context) => context.id,
+    frozenIds === null ? undefined : frozenIds,
+  )
 
 /* Nothing is a drag until the pointer has moved this far — a click stays a
    click, for a card and for a title bar alike. */
@@ -194,6 +172,49 @@ const listenForDrag = (handlers: {
     window.removeEventListener("pointercancel", handlers.cancel)
     window.removeEventListener("blur", handlers.blur)
   }
+}
+
+/* Where a carried tab would land: split the tile at an edge, or join a
+   tile's bar — `beforeTabId` naming the gap, absent for the end. */
+type WorkspaceDropTarget =
+  | {
+      readonly kind: "edge"
+      readonly path: readonly number[]
+      readonly edge: SplitEdge
+      readonly rect: {
+        readonly left: number
+        readonly top: number
+        readonly width: number
+        readonly height: number
+      }
+    }
+  | {
+      readonly kind: "center"
+      readonly path: readonly number[]
+      readonly beforeTabId?: string
+      readonly rect: {
+        readonly left: number
+        readonly top: number
+        readonly width: number
+        readonly height: number
+      }
+    }
+
+/* Whether two readings of the pointer say the same thing — the same tile,
+   the same edge, the same gap. Rects are geometry, not meaning: they
+   breathe every move and must never reconcile the app on their own. */
+const sameWorkspaceTarget = (
+  a: WorkspaceDropTarget | null,
+  b: WorkspaceDropTarget | null,
+): boolean => {
+  if (a === null || b === null) return a === b
+  if (a.kind !== b.kind) return false
+  if (a.path.join(".") !== b.path.join(".")) return false
+  if (a.kind === "edge" && b.kind === "edge") return a.edge === b.edge
+  if (a.kind === "center" && b.kind === "center") {
+    return a.beforeTabId === b.beforeTabId
+  }
+  return true
 }
 
 /* A pointer that went down on a card and may become a drag. */
@@ -345,13 +366,9 @@ function ContextRegion({
   cardOrder,
   collapsed,
   onCollapsedChange,
-  handWidth,
-  onWidthChange,
   dragVisual,
   dragTargetId,
   onDragTargetChange,
-  onTitleBarPointerDown,
-  lifting,
   reloading,
   reloadTarget,
   onReloadPresented,
@@ -378,24 +395,12 @@ function ContextRegion({
    *  the renderer and never anything the daemon hears about. */
   readonly collapsed: boolean
   readonly onCollapsedChange: (contextId: string, collapsed: boolean) => void
-  /** The width this person's hand pinned this column to, if they have —
-   *  standing above the sizing law until the grip's double press lets go. */
-  readonly handWidth?: number
-  readonly onWidthChange: (contextId: string, width: number | null) => void
   readonly dragVisual: DragVisual | null
   readonly dragTargetId: string | null
   readonly onDragTargetChange: (
     pointerId: number,
     contextId: string | null,
   ) => void
-  /** The title bar is the region's own drag handle: reordering the contexts
-   *  is the shell's gesture, so the shell hears the pointer. */
-  readonly onTitleBarPointerDown: (
-    event: ReactPointerEvent<HTMLElement>,
-    contextId: string,
-  ) => void
-  /** Another region is being dragged and would take this one's slot. */
-  readonly lifting: boolean
   readonly reloading: boolean
   readonly reloadTarget?: TendReloadReceipt
   readonly onReloadPresented: (
@@ -509,35 +514,19 @@ function ContextRegion({
      asked, not the search-narrowed copy — a query matching one calm session
      must not hide another's alarm. */
   const fire = attentionToneOf(wholeContext)
-  /* The hand on the column's edge. While the grip is held the width lives
-     here and follows the pointer; the preference is written once, on
-     release — and only if the pointer actually travelled, so a stray press
-     (or the first half of the letting-go double press) writes nothing. */
-  const [draggingWidth, setDraggingWidth] = useState<number | null>(null)
-  const gripCleanup = useRef<(() => void) | null>(null)
-  useEffect(() => () => gripCleanup.current?.(), [])
-  const pinnedWidth = draggingWidth ?? handWidth
-  const handHolds = pinnedWidth !== undefined && width !== "stub"
   return (
     <section
       className={`context-region${
         width === "wide" ? " context-region--wide" : ""
       }${width === "stub" ? " context-region--stub" : ""}${
-        handHolds ? " context-region--hand" : ""
-      }${
         critical ? " context-region--error" : ""
       }${isDropEligible ? " context-region--drop-eligible" : ""}${
         isDropEligible && dragTargetId === context.id
           ? " context-region--drop-target"
           : ""
-      }${lifting ? " context-region--lifting" : ""}${
-        collapsed ? " context-region--collapsed" : ""
-      }`}
+      }${collapsed ? " context-region--collapsed" : ""}`}
       aria-labelledby={runtime.titleId}
       data-context-id={context.id}
-      {...(handHolds
-        ? { style: { "--hand-width": `${pinnedWidth}px` } as CSSProperties }
-        : {})}
       onPointerEnter={(event) => {
         if (isDropEligible) onDragTargetChange(event.pointerId, context.id)
       }}
@@ -548,22 +537,7 @@ function ContextRegion({
       }}
     >
       <TendViewProvider runtime={runtime}>
-        <header
-          className="context-region__header"
-          onPointerDown={(event) => {
-            /* The fold toggle and machine pin keep their own pointer.
-               Everything else on the title bar is the handle for dragging
-               the context — the one handle a one-tab tile has, since a
-               lone tab wears no bar. */
-            if (
-              event.target instanceof HTMLElement &&
-              event.target.closest("button, .machine-pin") !== null
-            ) {
-              return
-            }
-            onTitleBarPointerDown(event, context.id)
-          }}
-        >
+        <header className="context-region__header">
           <RegionTitle>
             {/* A version waiting to load rides the title bar — state that
                 exists must be visible. */}
@@ -658,65 +632,6 @@ function ContextRegion({
           </div>
         </div>
       </TendViewProvider>
-      {/* The one handle on the column's width. Stubs have none: a stub's
-          width IS the law. The pointer is the grip's own — a resize must
-          never read as taking the context's drag handle. */}
-      {width === "stub" ? null : (
-        <div
-          className="context-region__grip"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={`Resize ${context.title}`}
-          onDoubleClick={() => {
-            setDraggingWidth(null)
-            onWidthChange(context.id, null)
-          }}
-          onPointerDown={(event) => {
-            if (event.button !== 0) return
-            event.preventDefault()
-            event.stopPropagation()
-            gripCleanup.current?.()
-            const pointerId = event.pointerId
-            const startX = event.clientX
-            const startWidth = clampHandWidth(
-              handWidth ??
-                event.currentTarget.parentElement?.getBoundingClientRect()
-                  .width ??
-                0,
-            )
-            let latest = startWidth
-            let moved = false
-            const move = (pointer: PointerEvent) => {
-              if (pointer.pointerId !== pointerId) return
-              const dx = pointer.clientX - startX
-              if (Math.abs(dx) >= 3) moved = true
-              latest = clampHandWidth(startWidth + dx)
-              setDraggingWidth(latest)
-            }
-            const settle = (commit: boolean) => {
-              gripCleanup.current?.()
-              if (commit && moved) onWidthChange(context.id, latest)
-              setDraggingWidth(null)
-            }
-            const up = (pointer: PointerEvent) => {
-              if (pointer.pointerId === pointerId) settle(true)
-            }
-            const cancel = (pointer: PointerEvent) => {
-              if (pointer.pointerId === pointerId) settle(false)
-            }
-            window.addEventListener("pointermove", move)
-            window.addEventListener("pointerup", up)
-            window.addEventListener("pointercancel", cancel)
-            gripCleanup.current = () => {
-              window.removeEventListener("pointermove", move)
-              window.removeEventListener("pointerup", up)
-              window.removeEventListener("pointercancel", cancel)
-              gripCleanup.current = null
-            }
-            setDraggingWidth(startWidth)
-          }}
-        />
-      )}
     </section>
   )
 }
@@ -813,11 +728,6 @@ export function TendApp({
   const [openedStubIds, setOpenedStubIds] = useState<ReadonlySet<string>>(
     new Set(),
   )
-  /* The hand's width goes straight to the preference document — clamped
-     here so the stored number is always one the board can stand in. */
-  const changeContextWidth = (contextId: string, width: number | null) => {
-    setContextColumnWidth(contextId, width === null ? null : clampHandWidth(width))
-  }
   const changeContextCollapsed = (contextId: string, collapsed: boolean) => {
     setContextCollapsed(contextId, collapsed)
     setOpenedStubIds((current) => {
@@ -1035,42 +945,27 @@ export function TendApp({
       ? []
       : orderBoardContexts(
           [...contextsInCardOrder.values()],
-          preferences.contextOrder,
           frozenContextOrder,
         )
-  const visibleContexts = filterBoardContexts(orderedContexts, boardSearch)
 
-  /* ————— the workspace: one split tree —————
-     A fresh workspace is the Board — the tree's flattened reading, one
-     column per context, ratios from the earned-width law. Every other
-     shape is what the hand built by dragging tabs to an edge. One
-     renderer-owned tree, with no daemon-visible layout state. */
+  /* ————— the workspace: one split tree, placed by hand —————
+     The tree holds exactly the contexts the hand put there, each once. A
+     fresh workspace is no tree at all — one invite where the board would
+     stand — and a context the daemon discovers later waits in the picker
+     until it is taken. One renderer-owned tree, no daemon-visible state. */
   const workspace = preferences.workspace ?? DEFAULT_WORKSPACE
   const allContextIds = orderedContexts.map((context) => context.id)
-  const visibleContextsById = new Map(
-    visibleContexts.map((context) => [context.id, context]),
+  const contextsById = new Map(
+    orderedContexts.map((context) => [context.id, context]),
   )
-  const workspaceWeight = (id: string): number => {
-    const context = contextsInCardOrder.get(id)
-    if (context === undefined) return 1
-    const width = columnWidthOf(context)
-    return width === "wide" ? 1.5 : width === "stub" ? 0.5 : 1
-  }
-  const derivedWorkspaceTree = flattenToColumns(allContextIds, workspaceWeight)
   const rememberedTree = workspace.tree
-  const rememberedLiveTree =
+  const workspaceTree =
     rememberedTree === undefined
       ? null
       : pruneDeparted(rememberedTree, allContextIds)
-  const workspaceTree =
-    rememberedLiveTree === null
-      ? derivedWorkspaceTree
-      : admitNewcomers(
-          rememberedLiveTree,
-          allContextIds,
-          workspace.active,
-          workspaceWeight,
-        )
+  const unplacedContexts = unplacedContextIds(allContextIds, workspaceTree)
+    .map((id) => contextsById.get(id))
+    .filter((context) => context !== undefined)
   const workspaceTabs = workspaceTree === null ? [] : treeTabs(workspaceTree)
   const activeContextId =
     workspace.active !== null && workspaceTabs.includes(workspace.active)
@@ -1078,18 +973,6 @@ export function TendApp({
       : workspaceTree === null
         ? null
         : tileAtPath(workspaceTree, firstTilePath(workspaceTree))?.active ?? null
-  const visibleWorkspaceTree =
-    workspaceTree === null
-      ? null
-      : pruneDeparted(
-          workspaceTree,
-          visibleContexts.map((context) => context.id),
-        )
-  /* The Board reading: a root row of one-tab tiles. That shape keeps the
-     old board's floor and stub widths — the split floor (480) is the law
-     for what the hand authored, not for the flattened row. */
-  const flatWorkspace =
-    visibleWorkspaceTree !== null && isPureBoardShape(visibleWorkspaceTree)
   const activeTilePath =
     workspaceTree === null
       ? null
@@ -1105,19 +988,17 @@ export function TendApp({
   const workspaceTreeRef = useRef<WorkspaceTree | null>(null)
   workspaceTreeRef.current = workspaceTree
 
-  /* A migrated or already-authored tree learns about contexts that arrived
-     since it was written. The derived tab-group sentinel stays silent: it
-     always follows the live collection without spending a preference. */
+
+  /* A remembered tree that lost every context it held — the collection was
+     emptied elsewhere, or the contexts root moved — comes back as the
+     empty workspace. A tree merely pruned is written back so the
+     preference stops carrying the departed. */
   useEffect(() => {
     if (rememberedTree === undefined) return
-    if (rememberedLiveTree === null) {
-      setWorkspaceTree(null)
-      return
-    }
-    if (workspaceTree !== rememberedTree && workspaceTree !== null) {
+    if (workspaceTree !== rememberedTree) {
       setWorkspaceTree(workspaceTree)
     }
-  }, [rememberedTree, rememberedLiveTree, workspaceTree])
+  }, [rememberedTree, workspaceTree])
   /* The board's machine pins, by context, so a region asks only for its own. */
   const machinePins = new Map(
     (snapshot?.machinePins ?? []).map((pin) => [pin.contextId, pin]),
@@ -1184,17 +1065,14 @@ export function TendApp({
     [],
   )
 
-  /* Presentation acknowledgement cannot depend on a currently mounted search
-     result. An id-changing reload removes the old region; an intentionally
-     filtered target is also safe to settle once this fingerprint is no longer
-     pending and the board carries its default view or immutable fingerprint.
-     A mismatched custom view remains fenced so unfiltering can never expose
-     stale controls. */
+  /* Presentation acknowledgement rides the snapshot, not a search filter:
+     an id-changing reload removes the old region, and a fingerprint that
+     is no longer pending is safe to settle wherever the context now
+     stands. A context still placed keeps presenting its own reload, so
+     its acknowledgement waits for the region it belongs to. */
   useEffect(() => {
     if (snapshot === undefined) return
-    const visibleContextIds = new Set(
-      visibleContexts.map((context) => context.id),
-    )
+    const placedContextIds = new Set(workspaceTabs)
     for (const [contextId, target] of reloadTargets) {
       const context = snapshot.contexts.find(
         (candidate) => candidate.id === contextId,
@@ -1204,7 +1082,7 @@ export function TendApp({
         completeReloadPresentation(contextId, target.fingerprint)
         continue
       }
-      if (visibleContextIds.has(contextId)) continue
+      if (placedContextIds.has(contextId)) continue
       if (
         context.view === null ||
         context.view.fingerprint === target.fingerprint
@@ -1212,7 +1090,7 @@ export function TendApp({
         completeReloadPresentation(contextId, target.fingerprint)
       }
     }
-  }, [boardSearch, completeReloadPresentation, reloadTargets, snapshot])
+  }, [completeReloadPresentation, reloadTargets, snapshot, workspaceTabs])
 
   /* The click only queues the batch. React first commits every affected
      interior as inert; this effect starts RPC work after that commit. */
@@ -1558,36 +1436,16 @@ export function TendApp({
     readonly contextId: string
     readonly startX: number
     readonly startY: number
-    readonly lift: HTMLElement
-    /** Where inside the column the hand took hold, so the column stays
+    /** The chip under the hand. Its clone rides the pointer; the chip
+     *  itself stands back as the placeholder. */
+    readonly chip: HTMLElement
+    /** Where inside the chip the hand took hold, so the ghost stays
      *  under the same knuckle for the whole flight. */
     readonly grabX: number
     readonly grabY: number
+    ghost: HTMLElement | null
     dragging: boolean
   } | null>(null)
-  type WorkspaceDropTarget =
-    | {
-        readonly kind: "edge"
-        readonly path: readonly number[]
-        readonly edge: SplitEdge
-        readonly rect: {
-          readonly left: number
-          readonly top: number
-          readonly width: number
-          readonly height: number
-        }
-      }
-    | {
-        readonly kind: "center"
-        readonly path: readonly number[]
-        readonly beforeTabId?: string
-        readonly rect: {
-          readonly left: number
-          readonly top: number
-          readonly width: number
-          readonly height: number
-        }
-      }
   const workspaceDropTarget = useRef<WorkspaceDropTarget | null>(null)
   const [workspaceDropIndicator, setWorkspaceDropIndicator] =
     useState<WorkspaceDropTarget | null>(null)
@@ -1596,36 +1454,19 @@ export function TendApp({
     setWorkspaceDropIndicator(target)
   }
   const [carriedContextId, setCarriedContextId] = useState<string | null>(null)
-  /* The carried column moves by direct style writes: pointer moves are not
-     tree changes, so they must not reconcile the app. State carries only
-     that a drag stands and whose; the coordinates live here. */
+  /* The ghost moves by direct style writes: pointer moves are not tree
+     changes, so they must not reconcile the app. State carries only that
+     a drag stands and whose; the coordinates live here. */
   const pointerPoint = useRef({ x: 0, y: 0 })
-  const dragTranslate = useRef({ x: 0, y: 0 })
-  /* Found once per drag: the frozen order keeps every region mounted, so
-     the carried element cannot change identity mid-flight. */
-  const carriedElement = useRef<HTMLElement | null>(null)
-  const liftedElement = (): HTMLElement | null => {
-    if (carriedElement.current !== null) return carriedElement.current
+  /* Nothing above the strip's own scroll clip: the ghost lives on the
+     body, so a tab can be carried anywhere without vanishing under an
+     edge it crosses. */
+  const moveGhost = () => {
     const candidate = contextDragCandidate.current
-    if (candidate === null) return null
-    carriedElement.current = candidate.lift
-    return carriedElement.current
-  }
-  /** Carry the column to the pointer: translate = where the hand is minus
-   *  where the layout put it. The layout position is read through the
-   *  standing translate, so a permute that moved the slot re-anchors the
-   *  same visual position instead of jumping. */
-  const carryLifted = (element: HTMLElement) => {
-    const rect = element.getBoundingClientRect()
-    if (rect.width === 0 && rect.height === 0) return
-    const candidate = contextDragCandidate.current
-    if (candidate === null) return
-    const layoutX = rect.left - dragTranslate.current.x
-    const layoutY = rect.top - dragTranslate.current.y
-    const x = pointerPoint.current.x - candidate.grabX - layoutX
-    const y = pointerPoint.current.y - candidate.grabY - layoutY
-    dragTranslate.current = { x, y }
-    element.style.transform = `translate(${x}px, ${y}px)`
+    const ghost = candidate?.ghost
+    if (candidate === null || ghost === undefined || ghost === null) return
+    ghost.style.left = `${pointerPoint.current.x - candidate.grabX}px`
+    ghost.style.top = `${pointerPoint.current.y - candidate.grabY}px`
   }
   /* The glide's "before": snapshotted by the gesture just ahead of the
      commits it causes, consumed by one layout effect after React lays the
@@ -1688,21 +1529,14 @@ export function TendApp({
 
   useEffect(() => {
     const clearContextDrag = () => {
-      /* The capture reads the carried column where the hand left it — the
-         rects include the standing translate — and then the translate goes,
-         so the landing glides from the hand to the slot: a kept order
-         settles in place, a cancelled one glides home. A candidate that
-         never crossed the threshold moved nothing and measures nothing. */
-      if (contextDragCandidate.current?.dragging === true) {
-        captureGlide()
-        const carried = liftedElement()
-        if (carried !== null) carried.style.transform = ""
-      }
-      dragTranslate.current = { x: 0, y: 0 }
-      carriedElement.current = null
+      /* The capture reads the board as the hand leaves it, so the drop's
+         commit — a split, a move, nothing — glides from where things
+         stood under the hand. A candidate that never crossed the
+         threshold moved nothing and measures nothing. */
+      if (contextDragCandidate.current?.dragging === true) captureGlide()
+      contextDragCandidate.current?.ghost?.remove()
       contextDragCandidate.current = null
       setCarriedContextId(null)
-      setFrozenContextOrder(null)
       changeWorkspaceDropTarget(null)
     }
     const pathFromTile = (tileElement: HTMLElement): readonly number[] | null => {
@@ -1806,30 +1640,44 @@ export function TendApp({
       if (!candidate.dragging) {
         if (!movedPastThreshold(event, candidate)) return
         candidate.dragging = true
+        /* The ghost is the chip's twin: same words, same size, riding the
+           pointer from wherever the hand took hold. The chip stays behind
+           as the placeholder — dimmed by its class, never clipped. */
+        const chipRect = candidate.chip.getBoundingClientRect()
+        const ghost = candidate.chip.cloneNode(true) as HTMLElement
+        ghost.removeAttribute("data-workspace-tab-id")
+        ghost.setAttribute("aria-hidden", "true")
+        ghost.classList.add("workspace-drag-ghost")
+        ghost.classList.remove("workspace-tab--lifting")
+        ghost.style.width = `${chipRect.width}px`
+        ghost.style.height = `${chipRect.height}px`
+        document.body.appendChild(ghost)
+        candidate.ghost = ghost
         setCarriedContextId(candidate.contextId)
       }
       event.preventDefault()
       pointerPoint.current = { x: event.clientX, y: event.clientY }
-      const carried = liftedElement()
-      if (carried !== null) carryLifted(carried)
-      const workspaceTarget = workspaceTargetAt(event, candidate.contextId)
-      changeWorkspaceDropTarget(workspaceTarget)
-      if (workspaceTarget !== null) return
+      moveGhost()
+      const target = workspaceTargetAt(event, candidate.contextId)
+      if (!sameWorkspaceTarget(workspaceDropTarget.current, target)) {
+        changeWorkspaceDropTarget(target)
+      }
     }
     const finishContextDrag = (event: PointerEvent) => {
       const candidate = contextDragCandidate.current
       if (candidate === null || event.pointerId !== candidate.pointerId) return
+      const wasDragging = candidate.dragging
       const target = workspaceDropTarget.current
       const tree = workspaceTreeRef.current
       clearContextDrag()
-      if (candidate.dragging && target !== null && tree !== null) {
+      if (wasDragging && target !== null && tree !== null) {
         const next =
           target.kind === "edge"
             ? splitTileAt(tree, candidate.contextId, target.path, target.edge, {
                 width: target.rect.width,
                 height: target.rect.height,
               })
-            : moveTab(
+            : placeTab(
                 tree,
                 candidate.contextId,
                 target.path,
@@ -1844,17 +1692,33 @@ export function TendApp({
       if (candidate === null || event.pointerId !== candidate.pointerId) return
       clearContextDrag()
     }
-    return listenForDrag({
+    /* Escape lets go without taking: the ghost glides home and the tree
+       stands as it stood. */
+    const keyCancel = (event: KeyboardEvent) => {
+      if (
+        event.key === "Escape" &&
+        contextDragCandidate.current?.dragging === true
+      ) {
+        event.preventDefault()
+        clearContextDrag()
+      }
+    }
+    window.addEventListener("keydown", keyCancel)
+    const stopListening = listenForDrag({
       move: moveContextDrag,
       finish: finishContextDrag,
       cancel: cancelContextDrag,
       blur: clearContextDrag,
     })
+    return () => {
+      window.removeEventListener("keydown", keyCancel)
+      stopListening()
+    }
   }, [])
 
   /* ————— the rehearsal's glide (FLIP) —————
-     Consumes the gesture's snapshot after React commits the new order:
-     every column glides from where it stood to where it landed, and every
+     Consumes the gesture's snapshot after React commits the new shape:
+     every region glides from where it stood to where it landed, and every
      card the same, in the one effect and off the one clock. The same
      elements serve the rail, so folders glide down there with the one
      mechanism. A commit with no snapshot — the ordinary case — costs two
@@ -1873,17 +1737,9 @@ export function TendApp({
     const captured = glideCapture.current
     if (captured === null) return
     glideCapture.current = null
-    const carriedId = contextDragCandidate.current?.contextId
     for (const element of boardRegions()) {
       const id = element.dataset.contextId
       if (id === undefined || typeof element.animate !== "function") continue
-      if (id === carriedId) {
-        /* The carried column never glides mid-drag — the hand holds it.
-           Its slot just moved under it, so the translate is re-anchored
-           before paint and the column stays under the same knuckle. */
-        carryLifted(element)
-        continue
-      }
       const before = captured.get(id)
       if (before === undefined) continue
       glideInto(element, before)
@@ -1905,23 +1761,22 @@ export function TendApp({
        so the browser never starts a text selection under the drag — WebKit
        otherwise grows one from the handle into whatever the sweep crosses. */
     event.preventDefault()
-    const lift =
-      event.currentTarget.closest<HTMLElement>("[data-workspace-tab-id]") ??
-      event.currentTarget.closest<HTMLElement>("[data-context-id]") ??
-      event.currentTarget
-    const grabbed = lift.getBoundingClientRect()
+    const chip = event.currentTarget.closest<HTMLElement>(
+      "[data-workspace-tab-id]",
+    )
+    if (chip === null) return
+    const grabbed = chip.getBoundingClientRect()
     contextDragCandidate.current = {
       pointerId: event.pointerId,
       contextId,
       startX: event.clientX,
       startY: event.clientY,
-      lift,
-      grabX: event.clientX - (grabbed?.left ?? 0),
-      grabY: event.clientY - (grabbed?.top ?? 0),
+      chip,
+      grabX: event.clientX - grabbed.left,
+      grabY: event.clientY - grabbed.top,
+      ghost: null,
       dragging: false,
     }
-    /* The screen must hold still under the drag: freeze the order the drop
-       will permute. */
   }
 
   /* ————— the fold's flight (FLIP) —————
@@ -2162,6 +2017,86 @@ export function TendApp({
     if (tree === null || !treeTabs(tree).includes(contextId)) return
     const next = activateTab(tree, contextId)
     if (next !== tree) setWorkspaceTree(next)
+    setWorkspaceActiveContext(contextId)
+  }
+
+  /* The picker stands open for one tile at a time, addressed by path. */
+  const [pickerTilePath, setPickerTilePath] = useState<string | null>(null)
+  useEffect(() => {
+    if (pickerTilePath === null) return
+    const dismiss = (event: PointerEvent) => {
+      const target =
+        event.target instanceof HTMLElement ? event.target : null
+      if (
+        target?.closest(".workspace-tab-add, .workspace-tab-picker") === null
+      ) {
+        setPickerTilePath(null)
+      }
+    }
+    window.addEventListener("pointerdown", dismiss)
+    return () => window.removeEventListener("pointerdown", dismiss)
+  }, [pickerTilePath])
+  const togglePicker = (path: readonly number[]) =>
+    setPickerTilePath((current) =>
+      current === path.join(".") ? null : path.join("."),
+    )
+  const addContextToTile = (contextId: string, path: readonly number[]) => {
+    setPickerTilePath(null)
+    const tree = workspaceTreeRef.current
+    if (tree === null) return
+    const next = placeTab(tree, contextId, path)
+    if (next !== null && next !== tree) setWorkspaceTree(next)
+    setWorkspaceActiveContext(contextId)
+  }
+  const closeWorkspaceTab = (contextId: string) => {
+    const tree = workspaceTreeRef.current
+    if (tree === null) return
+    const next = closeTab(tree, contextId)
+    setWorkspaceTree(next)
+    /* A closed active tab hands the front of its tile to a neighbour; a
+       closed inactive tab leaves the standing choice alone. */
+    if (workspace.active === contextId) {
+      setWorkspaceActiveContext(
+        next === null ? null : treeTabs(next)[0] ?? null,
+      )
+    }
+  }
+  /* The first placement of an empty workspace: the invite's own picker. */
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const beginWorkspace = (contextId: string) => {
+    setPickerTilePath(null)
+    setWorkspaceTree({ kind: "tile", tabs: [contextId], active: contextId })
+    setWorkspaceActiveContext(contextId)
+  }
+
+  /* Search jumps, it never filters: a query lists contexts by name, and
+     choosing one brings its tab forward — placing it first when it has
+     never been placed. */
+  const jumpQuery = boardSearch.trim().toLowerCase()
+  const jumpMatches =
+    jumpQuery.length === 0
+      ? []
+      : orderedContexts.filter(
+          (context) =>
+            context.title.toLowerCase().includes(jumpQuery) ||
+            context.id.toLowerCase().includes(jumpQuery),
+        )
+  const [jumpOpen, setJumpOpen] = useState(false)
+  const jumpTo = (contextId: string) => {
+    setJumpOpen(false)
+    setBoardSearch("")
+    const tree = workspaceTreeRef.current
+    if (tree === null) {
+      beginWorkspace(contextId)
+      return
+    }
+    if (treeTabs(tree).includes(contextId)) {
+      activateWorkspaceContext(contextId)
+      return
+    }
+    /* Never placed: land it in the first tile and stand it in front. */
+    const next = placeTab(tree, contextId, firstTilePath(tree))
+    if (next !== null && next !== tree) setWorkspaceTree(next)
     setWorkspaceActiveContext(contextId)
   }
 
@@ -2480,12 +2415,12 @@ export function TendApp({
   }
 
   const renderWorkspaceContext = (contextId: string): ReactNode => {
-    const context = visibleContextsById.get(contextId)
     const wholeContext = contextsInCardOrder.get(contextId)
-    if (context === undefined || wholeContext === undefined) return null
-    /* Search may narrow a context's cards, but width remains earned by the
-       whole context. A stub opened by hand stands at ordinary width until
-       its machine returns or it is folded again. */
+    if (wholeContext === undefined) return null
+    const context = contextsById.get(contextId) ?? wholeContext
+    /* Width remains earned by the whole context. A stub opened by hand
+       stands at ordinary width until its machine returns or it is folded
+       again. */
     const earned = columnWidthOf(wholeContext)
     const width =
       earned === "stub" && openedStubIds.has(context.id)
@@ -2509,15 +2444,9 @@ export function TendApp({
           width === "stub" || preferences.collapsedContextIds.has(context.id)
         }
         onCollapsedChange={changeContextCollapsed}
-        {...(preferences.columnWidths.get(context.id) === undefined
-          ? {}
-          : { handWidth: preferences.columnWidths.get(context.id) })}
-        onWidthChange={changeContextWidth}
         dragVisual={dragVisual}
         dragTargetId={dragTargetId}
         onDragTargetChange={changeDragTarget}
-        onTitleBarPointerDown={beginContextDrag}
-        lifting={carriedContextId === context.id}
         reloading={reloadingContextIds.has(context.id)}
         reloadTarget={reloadTargets.get(context.id)}
         onReloadPresented={completeReloadPresentation}
@@ -2545,18 +2474,7 @@ export function TendApp({
         >
           {node.children.flatMap((child, index) => [
             <div
-              className={`workspace-split__child${
-                flatWorkspace &&
-                child.node.kind === "tile" &&
-                child.node.tabs.length === 1 &&
-                (contextsInCardOrder.get(child.node.tabs[0]!) ??
-                  undefined) !== undefined &&
-                columnWidthOf(
-                  contextsInCardOrder.get(child.node.tabs[0]!)!,
-                ) === "stub"
-                  ? " workspace-split__child--stub"
-                  : ""
-              }`}
+              className="workspace-split__child"
               key={`child-${index}`}
               style={{ flexGrow: child.ratio } as CSSProperties}
             >
@@ -2588,6 +2506,13 @@ export function TendApp({
       )
     }
     const active = node.tabs.includes(node.active) ? node.active : node.tabs[0]!
+    const pathKey = path.join(".")
+    const dropHere =
+      workspaceDropIndicator !== null &&
+      workspaceDropIndicator.path.join(".") === pathKey
+        ? workspaceDropIndicator
+        : null
+    const pickerOpenHere = pickerTilePath === pathKey
     return (
       <section
         className={`workspace-tile${
@@ -2596,55 +2521,135 @@ export function TendApp({
           path.every((index) => index === 0)
             ? " workspace-tile--window-origin"
             : ""
-        }`}
-        data-workspace-tile-path={path.join(".")}
+        }${dropHere?.kind === "center" ? " workspace-tile--drop-center" : ""}`}
+        data-workspace-tile-path={pathKey}
         data-workspace-context-id={active}
       >
-        {/* One tab is no bar: a lone tab's region title bar already names
-            the tile, and a strip of one would say nothing. */}
-        {node.tabs.length < 2 ? null : (
-          <div
-            className="workspace-tile__tabs"
-            role="tablist"
-            data-tauri-drag-region
-          >
-            {node.tabs.map((contextId, index) => {
-              const context = contextsInCardOrder.get(contextId)
-              if (context === undefined) return null
-              const fire = attentionToneOf(context)
-              return (
+        <div
+          className="workspace-tile__tabs"
+          role="tablist"
+          data-tauri-drag-region
+        >
+          {node.tabs.flatMap((contextId, index) => {
+            const context = contextsInCardOrder.get(contextId)
+            if (context === undefined) return null
+            const fire = attentionToneOf(context)
+            return [
+              dropHere?.kind === "center" &&
+              dropHere.beforeTabId === contextId ? (
+                <span
+                  className="workspace-drop-caret"
+                  aria-hidden="true"
+                  key={`caret-${contextId}`}
+                />
+              ) : null,
+              <div
+                role="tab"
+                aria-selected={contextId === active}
+                tabIndex={0}
+                className={`workspace-tab${
+                  contextId === active ? " workspace-tab--active" : ""
+                }${
+                  carriedContextId === contextId
+                    ? " workspace-tab--lifting"
+                    : ""
+                }`}
+                title={
+                  index < 9 ? `${context.title} (⌘${index + 1})` : context.title
+                }
+                data-workspace-tab-id={contextId}
+                key={contextId}
+                onClick={() => activateWorkspaceContext(contextId)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault()
+                    activateWorkspaceContext(contextId)
+                  }
+                }}
+                onPointerDown={(event) => beginContextDrag(event, contextId)}
+              >
+                {fire === undefined ? null : (
+                  <span
+                    className={`tend-fire tend-fire--${fire}`}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="workspace-tab__title">{context.title}</span>
+                <span className="workspace-tab__count">
+                  {context.sessions.length}
+                </span>
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={contextId === active}
-                  className={`workspace-tab${
-                    contextId === active ? " workspace-tab--active" : ""
-                  }${
-                    carriedContextId === contextId
-                      ? " workspace-tab--lifting"
-                      : ""
-                  }`}
-                  title={index < 9 ? `${context.title} (⌘${index + 1})` : context.title}
-                  data-workspace-tab-id={contextId}
-                  key={contextId}
-                  onClick={() => activateWorkspaceContext(contextId)}
-                  onPointerDown={(event) => beginContextDrag(event, contextId)}
+                  className="workspace-tab__close"
+                  aria-label={`Close ${context.title}`}
+                  title="Close tab"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    closeWorkspaceTab(contextId)
+                  }}
+                  onPointerDown={(event) => event.stopPropagation()}
                 >
-                  {fire === undefined ? null : (
-                    <span
-                      className={`tend-fire tend-fire--${fire}`}
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span className="workspace-tab__title">{context.title}</span>
-                  <span className="workspace-tab__count">
-                    {context.sessions.length}
-                  </span>
+                  <X size={11} strokeWidth={2.2} aria-hidden="true" />
                 </button>
-              )
-            })}
-          </div>
-        )}
+              </div>,
+            ]
+          })}
+          {dropHere?.kind === "center" && dropHere.beforeTabId === undefined ? (
+            <span className="workspace-drop-caret" aria-hidden="true" />
+          ) : null}
+          {unplacedContexts.length === 0 ? null : (
+            <div className="workspace-tab-add">
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Add a context"
+                title="Add a context"
+                aria-expanded={pickerOpenHere}
+                onClick={() => togglePicker(path)}
+              >
+                <Plus size={13} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+              {pickerOpenHere ? null : (
+                <span className="workspace-tab-add__badge" aria-hidden="true">
+                  {unplacedContexts.length}
+                </span>
+              )}
+            </div>
+          )}
+          {pickerOpenHere && unplacedContexts.length > 0 ? (
+            <div
+              className="workspace-tab-picker"
+              role="menu"
+              aria-label="Add a context to this tile"
+            >
+              {unplacedContexts.map((context) => {
+                const fire = attentionToneOf(context)
+                return (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="workspace-tab-picker__item"
+                    key={context.id}
+                    onClick={() => addContextToTile(context.id, path)}
+                  >
+                    <span className="workspace-tab-picker__title">
+                      {fire === undefined ? null : (
+                        <span
+                          className={`tend-fire tend-fire--${fire}`}
+                          aria-hidden="true"
+                        />
+                      )}
+                      {context.title}
+                    </span>
+                    <span className="workspace-tab__count">
+                      {context.sessions.length}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          ) : null}
+        </div>
         <div className="workspace-tile__regions">
           {node.tabs.map((contextId) => (
             <div
@@ -2664,19 +2669,13 @@ export function TendApp({
     )
   }
 
+  /* Only an edge split still paints an overlay — the half the tab would
+     take. A center drop is spoken by the caret in the bar and the tile's
+     own highlight, not a sheet of accent paper over the region. */
   const workspaceDropStyle = (() => {
     const target = workspaceDropIndicator
-    if (target === null) return undefined
+    if (target === null || target.kind !== "edge") return undefined
     const { left, top, width, height } = target.rect
-    const inset = target.kind === "center" ? 18 : 0
-    if (target.kind === "center") {
-      return {
-        left: left + inset,
-        top: top + inset,
-        width: Math.max(0, width - inset * 2),
-        height: Math.max(0, height - inset * 2),
-      } as CSSProperties
-    }
     return {
       left: target.edge === "right" ? left + width / 2 : left,
       top: target.edge === "bottom" ? top + height / 2 : top,
@@ -2758,51 +2757,62 @@ export function TendApp({
             )}
           </div>
         ) : null}
-        {/* The tree's two commands: back to the Board's own reading, or
-            everything gathered into one tile. Every other shape is the
-            hand's drag work; these two are the way home. */}
-        <div className="workspace-commands" aria-label="Workspace layout">
-          <button
-            className="icon-button app-bar__action"
-            type="button"
-            aria-label="Flatten to columns"
-            title="Flatten to columns"
-            disabled={
-              workspaceTree === null ||
-              rememberedTree === undefined ||
-              isPureBoardShape(workspaceTree)
-            }
-            onClick={() =>
-              setWorkspaceTree(
-                flattenToColumns(allContextIds, workspaceWeight),
-              )
-            }
-          >
-            <Columns3 size={15} strokeWidth={1.8} aria-hidden="true" />
-          </button>
-          <button
-            className="icon-button app-bar__action"
-            type="button"
-            aria-label="Gather into one tile"
-            title="Gather into one tile"
-            disabled={workspaceTree === null || workspaceTree.kind === "tile"}
-            onClick={() =>
-              setWorkspaceTree(gatherToOneTile(allContextIds, activeContextId))
-            }
-          >
-            <Square size={14} strokeWidth={1.8} aria-hidden="true" />
-          </button>
+        {/* Search jumps, it never filters: matches are contexts by name,
+            and choosing one stands its tab in front — placing it first if
+            it has never been placed. */}
+        <div className="board-search">
+          <label className="board-search__field">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search contexts"
+              placeholder="Search contexts"
+              value={boardSearch}
+              onInput={(event) => {
+                setBoardSearch(event.currentTarget.value)
+                setJumpOpen(true)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && jumpMatches[0] !== undefined) {
+                  event.preventDefault()
+                  jumpTo(jumpMatches[0].id)
+                } else if (event.key === "Escape") {
+                  setJumpOpen(false)
+                  setBoardSearch("")
+                  event.currentTarget.blur()
+                }
+              }}
+              onFocus={() => setJumpOpen(true)}
+              onBlur={() => setJumpOpen(false)}
+            />
+          </label>
+          {jumpOpen && jumpQuery.length > 0 ? (
+            jumpMatches.length === 0 ? null : (
+              <div className="board-jump" role="listbox" aria-label="Matching contexts">
+                {jumpMatches.slice(0, 8).map((context) => (
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={false}
+                    className="board-jump__item"
+                    key={context.id}
+                    onPointerDown={(event) => {
+                      /* Down, not click: the input's blur would close
+                         the menu before a click ever landed. */
+                      event.preventDefault()
+                      jumpTo(context.id)
+                    }}
+                  >
+                    <span className="board-jump__title">{context.title}</span>
+                    <span className="workspace-tab__count">
+                      {context.sessions.length}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )
+          ) : null}
         </div>
-        <label className="board-search">
-          <Search size={16} aria-hidden="true" />
-          <input
-            type="search"
-            aria-label="Search board"
-            placeholder="Search board"
-            value={boardSearch}
-            onInput={(event) => setBoardSearch(event.currentTarget.value)}
-          />
-        </label>
         <div className="app-bar__actions">
           <button
             className="icon-button app-bar__action"
@@ -2914,33 +2924,67 @@ export function TendApp({
               tend.context.ts. Write one and it appears here.
             </p>
           </div>
-        ) : focus === null && visibleContexts.length === 0 ? (
-          <p className="board-state" role="status">
-            No matching contexts or sessions.
-          </p>
+        ) : focus === null && workspaceTree === null ? (
+          /* The empty workspace: nothing placed yet. The invite is the
+             picker — take a context and the first tile stands up. */
+          <div className="workspace-invite">
+            <Leaf className="brand__mark board-empty__mark" aria-hidden="true" />
+            <h2 className="board-empty__title">An empty board.</h2>
+            <p className="board-empty__hint">
+              Add a context as your first tab, then drag tabs to an edge to
+              split the space.
+            </p>
+            {orderedContexts.length === 0 ? (
+              <p className="board-empty__hint">No contexts to add yet.</p>
+            ) : (
+              <div className="workspace-invite__picker">
+                <button
+                  type="button"
+                  className="workspace-invite__add"
+                  aria-expanded={inviteOpen}
+                  onClick={() => setInviteOpen((open) => !open)}
+                >
+                  Add a context
+                </button>
+                {inviteOpen ? (
+                  <div
+                    className="workspace-tab-picker"
+                    role="menu"
+                    aria-label="Add a first context"
+                  >
+                    {orderedContexts.map((context) => (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="workspace-tab-picker__item"
+                        key={context.id}
+                        onClick={() => {
+                          setInviteOpen(false)
+                          beginWorkspace(context.id)
+                        }}
+                      >
+                        <span className="workspace-tab-picker__title">
+                          {context.title}
+                        </span>
+                        <span className="workspace-tab__count">
+                          {context.sessions.length}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            )}
+          </div>
         ) : (
-          /* One shell, two states: the Board whole, or the same region
+          /* One shell, two states: the workspace whole, or the same region
              elements folded into a rail beside the stage. The regions never
-             unmount between the two, which is what the morph flies on. In
-             focus the shell stands even when search empties the rail — a
-             query with no matches must not unmount the stage and detach its
-             terminal; the rail says so in place instead. */
+             unmount between the two, which is what the morph flies on. */
           <div className="board-shell">
             <div className="context-board">
-              {visibleContexts.length === 0 ? (
-                <p className="board-state" role="status">
-                  {snapshot.contexts.length === 0
-                    ? "No contexts yet."
-                    : "No matching contexts or sessions."}
-                </p>
-              ) : null}
-              {visibleWorkspaceTree === null ? null : (
-                <div
-                  className={`workspace-tree${
-                    flatWorkspace ? " workspace-tree--flat" : ""
-                  }`}
-                >
-                  {renderWorkspaceNode(visibleWorkspaceTree)}
+              {workspaceTree === null ? null : (
+                <div className="workspace-tree">
+                  {renderWorkspaceNode(workspaceTree)}
                 </div>
               )}
             </div>
@@ -2970,15 +3014,11 @@ export function TendApp({
       {boardOverflowsRight && focus === null && !overviewOpen ? (
         <div className="board-overflow-edge" aria-hidden="true" />
       ) : null}
-      {workspaceDropIndicator === null || workspaceDropStyle === undefined ? null : (
+      {workspaceDropIndicator?.kind !== "edge" ||
+      workspaceDropStyle === undefined ? null : (
         <div
-          className={`workspace-drop-indicator workspace-drop-indicator--${workspaceDropIndicator.kind}`}
-          data-workspace-drop-kind={workspaceDropIndicator.kind}
-          data-workspace-drop-edge={
-            workspaceDropIndicator.kind === "edge"
-              ? workspaceDropIndicator.edge
-              : undefined
-          }
+          className="workspace-drop-indicator"
+          data-workspace-drop-edge={workspaceDropIndicator.edge}
           style={workspaceDropStyle}
         />
       )}

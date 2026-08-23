@@ -3,69 +3,34 @@ import { describe, expect, test } from "bun:test"
 import {
   activateTab,
   adjustDivider,
-  admitNewcomers,
+  closeTab,
   firstTilePath,
-  flattenToColumns,
-  gatherToOneTile,
-  isPureBoardShape,
-  moveTab,
   parseWorkspaceTree,
+  placeTab,
   pruneDeparted,
-  reorderFlatTree,
   splitTileAt,
   TILE_MIN_HEIGHT,
   TILE_MIN_WIDTH,
   tileAtPath,
   tilePathContaining,
   treeTabs,
+  unplacedContextIds,
   type WorkspaceTree,
 } from "./workspace-layout"
 
-const one = () => 1
-const wide = (id: string) => (id.startsWith("w") ? 1.5 : 1)
-
-const flat = (...ids: string[]): WorkspaceTree =>
-  flattenToColumns(ids, one) as WorkspaceTree
-
-describe("flattening and gathering", () => {
-  test("the Board is a root row of one-tab tiles, ratios from the earned law", () => {
-    const tree = flattenToColumns(["a", "w1", "b"], wide)
-    expect(tree).toEqual({
-      kind: "split",
-      direction: "row",
-      children: [
-        { node: { kind: "tile", tabs: ["a"], active: "a" }, ratio: 1 },
-        { node: { kind: "tile", tabs: ["w1"], active: "w1" }, ratio: 1.5 },
-        { node: { kind: "tile", tabs: ["b"], active: "b" }, ratio: 1 },
-      ],
-    })
-    expect(isPureBoardShape(tree!)).toBe(true)
-  })
-
-  test("one context is one tile; none is no tree", () => {
-    expect(flattenToColumns(["a"], one)).toEqual({
-      kind: "tile",
-      tabs: ["a"],
-      active: "a",
-    })
-    expect(flattenToColumns([], one)).toBeNull()
-  })
-
-  test("gathering is one tile with every context, the standing one in front", () => {
-    expect(gatherToOneTile(["a", "b", "c"], "b")).toEqual({
-      kind: "tile",
-      tabs: ["a", "b", "c"],
-      active: "b",
-    })
-    expect(gatherToOneTile(["a", "b"], "gone")).toEqual({
-      kind: "tile",
-      tabs: ["a", "b"],
-      active: "a",
-    })
-    expect(gatherToOneTile([], null)).toBeNull()
-    expect(isPureBoardShape(gatherToOneTile(["a", "b"], null)!)).toBe(false)
-  })
-})
+/* A hand-authored row of one-tab tiles — the shape a few splits build
+   when each context is carried to an edge of its own. */
+const row = (...ids: string[]): WorkspaceTree =>
+  ids.length === 1
+    ? { kind: "tile", tabs: [ids[0]!], active: ids[0]! }
+    : {
+        kind: "split",
+        direction: "row",
+        children: ids.map((id) => ({
+          node: { kind: "tile", tabs: [id], active: id },
+          ratio: 1,
+        })),
+      }
 
 describe("reading the tree", () => {
   const tree = (): WorkspaceTree => ({
@@ -104,13 +69,118 @@ describe("reading the tree", () => {
   })
 })
 
+describe("the picker's reading of placement", () => {
+  const tree: WorkspaceTree = {
+    kind: "tile",
+    tabs: ["a", "b"],
+    active: "a",
+  }
+
+  test("unplaced contexts are the live ids the tree holds nowhere", () => {
+    expect(unplacedContextIds(["a", "b", "c"], tree)).toEqual(["c"])
+    expect(unplacedContextIds(["b"], tree)).toEqual([])
+  })
+
+  test("an empty workspace holds nothing; everything waits in the picker", () => {
+    expect(unplacedContextIds(["a", "b"], null)).toEqual(["a", "b"])
+  })
+})
+
+describe("placing a tab from the picker or the hand", () => {
+  test("an unplaced context joins the tile, last in the bar", () => {
+    const tree = row("a", "b")
+    const next = placeTab(tree, "c", [0])
+    expect(next).not.toBeNull()
+    expect(tileAtPath(next!, [0])?.tabs).toEqual(["a", "c"])
+    expect(tileAtPath(next!, [0])?.active).toBe("c")
+  })
+
+  test("a tab dropped on a tile's middle joins it and stands in front", () => {
+    const tree: WorkspaceTree = {
+      kind: "split",
+      direction: "row",
+      children: [
+        { node: { kind: "tile", tabs: ["a"], active: "a" }, ratio: 1 },
+        { node: { kind: "tile", tabs: ["b", "c"], active: "b" }, ratio: 1 },
+      ],
+    }
+    const next = placeTab(tree, "a", [1])
+    expect(treeTabs(next!)).toEqual(["b", "c", "a"])
+    /* The [a] tile dissolved; the split kept one child and became it. */
+    expect(next).toEqual({
+      kind: "tile",
+      tabs: ["b", "c", "a"],
+      active: "a",
+    })
+  })
+
+  test("beforeTabId places the tab in the bar — the bar's reorder", () => {
+    const tree: WorkspaceTree = {
+      kind: "tile",
+      tabs: ["a", "b", "c"],
+      active: "a",
+    }
+    expect(placeTab(tree, "c", [], "a")).toEqual({
+      kind: "tile",
+      tabs: ["c", "a", "b"],
+      active: "c",
+    })
+  })
+
+  test("a move that changes nothing is no edit", () => {
+    const tree: WorkspaceTree = {
+      kind: "tile",
+      tabs: ["a", "b"],
+      active: "b",
+    }
+    expect(placeTab(tree, "b", [])).toBe(tree)
+  })
+
+  test("a beforeTabId the target does not hold places nothing", () => {
+    const tree = row("a", "b")
+    expect(placeTab(tree, "a", [0], "gone")).toBeNull()
+  })
+
+  test("a path that names no tile places nothing", () => {
+    expect(placeTab(row("a"), "b", [4])).toBeNull()
+  })
+})
+
+describe("closing a tab", () => {
+  test("the closed context leaves the tree; its neighbours keep the space", () => {
+    const next = closeTab(
+      {
+        kind: "tile",
+        tabs: ["a", "b", "c"],
+        active: "b",
+      },
+      "b",
+    )
+    expect(next).toEqual({ kind: "tile", tabs: ["a", "c"], active: "a" })
+  })
+
+  test("a tile that kept nothing dissolves and its sibling absorbs", () => {
+    const next = closeTab(row("a", "b", "c"), "b")
+    expect(next).toEqual(row("a", "c"))
+  })
+
+  test("the last tab closes into no workspace at all", () => {
+    expect(closeTab(row("a"), "a")).toBeNull()
+  })
+
+  test("closing a tab the tree does not hold is no edit", () => {
+    const tree = row("a")
+    expect(closeTab(tree, "gone")).toBe(tree)
+  })
+})
+
 describe("splitting a tile by the edge the hand chose", () => {
   const size = { width: 1200, height: 800 }
 
   test("a tab dropped on the right edge takes the right half", () => {
     /* Three columns, so the split nests: [a] dissolves, [b] stands, and
        [c] becomes a row of itself and the arrival. */
-    const next = splitTileAt(flat("a", "b", "c"), "a", [2], "right", size)
+    const next = splitTileAt(row("a", "b", "c"), "a", [2], "right", size)
     expect(next).toEqual({
       kind: "split",
       direction: "row",
@@ -165,7 +235,7 @@ describe("splitting a tile by the edge the hand chose", () => {
   })
 
   test("a source tile that kept nothing dissolves and its sibling absorbs", () => {
-    const next = splitTileAt(flat("a", "b"), "a", [1], "left", size)
+    const next = splitTileAt(row("a", "b"), "a", [1], "left", size)
     /* The [a] tile dissolved; the split over [b] took its place whole. */
     expect(next).toEqual({
       kind: "split",
@@ -178,7 +248,7 @@ describe("splitting a tile by the edge the hand chose", () => {
   })
 
   test("the floor refuses a split whose children would come out too small", () => {
-    const tree = flat("a", "b")
+    const tree = row("a", "b")
     expect(
       splitTileAt(tree, "a", [1], "right", {
         width: TILE_MIN_WIDTH * 2 - 1,
@@ -194,54 +264,11 @@ describe("splitting a tile by the edge the hand chose", () => {
   })
 
   test("a tile cannot split its own only tab out of itself", () => {
-    expect(splitTileAt(flat("a", "b"), "b", [1], "right", size)).toBeNull()
+    expect(splitTileAt(row("a", "b"), "b", [1], "right", size)).toBeNull()
   })
 
   test("a tab the tree does not hold splits nothing", () => {
-    expect(splitTileAt(flat("a", "b"), "gone", [0], "right", size)).toBeNull()
-  })
-})
-
-describe("moving a tab into a tile, and along a bar", () => {
-  test("a tab dropped on a tile's middle joins it and stands in front", () => {
-    const tree: WorkspaceTree = {
-      kind: "split",
-      direction: "row",
-      children: [
-        { node: { kind: "tile", tabs: ["a"], active: "a" }, ratio: 1 },
-        { node: { kind: "tile", tabs: ["b", "c"], active: "b" }, ratio: 1 },
-      ],
-    }
-    const next = moveTab(tree, "a", [1])
-    expect(treeTabs(next!)).toEqual(["b", "c", "a"])
-    /* The [a] tile dissolved; the split kept one child and became it. */
-    expect(next).toEqual({
-      kind: "tile",
-      tabs: ["b", "c", "a"],
-      active: "a",
-    })
-  })
-
-  test("beforeTabId places the tab in the bar — the bar's reorder", () => {
-    const tree: WorkspaceTree = {
-      kind: "tile",
-      tabs: ["a", "b", "c"],
-      active: "a",
-    }
-    expect(moveTab(tree, "c", [], "a")).toEqual({
-      kind: "tile",
-      tabs: ["c", "a", "b"],
-      active: "c",
-    })
-  })
-
-  test("a move that changes nothing is no edit", () => {
-    const tree: WorkspaceTree = {
-      kind: "tile",
-      tabs: ["a", "b"],
-      active: "b",
-    }
-    expect(moveTab(tree, "b", [])).toBe(tree)
+    expect(splitTileAt(row("a", "b"), "gone", [0], "right", size)).toBeNull()
   })
 })
 
@@ -296,43 +323,9 @@ describe("the divider between two siblings", () => {
   })
 })
 
-describe("coverage: the tree and the board hold the same contexts", () => {
-  test("a pure board admits a newcomer as a new column, ratio from the law", () => {
-    const tree = flat("a", "b")
-    if (tree.kind !== "split") throw new Error("two contexts must flatten")
-    const next = admitNewcomers(tree, ["a", "b", "w2"], null, wide)
-    expect(next).toEqual({
-      kind: "split",
-      direction: "row",
-      children: [
-        ...tree.children,
-        { node: { kind: "tile", tabs: ["w2"], active: "w2" }, ratio: 1.5 },
-      ],
-    })
-  })
-
-  test("any other shape takes newcomers as inactive tabs of the active tile", () => {
-    const tree: WorkspaceTree = {
-      kind: "split",
-      direction: "row",
-      children: [
-        { node: { kind: "tile", tabs: ["a", "b"], active: "a" }, ratio: 1 },
-        { node: { kind: "tile", tabs: ["c"], active: "c" }, ratio: 1 },
-      ],
-    }
-    const next = admitNewcomers(tree, ["a", "b", "c", "d"], "c", one)
-    expect(tileAtPath(next, [1])?.tabs).toEqual(["c", "d"])
-    expect(tileAtPath(next, [1])?.active).toBe("c")
-    expect(tileAtPath(next, [0])?.tabs).toEqual(["a", "b"])
-  })
-
-  test("no newcomers is the same tree, reference-identical", () => {
-    const tree = flat("a", "b")
-    expect(admitNewcomers(tree, ["a", "b"], null, one)).toBe(tree)
-  })
-
+describe("coverage: the collection and the tree", () => {
   test("departed contexts leave; an emptied tile dissolves; an emptied tree is gone", () => {
-    const tree = flat("a", "b", "c")
+    const tree = row("a", "b", "c")
     const next = pruneDeparted(tree, ["a", "c"])
     expect(treeTabs(next!)).toEqual(["a", "c"])
 
@@ -361,22 +354,6 @@ describe("coverage: the tree and the board hold the same contexts", () => {
   })
 })
 
-describe("the flat row's reorder", () => {
-  test("a pure board permutes its columns to the handed order", () => {
-    const next = reorderFlatTree(flat("a", "b", "c"), ["c", "a", "b"])
-    expect(treeTabs(next)).toEqual(["c", "a", "b"])
-  })
-
-  test("a joined tree is not renumbered", () => {
-    const tree: WorkspaceTree = {
-      kind: "tile",
-      tabs: ["a", "b"],
-      active: "a",
-    }
-    expect(reorderFlatTree(tree, ["b", "a"])).toBe(tree)
-  })
-})
-
 describe("the standing tab", () => {
   test("activation brings a tab to the front of its tile", () => {
     const tree: WorkspaceTree = {
@@ -395,7 +372,7 @@ describe("the standing tab", () => {
 
 describe("the document's shape at read time", () => {
   test("a well-formed tree round-trips", () => {
-    const tree = flat("a", "b")
+    const tree = row("a", "b")
     expect(parseWorkspaceTree(JSON.parse(JSON.stringify(tree)))).toEqual(tree)
   })
 

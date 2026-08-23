@@ -56,13 +56,3 @@ export const columnWidthOf = (context: TendBoardContext): ColumnWidth =>
       ? "wide"
       : "standard"
 
-/**
- * The hand's bounds. The law above cannot see density, so the person's own
- * drag is the one way a dense column buys width — clamped to no narrower
- * than the column floor and no wider than a stage's worth of row.
- */
-export const HAND_WIDTH_MIN = 280
-export const HAND_WIDTH_MAX = 720
-
-export const clampHandWidth = (px: number): number =>
-  Math.min(HAND_WIDTH_MAX, Math.max(HAND_WIDTH_MIN, Math.round(px)))

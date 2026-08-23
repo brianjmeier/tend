@@ -21,7 +21,6 @@ import {
   readBoardPreferences,
   reloadBoardPreferences,
   setBoardZoom,
-  setContextColumnWidth,
 } from "./board-preferences"
 import { installBoardZoomPort } from "./use-board-zoom"
 import { installExternalLinkPort } from "./external-links"
@@ -51,7 +50,6 @@ const rememberedBoard = (): {
   appearance?: string
   collapsed?: string[]
   orders?: Record<string, string[]>
-  contextOrder?: string[]
 } => JSON.parse(window.localStorage.getItem("tend.board") ?? "{}")
 
 /** What a previous run left behind, ready for the next render. */
@@ -59,7 +57,6 @@ const boardLeftAs = (document: {
   appearance?: string
   collapsed?: string[]
   orders?: Record<string, string[]>
-  contextOrder?: string[]
   workspace?: unknown
 }) => {
   window.localStorage.setItem("tend.board", JSON.stringify(document))
@@ -67,14 +64,32 @@ const boardLeftAs = (document: {
 }
 
 /** A previous run that gathered every context into one tile — the hand's
-    shape, the only one whose tiles carry a tab strip. */
+    shape. Merges into whatever else the earlier run left behind. */
 const gatheredTreeLeftAs = (ids: readonly string[]) => {
   boardLeftAs({
+    ...rememberedBoard(),
     workspace: {
       active: ids[0]!,
       tree: { kind: "tile", tabs: ids, active: ids[0]! },
     },
   })
+}
+
+/** Render with every context the client currently holds placed as tabs of
+    one tile: the standing most region-level tests read the screen
+    through. Tests of placement itself seed by hand instead. */
+const renderBoard = (client: ReturnType<typeof createFakeTendClient>) => {
+  const state = client.getState()
+  /* Only a fresh memory gets the gathered default: a test that seeded a
+     tree of its own keeps it. */
+  if (
+    readBoardPreferences().workspace?.tree === undefined &&
+    state.snapshot !== undefined &&
+    state.snapshot.contexts.length > 0
+  ) {
+    gatheredTreeLeftAs(state.snapshot.contexts.map((context) => context.id))
+  }
+  return render(<TendApp client={client} />)
 }
 
 /** A whole verbs port from the overrides a test cares about. */
@@ -160,7 +175,7 @@ const sessionNamesIn = (region: Element) =>
   )
 
 const search = (view: RenderResult, query: string) => {
-  fireEvent.input(view.getByRole("searchbox", { name: "Search board" }), {
+  fireEvent.input(view.getByRole("searchbox", { name: "Search contexts" }), {
     target: { value: query },
   })
 }
@@ -176,9 +191,7 @@ const waitForReloadToLeave = (view: RenderResult) =>
 
 describe("opening", () => {
   test("says it is opening while it connects", () => {
-    const view = render(
-      <TendApp client={createFakeTendClient({ status: "connecting" })} />,
-    )
+    const view = renderBoard(createFakeTendClient({ status: "connecting" }))
 
     expect(view.getByText("Opening Tend…").textContent).toBe("Opening Tend…")
   })
@@ -194,15 +207,13 @@ describe("opening", () => {
       },
     )
 
-    render(<TendApp client={client} />)
+    renderBoard(client)
 
     await waitFor(() => expect(started).toBe(1))
   })
 
   test("ignores the settings chord until the client has served some", () => {
-    const view = render(
-      <TendApp client={createFakeTendClient({ status: "connecting" })} />,
-    )
+    const view = renderBoard(createFakeTendClient({ status: "connecting" }))
 
     fireEvent.keyDown(window, { key: ",", metaKey: true })
     expect(view.queryByRole("dialog", { name: "Settings" })).toBeNull()
@@ -211,9 +222,8 @@ describe("opening", () => {
 
 describe("the board", () => {
   test("gives every context in the snapshot its own region, in order", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(
+    gatheredTreeLeftAs(["pr-babysitters", "workers", "planner"])
+    const view = renderBoard(createFakeTendClient(
           ready([
             aContext("pr-babysitters", "PR Babysitters", [
               aSession("sess-15", "PR #15 · registro auth"),
@@ -222,9 +232,8 @@ describe("the board", () => {
               aSession("sess-w1", "TICKET-114 · wheel focus ring"),
             ]),
             aContext("planner", "Planner"),
-          ]),
-        )}
-      />,
+        ]),
+      ),
     )
 
     expect(regionIds(view)).toEqual(["pr-babysitters", "workers", "planner"])
@@ -238,10 +247,11 @@ describe("the board", () => {
   })
 
   test("redraws when the client publishes a new snapshot", () => {
+    gatheredTreeLeftAs(["workers"])
     const client = createFakeTendClient(
       ready([aContext("workers", "Workers", [aSession("sess-w1", "First")])]),
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     expect(view.getByText("First")).toBeDefined()
 
@@ -257,12 +267,38 @@ describe("the board", () => {
       ),
     )
 
-    expect(regionIds(view)).toEqual(["workers", "planner"])
+    expect(regionIds(view)).toEqual(["workers"])
     expect(view.getByText("Second")).toBeDefined()
     expect(view.getByText("2 sessions")).toBeDefined()
   })
 
+  test("a context the snapshot gained waits in the picker; it takes no tile", () => {
+    gatheredTreeLeftAs(["workers"])
+    const client = createFakeTendClient(
+      ready([aContext("workers", "Workers", [aSession("sess-w1", "First")])]),
+    )
+    const view = renderBoard(client)
+
+    act(() =>
+      client.publish(
+        ready([
+          aContext("workers", "Workers", [
+            aSession("sess-w1", "First"),
+            aSession("sess-w2", "Second"),
+          ]),
+          aContext("planner", "Planner"),
+        ]),
+      ),
+    )
+
+    expect(regionIds(view)).toEqual(["workers"])
+    expect(
+      view.container.querySelector(".workspace-tab-add__badge")?.textContent,
+    ).toBe("1")
+  })
+
   test("a session that leaves the snapshot leaves the screen", () => {
+    gatheredTreeLeftAs(["workers"])
     const client = createFakeTendClient(
       ready([
         aContext("workers", "Workers", [
@@ -271,7 +307,7 @@ describe("the board", () => {
         ]),
       ]),
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     act(() =>
       client.publish(
@@ -284,16 +320,15 @@ describe("the board", () => {
   })
 
   test("an empty board says where contexts come from", () => {
-    const view = render(<TendApp client={createFakeTendClient(ready([]))} />)
+    const view = renderBoard(createFakeTendClient(ready([])))
 
     expect(view.getByText("No contexts yet.")).toBeDefined()
     expect(regionIds(view)).toEqual([])
   })
 
   test("keeps the last board standing behind an outage", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient({
+    gatheredTreeLeftAs(["workers"])
+    const view = renderBoard(createFakeTendClient({
           status: "unavailable",
           issue: {
             code: "daemon-unavailable",
@@ -301,8 +336,7 @@ describe("the board", () => {
           },
           settings: someSettings,
           snapshot: { revision: 7, contexts: [aContext("workers", "Workers")] },
-        })}
-      />,
+      }),
     )
 
     expect(regionIds(view)).toEqual(["workers"])
@@ -312,16 +346,13 @@ describe("the board", () => {
   })
 
   test("without a snapshot to fall back on, it says the board is missing", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient({
+    const view = renderBoard(createFakeTendClient({
           status: "unavailable",
           issue: {
             code: "protocol-unavailable",
             message: "Tend could not read the board.",
           },
-        })}
-      />,
+      }),
     )
 
     expect(view.getByText("The board could not be loaded.")).toBeDefined()
@@ -336,24 +367,74 @@ describe("the workspace tree", () => {
       aContext("planner", "Planner"),
     ])
 
-  test("opens as the flattened Board — one tile per context, no strip", () => {
-    const view = render(
-      <TendApp client={createFakeTendClient(workspaceContexts())} />,
+  test("a fresh workspace is empty: an invite stands where the board would", () => {
+    const view = render(<TendApp client={createFakeTendClient(workspaceContexts())} />)
+
+    expect(view.container.querySelectorAll(".workspace-tile")).toHaveLength(0)
+    expect(regionIds(view)).toEqual([])
+    expect(view.getByText("An empty board.")).toBeDefined()
+    expect(view.getByRole("button", { name: "Add a context" })).toBeDefined()
+  })
+
+  test("the invite's picker places the first context as a tab of the first tile", () => {
+    const view = render(<TendApp client={createFakeTendClient(workspaceContexts())} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Add a context" }))
+    fireEvent.click(
+      view.getByRole("menuitem", { name: /Reviewers/ }),
     )
 
-    expect(view.container.querySelectorAll(".workspace-tile")).toHaveLength(3)
-    expect(view.queryByRole("tablist")).toBeNull()
+    expect(view.container.querySelectorAll(".workspace-tile")).toHaveLength(1)
+    expect(readBoardPreferences().workspace?.tree).toEqual({
+      kind: "tile",
+      tabs: ["reviewers"],
+      active: "reviewers",
+    })
+  })
+
+  test("every placed tile wears its strip — one lone tab included", () => {
+    gatheredTreeLeftAs(["workers"])
+    const view = render(<TendApp client={createFakeTendClient(workspaceContexts())} />)
+
+    expect(view.queryByRole("tablist")).not.toBeNull()
     expect(
       view.container.querySelectorAll("[data-workspace-tab-id]"),
-    ).toHaveLength(0)
-    expect(regionIds(view)).toEqual(["workers", "reviewers", "planner"])
+    ).toHaveLength(1)
+    expect(
+      view.getByRole("tab", { name: /Workers/ }).getAttribute("aria-selected"),
+    ).toBe("true")
+    /* The picker waits on the strip, badge counting what waits unplaced. */
+    expect(
+      view.getByRole("button", { name: "Add a context" }),
+    ).toBeDefined()
+    expect(
+      view.container.querySelector(".workspace-tab-add__badge")?.textContent,
+    ).toBe("2")
+  })
+
+  test("closing a tab remembers the departure; the last close empties the workspace", () => {
+    gatheredTreeLeftAs(["workers", "reviewers", "planner"])
+    const view = renderBoard(createFakeTendClient(workspaceContexts()))
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Close Workers" }),
+    )
+    expect(readBoardPreferences().workspace?.tree).toEqual({
+      kind: "tile",
+      tabs: ["reviewers", "planner"],
+      active: "reviewers",
+    })
+    expect(view.queryByRole("heading", { name: "Workers" })).toBeNull()
+
+    fireEvent.click(view.getByRole("button", { name: "Close Reviewers" }))
+    fireEvent.click(view.getByRole("button", { name: "Close Planner" }))
+    expect(readBoardPreferences().workspace?.tree).toBeUndefined()
+    expect(view.getByText("An empty board.")).toBeDefined()
   })
 
   test("activates a tab within its tile without changing the workspace shape", () => {
     gatheredTreeLeftAs(["workers", "reviewers", "planner"])
-    const view = render(
-      <TendApp client={createFakeTendClient(workspaceContexts())} />,
-    )
+    const view = renderBoard(createFakeTendClient(workspaceContexts()))
 
     expect(view.container.querySelectorAll(".workspace-tile")).toHaveLength(1)
     expect(
@@ -378,9 +459,7 @@ describe("the workspace tree", () => {
 
   test("dropping a tab on a roomy tile edge authors a split", async () => {
     gatheredTreeLeftAs(["workers", "reviewers", "planner"])
-    const view = render(
-      <TendApp client={createFakeTendClient(workspaceContexts())} />,
-    )
+    const view = renderBoard(createFakeTendClient(workspaceContexts()))
     const tile = view.container.querySelector(".workspace-tile") as HTMLElement
     tile.getBoundingClientRect = () =>
       ({
@@ -439,9 +518,7 @@ describe("context ordering", () => {
   ]
 
   test("the Board is deterministic: the daemon's own order, and no chooser", () => {
-    const view = render(
-      <TendApp client={createFakeTendClient(ready(contexts))} />,
-    )
+    const view = renderBoard(createFakeTendClient(ready(contexts)))
 
     /* Revisions bump all day; the columns hold still. Dragging is the one
        way to change the order, so no select offers policies any more. */
@@ -449,14 +526,14 @@ describe("context ordering", () => {
     expect(view.queryByRole("combobox", { name: "Order contexts" })).toBeNull()
   })
 
-  test("freezes the visible order from pointer-down through drag cancellation", () => {
+  test("the placed order holds through a re-listing and a cancelled drag", () => {
     const session = aSession("sess-1", "Worker one")
     const initial = [
       aContext("intake", "Intake", [session]),
       aContext("done", "Done"),
     ]
     const client = createFakeTendClient(ready(initial))
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     const card = view.getByText("Worker one").closest("article") as HTMLElement
 
     fireEvent.pointerDown(card, {
@@ -465,16 +542,15 @@ describe("context ordering", () => {
       clientX: 100,
       clientY: 100,
     })
-    /* The daemon re-lists the contexts the other way around mid-drag: the
-       frozen order holds the floor under the pointer... */
+    /* The daemon re-lists the contexts the other way around mid-drag:
+       placement is explicit, so the tiles hold still. */
     act(() => {
       client.publish(ready([initial[1]!, initial[0]!]))
     })
     expect(regionIds(view)).toEqual(["intake", "done"])
 
-    /* ...and only letting go follows the served order again. */
     fireEvent.pointerCancel(window, { pointerId: 23 })
-    expect(regionIds(view)).toEqual(["done", "intake"])
+    expect(regionIds(view)).toEqual(["intake", "done"])
   })
 })
 
@@ -498,7 +574,7 @@ describe("a context's own view", () => {
           ].join("\n"),
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     /* Until the bundle lands, the region stands on the default interior. */
     expect(view.getByText("TICKET-114")).toBeDefined()
@@ -545,7 +621,7 @@ describe("explicit reload", () => {
         return { fingerprint: "next", revision: 2 }
       },
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     fireEvent.click(
       view.getByRole("button", { name: "Reload all contexts" }),
     )
@@ -577,7 +653,7 @@ describe("explicit reload", () => {
         },
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     const action = view.getByRole("button", { name: "Reload all contexts" })
     expect(action.textContent).toContain("Reload all contexts")
@@ -613,7 +689,7 @@ describe("explicit reload", () => {
         return { fingerprint: "workers-next", revision: 40 }
       },
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     fireEvent.click(
       view.getByRole("button", { name: "Reload all contexts" }),
@@ -666,7 +742,7 @@ describe("explicit reload", () => {
         return { fingerprint: "revision-b", revision: 40 }
       },
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     await waitFor(() => expect(view.getByText("old revision")).toBeDefined())
 
     fireEvent.click(
@@ -716,7 +792,7 @@ describe("explicit reload", () => {
       },
       reloadContext: async () => ({ fingerprint: "revision-b", revision: 2 }),
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     await waitFor(() =>
       expect(view.getByText(/no longer serves this view bundle/)).toBeDefined(),
     )
@@ -780,7 +856,7 @@ describe("explicit reload", () => {
         revision: 40,
       }),
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     await waitFor(() => expect(view.getByText("before outage")).toBeDefined())
 
     fireEvent.click(
@@ -840,7 +916,7 @@ describe("explicit reload", () => {
         return { fingerprint: "workers-next", revision: 40 }
       },
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     fireEvent.click(
       view.getByRole("button", { name: "Reload all contexts" }),
@@ -875,7 +951,7 @@ describe("explicit reload", () => {
         return { fingerprint: "workers-two", revision: 40 }
       },
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     fireEvent.click(
       view.getByRole("button", { name: "Reload all contexts" }),
@@ -929,7 +1005,7 @@ describe("explicit reload", () => {
         return { fingerprint: "coalesced-b", revision: 40 }
       },
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     await waitFor(() => expect(view.getByText("coalesced old")).toBeDefined())
 
     fireEvent.click(
@@ -973,7 +1049,7 @@ describe("explicit reload", () => {
           return { fingerprint: expectedFingerprint, revision: 2 }
         },
       })
-      const view = render(<TendApp client={client} />)
+      const view = renderBoard(client)
 
       fireEvent.click(
         view.getByRole("button", { name: "Reload all contexts" }),
@@ -996,61 +1072,60 @@ describe("explicit reload", () => {
     },
   )
 
-  test.each(["before click", "during RPC", "after receipt"] as const)(
-    "a target filtered %s acknowledges the committed default presentation",
-    async (phase) => {
-      const pending = (id: string, title: string): TendBoardContext => ({
-        ...aContext(id, title),
-        pendingVersion: { fingerprint: `${id}-next` },
-      })
-      const oldContexts = [
-        pending("workers", "Workers"),
-        pending("planner", "Planner"),
-      ]
-      const newContexts = [
-        aContext("workers", "Workers next"),
-        aContext("planner", "Planner next"),
-      ]
-      const started = new Set<string>()
-      let releaseHeld!: () => void
-      const held = new Promise<void>((resolve) => {
-        releaseHeld = resolve
-      })
-      const client = createFakeTendClient(ready(oldContexts), {
-        reloadContext: async (contextId) => {
-          started.add(contextId)
-          if (phase !== "after receipt" || contextId === "planner") {
-            await held
-          }
-          return { fingerprint: `${contextId}-next`, revision: 2 }
-        },
-      })
-      const view = render(<TendApp client={client} />)
-      if (phase === "before click") search(view, "planner")
+  test("an unplaced target acknowledges the committed default presentation once settled", async () => {
+    const pending = (id: string, title: string): TendBoardContext => ({
+      ...aContext(id, title),
+      pendingVersion: { fingerprint: `${id}-next` },
+    })
+    const oldContexts = [
+      pending("workers", "Workers"),
+      pending("planner", "Planner"),
+    ]
+    const newContexts = [
+      aContext("workers", "Workers next"),
+      aContext("planner", "Planner next"),
+    ]
+    const started = new Set<string>()
+    let releaseHeld!: () => void
+    const held = new Promise<void>((resolve) => {
+      releaseHeld = resolve
+    })
+    const client = createFakeTendClient(ready(oldContexts), {
+      reloadContext: async (contextId) => {
+        started.add(contextId)
+        if (contextId === "workers") await held
+        return { fingerprint: `${contextId}-next`, revision: 2 }
+      },
+    })
+    gatheredTreeLeftAs(["workers", "planner"])
+    const view = render(<TendApp client={client} />)
 
-      fireEvent.click(
-        view.getByRole("button", { name: "Reload all contexts" }),
-      )
-      await waitFor(() => expect(started.size).toBe(2))
-      if (phase !== "before click") search(view, "planner")
+    fireEvent.click(
+      view.getByRole("button", { name: "Reload all contexts" }),
+    )
+    await waitFor(() => expect(started.size).toBe(2))
+    /* Closing the tab takes the region off the board mid-reload: the
+       target is now somewhere nobody can present it. */
+    fireEvent.click(view.getByRole("button", { name: "Close Workers" }))
 
-      act(() =>
-        client.publish({
-          ...ready(newContexts),
-          snapshot: { revision: 2, contexts: newContexts },
-        }),
-      )
-      await act(async () => releaseHeld())
+    act(() =>
+      client.publish({
+        ...ready(newContexts),
+        snapshot: { revision: 2, contexts: newContexts },
+      }),
+    )
+    await act(async () => releaseHeld())
 
-      await waitFor(() =>
-        expect(
-          view.queryByRole("button", { name: "Reload all contexts" }),
-        ).toBeNull(),
-      )
-      expect(view.queryByRole("heading", { name: "Workers next" })).toBeNull()
-      expect(view.getByRole("heading", { name: "Planner next" })).toBeDefined()
-    },
-  )
+    await waitFor(() =>
+      expect(
+        view.queryByRole("button", { name: "Reload all contexts" }),
+      ).toBeNull(),
+    )
+    /* The unplaced target settles through the snapshot, not through a
+       mounted region; the placed one presents and stands in front. */
+    expect(view.queryByRole("heading", { name: "Workers next" })).toBeNull()
+    expect(view.getByRole("heading", { name: "Planner next" })).toBeDefined()
+  })
 
   test("a filtered custom target settles only on the exact fingerprint and remounts from the new href", async () => {
     let receiptStarted!: () => void
@@ -1106,7 +1181,7 @@ describe("explicit reload", () => {
         },
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     await waitFor(() => expect(view.getByText("old hidden control")).toBeDefined())
 
     fireEvent.click(
@@ -1116,7 +1191,8 @@ describe("explicit reload", () => {
       await receiptCalled
       await Bun.sleep(0)
     })
-    search(view, "planner")
+    /* Closing the tab takes the target off the board mid-reload. */
+    fireEvent.click(view.getByRole("button", { name: "Close Workers" }))
     act(() =>
       client.publish({
         ...ready([mismatchedContext, aContext("planner", "Planner")]),
@@ -1147,7 +1223,11 @@ describe("explicit reload", () => {
       ).toBeNull(),
     )
     expect(view.queryByText("old hidden control")).toBeNull()
-    search(view, "")
+    /* Taking the tab again remounts the region from the new href. */
+    search(view, "workers")
+    fireEvent.pointerDown(
+      view.getByRole("option", { name: /Workers next/ }),
+    )
     await waitFor(() => expect(view.getByText("new hidden control")).toBeDefined())
     expect(fetched).toEqual([
       "/v1/views/workers/hidden-a",
@@ -1203,7 +1283,7 @@ describe("explicit reload", () => {
         return { fingerprint: "ui-gap-b", revision: 2 }
       },
     })
-    view = render(<TendApp client={client} />)
+    view = renderBoard(client)
     await waitFor(() => expect(view.getByText("old A")).toBeDefined())
 
     fireEvent.click(view.getByText("old A"))
@@ -1265,14 +1345,11 @@ describe("explicit reload", () => {
       ...aContext("workers", "Workers"),
       pendingVersion: { fingerprint: "next" },
     }
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(ready([context]), {
+    const view = renderBoard(createFakeTendClient(ready([context]), {
           reloadContext: async () => {
             throw new Error("The context could not be reloaded.")
           },
-        })}
-      />,
+      }),
     )
 
     fireEvent.click(
@@ -1332,7 +1409,7 @@ describe("explicit reload", () => {
         return { fingerprint: "retry-b", revision: 2 }
       },
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     await waitFor(() => expect(view.getByText("old retry view")).toBeDefined())
 
     fireEvent.click(
@@ -1426,7 +1503,7 @@ describe("explicit reload", () => {
         return { fingerprint: `bounded-${mode}-b`, revision: 2 }
       },
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     await waitFor(() => expect(view.getByText("old bounded view")).toBeDefined())
 
     fireEvent.click(
@@ -1463,7 +1540,7 @@ describe("explicit reload", () => {
   })
 })
 
-describe("searching the board", () => {
+describe("searching jumps to contexts", () => {
   const busyClient = () =>
     createFakeTendClient(
       ready([
@@ -1477,24 +1554,65 @@ describe("searching the board", () => {
       ]),
     )
 
-  test("keeps the regions whose title matches", () => {
-    const view = render(<TendApp client={busyClient()} />)
+  test("typing lists matching contexts, and choosing one stands its tab in front", () => {
+    gatheredTreeLeftAs(["pr-babysitters", "workers"])
+    const view = renderBoard(busyClient())
 
     search(view, "workers")
+    fireEvent.pointerDown(
+      view.getByRole("option", { name: /Workers/ }),
+    )
 
-    expect(regionIds(view)).toEqual(["workers"])
+    expect(regionIds(view)).toEqual(["pr-babysitters", "workers"])
+    expect(
+      view.getByRole("tab", { name: /Workers/ }).getAttribute("aria-selected"),
+    ).toBe("true")
   })
 
-  test("keeps a region for a matching session, showing only that session", () => {
-    const view = render(<TendApp client={busyClient()} />)
+  test("choosing a context that was never placed lands it in the first tile", () => {
+    gatheredTreeLeftAs(["workers"])
+    const view = renderBoard(busyClient())
 
+    /* Matches are by context title and id — a session's name finds
+       nothing, because the workspace places contexts, not sessions. */
     search(view, "netlify")
+    expect(view.queryByRole("option")).toBeNull()
 
-    expect(regionIds(view)).toEqual(["pr-babysitters"])
-    expect(sessionNamesIn(view.container)).toEqual(["PR #16 · netlify move"])
+    search(view, "PR Babysitters")
+    fireEvent.pointerDown(
+      view.getByRole("option", { name: /PR Babysitters/ }),
+    )
+
+    expect(regionIds(view)).toEqual(["workers", "pr-babysitters"])
+    expect(
+      view
+        .getByRole("tab", { name: /PR Babysitters/ })
+        .getAttribute("aria-selected"),
+    ).toBe("true")
   })
 
-  test("search filters the default shell without truncating a custom view's props or tend/ui runtime", async () => {
+  test("the jump never disturbs the workspace when closed without a choice", () => {
+    gatheredTreeLeftAs(["pr-babysitters", "workers"])
+    const view = renderBoard(busyClient())
+
+    search(view, "nothing here")
+    expect(view.queryByRole("option")).toBeNull()
+
+    search(view, "")
+    expect(regionIds(view)).toEqual(["pr-babysitters", "workers"])
+  })
+
+  test("ignores case and surrounding space", () => {
+    gatheredTreeLeftAs(["pr-babysitters", "workers"])
+    const view = renderBoard(busyClient())
+
+    search(view, "  WORKERS  ")
+
+    expect(view.getAllByRole("option").length).toBeGreaterThan(0)
+    expect(view.getByRole("option", { name: /Workers/ })).toBeDefined()
+  })
+
+  test("an authored view keeps whole props and the tend/ui runtime through an ordinary visit", async () => {
     const sessions = [
       aSession("sess-15", "PR #15 · registro auth"),
       aSession("sess-16", "PR #16 · netlify move"),
@@ -1519,17 +1637,14 @@ describe("searching the board", () => {
           `)`,
         ].join("\n"),
     })
-    const view = render(<TendApp client={client} />)
+    gatheredTreeLeftAs(["pr-babysitters"])
+    const view = renderBoard(client)
     await waitFor(() =>
       expect(
         view.container.querySelector("[data-custom-runtime-names]"),
       ).not.toBeNull(),
     )
 
-    search(view, "netlify")
-
-    expect(regionIds(view)).toEqual(["pr-babysitters"])
-    expect(regionOf(view, "pr-babysitters").textContent).toContain("1 session")
     const allNames = sessions.map((session) => session.displayName).join(" | ")
     expect(
       view.container.querySelector("[data-custom-prop-names]")?.textContent,
@@ -1537,25 +1652,6 @@ describe("searching the board", () => {
     expect(
       view.container.querySelector("[data-custom-runtime-names]")?.textContent,
     ).toBe(allNames)
-  })
-
-  test("says so when nothing matches, and restores the board when cleared", () => {
-    const view = render(<TendApp client={busyClient()} />)
-
-    search(view, "nothing here")
-    expect(view.getByText("No matching contexts or sessions.")).toBeDefined()
-    expect(regionIds(view)).toEqual([])
-
-    search(view, "")
-    expect(regionIds(view)).toEqual(["pr-babysitters", "workers"])
-  })
-
-  test("ignores case and surrounding space", () => {
-    const view = render(<TendApp client={busyClient()} />)
-
-    search(view, "  WORKERS  ")
-
-    expect(regionIds(view)).toEqual(["workers"])
   })
 })
 
@@ -1577,7 +1673,7 @@ describe("the connection banner", () => {
         },
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     expect(view.getByRole("alert").textContent).toContain(
       "Tend lost its local service connection. Retry to reconnect.",
@@ -1588,9 +1684,7 @@ describe("the connection banner", () => {
   })
 
   test("offers no retry for a daemon of a different build", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient({
+    const view = renderBoard(createFakeTendClient({
           status: "unavailable",
           issue: {
             code: "daemon-build-skew",
@@ -1598,8 +1692,7 @@ describe("the connection banner", () => {
               "Tend’s local service runs a different Tend build. Quit Tend and open it again to replace it.",
           },
           settings: someSettings,
-        })}
-      />,
+      }),
     )
 
     expect(view.getByRole("alert").textContent).toContain(
@@ -1609,9 +1702,7 @@ describe("the connection banner", () => {
   })
 
   test("stays out of the way while the board is healthy", () => {
-    const view = render(
-      <TendApp client={createFakeTendClient(ready([aContext("w", "Workers")]))} />,
-    )
+    const view = renderBoard(createFakeTendClient(ready([aContext("w", "Workers")])))
 
     expect(view.queryByRole("alert")).toBeNull()
     expect(view.queryByRole("button", { name: "Retry connection" })).toBeNull()
@@ -1620,9 +1711,7 @@ describe("the connection banner", () => {
 
 describe("a region's frame", () => {
   test("grays the interior of a failing loop", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(
+    const view = renderBoard(createFakeTendClient(
           ready([
             aContext(
               "pr-babysitters",
@@ -1631,9 +1720,8 @@ describe("a region's frame", () => {
               { kind: "loop-failing", detail: "poll: gh timeout after 20s" },
             ),
             aContext("workers", "Workers", [aSession("sess-w1", "TICKET-114")]),
-          ]),
-        )}
-      />,
+        ]),
+      ),
     )
 
     const failing = regionOf(view, "pr-babysitters").querySelector(
@@ -1649,17 +1737,14 @@ describe("a region's frame", () => {
   })
 
   test("marks the whole region when the frame is critical", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(
+    const view = renderBoard(createFakeTendClient(
           ready([
             aContext("shared", "shared", [], {
               kind: "duplicate-id",
               detail: 'Directories alpha and beta both declare "shared".',
             }),
-          ]),
-        )}
-      />,
+        ]),
+      ),
     )
 
     expect(regionOf(view, "shared").className).toContain(
@@ -1668,17 +1753,14 @@ describe("a region's frame", () => {
   })
 
   test("leaves the region alone for a frame that is merely news", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(
+    const view = renderBoard(createFakeTendClient(
           ready([
             aContext("remote", "Remote", [], {
               kind: "provisioning",
               detail: "Uploading the Tend daemon to dev-brian…",
             }),
-          ]),
-        )}
-      />,
+        ]),
+      ),
     )
 
     const region = regionOf(view, "remote")
@@ -1697,7 +1779,7 @@ describe("settings", () => {
   }
 
   test("opens from the app bar with the served settings in it", () => {
-    const view = render(<TendApp client={createFakeTendClient(ready([]))} />)
+    const view = renderBoard(createFakeTendClient(ready([])))
 
     expect(view.queryByRole("dialog")).toBeNull()
     openSettings(view)
@@ -1712,7 +1794,7 @@ describe("settings", () => {
   })
 
   test("closes on Done", () => {
-    const view = render(<TendApp client={createFakeTendClient(ready([]))} />)
+    const view = renderBoard(createFakeTendClient(ready([])))
     openSettings(view)
 
     fireEvent.click(view.getByRole("button", { name: "Done" }))
@@ -1727,7 +1809,7 @@ describe("settings", () => {
         saved.push(settings)
       },
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     openSettings(view)
 
     fireEvent.click(view.getByRole("radio", { name: "Dark" }))
@@ -1746,7 +1828,7 @@ describe("settings", () => {
         saved.push(settings)
       },
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     openSettings(view)
 
     const field = view.getByLabelText("Contexts directory")
@@ -1764,7 +1846,7 @@ describe("settings", () => {
         saved.push(settings)
       },
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     openSettings(view)
 
     fireEvent.click(view.getByRole("radio", { name: "Dark" }))
@@ -1782,7 +1864,7 @@ describe("settings", () => {
       updateSettings: () =>
         Promise.reject(new Error("The contexts directory is unavailable.")),
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     openSettings(view)
 
     await act(async () => {
@@ -1802,7 +1884,7 @@ describe("appearance", () => {
       ready([], { ...someSettings, appearance: "dark" }),
     )
 
-    render(
+    const view = render(
       <TendApp
         client={client}
         nativeAppearance={{
@@ -1844,7 +1926,7 @@ describe("session affordances", () => {
         }),
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     const kill = view.getByRole("button", { name: "Kill Worker one" })
     await act(async () => {
       fireEvent.click(kill)
@@ -1877,7 +1959,7 @@ describe("session affordances", () => {
         }),
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     const archive = view.getByRole("button", { name: "Archive Worker one" })
     await act(async () => {
       fireEvent.click(archive)
@@ -1908,7 +1990,7 @@ describe("session affordances", () => {
         }),
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     fireEvent.click(view.getByRole("button", { name: "Rename Worker one" }))
     const input = view.getByLabelText("Session display name") as HTMLInputElement
@@ -1938,7 +2020,7 @@ describe("session affordances", () => {
         }),
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     fireEvent.click(view.getByRole("button", { name: "Rename Worker one" }))
     await act(async () => {
@@ -1968,7 +2050,7 @@ describe("session affordances", () => {
         },
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     const open = view.getByRole("button", { name: "Open Worker one" })
     await act(async () => {
       fireEvent.click(open)
@@ -2019,7 +2101,7 @@ describe("session affordances", () => {
         },
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     await act(async () => {
       fireEvent.click(view.getByRole("button", { name: "Open Reviewer one" }))
     })
@@ -2051,7 +2133,7 @@ describe("session affordances", () => {
     expect(view.queryByRole("button", { name: "Wake" })).toBeNull()
   })
 
-  test("search that empties the rail leaves the stage standing", async () => {
+  test("a jump query left open leaves the stage standing", async () => {
     const client = createFakeTendClient(
       ready([
         aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
@@ -2065,22 +2147,20 @@ describe("session affordances", () => {
         },
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     await act(async () => {
       fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
     })
     expect(view.container.querySelector(".stage")).not.toBeNull()
 
-    /* No context matches; the rail says so, the stage and its terminal
-       stay — unmounting here would detach a live attachment. */
+    /* Search is a menu over the workspace now; it can never unmount the
+       stage or its live attachment. */
     search(view, "no such session anywhere")
+    expect(view.queryByRole("option")).toBeNull()
     expect(view.container.querySelector(".stage")).not.toBeNull()
     expect(
       view.container.querySelector(".stage .terminal-panel"),
     ).not.toBeNull()
-    expect(
-      view.container.querySelector(".context-board .board-state")?.textContent,
-    ).toBe("No matching contexts or sessions.")
   })
 
   test("the stage is the terminal alone, with the tab workspace folded aside", async () => {
@@ -2097,7 +2177,7 @@ describe("session affordances", () => {
         },
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     await act(async () => {
       fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
     })
@@ -2124,7 +2204,7 @@ describe("session affordances", () => {
         },
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     await act(async () => {
       fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
     })
@@ -2169,7 +2249,7 @@ describe("session move continuity", () => {
     }
 
     try {
-      const view = render(<TendApp client={client} />)
+      const view = renderBoard(client)
       act(() => {
         client.publish({
           ...ready([
@@ -2222,7 +2302,7 @@ describe("session move continuity", () => {
     })) as typeof window.matchMedia
 
     try {
-      const view = render(<TendApp client={client} />)
+      const view = renderBoard(client)
       act(() => {
         client.publish({
           ...ready([
@@ -2281,7 +2361,7 @@ describe("session move continuity", () => {
     }
 
     try {
-      const view = render(<TendApp client={client} />)
+      const view = renderBoard(client)
       const card = view
         .getByText("Worker one")
         .closest("article") as HTMLElement
@@ -2354,7 +2434,7 @@ describe("the Session-history drawer", () => {
         }),
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     await act(async () => {
       fireEvent.click(view.getByRole("button", { name: "Archive Worker one" }))
@@ -2386,7 +2466,7 @@ describe("the Session-history drawer", () => {
         },
       }),
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     await act(async () => {
       fireEvent.click(view.getByRole("button", { name: "Archived sessions" }))
@@ -2401,7 +2481,7 @@ describe("the Session-history drawer", () => {
 
   test("closes from its own X", async () => {
     const client = createFakeTendClient(ready([]))
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     await act(async () => {
       fireEvent.click(view.getByRole("button", { name: "Archived sessions" }))
@@ -2437,7 +2517,7 @@ describe("dragging a session between regions", () => {
         }),
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     const card = view
       .getByText("Worker one")
       .closest("article") as HTMLElement
@@ -2502,7 +2582,7 @@ describe("dragging a session between regions", () => {
         }),
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     const card = view
       .getByText("Worker one")
       .closest("article") as HTMLElement
@@ -2545,7 +2625,7 @@ describe("closing a context into its title bar", () => {
         aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
       ]),
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     expect(foldSlotOf(view, "workers").hasAttribute("inert")).toBe(false)
     fireEvent.click(view.getByRole("button", { name: "Stack Workers" }))
@@ -2575,7 +2655,7 @@ describe("closing a context into its title bar", () => {
         aContext("reviewers", "Reviewers"),
       ]),
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     expect(foldSlotOf(view, "workers").hasAttribute("inert")).toBe(true)
     expect(view.getByRole("button", { name: "Unstack Workers" })).toBeDefined()
@@ -2592,7 +2672,7 @@ describe("closing a context into its title bar", () => {
         ]),
       ]),
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     /* Open, a burning card may sit below the column's own scroll — the
        header is the one line always in view, so the fire rides it. */
@@ -2617,7 +2697,7 @@ describe("closing a context into its title bar", () => {
         ]),
       ]),
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     fireEvent.click(view.getByRole("button", { name: "Stack Workers" }))
     expect(regionOf(view, "workers").querySelector("[data-region-fire]")).toBeNull()
@@ -2632,7 +2712,7 @@ describe("closing a context into its title bar", () => {
         ]),
       ]),
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     fireEvent.click(view.getByRole("button", { name: "Stack Workers" }))
 
     /* The query matches only the calm session; the narrowed copy is what the
@@ -2665,7 +2745,7 @@ describe("dragging a workspace tab", () => {
 
   test("a cancelled trip across a tab keeps the strip unchanged", async () => {
     gatheredTreeLeftAs(["workers", "reviewers", "planner"])
-    const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
+    const view = renderBoard(createFakeTendClient(threeContexts()))
     expect(tabIds(view)).toEqual(["workers", "reviewers", "planner"])
 
     fireEvent.pointerDown(tabOf(view, "planner"), {
@@ -2694,7 +2774,7 @@ describe("dragging a workspace tab", () => {
 
   test("dropping before a tab reorders the strip and the next run keeps it", async () => {
     gatheredTreeLeftAs(["workers", "reviewers", "planner"])
-    const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
+    const view = renderBoard(createFakeTendClient(threeContexts()))
 
     fireEvent.pointerDown(tabOf(view, "planner"), {
       pointerId: 41,
@@ -2726,15 +2806,13 @@ describe("dragging a workspace tab", () => {
     ])
 
     view.unmount()
-    const nextRun = render(
-      <TendApp client={createFakeTendClient(threeContexts())} />,
-    )
+    const nextRun = renderBoard(createFakeTendClient(threeContexts()))
     expect(tabIds(nextRun)).toEqual(["planner", "workers", "reviewers"])
   })
 
   test("the tab and the title bar are drag handles; the fold keeps its pointer", () => {
     gatheredTreeLeftAs(["workers", "reviewers", "planner"])
-    const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
+    const view = renderBoard(createFakeTendClient(threeContexts()))
 
     const taken = fireEvent.pointerDown(tabOf(view, "workers"), {
       pointerId: 45,
@@ -2746,8 +2824,8 @@ describe("dragging a workspace tab", () => {
     expect(taken).toBe(false)
 
     fireEvent.pointerCancel(window, { pointerId: 45 })
-    /* The title bar is a lone tile's only handle, so it takes the drag
-       too — cancelling the pointerdown the same way. */
+    /* The title bar carries no drag any more — the strip's chips are the
+       handles — so its pointerdown passes through untouched. */
     const header = regionOf(view, "workers").querySelector(
       ".context-region__header",
     ) as HTMLElement
@@ -2757,8 +2835,7 @@ describe("dragging a workspace tab", () => {
         button: 0,
         cancelable: true,
       }),
-    ).toBe(false)
-    fireEvent.pointerCancel(window, { pointerId: 46 })
+    ).toBe(true)
     const fold = view.getByRole("button", { name: "Stack Workers" })
     expect(
       fireEvent.pointerDown(fold, {
@@ -2772,7 +2849,7 @@ describe("dragging a workspace tab", () => {
   })
 
   test("the fold toggle never starts a workspace drag", async () => {
-    const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
+    const view = renderBoard(createFakeTendClient(threeContexts()))
     const fold = view.getByRole("button", { name: "Stack Workers" })
 
     fireEvent.pointerDown(fold, {
@@ -2790,7 +2867,12 @@ describe("dragging a workspace tab", () => {
       })
     })
 
-    expect(readBoardPreferences().workspace?.tree).toBeUndefined()
+    /* The fold's trip moved nothing: the placed tabs stand as they stood. */
+    expect(readBoardPreferences().workspace?.tree).toEqual({
+      kind: "tile",
+      tabs: ["workers", "reviewers", "planner"],
+      active: "workers",
+    })
   })
 })
 
@@ -2816,7 +2898,7 @@ describe("dragging a card inside its own region", () => {
         },
       }),
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
       "Worker one",
       "Worker two",
@@ -2849,7 +2931,7 @@ describe("dragging a card inside its own region", () => {
   })
 
   test("taking a card cancels the pointerdown, so no text selection can start under the drag", () => {
-    const view = render(<TendApp client={createFakeTendClient(twoWorkers())} />)
+    const view = renderBoard(createFakeTendClient(twoWorkers()))
 
     expect(
       fireEvent.pointerDown(cardOf(view, "Worker one"), {
@@ -2864,7 +2946,7 @@ describe("dragging a card inside its own region", () => {
 
   test("the order a previous run left is the order the cards open in", () => {
     boardLeftAs({ orders: { workers: ["sess-w2", "sess-w1"] } })
-    const view = render(<TendApp client={createFakeTendClient(twoWorkers())} />)
+    const view = renderBoard(createFakeTendClient(twoWorkers()))
 
     expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
       "Worker two",
@@ -2873,7 +2955,7 @@ describe("dragging a card inside its own region", () => {
   })
 
   test("a drop on the region's own empty ground leaves the order alone", async () => {
-    const view = render(<TendApp client={createFakeTendClient(twoWorkers())} />)
+    const view = renderBoard(createFakeTendClient(twoWorkers()))
 
     fireEvent.pointerDown(cardOf(view, "Worker two"), {
       pointerId: 32,
@@ -2934,7 +3016,7 @@ describe("dragging a card inside its own region", () => {
           ].join("\n"),
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     await waitFor(() =>
       expect(
         regionOf(view, "workers").querySelector("[data-own-view]"),
@@ -3003,7 +3085,7 @@ describe("dragging a card inside its own region", () => {
   }
 
   test("crossing a neighbour sorts under the hand, and letting go keeps it", async () => {
-    const view = render(<TendApp client={createFakeTendClient(twoWorkers())} />)
+    const view = renderBoard(createFakeTendClient(twoWorkers()))
     const region = regionOf(view, "workers")
     layOut(region, 0, 400)
     layOut(cardOf(view, "Worker one"), 100, 40)
@@ -3069,7 +3151,7 @@ describe("dragging a card inside its own region", () => {
           `      runtime.createElement(ui.SessionCard, { key: session.id, session })))`,
         ].join("\n"),
     })
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     await waitFor(() => expect(cardOf(view, "Worker two")).not.toBeNull())
     const region = regionOf(view, "workers")
     layOut(region, 0, 400)
@@ -3107,7 +3189,7 @@ describe("dragging a card inside its own region", () => {
   })
 
   test("a cancelled drag puts the rehearsal back", async () => {
-    const view = render(<TendApp client={createFakeTendClient(twoWorkers())} />)
+    const view = renderBoard(createFakeTendClient(twoWorkers()))
     const region = regionOf(view, "workers")
     layOut(region, 0, 400)
     layOut(cardOf(view, "Worker one"), 100, 40)
@@ -3146,17 +3228,14 @@ describe("the standing a region's cards keep", () => {
     ready([aContext("workers", "Workers", sessions)])
 
   test("the tiers are the standing a region opens in", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(
+    const view = renderBoard(createFakeTendClient(
           board([
             aSession("sess-a", "Alpha", false),
             aSession("sess-b", "Bravo"),
             aSession("sess-c", "Charlie", false),
             aSession("sess-d", "Delta"),
-          ]),
-        )}
-      />,
+        ]),
+      ),
     )
 
     expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
@@ -3181,7 +3260,7 @@ describe("the standing a region's cards keep", () => {
         aSession("sess-c", "Charlie"),
       ]),
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
       "Alpha",
       "Bravo",
@@ -3211,7 +3290,7 @@ describe("the standing a region's cards keep", () => {
     const client = createFakeTendClient(
       board([aSession("sess-a", "Alpha"), aSession("sess-b", "Bravo", false)]),
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     act(() =>
       client.publish(
@@ -3236,7 +3315,7 @@ describe("the standing a region's cards keep", () => {
     const client = createFakeTendClient(
       board([aSession("sess-a", "Alpha"), aSession("sess-b", "Bravo")]),
     )
-    render(<TendApp client={client} />)
+    renderBoard(client)
 
     act(() => client.publish(board([aSession("sess-b", "Bravo")])))
 
@@ -3248,7 +3327,7 @@ describe("the standing a region's cards keep", () => {
     const client = createFakeTendClient(
       board([aSession("sess-a", "Alpha"), aSession("sess-b", "Bravo")]),
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
     expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
       "Bravo",
       "Alpha",
@@ -3301,9 +3380,7 @@ describe("links that leave Tend", () => {
         opened.push(href)
       },
     })
-    const view = render(
-      <TendApp client={createFakeTendClient(ready([withLinks()]))} />,
-    )
+    const view = renderBoard(createFakeTendClient(ready([withLinks()])))
 
     const [github, linear] = view.getAllByRole("link", { name: "Open" })
     expect(fireEvent.click(github as HTMLElement)).toBe(false)
@@ -3316,9 +3393,7 @@ describe("links that leave Tend", () => {
   })
 
   test("are left to the browser when no shell is behind the board", () => {
-    const view = render(
-      <TendApp client={createFakeTendClient(ready([withLinks()]))} />,
-    )
+    const view = renderBoard(createFakeTendClient(ready([withLinks()])))
 
     expect(
       fireEvent.click(view.getAllByRole("link", { name: "Open" })[0] as HTMLElement),
@@ -3333,7 +3408,7 @@ describe("the appearance across a restart", () => {
        comes back. Without the memory this is Tend's default dark. */
     const client = createFakeTendClient({ status: "connecting" })
 
-    render(<TendApp client={client} />)
+    renderBoard(client)
 
     expect(document.documentElement.dataset.appearance).toBe("light")
   })
@@ -3344,7 +3419,7 @@ describe("the appearance across a restart", () => {
     )
     const applied: string[] = []
 
-    render(
+    const view = render(
       <TendApp
         client={client}
         nativeAppearance={{
@@ -3366,7 +3441,7 @@ describe("the appearance across a restart", () => {
       ready([], { ...someSettings, appearance: "light" }),
     )
 
-    render(<TendApp client={client} />)
+    renderBoard(client)
 
     expect(document.documentElement.dataset.appearance).toBe("light")
     expect(rememberedBoard().appearance).toBe("light")
@@ -3389,15 +3464,12 @@ describe("the machine pin", () => {
     )
 
   test("prints one machine as a plain chip when the ledger and the definition agree", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(
+    const view = renderBoard(createFakeTendClient(
           pinnedBoard(
             [aContext("workers", "Workers")],
             [{ contextId: "workers", pinned: "local", declared: "local" }],
-          ),
-        )}
-      />,
+        ),
+      ),
     )
 
     expect(machineNamesIn(regionOf(view, "workers"))).toEqual(["local"])
@@ -3408,15 +3480,12 @@ describe("the machine pin", () => {
   })
 
   test("a disagreeing pin becomes a dropdown holding exactly both machines", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(
+    const view = renderBoard(createFakeTendClient(
           pinnedBoard(
             [aContext("workers", "Workers")],
             [{ contextId: "workers", pinned: "dev-brian", declared: "local" }],
-          ),
-        )}
-      />,
+        ),
+      ),
     )
 
     const machine = view.getByRole("combobox", {
@@ -3448,7 +3517,7 @@ describe("the machine pin", () => {
         },
       },
     )
-    const view = render(<TendApp client={client} />)
+    const view = renderBoard(client)
 
     const machine = view.getByRole("combobox", {
       name: "Machine for Workers",
@@ -3473,15 +3542,12 @@ describe("the machine pin", () => {
   })
 
   test("a machine still running sessions keeps its dropdown shut", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(
+    const view = renderBoard(createFakeTendClient(
           pinnedBoard(
             [aContext("workers", "Workers", [aSession("s-1", "Worker 1")])],
             [{ contextId: "workers", pinned: "dev-brian", declared: "local" }],
-          ),
-        )}
-      />,
+        ),
+      ),
     )
 
     expect(
@@ -3492,11 +3558,7 @@ describe("the machine pin", () => {
   })
 
   test("a board carrying no pins draws no machines", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(ready([aContext("workers", "Workers")]))}
-      />,
-    )
+    const view = renderBoard(createFakeTendClient(ready([aContext("workers", "Workers")])))
 
     expect(machineNamesIn(regionOf(view, "workers"))).toEqual([])
   })
@@ -3519,11 +3581,7 @@ describe("the board zoom", () => {
 
   test("⌘− and ⌘+ hand the shell a factor; ⌘0 stands it back up", () => {
     const applied = withZoomPort()
-    render(
-      <TendApp
-        client={createFakeTendClient(ready([aContext("workers", "Workers")]))}
-      />,
-    )
+    renderBoard(createFakeTendClient(ready([aContext("workers", "Workers")])))
 
     fireEvent.keyDown(window, { key: "-", metaKey: true })
     expect(applied).toEqual([0.9])
@@ -3543,21 +3601,13 @@ describe("the board zoom", () => {
   test("a remembered scale is applied at mount, once", () => {
     setBoardZoom(1.2)
     const applied = withZoomPort()
-    render(
-      <TendApp
-        client={createFakeTendClient(ready([aContext("workers", "Workers")]))}
-      />,
-    )
+    renderBoard(createFakeTendClient(ready([aContext("workers", "Workers")])))
     expect(applied).toEqual([1.2])
   })
 
   test("a plain minus keeps typing, and without a shell nothing listens", () => {
     const applied = withZoomPort()
-    render(
-      <TendApp
-        client={createFakeTendClient(ready([aContext("workers", "Workers")]))}
-      />,
-    )
+    renderBoard(createFakeTendClient(ready([aContext("workers", "Workers")])))
     fireEvent.keyDown(window, { key: "-" })
     expect(applied).toEqual([])
     expect(readBoardPreferences().zoom).toBeUndefined()
@@ -3581,19 +3631,17 @@ describe("what a column is worth", () => {
   } as const
 
   test("live work earns the wider column; a resting history does not", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(
-          boardWith([
-            aContext("workers", "Workers", [aSession("s-1", "Worker 1")]),
-            aContext("attic", "Attic", [
-              aSession("s-2", "Last month", false),
-              aSession("s-3", "The month before", false),
-            ]),
-            aContext("planner", "Planner"),
+    const view = renderBoard(
+      createFakeTendClient(
+        boardWith([
+          aContext("workers", "Workers", [aSession("s-1", "Worker 1")]),
+          aContext("attic", "Attic", [
+            aSession("s-2", "Last month", false),
+            aSession("s-3", "The month before", false),
           ]),
-        )}
-      />,
+          aContext("planner", "Planner"),
+        ]),
+      ),
     )
 
     expect(regionOf(view, "workers").className).toContain(
@@ -3608,9 +3656,7 @@ describe("what a column is worth", () => {
   })
 
   test("a machine out of reach with nothing running gives its column back", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(
+    const view = renderBoard(createFakeTendClient(
           boardWith(
             [
               aContext(
@@ -3627,9 +3673,8 @@ describe("what a column is worth", () => {
                 declared: "dev-brian",
               },
             ],
-          ),
-        )}
-      />,
+        ),
+      ),
     )
 
     const region = regionOf(view, "toolwrights")
@@ -3648,14 +3693,10 @@ describe("what a column is worth", () => {
   })
 
   test("the stub's own caret gives the column back, and folding takes it again", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(
-          boardWith([
-            aContext("toolwrights", "Toolwrights", [], unreachable),
-          ]),
-        )}
-      />,
+    const view = renderBoard(
+      createFakeTendClient(
+        boardWith([aContext("toolwrights", "Toolwrights", [], unreachable)]),
+      ),
     )
 
     fireEvent.click(view.getByRole("button", { name: "Unstack Toolwrights" }))
@@ -3670,9 +3711,7 @@ describe("what a column is worth", () => {
   })
 
   test("work still running on a machine out of reach keeps its column", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(
+    const view = renderBoard(createFakeTendClient(
           boardWith(
             [
               aContext(
@@ -3683,9 +3722,8 @@ describe("what a column is worth", () => {
               ),
             ],
             [{ contextId: "workers", pinned: "dev-brian", declared: "dev-brian" }],
-          ),
-        )}
-      />,
+        ),
+      ),
     )
 
     const region = regionOf(view, "workers")
@@ -3698,15 +3736,13 @@ describe("what a column is worth", () => {
   })
 
   test("a machine within reach wears no dimming", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(
-          boardWith(
-            [aContext("workers", "Workers")],
-            [{ contextId: "workers", pinned: "dev-brian", declared: "dev-brian" }],
-          ),
-        )}
-      />,
+    const view = renderBoard(
+      createFakeTendClient(
+        boardWith(
+          [aContext("workers", "Workers")],
+          [{ contextId: "workers", pinned: "dev-brian", declared: "dev-brian" }],
+        ),
+      ),
     )
 
     expect(
@@ -3716,15 +3752,13 @@ describe("what a column is worth", () => {
   })
 
   test("an empty region prints no session count", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(
-          boardWith([
-            aContext("planner", "Planner"),
-            aContext("workers", "Workers", [aSession("s-1", "Worker 1")]),
-          ]),
-        )}
-      />,
+    const view = renderBoard(
+      createFakeTendClient(
+        boardWith([
+          aContext("planner", "Planner"),
+          aContext("workers", "Workers", [aSession("s-1", "Worker 1")]),
+        ]),
+      ),
     )
 
     expect(
@@ -3737,96 +3771,3 @@ describe("what a column is worth", () => {
   })
 })
 
-describe("the hand on a column's edge", () => {
-  const twoContexts = () =>
-    ready([aContext("prs", "Pull Requests"), aContext("workers", "Workers")])
-
-  const gripOf = (view: RenderResult, contextId: string) =>
-    regionOf(view, contextId).querySelector(
-      ".context-region__grip",
-    ) as HTMLElement | null
-
-  test("every open column wears a grip; a stub wears none — its width IS the law", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(
-          ready([
-            aContext("prs", "Pull Requests"),
-            aContext("attic", "Attic", [], {
-              kind: "reconnecting",
-              detail: 'The machine "dev-brian" is unreachable.',
-            }),
-          ]),
-        )}
-      />,
-    )
-    expect(gripOf(view, "prs")).not.toBeNull()
-    expect(gripOf(view, "attic")).toBeNull()
-  })
-
-  test("a drag pins the column and writes the width once, on release", async () => {
-    const view = render(<TendApp client={createFakeTendClient(twoContexts())} />)
-    const grip = gripOf(view, "prs") as HTMLElement
-
-    fireEvent.pointerDown(grip, { pointerId: 7, button: 0, clientX: 500 })
-    await act(async () => {
-      fireEvent.pointerMove(window, { pointerId: 7, clientX: 800 })
-    })
-    /* Mid-drag the column is already pinned, but nothing is written yet. */
-    expect(regionOf(view, "prs").classList.contains("context-region--hand")).toBe(true)
-    expect(readBoardPreferences().columnWidths.has("prs")).toBe(false)
-
-    await act(async () => {
-      fireEvent.pointerUp(window, { pointerId: 7, clientX: 800 })
-    })
-    /* JSDOM measures the region at 0, so the start is the clamp floor:
-       280 + 300 of travel = 580. */
-    expect(readBoardPreferences().columnWidths.get("prs")).toBe(580)
-    expect(
-      (regionOf(view, "prs") as HTMLElement).style.getPropertyValue(
-        "--hand-width",
-      ),
-    ).toBe("580px")
-  })
-
-  test("the hand cannot drag a column past its bounds", async () => {
-    const view = render(<TendApp client={createFakeTendClient(twoContexts())} />)
-    fireEvent.pointerDown(gripOf(view, "prs") as HTMLElement, {
-      pointerId: 8,
-      button: 0,
-      clientX: 100,
-    })
-    await act(async () => {
-      fireEvent.pointerMove(window, { pointerId: 8, clientX: 9999 })
-      fireEvent.pointerUp(window, { pointerId: 8, clientX: 9999 })
-    })
-    expect(readBoardPreferences().columnWidths.get("prs")).toBe(720)
-  })
-
-  test("a press that never travels writes nothing", async () => {
-    const view = render(<TendApp client={createFakeTendClient(twoContexts())} />)
-    fireEvent.pointerDown(gripOf(view, "prs") as HTMLElement, {
-      pointerId: 9,
-      button: 0,
-      clientX: 500,
-    })
-    await act(async () => {
-      fireEvent.pointerMove(window, { pointerId: 9, clientX: 501 })
-      fireEvent.pointerUp(window, { pointerId: 9, clientX: 501 })
-    })
-    expect(readBoardPreferences().columnWidths.has("prs")).toBe(false)
-    expect(regionOf(view, "prs").classList.contains("context-region--hand")).toBe(false)
-  })
-
-  test("a double press on the grip hands the column back to the law", async () => {
-    setContextColumnWidth("prs", 500)
-    const view = render(<TendApp client={createFakeTendClient(twoContexts())} />)
-    expect(regionOf(view, "prs").classList.contains("context-region--hand")).toBe(true)
-
-    await act(async () => {
-      fireEvent.doubleClick(gripOf(view, "prs") as HTMLElement)
-    })
-    expect(readBoardPreferences().columnWidths.has("prs")).toBe(false)
-    expect(regionOf(view, "prs").classList.contains("context-region--hand")).toBe(false)
-  })
-})

@@ -348,17 +348,18 @@ select:focus-visible {
   color: var(--paper);
 }
 
-/* The tree's two commands — home to columns, gather to one tile. */
-.workspace-commands {
-  @apply flex items-center gap-2;
-}
-
+/* Search jumps, it never filters: a field whose matches fall out beneath
+   it. The wrapper is the positioning context for that menu. */
 .board-search {
-  @apply flex w-[min(290px,28vw)] min-w-40 items-center gap-[7px] ml-auto px-2.5 py-2 border border-hairline rounded-control bg-surface text-muted;
+  @apply relative flex w-[min(290px,28vw)] min-w-40 items-center gap-[7px] ml-auto px-2.5 py-2 border border-hairline rounded-control bg-surface text-muted;
   transition:
     color var(--motion-fast) var(--ease-out),
     border-color var(--motion-fast) var(--ease-out),
     box-shadow var(--motion-fast) var(--ease-out);
+}
+
+.board-search__field {
+  @apply flex w-full items-center gap-[7px];
 }
 
 .board-search:focus-within {
@@ -371,6 +372,26 @@ select:focus-visible {
 
 .board-search input::placeholder {
   @apply text-muted opacity-100;
+}
+
+/* The jump menu hangs from the field's own paper, one voice with the
+   tab picker so "choose a context" reads the same everywhere. */
+.board-jump {
+  @apply absolute top-[calc(100%+6px)] left-0 right-0 z-[80] py-1 border border-hairline rounded-control bg-surface shadow-control overflow-hidden;
+}
+
+.board-jump__item {
+  @apply flex w-full items-center justify-between gap-3 px-2.5 py-1.5 bg-transparent text-left text-muted type-mono-fact cursor-pointer;
+  transition: var(--transition-hover);
+}
+
+.board-jump__item:hover,
+.board-jump__item:focus-visible {
+  @apply text-accent bg-accent-wash;
+}
+
+.board-jump__title {
+  @apply overflow-hidden max-w-52 text-ellipsis whitespace-nowrap;
 }
 
 /* Chrome stays ink; cobalt appears only as the hover/focus affordance and
@@ -501,44 +522,6 @@ select:focus-visible {
    nothing else buys width, because nothing else is Tend's to read. */
 .context-region--wide {
   @apply grow-[1.5];
-}
-
-/* ————— the hand on the column's edge —————
-   Width the law cannot buy. The sizing law reads live sessions and nothing
-   else, so a dense column and a sparse one stand equal — but the person can
-   see the density the shell cannot. Dragging the grip pins the column to
-   their number, remembered by the renderer the way a card order is; a
-   double press on the grip hands the column back to the law. */
-.context-region--hand {
-  @apply flex-none;
-  width: var(--hand-width);
-}
-
-/* Folded into the rail, width is the shell's language again — the hand's
-   number waits for the Board to come back. */
-.board-scroll--focus .context-region--hand {
-  width: auto;
-}
-
-.context-region__grip {
-  @apply absolute top-4 bottom-4 -right-[10px] w-3 cursor-ew-resize;
-  touch-action: none;
-}
-
-/* The affordance is a hairline that only speaks under the pointer — the
-   edge itself already draws the boundary. */
-.context-region__grip::after {
-  content: "";
-  @apply absolute inset-y-0 left-[4px] w-[3px] rounded-full bg-transparent;
-  transition: background-color var(--motion-fast) var(--ease-out);
-}
-
-.context-region__grip:hover::after {
-  @apply bg-line;
-}
-
-.context-region__grip:active::after {
-  @apply bg-accent;
 }
 
 /* ————— a stub column —————
@@ -928,18 +911,6 @@ select:focus-visible {
   @apply outline-[3px] outline-solid outline-drop-outline bg-drop-bg;
 }
 
-/* The dragged context, lifted: the column itself rides the pointer — still
-   a column, never a chip — carried by an inline transform the drag writes
-   directly. It floats above its neighbours, deaf to the pointer so nothing
-   under the hand lights up, while its empty slot shows where it stands in
-   the rehearsed order. No transition on transform here: the drag writes it
-   per move, and the landing is a FLIP the renderer plays. */
-.context-region--lifting {
-  @apply relative z-[5] opacity-[0.92] shadow-[0_18px_44px_var(--shadow)] pointer-events-none;
-}
-
-/* The title bar doubles as the region's own drag handle: dragging it
-   reorders the contexts, in both modes. */
 /* One centered row: name, the +, the count, the caret — the fold button is
    30px tall while the name is one text line, so anything but centering
    leaves the caret visibly lower than the words beside it. */
@@ -3185,18 +3156,6 @@ select:focus-visible {
   min-height: 360px;
 }
 
-/* The flattened Board keeps the old row's floor and its stub width — the
-   split floor is the law for what the hand authored, not for the row. */
-.workspace-tree--flat .workspace-split--row > .workspace-split__child {
-  min-width: 280px;
-}
-
-.workspace-tree--flat .workspace-split__child--stub {
-  @apply flex-none;
-  width: 200px;
-  min-width: 200px;
-}
-
 /* The tile is the card: the region's own paper, border, and shadow move
    out to the tile so a tab strip can sit inside the same card. The region
    within is its interior, flattened by the rule below (Brian's tree
@@ -3208,13 +3167,14 @@ select:focus-visible {
 }
 
 /* The strip: compact chips on the tile's own paper, left-aligned, never
-   stretched edge to edge. */
+   stretched edge to edge. It stands on every tile — a lone tab still wears
+   its bar, because the + and the close live there too. */
 .workspace-tile__tabs {
-  @apply flex flex-none items-center gap-1 overflow-x-auto px-2 pt-2;
+  @apply relative flex flex-none items-center gap-1 overflow-x-auto px-2 pt-2;
 }
 
 .workspace-tab {
-  @apply inline-flex flex-none items-center gap-1.5 px-2.5 py-1.5 border border-transparent rounded-control bg-transparent text-muted type-mono-fact cursor-grab;
+  @apply inline-flex flex-none items-center gap-1.5 px-2.5 py-1.5 border border-transparent rounded-control bg-transparent text-muted type-mono-fact cursor-grab select-none;
   transition: var(--transition-hover);
 }
 
@@ -3234,8 +3194,94 @@ select:focus-visible {
   @apply text-stamp text-muted;
 }
 
+/* The origin chip while its ghost flies: a dashed stand-in that holds the
+   bar's shape and gives nothing else away. */
 .workspace-tab--lifting {
-  @apply relative z-[5] opacity-80 shadow-control pointer-events-none;
+  @apply opacity-40 border-dashed pointer-events-none;
+}
+
+.workspace-tab--lifting .workspace-tab__title,
+.workspace-tab--lifting .workspace-tab__count,
+.workspace-tab--lifting .workspace-tab__close {
+  @apply invisible;
+}
+
+.workspace-tab__close {
+  @apply flex-none inline-flex items-center justify-center w-4 h-4 p-0 border-0 rounded-[4px] bg-transparent text-muted cursor-pointer;
+  transition: var(--transition-hover);
+}
+
+.workspace-tab__close:hover {
+  @apply text-ink bg-line/40;
+}
+
+/* The carried twin: fixed to the viewport, above every clip, deaf to the
+   pointer so elementFromPoint keeps reading what is actually under the
+   hand. Written per move; no transition. */
+.workspace-drag-ghost {
+  @apply fixed z-[90] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-control bg-surface text-ink type-mono-fact pointer-events-none shadow-control;
+  transform: scale(1.04);
+  box-shadow: 0 12px 32px var(--shadow);
+}
+
+/* The gap a center drop would land in: a short accent rule in the bar,
+   exactly where the tab would stand. */
+.workspace-drop-caret {
+  @apply flex-none w-[2px] h-6 rounded-full bg-accent;
+}
+
+/* The tile a center drop is aimed at: its edge warms, nothing more. */
+.workspace-tile--drop-center {
+  @apply border-accent;
+}
+
+/* The + and its unplaced badge: the way contexts enter the workspace. */
+.workspace-tab-add {
+  @apply relative flex-none inline-flex;
+}
+
+.workspace-tab-add > .icon-button {
+  @apply w-7 h-7;
+}
+
+.workspace-tab-add__badge {
+  @apply absolute -top-1 -right-1 min-w-3.5 h-3.5 px-[3px] inline-flex items-center justify-center rounded-full bg-accent text-paper text-stamp leading-none;
+}
+
+.workspace-tab-picker {
+  @apply absolute top-[calc(100%-2px)] left-0 z-[85] min-w-56 max-h-72 overflow-y-auto py-1 border border-hairline rounded-control bg-surface shadow-control;
+}
+
+.workspace-tab-picker__item {
+  @apply flex w-full items-center justify-between gap-3 px-2.5 py-1.5 bg-transparent text-left text-muted type-mono-fact cursor-pointer;
+  transition: var(--transition-hover);
+}
+
+.workspace-tab-picker__item:hover,
+.workspace-tab-picker__item:focus-visible {
+  @apply text-accent bg-accent-wash;
+}
+
+.workspace-tab-picker__title {
+  @apply flex items-center gap-1.5 overflow-hidden max-w-52 text-ellipsis whitespace-nowrap;
+}
+
+/* The empty workspace: one invite where the board would stand. */
+.workspace-invite {
+  @apply flex flex-col items-center justify-center gap-3 m-auto text-center max-w-md;
+}
+
+.workspace-invite__picker {
+  @apply relative mt-1;
+}
+
+.workspace-invite__add {
+  @apply px-3.5 py-2 border border-line rounded-control bg-surface text-accent type-mono-fact cursor-pointer;
+  transition: var(--transition-hover);
+}
+
+.workspace-invite__add:hover {
+  @apply bg-accent-wash border-accent;
 }
 
 .workspace-tree .workspace-tile__regions,
@@ -3255,11 +3301,6 @@ select:focus-visible {
   @apply border-0 rounded-none shadow-none;
 }
 
-.workspace-tree
-  .workspace-tile__region
-  .context-region__grip {
-  display: none;
-}
 
 .workspace-tree
   .workspace-tile__region
@@ -3349,10 +3390,6 @@ select:focus-visible {
   box-shadow: inset 0 0 0 1px var(--surface);
 }
 
-.workspace-drop-indicator--center {
-  @apply border-dashed;
-}
-
 .workspace-back {
   @apply flex-none m-2 mb-0 py-1.5 px-2.5 border border-line rounded-control bg-surface text-accent type-mono-fact cursor-pointer;
 }
@@ -3404,8 +3441,7 @@ select:focus-visible {
 .board-scroll--overview .session-card__trailing,
 .board-scroll--overview .session-card__mail,
 .board-scroll--overview .context-presentation,
-.board-scroll--overview .artifact-copy,
-.board-scroll--overview .context-region__grip {
+.board-scroll--overview .artifact-copy {
   display: none;
 }
 

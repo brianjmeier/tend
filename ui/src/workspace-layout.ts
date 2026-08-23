@@ -2,19 +2,18 @@
  * The workspace is one Ghostty-shaped split tree.
  *
  * Each tile holds one or more context tabs; splits divide space between
- * children in a direction with ratios. A fresh renderer derives one tile
- * containing every context, and the hand creates every other shape by
- * moving tabs to tile edges or strips. The daemon never hears about views
- * (docs/views.md), so everything here is plain data in, plain data out.
+ * children in a direction with ratios. Placement is explicit: a fresh
+ * renderer holds no tree at all, and a context joins the workspace when
+ * the hand adds it from the picker or drops it there. The daemon never
+ * hears about views (docs/views.md), so everything here is plain data
+ * in, plain data out.
  *
  * The laws:
  *
- *   - Coverage: the tree's tabs are the board's contexts, each exactly
- *     once. Newcomers are admitted by shape — a pure board (root row, one
- *     tab per tile) grows a new column; any other shape takes them as
- *     inactive tabs of the active tile. Departed contexts are pruned, and
- *     a tile that loses its last tab dissolves, its siblings absorbing
- *     the space.
+ *   - Coverage: a placed context stands in exactly one tile. Contexts
+ *     the board gained are unplaced until taken; contexts it lost are
+ *     pruned, and a tile that loses its last tab dissolves, its siblings
+ *     absorbing the space.
  *   - The floor: a split is refused when either child would land under a
  *     tile's honest working size (480×360). The tree is exact, so this is
  *     the whole sizing law — there is no auto-arrange to override a hand.
@@ -45,13 +44,6 @@ export type WorkspaceSplit = {
 
 export type WorkspaceTree = WorkspaceTile | WorkspaceSplit
 
-type PureBoardTree = WorkspaceSplit & {
-  readonly direction: "row"
-  readonly children: readonly (WorkspaceSplitChild & {
-    readonly node: WorkspaceTile
-  })[]
-}
-
 /** The floor a split may never cross: a tile's honest working size. */
 export const TILE_MIN_WIDTH = 480
 export const TILE_MIN_HEIGHT = 360
@@ -72,15 +64,17 @@ export const treeTabs = (tree: WorkspaceTree): readonly string[] =>
     : tree.children.flatMap((child) => treeTabs(child.node))
 
 /**
- * The board reading: a root row of one-tab tiles. Only that shape admits
- * newcomers as new columns; anything a hand has joined takes them as tabs.
+ * Coverage, the picker's reading: the live contexts the tree holds nowhere.
+ * Order follows the live ids, so the menu speaks the board's own order.
  */
-export const isPureBoardShape = (tree: WorkspaceTree): tree is PureBoardTree =>
-  tree.kind === "split" &&
-  tree.direction === "row" &&
-  tree.children.every(
-    (child) => child.node.kind === "tile" && child.node.tabs.length === 1,
-  )
+export const unplacedContextIds = (
+  liveIds: readonly string[],
+  tree: WorkspaceTree | null,
+): readonly string[] => {
+  if (tree === null) return liveIds
+  const held = new Set(treeTabs(tree))
+  return liveIds.filter((id) => !held.has(id))
+}
 
 /** The path of the tree's first tile, depth-first. */
 export const firstTilePath = (tree: WorkspaceTree): readonly number[] =>
@@ -117,34 +111,6 @@ export const tilePathContaining = (
   }
   return null
 }
-
-/**
- * The Board, as a tree: one tile per context across a root row, ratios
- * seeded from what each context earns (`board-sizing` — a wide column is a
- * ratio and a half, a stub a half). The renderer's own width law, spoken
- * in ratios. Empty is no tree at all.
- */
-export const flattenToColumns = (
-  ids: readonly string[],
-  weightFor: (id: string) => number,
-): WorkspaceTree | null => {
-  if (ids.length === 0) return null
-  if (ids.length === 1) return tile([ids[0]!])
-  return {
-    kind: "split",
-    direction: "row",
-    children: ids.map((id) => ({ node: tile([id]), ratio: weightFor(id) })),
-  }
-}
-
-/** The tabs reading: every context in one tile, `active` in front. */
-export const gatherToOneTile = (
-  ids: readonly string[],
-  active: string | null,
-): WorkspaceTree | null =>
-  ids.length === 0
-    ? null
-    : tile(ids, active !== null && ids.includes(active) ? active : ids[0]!)
 
 /**
  * One recursive pass for every structural edit: map each tile, dissolve
@@ -233,19 +199,20 @@ export const splitTileAt = (
 }
 
 /**
- * The hand lets a tab go over a tile's middle: the tab joins the tile and
- * stands in front. `beforeTabId` places it in the bar — the same call,
- * aimed at the tile it already lives in, is the bar's reorder. The tile
- * it left dissolves if it kept nothing.
+ * The hand puts a tab in a tile's bar: dropped over the middle from
+ * anywhere, or taken from the picker. `beforeTabId` places it in the bar;
+ * the same call aimed at the tile it already lives in is the bar's
+ * reorder. A context held elsewhere leaves that tile, which dissolves if
+ * it kept nothing; a context held nowhere simply joins.
  */
-export const moveTab = (
+export const placeTab = (
   tree: WorkspaceTree,
   tabId: string,
   targetPath: readonly number[],
   beforeTabId?: string,
 ): WorkspaceTree | null => {
   const target = tileAtPath(tree, targetPath)
-  if (target === null || !treeTabs(tree).includes(tabId)) return null
+  if (target === null) return null
   if (
     beforeTabId !== undefined &&
     !target.tabs.includes(beforeTabId)
@@ -281,6 +248,19 @@ export const moveTab = (
     return { ...base, tabs, active: tabId }
   })
 }
+
+/**
+ * The hand closes a tab: the context leaves the workspace and waits,
+ * unplaced, for the picker or a search to bring it back. The tile it
+ * empties dissolves; a tree that kept nothing is no tree at all.
+ */
+export const closeTab = (
+  tree: WorkspaceTree,
+  tabId: string,
+): WorkspaceTree | null =>
+  treeTabs(tree).includes(tabId)
+    ? rebuild(tree, (tileNode) => withoutTab(tileNode, tabId))
+    : tree
 
 /** The tab stands in front of its tile. Already front is no edit. */
 export const activateTab = (
@@ -351,66 +331,6 @@ export const adjustDivider = (
     }
   }
   return setIn(tree, 0)
-}
-
-/**
- * A flat Board's columns, reordered by the hand. Only a pure board shape
- * takes the permutation — anything a hand has joined is edited by moving
- * tabs, not by renumbering the row.
- */
-export const reorderFlatTree = (
-  tree: WorkspaceTree,
-  orderedIds: readonly string[],
-): WorkspaceTree => {
-  if (!isPureBoardShape(tree)) return tree
-  const rank = new Map(orderedIds.map((id, index) => [id, index]))
-  const children = [...tree.children].sort(
-    (a, b) =>
-      (rank.get((a.node as WorkspaceTile).tabs[0]!) ?? 0) -
-      (rank.get((b.node as WorkspaceTile).tabs[0]!) ?? 0),
-  )
-  return children.every((child, index) => child === tree.children[index])
-    ? tree
-    : { ...tree, children }
-}
-
-/**
- * Coverage: contexts the board gained join the tree. A pure board grows a
- * column apiece; any other shape takes them as inactive tabs of the active
- * tile (the one holding `activeId`, the tree's first when there is none).
- * No newcomers is the same tree, reference-identical.
- */
-export const admitNewcomers = (
-  tree: WorkspaceTree,
-  liveIds: readonly string[],
-  activeId: string | null,
-  weightFor: (id: string) => number,
-): WorkspaceTree => {
-  const held = new Set(treeTabs(tree))
-  const newcomers = liveIds.filter((id) => !held.has(id))
-  if (newcomers.length === 0) return tree
-  if (isPureBoardShape(tree)) {
-    return {
-      ...tree,
-      children: [
-        ...tree.children,
-        ...newcomers.map((id) => ({ node: tile([id]), ratio: weightFor(id) })),
-      ],
-    }
-  }
-  const home =
-    (activeId !== null ? tilePathContaining(tree, activeId) : null) ??
-    firstTilePath(tree)
-  return (
-    rebuild(tree, (tileNode, path) => {
-      const isHome =
-        path.length === home.length &&
-        path.every((index, depth) => index === home[depth])
-      return isHome
-        ? { ...tileNode, tabs: [...tileNode.tabs, ...newcomers] }
-        : tileNode
-    }) ?? tree
-  )
 }
 
 /**

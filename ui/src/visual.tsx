@@ -7,7 +7,7 @@ import {
 } from "./board-preferences"
 import { getVisualState, getVisualClientOptions } from "./visual-fixtures"
 import { createVisualTendClient } from "./visual-client"
-import { gatherToOneTile, type WorkspaceTree } from "./workspace-layout"
+import type { WorkspaceTree } from "./workspace-layout"
 
 const params = new URLSearchParams(window.location.search)
 const stateName = params.get("state") ?? "populated"
@@ -15,32 +15,19 @@ const state = getVisualState(stateName)
 const client = createVisualTendClient(state, getVisualClientOptions(stateName))
 const rootElement = document.querySelector("#root")
 
-/* Deterministic workspace screenshots: single is the browser-like default;
-   nested is a stable hand-authored split with every remaining context
-   tabbed into its first tile. Old mode URLs map onto those two fixtures. */
-const oldMode = params.get("mode")
-const layoutParam =
-  params.get("layout") ??
-  (oldMode === "board" || oldMode === "tabs"
-      ? "single"
-      : oldMode === "grid"
-        ? "nested"
-        : null)
+/* Deterministic workspace screenshots: single gathers everything into one
+   tile's tabs; nested is a stable hand-authored split with the remaining
+   contexts tabbed into its first tile. */
+const layoutParam = params.get("layout")
 const contextIds = state.snapshot?.contexts.map((context) => context.id) ?? []
 const nestedTree = (ids: readonly string[]): WorkspaceTree | null => {
-  if (ids.length < 3) {
-    return ids.length === 0
-      ? null
-      : ids.length === 1
-        ? gatherToOneTile(ids, ids[0]!)
-        : {
-            kind: "split",
-            direction: "row",
-            children: ids.map((id) => ({
-              node: { kind: "tile", tabs: [id], active: id },
-              ratio: 1,
-            })),
-          }
+  if (ids.length === 0) return null
+  if (ids.length === 1 || ids.length === 2) {
+    return {
+      kind: "tile",
+      tabs: [...ids],
+      active: ids[0]!,
+    }
   }
   const first = ids[0]!
   const second = ids[1]!
@@ -72,7 +59,11 @@ const nestedTree = (ids: readonly string[]): WorkspaceTree | null => {
   }
 }
 if (layoutParam === "single") {
-  setWorkspaceTree(gatherToOneTile(contextIds, contextIds[0] ?? null))
+  setWorkspaceTree(
+    contextIds.length === 0
+      ? null
+      : { kind: "tile", tabs: [...contextIds], active: contextIds[0]! },
+  )
   setWorkspaceActiveContext(contextIds[0] ?? null)
 } else if (layoutParam === "nested") {
   setWorkspaceTree(nestedTree(contextIds))

@@ -162,24 +162,6 @@ describe("a column's title bar holds one line", () => {
   })
 })
 
-describe("a column under the hand", () => {
-  /* The pinned width must beat the sizing law (flex none), and must yield
-     the moment the Board folds into the focus rail — a hand's number is
-     Board language, not rail language. */
-  test("stands at the hand's number and never flexes", () => {
-    expect(declaration(".context-region--hand", "width")).toBe(
-      "var(--hand-width)",
-    )
-    expect(rule(".context-region--hand")).toContain("flex-none")
-  })
-
-  test("folded into the rail, the hand lets go", () => {
-    expect(
-      declaration(".board-scroll--focus .context-region--hand", "width"),
-    ).toBe("auto")
-  })
-})
-
 describe("a stub column", () => {
   /* An unreachable machine with nothing running costs a name's width, not a
      column's — and it is `flex-none`, so the row's growth never gives it
