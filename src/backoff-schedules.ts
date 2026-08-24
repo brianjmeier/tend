@@ -3,7 +3,7 @@ import {
   Effect,
   Schedule,
   ScheduleDecision,
-  ScheduleIntervals,
+  ScheduleInterval,
 } from "effect"
 
 /**
@@ -77,19 +77,26 @@ export const backoffFrom = <State>(
 }
 
 /** The same policy as a real Schedule with Duration outputs — the face
- *  Effect.retry and friends consume. */
+ *  Effect.retry and friends consume. The continuation interval starts at
+ *  now + delay: that start is what a driver waits for, so the policy's
+ *  delay is the wait, not merely its output. */
 export const scheduleFrom = <State>(
   policy: DelayPolicy<State>,
 ): Schedule.Schedule<Duration.Duration> =>
   Schedule.makeWithState<State, unknown, Duration.Duration>(
     policy.initialState,
-    (_now, _input, state) =>
+    (now, _input, state) =>
       Effect.sync(() => {
         const [next, delayMs] = policy.step(state)
         return [
           next,
           Duration.millis(delayMs),
-          ScheduleDecision.continue(ScheduleIntervals.empty),
+          ScheduleDecision.continueWith(
+            /* The interval's start is what a driver waits for; a zero-width
+               interval wedges Effect.retry's sleep computation, so the
+               window is one millisecond wide. */
+            ScheduleInterval.make(now + delayMs, now + delayMs + 1),
+          ),
         ]
       }),
   )
