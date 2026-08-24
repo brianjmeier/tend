@@ -126,6 +126,21 @@ export const createPackagedLinuxArtifactDescriptorReader = (
       }))
 }
 
+/** Same law for the package's heavy bytes: the runtime archive and the
+ *  daemon bundle are immutable for the daemon lifetime, so every machine
+ *  behind the gateway shares one read — and one hash — instead of paying
+ *  a fresh 64 MiB disk read inside every deploy. */
+const sharedPackagedBytesReader = (
+  path: string,
+  maximumSize: number,
+): (() => Promise<Uint8Array<ArrayBuffer>>) => {
+  let reading: Promise<Uint8Array<ArrayBuffer>> | undefined
+  return () =>
+    (reading ??= readPackagedArtifact(path, maximumSize).catch(() => {
+      throw packagedArtifactRefused()
+    }))
+}
+
 /** Production gateway: identity, ControlMaster, carried daemon and tunneled
  * client collapse behind the public Machine-shaped boundary. */
 export const createSshMachineGateway = (options: {
@@ -200,16 +215,14 @@ export const createSshMachineGateway = (options: {
           ? {}
           : { remoteRoot: options.remoteRoot }),
         readArtifactDescriptor,
-        readRuntimeArchive: () =>
-          readPackagedArtifact(
-            options.linuxRuntimePath,
-            LINUX_RUNTIME_ARCHIVE_MAX_BYTES,
-          ),
-        readDaemonBundle: () =>
-          readPackagedArtifact(
-            options.linuxDaemonBundlePath,
-            LINUX_DAEMON_BUNDLE_MAX_BYTES,
-          ),
+        readRuntimeArchive: sharedPackagedBytesReader(
+          options.linuxRuntimePath,
+          LINUX_RUNTIME_ARCHIVE_MAX_BYTES,
+        ),
+        readDaemonBundle: sharedPackagedBytesReader(
+          options.linuxDaemonBundlePath,
+          LINUX_DAEMON_BUNDLE_MAX_BYTES,
+        ),
         ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
       })
       let client: DaemonChannelClient | undefined

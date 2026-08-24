@@ -27,6 +27,7 @@ import type { ConversationState } from "./conversation/conversation-state"
 import { createConversationStreamSource } from "./conversation/conversation-stream"
 import {
   projectSnapshot,
+  type StateDocument,
   type StoredInvocationAnswer,
   type WireSnapshot,
 } from "./state-document"
@@ -50,6 +51,10 @@ const WIRE_PROTOCOL_VERSION = 1
  * within it, retries are safe everywhere.
  */
 const MAX_STORED_INVOCATIONS = 512
+/* Completed-but-unpersisted answers wait here for a retry to store them. A
+   persistence failure that is never retried must not pin its answer payload
+   forever, so the waiting set is bounded the same way the store is. */
+const MAX_COMPLETED_INVOCATIONS = 64
 const contextViewRoutePattern = new RegExp(CONTEXT_VIEW_ROUTE_PATTERN)
 const globallyOpenReadProcedures = new Set([
   "sessions.archived",
@@ -182,12 +187,24 @@ export const startDaemonServer = async (options: {
     | undefined
 }): Promise<DaemonServer> => {
   const { socketPath, writer, procedures } = options
+  /* The projection is pure in the document, and the writer bumps the
+     revision on every commit — so one projection per revision can be shared
+     by every subscriber instead of rebuilt per connection per write. */
+  let projectedRevision = -1
+  let projectedSnapshot: WireSnapshot | undefined
+  const snapshotFor = (document: StateDocument): WireSnapshot => {
+    if (document.revision !== projectedRevision || projectedSnapshot === undefined) {
+      projectedSnapshot = projectSnapshot(document)
+      projectedRevision = document.revision
+    }
+    return projectedSnapshot
+  }
   const snapshots: SnapshotSource =
     options.snapshots ??
     {
-      current: () => projectSnapshot(writer.current()),
+      current: () => snapshotFor(writer.current()),
       subscribe: (subscriber) =>
-        writer.subscribe((document) => subscriber(projectSnapshot(document))),
+        writer.subscribe((document) => subscriber(snapshotFor(document))),
     }
   const daemonInstanceId = crypto.randomUUID()
   const deploymentIdentity =
@@ -668,6 +685,12 @@ export const startDaemonServer = async (options: {
         }
       }
       completedInvocations.set(storedInvocationId, answer)
+      if (
+        completedInvocations.size > MAX_COMPLETED_INVOCATIONS &&
+        completedInvocations.keys().next().value !== storedInvocationId
+      ) {
+        completedInvocations.delete(completedInvocations.keys().next().value!)
+      }
       await storeAnswer(storedInvocationId, answer, hasRetainAnswer)
       completedInvocations.delete(storedInvocationId)
       return answer
@@ -676,6 +699,25 @@ export const startDaemonServer = async (options: {
         inFlightInvocations.delete(storedInvocationId)
       })
     inFlightInvocations.set(storedInvocationId, running)
+    /* A caller that disconnects must not park this handler — and the
+       shutdown drain with it — until the procedure finishes. The work
+       itself keeps running: its answer still becomes the durable replay
+       for duplicates and retries. Only the wait is raced. */
+    if (signal !== undefined) {
+      const disconnected = new Promise<never>((_, reject) => {
+        signal!.addEventListener(
+          "abort",
+          () =>
+            reject(
+              new ProcedureInfrastructureFailure(
+                "The Tend caller left before the answer arrived.",
+              ),
+            ),
+          { once: true },
+        )
+      })
+      return answerResponse(await Promise.race([running, disconnected]))
+    }
     return answerResponse(await running)
   }
 

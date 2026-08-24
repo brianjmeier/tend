@@ -349,9 +349,13 @@ export const startContextHosting = (options: {
    *  can still wait for every activation it owned. */
   const managedRetirements = new Set<Promise<void>>()
   /** Loop hosts retire independently from their activation's managed-work
-   *  scope. Memoize each stop and retain pending or rejected drains so a later
-   *  host shutdown cannot lose an old loop after its directory pointer moves. */
+   *  scope. Memoize each stop; pending drains stay in the set so a later
+   *  host shutdown cannot lose an old loop after its directory pointer
+   *  moves. A settled drain leaves the set — a rejected one leaves its
+   *  reason behind, bounded, for shutdown to still report. */
   const loopRetirements = new Set<Promise<void>>()
+  const loopRetirementFailures: unknown[] = []
+  const LOOP_RETIREMENT_FAILURE_BUDGET = 16
   const loopRetirementByHost = new WeakMap<LoopHost, Promise<void>>()
   let stopped = false
   let stopPromise: Promise<void> | undefined
@@ -395,7 +399,12 @@ export const startContextHosting = (options: {
     loopRetirements.add(drain)
     void drain.then(
       () => loopRetirements.delete(drain),
-      () => undefined,
+      (error) => {
+        loopRetirements.delete(drain)
+        if (loopRetirementFailures.length < LOOP_RETIREMENT_FAILURE_BUDGET) {
+          loopRetirementFailures.push(error)
+        }
+      },
     )
     return drain
   }
@@ -813,7 +822,11 @@ export const startContextHosting = (options: {
     let config: ContextConfig
     try {
       config = await loadContextBundle({ bundlePath: pin.contextPath })
-    } catch {
+    } catch (error) {
+      console.error(
+        `[tend] pin restore for ${state.name} failed:`,
+        error instanceof Error ? error.message : error,
+      )
       return "invalid"
     }
     if (config.machine.transport !== "local") {
@@ -2090,10 +2103,17 @@ export const startContextHosting = (options: {
           ...loopRetirements,
           ...managedRetirements,
         ])
-        const failure = results.find(
-          (result): result is PromiseRejectedResult =>
-            result.status === "rejected",
-        )
+        const failure =
+          results.find(
+            (result): result is PromiseRejectedResult =>
+              result.status === "rejected",
+          ) ??
+          (loopRetirementFailures.length > 0
+            ? {
+                status: "rejected" as const,
+                reason: loopRetirementFailures[0],
+              }
+            : undefined)
         if (failure !== undefined) throw failure.reason
       })()
       return stopPromise

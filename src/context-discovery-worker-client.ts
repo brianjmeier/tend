@@ -11,6 +11,11 @@ import {
 } from "./context-discovery-worker-protocol"
 
 const MAXIMUM_WORKER_RESPONSE_BYTES = 100 * 1024 * 1024
+/* Generous: a large context tree legitimately takes the worker seconds.
+   But a wedged worker must never freeze hosting — every consumer awaits
+   this job, and the single-flight poll would coalesce onto it forever.
+   Expiry kills the child and speaks; the next poll retries fresh. */
+const DEFAULT_WORKER_TIMEOUT_MS = 120_000
 
 const workerCommand = (
   requestPath: string,
@@ -74,7 +79,9 @@ const decodeResponse = (value: unknown): ContextDiscoveryWorkerResponse => {
  */
 export const invokeContextDiscoveryWorker = async (
   request: ContextDiscoveryWorkerRequest,
+  options?: { readonly timeoutMs?: number },
 ): Promise<unknown> => {
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_WORKER_TIMEOUT_MS
   const directory = await mkdtemp(join(tmpdir(), "tend-context-discovery-"))
   const requestPath = join(directory, "request.json")
   const responsePath = join(directory, "response.json")
@@ -86,7 +93,28 @@ export const invokeContextDiscoveryWorker = async (
       stdout: "ignore",
       stderr: "ignore",
     })
-    const exitCode = await child.exited
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const wedged = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () =>
+          reject(
+            new Error(
+              "The context discovery worker exceeded its time budget.",
+            ),
+          ),
+        timeoutMs,
+      )
+    })
+    let exitCode: number
+    try {
+      exitCode = await Promise.race([child.exited, wedged])
+    } catch (error) {
+      child.kill()
+      await child.exited.catch(() => undefined)
+      throw error
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
+    }
     if (exitCode !== 0) {
       throw new Error("The context discovery worker stopped unexpectedly.")
     }

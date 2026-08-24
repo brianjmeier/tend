@@ -99,6 +99,19 @@ export const claimDaemonLock = async (options: {
       ) {
         throw lockIssue()
       }
+      /* Verify once more through a fresh descriptor immediately before the
+         removal: a lock swapped in between the check and the unlink would
+         otherwise delete a stranger's file. */
+      const verified = await open(options.path, "r").catch(() => undefined)
+      if (verified === undefined) throw lockIssue()
+      try {
+        const standing = await verified.stat()
+        if (standing.dev !== before.dev || standing.ino !== before.ino) {
+          throw lockIssue()
+        }
+      } finally {
+        await verified.close().catch(() => undefined)
+      }
       await unlink(options.path)
       continue
     }

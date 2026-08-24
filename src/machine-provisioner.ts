@@ -1611,6 +1611,17 @@ sync -f "$root"
 const unavailable = (machineId: string): Error =>
   new Error(machineUnreachableMessage(machineId))
 
+/* Heavy remote work needs more than the control-command budget: an upload
+   may crawl over a slow link, and a hash or gunzip reads the artifact from
+   the remote's disk. The floors assume pessimistic throughput, not the
+   happy path — an aborted mid-upload deploy would otherwise retry into the
+   same deadline forever. */
+const UPLOAD_TIMEOUT_MS_PER_MIB = 2_000 // ≥ 512 KiB/s sustained
+const uploadTimeoutMs = (bytes: number): number =>
+  60_000 + Math.ceil((bytes / (1024 * 1024)) * UPLOAD_TIMEOUT_MS_PER_MIB)
+const REMOTE_HASH_TIMEOUT_MS = 120_000 // sha256 over ≤256 MiB, loaded disk
+const REMOTE_INSTALL_TIMEOUT_MS = 300_000 // gunzip + double hash + writes
+
 const isTransientUnavailable = (machineId: string, error: unknown): boolean =>
   error instanceof Error &&
   !(error instanceof AggregateError) &&
@@ -1784,8 +1795,11 @@ export const createRemoteDaemonProvisioner = (options: {
         throw unavailable(options.connection.id)
       }))
 
-  const requireSuccess = async (argv: readonly string[]): Promise<void> => {
-    const answer = await runRemote(argv)
+  const requireSuccess = async (
+    argv: readonly string[],
+    runOptions?: Parameters<SshConnection["runRemote"]>[1],
+  ): Promise<void> => {
+    const answer = await runRemote(argv, runOptions)
     if (answer.exitCode !== 0) throw unavailable(options.connection.id)
   }
 
@@ -1889,13 +1903,17 @@ export const createRemoteDaemonProvisioner = (options: {
     script: string,
     argv: readonly string[],
   ): Promise<"missing" | "present"> => {
-    const answer = await runRemote([
-      "sh",
-      "-c",
-      script,
-      "tend-artifact-state",
-      ...argv,
-    ])
+    const answer = await runRemote(
+      [
+        "sh",
+        "-c",
+        script,
+        "tend-artifact-state",
+        ...argv,
+      ],
+      /* The state check hashes the artifact on the remote's disk. */
+      { timeoutMs: REMOTE_HASH_TIMEOUT_MS },
+    )
     if (answer.exitCode === 0) return "present"
     if (answer.exitCode === 2) return "missing"
     throw unavailable(options.connection.id)
@@ -2312,6 +2330,8 @@ export const createRemoteDaemonProvisioner = (options: {
     }
 
     await raceLifetime(() => options.connection.ensureMaster())
+    /* Sequential by law: the first deviation refuses the machine, and no
+       further command is issued to a target that already failed a check. */
     const system = await directRunRemote(["uname", "-s"])
     if (
       system.exitCode !== 0 ||
@@ -2512,6 +2532,10 @@ export const createRemoteDaemonProvisioner = (options: {
         const bundleDirectory = `${artifactRoot}/daemon-${options.buildId}-${bundleDigest}`
         const bundlePath = `${bundleDirectory}/daemon.mjs`
 
+        /* Sequential by law: every command under the transaction lock is
+           gated by the previous command's ownership proof, so a holder exit
+           aborts before any later remote mutation. Parallel pipelines would
+           let a command escape that gate. */
         const runtimeState = await artifactState(ARTIFACT_STATE, [
           runtimeDirectory,
           runtimePath,
@@ -2536,7 +2560,10 @@ export const createRemoteDaemonProvisioner = (options: {
           artifactRoot,
           remoteUid,
         ])
-        if (runtimeState === "missing") {
+        /* The two artifacts stage into independent directories through the
+           one multiplexed connection. */
+        const stageRuntime = async (): Promise<void> => {
+          if (runtimeState !== "missing") return
           const stage = `${runtimeDirectory}.incoming-${stageSuffix()}`
           try {
             await requireSuccess([
@@ -2555,32 +2582,40 @@ export const createRemoteDaemonProvisioner = (options: {
                 "tend-upload-runtime",
                 `${stage}/runtime.gz`,
               ],
-              { stdin: runtimeArchive },
+              {
+                stdin: runtimeArchive,
+                timeoutMs: uploadTimeoutMs(runtimeArchiveBytes),
+              },
             )
             if (uploaded.exitCode !== 0)
               throw unavailable(options.connection.id)
-            await requireSuccess([
-              "sh",
-              "-c",
-              INSTALL_RUNTIME,
-              "tend-install-runtime",
-              stage,
-              `${stage}/runtime.gz`,
-              `${stage}/runtime`,
-              remoteUid,
-              runtimeArchiveDigest,
-              runtimeDigest,
-              String(runtimeArchiveBytes),
-              String(runtimeBytes),
-              runtimeDirectory,
-            ])
+            await requireSuccess(
+              [
+                "sh",
+                "-c",
+                INSTALL_RUNTIME,
+                "tend-install-runtime",
+                stage,
+                `${stage}/runtime.gz`,
+                `${stage}/runtime`,
+                remoteUid,
+                runtimeArchiveDigest,
+                runtimeDigest,
+                String(runtimeArchiveBytes),
+                String(runtimeBytes),
+                runtimeDirectory,
+              ],
+              /* The install gunzips and double-hashes the artifact. */
+              { timeoutMs: REMOTE_INSTALL_TIMEOUT_MS },
+            )
           } catch (error) {
             await cleanStage(stage)
             throw error
           }
         }
 
-        if (bundleState === "missing") {
+        const stageBundle = async (): Promise<void> => {
+          if (bundleState !== "missing") return
           const stage = `${bundleDirectory}.incoming-${stageSuffix()}`
           try {
             await requireSuccess([
@@ -2599,7 +2634,10 @@ export const createRemoteDaemonProvisioner = (options: {
                 "tend-upload-bundle",
                 `${stage}/daemon.mjs`,
               ],
-              { stdin: daemonBundle },
+              {
+                stdin: daemonBundle,
+                timeoutMs: uploadTimeoutMs(bundleBytes),
+              },
             )
             if (uploaded.exitCode !== 0)
               throw unavailable(options.connection.id)
@@ -2620,6 +2658,11 @@ export const createRemoteDaemonProvisioner = (options: {
             throw error
           }
         }
+
+        /* Sequential by the same law: each command's ownership proof gates
+           the next, so the two artifacts stage one after the other. */
+        await stageRuntime()
+        await stageBundle()
 
         const activeDirectory = `${root}/active`
         const activeRuntimePath = `${activeDirectory}/runtime`
@@ -2776,6 +2819,14 @@ export const createRemoteDaemonProvisioner = (options: {
         retainedMaintenanceFailure = undefined
       } catch (error) {
         if (isStoppedCancellation(error)) throw error
+        /* The failure stays retained for the next deploy's report, but the
+           real cause is named here, now — not attributed later to a deploy
+           that actually succeeded. */
+        console.error(
+          `[tend] remote artifact maintenance failed on "${options.connection.id}" ` +
+            `(the next deploy will report it):`,
+          error instanceof Error ? error.message : error,
+        )
         retainedMaintenanceFailure = error
       }
     } catch (error) {

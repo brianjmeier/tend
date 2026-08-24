@@ -251,6 +251,9 @@ export type SshConnection = {
     options?: {
       readonly stdin?: Uint8Array | string
       readonly signal?: AbortSignal
+      /** Raises the command deadline for heavy payloads and remote hashes;
+       * the default stays the control-command budget. */
+      readonly timeoutMs?: number
     },
   ): Promise<SshCommandResult>
   /** A dedicated non-multiplexed channel whose held-open stdin is an EOF
@@ -402,6 +405,10 @@ export const createSshConnectionPool = (options: {
     string,
     SshConnection & { close(): Promise<void> }
   >()
+  /* Aliases are static configuration: one `ssh -G` resolution per alias is
+     enough for the pool's lifetime. A failed resolution is not cached —
+     the next caller retries. */
+  const identityCache = new Map<string, Promise<string>>()
   const resolutionAborts = new Set<AbortController>()
   const resolutionRuns = new Set<Promise<void>>()
   const retireProcess = createSshProcessRetirer(sleep)
@@ -410,6 +417,8 @@ export const createSshConnectionPool = (options: {
 
   const resolveIdentity = (host: string): Promise<string> => {
     if (closed) return Promise.reject(resolutionError())
+    const cached = identityCache.get(host)
+    if (cached !== undefined) return cached
     const controller = new AbortController()
     resolutionAborts.add(controller)
     const timeout = setTimeout(() => controller.abort(), remoteCommandTimeoutMs)
@@ -418,6 +427,10 @@ export const createSshConnectionPool = (options: {
       options.runner,
       controller.signal,
     )
+    const resolution = abortable(underlying, controller.signal, resolutionError)
+    resolution.catch(() => {
+      identityCache.delete(host)
+    })
     const drain = underlying
       .then(
         () => undefined,
@@ -429,7 +442,8 @@ export const createSshConnectionPool = (options: {
         resolutionRuns.delete(drain)
       })
     resolutionRuns.add(drain)
-    return abortable(underlying, controller.signal, resolutionError)
+    identityCache.set(host, resolution)
+    return resolution
   }
 
   const makeConnection = (id: string, host: string) => {
@@ -457,12 +471,15 @@ export const createSshConnectionPool = (options: {
     let remoteProcessExitObservationFailed = false
 
     /** Every short SSH control or remote command crosses one custody seam:
-     * admission check, deadline, abort signal, and shutdown registry. */
+     * admission check, deadline, abort signal, and shutdown registry. A
+     * caller carrying a heavy payload or a remote hash may raise the
+     * deadline; the default stays the control-command budget. */
     const runSshCommand = async (
       argv: readonly string[],
       runOptions?: {
         readonly stdin?: Uint8Array | string
         readonly signal?: AbortSignal
+        readonly timeoutMs?: number
       },
       allowDuringShutdown = false,
     ): Promise<SshCommandResult> => {
@@ -478,7 +495,7 @@ export const createSshConnectionPool = (options: {
       remoteRunAborts.add(controller)
       const timeout = setTimeout(
         () => controller.abort(),
-        remoteCommandTimeoutMs,
+        runOptions?.timeoutMs ?? remoteCommandTimeoutMs,
       )
       const callerSignal = runOptions?.signal
       const signal =
@@ -1088,6 +1105,7 @@ export const createSshConnectionPool = (options: {
     stop: () => {
       if (stopping !== undefined) return stopping
       closed = true
+      identityCache.clear()
       for (const controller of resolutionAborts) controller.abort()
       stopping = Promise.allSettled([
         ...[...connections.values()].map((entry) => entry.close()),

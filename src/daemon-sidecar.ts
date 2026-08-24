@@ -52,7 +52,11 @@ import {
 } from "./remote-contexts"
 import { createRemoteProcedureRouter } from "./remote-routing"
 import { createSnapshotMerger } from "./snapshot-merge"
-import { projectSnapshot } from "./state-document"
+import {
+  projectSnapshot,
+  type StateDocument,
+  type WireSnapshot,
+} from "./state-document"
 import { openStateWriter } from "./state-writer"
 
 /* Arc D ships the exact tested Pi-extension bytes inside this executable;
@@ -237,14 +241,27 @@ const boot = bootDaemonWithRollback({
     await conversations.bootReconcile()
     sessions.wireConversations(conversations)
 
+    let projectedRevision = -1
+    let projectedSnapshot: WireSnapshot | undefined
+    const snapshotFor = (document: StateDocument): WireSnapshot => {
+      if (
+        document.revision !== projectedRevision ||
+        projectedSnapshot === undefined
+      ) {
+        projectedSnapshot = projectSnapshot(document)
+        projectedRevision = document.revision
+      }
+      return projectedSnapshot
+    }
     const mergedSnapshots =
       machineId === "local"
         ? createSnapshotMerger({
+            /* One projection per writer revision, shared by subscribers. */
             local: {
-              current: () => projectSnapshot(writer.current()),
+              current: () => snapshotFor(writer.current()),
               subscribe: (subscriber) =>
                 writer.subscribe((document) =>
-                  subscriber(projectSnapshot(document)),
+                  subscriber(snapshotFor(document)),
                 ),
             },
           })
@@ -381,8 +398,10 @@ const boot = bootDaemonWithRollback({
       resolveProcedure:
         routedProcedures?.resolveProcedure ?? localActionResolver,
     })
-    custody.addOwner(() => server.stop())
+    /* Own the bound socket immediately: any failure between the bind and a
+       later capture would leave the socket file orphaned past shutdown. */
     await socketEndpoint.capture()
+    custody.addOwner(() => server.stop())
     custody.checkpoint()
     hosting.startPolling()
     custody.checkpoint()

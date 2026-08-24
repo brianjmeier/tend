@@ -29,7 +29,9 @@
  * session file; the state document never carries them.
  */
 
-import { mkdir, readFile, stat } from "node:fs/promises"
+import { mkdir, stat } from "node:fs/promises"
+import { createReadStream } from "node:fs"
+import { createInterface } from "node:readline"
 import { join } from "node:path"
 
 import { createProgramAdapterPathPolicy } from "../program-adapters/source"
@@ -97,15 +99,6 @@ const RESTING_TRANSCRIPT_MAX_BYTES = 64 * 1024 * 1024
 export const readRestingTranscript = async (
   sessionFile: string,
 ): Promise<unknown[]> => {
-  let text: string
-  try {
-    /* The bound is judged on the FILE's bytes, before anything loads. */
-    const stats = await stat(sessionFile)
-    if (!stats.isFile() || stats.size > RESTING_TRANSCRIPT_MAX_BYTES) return []
-    text = await readFile(sessionFile, "utf8")
-  } catch {
-    return []
-  }
   type Entry = {
     id?: unknown
     parentId?: unknown
@@ -113,14 +106,27 @@ export const readRestingTranscript = async (
     message?: unknown
   }
   const entries: Entry[] = []
-  for (const line of text.split("\n")) {
-    if (line.trim() === "") continue
-    try {
-      const parsed = JSON.parse(line) as Entry
-      if (typeof parsed === "object" && parsed !== null) entries.push(parsed)
-    } catch {
-      /* pi's file, pi's business */
+  try {
+    /* The bound is judged on the FILE's bytes, before anything loads. The
+       lines stream: a 64 MiB transcript must not also exist twice as a
+       string plus a split array just to be parsed. */
+    const stats = await stat(sessionFile)
+    if (!stats.isFile() || stats.size > RESTING_TRANSCRIPT_MAX_BYTES) return []
+    const lines = createInterface({
+      input: createReadStream(sessionFile, { encoding: "utf8" }),
+      crlfDelay: Infinity,
+    })
+    for await (const line of lines) {
+      if (line.trim() === "") continue
+      try {
+        const parsed = JSON.parse(line) as Entry
+        if (typeof parsed === "object" && parsed !== null) entries.push(parsed)
+      } catch {
+        /* pi's file, pi's business */
+      }
     }
+  } catch {
+    return []
   }
   const byId = new Map<string, Entry>()
   for (const entry of entries) {
@@ -252,7 +258,8 @@ export type ConversationHost = {
     thinkingLevels: unknown
     stats: unknown
   }>
-  /** The in-memory snapshot — running, or retained from the last exit. */
+  /** The in-memory snapshot — defined only while a child is running; a
+   *  resting session is served from its durable session file. */
   transcript(id: string): ConversationState | undefined
   /** The durable transcript off the session file (decision D5). */
   readRestingTranscript(sessionFile: string): Promise<unknown[]>
@@ -317,9 +324,6 @@ export const createConversationHost = (options: {
   const inheritedPath = options.inheritedPath ?? process.env.PATH
 
   const running = new Map<string, Running>()
-  /** Last snapshot of an exited child, kept for the daemon's lifetime so a
-   *  resting session still shows its transcript without re-reading disk. */
-  const retained = new Map<string, ConversationState>()
   /** Subscribers by session — deliberately OUTSIDE Running, so a stream
    *  opened on a resting session hears the revive, and one opened on a
    *  running session survives its exit. */
@@ -547,7 +551,12 @@ export const createConversationHost = (options: {
     if (running.get(entry.sessionId) !== entry) return
     running.delete(entry.sessionId)
     entry.state = withExit(entry.state, exit)
-    retained.set(entry.sessionId, entry.state)
+    /* The exit snapshot goes to the subscribers standing right now; the
+       state itself is not retained. A later reader takes the durable path —
+       the same one a daemon restart already serves (D5): the stream greets
+       from the record's epoch and `sessions.transcript` reads the session
+       file. A long-lived daemon no longer pins every exited conversation's
+       transcript in memory. */
     broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
     await writeSummary(entry, false)
   }
@@ -830,7 +839,6 @@ export const createConversationHost = (options: {
         running.delete(id)
         await takeChild(entry)
       }
-      retained.delete(id)
       /* An open stream on a killed conversation would otherwise wait
          forever on a socket with no idle timeout — say goodbye first. */
       broadcast(id, { type: "end" })
@@ -874,7 +882,7 @@ export const createConversationHost = (options: {
       running.delete(id)
       await takeChild(entry)
       entry.state = withExit(entry.state, { code: null, stderrTail: "" })
-      retained.set(id, entry.state)
+      /* Not retained — see handleExit: the durable record serves readers. */
       broadcast(id, { type: "snapshot", state: entry.state })
       await writeSummary(entry, false)
     })
@@ -985,12 +993,11 @@ export const createConversationHost = (options: {
         running.delete(id)
         await takeChild(entry)
         entry.state = withExit(entry.state, { code: null, stderrTail: "" })
-        retained.set(id, entry.state)
+        /* Not retained — see handleExit. */
         broadcast(id, { type: "snapshot", state: entry.state })
         await restRecord()
         speakably(`The revived conversation refused its configuration: ${worn}.`)
       }
-      retained.delete(id)
       broadcast(id, { type: "hello", epoch })
       broadcast(id, { type: "snapshot", state: entry.state })
       await writeSummary(entry)
@@ -1142,7 +1149,7 @@ export const createConversationHost = (options: {
   }
 
   const transcript = (id: string): ConversationState | undefined =>
-    running.get(id)?.state ?? retained.get(id)
+    running.get(id)?.state
 
   const subscribe = (
     id: string,

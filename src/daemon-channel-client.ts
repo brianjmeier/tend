@@ -225,27 +225,48 @@ const sessionPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const contextPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
 const fingerprintPattern = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/
 const DAEMON_REQUEST_TIMEOUT_MS = 5_000
+const IDLE_READ_TIMEOUT_MS = 5 * 60_000
 
 export const createDaemonChannelClient = (options: {
   readonly socketPath: string
   readonly machineId: string
   readonly fetch?: UnixFetch
   readonly requestTimeoutMs?: number
+  /** Silence bound for the board stream. The wire sends only on change, so
+   *  quiet is healthy — but a half-dead forwarded tunnel is silent forever
+   *  and would otherwise freeze the reader without any close event. */
+  readonly idleReadTimeoutMs?: number
 }): DaemonChannelClient => {
   const fetchUnix = options.fetch ?? (fetch as UnixFetch)
   const requestTimeoutMs = options.requestTimeoutMs ?? DAEMON_REQUEST_TIMEOUT_MS
+  const idleReadTimeoutMs = options.idleReadTimeoutMs ?? IDLE_READ_TIMEOUT_MS
   const unavailable = (): Error =>
     new Error(machineUnreachableMessage(options.machineId))
+  /* The speakable "machine unreachable" collapse is the contract, but the
+     underlying fault (refusal, reset, bug) must stay observable. Log the
+     first failure of a streak only: a machine that is simply down would
+     otherwise spam on every poll. */
+  let lastLoggedFault: string | undefined
   const request = async (
     path: string,
     init: RequestInit = {},
   ): Promise<Response> => {
     try {
-      return await fetchUnix(`http://tend.local${path}`, {
+      const response = await fetchUnix(`http://tend.local${path}`, {
         ...init,
         unix: options.socketPath,
       })
-    } catch {
+      lastLoggedFault = undefined
+      return response
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      if (detail !== lastLoggedFault) {
+        lastLoggedFault = detail
+        console.error(
+          `[tend] machine ${options.machineId} request to ${path} failed:`,
+          error,
+        )
+      }
       throw unavailable()
     }
   }
@@ -504,8 +525,26 @@ export const createDaemonChannelClient = (options: {
             refuse()
           }
 
+          /* One read, raced against the silence bound. Expiry refuses the
+             stream like any other protocol fault: the caller sees the
+             failure and its reconnect loop opens a fresh channel. */
+          const readChunk = async () => {
+            let timer: ReturnType<typeof setTimeout> | undefined
+            const silent = new Promise<never>((_, reject) => {
+              timer = setTimeout(
+                () => refuse(),
+                idleReadTimeoutMs,
+              )
+            })
+            try {
+              return await Promise.race([reader.read(), silent])
+            } finally {
+              if (timer !== undefined) clearTimeout(timer)
+            }
+          }
+
           for (;;) {
-            const chunk = await reader.read()
+            const chunk = await readChunk()
             if (chunk.done) break
             buffer += decoder.decode(chunk.value, { stream: true })
             if (buffer.length > 4 * 1024 * 1024) refuse()

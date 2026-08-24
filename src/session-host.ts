@@ -2339,6 +2339,12 @@ export const createSessionHost = (options: {
         inFlightPoll = null
         schedulePoll()
       })
+      /* A poll failure (persistence hiccup, writer closing mid-poll) must
+         not surface as a process-killing unhandled rejection; stop() still
+         observes the original promise. */
+      inFlightPoll.catch((error) => {
+        console.error("[tend] alive poll failed:", error)
+      })
     }, ALIVE_POLL_MS)
   }
 

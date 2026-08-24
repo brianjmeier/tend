@@ -362,9 +362,9 @@ describe("the conversation host", () => {
     const rested = recordOf(writer, id)
     if (rested?.run?.kind !== "conversation") throw new Error("unreachable")
     expect(rested.run.summary.status).toBe("exited")
-    /* The retained snapshot survives for the daemon's lifetime. */
-    expect(host.transcript(id)?.status).toBe("exited")
-    expect(host.transcript(id)?.exit?.code).toBe(3)
+    /* The transcript is not retained past exit: the durable record and the
+       session file serve later readers, and the daemon's memory stays flat. */
+    expect(host.transcript(id)).toBeUndefined()
   })
 
   test("subscribers get hello, snapshot, then progress; the settle re-snapshots", async () => {
