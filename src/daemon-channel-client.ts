@@ -1,6 +1,6 @@
 /** Strict client for one local Unix socket, whether native or SSH-forwarded. */
 
-import { MachineUnavailable } from "./machine-failures"
+import { isMachineUnavailable, MachineUnavailable } from "./machine-failures"
 import type { WireContext, WireSession, WireSnapshot } from "./state-document"
 import {
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
@@ -604,9 +604,9 @@ export const createDaemonChannelClient = (options: {
         }
         if (error instanceof DaemonStreamCleanupError) throw error
         if (error instanceof ProtocolRefusal) throw unavailable()
-        if (error instanceof Error && error.message === unavailable().message) {
-          throw error
-        }
+        /* An already-tagged unavailability passes through untouched;
+           anything else collapses into it. */
+        if (isMachineUnavailable(error, options.machineId)) throw error
         throw unavailable()
       } finally {
         if (opened || !handlers.signal?.aborted) handlers.onClosed()

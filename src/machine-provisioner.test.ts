@@ -595,9 +595,9 @@ describe("remote Tend daemon provisioning", () => {
   })
 
   test("retained cache maintenance does not turn transient unavailability fatal", async () => {
-    const transientFailure = new Error(
-      'The machine "brian@dev.internal" is unreachable.',
-    )
+    const transientFailure = new MachineUnavailable({
+      machineId: "brian@dev.internal",
+    })
     const fatalFailure = new Error("forward custody became ambiguous")
     let forwardCalls = 0
     const fake = fakeConnection(
