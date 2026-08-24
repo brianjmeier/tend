@@ -29,6 +29,7 @@ import * as tendSdk from "./tend/index"
 import * as tendTerminals from "./tend/terminals"
 import * as tendAgents from "./tend/agents"
 import { realTimers, type Timers } from "./loop-host"
+import { invokeContextDiscoveryWorker } from "./context-discovery-worker-client"
 
 const TEND_SDK_SYMBOL_KEY = "tend.sdk"
 Reflect.set(globalThis, Symbol.for(TEND_SDK_SYMBOL_KEY), tendSdk)
@@ -195,21 +196,19 @@ export const loadContextBundle = async (options: {
   }
 }
 
-/** Build one context entry into a fresh state file and evaluate it. */
-export const buildContextBundle = async (options: {
-  entryPath: string
-  directoryName: string
-  stateDirectory: string
-  /** Hosting's real clock; tests inject the same narrow timer seam loops use. */
-  timers?: Timers
-}): Promise<ContextBundle> => {
-  const buildsDirectory = join(options.stateDirectory, "context-builds")
-  await mkdir(buildsDirectory, { recursive: true })
-
+/** Build one context entry to bytes — no file, no evaluation. This is the
+ *  half that runs in the disposable worker: Bun's build graph retains
+ *  native memory after every call, and process lifetime is the only
+ *  reliable release boundary (the same law that moved discovery out of
+ *  the daemon). The bytes come back; the daemon writes and evaluates them
+ *  against its own SDK namespace. */
+export const buildContextSourceInProcess = async (
+  entryPath: string,
+): Promise<Uint8Array> => {
   let build: Bun.BuildOutput
   try {
     build = await Bun.build({
-      entrypoints: [options.entryPath],
+      entrypoints: [entryPath],
       format: "esm",
       packages: "bundle",
       plugins: [builtinModulePlugin],
@@ -227,13 +226,45 @@ export const buildContextBundle = async (options: {
       describeFailure("The context could not be built", build.logs),
     )
   }
+  return new Uint8Array(await output.arrayBuffer())
+}
+
+/** Build one context entry in the disposable worker, then evaluate it
+ *  here — evaluation stays in the daemon on purpose: the bundle's
+ *  `defineContext` must BE the daemon's (one SDK, one function identity,
+ *  via the globalThis symbol registry both sides share), and an
+ *  activation means the top level runs where the activation lives. */
+export const buildContextBundle = async (options: {
+  entryPath: string
+  directoryName: string
+  stateDirectory: string
+  /** Hosting's real clock; tests inject the same narrow timer seam loops use. */
+  timers?: Timers
+}): Promise<ContextBundle> => {
+  const buildsDirectory = join(options.stateDirectory, "context-builds")
+  await mkdir(buildsDirectory, { recursive: true })
+
+  const answer = await invokeContextDiscoveryWorker({
+    kind: "build",
+    entryPath: options.entryPath,
+  })
+  if (
+    typeof answer !== "object" ||
+    answer === null ||
+    !("source" in answer) ||
+    typeof (answer as { source: unknown }).source !== "string"
+  ) {
+    throw new Error("The context could not be built.")
+  }
+  const source = new Uint8Array(
+    Buffer.from((answer as { source: string }).source, "base64"),
+  )
 
   buildCounter += 1
   const bundlePath = join(
     buildsDirectory,
     `${options.directoryName}-${buildCounter}.mjs`,
   )
-  const source = new Uint8Array(await output.arrayBuffer())
   await writeFile(bundlePath, source)
 
   try {

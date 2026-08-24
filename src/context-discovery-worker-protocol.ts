@@ -13,6 +13,10 @@ export type ContextDiscoveryWorkerRequest =
       readonly kind: "snapshot"
       readonly directory: string
     }
+  | {
+      readonly kind: "build"
+      readonly entryPath: string
+    }
 
 export type ContextDiscoveryWorkerResponse =
   | { readonly ok: true; readonly value: unknown }

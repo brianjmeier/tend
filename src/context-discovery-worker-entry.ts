@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises"
 import { isAbsolute } from "node:path"
 
+import { buildContextSourceInProcess } from "./context-build"
 import {
   collectContextTransferSnapshotInProcess,
   type DirectoryFingerprint,
@@ -32,6 +33,9 @@ const decodeRequest = (value: unknown): ContextDiscoveryWorkerRequest => {
   ) {
     return { kind: "snapshot", directory: value.directory }
   }
+  if (value.kind === "build" && "entryPath" in value && isAbsolutePath(value.entryPath)) {
+    return { kind: "build", entryPath: value.entryPath }
+  }
   throw new Error("The context discovery worker received an invalid request.")
 }
 
@@ -58,6 +62,15 @@ export const runContextDiscoveryWorker = async (
         value: await collectContextTransferSnapshotInProcess(
           request.directory,
         ),
+      }
+    } else if (request.kind === "build") {
+      /* The build runs here so Bun's build-graph native memory dies with
+         this process; the bytes travel back for the daemon to evaluate
+         against its own SDK namespace. */
+      const source = await buildContextSourceInProcess(request.entryPath)
+      response = {
+        ok: true,
+        value: { source: Buffer.from(source).toString("base64") },
       }
     } else {
       const fingerprints: DirectoryFingerprint[] = []
