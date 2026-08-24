@@ -20,6 +20,7 @@
  */
 
 import { narrateCondition } from "./condition-narration"
+import { loopFailureBackoff, schedulerRetryBackoff } from "./backoff-schedules"
 import type { StateWriter } from "./state-writer"
 import type { ContextProps, Tend } from "./tend/index"
 
@@ -32,10 +33,6 @@ export const realTimers: Timers = {
   setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
   clearTimeout: (handle) => clearTimeout(handle as Parameters<typeof clearTimeout>[0]),
 }
-
-const BACKOFF_CAP_MS = 5 * 60 * 1000
-const SCHEDULER_RETRY_BASE_MS = 1_000
-const SCHEDULER_RETRY_CAP_MS = 30_000
 
 /** The one line of a failure that fits on a frame; the fallback is the
  *  caller's own sentence, because "The loop failed." is wrong on an
@@ -86,11 +83,12 @@ export type LoopHostOptions = {
 export const startLoopHost = (options: LoopHostOptions): LoopHost => {
   const { contextId, everyMs, writer } = options
   const timers = options.timers ?? realTimers
+  const schedulerBackoff = schedulerRetryBackoff()
+  const failureBackoff = loopFailureBackoff(everyMs)
   let stopped = false
   let consecutiveFailures = 0
   let pendingTimer: unknown
   let schedulerRetryTimer: unknown
-  let consecutiveSchedulerFailures = 0
   let currentRun: Promise<void> = Promise.resolve()
   let started = !options.deferFirstRun
 
@@ -115,10 +113,9 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
         pendingTimer = undefined
         runOnce()
       }, delayMs)
-      consecutiveSchedulerFailures = 0
+      schedulerBackoff.reset()
     } catch (error) {
       pendingTimer = undefined
-      consecutiveSchedulerFailures += 1
       await narrate(
         clampDetail(
           error instanceof Error ? error.message : String(error),
@@ -126,14 +123,14 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
       )
       if (stopped) return
       const retryDelay = Math.min(
-        SCHEDULER_RETRY_BASE_MS * 2 ** (consecutiveSchedulerFailures - 1),
-        SCHEDULER_RETRY_CAP_MS,
+        schedulerBackoff.next(),
+        Math.max(1, everyMs),
       )
       schedulerRetryTimer = realTimers.setTimeout(() => {
         schedulerRetryTimer = undefined
         if (stopped) return
         currentRun = schedule(delayMs)
-      }, Math.min(retryDelay, Math.max(1, everyMs)))
+      }, retryDelay)
     }
   }
 
@@ -143,6 +140,7 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
         await options.run(options.handle, options.contextProps())
         if (stopped) return
         consecutiveFailures = 0
+        failureBackoff.reset()
         await narrate(null)
         await schedule(everyMs)
       } catch (error) {
@@ -150,12 +148,7 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
         consecutiveFailures += 1
         const message = error instanceof Error ? error.message : String(error)
         await narrate(clampDetail(message))
-        await schedule(
-          Math.min(
-            everyMs * 2 ** consecutiveFailures,
-            Math.max(BACKOFF_CAP_MS, everyMs),
-          ),
-        )
+        await schedule(failureBackoff.next())
       }
     })()
   }

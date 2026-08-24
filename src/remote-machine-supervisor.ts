@@ -5,6 +5,7 @@ import {
   type DaemonChannelClient,
 } from "./daemon-channel-client"
 import { isMachineUnavailable, MachineUnavailable } from "./machine-failures"
+import { convergenceBackoff } from "./backoff-schedules"
 import type { RemoteSnapshotMachine } from "./snapshot-merge"
 import type { WireSnapshot } from "./state-document"
 
@@ -98,7 +99,7 @@ export const createRemoteMachineSupervisor = (options: {
     | undefined
   let backoffAbort: AbortController | undefined
   let failedOpens = 0
-  let backoffAttempt = 0
+  const backoff = convergenceBackoff()
   let wakeLifecycle: (() => void) | undefined
   let stopped = false
   let stopping: Promise<void> | undefined
@@ -126,12 +127,9 @@ export const createRemoteMachineSupervisor = (options: {
     const controller = new AbortController()
     backoffAbort = controller
     try {
-      await wait(
-        Math.min(100 * 2 ** backoffAttempt, 2_000),
-        controller.signal,
-      )
+      await wait(backoff.peek(), controller.signal)
       if (!controller.signal.aborted) {
-        backoffAttempt = Math.min(backoffAttempt + 1, 5)
+        backoff.commit()
       }
     } catch (error) {
       if (!controller.signal.aborted) throw error
@@ -174,7 +172,7 @@ export const createRemoteMachineSupervisor = (options: {
     }
     adoptedClient = client
     failedOpens = 0
-    backoffAttempt = 0
+    backoff.reset()
     attempt.resolve(client)
     action = "stream"
     return false
@@ -196,7 +194,7 @@ export const createRemoteMachineSupervisor = (options: {
           if (stopped || lifecycleAbort.signal.aborted) return
           opened = true
           failedOpens = 0
-          backoffAttempt = 0
+          backoff.reset()
           publisher = options.snapshots.beginStream(daemonInstanceId, streamId)
         },
         onSnapshot: async (snapshot) => {

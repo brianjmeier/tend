@@ -13,6 +13,7 @@ import {
   MachineUnavailable,
   StoppedCancellation,
 } from "./machine-failures"
+import { startPollBackoff } from "./backoff-schedules"
 import { runActivePairTransaction } from "./provision-activation"
 import {
   deriveArtifactGeneration,
@@ -1874,6 +1875,7 @@ export const createRemoteDaemonProvisioner = (options: {
   }
 
   const awaitStarted = async (socketPath: string): Promise<void> => {
+    const backoff = startPollBackoff()
     for (let attempt = 0; attempt < 30; attempt += 1) {
       const answer = await runRemote(healthCommand(socketPath))
       if (answer.exitCode === 0) {
@@ -1887,7 +1889,7 @@ export const createRemoteDaemonProvisioner = (options: {
         }
         throw unavailable(options.connection.id)
       }
-      await sleep(Math.min(25 * 2 ** attempt, 500))
+      await sleep(backoff.next())
     }
     throw unavailable(options.connection.id)
   }
