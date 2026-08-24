@@ -398,10 +398,12 @@ const boot = bootDaemonWithRollback({
       resolveProcedure:
         routedProcedures?.resolveProcedure ?? localActionResolver,
     })
-    /* Own the bound socket immediately: any failure between the bind and a
-       later capture would leave the socket file orphaned past shutdown. */
-    await socketEndpoint.capture()
+    /* The owner registers synchronously, before the capture can fail: a
+       rejected capture must still find the server in custody for rollback.
+       The bind-to-capture gap is synchronous, so the socket is owned the
+       moment anything can observe it. */
     custody.addOwner(() => server.stop())
+    await socketEndpoint.capture()
     custody.checkpoint()
     hosting.startPolling()
     custody.checkpoint()

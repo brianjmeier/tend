@@ -525,14 +525,20 @@ export const createDaemonChannelClient = (options: {
             refuse()
           }
 
-          /* One read, raced against the silence bound. Expiry refuses the
-             stream like any other protocol fault: the caller sees the
-             failure and its reconnect loop opens a fresh channel. */
+          /* One read, raced against the silence bound. Expiry rejects with
+             the same protocol refusal any other fault would raise — the
+             timer callback must reject, not throw: a throw inside a timer
+             is uncaught at the process level while the race stays pending. */
           const readChunk = async () => {
             let timer: ReturnType<typeof setTimeout> | undefined
             const silent = new Promise<never>((_, reject) => {
               timer = setTimeout(
-                () => refuse(),
+                () =>
+                  reject(
+                    new ProtocolRefusal(
+                      "the board stream went silent past its idle bound",
+                    ),
+                  ),
                 idleReadTimeoutMs,
               )
             })

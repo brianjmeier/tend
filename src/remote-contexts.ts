@@ -160,6 +160,17 @@ export const createSshMachineGateway = (options: {
   const readArtifactDescriptor = createPackagedLinuxArtifactDescriptorReader(
     options.linuxArtifactDescriptorPath,
   )
+  /* One read — and one hash — per gateway, shared by every machine behind
+     it: the package bytes are immutable for the daemon lifetime, so a
+     per-machine copy would retain the runtime archive once each. */
+  const readRuntimeArchive = sharedPackagedBytesReader(
+    options.linuxRuntimePath,
+    LINUX_RUNTIME_ARCHIVE_MAX_BYTES,
+  )
+  const readDaemonBundle = sharedPackagedBytesReader(
+    options.linuxDaemonBundlePath,
+    LINUX_DAEMON_BUNDLE_MAX_BYTES,
+  )
   const pool = createSshConnectionPool({
     runner: options.runner ?? createBunSshProcessRunner(),
     ...(options.uid === undefined ? {} : { uid: options.uid }),
@@ -215,14 +226,8 @@ export const createSshMachineGateway = (options: {
           ? {}
           : { remoteRoot: options.remoteRoot }),
         readArtifactDescriptor,
-        readRuntimeArchive: sharedPackagedBytesReader(
-          options.linuxRuntimePath,
-          LINUX_RUNTIME_ARCHIVE_MAX_BYTES,
-        ),
-        readDaemonBundle: sharedPackagedBytesReader(
-          options.linuxDaemonBundlePath,
-          LINUX_DAEMON_BUNDLE_MAX_BYTES,
-        ),
+        readRuntimeArchive,
+        readDaemonBundle,
         ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
       })
       let client: DaemonChannelClient | undefined

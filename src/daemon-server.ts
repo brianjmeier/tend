@@ -51,10 +51,6 @@ const WIRE_PROTOCOL_VERSION = 1
  * within it, retries are safe everywhere.
  */
 const MAX_STORED_INVOCATIONS = 512
-/* Completed-but-unpersisted answers wait here for a retry to store them. A
-   persistence failure that is never retried must not pin its answer payload
-   forever, so the waiting set is bounded the same way the store is. */
-const MAX_COMPLETED_INVOCATIONS = 64
 const contextViewRoutePattern = new RegExp(CONTEXT_VIEW_ROUTE_PATTERN)
 const globallyOpenReadProcedures = new Set([
   "sessions.archived",
@@ -685,12 +681,11 @@ export const startDaemonServer = async (options: {
         }
       }
       completedInvocations.set(storedInvocationId, answer)
-      if (
-        completedInvocations.size > MAX_COMPLETED_INVOCATIONS &&
-        completedInvocations.keys().next().value !== storedInvocationId
-      ) {
-        completedInvocations.delete(completedInvocations.keys().next().value!)
-      }
+      /* No eviction here: an evicted answer would make a retried
+         invocationId miss and re-run its procedure, duplicating external
+         side effects. The exact-replay contract keeps every completed
+         answer until its store succeeds; a persistently failing writer is
+         fatal by its own law, which ends the wait. */
       await storeAnswer(storedInvocationId, answer, hasRetainAnswer)
       completedInvocations.delete(storedInvocationId)
       return answer
