@@ -2,6 +2,9 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { isAbsolute, join } from "node:path"
 
+import { Effect } from "effect"
+
+import { useBoundedSubprocess, SubprocessExceededBudget } from "./disposable-subprocess"
 import {
   CONTEXT_DISCOVERY_WORKER_FLAG,
   SIDECAR_ENTRY_SYMBOL_KEY,
@@ -72,68 +75,95 @@ const decodeResponse = (value: unknown): ContextDiscoveryWorkerResponse => {
   throw new Error("The context discovery worker returned an invalid response.")
 }
 
-/**
- * Run one bounded discovery job outside the long-lived daemon. Bun's build
- * graph retains native memory after every call; process lifetime is the only
- * reliable release boundary in Bun 1.3.5.
- */
-export const invokeContextDiscoveryWorker = async (
+/** The speakable refusals a discovery job can end with. They stay plain
+ *  `Error`s on purpose: every consumer narrates them across the wire, and
+ *  the sentences are part of the surface. */
+const workerStopped = (): Error =>
+  new Error("The context discovery worker stopped unexpectedly.")
+const workerResponseInvalid = (): Error =>
+  new Error("The context discovery worker returned an invalid response.")
+
+const workerJob = (
   request: ContextDiscoveryWorkerRequest,
-  options?: { readonly timeoutMs?: number },
-): Promise<unknown> => {
-  const timeoutMs = options?.timeoutMs ?? DEFAULT_WORKER_TIMEOUT_MS
-  const directory = await mkdtemp(join(tmpdir(), "tend-context-discovery-"))
-  const requestPath = join(directory, "request.json")
-  const responsePath = join(directory, "response.json")
-  try {
-    await writeFile(requestPath, JSON.stringify(request), { mode: 0o600 })
-    const child = Bun.spawn({
-      cmd: workerCommand(requestPath, responsePath),
-      stdin: "ignore",
-      stdout: "ignore",
-      stderr: "ignore",
+  timeoutMs: number,
+): Effect.Effect<unknown, Error | SubprocessExceededBudget> =>
+  Effect.gen(function* () {
+    /* The scratch directory is a second bracket: acquired before the child,
+       removed after it — on every path, including a killed worker. */
+    const directory = yield* Effect.acquireRelease(
+      Effect.tryPromise({
+        try: () => mkdtemp(join(tmpdir(), "tend-context-discovery-")),
+        catch: (error) => error as Error,
+      }),
+      (owned) =>
+        Effect.promise(async () => {
+          await rm(owned, { recursive: true, force: true }).catch(
+            () => undefined,
+          )
+        }),
+    )
+    const requestPath = join(directory, "request.json")
+    const responsePath = join(directory, "response.json")
+    yield* Effect.tryPromise({
+      try: () =>
+        writeFile(requestPath, JSON.stringify(request), { mode: 0o600 }),
+      catch: (error) => error as Error,
     })
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const wedged = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () =>
-          reject(
-            new Error(
-              "The context discovery worker exceeded its time budget.",
-            ),
-          ),
-        timeoutMs,
-      )
-    })
-    let exitCode: number
-    try {
-      exitCode = await Promise.race([child.exited, wedged])
-    } catch (error) {
-      child.kill()
-      await child.exited.catch(() => undefined)
-      throw error
-    } finally {
-      if (timer !== undefined) clearTimeout(timer)
-    }
+    const exitCode = yield* useBoundedSubprocess(
+      Effect.sync(() =>
+        Bun.spawn({
+          cmd: workerCommand(requestPath, responsePath),
+          stdin: "ignore",
+          stdout: "ignore",
+          stderr: "ignore",
+        }),
+      ),
+      timeoutMs,
+      (child) => Effect.promise(() => child.exited),
+    )
     if (exitCode !== 0) {
-      throw new Error("The context discovery worker stopped unexpectedly.")
+      return yield* Effect.fail(workerStopped())
     }
-    const responseStats = await stat(responsePath).catch(() => undefined)
+    /* A vanished or unreadable response is the same refusal as a bad one. */
+    const responseStats = yield* Effect.tryPromise({
+      try: () => stat(responsePath),
+      catch: () => workerResponseInvalid(),
+    })
     if (
-      responseStats === undefined ||
       !responseStats.isFile() ||
       responseStats.size > MAXIMUM_WORKER_RESPONSE_BYTES
     ) {
-      throw new Error(
-        "The context discovery worker returned an invalid response.",
-      )
+      return yield* Effect.fail(workerResponseInvalid())
     }
-    const response = decodeResponse(
-      JSON.parse(await readFile(responsePath, "utf8")) as unknown,
-    )
-    if (!response.ok) throw new Error(response.message)
+    const raw = yield* Effect.tryPromise({
+      try: () => readFile(responsePath, "utf8"),
+      catch: () => workerResponseInvalid(),
+    })
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      return yield* Effect.fail(workerResponseInvalid())
+    }
+    const response = decodeResponse(parsed)
+    if (!response.ok) return yield* Effect.fail(new Error(response.message))
     return response.value
-  } finally {
-    await rm(directory, { recursive: true, force: true })
-  }
-}
+    /* The outer scope owns the scratch directory: its release runs when the
+       whole job settles, however it settles. The subprocess bracket inside
+       carries its own scope. */
+  }).pipe(Effect.scoped)
+
+/**
+ * Run one bounded discovery job outside the long-lived daemon. Bun's build
+ * graph retains native memory after every call; process lifetime is the only
+ * reliable release boundary in Bun 1.3.5. The child, its deadline, and the
+ * scratch directory are managed as one bracket (`useBoundedSubprocess`); a
+ * wedged worker is killed and spoken about, never parked on.
+ */
+export const invokeContextDiscoveryWorker = (
+  request: ContextDiscoveryWorkerRequest,
+  options?: { readonly timeoutMs?: number },
+): Promise<unknown> =>
+  Effect.runPromise(
+    workerJob(request, options?.timeoutMs ?? DEFAULT_WORKER_TIMEOUT_MS),
+  )

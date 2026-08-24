@@ -1202,12 +1202,16 @@ const decodeSnapshot = (value: unknown): ContextTransferSnapshot => {
  *  remains the stable directory order and every byte still participates. */
 export const fingerprintContextDirectories = async (
   directories: readonly string[],
+  options?: { readonly timeoutMs?: number },
 ): Promise<readonly DirectoryFingerprint[]> => {
   if (directories.length === 0) return Object.freeze([])
-  const value = await invokeContextDiscoveryWorker({
-    kind: "fingerprints",
-    directories,
-  })
+  const value = await invokeContextDiscoveryWorker(
+    {
+      kind: "fingerprints",
+      directories,
+    },
+    options,
+  )
   if (!Array.isArray(value) || value.length !== directories.length) {
     throw new Error(
       "The context discovery worker returned invalid fingerprints.",

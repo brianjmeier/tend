@@ -74,3 +74,23 @@ test("repeated fingerprints keep the caller's resident memory bounded", async ()
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test("a worker over its time budget is killed and speaks, not parked on", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-discovery-worker-budget-"))
+  try {
+    await createContext(root, "slow", "Slow")
+    /* A real worker needs far more than one millisecond to boot; the
+       deadline fires first, the bracket kills the child, and the caller
+       hears the budget named. */
+    const error = await fingerprintContextDirectories([root], {
+      timeoutMs: 1,
+    }).then(
+      () => undefined,
+      (failure: unknown) => failure,
+    )
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toContain("budget")
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
