@@ -9,9 +9,12 @@ import {
 import {
   duplicateContextMessage,
   duplicateSessionMessage,
-  machineUnreachableMessage,
 } from "./product-copy"
 import { SESSION_LIFECYCLE_HOOK_TIMEOUT_MS } from "./session-host"
+import {
+  isMachineUnavailable,
+  MachineUnavailable,
+} from "./machine-failures"
 import {
   MAIL_DEFAULT_TIMEOUT_MS,
   MAIL_MAX_TIMEOUT_MS,
@@ -256,7 +259,7 @@ export const createRemoteProcedureRouter = (options: {
     client: DaemonChannelClient | undefined
   }): DaemonChannelClient => {
     if (target.client === undefined) {
-      throw new Error(machineUnreachableMessage(target.machineId))
+      throw new MachineUnavailable({ machineId: target.machineId })
     }
     return target.client
   }
@@ -279,8 +282,7 @@ export const createRemoteProcedureRouter = (options: {
     } catch (error) {
       if (
         invocationIdOf(execution) !== undefined &&
-        error instanceof Error &&
-        error.message === machineUnreachableMessage(target.machineId)
+        isMachineUnavailable(error, target.machineId)
       ) {
         throw new ProcedureInfrastructureFailure()
       }
@@ -469,7 +471,7 @@ export const createRemoteProcedureRouter = (options: {
             machineIds.map(async (machineId) => {
               const client = options.remote.clientForMachine(machineId)
               if (client === undefined) {
-                throw new Error(machineUnreachableMessage(machineId))
+                throw new MachineUnavailable({ machineId })
               }
               return decodeList(
                 await callRemote(
@@ -619,8 +621,7 @@ export const createRemoteProcedureRouter = (options: {
       } catch (error) {
         if (
           invocationIdOf(execution) !== undefined &&
-          error instanceof Error &&
-          error.message === machineUnreachableMessage(machineId)
+          isMachineUnavailable(error, machineId)
         ) {
           throw new ProcedureInfrastructureFailure()
         }
@@ -649,7 +650,7 @@ export const createRemoteProcedureRouter = (options: {
       const client = options.remote.clientForContext(contextId)
       if (client === undefined) {
         return async () => {
-          throw new Error(machineUnreachableMessage(machineId))
+          throw new MachineUnavailable({ machineId })
         }
       }
       return (input, execution) =>

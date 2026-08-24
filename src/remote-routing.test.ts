@@ -19,6 +19,7 @@ import {
 import { createRemoteProcedureRouter } from "./remote-routing"
 import { createSnapshotMerger, type SnapshotSource } from "./snapshot-merge"
 import { openStateWriter } from "./state-writer"
+import { MachineUnavailable } from "./machine-failures"
 
 const localSource: SnapshotSource = {
   current: () => ({
@@ -393,7 +394,7 @@ test("an ambiguous remote response stays an infrastructure failure for replay", 
   const machineId = "brian@dev.internal"
   const { routed } = world({
     remoteRpc: async () => {
-      throw new Error(`The machine "${machineId}" is unreachable.`)
+      throw new MachineUnavailable({ machineId })
     },
   })
 
@@ -478,7 +479,7 @@ test("an unreachable declared remote context never falls through to local execut
     merger: createSnapshotMerger({ local: localSource }),
     remote: {
       activate: async () => {
-        throw new Error(`The machine "${machineId}" is unreachable.`)
+        throw new MachineUnavailable({ machineId })
       },
       clientForContext: () => undefined,
       clientForMachine: () => undefined,
@@ -542,7 +543,7 @@ test("an unreachable retained remote session never falls through to local execut
     merger,
     remote: {
       activate: async () => {
-        throw new Error(`The machine "${machineId}" is unreachable.`)
+        throw new MachineUnavailable({ machineId })
       },
       clientForContext: () => undefined,
       clientForMachine: () => undefined,
@@ -645,7 +646,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
           retainedActivationId = input.invocationId as string
           retainedActivation = receipt
         }
-        throw new Error(`The machine "${machineId}" is unreachable.`)
+        throw new MachineUnavailable({ machineId })
       }
       throw new Error(`unexpected ${name}`)
     },

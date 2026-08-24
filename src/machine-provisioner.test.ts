@@ -32,6 +32,8 @@ import {
   describeLinuxArtifact,
 } from "./artifact-generation"
 
+
+import { MachineUnavailable } from "./machine-failures"
 const result = (
   exitCode: number,
   stdout = "",
@@ -588,7 +590,7 @@ describe("remote Tend daemon provisioning", () => {
     expect(failure).toBeInstanceOf(AggregateError)
     expect((failure as AggregateError).errors[0]).toBe(primaryFailure)
     expect((failure as AggregateError).errors[1]).toEqual(
-      new Error('The machine "brian@dev.internal" is unreachable.'),
+      new MachineUnavailable({ machineId: "brian@dev.internal" }),
     )
   })
 
@@ -635,7 +637,7 @@ describe("remote Tend daemon provisioning", () => {
     expect(fatal).toBeInstanceOf(AggregateError)
     expect((fatal as AggregateError).errors[0]).toBe(fatalFailure)
     expect((fatal as AggregateError).errors[1]).toEqual(
-      new Error('The machine "brian@dev.internal" is unreachable.'),
+      new MachineUnavailable({ machineId: "brian@dev.internal" }),
     )
   })
 
@@ -712,7 +714,7 @@ describe("remote Tend daemon provisioning", () => {
     const failure = await deployment
 
     expect(failure).toEqual(
-      new Error('The machine "brian@dev.internal" is unreachable.'),
+      new MachineUnavailable({ machineId: "brian@dev.internal" }),
     )
     expect(failure).not.toBeInstanceOf(AggregateError)
     expect(fake.forwards).toEqual([])
@@ -1590,7 +1592,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
 
     expect(settledBeforeConnectionRelease).toBe(true)
     expect(await deployment).toEqual(
-      new Error('The machine "brian@dev.internal" is unreachable.'),
+      new MachineUnavailable({ machineId: "brian@dev.internal" }),
     )
     await expect(stopping).resolves.toBeUndefined()
   })
@@ -1633,7 +1635,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
 
     expect(settledBeforeConnectionRelease).toBe(true)
     expect(await deployment).toEqual(
-      new Error('The machine "brian@dev.internal" is unreachable.'),
+      new MachineUnavailable({ machineId: "brian@dev.internal" }),
     )
     await expect(stopping).resolves.toBeUndefined()
   })
@@ -1687,7 +1689,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
     await expect(stopping).resolves.toBeUndefined()
     expect(holderKilled).toBe(true)
     expect(await deployment).toEqual(
-      new Error('The machine "brian@dev.internal" is unreachable.'),
+      new MachineUnavailable({ machineId: "brian@dev.internal" }),
     )
   })
 
@@ -1740,7 +1742,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
     expect(outcome.ok).toBe(false)
     if (!outcome.ok) {
       expect(outcome.error).toEqual(
-        new Error('The machine "brian@dev.internal" is unreachable.'),
+        new MachineUnavailable({ machineId: "brian@dev.internal" }),
       )
     }
   })
@@ -1776,7 +1778,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
     finishCommand(result(0, "Linux\n"))
 
     expect(await deployment).toEqual(
-      new Error('The machine "brian@dev.internal" is unreachable.'),
+      new MachineUnavailable({ machineId: "brian@dev.internal" }),
     )
     await expect(stopping).resolves.toBeUndefined()
   })

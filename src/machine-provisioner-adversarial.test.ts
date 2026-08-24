@@ -26,6 +26,8 @@ import {
   describeLinuxArtifact,
 } from "./artifact-generation"
 
+
+import { MachineUnavailable } from "./machine-failures"
 const answer = (exitCode: number, stdout = ""): SshCommandResult => ({
   exitCode,
   stdout,
@@ -513,7 +515,7 @@ describe("remote provision transaction invariants", () => {
     releaseGrace()
 
     expect(await deploying).toEqual(
-      new Error('The machine "brian@dev.internal" is unreachable.'),
+      new MachineUnavailable({ machineId: "brian@dev.internal" }),
     )
     await expect(stopping).resolves.toBeUndefined()
     expect(holderSpawns).toBe(1)

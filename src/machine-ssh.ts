@@ -8,10 +8,8 @@
 import { lstat, mkdir, unlink } from "node:fs/promises"
 import { createConnection } from "node:net"
 
-import {
-  machineUnreachableMessage,
-  sshHostResolutionMessage,
-} from "./product-copy"
+import { sshHostResolutionMessage } from "./product-copy"
+import { MachineUnavailable } from "./machine-failures"
 
 export type SshCommandResult = {
   readonly exitCode: number
@@ -331,7 +329,7 @@ export const resolveSshIdentity = async (
 }
 
 const machineUnavailable = (id: string): Error =>
-  new Error(machineUnreachableMessage(id))
+  new MachineUnavailable({ machineId: id })
 
 const abortable = <Result>(
   promise: Promise<Result>,

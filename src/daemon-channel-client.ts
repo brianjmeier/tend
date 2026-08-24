@@ -1,6 +1,6 @@
 /** Strict client for one local Unix socket, whether native or SSH-forwarded. */
 
-import { machineUnreachableMessage } from "./product-copy"
+import { MachineUnavailable } from "./machine-failures"
 import type { WireContext, WireSession, WireSnapshot } from "./state-document"
 import {
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
@@ -241,7 +241,7 @@ export const createDaemonChannelClient = (options: {
   const requestTimeoutMs = options.requestTimeoutMs ?? DAEMON_REQUEST_TIMEOUT_MS
   const idleReadTimeoutMs = options.idleReadTimeoutMs ?? IDLE_READ_TIMEOUT_MS
   const unavailable = (): Error =>
-    new Error(machineUnreachableMessage(options.machineId))
+    new MachineUnavailable({ machineId: options.machineId })
   /* The speakable "machine unreachable" collapse is the contract, but the
      underlying fault (refusal, reset, bug) must stay observable. Log the
      first failure of a streak only: a machine that is simply down would

@@ -24,7 +24,7 @@ import {
   createSshConnectionPool,
   type SshProcessRunner,
 } from "./machine-ssh"
-import { machineUnreachableMessage } from "./product-copy"
+import { MachineUnavailable, isMachineUnavailable } from "./machine-failures"
 import type { SnapshotMerger, RemoteSnapshotMachine } from "./snapshot-merge"
 import {
   openRemoteOwnershipLedger,
@@ -192,7 +192,7 @@ export const createSshMachineGateway = (options: {
   const resolutionAbort = new AbortController()
 
   const unavailable = (machine: string): Error =>
-    new Error(machineUnreachableMessage(machine))
+    new MachineUnavailable({ machineId: machine })
 
   return {
     resolve: async (host) => {
@@ -668,9 +668,7 @@ export const createRemoteContextCoordinator = (options: {
   }
 
   const isUnavailable = (machineId: string, error: unknown): boolean =>
-    error instanceof Error &&
-    !(error instanceof AggregateError) &&
-    error.message === machineUnreachableMessage(machineId)
+    isMachineUnavailable(error, machineId)
 
   const supervisorFor = (machine: RemoteMachineHandle) => {
     const existing = machines.get(machine.id)
@@ -1221,7 +1219,7 @@ export const createRemoteContextCoordinator = (options: {
     wrapAttach: (machineId, command) => {
       const machine = machines.get(machineId)?.machine
       if (machine === undefined) {
-        throw new Error(machineUnreachableMessage(machineId))
+        throw new MachineUnavailable({ machineId })
       }
       return machine.wrapAttach(command)
     },

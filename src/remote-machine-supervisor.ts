@@ -4,7 +4,7 @@ import {
   DaemonStreamCleanupError,
   type DaemonChannelClient,
 } from "./daemon-channel-client"
-import { machineUnreachableMessage } from "./product-copy"
+import { isMachineUnavailable, MachineUnavailable } from "./machine-failures"
 import type { RemoteSnapshotMachine } from "./snapshot-merge"
 import type { WireSnapshot } from "./state-document"
 
@@ -63,9 +63,7 @@ const defaultWait = (
   })
 
 const isUnavailable = (machineId: string, error: unknown): boolean =>
-  error instanceof Error &&
-  !(error instanceof AggregateError) &&
-  error.message === machineUnreachableMessage(machineId)
+  isMachineUnavailable(error, machineId)
 
 export type RemoteMachineSupervisor = {
   currentClient(): DaemonChannelClient | undefined
@@ -205,7 +203,7 @@ export const createRemoteMachineSupervisor = (options: {
           if (stopped || lifecycleAbort.signal.aborted) return
           const activePublisher = publisher
           if (activePublisher === undefined) {
-            throw new Error(machineUnreachableMessage(options.machine.id))
+            throw new MachineUnavailable({ machineId: options.machine.id })
           }
           const afterPublish = await options.prepareSnapshot(
             client,

@@ -40,6 +40,7 @@ import {
   type StateWriter,
 } from "./state-writer"
 import { TEND_BUILD_ID } from "./wire-vocabulary"
+import { MachineUnavailable } from "./machine-failures"
 
 const running: Array<{ host: ContextHost; writer: StateWriter }> = []
 
@@ -2876,7 +2877,7 @@ describe("the walking skeleton", () => {
         deployDaemon: async () => {
           daemonAdmissions += 1
           if (daemonAdmissions === 1) {
-            throw new Error(`The machine "${machineId}" is unreachable.`)
+            throw new MachineUnavailable({ machineId })
           }
           return client
         },

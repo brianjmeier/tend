@@ -11,6 +11,7 @@ import {
    version here made these fixtures speak a stale build the moment the ring
    moved, and every stream then read as skew. */
 import { TEND_BUILD_ID } from "./wire-vocabulary"
+import { MachineUnavailable } from "./machine-failures"
 
 const encodeNdjson = (lines: readonly unknown[]) =>
   new TextEncoder().encode(
@@ -522,7 +523,7 @@ test("a refused remote stream stays owned until response cancellation settles", 
 })
 
 test("response cancellation failure cannot mask the primary stream failure", async () => {
-  const primary = new Error('The machine "brian@dev.internal" is unreachable.')
+  const primary = new MachineUnavailable({ machineId: "brian@dev.internal" })
   let cancelStarted!: () => void
   const cancelling = new Promise<void>((resolve) => {
     cancelStarted = resolve

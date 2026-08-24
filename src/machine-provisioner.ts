@@ -6,10 +6,13 @@ import type {
   SshCustodyProcess,
 } from "./machine-ssh"
 import { createSshProcessRetirer, remoteUserCommand } from "./machine-ssh"
+import { unsupportedMachineMessage } from "./product-copy"
 import {
-  machineUnreachableMessage,
-  unsupportedMachineMessage,
-} from "./product-copy"
+  isMachineUnavailable,
+  isStoppedCancellation,
+  MachineUnavailable,
+  StoppedCancellation,
+} from "./machine-failures"
 import { runActivePairTransaction } from "./provision-activation"
 import {
   deriveArtifactGeneration,
@@ -1609,7 +1612,7 @@ sync -f "$root"
 `
 
 const unavailable = (machineId: string): Error =>
-  new Error(machineUnreachableMessage(machineId))
+  new MachineUnavailable({ machineId })
 
 /* Heavy remote work needs more than the control-command budget: an upload
    may crawl over a slow link, and a hash or gunzip reads the artifact from
@@ -1623,9 +1626,7 @@ const REMOTE_HASH_TIMEOUT_MS = 120_000 // sha256 over ≤256 MiB, loaded disk
 const REMOTE_INSTALL_TIMEOUT_MS = 300_000 // gunzip + double hash + writes
 
 const isTransientUnavailable = (machineId: string, error: unknown): boolean =>
-  error instanceof Error &&
-  !(error instanceof AggregateError) &&
-  error.message === machineUnreachableMessage(machineId)
+  isMachineUnavailable(error, machineId)
 
 const throwFailures = (
   failures: readonly unknown[],
@@ -1726,12 +1727,7 @@ export const createRemoteDaemonProvisioner = (options: {
   let stopped = false
   let retainedMaintenanceFailure: unknown
   const lifetimeAbort = new AbortController()
-  const stoppedCancellation = new Error("Remote provisioning stopped.")
-  const isStoppedCancellation = (error: unknown): boolean =>
-    error === stoppedCancellation ||
-    (error instanceof AggregateError &&
-      error.errors.length > 0 &&
-      error.errors.every(isStoppedCancellation))
+  const stoppedCancellation = new StoppedCancellation()
   const raceLifetimeFirstOutcome = async <T>(
     operation: () => Promise<T>,
   ): Promise<T> => {

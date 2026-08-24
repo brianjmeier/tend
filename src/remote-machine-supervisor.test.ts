@@ -8,10 +8,11 @@ import type { RemoteMachineHandle } from "./remote-contexts"
 import { createRemoteMachineSupervisor } from "./remote-machine-supervisor"
 import { createSnapshotMerger, type SnapshotSource } from "./snapshot-merge"
 import type { WireSnapshot } from "./state-document"
+import { MachineUnavailable } from "./machine-failures"
 
 const machineId = "brian@dev.internal"
 const unavailable = (): Error =>
-  new Error(`The machine "${machineId}" is unreachable.`)
+  new MachineUnavailable({ machineId })
 
 const empty: SnapshotSource = {
   current: () => ({ revision: 0, contexts: [] }),

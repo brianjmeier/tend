@@ -42,7 +42,7 @@ import {
   openRemoteOwnershipLedger,
   type RemoteContextOwnership,
 } from "./remote-ownership"
-import { machineUnreachableMessage } from "./product-copy"
+import { MachineUnavailable } from "./machine-failures"
 import { createSnapshotMerger, type SnapshotSource } from "./snapshot-merge"
 import type { WireSnapshot } from "./state-document"
 import { TEND_BUILD_ID } from "./wire-vocabulary"
@@ -212,7 +212,7 @@ test("SSH gateway reaches pool shutdown to release admitted master startup", asy
     expect(checkAborted).toBe(true)
     expect(poolExitAttempted).toBe(true)
     expect(await deployment).toEqual(
-      new Error('The machine "brian@master-start.internal" is unreachable.'),
+      new MachineUnavailable({ machineId: "brian@master-start.internal" }),
     )
   } finally {
     await gateway.stop().catch(() => undefined)
@@ -440,7 +440,7 @@ test("SSH gateway advances to pool shutdown to release an admitted forward", asy
 
     await expect(gateway.stop()).resolves.toBeUndefined()
     expect(await deployment).toEqual(
-      new Error('The machine "brian@forward.internal" is unreachable.'),
+      new MachineUnavailable({ machineId: "brian@forward.internal" }),
     )
     expect(forwardAborted).toBe(true)
     expect(poolExitAttempted).toBe(true)
@@ -501,7 +501,7 @@ test("SSH gateway closes resolve admission across a held canonical lookup", asyn
       sshAnswer(0, "hostname raced.internal\nuser brian\n"),
     )
     expect(await resolution).toEqual(
-      new Error('The machine "raced" is unreachable.'),
+      new MachineUnavailable({ machineId: "raced" }),
     )
     await stopping
     expect(stopSettled).toBe(true)
@@ -1694,7 +1694,7 @@ test("an unreachable retirement stays durable across restart and retries on reco
       label: "dev-brian",
       deployDaemon: async () => {
         if (!reachable) {
-          throw new Error('The machine "brian@dev.internal" is unreachable.')
+          throw new MachineUnavailable({ machineId: "brian@dev.internal" })
         }
         return client
       },
@@ -2141,7 +2141,7 @@ test("a lost activation response is exactly re-confirmed after restart", async (
       activeFingerprint = input.fingerprint as string
       if (loseResponse) {
         loseResponse = false
-        throw new Error(`The machine "${machineId}" is unreachable.`)
+        throw new MachineUnavailable({ machineId })
       }
       return {
         fingerprint: input.fingerprint,
@@ -2292,7 +2292,7 @@ test("retained reload retries replay the exact remote activation invocation", as
       }
       if (input.fingerprint === "fp-2" && loseFp2Response) {
         loseFp2Response = false
-        throw new Error(`The machine "${machineId}" is unreachable.`)
+        throw new MachineUnavailable({ machineId })
       }
       return receipt
     },
@@ -3257,7 +3257,7 @@ test("coordinator starts gateway cancellation before joining an in-flight deploy
   const deployment = new Promise<DaemonChannelClient>((_resolve, reject) => {
     cancelDeployment = () => {
       order.push("deployment-cancelled")
-      reject(new Error(`The machine "${machineId}" is unreachable.`))
+      reject(new MachineUnavailable({ machineId }))
     }
   })
   const coordinator = createRemoteContextCoordinator({
@@ -3347,7 +3347,7 @@ test("an initially unreachable declaration stays durable and heals in the backgr
       deployDaemon: async () => {
         deployments += 1
         if (deployments === 1) {
-          throw new Error(`The machine "${machineId}" is unreachable.`)
+          throw new MachineUnavailable({ machineId })
         }
         return client
       },
@@ -3501,7 +3501,7 @@ test("an ambiguous first activation is re-synced instead of cached as complete",
       }
       if (name === "host.activate") {
         activations += 1
-        throw new Error(`The machine "${machineId}" is unreachable.`)
+        throw new MachineUnavailable({ machineId })
       }
       throw new Error(`unexpected ${name}`)
     },
@@ -4282,7 +4282,7 @@ test("coordinator stop cancels an admitted sync RPC before activation", async ()
         syncStarted()
         await syncReleased
         if (request?.signal?.aborted) {
-          throw new Error('The machine "brian@dev.internal" is unreachable.')
+          throw new MachineUnavailable({ machineId: "brian@dev.internal" })
         }
         return {
           fingerprint: input.fingerprint,
@@ -4445,7 +4445,7 @@ test("coordinator stop cancels and joins an admitted activation without publishi
         activationStarted()
         await activationReleased
         if (request?.signal?.aborted) {
-          throw new Error('The machine "brian@dev.internal" is unreachable.')
+          throw new MachineUnavailable({ machineId: "brian@dev.internal" })
         }
       }
       activeFingerprint = input.fingerprint as string
@@ -4530,7 +4530,7 @@ test("coordinator stop cancels and joins an admitted removal without forgetting 
         removalStarted()
         await removalReleased
         if (request?.signal?.aborted) {
-          throw new Error('The machine "brian@dev.internal" is unreachable.')
+          throw new MachineUnavailable({ machineId: "brian@dev.internal" })
         }
       }
       return name === "host.sync"
@@ -4706,7 +4706,7 @@ test("a release drops the pin even when the machine holding it cannot be reached
   const world = await pinnedWorld({
     rpc: (name) => {
       if (name === "host.sync") {
-        throw new Error(machineUnreachableMessage("brian@dev.internal"))
+        throw new MachineUnavailable({ machineId: "brian@dev.internal" })
       }
     },
   })
