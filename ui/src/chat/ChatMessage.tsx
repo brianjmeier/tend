@@ -14,6 +14,11 @@ import { memo, useState } from "react"
 import type { ChatEntry, LiveTail, ToolCallView } from "./chat-session"
 import type { Json, PendingRequest } from "./chat-protocol"
 import { Markdown } from "./chat-markdown"
+import {
+  AnnotatableDiff,
+  numberDiffLines,
+  type NumberedDiffLine,
+} from "./DiffAnnotation"
 
 /* ————— tool vocabulary: kind + a one-line DATA summary (never a sentence) ————— */
 
@@ -91,44 +96,30 @@ const diffCounts = (tool: ToolCallView): { added: number; removed: number } | nu
   return { added, removed }
 }
 
-const DiffLines = ({ diff }: { diff: string }) => (
-  <div className="chat-diff">
-    {diff.split("\n").map((line, i) => {
-      const tone =
-        line.startsWith("+") && !line.startsWith("+++")
-          ? "added"
-          : line.startsWith("-") && !line.startsWith("---")
-            ? "removed"
-            : line.startsWith("@@")
-              ? "hunk"
-              : "context"
-      return (
-        <div key={i} className={`chat-diff__line chat-diff__line--${tone}`}>
-          {line === "" ? " " : line}
-        </div>
-      )
-    })}
-  </div>
-)
+/* pi's old/new pairs carry no numbering: old then new, anchored on the file
+   alone, the quoted line doing the pointing. */
+const pairLines = (pairs: EditPair[]): NumberedDiffLine[] =>
+  pairs.flatMap((pair) => [
+    ...(pair.oldText === ""
+      ? []
+      : pair.oldText
+          .split("\n")
+          .map((line): NumberedDiffLine => ({ text: `-${line}`, tone: "removed", anchor: null }))),
+    ...(pair.newText === ""
+      ? []
+      : pair.newText
+          .split("\n")
+          .map((line): NumberedDiffLine => ({ text: `+${line}`, tone: "added", anchor: null }))),
+  ])
 
-const DiffPairs = ({ pairs }: { pairs: EditPair[] }) => (
-  <div className="chat-diff">
-    {pairs.map((pair, p) => (
-      <div key={p} className="chat-diff__pair">
-        {pair.oldText.split("\n").map((line, i) => (
-          <div key={`o${i}`} className="chat-diff__line chat-diff__line--removed">
-            -{line}
-          </div>
-        ))}
-        {pair.newText.split("\n").map((line, i) => (
-          <div key={`n${i}`} className="chat-diff__line chat-diff__line--added">
-            +{line}
-          </div>
-        ))}
-      </div>
-    ))}
-  </div>
-)
+/** The file an edit touched, for the annotation's anchor. */
+const fileOf = (tool: ToolCallView): string => {
+  for (const key of ["path", "file", "filePath"]) {
+    const value = tool.args[key]
+    if (typeof value === "string" && value !== "") return value
+  }
+  return ""
+}
 
 const tailOf = (text: string, lines: number): string => {
   const all = text.split("\n")
@@ -167,8 +158,12 @@ export const ToolCallCard = ({ tool }: { tool: ToolCallView }) => {
       </button>
       {open ? (
         <div className="chat-tool__body">
-          {diff !== null ? <DiffLines diff={diff} /> : null}
-          {pairs.length > 0 ? <DiffPairs pairs={pairs} /> : null}
+          {diff !== null ? (
+            <AnnotatableDiff file={fileOf(tool)} lines={numberDiffLines(diff)} />
+          ) : null}
+          {pairs.length > 0 ? (
+            <AnnotatableDiff file={fileOf(tool)} lines={pairLines(pairs)} />
+          ) : null}
           {output !== null && output !== "" && (kind !== "edit" || diff === null) ? (
             <pre className="chat-tool__output">{running ? tailOf(output, 16) : tailOf(output, 60)}</pre>
           ) : null}

@@ -376,6 +376,48 @@
   padding-top: 4px;
 }
 
+/* ————— a note on a line: the line is the anchor, the mail is the verb ————— */
+
+.chat-diff__line--annotatable {
+  cursor: pointer;
+}
+.chat-diff__line--annotatable:hover,
+.chat-diff__line--annotating {
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+.chat-annotation {
+  display: grid;
+  gap: 6px;
+  margin: 4px 6px 8px;
+  padding: 8px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  font-family: var(--font-sans);
+  white-space: normal;
+}
+.chat-annotation__note {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  font-size: var(--text-fact);
+  color: inherit;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+.chat-annotation__row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+.chat-annotation__failed {
+  margin-right: auto;
+  color: var(--color-error-text);
+  font-size: var(--text-fact);
+}
+
 /* ————— extension-UI request, inline ————— */
 
 .chat-request {

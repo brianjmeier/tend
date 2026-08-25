@@ -13,13 +13,14 @@
  * and folds the stage — one keypress never does both.
  */
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import type { TendBoardSession, TendClientPort } from "../client"
 import { createChatController, type ChatController } from "./chat-session"
 import type { PiCommandInfo } from "./chat-protocol"
 import { ChatComposer, LOCAL_COMMANDS } from "./ChatComposer"
 import { ChatTranscript } from "./ChatTranscript"
+import { AnnotationContext, type AnnotationPort } from "./DiffAnnotation"
 import "./chat.css"
 
 type ModelChoice = { id: string; name: string; provider: string }
@@ -74,6 +75,10 @@ const ConnectedChatPanel = ({
 
   const resting = !session.alive && !waking
   const alive = session.alive
+  const annotationPort = useMemo<AnnotationPort>(
+    () => ({ send: (body) => client.sessions.send(sessionId, body) }),
+    [client, sessionId],
+  )
 
   /* A resting session's words come off the durable record (D5): one pull,
      applied only while nothing live has spoken. */
@@ -255,10 +260,14 @@ const ConnectedChatPanel = ({
         ) : null}
       </header>
 
-      <ChatTranscript
-        model={model}
-        respond={(requestId, response) => void controller.respond(requestId, response)}
-      />
+      {/* A note on a diff line is mail to this session: the ordinary verb,
+          bound here so any diff in the transcript can take one. */}
+      <AnnotationContext.Provider value={annotationPort}>
+        <ChatTranscript
+          model={model}
+          respond={(requestId, response) => void controller.respond(requestId, response)}
+        />
+      </AnnotationContext.Provider>
 
       <ChatComposer
         model={model}
