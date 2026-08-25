@@ -1,0 +1,73 @@
+# The CLI is the first citizen; the pi tool wraps it
+
+Status: needs-triage — **backlog, explicitly not now** (Brian, 2026-08-25: "not
+now, not a priority, something to add to the backlog").
+
+## Brian's direction (verbatim, 2026-08-25)
+
+> I feel like we should make the CLI a first citizen and then make the Pi tool
+> a wrapper around it. Like we just have a single tool called `tend` and all
+> the commands are things that you can call on top of the tool. So it's a
+> single tool with parameters and functions. And that also opens up a bunch of
+> doors into decoupling from Pi itself eventually. … If we have a CLI that can
+> do everything that our Pi tool does, eventually we don't need to couple to
+> Pi, and we can just support Claude Code, OpenCode, Codex, etc.
+
+## What exists today (2026-08-25)
+
+- `src/cli.ts` / `bin/tend` (`53f8657e`): the catalogue projected to a shell —
+  health, tools, call, board, sessions, spawn, send, prompt, action, draw.
+  Runs from the checkout via `bun`; not in the bundle; user credential only.
+- The pi extension (`src/program-adapters/pi-extension.ts`) is the agent's
+  door: it registers one tool **per catalogue entry**, speaks the wire
+  directly over the socket, and carries the session credential (agent scope
+  = its own context's actions + the direct procedures).
+- `docs/cli.md` describes the current CLI and names the bundle binary as the
+  next step.
+
+## The shape this asks for
+
+1. **One tool, `tend`, with a `command` discriminator** — the agent-facing
+   surface becomes `tend { command: "sessions.send", input: {…} }` (or
+   `command` + flat parameters), its schema generated from the same catalogue
+   the CLI reads (`tools`). Fewer tools in the agent's palette; the palette is
+   a table of contents, not a forest.
+2. **The extension wraps the CLI, not the wire** — the pi tool's
+   implementation is "run `tend <command> …` with the session credential and
+   relay the answer". The CLI therefore needs what the extension has today:
+   - a **credential path** (`TEND_TOKEN` / `--token`, forwarded as the
+     `authorization` header the daemon already reads), so an agent's call is
+     scoped like an agent's, not the user's;
+   - the **agent-only procedures** the extension reaches (`sessions.await`
+     with its long deadline, `respond`, `abort`, `set-status`) — all already
+     catalogue entries, so `call` covers them once the credential exists;
+   - a **compiled binary in the bundle** (and in the Linux artifact for the
+     devbox daemon), so `tend` exists wherever a daemon exists, without a
+     checkout or `bun`.
+3. **Decoupling from pi** then becomes a per-program adapter: any agent
+   program that can run a shell command can be a Tend agent by calling
+   `tend`; the pi extension is one thin adapter among several (Claude Code
+   hooks/MCP, OpenCode tools, Codex). The conversation surface (`pi --mode
+   rpc`, snapshot authority) is a separate coupling and is **not** covered by
+   this — a non-pi program would run as a terminal session with `tend` as its
+   hands until a second rpc-shaped program exists.
+
+## Laws touched (for the ruling when this is picked up)
+
+- "Projections never fork behavior": preserved — the CLI is still the
+  catalogue, once.
+- The credential model ("a call without a token is the user"): unchanged;
+  the CLI simply learns to carry one.
+- The agent tool contract (one tool per entry) is a **wire-adjacent pin** the
+  M0 sign-off saw; collapsing to one tool changes what every agent's palette
+  looks like and what the `tools` read returns for agents. Needs the
+  chat-surface decisions file updated when done.
+
+## Not decided here
+
+- Discriminated-command vs. flat-parameter tool schema (which does pi's tool
+  runner validate better?).
+- Whether `tend` is shipped as a separate binary or as a subcommand of the
+  daemon executable (`tend-daemon cli …`) — one artifact fewer.
+- Whether the user-facing CLI and the agent-facing wrapper share one binary
+  with a credential switch, or the agent gets a slimmer `tend-agent`.
