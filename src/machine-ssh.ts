@@ -358,6 +358,51 @@ const abortable = <Result>(
     )
   })
 
+/** One deadline-bounded call across the custody seam: an abort controller
+ *  registered for shutdown, a deadline that fires it, and a drain twin that
+ *  keeps both registries honest until the call fully settles. The controller
+ *  is the kill path — the runner kills its subprocess when the signal fires
+ *  — and `close()` walks the same two Sets to abort and await everything in
+ *  flight. */
+const trackedCall = <Result>(options: {
+  readonly deadlineMs: number
+  readonly aborts: Set<AbortController>
+  readonly runs: Set<Promise<void>>
+  readonly abortError: () => Error
+}): {
+  readonly signal: AbortSignal
+  readonly track: (
+    underlying: Promise<Result>,
+  ) => { readonly result: Promise<Result>; readonly drain: Promise<void> }
+} => {
+  const controller = new AbortController()
+  options.aborts.add(controller)
+  const timeout = setTimeout(() => controller.abort(), options.deadlineMs)
+  const finish = () => {
+    clearTimeout(timeout)
+    options.aborts.delete(controller)
+  }
+  return {
+    signal: controller.signal,
+    track: (underlying) => {
+      const drain = underlying
+        .then(
+          () => undefined,
+          () => undefined,
+        )
+        .finally(() => {
+          finish()
+          options.runs.delete(drain)
+        })
+      options.runs.add(drain)
+      return {
+        result: abortable(underlying, controller.signal, options.abortError),
+        drain,
+      }
+    },
+  }
+}
+
 const shellWord = (value: string): string =>
   `'${value.replaceAll("'", `'"'"'`)}'`
 
@@ -417,29 +462,17 @@ export const createSshConnectionPool = (options: {
     if (closed) return Promise.reject(resolutionError())
     const cached = identityCache.get(host)
     if (cached !== undefined) return cached
-    const controller = new AbortController()
-    resolutionAborts.add(controller)
-    const timeout = setTimeout(() => controller.abort(), remoteCommandTimeoutMs)
-    const underlying = resolveSshIdentity(
-      host,
-      options.runner,
-      controller.signal,
-    )
-    const resolution = abortable(underlying, controller.signal, resolutionError)
+    const call = trackedCall<string>({
+      deadlineMs: remoteCommandTimeoutMs,
+      aborts: resolutionAborts,
+      runs: resolutionRuns,
+      abortError: resolutionError,
+    })
+    const underlying = resolveSshIdentity(host, options.runner, call.signal)
+    const { result: resolution, drain } = call.track(underlying)
     resolution.catch(() => {
       identityCache.delete(host)
     })
-    const drain = underlying
-      .then(
-        () => undefined,
-        () => undefined,
-      )
-      .finally(() => {
-        clearTimeout(timeout)
-        resolutionAborts.delete(controller)
-        resolutionRuns.delete(drain)
-      })
-    resolutionRuns.add(drain)
     identityCache.set(host, resolution)
     return resolution
   }
@@ -489,38 +522,26 @@ export const createSshConnectionPool = (options: {
       ) {
         throw machineUnavailable(id)
       }
-      const controller = new AbortController()
-      remoteRunAborts.add(controller)
-      const timeout = setTimeout(
-        () => controller.abort(),
-        runOptions?.timeoutMs ?? remoteCommandTimeoutMs,
-      )
+      const call = trackedCall<SshCommandResult>({
+        deadlineMs: runOptions?.timeoutMs ?? remoteCommandTimeoutMs,
+        aborts: remoteRunAborts,
+        runs: remoteRuns,
+        abortError: () => machineUnavailable(id),
+      })
       const callerSignal = runOptions?.signal
       const signal =
         callerSignal === undefined
-          ? controller.signal
-          : AbortSignal.any([controller.signal, callerSignal])
+          ? call.signal
+          : AbortSignal.any([call.signal, callerSignal])
       const underlying = options.runner.run(argv, {
         stdin: runOptions?.stdin,
         signal,
       })
-      const drain = underlying
-        .then(
-          () => undefined,
-          () => undefined,
-        )
-        .finally(() => {
-          clearTimeout(timeout)
-          remoteRunAborts.delete(controller)
-          remoteRuns.delete(drain)
-        })
-      remoteRuns.add(drain)
+      const { result, drain } = call.track(underlying)
       try {
-        const result = await abortable(underlying, controller.signal, () =>
-          machineUnavailable(id),
-        )
+        const answer = await result
         if (callerSignal?.aborted) throw machineUnavailable(id)
-        return result
+        return answer
       } catch (error) {
         if (callerSignal?.aborted) {
           await drain
