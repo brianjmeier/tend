@@ -1,7 +1,10 @@
 # The CLI is the first citizen; the pi tool wraps it
 
-Status: needs-triage — **backlog, explicitly not now** (Brian, 2026-08-25: "not
-now, not a priority, something to add to the backlog").
+Status: ready-for-agent — **two of the three parts are NOW** (Brian's
+correction, 2026-08-25): (1) the CLI as first citizen and (2) the pi tool
+collapsed to ONE `tend` tool that wraps it. Only (3), decoupling from pi
+itself (other agent programs as Tend agents), is backlog — "not now, not a
+priority".
 
 ## Brian's direction (verbatim, 2026-08-25)
 
