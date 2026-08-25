@@ -32,10 +32,25 @@ bin/tend draw <context> --input <json>
   line in a pipe). `tools` on a TTY prints a table.
 - **Exit status:** 0 ok · 1 the daemon refused (its sentence on stderr) ·
   2 no daemon at the socket · 64 usage.
-- **Credential:** none — the user. An agent inside a Tend session already has
-  its tools; the CLI is the outside caller.
+- **Credential:** `--token`, else `TEND_SESSION_TOKEN`, else none — the user.
+  With a session token every call is that agent's, scoped by the daemon
+  exactly as the pi adapter's calls are (`agentMayCall`: its own context's
+  actions plus the direct procedures; anything else is refused with the
+  daemon's sentence). The CLI adds no permission of its own.
+- **Replay and patience:** `--invocation-id <id>` supplies the replay key
+  (a wrapper passes its tool-call id); `--deadline <ms>` lets a parked read
+  (`sessions.await`) outlive the flat request bound.
 
-Install: put `tend/bin` on `PATH`, or `ln -s "$PWD/tend/bin/tend" ~/bin/tend`.
-It runs `bun src/cli-entry.ts` from the checkout; a compiled binary inside the
-app bundle (so the devbox daemon can be driven the same way) is the next step,
-not this one.
+## Where `tend` is
+
+- **Beside every daemon.** The daemon's executable answers `--cli` (the
+  sidecar entry dispatches it), and at boot the daemon writes a `tend`
+  launcher next to its `pi` shim (`<state>/program-adapters-v1/bin/tend`)
+  that re-enters itself — the compiled binary on macOS, the shipped Bun
+  runtime plus the daemon bundle on Linux. So `tend` exists wherever a
+  daemon does, local or devbox, with no checkout and no second artifact.
+  The pi adapter reaches it there by path (the pi shim resets PATH).
+- **For your shell on macOS.** The bundle also carries a real `tend`
+  external binary: `ln -s /Applications/Tend.app/Contents/MacOS/tend
+  ~/bin/tend` (or add `Contents/MacOS` to PATH).
+- **From a checkout.** `tend/bin/tend` runs `bun src/cli-entry.ts`.

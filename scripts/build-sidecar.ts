@@ -11,6 +11,7 @@ import {
 
 const projectRoot = resolve(import.meta.dir, "..")
 const entrypoint = resolve(projectRoot, "src", "sidecar-entry.ts")
+const cliEntrypoint = resolve(projectRoot, "src", "cli-entry.ts")
 const linuxRuntimeEntrypoint = resolve(
   projectRoot,
   "scripts",
@@ -83,6 +84,11 @@ await buildDaemon(
   entrypoint,
   artifacts.nativeDaemon.compileTarget,
   artifacts.nativeDaemon.outfile,
+)
+await buildDaemon(
+  cliEntrypoint,
+  artifacts.nativeCli.compileTarget,
+  artifacts.nativeCli.outfile,
 )
 
 const temporaryDirectory = await mkdtemp(join(tmpdir(), "tend-sidecar-build-"))

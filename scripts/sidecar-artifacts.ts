@@ -20,6 +20,10 @@ export type SidecarArtifact = {
 
 export type SidecarArtifacts = {
   readonly nativeDaemon: SidecarArtifact
+  /** The `tend` command for the user's own shell, beside the daemon in the
+   *  bundle. The daemon executable answers `--cli` too; this one exists so
+   *  a PATH entry reads as `tend`, not `tend-daemon --cli`. */
+  readonly nativeCli: SidecarArtifact
   readonly linuxRuntime: {
     readonly compileTarget: "bun-linux-x64-baseline"
     readonly archiveOutfile: string
@@ -120,6 +124,10 @@ export const sidecarArtifacts = (
     nativeDaemon: {
       compileTarget: nativeTarget,
       outfile: resolve(binaries, `tend-daemon-${targetTriple}`),
+    },
+    nativeCli: {
+      compileTarget: nativeTarget,
+      outfile: resolve(binaries, `tend-${targetTriple}`),
     },
     linuxRuntime: {
       compileTarget: "bun-linux-x64-baseline",

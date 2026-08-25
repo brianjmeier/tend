@@ -24,6 +24,10 @@ test("a macOS build carries its native daemon plus a split linux runtime and dae
       outfile:
         "/checkout/tend/src-tauri/binaries/tend-daemon-aarch64-apple-darwin",
     },
+    nativeCli: {
+      compileTarget: "bun-darwin-arm64",
+      outfile: "/checkout/tend/src-tauri/binaries/tend-aarch64-apple-darwin",
+    },
     linuxRuntime: {
       compileTarget: "bun-linux-x64-baseline",
       archiveOutfile:

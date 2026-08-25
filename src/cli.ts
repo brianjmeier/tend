@@ -61,7 +61,10 @@ export const USAGE = `tend — Tend's daemon from a shell
   tend action <context> <name> [--input <json>] [k=v…]
   tend draw <context> --input <json>
 
-  --socket <path>   the daemon socket (default: this machine's; TEND_SOCKET overrides)
+  --socket <path>        the daemon socket (default: this machine's; TEND_SOCKET overrides)
+  --token <token>        speak as a Tend session (default: TEND_SESSION_TOKEN; none = the user)
+  --invocation-id <id>   the replay key for a verb or action (default: minted per call)
+  --deadline <ms>        how long a parked read (sessions.await) may wait
   k=v pairs are JSON when they parse, strings otherwise.
   Answers are JSON on stdout. Exit 1 = the daemon refused, 2 = no daemon.
 `
@@ -93,6 +96,9 @@ type Parsed = {
 
 const FLAGS_WITH_VALUES = new Set([
   "socket",
+  "token",
+  "invocation-id",
+  "deadline",
   "input",
   "context",
   "prompt",
@@ -246,13 +252,33 @@ export const runTendCli = async (
   }
 
   const socketPath = parsed.flags.get("socket") ?? defaultSocketPath(io)
-  const fetchUnix = io.fetch ?? (fetch as UnixFetch)
+  /* The credential is the caller's, never the CLI's: a session token makes
+     every call an agent's (the daemon scopes it), no token makes it the
+     user's. Same header the pi adapter sends. */
+  const token = parsed.flags.get("token") ?? io.env.TEND_SESSION_TOKEN
+  if (token !== undefined && !/^[0-9a-f]{32}$/.test(token)) {
+    return fail("The session token is not a Tend credential.", EXIT_USAGE)
+  }
+  const bareFetch = io.fetch ?? (fetch as UnixFetch)
+  const fetchUnix: UnixFetch =
+    token === undefined
+      ? bareFetch
+      : (input, init) =>
+          bareFetch(input, {
+            ...init,
+            headers: { ...(init.headers as Record<string, string>), authorization: `Bearer ${token}` },
+          })
+  const deadlineRaw = parsed.flags.get("deadline")
+  const deadlineMs = deadlineRaw === undefined ? undefined : Number(deadlineRaw)
+  if (deadlineMs !== undefined && (!Number.isSafeInteger(deadlineMs) || deadlineMs <= 0)) {
+    return fail("--deadline must be a positive number of milliseconds.", EXIT_USAGE)
+  }
   const client = createDaemonChannelClient({
     socketPath,
     machineId: "local",
     fetch: fetchUnix,
   })
-  const mint = io.invocationId ?? (() => crypto.randomUUID())
+  const mint = () => parsed.flags.get("invocation-id") ?? io.invocationId?.() ?? crypto.randomUUID()
 
   const catalogue = async (): Promise<CatalogueEntry[]> =>
     decodeCatalogue(await client.rpc("tools", {}))
@@ -264,7 +290,11 @@ export const runTendCli = async (
       ? undefined
       : (await catalogue()).find((candidate) => candidate.name === name)
     const acts = isAction || entry === undefined || entry.kind === "verb"
-    return client.rpc(name, acts ? { ...input, invocationId: mint() } : input)
+    return client.rpc(
+      name,
+      acts ? { ...input, invocationId: mint() } : input,
+      deadlineMs === undefined ? undefined : { deadlineMs },
+    )
   }
 
   const firstSnapshot = async (): Promise<WireSnapshot> => {
@@ -323,13 +353,9 @@ export const runTendCli = async (
                 .join("\n")}\n`,
             )
           } else {
-            print(
-              entries.map(({ name: entryName, kind, description }) => ({
-                name: entryName,
-                kind,
-                description,
-              })),
-            )
+            /* Whole entries for a pipe — a wrapper builds its own surface
+               from the input schemas. */
+            print(entries)
           }
           return EXIT_OK
         }
@@ -429,3 +455,16 @@ export const runTendCli = async (
     return fail(error instanceof Error ? error.message : String(error), EXIT_REFUSED)
   }
 }
+
+/** The process-bound form: argv in, exit status out, the terminal as io. */
+export const runTendCliInProcess = (argv: readonly string[]): Promise<number> =>
+  runTendCli(argv, {
+    stdout: (text) => {
+      process.stdout.write(text)
+    },
+    stderr: (text) => {
+      process.stderr.write(text)
+    },
+    env: process.env,
+    tty: process.stdout.isTTY === true,
+  })

@@ -34,6 +34,26 @@ describe("the internal program-adapter source seam", () => {
     )
   })
 
+  test("a daemon that knows how to re-enter itself leaves a private `tend` launcher beside `pi`", async () => {
+    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
+
+    const materialized = await materializeProgramAdapters({
+      stateDirectory,
+      cliLaunch: ["/opt/tend/bun-runtime", "/opt/tend/it's the bundle.mjs"],
+    })
+
+    const launcher = join(materialized.binDirectory, "tend")
+    expect(statSync(launcher).mode & 0o777).toBe(0o700)
+    expect(readFileSync(launcher, "utf8")).toBe(
+      `#!/bin/sh\nexec '/opt/tend/bun-runtime' '/opt/tend/it'\\''s the bundle.mjs' --cli "$@"\n`,
+    )
+    /* Without a launch there is no launcher — nothing pretends to be a CLI. */
+    const bare = await materializeProgramAdapters({
+      stateDirectory: mkdtempSync(join(tmpdir(), "tend-program-adapters-")),
+    })
+    expect(readdirSync(bare.binDirectory)).toEqual(["pi"])
+  })
+
   test("an unchanged restart reuses the exact materialized adapter files", async () => {
     const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
     const first = await materializeProgramAdapters({ stateDirectory })

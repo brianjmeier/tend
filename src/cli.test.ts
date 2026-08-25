@@ -21,6 +21,7 @@ const CATALOGUE = {
     { name: "sessions.send", kind: "verb", description: "Mail a session.", input: { type: "object" } },
     { name: "sessions.prompt", kind: "verb", description: "Speak into a conversation.", input: { type: "object" } },
     { name: "sessions.transcript", kind: "read", description: "A conversation's items.", input: { type: "object" } },
+    { name: "sessions.await", kind: "read", description: "Park until mail or a state.", input: { type: "object" } },
     { name: "actions.workers.delegate", kind: "verb", description: "Delegate a Worker.", input: { type: "object" } },
   ],
 }
@@ -154,6 +155,45 @@ describe("arguments", () => {
   })
 })
 
+describe("the credential and the replay key", () => {
+  test("a session token rides as the daemon's own bearer header; none means the user", async () => {
+    const seen: Array<string | undefined> = []
+    const it = world({ "sessions.send": {} })
+    const io: CliIo = {
+      ...it.io,
+      fetch: async (input, init) => {
+        seen.push((init.headers as Record<string, string> | undefined)?.authorization)
+        return it.io.fetch!(input, init)
+      },
+    }
+    expect(await runTendCli(["health"], io)).toBe(EXIT_OK)
+    expect(
+      await runTendCli(["send", "sess-1", "hi"], {
+        ...io,
+        env: { ...io.env, TEND_SESSION_TOKEN: "a".repeat(32) },
+      }),
+    ).toBe(EXIT_OK)
+    expect(await runTendCli(["health", "--token", "b".repeat(32)], io)).toBe(EXIT_OK)
+    expect(seen[0]).toBeUndefined()
+    expect(seen.slice(1, 4).every((value) => value === `Bearer ${"a".repeat(32)}`)).toBe(true)
+    expect(seen.at(-1)).toBe(`Bearer ${"b".repeat(32)}`)
+    expect(await runTendCli(["health", "--token", "nope"], it.io)).toBe(EXIT_USAGE)
+  })
+
+  test("--invocation-id replaces the minted key, --deadline reaches a parked read", async () => {
+    const it = world({ "sessions.send": {}, "sessions.await": { woke: true } })
+    expect(
+      await runTendCli(["send", "sess-1", "hi", "--invocation-id", "call-42"], it.io),
+    ).toBe(EXIT_OK)
+    expect(it.rpcCalls().at(-1)?.body).toEqual({ id: "sess-1", body: "hi", invocationId: "call-42" })
+    expect(
+      await runTendCli(["call", "sessions.await", "id=sess-1", "--deadline", "60000"], it.io),
+    ).toBe(EXIT_OK)
+    expect(it.rpcCalls().at(-1)?.body).toEqual({ id: "sess-1" })
+    expect(await runTendCli(["call", "sessions.await", "--deadline", "soon"], it.io)).toBe(EXIT_USAGE)
+  })
+})
+
 describe("the commands", () => {
   test("health and the catalogue are plain reads", async () => {
     const it = world()
@@ -162,9 +202,7 @@ describe("the commands", () => {
 
     const tools = world()
     expect(await runTendCli(["tools"], tools.io)).toBe(EXIT_OK)
-    expect(JSON.parse(tools.stdout())).toEqual(
-      CATALOGUE.tools.map(({ name, kind, description }) => ({ name, kind, description })),
-    )
+    expect(JSON.parse(tools.stdout())).toEqual(CATALOGUE.tools)
     expect(tools.rpcCalls()[0]?.body).toEqual({})
 
     const one = world()

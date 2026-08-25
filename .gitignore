@@ -2,6 +2,7 @@ node_modules/
 dist/
 src-tauri/target/
 src-tauri/binaries/tend-daemon-*
+src-tauri/binaries/tend-*-apple-darwin
 src-tauri/binaries/tend-bun-*.gz
 src-tauri/binaries/tend-linux-*.artifact.json
 .*.bun-build

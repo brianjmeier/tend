@@ -16,7 +16,10 @@
         "title": "Tend",
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "trafficLightPosition": { "x": 20, "y": 28 },
+        "trafficLightPosition": {
+          "x": 20,
+          "y": 28
+        },
         "visible": false,
         "width": 1280,
         "height": 820,
@@ -32,12 +35,20 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app"],
+    "targets": [
+      "app"
+    ],
     "category": "DeveloperTool",
     "shortDescription": "A UI for the workflows you write.",
-    "longDescription": "Tend gives the workflows you write a place on screen: contexts hold the sessions they control, sessions move between them, and the work stays visible, takeable, and there when you come back. The agents inside those sessions write back — a status in their own hand, a board they draw on when a sentence isn't enough. Tend renders your workflow; it never defines one.",
-    "icon": ["icons/icon.icns", "icons/icon.png"],
-    "externalBin": ["binaries/tend-daemon"],
+    "longDescription": "Tend gives the workflows you write a place on screen: contexts hold the sessions they control, sessions move between them, and the work stays visible, takeable, and there when you come back. The agents inside those sessions write back \u2014 a status in their own hand, a board they draw on when a sentence isn't enough. Tend renders your workflow; it never defines one.",
+    "icon": [
+      "icons/icon.icns",
+      "icons/icon.png"
+    ],
+    "externalBin": [
+      "binaries/tend-daemon",
+      "binaries/tend"
+    ],
     "resources": {
       "binaries/tend-bun-linux-x64.gz": "tend-bun-linux-x64.gz",
       "binaries/tend-daemon-linux-x64.mjs": "tend-daemon-linux-x64.mjs",

@@ -13,6 +13,7 @@
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { cliLaunchForThisProcess } from "./cli-launch"
 import { startContextHosting } from "./context-hosting"
 import { collectContextTransferSnapshot } from "./context-discovery"
 import { claimDaemonLock } from "./daemon-lock"
@@ -215,7 +216,10 @@ const boot = bootDaemonWithRollback({
     await lockEndpoint.capture()
     custody.checkpoint()
 
-    const programAdapters = await materializeProgramAdapters({ stateDirectory })
+    const programAdapters = await materializeProgramAdapters({
+      stateDirectory,
+      cliLaunch: cliLaunchForThisProcess(),
+    })
     custody.checkpoint()
 
     const sessions = createSessionHost({

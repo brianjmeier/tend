@@ -10,6 +10,7 @@ import {
 } from "node:fs/promises"
 import { isAbsolute, join, normalize } from "node:path"
 
+import { cliLauncherScript } from "../cli-launch"
 import { readRepositorySource } from "../read-source.macro" with { type: "macro" }
 
 const pi = Object.freeze(
@@ -199,6 +200,9 @@ const hasExactPrivateContents = async (
 
 export const materializeProgramAdapters = async (options: {
   readonly stateDirectory: string
+  /** How to re-enter this daemon as the CLI (`cliLaunchForThisProcess`);
+   *  absent, no `tend` launcher is written. */
+  readonly cliLaunch?: readonly string[]
 }): Promise<MaterializedProgramAdapters> => {
   const directory = join(options.stateDirectory, "program-adapters-v1")
   const binDirectory = join(directory, "bin")
@@ -211,6 +215,16 @@ export const materializeProgramAdapters = async (options: {
   const piShimPath = join(binDirectory, "pi")
   if (!(await hasExactPrivateContents(piShimPath, PI_SHIM, 0o700))) {
     await writeAtomic(piShimPath, PI_SHIM, 0o700)
+  }
+  /* `tend` beside `pi`: the agent's hands and the shell's, one launcher. The
+     adapter reaches it by this path; the pi shim resets PATH, so it is
+     never found by name. */
+  if (options.cliLaunch !== undefined) {
+    const tendLauncherPath = join(binDirectory, "tend")
+    const launcher = cliLauncherScript(options.cliLaunch)
+    if (!(await hasExactPrivateContents(tendLauncherPath, launcher, 0o700))) {
+      await writeAtomic(tendLauncherPath, launcher, 0o700)
+    }
   }
   return { binDirectory, piExtensionPath }
 }
