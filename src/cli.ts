@@ -1,0 +1,431 @@
+/**
+ * `tend` — the catalogue, projected a third time.
+ *
+ * The daemon already describes every verb, read, and context action to two
+ * callers: the agent (as tools) and the app (as affordances). This is the
+ * same catalogue for a shell: a cron job, an alias, another agent, a person
+ * at a terminal. Nothing here decides anything — every command is one wire
+ * call on the user-private socket, so a call without a credential is the
+ * user (the daemon's own rule), and the answer is printed as the daemon
+ * gave it. Projections never fork behavior.
+ *
+ * Verbs carry a minted invocationId so a retried shell command replays the
+ * stored answer instead of acting twice; reads carry none. Which is which is
+ * read from the daemon's `tools` catalogue, never guessed — an action
+ * (`actions.<context>.<name>`) is always an invocation.
+ *
+ * Pure: `runTendCli(argv, io)` takes its fetch, environment, and output as
+ * inputs and returns an exit status, so the whole surface is testable
+ * without a socket. `cli-entry.ts` binds it to the process.
+ */
+
+import { homedir } from "node:os"
+import { join } from "node:path"
+
+import { createDaemonChannelClient } from "./daemon-channel-client"
+import { isMachineUnavailable, MachineUnavailable } from "./machine-failures"
+import type { WireSnapshot } from "./state-document"
+
+type UnixFetch = (
+  input: string | URL | Request,
+  init: RequestInit & { readonly unix: string },
+) => Promise<Response>
+
+export type CliIo = {
+  readonly stdout: (text: string) => void
+  readonly stderr: (text: string) => void
+  readonly env: Readonly<Record<string, string | undefined>>
+  /** Pretty JSON for a person, one line for a pipe. */
+  readonly tty?: boolean
+  readonly fetch?: UnixFetch
+  readonly invocationId?: () => string
+  readonly platform?: string
+  readonly uid?: number
+}
+
+export const EXIT_OK = 0
+export const EXIT_REFUSED = 1
+export const EXIT_UNREACHABLE = 2
+export const EXIT_USAGE = 64
+
+export const USAGE = `tend — Tend's daemon from a shell
+
+  tend health                              the daemon's build and status
+  tend tools [name]                        the catalogue, or one entry's input schema
+  tend call <name> [--input <json>] [k=v…] any procedure — a verb, a read, actions.<ctx>.<name>
+  tend board                               one board snapshot
+  tend sessions [--context <id>]           every session, flat
+  tend spawn <context> <name> [--prompt <text>] [--cwd <dir>] [--model <provider/id>] [--thinking <level>]
+  tend send <session> <body…>              mail to a session
+  tend prompt <session> <message…> [--mode steer|followUp]
+  tend action <context> <name> [--input <json>] [k=v…]
+  tend draw <context> --input <json>
+
+  --socket <path>   the daemon socket (default: this machine's; TEND_SOCKET overrides)
+  k=v pairs are JSON when they parse, strings otherwise.
+  Answers are JSON on stdout. Exit 1 = the daemon refused, 2 = no daemon.
+`
+
+/** Where this machine's daemon listens: the app's data directory on macOS,
+ *  the provisioned root elsewhere (machine-provisioner's `/tmp/tend-daemon-<uid>`). */
+export const defaultSocketPath = (io: Pick<CliIo, "env" | "platform" | "uid">): string => {
+  const configured = io.env.TEND_SOCKET
+  if (configured !== undefined && configured.length > 0) return configured
+  const platform = io.platform ?? process.platform
+  if (platform === "darwin") {
+    return join(
+      homedir(),
+      "Library",
+      "Application Support",
+      "dev.michiadas.tend",
+      "tend.sock",
+    )
+  }
+  const uid = io.uid ?? process.getuid?.() ?? 0
+  return `/tmp/tend-daemon-${uid}/tend.sock`
+}
+
+type Parsed = {
+  readonly positional: string[]
+  readonly flags: Map<string, string>
+  readonly pairs: Record<string, unknown>
+}
+
+const FLAGS_WITH_VALUES = new Set([
+  "socket",
+  "input",
+  "context",
+  "prompt",
+  "cwd",
+  "model",
+  "thinking",
+  "mode",
+])
+
+const jsonOrString = (raw: string): unknown => {
+  try {
+    return JSON.parse(raw) as unknown
+  } catch {
+    return raw
+  }
+}
+
+/** `--flag value`, `--flag=value`, `k=v` input pairs, and bare positionals.
+ *  A `--` ends flag parsing so a message may begin with a dash. */
+export const parseArguments = (argv: readonly string[]): Parsed => {
+  const positional: string[] = []
+  const flags = new Map<string, string>()
+  const pairs: Record<string, unknown> = {}
+  let literal = false
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index]!
+    if (literal) {
+      positional.push(argument)
+      continue
+    }
+    if (argument === "--") {
+      literal = true
+      continue
+    }
+    if (argument.startsWith("--")) {
+      const body = argument.slice(2)
+      const equals = body.indexOf("=")
+      const name = equals === -1 ? body : body.slice(0, equals)
+      if (!FLAGS_WITH_VALUES.has(name)) {
+        throw new UsageError(`Unknown option --${name}.`)
+      }
+      const value = equals === -1 ? argv[++index] : body.slice(equals + 1)
+      if (value === undefined) throw new UsageError(`--${name} needs a value.`)
+      flags.set(name, value)
+      continue
+    }
+    const equals = argument.indexOf("=")
+    if (equals > 0 && /^[A-Za-z_][A-Za-z0-9_.]*$/.test(argument.slice(0, equals))) {
+      pairs[argument.slice(0, equals)] = jsonOrString(argument.slice(equals + 1))
+      continue
+    }
+    positional.push(argument)
+  }
+  return { positional, flags, pairs }
+}
+
+class UsageError extends Error {}
+
+const inputFrom = (parsed: Parsed): Record<string, unknown> => {
+  const raw = parsed.flags.get("input")
+  let base: Record<string, unknown> = {}
+  if (raw !== undefined) {
+    let value: unknown
+    try {
+      value = JSON.parse(raw) as unknown
+    } catch {
+      throw new UsageError("--input must be a JSON object.")
+    }
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      throw new UsageError("--input must be a JSON object.")
+    }
+    base = value as Record<string, unknown>
+  }
+  return { ...base, ...parsed.pairs }
+}
+
+type CatalogueEntry = {
+  readonly name: string
+  readonly kind: "verb" | "read"
+  readonly description: string
+  readonly input: unknown
+}
+
+const decodeCatalogue = (answer: unknown): CatalogueEntry[] => {
+  const tools = (answer as { tools?: unknown } | null)?.tools
+  if (!Array.isArray(tools)) throw new Error("The daemon's catalogue is unreadable.")
+  return tools.flatMap((entry): CatalogueEntry[] => {
+    if (typeof entry !== "object" || entry === null) return []
+    const record = entry as Record<string, unknown>
+    if (typeof record.name !== "string") return []
+    return [
+      {
+        name: record.name,
+        kind: record.kind === "read" ? "read" : "verb",
+        description: typeof record.description === "string" ? record.description : "",
+        input: record.input,
+      },
+    ]
+  })
+}
+
+const flattenSessions = (snapshot: WireSnapshot, contextId?: string) =>
+  snapshot.contexts
+    .filter((context) => contextId === undefined || context.id === contextId)
+    .flatMap((context) =>
+      context.sessions.map((session) => ({
+        id: session.id,
+        context: context.id,
+        displayName: session.displayName,
+        alive: session.alive,
+        machine: session.machine,
+        ...(session.conversation === undefined
+          ? { run: "terminal" }
+          : {
+              run: "conversation",
+              status: session.conversation.status,
+              revision: session.conversation.revision,
+              ...(session.conversation.model === undefined
+                ? {}
+                : { model: session.conversation.model }),
+            }),
+      })),
+    )
+
+const need = (parsed: Parsed, count: number, usage: string): string[] => {
+  if (parsed.positional.length < count + 1) throw new UsageError(usage)
+  return parsed.positional.slice(1)
+}
+
+export const runTendCli = async (
+  argv: readonly string[],
+  io: CliIo,
+): Promise<number> => {
+  const print = (value: unknown) =>
+    io.stdout(`${JSON.stringify(value, null, io.tty === true ? 2 : 0)}\n`)
+  const fail = (message: string, status: number): number => {
+    io.stderr(`tend: ${message}\n`)
+    return status
+  }
+  let parsed: Parsed
+  try {
+    parsed = parseArguments(argv)
+  } catch (error) {
+    io.stderr(`tend: ${(error as Error).message}\n${USAGE}`)
+    return EXIT_USAGE
+  }
+  const command = parsed.positional[0]
+  if (command === undefined || command === "help" || command === "--help") {
+    io.stdout(USAGE)
+    return command === undefined ? EXIT_USAGE : EXIT_OK
+  }
+
+  const socketPath = parsed.flags.get("socket") ?? defaultSocketPath(io)
+  const fetchUnix = io.fetch ?? (fetch as UnixFetch)
+  const client = createDaemonChannelClient({
+    socketPath,
+    machineId: "local",
+    fetch: fetchUnix,
+  })
+  const mint = io.invocationId ?? (() => crypto.randomUUID())
+
+  const catalogue = async (): Promise<CatalogueEntry[]> =>
+    decodeCatalogue(await client.rpc("tools", {}))
+
+  /* One call, invocation-stamped when the catalogue says it acts. */
+  const invoke = async (name: string, input: Record<string, unknown>) => {
+    const isAction = name.startsWith("actions.")
+    const entry = isAction
+      ? undefined
+      : (await catalogue()).find((candidate) => candidate.name === name)
+    const acts = isAction || entry === undefined || entry.kind === "verb"
+    return client.rpc(name, acts ? { ...input, invocationId: mint() } : input)
+  }
+
+  const firstSnapshot = async (): Promise<WireSnapshot> => {
+    const controller = new AbortController()
+    let first: WireSnapshot | undefined
+    await client
+      .readSnapshots({
+        onOpen: () => {},
+        onSnapshot: (snapshot) => {
+          if (first !== undefined) return
+          first = snapshot
+          controller.abort()
+        },
+        onClosed: () => {},
+        signal: controller.signal,
+      })
+      .catch((error: unknown) => {
+        if (first === undefined) throw error
+      })
+    if (first === undefined) throw new Error("The board stream closed before a snapshot.")
+    return first
+  }
+
+  /* Reachability first, outside the channel client: the client logs the
+     first transport fault of a streak (right for a daemon, noise for a
+     shell), so "no daemon" is established quietly before it is asked. */
+  const health = async (): Promise<unknown> => {
+    const response = await fetchUnix("http://tend.local/v1/health", {
+      unix: socketPath,
+    }).catch(() => {
+      throw new MachineUnavailable({ machineId: "local" })
+    })
+    if (!response.ok) throw new Error(`The daemon answered ${response.status}.`)
+    return response.json()
+  }
+
+  try {
+    const reached = await health()
+    switch (command) {
+      case "health": {
+        print(reached)
+        return EXIT_OK
+      }
+      case "tools": {
+        const entries = await catalogue()
+        const name = parsed.positional[1]
+        if (name === undefined) {
+          if (io.tty === true) {
+            const width = Math.max(...entries.map((entry) => entry.name.length))
+            io.stdout(
+              `${entries
+                .map(
+                  (entry) =>
+                    `${entry.name.padEnd(width)}  ${entry.kind.padEnd(4)}  ${entry.description}`,
+                )
+                .join("\n")}\n`,
+            )
+          } else {
+            print(
+              entries.map(({ name: entryName, kind, description }) => ({
+                name: entryName,
+                kind,
+                description,
+              })),
+            )
+          }
+          return EXIT_OK
+        }
+        const entry = entries.find((candidate) => candidate.name === name)
+        if (entry === undefined) return fail(`No procedure "${name}" in the catalogue.`, EXIT_REFUSED)
+        print(entry)
+        return EXIT_OK
+      }
+      case "call": {
+        const [name] = need(parsed, 1, "tend call <name> [--input <json>] [k=v…]")
+        print(await invoke(name!, inputFrom(parsed)))
+        return EXIT_OK
+      }
+      case "board": {
+        print(await firstSnapshot())
+        return EXIT_OK
+      }
+      case "sessions": {
+        print(flattenSessions(await firstSnapshot(), parsed.flags.get("context")))
+        return EXIT_OK
+      }
+      case "spawn": {
+        const [contextId, displayName] = need(
+          parsed,
+          2,
+          "tend spawn <context> <name> [--prompt <text>] [--cwd <dir>] [--model <provider/id>] [--thinking <level>]",
+        )
+        const model = parsed.flags.get("model")
+        const slash = model?.indexOf("/") ?? -1
+        if (model !== undefined && slash <= 0) {
+          throw new UsageError("--model must be <provider>/<modelId>.")
+        }
+        const prompt = parsed.flags.get("prompt")
+        const cwd = parsed.flags.get("cwd")
+        const thinkingLevel = parsed.flags.get("thinking")
+        print(
+          await invoke("sessions.spawn", {
+            contextId,
+            displayName,
+            conversation: {
+              ...(prompt === undefined ? {} : { prompt }),
+              ...(cwd === undefined ? {} : { cwd }),
+              ...(model === undefined
+                ? {}
+                : {
+                    model: {
+                      provider: model.slice(0, slash),
+                      modelId: model.slice(slash + 1),
+                    },
+                  }),
+              ...(thinkingLevel === undefined ? {} : { thinkingLevel }),
+            },
+          }),
+        )
+        return EXIT_OK
+      }
+      case "send": {
+        const [id, ...words] = need(parsed, 2, "tend send <session> <body…>")
+        print(await invoke("sessions.send", { id, body: words.join(" ") }))
+        return EXIT_OK
+      }
+      case "prompt": {
+        const [id, ...words] = need(parsed, 2, "tend prompt <session> <message…> [--mode steer|followUp]")
+        const mode = parsed.flags.get("mode")
+        print(
+          await invoke("sessions.prompt", {
+            id,
+            message: words.join(" "),
+            ...(mode === undefined ? {} : { mode }),
+          }),
+        )
+        return EXIT_OK
+      }
+      case "action": {
+        const [contextId, name] = need(parsed, 2, "tend action <context> <name> [--input <json>] [k=v…]")
+        print(await invoke(`actions.${contextId}.${name}`, inputFrom(parsed)))
+        return EXIT_OK
+      }
+      case "draw": {
+        const [contextId] = need(parsed, 1, "tend draw <context> --input <json>")
+        const view = parsed.flags.get("input")
+        if (view === undefined) throw new UsageError("tend draw needs --input <json>.")
+        print(await invoke("draw", { contextId, view: JSON.parse(view) as unknown }))
+        return EXIT_OK
+      }
+      default:
+        throw new UsageError(`Unknown command "${command}".`)
+    }
+  } catch (error) {
+    if (error instanceof UsageError) {
+      io.stderr(`tend: ${error.message}\n${USAGE}`)
+      return EXIT_USAGE
+    }
+    if (isMachineUnavailable(error, "local")) {
+      return fail(`no daemon at ${socketPath} — is Tend running?`, EXIT_UNREACHABLE)
+    }
+    return fail(error instanceof Error ? error.message : String(error), EXIT_REFUSED)
+  }
+}
