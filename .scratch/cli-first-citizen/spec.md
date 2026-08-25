@@ -91,3 +91,34 @@ the CLI as first citizen; the one-tool wrapper follows it on main). Only
   daemon executable (`tend-daemon cli …`) — one artifact fewer.
 - Whether the user-facing CLI and the agent-facing wrapper share one binary
   with a credential switch, or the agent gets a slimmer `tend-agent`.
+
+## Live smoke, 2026-08-25 (local machine, Luna on the Codex subscription)
+
+Installed 0.1.34 → found two CLI bugs → 0.1.35 installed. Session
+`sess-53da6157-d4fe` in the local `toolwrights` context, spawned with
+`tend spawn toolwrights … --model openai-codex/gpt-5.6-luna --thinking low`;
+the daemon re-wore the model (`openai-codex-responses`, `chatgpt.com/backend-api`).
+
+- The agent's only Tend tool is `tend`; its commands are exactly the
+  agent-scoped catalogue (`sessions.kill/draw/send/messages/await`,
+  `actions.toolwrights.report`) — the user-only `actions.toolwrights.send`
+  absent.
+- `tend {command:"sessions.messages"}` → `{"messages":[],"nextRevision":0}`
+  through `bin/tend` (the wrapper is the CLI).
+- `tend {command:"sessions.spawn"}` → refused by pi's own validator ("must be
+  equal to one of the allowed values") before the daemon.
+- From the agent's `bash`, the daemon-written launcher
+  (`…/program-adapters-v1/bin/tend`, `exec tend-daemon --cli`): `tools` gave
+  the same scoped catalogue; `call sessions.spawn` → **"The Tend session
+  credential cannot reach that procedure."** exit 1 — the daemon's own gate,
+  through the CLI, with the agent's credential; `call sessions.messages` read
+  its inbox.
+- An annotation-shaped mail sent with `tend send` (`file:line`, quoted line,
+  note) was read back verbatim by the agent (STEP5).
+- A bogus well-formed token → "The Tend session credential is invalid."
+
+Fixed by the smoke (`4bf7ab01`): `tend board`/`sessions` refused the reading
+daemon's own stream (machine pins) and the one-shot never exited (reader
+cancel does not hang up a stream; abort the fetch). Not exercised live: the
+annotation *click* (test-covered; the Tauri window was not driven) and Luna
+worker naming (devbox only, by Brian's scope).
