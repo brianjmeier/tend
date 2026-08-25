@@ -412,6 +412,33 @@ describe("the workspace tree", () => {
     ).toBe("2")
   })
 
+  test("the strip's picker hangs from the body, outside the tile's clip", () => {
+    gatheredTreeLeftAs(["workers"])
+    const view = render(<TendApp client={createFakeTendClient(workspaceContexts())} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Add a context" }))
+
+    /* The strip scrolls and the tile clips; a menu inside either is cut
+       off at the strip's edge. So it stands on the body, not in the tile. */
+    const menu = document.body.querySelector<HTMLElement>(
+      '[role="menu"][aria-label="Add a context to this tile"]',
+    )
+    expect(menu).not.toBeNull()
+    expect(menu?.parentElement).toBe(document.body)
+    expect(menu?.closest(".workspace-tile")).toBeNull()
+    expect(menu?.style.top).not.toBe("")
+
+    fireEvent.click(menu!.querySelector<HTMLElement>('[role="menuitem"]')!)
+    expect(readBoardPreferences().workspace?.tree).toEqual({
+      kind: "tile",
+      tabs: ["workers", "reviewers"],
+      active: "reviewers",
+    })
+    expect(
+      document.body.querySelector('[aria-label="Add a context to this tile"]'),
+    ).toBeNull()
+  })
+
   test("closing a tab remembers the departure; the last close empties the workspace", () => {
     gatheredTreeLeftAs(["workers", "reviewers", "planner"])
     const view = renderBoard(createFakeTendClient(workspaceContexts()))

@@ -3248,8 +3248,10 @@ select:focus-visible {
   @apply absolute -top-1 -right-1 min-w-3.5 h-3.5 px-[3px] inline-flex items-center justify-center rounded-full bg-accent text-paper text-stamp leading-none;
 }
 
+/* Hangs from the body (FloatingMenu), placed by inline top/left measured
+   from its + — nothing between it and the viewport can clip it. */
 .workspace-tab-picker {
-  @apply absolute top-[calc(100%-2px)] left-0 z-[85] min-w-56 max-h-72 overflow-y-auto py-1 border border-hairline rounded-control bg-surface shadow-control;
+  @apply fixed z-[85] min-w-56 max-h-72 overflow-y-auto py-1 border border-hairline rounded-control bg-surface shadow-control;
 }
 
 .workspace-tab-picker__item {

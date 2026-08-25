@@ -102,6 +102,7 @@ import type {
 import type { DirectorySuggestionsPort } from "./directory-suggestions"
 import { openExternalHref } from "./external-links"
 import type { MainWindowVisibilityPort } from "./main-window-visibility"
+import { FloatingMenu } from "./FloatingMenu"
 import { PathField } from "./PathField"
 import { RegionView } from "./RegionView"
 import { Stage } from "./Stage"
@@ -2020,8 +2021,13 @@ export function TendApp({
     setWorkspaceActiveContext(contextId)
   }
 
-  /* The picker stands open for one tile at a time, addressed by path. */
-  const [pickerTilePath, setPickerTilePath] = useState<string | null>(null)
+  /* The picker stands open for one tile at a time, addressed by path; the
+     + it hangs from is kept so the menu can be measured against it. */
+  const [picker, setPicker] = useState<{
+    path: string
+    anchor: HTMLElement
+  } | null>(null)
+  const pickerTilePath = picker?.path ?? null
   useEffect(() => {
     if (pickerTilePath === null) return
     const dismiss = (event: PointerEvent) => {
@@ -2030,18 +2036,20 @@ export function TendApp({
       if (
         target?.closest(".workspace-tab-add, .workspace-tab-picker") === null
       ) {
-        setPickerTilePath(null)
+        setPicker(null)
       }
     }
     window.addEventListener("pointerdown", dismiss)
     return () => window.removeEventListener("pointerdown", dismiss)
   }, [pickerTilePath])
-  const togglePicker = (path: readonly number[]) =>
-    setPickerTilePath((current) =>
-      current === path.join(".") ? null : path.join("."),
+  const togglePicker = (path: readonly number[], anchor: HTMLElement) =>
+    setPicker((current) =>
+      current?.path === path.join(".")
+        ? null
+        : { path: path.join("."), anchor },
     )
   const addContextToTile = (contextId: string, path: readonly number[]) => {
-    setPickerTilePath(null)
+    setPicker(null)
     const tree = workspaceTreeRef.current
     if (tree === null) return
     const next = placeTab(tree, contextId, path)
@@ -2062,9 +2070,9 @@ export function TendApp({
     }
   }
   /* The first placement of an empty workspace: the invite's own picker. */
-  const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviteAnchor, setInviteAnchor] = useState<HTMLElement | null>(null)
   const beginWorkspace = (contextId: string) => {
-    setPickerTilePath(null)
+    setPicker(null)
     setWorkspaceTree({ kind: "tile", tabs: [contextId], active: contextId })
     setWorkspaceActiveContext(contextId)
   }
@@ -2605,7 +2613,7 @@ export function TendApp({
                 aria-label="Add a context"
                 title="Add a context"
                 aria-expanded={pickerOpenHere}
-                onClick={() => togglePicker(path)}
+                onClick={(event) => togglePicker(path, event.currentTarget)}
               >
                 <Plus size={13} strokeWidth={2.2} aria-hidden="true" />
               </button>
@@ -2617,10 +2625,10 @@ export function TendApp({
             </div>
           )}
           {pickerOpenHere && unplacedContexts.length > 0 ? (
-            <div
+            <FloatingMenu
+              anchor={picker!.anchor}
               className="workspace-tab-picker"
-              role="menu"
-              aria-label="Add a context to this tile"
+              label="Add a context to this tile"
             >
               {unplacedContexts.map((context) => {
                 const fire = attentionToneOf(context)
@@ -2647,7 +2655,7 @@ export function TendApp({
                   </button>
                 )
               })}
-            </div>
+            </FloatingMenu>
           ) : null}
         </div>
         <div className="workspace-tile__regions">
@@ -2941,16 +2949,19 @@ export function TendApp({
                 <button
                   type="button"
                   className="workspace-invite__add"
-                  aria-expanded={inviteOpen}
-                  onClick={() => setInviteOpen((open) => !open)}
+                  aria-expanded={inviteAnchor !== null}
+                  onClick={(event) => {
+                    const anchor = event.currentTarget
+                    setInviteAnchor((open) => (open === null ? anchor : null))
+                  }}
                 >
                   Add a context
                 </button>
-                {inviteOpen ? (
-                  <div
+                {inviteAnchor === null ? null : (
+                  <FloatingMenu
+                    anchor={inviteAnchor}
                     className="workspace-tab-picker"
-                    role="menu"
-                    aria-label="Add a first context"
+                    label="Add a first context"
                   >
                     {orderedContexts.map((context) => (
                       <button
@@ -2959,7 +2970,7 @@ export function TendApp({
                         className="workspace-tab-picker__item"
                         key={context.id}
                         onClick={() => {
-                          setInviteOpen(false)
+                          setInviteAnchor(null)
                           beginWorkspace(context.id)
                         }}
                       >
@@ -2971,8 +2982,8 @@ export function TendApp({
                         </span>
                       </button>
                     ))}
-                  </div>
-                ) : null}
+                  </FloatingMenu>
+                )}
               </div>
             )}
           </div>
