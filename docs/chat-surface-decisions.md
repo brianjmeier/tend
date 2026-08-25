@@ -276,3 +276,19 @@ decision, why.)
   is a redesign of that probing (the conversation summary already carries
   what most of it grep'd for), not a mechanical swap, and it deserves its
   own pass rather than a tail-end edit to this arc.
+
+## D8 — the agent's palette is one tool (2026-08-25, Brian)
+
+**Decision:** the pi adapter registers a single tool, `tend`, taking
+`{command, input}`; `command` is any entry of the session's catalogue
+(`tools`, scoped by the daemon), `input` that command's own input. The tool
+is a wrapper around the `tend` CLI the daemon leaves beside the adapter, so
+an agent's call and a shell's call are the same call. Supersedes the
+one-tool-per-entry projection (`tend_sessions_send`, …) the M0 sign-off saw.
+
+**Why:** Brian: "we just have a single tool called `tend` and all the
+commands are things you can call on top of the tool … that opens the door to
+decoupling from pi eventually." The permission boundary is unchanged and is
+the daemon's (`agentMayCall` on every RPC path); the enum is presentation.
+The catalogue stays the daemon's one truth — the adapter folds it, the
+daemon's `tools` read is untouched (option A of the 2026-08-25 ruling).

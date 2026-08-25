@@ -2,13 +2,21 @@
  * Tend's Pi program adapter. This file is deliberately self-contained and
  * imports no private Tend module paths.
  *
+ * The agent sees ONE tool, `tend`, whose `command` is any entry of the
+ * daemon's catalogue for this session; the tool is a wrapper around the
+ * `tend` CLI the daemon leaves beside this file (`./bin/tend`), so every
+ * agent call is a shell call anyone could make with the same credential.
+ * The daemon scopes each call from that credential (`agentMayCall`) — the
+ * command enum is the palette's table of contents, never the permission.
+ *
  * TEND_PI_PROGRAM_ADAPTER_V1 is a source-identity sentinel used only by the
  * internal embedding assertion. It is not a wire or product vocabulary.
  */
 
-import { createHash } from "node:crypto"
+import { execFile } from "node:child_process"
 import { request as httpRequest } from "node:http"
 import { isAbsolute } from "node:path"
+import { fileURLToPath } from "node:url"
 
 const MAX_RESPONSE_BYTES = 512 * 1024
 const MAX_STREAM_LINE_BYTES = 1024 * 1024
@@ -71,6 +79,8 @@ export interface TendPiWire {
 export interface CreateTendPiExtensionOptions {
   readonly environment?: Readonly<Record<string, string | undefined>>
   readonly connect?: (credential: TendCredential) => TendPiWire
+  /** The `tend` command to wrap; default: the launcher beside this file. */
+  readonly tendExecutable?: string
   readonly timers?: {
     setTimeout(run: () => void, delayMs: number): unknown
     clearTimeout(handle: unknown): void
@@ -107,45 +117,6 @@ const readCredential = (
     throw unavailable()
   }
   return { socketPath, token }
-}
-
-const readablePiToolNameFor = (procedureName: string): string =>
-  `tend_${procedureName
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "")}`
-
-/** The collision escape hatch is the adapter's old projection verbatim: the
- *  procedure spelling, not its lossy readable stem, owns the hash. */
-export const hashedPiToolNameFor = (procedureName: string): string => {
-  const readable = readablePiToolNameFor(procedureName)
-  const suffix = createHash("sha256")
-    .update(procedureName)
-    .digest("hex")
-    .slice(0, 32)
-  const stem = readable.slice(0, 64 - suffix.length - 1).replace(/_+$/g, "")
-  return `${stem}_${suffix}`
-}
-
-/** A final-name collision has already exhausted the legacy hash namespace.
- *  Keep the same bounded readable shape, but separate this second digest so
- *  no procedure can make its ordinary hash equal its deliberate escape. */
-const escapedPiToolNameFor = (procedureName: string): string => {
-  const readable = readablePiToolNameFor(procedureName)
-  const suffix = createHash("sha256")
-    .update(`pi-tool-name-escape\n${procedureName}`)
-    .digest("hex")
-    .slice(0, 32)
-  const stem = readable.slice(0, 64 - suffix.length - 1).replace(/_+$/g, "")
-  return `${stem}_${suffix}`
-}
-
-/** Pi tool names cannot contain procedure dots or exceed 64 characters. Keep
- *  the agent-facing name readable whenever that constraint alone permits it;
- *  registration adds hashes only when a set or an old binding makes it unsafe. */
-export const piToolNameFor = (procedureName: string): string => {
-  const readable = readablePiToolNameFor(procedureName)
-  return readable.length <= 64 ? readable : hashedPiToolNameFor(procedureName)
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -200,207 +171,117 @@ const readToolDescriptors = (value: unknown): readonly ToolDescriptor[] => {
   })
 }
 
-const assignPiToolNames = (
+export const TEND_TOOL_NAME = "tend"
+
+/** The one tool: every catalogue entry is a `command`; each command's own
+ *  input schema is spelled beside it so the model can fill `input`. The
+ *  daemon validates the input and scopes the command; a wrong `input` or a
+ *  command beyond this session's reach comes back as its sentence. */
+const singleToolFor = (
   descriptors: readonly ToolDescriptor[],
-  procedureByToolName: ReadonlyMap<string, string>,
-): readonly { readonly descriptor: ToolDescriptor; readonly name: string }[] => {
-  const cleanNames = descriptors.map(({ name }) => readablePiToolNameFor(name))
-  const cleanNameCounts = new Map<string, number>()
-  for (const name of cleanNames) {
-    cleanNameCounts.set(name, (cleanNameCounts.get(name) ?? 0) + 1)
-  }
+): { readonly description: string; readonly parameters: JsonSchema } => ({
+  description: [
+    "Tend — this session's hands. One call: {command, input}. The commands, each with the schema its input must satisfy:",
+    ...descriptors.map(
+      ({ name, description, input }) =>
+        `- ${name}: ${description} Input schema: ${JSON.stringify(input)}`,
+    ),
+  ].join("\n"),
+  parameters: {
+    type: "object",
+    additionalProperties: false,
+    required: ["command"],
+    properties: {
+      command: {
+        type: "string",
+        enum: descriptors.map(({ name }) => name),
+        description: "Which Tend procedure to call.",
+      },
+      input: {
+        type: "object",
+        description: "The command's input, per the schema listed for it.",
+      },
+    },
+  },
+})
 
-  /* Reserve every mandatory hash before approving a clean name. A clean name
-   * displaced by that reservation becomes a hash in turn, and its hash can
-   * displace another clean name; close that chain to its fixed point before
-   * any final name is chosen. */
-  const mustHash = descriptors.map((descriptor, index) => {
-    const cleanName = cleanNames[index]!
-    const boundProcedure = procedureByToolName.get(cleanName)
-    return !(
-      cleanName.length <= 64 &&
-      cleanNameCounts.get(cleanName) === 1 &&
-      (boundProcedure === undefined || boundProcedure === descriptor.name)
-    )
-  })
-  const reservedHashedNames = new Set<string>()
-  for (const [index, reserved] of mustHash.entries()) {
-    if (reserved) {
-      reservedHashedNames.add(hashedPiToolNameFor(descriptors[index]!.name))
-    }
+const readCall = (
+  parameters: Record<string, unknown>,
+): { readonly command: string; readonly input: Record<string, unknown> } => {
+  const { command, input } = parameters
+  if (typeof command !== "string" || command.length === 0) {
+    throw new TendPiRefusal("The tend tool needs a command.")
   }
-  let reservationExpanded = true
-  while (reservationExpanded) {
-    reservationExpanded = false
-    for (const [index, cleanName] of cleanNames.entries()) {
-      if (mustHash[index] || !reservedHashedNames.has(cleanName)) continue
-      mustHash[index] = true
-      reservedHashedNames.add(hashedPiToolNameFor(descriptors[index]!.name))
-      reservationExpanded = true
-    }
+  if (input !== undefined && !isRecord(input)) {
+    throw new TendPiRefusal("The tend tool's input must be an object.")
   }
-
-  const primaryNames = descriptors.map((descriptor, index) =>
-    mustHash[index]
-      ? hashedPiToolNameFor(descriptor.name)
-      : cleanNames[index]!,
-  )
-  const indicesByPrimaryName = new Map<string, number[]>()
-  for (const [index, name] of primaryNames.entries()) {
-    const indices = indicesByPrimaryName.get(name) ?? []
-    indices.push(index)
-    indicesByPrimaryName.set(name, indices)
-  }
-
-  /* A historical binding owns its spelling even when its descriptor is no
-   * longer present. Otherwise the first descriptor keeps a shared primary;
-   * every newcomer takes the domain-separated secondary escape below. */
-  const keepsPrimaryName = descriptors.map(() => false)
-  for (const [name, indices] of indicesByPrimaryName) {
-    const boundProcedure = procedureByToolName.get(name)
-    const winner =
-      boundProcedure === undefined
-        ? indices[0]
-        : indices.find(
-            (index) => descriptors[index]!.name === boundProcedure,
-          )
-    if (winner !== undefined) keepsPrimaryName[winner] = true
-  }
-
-  /* Populate every retained primary first so an escape cannot steal a name
-   * already approved elsewhere in this catalogue. The escape namespace is the
-   * final deterministic route; a collision there is a truly impossible state
-   * left to the same opaque backstop as a foreign Pi registration. */
-  const finalNames = primaryNames.map((name, index) =>
-    keepsPrimaryName[index] ? name : "",
-  )
-  const assignedNames = new Set(finalNames.filter((name) => name.length > 0))
-  for (const [index, descriptor] of descriptors.entries()) {
-    if (keepsPrimaryName[index]) continue
-    const escapedName = escapedPiToolNameFor(descriptor.name)
-    const boundProcedure = procedureByToolName.get(escapedName)
-    if (
-      assignedNames.has(escapedName) ||
-      (boundProcedure !== undefined && boundProcedure !== descriptor.name)
-    ) {
-      throw unavailable()
-    }
-    finalNames[index] = escapedName
-    assignedNames.add(escapedName)
-  }
-
-  /* Verify the complete assignment before registration can make any of it
-   * durable inside Pi. Registration repeats the ownership check as a backstop
-   * for foreign tools and states the allocator could not observe. */
-  if (
-    finalNames.some((name) => name.length === 0) ||
-    new Set(finalNames).size !== descriptors.length ||
-    finalNames.some((name, index) => {
-      const boundProcedure = procedureByToolName.get(name)
-      return (
-        boundProcedure !== undefined &&
-        boundProcedure !== descriptors[index]!.name
-      )
-    })
-  ) {
-    throw unavailable()
-  }
-  return descriptors.map((descriptor, index) => ({
-    descriptor,
-    name: finalNames[index]!,
-  }))
+  return { command, input: input ?? {} }
 }
 
-const requestJson = async (
+/** `tend` from here: the launcher the daemon writes beside this adapter.
+ *  Resolved lazily so a test can hand in another. */
+const defaultTendExecutable = (): string =>
+  fileURLToPath(new URL("./bin/tend", import.meta.url))
+
+const MAX_CLI_OUTPUT_BYTES = MAX_RESPONSE_BYTES
+
+/** One `tend` call: the CLI's stdout is the daemon's answer, its exit 1 is
+ *  the daemon's refusal (`tend: <sentence>` on stderr), anything else is
+ *  opaque unavailability — the same three outcomes the wire had. */
+const runTend = (
+  tendExecutable: string,
   credential: TendCredential,
-  path: string,
-  body: Record<string, unknown>,
-  signal?: AbortSignal,
-): Promise<unknown> => {
-  const source = JSON.stringify(body)
-  try {
-    const response = await new Promise<{ status: number; body: string }>(
-      (resolve, reject) => {
-        let settled = false
-        let incomingResponse: import("node:http").IncomingMessage | undefined
-        const finish = (
-          settle: () => void,
-        ) => {
-          if (settled) return
-          settled = true
-          signal?.removeEventListener("abort", abort)
-          settle()
-        }
-        const request = httpRequest(
-          {
-            socketPath: credential.socketPath,
-            method: "POST",
-            path,
-            headers: {
-              accept: "application/json",
-              authorization: `Bearer ${credential.token}`,
-              "content-length": Buffer.byteLength(source),
-              "content-type": "application/json",
-            },
-          },
-          (incoming) => {
-            incomingResponse = incoming
-            incoming.setEncoding("utf8")
-            let received = ""
-            incoming.on("error", (error) => finish(() => reject(error)))
-            incoming.on("data", (chunk: string) => {
-              received += chunk
-              if (Buffer.byteLength(received) > MAX_RESPONSE_BYTES) {
-                incoming.destroy(unavailable())
-              }
-            })
-            incoming.on("end", () =>
-              finish(() =>
-                resolve({ status: incoming.statusCode ?? 0, body: received }),
-              ),
-            )
-          },
-        )
-        const abort = () => {
-          /* A teardown listener survives the sweep: destroy() can surface a
-             late ECONNRESET on the next tick, and an 'error' with no listener
-             kills the whole Pi process — the lane dies before its first word. */
-          incomingResponse?.removeAllListeners()
-          incomingResponse?.on("error", () => {})
-          incomingResponse?.destroy()
-          request.removeAllListeners()
-          request.on("error", () => {})
-          request.destroy()
-          finish(() => reject(unavailable()))
-        }
-        signal?.addEventListener("abort", abort, { once: true })
-        if (signal?.aborted === true) {
-          abort()
+  args: readonly string[],
+  signal: AbortSignal | undefined,
+): Promise<unknown> =>
+  new Promise((resolve, reject) => {
+    execFile(
+      tendExecutable,
+      [...args],
+      {
+        env: {
+          ...process.env,
+          TEND_SOCKET: credential.socketPath,
+          TEND_SESSION_TOKEN: credential.token,
+        },
+        maxBuffer: MAX_CLI_OUTPUT_BYTES,
+        ...(signal === undefined ? {} : { signal }),
+      },
+      (error, stdout, stderr) => {
+        if (error === null) {
+          try {
+            resolve(JSON.parse(String(stdout)))
+          } catch {
+            reject(unavailable())
+          }
           return
         }
-        request.on("error", (error) => finish(() => reject(error)))
-        request.end(source)
+        const code = (error as { code?: unknown }).code
+        if (code === 1) {
+          const sentence = String(stderr).replace(/^tend: /, "").replace(/\n$/, "")
+          const message = readRefusalMessage({ error: { message: sentence } })
+          reject(message === undefined ? unavailable() : new TendPiRefusal(message))
+          return
+        }
+        reject(unavailable())
       },
     )
-    if (response.status < 200 || response.status >= 300) {
-      const message = readRefusalMessage(JSON.parse(response.body))
-      if (response.status !== 400 || message === undefined) throw unavailable()
-      throw new TendPiRefusal(message)
-    }
-    return JSON.parse(response.body)
-  } catch (error) {
-    if (error instanceof TendPiRefusal) throw error
-    throw unavailable()
-  }
-}
+  })
 
-const createDefaultWire = (credential: TendCredential): TendPiWire => ({
-  listTools: (signal) => requestJson(credential, "/v1/rpc/tools", {}, signal),
+const createDefaultWire = (
+  credential: TendCredential,
+  tendExecutable: string = defaultTendExecutable(),
+): TendPiWire => ({
+  /* The catalogue and every call go through the CLI — the wrapper is the
+     wrapper. The board stream below stays a plain read of the socket. */
+  listTools: async (signal) => ({
+    tools: await runTend(tendExecutable, credential, ["tools"], signal),
+  }),
   invoke: (name, input, invocationId, signal) =>
-    requestJson(
+    runTend(
+      tendExecutable,
       credential,
-      `/v1/rpc/${name}`,
-      { ...input, invocationId },
+      ["call", name, "--input", JSON.stringify(input), "--invocation-id", invocationId],
       signal,
     ),
   watch: (changed) => {
@@ -487,7 +368,10 @@ export const createTendPiExtension = (
   options: CreateTendPiExtensionOptions = {},
 ) => {
   const environment = options.environment ?? process.env
-  const connect = options.connect ?? createDefaultWire
+  const connect =
+    options.connect ??
+    ((credential: TendCredential) =>
+      createDefaultWire(credential, options.tendExecutable))
   const timers = options.timers ?? {
     setTimeout: (run: () => void, delayMs: number) =>
       setTimeout(run, delayMs),
@@ -508,14 +392,13 @@ export const createTendPiExtension = (
       retryTimer?: unknown
     }
     let connection: Connection | undefined
-    const ownedToolNames = new Set<string>()
-    const procedureByToolName = new Map<string, string>()
-    const registeredDescriptorFingerprints = new Map<string, string>()
+    let ownsTool = false
+    let registeredFingerprint: string | undefined
 
     const deactivateTools = (current: Connection) => {
       const activeWithoutTend = pi
         .getActiveTools()
-        .filter((name) => !ownedToolNames.has(name))
+        .filter((name) => name !== TEND_TOOL_NAME)
       pi.setActiveTools(activeWithoutTend)
       current.surfaceActive = false
     }
@@ -536,59 +419,50 @@ export const createTendPiExtension = (
 
       const activeWithoutTend = pi
         .getActiveTools()
-        .filter((name) => !ownedToolNames.has(name))
-      const nextNames: string[] = []
-      for (const { descriptor, name } of assignPiToolNames(
-        descriptors,
-        procedureByToolName,
-      )) {
-        const ownedProcedure = procedureByToolName.get(name)
-        if (
-          (ownedProcedure !== undefined && ownedProcedure !== descriptor.name) ||
-          (ownedProcedure === undefined &&
-            pi.getAllTools().some((tool) => tool.name === name))
-        ) {
-          throw unavailable()
-        }
-        const descriptorFingerprint = JSON.stringify(descriptor)
-        if (
-          registeredDescriptorFingerprints.get(name) !== descriptorFingerprint
-        ) {
-          pi.registerTool({
-            name,
-            label: descriptor.name,
-            description: descriptor.description,
-            parameters: descriptor.input,
-            execute: async (toolCallId, parameters, signal) => {
-              try {
-                const active = connection
-                if (active === undefined) throw unavailable()
-                const result = await active.wire.invoke(
-                  descriptor.name,
-                  parameters,
-                  toolCallId,
-                  signal,
-                )
-                if (descriptor.name.startsWith("actions.")) {
-                  await refresh(active, true)
-                }
-                return {
-                  content: [{ type: "text", text: JSON.stringify(result) }],
-                  details: result,
-                }
-              } catch (error) {
-                if (error instanceof TendPiRefusal) throw error
-                throw unavailable()
-              }
-            },
-          })
-          procedureByToolName.set(name, descriptor.name)
-          registeredDescriptorFingerprints.set(name, descriptorFingerprint)
-          ownedToolNames.add(name)
-        }
-        nextNames.push(name)
+        .filter((name) => name !== TEND_TOOL_NAME)
+      if (
+        !ownsTool &&
+        pi.getAllTools().some((tool) => tool.name === TEND_TOOL_NAME)
+      ) {
+        throw unavailable()
       }
-      pi.setActiveTools([...new Set([...activeWithoutTend, ...nextNames])])
+      if (registeredFingerprint !== fingerprint) {
+        const surface = singleToolFor(descriptors)
+        pi.registerTool({
+          name: TEND_TOOL_NAME,
+          label: TEND_TOOL_NAME,
+          description: surface.description,
+          parameters: surface.parameters,
+          execute: async (toolCallId, parameters, signal) => {
+            const call = readCall(parameters)
+            try {
+              const active = connection
+              if (active === undefined) throw unavailable()
+              /* Passed through as asked: the daemon decides reach and shape.
+                 A command outside this session's scope is its refusal. */
+              const result = await active.wire.invoke(
+                call.command,
+                call.input,
+                toolCallId,
+                signal,
+              )
+              if (call.command.startsWith("actions.")) {
+                await refresh(active, true)
+              }
+              return {
+                content: [{ type: "text", text: JSON.stringify(result) }],
+                details: result,
+              }
+            } catch (error) {
+              if (error instanceof TendPiRefusal) throw error
+              throw unavailable()
+            }
+          },
+        })
+        registeredFingerprint = fingerprint
+        ownsTool = true
+      }
+      pi.setActiveTools([...new Set([...activeWithoutTend, TEND_TOOL_NAME])])
       current.descriptorFingerprint = fingerprint
       current.surfaceActive = true
       current.retryDelayMs = REFRESH_RETRY_DELAY_MS

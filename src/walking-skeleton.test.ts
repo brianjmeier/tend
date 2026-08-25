@@ -17,7 +17,7 @@ import { startDaemonServer, type DaemonServer } from "./daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "./procedures"
 import {
   createTendPiExtension,
-  piToolNameFor,
+  TEND_TOOL_NAME,
   type PiToolDefinition,
 } from "./program-adapters/pi-extension"
 import { createSessionHost } from "./session-host"
@@ -1259,11 +1259,16 @@ describe("an action over the wire — §7's complete integration", () => {
     let active = ["read", "bash"]
     let start: (() => void | Promise<void>) | undefined
     let stop: (() => void | Promise<void>) | undefined
+    const commandsOf = (tool: PiToolDefinition): string[] =>
+      (tool.parameters as { properties: { command: { enum: string[] } } })
+        .properties.command.enum
     createTendPiExtension({
       environment: {
         TEND_SOCKET: world.socketPath,
         TEND_SESSION_TOKEN: token,
       },
+      /* The real wrapper: the checkout's own `tend` over the socket. */
+      tendExecutable: join(import.meta.dir, "..", "bin", "tend"),
     })({
       registerTool: (tool) => registered.set(tool.name, tool),
       getAllTools: () => [
@@ -1281,7 +1286,10 @@ describe("an action over the wire — §7's complete integration", () => {
       },
     })
     await start?.()
-    expect(active).toContain(piToolNameFor("actions.workers.work"))
+    expect(active).toContain(TEND_TOOL_NAME)
+    expect(commandsOf(registered.get(TEND_TOOL_NAME)!)).toContain(
+      "actions.workers.work",
+    )
 
     const moved = await fetch("http://tend.local/v1/rpc/sessions.move", {
       method: "POST",
@@ -1290,20 +1298,24 @@ describe("an action over the wire — §7's complete integration", () => {
       body: JSON.stringify({ id, contextId: "reviewers" }),
     })
     expect(moved.status).toBe(200)
-    const reviewName = piToolNameFor("actions.reviewers.review")
+    const commands = () => commandsOf(registered.get(TEND_TOOL_NAME)!)
     const deadline = Date.now() + 2_000
-    while (!active.includes(reviewName) && Date.now() < deadline) {
+    while (
+      !commands().includes("actions.reviewers.review") &&
+      Date.now() < deadline
+    ) {
       await Bun.sleep(10)
     }
-    expect(active).not.toContain(piToolNameFor("actions.workers.work"))
-    expect(active).toContain(reviewName)
+    expect(commands()).not.toContain("actions.workers.work")
+    expect(commands()).toContain("actions.reviewers.review")
+    expect(active).toContain(TEND_TOOL_NAME)
     expect(JSON.stringify({ active, tools: [...registered] })).not.toContain(
       token,
     )
     expect(
-      await registered.get(reviewName)!.execute(
+      await registered.get(TEND_TOOL_NAME)!.execute(
         "pi-review-1",
-        { note: "looked" },
+        { command: "actions.reviewers.review", input: { note: "looked" } },
         undefined,
       ),
     ).toEqual({

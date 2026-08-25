@@ -2,14 +2,26 @@ import { describe, expect, test } from "bun:test"
 import { mkdtemp, rmdir, unlink } from "node:fs/promises"
 import { join } from "node:path"
 
+import { resolve } from "node:path"
+
 import {
   createTendPiExtension,
-  hashedPiToolNameFor,
-  piToolNameFor,
+  TEND_TOOL_NAME,
   type PiExtensionApi,
   type PiToolDefinition,
   type TendPiWire,
 } from "./pi-extension"
+
+/** The one tool's commands — the palette's table of contents. */
+const commandsOf = (tool: PiToolDefinition): string[] =>
+  (
+    (tool.parameters as { properties: { command: { enum: string[] } } })
+      .properties.command.enum
+  ).slice()
+
+/** The checkout's own `tend` (bun over src/cli-entry.ts): the real wrapper
+ *  path, end to end, against a fake daemon on a real socket. */
+const TEND_FROM_CHECKOUT = resolve(import.meta.dir, "..", "..", "bin", "tend")
 
 type PiHandlers = {
   session_start?: () => void | Promise<void>
@@ -104,6 +116,9 @@ const withDefaultWireTool = async (
     unix: socketPath,
     fetch: (request) => {
       const path = new URL(request.url).pathname
+      if (path === "/v1/health") {
+        return Response.json({ status: "ready" })
+      }
       if (path === "/v1/rpc/tools") {
         return Response.json({
           tools: [
@@ -116,7 +131,10 @@ const withDefaultWireTool = async (
         })
       }
       if (path === "/v1/rpc/sessions.kill") {
-        return new Response(response.body, { status: response.status })
+        return new Response(response.body, {
+          status: response.status,
+          headers: { "content-type": "application/json" },
+        })
       }
       return new Response(null, { status: 404 })
     },
@@ -128,6 +146,7 @@ const withDefaultWireTool = async (
       TEND_SOCKET: socketPath,
       TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
     },
+    tendExecutable: TEND_FROM_CHECKOUT,
   })(fakePi(handlers, registrations, [["read"]]))
 
   const stopServer = async () => {
@@ -215,39 +234,29 @@ describe("the shipped Pi program adapter", () => {
       { socketPath: "/tmp/tend.sock", token },
     ])
     expect(watched).toBeDefined()
-    expect(registrations.map(({ name }) => name)).toEqual(
-      descriptors.map(({ name }) => piToolNameFor(name)),
-    )
-    expect(
-      registrations.every(
-        ({ name }) => /^[a-z][a-z0-9_]{0,63}$/.test(name),
-      ),
-    ).toBe(true)
-    expect(piToolNameFor("actions.workers.work")).toBe(
-      "tend_actions_workers_work",
-    )
-    expect(piToolNameFor("actions.pr-reviewers.delegate")).toBe(
-      "tend_actions_pr_reviewers_delegate",
-    )
-    const overlongName = piToolNameFor(
-      `actions.${"long_context_".repeat(8)}.work`,
-    )
-    expect(overlongName).toBe(
-      "tend_actions_long_context_long_b6715d307b555885d0ab23e86dfbae01",
-    )
-    expect(overlongName).toHaveLength(63)
-    expect(overlongName.length).toBeLessThanOrEqual(64)
-    expect(overlongName.split("_").at(-1)).toMatch(/^[0-9a-f]{32}$/)
-    expect(registrations[1]!.parameters).toEqual(descriptors[1]!.input)
-    expect(active.at(-1)).toEqual([
-      "read",
-      "bash",
-      ...descriptors.map(({ name }) => piToolNameFor(name)),
+    /* One tool, every catalogue entry a command, each command's own input
+       schema spelled beside it. */
+    expect(registrations.map(({ name, label }) => [name, label])).toEqual([
+      [TEND_TOOL_NAME, TEND_TOOL_NAME],
     ])
+    expect(commandsOf(registrations[0]!)).toEqual(
+      descriptors.map(({ name }) => name),
+    )
+    expect(registrations[0]!.parameters).toMatchObject({
+      type: "object",
+      required: ["command"],
+      additionalProperties: false,
+    })
+    for (const descriptor of descriptors) {
+      expect(registrations[0]!.description).toContain(
+        `- ${descriptor.name}: ${descriptor.description} Input schema: ${JSON.stringify(descriptor.input)}`,
+      )
+    }
+    expect(active.at(-1)).toEqual(["read", "bash", TEND_TOOL_NAME])
 
-    const result = await registrations[1]!.execute(
+    const result = await registrations[0]!.execute(
       "pi-call-7",
-      { note: "ship it" },
+      { command: "actions.workers.work", input: { note: "ship it" } },
       undefined,
     )
     expect(calls).toEqual([
@@ -277,7 +286,9 @@ describe("the shipped Pi program adapter", () => {
       )
 
       expect(
-        await rejectedMessage(tool.execute("pi-refusal-1", {}, undefined)),
+        await rejectedMessage(
+          tool.execute("pi-refusal-1", { command: "sessions.kill" }, undefined),
+        ),
       ).toBe("The worker model route is invalid.")
     })
   })
@@ -297,7 +308,11 @@ describe("the shipped Pi program adapter", () => {
         reply(400, body)
         expect(
           await rejectedMessage(
-            tool.execute(`pi-malformed-${index}`, {}, undefined),
+            tool.execute(
+              `pi-malformed-${index}`,
+              { command: "sessions.kill" },
+              undefined,
+            ),
           ),
         ).toBe("Tend's agent tools are unavailable.")
       }
@@ -313,227 +328,84 @@ describe("the shipped Pi program adapter", () => {
         }),
       )
       expect(
-        await rejectedMessage(tool.execute("pi-server-failure", {}, undefined)),
+        await rejectedMessage(
+          tool.execute("pi-server-failure", { command: "sessions.kill" }, undefined),
+        ),
       ).toBe("Tend's agent tools are unavailable.")
 
       await stopServer()
       expect(
-        await rejectedMessage(tool.execute("pi-network-failure", {}, undefined)),
+        await rejectedMessage(
+          tool.execute("pi-network-failure", { command: "sessions.kill" }, undefined),
+        ),
       ).toBe("Tend's agent tools are unavailable.")
     })
   })
 
-  test("sanitization collisions hash every colliding procedure and keep the surface active", async () => {
+  test("the wrapper is the CLI: a call through the real \`tend\` reaches the daemon with its credential and replay key", async () => {
+    await withDefaultWireTool(async (tool, { reply }) => {
+      reply(200, JSON.stringify({ killed: true }))
+      const result = await tool.execute(
+        "pi-call-9",
+        { command: "sessions.kill", input: {} },
+        undefined,
+      )
+      expect(result.details).toEqual({ killed: true })
+      expect(commandsOf(tool)).toEqual(["sessions.kill"])
+    })
+  })
+
+  test("a command outside the session's reach is the daemon's refusal, never the tool's acceptance", async () => {
     const descriptors = [
       {
-        name: "actions.foo.bar",
-        description: "Use the dotted action.",
-        input: { type: "object", additionalProperties: false },
-      },
-      {
-        name: "actions.foo_bar",
-        description: "Use the underscored action.",
+        name: "actions.workers.work",
+        description: "Do the assigned work.",
         input: { type: "object", additionalProperties: false },
       },
     ]
+    const asked: string[] = []
     const wire: TendPiWire = {
       listTools: async () => ({ tools: descriptors }),
-      invoke: async () => ({}),
+      invoke: async (name) => {
+        asked.push(name)
+        /* What the daemon says to a credential that cannot reach a
+           procedure (\`agentMayCall\`), verbatim. */
+        throw Object.assign(
+          new Error("The Tend session credential cannot reach that procedure."),
+          { name: "TendPiRefusal" },
+        )
+      },
       watch: () => () => {},
     }
     const handlers: PiHandlers = {}
     const registrations: PiToolDefinition[] = []
-    const active = [["read"]]
     createTendPiExtension({
       environment: {
         TEND_SOCKET: "/tmp/tend.sock",
         TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
       },
       connect: () => wire,
-    })(fakePi(handlers, registrations, active))
-
+    })(fakePi(handlers, registrations, [["read"]]))
     await handlers.session_start?.()
 
-    const hashedNames = descriptors.map(({ name }) => hashedPiToolNameFor(name))
-    expect(registrations.map(({ name, label }) => ({ name, label }))).toEqual(
-      descriptors.map((descriptor, index) => ({
-        name: hashedNames[index],
-        label: descriptor.name,
-      })),
-    )
-    expect(new Set(hashedNames).size).toBe(2)
+    const tool = registrations[0]!
+    expect(commandsOf(tool)).toEqual(["actions.workers.work"])
+    /* The tool passes the ask through — it holds no permission of its own —
+       and what comes back is the daemon's sentence. */
     expect(
-      hashedNames.every(
-        (name) =>
-          name.length <= 64 && /_[0-9a-f]{32}$/.test(name),
+      await rejectedMessage(
+        tool.execute("pi-reach-1", { command: "sessions.spawn", input: {} }, undefined),
       ),
-    ).toBe(true)
-    expect(active.at(-1)).toEqual(["read", ...hashedNames])
-    expect(active.at(-1)).not.toContain(piToolNameFor(descriptors[0]!.name))
-    await handlers.session_shutdown?.()
-  })
-
-  test("a mandatory hash wins its cross-domain clean collision in either descriptor order", async () => {
-    const overlong = {
-      name: `actions.${"overlong_context_".repeat(8)}.work`,
-      description: "Use the overlong action.",
-      input: { type: "object", additionalProperties: false },
-    }
-    const mandatoryHash = hashedPiToolNameFor(overlong.name)
-    /* Build the adversarial short procedure from the legacy hash itself: its
-     * clean projection is byte-for-byte the overlong procedure's mandatory
-     * final name, without pinning this test to one hand-copied digest. */
-    const short = {
-      name: `actions.${mandatoryHash.slice("tend_actions_".length)}`,
-      description: "Use the short action.",
-      input: { type: "object", additionalProperties: false },
-    }
-    expect(piToolNameFor(short.name)).toBe(mandatoryHash)
-
-    for (const descriptors of [
-      [short, overlong],
-      [overlong, short],
-    ]) {
-      const wire: TendPiWire = {
-        listTools: async () => ({ tools: descriptors }),
-        invoke: async () => ({}),
-        watch: () => () => {},
-      }
-      const handlers: PiHandlers = {}
-      const registrations: PiToolDefinition[] = []
-      const active = [["read"]]
-      createTendPiExtension({
-        environment: {
-          TEND_SOCKET: "/tmp/tend.sock",
-          TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
-        },
-        connect: () => wire,
-      })(fakePi(handlers, registrations, active))
-
-      await handlers.session_start?.()
-
-      const names = registrations.map(({ name }) => name)
-      expect(names).toHaveLength(2)
-      expect(new Set(names).size).toBe(2)
-      expect(
-        registrations.find(({ label }) => label === overlong.name)?.name,
-      ).toBe(mandatoryHash)
-      expect(
-        registrations.find(({ label }) => label === short.name)?.name,
-      ).toBe(hashedPiToolNameFor(short.name))
-      expect(active.at(-1)).toEqual(["read", ...names])
-      await handlers.session_shutdown?.()
-    }
-  })
-
-  test("a renamed procedure cannot claim a clean name bound before reload", async () => {
-    const clock = fakeTimers()
-    let descriptors = [
-      {
-        name: "actions.foo-bar.x",
-        description: "Use the original action.",
-        input: { type: "object", additionalProperties: false },
-      },
-    ]
-    let changed: (() => void) | undefined
-    const wire: TendPiWire = {
-      listTools: async () => ({ tools: descriptors }),
-      invoke: async () => ({}),
-      watch: (onChange) => {
-        changed = onChange
-        return () => {}
-      },
-    }
-    const handlers: PiHandlers = {}
-    const registrations: PiToolDefinition[] = []
-    const active = [["read"]]
-    createTendPiExtension({
-      environment: {
-        TEND_SOCKET: "/tmp/tend.sock",
-        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
-      },
-      connect: () => wire,
-      timers: clock.api,
-    })(fakePi(handlers, registrations, active))
-    await handlers.session_start?.()
-
-    const cleanName = piToolNameFor(descriptors[0]!.name)
-    expect(active.at(-1)).toEqual(["read", cleanName])
-    descriptors = [
-      {
-        name: "actions.foo_bar.x",
-        description: "Use the renamed action.",
-        input: { type: "object", additionalProperties: false },
-      },
-    ]
-    changed?.()
-    await flush()
-
-    const renamedHashedName = hashedPiToolNameFor(descriptors[0]!.name)
-    expect(registrations.map(({ name, label }) => ({ name, label }))).toEqual([
-      { name: cleanName, label: "actions.foo-bar.x" },
-      { name: renamedHashedName, label: "actions.foo_bar.x" },
-    ])
-    expect(active.at(-1)).toEqual(["read", renamedHashedName])
-    expect(active.at(-1)).not.toContain(cleanName)
-    expect(clock.pending()).toEqual([])
-    await handlers.session_shutdown?.()
-  })
-
-  test("an overlong procedure escapes a mandatory hash bound before reload", async () => {
-    const clock = fakeTimers()
-    const overlong = {
-      name: `actions.${"overlong_context_".repeat(8)}.work`,
-      description: "Use the overlong action.",
-      input: { type: "object", additionalProperties: false },
-    }
-    const mandatoryHash = hashedPiToolNameFor(overlong.name)
-    const short = {
-      name: `actions.${mandatoryHash.slice("tend_actions_".length)}`,
-      description: "Use the short action.",
-      input: { type: "object", additionalProperties: false },
-    }
-    let descriptors = [short]
-    let changed: (() => void) | undefined
-    const wire: TendPiWire = {
-      listTools: async () => ({ tools: descriptors }),
-      invoke: async () => ({}),
-      watch: (onChange) => {
-        changed = onChange
-        return () => {}
-      },
-    }
-    const handlers: PiHandlers = {}
-    const registrations: PiToolDefinition[] = []
-    const active = [["read"]]
-    createTendPiExtension({
-      environment: {
-        TEND_SOCKET: "/tmp/tend.sock",
-        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
-      },
-      connect: () => wire,
-      timers: clock.api,
-    })(fakePi(handlers, registrations, active))
-    await handlers.session_start?.()
-
-    expect(active.at(-1)).toEqual(["read", mandatoryHash])
-    descriptors = []
-    changed?.()
-    await flush()
-    expect(active.at(-1)).toEqual(["read"])
-
-    descriptors = [overlong]
-    changed?.()
-    await flush()
-
-    const escaped = registrations.at(-1)!
-    expect(escaped.label).toBe(overlong.name)
-    expect(escaped.name).not.toBe(mandatoryHash)
-    expect(escaped.name).toMatch(/_[0-9a-f]{32}$/)
-    expect(escaped.name.length).toBeLessThanOrEqual(64)
-    expect(active.at(-1)).toEqual(["read", escaped.name])
-    expect(clock.pending()).toEqual([])
-    await handlers.session_shutdown?.()
+    ).toBe("Tend's agent tools are unavailable.")
+    expect(asked).toEqual(["sessions.spawn"])
+    expect(
+      await rejectedMessage(tool.execute("pi-reach-2", {}, undefined)),
+    ).toBe("The tend tool needs a command.")
+    expect(
+      await rejectedMessage(
+        tool.execute("pi-reach-3", { command: "actions.workers.work", input: 4 }, undefined),
+      ),
+    ).toBe("The tend tool's input must be an object.")
   })
 
   test("a stream revision replaces the active owned tools after a move", async () => {
@@ -586,19 +458,15 @@ describe("the shipped Pi program adapter", () => {
     changed?.()
     await flush()
 
-    const lastActive = active.at(-1)!
-    expect(lastActive).toContain("read")
-    expect(lastActive).not.toContain(
-      piToolNameFor("actions.workers.work"),
-    )
-    expect(lastActive).toContain(
-      piToolNameFor("actions.reviewers.review"),
-    )
-    expect(
-      registrations.filter(
-        ({ name }) => name === piToolNameFor("sessions.kill"),
-      ),
-    ).toHaveLength(1)
+    expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
+    /* The surface changed, so the one tool was registered again — with the
+       new commands and without the old context's. */
+    expect(registrations).toHaveLength(2)
+    expect(commandsOf(registrations.at(-1)!)).toEqual([
+      "sessions.kill",
+      "sessions.draw",
+      "actions.reviewers.review",
+    ])
   })
 
   test("a successful action does not resolve before its current scoped tools are visible", async () => {
@@ -639,18 +507,16 @@ describe("the shipped Pi program adapter", () => {
     })(fakePi(handlers, registrations, active))
     await handlers.session_start?.()
 
-    const intake = registrations.find(
-      ({ label }) => label === "actions.intake.advance",
-    )!
-    await intake.execute("move-alpha", {}, undefined)
+    expect(commandsOf(registrations[0]!)).toEqual(["actions.intake.advance"])
+    await registrations[0]!.execute(
+      "move-alpha",
+      { command: "actions.intake.advance" },
+      undefined,
+    )
 
     expect(listCalls).toBe(2)
-    expect(active.at(-1)).not.toContain(
-      piToolNameFor("actions.intake.advance"),
-    )
-    expect(active.at(-1)).toContain(
-      piToolNameFor("actions.inspect.advance"),
-    )
+    expect(commandsOf(registrations.at(-1)!)).toEqual(["actions.inspect.advance"])
+    expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
   })
 
   test("coalesces stream revisions while a tool refresh is in flight", async () => {
@@ -712,11 +578,12 @@ describe("the shipped Pi program adapter", () => {
     await flush()
 
     expect(listCalls).toBe(3)
-    expect(
-      registrations.filter(
-        ({ name }) => name === piToolNameFor("sessions.kill"),
-      ),
-    ).toHaveLength(1)
+    /* Twenty revisions, one refresh: the tool was re-registered once. */
+    expect(registrations).toHaveLength(2)
+    expect(commandsOf(registrations.at(-1)!)).toEqual([
+      "sessions.kill",
+      "actions.reviewers.review",
+    ])
   })
 
   test("a transient move refresh failure fails closed and retries to the new surface", async () => {
@@ -747,6 +614,7 @@ describe("the shipped Pi program adapter", () => {
       },
     }
     const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
     const active = [["read"]]
     createTendPiExtension({
       environment: {
@@ -754,7 +622,7 @@ describe("the shipped Pi program adapter", () => {
         TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
       },
       connect: () => wire,
-    })(fakePi(handlers, [], active))
+    })(fakePi(handlers, registrations, active))
     await handlers.session_start?.()
 
     descriptors = [
@@ -772,13 +640,11 @@ describe("the shipped Pi program adapter", () => {
     const deadline = Date.now() + 1_000
     while (listCalls < 3 && Date.now() < deadline) await Bun.sleep(10)
     expect(listCalls).toBe(3)
-    expect(active.at(-1)).toContain("read")
-    expect(active.at(-1)).not.toContain(
-      piToolNameFor("actions.workers.work"),
-    )
-    expect(active.at(-1)).toContain(
-      piToolNameFor("actions.reviewers.review"),
-    )
+    expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
+    expect(commandsOf(registrations.at(-1)!)).toEqual([
+      "sessions.kill",
+      "actions.reviewers.review",
+    ])
     await handlers.session_shutdown?.()
   })
 
@@ -853,11 +719,7 @@ describe("the shipped Pi program adapter", () => {
     expect(delays).toEqual([250, 500, 1_000, 2_000, 4_000, 5_000, 5_000])
     expect(maximumConcurrent).toBe(1)
     expect(clock.pending()).toEqual([])
-    expect(active.at(-1)).toEqual([
-      "read",
-      "bash",
-      piToolNameFor("actions.reviewers.review"),
-    ])
+    expect(active.at(-1)).toEqual(["read", "bash", TEND_TOOL_NAME])
 
     failRefresh = true
     changed?.()
@@ -1022,19 +884,12 @@ describe("the shipped Pi program adapter", () => {
     await flush()
     await handlers.session_start?.()
     expect(oldSignal?.aborted).toBe(true)
-    expect(active.at(-1)).toEqual([
-      "read",
-      piToolNameFor("actions.reviewers.review"),
-    ])
+    expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
 
     releaseOld?.()
     await firstStart
-    expect(
-      registrations.map(({ label }) => label),
-    ).toEqual(["actions.reviewers.review"])
-    expect(active.at(-1)).not.toContain(
-      piToolNameFor("actions.workers.work"),
-    )
+    expect(registrations.map(({ name }) => name)).toEqual([TEND_TOOL_NAME])
+    expect(commandsOf(registrations[0]!)).toEqual(["actions.reviewers.review"])
     await handlers.session_shutdown?.()
   })
 

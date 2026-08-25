@@ -54,3 +54,12 @@ bin/tend draw <context> --input <json>
   external binary: `ln -s /Applications/Tend.app/Contents/MacOS/tend
   ~/bin/tend` (or add `Contents/MacOS` to PATH).
 - **From a checkout.** `tend/bin/tend` runs `bun src/cli-entry.ts`.
+
+## The pi tool is this CLI
+
+The pi adapter registers one tool, `tend` `{command, input}`, and runs
+`bin/tend call <command> --input <json> --invocation-id <toolCallId>` for
+every call, with the session's `TEND_SOCKET` / `TEND_SESSION_TOKEN` in the
+environment; its `tools` catalogue comes from `bin/tend tools`. Whatever the
+agent can do, a shell with the same token can do — and nothing more: the
+daemon scopes both (`docs/chat-surface-decisions.md` D8).

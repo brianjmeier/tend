@@ -1,10 +1,27 @@
 # The CLI is the first citizen; the pi tool wraps it
 
-Status: ready-for-agent — **two of the three parts are NOW** (Brian's
-correction, 2026-08-25): (1) the CLI as first citizen and (2) the pi tool
-collapsed to ONE `tend` tool that wraps it. Only (3), decoupling from pi
-itself (other agent programs as Tend agents), is backlog — "not now, not a
-priority".
+Status: needs-triage — parts (1) and (2) **shipped 2026-08-25** (`46afb511`
+the CLI as first citizen; the one-tool wrapper follows it on main). Only
+(3), decoupling from pi itself (other agent programs as Tend agents), remains
+— backlog, "not now, not a priority".
+
+## Shipped (2026-08-25)
+
+- `tend --token` / `TEND_SESSION_TOKEN` → the daemon's bearer header;
+  `--invocation-id`, `--deadline`; `tools` prints whole entries.
+- The daemon executable answers `--cli`; at boot it writes a `tend`
+  launcher beside its `pi` shim (`cli-launch.ts`, `source.ts`), so `tend`
+  exists wherever a daemon does; macOS also ships a `tend` external binary.
+- The pi adapter registers ONE tool, `tend` `{command, input}`, whose
+  `command` enum is the session's catalogue and whose calls are
+  `bin/tend call <command> --input … --invocation-id <toolCallId>` with the
+  session's credential in the environment. The daemon scopes every call
+  (`agentMayCall`); the tool holds no permission of its own (test: "a
+  command outside the session's reach is the daemon's refusal").
+- Decided in flight: the tool schema is `command` enum + free-form `input`
+  object with each command's schema spelled in the description (no `oneOf`
+  — pi's validator support for it is unproven); the CLI is spawned per call
+  (a true wrapper), the board-stream watch stays a plain socket read.
 
 ## Brian's direction (verbatim, 2026-08-25)
 

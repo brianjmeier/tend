@@ -10,9 +10,10 @@
  * gave it. Projections never fork behavior.
  *
  * Verbs carry a minted invocationId so a retried shell command replays the
- * stored answer instead of acting twice; reads carry none. Which is which is
- * read from the daemon's `tools` catalogue, never guessed — an action
- * (`actions.<context>.<name>`) is always an invocation.
+ * stored answer instead of acting twice; reads carry none. Which is which
+ * comes from the catalogue's own source (`TEND_TOOL_DEFINITIONS`, pinned to
+ * the interface), never guessed — an action (`actions.<context>.<name>`) is
+ * always an invocation.
  *
  * Pure: `runTendCli(argv, io)` takes its fetch, environment, and output as
  * inputs and returns an exit status, so the whole surface is testable
@@ -25,6 +26,13 @@ import { join } from "node:path"
 import { createDaemonChannelClient } from "./daemon-channel-client"
 import { isMachineUnavailable, MachineUnavailable } from "./machine-failures"
 import type { WireSnapshot } from "./state-document"
+import { TEND_TOOL_DEFINITIONS } from "./tend/index"
+
+/** The reads, by the catalogue's own source: a read carries no replay key.
+ *  Everything else — verbs and every `actions.*` — is an invocation. */
+const READS: ReadonlySet<string> = new Set(
+  TEND_TOOL_DEFINITIONS.filter((entry) => entry.kind === "read").map((entry) => entry.name),
+)
 
 type UnixFetch = (
   input: string | URL | Request,
@@ -177,11 +185,11 @@ const inputFrom = (parsed: Parsed): Record<string, unknown> => {
 
 type CatalogueEntry = {
   readonly name: string
-  readonly kind: "verb" | "read"
   readonly description: string
   readonly input: unknown
 }
 
+/** The daemon's entries, as given — a wrapper reads them whole. */
 const decodeCatalogue = (answer: unknown): CatalogueEntry[] => {
   const tools = (answer as { tools?: unknown } | null)?.tools
   if (!Array.isArray(tools)) throw new Error("The daemon's catalogue is unreadable.")
@@ -189,16 +197,11 @@ const decodeCatalogue = (answer: unknown): CatalogueEntry[] => {
     if (typeof entry !== "object" || entry === null) return []
     const record = entry as Record<string, unknown>
     if (typeof record.name !== "string") return []
-    return [
-      {
-        name: record.name,
-        kind: record.kind === "read" ? "read" : "verb",
-        description: typeof record.description === "string" ? record.description : "",
-        input: record.input,
-      },
-    ]
+    return [record as CatalogueEntry]
   })
 }
+
+const kindOf = (name: string): "verb" | "read" => (READS.has(name) ? "read" : "verb")
 
 const flattenSessions = (snapshot: WireSnapshot, contextId?: string) =>
   snapshot.contexts
@@ -283,19 +286,13 @@ export const runTendCli = async (
   const catalogue = async (): Promise<CatalogueEntry[]> =>
     decodeCatalogue(await client.rpc("tools", {}))
 
-  /* One call, invocation-stamped when the catalogue says it acts. */
-  const invoke = async (name: string, input: Record<string, unknown>) => {
-    const isAction = name.startsWith("actions.")
-    const entry = isAction
-      ? undefined
-      : (await catalogue()).find((candidate) => candidate.name === name)
-    const acts = isAction || entry === undefined || entry.kind === "verb"
-    return client.rpc(
+  /* One call, invocation-stamped when it acts. */
+  const invoke = (name: string, input: Record<string, unknown>) =>
+    client.rpc(
       name,
-      acts ? { ...input, invocationId: mint() } : input,
+      kindOf(name) === "verb" ? { ...input, invocationId: mint() } : input,
       deadlineMs === undefined ? undefined : { deadlineMs },
     )
-  }
 
   const firstSnapshot = async (): Promise<WireSnapshot> => {
     const controller = new AbortController()
@@ -348,7 +345,7 @@ export const runTendCli = async (
               `${entries
                 .map(
                   (entry) =>
-                    `${entry.name.padEnd(width)}  ${entry.kind.padEnd(4)}  ${entry.description}`,
+                    `${entry.name.padEnd(width)}  ${kindOf(entry.name).padEnd(4)}  ${entry.description}`,
                 )
                 .join("\n")}\n`,
             )

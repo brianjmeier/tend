@@ -14,15 +14,16 @@ import { TEND_BUILD_ID } from "./wire-vocabulary"
 
 type Call = { path: string; method: string; body: unknown }
 
+/* Entries as the daemon gives them: name, description, input — no kind. */
 const CATALOGUE = {
   tools: [
-    { name: "draw", kind: "verb", description: "Draw to a context's region.", input: { type: "object" } },
-    { name: "sessions.spawn", kind: "verb", description: "Spawn a session.", input: { type: "object" } },
-    { name: "sessions.send", kind: "verb", description: "Mail a session.", input: { type: "object" } },
-    { name: "sessions.prompt", kind: "verb", description: "Speak into a conversation.", input: { type: "object" } },
-    { name: "sessions.transcript", kind: "read", description: "A conversation's items.", input: { type: "object" } },
-    { name: "sessions.await", kind: "read", description: "Park until mail or a state.", input: { type: "object" } },
-    { name: "actions.workers.delegate", kind: "verb", description: "Delegate a Worker.", input: { type: "object" } },
+    { name: "draw", description: "Draw to a context's region.", input: { type: "object" } },
+    { name: "sessions.spawn", description: "Spawn a session.", input: { type: "object" } },
+    { name: "sessions.send", description: "Mail a session.", input: { type: "object" } },
+    { name: "sessions.prompt", description: "Speak into a conversation.", input: { type: "object" } },
+    { name: "sessions.transcript", description: "A conversation's items.", input: { type: "object" } },
+    { name: "sessions.await", description: "Park until mail or a state.", input: { type: "object" } },
+    { name: "actions.workers.delegate", description: "Delegate a Worker.", input: { type: "object" } },
   ],
 }
 
@@ -175,7 +176,7 @@ describe("the credential and the replay key", () => {
     ).toBe(EXIT_OK)
     expect(await runTendCli(["health", "--token", "b".repeat(32)], io)).toBe(EXIT_OK)
     expect(seen[0]).toBeUndefined()
-    expect(seen.slice(1, 4).every((value) => value === `Bearer ${"a".repeat(32)}`)).toBe(true)
+    expect(seen.slice(1, 3).every((value) => value === `Bearer ${"a".repeat(32)}`)).toBe(true)
     expect(seen.at(-1)).toBe(`Bearer ${"b".repeat(32)}`)
     expect(await runTendCli(["health", "--token", "nope"], it.io)).toBe(EXIT_USAGE)
   })
@@ -225,14 +226,13 @@ describe("the commands", () => {
       ),
     ).toBe(EXIT_OK)
 
-    const named = it.rpcCalls().filter((call) => !call.path.endsWith("/tools"))
-    expect(named.map((call) => call.body)).toEqual([
+    expect(it.rpcCalls().map((call) => call.body)).toEqual([
       { id: "sess-1", body: "look at the diff", invocationId: "inv-1" },
       { id: "sess-1" },
       { role: "frontline", goal: "Fix it", invocationId: "inv-2" },
     ])
-    /* The action needed no catalogue lookup: two calls consulted it, one did not. */
-    expect(it.rpcCalls().filter((call) => call.path.endsWith("/tools"))).toHaveLength(2)
+    /* Verb-or-read is the catalogue's own source: no round trip to ask. */
+    expect(it.rpcCalls().filter((call) => call.path.endsWith("/tools"))).toHaveLength(0)
   })
 
   test("spawn composes a conversation from its flags", async () => {
