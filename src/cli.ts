@@ -294,27 +294,6 @@ export const runTendCli = async (
       deadlineMs === undefined ? undefined : { deadlineMs },
     )
 
-  const firstSnapshot = async (): Promise<WireSnapshot> => {
-    const controller = new AbortController()
-    let first: WireSnapshot | undefined
-    await client
-      .readSnapshots({
-        onOpen: () => {},
-        onSnapshot: (snapshot) => {
-          if (first !== undefined) return
-          first = snapshot
-          controller.abort()
-        },
-        onClosed: () => {},
-        signal: controller.signal,
-      })
-      .catch((error: unknown) => {
-        if (first === undefined) throw error
-      })
-    if (first === undefined) throw new Error("The board stream closed before a snapshot.")
-    return first
-  }
-
   /* Reachability first, outside the channel client: the client logs the
      first transport fault of a streak (right for a daemon, noise for a
      shell), so "no daemon" is established quietly before it is asked. */
@@ -326,6 +305,47 @@ export const runTendCli = async (
     })
     if (!response.ok) throw new Error(`The daemon answered ${response.status}.`)
     return response.json()
+  }
+
+  /* One snapshot off the board stream, read plainly: the channel client's
+     decoder is the hostile one between daemons and refuses the reading
+     daemon's own facts (machine pins); a shell wants what the app sees. */
+  const firstSnapshot = async (): Promise<WireSnapshot> => {
+    /* Aborting the fetch is what hangs up a long-lived stream; cancelling
+       the reader alone leaves the connection — and the process — waiting. */
+    const hangUp = new AbortController()
+    const response = await fetchUnix("http://tend.local/v1/board/stream", {
+      unix: socketPath,
+      signal: hangUp.signal,
+    }).catch(() => {
+      throw new MachineUnavailable({ machineId: "local" })
+    })
+    if (!response.ok || response.body === null) {
+      throw new Error(`The board stream answered ${response.status}.`)
+    }
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffered = ""
+    try {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffered += decoder.decode(value, { stream: true })
+        for (;;) {
+          const newline = buffered.indexOf("\n")
+          if (newline < 0) break
+          const line = buffered.slice(0, newline)
+          buffered = buffered.slice(newline + 1)
+          if (line.length === 0) continue
+          const event = JSON.parse(line) as { type?: unknown; snapshot?: unknown }
+          if (event.type === "snapshot") return event.snapshot as WireSnapshot
+        }
+      }
+    } finally {
+      hangUp.abort()
+      await reader.cancel().catch(() => {})
+    }
+    throw new Error("The board stream closed before a snapshot.")
   }
 
   try {
