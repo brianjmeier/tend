@@ -30,6 +30,14 @@ export type ConversationPendingRequest = {
   method: string
 } & Record<string, unknown>
 
+/* pi's status lines are written for its own footer, colours and all
+   (`\x1b[38;5;241mLSP Inactive\x1b[39m`). Tend's surfaces are not
+   terminals: the words are kept and the control sequences dropped here,
+   once, so every projection (glance, chat, CLI) reads plain text. */
+const TERMINAL_ESCAPES = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g
+export const plainStatusText = (text: string): string =>
+  text.replace(TERMINAL_ESCAPES, "")
+
 export type ConversationState = {
   /** Which child incarnation this is — bumped at every revive. */
   epoch: number
@@ -155,7 +163,7 @@ export const reduceConversationEvent = (
         const key = typeof event.statusKey === "string" ? event.statusKey : ""
         const statusLines = { ...state.statusLines }
         if (typeof event.statusText === "string") {
-          statusLines[key] = event.statusText
+          statusLines[key] = plainStatusText(event.statusText)
         } else {
           delete statusLines[key]
         }
