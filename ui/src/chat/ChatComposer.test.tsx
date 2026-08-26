@@ -149,8 +149,13 @@ describe("the foot's facts", () => {
     expect(it.getByRole("button", { name: "Wake & send" })).toBeDefined()
   })
 
-  test("an extension's status line is the idle status word", () => {
-    const it = mount({ chat: model({ statusLines: ["LSP Inactive"] }) })
-    expect(it.container.querySelector(".chat-composer__status")?.textContent).toBe("LSP Inactive")
+  test("an extension's status line is a print fact; the status word stays pi's own", () => {
+    const it = mount({
+      chat: model({ statusLines: ["LSP Inactive", "🔌 MCP: 3 servers enabled"] }),
+    })
+    expect(
+      [...it.container.querySelectorAll(".chat-composer__fact--extension")].map((f) => f.textContent),
+    ).toEqual(["LSP Inactive", "🔌 MCP: 3 servers enabled"])
+    expect(it.container.querySelector(".chat-composer__status")?.textContent).toBe("settled ✓")
   })
 })

@@ -316,6 +316,9 @@ with its terminal colours (`\x1b[38;5;241mLSP Inactive\x1b[39m` — pi's LSP
 lens footer) and rendered raw in the hand voice. The daemon now strips
 terminal escapes where the line lands (`plainStatusText`,
 `conversation-state.ts`), so every projection — glance, chat, CLI — reads
-the words. Whether a user-level pi extension's footer (LSP, MCP) belongs in
-Tend's status line at all is an open question for Brian; D3's "the agent's
-own setStatus hand-line" is what the daemon still shows.
+the words. **Ruled (Brian, 2026-08-26, option c):** an extension's
+`setStatus` footer (LSP, MCP…) is a machine print, never the hand — the chat
+shows it as a muted fact beside the controls, and the hand-voice status word
+is pi's own state only (`thinking…` / `settled ✓` / `resting` / `gone`). The
+daemon's glance still carries the line (D3, facts-only); the voice is the
+renderer's.

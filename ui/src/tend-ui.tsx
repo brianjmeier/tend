@@ -2316,16 +2316,17 @@ export function SessionCard({
             <SessionTitle session={session} />
             <CardSlot reading={contextSlot} voice="print" />
             <CardSlot reading={agentSlot} voice="hand" />
-            {/* The setStatus hand-line (S9): the agent narrating its own
-                work. The drawn agent slot — title OR chips — outranks it:
-                one hand at a time on a card. A resting card says nothing
-                in a dead agent's voice. */}
+            {/* The setStatus line (S9) — an extension's footer, a machine
+                print (Brian's ruling, 2026-08-26: the hand is pi's own
+                state, never a footer). The drawn agent slot — title OR
+                chips — outranks it. A resting card says nothing for a
+                child that is gone. */}
             {agentSlot.title === undefined &&
             agentSlot.chips.length === 0 &&
             session.alive &&
             session.conversation?.statusLine !== undefined ? (
-              <span className="session-card__slot session-card__slot--hand">
-                <span className="session-card__agent-status">
+              <span className="session-card__slot session-card__slot--print">
+                <span className="session-card__context-status">
                   {session.conversation.statusLine}
                 </span>
               </span>

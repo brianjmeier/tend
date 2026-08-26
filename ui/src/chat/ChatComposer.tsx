@@ -314,12 +314,12 @@ export const ChatComposer = ({
     : waking
       ? "waking…"
       : model.status === "running"
-        ? (model.statusLines[0] ?? "thinking…")
+        ? "thinking…"
         : model.status === "exited"
           ? "gone"
           : model.status === "starting"
             ? "waking…"
-            : (model.statusLines[0] ?? "settled ✓")
+            : "settled ✓"
 
   const updateStash = (next: string[]): void => {
     setStash(next)
@@ -633,6 +633,14 @@ export const ChatComposer = ({
           ) : (
             <span className="chat-composer__fact type-mono-fact">{model.thinkingLevel}</span>
           )}
+          {/* An extension's setStatus footer (LSP, MCP…) is a machine print,
+              never the hand: it stands as a fact, and the status word stays
+              pi's own state (Brian's ruling, 2026-08-26). */}
+          {model.statusLines.map((line) => (
+            <span key={line} className="chat-composer__fact chat-composer__fact--extension">
+              {line}
+            </span>
+          ))}
           <span className="chat-composer__facts type-mono-fact">
             {model.stats?.contextTokens != null ? (
               <>
