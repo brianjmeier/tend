@@ -11,65 +11,6 @@
   margin: 0 auto;
 }
 
-/* ————— bar ————— */
-
-.chat-bar {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 10px 16px 8px;
-  border-bottom: 1px solid var(--color-hairline);
-  background: var(--color-app-bar-bg);
-}
-.chat-bar__title {
-  font-weight: 600;
-}
-.chat-bar__model {
-  color: var(--color-muted);
-}
-.chat-bar__select {
-  border: none;
-  background: none;
-  color: var(--color-muted);
-  cursor: pointer;
-  padding: 1px 2px;
-  border-radius: var(--radius-field);
-}
-.chat-bar__select:hover {
-  color: var(--color-ink);
-  background: var(--color-chip-bg);
-}
-.chat-bar__effort {
-  border: 1px solid var(--color-hairline);
-  border-radius: 999px;
-  background: none;
-  color: var(--color-muted);
-  cursor: pointer;
-  padding: 0 8px;
-  line-height: 1.6;
-}
-.chat-bar__effort:hover {
-  color: var(--color-ink);
-  border-color: var(--color-line);
-}
-.chat-bar__stats {
-  color: var(--color-muted);
-  white-space: nowrap;
-}
-.chat-bar__status {
-  margin-left: auto;
-  color: var(--color-green);
-}
-.chat-bar__status[data-status="running"] {
-  color: var(--color-accent);
-}
-.chat-bar__status[data-status="exited"] {
-  color: var(--color-danger);
-}
-.chat-bar__connection {
-  color: var(--color-warning-text);
-}
-
 /* ————— transcript ————— */
 
 .chat-transcript {
@@ -483,17 +424,98 @@
   flex-direction: column;
   gap: 8px;
 }
-/* One bordered field holds the textarea and the send mark — the input and
-   its action can never misalign because they share the frame. */
+/* One bordered card holds the textarea and, at its foot, the controls,
+   the facts, and the send mark — the input and its actions can never
+   misalign because they share the frame. */
 .chat-composer__field {
   position: relative;
   display: flex;
-  align-items: flex-end;
-  gap: 4px;
+  flex-direction: column;
+  gap: 2px;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-control);
   background: var(--color-surface-strong);
-  padding: 4px 6px 4px 10px;
+  padding: 6px 6px 4px 12px;
+}
+.chat-composer__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+.chat-composer__fact {
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+.chat-composer__facts {
+  margin-left: auto;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+.chat-composer__status {
+  color: var(--color-green);
+  white-space: nowrap;
+}
+.chat-composer__status[data-status="running"] {
+  color: var(--color-accent);
+}
+.chat-composer__status[data-status="exited"] {
+  color: var(--color-danger);
+}
+.chat-composer__connection {
+  color: var(--color-warning-text);
+}
+
+/* a control: a chip that opens a menu, ink on hover and while open */
+.chat-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 260px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 999px;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  padding: 1px 6px 1px 9px;
+  line-height: 1.6;
+}
+.chat-control:hover,
+.chat-control[aria-expanded="true"] {
+  color: var(--color-ink);
+  border-color: var(--color-line);
+}
+.chat-control__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the menu is the strip picker's; the chat adds provider headings and the
+   chosen row's mark */
+.chat-menu {
+  max-height: 60vh;
+}
+.chat-menu__group + .chat-menu__group {
+  border-top: 1px solid var(--color-hairline);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+.chat-menu__heading {
+  padding: 4px 10px 2px;
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--color-muted);
+}
+.chat-menu [aria-checked="true"] {
+  color: var(--color-ink);
+}
+.chat-menu__mark {
+  flex: none;
+  width: 12px;
+  text-align: right;
 }
 .chat-composer__field:focus-within {
   outline: 2px solid var(--color-accent-line);
@@ -690,7 +712,7 @@
 
 .chat-jump {
   position: fixed;
-  bottom: 132px;
+  bottom: 168px;
   left: 50%;
   transform: translateX(-50%);
   font-family: var(--font-mono);

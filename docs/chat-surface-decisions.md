@@ -292,3 +292,30 @@ decoupling from pi eventually." The permission boundary is unchanged and is
 the daemon's (`agentMayCall` on every RPC path); the enum is presentation.
 The catalogue stays the daemon's one truth — the adapter folds it, the
 daemon's `tools` read is untouched (option A of the 2026-08-25 ruling).
+
+## D9 — the composer's foot holds the controls; the name prints once (2026-08-26, Brian)
+
+**Decision:** the chat panel has no header. The session's name is the app
+bar's (`app-bar__session`), printed once. The model and the thinking level
+are chips at the foot of the composer card, each opening Tend's own menu
+(`FloatingMenu`, the strip picker's vocabulary, hung *above* the composer
+from the body) — never a native `<select>`. The context/cost facts, the
+hand-voice status line, and the send mark stand in the same foot row
+(facts and status right, controls left; t3code's composer footer was the
+reference). A resting session's model and level are facts, not controls.
+
+**Why:** Brian on the 0.1.35 build: "the model selector should be at the
+bottom … the title should not appear twice … the effort selector should
+also be at the bottom … the model selector should not be native, but
+proprietary, we already have our own dropdown." The palette is the child's
+(`sessions.agentInfo`), grouped by provider in the order it was listed; the
+chosen row carries the mark. `/model`, `/effort`, and Tab still cycle.
+
+**Also fixed under this ruling:** an extension's `setStatus` line arrived
+with its terminal colours (`\x1b[38;5;241mLSP Inactive\x1b[39m` — pi's LSP
+lens footer) and rendered raw in the hand voice. The daemon now strips
+terminal escapes where the line lands (`plainStatusText`,
+`conversation-state.ts`), so every projection — glance, chat, CLI — reads
+the words. Whether a user-level pi extension's footer (LSP, MCP) belongs in
+Tend's status line at all is an open question for Brian; D3's "the agent's
+own setStatus hand-line" is what the daemon still shows.

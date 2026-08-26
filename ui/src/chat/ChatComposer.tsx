@@ -10,9 +10,11 @@
  * speaks the first prompt (lawful — prompt is a verb, unlike mail).
  */
 
-import { useState } from "react"
+import { ChevronDown } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 
 import type { TendChatImage } from "../client"
+import { FloatingMenu } from "../FloatingMenu"
 import type { ChatModel } from "./chat-session"
 import type { PiCommandInfo } from "./chat-protocol"
 
@@ -56,6 +58,149 @@ const StopGlyph = () => (
     <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" />
   </svg>
 )
+
+/* ————— the controls: model and thinking level, each a chip at the
+   composer's foot that opens Tend's own menu (the strip picker's, hung
+   above from the body). A resting session's controls are facts: nothing to
+   choose until it wakes. ————— */
+
+export type ModelChoice = { id: string; name: string; provider: string }
+
+type MenuGroup = {
+  label: string | null
+  items: { key: string; label: string; checked: boolean }[]
+}
+
+/** Models by provider, in the order the child listed them. */
+const modelGroups = (models: ModelChoice[], current: string | null): MenuGroup[] => {
+  const groups: MenuGroup[] = []
+  for (const choice of models) {
+    let group = groups.find((g) => g.label === choice.provider)
+    if (group === undefined) {
+      group = { label: choice.provider, items: [] }
+      groups.push(group)
+    }
+    group.items.push({
+      key: `${choice.provider}/${choice.id}`,
+      label: choice.name,
+      checked: choice.name === current || choice.id === current,
+    })
+  }
+  return groups
+}
+
+const ControlMenu = ({
+  name,
+  value,
+  groups,
+  onChoose,
+}: {
+  /** What the control is, for the label and the menu's name. */
+  name: string
+  value: string
+  groups: MenuGroup[]
+  onChoose: (key: string) => void
+}) => {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const away = (event: MouseEvent): void => {
+      const target = event.target
+      if (!(target instanceof Node)) return
+      if (trigger.current?.contains(target) === true) return
+      if (target instanceof HTMLElement && target.closest(".chat-menu") !== null) return
+      setOpen(false)
+    }
+    document.addEventListener("mousedown", away)
+    return () => document.removeEventListener("mousedown", away)
+  }, [open])
+  const close = (): void => {
+    setOpen(false)
+    trigger.current?.focus()
+  }
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        className="chat-control type-mono-fact"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={name}
+        title={name}
+        onClick={() => setOpen((current) => !current)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && open) {
+            e.preventDefault()
+            close()
+          }
+        }}
+      >
+        <span className="chat-control__value">{value}</span>
+        <ChevronDown size={12} aria-hidden="true" />
+      </button>
+      {open && trigger.current !== null ? (
+        <FloatingMenu
+          anchor={trigger.current}
+          placement="above"
+          className="workspace-tab-picker chat-menu"
+          label={name}
+        >
+          <div
+            onKeyDown={(e) => {
+              /* Esc closes the menu and nothing else: preventDefault keeps
+                 the panel's Esc-aborts-the-run contract out of it. */
+              if (e.key === "Escape") {
+                e.preventDefault()
+                close()
+              }
+            }}
+          >
+            {groups.map((group, index) => (
+              <div
+                key={group.label ?? index}
+                className="chat-menu__group"
+                role="group"
+                aria-label={group.label ?? undefined}
+              >
+                {group.label !== null ? (
+                  <div className="chat-menu__heading">{group.label}</div>
+                ) : null}
+                {group.items.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={item.checked}
+                    className="workspace-tab-picker__item"
+                    onClick={() => {
+                      onChoose(item.key)
+                      close()
+                    }}
+                  >
+                    <span className="workspace-tab-picker__title">{item.label}</span>
+                    <span className="chat-menu__mark" aria-hidden="true">
+                      {item.checked ? "✓" : ""}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        </FloatingMenu>
+      ) : null}
+    </>
+  )
+}
+
+/* ————— the facts at the foot: context, cost, and the hand-voice status ————— */
+
+const formatTokens = (tokens: number): string =>
+  tokens >= 1000 ? `${Math.round(tokens / 1000)}k` : String(tokens)
+
+const formatCost = (cost: number): string =>
+  cost >= 10 ? `$${cost.toFixed(0)}` : `$${cost.toFixed(2)}`
 
 /* ————— the draft stash: ⌘/Ctrl+S parks a message, survives reloads.
    Keyed per session (decision D6) — one conversation's parked thought does
@@ -119,11 +264,17 @@ export const ChatComposer = ({
   sessionId,
   commands,
   resting,
+  waking,
+  alive,
+  models,
+  levels,
   onPrompt,
   onFollowUp,
   onAbort,
   onCycleModel,
   onCycleThinking,
+  onChooseModel,
+  onChooseThinking,
   onNotice,
 }: {
   model: ChatModel
@@ -132,11 +283,21 @@ export const ChatComposer = ({
   /** True for a resting session: the send becomes Wake & send, and the
    *  caller's onPrompt carries the revive. */
   resting: boolean
+  /** True while a wake-on-send revive is in flight. */
+  waking: boolean
+  /** The session's own liveness — the controls are choices only while the
+   *  child is there to take them. */
+  alive: boolean
+  /** The child's palette, once it has answered; empty until then. */
+  models: ModelChoice[]
+  levels: string[]
   onPrompt: (message: string, images?: TendChatImage[]) => Promise<void>
   onFollowUp: (message: string) => Promise<void>
   onAbort: () => void
   onCycleModel: () => void
   onCycleThinking: () => void
+  onChooseModel: (choice: ModelChoice) => void
+  onChooseThinking: (level: string) => void
   onNotice: (message: string) => void
 }) => {
   const [draft, setDraft] = useState("")
@@ -147,6 +308,18 @@ export const ChatComposer = ({
   const [paletteDismissed, setPaletteDismissed] = useState<string | null>(null)
 
   const running = model.status === "running" && !resting
+
+  const statusWord = resting
+    ? "resting"
+    : waking
+      ? "waking…"
+      : model.status === "running"
+        ? (model.statusLines[0] ?? "thinking…")
+        : model.status === "exited"
+          ? "gone"
+          : model.status === "starting"
+            ? "waking…"
+            : (model.statusLines[0] ?? "settled ✓")
 
   const updateStash = (next: string[]): void => {
     setStash(next)
@@ -427,26 +600,79 @@ export const ChatComposer = ({
                focus — only the palette's dismiss outranks it here. */
           }}
         />
-        <button
-          type="button"
-          className={`chat-icon-send${running && draft.trim() === "" ? " chat-icon-send--stop" : ""}`}
-          aria-label={
-            running && draft.trim() === ""
-              ? "Stop the run"
-              : running
-                ? "Steer"
-                : resting
-                  ? "Wake & send"
-                  : "Send"
-          }
-          disabled={!running && draft.trim() === ""}
-          onClick={() => {
-            if (running && draft.trim() === "") onAbort()
-            else send("auto")
-          }}
-        >
-          {running && draft.trim() === "" ? <StopGlyph /> : <SendGlyph />}
-        </button>
+        <div className="chat-composer__foot">
+          {alive && models.length > 0 ? (
+            <ControlMenu
+              name="Model"
+              value={model.modelName ?? "model"}
+              groups={modelGroups(models, model.modelName)}
+              onChoose={(key) => {
+                const chosen = models.find((m) => `${m.provider}/${m.id}` === key)
+                if (chosen !== undefined) onChooseModel(chosen)
+              }}
+            />
+          ) : (
+            <span className="chat-composer__fact type-mono-fact">{model.modelName ?? "—"}</span>
+          )}
+          {model.thinkingLevel === null ? null : alive && levels.length > 0 ? (
+            <ControlMenu
+              name="Thinking level"
+              value={model.thinkingLevel}
+              groups={[
+                {
+                  label: null,
+                  items: levels.map((level) => ({
+                    key: level,
+                    label: level,
+                    checked: level === model.thinkingLevel,
+                  })),
+                },
+              ]}
+              onChoose={onChooseThinking}
+            />
+          ) : (
+            <span className="chat-composer__fact type-mono-fact">{model.thinkingLevel}</span>
+          )}
+          <span className="chat-composer__facts type-mono-fact">
+            {model.stats?.contextTokens != null ? (
+              <>
+                ctx {formatTokens(model.stats.contextTokens)}
+                {model.stats.contextPercent !== null ? ` · ${model.stats.contextPercent}%` : ""}
+              </>
+            ) : null}
+            {model.stats?.cost != null ? ` · ${formatCost(model.stats.cost)}` : ""}
+            {model.stats?.cacheHitPercent != null ? ` · cache ${model.stats.cacheHitPercent}%` : ""}
+          </span>
+          <span
+            className="chat-composer__status type-hand-note"
+            data-status={resting ? "exited" : model.status}
+          >
+            {statusWord}
+          </span>
+          {model.connection !== "live" && model.connection !== "over" ? (
+            <span className="chat-composer__connection type-stamp">{model.connection}</span>
+          ) : null}
+          <button
+            type="button"
+            className={`chat-icon-send${running && draft.trim() === "" ? " chat-icon-send--stop" : ""}`}
+            aria-label={
+              running && draft.trim() === ""
+                ? "Stop the run"
+                : running
+                  ? "Steer"
+                  : resting
+                    ? "Wake & send"
+                    : "Send"
+            }
+            disabled={!running && draft.trim() === ""}
+            onClick={() => {
+              if (running && draft.trim() === "") onAbort()
+              else send("auto")
+            }}
+          >
+            {running && draft.trim() === "" ? <StopGlyph /> : <SendGlyph />}
+          </button>
+        </div>
       </div>
       <p className="chat-composer__hint type-mono-fact">
         {resting

@@ -19,6 +19,7 @@ export function FloatingMenu({
   className,
   label,
   minWidth = 224,
+  placement = "below",
   children,
 }: {
   readonly anchor: HTMLElement
@@ -26,11 +27,16 @@ export function FloatingMenu({
   readonly label: string
   /** The menu's own `min-width`, in px — the clamp needs to know it. */
   readonly minWidth?: number
+  /** Which side of the anchor the menu hangs from: below (a strip's
+   *  picker) or above (a control at the window's foot). */
+  readonly placement?: "below" | "above"
   readonly children: ReactNode
 }) {
-  const [place, setPlace] = useState<{ top: number; left: number } | null>(
-    null,
-  )
+  const [place, setPlace] = useState<{
+    top?: number
+    bottom?: number
+    left: number
+  } | null>(null)
   useLayoutEffect(() => {
     const measure = () => {
       const rect = anchor.getBoundingClientRect()
@@ -39,7 +45,11 @@ export function FloatingMenu({
         margin,
         Math.min(rect.left, window.innerWidth - margin - minWidth),
       )
-      setPlace({ top: rect.bottom - 2, left })
+      setPlace(
+        placement === "above"
+          ? { bottom: window.innerHeight - rect.top + 2, left }
+          : { top: rect.bottom - 2, left },
+      )
     }
     measure()
     window.addEventListener("resize", measure)
@@ -48,14 +58,18 @@ export function FloatingMenu({
       window.removeEventListener("resize", measure)
       window.removeEventListener("scroll", measure, true)
     }
-  }, [anchor, minWidth])
+  }, [anchor, minWidth, placement])
   if (place === null) return null
   return createPortal(
     <div
       className={className}
       role="menu"
       aria-label={label}
-      style={{ top: `${place.top}px`, left: `${place.left}px` }}
+      style={{
+        ...(place.top !== undefined ? { top: `${place.top}px` } : {}),
+        ...(place.bottom !== undefined ? { bottom: `${place.bottom}px` } : {}),
+        left: `${place.left}px`,
+      }}
     >
       {children}
     </div>,

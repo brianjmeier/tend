@@ -4,8 +4,9 @@
  * export, no pins.
  *
  * The controller (`chat-session.ts`) owns the stream; this component owns
- * the chrome: the header's facts (model dropdown, effort pill, context/cost
- * stats, the hand-voice status line), the transcript, the composer, and the
+ * the chrome: the transcript, the composer (whose foot carries the model
+ * and thinking controls, the context/cost facts, and the hand-voice status
+ * line — the session's name is the app bar's, printed once), and the
  * wake-on-send gesture for a resting session.
  *
  * `data-running` on the root is the shell's Esc contract: while a turn
@@ -18,18 +19,10 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import type { TendBoardSession, TendClientPort } from "../client"
 import { createChatController, type ChatController } from "./chat-session"
 import type { PiCommandInfo } from "./chat-protocol"
-import { ChatComposer, LOCAL_COMMANDS } from "./ChatComposer"
+import { ChatComposer, LOCAL_COMMANDS, type ModelChoice } from "./ChatComposer"
 import { ChatTranscript } from "./ChatTranscript"
 import { AnnotationContext, type AnnotationPort } from "./DiffAnnotation"
 import "./chat.css"
-
-type ModelChoice = { id: string; name: string; provider: string }
-
-const formatTokens = (tokens: number): string =>
-  tokens >= 1000 ? `${Math.round(tokens / 1000)}k` : String(tokens)
-
-const formatCost = (cost: number): string =>
-  cost >= 10 ? `$${cost.toFixed(0)}` : `$${cost.toFixed(2)}`
 
 export const ChatPanel = ({
   client,
@@ -131,11 +124,21 @@ const ConnectedChatPanel = ({
     )
   }, [alive, model.connection, model.epoch, controller])
 
+  const chooseThinking = (level: string): void => {
+    void controller.configure({ thinkingLevel: level })
+  }
+
   const cycleThinking = (): void => {
     if (levels.length === 0 || model.thinkingLevel === null) return
     const index = levels.indexOf(model.thinkingLevel)
     const next = levels[(index + 1) % levels.length]
-    if (next !== undefined) void controller.configure({ thinkingLevel: next })
+    if (next !== undefined) chooseThinking(next)
+  }
+
+  const chooseModel = (choice: ModelChoice): void => {
+    void controller.configure({
+      model: { provider: choice.provider, modelId: choice.id },
+    })
   }
 
   const cycleModel = (): void => {
@@ -144,11 +147,7 @@ const ConnectedChatPanel = ({
       (m) => m.name === model.modelName || m.id === model.modelName,
     )
     const next = models[(index + 1) % models.length]
-    if (next !== undefined) {
-      void controller.configure({
-        model: { provider: next.provider, modelId: next.id },
-      })
-    }
+    if (next !== undefined) chooseModel(next)
   }
 
   /* Wake-on-send (§5): revive through the ordinary verb, then speak. The
@@ -191,75 +190,6 @@ const ConnectedChatPanel = ({
         }
       }}
     >
-      <header className="chat-bar">
-        <span className="chat-bar__title type-mono-body">
-          {session.displayName.length > 0 ? session.displayName : sessionId}
-        </span>
-        {models.length > 0 && alive ? (
-          <select
-            className="chat-bar__select type-mono-fact"
-            value={models.find((m) => m.name === model.modelName || m.id === model.modelName)?.id ?? ""}
-            onChange={(e) => {
-              const chosen = models.find((m) => m.id === e.target.value)
-              if (chosen !== undefined) {
-                void controller.configure({
-                  model: { provider: chosen.provider, modelId: chosen.id },
-                })
-              }
-            }}
-          >
-            <option value="" disabled>
-              {model.modelName ?? "model"}
-            </option>
-            {models.map((m) => (
-              <option key={`${m.provider}/${m.id}`} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span className="chat-bar__model type-mono-fact">{model.modelName ?? "—"}</span>
-        )}
-        {model.thinkingLevel !== null ? (
-          <button
-            type="button"
-            className="chat-bar__effort type-mono-fact"
-            title="Thinking level — click or Tab cycles"
-            onClick={cycleThinking}
-          >
-            {model.thinkingLevel}
-          </button>
-        ) : null}
-        {model.stats !== null ? (
-          <span className="chat-bar__stats type-mono-fact">
-            {model.stats.contextTokens !== null ? (
-              <>
-                ctx {formatTokens(model.stats.contextTokens)}
-                {model.stats.contextPercent !== null ? ` · ${model.stats.contextPercent}%` : ""}
-              </>
-            ) : null}
-            {model.stats.cost !== null ? ` · ${formatCost(model.stats.cost)}` : ""}
-            {model.stats.cacheHitPercent !== null ? ` · cache ${model.stats.cacheHitPercent}%` : ""}
-          </span>
-        ) : null}
-        <span className="chat-bar__status type-hand-note" data-status={resting ? "exited" : model.status}>
-          {resting
-            ? "resting"
-            : waking
-              ? "waking…"
-              : model.status === "running"
-                ? (model.statusLines[0] ?? "thinking…")
-                : model.status === "exited"
-                  ? "gone"
-                  : model.status === "starting"
-                    ? "waking…"
-                    : (model.statusLines[0] ?? "settled ✓")}
-        </span>
-        {model.connection !== "live" && model.connection !== "over" ? (
-          <span className="chat-bar__connection type-stamp">{model.connection}</span>
-        ) : null}
-      </header>
-
       {/* A note on a diff line is mail to this session: the ordinary verb,
           bound here so any diff in the transcript can take one. */}
       <AnnotationContext.Provider value={annotationPort}>
@@ -274,6 +204,10 @@ const ConnectedChatPanel = ({
         sessionId={sessionId}
         commands={commands}
         resting={resting}
+        waking={waking}
+        alive={alive}
+        models={models}
+        levels={levels}
         onPrompt={(message, images) =>
           resting
             ? wakeAndPrompt(message, images)
@@ -283,6 +217,8 @@ const ConnectedChatPanel = ({
         onAbort={() => void controller.abort()}
         onCycleModel={cycleModel}
         onCycleThinking={cycleThinking}
+        onChooseModel={chooseModel}
+        onChooseThinking={chooseThinking}
         onNotice={(message) => controller.notify("error", message)}
       />
     </div>
