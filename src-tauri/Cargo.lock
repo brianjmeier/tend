@@ -3551,7 +3551,7 @@ dependencies = [
 
 [[package]]
 name = "tend-native"
-version = "0.1.35"
+version = "0.1.36"
 dependencies = [
  "libc",
  "objc2",
