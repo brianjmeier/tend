@@ -11,7 +11,7 @@
  */
 
 import { ArrowUp, ChevronDown, Search, Square } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import type { TendChatImage } from "../client"
 import { FloatingMenu } from "../FloatingMenu"
@@ -110,17 +110,18 @@ const ControlMenu = ({
     document.addEventListener("mousedown", away)
     return () => document.removeEventListener("mousedown", away)
   }, [open])
-  /* Focus lands in the menu as it opens: the filter when there is one,
-     else the chosen row — and the arrows walk the rows from there. */
-  useEffect(() => {
-    if (!open) return
-    const root = menu.current
+  /* Focus lands in the menu as it mounts: the filter when there is one,
+     else the chosen row — and the arrows walk the rows from there. A ref
+     callback, not an effect: FloatingMenu renders nothing until it has
+     measured its anchor, so the menu's DOM arrives a pass after `open`. */
+  const mountMenu = useCallback((root: HTMLDivElement | null) => {
+    menu.current = root
     if (root === null) return
     const field = root.querySelector<HTMLElement>("input")
     const chosen = root.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]')
     const first = root.querySelector<HTMLElement>('[role="menuitemradio"]')
     ;(field ?? chosen ?? first)?.focus()
-  }, [open])
+  }, [])
   const close = (): void => {
     dismiss()
     trigger.current?.focus()
@@ -177,7 +178,7 @@ const ControlMenu = ({
           label={name}
         >
           <div
-            ref={menu}
+            ref={mountMenu}
             onKeyDown={(e) => {
               /* Esc closes the menu and nothing else: preventDefault keeps
                  the panel's Esc-aborts-the-run contract out of it. */

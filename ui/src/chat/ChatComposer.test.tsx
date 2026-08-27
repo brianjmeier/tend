@@ -112,6 +112,23 @@ describe("the model control", () => {
     expect(escape).toBe(false)
     expect(within(document.body).queryByRole("menu")).toBeNull()
     expect(it.chosen.models).toEqual([])
+    /* and the hand is back on the control it came from */
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Model")
+  })
+
+  test("opens with focus on the chosen row, and the arrows walk the rows", () => {
+    const it = mount()
+    fireEvent.click(it.getByRole("button", { name: "Model" }))
+    const menu = within(document.body).getByRole("menu", { name: "Model" })
+    const rows = within(menu).getAllByRole("menuitemradio")
+    const focused = () => document.activeElement?.textContent
+    expect(focused()).toBe("GPT-5.6 Sol (litellm)✓")
+    fireEvent.keyDown(rows[0]!, { key: "ArrowDown" })
+    expect(focused()).toBe("GPT-5.6 Luna (litellm)")
+    fireEvent.keyDown(rows[1]!, { key: "ArrowUp" })
+    expect(focused()).toBe("GPT-5.6 Sol (litellm)✓")
+    fireEvent.keyDown(rows[0]!, { key: "ArrowUp" })
+    expect(focused()).toBe("Gemini 3 Pro")
   })
 })
 
