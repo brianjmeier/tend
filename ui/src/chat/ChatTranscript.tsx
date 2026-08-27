@@ -44,16 +44,16 @@ export const ChatTranscript = ({
   const start = Math.max(0, total - visibleCount)
   const shown = start === 0 ? model.entries : model.entries.slice(start)
 
-  /* Speaker-change ticks: one pass over what the transcript will show. The
-     window's first visible entry keeps its tick — it opens the page. */
+  /* An agent entry that follows another agent entry continues one answer
+     (a tool call splits pi's messages): it draws closer to the row above. */
   let previousSpeaker: Speaker = null
   const rows = shown.map((entry) => {
     const speaker = speakerOf(entry)
-    const showTick = speaker !== null && speaker !== previousSpeaker
+    const continues = speaker === "pi" && previousSpeaker === "pi"
     previousSpeaker = speaker
-    return { entry, showTick }
+    return { entry, continues }
   })
-  const liveShowsTick = previousSpeaker !== "pi" && model.live !== null
+  const liveContinues = previousSpeaker === "pi"
   const running = model.status === "running"
 
   return (
@@ -80,14 +80,18 @@ export const ChatTranscript = ({
               show {Math.min(PAGE, start)} earlier · {start} above
             </button>
           ) : null}
-          {rows.map(({ entry, showTick }) => (
-            <ChatMessage key={entry.key} entry={entry} showTick={showTick} />
+          {rows.map(({ entry, continues }) => (
+            <ChatMessage key={entry.key} entry={entry} continues={continues} />
           ))}
           {model.live !== null ? (
-            <LiveTailView live={model.live} showTick={liveShowsTick} />
+            <LiveTailView live={model.live} continues={liveContinues} />
           ) : null}
           {running && model.live === null ? (
-            <p className="chat-working type-hand-note">working…</p>
+            <p className="chat-working" role="status" aria-label="Working">
+              <span />
+              <span />
+              <span />
+            </p>
           ) : null}
           {model.answered.map((receipt) => (
             <p key={receipt.key} className="chat-receipt">

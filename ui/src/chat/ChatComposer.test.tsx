@@ -1,7 +1,7 @@
 /**
  * The composer's foot: the model and thinking controls are Tend's own menu,
- * hung above the composer; the facts and the hand-voice status stand beside
- * them; a resting session's controls are facts.
+ * hung above the composer; the print line under the card carries pi's
+ * state word and the facts; a resting session's controls are facts.
  */
 
 import "../test-dom"
@@ -128,13 +128,13 @@ describe("the thinking control", () => {
 })
 
 describe("the foot's facts", () => {
-  test("print context, cost, and the hand-voice status beside the controls", () => {
+  test("print context, cost, and the status word on the line under the card", () => {
     const it = mount()
     expect(it.container.querySelector(".chat-composer__facts")?.textContent).toBe(
       "ctx 38k · 4% · $0.12",
     )
     const status = it.container.querySelector(".chat-composer__status")
-    expect(status?.textContent).toBe("settled ✓")
+    expect(status?.textContent).toBe("settled")
     expect(status?.getAttribute("data-status")).toBe("idle")
   })
 
@@ -156,6 +156,6 @@ describe("the foot's facts", () => {
     expect(
       [...it.container.querySelectorAll(".chat-composer__fact--extension")].map((f) => f.textContent),
     ).toEqual(["LSP Inactive", "🔌 MCP: 3 servers enabled"])
-    expect(it.container.querySelector(".chat-composer__status")?.textContent).toBe("settled ✓")
+    expect(it.container.querySelector(".chat-composer__status")?.textContent).toBe("settled")
   })
 })

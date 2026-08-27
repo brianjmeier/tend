@@ -5,9 +5,10 @@
  *
  * The controller (`chat-session.ts`) owns the stream; this component owns
  * the chrome: the transcript, the composer (whose foot carries the model
- * and thinking controls, the context/cost facts, and the hand-voice status
- * line — the session's name is the app bar's, printed once), and the
- * wake-on-send gesture for a resting session.
+ * and thinking controls and the send mark, with pi's state and the
+ * context/cost facts on the print line beneath — the session's name is the
+ * app bar's, printed once), and the wake-on-send gesture for a resting
+ * session.
  *
  * `data-running` on the root is the shell's Esc contract: while a turn
  * streams, Esc belongs to the composer (abort); at rest it falls through
@@ -24,13 +25,19 @@ import { ChatTranscript } from "./ChatTranscript"
 import { AnnotationContext, type AnnotationPort } from "./DiffAnnotation"
 import "./chat.css"
 
+/** How long a refused palette ask waits before knocking again. */
+const INFO_RETRY_MS = 2_000
+
 export const ChatPanel = ({
   client,
   session,
+  infoRetryMs = INFO_RETRY_MS,
 }: {
   readonly client: TendClientPort
   /** The staged session — its `alive` fact decides resting behavior. */
   readonly session: TendBoardSession
+  /** Test seam: how long a refused palette ask waits before knocking again. */
+  readonly infoRetryMs?: number
 }) => {
   /* The subscription is owned by the MOUNT, not the render: a render React
      abandons must not open a stream nothing will ever close. */
@@ -45,17 +52,26 @@ export const ChatPanel = ({
   if (controller === null) {
     return <div className="chat-panel" />
   }
-  return <ConnectedChatPanel client={client} session={session} controller={controller} />
+  return (
+    <ConnectedChatPanel
+      client={client}
+      session={session}
+      controller={controller}
+      infoRetryMs={infoRetryMs}
+    />
+  )
 }
 
 const ConnectedChatPanel = ({
   client,
   session,
   controller,
+  infoRetryMs,
 }: {
   readonly client: TendClientPort
   readonly session: TendBoardSession
   readonly controller: ChatController
+  readonly infoRetryMs: number
 }) => {
   const sessionId = session.id
   const model = useSyncExternalStore(controller.subscribe, controller.getModel)
@@ -80,15 +96,26 @@ const ConnectedChatPanel = ({
   }, [alive, controller])
 
   /* The palette and the control facts, once the child answers — and again
-     after a wake (the epoch changes, the palette may too). */
+     after a wake (the epoch changes, the palette may too). A child still
+     starting has no palette to give: the ask waits for it, and a refused
+     ask knocks again shortly rather than leaving the controls mute for the
+     session's whole life (the 0.1.37 blank-chips bug). */
   useEffect(() => {
     infoLoaded.current = false
   }, [sessionId, model.epoch])
   const infoGeneration = useRef(0)
+  const [infoAttempt, setInfoAttempt] = useState(0)
   useEffect(() => {
-    if (!alive || infoLoaded.current || model.connection !== "live") return
+    if (
+      !alive ||
+      infoLoaded.current ||
+      model.connection !== "live" ||
+      model.status === "starting"
+    )
+      return
     infoLoaded.current = true
     const generation = (infoGeneration.current += 1)
+    let retry: ReturnType<typeof setTimeout> | null = null
     void controller.agentInfo().then(
       (answer) => {
         /* A pre-revive answer arriving late must not dress the new child
@@ -117,12 +144,20 @@ const ConnectedChatPanel = ({
         }
       },
       () => {
-        /* A resting or mid-revive child has no palette yet; retry on the
-           next live connection. */
-        if (generation === infoGeneration.current) infoLoaded.current = false
+        /* A resting or mid-revive child has no palette yet: knock again. */
+        if (generation !== infoGeneration.current) return
+        infoLoaded.current = false
+        retry = setTimeout(() => setInfoAttempt((n) => n + 1), infoRetryMs)
       },
     )
-  }, [alive, model.connection, model.epoch, controller])
+    return () => {
+      /* Leaving this ask behind retires it: a late answer must not dress a
+         newer child, and a late refusal must not schedule a knock nobody
+         is waiting for. */
+      infoGeneration.current += 1
+      if (retry !== null) clearTimeout(retry)
+    }
+  }, [alive, model.connection, model.epoch, model.status, controller, infoAttempt, infoRetryMs])
 
   const chooseThinking = (level: string): void => {
     void controller.configure({ thinkingLevel: level })

@@ -1,15 +1,26 @@
 /**
- * One transcript entry, drawn. Voices (Brian's ruling): the agent's
- * PRESENCE wears the hand — the attribution tick where the speaker changes,
- * the settled mark — while the answer's markdown prints. Thinking is muted
- * mono, collapsed. Tool cards are machine receipts. No third voice.
+ * One transcript entry, drawn. The chat prints (D10): your turns are
+ * right-hand bubbles, the agent's answer is the sheet's own type, and the
+ * agent's process — thinking, tool calls — is one quiet trace of folded
+ * rows before the answer. No attribution ticks: alignment carries the
+ * speaker. No hand voice here; the hand stays on the board.
  *
  * Completed entries are memoized: the controller keeps an unchanged entry's
  * object identity across snapshots, so a re-reduced transcript re-renders
  * only what actually changed.
  */
 
-import { memo, useState } from "react"
+import {
+  Brain,
+  ChevronRight,
+  FileText,
+  Globe,
+  Pencil,
+  Terminal,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react"
+import { memo, useState, type ReactNode } from "react"
 
 import type { ChatEntry, LiveTail, ToolCallView } from "./chat-session"
 import type { Json, PendingRequest } from "./chat-protocol"
@@ -34,6 +45,15 @@ const kindOf = (toolName: string): ToolKind => {
   if (name.includes("fetch") || name.includes("web") || name.includes("browser"))
     return "fetch"
   return "other"
+}
+
+/* The kind is drawn, not written: an icon carries it. */
+const KIND_ICON: Record<ToolKind, LucideIcon> = {
+  read: FileText,
+  edit: Pencil,
+  execute: Terminal,
+  fetch: Globe,
+  other: Wrench,
 }
 
 const summaryOf = (tool: ToolCallView): string => {
@@ -126,6 +146,47 @@ const tailOf = (text: string, lines: number): string => {
   return all.length <= lines ? text : all.slice(-lines).join("\n")
 }
 
+/* ————— the trace: one folded row per step of the agent's process ————— */
+
+const TraceRow = ({
+  icon: Icon,
+  open,
+  onToggle,
+  headClassName,
+  children,
+  body,
+  tone,
+}: {
+  icon: LucideIcon
+  open: boolean
+  onToggle: () => void
+  /** The head's extra class — the tool card's tests find it by name. */
+  headClassName?: string
+  children: ReactNode
+  body: ReactNode
+  tone?: "running" | "error"
+}) => (
+  <div className="chat-trace" data-tone={tone}>
+    <button
+      type="button"
+      className={`chat-trace__head${headClassName === undefined ? "" : ` ${headClassName}`}`}
+      aria-expanded={open}
+      onClick={onToggle}
+    >
+      <ChevronRight
+        size={12}
+        strokeWidth={2}
+        className="chat-trace__chevron"
+        data-open={open ? "" : undefined}
+        aria-hidden="true"
+      />
+      <Icon size={14} strokeWidth={1.8} className="chat-trace__icon" aria-hidden="true" />
+      {children}
+    </button>
+    {open ? <div className="chat-trace__body">{body}</div> : null}
+  </div>
+)
+
 export const ToolCallCard = ({ tool }: { tool: ToolCallView }) => {
   const kind = kindOf(tool.toolName)
   /* tri-state: null = the card decides (running/error open), true/false = the
@@ -138,26 +199,14 @@ export const ToolCallCard = ({ tool }: { tool: ToolCallView }) => {
   const pairs = kind === "edit" && diff === null ? editPairsOf(tool) : []
   const output = tool.done ? tool.resultText : tool.partial
   return (
-    <div
-      className={`chat-tool chat-tool--${kind}${tool.isError ? " chat-tool--error" : ""}`}
-      data-running={running ? "" : undefined}
-    >
-      <button type="button" className="chat-tool__head" onClick={() => setChoice(!open)}>
-        <span className="chat-tool__caret" data-open={open ? "" : undefined} />
-        <span className="chat-tool__kind">{kind}</span>
-        <span className="chat-tool__name">{tool.toolName}</span>
-        <span className="chat-tool__summary">{summaryOf(tool)}</span>
-        {counts !== null ? (
-          <span className="chat-tool__counts">
-            <span className="chat-tool__added">+{counts.added}</span>{" "}
-            <span className="chat-tool__removed">−{counts.removed}</span>
-          </span>
-        ) : null}
-        {running ? <span className="chat-tool__running">running</span> : null}
-        {tool.isError ? <span className="chat-tool__failed">failed</span> : null}
-      </button>
-      {open ? (
-        <div className="chat-tool__body">
+    <TraceRow
+      icon={KIND_ICON[kind]}
+      open={open}
+      onToggle={() => setChoice(!open)}
+      headClassName={`chat-tool__head chat-tool--${kind}`}
+      tone={tool.isError ? "error" : running ? "running" : undefined}
+      body={
+        <>
           {diff !== null ? (
             <AnnotatableDiff file={fileOf(tool)} lines={numberDiffLines(diff)} />
           ) : null}
@@ -167,27 +216,43 @@ export const ToolCallCard = ({ tool }: { tool: ToolCallView }) => {
           {output !== null && output !== "" && (kind !== "edit" || diff === null) ? (
             <pre className="chat-tool__output">{running ? tailOf(output, 16) : tailOf(output, 60)}</pre>
           ) : null}
-        </div>
+        </>
+      }
+    >
+      <span className="chat-tool__name">{tool.toolName}</span>
+      <span className="chat-tool__summary">{summaryOf(tool)}</span>
+      {counts !== null ? (
+        <span className="chat-tool__counts">
+          <span className="chat-tool__added">+{counts.added}</span>{" "}
+          <span className="chat-tool__removed">−{counts.removed}</span>
+        </span>
       ) : null}
-    </div>
+      {running ? <span className="chat-tool__running">running</span> : null}
+      {tool.isError ? <span className="chat-tool__failed">failed</span> : null}
+    </TraceRow>
+  )
+}
+
+const Thinking = ({ parts, live = false }: { parts: string[]; live?: boolean }) => {
+  const [open, setOpen] = useState(false)
+  const body = parts.join("\n\n").trim()
+  if (body === "") return null
+  return (
+    <TraceRow
+      icon={Brain}
+      open={open}
+      onToggle={() => setOpen((current) => !current)}
+      headClassName="chat-thinking__head"
+      tone={live ? "running" : undefined}
+      body={<div className="chat-thinking__body">{body}</div>}
+    >
+      <span className="chat-trace__label">Thinking</span>
+    </TraceRow>
   )
 }
 
 /* ————— transcript entries ————— */
 
-const Thinking = ({ parts }: { parts: string[] }) => {
-  const body = parts.join("\n\n").trim()
-  if (body === "") return null
-  return (
-    <details className="chat-thinking">
-      <summary>thinking · {body.length > 999 ? `${Math.round(body.length / 1000)}k` : body.length} chars</summary>
-      <pre>{body}</pre>
-    </details>
-  )
-}
-
-/* The tick prints only where the speaker changes — repeating it on every
-   turn is noise (Brian, M0 feedback round 1). */
 export type Speaker = "you" | "pi" | "$" | null
 
 export const speakerOf = (entry: ChatEntry): Speaker => {
@@ -203,61 +268,46 @@ export const speakerOf = (entry: ChatEntry): Speaker => {
   }
 }
 
-const Tick = ({ speaker, show }: { speaker: Speaker; show: boolean }) => (
-  <span
-    className={`chat-tick ${speaker === "pi" ? "chat-tick--agent" : "chat-tick--print"}`}
-    aria-hidden={!show}
-  >
-    {show ? speaker : ""}
-  </span>
-)
-
-const EntryBody = ({ entry, showTick }: { entry: ChatEntry; showTick: boolean }) => {
+const EntryBody = ({ entry, continues }: { entry: ChatEntry; continues: boolean }) => {
   switch (entry.kind) {
     case "user":
       return (
         <div className={`chat-turn chat-turn--user${entry.local ? " chat-turn--pending" : ""}`}>
-          <Tick speaker="you" show={showTick} />
-          <div className="chat-turn__body">
-            <p className="chat-user-text">{entry.text}</p>
-            {entry.imageCount > 0 ? (
-              <span className="chat-attachment-note">{entry.imageCount} image{entry.imageCount > 1 ? "s" : ""}</span>
-            ) : null}
-          </div>
+          <p className="chat-user-text">{entry.text}</p>
+          {entry.imageCount > 0 ? (
+            <span className="chat-attachment-note">{entry.imageCount} image{entry.imageCount > 1 ? "s" : ""}</span>
+          ) : null}
         </div>
       )
     case "assistant":
       return (
-        <div className="chat-turn chat-turn--agent">
-          <Tick speaker="pi" show={showTick} />
-          <div className="chat-turn__body">
-            <Thinking parts={entry.thinkingParts} />
-            {entry.textParts.map((text, i) =>
-              text.trim() === "" ? null : <Markdown key={`t${i}`} text={text} />,
-            )}
-            {entry.tools.map((tool) => (
-              <ToolCallCard key={tool.toolCallId} tool={tool} />
-            ))}
-            {entry.errorMessage !== null ? (
-              <p className="chat-turn__error">{entry.errorMessage}</p>
-            ) : null}
-            {entry.stopReason === "aborted" ? (
-              <p className="chat-receipt">aborted</p>
-            ) : null}
-          </div>
+        <div
+          className="chat-turn chat-turn--agent"
+          data-continues={continues ? "" : undefined}
+        >
+          <Thinking parts={entry.thinkingParts} />
+          {entry.textParts.map((text, i) =>
+            text.trim() === "" ? null : <Markdown key={`t${i}`} text={text} />,
+          )}
+          {entry.tools.map((tool) => (
+            <ToolCallCard key={tool.toolCallId} tool={tool} />
+          ))}
+          {entry.errorMessage !== null ? (
+            <p className="chat-turn__error">{entry.errorMessage}</p>
+          ) : null}
+          {entry.stopReason === "aborted" ? (
+            <p className="chat-receipt">aborted</p>
+          ) : null}
         </div>
       )
     case "bash":
       return (
         <div className="chat-turn chat-turn--machine">
-          <Tick speaker="$" show={showTick} />
-          <div className="chat-turn__body">
-            <pre className="chat-tool__output">
-              {entry.command}
-              {"\n"}
-              {entry.output}
-            </pre>
-          </div>
+          <pre className="chat-tool__output">
+            {entry.command}
+            {"\n"}
+            {entry.output}
+          </pre>
         </div>
       )
     case "receipt":
@@ -275,18 +325,15 @@ const EntryBody = ({ entry, showTick }: { entry: ChatEntry; showTick: boolean })
  *  stable across snapshots, so this memo's shallow check is the whole test. */
 export const ChatMessage = memo(EntryBody)
 
-export const LiveTailView = ({ live, showTick }: { live: LiveTail; showTick: boolean }) => (
-  <div className="chat-turn chat-turn--agent">
-    <Tick speaker="pi" show={showTick} />
-    <div className="chat-turn__body">
-      <Thinking parts={live.thinkingParts} />
-      {live.textParts.map((text, i) =>
-        text.trim() === "" ? null : <Markdown key={`lt${i}`} text={text} />,
-      )}
-      {live.tools.map((tool) => (
-        <ToolCallCard key={tool.toolCallId} tool={tool} />
-      ))}
-    </div>
+export const LiveTailView = ({ live, continues }: { live: LiveTail; continues: boolean }) => (
+  <div className="chat-turn chat-turn--agent" data-continues={continues ? "" : undefined}>
+    <Thinking parts={live.thinkingParts} live={live.textParts.length === 0 && live.tools.length === 0} />
+    {live.textParts.map((text, i) =>
+      text.trim() === "" ? null : <Markdown key={`lt${i}`} text={text} />,
+    )}
+    {live.tools.map((tool) => (
+      <ToolCallCard key={tool.toolCallId} tool={tool} />
+    ))}
   </div>
 )
 

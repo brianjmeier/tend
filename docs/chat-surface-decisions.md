@@ -322,3 +322,45 @@ shows it as a muted fact beside the controls, and the hand-voice status word
 is pi's own state only (`thinking…` / `settled ✓` / `resting` / `gone`). The
 daemon's glance still carries the line (D3, facts-only); the voice is the
 renderer's.
+
+## D10 — the chat prints; the hand stays on the board (2026-08-27, Brian)
+
+**Decision:** the chat surface carries no hand voice and no attribution
+ticks. Your turns are right-hand bubbles, the agent's answer is the sheet's
+own type — alignment is the attribution. The agent's process (thinking,
+tool calls) is one quiet *trace* of folded rows, kept in pi's content
+order — thinking, any preamble line ("Let me look…"), then the calls it
+announced — so the answer proper, which pi speaks in a later message,
+stands below its trace: an icon
+for the kind (read / edit / execute / fetch / other), the tool's name and
+its one-line data summary, `+n −m` for an edit, no "OTHER" word and no
+character counts. The panel paints solid paper over the board's dot grid,
+edge to edge, and sizes itself by the board's scroll box (not `h-screen`,
+which runs 56px past it); the transcript and the composer share one
+800px reading column.
+
+The composer is one card: the textarea, then a foot with the **Model** and
+**Thinking level** menus at the left and a real send mark at the right (ink
+when there is something to send, the stop square in the danger tone while
+a run streams). A slim print line under the card carries pi's own state as
+a dot and a word (`settled` / `thinking…` / `resting` / `gone` — no ✓, no
+hand), an extension's `setStatus` footer as a fact beside it, and the
+context/cost at the right. The keyboard-hint sentence is gone (the design
+law: copy that explains a UI is the UI's failure). The model menu grows a
+filter field past twelve rows. `/model`, `/effort`, Tab, ⌘S, Esc all keep
+their contracts.
+
+**Why:** Brian on the 0.1.37 build: "the settled freehand text… we are
+overdoing it. The same thing applies with the you and pi thingy… I don't
+think it looks clean at all. The thinking traces also don't look clean, and
+the contrast with the dotted background and the text is also bad… it's
+okay to remove… the sketchy style of tend in some areas where it just
+doesn't fit and makes us look unclear and unprofessional." The board keeps
+the hand (cards' status lines, the wordmark); the conversation is print.
+
+**Also fixed under this ruling:** the controls stayed facts and the `/`
+palette stayed empty on a fresh session — `ChatPanel` asked
+`sessions.agentInfo` once, while pi was still *starting*, and a refused ask
+was never retried because nothing in the effect's deps moved afterwards.
+The ask now waits for the child to leave `starting` and knocks again two
+seconds after a refusal.

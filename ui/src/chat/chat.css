@@ -1,13 +1,41 @@
 /* The chat panel (chat-*), promoted from the M0 prototype. Tokens come from
    the design system through ui/src/styles.css; nothing here invents a color
    or size — it borrows the board's paper, ink, hairlines, and voices.
-   Shell furniture only — no kit export, no pins. */
+   Shell furniture only — no kit export, no pins.
+
+   D10: the chat prints. A solid sheet over the board's dot grid, one
+   reading column, no attribution ticks, no hand voice — the hand stays on
+   the board. */
+
+/* The conversation's stage is the sheet itself: no padding, no gap — the
+   panel paints edge to edge. And it is sized by the scroll box it sits in,
+   not the viewport: a terminal's stage is `h-screen` and runs 56px past
+   the board's scroll box (the app bar's height), which a terminal absorbs
+   at its foot and a composer cannot. */
+.board-shell:has(.chat-panel) {
+  height: 100%;
+  align-items: stretch;
+}
+.stage:has(> .chat-panel) {
+  height: auto;
+  padding: 0;
+  gap: 0;
+}
 
 .chat-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
-  max-width: 860px;
+  min-height: 0;
+  background: var(--color-paper);
+}
+
+/* The reading column: transcript and composer share one measure. */
+.chat-transcript__inner,
+.chat-composer {
+  width: 100%;
+  max-width: 800px;
   margin: 0 auto;
 }
 
@@ -15,56 +43,53 @@
 
 .chat-transcript {
   flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
 }
 .chat-transcript__inner {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px 16px 24px;
+  gap: 22px;
+  padding: 28px 24px 24px;
 }
 
 .chat-turn {
-  display: grid;
-  grid-template-columns: 44px 1fr;
-  gap: 8px;
-  align-items: start;
-}
-.chat-turn__body {
-  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 .chat-turn--pending {
   opacity: 0.6;
 }
 
-/* Attribution ticks: the agent's is the hand; everyone else prints. */
-.chat-tick {
-  position: sticky;
-  top: 8px;
-  text-align: right;
-  padding-right: 2px;
+/* Your turn: a bubble at the right hand. The alignment is the attribution. */
+.chat-turn--user {
+  align-items: flex-end;
+  align-self: flex-end;
+  max-width: 78%;
 }
-.chat-tick--agent {
-  font-family: var(--font-hand);
-  font-size: var(--text-hand);
-  color: var(--color-green);
-}
-.chat-tick--print {
-  font-family: var(--font-mono);
-  font-size: var(--text-fact);
-  color: var(--color-muted);
-  padding-top: 3px;
-}
-
 .chat-user-text {
   background: var(--color-chip-bg);
-  border-radius: var(--radius-card);
-  padding: 7px 10px;
+  border-radius: 14px 14px 4px 14px;
+  padding: 8px 13px;
+  line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.chat-attachment-note {
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  color: var(--color-muted);
+}
+
+/* The agent's turn: the sheet's own type. A turn that continues the one
+   above (pi's messages split at a tool call) draws close to it. */
+.chat-turn--agent {
+  gap: 6px;
+}
+.chat-turn--agent[data-continues] {
+  margin-top: -14px;
 }
 
 .chat-turn__error {
@@ -81,17 +106,43 @@
   font-family: var(--font-mono);
   font-size: var(--text-fact);
   color: var(--color-muted);
-  border-top: 1px solid var(--color-hairline);
   padding-top: 6px;
-  margin: 2px 44px 0;
+  margin: 0 24px;
 }
 .chat-receipt--error {
   color: var(--color-critical-text);
 }
 
+.chat-earlier {
+  align-self: center;
+  font-family: var(--font-mono);
+  font-size: var(--text-fact);
+  color: var(--color-muted);
+  background: none;
+  border: 1px solid var(--color-hairline);
+  border-radius: 999px;
+  padding: 3px 12px;
+  cursor: pointer;
+}
+
+/* Working: three quiet dots, the run's pulse while nothing has landed. */
 .chat-working {
-  color: var(--color-green);
-  margin-left: 52px;
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px 6px;
+}
+.chat-working span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-muted);
+  animation: chat-breathe 1.2s ease-in-out infinite;
+}
+.chat-working span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.chat-working span:nth-child(3) {
+  animation-delay: 0.4s;
 }
 
 /* ————— markdown (the print voice) ————— */
@@ -99,9 +150,13 @@
 .chat-markdown {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  line-height: 1.5;
+  gap: 10px;
+  line-height: 1.55;
   overflow-wrap: anywhere;
+}
+/* the gap is the rhythm; the base sheet's block margins would double it */
+.chat-markdown > * {
+  margin: 0;
 }
 .chat-markdown h3 {
   font-size: var(--text-region);
@@ -126,24 +181,24 @@
 }
 .chat-markdown code {
   font-family: var(--font-mono);
-  font-size: 0.92em;
+  font-size: 0.9em;
   background: var(--color-chip-bg);
   border-radius: 4px;
   padding: 1px 4px;
 }
 .chat-markdown pre {
   position: relative;
-  background: var(--color-card-bg);
+  background: var(--color-surface-strong);
   border: 1px solid var(--color-hairline);
   border-radius: var(--radius-card);
-  padding: 9px 11px;
+  padding: 10px 12px;
   overflow-x: auto;
 }
 .chat-markdown pre code {
   background: none;
   padding: 0;
   font-size: var(--text-note);
-  line-height: 1.45;
+  line-height: 1.5;
   white-space: pre;
 }
 .chat-markdown pre[data-open]::after {
@@ -163,74 +218,90 @@
   color: var(--color-accent);
 }
 
-/* ————— thinking: muted machine print, folded ————— */
+/* ————— the trace: the agent's process, one folded row per step ————— */
 
-.chat-thinking summary {
-  font-family: var(--font-mono);
-  font-size: var(--text-fact);
-  color: var(--color-muted);
-  cursor: pointer;
-  user-select: none;
+.chat-trace {
+  display: flex;
+  flex-direction: column;
 }
-.chat-thinking pre {
+.chat-trace__head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 26px;
+  padding: 2px 8px 2px 4px;
+  margin-left: -4px;
+  border: none;
+  border-radius: var(--radius-field);
+  background: none;
+  color: var(--color-muted);
   font-family: var(--font-mono);
-  font-size: var(--text-fact);
-  line-height: 1.45;
+  font-size: var(--text-note);
+  text-align: left;
+  cursor: pointer;
+}
+.chat-trace__head:hover {
+  color: var(--color-ink);
+  background: var(--color-chip-bg);
+}
+.chat-trace__chevron {
+  flex: none;
+  transition: transform 120ms ease;
+}
+.chat-trace__chevron[data-open] {
+  transform: rotate(90deg);
+}
+.chat-trace__icon {
+  flex: none;
+}
+.chat-trace__label {
+  font-family: var(--font-sans);
+  font-size: var(--text-note);
+  font-weight: 500;
+}
+.chat-trace[data-tone="running"] .chat-trace__icon {
+  color: var(--color-accent);
+  animation: chat-breathe 1.6s ease-in-out infinite;
+}
+.chat-trace[data-tone="error"] .chat-trace__head {
+  color: var(--color-critical-text);
+}
+.chat-trace__body {
+  margin: 2px 0 6px 10px;
+  padding: 4px 0 4px 14px;
+  border-left: 2px solid var(--color-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.chat-trace[data-tone="error"] .chat-trace__body {
+  border-left-color: var(--color-danger-line);
+}
+
+.chat-thinking__body {
+  font-size: var(--text-card);
+  line-height: 1.5;
   color: var(--color-muted);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  border-left: 2px solid var(--color-hairline);
-  padding: 4px 0 4px 10px;
-  margin-top: 4px;
 }
 
-/* ————— tool cards: machine receipts ————— */
-
-.chat-tool {
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-card);
-  background: var(--color-card-bg);
-  overflow: hidden;
-}
-.chat-tool--error {
-  border-color: var(--color-danger-line);
-}
-.chat-tool__head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  width: 100%;
-  padding: 5px 9px;
-  font-family: var(--font-mono);
-  font-size: var(--text-fact);
-  text-align: left;
-  cursor: pointer;
-  background: none;
-  border: none;
-  color: inherit;
-}
-.chat-tool__caret {
-  width: 0;
-  height: 0;
-  border-left: 4px solid var(--color-muted);
-  border-top: 3.5px solid transparent;
-  border-bottom: 3.5px solid transparent;
-  transition: transform 120ms ease;
+.chat-tool__name {
+  font-weight: 600;
   flex: none;
-  align-self: center;
 }
-.chat-tool__caret[data-open] {
-  transform: rotate(90deg);
-}
-.chat-tool__kind {
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  font-size: var(--text-meta);
-  color: var(--color-muted);
-  min-width: 52px;
+.chat-tool__summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .chat-tool__counts {
   white-space: nowrap;
+  flex: none;
 }
 .chat-tool__added {
   color: var(--color-positive-text);
@@ -238,37 +309,22 @@
 .chat-tool__removed {
   color: var(--color-critical-text);
 }
-.chat-tool__name {
-  font-weight: 600;
-}
-.chat-tool__summary {
-  color: var(--color-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1 1 auto;
-}
 .chat-tool__running {
   color: var(--color-accent);
-  animation: chat-breathe 1.6s ease-in-out infinite;
+  flex: none;
 }
 .chat-tool__failed {
   color: var(--color-critical-text);
   text-transform: uppercase;
   letter-spacing: 0.1em;
   font-size: var(--text-meta);
-}
-.chat-tool__body {
-  border-top: 1px solid var(--color-hairline);
-  padding: 7px 9px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex: none;
 }
 .chat-tool__output {
   font-family: var(--font-mono);
   font-size: var(--text-fact);
-  line-height: 1.45;
+  line-height: 1.5;
+  color: var(--color-muted);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 280px;
@@ -276,11 +332,13 @@
 }
 @keyframes chat-breathe {
   50% {
-    opacity: 0.35;
+    opacity: 0.3;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .chat-tool__running {
+  .chat-trace[data-tone="running"] .chat-trace__icon,
+  .chat-working span,
+  .chat-composer__status[data-status="running"]::before {
     animation: none;
   }
 }
@@ -362,7 +420,6 @@
 /* ————— extension-UI request, inline ————— */
 
 .chat-request {
-  margin-left: 52px;
   border: 1px solid var(--color-accent-line);
   background: var(--color-accent-soft);
   border-radius: var(--radius-panel);
@@ -417,80 +474,86 @@
 /* ————— composer ————— */
 
 .chat-composer {
-  border-top: 1px solid var(--color-hairline);
-  background: var(--color-app-bar-bg);
-  padding: 10px 16px 12px;
+  padding: 4px 24px 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-/* One bordered card holds the textarea and, at its foot, the controls,
-   the facts, and the send mark — the input and its actions can never
-   misalign because they share the frame. */
+/* One card holds the textarea and, at its foot, the controls and the send
+   mark — the input and its actions share the frame, so they can never
+   misalign. */
 .chat-composer__field {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-control);
+  gap: 6px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 12px;
   background: var(--color-surface-strong);
-  padding: 6px 6px 4px 12px;
+  padding: 10px 10px 8px 14px;
+  box-shadow: var(--shadow-control);
+  transition: border-color 120ms ease;
+}
+.chat-composer__field:focus-within {
+  border-color: var(--color-accent-line);
+  box-shadow: 0 0 0 3px var(--color-accent-wash);
+}
+.chat-composer__input {
+  flex: 1 1 auto;
+  font: inherit;
+  line-height: 1.5;
+  border: none;
+  outline: none;
+  background: none;
+  color: inherit;
+  padding: 2px 0;
+  resize: none;
+}
+.chat-composer__input::placeholder {
+  color: var(--color-muted);
+  opacity: 0.7;
 }
 .chat-composer__foot {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-height: 30px;
 }
 .chat-composer__fact {
   color: var(--color-muted);
   white-space: nowrap;
 }
+.chat-composer__foot .chat-composer__fact {
+  font-size: var(--text-note);
+  padding: 0 4px;
+}
 .chat-composer__fact--extension {
-  font-family: var(--font-mono);
-  font-size: var(--text-meta);
-  max-width: 180px;
+  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.chat-composer__facts {
-  margin-left: auto;
-  color: var(--color-muted);
-  white-space: nowrap;
-}
-.chat-composer__status {
-  color: var(--color-green);
-  white-space: nowrap;
-}
-.chat-composer__status[data-status="running"] {
-  color: var(--color-accent);
-}
-.chat-composer__status[data-status="exited"] {
-  color: var(--color-danger);
-}
-.chat-composer__connection {
-  color: var(--color-warning-text);
-}
 
-/* a control: a chip that opens a menu, ink on hover and while open */
+/* a control: a quiet chip that opens a menu; ink on hover and while open */
 .chat-control {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  max-width: 260px;
-  border: 1px solid var(--color-hairline);
-  border-radius: 999px;
+  height: 26px;
+  max-width: 280px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--color-muted);
+  font-size: var(--text-note);
+  font-weight: 500;
   cursor: pointer;
-  padding: 1px 6px 1px 9px;
-  line-height: 1.6;
+  padding: 0 6px 0 8px;
+  transition: var(--transition-hover);
 }
 .chat-control:hover,
 .chat-control[aria-expanded="true"] {
   color: var(--color-ink);
-  border-color: var(--color-line);
+  background: var(--color-chip-bg);
 }
 .chat-control__value {
   overflow: hidden;
@@ -498,10 +561,114 @@
   white-space: nowrap;
 }
 
-/* the menu is the strip picker's; the chat adds provider headings and the
-   chosen row's mark */
+/* the send mark: ink when there is something to send, quiet otherwise;
+   the stop square wears the danger tone */
+.chat-composer__send {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: auto;
+  border: none;
+  border-radius: var(--radius-control);
+  background: var(--color-ink);
+  color: var(--color-paper);
+  cursor: pointer;
+  transition: var(--transition-hover);
+}
+.chat-composer__send:not(:disabled):hover {
+  opacity: 0.85;
+}
+.chat-composer__send:disabled {
+  background: var(--color-chip-bg);
+  color: var(--color-muted);
+  cursor: default;
+}
+.chat-composer__send--stop {
+  background: var(--color-danger);
+  color: var(--color-paper);
+}
+
+/* the print line under the card: pi's state, the extensions' facts, the
+   context and cost */
+.chat-composer__line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 18px;
+  padding: 0 6px;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+.chat-composer__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chat-composer__status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-positive-dot);
+}
+.chat-composer__status[data-status="running"]::before,
+.chat-composer__status[data-status="starting"]::before {
+  background: var(--color-accent);
+  animation: chat-breathe 1.2s ease-in-out infinite;
+}
+.chat-composer__status[data-status="exited"]::before {
+  background: var(--color-danger);
+}
+.chat-composer__facts {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-composer__connection {
+  color: var(--color-warning-text);
+}
+
+/* the menu is the strip picker's; the chat adds a filter, provider
+   headings, and the chosen row's mark */
 .chat-menu {
+  display: flex;
+  flex-direction: column;
   max-height: 60vh;
+  min-width: 260px;
+}
+.chat-menu > div {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.chat-menu__filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 6px 4px;
+  padding: 0 8px;
+  height: 28px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-field);
+  color: var(--color-muted);
+  flex: none;
+}
+.chat-menu__filter input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--color-ink);
+  font-size: var(--text-note);
+}
+.chat-menu__rows {
+  overflow-y: auto;
+  min-height: 0;
+}
+.chat-menu .workspace-tab-picker__item {
+  border: 0;
 }
 .chat-menu__group + .chat-menu__group {
   border-top: 1px solid var(--color-hairline);
@@ -524,51 +691,6 @@
   width: 12px;
   text-align: right;
 }
-.chat-composer__field:focus-within {
-  outline: 2px solid var(--color-accent-line);
-  outline-offset: 1px;
-}
-.chat-composer__input {
-  flex: 1 1 auto;
-  font: inherit;
-  line-height: 1.45;
-  border: none;
-  outline: none;
-  background: none;
-  color: inherit;
-  padding: 5px 0;
-  resize: none;
-}
-.chat-composer__hint {
-  color: var(--color-muted);
-}
-
-/* the leaf-plane: quiet until there is something to send */
-.chat-icon-send {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border: none;
-  border-radius: var(--radius-field);
-  background: none;
-  color: var(--color-muted);
-  cursor: pointer;
-}
-.chat-icon-send:not(:disabled):hover {
-  color: var(--color-ink);
-  background: var(--color-chip-bg);
-}
-.chat-icon-send:disabled {
-  color: var(--color-hairline);
-  cursor: default;
-}
-.chat-icon-send--stop {
-  color: var(--color-danger);
-}
-.chat-icon-send--stop:not(:disabled):hover {
-  color: var(--color-danger);
-}
 
 /* ————— the command palette (extension commands, prompts, skills) ————— */
 
@@ -579,7 +701,7 @@
   right: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--color-line);
+  border: 1px solid var(--color-hairline);
   border-radius: var(--radius-panel);
   background: var(--color-surface-strong);
   box-shadow: var(--shadow-popover);
@@ -709,6 +831,7 @@
   font-family: var(--font-mono);
   font-size: var(--text-fact);
   color: var(--color-muted);
+  padding: 0 6px;
 }
 .chat-notice--warning {
   color: var(--color-warning-text);
@@ -718,8 +841,8 @@
 }
 
 .chat-jump {
-  position: fixed;
-  bottom: 168px;
+  position: absolute;
+  bottom: 140px;
   left: 50%;
   transform: translateX(-50%);
   font-family: var(--font-mono);
@@ -730,4 +853,5 @@
   padding: 5px 12px;
   cursor: pointer;
   box-shadow: var(--shadow-popover);
+  z-index: 2;
 }

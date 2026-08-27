@@ -10,7 +10,7 @@
  * speaks the first prompt (lawful — prompt is a verb, unlike mail).
  */
 
-import { ChevronDown } from "lucide-react"
+import { ArrowUp, ChevronDown, Search, Square } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 import type { TendChatImage } from "../client"
@@ -43,22 +43,6 @@ const imageFromFile = (file: File): Promise<TendChatImage | null> =>
     reader.readAsDataURL(file)
   })
 
-/* ————— glyphs: the leaf-plane send mark and the stop square ————— */
-
-const SendGlyph = () => (
-  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    {/* a paper plane with a leaf's curved edges; the fold line is the midrib */}
-    <path d="M21 3C15.6 4.3 8.4 7.2 3.6 10.1c-.6.3-.5 1.1.1 1.4l5.6 2.2 2.2 5.6c.3.6 1.1.7 1.4.1C15.8 14.6 19.7 8.3 21 3Z" />
-    <path d="M21 3 9.3 13.7" />
-  </svg>
-)
-
-const StopGlyph = () => (
-  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" stroke="none" aria-hidden>
-    <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" />
-  </svg>
-)
-
 /* ————— the controls: model and thinking level, each a chip at the
    composer's foot that opens Tend's own menu (the strip picker's, hung
    above from the body). A resting session's controls are facts: nothing to
@@ -89,6 +73,10 @@ const modelGroups = (models: ModelChoice[], current: string | null): MenuGroup[]
   return groups
 }
 
+/** Past this many rows the menu grows a filter field: a provider list of
+ *  forty models is a search, not a scroll. */
+const FILTER_FROM = 12
+
 const ControlMenu = ({
   name,
   value,
@@ -102,7 +90,14 @@ const ControlMenu = ({
   onChoose: (key: string) => void
 }) => {
   const trigger = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
+  const [filter, setFilter] = useState("")
+  /* Closing always forgets the filter — reopening shows the whole list. */
+  const dismiss = (): void => {
+    setOpen(false)
+    setFilter("")
+  }
   useEffect(() => {
     if (!open) return
     const away = (event: MouseEvent): void => {
@@ -110,26 +105,60 @@ const ControlMenu = ({
       if (!(target instanceof Node)) return
       if (trigger.current?.contains(target) === true) return
       if (target instanceof HTMLElement && target.closest(".chat-menu") !== null) return
-      setOpen(false)
+      dismiss()
     }
     document.addEventListener("mousedown", away)
     return () => document.removeEventListener("mousedown", away)
   }, [open])
+  /* Focus lands in the menu as it opens: the filter when there is one,
+     else the chosen row — and the arrows walk the rows from there. */
+  useEffect(() => {
+    if (!open) return
+    const root = menu.current
+    if (root === null) return
+    const field = root.querySelector<HTMLElement>("input")
+    const chosen = root.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]')
+    const first = root.querySelector<HTMLElement>('[role="menuitemradio"]')
+    ;(field ?? chosen ?? first)?.focus()
+  }, [open])
   const close = (): void => {
-    setOpen(false)
+    dismiss()
     trigger.current?.focus()
   }
+  const step = (from: Element | null, delta: 1 | -1): void => {
+    const rows = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
+    if (rows.length === 0) return
+    const index = rows.findIndex((row) => row === from)
+    const next = index === -1 ? (delta === 1 ? 0 : rows.length - 1) : (index + delta + rows.length) % rows.length
+    rows[next]?.focus()
+  }
+  const total = groups.reduce((count, group) => count + group.items.length, 0)
+  const filterable = total > FILTER_FROM
+  const needle = filter.trim().toLowerCase()
+  const shown =
+    needle === ""
+      ? groups
+      : groups
+          .map((group) => ({
+            ...group,
+            items: group.items.filter(
+              (item) =>
+                item.label.toLowerCase().includes(needle) ||
+                (group.label ?? "").toLowerCase().includes(needle),
+            ),
+          }))
+          .filter((group) => group.items.length > 0)
   return (
     <>
       <button
         ref={trigger}
         type="button"
-        className="chat-control type-mono-fact"
+        className="chat-control"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={name}
         title={name}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => (open ? dismiss() : setOpen(true))}
         onKeyDown={(e) => {
           if (e.key === "Escape" && open) {
             e.preventDefault()
@@ -138,7 +167,7 @@ const ControlMenu = ({
         }}
       >
         <span className="chat-control__value">{value}</span>
-        <ChevronDown size={12} aria-hidden="true" />
+        <ChevronDown size={13} strokeWidth={2} aria-hidden="true" />
       </button>
       {open && trigger.current !== null ? (
         <FloatingMenu
@@ -148,45 +177,66 @@ const ControlMenu = ({
           label={name}
         >
           <div
+            ref={menu}
             onKeyDown={(e) => {
               /* Esc closes the menu and nothing else: preventDefault keeps
                  the panel's Esc-aborts-the-run contract out of it. */
               if (e.key === "Escape") {
                 e.preventDefault()
                 close()
+                return
+              }
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault()
+                step(document.activeElement, e.key === "ArrowDown" ? 1 : -1)
               }
             }}
           >
-            {groups.map((group, index) => (
-              <div
-                key={group.label ?? index}
-                className="chat-menu__group"
-                role="group"
-                aria-label={group.label ?? undefined}
-              >
-                {group.label !== null ? (
-                  <div className="chat-menu__heading">{group.label}</div>
-                ) : null}
-                {group.items.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={item.checked}
-                    className="workspace-tab-picker__item"
-                    onClick={() => {
-                      onChoose(item.key)
-                      close()
-                    }}
-                  >
-                    <span className="workspace-tab-picker__title">{item.label}</span>
-                    <span className="chat-menu__mark" aria-hidden="true">
-                      {item.checked ? "✓" : ""}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ))}
+            {filterable ? (
+              <label className="chat-menu__filter">
+                <Search size={13} strokeWidth={2} aria-hidden="true" />
+                <input
+                  type="text"
+                  autoFocus
+                  value={filter}
+                  aria-label={`Filter ${name.toLowerCase()}`}
+                  placeholder="Filter"
+                  onChange={(e) => setFilter(e.target.value)}
+                />
+              </label>
+            ) : null}
+            <div className="chat-menu__rows">
+              {shown.map((group, index) => (
+                <div
+                  key={group.label ?? index}
+                  className="chat-menu__group"
+                  role="group"
+                  aria-label={group.label ?? undefined}
+                >
+                  {group.label !== null ? (
+                    <div className="chat-menu__heading">{group.label}</div>
+                  ) : null}
+                  {group.items.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={item.checked}
+                      className="workspace-tab-picker__item"
+                      onClick={() => {
+                        onChoose(item.key)
+                        close()
+                      }}
+                    >
+                      <span className="workspace-tab-picker__title">{item.label}</span>
+                      <span className="chat-menu__mark" aria-hidden="true">
+                        {item.checked ? "✓" : ""}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
           </div>
         </FloatingMenu>
       ) : null}
@@ -194,7 +244,7 @@ const ControlMenu = ({
   )
 }
 
-/* ————— the facts at the foot: context, cost, and the hand-voice status ————— */
+/* ————— the print line's facts: context and cost ————— */
 
 const formatTokens = (tokens: number): string =>
   tokens >= 1000 ? `${Math.round(tokens / 1000)}k` : String(tokens)
@@ -236,7 +286,7 @@ const SOURCE_LABEL: Record<PiCommandInfo["source"], string> = {
 
 /* Panel-local commands: they act on the session's controls, not the agent. */
 export const LOCAL_COMMANDS: PiCommandInfo[] = [
-  { name: "model", description: "Cycle the model — the bar dropdown picks directly", source: "extension" },
+  { name: "model", description: "Cycle the model — the Model menu picks directly", source: "extension" },
   { name: "effort", description: "Cycle the thinking level — Tab does this too", source: "extension" },
 ]
 
@@ -319,7 +369,7 @@ export const ChatComposer = ({
           ? "gone"
           : model.status === "starting"
             ? "waking…"
-            : "settled ✓"
+            : "settled"
 
   const updateStash = (next: string[]): void => {
     setStash(next)
@@ -542,10 +592,10 @@ export const ChatComposer = ({
           onDragOver={(e) => e.preventDefault()}
           placeholder={
             resting
-              ? "This conversation is resting — speak to wake it"
+              ? "Wake this conversation…"
               : running
-                ? "↩ steer now · ⇥ queue for after"
-                : "Talk to the agent — / for commands"
+                ? "Steer the run…"
+                : "Message the agent — / for commands"
           }
           onChange={(e) => {
             setDraft(e.target.value)
@@ -612,7 +662,7 @@ export const ChatComposer = ({
               }}
             />
           ) : (
-            <span className="chat-composer__fact type-mono-fact">{model.modelName ?? "—"}</span>
+            <span className="chat-composer__fact">{model.modelName ?? "—"}</span>
           )}
           {model.thinkingLevel === null ? null : alive && levels.length > 0 ? (
             <ControlMenu
@@ -631,38 +681,11 @@ export const ChatComposer = ({
               onChoose={onChooseThinking}
             />
           ) : (
-            <span className="chat-composer__fact type-mono-fact">{model.thinkingLevel}</span>
+            <span className="chat-composer__fact">{model.thinkingLevel}</span>
           )}
-          {/* An extension's setStatus footer (LSP, MCP…) is a machine print,
-              never the hand: it stands as a fact, and the status word stays
-              pi's own state (Brian's ruling, 2026-08-26). */}
-          {model.statusLines.map((line) => (
-            <span key={line} className="chat-composer__fact chat-composer__fact--extension">
-              {line}
-            </span>
-          ))}
-          <span className="chat-composer__facts type-mono-fact">
-            {model.stats?.contextTokens != null ? (
-              <>
-                ctx {formatTokens(model.stats.contextTokens)}
-                {model.stats.contextPercent !== null ? ` · ${model.stats.contextPercent}%` : ""}
-              </>
-            ) : null}
-            {model.stats?.cost != null ? ` · ${formatCost(model.stats.cost)}` : ""}
-            {model.stats?.cacheHitPercent != null ? ` · cache ${model.stats.cacheHitPercent}%` : ""}
-          </span>
-          <span
-            className="chat-composer__status type-hand-note"
-            data-status={resting ? "exited" : model.status}
-          >
-            {statusWord}
-          </span>
-          {model.connection !== "live" && model.connection !== "over" ? (
-            <span className="chat-composer__connection type-stamp">{model.connection}</span>
-          ) : null}
           <button
             type="button"
-            className={`chat-icon-send${running && draft.trim() === "" ? " chat-icon-send--stop" : ""}`}
+            className={`chat-composer__send${running && draft.trim() === "" ? " chat-composer__send--stop" : ""}`}
             aria-label={
               running && draft.trim() === ""
                 ? "Stop the run"
@@ -678,17 +701,44 @@ export const ChatComposer = ({
               else send("auto")
             }}
           >
-            {running && draft.trim() === "" ? <StopGlyph /> : <SendGlyph />}
+            {running && draft.trim() === "" ? (
+              <Square size={12} strokeWidth={0} fill="currentColor" aria-hidden="true" />
+            ) : (
+              <ArrowUp size={16} strokeWidth={2.4} aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
-      <p className="chat-composer__hint type-mono-fact">
-        {resting
-          ? "↩ wake & send — the same conversation picks back up"
-          : running
-            ? "↩ steer — lands after the current tool call · ⇥ queue for when the run is done · ⌘s stash · esc stop"
-            : "↩ send · shift-↩ newline · / commands · ⇥ effort · ⌘s stash"}
-      </p>
+      {/* The print line: pi's own state as a dot and a word, an extension's
+          setStatus footer as a fact beside it (Brian's ruling, 2026-08-26 —
+          a machine print, never the hand), the context and cost at the
+          right. */}
+      <div className="chat-composer__line type-mono-fact">
+        <span
+          className="chat-composer__status"
+          data-status={resting ? "exited" : model.status}
+        >
+          {statusWord}
+        </span>
+        {model.connection !== "live" && model.connection !== "over" ? (
+          <span className="chat-composer__connection type-stamp">{model.connection}</span>
+        ) : null}
+        {model.statusLines.map((line) => (
+          <span key={line} className="chat-composer__fact chat-composer__fact--extension">
+            {line}
+          </span>
+        ))}
+        <span className="chat-composer__facts">
+          {model.stats?.contextTokens != null ? (
+            <>
+              ctx {formatTokens(model.stats.contextTokens)}
+              {model.stats.contextPercent !== null ? ` · ${model.stats.contextPercent}%` : ""}
+            </>
+          ) : null}
+          {model.stats?.cost != null ? ` · ${formatCost(model.stats.cost)}` : ""}
+          {model.stats?.cacheHitPercent != null ? ` · cache ${model.stats.cacheHitPercent}%` : ""}
+        </span>
+      </div>
     </footer>
   )
 }
