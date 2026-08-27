@@ -339,8 +339,15 @@ edge to edge, and sizes itself by the board's scroll box (not `h-screen`,
 which runs 56px past it); the transcript and the composer share one
 800px reading column.
 
-The composer is one card: the textarea, then a foot with the **Model** and
-**Thinking level** menus at the left and a real send mark at the right (ink
+The composer is one card: the textarea, then a foot with the **Model**
+menu and the **Thinking level** chip at the left — clicking the chip opens
+a slider where the menu would hang, one stop per level pi reports, the
+levels printed under the track, the arrows step it (Brian, 2026-08-27:
+"a slider, not a dropdown … if I click the current effort level then the
+slider should appear where the drop-down was") — and a real send mark at
+the right, a leaf paper plane (the blade bows, the fold is the midrib, the
+tail grows a petiole; Brian: "I did like the paper plane more … a custom
+leaf paper plane") (ink
 when there is something to send, the stop square in the danger tone while
 a run streams). A slim print line under the card carries pi's own state as
 a dot and a word (`settled` / `thinking…` / `resting` / `gone` — no ✓, no

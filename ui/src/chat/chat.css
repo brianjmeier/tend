@@ -561,6 +561,106 @@
   white-space: nowrap;
 }
 
+/* the thinking level's popover: the slider where the menu would hang, the
+   levels printed under the track, the current one in ink */
+.chat-effort {
+  min-width: 0;
+  padding: 10px 12px 8px;
+}
+.chat-effort__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 200px;
+}
+/* the track draws its own stops: one dot per level, under the thumb */
+.chat-effort__track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 18px;
+}
+.chat-effort__track::before {
+  content: "";
+  position: absolute;
+  inset: 8px 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-hairline);
+}
+.chat-effort__track::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 6px;
+  height: 6px;
+  background-image: radial-gradient(circle, var(--color-line) 0 1.5px, transparent 2px);
+  background-size: calc((100% - 6px) / (var(--stops) - 1)) 6px;
+  background-position: 0 0;
+  background-repeat: repeat-x;
+  opacity: 0.7;
+}
+.chat-effort input[type="range"] {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+.chat-effort input[type="range"]:focus-visible {
+  outline: none;
+}
+.chat-effort input[type="range"]::-webkit-slider-runnable-track {
+  height: 18px;
+  background: none;
+}
+.chat-effort input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 3px;
+  border-radius: 50%;
+  background: var(--color-ink);
+  border: 2px solid var(--color-surface);
+  box-shadow: 0 0 0 1px var(--color-line);
+  transition: transform 100ms ease;
+}
+.chat-effort input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--color-accent-wash), 0 0 0 1px var(--color-accent-line);
+}
+.chat-effort input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+.chat-effort input[type="range"]::-moz-range-track {
+  height: 18px;
+  background: none;
+}
+.chat-effort input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-ink);
+  border: 2px solid var(--color-surface);
+  box-shadow: 0 0 0 1px var(--color-line);
+}
+.chat-effort__levels {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 2px;
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  color: var(--color-muted);
+}
+.chat-effort__levels [data-current] {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
 /* the send mark: ink when there is something to send, quiet otherwise;
    the stop square wears the danger tone */
 .chat-composer__send {

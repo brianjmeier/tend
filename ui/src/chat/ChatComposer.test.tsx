@@ -133,14 +133,41 @@ describe("the model control", () => {
 })
 
 describe("the thinking control", () => {
-  test("lists the child's levels and hands the chosen one back", () => {
+  test("is a chip; clicking it opens a slider with one stop per level, where the menu would hang", () => {
+    const it = mount()
+    const chip = it.getByRole("button", { name: "Thinking level" })
+    expect(chip.textContent).toBe("high")
+    expect(within(document.body).queryByRole("slider")).toBeNull()
+
+    fireEvent.click(chip)
+    const pop = within(document.body).getByRole("menu", { name: "Thinking level" })
+    expect(pop.classList.contains("workspace-tab-picker")).toBe(true)
+    const slider = within(pop).getByRole("slider", { name: "Thinking level" }) as HTMLInputElement
+    expect(slider.min).toBe("0")
+    expect(slider.max).toBe("4")
+    expect(slider.value).toBe("3")
+    expect(slider.getAttribute("aria-valuetext")).toBe("high")
+    expect(document.activeElement).toBe(slider)
+    expect(
+      [...pop.querySelectorAll(".chat-effort__levels span")].map((s) => s.textContent),
+    ).toEqual(["off", "low", "medium", "high", "xhigh"])
+
+    fireEvent.input(slider, { target: { value: "4" } })
+    expect(it.chosen.levels).toEqual(["xhigh"])
+  })
+
+  test("Esc closes the slider without reaching the panel, focus back on the chip", () => {
     const it = mount()
     fireEvent.click(it.getByRole("button", { name: "Thinking level" }))
-    const menu = within(document.body).getByRole("menu", { name: "Thinking level" })
-    const rows = within(menu).getAllByRole("menuitemradio")
-    expect(rows.map((row) => row.textContent)).toEqual(["off", "low", "medium", "high✓", "xhigh"])
-    fireEvent.click(rows[4]!)
-    expect(it.chosen.levels).toEqual(["xhigh"])
+    const slider = within(document.body).getByRole("slider", { name: "Thinking level" })
+    expect(fireEvent.keyDown(slider, { key: "Escape" })).toBe(false)
+    expect(within(document.body).queryByRole("menu")).toBeNull()
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Thinking level")
+  })
+
+  test("a resting session's level is a fact, not a control", () => {
+    const it = mount({ alive: false, resting: true, chat: model({ status: "exited" }) })
+    expect(it.queryByRole("button", { name: "Thinking level" })).toBeNull()
   })
 })
 

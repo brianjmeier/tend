@@ -10,8 +10,8 @@
  * speaks the first prompt (lawful — prompt is a verb, unlike mail).
  */
 
-import { ArrowUp, ChevronDown, Search, Square } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { ChevronDown, Search, Square } from "lucide-react"
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react"
 
 import type { TendChatImage } from "../client"
 import { FloatingMenu } from "../FloatingMenu"
@@ -42,6 +42,30 @@ const imageFromFile = (file: File): Promise<TendChatImage | null> =>
     reader.onerror = () => resolve(null)
     reader.readAsDataURL(file)
   })
+
+/* ————— the send mark: a leaf paper plane. The blade bows, the fold line
+   is the midrib, the tail notch grows a petiole — Tend's leaf, folded to
+   fly (Brian, 2026-08-27: "a custom leaf paper plane"). Drawn to lucide's
+   grid so it sits beside the other marks. ————— */
+
+const SendGlyph = () => (
+  <svg
+    viewBox="0 0 24 24"
+    width="17"
+    height="17"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden
+  >
+    <path d="M21 3C14.6 4.1 8.9 6.5 4.6 9.7c-.7.5-.5 1.5.3 1.8l5.5 2" />
+    <path d="M21 3c-1.1 6.5-3.5 12.3-7 17.2-.5.7-1.5.5-1.7-.3l-1.9-6.4" />
+    <path d="M21 3c-3.6 3.1-7.2 6.6-10.6 10.5" />
+    <path d="M10.4 13.5 6.8 18" />
+  </svg>
+)
 
 /* ————— the controls: model and thinking level, each a chip at the
    composer's foot that opens Tend's own menu (the strip picker's, hung
@@ -77,26 +101,15 @@ const modelGroups = (models: ModelChoice[], current: string | null): MenuGroup[]
  *  forty models is a search, not a scroll. */
 const FILTER_FROM = 12
 
-const ControlMenu = ({
-  name,
-  value,
-  groups,
-  onChoose,
-}: {
-  /** What the control is, for the label and the menu's name. */
-  name: string
-  value: string
-  groups: MenuGroup[]
-  onChoose: (key: string) => void
-}) => {
+/* A control's popover: opens from its chip, closes on Esc (focus back on
+   the chip), on a click away, or on a choice. Shared by the model menu and
+   the thinking slider so the two controls behave as one kind of thing. */
+const usePopover = (onDismiss?: () => void) => {
   const trigger = useRef<HTMLButtonElement>(null)
-  const menu = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
-  const [filter, setFilter] = useState("")
-  /* Closing always forgets the filter — reopening shows the whole list. */
   const dismiss = (): void => {
     setOpen(false)
-    setFilter("")
+    onDismiss?.()
   }
   useEffect(() => {
     if (!open) return
@@ -110,6 +123,50 @@ const ControlMenu = ({
     document.addEventListener("mousedown", away)
     return () => document.removeEventListener("mousedown", away)
   }, [open])
+  const close = (): void => {
+    dismiss()
+    trigger.current?.focus()
+  }
+  const chip = (name: string, value: string) => (
+    <button
+      ref={trigger}
+      type="button"
+      className="chat-control"
+      aria-haspopup="menu"
+      aria-expanded={open}
+      aria-label={name}
+      title={name}
+      onClick={() => (open ? dismiss() : setOpen(true))}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) {
+          e.preventDefault()
+          close()
+        }
+      }}
+    >
+      <span className="chat-control__value">{value}</span>
+      <ChevronDown size={13} strokeWidth={2} aria-hidden="true" />
+    </button>
+  )
+  return { trigger, open, dismiss, close, chip }
+}
+
+const ControlMenu = ({
+  name,
+  value,
+  groups,
+  onChoose,
+}: {
+  /** What the control is, for the label and the menu's name. */
+  name: string
+  value: string
+  groups: MenuGroup[]
+  onChoose: (key: string) => void
+}) => {
+  const menu = useRef<HTMLDivElement>(null)
+  const [filter, setFilter] = useState("")
+  /* Closing always forgets the filter — reopening shows the whole list. */
+  const { trigger, open, close, chip } = usePopover(() => setFilter(""))
   /* Focus lands in the menu as it mounts: the filter when there is one,
      else the chosen row — and the arrows walk the rows from there. A ref
      callback, not an effect: FloatingMenu renders nothing until it has
@@ -122,10 +179,6 @@ const ControlMenu = ({
     const first = root.querySelector<HTMLElement>('[role="menuitemradio"]')
     ;(field ?? chosen ?? first)?.focus()
   }, [])
-  const close = (): void => {
-    dismiss()
-    trigger.current?.focus()
-  }
   const step = (from: Element | null, delta: 1 | -1): void => {
     const rows = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
     if (rows.length === 0) return
@@ -151,25 +204,7 @@ const ControlMenu = ({
           .filter((group) => group.items.length > 0)
   return (
     <>
-      <button
-        ref={trigger}
-        type="button"
-        className="chat-control"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={name}
-        title={name}
-        onClick={() => (open ? dismiss() : setOpen(true))}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && open) {
-            e.preventDefault()
-            close()
-          }
-        }}
-      >
-        <span className="chat-control__value">{value}</span>
-        <ChevronDown size={13} strokeWidth={2} aria-hidden="true" />
-      </button>
+      {chip(name, value)}
       {open && trigger.current !== null ? (
         <FloatingMenu
           anchor={trigger.current}
@@ -236,6 +271,79 @@ const ControlMenu = ({
                     </button>
                   ))}
                 </div>
+              ))}
+            </div>
+          </div>
+        </FloatingMenu>
+      ) : null}
+    </>
+  )
+}
+
+/* ————— the thinking level: a chip like the model's; clicking it opens
+   the slider where the menu would hang — one stop per level pi reports,
+   the levels printed under the track, the arrows step it, a choice
+   closes it. (Brian, 2026-08-27: "a slider, not a dropdown … if I click
+   the current effort level then the slider should appear where the
+   drop-down was.") ————— */
+
+const ThinkingControl = ({
+  levels,
+  value,
+  onChoose,
+}: {
+  levels: string[]
+  value: string
+  onChoose: (level: string) => void
+}) => {
+  const { trigger, open, close, chip } = usePopover()
+  const index = Math.max(0, levels.indexOf(value))
+  return (
+    <>
+      {chip("Thinking level", value)}
+      {open && trigger.current !== null ? (
+        <FloatingMenu
+          anchor={trigger.current}
+          placement="above"
+          className="workspace-tab-picker chat-menu chat-effort"
+          label="Thinking level"
+        >
+          <div
+            className="chat-effort__body"
+            onKeyDown={(e) => {
+              /* Esc closes the popover and nothing else (the panel's
+                 Esc-aborts contract stays out of it). */
+              if (e.key === "Escape") {
+                e.preventDefault()
+                close()
+              }
+            }}
+          >
+            <span className="chat-effort__track" style={{ "--stops": levels.length } as CSSProperties}>
+              {/* Uncontrolled and keyed on the value: the child's word resets
+                  the thumb, and `onInput` fires where React's delegated
+                  onChange does not (the ui test-dom). */}
+              <input
+                key={value}
+                ref={(node) => node?.focus()}
+                type="range"
+                min={0}
+                max={Math.max(0, levels.length - 1)}
+                step={1}
+                defaultValue={index}
+                aria-label="Thinking level"
+                aria-valuetext={value}
+                onInput={(e) => {
+                  const next = levels[Number(e.currentTarget.value)]
+                  if (next !== undefined && next !== value) onChoose(next)
+                }}
+              />
+            </span>
+            <div className="chat-effort__levels" aria-hidden="true">
+              {levels.map((level) => (
+                <span key={level} data-current={level === value ? "" : undefined}>
+                  {level}
+                </span>
               ))}
             </div>
           </div>
@@ -666,19 +774,9 @@ export const ChatComposer = ({
             <span className="chat-composer__fact">{model.modelName ?? "—"}</span>
           )}
           {model.thinkingLevel === null ? null : alive && levels.length > 0 ? (
-            <ControlMenu
-              name="Thinking level"
+            <ThinkingControl
+              levels={levels}
               value={model.thinkingLevel}
-              groups={[
-                {
-                  label: null,
-                  items: levels.map((level) => ({
-                    key: level,
-                    label: level,
-                    checked: level === model.thinkingLevel,
-                  })),
-                },
-              ]}
               onChoose={onChooseThinking}
             />
           ) : (
@@ -705,7 +803,7 @@ export const ChatComposer = ({
             {running && draft.trim() === "" ? (
               <Square size={12} strokeWidth={0} fill="currentColor" aria-hidden="true" />
             ) : (
-              <ArrowUp size={16} strokeWidth={2.4} aria-hidden="true" />
+              <SendGlyph />
             )}
           </button>
         </div>
