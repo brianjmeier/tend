@@ -36,15 +36,25 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
+  type ComponentType,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react"
 import { createPortal } from "react-dom"
 
 import { IconActionButton } from "./controls"
+import {
+  EMPTY_SELECTION,
+  pickKey,
+  pruneSelection,
+  selectAll,
+  type SelectionGesture,
+  type SelectionState,
+} from "./selection"
 
 import type {
   TendBoardContext,
@@ -169,6 +179,104 @@ export type RegionProps<Region = unknown, Card = unknown> = {
   }>
   frame: { kind: string; detail: string } | null
   dispatch: (action: string, input: object) => Promise<object>
+  /** The stage, as this region may use it: one of its own keys opened onto
+   *  it (a PR number, a ticket) — the shell renders the module's `Desk`
+   *  export there. A module without one is refused loudly and nothing
+   *  moves. */
+  stage: RegionStage
+  /** True while the region is drawn as the rail beside a stage — a session
+   *  or a desk, its own or another region's. */
+  rail: boolean
+}
+
+/** A region's hand on the stage (§8, the desk). */
+export type RegionStage = {
+  /** The key this region has on the stage, or null while nothing of its
+   *  own is staged. */
+  key: string | null
+  /** Put one of this region's own keys on the stage. Free text; the app bar
+   *  prints it after the context's name. */
+  open(key: string): void
+  /** Leave the stage — the same fold as ← Board and Esc. */
+  close(): void
+}
+
+/**
+ * What a view module's `Desk` export receives: the whole region, exactly as
+ * the region does, plus the key on the stage and the shell's chat surface
+ * for one of this context's sessions — transcript and composer, shell
+ * furniture a view cannot import but may place.
+ */
+export type DeskProps<Region = unknown, Card = unknown> = RegionProps<
+  Region,
+  Card
+> & {
+  /** The key on the stage — never null inside a Desk. */
+  staged: string
+  /** The shell's conversation for one of this context's sessions; renders
+   *  nothing for an id the context does not hold. Fills its flex parent.
+   *  `attach` is asked at each send for a block to ride the words — a desk's
+   *  selection, under its own `[tend …]` header — the way the board delta
+   *  rides; null attaches nothing. */
+  Conversation: ComponentType<{
+    readonly sessionId: string
+    readonly attach?: () => string | null
+  }>
+}
+
+/* The reducer behind `useSelection`, public so a view (or its tests) can
+   drive the same gestures without React — and so the user's copy of this
+   file, which imports it as `tend/ui`, finds it there. */
+export { EMPTY_SELECTION, pickKey, pruneSelection, selectAll } from "./selection"
+export type { SelectionGesture, SelectionState } from "./selection"
+
+/** A selection over an ordered list of keys — the one gesture vocabulary
+ *  every pickable list shares (a desk's findings today; steps, threads and
+ *  rows later). Plain press = only this; ⌘ = toggle; ⇧ = the run from the
+ *  anchor; ⌘A all, Esc none. */
+export type Selection = {
+  readonly keys: ReadonlySet<string>
+  has(key: string): boolean
+  pick(key: string, gesture?: SelectionGesture): void
+  all(): void
+  none(): void
+  /** ⌘A → all, Esc → none (only while something is selected, so an Esc on
+   *  an empty selection still reaches the shell). Call from the list's
+   *  container. */
+  onKeyDown(event: {
+    readonly key: string
+    readonly metaKey: boolean
+    readonly ctrlKey: boolean
+    preventDefault(): void
+  }): void
+}
+
+/** A selection kept in React state over `order`; keys that leave the order
+ *  leave the selection. */
+export function useSelection(order: readonly string[]): Selection {
+  const [state, setState] = useState<SelectionState>(EMPTY_SELECTION)
+  const live = pruneSelection(state, order)
+  return useMemo<Selection>(
+    () => ({
+      keys: live.keys,
+      has: (key) => live.keys.has(key),
+      pick: (key, gesture) => setState((held) => pickKey(pruneSelection(held, order), order, key, gesture)),
+      all: () => setState(selectAll(order)),
+      none: () => setState(EMPTY_SELECTION),
+      onKeyDown: (event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") {
+          event.preventDefault()
+          setState(selectAll(order))
+          return
+        }
+        if (event.key === "Escape" && live.keys.size > 0) {
+          event.preventDefault()
+          setState(EMPTY_SELECTION)
+        }
+      },
+    }),
+    [live, order],
+  )
 }
 
 /**
@@ -702,9 +810,14 @@ export function ChipRow({ children }: { readonly children: ReactNode }) {
  */
 export function ExternalLink({
   href,
+  className = "quiet-link",
   children,
 }: {
   readonly href: string
+  /** The link's look: the kit's quiet link (a bordered press with the arrow)
+   *  unless the author lays their own utilities on it — a bare number on a
+   *  row is a door too, and must not dress as a button. */
+  readonly className?: string
   readonly children: ReactNode
 }) {
   /* Read directly, not through `useRuntime`: a link is the one component an
@@ -712,7 +825,7 @@ export function ExternalLink({
   const openExternal = useContext(RuntimeContext)?.openExternal
   return (
     <a
-      className="quiet-link"
+      className={className}
       href={href}
       target="_blank"
       rel="noreferrer"
@@ -1429,6 +1542,10 @@ export function SessionRow({
  * sentence about it. And the count rests silent at zero: the rule under
  * the title bar already says the region is empty, and a "0" printed at
  * glance size reads as a mark rather than as nothing.
+ *
+ * The rail's title bar. On Home the workspace tab names the region and
+ * counts its sessions, and the region renders no title bar at all — only
+ * a heading for assistive tech.
  */
 export function RegionTitle({ children }: { readonly children?: ReactNode }) {
   const runtime = useRuntime()
@@ -1579,6 +1696,13 @@ export function RegionAdd({
 
   /* No slot, no + — a harness rendering a bare interior loses nothing. */
   if (titleActions === undefined || titleActions === null) return null
+  /* The slot says how the + is worn. On Home the tile's row lends a slot
+     marked `data-look="worded"`: there the add is the kit's action-button
+     with its verb written out (+ New worker), because the row already
+     holds a + that means "another tab", and two identical glyphs for two
+     nouns is what kept getting mixed up. The rail's title bar lends an
+     unmarked slot and keeps the icon, its label spoken by aria alone. */
+  const worded = titleActions.dataset.look === "worded"
 
   const press = () => {
     if (children === undefined) {
@@ -1600,22 +1724,42 @@ export function RegionAdd({
     })
   }
 
+  /* A drawn +, not an icon import: the runtime pins exactly the lucide
+     subset this kit draws with, and Plus is not in it. */
+  const glyph = (
+    <span aria-hidden="true" className="region-add__glyph">
+      +
+    </span>
+  )
   return createPortal(
     <>
-      <IconActionButton
-        ref={buttonRef}
-        label={label}
-        {...(title === undefined ? {} : { title })}
-        disabled={busy === true}
-        {...(children === undefined ? {} : { expanded: open, hasPopup: "dialog" as const })}
-        onClick={press}
-      >
-        {/* A drawn +, not an icon import: the runtime pins exactly the lucide
-            subset this kit draws with, and Plus is not in it. */}
-        <span aria-hidden="true" className="region-add__glyph">
-          +
-        </span>
-      </IconActionButton>
+      {worded ? (
+        <button
+          ref={buttonRef}
+          type="button"
+          className="action-button min-h-[30px] px-3 py-0"
+          title={title ?? label}
+          disabled={busy === true}
+          {...(children === undefined
+            ? {}
+            : { "aria-expanded": open, "aria-haspopup": "dialog" as const })}
+          onClick={press}
+        >
+          {glyph}
+          <span>{label}</span>
+        </button>
+      ) : (
+        <IconActionButton
+          ref={buttonRef}
+          label={label}
+          {...(title === undefined ? {} : { title })}
+          disabled={busy === true}
+          {...(children === undefined ? {} : { expanded: open, hasPopup: "dialog" as const })}
+          onClick={press}
+        >
+          {glyph}
+        </IconActionButton>
+      )}
       {/* While the press is being answered, the leaf sways beside the + —
           Tend's loader, not the generic ring: the work behind this button
           clones repositories, and the wait deserves the brand's own mark. */}
@@ -1633,6 +1777,66 @@ export function RegionAdd({
       ) : null}
     </>,
     titleActions,
+  )
+}
+
+/** The region's own controls, on its title line — the same slot the + lands
+ *  in (the tile row's right end on Home, the title bar in the rail). A view
+ *  puts its region-wide presses and switches here, in one row; without a
+ *  slot (a bare harness) there is nothing to land on and nothing renders. */
+export function RegionActions({ children }: { readonly children: ReactNode }) {
+  const { titleActions } = useRuntime()
+  if (titleActions === undefined || titleActions === null) return null
+  return createPortal(
+    <span className="inline-flex items-center gap-3" data-region-actions="">
+      {children}
+    </span>,
+    titleActions,
+  )
+}
+
+/** A switch: the word, then a track and a knob — accent when on. The flip
+ *  is live only while `onFlip` is given; without it the switch is drawn
+ *  where it stands, dimmed and inert. While `busy`, the leaf sways beside
+ *  it and the switch keeps showing the state last confirmed until the
+ *  redraw flips it. */
+export function Switch({
+  label,
+  on,
+  busy,
+  onFlip,
+  title,
+}: {
+  readonly label: string
+  readonly on: boolean
+  readonly busy?: boolean
+  readonly onFlip?: (on: boolean) => void
+  /** The accessible name when the label alone does not say enough. */
+  readonly title?: string
+}) {
+  const inert = onFlip === undefined || busy === true
+  return (
+    <label
+      className={`inline-flex items-center gap-2 ${onFlip === undefined ? "opacity-50" : ""} ${inert ? "cursor-default" : "cursor-pointer"}`}
+    >
+      <span className="type-mono-fact text-muted">{label}</span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-busy={busy === true}
+        aria-label={title ?? label}
+        disabled={inert}
+        onClick={() => onFlip?.(!on)}
+        className={`relative h-4 w-[30px] shrink-0 cursor-[inherit] rounded-full border-0 p-0 transition-colors ${on ? "bg-accent" : "bg-line"}`}
+      >
+        <span
+          aria-hidden="true"
+          className={`absolute left-0.5 top-0.5 size-3 rounded-full bg-paper shadow-[0_1px_2px_rgba(0,0,0,.25)] transition-transform ${on ? "translate-x-3.5" : "translate-x-0"}`}
+        />
+      </button>
+      {busy === true ? <TendLoader label={`Switching ${label.toLowerCase()}…`} /> : null}
+    </label>
   )
 }
 

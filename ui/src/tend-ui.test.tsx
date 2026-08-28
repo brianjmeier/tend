@@ -31,8 +31,10 @@ import {
   EmptyState,
   ExternalLink,
   GroupedSections,
+  RegionActions,
   RegionAdd,
   RegionFrame,
+  Switch,
   RegionTitle,
   Section,
   TreeStack,
@@ -51,6 +53,7 @@ import {
   TendViewProvider,
   tokens,
   useContextView,
+  useSelection,
   type SessionAffordances,
 } from "./tend-ui"
 
@@ -304,6 +307,45 @@ describe("the region's +", () => {
 
     fireEvent.pointerDown(document.body)
     expect(view.queryByRole("dialog")).toBeNull()
+  })
+
+  /* Home's tile row lends a slot marked worded: there the + is the kit's
+     action-button with its verb written out, because the row already holds
+     a + that means "another tab". The rail's title bar lends an unmarked
+     slot and keeps the icon, its label spoken by aria alone. */
+  test("wears its verb in a worded slot and only the glyph in the title bar", () => {
+    function WordedSlot() {
+      const [slot, setSlot] = useState<HTMLElement | null>(null)
+      return (
+        <TendViewProvider
+          runtime={{
+            context: aContext(),
+            titleId: "context-title-0",
+            titleActions: slot,
+          }}
+        >
+          <span data-look="worded" ref={setSlot} />
+          <RegionAdd label="New plan">{() => <p>choices</p>}</RegionAdd>
+        </TendViewProvider>
+      )
+    }
+    const worded = render(<WordedSlot />)
+    /* The glyph is decoration; the name is the verb, and the verb is what
+       the eye reads too. */
+    const button = worded.getByRole("button", { name: "New plan" })
+    expect(button.className).toContain("action-button")
+    expect(button.textContent).toBe("+New plan")
+    expect(button.getAttribute("aria-haspopup")).toBe("dialog")
+    fireEvent.click(button)
+    expect(worded.getByRole("dialog", { name: "New plan" })).toBeDefined()
+    worded.unmount()
+
+    const icon = render(
+      <RegionWithAdd add={<RegionAdd label="New plan" onPress={() => {}} />} />,
+    )
+    const glyph = icon.getByRole("button", { name: "New plan" })
+    expect(glyph.textContent).toBe("+")
+    expect(glyph.className).not.toContain("action-button")
   })
 
   test("renders nothing where the shell lends no slot", () => {
@@ -1775,6 +1817,19 @@ describe("the authored middle", () => {
     expect(link.getAttribute("rel")).toBe("noreferrer")
   })
 
+  /* A number on a row is a door too; dressed by its author, it is still the
+     kit's link — it leaves the same way. */
+  test("an external link wears the author's look when given one", () => {
+    const view = inRegion(
+      <ExternalLink href="https://github.com/pr/15" className="text-muted">
+        #15
+      </ExternalLink>,
+    )
+    const link = view.getByRole("link", { name: /#15/ })
+    expect(link.className).toBe("text-muted")
+    expect(link.getAttribute("target")).toBe("_blank")
+  })
+
   test("the tokens speak the stylesheet's own names", () => {
     expect(tokens.color.muted).toBe("var(--muted)")
     expect(tokens.font.hand).toBe("var(--hand)")
@@ -2288,5 +2343,155 @@ describe("a link that leaves Tend", () => {
     const navigated = fireEvent.click(view.getByRole("link", { name: "Open" }))
 
     expect(navigated).toBe(true)
+  })
+})
+
+/* ————— the selection ————— */
+
+/** A list that picks the way every pickable list in Tend picks: plain, ⌘,
+ *  ⇧; ⌘A and Esc on the container. */
+function Picker({ order }: { readonly order: readonly string[] }) {
+  const selection = useSelection(order)
+  return (
+    <div
+      data-picker=""
+      data-selected={[...selection.keys].sort().join(" ")}
+      tabIndex={0}
+      onKeyDown={(event) => selection.onKeyDown(event)}
+    >
+      {order.map((key) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={selection.has(key)}
+          onClick={(event) =>
+            selection.pick(key, { extend: event.metaKey || event.ctrlKey, range: event.shiftKey })
+          }
+        >
+          {key}
+        </button>
+      ))}
+      <button type="button" onClick={() => selection.all()}>
+        all
+      </button>
+      <button type="button" onClick={() => selection.none()}>
+        none
+      </button>
+    </div>
+  )
+}
+
+describe("useSelection", () => {
+  afterEach(cleanup)
+  const selected = (view: ReturnType<typeof render>) =>
+    view.container.querySelector("[data-picker]")!.getAttribute("data-selected")
+
+  test("a plain press picks one; ⌘ toggles; ⇧ spans from the anchor", () => {
+    const view = render(<Picker order={["f0", "f1", "f2", "f3"]} />)
+    fireEvent.click(view.getByRole("button", { name: "f1" }))
+    expect(selected(view)).toBe("f1")
+    expect(view.getByRole("button", { name: "f1" }).getAttribute("aria-pressed")).toBe("true")
+    fireEvent.click(view.getByRole("button", { name: "f3" }), { metaKey: true })
+    expect(selected(view)).toBe("f1 f3")
+    fireEvent.click(view.getByRole("button", { name: "f3" }), { ctrlKey: true })
+    expect(selected(view)).toBe("f1")
+    /* The anchor is f3 (the last ⌘ press), so ⇧ on f0 spans f0..f3. */
+    fireEvent.click(view.getByRole("button", { name: "f0" }), { shiftKey: true })
+    expect(selected(view)).toBe("f0 f1 f2 f3")
+    fireEvent.click(view.getByRole("button", { name: "f2" }))
+    expect(selected(view)).toBe("f2")
+  })
+
+  test("all and none, by press and by key; Esc on nothing is left for the shell", () => {
+    const view = render(<Picker order={["f0", "f1", "f2"]} />)
+    const picker = view.container.querySelector("[data-picker]")!
+    fireEvent.click(view.getByRole("button", { name: "all" }))
+    expect(selected(view)).toBe("f0 f1 f2")
+    fireEvent.click(view.getByRole("button", { name: "none" }))
+    expect(selected(view)).toBe("")
+    /* An Esc with nothing selected is not claimed — the shell's fold still fires. */
+    expect(fireEvent.keyDown(picker, { key: "Escape" })).toBe(true)
+    expect(fireEvent.keyDown(picker, { key: "a", metaKey: true })).toBe(false)
+    expect(selected(view)).toBe("f0 f1 f2")
+    expect(fireEvent.keyDown(picker, { key: "Escape" })).toBe(false)
+    expect(selected(view)).toBe("")
+  })
+
+  test("keys that leave the order leave the selection", () => {
+    const view = render(<Picker order={["f0", "f1", "f2"]} />)
+    fireEvent.click(view.getByRole("button", { name: "all" }))
+    view.rerender(<Picker order={["f0", "f2"]} />)
+    expect(selected(view)).toBe("f0 f2")
+    /* A range from the anchor still runs over what remains. */
+    fireEvent.click(view.getByRole("button", { name: "f2" }), { shiftKey: true })
+    expect(selected(view)).toBe("f0 f2")
+  })
+})
+
+/* The region's own controls share the +'s slot: a row of a view's presses
+   and switches on the title line. */
+describe("the region's actions", () => {
+  test("land in the title slot, in one row, and press through", () => {
+    let pressed = 0
+    const view = render(
+      <RegionWithAdd
+        add={
+          <RegionActions>
+            <button type="button" onClick={() => (pressed += 1)}>
+              Refresh
+            </button>
+          </RegionActions>
+        }
+      />,
+    )
+    const button = view.getByRole("button", { name: "Refresh" })
+    expect(button.closest("[data-region-actions]")).not.toBeNull()
+    expect(
+      button.closest(".context-region__title-actions") ??
+        button.closest("[data-title-actions-for]"),
+    ).not.toBeNull()
+    button.click()
+    expect(pressed).toBe(1)
+  })
+
+  test("render nothing without a slot", () => {
+    const view = render(
+      <TendViewProvider
+        runtime={{ context: aContext(), titleId: "context-title-0" }}
+      >
+        <RegionActions>
+          <button type="button">Refresh</button>
+        </RegionActions>
+      </TendViewProvider>,
+    )
+    expect(view.queryByRole("button", { name: "Refresh" })).toBeNull()
+  })
+})
+
+describe("the kit's switch", () => {
+  test("says its state, flips to the other one, and is inert without a flip", () => {
+    const flips: boolean[] = []
+    const view = render(
+      <Switch label="Reviewing" on={false} onFlip={(on) => flips.push(on)} />,
+    )
+    const control = view.getByRole("switch", { name: "Reviewing" })
+    expect(control.getAttribute("aria-checked")).toBe("false")
+    control.click()
+    expect(flips).toEqual([true])
+
+    const inert = render(<Switch label="Fixing" on />)
+    const still = inert.getByRole("switch", { name: "Fixing" })
+    expect(still.getAttribute("aria-checked")).toBe("true")
+    expect((still as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  test("keeps its last state and sways while busy", () => {
+    const view = render(
+      <Switch label="Fixing" on busy onFlip={() => {}} />,
+    )
+    const control = view.getByRole("switch", { name: "Fixing" })
+    expect(control.getAttribute("aria-checked")).toBe("true")
+    expect((control as HTMLButtonElement).disabled).toBe(true)
+    expect(view.getByRole("status", { name: "Switching fixing…" })).toBeDefined()
   })
 })
