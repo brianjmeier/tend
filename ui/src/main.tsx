@@ -2,7 +2,11 @@ import { createRoot } from "react-dom/client"
 
 import { TendApp } from "./App"
 import { createTauriNativeAppearancePort } from "./appearance"
-import { applyRememberedAppearance } from "./board-preferences"
+import {
+  applyRememberedAppearance,
+  installBoardStorePort,
+} from "./board-preferences"
+import { createTauriBoardStorePort } from "./board-store"
 import { createTauriDirectorySuggestionsPort } from "./directory-suggestions"
 import {
   createTauriExternalLinkPort,
@@ -25,8 +29,11 @@ if (rootElement === null) {
 // this Tauri entry marks the shell; the browser harness keeps native chrome.
 document.documentElement.dataset.shell = "tauri"
 
-// The ramp this board last stood in, before the first frame is drawn: the
-// settings the shell answers with still decide, a breath later.
+// The board as it was left — tabs, stage, zoom, the ramp — lives in a file
+// the shell keeps; it is read before the first frame so the first paint is
+// already the remembered one. The settings the shell answers with still
+// decide the ramp, a breath later.
+installBoardStorePort(await createTauriBoardStorePort())
 applyRememberedAppearance()
 
 // The board's one door out. A webview swallows a new-window navigation, so

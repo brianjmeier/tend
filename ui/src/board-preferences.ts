@@ -9,11 +9,14 @@
  * not about the work — so all of it lives in the renderer's own storage,
  * and nothing about it ever rides the wire.
  *
- * One document under one key, read once and written back whole. The cached
- * snapshot is what the board obeys: a change lands on it first and always,
- * and only then is the document offered to storage — so a webview with no
- * quota, or a browser in private mode, costs this person the next launch and
- * never the click they just made.
+ * One document, read once and written back whole. Where it is kept is a
+ * PORT: the shell installs a file on disk (`board-store.ts`, the app's own
+ * data directory — a document WebKit cannot evict), and with nothing
+ * installed — the browser harness, a test — the document sits in
+ * localStorage under one key. The cached snapshot is what the board obeys:
+ * a change lands on it first and always, and only then is the document
+ * offered to storage — so a store that refuses costs this person the next
+ * launch and never the click they just made.
  *
  * Nothing here listens to another window. `subscribeBoardPreferences` hears
  * this window's own writes, which is what `useSyncExternalStore` needs;
@@ -50,12 +53,29 @@ export type BoardPreferences = {
    *  absent at 1. A drawing preference like a column width, so it lives
    *  here and never rides the wire. */
   readonly zoom?: number
+  /** The rail — the folded collection beside a staged session — put away,
+   *  so the stage takes the whole width. Absent is shown. A drawing
+   *  preference like the zoom: the daemon never hears about it. */
+  readonly railFolded?: true
+  /** The chat's column width, in px, beside a whiteboard — where the hand
+   *  left the separator. Absent is the default split. */
+  readonly chatColumn?: number
   /** How the collection is drawn: one split tree of tiles and tabs. A fresh
    *  workspace is one derived tab group; everything persisted here is a
    *  shape the hand built by moving tabs. A drawing preference like the
    *  rest: the daemon never hears about views (docs/views.md). */
   readonly workspace?: WorkspacePreferences
+  /** The one thing on the stage when the board was left: a session, or a
+   *  context's own desk. Absent is the Board whole. Restored only once a
+   *  snapshot says the place still exists. */
+  readonly focus?: BoardFocus
 }
+
+/** What stood on the stage: a session opened from a context, or a desk key
+ *  a region opened on its own. Both name the context; only one a session. */
+export type BoardFocus =
+  | { readonly contextId: string; readonly sessionId: string; readonly desk?: undefined }
+  | { readonly contextId: string; readonly desk: string; readonly sessionId?: undefined }
 
 /** The workspace slice: the split tree, and which context stands current. */
 export type WorkspacePreferences = {
@@ -91,6 +111,47 @@ const storage = (): Storage | null => {
     return null
   }
 }
+
+/** Where the document is kept. `read` answers what storage holds — null for
+ *  nothing — and `write` offers the whole document; a store that cannot keep
+ *  it swallows the refusal, the snapshot already stands. */
+export interface BoardStorePort {
+  readonly read: () => string | null
+  readonly write: (document: string) => void
+}
+
+/* The document as the browser keeps it: one key, with the canvas-era key
+   read once when the board key holds nothing. */
+const localStorageStore = (): BoardStorePort | null => {
+  const store = storage()
+  if (store === null) return null
+  return {
+    read: () => store.getItem(BOARD_KEY) ?? store.getItem(LEGACY_CANVAS_KEY),
+    write: (document) => store.setItem(BOARD_KEY, document),
+  }
+}
+
+/** The document the browser's storage holds, for a shell that is about to
+ *  keep it elsewhere: null when it holds none. */
+export const legacyStoredDocument = (): string | null => {
+  try {
+    return localStorageStore()?.read() ?? null
+  } catch {
+    return null
+  }
+}
+
+let installedStore: BoardStorePort | undefined
+
+/** Installs the shell's store, or clears it back to the browser's when
+ *  called with nothing. Either way the document is read again. */
+export const installBoardStorePort = (port?: BoardStorePort): void => {
+  installedStore = port
+  reloadBoardPreferences()
+}
+
+const currentStore = (): BoardStorePort | null =>
+  installedStore ?? localStorageStore()
 
 /* Whatever was written, read the way a draw is read: take what matches the
    shape, ignore the rest, never crash on it. */
@@ -177,26 +238,46 @@ const workspaceIn = (value: unknown): WorkspacePreferences | undefined => {
 const workspaceIsDefault = (workspace: WorkspacePreferences): boolean =>
   workspace.tree === undefined && workspace.active === null
 
+/* The stage as it was left, read the same way: a session or a desk, on a
+   named context, or nothing at all. */
+const focusIn = (value: unknown): BoardFocus | undefined => {
+  if (typeof value !== "object" || value === null) return undefined
+  const { contextId, sessionId, desk } = value as {
+    readonly contextId?: unknown
+    readonly sessionId?: unknown
+    readonly desk?: unknown
+  }
+  if (typeof contextId !== "string" || contextId === "") return undefined
+  if (typeof sessionId === "string" && sessionId !== "") {
+    return { contextId, sessionId }
+  }
+  if (typeof desk === "string" && desk !== "") return { contextId, desk }
+  return undefined
+}
+
 const load = (): BoardPreferences => {
-  const store = storage()
+  const store = currentStore()
   if (store === null) return EMPTY
   let document: unknown
   try {
-    const raw =
-      store.getItem(BOARD_KEY) ?? store.getItem(LEGACY_CANVAS_KEY)
+    const raw = store.read()
     if (raw === null) return EMPTY
     document = JSON.parse(raw)
   } catch {
     return EMPTY
   }
   if (typeof document !== "object" || document === null) return EMPTY
-  const { appearance, collapsed, orders, workspace, zoom } = document as {
-    readonly appearance?: unknown
-    readonly collapsed?: unknown
-    readonly orders?: unknown
-    readonly workspace?: unknown
-    readonly zoom?: unknown
-  }
+  const { appearance, collapsed, orders, workspace, zoom, rail, chatColumn, focus } =
+    document as {
+      readonly appearance?: unknown
+      readonly collapsed?: unknown
+      readonly orders?: unknown
+      readonly workspace?: unknown
+      readonly zoom?: unknown
+      readonly rail?: unknown
+      readonly chatColumn?: unknown
+      readonly focus?: unknown
+    }
   const cardOrders = new Map<string, readonly string[]>()
   if (typeof orders === "object" && orders !== null) {
     for (const [contextId, value] of Object.entries(orders)) {
@@ -212,9 +293,12 @@ const load = (): BoardPreferences => {
     ...(typeof zoom === "number" && zoomStands(zoom) && zoom !== 1
       ? { zoom }
       : {}),
+    ...(rail === "folded" ? { railFolded: true as const } : {}),
+    ...(typeof chatColumn === "number" && chatColumnStands(chatColumn) ? { chatColumn } : {}),
     ...(workspaceSlice === undefined || workspaceIsDefault(workspaceSlice)
       ? {}
       : { workspace: workspaceSlice }),
+    ...(focusIn(focus) === undefined ? {} : { focus: focusIn(focus) }),
   }
 }
 
@@ -226,6 +310,8 @@ const serialize = (preferences: BoardPreferences): string =>
     collapsed: [...preferences.collapsedContextIds],
     orders: Object.fromEntries(preferences.cardOrders),
     ...(preferences.zoom === undefined ? {} : { zoom: preferences.zoom }),
+    ...(preferences.railFolded === true ? { rail: "folded" } : {}),
+    ...(preferences.chatColumn === undefined ? {} : { chatColumn: preferences.chatColumn }),
     ...(preferences.workspace === undefined ||
     workspaceIsDefault(preferences.workspace)
       ? {}
@@ -236,6 +322,14 @@ const serialize = (preferences: BoardPreferences): string =>
               : { tree: preferences.workspace.tree }),
             active: preferences.workspace.active,
           },
+        }),
+    ...(preferences.focus === undefined
+      ? {}
+      : {
+          focus:
+            preferences.focus.sessionId === undefined
+              ? { contextId: preferences.focus.contextId, desk: preferences.focus.desk }
+              : { contextId: preferences.focus.contextId, sessionId: preferences.focus.sessionId },
         }),
   })
 
@@ -271,10 +365,10 @@ const commit = (
   const next = change(current)
   if (next === current) return
   snapshot = next
-  const store = storage()
+  const store = currentStore()
   if (store !== null) {
     try {
-      store.setItem(BOARD_KEY, serialize(next))
+      store.write(serialize(next))
     } catch {
       /* Remembered for this run, forgotten by the next one. */
     }
@@ -347,6 +441,35 @@ export const setBoardZoom = (zoom: number): void =>
     return current.zoom === zoom ? current : { ...current, zoom }
   })
 
+/** The chat column's bounds beside a whiteboard, in px. */
+export const CHAT_COLUMN_BOUNDS = { minimum: 360, maximum: 1600 } as const
+const chatColumnStands = (width: number): boolean =>
+  Number.isFinite(width) && width >= CHAT_COLUMN_BOUNDS.minimum && width <= CHAT_COLUMN_BOUNDS.maximum
+
+/** Where the hand left the separator; `null` returns to the default split. */
+export const setChatColumn = (width: number | null): void =>
+  commit((current) => {
+    if (width === null) {
+      if (current.chatColumn === undefined) return current
+      const { chatColumn: _, ...rest } = current
+      return rest
+    }
+    const rounded = Math.round(width)
+    if (!chatColumnStands(rounded)) return current
+    return current.chatColumn === rounded ? current : { ...current, chatColumn: rounded }
+  })
+
+/** Fold the rail away or bring it back. Shown is absence, never `false`. */
+export const setRailFolded = (folded: boolean): void =>
+  commit((current) => {
+    if (folded) {
+      return current.railFolded === true ? current : { ...current, railFolded: true }
+    }
+    if (current.railFolded === undefined) return current
+    const { railFolded: _, ...rest } = current
+    return rest
+  })
+
 /* The workspace writers all speak through one change to the slice, so the
    slice's own no-op rule — nothing changed, nothing written — lives once.
    The tree's laws return their input reference when an edit changes
@@ -385,6 +508,34 @@ export const setWorkspaceActiveContext = (contextId: string | null): void =>
     current.active === contextId ? current : { ...current, active: contextId },
   )
 
+const focusStands = (
+  standing: BoardFocus | undefined,
+  next: BoardFocus | null,
+): boolean =>
+  next === null
+    ? standing === undefined
+    : standing !== undefined &&
+      standing.contextId === next.contextId &&
+      standing.sessionId === next.sessionId &&
+      standing.desk === next.desk
+
+/** What stands on the stage; null is the Board whole. */
+export const setBoardFocus = (focus: BoardFocus | null): void =>
+  commit((current) => {
+    if (focusStands(current.focus, focus)) return current
+    if (focus === null) {
+      const { focus: _, ...rest } = current
+      return rest
+    }
+    return {
+      ...current,
+      focus:
+        focus.sessionId === undefined
+          ? { contextId: focus.contextId, desk: focus.desk }
+          : { contextId: focus.contextId, sessionId: focus.sessionId },
+    }
+  })
+
 /**
  * Forgets the contexts that are no longer on the board. A preference is
  * about something the person is looking at; a context they deleted last
@@ -395,6 +546,10 @@ export const pruneBoardPreferences = (
 ): void =>
   commit((current) => {
     const live = new Set(liveContextIds)
+    const focus =
+      current.focus !== undefined && live.has(current.focus.contextId)
+        ? current.focus
+        : undefined
     const collapsed = [...current.collapsedContextIds].filter((id) =>
       live.has(id),
     )
@@ -416,12 +571,15 @@ export const pruneBoardPreferences = (
     if (
       collapsed.length === current.collapsedContextIds.size &&
       orders.length === current.cardOrders.size &&
-      workspaceStands
+      workspaceStands &&
+      focus === current.focus
     ) {
       return current
     }
+    const { focus: _, ...kept } = current
     return {
-      ...current,
+      ...kept,
+      ...(focus === undefined ? {} : { focus }),
       collapsedContextIds: new Set(collapsed),
       cardOrders: new Map(orders),
       ...(workspace === undefined ||

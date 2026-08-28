@@ -4,11 +4,16 @@ import { beforeEach, describe, expect, test } from "bun:test"
 
 import {
   applyRememberedAppearance,
+  installBoardStorePort,
+  legacyStoredDocument,
   pruneBoardPreferences,
+  setBoardFocus,
   readBoardPreferences,
   reloadBoardPreferences,
   rememberAppearance,
   setBoardZoom,
+  setChatColumn,
+  setRailFolded,
   setContextCardOrder,
   setContextCollapsed,
   setWorkspaceActiveContext,
@@ -28,11 +33,39 @@ const writeDocument = (document: unknown) => {
 }
 
 beforeEach(() => {
+  installBoardStorePort()
   store().clear()
   reloadBoardPreferences()
 })
 
 describe("what the board remembers about how it was left", () => {
+  test("the chat column beside a whiteboard is remembered in px, within bounds, and null is the default split", () => {
+    setChatColumn(512.4)
+    expect(stored().chatColumn).toBe(512)
+    expect(readBoardPreferences().chatColumn).toBe(512)
+    setChatColumn(10)
+    expect(readBoardPreferences().chatColumn).toBe(512)
+    setChatColumn(null)
+    expect("chatColumn" in stored()).toBe(false)
+    writeDocument({ collapsed: [], orders: {}, chatColumn: 700 })
+    expect(readBoardPreferences().chatColumn).toBe(700)
+    writeDocument({ collapsed: [], orders: {}, chatColumn: "wide" })
+    expect(readBoardPreferences().chatColumn).toBeUndefined()
+  })
+
+  test("the rail's fold stands in the document as a word, and shown is absence", () => {
+    setRailFolded(true)
+    expect(stored().rail).toBe("folded")
+    expect(readBoardPreferences().railFolded).toBe(true)
+    setRailFolded(false)
+    expect("rail" in stored()).toBe(false)
+    expect(readBoardPreferences().railFolded).toBeUndefined()
+    writeDocument({ collapsed: [], orders: {}, rail: "folded" })
+    expect(readBoardPreferences().railFolded).toBe(true)
+    writeDocument({ collapsed: [], orders: {}, rail: "sideways" })
+    expect(readBoardPreferences().railFolded).toBeUndefined()
+  })
+
   test("a closed context stands in the one document, and is read back", () => {
     setContextCollapsed("workers", true)
     expect(stored().collapsed).toEqual(["workers"])
@@ -402,6 +435,101 @@ describe("the workspace the board was left in", () => {
 
     pruneBoardPreferences(["workers"])
 
+    expect(readBoardPreferences()).toBe(standing)
+  })
+})
+
+describe("where the document is kept", () => {
+  test("a shell's store takes the browser's place: read once, written whole, snapshot first", () => {
+    const writes: string[] = []
+    let held: string | null = JSON.stringify({
+      collapsed: ["workers"],
+      orders: {},
+      rail: "folded",
+    })
+    installBoardStorePort({
+      read: () => held,
+      write: (document) => {
+        held = document
+        writes.push(document)
+      },
+    })
+    expect(readBoardPreferences().collapsedContextIds.has("workers")).toBe(true)
+    expect(readBoardPreferences().railFolded).toBe(true)
+    /* The browser's key is not consulted while a store is installed. */
+    expect(store().getItem("tend.board")).toBeNull()
+
+    setContextCollapsed("workers", false)
+    expect(writes).toHaveLength(1)
+    expect(JSON.parse(writes[0]!).collapsed).toEqual([])
+    expect(store().getItem("tend.board")).toBeNull()
+
+    /* A store that refuses costs the next launch, never this click. */
+    installBoardStorePort({
+      read: () => held,
+      write: () => {
+        throw new Error("no quota")
+      },
+    })
+    setRailFolded(false)
+    expect(readBoardPreferences().railFolded).toBeUndefined()
+
+    /* Cleared, the browser's storage speaks again. */
+    installBoardStorePort()
+    expect(readBoardPreferences().collapsedContextIds.size).toBe(0)
+  })
+
+  test("the browser's document is read for a shell about to keep it elsewhere", () => {
+    expect(legacyStoredDocument()).toBeNull()
+    store().setItem("tend.canvas", JSON.stringify({ collapsed: ["a"], orders: {} }))
+    expect(JSON.parse(legacyStoredDocument() ?? "null").collapsed).toEqual(["a"])
+    store().setItem("tend.board", JSON.stringify({ collapsed: ["b"], orders: {} }))
+    expect(JSON.parse(legacyStoredDocument() ?? "null").collapsed).toEqual(["b"])
+  })
+})
+
+describe("the stage as it was left", () => {
+  test("a session or a desk stands in the document under its context; null is the Board whole", () => {
+    setBoardFocus({ contextId: "workers", sessionId: "sess-w1" })
+    expect(stored().focus).toEqual({ contextId: "workers", sessionId: "sess-w1" })
+    expect(readBoardPreferences().focus).toEqual({
+      contextId: "workers",
+      sessionId: "sess-w1",
+    })
+    const standing = readBoardPreferences()
+    setBoardFocus({ contextId: "workers", sessionId: "sess-w1" })
+    expect(readBoardPreferences()).toBe(standing)
+
+    setBoardFocus({ contextId: "prs", desk: "#7" })
+    expect(stored().focus).toEqual({ contextId: "prs", desk: "#7" })
+
+    setBoardFocus(null)
+    expect("focus" in stored()).toBe(false)
+    expect(readBoardPreferences().focus).toBeUndefined()
+  })
+
+  test("a focus that names no place reads as none", () => {
+    writeDocument({ collapsed: [], orders: {}, focus: { sessionId: "sess-w1" } })
+    expect(readBoardPreferences().focus).toBeUndefined()
+    writeDocument({ collapsed: [], orders: {}, focus: { contextId: "workers" } })
+    expect(readBoardPreferences().focus).toBeUndefined()
+    writeDocument({
+      collapsed: [],
+      orders: {},
+      focus: { contextId: "workers", desk: "#3" },
+    })
+    expect(readBoardPreferences().focus).toEqual({ contextId: "workers", desk: "#3" })
+  })
+
+  test("a prune drops the stage with its departed context and keeps a live one", () => {
+    setBoardFocus({ contextId: "retired", sessionId: "sess-r1" })
+    pruneBoardPreferences(["workers"])
+    expect(readBoardPreferences().focus).toBeUndefined()
+    expect("focus" in stored()).toBe(false)
+
+    setBoardFocus({ contextId: "workers", sessionId: "sess-w1" })
+    const standing = readBoardPreferences()
+    pruneBoardPreferences(["workers"])
     expect(readBoardPreferences()).toBe(standing)
   })
 })

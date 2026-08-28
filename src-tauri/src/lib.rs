@@ -2,14 +2,15 @@ mod attachment;
 mod board_stream;
 mod daemon;
 mod launch_agent;
+mod preferences;
 mod settings;
 mod uds;
 /* Mostly a test-time concern: the wire-contract ratchets read the renderer's
-   and the daemon's TypeScript sources, and the shipped shell has no business
-   carrying a copy of either. One value is the exception and it is why this
-   module is no longer `#[cfg(test)]` — `tend_build_id` is read at run time, by
-   the ensure loop, to decide whether the daemon answering was built from this
-   Tend. Everything else in there stays gated. */
+and the daemon's TypeScript sources, and the shipped shell has no business
+carrying a copy of either. One value is the exception and it is why this
+module is no longer `#[cfg(test)]` — `tend_build_id` is read at run time, by
+the ensure loop, to decide whether the daemon answering was built from this
+Tend. Everything else in there stays gated. */
 mod wire_vocabulary;
 
 use std::{
@@ -25,14 +26,31 @@ use std::{
 
 use daemon::{DaemonBootstrap, DaemonCoordinator};
 use launch_agent::LaunchAgent;
+use preferences::{PreferencesIssue, PreferencesStore};
 use serde::Serialize;
 use settings::{SettingsIssue, SettingsStore, TendSettings};
 use tauri::{Emitter, Manager, Runtime, State};
+use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 use uds::{BridgeIssue, DaemonRequest, DaemonResponse};
 
 use crate::attachment::{AttachmentIssue, AttachmentManager, NativeAttachmentEvent};
 
 const NATIVE_PROTOCOL_VERSION: u8 = 1;
+/// The window frame that comes back at the next launch: where it stood, how
+/// big, maximized or full screen. Visibility is deliberately not among them —
+/// the window is born hidden and shown by `setup` once the shell stands, and
+/// a frame remembered while hidden must never keep the next launch dark.
+const WINDOW_STATE_FLAGS: StateFlags = StateFlags::SIZE
+    .union(StateFlags::POSITION)
+    .union(StateFlags::MAXIMIZED)
+    .union(StateFlags::FULLSCREEN);
+
+/// Writes the window frame to disk. The plugin keeps the frame in memory as
+/// the window moves and only ever writes on request; closing the main window
+/// hides it rather than closing it, so both the hide and the exit ask.
+fn remember_window_frame<R: Runtime>(app: &tauri::AppHandle<R>) {
+    let _ = app.save_window_state(WINDOW_STATE_FLAGS);
+}
 const MAIN_WINDOW_VISIBILITY_EVENT: &str = "tend://main-window-visibility";
 
 fn prepare_private_data_directory(path: &Path) -> Result<(), ()> {
@@ -106,6 +124,7 @@ fn replace_board_stream_cancellation(
 
 struct NativeState {
     settings: SettingsStore,
+    preferences: PreferencesStore,
     socket_path: PathBuf,
     linux_runtime_path: PathBuf,
     linux_daemon_bundle_path: PathBuf,
@@ -129,11 +148,11 @@ impl NativeState {
                 config_directory.join("settings.json"),
                 TendSettings::defaults(&home_directory),
             ),
+            preferences: PreferencesStore::new(data_directory.join("board.json")),
             socket_path: data_directory.join("tend.sock"),
             linux_runtime_path: resource_directory.join("tend-bun-linux-x64.gz"),
             linux_daemon_bundle_path: resource_directory.join("tend-daemon-linux-x64.mjs"),
-            linux_artifact_descriptor_path: resource_directory
-                .join("tend-linux-x64.artifact.json"),
+            linux_artifact_descriptor_path: resource_directory.join("tend-linux-x64.artifact.json"),
             daemon: DaemonCoordinator::default(),
             launch_agent: LaunchAgent::new(&home_directory),
             attachments: AttachmentManager::new(),
@@ -239,17 +258,32 @@ fn native_settings_update(
     Ok(settings)
 }
 
+/* ————— the board as it was left —————
+The renderer's one document about how the board was left. The shell keeps
+it on disk and never reads inside it (preferences.rs). */
+#[tauri::command]
+fn native_preferences_read(state: State<'_, NativeState>) -> Option<String> {
+    state.preferences.read()
+}
+
+#[tauri::command]
+fn native_preferences_write(
+    document: String,
+    state: State<'_, NativeState>,
+) -> Result<(), PreferencesIssue> {
+    state.preferences.write(&document)
+}
+
 /* ————— the one door out —————
-   A board link is drawn by a context and clicked by a person, but a webview
-   swallows a new-window navigation, so the address has to reach the browser
-   through the shell. This is that hand-off, and it is deliberately one
-   command rather than a shell permission: the only thing the board may ask
-   the operating system to do is open a web address. A file, a scheme that
-   runs something, an address with a shell's idea of whitespace in it — each
-   is refused here, in Rust, before anything is spawned. */
+A board link is drawn by a context and clicked by a person, but a webview
+swallows a new-window navigation, so the address has to reach the browser
+through the shell. This is that hand-off, and it is deliberately one
+command rather than a shell permission: the only thing the board may ask
+the operating system to do is open a web address. A file, a scheme that
+runs something, an address with a shell's idea of whitespace in it — each
+is refused here, in Rust, before anything is spawned. */
 const EXTERNAL_LINK_REFUSED_MESSAGE: &str = "Tend opens only http and https links.";
-const EXTERNAL_LINK_UNAVAILABLE_MESSAGE: &str =
-    "Tend could not hand this link to your browser.";
+const EXTERNAL_LINK_UNAVAILABLE_MESSAGE: &str = "Tend could not hand this link to your browser.";
 const MAXIMUM_EXTERNAL_URL_BYTES: usize = 2048;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -290,7 +324,7 @@ fn is_openable_web_url(url: &str) -> bool {
         return false;
     };
     /* Whatever stands before the first `/`, `?` or `#` is the host, so a host
-       exists exactly when the remainder is neither empty nor one of those. */
+    exists exactly when the remainder is neither empty nor one of those. */
     !rest.is_empty()
         && !rest.starts_with(['/', '?', '#'])
         && !url
@@ -316,8 +350,8 @@ fn native_open_external(url: String) -> Result<(), ExternalLinkIssue> {
         .spawn()
         .map_err(|_| ExternalLinkIssue::unavailable())?;
     /* The opener exits as soon as it has handed the address to the browser,
-       and nothing here waits on it — so a thread reaps it, and a person
-       clicking links all day leaves no zombies behind. */
+    and nothing here waits on it — so a thread reaps it, and a person
+    clicking links all day leaves no zombies behind. */
     std::thread::spawn(move || {
         let _ = child.wait();
     });
@@ -429,9 +463,7 @@ async fn native_conversation_stream(
 /// Close the standing conversation stream (the panel folded). Opening a new
 /// one replaces the slot anyway; this is for closing WITHOUT reopening.
 #[tauri::command]
-async fn native_conversation_stream_stop(
-    state: State<'_, NativeState>,
-) -> Result<(), BridgeIssue> {
+async fn native_conversation_stream_stop(state: State<'_, NativeState>) -> Result<(), BridgeIssue> {
     state.cancel_conversation_stream();
     Ok(())
 }
@@ -469,8 +501,8 @@ async fn native_attachment_write(
 ) -> Result<(), AttachmentIssue> {
     let attachments = state.attachments.clone();
     tauri::async_runtime::spawn_blocking(move || attachments.write(&attachment_id, &bytes))
-    .await
-    .map_err(|_| AttachmentIssue::unavailable())?
+        .await
+        .map_err(|_| AttachmentIssue::unavailable())?
 }
 
 #[tauri::command]
@@ -482,8 +514,8 @@ async fn native_attachment_resize(
 ) -> Result<(), AttachmentIssue> {
     let attachments = state.attachments.clone();
     tauri::async_runtime::spawn_blocking(move || attachments.resize(&attachment_id, rows, cols))
-    .await
-    .map_err(|_| AttachmentIssue::unavailable())?
+        .await
+        .map_err(|_| AttachmentIssue::unavailable())?
 }
 
 #[tauri::command]
@@ -493,8 +525,8 @@ async fn native_attachment_detach(
 ) -> Result<(), AttachmentIssue> {
     let attachments = state.attachments.clone();
     tauri::async_runtime::spawn_blocking(move || attachments.detach(&attachment_id))
-    .await
-    .map_err(|_| AttachmentIssue::unavailable())?
+        .await
+        .map_err(|_| AttachmentIssue::unavailable())?
 }
 
 fn begin_shutdown<R: Runtime>(app: &tauri::AppHandle<R>) {
@@ -508,6 +540,7 @@ fn begin_shutdown<R: Runtime>(app: &tauri::AppHandle<R>) {
 /// exit events retire the daemon. `Destroyed` still owns its native cleanup,
 /// but hiding a window must leave sessions and their daemon alive.
 fn begin_exit_shutdown<R: Runtime>(app: &tauri::AppHandle<R>) {
+    remember_window_frame(app);
     begin_shutdown(app);
     if let Some(state) = app.try_state::<NativeState>() {
         state.daemon.shutdown(&state.socket_path);
@@ -577,10 +610,20 @@ pub fn run() {
                 show_main_window(app);
             },
         ))
+        /* The frame comes back before the window is shown: the plugin
+        restores it as the window is created, clamped to a monitor that
+        still holds it, and `setup` shows the window afterwards. */
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(WINDOW_STATE_FLAGS)
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             native_bootstrap,
             native_settings_get,
             native_settings_update,
+            native_preferences_read,
+            native_preferences_write,
             native_open_external,
             native_set_zoom,
             native_directory_suggestions,
@@ -610,6 +653,7 @@ pub fn run() {
             ..
         } if label == "main" => {
             api.prevent_close();
+            remember_window_frame(app);
             if let Some(window) = app.get_webview_window("main") {
                 hide_main_window_with_visibility(
                     |visible| emit_main_window_visibility(app, visible),
@@ -708,7 +752,7 @@ mod tests {
                 contexts_directory: "/contexts".into(),
                 repository_path: None,
                 context_order: Default::default(),
-                board_enabled: false,
+                board_enabled: None,
             },
             daemon: DaemonBootstrap {
                 status: DaemonStatus::Joined,
