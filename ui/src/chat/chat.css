@@ -83,6 +83,28 @@
   color: var(--color-muted);
 }
 
+/* Sent, not read: the bubble is an outline, not a fill. Solid accent = a
+   steer (after the current tool call); dashed = a follow-up (when the
+   turn settles) — the queue chips' vocabulary, now on the row itself. */
+.chat-turn--queued {
+  gap: 3px;
+}
+.chat-turn--queued .chat-user-text {
+  background: var(--color-accent-wash);
+  border: 1px solid var(--color-accent-line);
+  padding: 7px 12px;
+  /* the sheet's paragraph margin would push the note off its bubble */
+  margin-bottom: 0;
+}
+.chat-turn--queued[data-mode="followUp"] .chat-user-text {
+  border-style: dashed;
+}
+.chat-queued-note {
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  color: var(--color-muted);
+}
+
 /* The agent's turn: the sheet's own type. A turn that continues the one
    above (pi's messages split at a tool call) draws close to it. */
 .chat-turn--agent {
@@ -754,6 +776,14 @@
   color: var(--color-muted);
   flex: none;
 }
+/* Focus is the field's, not the input's: the box already drawn lights up
+   the way the composer's does, and the global input ring — a second box,
+   offset inside the first — stays off. */
+.chat-menu__filter:focus-within {
+  border-color: var(--color-accent-line);
+  box-shadow: 0 0 0 3px var(--color-accent-wash);
+  color: var(--color-ink);
+}
 .chat-menu__filter input {
   flex: 1 1 auto;
   min-width: 0;
@@ -762,6 +792,9 @@
   background: none;
   color: var(--color-ink);
   font-size: var(--text-note);
+}
+.chat-menu__filter input:focus-visible {
+  outline: 0;
 }
 .chat-menu__rows {
   overflow-y: auto;
@@ -790,6 +823,45 @@
   flex: none;
   width: 12px;
   text-align: right;
+}
+/* A row and its default mark side by side: the row keeps the whole press,
+   the mark is a small second press at its shoulder — hollow and quiet until
+   the row is under the hand, filled and accent once it IS the default. */
+.chat-menu__row {
+  display: flex;
+  align-items: center;
+}
+.chat-menu__row .workspace-tab-picker__item {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.chat-menu__default {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: var(--radius-field);
+  background: none;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+.chat-menu__row:hover .chat-menu__default,
+.chat-menu__row:focus-within .chat-menu__default,
+.chat-menu__default[aria-pressed="true"] {
+  opacity: 1;
+}
+.chat-menu__default:hover,
+.chat-menu__default:focus-visible {
+  color: var(--color-accent);
+  background: var(--color-accent-wash);
+}
+.chat-menu__default[aria-pressed="true"] {
+  color: var(--color-accent);
 }
 
 /* ————— the command palette (extension commands, prompts, skills) ————— */
@@ -872,20 +944,8 @@
   gap: 6px;
   flex-wrap: wrap;
 }
-.chat-queue__chip {
-  font-family: var(--font-mono);
-  font-size: var(--text-meta);
-  border: 1px solid var(--color-accent-line);
-  background: var(--color-accent-wash);
-  border-radius: 999px;
-  padding: 2px 9px;
-}
-.chat-queue__chip--follow {
-  border-style: dashed;
-}
-
-/* stash chips: parked drafts, neutral ink (the queue's accent means "will
-   reach the agent"; a stash reaches no one until restored) */
+/* stash chips: parked drafts, neutral ink (the queued row's accent means
+   "will reach the agent"; a stash reaches no one until restored) */
 .chat-stash__chip {
   display: inline-flex;
   align-items: center;

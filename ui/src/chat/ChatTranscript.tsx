@@ -13,6 +13,7 @@ import type { ChatModel } from "./chat-session"
 import {
   ChatMessage,
   LiveTailView,
+  QueuedTurn,
   RequestCard,
   speakerOf,
   type Speaker,
@@ -100,6 +101,11 @@ export const ChatTranscript = ({
           ))}
           {model.pendingRequests.map((request) => (
             <RequestCard key={request.id} request={request} respond={respond} />
+          ))}
+          {/* Unread: after the live work and any dialog that blocks it —
+              the agent reaches these only once what is above is done. */}
+          {model.queued.map((queued) => (
+            <QueuedTurn key={queued.key} queued={queued} />
           ))}
           {model.exit !== null ? (
             <p className="chat-receipt chat-receipt--error">

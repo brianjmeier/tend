@@ -32,3 +32,30 @@ describe("an extension's status line", () => {
     expect(summarizeConversation(state).statusLine).toBe("LSP Inactive")
   })
 })
+
+describe("the steer and follow-up queues", () => {
+  test("land from pi's queue_update as the snapshot queue — coarsely", () => {
+    /* pi 0.84 names the lists `steering`/`followUp` (agent-session.d.ts);
+       a queue that never reaches the snapshot leaves a sent-but-unread
+       message looking delivered. */
+    const { state, coarse } = reduceConversationEvent(initialConversationState(1), {
+      type: "queue_update",
+      steering: ["also check the tests"],
+      followUp: ["then bump the version"],
+    } as unknown as Event)
+    expect(coarse).toBe(true)
+    expect(state.queue).toEqual({
+      steering: ["also check the tests"],
+      followUp: ["then bump the version"],
+    })
+  })
+
+  test("still read the older field names", () => {
+    const { state } = reduceConversationEvent(initialConversationState(1), {
+      type: "queue_update",
+      steeringMessages: ["old name"],
+      followUpMessages: [],
+    } as unknown as Event)
+    expect(state.queue).toEqual({ steering: ["old name"], followUp: [] })
+  })
+})

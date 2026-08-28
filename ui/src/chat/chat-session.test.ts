@@ -3,6 +3,12 @@ import { describe, expect, test } from "bun:test"
 import type { TendChatPort, TendChatStreamLine } from "../client"
 import { createChatController, type ChatController } from "./chat-session"
 
+/** Flip to make the next prompt on the wire refuse. */
+let refuseNext = false
+
+const userRows = (w: { controller: ChatController }) =>
+  w.controller.getModel().entries.filter((entry) => entry.kind === "user")
+
 /** A hand-cranked port: the test IS the daemon, and the schedule seam makes
  *  every publish deliberate — no frames, no timers. */
 const world = (options?: {
@@ -28,6 +34,7 @@ const world = (options?: {
     },
     prompt: async (_id, input) => {
       calls.push(`prompt:${input.mode ?? "plain"}`)
+      if (refuseNext) throw new Error("the daemon said no")
     },
     abort: async () => {
       calls.push("abort")
@@ -304,6 +311,113 @@ describe("the chat controller", () => {
     expect(w.controller.getModel().connection).toBe("over")
     w.controller.stop()
     expect(w.calls).toContain("unsubscribe")
+  })
+
+  test("a mid-run send waits BELOW the work until the agent reads it", async () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({
+      kind: "snapshot",
+      state: { epoch: 1, revision: 1, status: "running", messages: [] },
+    })
+    w.flush()
+
+    await w.controller.prompt("also check the tests")
+    w.flush()
+    const userRows = () =>
+      w.controller.getModel().entries.filter((entry) => entry.kind === "user")
+    /* Not a turn: the agent has not read it. A queued steer. */
+    expect(userRows().length).toBe(0)
+    expect(w.controller.getModel().queued).toEqual([
+      { key: expect.any(String), text: "also check the tests", mode: "steer" },
+    ])
+    const key = w.controller.getModel().queued[0]!.key
+
+    /* The daemon's queue catches up: one row, same identity — no double. */
+    w.emit({
+      kind: "snapshot",
+      state: {
+        epoch: 1,
+        revision: 2,
+        status: "running",
+        messages: [],
+        queue: { steering: ["also check the tests"], followUp: [] },
+      },
+    })
+    w.flush()
+    expect(w.controller.getModel().queued.map((q) => q.key)).toEqual([key])
+
+    /* pi pulls it from the queue BEFORE it starts the user message: the
+       row holds through that gap. */
+    w.emit({
+      kind: "snapshot",
+      state: {
+        epoch: 1,
+        revision: 3,
+        status: "running",
+        messages: [],
+        queue: { steering: [], followUp: [] },
+      },
+    })
+    w.flush()
+    expect(w.controller.getModel().queued.length).toBe(1)
+    expect(userRows().length).toBe(0)
+
+    /* Read: it leaves the queue and prints as a turn. */
+    w.emit({
+      kind: "progress",
+      revision: 4,
+      event: {
+        type: "message_end",
+        message: { role: "user", content: "also check the tests" },
+      },
+    })
+    w.flush()
+    expect(w.controller.getModel().queued).toEqual([])
+    expect(userRows().map((row) => (row.kind === "user" ? row.text : ""))).toEqual([
+      "also check the tests",
+    ])
+  })
+
+  test("a follow-up queues dashed behind the steers; a refusal takes it back", async () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({
+      kind: "snapshot",
+      state: {
+        epoch: 1,
+        revision: 1,
+        status: "running",
+        messages: [],
+        queue: { steering: ["first, the lint"], followUp: [] },
+      },
+    })
+    w.flush()
+
+    await w.controller.followUp("then bump the version")
+    w.flush()
+    expect(w.calls).toContain("prompt:followUp")
+    expect(w.controller.getModel().queued.map((q) => [q.mode, q.text])).toEqual([
+      ["steer", "first, the lint"],
+      ["followUp", "then bump the version"],
+    ])
+
+    /* Another client's queue row is a row here too, without a local copy. */
+    expect(userRows(w).length).toBe(0)
+
+    const refusing = world()
+    refusing.emit({ kind: "hello", epoch: 1 })
+    refusing.emit({
+      kind: "snapshot",
+      state: { epoch: 1, revision: 1, status: "running", messages: [] },
+    })
+    refusing.flush()
+    /* A queue nothing confirms and a wire that refuses: the row leaves. */
+    refuseNext = true
+    await expect(refusing.controller.followUp("never lands")).rejects.toThrow()
+    refusing.flush()
+    expect(refusing.controller.getModel().queued).toEqual([])
+    refuseNext = false
   })
 
   test("prompting mid-run steers; images mid-run refuse without a wire call", async () => {

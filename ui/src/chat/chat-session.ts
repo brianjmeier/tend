@@ -75,6 +75,16 @@ export type ChatStats = {
 
 export type ChatStatus = "starting" | "idle" | "running" | "exited"
 
+/** A message the agent has NOT read yet: sent mid-run, waiting in pi's
+ *  steer queue (delivered after the current tool call) or follow-up queue
+ *  (delivered once the turn settles). It leaves this list the moment pi
+ *  folds it into the transcript as a user message. */
+export type QueuedMessage = {
+  key: string
+  text: string
+  mode: "steer" | "followUp"
+}
+
 export type ChatModel = {
   connection: "connecting" | "live" | "lost" | "over"
   status: ChatStatus
@@ -84,7 +94,9 @@ export type ChatModel = {
   stats: ChatStats | null
   entries: ChatEntry[]
   live: LiveTail | null
-  queue: { steering: string[]; followUp: string[] }
+  /** Sent but unread — the snapshot's queue plus the copies still in
+   *  flight to it, steers before follow-ups (delivery order). */
+  queued: QueuedMessage[]
   pendingRequests: PendingRequest[]
   /** Dialogs already answered this epoch — the receipts that remain when
    *  the cards leave (chat-surface S9). */
@@ -292,7 +304,7 @@ export const createChatController = (
     stats: null,
     entries: [],
     live: null,
-    queue: { steering: [], followUp: [] },
+    queued: [],
     pendingRequests: [],
     answered: [],
     statusLines: [],
@@ -304,6 +316,13 @@ export const createChatController = (
   let confirmed: ChatEntry[] = []
   let folded: ChatEntry[] = []
   let localUser: ChatEntry[] = []
+  /* The daemon's queue as last snapshotted, and the optimistic copies of
+     what this client queued — merged at publish, see `mergeQueued`. */
+  let snapshotQueue: { steering: string[]; followUp: string[] } = {
+    steering: [],
+    followUp: [],
+  }
+  let localQueued: QueuedMessage[] = []
   let live: LiveTail | null = null
   const liveTools = new Map<string, ToolCallView>()
   /* Identity stability: the previous snapshot's entries by index, with the
@@ -325,9 +344,52 @@ export const createChatController = (
         ...model,
         entries: [...confirmed, ...folded, ...localUser],
         live: live === null ? null : { ...live, tools: [...liveTools.values()] },
+        queued: mergeQueued(),
       }
       for (const listener of listeners) listener()
     })
+  }
+
+  /** One row per queued message. A snapshot row claims the optimistic copy
+   *  with the same words (keeping its key, so the row never remounts);
+   *  copies the snapshot has not caught up with — or that pi already
+   *  pulled from its queue but has not folded into the transcript yet —
+   *  stay until `message_end` confirms them. */
+  const mergeQueued = (): QueuedMessage[] => {
+    const unclaimed = [...localQueued]
+    const claim = (mode: QueuedMessage["mode"], text: string, index: number) => {
+      const at = unclaimed.findIndex((q) => q.mode === mode && q.text === text)
+      if (at !== -1) return unclaimed.splice(at, 1)[0]!
+      return { key: `q-${mode}-${index}`, text, mode }
+    }
+    const rows = [
+      ...snapshotQueue.steering.map((text, i) => claim("steer", text, i)),
+      ...snapshotQueue.followUp.map((text, i) => claim("followUp", text, i)),
+      ...unclaimed,
+    ]
+    return [
+      ...rows.filter((row) => row.mode === "steer"),
+      ...rows.filter((row) => row.mode === "followUp"),
+    ]
+  }
+
+  /** Retire ONE optimistic copy of `text` — a transcript copy first, then
+   *  a queued one — so a person who says the same thing twice still sees
+   *  both while they travel. */
+  const retireLocal = (text: string): boolean => {
+    const at = localUser.findIndex(
+      (entry) => entry.kind === "user" && entry.local && entry.text === text,
+    )
+    if (at !== -1) {
+      localUser = [...localUser.slice(0, at), ...localUser.slice(at + 1)]
+      return true
+    }
+    const queuedAt = localQueued.findIndex((q) => q.text === text)
+    if (queuedAt !== -1) {
+      localQueued = [...localQueued.slice(0, queuedAt), ...localQueued.slice(queuedAt + 1)]
+      return true
+    }
+    return false
   }
 
   const queueTexts = (items: unknown[]): string[] =>
@@ -370,8 +432,13 @@ export const createChatController = (
     const status = statusOf(state.status)
     if (typeof state.revision === "number") lastRevision = state.revision
     reconcilePending = false
+    snapshotQueue = {
+      steering: queueTexts(state.queue?.steering ?? []),
+      followUp: queueTexts(state.queue?.followUp ?? []),
+    }
     if (status !== "running") {
       localUser = []
+      localQueued = []
       live = null
       liveTools.clear()
     } else {
@@ -395,13 +462,11 @@ export const createChatController = (
         const grown = count - (before.get(text) ?? 0)
         if (grown > 0) newlyConfirmed.set(text, grown)
       }
-      localUser = localUser.filter((entry) => {
-        if (entry.kind !== "user") return true
-        const remaining = newlyConfirmed.get(entry.text) ?? 0
-        if (remaining <= 0) return true
-        newlyConfirmed.set(entry.text, remaining - 1)
-        return false
-      })
+      for (const [text, count] of newlyConfirmed) {
+        for (let n = 0; n < count; n += 1) {
+          if (!retireLocal(text)) break
+        }
+      }
       /* And the tools the daemon folded mid-run are still IN FLIGHT: hand
          their live state back so partials keep painting behind a dialog. */
       reconnectRunningTools()
@@ -414,10 +479,6 @@ export const createChatController = (
       modelName: modelNameOf(state.model),
       thinkingLevel: state.thinkingLevel ?? null,
       stats: statsOf(state.stats),
-      queue: {
-        steering: queueTexts(state.queue?.steering ?? []),
-        followUp: queueTexts(state.queue?.followUp ?? []),
-      },
       pendingRequests: Array.isArray(state.pendingRequests)
         ? state.pendingRequests
         : [],
@@ -431,6 +492,8 @@ export const createChatController = (
     confirmed = []
     folded = []
     localUser = []
+    localQueued = []
+    snapshotQueue = { steering: [], followUp: [] }
     live = null
     liveTools.clear()
     entryCache = []
@@ -565,15 +628,9 @@ export const createChatController = (
         const message = event.message as PiMessage | undefined
         if (message === undefined) break
         if (message.role === "user") {
-          const text = textOf(message.content)
-          /* One confirmation retires ONE optimistic copy — a person who
-             says the same thing twice still sees both while they travel. */
-          const index = localUser.findIndex(
-            (entry) => entry.kind === "user" && entry.local && entry.text === text,
-          )
-          if (index !== -1) {
-            localUser = [...localUser.slice(0, index), ...localUser.slice(index + 1)]
-          }
+          /* The agent read it: the transcript copy (or the queued one)
+             yields to the confirmed message. */
+          retireLocal(textOf(message.content))
         }
         if (message.role === "assistant") {
           live = null
@@ -769,16 +826,18 @@ export const createChatController = (
         notice("error", "Images ride only an ordinary prompt — send them after the run settles.")
         throw new Error("images wait for the settle")
       }
-      localUser = [
-        ...localUser,
-        {
-          kind: "user",
-          key: nextKey("u"),
-          text: message,
-          imageCount: images?.length ?? 0,
-          local: true,
-        },
-      ]
+      /* Idle: the agent reads it now — it prints as the next turn. Mid-run:
+         pi holds it until the current tool call ends — it waits BELOW the
+         agent's work as a queued row, never as a turn already read. */
+      const key = nextKey("u")
+      if (streaming) {
+        localQueued = [...localQueued, { key, text: message, mode: "steer" }]
+      } else {
+        localUser = [
+          ...localUser,
+          { kind: "user", key, text: message, imageCount: images?.length ?? 0, local: true },
+        ]
+      }
       publish()
       try {
         await port.prompt(sessionId, {
@@ -787,7 +846,8 @@ export const createChatController = (
           ...(streaming ? { mode: "steer" as const } : {}),
         })
       } catch (error) {
-        localUser = localUser.slice(0, -1)
+        if (streaming) localQueued = localQueued.filter((q) => q.key !== key)
+        else localUser = localUser.filter((entry) => entry.key !== key)
         notice(
           "error",
           error instanceof Error ? error.message : "the prompt was refused",
@@ -798,9 +858,14 @@ export const createChatController = (
       }
     },
     followUp: async (message) => {
+      const key = nextKey("u")
+      localQueued = [...localQueued, { key, text: message, mode: "followUp" }]
+      publish()
       try {
         await port.prompt(sessionId, { message, mode: "followUp" })
       } catch (error) {
+        localQueued = localQueued.filter((q) => q.key !== key)
+        publish()
         notice(
           "error",
           error instanceof Error ? error.message : "the follow-up was refused",

@@ -85,6 +85,9 @@ export type Reduction = {
   coarse: boolean
 }
 
+const queueList = (value: unknown): unknown[] =>
+  Array.isArray(value) ? value : []
+
 export const reduceConversationEvent = (
   state: ConversationState,
   event: PiEvent,
@@ -130,12 +133,10 @@ export const reduceConversationEvent = (
           ...state,
           revision: state.revision + 1,
           queue: {
-            steering: Array.isArray(event.steeringMessages)
-              ? event.steeringMessages
-              : [],
-            followUp: Array.isArray(event.followUpMessages)
-              ? event.followUpMessages
-              : [],
+            /* pi's agent-session names the lists `steering`/`followUp`;
+               older builds said `steeringMessages`/`followUpMessages`. */
+            steering: queueList(event.steering ?? event.steeringMessages),
+            followUp: queueList(event.followUp ?? event.followUpMessages),
           },
         },
         coarse: true,
