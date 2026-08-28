@@ -30,6 +30,8 @@ describe("the Shells view", () => {
       draw: null,
       sessions: [],
       frame: null,
+      stage: { key: null, open: () => {}, close: () => {} },
+      rail: false,
       dispatch: (action: string, input: object) => {
         dispatched.push([action, input])
         return pending
@@ -72,6 +74,8 @@ describe("the Shells view", () => {
           draw={null}
           sessions={[shell]}
           frame={null}
+          stage={{ key: null, open: () => {}, close: () => {} }}
+          rail={false}
           dispatch={async () => ({})}
         />
       </TendViewProvider>,
@@ -88,6 +92,8 @@ describe("the Shells view", () => {
           draw={null}
           sessions={[]}
           frame={null}
+          stage={{ key: null, open: () => {}, close: () => {} }}
+          rail={false}
           dispatch={async () => {
             throw new Error("shell failed")
           }}

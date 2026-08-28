@@ -83,6 +83,8 @@ describe("the PR Babysitters view", () => {
           draw={region}
           sessions={[]}
           frame={null}
+          stage={{ key: null, open: () => {}, close: () => {} }}
+          rail={false}
           dispatch={async () => ({})}
         />
       </TendViewProvider>,
@@ -106,6 +108,8 @@ describe("the PR Babysitters view", () => {
           draw={region}
           sessions={[]}
           frame={null}
+          stage={{ key: null, open: () => {}, close: () => {} }}
+          rail={false}
           dispatch={async (action, input) => {
             dispatched.push([action, input])
             return {}
@@ -135,6 +139,8 @@ describe("the PR Babysitters view", () => {
           draw={region}
           sessions={[]}
           frame={null}
+          stage={{ key: null, open: () => {}, close: () => {} }}
+          rail={false}
           dispatch={() => pending}
         />
       </TendViewProvider>,
@@ -158,6 +164,8 @@ describe("the PR Babysitters view", () => {
           draw={region}
           sessions={[...sessions]}
           frame={null}
+          stage={{ key: null, open: () => {}, close: () => {} }}
+          rail={false}
           dispatch={async () => ({})}
         />
       </TendViewProvider>,
@@ -178,6 +186,8 @@ describe("the PR Babysitters view", () => {
           draw={{ pullRequests: [] }}
           sessions={[]}
           frame={null}
+          stage={{ key: null, open: () => {}, close: () => {} }}
+          rail={false}
           dispatch={async () => ({})}
         />
       </TendViewProvider>,
@@ -212,6 +222,8 @@ describe("the PR Babysitters view", () => {
           draw={{ pullRequests: tree }}
           sessions={[]}
           frame={null}
+          stage={{ key: null, open: () => {}, close: () => {} }}
+          rail={false}
           dispatch={async () => ({})}
         />
       </TendViewProvider>,
@@ -260,6 +272,8 @@ describe("the PR Babysitters view", () => {
           draw={{ pullRequests }}
           sessions={[]}
           frame={null}
+          stage={{ key: null, open: () => {}, close: () => {} }}
+          rail={false}
           dispatch={async () => ({})}
         />
       </TendViewProvider>,

@@ -33,12 +33,20 @@ import { openExternalHref } from "./external-links"
 import {
   DefaultContextView,
   TendViewProvider,
+  type DeskProps,
   type RegionProps,
+  type RegionStage,
   type SessionAffordances,
 } from "./tend-ui"
 import { publishContextViewRuntime } from "./tend-view-runtime"
 
 type ViewComponent = ComponentType<RegionProps>
+type DeskComponent = ComponentType<DeskProps>
+/** A view module: the region it default-exports, and the desk it may. */
+export type ViewModule = {
+  readonly Region: ViewComponent
+  readonly Desk: DeskComponent | null
+}
 
 const REACT_COMPONENT_TYPES = new Set([
   Symbol.for("react.forward_ref"),
@@ -61,9 +69,9 @@ const speakable = (error: unknown): string =>
 /* One import per href for the app's lifetime — the daemon serves a bundle
    immutable per fingerprint, and the href carries the fingerprint. A failed
    load leaves the map so the next snapshot render tries again. */
-const loadedViews = new Map<string, Promise<ViewComponent>>()
+const loadedViews = new Map<string, Promise<ViewModule>>()
 
-const importViewModule = async (source: string): Promise<ViewComponent> => {
+const importViewModule = async (source: string): Promise<ViewModule> => {
   publishContextViewRuntime()
   const url = URL.createObjectURL(
     new Blob([source], { type: "text/javascript" }),
@@ -74,19 +82,30 @@ const importViewModule = async (source: string): Promise<ViewComponent> => {
   } finally {
     URL.revokeObjectURL(url)
   }
-  const component = (module as { default?: unknown }).default
+  const { default: component, Desk } = module as {
+    default?: unknown
+    Desk?: unknown
+  }
   if (!isViewComponent(component)) {
     throw new Error(
       "The view module does not default-export a React component.",
     )
   }
-  return component as ViewComponent
+  /* A Desk that is not a component is the same kind of authoring mistake
+     as a bad default — named, never a silent no-desk. */
+  if (Desk !== undefined && !isViewComponent(Desk)) {
+    throw new Error("The view module's Desk export is not a React component.")
+  }
+  return {
+    Region: component as ViewComponent,
+    Desk: Desk === undefined ? null : (Desk as DeskComponent),
+  }
 }
 
-const loadView = (
+export const loadView = (
   href: string,
   fetchViewBundle: TendClientPort["fetchViewBundle"],
-): Promise<ViewComponent> => {
+): Promise<ViewModule> => {
   const cached = loadedViews.get(href)
   if (cached !== undefined) return cached
   const loading = fetchViewBundle(href).then(importViewModule)
@@ -94,6 +113,49 @@ const loadView = (
   loading.catch(() => loadedViews.delete(href))
   return loading
 }
+
+/** A region's inert hand on the stage — a harness rendering a view with no
+ *  shell behind it, or a shell that has not lent one. */
+export const noStage: RegionStage = {
+  key: null,
+  open: (key) => {
+    console.warn(`No stage here to open "${key}" on.`)
+  },
+  close: () => {},
+}
+
+/** The §8 props, built from a snapshot context — one builder for the region
+ *  and the desk, so the two never disagree about what a view is shown. */
+export const regionPropsOf = (
+  context: TendBoardContext,
+  dispatch: RegionProps["dispatch"],
+  stage: RegionStage,
+  rail: boolean,
+): RegionProps => ({
+  draw: context.draw ?? null,
+  sessions: context.sessions.map((session) => ({
+    id: session.id,
+    displayName: session.displayName,
+    alive: session.alive,
+    machine: session.machine,
+    terminal: session.terminal,
+    mail: { revision: session.mail.revision, count: session.mail.count },
+    card: {
+      context: session.card.context ?? null,
+      agent: session.card.agent,
+    },
+    ...(session.conversation === undefined
+      ? {}
+      : { conversation: { ...session.conversation } }),
+  })),
+  frame:
+    context.frame === null
+      ? null
+      : { kind: context.frame.kind, detail: context.frame.detail },
+  dispatch,
+  stage,
+  rail,
+})
 
 /* The default interior wearing the failure: Tend speaking about its own
    machinery, in the frame's critical dress, above the region as it would
@@ -156,6 +218,8 @@ export function RegionView({
   cardOrder,
   titleActions,
   onPresentationSettled,
+  stage = noStage,
+  rail = false,
 }: {
   readonly context: TendBoardContext
   readonly client: Pick<TendClientPort, "fetchViewBundle" | "dispatchAction">
@@ -175,11 +239,16 @@ export function RegionView({
    *  committed, or bounded retries have committed its existing failure
    *  fallback. */
   readonly onPresentationSettled?: (fingerprint: string) => void
+  /** The shell's stage, lent to the view; the region refuses to open a desk
+   *  its module does not export. Absent in a harness. */
+  readonly stage?: RegionStage
+  /** Whether the region stands as the rail beside a stage right now. */
+  readonly rail?: boolean
 }) {
   const href = context.view?.href ?? null
   const [loaded, setLoaded] = useState<{
     readonly href: string
-    readonly component: ViewComponent
+    readonly module: ViewModule
     readonly context: TendBoardContext
     readonly revision: number
   } | null>(null)
@@ -210,7 +279,7 @@ export function RegionView({
     setFailure((current) => (current?.href === href ? null : current))
     let cancelled = false
     loadView(href, client.fetchViewBundle).then(
-      (component) => {
+      (module) => {
         if (!cancelled) {
           failedAttempt.current = null
           reloadRetryState.current = {
@@ -218,7 +287,7 @@ export function RegionView({
             failures: 0,
             nextDelayMs: 250,
           }
-          setLoaded({ href, component, context, revision })
+          setLoaded({ href, module, context, revision })
           setFailure((current) => (current?.href === href ? null : current))
         }
       },
@@ -300,33 +369,26 @@ export function RegionView({
   const dispatch: RegionProps["dispatch"] = (action, input) =>
     client.dispatchAction(renderedContext.id, action, input)
 
-  const props: RegionProps = {
-    draw: renderedContext.draw ?? null,
-    sessions: renderedContext.sessions.map((session) => ({
-      id: session.id,
-      displayName: session.displayName,
-      alive: session.alive,
-      machine: session.machine,
-      terminal: session.terminal,
-      mail: { revision: session.mail.revision, count: session.mail.count },
-      card: {
-        context: session.card.context ?? null,
-        agent: session.card.agent,
-      },
-      ...(session.conversation === undefined
-        ? {}
-        : { conversation: { ...session.conversation } }),
-    })),
-    frame:
-      renderedContext.frame === null
-        ? null
-        : {
-            kind: renderedContext.frame.kind,
-            detail: renderedContext.frame.detail,
-          },
+  /* The stage is lent as the module can honor it: a region whose module
+     exports no Desk is told so in the console and nothing moves — the
+     press is the author's mistake, never the person's fold. */
+  const desk = loaded.module.Desk
+  const props = regionPropsOf(
+    renderedContext,
     dispatch,
-  }
-  const View = loaded.component
+    desk === null
+      ? {
+          ...stage,
+          open: (key) => {
+            console.warn(
+              `The view for "${renderedContext.id}" exports no Desk; nothing opens for "${key}".`,
+            )
+          },
+        }
+      : stage,
+    rail,
+  )
+  const View = loaded.module.Region
   return (
     <TendViewProvider
       runtime={{

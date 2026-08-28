@@ -41,6 +41,8 @@ describe("the Workers view", () => {
           draw={null}
           sessions={[]}
           frame={null}
+          stage={{ key: null, open: () => {}, close: () => {} }}
+          rail={false}
           dispatch={async () => ({})}
         />
       </TendViewProvider>,
@@ -62,6 +64,8 @@ describe("the Workers view", () => {
           draw={null}
           sessions={[worker]}
           frame={null}
+          stage={{ key: null, open: () => {}, close: () => {} }}
+          rail={false}
           dispatch={async () => ({})}
         />
       </TendViewProvider>,
@@ -95,6 +99,8 @@ describe("the Workers view", () => {
           draw={null}
           sessions={workers}
           frame={null}
+          stage={{ key: null, open: () => {}, close: () => {} }}
+          rail={false}
           dispatch={async () => ({})}
         />
       </TendViewProvider>,
@@ -145,6 +151,8 @@ describe("the Workers view", () => {
           draw={null}
           sessions={[worker]}
           frame={null}
+          stage={{ key: null, open: () => {}, close: () => {} }}
+          rail={false}
           dispatch={async () => ({})}
         />
       </TendViewProvider>,

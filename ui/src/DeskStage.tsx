@@ -1,0 +1,143 @@
+/**
+ * The desk: a context's view taking the stage for one of its own keys — a
+ * pull request, a ticket — at working size. The region beside it is the
+ * same module's default export; this is its `Desk` export, handed the same
+ * §8 props plus the key and the shell's conversation surface.
+ *
+ * Shell furniture like the Stage: the view never imports this. What it is
+ * lent — `Conversation` — is the chat panel the shell already draws for a
+ * staged conversation, placed where the view says, keyed on the session so
+ * a desk that changes its mind opens a fresh stream.
+ */
+
+import { Component, useEffect, useMemo, useState, type ReactNode } from "react"
+
+import { ChatPanel } from "./chat/ChatPanel"
+import type { TendBoardContext, TendClientPort } from "./client"
+import { loadView, regionPropsOf, type ViewModule } from "./RegionView"
+import { useContextView, type DeskProps, type RegionStage } from "./tend-ui"
+
+const speakable = (error: unknown): string =>
+  error instanceof Error && error.message.length > 0
+    ? error.message
+    : "The failure did not say why."
+
+function DeskNote({ children }: { readonly children: ReactNode }) {
+  return (
+    <p className="stage__empty" role="status">
+      {children}
+    </p>
+  )
+}
+
+/* A crash inside the desk's render leaves the stage standing with the
+   sentence, the rail live beside it; the next key mounts a fresh boundary. */
+class DeskErrorBoundary extends Component<
+  { readonly children: ReactNode },
+  { readonly message: string | null }
+> {
+  override state: { readonly message: string | null } = { message: null }
+
+  static getDerivedStateFromError(error: unknown) {
+    return { message: speakable(error) }
+  }
+
+  override render() {
+    if (this.state.message !== null) {
+      return (
+        <DeskNote>This context’s desk crashed — {this.state.message}</DeskNote>
+      )
+    }
+    return this.props.children
+  }
+}
+
+/** The conversation surface a desk may place: the shell's chat panel for
+ *  one of the context's sessions, the context read live from the runtime
+ *  so the component's identity never changes across snapshots. */
+const conversationFor = (
+  client: TendClientPort,
+): DeskProps["Conversation"] =>
+  function Conversation({ sessionId, attach }) {
+    const context = useContextView()
+    const session = context.sessions.find((candidate) => candidate.id === sessionId)
+    if (session === undefined) return null
+    return (
+      <ChatPanel
+        key={session.id}
+        client={client}
+        session={session}
+        context={context}
+        {...(attach === undefined ? {} : { attach })}
+      />
+    )
+  }
+
+export function DeskStage({
+  client,
+  context,
+  staged,
+  stage,
+}: {
+  readonly client: TendClientPort
+  /** The context whose view holds the desk, as the snapshot holds it. */
+  readonly context: TendBoardContext
+  /** The key on the stage. */
+  readonly staged: string
+  /** The region's hand on the stage, lent through to the desk. */
+  readonly stage: RegionStage
+}) {
+  const href = context.view?.href ?? null
+  const [module, setModule] = useState<{
+    readonly href: string
+    readonly module: ViewModule
+  } | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+  useEffect(() => {
+    if (href === null) return
+    let cancelled = false
+    loadView(href, client.fetchViewBundle).then(
+      (loaded) => {
+        if (!cancelled) setModule({ href, module: loaded })
+      },
+      (error) => {
+        if (!cancelled) setFailure(speakable(error))
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [href, client])
+  const Conversation = useMemo(() => conversationFor(client), [client])
+
+  const label = `${context.title} · ${staged} on stage`
+  const body = (() => {
+    if (href === null) {
+      return <DeskNote>This context has no view, so nothing opens on a desk.</DeskNote>
+    }
+    if (failure !== null) {
+      return <DeskNote>This context’s desk failed — {failure}</DeskNote>
+    }
+    if (module === null || module.href !== href) return null
+    const Desk = module.module.Desk
+    if (Desk === null) {
+      return <DeskNote>This context’s view exports no desk.</DeskNote>
+    }
+    const props = regionPropsOf(
+      context,
+      (action, input) => client.dispatchAction(context.id, action, input),
+      stage,
+      true,
+    )
+    return (
+      <DeskErrorBoundary key={`${href}:${staged}`}>
+        <Desk {...props} staged={staged} Conversation={Conversation} />
+      </DeskErrorBoundary>
+    )
+  })()
+  return (
+    <section className="stage" aria-label={label}>
+      {body}
+    </section>
+  )
+}

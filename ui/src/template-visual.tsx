@@ -6,6 +6,7 @@ import PrBabysittersView from "../../examples/contexts/pr-babysitters/tend.view"
 import PrReviewersView from "../../examples/contexts/pr-reviewers/tend.view"
 import ShellsView from "../../examples/contexts/shells/tend.view"
 import type { TendBoardContext } from "./client"
+import { noStage } from "./RegionView"
 import {
   DefaultContextView,
   Disclosure,
@@ -366,6 +367,8 @@ function TemplateRegion({
             sessions={context.sessions as RegionProps["sessions"]}
             frame={context.frame}
             dispatch={() => new Promise(() => {})}
+            stage={noStage}
+            rail={false}
           />
         </div>
       </section>

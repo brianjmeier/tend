@@ -47,6 +47,7 @@ export const DROPPABLE_SOURCES: Readonly<Record<string, DroppableSource>> =
       target: "tend-ui.tsx",
       rewrites: Object.freeze([
         Object.freeze(["./controls", "tend/ui"] as const),
+        Object.freeze(["./selection", "tend/ui"] as const),
         Object.freeze(["./client", "tend/ui"] as const),
         Object.freeze(["../../src/wire-vocabulary", "tend/ui"] as const),
       ]),
