@@ -12,12 +12,16 @@
  *
  * Framing law (M0, do not relitigate): `\n` is the ONLY delimiter — Node
  * readline also splits U+2028/U+2029, which are legal inside JSON strings —
- * with an optional trailing `\r` stripped and a 1 MiB bound per line
- * (mirrors pi-extension.ts). An oversized line is corruption: the child is
- * killed rather than resynchronized by guesswork.
+ * with an optional trailing `\r` stripped and a 32 MiB bound per line.
+ * An oversized line is a stream that lost its framing: the child is killed
+ * rather than resynchronized by guesswork.
  */
 
-const MAX_STREAM_LINE_BYTES = 1024 * 1024
+/* One JSON event per line. A resumed session replays its whole transcript,
+   and one tool result in it can run past a megabyte — that is a big line,
+   not a corrupt stream. The bound is for a stream that has lost its framing
+   (no newline ever comes), so it sits far above any honest event. */
+const MAX_STREAM_LINE_BYTES = 32 * 1024 * 1024
 const STDERR_TAIL_BYTES = 2_000
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
 /* Generous, because an agent program may stand slowly for honest reasons —
@@ -290,7 +294,7 @@ export const spawnPiRpc = async (
     let corrupt = false
     const corrupted = (): void => {
       corrupt = true
-      stderrChunks.push("[tend] a stream line exceeded 1 MiB; killing pi")
+      stderrChunks.push("[tend] a stream line exceeded 32 MiB; killing pi")
       kill()
     }
     try {

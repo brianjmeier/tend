@@ -33,6 +33,7 @@ import {
   stopDaemonLifecycle,
   stopRemoteHostingStack,
 } from "./daemon-sidecar-lifecycle"
+import { reviveRestedByDaemon } from "./boot-revive"
 import { startDaemonServer } from "./daemon-server"
 import { captureRemoteArtifactGeneration } from "./artifact-generation-capture"
 import {
@@ -411,6 +412,20 @@ const boot = bootDaemonWithRollback({
     custody.checkpoint()
     hosting.startPolling()
     custody.checkpoint()
+
+    /* Connected as it was: the conversations the previous daemon left alive
+       come back on their own, after the wire is open so boot never waits on
+       a child, through a person's own Revive so every owner hears it. A
+       stop mid-sweep ends the sweep between items. */
+    let stopping = false
+    custody.addOwner(() => {
+      stopping = true
+    })
+    void reviveRestedByDaemon({
+      document: writer.current(),
+      revive: (id) => sessions.userVerbs().revive(id),
+      stopped: () => stopping,
+    })
 
     return {
       writer,
