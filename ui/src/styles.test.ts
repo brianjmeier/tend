@@ -61,6 +61,26 @@ describe("a chip is a glance token", () => {
     expect(declaration(".tend-chip", "letter-spacing")).toBe("0.08em")
   })
 
+  /* Every context's list is the one grid: tiles at least 440px wide that
+     fill the list's own width — one column in a board column, two or three
+     on a wide stage — so a list never stretches its rows across a stage. */
+  test("the list packs tiles against its own width, never the window's", () => {
+    expect(rule(".session-grid, .card-stack__items")).toContain(
+      "grid-cols-[repeat(auto-fill,minmax(min(440px,100%),1fr))]",
+    )
+    /* The folder body shares the law rather than restating it. */
+    expect(rule(".card-stack__items")).not.toContain("grid-cols")
+  })
+
+  /* A list dealt inside a stack (prs: a plate of sessions under a section
+     title) spans the stack's row; otherwise the stack hands the plate one
+     440px track and the list inside it never tiles past one column. */
+  test("a list inside a stack takes the whole row, and tiles itself", () => {
+    expect(rule(".card-stack__item:has(> .card-stack__press > .session-grid)")).toContain(
+      "col-span-full",
+    )
+  })
+
   /* A row of chips is one line: a second row would push every card under it
      down the column. What did not fit waits behind the row's +N. */
   test("a row of them never wraps to a second line", () => {

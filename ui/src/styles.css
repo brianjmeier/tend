@@ -1388,8 +1388,27 @@ select:focus-visible {
   @apply max-w-[300px] text-critical-text font-mono text-note leading-[1.35];
 }
 
+/* The one list law every context draws through — the plain list
+   (`SessionList`) and the open folder's body (`CardStack`) alike: tiles at
+   least 440px wide that fill their container — one column in a board
+   column or the rail, two or three on a wide stage — measured against the
+   list itself, never the window. A list of rows stretched across a wide
+   stage reads as a list of empty space. */
+.session-grid, .card-stack__items {
+  @apply grid grid-cols-[repeat(auto-fill,minmax(min(440px,100%),1fr))];
+}
+
+/* A list dealt inside a stack (a plate of sessions under a section
+   title) is not a tile: it takes the stack's whole row, and its own
+   grid does the tiling. Otherwise the two grids nest — the stack hands
+   the plate one 440px track and the list inside it never gets past one
+   column, however wide the window. */
+.card-stack__item:has(> .card-stack__press > .session-grid) {
+  @apply col-span-full;
+}
+
 .session-grid {
-  @apply grid grid-cols-1 gap-2;
+  @apply gap-2;
 }
 
 .session-card {
@@ -2972,7 +2991,7 @@ select:focus-visible {
 }
 
 .card-stack__items {
-  @apply relative grid gap-2.5;
+  @apply relative gap-2.5;
 }
 
 /* Pressed (the base state): each card sits on the pile at the top,
@@ -3102,7 +3121,10 @@ select:focus-visible {
 }
 
 .tend-stack {
-  @apply grid gap-4.5;
+  /* One column, clamped to the stack's own width: an `auto` track grows to
+     the widest nowrap thing inside it (a long section label) and every card
+     beneath then overflows the rail. */
+  @apply grid grid-cols-[minmax(0,_1fr)] gap-4.5;
 }
 
 /* ————— the workspace: one split tree under the app bar —————
@@ -3238,10 +3260,6 @@ select:focus-visible {
 /* The + and its unplaced badge: the way contexts enter the workspace. */
 .workspace-tab-add {
   @apply relative flex-none inline-flex;
-}
-
-.workspace-tab-add > .icon-button {
-  @apply w-7 h-7;
 }
 
 .workspace-tab-add__badge {
