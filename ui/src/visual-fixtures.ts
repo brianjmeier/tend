@@ -7,11 +7,16 @@
  * `-dark` sibling can be compared like-for-like.
  */
 
+import type { BoardRecord } from "../../src/board-geometry"
+import { applyOpsLocally } from "./boards/apply-ops"
+import type { BoardOp } from "../../src/tend/index"
 import type {
+  FakeTendClient,
   FakeTendClientOptions,
   TendArchivedSession,
   TendBoardContext,
   TendBoardMachinePin,
+  TendChatPort,
   TendClientState,
   TendSessionMessage,
   TendSessionVerbsPort,
@@ -252,6 +257,173 @@ const denseContexts: readonly TendBoardContext[] = Array.from(
   },
 )
 
+/* A planner conversation holding a whiteboard — the S0 experience: open
+   its card and the stage splits, the drawing beside the chat. Labelled
+   rects, two arrows, an ellipse, a freehand path, one shape linked to a
+   worker on the snapshot, one selected. */
+const conversationGlance = (
+  status: "idle" | "running" | "waiting",
+): NonNullable<TendBoardContext["sessions"][number]["conversation"]> => ({
+  program: "pi",
+  status,
+  revision: 3,
+  epoch: 1,
+  pendingRequests: status === "waiting" ? 1 : 0,
+  model: "litellm/gpt-5.6-sol",
+})
+
+const whiteboardContexts: readonly TendBoardContext[] = [
+  context("planner", "Planner", [
+    {
+      ...session("sess-plan", "Notifications rollout"),
+      conversation: {
+        ...conversationGlance("idle"),
+        boards: {
+          plan: {
+            name: "rollout",
+            revision: 4,
+            shapes: [
+              { id: "intake", kind: "rect", x: 40, y: 60, w: 160, h: 56, text: "intake\nparse the feed" },
+              { id: "rank", kind: "rect", x: 300, y: 60, w: 160, h: 56, text: "rank\nby project" },
+              { id: "deliver", kind: "ellipse", x: 560, y: 48, w: 180, h: 80, text: "deliver\ntop bar" },
+              { id: "a1", kind: "arrow", from: "intake", to: "rank", text: "then" },
+              { id: "a2", kind: "arrow", from: "rank", to: "deliver" },
+              { id: "worker", kind: "rect", x: 300, y: 200, w: 160, h: 56, text: "rank worker", link: { session: "sess-w1" } },
+              { id: "a3", kind: "arrow", from: "rank", to: "worker" },
+              { id: "note", kind: "text", x: 40, y: 220, text: "model: sol, thinking high" },
+              { id: "gate", kind: "diamond", x: 40, y: 300, w: 160, h: 80, text: "green?" },
+              { id: "gate-line", kind: "line", from: "gate", to: "worker" },
+              {
+                id: "scribble",
+                kind: "path",
+                points: [
+                  { x: 560, y: 200 }, { x: 580, y: 180 }, { x: 610, y: 210 }, { x: 640, y: 176 },
+                  { x: 670, y: 214 }, { x: 700, y: 184 },
+                ],
+              },
+              /* An arrow to a shape the board no longer holds: draws nothing. */
+              { id: "dangling", kind: "arrow", from: "deliver", to: "gone" },
+              /* A link whose session left the snapshot: the last name seen
+                 (here never seen — the id), greyed, and `gone`. */
+              { id: "old", kind: "rect", x: 560, y: 300, w: 160, h: 56, text: "first reviewer", link: { session: "sess-r9" } },
+            ],
+            selection: ["rank"],
+          },
+          scratch: { revision: 1, shapes: [] },
+        },
+      },
+    },
+    /* No boards yet: the stage shows the one control that starts one. */
+    { ...session("sess-fresh", "Metrics Q&A"), conversation: conversationGlance("idle") },
+  ]),
+  context("workers", "Workers", [
+    {
+      ...session("sess-w1", "TICKET-114 · rank worker"),
+      conversation: {
+        ...conversationGlance("running"),
+        /* The agent's own hand line, long enough to be cut inside the box. */
+        statusLine: "ranking 212 items by project — 40% through the feed, two duplicates folded",
+      },
+    },
+    session("sess-w2", "TICKET-118 · journal export"),
+  ]),
+]
+
+/* A running conversation with a queue: the agent is mid-answer, one steer
+   waits for the next tool call, one follow-up for the settle — the rows
+   below the live work say "sent, not read" without a daemon. */
+const queuedContexts: readonly TendBoardContext[] = [
+  context("planner", "Planner", [
+    { ...session("sess-plan", "Notifications rollout"), conversation: conversationGlance("running") },
+  ]),
+]
+const queuedChat: TendChatPort = {
+  subscribe: (_id, handlers) => {
+    queueMicrotask(() => {
+      handlers.onLine({ kind: "hello", epoch: 1 })
+      handlers.onLine({
+        kind: "snapshot",
+        state: {
+          epoch: 1,
+          revision: 1,
+          status: "running",
+          messages: [
+            { role: "user", content: "draw the rollout plan for notifications" },
+            {
+              role: "assistant",
+              content: [{ type: "text", text: "Starting from the intake: the feed parser is the first box, ranking the second." }],
+              stopReason: "toolUse",
+            },
+          ],
+          queue: {
+            steering: ["also check the tests before you rank"],
+            followUp: ["then bump the version and install"],
+          },
+          model: "GPT-5.6 Sol",
+          thinkingLevel: "high",
+        },
+      })
+      handlers.onLine({
+        kind: "progress",
+        revision: 2,
+        event: { type: "message_start", message: { role: "assistant", content: [] } },
+      })
+      handlers.onLine({
+        kind: "progress",
+        revision: 3,
+        event: {
+          type: "message_update",
+          assistantMessageEvent: {
+            type: "text_delta",
+            contentIndex: 0,
+            delta: "Reading the feed module now to size the parser box",
+          },
+        },
+      })
+    })
+    return () => {}
+  },
+  transcript: () => Promise.resolve({}),
+  prompt: () => Promise.resolve(),
+  abort: () => Promise.resolve(),
+  respond: () => Promise.resolve(),
+  configure: () => Promise.resolve(),
+  agentInfo: () =>
+    Promise.resolve({
+      commands: { commands: [] },
+      models: { models: [{ id: "gpt-5.6-sol", name: "GPT-5.6 Sol", provider: "litellm" }] },
+      thinkingLevels: { levels: ["low", "high"] },
+      stats: {},
+    }),
+}
+
+/* A conversation the harness can stage: the stream says hello and settles
+   idle, so the chat prints beside the drawing without a daemon. */
+const settledChat: TendChatPort = {
+  subscribe: (_id, handlers) => {
+    queueMicrotask(() => {
+      handlers.onLine({ kind: "hello", epoch: 1 })
+      handlers.onLine({
+        kind: "snapshot",
+        state: { epoch: 1, revision: 1, status: "idle", messages: [], model: "GPT-5.6 Sol", thinkingLevel: "high" },
+      })
+    })
+    return () => {}
+  },
+  transcript: () => Promise.resolve({}),
+  prompt: () => Promise.resolve(),
+  abort: () => Promise.resolve(),
+  respond: () => Promise.resolve(),
+  configure: () => Promise.resolve(),
+  agentInfo: () =>
+    Promise.resolve({
+      commands: { commands: [] },
+      models: { models: [{ id: "gpt-5.6-sol", name: "GPT-5.6 Sol", provider: "litellm" }] },
+      thinkingLevels: { levels: ["low", "high"] },
+      stats: {},
+    }),
+}
+
 const ready = (
   contexts: readonly TendBoardContext[],
   appearance: TendSettings["appearance"] = "light",
@@ -334,6 +506,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "mail-dark": ready(mailContexts, "dark"),
   dense: ready(denseContexts),
   "dense-dark": ready(denseContexts, "dark"),
+  whiteboard: ready(whiteboardContexts),
+  "whiteboard-dark": ready(whiteboardContexts, "dark"),
+  "chat-queued": ready(queuedContexts),
+  "chat-queued-dark": ready(queuedContexts, "dark"),
   machines: ready(machineContexts, "light", machinePins),
   "machines-dark": ready(machineContexts, "dark", machinePins),
   /* The Session-history drawer's world: open it from the app bar's box; the
@@ -434,6 +610,54 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
      state after clicking the global action without a daemon racing it away. */
   pending: { reloadContext: () => new Promise(() => {}) },
   "pending-dark": { reloadContext: () => new Promise(() => {}) },
+  /* The whiteboard's daemon: a patch lands on the snapshot the way the
+     real one would, so the pen can be tried without a daemon. */
+  whiteboard: { chat: settledChat, patchBoard: applyWhiteboardPatch },
+  "whiteboard-dark": { chat: settledChat, patchBoard: applyWhiteboardPatch },
+  "chat-queued": { chat: queuedChat },
+  "chat-queued-dark": { chat: queuedChat },
+}
+
+/* The harness's stand-in for the daemon's board update: the ops the pen
+   sends, applied to the fixture's snapshot and republished. Only the ops
+   the pen uses; the daemon's own applier is the law. */
+let whiteboardClient: FakeTendClient | undefined
+export const wireVisualWhiteboard = (client: FakeTendClient): void => {
+  whiteboardClient = client
+}
+async function applyWhiteboardPatch(input: {
+  session?: string
+  board: string
+  ops: BoardOp[]
+}): Promise<void> {
+  const client = whiteboardClient
+  if (client === undefined) return
+  const state = client.getState()
+  if (state.status !== "ready" || state.snapshot === undefined) return
+  const apply = (board: BoardRecord | undefined) => applyOpsLocally(board, input.ops)
+  client.publish({
+    ...state,
+    snapshot: {
+      ...state.snapshot,
+      contexts: state.snapshot.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) => {
+          if (session.id !== input.session || session.conversation === undefined) return session
+          const boards = { ...(session.conversation.boards ?? {}) }
+          const next = apply(boards[input.board])
+          if (next === undefined) delete boards[input.board]
+          else boards[input.board] = next
+          return {
+            ...session,
+            conversation: {
+              ...session.conversation,
+              ...(Object.keys(boards).length === 0 ? {} : { boards }),
+            },
+          }
+        }),
+      })),
+    },
+  })
 }
 
 /** The fake-client options a state needs beside its snapshot, when it does. */

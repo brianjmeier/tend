@@ -1,0 +1,85 @@
+/**
+ * The glance: what a linked shape prints of its session, as pure logic.
+ *
+ * The one crossing between the Board and the rest of Tend is a
+ * shape's `link.session`. What that link paints is the session's own
+ * facts — the state word the session card prints, the agent's hand line
+ * (its `setStatus`, the one sanctioned sentence on a glance) — and never
+ * a count or a sentence of ours. A link whose session has left the
+ * snapshot prints the last name the canvas saw for it, greyed, and the
+ * word `gone`; the link itself stands until a hand unlinks it (Q27a).
+ *
+ * The print must stay inside the geometry the author drew, so a line is
+ * cut to the width it has, with an ellipsis — mono at the glance's size
+ * is about GLANCE_CHAR_PX wide per character, which is enough to know
+ * where to cut without measuring.
+ */
+
+import type { TendBoardSession } from "../client"
+
+/** The word the session card prints for a session's state (`SessionState`
+ *  in tend-ui): the whiteboard prints the same one beside a linked shape. */
+export const sessionStateWord = (session: TendBoardSession): string => {
+  const conversation = session.conversation
+  if (conversation !== undefined && session.alive) {
+    if (conversation.status === "waiting") return "needs you"
+    if (conversation.status === "running") return "running"
+    return "settled"
+  }
+  return session.alive ? "running" : "resting"
+}
+
+/** The dot's tone: the living states the card stamps, the quiet ones, and
+ *  the one for a session that is no longer on the snapshot. */
+export type GlanceTone = "running" | "needs-you" | "settled" | "resting" | "gone"
+
+export type Glance = {
+  readonly tone: GlanceTone
+  /** The session's display name (or id), for the label and the tooltip. */
+  readonly name: string
+  /** The line inside a box: the state word and the hand line. */
+  readonly line: string
+  /** The line beneath a shape with no interior: name and word. */
+  readonly beneath: string
+  /** The state word alone, and the agent's hand line when it has one —
+   *  the card inside a linked box prints them on their own lines. */
+  readonly word: string
+  readonly hand?: string
+  readonly gone: boolean
+}
+
+/** A session's glance — or, for a session the snapshot no longer holds,
+ *  the last name seen for it (the id when never seen) and `gone`. */
+export const glanceOf = (
+  sessionId: string,
+  session: TendBoardSession | undefined,
+  lastKnownName: string | undefined,
+): Glance => {
+  if (session === undefined) {
+    const name = lastKnownName !== undefined && lastKnownName.length > 0 ? lastKnownName : sessionId
+    return { tone: "gone", name, line: `${name} · gone`, beneath: `${name} · gone`, word: "gone", gone: true }
+  }
+  const name = session.displayName.length > 0 ? session.displayName : session.id
+  const word = sessionStateWord(session)
+  const hand = session.conversation?.statusLine
+  const tone: GlanceTone = word === "needs you" ? "needs-you" : (word as GlanceTone)
+  return {
+    tone,
+    name,
+    line: hand === undefined || hand.length === 0 ? word : `${word} · ${hand}`,
+    beneath: `${name} · ${word}`,
+    word,
+    ...(hand === undefined || hand.length === 0 ? {} : { hand }),
+    gone: false,
+  }
+}
+
+/** Mono at the glance's size is about this wide per character. */
+export const GLANCE_CHAR_PX = 6.3
+
+/** The line cut to a width, with an ellipsis when it does not fit. */
+export const fitLine = (text: string, widthPx: number): string => {
+  const room = Math.max(1, Math.floor(widthPx / GLANCE_CHAR_PX))
+  if (text.length <= room) return text
+  return room <= 1 ? "…" : `${text.slice(0, room - 1).trimEnd()}…`
+}

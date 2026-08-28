@@ -203,6 +203,12 @@ export const createLiveTendClient = (): TendClientPort => {
     releaseContext: async (contextId) => {
       await rpc("host.release", { contextId })
     },
+    configureContext: async (contextId, change) => {
+      await rpc("contexts.configure", { contextId, model: change.model })
+    },
+    patchBoard: async (input) => {
+      await rpc("board.patch", input)
+    },
     sessions: {
       kill: async (id) => {
         await rpc("sessions.kill", { id })

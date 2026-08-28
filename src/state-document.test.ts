@@ -6,6 +6,7 @@ import {
   frameOf,
   projectSnapshot,
   type StateDocument,
+  projectContext,
 } from "./state-document"
 import { FRAME_KINDS } from "./wire-vocabulary"
 
@@ -417,6 +418,95 @@ describe("decodeStateDocument", () => {
     )
   })
 
+  test("the daemon's rest mark rides the run record as `true` or not at all, and never reaches the wire", () => {
+    const document = populatedDocument()
+    const marked: StateDocument = {
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) => ({
+          ...session,
+          run: {
+            kind: "conversation" as const,
+            program: "pi",
+            sessionFile: "/state/conversations/sess-a1.jsonl",
+            summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 },
+            restedByDaemon: true as const,
+          },
+        })),
+      })),
+    }
+    const raw = JSON.parse(JSON.stringify(marked))
+    expect(decodeStateDocument(raw)).toEqual(marked)
+    const projected = projectSnapshot(marked).contexts[0]!.sessions[0]!
+    expect(JSON.stringify(projected)).not.toContain("restedByDaemon")
+    /* A document written before the key restores without it. */
+    const bare = JSON.parse(JSON.stringify(marked))
+    delete bare.contexts[0].sessions[0].run.restedByDaemon
+    const restored = decodeStateDocument(bare).contexts[0]!.sessions[0]!.run
+    expect(restored && Object.hasOwn(restored, "restedByDaemon")).toBe(false)
+    /* The mark is a fact, not a flag: false is refused. */
+    const off = JSON.parse(JSON.stringify(marked))
+    off.contexts[0].sessions[0].run.restedByDaemon = false
+    expect(() => decodeStateDocument(off)).toThrow(/restedByDaemon must be true/)
+  })
+
+  test("a conversation's boards round-trip inside its run; the wire carries a copy; a stray key refuses", () => {
+    const board = {
+      name: "plan",
+      revision: 2,
+      shapes: [
+        { id: "a", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "parser" },
+        { id: "w", kind: "rect" as const, x: 200, y: 0, w: 100, h: 40, link: { session: "sess-w" } },
+        { id: "aw", kind: "arrow" as const, from: "a", to: "w" },
+      ],
+      selection: ["a"],
+    }
+    const document = populatedDocument()
+    const withBoards: StateDocument = {
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) => ({
+          ...session,
+          run: {
+            kind: "conversation" as const,
+            program: "pi",
+            sessionFile: "/state/conversations/sess-a1.jsonl",
+            summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
+            boards: { plan: board },
+          },
+        })),
+      })),
+    }
+    const raw = JSON.parse(JSON.stringify(withBoards))
+    expect(decodeStateDocument(raw)).toEqual(withBoards)
+
+    const projected = projectSnapshot(withBoards).contexts[0]!.sessions[0]!
+    expect(projected.conversation?.boards).toEqual({ plan: board })
+    expect(projected.conversation?.boards?.plan).not.toBe(board)
+    /* A conversation without boards puts no key on the wire. */
+    const bare = JSON.parse(JSON.stringify(withBoards))
+    delete bare.contexts[0].sessions[0].run.boards
+    expect(
+      Object.hasOwn(
+        projectSnapshot(decodeStateDocument(bare)).contexts[0]!.sessions[0]!.conversation!,
+        "boards",
+      ),
+    ).toBe(false)
+
+    const stray = JSON.parse(JSON.stringify(withBoards))
+    stray.contexts[0].sessions[0].run.boards.plan.shapes[0].fill = "red"
+    expect(() => decodeStateDocument(stray)).toThrow(/run\.boards\.plan\.shapes\[0\] carries an unknown key "fill"/)
+    const empty = JSON.parse(JSON.stringify(withBoards))
+    empty.contexts[0].sessions[0].run.boards = {}
+    expect(() => decodeStateDocument(empty)).toThrow(/at least one board/)
+    /* Boards are a conversation's: a terminal run does not know the key. */
+    const terminal = JSON.parse(JSON.stringify(withBoards))
+    terminal.contexts[0].sessions[0].run = { kind: "terminal", boards: { plan: board } }
+    expect(() => decodeStateDocument(terminal)).toThrow(/boards/)
+  })
+
   test("a session written before runs existed restores with no run", () => {
     const raw = JSON.parse(JSON.stringify(populatedDocument()))
     expect(Object.hasOwn(raw.contexts[0].sessions[0], "run")).toBe(false)
@@ -564,6 +654,28 @@ describe("decodeStateDocument", () => {
     const extra = JSON.parse(JSON.stringify(populatedDocument()))
     extra.contexts[0].pendingVersion.extra = true
     expect(() => decodeStateDocument(extra)).toThrow(/extra/)
+  })
+
+  test("a context's defaults are optional, exact, and survive the round trip", () => {
+    const raw = JSON.parse(JSON.stringify(populatedDocument()))
+    raw.contexts[0].defaults = { model: { provider: "litellm", modelId: "gpt-5.6" } }
+    const decoded = decodeStateDocument(raw)
+    expect(decoded.contexts[0].defaults).toEqual({
+      model: { provider: "litellm", modelId: "gpt-5.6" },
+    })
+    /* The wire carries them whole, as its own copy. */
+    const projected = projectContext(decoded.contexts[0])
+    expect(projected.defaults).toEqual(decoded.contexts[0].defaults)
+    expect(projected.defaults).not.toBe(decoded.contexts[0].defaults)
+    /* Absent means absent — never an empty object on the wire. */
+    expect("defaults" in projectContext(decodeStateDocument(populatedDocument()).contexts[0])).toBe(false)
+
+    const stray = JSON.parse(JSON.stringify(raw))
+    stray.contexts[0].defaults.thinking = "high"
+    expect(() => decodeStateDocument(stray)).toThrow(/thinking/)
+    const partial = JSON.parse(JSON.stringify(raw))
+    delete partial.contexts[0].defaults.model.modelId
+    expect(() => decodeStateDocument(partial)).toThrow(/modelId/)
   })
 
   test("a non-integer revision is refused", () => {

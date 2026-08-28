@@ -32,6 +32,11 @@ import {
   type FrameKind,
 } from "./wire-vocabulary"
 import type { MessageAuthor, SessionMessage } from "./tend/index"
+import {
+  cloneBoards,
+  decodeBoards,
+  type BoardsRecord,
+} from "./board-geometry"
 
 // ---------------------------------------------------------------------------
 // The document
@@ -109,6 +114,20 @@ export type RunRecord =
       sessionFile: string
       summary: ConversationSummary
       configured?: ConversationConfigured
+      /** The conversation's whiteboards, by id — geometry both hands draw
+       *  (`board.patch`), never read by Tend. Only a conversation carries
+       *  them, so the key lives in this arm: a terminal session with a board
+       *  is unrepresentable, not policed. Absent = none, and every document
+       *  written before boards existed restores unchanged. */
+      boards?: BoardsRecord
+      /** Written by the daemon when IT rested this conversation — a boot
+       *  reconciling a crashed daemon's children, or a graceful stop — never
+       *  by a person's or a verb's rest. The next boot revives what carries
+       *  it, so a worker that was connected when the daemon left is connected
+       *  again before anyone looks. Cleared the moment a revive is attempted.
+       *  Absent = not the daemon's doing; documents written before the key
+       *  restore unchanged. */
+      restedByDaemon?: true
     }
 
 /**
@@ -148,11 +167,20 @@ export type SessionRecord = {
  *  resources, and nothing else. */
 export type SessionLifecycleOwner = { contextId: string }
 
+/** What a context's new sessions wear unless told otherwise — the user's
+ *  setting on the context, not the code's: it survives reloads and travels
+ *  the wire so every renderer shows the same default. Absent means the
+ *  agent profile decides, as it always did. */
+export type ContextDefaults = {
+  model?: { provider: string; modelId: string }
+}
+
 export type ContextRecord = {
   id: string
   title: string
   /** The owning writer revision of the last user-visible context change. */
   updatedRevision: number
+  defaults?: ContextDefaults
   /** The context's region draw — opaque. */
   draw: unknown
   view: { href: string; fingerprint: string } | null
@@ -225,7 +253,12 @@ export const frameOf = (
 /** The conversation summary as the wire carries it: the document's summary
  *  plus the program id, so a card can say what agent it is glancing at.
  *  Absent from the wire session = a terminal session. */
-export type WireConversationSummary = ConversationSummary & { program: string }
+export type WireConversationSummary = ConversationSummary & {
+  program: string
+  /** The boards ride the snapshot whole — they are the drawing itself,
+   *  bounded like a mailbox, and every renderer paints the same one. */
+  boards?: BoardsRecord
+}
 
 export type WireSession = {
   id: string
@@ -243,6 +276,7 @@ export type WireContext = {
   id: string
   title: string
   updatedRevision: number
+  defaults?: ContextDefaults
   draw: unknown
   view: { href: string; fingerprint: string } | null
   pendingVersion: { fingerprint: string } | null
@@ -273,10 +307,19 @@ export type WireSnapshot = {
 /** One context's public face. Keeping this projection singular lets the
  *  writer detect visible changes without teaching it the document internals
  *  that must remain private. */
+export const cloneContextDefaults = (
+  defaults: ContextDefaults,
+): ContextDefaults => ({
+  ...(defaults.model === undefined ? {} : { model: { ...defaults.model } }),
+})
+
 export const projectContext = (context: ContextRecord): WireContext => ({
   id: context.id,
   title: context.title,
   updatedRevision: context.updatedRevision,
+  ...(context.defaults === undefined
+    ? {}
+    : { defaults: cloneContextDefaults(context.defaults) }),
   draw: context.draw,
   view: context.view === null ? null : { ...context.view },
   pendingVersion:
@@ -299,6 +342,9 @@ export const projectContext = (context: ContextRecord): WireContext => ({
           conversation: {
             program: session.run.program,
             ...session.run.summary,
+            ...(session.run.boards === undefined
+              ? {}
+              : { boards: cloneBoards(session.run.boards) }),
           },
         }
       : {}),
@@ -608,14 +654,21 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
     expectKeys(
       record,
       ["kind", "program", "sessionFile", "summary"],
-      ["configured"],
+      ["configured", "boards", "restedByDaemon"],
       where,
     )
+    if (
+      Object.hasOwn(record, "restedByDaemon") &&
+      record.restedByDaemon !== true
+    ) {
+      refuse(`${where}.restedByDaemon must be true when present`)
+    }
     return {
       kind: "conversation",
       program: expectString(record.program, `${where}.program`),
       sessionFile: expectString(record.sessionFile, `${where}.sessionFile`),
       summary: decodeConversationSummary(record.summary, `${where}.summary`),
+      ...(record.restedByDaemon === true ? { restedByDaemon: true as const } : {}),
       ...(record.configured === undefined
         ? {}
         : {
@@ -624,6 +677,9 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
               `${where}.configured`,
             ),
           }),
+      ...(Object.hasOwn(record, "boards")
+        ? { boards: decodeBoards(record.boards, `${where}.boards`, refuse) }
+        : {}),
     }
   }
   refuse(`${where}.kind must be "terminal" or "conversation"`)
@@ -719,6 +775,26 @@ const decodePendingVersion = (
   }
 }
 
+/** The user's defaults on a context: only the keys the record knows, each
+ *  in its exact shape — a stray key here is a document nobody wrote. */
+export const decodeContextDefaults = (
+  value: unknown,
+  where: string,
+): ContextDefaults => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectKeys(value, [], ["model"], where)
+  const defaults: ContextDefaults = {}
+  if (Object.hasOwn(value, "model")) {
+    if (!isRecord(value.model)) refuse(`${where}.model must be an object`)
+    expectKeys(value.model, ["provider", "modelId"], [], `${where}.model`)
+    defaults.model = {
+      provider: expectString(value.model.provider, `${where}.model.provider`),
+      modelId: expectString(value.model.modelId, `${where}.model.modelId`),
+    }
+  }
+  return defaults
+}
+
 const decodeContext = (value: unknown, where: string): ContextRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
@@ -733,7 +809,7 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
       "conditions",
       "sessions",
     ],
-    ["updatedRevision"],
+    ["updatedRevision", "defaults"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -748,6 +824,9 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
     updatedRevision: Object.hasOwn(record, "updatedRevision")
       ? expectRevision(record.updatedRevision, `${where}.updatedRevision`)
       : 0,
+    ...(Object.hasOwn(record, "defaults")
+      ? { defaults: decodeContextDefaults(record.defaults, `${where}.defaults`) }
+      : {}),
     draw: record.draw,
     view: decodeView(record.view, `${where}.view`),
     pendingVersion: decodePendingVersion(

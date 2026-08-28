@@ -1,11 +1,14 @@
 /** The reading daemon's snapshot: local state plus last-good remote states. */
 
+import { cloneBoards } from "./board-geometry"
 import {
   sameVisibleContext,
   type FrameCondition,
   type WireContext,
   type WireMachinePin,
+  type WireSession,
   type WireSnapshot,
+  cloneContextDefaults,
 } from "./state-document"
 import {
   duplicateContextMessage,
@@ -80,8 +83,20 @@ type MachineState = {
   readonly observedSnapshotContexts: Set<string>
 }
 
+const cloneConversation = (
+  conversation: NonNullable<WireSession["conversation"]>,
+): NonNullable<WireSession["conversation"]> => ({
+  ...conversation,
+  ...(conversation.boards === undefined
+    ? {}
+    : { boards: cloneBoards(conversation.boards) }),
+})
+
 const cloneContext = (context: WireContext): WireContext => ({
   ...context,
+  ...(context.defaults === undefined
+    ? {}
+    : { defaults: cloneContextDefaults(context.defaults) }),
   view: context.view === null ? null : { ...context.view },
   pendingVersion:
     context.pendingVersion === null ? null : { ...context.pendingVersion },
@@ -91,7 +106,7 @@ const cloneContext = (context: WireContext): WireContext => ({
     card: { ...session.card },
     ...(session.conversation === undefined
       ? {}
-      : { conversation: { ...session.conversation } }),
+      : { conversation: cloneConversation(session.conversation) }),
   })),
   frame: context.frame === null ? null : { ...context.frame },
 })
@@ -275,7 +290,7 @@ export const createSnapshotMerger = (options: {
                 card: { ...session.card },
                 ...(session.conversation === undefined
                   ? {}
-                  : { conversation: { ...session.conversation } }),
+                  : { conversation: cloneConversation(session.conversation) }),
               })
             }
           }

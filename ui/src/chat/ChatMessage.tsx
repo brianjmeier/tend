@@ -15,14 +15,18 @@ import {
   ChevronRight,
   FileText,
   Globe,
+  MousePointerClick,
   Pencil,
+  Shapes,
   Terminal,
   Wrench,
   type LucideIcon,
 } from "lucide-react"
 import { memo, useState, type ReactNode } from "react"
 
-import type { ChatEntry, LiveTail, ToolCallView } from "./chat-session"
+import { splitBoardDelta } from "../boards/board-delta"
+import { splitPromptBlocks, type PromptBlock } from "./prompt-blocks"
+import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "./chat-session"
 import type { Json, PendingRequest } from "./chat-protocol"
 import { Markdown } from "./chat-markdown"
 import {
@@ -187,6 +191,22 @@ const TraceRow = ({
   </div>
 )
 
+/** The board delta under a user message: one folded row, closed by default. */
+const BoardDeltaCard = ({ summary, delta }: { summary: string; delta: string }) => {
+  const [open, setOpen] = useState(false)
+  return (
+    <TraceRow
+      icon={Shapes}
+      open={open}
+      onToggle={() => setOpen((held) => !held)}
+      headClassName="chat-board-delta__head"
+      body={<pre className="chat-tool__output">{delta}</pre>}
+    >
+      <span className="chat-trace__label">{summary === "" ? "board" : summary}</span>
+    </TraceRow>
+  )
+}
+
 export const ToolCallCard = ({ tool }: { tool: ToolCallView }) => {
   const kind = kindOf(tool.toolName)
   /* tri-state: null = the card decides (running/error open), true/false = the
@@ -268,15 +288,58 @@ export const speakerOf = (entry: ChatEntry): Speaker => {
   }
 }
 
+/** Any other block that rode along — a desk's selection — folds the same
+ *  way, named by its header and how many lines it carried. */
+const AttachedBlockCard = ({ block }: { block: PromptBlock }) => {
+  const [open, setOpen] = useState(false)
+  const lines = block.text.split("\n").length - 1
+  return (
+    <TraceRow
+      icon={MousePointerClick}
+      open={open}
+      onToggle={() => setOpen((held) => !held)}
+      headClassName="chat-attached-block__head"
+      body={<pre className="chat-tool__output">{block.text}</pre>}
+    >
+      <span className="chat-trace__label">
+        {block.name} · {lines} line{lines === 1 ? "" : "s"}
+      </span>
+    </TraceRow>
+  )
+}
+
+/** The user's own words print; every block that rode along — the board
+ *  delta, a desk's selection — folds beneath them in the trace idiom, named
+ *  by what it carried. */
+const UserWords = ({ text, imageCount }: { text: string; imageCount: number }) => {
+  const { words, blocks } = splitPromptBlocks(text)
+  return (
+    <>
+      {words === "" ? null : <p className="chat-user-text">{words}</p>}
+      {imageCount > 0 ? (
+        <span className="chat-attachment-note">{imageCount} image{imageCount > 1 ? "s" : ""}</span>
+      ) : null}
+      {blocks.map((block) =>
+        block.name === "board" ? (
+          <BoardDeltaCard
+            key={block.text}
+            summary={splitBoardDelta(block.text).summary}
+            delta={block.text}
+          />
+        ) : (
+          <AttachedBlockCard key={block.text} block={block} />
+        ),
+      )}
+    </>
+  )
+}
+
 const EntryBody = ({ entry, continues }: { entry: ChatEntry; continues: boolean }) => {
   switch (entry.kind) {
     case "user":
       return (
         <div className={`chat-turn chat-turn--user${entry.local ? " chat-turn--pending" : ""}`}>
-          <p className="chat-user-text">{entry.text}</p>
-          {entry.imageCount > 0 ? (
-            <span className="chat-attachment-note">{entry.imageCount} image{entry.imageCount > 1 ? "s" : ""}</span>
-          ) : null}
+          <UserWords text={entry.text} imageCount={entry.imageCount} />
         </div>
       )
     case "assistant":
@@ -334,6 +397,26 @@ export const LiveTailView = ({ live, continues }: { live: LiveTail; continues: b
     {live.tools.map((tool) => (
       <ToolCallCard key={tool.toolCallId} tool={tool} />
     ))}
+  </div>
+)
+
+/* ————— a message the agent has not read yet ————— */
+
+/** A queued row stands BELOW the agent's live work — where it is in the
+ *  conversation: sent, not read. The outline (not the filled bubble) says
+ *  unread; solid accent = after the current tool call, dashed = once the
+ *  turn settles. When pi folds it in, the row leaves and the filled bubble
+ *  prints above the answer it actually shaped. */
+export const QueuedTurn = ({ queued }: { queued: QueuedMessage }) => (
+  <div
+    className="chat-turn chat-turn--user chat-turn--queued"
+    data-mode={queued.mode}
+    aria-label={queued.mode === "steer" ? "queued for the next tool call" : "queued for when the turn is done"}
+  >
+    <UserWords text={queued.text} imageCount={0} />
+    <span className="chat-queued-note">
+      {queued.mode === "steer" ? "next tool call" : "when done"}
+    </span>
   </div>
 )
 

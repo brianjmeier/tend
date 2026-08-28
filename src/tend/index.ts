@@ -20,6 +20,7 @@
  * `Error` with a speakable message naming the field — lands on the frame.
  */
 
+import type { BoardShape, BoardSelector } from "../board-geometry"
 import {
   decodeToolInput,
   validateInputSchema,
@@ -179,6 +180,18 @@ export interface Tend<Region = unknown, Card = unknown> {
   /** Verb: draw to the context — the region's interior. */
   draw(view: Region): Promise<void>
 
+  board: {
+    /** Verb: draw on a conversation's whiteboard — geometry only, ops in
+     *  order; an unknown board id creates the board. Context code and the
+     *  user name the session; an agent's own is implied. */
+    patch(input: BoardPatchInput): Promise<void>
+    /** Read: a conversation's boards as geometry — or one board as an
+     *  image. `since` skips a board whose revision has not moved. The same
+     *  scope as the patch: an agent reads its own boards and the boards it
+     *  is linked on. */
+    read(input?: BoardReadInput): Promise<BoardReadAnswer>
+  }
+
   sessions: {
     /** Verb: spawn a session — a terminal launch, or a conversation on the
      *  context's declared agent program (§4 law: a conversation is still a
@@ -187,11 +200,12 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  runtime refusal. */
     spawn(
       input:
-        | { displayName: string; launch: Launch; conversation?: never }
+        | { displayName: string; launch: Launch; conversation?: never; link?: SpawnLink }
         | {
             displayName: string
             conversation: ConversationSpawnDetails
             launch?: never
+            link?: SpawnLink
           },
     ): Promise<{ id: string }>
     /** Verb: kill a session — removes it from the board. */
@@ -244,6 +258,71 @@ export interface Tend<Region = unknown, Card = unknown> {
   }
 }
 
+/** One stroke on a board (§board-geometry). `set` merges plain fields over
+ *  a shape — never its id, kind, or link; those have their own ops. */
+export type BoardOp =
+  /** `at` places the shape at an index (clamped) instead of on top — how
+   *  an undone remove returns to its place in the z-order. */
+  | { op: "add"; shape: BoardShape; at?: number }
+  | { op: "set"; id: string; fields: Record<string, unknown> }
+  /** The whole shape rewritten under its own id, in place; its link may
+   *  only ride through unchanged (link/unlink are the paths). */
+  | { op: "replace"; shape: BoardShape }
+  | { op: "remove"; id: string }
+  | { op: "select"; ids: string[] }
+  | { op: "link"; id: string; session: string }
+  | { op: "unlink"; id: string }
+  | { op: "clear" }
+  | { op: "rename"; name: string }
+  | { op: "drop" }
+
+export type BoardPatchInput = {
+  /** The conversation whose board this is. Implied for a session credential. */
+  session?: string
+  board: string
+  ops: BoardOp[]
+}
+
+export type BoardReadInput = {
+  /** The conversation whose boards to read. Implied for a session credential. */
+  session?: string
+  /** One board by id; absent reads them all. Required with `as: "image"`. */
+  board?: string
+  /** A board at or below this revision comes back `unchanged`, without shapes. */
+  since?: number
+  /** `"image"` answers one board as an SVG drawing instead of geometry. */
+  as?: "image"
+}
+
+/** One board as the read answers it: the geometry whole, or — with `since`
+ *  and nothing moved — just the revision. The daemon keeps no history, so
+ *  "since" is whole-or-nothing per board. */
+export type BoardReadBoard =
+  | {
+      name?: string
+      revision: number
+      selection?: string[]
+      /** Whose hand made the selection: "user" or {session}. */
+      selectedBy?: BoardSelector
+      shapes: BoardShape[]
+    }
+  | { revision: number; unchanged: true }
+
+export type BoardReadAnswer =
+  | { boards: Record<string, BoardReadBoard> }
+  | { board: string; revision: number; width: number; height: number; svg: string }
+
+/** A spawn's link (Q13): the shape on a board that will stand for the new
+ *  session. The one accept writes the session and the link together, so
+ *  the shape gains its session the instant the session exists. */
+export type SpawnLink = {
+  /** The conversation whose board holds the shape. Implied for a session
+   *  credential; the user and context code name it. */
+  session?: string
+  board: string
+  shape: string
+}
+
 /** JSON Schema carried by the wire's derived tool descriptions. Draw values
  *  deliberately use `{}`: Tend transports them and never reads their shape. */
 type MethodName<Value, Prefix extends string = ""> = {
@@ -272,6 +351,7 @@ export type TendReadName =
   | "sessions.await"
   | "sessions.transcript"
   | "sessions.agentInfo"
+  | "board.read"
 
 /** The public verb paths: every call path that is not a read. */
 export type TendVerbName<Handle = Tend> = Exclude<
@@ -332,8 +412,8 @@ const revisionToolSchema = {
 } as const satisfies ToolJsonSchema
 
 /**
- * The SDK's schemas, written once beside its interface (§5) — the fourteen
- * verbs and the four reads, each wearing its `kind`. The procedure table and the
+ * The SDK's schemas, written once beside its interface (§5) — the fifteen
+ * verbs and the five reads, each wearing its `kind`. The procedure table and the
  * `tools` read both consume this one list; agent scope only filters it and
  * removes targets already implied by the credential.
  */
@@ -385,6 +465,18 @@ export const TEND_TOOL_DEFINITIONS = [
               },
             },
             thinkingLevel: { type: "string" },
+          },
+        },
+        /* A shape on a whiteboard that will stand for the new session —
+           written in the same accept as the session record. */
+        link: {
+          type: "object",
+          additionalProperties: false,
+          required: ["board", "shape"],
+          properties: {
+            session: nonEmptyStringToolSchema,
+            board: nonEmptyStringToolSchema,
+            shape: nonEmptyStringToolSchema,
           },
         },
       },
@@ -576,6 +668,79 @@ export const TEND_TOOL_DEFINITIONS = [
         compact: { type: "boolean" },
       },
     },
+  },
+  {
+    name: "board.patch",
+    kind: "verb",
+    description:
+      "Draw on a conversation's board: shapes at positions, applied in order. Each shape carries kind: rect|ellipse|diamond|text|arrow|line|path (the key is `kind`, not `type`) and a unique `id`. Shapes: rect/ellipse/diamond {id, kind, x, y, w, h, text?}; text {id, kind, x, y, text, size?, bold?}; arrow/line {id, kind, from, to, text?} where from/to is a point {x, y} or another shape's id (a line is an arrow without a head); path {id, kind, points: [{x, y}, …]}. Every shape may carry color: ink|accent|green|amber|brick|muted (a name, never a hex; absent is ink). Text size is s|m|l (12/16/24 px; absent is s) and bold is true|false. Ops: add {shape, at?} (at = index in the stack, default on top), set {id, fields} (color, size, bold included), replace {shape} (rewrite a shape whole under its id; its link must ride through unchanged), remove {id}, select {ids} (the board records whose hand selected — yours, when you send it), link {id, session}, unlink {id}, clear, rename {name}, drop. An unknown board id creates it. Example: {\"board\": \"plan\", \"ops\": [{\"op\": \"add\", \"shape\": {\"id\": \"parse\", \"kind\": \"rect\", \"x\": 40, \"y\": 40, \"w\": 160, \"h\": 56, \"text\": \"parse the feed\"}}]}.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["board", "ops"],
+      properties: {
+        session: nonEmptyStringToolSchema,
+        board: nonEmptyStringToolSchema,
+        ops: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["op"],
+            properties: {
+              op: {
+                type: "string",
+                enum: [
+                  "add",
+                  "set",
+                  "replace",
+                  "remove",
+                  "select",
+                  "link",
+                  "unlink",
+                  "clear",
+                  "rename",
+                  "drop",
+                ],
+              },
+              id: nonEmptyStringToolSchema,
+              ids: { type: "array", items: nonEmptyStringToolSchema },
+              at: { type: "number" },
+              /* A shape and a set's fields are read whole by the board
+                 module, exact for their kind; the catalogue only carries
+                 them. */
+              shape: {},
+              fields: {},
+              session: nonEmptyStringToolSchema,
+              name: { type: "string", maxLength: 80 },
+            },
+          },
+        },
+      },
+    },
+    /* The session stays explicit: a worker draws on the board it is linked
+       on, which is another conversation's — so nothing is implied away. */
+    agent: { omit: [] },
+  },
+  {
+    name: "board.read",
+    kind: "read",
+    description:
+      "Read a conversation's boards as geometry: {boards: {<id>: {name?, revision, selection?, selectedBy?, shapes}}} — selectedBy is \"user\" or {session}, the hand that made the selection. `board` names one; `since` (a revision) answers a board that has not moved as {revision, unchanged: true} without shapes — the daemon keeps no history, so a moved board comes back whole. `as: \"image\"` with `board` answers {board, revision, width, height, svg}: the drawing as SVG source, for when the geometry alone is not clear enough. A session credential reads its own boards and the boards it is linked on.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: [],
+      properties: {
+        session: nonEmptyStringToolSchema,
+        board: nonEmptyStringToolSchema,
+        since: revisionToolSchema,
+        as: { type: "string", enum: ["image"] },
+      },
+    },
+    /* `session` stays advertised for the same reason as the patch: a linked
+       worker reads the board it was drawn on. */
+    agent: { omit: [] },
   },
   {
     name: "sessions.transcript",

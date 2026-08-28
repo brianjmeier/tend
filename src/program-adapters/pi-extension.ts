@@ -19,7 +19,9 @@ import { isAbsolute } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const MAX_RESPONSE_BYTES = 512 * 1024
-const MAX_STREAM_LINE_BYTES = 1024 * 1024
+/* Mirrors pi-rpc-client.ts: one JSON line can carry a whole tool result on
+   a resumed session, so the bound is for lost framing, not for size. */
+const MAX_STREAM_LINE_BYTES = 32 * 1024 * 1024
 const RECONNECT_DELAY_MS = 250
 const MAX_RECONNECT_DELAY_MS = 5_000
 const REFRESH_RETRY_DELAY_MS = 250
@@ -176,12 +178,18 @@ export const TEND_TOOL_NAME = "tend"
 /** The one tool: every catalogue entry is a `command`; each command's own
  *  input schema is spelled beside it so the model can fill `input`. The
  *  daemon validates the input and scopes the command; a wrong `input` or a
- *  command beyond this session's reach comes back as its sentence. */
+ *  command beyond this session's reach comes back as its sentence.
+ *
+ *  The command list is prose, deliberately not a schema `enum`: Pi's schema
+ *  check answers an unlisted command with "must be equal to one of the
+ *  allowed values" and names none of them, so a model that guessed
+ *  `actions.list` learned nothing. Unlisted commands now reach `execute`,
+ *  which answers with the catalogue itself. */
 const singleToolFor = (
   descriptors: readonly ToolDescriptor[],
 ): { readonly description: string; readonly parameters: JsonSchema } => ({
   description: [
-    "Tend — this session's hands. One call: {command, input}. The commands, each with the schema its input must satisfy:",
+    "Tend — this session's hands. One call: {command, input}. There is no command that lists or describes commands: this is the whole catalogue, each with the schema its input must satisfy:",
     ...descriptors.map(
       ({ name, description, input }) =>
         `- ${name}: ${description} Input schema: ${JSON.stringify(input)}`,
@@ -194,8 +202,7 @@ const singleToolFor = (
     properties: {
       command: {
         type: "string",
-        enum: descriptors.map(({ name }) => name),
-        description: "Which Tend procedure to call.",
+        description: `Which Tend procedure to call — exactly one of: ${descriptors.map(({ name }) => name).join(", ")}.`,
       },
       input: {
         type: "object",
@@ -204,6 +211,16 @@ const singleToolFor = (
     },
   },
 })
+
+/** What an unlisted command hears once the daemon has said no: the catalogue,
+ *  so the next call can be right. */
+const unlistedCommand = (
+  command: string,
+  commands: readonly string[],
+): TendPiRefusal =>
+  new TendPiRefusal(
+    `No command "${command}" in this session's catalogue. The commands are: ${commands.join(", ")}.`,
+  )
 
 const readCall = (
   parameters: Record<string, unknown>,
@@ -385,6 +402,8 @@ export const createTendPiExtension = (
       readonly controller: AbortController
       stopWatch: () => void
       descriptorFingerprint?: string
+      /** The catalogue as last read — what an unlisted command is told. */
+      commands: readonly string[]
       surfaceActive: boolean
       refreshAgain: boolean
       refreshing?: Promise<void>
@@ -410,6 +429,9 @@ export const createTendPiExtension = (
       )
       if (connection !== current) return
       const fingerprint = JSON.stringify(descriptors)
+      current.commands = descriptors.map(({ name }) => name)
+      /* A read that succeeded ends the backoff, changed palette or not. */
+      current.retryDelayMs = REFRESH_RETRY_DELAY_MS
       if (
         fingerprint === current.descriptorFingerprint &&
         current.surfaceActive
@@ -446,14 +468,24 @@ export const createTendPiExtension = (
                 toolCallId,
                 signal,
               )
+              /* An action may have moved this session; its result waits
+                 for the new palette but does not fail with a palette read —
+                 the read retries on its own. */
               if (call.command.startsWith("actions.")) {
-                await refresh(active, true)
+                await refresh(active, false)
               }
               return {
                 content: [{ type: "text", text: JSON.stringify(result) }],
                 details: result,
               }
             } catch (error) {
+              /* The daemon has said no. When the command was never in the
+                 catalogue, the useful sentence is the catalogue — the
+                 daemon's own refusal cannot name what this session may say. */
+              const commands = connection?.commands ?? []
+              if (commands.length > 0 && !commands.includes(call.command)) {
+                throw unlistedCommand(call.command, commands)
+              }
               if (error instanceof TendPiRefusal) throw error
               throw unavailable()
             }
@@ -504,8 +536,11 @@ export const createTendPiExtension = (
           try {
             await applyTools(current)
           } catch (error) {
+            /* The surface already up stays up: a catalogue read that fails
+               costs a retry, never the tool. The daemon scopes every call,
+               so a stale palette can only earn a refusal, while a missing
+               tool earns "Tool tend not found" mid-thought. */
             if (connection === current && !current.controller.signal.aborted) {
-              deactivateTools(current)
               if (!reportFailure) scheduleRetry(current)
             }
             throw error
@@ -544,15 +579,19 @@ export const createTendPiExtension = (
           wire: connect(readCredential(environment)),
           controller: new AbortController(),
           stopWatch: () => {},
+          commands: [],
           surfaceActive: false,
           refreshAgain: false,
           retryDelayMs: REFRESH_RETRY_DELAY_MS,
         }
         current = started
         connection = started
+        /* Every board revision re-reads the catalogue through a `tend tools`
+           subprocess. The tool stays active across that read: taking it
+           away first left a window on every redraw in which the agent's
+           next call failed with "Tool tend not found". */
         started.stopWatch = started.wire.watch(() => {
           if (connection !== started) return
-          deactivateTools(started)
           if (started.retryTimer !== undefined) {
             started.refreshAgain = true
             return

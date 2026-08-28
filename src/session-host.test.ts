@@ -3222,6 +3222,150 @@ describe("the user's procedures", () => {
     await writer.close()
   })
 
+  test("a conversation spawn that names no model wears the context's default; one that names a model keeps it", async () => {
+    const { writer, host } = await openWorld()
+    const spawns: Array<Record<string, unknown>> = []
+    const program = {
+      id: "pi",
+      command: () => ({ executable: "pi", args: [] as string[] }),
+    }
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+        agentProgram: () => program,
+      }),
+    )
+    host.wireConversations({
+      spawnInto: async (_contextId: string, input: unknown) => {
+        spawns.push(input as unknown as Record<string, unknown>)
+        return { id: `conv-${spawns.length}` }
+      },
+    } as never)
+    const user = host.userVerbs()
+    await user.configureContext("planner", {
+      model: { provider: "litellm", modelId: "gpt-5.6-luna" },
+    })
+    await user.spawnInto("planner", { displayName: "Plain", conversation: {} })
+    await user.spawnInto("planner", {
+      displayName: "Named",
+      conversation: { model: { provider: "google-vertex", modelId: "gemini-3.5-flash" } },
+    })
+    /* Another context's spawn is untouched by planner's default. */
+    await user.spawnInto("workers", { displayName: "Elsewhere", conversation: {} })
+    expect(spawns.map((spawn) => spawn.model)).toEqual([
+      { provider: "litellm", modelId: "gpt-5.6-luna" },
+      { provider: "google-vertex", modelId: "gemini-3.5-flash" },
+      undefined,
+    ])
+    await user.configureContext("planner", { model: null })
+    await user.spawnInto("planner", { displayName: "Cleared", conversation: {} })
+    expect(spawns[3]?.model).toBeUndefined()
+    await expect(
+      user.configureContext("nowhere", { model: null }),
+    ).rejects.toThrow(/not on the board/)
+    await expect(
+      user.configureContext("planner", { model: { provider: "", modelId: "x" } }),
+    ).rejects.toThrow(/provider, modelId/)
+    await writer.close()
+  })
+
+  test("a spawn with a link writes the session and the shape's link in one accept; a bad link launches nothing", async () => {
+    const { writer, host, fake } = await openWorld()
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) =>
+        context.id === "planner"
+          ? {
+              ...context,
+              sessions: [
+                {
+                  id: "sess-plan",
+                  displayName: "Planner",
+                  alive: true,
+                  machine: "local",
+                  terminal: "fake",
+                  terminalSessionId: null,
+                  token: "tok-plan",
+                  launch: { executable: "sh" },
+                  card: { context: null, agent: null },
+                  run: {
+                    kind: "conversation" as const,
+                    program: "pi",
+                    sessionFile: "/state/sess-plan.jsonl",
+                    summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
+                    boards: {
+                      plan: {
+                        revision: 1,
+                        shapes: [
+                          { id: "w", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "worker" },
+                          { id: "taken", kind: "rect" as const, x: 0, y: 100, w: 100, h: 40, link: { session: "sess-plan" } },
+                        ],
+                      },
+                    },
+                  },
+                },
+              ],
+            }
+          : context,
+      ),
+    }))
+    const before = writer.current().revision
+    const { id } = await host.userVerbs().spawnInto("workers", {
+      displayName: "Worker",
+      launch: { executable: "sh" },
+      link: { session: "sess-plan", board: "plan", shape: "w" },
+    })
+    const after = writer.current()
+    expect(after.revision).toBe(before + 1)
+    expect(sessionsOf(writer, "workers").map((session) => session.id)).toEqual([id])
+    const planner = after.contexts.find((context) => context.id === "planner")!.sessions[0]!.run
+    if (planner?.kind !== "conversation") throw new Error("unreachable")
+    expect(planner.boards?.plan?.shapes[0]?.link).toEqual({ session: id })
+    expect(planner.boards?.plan?.revision).toBe(2)
+
+    /* A link that cannot be honored refuses before any process starts. */
+    const living = fake.living.size
+    for (const [link, refusal] of [
+      [{ session: "sess-plan", board: "plan", shape: "taken" }, /already stands for "sess-plan"/],
+      [{ session: "sess-plan", board: "plan", shape: "nope" }, /holds no shape "nope"/],
+      [{ board: "plan", shape: "w" }, /needs the session/],
+    ] as const) {
+      await expect(
+        host.userVerbs().spawnInto("workers", { displayName: "Never", launch: { executable: "sh" }, link }),
+      ).rejects.toThrow(refusal)
+    }
+    expect(fake.living.size).toBe(living)
+    expect(sessionsOf(writer, "workers")).toHaveLength(1)
+    expect(writer.current().revision).toBe(before + 1)
+    await writer.close()
+  })
+
+  test("a conversation spawn hands its link to the conversation host's one commit", async () => {
+    const { writer, host } = await openWorld()
+    const spawns: Array<Record<string, unknown>> = []
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+        agentProgram: () => ({ id: "pi", command: () => ({ executable: "pi", args: [] as string[] }) }),
+      }),
+    )
+    host.wireConversations({
+      spawnInto: async (_contextId: string, input: unknown) => {
+        spawns.push(input as unknown as Record<string, unknown>)
+        return { id: "conv-1" }
+      },
+    } as never)
+    await expect(
+      host.userVerbs().spawnInto("planner", {
+        displayName: "Linked",
+        conversation: {},
+        link: { session: "sess-none", board: "plan", shape: "w" },
+      }),
+    ).rejects.toThrow(/"sess-none" does not exist/)
+    expect(spawns).toEqual([])
+    await writer.close()
+  })
+
   test("revive works for the user on any context's session", async () => {
     const { writer, host, fake } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({

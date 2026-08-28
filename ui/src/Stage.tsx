@@ -22,10 +22,17 @@
  * second look without losing the first.
  */
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import type { TendAppearance } from "./appearance"
-import type { TendBoardSession, TendClientPort } from "./client"
+import type { TendBoardSession, TendClientPort, TendBoardContext } from "./client"
+import {
+  CHAT_COLUMN_BOUNDS,
+  readBoardPreferences,
+  setChatColumn,
+  subscribeBoardPreferences,
+} from "./board-preferences"
+import { AddBoardButton, BoardCanvas, startBoard } from "./boards/BoardCanvas"
 import { ChatPanel } from "./chat/ChatPanel"
 import { TendLoader } from "./tend-ui"
 import { TerminalAttachmentPanel } from "./TerminalAttachmentPanel"
@@ -34,12 +41,26 @@ export function Stage({
   client,
   appearance,
   session,
+  context,
+  resolveSession,
+  contexts,
+  onOpenSession,
   visible,
 }: {
   readonly client: TendClientPort
   readonly appearance: TendAppearance
   /** Absent when the focused session left the snapshot mid-focus. */
   readonly session: TendBoardSession | undefined
+  /** The session's context as the snapshot holds it — its defaults are the
+   *  chat's to show and set. Absent with the session. */
+  readonly context?: TendBoardContext
+  /** Any session on the snapshot by id — a Board's linked shapes
+   *  print their session's name and state from it. */
+  readonly resolveSession?: (id: string) => TendBoardSession | undefined
+  /** The snapshot's contexts — what a Board's link picker offers. */
+  readonly contexts?: readonly TendBoardContext[]
+  /** Opens another session on the stage — a press on a linked shape. */
+  readonly onOpenSession?: (id: string) => void
   /** The main window's visibility: a hidden app suspends the stage's
    *  attachment the same way the floating windows suspend theirs, so a
    *  closed-but-running Tend never keeps a PTY mirrored to nothing. */
@@ -47,6 +68,22 @@ export function Stage({
 }) {
   const [waking, setWaking] = useState(false)
   const [refusal, setRefusal] = useState<string>()
+  /* Starting the first board from the stage: the daemon's refusal (the
+     eight-board cap, a resting daemon) prints beside the control. */
+  const [boardRefusal, setBoardRefusal] = useState<string>()
+  /* The split between Board and chat: where the hand left the
+     separator, remembered beside the rail's fold. */
+  const preferences = useSyncExternalStore(subscribeBoardPreferences, readBoardPreferences, readBoardPreferences)
+  const chatColumn = preferences.chatColumn
+  const stageRef = useRef<HTMLElement>(null)
+  const dragging = useRef<{ startX: number; startWidth: number } | null>(null)
+  /** The canvas keeps at least this much of the stage. */
+  const CANVAS_MIN_PX = 320
+  const clampColumn = (width: number): number => {
+    const stageWidth = stageRef.current?.getBoundingClientRect().width ?? 0
+    const roomMax = stageWidth > 0 ? stageWidth - CANVAS_MIN_PX : CHAT_COLUMN_BOUNDS.maximum
+    return Math.max(CHAT_COLUMN_BOUNDS.minimum, Math.min(CHAT_COLUMN_BOUNDS.maximum, roomMax, width))
+  }
   /* The snapshot answers the wake: alive flipping true retires the waiting
      state, and the terminal below attaches on the same render. Switching to
      another session retires it too — the wait belonged to the old one. */
@@ -62,7 +99,7 @@ export function Stage({
       <section className="stage" aria-label="Stage">
         <p className="stage__empty" role="status">
           This session left the board — closed, archived, or gone with its
-          context. The rail beside is still live; Esc returns to the Board.
+          context. The rail beside is still live; Esc returns to Home.
         </p>
       </section>
     )
@@ -73,11 +110,98 @@ export function Stage({
      terminal-only. An rpc child has no TTY and there is deliberately no
      "Screen" toggle; the escape hatch is a sibling shell in the same cwd. */
   if (session.conversation !== undefined) {
+    /* A conversation that holds boards splits the stage (Q2a): the Board
+       takes the width the chat leaves, the chat keeps its column. No
+       boards — the chat is the whole stage, exactly as before, plus the
+       one press that starts a board. The split overrides the stage's own
+       column with important utilities: `.stage` is an unlayered rule and
+       would otherwise outrank the utilities layer. */
+    const boards = session.conversation.boards !== undefined
     return (
-      <section className="stage" aria-label={`${name} on stage`}>
+      <section
+        ref={stageRef}
+        className={boards ? "stage flex-row! items-stretch!" : "stage relative"}
+        data-board={boards ? "" : undefined}
+        aria-label={`${name} on stage`}
+        /* The chat's column, as the hand left it — a custom property the
+           split's rule reads; absent is the default split. */
+        style={
+          boards && chatColumn !== undefined
+            ? ({ "--chat-column": `${chatColumn}px` } as React.CSSProperties)
+            : undefined
+        }
+      >
+        {boards ? (
+          <>
+            <BoardCanvas
+              key={`board-${session.id}`}
+              client={client}
+              session={session}
+              {...(resolveSession === undefined ? {} : { resolveSession })}
+              {...(contexts === undefined ? {} : { contexts })}
+              {...(onOpenSession === undefined ? {} : { onOpenSession })}
+            />
+            {/* The edge between the drawing and the chat is the hand's:
+                drag it, double-click it to reset. Nothing scales; the
+                canvas simply gets the room. */}
+            <div
+              className="relative z-[1] -mx-[3px] w-[7px] flex-none cursor-col-resize touch-none bg-[linear-gradient(to_right,transparent_3px,var(--color-hairline)_3px,var(--color-hairline)_4px,transparent_4px)] outline-none hover:bg-[linear-gradient(to_right,transparent_2px,var(--color-accent-line)_2px,var(--color-accent-line)_5px,transparent_5px)] focus-visible:bg-[linear-gradient(to_right,transparent_2px,var(--color-accent-line)_2px,var(--color-accent-line)_5px,transparent_5px)]"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Chat column"
+              aria-valuenow={chatColumn ?? 0}
+              aria-valuemin={CHAT_COLUMN_BOUNDS.minimum}
+              aria-valuemax={CHAT_COLUMN_BOUNDS.maximum}
+              tabIndex={0}
+              onPointerDown={(event) => {
+                if (event.button !== 0) return
+                const chat = stageRef.current?.querySelector<HTMLElement>(":scope > .chat-panel")
+                const measured = chat?.getBoundingClientRect().width ?? 0
+                dragging.current = {
+                  startX: event.clientX,
+                  startWidth: measured > 0 ? measured : (chatColumn ?? CHAT_COLUMN_BOUNDS.minimum),
+                }
+                event.currentTarget.setPointerCapture?.(event.pointerId)
+              }}
+              onPointerMove={(event) => {
+                const held = dragging.current
+                if (held === null) return
+                setChatColumn(clampColumn(held.startWidth - (event.clientX - held.startX)))
+              }}
+              onPointerUp={() => {
+                dragging.current = null
+              }}
+              onDoubleClick={() => setChatColumn(null)}
+            />
+          </>
+        ) : (
+          <div className="absolute left-2.5 top-1.5 z-[1] flex items-center gap-2">
+            <AddBoardButton
+              onPress={() => {
+                setBoardRefusal(undefined)
+                startBoard(client, session.id).done.catch((error: unknown) => {
+                  setBoardRefusal(
+                    error instanceof Error && error.message.length > 0 ? error.message : "refused",
+                  )
+                })
+              }}
+            />
+            {boardRefusal === undefined ? null : (
+              <p className="m-0 font-mono text-meta text-error-text" role="alert">
+                {boardRefusal}
+              </p>
+            )}
+          </div>
+        )}
         {/* Keyed on the session so switching focus opens the new session's
             stream instead of writing into the old one. */}
-        <ChatPanel key={session.id} client={client} session={session} />
+        <ChatPanel
+          key={session.id}
+          client={client}
+          session={session}
+          {...(context === undefined ? {} : { context })}
+          {...(boards ? { className: "min-w-[360px] flex-none basis-[var(--chat-column,min(800px,46%))]" } : {})}
+        />
       </section>
     )
   }

@@ -430,6 +430,118 @@ describe("the hosting procedures", () => {
     await writer.close()
   })
 
+  test("contexts.configure writes the user's default model onto the context, and null clears it", async () => {
+    const { writer, procedures } = await openWorld()
+    const defaultsOf = () =>
+      writer.current().contexts.find((context) => context.id === "workers")?.defaults
+    expect(
+      await procedures["contexts.configure"]({
+        contextId: "workers",
+        model: { provider: "litellm", modelId: "gpt-5.6-sol" },
+      }),
+    ).toBeUndefined()
+    expect(defaultsOf()).toEqual({ model: { provider: "litellm", modelId: "gpt-5.6-sol" } })
+    await procedures["contexts.configure"]({ contextId: "workers", model: null })
+    expect(defaultsOf()).toBeUndefined()
+    expect("defaults" in writer.current().contexts[0]!).toBe(false)
+
+    await expect(procedures["contexts.configure"]({ model: null })).rejects.toThrow(/contextId/)
+    await expect(
+      procedures["contexts.configure"]({ contextId: "workers" }),
+    ).rejects.toThrow(/model/)
+    await expect(
+      procedures["contexts.configure"]({ contextId: "workers", model: { provider: "x" } }),
+    ).rejects.toThrow(/modelId/)
+    await expect(
+      procedures["contexts.configure"]({ contextId: "workers", model: null, thinking: "high" }),
+    ).rejects.toThrow(/thinking/)
+    await expect(
+      procedures["contexts.configure"]({ contextId: "nowhere", model: null }),
+    ).rejects.toThrow(/not on the board/)
+    await expect(
+      procedures["contexts.configure"](
+        { contextId: "workers", model: null },
+        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+      ),
+    ).rejects.toThrow(/cannot reach that procedure/)
+    await writer.close()
+  })
+
+  test("board.patch draws on a conversation for the user and the agent alike, scoped by identity", async () => {
+    const { writer, procedures } = await openWorld()
+    const conversation = (id: string) => ({
+      id,
+      displayName: id,
+      alive: true,
+      machine: "local",
+      terminal: "fake",
+      terminalSessionId: null,
+      token: `tok-${id}`,
+      launch: { executable: "sh" },
+      card: { context: null, agent: null },
+      run: {
+        kind: "conversation" as const,
+        program: "pi",
+        sessionFile: `/state/${id}.jsonl`,
+        summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
+      },
+    })
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: [conversation("sess-plan"), conversation("sess-worker")],
+      })),
+    }))
+    const boardsOf = (id: string) => {
+      const session = writer.current().contexts[0]!.sessions.find((held) => held.id === id)
+      return session?.run?.kind === "conversation" ? session.run.boards : undefined
+    }
+    const agent = (sessionId: string) => ({
+      caller: { kind: "agent" as const, sessionId, contextId: "workers", token: "t" },
+    })
+    const rect = { id: "a", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "parser" }
+
+    expect(
+      await procedures["board.patch"]!(
+        { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: rect }] },
+        { caller: { kind: "user" } },
+      ),
+    ).toBeUndefined()
+    /* The agent's own conversation is implied by its credential. */
+    await procedures["board.patch"]!(
+      { board: "plan", ops: [{ op: "select", ids: ["a"] }] },
+      agent("sess-plan"),
+    )
+    expect(boardsOf("sess-plan")).toEqual({
+      plan: { revision: 2, shapes: [rect], selection: ["a"], selectedBy: { session: "sess-plan" } },
+    })
+    /* Another session draws here only once it is linked on this board. */
+    await expect(
+      procedures["board.patch"]!(
+        { session: "sess-plan", board: "plan", ops: [{ op: "clear" }] },
+        agent("sess-worker"),
+      ),
+    ).rejects.toThrow(/neither for "plan"/)
+    await procedures["board.patch"]!(
+      { board: "plan", ops: [{ op: "link", id: "a", session: "sess-worker" }] },
+      agent("sess-plan"),
+    )
+    await procedures["board.patch"]!(
+      { session: "sess-plan", board: "plan", ops: [{ op: "rename", name: "from the worker" }] },
+      agent("sess-worker"),
+    )
+    expect(boardsOf("sess-plan")?.plan?.name).toBe("from the worker")
+    /* The catalogue's schema is the first gate: a key it does not carry never reaches the board. */
+    await expect(
+      procedures["board.patch"]!({ session: "sess-plan", board: "plan", ops: [{ op: "clear", loud: true }] }),
+    ).rejects.toThrow(/does not know the key "loud"/)
+    await expect(procedures["board.patch"]!({ board: "plan", ops: [] })).rejects.toThrow(
+      /needs the session/,
+    )
+    await writer.close()
+  })
+
   test("host.sync and host.activate strictly carry machine identity and exact bytes", async () => {
     const { writer, procedures, hosted } = await openWorld()
     const files = [
@@ -524,6 +636,53 @@ describe("the hosting procedures", () => {
         newest: true,
       }),
     ).rejects.toThrow(/newest/)
+    await writer.close()
+  })
+})
+
+describe("the board read", () => {
+  test("board.read is served to the user and the agent alike, scoped by identity", async () => {
+    const { writer, procedures } = await openWorld()
+    const conversation = (id: string) => ({
+      id,
+      displayName: id,
+      alive: true,
+      machine: "local",
+      terminal: "fake",
+      terminalSessionId: null,
+      token: `tok-${id}`,
+      launch: { executable: "sh" },
+      card: { context: null, agent: null },
+      run: {
+        kind: "conversation" as const,
+        program: "pi",
+        sessionFile: `/state/${id}.jsonl`,
+        summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
+      },
+    })
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: [conversation("sess-plan"), conversation("sess-worker")],
+      })),
+    }))
+    const agent = (sessionId: string) => ({
+      caller: { kind: "agent" as const, sessionId, contextId: "workers", token: "t" },
+    })
+    const rect = { id: "a", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "parser" }
+    await procedures["board.patch"]!(
+      { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: rect }] },
+      { caller: { kind: "user" } },
+    )
+    expect(await procedures["board.read"]!({ session: "sess-plan" }, { caller: { kind: "user" } })).toEqual({
+      boards: { plan: { revision: 1, shapes: [rect] } },
+    })
+    expect(await procedures["board.read"]!({ since: 1 }, agent("sess-plan"))).toEqual({
+      boards: { plan: { revision: 1, unchanged: true } },
+    })
+    expect(await procedures["board.read"]!({ session: "sess-plan" }, agent("sess-worker"))).toEqual({ boards: {} })
+    await expect(procedures["board.read"]!({}, { caller: { kind: "user" } })).rejects.toThrow(/needs the session/)
     await writer.close()
   })
 })

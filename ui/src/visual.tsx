@@ -5,7 +5,7 @@ import {
   setWorkspaceActiveContext,
   setWorkspaceTree,
 } from "./board-preferences"
-import { getVisualState, getVisualClientOptions } from "./visual-fixtures"
+import { getVisualState, getVisualClientOptions, wireVisualWhiteboard } from "./visual-fixtures"
 import { createVisualTendClient } from "./visual-client"
 import type { WorkspaceTree } from "./workspace-layout"
 
@@ -13,6 +13,7 @@ const params = new URLSearchParams(window.location.search)
 const stateName = params.get("state") ?? "populated"
 const state = getVisualState(stateName)
 const client = createVisualTendClient(state, getVisualClientOptions(stateName))
+wireVisualWhiteboard(client)
 const rootElement = document.querySelector("#root")
 
 /* Deterministic workspace screenshots: single gathers everything into one

@@ -1,3 +1,4 @@
+import { unlinkSessionInDocument } from "../session-boards"
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -181,6 +182,68 @@ describe("the conversation host", () => {
     }, "the status line on the record")
   })
 
+  test("a spawn's link lands in the record's own commit, and leaves with a child that never stood", async () => {
+    const { host, writer } = await world()
+    const { id: planner } = await host.spawnInto("workers", {
+      displayName: "Planner",
+      program: fakeProgram,
+    })
+    await writer.write((document: StateDocument) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) =>
+          session.id === planner && session.run?.kind === "conversation"
+            ? {
+                ...session,
+                run: {
+                  ...session.run,
+                  boards: {
+                    plan: {
+                      revision: 1,
+                      shapes: [{ id: "w", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40 }],
+                    },
+                  },
+                },
+              }
+            : session,
+        ),
+      })),
+    }))
+    const boardOf = () => {
+      const run = recordOf(writer, planner)?.run
+      if (run?.kind !== "conversation") throw new Error("unreachable")
+      return run.boards?.plan
+    }
+    const before = writer.current().revision
+    const { id } = await host.spawnInto("workers", {
+      displayName: "Worker",
+      program: fakeProgram,
+      link: { session: planner, board: "plan", shape: "w" },
+    })
+    /* One accept: the revision that carries the record carries the link. */
+    const accepted = writer.current()
+    expect(recordOf(writer, id)).toBeDefined()
+    expect(boardOf()?.shapes[0]?.link).toEqual({ session: id })
+    expect(accepted.revision).toBeGreaterThan(before)
+    await host.kill(id)
+    await writer.write((document: StateDocument) => unlinkSessionInDocument(document, id))
+    expect("link" in (boardOf()?.shapes[0] ?? {})).toBe(false)
+
+    /* A child that never stands takes its record AND its link back. */
+    await expect(
+      host.spawnInto("workers", {
+        displayName: "Stillborn",
+        program: { id: "nope", command: () => ({ executable: "/nonexistent/tend-no-such-agent", args: [] }) },
+        link: { session: planner, board: "plan", shape: "w" },
+      }),
+    ).rejects.toThrow()
+    expect(
+      writer.current().contexts[0]!.sessions.map((session) => session.displayName),
+    ).toEqual(["Planner"])
+    expect("link" in (boardOf()?.shapes[0] ?? {})).toBe(false)
+  })
+
   test("kill removes the record and keeps the transcript file", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", {
@@ -228,6 +291,9 @@ describe("the conversation host", () => {
     if (resting?.run?.kind !== "conversation") throw new Error("unreachable")
     expect(resting.run.summary.status).toBe("exited")
     expect(resting.run.summary.pendingRequests).toBe(0)
+    /* The record remembers it was the daemon that rested it — the boot
+       sweep's whole evidence. */
+    expect(resting.run.restedByDaemon).toBe(true)
     /* Resting means unreachable for verbs that need a child. */
     await expect(
       rebooted.host.prompt(id, { message: "anyone home?" }),
@@ -302,6 +368,57 @@ describe("the conversation host", () => {
       "fancy",
     )
     expect(rebooted.host.transcript(id)?.thinkingLevel).toBe("low")
+  })
+
+  test("the daemon's mark: stamped when the daemon rests a child, left off an already-resting record, cleared by the attempt to revive", async () => {
+    const { host, writer, directory } = await world()
+    const { id: survivor } = await host.spawnInto("workers", {
+      displayName: "Survivor",
+      program: fakeProgram,
+      prompt: "hello",
+    })
+    const { id: sleeper } = await host.spawnInto("workers", {
+      displayName: "Sleeper",
+      program: fakeProgram,
+      prompt: "hello",
+    })
+    /* A person rests the sleeper before the daemon goes: not the daemon's
+       doing, so no mark — the next boot leaves it be. */
+    await host.rest(sleeper)
+    const runOf = (target: string) => {
+      const record = recordOf(writer, target)
+      if (record?.run?.kind !== "conversation") throw new Error("unreachable")
+      return record.run
+    }
+    expect(runOf(sleeper).restedByDaemon).toBeUndefined()
+
+    /* A graceful stop reconciles too: the survivor was alive, so it is marked. */
+    await host.stop()
+    expect(runOf(survivor).restedByDaemon).toBe(true)
+    expect(runOf(sleeper).restedByDaemon).toBeUndefined()
+    await writer.close()
+    worlds.splice(0)
+
+    /* The next daemon's reconcile changes nothing about either. */
+    const rebooted = await rebootedWorld(directory)
+    await rebooted.host.bootReconcile()
+    const rebootedRunOf = (target: string) => {
+      const record = recordOf(rebooted.writer, target)
+      if (record?.run?.kind !== "conversation") throw new Error("unreachable")
+      return record.run
+    }
+    expect(rebootedRunOf(survivor).restedByDaemon).toBe(true)
+    expect(rebootedRunOf(sleeper).restedByDaemon).toBeUndefined()
+
+    /* Reviving clears it; so does resting again afterwards (nothing to clear). */
+    await rebooted.host.revive(survivor)
+    expect(rebootedRunOf(survivor).restedByDaemon).toBeUndefined()
+    expect(recordOf(rebooted.writer, survivor)?.alive).toBe(true)
+    await rebooted.host.rest(survivor)
+    expect(rebootedRunOf(survivor).restedByDaemon).toBeUndefined()
+    /* A killed record is gone, mark and all. */
+    await rebooted.host.kill(sleeper)
+    expect(recordOf(rebooted.writer, sleeper)).toBeUndefined()
   })
 
   test("configuring a resting conversation dresses the next revive", async () => {

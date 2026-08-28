@@ -316,9 +316,32 @@ export const createRemoteProcedureRouter = (options: {
     }
 
   const procedures = { ...options.local }
-  for (const name of ["draw", "sessions.spawn"] as const) {
+  /* Context-addressed verbs go where the context is held: its draw, its
+     spawns, and the user's defaults on it. */
+  for (const name of ["draw", "sessions.spawn", "contexts.configure"] as const) {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardContext(name, local)
+  }
+  /* A spawn's link names a shape on a board homed where its conversation
+     is; the spawn lands where its context is. One accept can only write one
+     document, so a link across machines refuses here (S0) rather than
+     routing halfway. */
+  const forwardedSpawn = procedures["sessions.spawn"]
+  if (forwardedSpawn !== undefined) {
+    procedures["sessions.spawn"] = async (input, execution) => {
+      const link = isRecord(input) && isRecord(input.link) ? input.link : undefined
+      const contextId = contextIdOf(input)
+      if (link !== undefined && typeof link.session === "string" && contextId !== undefined) {
+        const boardMachine = options.merger.machineForSession(link.session) ?? "local"
+        const contextMachine = options.remote.machineForContext(contextId) ?? "local"
+        if (boardMachine !== contextMachine) {
+          throw new Error(
+            `The board's session "${link.session}" is held on ${boardMachine} and the context "${contextId}" on ${contextMachine}; a spawn links only across one machine.`,
+          )
+        }
+      }
+      return forwardedSpawn(input, execution)
+    }
   }
   for (const name of [
     "sessions.kill",
@@ -341,6 +364,28 @@ export const createRemoteProcedureRouter = (options: {
   ] as const) {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardSession(name, local)
+  }
+
+  /* A board is the conversation's, held where the conversation is — but
+     the verb names its session as `session`, not `id`, and an agent's is
+     implied (and local). */
+  for (const name of ["board.patch", "board.read"] as const) {
+    const local = options.local[name]
+    if (local === undefined) continue
+    procedures[name] = async (input, execution) => {
+      if (execution?.caller?.kind === "agent") return local(input, execution)
+      const sessionId =
+        isRecord(input) && typeof input.session === "string"
+          ? input.session
+          : undefined
+      const target =
+        sessionId === undefined
+          ? undefined
+          : await clientForSession({ id: sessionId })
+      return target === undefined
+        ? local(input, execution)
+        : callRemote(target, name, input, execution)
+    }
   }
 
   const localAwait = options.local["sessions.await"]

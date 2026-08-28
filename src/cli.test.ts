@@ -63,6 +63,12 @@ const SNAPSHOT = {
             epoch: 1,
             pendingRequests: 0,
             model: "litellm/openai/us/gpt-5.6-sol",
+            boards: {
+              plan: {
+                revision: 1,
+                shapes: [{ id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "parser" }],
+              },
+            },
           },
         },
         {
@@ -269,7 +275,10 @@ describe("the commands", () => {
   test("board and sessions read one snapshot and hang up", async () => {
     const board = world()
     expect(await runTendCli(["board"], board.io)).toBe(EXIT_OK)
-    expect(JSON.parse(board.stdout()).revision).toBe(3)
+    const printed = JSON.parse(board.stdout())
+    expect(printed.revision).toBe(3)
+    /* The whiteboards ride the raw snapshot, geometry whole. */
+    expect(printed.contexts[0].sessions[0].conversation.boards.plan.shapes[0].text).toBe("parser")
 
     const sessions = world()
     expect(await runTendCli(["sessions", "--context", "workers"], sessions.io)).toBe(EXIT_OK)
@@ -284,6 +293,12 @@ describe("the commands", () => {
         status: "idle",
         revision: 12,
         model: "litellm/openai/us/gpt-5.6-sol",
+        boards: {
+          plan: {
+            revision: 1,
+            shapes: [{ id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "parser" }],
+          },
+        },
       },
       {
         id: "sess-2",

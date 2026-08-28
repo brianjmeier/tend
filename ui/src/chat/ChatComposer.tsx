@@ -76,11 +76,20 @@ export type ModelChoice = { id: string; name: string; provider: string }
 
 type MenuGroup = {
   label: string | null
-  items: { key: string; label: string; checked: boolean }[]
+  items: { key: string; label: string; checked: boolean; isDefault?: boolean }[]
 }
 
-/** Models by provider, in the order the child listed them. */
-const modelGroups = (models: ModelChoice[], current: string | null): MenuGroup[] => {
+export const modelKey = (choice: { provider: string; id: string }): string =>
+  `${choice.provider}/${choice.id}`
+
+/** Models by provider, in the order the child listed them. The context's
+ *  default, when one is set, is marked on its row — a second fact beside
+ *  the session's own choice, never the same mark. */
+const modelGroups = (
+  models: ModelChoice[],
+  current: string | null,
+  defaultKey: string | null = null,
+): MenuGroup[] => {
   const groups: MenuGroup[] = []
   for (const choice of models) {
     let group = groups.find((g) => g.label === choice.provider)
@@ -88,10 +97,12 @@ const modelGroups = (models: ModelChoice[], current: string | null): MenuGroup[]
       group = { label: choice.provider, items: [] }
       groups.push(group)
     }
+    const key = modelKey(choice)
     group.items.push({
-      key: `${choice.provider}/${choice.id}`,
+      key,
       label: choice.name,
       checked: choice.name === current || choice.id === current,
+      isDefault: key === defaultKey,
     })
   }
   return groups
@@ -156,12 +167,16 @@ const ControlMenu = ({
   value,
   groups,
   onChoose,
+  onDefault,
 }: {
   /** What the control is, for the label and the menu's name. */
   name: string
   value: string
   groups: MenuGroup[]
   onChoose: (key: string) => void
+  /** Present when rows can be named the context's default: a mark beside
+   *  each row sets it, the marked row's mark clears it. */
+  onDefault?: (key: string, isDefault: boolean) => void
 }) => {
   const menu = useRef<HTMLDivElement>(null)
   const [filter, setFilter] = useState("")
@@ -253,22 +268,42 @@ const ControlMenu = ({
                     <div className="chat-menu__heading">{group.label}</div>
                   ) : null}
                   {group.items.map((item) => (
-                    <button
-                      key={item.key}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={item.checked}
-                      className="workspace-tab-picker__item"
-                      onClick={() => {
-                        onChoose(item.key)
-                        close()
-                      }}
-                    >
-                      <span className="workspace-tab-picker__title">{item.label}</span>
-                      <span className="chat-menu__mark" aria-hidden="true">
-                        {item.checked ? "✓" : ""}
-                      </span>
-                    </button>
+                    <div key={item.key} className="chat-menu__row">
+                      <button
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={item.checked}
+                        className="workspace-tab-picker__item"
+                        onClick={() => {
+                          onChoose(item.key)
+                          close()
+                        }}
+                      >
+                        <span className="workspace-tab-picker__title">{item.label}</span>
+                        <span className="chat-menu__mark" aria-hidden="true">
+                          {item.checked ? "✓" : ""}
+                        </span>
+                      </button>
+                      {onDefault === undefined ? null : (
+                        <button
+                          type="button"
+                          className="chat-menu__default"
+                          aria-pressed={item.isDefault === true}
+                          aria-label={
+                            item.isDefault === true
+                              ? `${item.label} is this context's default — press to clear`
+                              : `Make ${item.label} this context's default`
+                          }
+                          title={item.isDefault === true ? "Default for new sessions" : "Make default"}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onDefault(item.key, item.isDefault === true)
+                          }}
+                        >
+                          {item.isDefault === true ? "★" : "☆"}
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </div>
               ))}
@@ -434,6 +469,8 @@ export const ChatComposer = ({
   onCycleThinking,
   onChooseModel,
   onChooseThinking,
+  defaultModel = null,
+  onSetDefaultModel,
   onNotice,
 }: {
   model: ChatModel
@@ -457,6 +494,11 @@ export const ChatComposer = ({
   onCycleThinking: () => void
   onChooseModel: (choice: ModelChoice) => void
   onChooseThinking: (level: string) => void
+  /** The context's default model, the snapshot's fact; null when none. */
+  defaultModel?: { provider: string; modelId: string } | null
+  /** Present when the stage knows the context: names its default, or
+   *  clears it with null. */
+  onSetDefaultModel?: (choice: ModelChoice | null) => void
   onNotice: (message: string) => void
 }) => {
   const [draft, setDraft] = useState("")
@@ -638,20 +680,6 @@ export const ChatComposer = ({
           ))}
         </div>
       ) : null}
-      {model.queue.steering.length > 0 || model.queue.followUp.length > 0 ? (
-        <div className="chat-queue">
-          {model.queue.steering.map((text, i) => (
-            <span key={`s${i}`} className="chat-queue__chip">
-              next tool call · {text.slice(0, 60)}
-            </span>
-          ))}
-          {model.queue.followUp.map((text, i) => (
-            <span key={`f${i}`} className="chat-queue__chip chat-queue__chip--follow">
-              when done · {text.slice(0, 60)}
-            </span>
-          ))}
-        </div>
-      ) : null}
       <div className="chat-composer__field">
         {paletteOpen ? (
           <div className="chat-palette" role="listbox">
@@ -764,11 +792,26 @@ export const ChatComposer = ({
             <ControlMenu
               name="Model"
               value={model.modelName ?? "model"}
-              groups={modelGroups(models, model.modelName)}
+              groups={modelGroups(
+                models,
+                model.modelName,
+                defaultModel === null
+                  ? null
+                  : `${defaultModel.provider}/${defaultModel.modelId}`,
+              )}
               onChoose={(key) => {
-                const chosen = models.find((m) => `${m.provider}/${m.id}` === key)
+                const chosen = models.find((m) => modelKey(m) === key)
                 if (chosen !== undefined) onChooseModel(chosen)
               }}
+              {...(onSetDefaultModel === undefined
+                ? {}
+                : {
+                    onDefault: (key: string, isDefault: boolean) => {
+                      const chosen = models.find((m) => modelKey(m) === key)
+                      if (chosen === undefined) return
+                      onSetDefaultModel(isDefault ? null : chosen)
+                    },
+                  })}
             />
           ) : (
             <span className="chat-composer__fact">{model.modelName ?? "—"}</span>

@@ -13,6 +13,8 @@
  * the wire no longer speaks.
  */
 
+import type { BoardRecord } from "../../src/board-geometry"
+import type { BoardPatchInput } from "../../src/tend/index"
 import type { ConversationStatus, FrameKind } from "../../src/wire-vocabulary"
 
 // ---------------------------------------------------------------------------
@@ -41,6 +43,9 @@ export interface TendBoardConversation {
   readonly contextPercent?: number
   /** The agent's own `setStatus` hand-line — the glance's one sentence. */
   readonly statusLine?: string
+  /** The conversation's whiteboards, by id — the drawing itself, whole.
+   *  Absent is none. */
+  readonly boards?: Readonly<Record<string, BoardRecord>>
 }
 
 export interface TendBoardSession {
@@ -66,11 +71,25 @@ export interface TendBoardFrame {
   readonly detail: string
 }
 
+/** A model as the daemon names it — the provider and its id, the pair
+ *  `sessions.configure` and a spawn both speak. */
+export interface TendModelRef {
+  readonly provider: string
+  readonly modelId: string
+}
+
+/** The user's defaults on a context: what its new sessions wear when the
+ *  spawn names nothing. Absent means the agent profile decides. */
+export interface TendContextDefaults {
+  readonly model?: TendModelRef
+}
+
 export interface TendBoardContext {
   readonly id: string
   readonly title: string
   /** One reading-daemon clock shared by every context in this snapshot. */
   readonly updatedRevision: number
+  readonly defaults?: TendContextDefaults
   /** The context's region draw — opaque. */
   readonly draw: unknown
   readonly view: { readonly href: string; readonly fingerprint: string } | null
@@ -308,6 +327,15 @@ export interface TendClientPort {
     expectedFingerprint: string,
     signal?: AbortSignal,
   ) => Promise<TendReloadReceipt>
+  /** The user's default model on one context — `null` clears it. Lands
+   *  on the record and rides the next snapshot; rejects speakably. */
+  readonly configureContext: (
+    contextId: string,
+    change: { readonly model: TendModelRef | null },
+  ) => Promise<void>
+  /** Draw on a conversation's whiteboard — `board.patch`, the user's hand.
+   *  Lands on the record and rides the next snapshot; rejects speakably. */
+  readonly patchBoard: (input: BoardPatchInput) => Promise<void>
   /** Drop one context's machine pin so the next load honors its
    *  definition. Rejects with the daemon's speakable refusal. */
   readonly releaseContext: (contextId: string) => Promise<void>
@@ -343,6 +371,11 @@ export interface FakeTendClientOptions {
     signal?: AbortSignal,
   ) => Promise<TendReloadReceipt>
   readonly releaseContext?: (contextId: string) => Promise<void>
+  readonly configureContext?: (
+    contextId: string,
+    change: { readonly model: TendModelRef | null },
+  ) => Promise<void>
+  readonly patchBoard?: (input: BoardPatchInput) => Promise<void>
   readonly sessions?: TendSessionVerbsPort
   readonly attachment?: TendAttachmentPort
   readonly chat?: TendChatPort
@@ -469,6 +502,8 @@ export const createFakeTendClient = (
        own. */
     reloadContext: options.reloadContext ?? noDaemon,
     releaseContext: options.releaseContext ?? noDaemon,
+    configureContext: options.configureContext ?? noDaemon,
+    patchBoard: options.patchBoard ?? noDaemon,
     sessions: options.sessions ?? sessionVerbsUnavailable,
     attachment: options.attachment ?? attachmentUnavailable,
     chat: options.chat ?? chatUnavailable,

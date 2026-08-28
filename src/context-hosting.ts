@@ -1313,6 +1313,12 @@ export const startContextHosting = (options: {
             id: entry.id,
             title: entry.real ? entry.title : (record?.title ?? entry.title),
             updatedRevision: record?.updatedRevision ?? 0,
+            /* The user's defaults are the record's, not the version's: a
+               reload or a standoff never resets what a context's sessions
+               wear. */
+            ...(record?.defaults === undefined
+              ? {}
+              : { defaults: record.defaults }),
             draw: record?.draw ?? null,
             view: entry.real ? entry.view : null,
             pendingVersion: entry.real ? entry.pendingVersion : null,

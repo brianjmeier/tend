@@ -1,0 +1,204 @@
+import { describe, expect, test } from "bun:test"
+
+import {
+  BOARD_MAX_PATH_POINTS,
+  BOARD_MAX_SHAPES,
+  BOARD_MAX_TEXT_CHARS,
+  BOARDS_MAX_PER_SESSION,
+  cloneBoards,
+  decodeBoard,
+  decodeBoards,
+  decodeBoardShape,
+  type BoardRecord,
+  type BoardShape,
+} from "./board-geometry"
+
+/**
+ * The geometry decoder, from the outside: every kind round-trips exactly,
+ * every stray key is named, and every bound refuses rather than truncates.
+ * The refusal is the caller's — here it is a plain Error carrying the
+ * detail, which is all three readers need to agree on.
+ */
+
+const refuse = (detail: string): never => {
+  throw new Error(detail)
+}
+
+const shapes: BoardShape[] = [
+  { id: "a", kind: "rect", x: 0, y: 0, w: 120, h: 40, text: "parser" },
+  { id: "b", kind: "ellipse", x: 200, y: 0, w: 80, h: 80 },
+  { id: "c", kind: "text", x: 10, y: 100, text: "notes" },
+  { id: "d", kind: "arrow", from: "a", to: { x: 300, y: 40 }, text: "then" },
+  { id: "e", kind: "path", points: [{ x: 1, y: 2 }, { x: 3, y: 4 }] },
+  { id: "f", kind: "rect", x: 0, y: 0, w: 1, h: 1, link: { session: "sess-w1" } },
+  { id: "g", kind: "diamond", x: 10, y: 10, w: 60, h: 40, text: "choice" },
+  { id: "h", kind: "line", from: "g", to: { x: 0, y: 0 } },
+]
+
+describe("decodeBoardShape", () => {
+  test("every kind round-trips exactly, link included", () => {
+    for (const shape of shapes) {
+      expect(decodeBoardShape(JSON.parse(JSON.stringify(shape)), "s", refuse)).toEqual(shape)
+    }
+  })
+
+  test("a stray key, a wrong kind, and a non-finite number are refused by name", () => {
+    expect(() =>
+      decodeBoardShape({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1, fill: "red" }, "s", refuse),
+    ).toThrow(/fill/)
+    expect(() => decodeBoardShape({ id: "a", kind: "blob", x: 0, y: 0 }, "s", refuse)).toThrow(
+      /kind must be one of rect, ellipse, diamond, text, arrow, line, path/,
+    )
+    expect(() => decodeBoardShape({ id: "l", kind: "line", from: "g" }, "s", refuse)).toThrow(/missing "to"/)
+    expect(() => decodeBoardShape({ id: "d", kind: "diamond", x: 0, y: 0, w: 1 }, "s", refuse)).toThrow(/missing "h"/)
+    expect(() =>
+      decodeBoardShape({ id: "a", kind: "rect", x: Number.NaN, y: 0, w: 1, h: 1 }, "s", refuse),
+    ).toThrow(/s\.x must be a finite number/)
+    expect(() => decodeBoardShape({ id: "t", kind: "text", x: 0, y: 0 }, "s", refuse)).toThrow(
+      /missing "text"/,
+    )
+    expect(() =>
+      decodeBoardShape({ id: "a", kind: "arrow", from: 3, to: "b" }, "s", refuse),
+    ).toThrow(/from must be a point/)
+    expect(() =>
+      decodeBoardShape({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1, link: { session: "" } }, "s", refuse),
+    ).toThrow(/link\.session must be a non-empty string/)
+  })
+
+  test("colour on any kind, size and bold on text, round-trip; a wrong value is refused by name", () => {
+    const coloured: BoardShape[] = [
+      { id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1, color: "accent" },
+      { id: "b", kind: "arrow", from: "a", to: { x: 9, y: 9 }, color: "green" },
+      { id: "c", kind: "path", points: [{ x: 1, y: 1 }], color: "muted" },
+      { id: "d", kind: "text", x: 0, y: 0, text: "title", size: "l", bold: true, color: "brick" },
+      { id: "e", kind: "text", x: 0, y: 0, text: "note", size: "s", bold: false },
+    ]
+    for (const shape of coloured) {
+      expect(decodeBoardShape(JSON.parse(JSON.stringify(shape)), "s", refuse)).toEqual(shape)
+    }
+    expect(() =>
+      decodeBoardShape({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1, color: "#ff0000" }, "s", refuse),
+    ).toThrow(/s\.color must be one of ink, accent, green, amber, brick, muted/)
+    expect(() =>
+      decodeBoardShape({ id: "t", kind: "text", x: 0, y: 0, text: "x", size: "xl" }, "s", refuse),
+    ).toThrow(/s\.size must be one of s, m, l/)
+    expect(() =>
+      decodeBoardShape({ id: "t", kind: "text", x: 0, y: 0, text: "x", bold: "yes" }, "s", refuse),
+    ).toThrow(/s\.bold must be true or false/)
+    /* Size and bold are a text's alone: a box with a size is a stray key. */
+    expect(() =>
+      decodeBoardShape({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1, size: "m" }, "s", refuse),
+    ).toThrow(/unknown key "size"/)
+  })
+
+  test("text and path lengths are bounded, not trimmed", () => {
+    expect(() =>
+      decodeBoardShape(
+        { id: "t", kind: "text", x: 0, y: 0, text: "x".repeat(BOARD_MAX_TEXT_CHARS + 1) },
+        "s",
+        refuse,
+      ),
+    ).toThrow(new RegExp(`at most ${BOARD_MAX_TEXT_CHARS} characters`))
+    expect(() =>
+      decodeBoardShape(
+        {
+          id: "p",
+          kind: "path",
+          points: Array.from({ length: BOARD_MAX_PATH_POINTS + 1 }, () => ({ x: 0, y: 0 })),
+        },
+        "s",
+        refuse,
+      ),
+    ).toThrow(new RegExp(`at most ${BOARD_MAX_PATH_POINTS} points`))
+  })
+})
+
+describe("decodeBoard and decodeBoards", () => {
+  const board: BoardRecord = { name: "plan", revision: 3, shapes, selection: ["a", "d"] }
+
+  test("a board round-trips, and a copy is never the original", () => {
+    expect(decodeBoard(JSON.parse(JSON.stringify(board)), "b", refuse)).toEqual(board)
+    const boards = { plan: board }
+    const copy = cloneBoards(boards)
+    expect(copy).toEqual(boards)
+    expect(copy.plan).not.toBe(board)
+    expect(copy.plan!.shapes[4]).not.toBe(board.shapes[4])
+    expect(copy.plan!.selection).not.toBe(board.selection)
+  })
+
+  test("repeated ids, a selection of a shape the board lacks, and a stray key refuse", () => {
+    expect(() =>
+      decodeBoard({ revision: 0, shapes: [shapes[0], shapes[0]] }, "b", refuse),
+    ).toThrow(/repeats the id "a"/)
+    expect(() =>
+      decodeBoard({ revision: 0, shapes: [shapes[0]], selection: ["zzz"] }, "b", refuse),
+    ).toThrow(/selection names a shape "zzz"/)
+    expect(() => decodeBoard({ revision: 0, shapes: [], zoom: 2 }, "b", refuse)).toThrow(/zoom/)
+    expect(() => decodeBoard({ revision: -1, shapes: [] }, "b", refuse)).toThrow(/revision/)
+    expect(() =>
+      decodeBoard(
+        {
+          revision: 0,
+          shapes: Array.from({ length: BOARD_MAX_SHAPES + 1 }, (_, index) => ({
+            id: `s${index}`,
+            kind: "text",
+            x: 0,
+            y: 0,
+            text: "",
+          })),
+        },
+        "b",
+        refuse,
+      ),
+    ).toThrow(new RegExp(`at most ${BOARD_MAX_SHAPES} shapes`))
+  })
+
+  test("selectedBy names the hand behind a selection — the user or a session — and never stands alone", () => {
+    const byUser: BoardRecord = { revision: 1, shapes: [shapes[0]!], selection: ["a"], selectedBy: "user" }
+    const bySession: BoardRecord = {
+      revision: 1,
+      shapes: [shapes[0]!],
+      selection: ["a"],
+      selectedBy: { session: "sess-w1" },
+    }
+    for (const record of [byUser, bySession]) {
+      const decoded = decodeBoard(JSON.parse(JSON.stringify(record)), "b", refuse)
+      expect(decoded).toEqual(record)
+      expect(cloneBoards({ b: decoded }).b).toEqual(record)
+    }
+    /* A copy is never the document's own hand object. */
+    const cloned = cloneBoards({ b: decodeBoard(JSON.parse(JSON.stringify(bySession)), "b", refuse) }).b
+    expect(cloned?.selectedBy).toEqual({ session: "sess-w1" })
+    expect(cloned?.selectedBy).not.toBe(bySession.selectedBy)
+    expect(() =>
+      decodeBoard({ revision: 1, shapes: [shapes[0]], selectedBy: "user" }, "b", refuse),
+    ).toThrow(/b\.selectedBy names a hand while nothing is selected/)
+    expect(() =>
+      decodeBoard({ revision: 1, shapes: [shapes[0]], selection: ["a"], selectedBy: "agent" }, "b", refuse),
+    ).toThrow(/b\.selectedBy must be "user" or \{session\}/)
+    expect(() =>
+      decodeBoard(
+        { revision: 1, shapes: [shapes[0]], selection: ["a"], selectedBy: { session: "s", by: "x" } },
+        "b",
+        refuse,
+      ),
+    ).toThrow(/b\.selectedBy carries an unknown key "by"/)
+  })
+
+  test("no boards has one spelling: absence, never an empty map", () => {
+    expect(() => decodeBoards({}, "boards", refuse)).toThrow(/at least one board/)
+    expect(decodeBoards({ plan: board }, "boards", refuse)).toEqual({ plan: board })
+    const tooMany = Object.fromEntries(
+      Array.from({ length: BOARDS_MAX_PER_SESSION + 1 }, (_, index) => [
+        `b${index}`,
+        { revision: 0, shapes: [] },
+      ]),
+    )
+    expect(() => decodeBoards(tooMany, "boards", refuse)).toThrow(
+      new RegExp(`at most ${BOARDS_MAX_PER_SESSION} boards`),
+    )
+    expect(() => decodeBoards({ plan: { revision: 0 } }, "boards", refuse)).toThrow(
+      /boards\.plan is missing "shapes"/,
+    )
+  })
+})

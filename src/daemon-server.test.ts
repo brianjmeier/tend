@@ -620,6 +620,8 @@ describe("starting agent authorization", () => {
       expect.objectContaining({ name: "sessions.kill" }),
       expect.objectContaining({ name: "sessions.draw" }),
       expect.objectContaining({ name: "sessions.send" }),
+      expect.objectContaining({ name: "board.patch" }),
+      expect.objectContaining({ name: "board.read" }),
       expect.objectContaining({ name: "sessions.messages" }),
       expect.objectContaining({ name: "sessions.await" }),
     ]

@@ -7,7 +7,7 @@ import "../test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
-import { ToolCallCard } from "./ChatMessage"
+import { ChatMessage, QueuedTurn, ToolCallCard } from "./ChatMessage"
 import type { ToolCallView } from "./chat-session"
 import {
   AnnotationContext,
@@ -143,5 +143,99 @@ describe("annotating from the tool card", () => {
     fireEvent.click(view.getByRole("button", { name: "Send" }))
     await waitFor(() => expect(view.getByText("the mail did not send")).toBeDefined())
     expect((view.getByRole("textbox", { name: "Annotation" }) as HTMLTextAreaElement).value).toBe("hm")
+  })
+})
+
+describe("a user message that carried a board delta", () => {
+  test("prints the words and folds the block under them, named by what it carried", () => {
+    const view = render(
+      <ChatMessage
+        entry={{
+          kind: "user",
+          key: "u1",
+          text: 'draw the parser\n\n[tend board]\nboard pipeline @2\na rect 0,0 140×60 "intake"\n- b\nselection: a',
+          imageCount: 0,
+          local: false,
+        }}
+        continues={false}
+      />,
+    )
+    expect(view.getByText("draw the parser")).toBeTruthy()
+    const head = view.getByText("board pipeline @2 · 2 changes")
+    expect(view.queryByText(/a rect 0,0 140×60/)).toBeNull()
+    fireEvent.click(head)
+    expect(view.getByText(/a rect 0,0 140×60/)).toBeTruthy()
+    /* The raw header never prints as the user's words. */
+    expect(view.container.querySelector(".chat-user-text")?.textContent).toBe("draw the parser")
+  })
+
+  test("a selection that rode ahead of the board folds too, named by its header and its lines", () => {
+    const view = render(
+      <ChatMessage
+        entry={{
+          kind: "user",
+          key: "u3",
+          text: "soften 2\n\n[tend selection]\n#3237 finding 2 · major — Dependency lookups fall back.\n#3237 finding 4 · nit — No glossary entry.\n\n[tend board]\nboard pipeline @2 unchanged",
+          imageCount: 0,
+          local: false,
+        }}
+        continues={false}
+      />,
+    )
+    expect(view.container.querySelector(".chat-user-text")?.textContent).toBe("soften 2")
+    const head = view.getByText("selection · 2 lines")
+    expect(view.queryByText(/finding 2 · major/)).toBeNull()
+    fireEvent.click(head)
+    expect(view.getByText(/finding 2 · major/)).toBeTruthy()
+    expect(view.getByText("board pipeline @2 unchanged")).toBeTruthy()
+  })
+
+  test("a message without a delta prints as before", () => {
+    const view = render(
+      <ChatMessage entry={{ kind: "user", key: "u2", text: "plain words", imageCount: 0, local: true }} continues={false} />,
+    )
+    expect(view.getByText("plain words")).toBeTruthy()
+    expect(view.container.querySelector(".chat-board-delta__head")).toBeNull()
+  })
+})
+
+describe("a queued row", () => {
+  test("prints the words as an unread bubble marked by its delivery moment", () => {
+    const steer = render(
+      <QueuedTurn queued={{ key: "q1", text: "also check the tests", mode: "steer" }} />,
+    )
+    const row = steer.container.querySelector(".chat-turn--queued")
+    expect(row?.getAttribute("data-mode")).toBe("steer")
+    expect(steer.container.querySelector(".chat-user-text")?.textContent).toBe(
+      "also check the tests",
+    )
+    expect(steer.container.querySelector(".chat-queued-note")?.textContent).toBe(
+      "next tool call",
+    )
+
+    const follow = render(
+      <QueuedTurn queued={{ key: "q2", text: "then bump", mode: "followUp" }} />,
+    )
+    expect(
+      follow.container.querySelector(".chat-turn--queued")?.getAttribute("data-mode"),
+    ).toBe("followUp")
+    expect(follow.container.querySelector(".chat-queued-note")?.textContent).toBe(
+      "when done",
+    )
+  })
+
+  test("a board delta that rode along folds beneath the words, as in a turn", () => {
+    const view = render(
+      <QueuedTurn
+        queued={{
+          key: "q3",
+          text: 'draw the parser\n\n[tend board]\nboard pipeline @2\na rect 0,0 140×60 "intake"',
+          mode: "steer",
+        }}
+      />,
+    )
+    expect(view.container.querySelector(".chat-user-text")?.textContent).toBe(
+      "draw the parser",
+    )
   })
 })

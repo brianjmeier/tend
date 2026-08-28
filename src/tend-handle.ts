@@ -27,6 +27,9 @@ import {
 import type { StateDocument } from "./state-document"
 import type { StateWriter } from "./state-writer"
 import type {
+  BoardPatchInput,
+  BoardReadAnswer,
+  BoardReadInput,
   ConversationAgentInfoAnswer,
   ConversationConfigureInput,
   ConversationPromptInput,
@@ -211,6 +214,11 @@ export type SessionVerbs = {
   configure(input: ConversationConfigureInput): Promise<void>
   transcript(input: { id: string }): Promise<ConversationTranscriptAnswer>
   agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
+  /** `board.patch` in the context's voice — the session is named, never
+   *  implied, since context code holds no conversation of its own. */
+  patchBoard(input: BoardPatchInput): Promise<void>
+  /** `board.read` in the context's voice — the session named, as above. */
+  readBoard(input: BoardReadInput): Promise<BoardReadAnswer>
 }
 
 /** A context activation's commit authority. Async session work carries this
@@ -245,6 +253,8 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   configure: () => notBuilt("configure"),
   transcript: () => notBuilt("transcript"),
   agentInfo: () => notBuilt("agentInfo"),
+  patchBoard: () => Promise.reject(new Error("The verb board.patch is not built yet.")),
+  readBoard: () => Promise.reject(new Error("The read board.read is not built yet.")),
 }
 
 export const makeTendHandle = (options: {
@@ -291,6 +301,16 @@ export const makeTendHandle = (options: {
   return {
     manage: managedWork.manage,
     draw: drawRegion,
+    board: {
+      patch: async (input) => {
+        assertLive()
+        return sessionVerbs.patchBoard(input)
+      },
+      read: async (input) => {
+        assertLive()
+        return sessionVerbs.readBoard(input ?? {})
+      },
+    },
     /* Guarded wrappers, not a bare copy: every verb checks the activation
        is still the living one before it delegates. */
     sessions: {

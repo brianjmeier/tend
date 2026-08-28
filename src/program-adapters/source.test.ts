@@ -12,6 +12,8 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import { TEND_BOARD_DELTA_HEADER, TEND_BOARD_SKILL } from "./tend-board-skill"
+
 import {
   assertEmbeddedProgramAdapterSources,
   INTERNAL_PROGRAM_ADAPTER_SOURCES,
@@ -144,6 +146,8 @@ exit 23
         `path=<${downstreamDirectory}>`,
         "arg=<--extension>",
         `arg=<${materialized.piExtensionPath}>`,
+        "arg=<--skill>",
+        `arg=<${materialized.boardSkillDirectory}>`,
         "arg=<--no-extensions>",
         "arg=<work now>",
         "stdin=<from-stdin>",
@@ -263,5 +267,36 @@ while :; do /bin/sleep 1; done
       "utf8",
     )
     expect(daemonEntry).toContain("assertEmbeddedProgramAdapterSources()")
+  })
+})
+
+describe("the tend-board skill", () => {
+  test("is written beside the extension, named by the shim, and names the board's contract", async () => {
+    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
+    const materialized = await materializeProgramAdapters({ stateDirectory })
+    expect(materialized.boardSkillDirectory).toBe(
+      join(stateDirectory, "program-adapters-v1", "skills", "tend-board"),
+    )
+    const written = readFileSync(join(materialized.boardSkillDirectory, "SKILL.md"), "utf8")
+    expect(written).toBe(TEND_BOARD_SKILL)
+    expect(readFileSync(join(materialized.binDirectory, "pi"), "utf8")).toContain(
+      '--skill "$adapter_directory/skills/tend-board"',
+    )
+    /* The contract an agent reads: both calls, the delta's header, the
+       rule for the image, and the one key models get wrong. */
+    expect(written.startsWith("---\nname: tend-board\ndescription: ")).toBe(true)
+    for (const named of [
+      "board.read",
+      "board.patch",
+      TEND_BOARD_DELTA_HEADER,
+      '"as": "image"',
+      "since",
+      "`kind`, never `type`",
+      "link",
+    ]) {
+      expect(written).toContain(named)
+    }
+    expect(written).toMatch(/Look at it only at key moments/)
+    expect(written).toMatch(/when the user asks you in plain words/)
   })
 })

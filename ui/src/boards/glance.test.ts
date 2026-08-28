@@ -1,0 +1,69 @@
+/**
+ * The glance as pure logic: the session's own words and nothing else; a
+ * gone session prints the last name seen (or its id) and `gone`; a line is
+ * cut to the width it has.
+ */
+
+import { describe, expect, test } from "bun:test"
+
+import type { TendBoardSession } from "../client"
+import { fitLine, glanceOf, GLANCE_CHAR_PX } from "./glance"
+
+const session = (
+  status: "idle" | "running" | "waiting",
+  statusLine?: string,
+): TendBoardSession =>
+  ({
+    id: "sess-w1",
+    displayName: "rank worker",
+    alive: true,
+    machine: "local",
+    terminal: "rpc",
+    mail: { revision: 0, count: 0 },
+    card: { context: null, agent: null },
+    conversation: {
+      program: "pi",
+      status,
+      revision: 1,
+      epoch: 1,
+      pendingRequests: status === "waiting" ? 1 : 0,
+      ...(statusLine === undefined ? {} : { statusLine }),
+    },
+  }) as unknown as TendBoardSession
+
+describe("the glance", () => {
+  test("prints the state word and the agent's hand line, in the state's tone", () => {
+    expect(glanceOf("sess-w1", session("running", "ranking the feed"), undefined)).toEqual({
+      tone: "running",
+      name: "rank worker",
+      line: "running · ranking the feed",
+      beneath: "rank worker · running",
+      word: "running",
+      hand: "ranking the feed",
+      gone: false,
+    })
+    expect(glanceOf("sess-w1", session("waiting"), undefined).tone).toBe("needs-you")
+    expect(glanceOf("sess-w1", session("idle"), undefined).line).toBe("settled")
+    /* Nothing of ours: no mail count, no sentence. */
+    expect(JSON.stringify(glanceOf("sess-w1", session("running"), undefined))).not.toMatch(/mail/)
+  })
+
+  test("a gone session prints the last name seen, else its id, and `gone`", () => {
+    expect(glanceOf("sess-r9", undefined, "first reviewer")).toEqual({
+      tone: "gone",
+      name: "first reviewer",
+      line: "first reviewer · gone",
+      beneath: "first reviewer · gone",
+      word: "gone",
+      gone: true,
+    })
+    expect(glanceOf("sess-r9", undefined, undefined).line).toBe("sess-r9 · gone")
+  })
+
+  test("a line is cut to its width with an ellipsis", () => {
+    expect(fitLine("running", GLANCE_CHAR_PX * 10)).toBe("running")
+    expect(fitLine("running · ranking the feed", GLANCE_CHAR_PX * 10)).toBe("running ·…")
+    expect(fitLine("running", GLANCE_CHAR_PX)).toBe("…")
+    expect(fitLine("running", 0)).toBe("…")
+  })
+})

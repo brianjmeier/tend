@@ -28,8 +28,16 @@
  */
 
 import { narrateCondition } from "./condition-narration"
+import type { ContextDefaults, ContextRecord } from "./state-document"
+import { hasExactKeys, isRecord } from "./wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "./program-adapters/source"
 import { createSessionMail, type SessionMail } from "./session-mail"
+import {
+  createSessionBoards,
+  linkShapeInDocument,
+  validateSpawnLink,
+  type SessionBoards,
+} from "./session-boards"
 import type {
   RunRecord,
   SessionRecord,
@@ -43,6 +51,7 @@ import {
   type SessionVerbs,
 } from "./tend-handle"
 import type {
+  SpawnLink,
   AgentProgram,
   ConversationAgentInfoAnswer,
   ConversationConfigureInput,
@@ -127,13 +136,14 @@ const mapConcurrent = async <Item, Result>(
 /** The context-side SDK uses the same advertised contract as the wire. */
 /** What a spawn asks for, discriminated: a terminal launch, or a
  *  conversation on the context's declared agent program. */
-type SpawnInput =
+type SpawnInput = (
   | { kind: "terminal"; displayName: string; launch: Launch }
   | {
       kind: "conversation"
       displayName: string
       conversation: ConversationSpawnDetails
     }
+) & { link?: SpawnLink }
 
 const validateSpawnInput = (input: unknown): SpawnInput => {
   const decoded = decodeTendToolInput(
@@ -147,21 +157,27 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
     "sessions.spawn takes exactly one of launch or conversation.",
   )
   const displayName = decoded.displayName as string
+  const link = decoded.link === undefined ? {} : { link: decoded.link as SpawnLink }
   return kind === "launch"
-    ? { kind: "terminal", displayName, launch: decoded.launch as Launch }
+    ? { kind: "terminal", displayName, launch: decoded.launch as Launch, ...link }
     : {
         kind: "conversation",
         displayName,
         conversation: decoded.conversation as ConversationSpawnDetails,
+        ...link,
       }
+}
+
+export type ContextDefaultsChange = {
+  model: { provider: string; modelId: string } | null
 }
 
 export type UserSessionVerbs = {
   spawnInto(
     contextId: string,
     input:
-      | { displayName: string; launch: Launch }
-      | { displayName: string; conversation: ConversationSpawnDetails },
+      | { displayName: string; launch: Launch; link?: SpawnLink }
+      | { displayName: string; conversation: ConversationSpawnDetails; link?: SpawnLink },
   ): Promise<{ id: string }>
   kill(id: string): Promise<void>
   revive(id: string): Promise<void>
@@ -177,6 +193,12 @@ export type UserSessionVerbs = {
   abort(id: string): Promise<void>
   respond(input: ConversationRespondInput): Promise<void>
   configure(input: ConversationConfigureInput): Promise<void>
+  /** The user's defaults on a context: what its new conversations wear
+   *  when the spawn names nothing. `model: null` clears the default. */
+  configureContext(
+    contextId: string,
+    change: ContextDefaultsChange,
+  ): Promise<void>
   transcript(input: { id: string }): Promise<ConversationTranscriptAnswer>
   agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
 }
@@ -249,6 +271,9 @@ export type ConversationCustody = {
       lifecycleOwner?: { contextId: string }
       /** Runs inside the record commit — the lease's recheck. */
       guard?: () => void
+      /** The whiteboard shape the new session stands for (Q13), written in
+       *  the record's own commit and taken back with it. */
+      link?: SpawnLink
     },
   ): Promise<{ id: string }>
   kill(
@@ -305,6 +330,9 @@ export type SessionHost = {
   /** Mail (§5): the one send and the two reads, for every caller alike —
    *  the wire scopes them by identity, never by a second implementation. */
   mail: SessionMail
+  /** Boards: the one patch, for every caller alike — scoped by identity in
+   *  the same place mail is. */
+  boards: SessionBoards
   /** Hosting's surface for move legality and arrivals. */
   wireHosting(port: HostingPort): void
   /** The conversation host's custody, wired at boot like hosting is. */
@@ -364,6 +392,7 @@ export const createSessionHost = (options: {
   const machineId = options.machineId ?? LOCAL_MACHINE_ID
   const timers = options.timers ?? realTimers
   const mail = createSessionMail({ writer, timers })
+  const boards = createSessionBoards({ writer })
   let byContext = new Map<string, Terminal>()
   let byTerminalId = new Map<string, Terminal>()
   let hostingPort: HostingPort | undefined
@@ -1448,6 +1477,15 @@ export const createSessionHost = (options: {
   ): Promise<{ id: string }> => {
     assertProcessAdmissionOpen()
     const input = validateSpawnInput(rawInput)
+    /* The link is judged before anything launches (Q13): a bad link never
+       costs a process. No agent reaches spawn today, so the user and
+       context code — full authority on every board — are the callers,
+       and the board's session must be named. */
+    const linkCaller = { kind: "user" } as const
+    if (input.link !== undefined) {
+      validateSpawnLink(writer.current(), input.link, linkCaller)
+    }
+    const link = input.link
     if (input.kind === "conversation") {
       const program = hostingPort?.agentProgram(contextId)
       if (program === undefined) {
@@ -1460,6 +1498,12 @@ export const createSessionHost = (options: {
           ? { contextId }
           : undefined
       lease?.assertLive()
+      /* A spawn that names no model wears the context's default, when the
+         user set one; a spawn that names one keeps its word. */
+      const model =
+        input.conversation.model ??
+        writer.current().contexts.find((candidate) => candidate.id === contextId)
+          ?.defaults?.model
       return conversationsOr().spawnInto(contextId, {
         displayName: input.displayName,
         program,
@@ -1475,13 +1519,12 @@ export const createSessionHost = (options: {
         ...(input.conversation.env === undefined
           ? {}
           : { env: input.conversation.env }),
-        ...(input.conversation.model === undefined
-          ? {}
-          : { model: input.conversation.model }),
+        ...(model === undefined ? {} : { model }),
         ...(input.conversation.thinkingLevel === undefined
           ? {}
           : { thinkingLevel: input.conversation.thinkingLevel }),
         ...(owner === undefined ? {} : { lifecycleOwner: owner }),
+        ...(link === undefined ? {} : { link }),
       })
     }
     const { displayName, launch } = input
@@ -1530,9 +1573,15 @@ export const createSessionHost = (options: {
           if (!document.contexts.some((candidate) => candidate.id === contextId)) {
             speakably(`The context "${contextId}" left the board mid-spawn.`)
           }
+          /* The link lands in the same accept as the record — one commit,
+             never two — and refuses the whole spawn if the shape moved on. */
+          const linked =
+            link === undefined
+              ? document
+              : linkShapeInDocument(document, link, linkCaller, id)
           return {
-            ...document,
-            contexts: document.contexts.map((candidate) =>
+            ...linked,
+            contexts: linked.contexts.map((candidate) =>
               candidate.id === contextId
                 ? {
                     ...candidate,
@@ -2163,6 +2212,52 @@ export const createSessionHost = (options: {
     })
   }
 
+  /** The user's defaults on a context, written whole into its record —
+   *  strictly shaped, and refused for a context the board does not hold. */
+  const configureContext = async (
+    contextId: string,
+    change: ContextDefaultsChange,
+  ): Promise<void> => {
+    if (typeof contextId !== "string" || contextId === "") {
+      speakably("contexts.configure needs a contextId.")
+    }
+    if (!isRecord(change) || !hasExactKeys(change, ["model"])) {
+      speakably("contexts.configure takes exactly one change: model.")
+    }
+    const model = change.model
+    if (
+      model !== null &&
+      (!isRecord(model) ||
+        !hasExactKeys(model, ["provider", "modelId"]) ||
+        typeof model.provider !== "string" ||
+        model.provider === "" ||
+        typeof model.modelId !== "string" ||
+        model.modelId === "")
+    ) {
+      speakably("model must be null or { provider, modelId }.")
+    }
+    await writer.write((document: StateDocument) => {
+      const context = document.contexts.find(
+        (candidate) => candidate.id === contextId,
+      )
+      if (context === undefined) {
+        speakably(`The context "${contextId}" is not on the board.`)
+      }
+      const defaults: ContextDefaults = { ...(context.defaults ?? {}) }
+      if (model === null) delete defaults.model
+      else defaults.model = { provider: model.provider, modelId: model.modelId }
+      const { defaults: _dropped, ...rest } = context
+      const next: ContextRecord =
+        Object.keys(defaults).length === 0 ? rest : { ...rest, defaults }
+      return {
+        ...document,
+        contexts: document.contexts.map((candidate) =>
+          candidate.id === contextId ? next : candidate,
+        ),
+      }
+    })
+  }
+
   /** §5: update a session's card UI — the CALLER's slot on that card.
    *  Contexts and the user speak into the context slot; agents get the
    *  agent slot when they hold the SDK. */
@@ -2362,11 +2457,15 @@ export const createSessionHost = (options: {
 
   return {
     mail,
+    boards,
     verbsFor: (contextId, lease): SessionVerbs => ({
       /* A context speaks in its own voice (§5): the author is stamped here,
          at the boundary, exactly as the wire stamps an agent's. */
       send: (input) =>
         mail.send(input, { kind: "context", contextId }, lease),
+      patchBoard: (input) =>
+        boards.patch(input, { kind: "context", contextId }, lease),
+      readBoard: (input) => boards.read(input, { kind: "context", contextId }),
       messages: (input) =>
         mail.messages(input ?? {}, { kind: "context", contextId }),
       await: (input, awaitOptions) =>
@@ -2402,6 +2501,8 @@ export const createSessionHost = (options: {
       abort: (id) => conversationAbort(id),
       respond: (input) => conversationRespond(input),
       configure: (input) => conversationConfigure(input),
+      configureContext: (contextId, change) =>
+        configureContext(contextId, change),
       transcript: (input) => conversationTranscript(input),
       agentInfo: (input) => conversationAgentInfo(input),
       archived: () =>

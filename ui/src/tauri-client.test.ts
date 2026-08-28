@@ -730,18 +730,6 @@ describe("createTauriTendClient", () => {
     expect(settingsOf(world.client.getState())).toEqual(settings)
   })
 
-  test("a settings payload still carrying the retired board flag is tolerated and dropped", async () => {
-    const world = await started({
-      settingsUpdate: () => ({ ...settings, boardEnabled: true }),
-    })
-
-    await world.client.updateSettings(settings)
-
-    const saved = settingsOf(world.client.getState())
-    expect(saved).toEqual(settings)
-    expect(Object.hasOwn(saved, "boardEnabled")).toBe(false)
-  })
-
   test("refreshing settings reads them from the shell and publishes them", async () => {
     const world = createHarness()
 

@@ -10,6 +10,8 @@ import {
 } from "node:fs/promises"
 import { isAbsolute, join, normalize } from "node:path"
 
+import { TEND_BOARD_SKILL, TEND_BOARD_SKILL_NAME } from "./tend-board-skill"
+
 import { cliLauncherScript } from "../cli-launch"
 import { readRepositorySource } from "../read-source.macro" with { type: "macro" }
 
@@ -34,12 +36,14 @@ fi
 PATH=$TEND_PI_PARENT_PATH
 unset TEND_PI_PARENT_PATH
 export PATH
-exec pi --extension "$adapter_directory/pi-extension.ts" "$@"
+exec pi --extension "$adapter_directory/pi-extension.ts" --skill "$adapter_directory/skills/${TEND_BOARD_SKILL_NAME}" "$@"
 `
 
 export type MaterializedProgramAdapters = {
   readonly binDirectory: string
   readonly piExtensionPath: string
+  /** The `tend-board` skill directory the shim hands Pi with `--skill`. */
+  readonly boardSkillDirectory: string
 }
 
 /** The launch-side half of the shim handshake above: PI_SHIM demands exactly
@@ -216,6 +220,16 @@ export const materializeProgramAdapters = async (options: {
   if (!(await hasExactPrivateContents(piShimPath, PI_SHIM, 0o700))) {
     await writeAtomic(piShimPath, PI_SHIM, 0o700)
   }
+  /* The board skill beside the extension: the shim names it, so every
+     conversation Tend spawns knows the board — no profile edit required. */
+  const skillsDirectory = join(directory, "skills")
+  const boardSkillDirectory = join(skillsDirectory, TEND_BOARD_SKILL_NAME)
+  await ensurePrivateDirectory(skillsDirectory)
+  await ensurePrivateDirectory(boardSkillDirectory)
+  const boardSkillPath = join(boardSkillDirectory, "SKILL.md")
+  if (!(await hasExactPrivateContents(boardSkillPath, TEND_BOARD_SKILL, 0o600))) {
+    await writeAtomic(boardSkillPath, TEND_BOARD_SKILL, 0o600)
+  }
   /* `tend` beside `pi`: the agent's hands and the shell's, one launcher. The
      adapter reaches it by this path; the pi shim resets PATH, so it is
      never found by name. */
@@ -226,7 +240,7 @@ export const materializeProgramAdapters = async (options: {
       await writeAtomic(tendLauncherPath, launcher, 0o700)
     }
   }
-  return { binDirectory, piExtensionPath }
+  return { binDirectory, piExtensionPath, boardSkillDirectory }
 }
 
 /**

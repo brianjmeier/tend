@@ -222,6 +222,11 @@ const flattenSessions = (snapshot: WireSnapshot, contextId?: string) =>
               ...(session.conversation.model === undefined
                 ? {}
                 : { model: session.conversation.model }),
+              /* The whiteboards, whole — a live check reads its drawing
+                 back through the same projection it lists lanes with. */
+              ...(session.conversation.boards === undefined
+                ? {}
+                : { boards: session.conversation.boards }),
             }),
       })),
     )

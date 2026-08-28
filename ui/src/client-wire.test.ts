@@ -73,6 +73,43 @@ const verbCalls: readonly {
 
 const MAILBOX_PAGE = { messages: [], nextRevision: 0 }
 
+describe("board.patch rides both clients whole", () => {
+  const input = {
+    session: "sess-plan",
+    board: "plan",
+    ops: [{ op: "select" as const, ids: ["a"] }],
+  }
+
+  test("the live harness's client posts the input as given", async () => {
+    const requests: { path: string; body: unknown }[] = []
+    const standingFetch = globalThis.fetch
+    globalThis.fetch = (async (target: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({ path: String(target), body: JSON.parse(String(init?.body ?? "{}")) as unknown })
+      return new Response("{}", { status: 200 })
+    }) as never
+    try {
+      await createLiveTendClient().patchBoard(input)
+    } finally {
+      globalThis.fetch = standingFetch
+    }
+    expect(requests).toEqual([{ path: "/v1/rpc/board.patch", body: input }])
+  })
+
+  test("the shell's client sends the input as given", async () => {
+    const requests: { path: string; body: unknown }[] = []
+    const client = createTauriTendClient(async (_command, args) => {
+      const request = (args as { request: { readonly path: string; readonly body?: number[] } }).request
+      requests.push({
+        path: request.path,
+        body: JSON.parse(new TextDecoder().decode(new Uint8Array(request.body ?? []))) as unknown,
+      })
+      return { status: 200, contentType: "application/json", body: Array.from(new TextEncoder().encode("{}")) }
+    })
+    await client.patchBoard(input)
+    expect(requests).toEqual([{ path: "/v1/rpc/board.patch", body: input }])
+  })
+})
+
 describe("the wire keys both clients send", () => {
   test("the live harness's client names every session `id`", async () => {
     const requests: { path: string; body: unknown }[] = []

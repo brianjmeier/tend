@@ -1,0 +1,97 @@
+import { describe, expect, test } from "bun:test"
+
+import type { BoardRecord } from "./board-geometry"
+import { boardToSvg } from "./board-svg"
+
+/**
+ * The image form of a board: every kind draws, arrows stop at the shapes
+ * they anchor on, the sheet fits the drawing, and an empty board is a
+ * blank sheet rather than a refusal.
+ */
+
+const board = (shapes: BoardRecord["shapes"], selection?: string[]): BoardRecord => ({
+  revision: 1,
+  shapes,
+  ...(selection === undefined ? {} : { selection }),
+})
+
+describe("boardToSvg", () => {
+  test("every kind draws, and the sheet is the drawing plus a margin", () => {
+    const image = boardToSvg(
+      board([
+        { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "intake" },
+        { id: "b", kind: "ellipse", x: 200, y: 0, w: 100, h: 40 },
+        { id: "c", kind: "diamond", x: 400, y: 0, w: 100, h: 40, text: "green?" },
+        { id: "t", kind: "text", x: 0, y: 100, text: "model: luna" },
+        { id: "ab", kind: "arrow", from: "a", to: "b", text: "then" },
+        { id: "bc", kind: "line", from: "b", to: { x: 450, y: 20 } },
+        { id: "p", kind: "path", points: [{ x: 0, y: 150 }, { x: 20, y: 130 }, { x: 40, y: 150 }] },
+      ]),
+    )
+    expect(image.svg.startsWith("<svg xmlns=\"http://www.w3.org/2000/svg\"")).toBe(true)
+    expect(image.svg).toContain("<rect x=\"0\" y=\"0\" width=\"100\" height=\"40\"")
+    expect(image.svg).toContain("<ellipse cx=\"250\" cy=\"20\"")
+    expect(image.svg).toContain("<polygon points=\"450,0 500,20 450,40 400,20\"")
+    expect(image.svg).toContain(">intake</text>")
+    expect(image.svg).toContain(">green?</text>")
+    expect(image.svg).toContain(">model: luna</text>")
+    expect(image.svg).toContain(">then</text>")
+    expect(image.svg).toContain("<polyline points=\"0,150 20,130 40,150\"")
+    /* The arrow leaves a's right edge and lands on b's left edge — not
+       centre to centre; the line carries no head. */
+    expect(image.svg).toContain("<line x1=\"100\" y1=\"20\" x2=\"200\" y2=\"20\"")
+    expect(image.svg).toMatch(/<line x1="100" y1="20" x2="200" y2="20"[^>]*marker-end="url\(#head\)"/)
+    expect(image.svg).toMatch(/<line x1="300" y1="20" x2="450" y2="20"[^>]*\/>/)
+    expect(image.svg).not.toMatch(/<line x1="300" y1="20"[^>]*marker-end/)
+    /* Fitted: 24 on each side of the 500-wide, 150-tall drawing (text
+       extents and the diamond's tip included). */
+    expect(image.width).toBe(548)
+    expect(image.height).toBeGreaterThanOrEqual(198)
+    expect(image.svg).toContain(`viewBox="-24 -24 ${image.width} ${image.height}"`)
+  })
+
+  test("a selection is drawn in the accent, a link is printed beneath its shape, text is escaped", () => {
+    const image = boardToSvg(
+      board(
+        [
+          { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "<b> & \"q\"", link: { session: "sess-w" } },
+          { id: "b", kind: "rect", x: 200, y: 0, w: 100, h: 40 },
+        ],
+        ["b"],
+      ),
+    )
+    expect(image.svg).toContain("&lt;b&gt; &amp; &quot;q&quot;")
+    expect(image.svg).toContain("⇢ sess-w")
+    expect(image.svg).toMatch(/<rect x="200"[^>]*stroke="#3b82f6"/)
+    expect(image.svg).toMatch(/<rect x="0"[^>]*stroke="#000"/)
+  })
+
+  test("a named colour inks the stroke and the label; text size and bold reach the image", () => {
+    const image = boardToSvg(
+      board([
+        { id: "a", kind: "rect", x: 0, y: 0, w: 40, h: 20, text: "go", color: "accent" },
+        { id: "t", kind: "text", x: 0, y: 60, text: "Title", size: "l", bold: true, color: "brick" },
+        { id: "n", kind: "text", x: 0, y: 90, text: "note" },
+      ]),
+    )
+    expect(image.svg).toContain('stroke="#2653c5"')
+    expect(image.svg).toContain('fill="#2653c5">go<')
+    expect(image.svg).toMatch(/font-size="24" font-weight="600" fill="#a2543f">Title</)
+    expect(image.svg).toMatch(/font-size="12" fill="#000">note</)
+  })
+
+  test("a dangling or self-anchored arrow draws nothing; an empty board is a blank sheet", () => {
+    const image = boardToSvg(
+      board([
+        { id: "a", kind: "rect", x: 0, y: 0, w: 10, h: 10 },
+        { id: "x", kind: "arrow", from: "a", to: "gone" },
+        { id: "y", kind: "arrow", from: "y", to: "a" },
+      ]),
+    )
+    expect(image.svg).not.toContain("<line")
+    const blank = boardToSvg(board([]))
+    expect(blank.width).toBe(160)
+    expect(blank.height).toBe(90)
+    expect(blank.svg).toContain("viewBox=\"0 0 160 90\"")
+  })
+})

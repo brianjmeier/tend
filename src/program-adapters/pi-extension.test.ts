@@ -12,12 +12,15 @@ import {
   type TendPiWire,
 } from "./pi-extension"
 
-/** The one tool's commands — the palette's table of contents. */
+/** The one tool's commands — the palette's table of contents, spelled in the
+ *  description (never a schema enum, whose refusal names nothing). */
 const commandsOf = (tool: PiToolDefinition): string[] =>
-  (
-    (tool.parameters as { properties: { command: { enum: string[] } } })
-      .properties.command.enum
-  ).slice()
+  tool.description
+    .split("\n")
+    .flatMap((line) => {
+      const match = /^- ([^:]+):/.exec(line)
+      return match === null ? [] : [match[1]!]
+    })
 
 /** The checkout's own `tend` (bun over src/cli-entry.ts): the real wrapper
  *  path, end to end, against a fake daemon on a real socket. */
@@ -390,14 +393,31 @@ describe("the shipped Pi program adapter", () => {
 
     const tool = registrations[0]!
     expect(commandsOf(tool)).toEqual(["actions.workers.work"])
-    /* The tool passes the ask through — it holds no permission of its own —
-       and what comes back is the daemon's sentence. */
+    expect(
+      (tool.parameters as { properties: { command: Record<string, unknown> } })
+        .properties.command.enum,
+    ).toBeUndefined()
+    expect(
+      (tool.parameters as { properties: { command: { description: string } } })
+        .properties.command.description,
+    ).toContain("actions.workers.work")
+    /* The tool passes the ask through — it holds no permission of its own.
+       Once the daemon has said no to a command the catalogue never listed,
+       the sentence the model hears is the catalogue. */
     expect(
       await rejectedMessage(
         tool.execute("pi-reach-1", { command: "sessions.spawn", input: {} }, undefined),
       ),
-    ).toBe("Tend's agent tools are unavailable.")
+    ).toBe(
+      'No command "sessions.spawn" in this session\'s catalogue. The commands are: actions.workers.work.',
+    )
     expect(asked).toEqual(["sessions.spawn"])
+    /* A listed command's refusal stays the daemon's own. */
+    expect(
+      await rejectedMessage(
+        tool.execute("pi-reach-1b", { command: "actions.workers.work", input: {} }, undefined),
+      ),
+    ).toBe("Tend's agent tools are unavailable.")
     expect(
       await rejectedMessage(tool.execute("pi-reach-2", {}, undefined)),
     ).toBe("The tend tool needs a command.")
@@ -586,7 +606,7 @@ describe("the shipped Pi program adapter", () => {
     ])
   })
 
-  test("a transient move refresh failure fails closed and retries to the new surface", async () => {
+  test("a transient move refresh failure keeps the standing surface up and retries to the new one", async () => {
     let descriptors = [
       {
         name: "sessions.kill",
@@ -636,15 +656,91 @@ describe("the shipped Pi program adapter", () => {
     changed?.()
     await flush()
 
-    expect(active.at(-1)).toEqual(["read"])
+    /* The failed read took nothing away: the old palette stands until the
+       new one is read, because the daemon — not the palette — scopes calls. */
+    expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
+    expect(commandsOf(registrations.at(-1)!)).toEqual([
+      "sessions.kill",
+      "actions.workers.work",
+    ])
     const deadline = Date.now() + 1_000
     while (listCalls < 3 && Date.now() < deadline) await Bun.sleep(10)
     expect(listCalls).toBe(3)
+    await flush()
     expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
     expect(commandsOf(registrations.at(-1)!)).toEqual([
       "sessions.kill",
       "actions.reviewers.review",
     ])
+    await handlers.session_shutdown?.()
+  })
+
+  test("a board revision never takes the tool away while the catalogue is re-read", async () => {
+    const descriptors = [
+      {
+        name: "actions.prs.report",
+        description: "Report the pass.",
+        input: { type: "object", additionalProperties: false },
+      },
+    ]
+    let changed: (() => void) | undefined
+    let releaseRefresh: (() => void) | undefined
+    const heldRefresh = new Promise<void>((resolve) => {
+      releaseRefresh = resolve
+    })
+    let listCalls = 0
+    const invoked: string[] = []
+    const wire: TendPiWire = {
+      listTools: async () => {
+        listCalls += 1
+        if (listCalls === 2) await heldRefresh
+        return { tools: descriptors }
+      },
+      invoke: async (name) => {
+        invoked.push(name)
+        return { ok: true }
+      },
+      watch: (onChange) => {
+        changed = onChange
+        return () => {}
+      },
+    }
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    const active = [["read"]]
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+    })(fakePi(handlers, registrations, active))
+    await handlers.session_start?.()
+    const activations = active.length
+
+    /* The board redrew; the `tend tools` read is in flight. */
+    changed?.()
+    await flush()
+    expect(listCalls).toBe(2)
+    expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
+    expect(active.length).toBe(activations)
+
+    /* The agent's call in that window lands; its answer waits for the
+       palette read already in flight, as any action's does. */
+    const pending = registrations[0]!.execute(
+      "pi-mid-refresh",
+      { command: "actions.prs.report", input: {} },
+      undefined,
+    )
+    await flush()
+    expect(invoked).toEqual(["actions.prs.report"])
+
+    releaseRefresh?.()
+    const result = await pending
+    expect(result.details).toEqual({ ok: true })
+    await flush()
+    expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
+    expect(registrations).toHaveLength(1)
     await handlers.session_shutdown?.()
   })
 
@@ -696,7 +792,8 @@ describe("the shipped Pi program adapter", () => {
 
     changed?.()
     await flush()
-    expect(active.at(-1)).toEqual(["read", "bash"])
+    /* Failing reads never take the standing tool away. */
+    expect(active.at(-1)).toEqual(["read", "bash", TEND_TOOL_NAME])
     expect(listCalls).toBe(2)
     expect(clock.pending()).toHaveLength(1)
     for (let index = 0; index < 20; index += 1) changed?.()
@@ -781,7 +878,7 @@ describe("the shipped Pi program adapter", () => {
     changed?.()
     await flush()
     expect(refreshSignal).toBeInstanceOf(AbortSignal)
-    expect(active.at(-1)).toEqual(["read"])
+    expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
     await handlers.session_shutdown?.()
     await flush()
 

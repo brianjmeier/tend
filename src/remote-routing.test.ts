@@ -149,6 +149,9 @@ const world = (options?: {
       "sessions.attach",
       "tools",
       "host.reload",
+      "contexts.configure",
+      "board.patch",
+      "board.read",
     ].map((name) => [
       name,
       async (input: unknown) => {
@@ -335,6 +338,70 @@ const expectLostResponseReplay = async (options: {
     await rm(root, { recursive: true, force: true })
   }
 }
+
+test("a spawn's link must be homed with the spawn's context; across machines it refuses before routing", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+  const user = { caller: { kind: "user" as const } }
+  const spawn = (contextId: string, session: string) =>
+    routed.procedures["sessions.spawn"]!(
+      { contextId, displayName: "W", launch: { executable: "sh" }, link: { session, board: "plan", shape: "w" } },
+      user,
+    )
+  /* workers is held on dev.internal; session-local is the reading daemon's. */
+  await expect(spawn("workers", "session-local")).rejects.toThrow(/held on local and the context "workers" on brian@dev.internal/)
+  await expect(spawn("planner", "session-remote")).rejects.toThrow(/held on brian@dev.internal and the context "planner" on local/)
+  expect(remoteCalls.filter(({ name }) => name === "sessions.spawn")).toEqual([])
+  expect(localCalls.filter(({ name }) => name === "sessions.spawn")).toEqual([])
+  /* Same machine either way: the spawn goes where the context is, link and all. */
+  await spawn("workers", "session-remote")
+  await spawn("planner", "session-local")
+  expect(remoteCalls.filter(({ name }) => name === "sessions.spawn").map((call) => call.input)).toMatchObject([
+    { contextId: "workers", link: { session: "session-remote", board: "plan", shape: "w" } },
+  ])
+  expect(localCalls.filter(({ name }) => name === "sessions.spawn").map((call) => call.input)).toMatchObject([
+    { contextId: "planner", link: { session: "session-local" } },
+  ])
+})
+
+test("board.patch follows the session it names; an agent's own is always local", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+  const ops = [{ op: "clear" }]
+  const user = { caller: { kind: "user" as const } }
+  await routed.procedures["board.patch"]!({ session: "session-remote", board: "plan", ops }, user)
+  await routed.procedures["board.patch"]!({ session: "session-local", board: "plan", ops }, user)
+  await routed.procedures["board.patch"]!(
+    { board: "plan", ops },
+    { caller: { kind: "agent", sessionId: "session-remote", contextId: "workers", token: "t" } },
+  )
+  expect(remoteCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
+    { name: "board.patch", input: { session: "session-remote", board: "plan", ops } },
+  ])
+  expect(localCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
+    { name: "board.patch", input: { session: "session-local", board: "plan", ops } },
+    { name: "board.patch", input: { board: "plan", ops } },
+  ])
+})
+
+test("contexts.configure follows the context to the machine holding it", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+  const execution = { caller: { kind: "user" as const } }
+  await routed.procedures["contexts.configure"]!(
+    { contextId: "workers", model: { provider: "litellm", modelId: "gpt-5.6" } },
+    execution,
+  )
+  expect(localCalls).toEqual([])
+  expect(remoteCalls.map((call) => call.name)).toEqual(["contexts.configure"])
+  expect(remoteCalls[0]?.input).toMatchObject({
+    contextId: "workers",
+    model: { provider: "litellm", modelId: "gpt-5.6" },
+  })
+  /* A context nobody pins stays a local write. */
+  await routed.procedures["contexts.configure"]!(
+    { contextId: "planner", model: null },
+    execution,
+  )
+  expect(localCalls.map((call) => call.name)).toEqual(["contexts.configure"])
+})
 
 test("remote verbs and actions cross the tunnel with the retained invocation id", async () => {
   const { localCalls, remoteCalls, routed } = world()
@@ -1544,4 +1611,22 @@ test("the conversation calls follow the session to its hosting daemon (S10)", as
     "sessions.agentInfo",
   ])
   expect(localCalls.map(({ name }) => name)).toContain("sessions.prompt")
+})
+
+test("board.read follows the session it names, like the patch; an agent's own is local", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+  const user = { caller: { kind: "user" as const } }
+  await routed.procedures["board.read"]!({ session: "session-remote" }, user)
+  await routed.procedures["board.read"]!({ session: "session-local", board: "plan", since: 2 }, user)
+  await routed.procedures["board.read"]!(
+    {},
+    { caller: { kind: "agent", sessionId: "session-remote", contextId: "workers", token: "t" } },
+  )
+  expect(remoteCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
+    { name: "board.read", input: { session: "session-remote" } },
+  ])
+  expect(localCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
+    { name: "board.read", input: { session: "session-local", board: "plan", since: 2 } },
+    { name: "board.read", input: {} },
+  ])
 })

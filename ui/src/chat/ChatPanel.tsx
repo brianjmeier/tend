@@ -17,12 +17,14 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
-import type { TendBoardSession, TendClientPort } from "../client"
+import type { TendBoardContext, TendBoardSession, TendClientPort } from "../client"
 import { createChatController, type ChatController } from "./chat-session"
 import type { PiCommandInfo } from "./chat-protocol"
 import { ChatComposer, LOCAL_COMMANDS, type ModelChoice } from "./ChatComposer"
 import { ChatTranscript } from "./ChatTranscript"
 import { AnnotationContext, type AnnotationPort } from "./DiffAnnotation"
+import { speakWithBoards, type BoardsMemory } from "../boards/board-delta"
+import { withPromptBlock } from "./prompt-blocks"
 import "./chat.css"
 
 /** How long a refused palette ask waits before knocking again. */
@@ -31,11 +33,23 @@ const INFO_RETRY_MS = 2_000
 export const ChatPanel = ({
   client,
   session,
+  context,
+  attach,
+  className,
   infoRetryMs = INFO_RETRY_MS,
 }: {
   readonly client: TendClientPort
+  /** Utilities the stage lays on the panel's root — its column beside a
+   *  Board. */
+  readonly className?: string
   /** The staged session — its `alive` fact decides resting behavior. */
   readonly session: TendBoardSession
+  /** The session's context, when the stage knows it: the model menu shows
+   *  and sets the context's default from it. */
+  readonly context?: TendBoardContext
+  /** Asked at each send for a block to ride the words — a desk's selection
+   *  under its own `[tend …]` header, ahead of the board delta. */
+  readonly attach?: () => string | null
   /** Test seam: how long a refused palette ask waits before knocking again. */
   readonly infoRetryMs?: number
 }) => {
@@ -50,26 +64,40 @@ export const ChatPanel = ({
     }
   }, [client, session.id])
   if (controller === null) {
-    return <div className="chat-panel" />
+    return <div className={["chat-panel", className].filter(Boolean).join(" ")} />
   }
   return (
     <ConnectedChatPanel
       client={client}
       session={session}
+      {...(context === undefined ? {} : { context })}
+      {...(attach === undefined ? {} : { attach })}
+      {...(className === undefined ? {} : { className })}
       controller={controller}
       infoRetryMs={infoRetryMs}
     />
   )
 }
 
+/* What each conversation's agent last saw of its boards (Q20b): renderer
+   state for the renderer's life, keyed by session — a fresh window lists
+   every board whole once, which is the honest first delta. */
+const boardsSeen: BoardsMemory = new Map()
+
 const ConnectedChatPanel = ({
   client,
   session,
+  context,
+  attach,
+  className,
   controller,
   infoRetryMs,
 }: {
   readonly client: TendClientPort
   readonly session: TendBoardSession
+  readonly context?: TendBoardContext
+  readonly attach?: () => string | null
+  readonly className?: string
   readonly controller: ChatController
   readonly infoRetryMs: number
 }) => {
@@ -176,6 +204,28 @@ const ConnectedChatPanel = ({
     })
   }
 
+  /* The context's default is the snapshot's fact; setting it is one verb on
+     the context, and a refusal prints where the chat prints its notices. */
+  const defaultModel = context?.defaults?.model ?? null
+  const setDefaultModel =
+    context === undefined
+      ? undefined
+      : (choice: ModelChoice | null): void => {
+          client
+            .configureContext(context.id, {
+              model:
+                choice === null
+                  ? null
+                  : { provider: choice.provider, modelId: choice.id },
+            })
+            .catch((error: unknown) => {
+              controller.notify(
+                "error",
+                error instanceof Error ? error.message : String(error),
+              )
+            })
+        }
+
   const cycleModel = (): void => {
     if (models.length === 0) return
     const index = models.findIndex(
@@ -209,11 +259,30 @@ const ConnectedChatPanel = ({
     await controller.prompt(message, images)
   }
 
+  /* What rides the user's words: first whatever the surface attaches (a
+     desk's selection, under its own header), then the board delta (Q20b) —
+     what moved on the conversation's boards since the agent last saw them,
+     remembered only once the prompt is accepted. */
+  const speak = async (
+    message: string,
+    images?: import("../client").TendChatImage[],
+  ): Promise<void> => {
+    const { spoken, remember } = speakWithBoards(
+      boardsSeen,
+      sessionId,
+      session.conversation?.boards,
+      withPromptBlock(message, attach?.() ?? null),
+    )
+    if (resting) await wakeAndPrompt(spoken, images)
+    else await controller.prompt(spoken, images)
+    remember()
+  }
+
   const running = model.status === "running" && alive
 
   return (
     <div
-      className="chat-panel"
+      className={["chat-panel", className].filter(Boolean).join(" ")}
       data-running={running ? "" : undefined}
       onKeyDown={(e) => {
         /* The Esc contract, panel-wide: while a turn streams, Esc aborts
@@ -243,17 +312,15 @@ const ConnectedChatPanel = ({
         alive={alive}
         models={models}
         levels={levels}
-        onPrompt={(message, images) =>
-          resting
-            ? wakeAndPrompt(message, images)
-            : controller.prompt(message, images)
-        }
+        onPrompt={(message, images) => speak(message, images)}
         onFollowUp={(message) => controller.followUp(message)}
         onAbort={() => void controller.abort()}
         onCycleModel={cycleModel}
         onCycleThinking={cycleThinking}
         onChooseModel={chooseModel}
         onChooseThinking={chooseThinking}
+        defaultModel={defaultModel}
+        {...(setDefaultModel === undefined ? {} : { onSetDefaultModel: setDefaultModel })}
         onNotice={(message) => controller.notify("error", message)}
       />
     </div>

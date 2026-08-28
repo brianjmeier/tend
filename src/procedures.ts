@@ -33,6 +33,7 @@ import {
   type ConversationRespondInput,
   type ConversationSpawnDetails,
   type Launch,
+  type SpawnLink,
   type TendReadName,
   type TendToolName,
   type TendVerbName,
@@ -148,8 +149,8 @@ export const buildProcedures = (options: {
       /* The union rides whole: launch or conversation, exactly one —
          the host's validation is the arbiter. */
       const { contextId, ...spawn } = input as { contextId: string } & (
-        | { displayName: string; launch: Launch }
-        | { displayName: string; conversation: ConversationSpawnDetails }
+        | { displayName: string; launch: Launch; link?: SpawnLink }
+        | { displayName: string; conversation: ConversationSpawnDetails; link?: SpawnLink }
       )
       return user.spawnInto(contextId, spawn)
     },
@@ -229,11 +230,17 @@ export const buildProcedures = (options: {
           : { kind: "user" },
       )
     },
+    /* Boards: the scope rule (owner, linked sessions, the user) lives with
+       the write, so the wire only stamps who is asking. */
+    "board.patch": async (input, execution) =>
+      options.sessions.boards.patch(input, mailCaller(execution)),
   } satisfies Record<TendVerbName, Procedure>
 
   const reads = {
     "sessions.messages": async (input, execution) =>
       options.sessions.mail.messages(input, mailCaller(execution)),
+    "board.read": async (input, execution) =>
+      options.sessions.boards.read(input, mailCaller(execution)),
     "sessions.await": async (input, execution) =>
       options.sessions.mail.await(input, mailCaller(execution), {
         ...(execution?.signal === undefined ? {} : { signal: execution.signal }),
@@ -310,6 +317,31 @@ export const buildProcedures = (options: {
         expectString(body.expectedFingerprint, "expectedFingerprint"),
         execution?.retainedInvocationId,
       )
+    },
+    "contexts.configure": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "contexts.configure", [
+        "contextId",
+        "model",
+      ])
+      const contextId = expectString(body.contextId, "contextId")
+      if (!Object.hasOwn(body, "model")) {
+        speakably("contexts.configure takes a model: null clears the default.")
+      }
+      const model =
+        body.model === null
+          ? null
+          : (() => {
+              const record = expectOnly(body.model, "contexts.configure model", [
+                "provider",
+                "modelId",
+              ])
+              return {
+                provider: expectString(record.provider, "model.provider"),
+                modelId: expectString(record.modelId, "model.modelId"),
+              }
+            })()
+      await user.configureContext(contextId, { model })
     },
     "host.release": async (input, execution) => {
       requireUser(execution)

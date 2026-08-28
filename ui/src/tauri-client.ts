@@ -472,12 +472,6 @@ const createNativeBoardTransportDecoder = (
 
 const decodeNativeSettings = (value: unknown): TendSettings => {
   const keys = ["appearance", "contextsDirectory"]
-  /* The shell still serializes the retired board flag when an old settings
-     file carries it; tolerated and dropped here until the shell's settings
-     surface is trimmed with the take-over work. */
-  if (isRecord(value) && Object.hasOwn(value, "boardEnabled")) {
-    keys.push("boardEnabled")
-  }
   /* The retired ordering policy, tolerated and dropped the same way: the
      Board is deterministic and dragging owns the order now. */
   if (isRecord(value) && Object.hasOwn(value, "contextOrder")) {
@@ -1026,6 +1020,15 @@ export const createTauriTendClient = (
        rather than replayed from a receipt. */
     releaseContext: async (contextId) => {
       await callProcedure(invoke, "host.release", { contextId })
+    },
+    configureContext: async (contextId, change) => {
+      await callProcedure(invoke, "contexts.configure", {
+        contextId,
+        model: change.model,
+      })
+    },
+    patchBoard: async (input) => {
+      await callProcedure(invoke, "board.patch", input)
     },
     sessions: {
       kill: async (id) => {

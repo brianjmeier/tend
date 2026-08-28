@@ -38,6 +38,8 @@ const AGENT_DIRECT_REACH = [
   "sessions.kill",
   "sessions.draw",
   "sessions.send",
+  "board.patch",
+  "board.read",
   "sessions.messages",
   "sessions.await",
 ] as const
@@ -668,6 +670,8 @@ describe("an action over the wire — §7's complete integration", () => {
       "sessions.abort",
       "sessions.respond",
       "sessions.configure",
+      "board.patch",
+      "board.read",
       "sessions.transcript",
       "sessions.agentInfo",
       "sessions.messages",
@@ -1259,9 +1263,12 @@ describe("an action over the wire — §7's complete integration", () => {
     let active = ["read", "bash"]
     let start: (() => void | Promise<void>) | undefined
     let stop: (() => void | Promise<void>) | undefined
+    /* The palette is prose in the description, never a schema enum. */
     const commandsOf = (tool: PiToolDefinition): string[] =>
-      (tool.parameters as { properties: { command: { enum: string[] } } })
-        .properties.command.enum
+      tool.description.split("\n").flatMap((line) => {
+        const match = /^- ([^:]+):/.exec(line)
+        return match === null ? [] : [match[1]!]
+      })
     createTendPiExtension({
       environment: {
         TEND_SOCKET: world.socketPath,

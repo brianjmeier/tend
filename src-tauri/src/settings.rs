@@ -19,13 +19,6 @@ pub enum TendAppearance {
     Dark,
 }
 
-/// A default-off file omits the key entirely, so an older build — which refuses
-/// unknown fields — still reads a file this one wrote. Only someone who
-/// actually turned the board on carries the key, and pays for it on a downgrade.
-fn board_is_disabled(value: &bool) -> bool {
-    !*value
-}
-
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct TendSettings {
@@ -45,11 +38,12 @@ pub struct TendSettings {
     /// whole migration.
     #[serde(default, skip_serializing)]
     pub context_order: Option<String>,
-    /// Prop 2 — the shared board — is experimental and opt-in. Absent means
-    /// off: a settings file that never mentions it gets no board surfaces and
-    /// no board agent tools at all.
-    #[serde(default, skip_serializing_if = "board_is_disabled")]
-    pub board_enabled: bool,
+    /// 0.1.39 and earlier kept the whiteboard's opt-in here; the whiteboard
+    /// is core now, like the chat, and nothing consumes the flag. The field
+    /// exists only so an old file still decodes — a save drops the key, which
+    /// is the whole migration.
+    #[serde(default, skip_serializing)]
+    pub board_enabled: Option<bool>,
 }
 
 impl TendSettings {
@@ -62,7 +56,7 @@ impl TendSettings {
                 .into_owned(),
             repository_path: None,
             context_order: None,
-            board_enabled: false,
+            board_enabled: None,
         }
     }
 }
@@ -230,7 +224,7 @@ mod tests {
             contexts_directory: "/Users/brian/.config/tend/../other".into(),
             repository_path: None,
             context_order: Default::default(),
-            board_enabled: false,
+            board_enabled: None,
         };
 
         assert_eq!(
@@ -251,7 +245,7 @@ mod tests {
                 contexts_directory: invalid_path.into(),
                 repository_path: None,
                 context_order: Default::default(),
-                board_enabled: false,
+                board_enabled: None,
             };
 
             assert_eq!(
@@ -368,7 +362,7 @@ mod tests {
             contexts_directory: custom_contexts_directory.to_string_lossy().into_owned(),
             repository_path: None,
             context_order: Default::default(),
-            board_enabled: false,
+            board_enabled: None,
         };
         let store = SettingsStore::new(directory.join("settings.json"), defaults);
 
@@ -379,69 +373,21 @@ mod tests {
         fs::remove_dir_all(directory).expect("remove settings fixture");
     }
 
+    /// The whiteboard flag is retired: a file a 0.1.39 wrote with it still
+    /// decodes, and the next save drops the key.
     #[test]
-    fn settings_absent_board_flag_loads_as_a_disabled_board() {
+    fn settings_still_carrying_the_retired_board_flag_decode_and_a_save_drops_it() {
         let decoded = serde_json::from_str::<TendSettings>(
-            r#"{"contextsDirectory":"/contexts","repositoryPath":"/repo"}"#,
+            r#"{"contextsDirectory":"/contexts","boardEnabled":true}"#,
         )
-        .expect("settings that never mention the board flag decode");
-        assert!(!decoded.board_enabled);
-    }
-
-    #[test]
-    fn settings_round_trip_preserves_an_enabled_board() {
-        let settings = TendSettings {
-            board_enabled: true,
-            ..TendSettings::defaults(std::path::Path::new("/Users/tester"))
-        };
-        let encoded = serde_json::to_value(&settings).expect("serialize an enabled board");
-        assert_eq!(encoded["boardEnabled"], serde_json::json!(true));
-
-        let decoded =
-            serde_json::from_value::<TendSettings>(encoded).expect("decode an enabled board");
-        assert_eq!(decoded, settings);
-    }
-
-    /// The flag is written only by whoever turned the board on. Everyone else's
-    /// file stays readable by a build that predates the key and rejects unknown
-    /// fields.
-    #[test]
-    fn settings_omit_the_default_board_flag_from_the_wire() {
-        let settings = TendSettings::defaults(std::path::Path::new("/Users/tester"));
-        let encoded = serde_json::to_value(&settings).expect("serialize defaults");
+        .expect("settings that still carry the retired board flag decode");
+        assert_eq!(decoded.board_enabled, Some(true));
+        let encoded = serde_json::to_value(&decoded).expect("serialize settings");
         assert!(encoded.get("boardEnabled").is_none());
-    }
 
-    #[test]
-    fn settings_store_round_trips_an_enabled_board_through_the_file() {
-        let directory = std::env::temp_dir()
-            .join(format!("tend-native-board-flag-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&directory);
-        let defaults = TendSettings::defaults(&directory.join("home"));
-        let settings_path = directory.join("settings.json");
-        let store = SettingsStore::new(settings_path.clone(), defaults.clone());
-
-        // A default-off save leaves the key off the disk entirely.
-        assert_eq!(store.save(&defaults), Ok(()));
-        let default_document: serde_json::Value =
-            serde_json::from_slice(&fs::read(&settings_path).expect("read default settings"))
-                .expect("decode default settings document");
-        assert!(default_document.get("boardEnabled").is_none());
-        assert_eq!(store.load_or_create(), Ok(defaults.clone()));
-
-        // Turning the board on writes the key, and reading it back keeps it on.
-        let enabled = TendSettings {
-            board_enabled: true,
-            ..defaults
-        };
-        assert_eq!(store.save(&enabled), Ok(()));
-        let enabled_document: serde_json::Value =
-            serde_json::from_slice(&fs::read(&settings_path).expect("read enabled settings"))
-                .expect("decode enabled settings document");
-        assert_eq!(enabled_document["boardEnabled"], serde_json::json!(true));
-        assert_eq!(store.load_or_create(), Ok(enabled));
-
-        fs::remove_dir_all(directory).expect("remove settings fixture");
+        let never = serde_json::from_str::<TendSettings>(r#"{"contextsDirectory":"/contexts"}"#)
+            .expect("settings that never mention the flag decode");
+        assert_eq!(never.board_enabled, None);
     }
 
     #[test]

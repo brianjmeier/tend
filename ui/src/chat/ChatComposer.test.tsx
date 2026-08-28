@@ -37,7 +37,7 @@ const model = (overrides: Partial<ChatModel> = {}): ChatModel => ({
   },
   entries: [],
   live: null,
-  queue: { steering: [], followUp: [] },
+  queued: [],
   pendingRequests: [],
   answered: [],
   statusLines: [],
@@ -50,11 +50,26 @@ const mount = ({
   alive = true,
   resting = false,
   chat = model(),
-}: { alive?: boolean; resting?: boolean; chat?: ChatModel } = {}) => {
-  const chosen: { models: ModelChoice[]; levels: string[]; cycled: string[] } = {
+  defaultModel = null,
+  withDefaults = false,
+}: {
+  alive?: boolean
+  resting?: boolean
+  chat?: ChatModel
+  defaultModel?: { provider: string; modelId: string } | null
+  /** Whether the stage knows the context — the default marks exist only then. */
+  withDefaults?: boolean
+} = {}) => {
+  const chosen: {
+    models: ModelChoice[]
+    levels: string[]
+    cycled: string[]
+    defaults: (ModelChoice | null)[]
+  } = {
     models: [],
     levels: [],
     cycled: [],
+    defaults: [],
   }
   const view = render(
     <ChatComposer
@@ -73,11 +88,53 @@ const mount = ({
       onCycleThinking={() => chosen.cycled.push("thinking")}
       onChooseModel={(choice) => chosen.models.push(choice)}
       onChooseThinking={(level) => chosen.levels.push(level)}
+      defaultModel={defaultModel}
+      {...(withDefaults
+        ? { onSetDefaultModel: (choice: ModelChoice | null) => chosen.defaults.push(choice) }
+        : {})}
       onNotice={() => {}}
     />,
   )
   return { ...view, chosen }
 }
+
+describe("the context's default model", () => {
+  test("without a context there are no marks; with one, every row carries a mark and the default's is filled", () => {
+    const bare = mount()
+    fireEvent.click(bare.getByRole("button", { name: "Model" }))
+    expect(document.querySelectorAll(".chat-menu__default")).toHaveLength(0)
+    bare.unmount()
+
+    const it = mount({
+      withDefaults: true,
+      defaultModel: { provider: MODELS[1]!.provider, modelId: MODELS[1]!.id },
+    })
+    fireEvent.click(it.getByRole("button", { name: "Model" }))
+    const marks = [...document.querySelectorAll<HTMLButtonElement>(".chat-menu__default")]
+    expect(marks).toHaveLength(MODELS.length)
+    expect(marks.map((mark) => mark.getAttribute("aria-pressed"))).toEqual(["false", "true", "false"])
+    expect(marks[1]!.textContent).toBe("★")
+    /* The session's own choice is a separate fact: the ✓ stays on row 0. */
+    const rows = within(document.body).getAllByRole("menuitemradio")
+    expect(rows.map((row) => row.getAttribute("aria-checked"))).toEqual(["true", "false", "false"])
+  })
+
+  test("pressing a mark names that model the default; pressing the filled mark clears it — and neither chooses for the session", () => {
+    const it = mount({
+      withDefaults: true,
+      defaultModel: { provider: MODELS[1]!.provider, modelId: MODELS[1]!.id },
+    })
+    fireEvent.click(it.getByRole("button", { name: "Model" }))
+    fireEvent.click(it.getByRole("button", { name: `Make ${MODELS[2]!.name} this context's default` }))
+    fireEvent.click(
+      it.getByRole("button", { name: `${MODELS[1]!.name} is this context's default — press to clear` }),
+    )
+    expect(it.chosen.defaults).toEqual([MODELS[2], null])
+    expect(it.chosen.models).toEqual([])
+    /* The menu stays open for the next mark. */
+    expect(within(document.body).queryByRole("menu", { name: "Model" })).not.toBeNull()
+  })
+})
 
 describe("the model control", () => {
   test("is Tend's own menu, grouped by provider, with the current model marked", () => {

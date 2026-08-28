@@ -267,6 +267,107 @@ test("the strict remote stream opens once, ignores old revisions, and delivers c
   expect(closed).toBe(1)
 })
 
+test("a context's defaults ride the wire exactly, and a stray key inside them refuses the stream", async () => {
+  const context = (defaults: unknown) => ({
+    id: "workers",
+    title: "Workers",
+    updatedRevision: 1,
+    draw: null,
+    view: null,
+    pendingVersion: null,
+    sessions: [],
+    frame: null,
+    defaults,
+  })
+  const stream = (defaults: unknown) => [
+    envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
+    envelope(1, { type: "status", status: "ready" }),
+    envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context(defaults)] } }),
+  ]
+  const read = async (defaults: unknown) => {
+    const seen: unknown[] = []
+    const client = createDaemonChannelClient({
+      socketPath: "/tmp/remote.sock",
+      machineId: "brian@dev.internal",
+      fetch: async () => ndjson(stream(defaults)),
+    })
+    await client.readSnapshots({
+      onOpen: () => {},
+      onSnapshot: (snapshot) => {
+        seen.push(snapshot.contexts[0]?.defaults)
+      },
+      onClosed: () => {},
+    })
+    return seen
+  }
+  expect(await read({ model: { provider: "litellm", modelId: "gpt-5.6" } })).toEqual([
+    { model: { provider: "litellm", modelId: "gpt-5.6" } },
+  ])
+  expect(await read({})).toEqual([{}])
+  await expect(read({ model: { provider: "litellm" } })).rejects.toThrow(/unreachable/)
+  await expect(read({ thinking: "high" })).rejects.toThrow(/unreachable/)
+})
+
+test("a conversation's boards ride the wire exactly, and a stray key inside a shape refuses the stream", async () => {
+  const session = (conversation: unknown) => ({
+    id: "sess-plan",
+    displayName: "Planner",
+    alive: true,
+    machine: "brian@dev.internal",
+    terminal: "zellij",
+    mail: { revision: 0, count: 0 },
+    card: { context: null, agent: null },
+    conversation,
+  })
+  const context = (conversation: unknown) => ({
+    id: "planner",
+    title: "Planner",
+    updatedRevision: 1,
+    draw: null,
+    view: null,
+    pendingVersion: null,
+    sessions: [session(conversation)],
+    frame: null,
+  })
+  const summary = { program: "pi", status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }
+  const board = {
+    revision: 1,
+    shapes: [
+      { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "parser", link: { session: "sess-w" } },
+      { id: "p", kind: "path", points: [{ x: 0, y: 0 }, { x: 5, y: 5 }] },
+    ],
+  }
+  const read = async (conversation: unknown) => {
+    const seen: unknown[] = []
+    const client = createDaemonChannelClient({
+      socketPath: "/tmp/remote.sock",
+      machineId: "brian@dev.internal",
+      fetch: async () =>
+        ndjson([
+          envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
+          envelope(1, { type: "status", status: "ready" }),
+          envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context(conversation)] } }),
+        ]),
+    })
+    await client.readSnapshots({
+      onOpen: () => {},
+      onSnapshot: (snapshot) => {
+        seen.push(snapshot.contexts[0]?.sessions[0]?.conversation)
+      },
+      onClosed: () => {},
+    })
+    return seen
+  }
+  expect(await read({ ...summary, boards: { plan: board } })).toEqual([
+    { ...summary, boards: { plan: board } },
+  ])
+  expect(await read(summary)).toEqual([summary])
+  await expect(
+    read({ ...summary, boards: { plan: { ...board, shapes: [{ ...board.shapes[0], fill: "red" }] } } }),
+  ).rejects.toThrow(/unreachable/)
+  await expect(read({ ...summary, boards: {} })).rejects.toThrow(/unreachable/)
+})
+
 test("the remote hello rejects a malformed artifact generation while retaining legacy absence", async () => {
   for (const [artifactGeneration, accepted] of [
     [undefined, true],

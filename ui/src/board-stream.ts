@@ -13,6 +13,7 @@
  * thing that can (replace the daemon) is the shell's move, not ours.
  */
 
+import { decodeBoards } from "../../src/board-geometry"
 import {
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
@@ -112,7 +113,7 @@ const decodeConversation = (
   expectKeys(
     record,
     ["program", ...CONVERSATION_SUMMARY_REQUIRED_KEYS],
-    CONVERSATION_SUMMARY_OPTIONAL_KEYS,
+    [...CONVERSATION_SUMMARY_OPTIONAL_KEYS, "boards"],
     where,
   )
   const status = expectString(record.status, `${where}.status`)
@@ -154,6 +155,9 @@ const decodeConversation = (
     refuse(
       `${where} says "${summary.status}" with ${summary.pendingRequests} pending requests`,
     )
+  }
+  if (Object.hasOwn(record, "boards")) {
+    summary.boards = decodeBoards(record.boards, `${where}.boards`, refuse)
   }
   return summary
 }
@@ -199,7 +203,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
 const decodeContext = (value: unknown, where: string): TendBoardContext => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
-  expectExactKeys(
+  expectKeys(
     record,
     [
       "id",
@@ -211,8 +215,26 @@ const decodeContext = (value: unknown, where: string): TendBoardContext => {
       "sessions",
       "frame",
     ],
+    ["defaults"],
     where,
   )
+  let defaults: TendBoardContext["defaults"]
+  if (Object.hasOwn(record, "defaults")) {
+    if (!isRecord(record.defaults)) refuse(`${where}.defaults must be an object`)
+    expectKeys(record.defaults, [], ["model"], `${where}.defaults`)
+    defaults = {}
+    if (Object.hasOwn(record.defaults, "model")) {
+      const modelRecord = record.defaults.model
+      if (!isRecord(modelRecord)) refuse(`${where}.defaults.model must be an object`)
+      expectExactKeys(modelRecord, ["provider", "modelId"], `${where}.defaults.model`)
+      defaults = {
+        model: {
+          provider: expectString(modelRecord.provider, `${where}.defaults.model.provider`),
+          modelId: expectString(modelRecord.modelId, `${where}.defaults.model.modelId`),
+        },
+      }
+    }
+  }
   let view: TendBoardContext["view"] = null
   if (record.view !== null) {
     if (!isRecord(record.view)) refuse(`${where}.view must be null or an object`)
@@ -264,6 +286,7 @@ const decodeContext = (value: unknown, where: string): TendBoardContext => {
     refuse(`${where}.sessions must be an array`)
   }
   return {
+    ...(defaults === undefined ? {} : { defaults }),
     id: expectString(record.id, `${where}.id`),
     title: expectString(record.title, `${where}.title`),
     updatedRevision: expectRevision(

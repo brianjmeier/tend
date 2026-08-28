@@ -7,6 +7,27 @@ import {
 } from "./board-stream"
 import type { TendBoardSnapshot } from "./client"
 
+test("a context's defaults ride the snapshot exactly, and a stray key inside them refuses the frame", () => {
+  const decodeOne = (context: unknown) => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(snapshotLine({ revision: 1, contexts: [context] }, 2))
+    return world
+  }
+  const withModel = decodeOne(
+    wireContext({ defaults: { model: { provider: "litellm", modelId: "gpt-5.6" } } }),
+  )
+  expect(withModel.snapshots[0]?.contexts[0]?.defaults).toEqual({
+    model: { provider: "litellm", modelId: "gpt-5.6" },
+  })
+  expect("defaults" in (decodeOne(wireContext()).snapshots[0]?.contexts[0] ?? {})).toBe(false)
+  expect(decodeOne(wireContext({ defaults: { thinking: "high" } })).snapshots).toEqual([])
+  expect(
+    decodeOne(wireContext({ defaults: { model: { provider: "litellm" } } })).snapshots,
+  ).toEqual([])
+})
+
 const wireContext = (overrides: Record<string, unknown> = {}) => ({
   id: "pr-babysitters",
   title: "PR Babysitters",
@@ -156,6 +177,65 @@ describe("createBoardStreamConsumer", () => {
     expect(
       Object.hasOwn(world.snapshots[1].contexts[0].sessions[0], "conversation"),
     ).toBe(false)
+  })
+
+  test("a conversation's boards ride the glance whole; a stray key inside a shape refuses the frame, named", () => {
+    const receive = (conversation: unknown) => {
+      const world = collect()
+      const consumer = createBoardStreamConsumer(world.handlers)
+      opening(consumer)
+      consumer.receive(
+        snapshotLine(
+          {
+            revision: 1,
+            contexts: [
+              wireContext({
+                sessions: [
+                  {
+                    id: "sess-plan",
+                    displayName: "Planner",
+                    alive: true,
+                    machine: "local",
+                    terminal: "zellij",
+                    mail: { revision: 0, count: 0 },
+                    card: { context: null, agent: null },
+                    conversation,
+                  },
+                ],
+              }),
+            ],
+          },
+          2,
+        ),
+      )
+      return world
+    }
+    const summary = { program: "pi", status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }
+    const board = {
+      name: "plan",
+      revision: 3,
+      shapes: [
+        { id: "a", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "parser" },
+        { id: "w", kind: "ellipse" as const, x: 200, y: 0, w: 60, h: 60, link: { session: "sess-w" } },
+        { id: "aw", kind: "arrow" as const, from: "a", to: "w", text: "then" },
+        { id: "n", kind: "text" as const, x: 0, y: 100, text: "notes" },
+      ],
+      selection: ["a"],
+    }
+    const drawn = receive({ ...summary, boards: { plan: board } })
+    expect(drawn.failures).toEqual([])
+    expect(drawn.snapshots[0].contexts[0].sessions[0].conversation?.boards).toEqual({ plan: board })
+    expect(
+      Object.hasOwn(receive(summary).snapshots[0].contexts[0].sessions[0].conversation!, "boards"),
+    ).toBe(false)
+
+    const stray = receive({
+      ...summary,
+      boards: { plan: { ...board, shapes: [{ ...board.shapes[0], fill: "red" }] } },
+    })
+    expect(stray.snapshots).toEqual([])
+    expect(stray.failures[0]).toMatch(/conversation\.boards\.plan\.shapes\[0\] carries an unknown key "fill"/)
+    expect(receive({ ...summary, boards: {} }).failures[0]).toMatch(/at least one board/)
   })
 
   test("a conversation glance outside the vocabulary is refused, named", () => {

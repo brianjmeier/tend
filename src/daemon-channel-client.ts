@@ -1,6 +1,7 @@
 /** Strict client for one local Unix socket, whether native or SSH-forwarded. */
 
 import { isMachineUnavailable, MachineUnavailable } from "./machine-failures"
+import { decodeBoards } from "./board-geometry"
 import type { WireContext, WireSession, WireSnapshot } from "./state-document"
 import {
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
@@ -88,7 +89,10 @@ const decodeConversation = (
 ): NonNullable<WireSession["conversation"]> => {
   if (!isRecord(value)) refuse()
   const required = ["program", ...CONVERSATION_SUMMARY_REQUIRED_KEYS]
-  const optional: readonly string[] = CONVERSATION_SUMMARY_OPTIONAL_KEYS
+  const optional: readonly string[] = [
+    ...CONVERSATION_SUMMARY_OPTIONAL_KEYS,
+    "boards",
+  ]
   for (const key of Object.keys(value)) {
     if (!required.includes(key) && !optional.includes(key)) refuse()
   }
@@ -118,6 +122,9 @@ const decodeConversation = (
   }
   /* waiting ⇔ pending requests — one writer sets both in one stroke. */
   if ((summary.status === "waiting") !== (summary.pendingRequests > 0)) refuse()
+  if (Object.hasOwn(value, "boards")) {
+    summary.boards = decodeBoards(value.boards, "boards", () => refuse())
+  }
   return summary
 }
 
@@ -156,17 +163,43 @@ const decodeSession = (value: unknown): WireSession => {
   }
 }
 
+const decodeDefaults = (value: unknown): WireContext["defaults"] => {
+  if (!isRecord(value)) refuse()
+  for (const key of Object.keys(value)) {
+    if (key !== "model") refuse()
+  }
+  if (!Object.hasOwn(value, "model")) return {}
+  const model = exact(value.model, ["provider", "modelId"])
+  return {
+    model: {
+      provider: expectString(model.provider),
+      modelId: expectString(model.modelId),
+    },
+  }
+}
+
+const CONTEXT_REQUIRED_KEYS = [
+  "id",
+  "title",
+  "updatedRevision",
+  "draw",
+  "view",
+  "pendingVersion",
+  "sessions",
+  "frame",
+] as const
+
 const decodeContext = (value: unknown): WireContext => {
-  const record = exact(value, [
-    "id",
-    "title",
-    "updatedRevision",
-    "draw",
-    "view",
-    "pendingVersion",
-    "sessions",
-    "frame",
-  ])
+  if (!isRecord(value)) refuse()
+  const record = value
+  for (const key of Object.keys(record)) {
+    if (!(CONTEXT_REQUIRED_KEYS as readonly string[]).includes(key) && key !== "defaults") {
+      refuse()
+    }
+  }
+  for (const key of CONTEXT_REQUIRED_KEYS) {
+    if (!Object.hasOwn(record, key)) refuse()
+  }
   let view: WireContext["view"] = null
   if (record.view !== null) {
     const candidate = exact(record.view, ["href", "fingerprint"])
@@ -191,6 +224,9 @@ const decodeContext = (value: unknown): WireContext => {
   }
   if (!Array.isArray(record.sessions)) refuse()
   return {
+    ...(Object.hasOwn(record, "defaults")
+      ? { defaults: decodeDefaults(record.defaults) }
+      : {}),
     id: expectString(record.id),
     title: expectString(record.title),
     updatedRevision: expectRevision(record.updatedRevision),

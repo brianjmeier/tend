@@ -6,7 +6,9 @@
  *   - pi is a child of the owning daemon. The owning daemon stopping stops
  *     its conversations; the session file is the durable transcript, so a
  *     revive resumes the conversation whole. Only an in-flight turn is lost.
- *   - Daemon restart marks conversation records resting (`bootReconcile`):
+ *   - Daemon restart marks conversation records resting (`bootReconcile`)
+ *     and stamps them `restedByDaemon`; the sidecar's boot sweep
+ *     (`boot-revive.ts`) revives exactly those, in the background:
  *     alive false, status exited, pending dialogs dropped — the asker died
  *     with the child, and a dialog nobody is waiting on is not pending.
  *   - Revive re-mints the credential token and bumps the epoch — the child
@@ -29,6 +31,8 @@
  * session file; the state document never carries them.
  */
 
+import { linkShapeInDocument, unlinkSessionInDocument } from "../session-boards"
+import type { SpawnLink } from "../tend/index"
 import { mkdir, stat } from "node:fs/promises"
 import { createReadStream } from "node:fs"
 import { createInterface } from "node:readline"
@@ -195,6 +199,9 @@ export type ConversationSpawnInput = {
   /** Runs inside the record commit — the caller's lease/authority recheck
    *  at the exact moment the document accepts the session. */
   guard?: () => void
+  /** The whiteboard shape this session stands for (Q13): linked in the
+   *  record's own commit, unlinked if the child never stands. */
+  link?: SpawnLink
 }
 
 /** What a stream consumer hears. S5 wraps these in the wire envelope.
@@ -652,9 +659,14 @@ export const createConversationHost = (options: {
         if (!document.contexts.some((candidate) => candidate.id === contextId)) {
           speakably(`The context "${contextId}" is not on the board.`)
         }
+        /* One accept: the record and its link enter together. */
+        const linked =
+          input.link === undefined
+            ? document
+            : linkShapeInDocument(document, input.link, { kind: "user" }, id)
         return {
-          ...document,
-          contexts: document.contexts.map((candidate) =>
+          ...linked,
+          contexts: linked.contexts.map((candidate) =>
             candidate.id === contextId
               ? {
                   ...candidate,
@@ -708,15 +720,20 @@ export const createConversationHost = (options: {
       })
       const removeRecord = async (): Promise<void> => {
         await writer
-          .write((document: StateDocument) => ({
-            ...document,
-            contexts: document.contexts.map((candidate) => ({
-              ...candidate,
-              sessions: candidate.sessions.filter(
-                (session) => session.id !== id,
-              ),
-            })),
-          }))
+          .write((document: StateDocument) => {
+            /* The link leaves with the record: no shape stands for a
+               session that never was. */
+            const unlinked = unlinkSessionInDocument(document, id)
+            return {
+              ...unlinked,
+              contexts: unlinked.contexts.map((candidate) => ({
+                ...candidate,
+                sessions: candidate.sessions.filter(
+                  (session) => session.id !== id,
+                ),
+              })),
+            }
+          })
           .catch((writeError) => {
             console.error(
               `[tend] a failed conversation spawn could not remove "${id}":`,
@@ -914,12 +931,16 @@ export const createConversationHost = (options: {
             ) {
               speakably(`The session "${id}" changed mid-revive.`)
             }
+            /* The attempt itself clears the daemon's mark: a revive that
+               fails rests the record the ordinary way, and the next boot
+               does not try it again. */
+            const { restedByDaemon: _rested, ...run } = session.run
             return {
               ...session,
               alive: true,
               token,
               run: {
-                ...session.run,
+                ...run,
                 summary: {
                   ...summarizeConversation(initialConversationState(epoch)),
                   epoch,
@@ -1187,13 +1208,16 @@ export const createConversationHost = (options: {
             }
             if (running.has(session.id)) return session
             changed = true
-            /* The asker died with the child — pending requests go too. */
+            /* The asker died with the child — pending requests go too. The
+               record remembers that the DAEMON rested it, not a person: the
+               next boot revives exactly these. */
             return {
               ...session,
               alive: false,
               run: {
                 ...session.run,
                 summary: restingSummary(session.run.summary),
+                restedByDaemon: true as const,
               },
             }
           }),
