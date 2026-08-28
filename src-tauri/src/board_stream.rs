@@ -365,16 +365,13 @@ mod tests {
     use tauri::ipc::Channel;
 
     use super::{
-        BODY_CHUNK_BYTES, NativeBoardTransportEvent, StreamFailure, forward_response,
-        stream_board,
+        BODY_CHUNK_BYTES, NativeBoardTransportEvent, StreamFailure, forward_response, stream_board,
     };
 
     #[test]
     fn a_live_early_lock_keeps_the_board_bridge_waiting_for_startup() {
-        let directory = std::env::temp_dir().join(format!(
-            "tend-native-board-startup-{}",
-            std::process::id(),
-        ));
+        let directory =
+            std::env::temp_dir().join(format!("tend-native-board-startup-{}", std::process::id(),));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).expect("create startup fixture");
         let socket_path = directory.join("tend.sock");
@@ -443,11 +440,7 @@ mod tests {
         let cancellation = Arc::new(AtomicBool::new(false));
         let bridge_cancellation = cancellation.clone();
         let bridge = thread::spawn(move || {
-            stream_board(
-                &socket_path,
-                Channel::new(|_| Ok(())),
-                bridge_cancellation,
-            )
+            stream_board(&socket_path, Channel::new(|_| Ok(())), bridge_cancellation)
         });
 
         thread::sleep(Duration::from_millis(100));

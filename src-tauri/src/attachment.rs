@@ -337,11 +337,7 @@ impl AttachmentManager {
         Ok(())
     }
 
-    pub fn write(
-        &self,
-        attachment_id: &str,
-        bytes: &[u8],
-    ) -> Result<(), AttachmentIssue> {
+    pub fn write(&self, attachment_id: &str, bytes: &[u8]) -> Result<(), AttachmentIssue> {
         validate_attachment_id(attachment_id)?;
         if bytes.is_empty() || bytes.len() > MAX_INPUT_BYTES {
             return Err(AttachmentIssue::unavailable());
@@ -355,12 +351,7 @@ impl AttachmentManager {
             .map_err(|_| AttachmentIssue::unavailable())
     }
 
-    pub fn resize(
-        &self,
-        attachment_id: &str,
-        rows: u16,
-        cols: u16,
-    ) -> Result<(), AttachmentIssue> {
+    pub fn resize(&self, attachment_id: &str, rows: u16, cols: u16) -> Result<(), AttachmentIssue> {
         validate_attachment_id(attachment_id)?;
         validate_size(rows, cols)?;
         let active = self.active(attachment_id)?;
@@ -819,9 +810,14 @@ mod tests {
         let (events_tx, events_rx) = mpsc::channel();
 
         manager
-            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, move |event| {
-                events_tx.send(event).map_err(|_| ())
-            })
+            .attach(
+                "attachment-1",
+                any_argv(),
+                HashMap::new(),
+                24,
+                80,
+                move |event| events_tx.send(event).map_err(|_| ()),
+            )
             .expect("attach succeeds");
 
         assert_eq!(
@@ -862,7 +858,9 @@ mod tests {
         }));
 
         manager
-            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(()))
+            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| {
+                Ok(())
+            })
             .expect("attach succeeds");
         manager
             .write("attachment-1", b"hello\r")
@@ -876,7 +874,9 @@ mod tests {
             .expect("repeated detach is a no-op");
 
         manager
-            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(()))
+            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| {
+                Ok(())
+            })
             .expect("same attachment can reattach after detach");
         manager
             .write("attachment-1", b"again\r")
@@ -913,16 +913,27 @@ mod tests {
             },
         )));
         manager
-            .attach("attachment-live", any_argv(), HashMap::new(), 24, 80, |_| {
-                Ok(())
-            })
+            .attach(
+                "attachment-live",
+                any_argv(),
+                HashMap::new(),
+                24,
+                80,
+                |_| Ok(()),
+            )
             .expect("live attachment starts");
 
         let blocked_manager = manager.clone();
-        let blocked_attach =
-            thread::spawn(move || {
-                blocked_manager.attach("attachment-blocked", any_argv(), HashMap::new(), 24, 80, |_| Ok(()))
-            });
+        let blocked_attach = thread::spawn(move || {
+            blocked_manager.attach(
+                "attachment-blocked",
+                any_argv(),
+                HashMap::new(),
+                24,
+                80,
+                |_| Ok(()),
+            )
+        });
         spawn_started_rx
             .recv_timeout(Duration::from_secs(1))
             .expect("blocked spawn began");
@@ -974,15 +985,22 @@ mod tests {
         )));
 
         let first_manager = manager.clone();
-        let first = thread::spawn(move || first_manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(())));
+        let first = thread::spawn(move || {
+            first_manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| {
+                Ok(())
+            })
+        });
         assert_eq!(spawn_started_rx.recv_timeout(Duration::from_secs(1)), Ok(0));
         manager
             .detach("attachment-1")
             .expect("detach cancels the pending attach");
 
         let second_manager = manager.clone();
-        let second =
-            thread::spawn(move || second_manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(())));
+        let second = thread::spawn(move || {
+            second_manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| {
+                Ok(())
+            })
+        });
         assert_eq!(spawn_started_rx.recv_timeout(Duration::from_secs(1)), Ok(1));
 
         release_first_tx.send(()).expect("release first spawn");
@@ -1035,15 +1053,22 @@ mod tests {
         )));
 
         let first_manager = manager.clone();
-        let first = thread::spawn(move || first_manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(())));
+        let first = thread::spawn(move || {
+            first_manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| {
+                Ok(())
+            })
+        });
         assert_eq!(spawn_started_rx.recv_timeout(Duration::from_secs(1)), Ok(0));
         manager
             .detach("attachment-1")
             .expect("detach cancels the pending attach");
 
         let second_manager = manager.clone();
-        let second =
-            thread::spawn(move || second_manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(())));
+        let second = thread::spawn(move || {
+            second_manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| {
+                Ok(())
+            })
+        });
         assert_eq!(spawn_started_rx.recv_timeout(Duration::from_secs(1)), Ok(1));
 
         release_first_tx.send(()).expect("fail first spawn");
@@ -1100,12 +1125,26 @@ mod tests {
             ("attachment-1", 24, 1_001),
         ] {
             assert_eq!(
-                manager.attach(attachment_id, any_argv(), HashMap::new(), rows, cols, |_| Ok(())),
+                manager.attach(
+                    attachment_id,
+                    any_argv(),
+                    HashMap::new(),
+                    rows,
+                    cols,
+                    |_| Ok(())
+                ),
                 Err(safe_issue.clone())
             );
         }
         assert_eq!(
-            manager.attach(&"a".repeat(129), any_argv(), HashMap::new(), 24, 80, |_| Ok(())),
+            manager.attach(
+                &"a".repeat(129),
+                any_argv(),
+                HashMap::new(),
+                24,
+                80,
+                |_| Ok(())
+            ),
             Err(safe_issue.clone())
         );
         assert!(spawned.lock().expect("spawn record lock").is_empty());
@@ -1116,7 +1155,9 @@ mod tests {
             spawned: Arc::new(Mutex::new(Vec::new())),
         }));
         attached
-            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(()))
+            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| {
+                Ok(())
+            })
             .expect("attach succeeds");
         assert_eq!(
             attached.write("attachment-1", &vec![b'x'; 64 * 1024 + 1]),
@@ -1154,10 +1195,14 @@ mod tests {
         };
 
         manager
-            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(()))
+            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| {
+                Ok(())
+            })
             .expect("first attach succeeds");
         assert_eq!(
-            manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(())),
+            manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(
+                ()
+            )),
             Err(safe_issue.clone())
         );
         manager
@@ -1188,11 +1233,15 @@ mod tests {
         }));
 
         assert_eq!(
-            manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(())),
+            manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(
+                ()
+            )),
             Err(AttachmentIssue::unavailable())
         );
         manager
-            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(()))
+            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| {
+                Ok(())
+            })
             .expect("failed spawn releases its attachment reservation");
         assert_eq!(*attempts.lock().expect("attempts lock"), 2);
     }
@@ -1217,9 +1266,14 @@ mod tests {
         let env = HashMap::from([("TERM".to_owned(), "xterm-256color".to_owned())]);
 
         manager
-            .attach("attachment-1", argv.clone(), env.clone(), 24, 80, |_| {
-                Ok(())
-            })
+            .attach(
+                "attachment-1",
+                argv.clone(),
+                env.clone(),
+                24,
+                80,
+                |_| Ok(()),
+            )
             .expect("attach succeeds");
 
         assert_eq!(
@@ -1296,7 +1350,9 @@ mod tests {
         }
         assert!(spawned.lock().expect("spawn record lock").is_empty());
         manager
-            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(()))
+            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| {
+                Ok(())
+            })
             .expect("a refused argv leaves the attachment free to attach");
     }
 
@@ -1336,7 +1392,9 @@ mod tests {
         )));
 
         manager
-            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Err(()))
+            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| {
+                Err(())
+            })
             .expect("attach starts before the channel closes");
 
         terminated_rx
@@ -1353,9 +1411,14 @@ mod tests {
         let (events_tx, events_rx) = mpsc::channel();
 
         manager
-            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, move |event| {
-                events_tx.send(event).map_err(|_| ())
-            })
+            .attach(
+                "attachment-1",
+                any_argv(),
+                HashMap::new(),
+                24,
+                80,
+                move |event| events_tx.send(event).map_err(|_| ()),
+            )
             .expect("attach starts");
 
         assert_eq!(

@@ -179,12 +179,12 @@ impl StrictOptionalString {
 }
 
 /* `deny_unknown_fields` makes these two structs a schema in the strongest
-   sense: a field the daemon gains and Rust does not know about is not ignored,
-   it fails the whole decode — `probe_tend_health` answers `Ambiguous`, the
-   ensure loop refuses to join, and Tend reports its own healthy daemon as
-   unavailable. No fixture in this file can catch that, because every fixture
-   here is hand-written to match. `wire-contracts.test.ts` compares these field
-   lists against the keys a real running daemon answers with. */
+sense: a field the daemon gains and Rust does not know about is not ignored,
+it fails the whole decode — `probe_tend_health` answers `Ambiguous`, the
+ensure loop refuses to join, and Tend reports its own healthy daemon as
+unavailable. No fixture in this file can catch that, because every fixture
+here is hand-written to match. `wire-contracts.test.ts` compares these field
+lists against the keys a real running daemon answers with. */
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct AvailableHealth {
@@ -275,12 +275,12 @@ enum HealthResponse {
 }
 
 /* Shape, not equality. Equality is a separate question with a separate answer —
-   `build_verdict` below — and the two must not collapse into one: a value that
-   fails *this* check is a daemon talking nonsense, which is never joinable,
-   while a well-formed value that simply is not ours is a Tend of another build,
-   which is joinable and replaceable. The probe still reports every well-shaped
-   daemon as `Connected`, skew and all, because refusing to connect would leave
-   the renderer unable to read a `hello` and name what is wrong. */
+`build_verdict` below — and the two must not collapse into one: a value that
+fails *this* check is a daemon talking nonsense, which is never joinable,
+while a well-formed value that simply is not ours is a Tend of another build,
+which is joinable and replaceable. The probe still reports every well-shaped
+daemon as `Connected`, skew and all, because refusing to connect would leave
+the renderer unable to read a `hello` and name what is wrong. */
 fn is_build_identity(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 64
@@ -305,12 +305,12 @@ fn has_valid_health_identity(response: &HealthResponse) -> bool {
         match response {
             HealthResponse::Available(health) => {
                 /* `status` is read by serde, not by us, and that is the whole point:
-                   with `deny_unknown_fields` an unrecognised status fails the decode,
-                   which is how a non-Tend socket answering plausible JSON becomes
-                   `Ambiguous` instead of `Connected`. Deleting the field to quiet
-                   this line would silently widen what counts as a valid daemon, and
-                   no test would catch it because every fixture supplies a valid
-                   status. It looks like dead weight; it is a shape guard. */
+                with `deny_unknown_fields` an unrecognised status fails the decode,
+                which is how a non-Tend socket answering plausible JSON becomes
+                `Ambiguous` instead of `Connected`. Deleting the field to quiet
+                this line would silently widen what counts as a valid daemon, and
+                no test would catch it because every fixture supplies a valid
+                status. It looks like dead weight; it is a shape guard. */
                 let _ = &health.status;
                 (
                     health.protocol_version,
@@ -484,9 +484,9 @@ struct DaemonLock {
 }
 
 /* The only place this crate leaves safe Rust. Both calls take scalars, touch no
-   memory this process owns, and cannot corrupt anything — the risk in signalling
-   a pid is entirely about *which* pid, which is `daemon_lock_pid`'s business,
-   not this paragraph's. */
+memory this process owns, and cannot corrupt anything — the risk in signalling
+a pid is entirely about *which* pid, which is `daemon_lock_pid`'s business,
+not this paragraph's. */
 pub(crate) fn current_uid() -> u32 {
     // SAFETY: `getuid` reads a process attribute, takes no arguments and has no
     // failure mode.
@@ -502,9 +502,7 @@ fn signal_process(pid: i32, signal: i32) -> Result<(), i32> {
     if outcome == 0 {
         Ok(())
     } else {
-        Err(std::io::Error::last_os_error()
-            .raw_os_error()
-            .unwrap_or(0))
+        Err(std::io::Error::last_os_error().raw_os_error().unwrap_or(0))
     }
 }
 
@@ -588,10 +586,10 @@ fn retire_daemon(socket_path: &Path) -> bool {
         match signal_process(pid, signal) {
             Ok(()) => {}
             /* Already gone, so there is nothing left to escalate to — but the
-               socket still decides. A lock naming a dead pid beside a socket
-               something else is answering is not a retirement, it is a stranger,
-               and spawning over it is the exact accident this function exists to
-               prevent. */
+            socket still decides. A lock naming a dead pid beside a socket
+            something else is answering is not a retirement, it is a stranger,
+            and spawning over it is the exact accident this function exists to
+            prevent. */
             Err(code) if code == libc::ESRCH => return !daemon_still_answers(socket_path),
             Err(_) => return false,
         }
@@ -633,8 +631,8 @@ fn retire_daemon_on_shutdown(child: Option<&mut Child>, socket_path: &Path) {
     }
 
     /* The valid health response is the destructive-signal gate. The lock is
-       still the only document permitted to name the pid, and the socket stays
-       the exit verdict as it does for the upgrade-retire path above. */
+    still the only document permitted to name the pid, and the socket stays
+    the exit verdict as it does for the upgrade-retire path above. */
     if !daemon_still_answers(socket_path) {
         return;
     }
@@ -654,9 +652,7 @@ fn wait_for_child_exit(child: &mut Child, grace: Duration) -> bool {
     loop {
         match child.try_wait() {
             Ok(Some(_)) => return true,
-            Ok(None) if Instant::now() < deadline => {
-                std::thread::sleep(RETIREMENT_POLL_INTERVAL)
-            }
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(RETIREMENT_POLL_INTERVAL),
             Ok(None) | Err(_) => return false,
         }
     }
@@ -696,10 +692,10 @@ impl DaemonCoordinator {
         linux_artifact_descriptor_path: &Path,
     ) -> DaemonBootstrap {
         /* Held across the retirement too, which can take a couple of seconds.
-           That is the point: two bootstraps racing here would otherwise both
-           read the same mismatch and both signal the same pid, and the second
-           one would be aiming at a number the kernel may already have given
-           away. */
+        That is the point: two bootstraps racing here would otherwise both
+        read the same mismatch and both signal the same pid, and the second
+        one would be aiming at a number the kernel may already have given
+        away. */
         let mut state = match self.state.lock() {
             Ok(guard) => guard,
             Err(_) => return DaemonBootstrap::unavailable(),
@@ -718,13 +714,13 @@ impl DaemonCoordinator {
         };
         let elapsed = state.last_spawn_attempt.as_ref().map(Instant::elapsed);
         let probe = probe_tend_health(socket_path);
-        let spawn_in_progress =
-            spawn_in_progress || (probe == SocketProbe::Refused && daemon_lock_is_live(socket_path));
+        let spawn_in_progress = spawn_in_progress
+            || (probe == SocketProbe::Refused && daemon_lock_is_live(socket_path));
         match ensure_action(probe, elapsed, state.replace_attempted, spawn_in_progress) {
             EnsureAction::Join => {
                 /* Only a matching build clears the bookkeeping. Clearing it on
-                   an adopted mismatch would make the very next ensure read a
-                   fresh mismatch and retire again, forever. */
+                an adopted mismatch would make the very next ensure read a
+                fresh mismatch and retire again, forever. */
                 if probe == SocketProbe::Connected(BuildVerdict::Match) {
                     state.last_spawn_attempt = None;
                     state.spawned_child = None;
@@ -790,10 +786,7 @@ mod tests {
             .iter()
             .map(|(code, message)| {
                 let encoded = serde_json::to_string(code).expect("serialize health issue code");
-                (
-                    encoded.trim_matches('"').to_owned(),
-                    (*message).to_owned(),
-                )
+                (encoded.trim_matches('"').to_owned(), (*message).to_owned())
             })
             .collect();
 
@@ -1362,7 +1355,7 @@ mod tests {
             contexts_directory: "/contexts".into(),
             repository_path: None,
             context_order: Default::default(),
-            board_enabled: false,
+            board_enabled: None,
         };
 
         assert_eq!(
@@ -1401,7 +1394,7 @@ mod tests {
             contexts_directory: "/contexts".into(),
             repository_path: None,
             context_order: Default::default(),
-            board_enabled: false,
+            board_enabled: None,
         };
 
         assert!(

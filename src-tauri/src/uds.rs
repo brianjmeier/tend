@@ -698,13 +698,9 @@ mod tests {
             let request = DaemonRequest {
                 method: DaemonMethod::Post,
                 path: "/v1/rpc/host.reload".into(),
-                body: Some(
-                    br#"{"contextId":"workers","invocationId":"reload-1"}"#.to_vec(),
-                ),
+                body: Some(br#"{"contextId":"workers","invocationId":"reload-1"}"#.to_vec()),
             };
-            let expected_request_bytes = encode_request(&request)
-                .expect("encode request")
-                .len();
+            let expected_request_bytes = encode_request(&request).expect("encode request").len();
             let (request_seen, seen) = mpsc::channel();
             let server = thread::spawn(move || {
                 let (mut stream, _) = listener.accept().expect("accept request");
@@ -722,11 +718,7 @@ mod tests {
                 thread::sleep(hold);
             });
 
-            let result = round_trip_classified(
-                &socket_path,
-                &request,
-                Duration::from_millis(20),
-            );
+            let result = round_trip_classified(&socket_path, &request, Duration::from_millis(20));
 
             seen.recv_timeout(Duration::from_secs(1))
                 .expect("server observed the complete client write");
