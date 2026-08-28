@@ -30,6 +30,7 @@ import {
   type TendBoardContext,
   type TendBoardMachinePin,
   type TendBoardSession,
+  type TendChatPort,
   type TendClientState,
   type TendSessionVerbsPort,
   type TendSettings,
@@ -58,6 +59,7 @@ const boardLeftAs = (document: {
   collapsed?: string[]
   orders?: Record<string, string[]>
   workspace?: unknown
+  focus?: unknown
 }) => {
   window.localStorage.setItem("tend.board", JSON.stringify(document))
   reloadBoardPreferences()
@@ -169,6 +171,40 @@ const regionOf = (view: RenderResult, contextId: string) => {
   return region
 }
 
+/* The tile's row above a region on Home: what the tab does not say about
+   the active region rides here — the pin and the region's own +. */
+const tileRowOf = (view: RenderResult, contextId: string) => {
+  const row = regionOf(view, contextId)
+    .closest(".workspace-tile")
+    ?.querySelector(".workspace-tile__tabs")
+  if (row === null || row === undefined) {
+    throw new Error(`No tile row for "${contextId}" on screen`)
+  }
+  return row
+}
+
+/* A terminal seam that answers everything and does nothing — enough for a
+   session to be opened so every region stands as the rail. */
+const noAttachment = {
+  attach: async () => {},
+  write: async () => {},
+  resize: async () => {},
+  detach: async () => {},
+}
+
+/* Open a session: the board becomes the rail beside its stage. */
+const enterRail = async (view: RenderResult, sessionName: string) => {
+  fireEvent.click(view.getByRole("button", { name: `Open ${sessionName}` }))
+  await waitFor(() =>
+    expect(view.container.querySelector(".board-scroll--focus")).not.toBeNull(),
+  )
+}
+
+const tabCountOf = (view: ReturnType<typeof render>, contextId: string): string | null =>
+  view.container
+    .querySelector(`[data-workspace-tab-id="${contextId}"] .workspace-tab__count`)
+    ?.textContent ?? null
+
 const sessionNamesIn = (region: Element) =>
   Array.from(region.querySelectorAll(".session-card__title")).map(
     (title) => title.textContent,
@@ -237,11 +273,13 @@ describe("the board", () => {
     )
 
     expect(regionIds(view)).toEqual(["pr-babysitters", "workers", "planner"])
+    /* On Home the tab names the region; the region keeps a heading for
+       assistive tech only and prints no title bar. */
     const heading = view.getByRole("heading", { name: "PR Babysitters" })
-    const header = regionOf(view, "pr-babysitters").querySelector(
-      ".context-region__header",
-    )
-    expect(header?.contains(heading)).toBe(true)
+    expect(regionOf(view, "pr-babysitters").contains(heading)).toBe(true)
+    expect(
+      regionOf(view, "pr-babysitters").querySelector(".context-region__header"),
+    ).toBeNull()
     expect(view.getByText("TICKET-114 · wheel focus ring")).toBeDefined()
     expect(view.getByRole("heading", { name: "Planner" })).toBeDefined()
   })
@@ -269,7 +307,10 @@ describe("the board", () => {
 
     expect(regionIds(view)).toEqual(["workers"])
     expect(view.getByText("Second")).toBeDefined()
-    expect(view.getByText("2 sessions")).toBeDefined()
+    /* The tab names the region and counts its sessions; the region's own
+       title bar does not say it twice. */
+    expect(tabCountOf(view, "workers")).toBe("2")
+    expect(view.queryByText("2 sessions")).toBeNull()
   })
 
   test("a context the snapshot gained waits in the picker; it takes no tile", () => {
@@ -316,7 +357,7 @@ describe("the board", () => {
     )
 
     expect(view.queryByText("Second")).toBeNull()
-    expect(view.getByText("1 session")).toBeDefined()
+    expect(tabCountOf(view, "workers")).toBe("1")
   })
 
   test("an empty board says where contexts come from", () => {
@@ -372,7 +413,7 @@ describe("the workspace tree", () => {
 
     expect(view.container.querySelectorAll(".workspace-tile")).toHaveLength(0)
     expect(regionIds(view)).toEqual([])
-    expect(view.getByText("An empty board.")).toBeDefined()
+    expect(view.getByText("An empty Home.")).toBeDefined()
     expect(view.getByRole("button", { name: "Add a context" })).toBeDefined()
   })
 
@@ -456,7 +497,7 @@ describe("the workspace tree", () => {
     fireEvent.click(view.getByRole("button", { name: "Close Reviewers" }))
     fireEvent.click(view.getByRole("button", { name: "Close Planner" }))
     expect(readBoardPreferences().workspace?.tree).toBeUndefined()
-    expect(view.getByText("An empty board.")).toBeDefined()
+    expect(view.getByText("An empty Home.")).toBeDefined()
   })
 
   test("activates a tab within its tile without changing the workspace shape", () => {
@@ -612,13 +653,229 @@ describe("a context's own view", () => {
       ).not.toBeNull(),
     )
     /* The view owns the whole interior — the default card gave way — while
-       the chrome around it (the title, the count) stays the shell's. */
+       the chrome around it stays the shell's: the heading still names the
+       region for assistive tech, and the tab carries the count. */
     expect(view.getByText("one card, 1 session")).toBeDefined()
     expect(view.queryByText("TICKET-114")).toBeNull()
     expect(view.getByRole("heading", { name: "Workers" })).toBeDefined()
-    expect(regionOf(view, "workers").textContent).toContain("1 session")
+    expect(tabCountOf(view, "workers")).toBe("1")
     /* The view-less region beside it renders the default interior as ever. */
     expect(view.getByText("Q3 roadmap")).toBeDefined()
+  })
+
+  /* The region's own + lands on the tile's row, right of the pin, worded —
+     the tab's + makes a tab and looks like one; this one makes a plan and
+     says so. */
+  test("a view's + rides the tile's row as a worded press, and opens its panel there", async () => {
+    const client = createFakeTendClient(
+      ready([
+        {
+          ...aContext("planner", "Planner", []),
+          view: { href: "/v1/views/planner/addfp", fingerprint: "addfp" },
+        },
+      ]),
+      {
+        fetchViewBundle: async () =>
+          [
+            `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+            `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/ui")]`,
+            `export default () => runtime.createElement("div", { "data-planner-view": "" },`,
+            `  runtime.createElement(ui.RegionAdd, { label: "New plan" }, () => runtime.createElement("p", null, "choices")))`,
+          ].join("\n"),
+      },
+    )
+    const view = renderBoard(client)
+    await waitFor(() =>
+      expect(view.getByRole("button", { name: "New plan" })).toBeDefined(),
+    )
+    const add = view.getByRole("button", { name: "New plan" })
+    expect(tileRowOf(view, "planner").contains(add)).toBe(true)
+    expect(add.className).toContain("action-button")
+    expect(
+      regionOf(view, "planner").querySelector(".context-region__header"),
+    ).toBeNull()
+    fireEvent.click(add)
+    expect(view.getByRole("dialog", { name: "New plan" })).toBeDefined()
+    expect(view.getByText("choices")).toBeDefined()
+  })
+})
+
+describe("a context's desk", () => {
+  /* Two authored views: one exporting a Desk, one not. Both print what the
+     shell lends them — whether they stand as the rail, and which of their
+     keys is on the stage. */
+  const reviewsSource = [
+    `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+    `export default (props) => runtime.createElement("div",`,
+    `  { "data-reviews-view": "", "data-rail": String(props.rail), "data-stage-key": props.stage.key ?? "none" },`,
+    `  runtime.createElement("button", { type: "button", onClick: () => props.stage.open("#7") }, "Open #7"),`,
+    `  runtime.createElement("button", { type: "button", onClick: () => props.stage.close() }, "Leave the desk"))`,
+    `export const Desk = (props) => runtime.createElement("div",`,
+    `  { "data-reviews-desk": props.staged, "data-desk-rail": String(props.rail), "data-desk-key": props.stage.key },`,
+    `  runtime.createElement(props.Conversation, { sessionId: "sess-c1",`,
+    `    attach: () => "[tend selection]\\n#7 finding 2 · major" }))`,
+  ].join("\n")
+  const plannerSource = [
+    `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+    `export default (props) => runtime.createElement("div",`,
+    `  { "data-planner-view": "", "data-rail": String(props.rail), "data-stage-key": props.stage.key ?? "none" },`,
+    `  runtime.createElement("button", { type: "button", onClick: () => props.stage.open("#9") }, "Open #9"))`,
+  ].join("\n")
+  const conversation: TendBoardSession = {
+    ...aSession("sess-c1", "Fixing #7"),
+    conversation: {
+      program: "pi",
+      status: "idle",
+      revision: 0,
+      epoch: 0,
+      pendingRequests: 0,
+    },
+  }
+  const spoken: string[] = []
+  const chat: TendChatPort = {
+    subscribe: () => () => {},
+    transcript: async () => ({}),
+    prompt: async (_sessionId, input) => {
+      spoken.push(input.message)
+    },
+    abort: async () => {},
+    respond: async () => {},
+    configure: async () => {},
+    agentInfo: async () => ({}),
+  }
+  const deskClient = () =>
+    createFakeTendClient(
+      ready([
+        {
+          ...aContext("reviews", "Reviews", [conversation]),
+          view: { href: "/v1/views/reviews/deskfp1", fingerprint: "deskfp1" },
+        },
+        {
+          ...aContext("planner", "Planner", [aSession("sess-p1", "Q3 roadmap")]),
+          view: { href: "/v1/views/planner/deskfp2", fingerprint: "deskfp2" },
+        },
+      ]),
+      {
+        chat,
+        fetchViewBundle: async (href) =>
+          href.includes("/reviews/") ? reviewsSource : plannerSource,
+      },
+    )
+
+  test("a region's key takes the stage as its module's Desk, the conversation lent in", async () => {
+    const view = renderBoard(deskClient())
+    await waitFor(() =>
+      expect(view.container.querySelector("[data-reviews-view]")).not.toBeNull(),
+    )
+    const region = view.container.querySelector("[data-reviews-view]")!
+    expect(region.getAttribute("data-rail")).toBe("false")
+    expect(region.getAttribute("data-stage-key")).toBe("none")
+
+    fireEvent.click(view.getByRole("button", { name: "Open #7" }))
+
+    await waitFor(() =>
+      expect(view.container.querySelector("[data-reviews-desk]")).not.toBeNull(),
+    )
+    const desk = view.container.querySelector("[data-reviews-desk]")!
+    expect(desk.getAttribute("data-reviews-desk")).toBe("#7")
+    expect(desk.closest(".stage")).not.toBeNull()
+    expect(desk.getAttribute("data-desk-rail")).toBe("true")
+    expect(desk.getAttribute("data-desk-key")).toBe("#7")
+    /* The shell's chat surface, placed where the desk put it. */
+    await waitFor(() =>
+      expect(desk.querySelector(".chat-panel")).not.toBeNull(),
+    )
+    /* The app bar prints where the desk is; no session name competes. */
+    expect(view.getByText("Reviews · #7")).toBeDefined()
+    expect(view.getByRole("region", { name: "Reviews · #7 on stage" })).toBeDefined()
+    /* Both regions now stand as the rail; only the opener holds the key. */
+    expect(
+      view.container.querySelector("[data-reviews-view]")!.getAttribute("data-rail"),
+    ).toBe("true")
+    expect(
+      view.container.querySelector("[data-reviews-view]")!.getAttribute("data-stage-key"),
+    ).toBe("#7")
+    expect(
+      view.container.querySelector("[data-planner-view]")!.getAttribute("data-rail"),
+    ).toBe("true")
+    expect(
+      view.container.querySelector("[data-planner-view]")!.getAttribute("data-stage-key"),
+    ).toBe("none")
+    /* No card wears the staged mark — a desk is not a session. */
+    expect(view.container.querySelector(".session-card--staged")).toBeNull()
+  })
+
+  test("what the desk attaches rides the words it sends, ahead of the board delta", async () => {
+    /* A parked message stands in for typing: this DOM never fires a
+       controlled textarea's change, and the stash restores through a press. */
+    window.localStorage.setItem("tend.chat.stash.sess-c1", JSON.stringify(["soften 2"]))
+    const view = renderBoard(deskClient())
+    await waitFor(() =>
+      expect(view.container.querySelector("[data-reviews-view]")).not.toBeNull(),
+    )
+    fireEvent.click(view.getByRole("button", { name: "Open #7" }))
+    await waitFor(() =>
+      expect(view.getByRole("button", { name: "stashed · soften 2" })).toBeDefined(),
+    )
+    fireEvent.click(view.getByRole("button", { name: "stashed · soften 2" }))
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(spoken.length).toBe(1))
+    expect(spoken[0]).toBe("soften 2\n\n[tend selection]\n#7 finding 2 · major")
+  })
+
+  test("Esc, ← Home and the region's own close all leave the desk", async () => {
+    const view = renderBoard(deskClient())
+    await waitFor(() =>
+      expect(view.container.querySelector("[data-reviews-view]")).not.toBeNull(),
+    )
+    const open = async () => {
+      fireEvent.click(view.getByRole("button", { name: "Open #7" }))
+      await waitFor(() =>
+        expect(view.container.querySelector("[data-reviews-desk]")).not.toBeNull(),
+      )
+    }
+    const gone = async () => {
+      await waitFor(() =>
+        expect(view.container.querySelector("[data-reviews-desk]")).toBeNull(),
+      )
+      expect(view.container.querySelector(".stage")).toBeNull()
+      expect(view.queryByText("Reviews · #7")).toBeNull()
+      expect(
+        view.container.querySelector("[data-reviews-view]")!.getAttribute("data-rail"),
+      ).toBe("false")
+    }
+
+    await open()
+    fireEvent.keyDown(window, { key: "Escape" })
+    await gone()
+
+    await open()
+    fireEvent.click(view.getByRole("button", { name: "Back to Home" }))
+    await gone()
+
+    await open()
+    fireEvent.click(view.getByRole("button", { name: "Leave the desk" }))
+    await gone()
+  })
+
+  test("a view without a Desk export is told so and nothing moves", async () => {
+    const warnings: unknown[][] = []
+    const warn = console.warn
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args)
+    }
+    try {
+      const view = renderBoard(deskClient())
+      await waitFor(() =>
+        expect(view.container.querySelector("[data-planner-view]")).not.toBeNull(),
+      )
+      fireEvent.click(view.getByRole("button", { name: "Open #9" }))
+      expect(view.container.querySelector(".stage")).toBeNull()
+      expect(warnings.some((args) => String(args[0]).includes("exports no Desk"))).toBe(true)
+      expect(warnings.some((args) => String(args[0]).includes("#9"))).toBe(true)
+    } finally {
+      console.warn = warn
+    }
   })
 })
 
@@ -2100,10 +2357,59 @@ describe("session affordances", () => {
 
     /* The way back is the rail's first row, and it folds the stage away. */
     await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Back to the Board" }))
+      fireEvent.click(view.getByRole("button", { name: "Back to Home" }))
     })
     expect(view.container.querySelector(".board-scroll--focus")).toBeNull()
     expect(view.container.querySelector(".stage")).toBeNull()
+  })
+
+  test("the rail folds away with its control or ⌘\\, remembers it, and wears the fire it would have shown", async () => {
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
+        {
+          ...aContext("planner", "Planner", []),
+          frame: { kind: "loop-failing", detail: "poll: gh timeout" },
+        },
+      ]),
+      {
+        attachment: {
+          attach: async () => {},
+          write: async () => {},
+          resize: async () => {},
+          detach: async () => {},
+        },
+      },
+    )
+    const view = renderBoard(client)
+    expect(view.queryByRole("button", { name: /the rail/ })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
+    await waitFor(() => expect(view.container.querySelector(".board-scroll--focus")).not.toBeNull())
+    const shell = () => view.container.querySelector(".board-shell")
+    expect(shell()?.getAttribute("data-rail")).toBe("shown")
+    const rail = () => view.container.querySelector<HTMLElement>(".context-board")
+
+    fireEvent.click(view.getByRole("button", { name: "Hide the rail" }))
+    await waitFor(() => expect(shell()?.getAttribute("data-rail")).toBe("folded"))
+    /* Folded, not gone: the regions stay mounted; the stage keeps its width. */
+    expect(rail()?.style.display).toBe("none")
+    expect(rail()?.querySelector('[data-session-id="sess-w1"]')).not.toBeNull()
+    expect(readBoardPreferences().railFolded).toBe(true)
+    /* The fire the rail would have shown rides the control. */
+    expect(view.getByRole("button", { name: "Show the rail" }).querySelector("[data-rail-fire]")).not.toBeNull()
+
+    fireEvent.keyDown(window, { key: "\\", metaKey: true })
+    await waitFor(() => expect(shell()?.getAttribute("data-rail")).toBe("shown"))
+    expect(readBoardPreferences().railFolded).toBeUndefined()
+    expect(view.getByRole("button", { name: "Hide the rail" }).querySelector("[data-rail-fire]")).toBeNull()
+
+    /* Esc still folds the stage away, rail state untouched. */
+    fireEvent.keyDown(window, { key: "\\", metaKey: true })
+    await waitFor(() => expect(readBoardPreferences().railFolded).toBe(true))
+    fireEvent.click(view.getByRole("button", { name: "Back to Home" }))
+    await waitFor(() => expect(view.container.querySelector(".board-scroll--focus")).toBeNull())
+    expect(view.container.querySelector<HTMLElement>(".context-board")?.style.display).not.toBe("none")
+    expect(readBoardPreferences().railFolded).toBe(true)
   })
 
   test("a resting session's stage offers Wake, and the terminal follows the revive", async () => {
@@ -2214,7 +2520,7 @@ describe("session affordances", () => {
     expect(view.container.querySelector(".stage .session-card")).toBeNull()
     expect(view.queryByRole("button", { name: "Pop out" })).toBeNull()
     expect(view.getByRole("region", { name: "Worker one on stage" })).toBeDefined()
-    expect(view.getByRole("button", { name: "Back to the Board" })).toBeDefined()
+    expect(view.getByRole("button", { name: "Back to Home" })).toBeDefined()
   })
 
   test("Esc returns to the tab workspace", async () => {
@@ -2240,7 +2546,7 @@ describe("session affordances", () => {
       fireEvent.keyDown(window, { key: "Escape" })
     })
     expect(view.container.querySelector(".stage")).toBeNull()
-    expect(view.queryByRole("button", { name: "Back to the Board" })).toBeNull()
+    expect(view.queryByRole("button", { name: "Back to Home" })).toBeNull()
   })
 })
 
@@ -2631,7 +2937,7 @@ describe("dragging a session between regions", () => {
   })
 })
 
-describe("closing a context into its title bar", () => {
+describe("closing a context into its title bar (the rail's fold)", () => {
   const aDrawnSession = (
     id: string,
     displayName: string,
@@ -2646,13 +2952,17 @@ describe("closing a context into its title bar", () => {
       ".context-region__fold-slot",
     ) as HTMLElement
 
-  test("the fold seals the interior, keeps the title, and is remembered for next time", () => {
+  test("the fold seals the interior, keeps the title, and is remembered for next time", async () => {
     const client = createFakeTendClient(
       ready([
         aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
       ]),
+      { attachment: noAttachment },
     )
     const view = renderBoard(client)
+    /* On Home a tab is closed with ×, never stacked. */
+    expect(view.queryByRole("button", { name: "Stack Workers" })).toBeNull()
+    await enterRail(view, "Worker one")
 
     expect(foldSlotOf(view, "workers").hasAttribute("inert")).toBe(false)
     fireEvent.click(view.getByRole("button", { name: "Stack Workers" }))
@@ -2663,7 +2973,7 @@ describe("closing a context into its title bar", () => {
     expect(view.getByText("1 session")).toBeDefined()
     expect(foldSlotOf(view, "workers").hasAttribute("inert")).toBe(true)
     expect(foldSlotOf(view, "workers").getAttribute("aria-hidden")).toBe("true")
-    expect(view.getByText("Worker one").closest("[inert]")).not.toBeNull()
+    expect(foldSlotOf(view, "workers").textContent).toContain("Worker one")
     expect(regionOf(view, "workers").className).toContain(
       "context-region--collapsed",
     )
@@ -2674,23 +2984,26 @@ describe("closing a context into its title bar", () => {
     expect(rememberedBoard().collapsed).toEqual([])
   })
 
-  test("a context closed in an earlier run opens closed", () => {
+  test("a context closed in an earlier run opens closed — in the rail; a tab holds it open", async () => {
     boardLeftAs({ collapsed: ["workers"] })
     const client = createFakeTendClient(
       ready([
         aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
         aContext("reviewers", "Reviewers"),
       ]),
+      { attachment: noAttachment },
     )
     const view = renderBoard(client)
 
+    expect(foldSlotOf(view, "workers").hasAttribute("inert")).toBe(false)
+    await enterRail(view, "Worker one")
     expect(foldSlotOf(view, "workers").hasAttribute("inert")).toBe(true)
     expect(view.getByRole("button", { name: "Unstack Workers" })).toBeDefined()
     /* One context's preference is its own. */
     expect(foldSlotOf(view, "reviewers").hasAttribute("inert")).toBe(false)
   })
 
-  test("the strongest fire rides the title, open or closed — a column scrolls, the header stays", () => {
+  test("the strongest fire rides the title, open or closed — a column scrolls, the header stays", async () => {
     const client = createFakeTendClient(
       ready([
         aContext("workers", "Workers", [
@@ -2698,8 +3011,10 @@ describe("closing a context into its title bar", () => {
           aDrawnSession("sess-w2", "Worker two", "critical"),
         ]),
       ]),
+      { attachment: noAttachment },
     )
     const view = renderBoard(client)
+    await enterRail(view, "Worker one")
 
     /* Open, a burning card may sit below the column's own scroll — the
        header is the one line always in view, so the fire rides it. */
@@ -2716,21 +3031,23 @@ describe("closing a context into its title bar", () => {
     ).toBe("critical")
   })
 
-  test("a calm context's title carries no fire", () => {
+  test("a calm context's title carries no fire", async () => {
     const client = createFakeTendClient(
       ready([
         aContext("workers", "Workers", [
           aDrawnSession("sess-w1", "Worker one", "active"),
         ]),
       ]),
+      { attachment: noAttachment },
     )
     const view = renderBoard(client)
+    await enterRail(view, "Worker one")
 
     fireEvent.click(view.getByRole("button", { name: "Stack Workers" }))
     expect(regionOf(view, "workers").querySelector("[data-region-fire]")).toBeNull()
   })
 
-  test("search cannot hide a closed context's alarm — the whole context answers", () => {
+  test("search cannot hide a closed context's alarm — the whole context answers", async () => {
     const client = createFakeTendClient(
       ready([
         aContext("workers", "Workers", [
@@ -2738,8 +3055,10 @@ describe("closing a context into its title bar", () => {
           aDrawnSession("sess-loud", "Broken worker", "critical"),
         ]),
       ]),
+      { attachment: noAttachment },
     )
     const view = renderBoard(client)
+    await enterRail(view, "Calm worker")
     fireEvent.click(view.getByRole("button", { name: "Stack Workers" }))
 
     /* The query matches only the calm session; the narrowed copy is what the
@@ -2851,40 +3170,34 @@ describe("dragging a workspace tab", () => {
     expect(taken).toBe(false)
 
     fireEvent.pointerCancel(window, { pointerId: 45 })
-    /* The title bar carries no drag any more — the strip's chips are the
-       handles — so its pointerdown passes through untouched. */
-    const header = regionOf(view, "workers").querySelector(
-      ".context-region__header",
-    ) as HTMLElement
+    /* On Home there is no title bar and no fold to grab: the tab is the one
+       handle. */
     expect(
-      fireEvent.pointerDown(header, {
-        pointerId: 46,
-        button: 0,
-        cancelable: true,
-      }),
-    ).toBe(true)
-    const fold = view.getByRole("button", { name: "Stack Workers" })
+      regionOf(view, "workers").querySelector(".context-region__header"),
+    ).toBeNull()
+    expect(view.queryByRole("button", { name: "Stack Workers" })).toBeNull()
+  })
+
+  test("the ghost tab never starts a workspace drag, and presses through", async () => {
+    gatheredTreeLeftAs(["workers", "reviewers"])
+    const view = renderBoard(createFakeTendClient(threeContexts()))
+    const ghost = view.getByRole("button", { name: "Add a context" })
+    /* It makes a tab, so it is shaped like one — dashed — and its badge
+       counts what is not yet placed. */
+    expect(ghost.className).toContain("border-dashed")
     expect(
-      fireEvent.pointerDown(fold, {
-        pointerId: 47,
+      view.container.querySelector(".workspace-tab-add__badge")?.textContent,
+    ).toBe("1")
+
+    expect(
+      fireEvent.pointerDown(ghost, {
+        pointerId: 42,
         button: 0,
         cancelable: true,
         clientX: 300,
         clientY: 40,
       }),
     ).toBe(true)
-  })
-
-  test("the fold toggle never starts a workspace drag", async () => {
-    const view = renderBoard(createFakeTendClient(threeContexts()))
-    const fold = view.getByRole("button", { name: "Stack Workers" })
-
-    fireEvent.pointerDown(fold, {
-      pointerId: 42,
-      button: 0,
-      clientX: 300,
-      clientY: 40,
-    })
     fireEvent.pointerMove(window, { pointerId: 42, clientX: 500, clientY: 60 })
     await act(async () => {
       fireEvent.pointerUp(regionOf(view, "reviewers"), {
@@ -2894,10 +3207,10 @@ describe("dragging a workspace tab", () => {
       })
     })
 
-    /* The fold's trip moved nothing: the placed tabs stand as they stood. */
+    /* The ghost's trip moved nothing: the placed tabs stand as they stood. */
     expect(readBoardPreferences().workspace?.tree).toEqual({
       kind: "tile",
-      tabs: ["workers", "reviewers", "planner"],
+      tabs: ["workers", "reviewers"],
       active: "workers",
     })
   })
@@ -3149,6 +3462,55 @@ describe("dragging a card inside its own region", () => {
     })
 
     expect(sessionNamesIn(region)).toEqual(["Worker two", "Worker one"])
+    expect(rememberedBoard().orders).toEqual({
+      workers: ["sess-w2", "sess-w1"],
+    })
+  })
+
+  /* On a wide stage the list packs tiles side by side, so a neighbour can
+     stand beside the dragged card. The crossing then reads left to right —
+     past the neighbour's horizontal midpoint — and a card in the same
+     vertical band but another column is never mistaken for it. */
+  test("crossing a neighbour beside the card reads left to right", async () => {
+    const view = renderBoard(createFakeTendClient(twoWorkers()))
+    const region = regionOf(view, "workers")
+    layOut(region, 0, 400)
+    const layOutBeside = (element: Element, left: number) => {
+      const box = {
+        top: 100,
+        bottom: 140,
+        height: 40,
+        left,
+        right: left + 300,
+        width: 300,
+        x: left,
+        y: 100,
+        toJSON: () => ({}),
+      } as DOMRect
+      ;(element as HTMLElement).getBoundingClientRect = () => box
+    }
+    layOutBeside(cardOf(view, "Worker one"), 0)
+    layOutBeside(cardOf(view, "Worker two"), 320)
+
+    fireEvent.pointerDown(cardOf(view, "Worker two"), {
+      pointerId: 52,
+      button: 0,
+      clientX: 400,
+      clientY: 120,
+    })
+    /* Over the neighbour but not yet past its midpoint: nothing moves. */
+    await act(async () => {
+      fireEvent.pointerMove(window, { pointerId: 52, clientX: 200, clientY: 120 })
+    })
+    expect(sessionNamesIn(region)).toEqual(["Worker one", "Worker two"])
+    /* Past it, travelling left: the cards trade places. */
+    await act(async () => {
+      fireEvent.pointerMove(window, { pointerId: 52, clientX: 120, clientY: 120 })
+    })
+    expect(sessionNamesIn(region)).toEqual(["Worker two", "Worker one"])
+    await act(async () => {
+      fireEvent.pointerUp(region, { pointerId: 52, clientX: 120, clientY: 120 })
+    })
     expect(rememberedBoard().orders).toEqual({
       workers: ["sess-w2", "sess-w1"],
     })
@@ -3499,7 +3861,7 @@ describe("the machine pin", () => {
       ),
     )
 
-    expect(machineNamesIn(regionOf(view, "workers"))).toEqual(["local"])
+    expect(machineNamesIn(tileRowOf(view, "workers"))).toEqual(["local"])
     /* One machine is a fact, not a choice — no dropdown. */
     expect(
       view.queryByRole("combobox", { name: "Machine for Workers" }),
@@ -3553,7 +3915,7 @@ describe("the machine pin", () => {
     expect(released).toEqual(["workers"])
     await waitFor(() => {
       expect(
-        regionOf(view, "workers").querySelector(".machine-pin__refusal")
+        tileRowOf(view, "workers").querySelector(".machine-pin__refusal")
           ?.textContent,
       ).toContain("still has 2 live sessions on dev-brian")
     })
@@ -3563,7 +3925,7 @@ describe("the machine pin", () => {
     expect(released).toEqual(["workers", "workers"])
     await waitFor(() => {
       expect(
-        regionOf(view, "workers").querySelector(".machine-pin__refusal"),
+        tileRowOf(view, "workers").querySelector(".machine-pin__refusal"),
       ).toBeNull()
     })
   })
@@ -3587,7 +3949,7 @@ describe("the machine pin", () => {
   test("a board carrying no pins draws no machines", () => {
     const view = renderBoard(createFakeTendClient(ready([aContext("workers", "Workers")])))
 
-    expect(machineNamesIn(regionOf(view, "workers"))).toEqual([])
+    expect(machineNamesIn(tileRowOf(view, "workers"))).toEqual([])
   })
 })
 
@@ -3706,25 +4068,35 @@ describe("what a column is worth", () => {
 
     const region = regionOf(view, "toolwrights")
     expect(region.className).toContain("context-region--stub")
-    /* Closed, like any stacked context — so the unreachable sentence is
-       sealed away with the rest of the interior rather than printed. */
-    expect(region.className).toContain("context-region--collapsed")
+    /* A tab holds its region open, stub or not: the unreachable sentence
+       prints in the interior, and the dimmed pin rides the tile's row. */
+    expect(region.className).not.toContain("context-region--collapsed")
     const slot = region.querySelector(".context-region__fold-slot")
-    expect(slot?.getAttribute("aria-hidden")).toBe("true")
+    expect(slot?.getAttribute("aria-hidden")).toBeNull()
     expect(slot?.querySelector("[data-frame-kind='reconnecting']")).not.toBeNull()
-    /* What is left standing says it instead: the name and the dimmed pin. */
     expect(view.getByRole("heading", { name: "Toolwrights" })).toBeDefined()
     expect(
-      region.querySelector(".machine-pin__machine")?.className,
+      tileRowOf(view, "toolwrights").querySelector(".machine-pin__machine")
+        ?.className,
     ).toContain("machine-pin__machine--unreachable")
   })
 
-  test("the stub's own caret gives the column back, and folding takes it again", () => {
+  test("in the rail a stub closes; its own caret gives the column back, and folding takes it again", async () => {
     const view = renderBoard(
       createFakeTendClient(
-        boardWith([aContext("toolwrights", "Toolwrights", [], unreachable)]),
+        boardWith([
+          aContext("toolwrights", "Toolwrights", [], unreachable),
+          aContext("workers", "Workers", [aSession("s-1", "Worker 1")]),
+        ]),
+        { attachment: noAttachment },
       ),
     )
+    await enterRail(view, "Worker 1")
+    const stub = regionOf(view, "toolwrights")
+    expect(stub.className).toContain("context-region--collapsed")
+    expect(
+      stub.querySelector(".context-region__fold-slot")?.getAttribute("aria-hidden"),
+    ).toBe("true")
 
     fireEvent.click(view.getByRole("button", { name: "Unstack Toolwrights" }))
     const opened = regionOf(view, "toolwrights")
@@ -3756,9 +4128,10 @@ describe("what a column is worth", () => {
     const region = regionOf(view, "workers")
     expect(region.className).not.toContain("context-region--stub")
     expect(region.className).toContain("context-region--wide")
-    /* The reach is still gone, and the pin still says so. */
+    /* The reach is still gone, and the pin on the tile's row still says so. */
     expect(
-      region.querySelector(".machine-pin__machine")?.className,
+      tileRowOf(view, "workers").querySelector(".machine-pin__machine")
+        ?.className,
     ).toContain("machine-pin__machine--unreachable")
   })
 
@@ -3773,12 +4146,14 @@ describe("what a column is worth", () => {
     )
 
     expect(
-      regionOf(view, "workers").querySelector(".machine-pin__machine")
+      tileRowOf(view, "workers").querySelector(".machine-pin__machine")
         ?.className,
     ).not.toContain("machine-pin__machine--unreachable")
   })
 
-  test("an empty region prints no session count", () => {
+  /* On Home the tab carries the count and the region's title bar never
+     repeats it — for an empty region and a full one alike. */
+  test("a region on Home prints no session count of its own", () => {
     const view = renderBoard(
       createFakeTendClient(
         boardWith([
@@ -3792,9 +4167,133 @@ describe("what a column is worth", () => {
       regionOf(view, "planner").querySelector(".context-region__count"),
     ).toBeNull()
     expect(
-      regionOf(view, "workers").querySelector(".context-region__count")
-        ?.textContent,
-    ).toBe("1 session")
+      regionOf(view, "workers").querySelector(".context-region__count"),
+    ).toBeNull()
+    expect(tabCountOf(view, "planner")).toBe("0")
+    expect(tabCountOf(view, "workers")).toBe("1")
   })
 })
 
+
+describe("the board as it was left", () => {
+  const quietAttachment = {
+    attachment: {
+      attach: async () => {},
+      write: async () => {},
+      resize: async () => {},
+      detach: async () => {},
+    },
+  }
+  const twoTabs = {
+    active: "planner",
+    tree: { kind: "tile" as const, tabs: ["workers", "planner"], active: "planner" },
+  }
+
+  test("nothing is forgotten before the board has looked: the tabs wait for the first snapshot, then stand", async () => {
+    boardLeftAs({ collapsed: [], orders: {}, workspace: twoTabs })
+    const client = createFakeTendClient({ status: "connecting" })
+    const view = render(<TendApp client={client} />)
+    expect(view.getByText("Opening Tend…")).toBeDefined()
+    /* Still remembered — a launch has not yet seen a collection to prune
+       against. */
+    expect(readBoardPreferences().workspace).toEqual(twoTabs)
+
+    client.publish(
+      ready([aContext("workers", "Workers"), aContext("planner", "Planner")]),
+    )
+    await waitFor(() => {
+      expect(
+        Array.from(view.container.querySelectorAll("[data-workspace-tab-id]")).map(
+          (tab) => tab.getAttribute("data-workspace-tab-id"),
+        ),
+      ).toEqual(["workers", "planner"])
+    })
+    expect(
+      view.container
+        .querySelector('[data-workspace-region-id="planner"]')
+        ?.classList.contains("workspace-tile__region--active"),
+    ).toBe(true)
+    expect(readBoardPreferences().workspace).toEqual(twoTabs)
+
+    /* A context that truly departed is pruned, and the pruning is written. */
+    client.publish(ready([aContext("workers", "Workers")]))
+    await waitFor(() => {
+      expect(
+        Array.from(view.container.querySelectorAll("[data-workspace-tab-id]")).map(
+          (tab) => tab.getAttribute("data-workspace-tab-id"),
+        ),
+      ).toEqual(["workers"])
+    })
+    expect(readBoardPreferences().workspace?.tree).toEqual({
+      kind: "tile",
+      tabs: ["workers"],
+      active: "workers",
+    })
+  })
+
+  test("the stage comes back with the session that stood on it, and is written as it opens and closes", async () => {
+    boardLeftAs({
+      collapsed: [],
+      orders: {},
+      workspace: {
+        active: "workers",
+        tree: { kind: "tile", tabs: ["workers"], active: "workers" },
+      },
+      focus: { contextId: "workers", sessionId: "sess-w1" },
+    })
+    const client = createFakeTendClient(
+      ready([aContext("workers", "Workers", [aSession("sess-w1", "Worker one")])]),
+      quietAttachment,
+    )
+    const view = render(<TendApp client={client} />)
+    await waitFor(() => {
+      expect(view.container.querySelector(".stage")).not.toBeNull()
+    })
+    expect(
+      view.container.querySelector(
+        '.context-board [data-session-id="sess-w1"].session-card--staged',
+      ),
+    ).not.toBeNull()
+    expect(readBoardPreferences().focus).toEqual({
+      contextId: "workers",
+      sessionId: "sess-w1",
+    })
+
+    fireEvent.click(view.getByRole("button", { name: "Back to Home" }))
+    await waitFor(() => {
+      expect(view.container.querySelector(".stage")).toBeNull()
+    })
+    expect(readBoardPreferences().focus).toBeUndefined()
+
+    fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
+    await waitFor(() => {
+      expect(view.container.querySelector(".stage")).not.toBeNull()
+    })
+    expect(readBoardPreferences().focus).toEqual({
+      contextId: "workers",
+      sessionId: "sess-w1",
+    })
+  })
+
+  test("a remembered stage whose session is gone is dropped, not restored", async () => {
+    boardLeftAs({
+      collapsed: [],
+      orders: {},
+      workspace: {
+        active: "workers",
+        tree: { kind: "tile", tabs: ["workers"], active: "workers" },
+      },
+      focus: { contextId: "workers", sessionId: "sess-gone" },
+    })
+    const client = createFakeTendClient(
+      ready([aContext("workers", "Workers", [aSession("sess-w1", "Worker one")])]),
+      quietAttachment,
+    )
+    const view = render(<TendApp client={client} />)
+    await waitFor(() => {
+      expect(readBoardPreferences().focus).toBeUndefined()
+    })
+    expect(view.container.querySelector(".stage")).toBeNull()
+    expect(view.getByRole("button", { name: "Open Worker one" })).toBeDefined()
+  })
+})

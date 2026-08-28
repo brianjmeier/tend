@@ -26,6 +26,8 @@ import {
   ChevronDown,
   LayoutGrid,
   Leaf,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   RotateCcw,
   Search,
@@ -55,12 +57,14 @@ import {
 import {
   DEFAULT_WORKSPACE,
   pruneBoardPreferences,
+  setBoardFocus,
   readBoardPreferences,
   rememberAppearance,
   setContextCardOrder,
   setContextCollapsed,
   setWorkspaceActiveContext,
   setWorkspaceTree,
+  setRailFolded,
   subscribeBoardPreferences,
 } from "./board-preferences"
 import { useBoardZoom } from "./use-board-zoom"
@@ -104,6 +108,7 @@ import { openExternalHref } from "./external-links"
 import type { MainWindowVisibilityPort } from "./main-window-visibility"
 import { FloatingMenu } from "./FloatingMenu"
 import { PathField } from "./PathField"
+import { DeskStage } from "./DeskStage"
 import { RegionView } from "./RegionView"
 import { Stage } from "./Stage"
 import { SessionMoveTransitionLayer } from "./SessionMoveTransitionLayer"
@@ -114,6 +119,7 @@ import {
   RegionFrame,
   RegionTitle,
   TendViewProvider,
+  type RegionStage,
   type SessionAffordances,
   type TendViewRuntime,
 } from "./tend-ui"
@@ -377,6 +383,9 @@ function ContextRegion({
   releasing,
   releaseRefusal,
   onRelease,
+  stage,
+  rail,
+  titleActionsHost,
 }: {
   readonly context: TendBoardContext
   /** Search may narrow the shell/default cards; authored views receive the
@@ -413,16 +422,24 @@ function ContextRegion({
   readonly releasing: boolean
   readonly releaseRefusal?: string
   readonly onRelease: (contextId: string) => void
+  /** The region's hand on the stage, lent to its authored view (§8). */
+  readonly stage: RegionStage
+  /** Whether the region stands as the rail beside a stage right now. */
+  readonly rail: boolean
+  /** On Home the tile's row lends the slot the region's + portals into —
+   *  the region renders no title bar of its own there. */
+  readonly titleActionsHost?: HTMLElement | null
 }) {
   /* The title bar's action slot, held as state so the interior re-renders
      once the header has an element to portal the region's + into. The
-     setter is the ref itself — stable, so React never churns attach/detach. */
+     setter is the ref itself — stable, so React never churns attach/detach.
+     In the rail the header owns the slot; on Home the tile's row does. */
   const [titleActionsSlot, setTitleActionsSlot] =
     useState<HTMLElement | null>(null)
   const runtime: TendViewRuntime = {
     context,
     titleId: `context-title-${index}`,
-    titleActions: titleActionsSlot,
+    titleActions: rail ? titleActionsSlot : (titleActionsHost ?? null),
     onTitleActions: setTitleActionsSlot,
     ...(affordances === undefined ? {} : { affordances }),
     ...(cardOrder === undefined ? {} : { cardOrder }),
@@ -538,53 +555,63 @@ function ContextRegion({
       }}
     >
       <TendViewProvider runtime={runtime}>
-        <header className="context-region__header">
-          <RegionTitle>
-            {/* A version waiting to load rides the title bar — state that
-                exists must be visible. */}
-            {context.pendingVersion === null ? null : (
-              <span className="tend-chip tend-chip--warning context-region__pending">
-                pending
-              </span>
-            )}
-          </RegionTitle>
-          {machinePin === undefined ? null : (
-            <MachinePin
-              pin={machinePin}
-              title={context.title}
-              liveSessions={
-                wholeContext.sessions.filter((session) => session.alive).length
-              }
-              unreachable={isUnreachable(wholeContext)}
-              releasing={releasing}
-              {...(releaseRefusal === undefined ? {} : { refusal: releaseRefusal })}
-              onRelease={() => onRelease(context.id)}
-            />
-          )}
-          {/* The one handle on the region's fold: the title bar is what a
-              closed context keeps, so the toggle lives on it. The fire rides
-              here too — closed, it is the only thing left to call with. */}
-          <button
-            className="context-region__fold"
-            type="button"
-            aria-expanded={!collapsed}
-            aria-label={`${collapsed ? "Unstack" : "Stack"} ${context.title}`}
-            title={`${collapsed ? "Unstack" : "Stack"} ${context.title}`}
-            onClick={() => onCollapsedChange(context.id, !collapsed)}
-          >
-            {fire === undefined ? null : (
-              <span
-                className={`tend-fire tend-fire--${fire}`}
-                data-region-fire={fire}
+        {/* The rail prints the title bar — name, count, pin, fold. On Home
+            the workspace tab names and counts the region, the tile's row
+            carries the pin and the +, and a tab is closed with ×, never
+            stacked: only the heading remains, for assistive tech. */}
+        {rail ? (
+          <header className="context-region__header">
+            <RegionTitle>
+              {/* A version waiting to load rides the title bar — state that
+                  exists must be visible. */}
+              {context.pendingVersion === null ? null : (
+                <span className="tend-chip tend-chip--warning context-region__pending">
+                  pending
+                </span>
+              )}
+            </RegionTitle>
+            {machinePin === undefined ? null : (
+              <MachinePin
+                pin={machinePin}
+                title={context.title}
+                liveSessions={
+                  wholeContext.sessions.filter((session) => session.alive).length
+                }
+                unreachable={isUnreachable(wholeContext)}
+                releasing={releasing}
+                {...(releaseRefusal === undefined ? {} : { refusal: releaseRefusal })}
+                onRelease={() => onRelease(context.id)}
               />
             )}
-            <ChevronDown
-              className="context-region__fold-caret"
-              size={16}
-              aria-hidden="true"
-            />
-          </button>
-        </header>
+            {/* The one handle on the region's fold: the title bar is what a
+                closed context keeps, so the toggle lives on it. The fire rides
+                here too — closed, it is the only thing left to call with. */}
+            <button
+              className="context-region__fold"
+              type="button"
+              aria-expanded={!collapsed}
+              aria-label={`${collapsed ? "Unstack" : "Stack"} ${context.title}`}
+              title={`${collapsed ? "Unstack" : "Stack"} ${context.title}`}
+              onClick={() => onCollapsedChange(context.id, !collapsed)}
+            >
+              {fire === undefined ? null : (
+                <span
+                  className={`tend-fire tend-fire--${fire}`}
+                  data-region-fire={fire}
+                />
+              )}
+              <ChevronDown
+                className="context-region__fold-caret"
+                size={16}
+                aria-hidden="true"
+              />
+            </button>
+          </header>
+        ) : (
+          <h2 id={runtime.titleId} className="sr-only">
+            {context.title}
+          </h2>
+        )}
         <div
           className="context-region__fold-slot"
           inert={collapsed}
@@ -623,10 +650,12 @@ function ContextRegion({
                   titleId={runtime.titleId}
                   affordances={affordances}
                   cardOrder={cardOrder}
-                  titleActions={titleActionsSlot}
+                  titleActions={runtime.titleActions ?? null}
                   onPresentationSettled={
                     reloadTarget === undefined ? undefined : presentationSettled
                   }
+                  stage={stage}
+                  rail={rail}
                 />
               )}
             </div>
@@ -636,6 +665,22 @@ function ContextRegion({
     </section>
   )
 }
+
+/* The one thing on the stage: a session, or a context's own key on its desk
+   (§8) — the region's module renders its `Desk` export there. Both name the
+   context; only one names a session, so the rail's card marking and the
+   morph read `sessionId` and stand aside for a desk. */
+type Focus =
+  | {
+      readonly contextId: string
+      readonly sessionId: string
+      readonly desk?: undefined
+    }
+  | {
+      readonly contextId: string
+      readonly desk: string
+      readonly sessionId?: undefined
+    }
 
 type SettingsSaveState =
   | { readonly phase: "idle" }
@@ -765,10 +810,31 @@ export function TendApp({
      Renderer state only — the daemon never hears about views (views.md). The
      session id is the selection; the context id is where it was opened, kept
      so a session that leaves the snapshot still names a place to stand. */
-  const [focus, setFocus] = useState<{
-    readonly contextId: string
-    readonly sessionId: string
-  } | null>(null)
+  const [focus, setFocus] = useState<Focus | null>(null)
+  /* The stage as it was left comes back once, after the first snapshot says
+     the place still exists: a context that departed, or a session no longer
+     on it, drops the memory instead. From then on the stage writes itself
+     through at every opening and closing. */
+  const focusRestored = useRef(false)
+  useEffect(() => {
+    if (snapshot === undefined || focusRestored.current) return
+    focusRestored.current = true
+    const remembered = readBoardPreferences().focus
+    if (remembered === undefined) return
+    const context = snapshot.contexts.find(
+      (candidate) => candidate.id === remembered.contextId,
+    )
+    const stands =
+      context !== undefined &&
+      (remembered.sessionId === undefined ||
+        context.sessions.some((session) => session.id === remembered.sessionId))
+    if (stands) setFocus(remembered)
+    else setBoardFocus(null)
+  }, [snapshot])
+  const placeFocus = (next: Focus | null) => {
+    setFocus(next)
+    setBoardFocus(next)
+  }
   /* Overview: the GNOME-style zoom-out — every context on screen at once,
      live and scaled down. Momentary renderer state like the focus fold, not
      a preference: a launch opens on the workspace, not on the wall. */
@@ -960,10 +1026,15 @@ export function TendApp({
     orderedContexts.map((context) => [context.id, context]),
   )
   const rememberedTree = workspace.tree
+  /* Nothing is forgotten before the board has looked: until the first
+     snapshot the remembered tree stands as it was left, so a launch never
+     prunes every tab against a collection it has not yet been shown. */
   const workspaceTree =
     rememberedTree === undefined
       ? null
-      : pruneDeparted(rememberedTree, allContextIds)
+      : snapshot === undefined
+        ? rememberedTree
+        : pruneDeparted(rememberedTree, allContextIds)
   const unplacedContexts = unplacedContextIds(allContextIds, workspaceTree)
     .map((id) => contextsById.get(id))
     .filter((context) => context !== undefined)
@@ -1213,13 +1284,23 @@ export function TendApp({
        card the hand let go over instead. */
     const crossedCard = (event: PointerEvent, candidate: DragCandidate) => {
       const ids = sessionOrders.current.get(candidate.sourceContextId) ?? []
-      for (const element of groupCards()) {
+      const cards = groupCards()
+      /* The list packs tiles across a wide stage, so a neighbour may sit
+         beside the dragged card rather than above or below it. Its row is
+         read from the dragged card's own drawn box: a neighbour whose top
+         edge sits within half a card of it shares the row, and is crossed
+         along the reading direction — left to right — instead of downward. */
+      const draggedRect = cards
+        .find((element) => element.dataset.sessionId === candidate.sessionId)
+        ?.getBoundingClientRect()
+      for (const element of cards) {
         const id = element.dataset.sessionId
         if (id === undefined || id === candidate.sessionId) continue
         const rect = element.getBoundingClientRect()
         if (rect.width === 0 && rect.height === 0) continue
         candidate.measured = true
         if (event.clientY < rect.top || event.clientY >= rect.bottom) continue
+        if (event.clientX < rect.left || event.clientX >= rect.right) continue
         const flight = standingGlides.current.get(element)
         if (flight !== undefined && flight.playState === "running") {
           return undefined
@@ -1227,11 +1308,16 @@ export function TendApp({
         const draggedIndex = ids.indexOf(candidate.sessionId)
         const targetIndex = ids.indexOf(id)
         if (draggedIndex < 0 || targetIndex < 0) return undefined
-        const midpoint = rect.top + rect.height / 2
+        const sameRow =
+          draggedRect !== undefined &&
+          draggedRect.width > 0 &&
+          Math.abs(draggedRect.top - rect.top) < rect.height / 2
+        const position = sameRow ? event.clientX : event.clientY
+        const midpoint = sameRow
+          ? rect.left + rect.width / 2
+          : rect.top + rect.height / 2
         const passed =
-          targetIndex < draggedIndex
-            ? event.clientY < midpoint
-            : event.clientY > midpoint
+          targetIndex < draggedIndex ? position < midpoint : position > midpoint
         return passed ? id : undefined
       }
       return undefined
@@ -1827,14 +1913,25 @@ export function TendApp({
        window's detach is issued on unmount, ahead of the stage's attach. */
     attachmentWindows.current?.handBack(sessionId)
     if (focus === null) captureMorph(sessionId, boardCardSelector(sessionId))
-    setFocus({ contextId, sessionId })
+    placeFocus({ contextId, sessionId })
   }
 
+  /* A region's hand on the stage (§8): its own key opened there — no card
+     to fly from, so no morph — and the same fold back everything else uses. */
+  const stageFor = (contextId: string): RegionStage => ({
+    key:
+      focus?.contextId === contextId && focus.desk !== undefined
+        ? focus.desk
+        : null,
+    open: (key) => placeFocus({ contextId, desk: key }),
+    close: closeFocus,
+  })
+
   const closeFocus = () => {
-    if (focus !== null) {
+    if (focus?.sessionId !== undefined) {
       captureMorph(focus.sessionId, ".stage__terminal")
     }
-    setFocus(null)
+    placeFocus(null)
   }
   const closeFocusRef = useRef(closeFocus)
   closeFocusRef.current = closeFocus
@@ -1981,7 +2078,7 @@ export function TendApp({
     for (const marked of board.querySelectorAll(".session-card--staged")) {
       marked.classList.remove("session-card--staged")
     }
-    if (focus === null) return
+    if (focus?.sessionId === undefined) return
     board
       .querySelector(boardCardSelector(focus.sessionId))
       ?.classList.add("session-card--staged")
@@ -2127,6 +2224,19 @@ export function TendApp({
         if (owned || focus !== null) return
         event.preventDefault()
         setOverviewOpen((open) => !open)
+        return
+      }
+      /* ⌘\ folds the rail away and back — only inside the fold, where
+         there is a rail to fold. */
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey &&
+        !event.altKey &&
+        event.key === "\\" &&
+        focus !== null
+      ) {
+        event.preventDefault()
+        setRailFolded(readBoardPreferences().railFolded !== true)
         return
       }
       if (overviewOpen) {
@@ -2422,7 +2532,10 @@ export function TendApp({
     window.addEventListener("pointercancel", finish)
   }
 
-  const renderWorkspaceContext = (contextId: string): ReactNode => {
+  const renderWorkspaceContext = (
+    contextId: string,
+    titleActionsHost?: HTMLElement | null,
+  ): ReactNode => {
     const wholeContext = contextsInCardOrder.get(contextId)
     if (wholeContext === undefined) return null
     const context = contextsById.get(contextId) ?? wholeContext
@@ -2448,8 +2561,11 @@ export function TendApp({
         client={client}
         affordances={affordancesFor(context)}
         cardOrder={cardOrders.get(context.id)}
+        /* Only the rail folds: a tab holds its region open, whatever the
+           person once stacked on the old board. */
         collapsed={
-          width === "stub" || preferences.collapsedContextIds.has(context.id)
+          focus !== null &&
+          (width === "stub" || preferences.collapsedContextIds.has(context.id))
         }
         onCollapsedChange={changeContextCollapsed}
         dragVisual={dragVisual}
@@ -2466,8 +2582,34 @@ export function TendApp({
           ? {}
           : { releaseRefusal: releaseRefusals[context.id] })}
         onRelease={releaseContext}
+        stage={stageFor(context.id)}
+        rail={focus !== null}
+        {...(titleActionsHost === undefined ? {} : { titleActionsHost })}
       />
     )
+  }
+
+  /* The slot at the right end of each tile's row that the active region's
+     + portals into. One element per tile, kept by the tile's path; the
+     callback ref is minted once per path so React never churns it, and a
+     changed element re-renders so the portal lands. */
+  const titleActionsHosts = useRef(new Map<string, HTMLElement>())
+  const titleActionsHostRefs = useRef(
+    new Map<string, (element: HTMLElement | null) => void>(),
+  )
+  const [, hostsChanged] = useState(0)
+  const titleActionsHostRef = (pathKey: string) => {
+    const known = titleActionsHostRefs.current.get(pathKey)
+    if (known !== undefined) return known
+    const ref = (element: HTMLElement | null) => {
+      const hosts = titleActionsHosts.current
+      if ((hosts.get(pathKey) ?? null) === element) return
+      if (element === null) hosts.delete(pathKey)
+      else hosts.set(pathKey, element)
+      hostsChanged((tick) => tick + 1)
+    }
+    titleActionsHostRefs.current.set(pathKey, ref)
+    return ref
   }
 
   const renderWorkspaceNode = (
@@ -2514,6 +2656,7 @@ export function TendApp({
       )
     }
     const active = node.tabs.includes(node.active) ? node.active : node.tabs[0]!
+    const activeContext = contextsInCardOrder.get(active)
     const pathKey = path.join(".")
     const dropHere =
       workspaceDropIndicator !== null &&
@@ -2607,9 +2750,11 @@ export function TendApp({
           ) : null}
           {unplacedContexts.length === 0 ? null : (
             <div className="workspace-tab-add">
+              {/* A ghost tab: the shape of another tab, drawn dashed — this
+                  + makes a tab, and looks like one. */}
               <button
                 type="button"
-                className="icon-button"
+                className="inline-flex h-[30px] w-[34px] flex-none cursor-pointer items-center justify-center rounded-control border border-dashed border-line bg-transparent p-0 text-muted transition-colors hover:text-ink"
                 aria-label="Add a context"
                 title="Add a context"
                 aria-expanded={pickerOpenHere}
@@ -2657,6 +2802,38 @@ export function TendApp({
               })}
             </FloatingMenu>
           ) : null}
+          {/* The row's right end: what the tab does not say about the active
+              region — a version waiting to load, where the context is held,
+              and the region's own +, worded. */}
+          {activeContext === undefined ? null : (
+            <span className="ml-auto inline-flex flex-none items-center gap-2 pl-2">
+              {activeContext.pendingVersion === null ? null : (
+                <span className="tend-chip tend-chip--warning">pending</span>
+              )}
+              {machinePins.get(active) === undefined ? null : (
+                <MachinePin
+                  pin={machinePins.get(active)!}
+                  title={activeContext.title}
+                  liveSessions={
+                    activeContext.sessions.filter((session) => session.alive)
+                      .length
+                  }
+                  unreachable={isUnreachable(activeContext)}
+                  releasing={releasingContextIds.has(active)}
+                  {...(releaseRefusals[active] === undefined
+                    ? {}
+                    : { refusal: releaseRefusals[active] })}
+                  onRelease={() => releaseContext(active)}
+                />
+              )}
+              <span
+                ref={titleActionsHostRef(pathKey)}
+                data-look="worded"
+                data-title-actions-for={active}
+                className="inline-flex items-center gap-2 empty:hidden"
+              />
+            </span>
+          )}
         </div>
         <div className="workspace-tile__regions">
           {node.tabs.map((contextId) => (
@@ -2669,7 +2846,12 @@ export function TendApp({
               data-workspace-region-id={contextId}
               key={contextId}
             >
-              {renderWorkspaceContext(contextId)}
+              {renderWorkspaceContext(
+                contextId,
+                contextId === active
+                  ? (titleActionsHosts.current.get(pathKey) ?? null)
+                  : undefined,
+              )}
             </div>
           ))}
         </div>
@@ -2694,16 +2876,55 @@ export function TendApp({
     } as CSSProperties
   })()
 
+  /* The rail's fold is a drawing preference; the fire it would have shown
+     is the strongest attention anywhere on the snapshot — a query or a
+     fold must not hide an alarm. */
+  const railFolded = preferences.railFolded === true
+  const railFire = (() => {
+    const tones = (snapshot?.contexts ?? []).map(attentionToneOf)
+    return tones.includes("critical") ? "critical" : tones.includes("warning") ? "warning" : undefined
+  })()
+
   /* The opened thing at working size, when something is open. One element
      for both readings of a selection — the session still on the snapshot,
      and the one that left it — because the stage prints its own empty
      state. */
   const stage =
-    focus === null ? null : (
+    focus === null ? null : focus.desk !== undefined ? (
+      focusedContext === undefined ? (
+        <section className="stage" aria-label="Stage">
+          <p className="stage__empty" role="status">
+            This context left Home with its desk. The rail beside is
+            still live; Esc returns to Home.
+          </p>
+        </section>
+      ) : (
+        <DeskStage
+          key={`${focusedContext.id}:${focus.desk}`}
+          client={client}
+          context={focusedContext}
+          staged={focus.desk}
+          stage={stageFor(focusedContext.id)}
+        />
+      )
+    ) : (
       <Stage
+        {...(focusedContext === undefined ? {} : { context: focusedContext })}
         client={client}
         appearance={appearance}
         session={focusedSession}
+        resolveSession={(id) =>
+          snapshot?.contexts
+            .flatMap((context) => context.sessions)
+            .find((session) => session.id === id)
+        }
+        contexts={snapshot?.contexts ?? []}
+        /* A linked shape's glance opens its session the way the rail does:
+           the session's own context is found on the snapshot. */
+        onOpenSession={(id) => {
+          const home = snapshot?.contexts.find((context) => context.sessions.some((session) => session.id === id))
+          if (home !== undefined) openFocus(home.id, id)
+        }}
         visible={appVisible}
       />
     )
@@ -2724,12 +2945,36 @@ export function TendApp({
             <button
               className="app-bar__back"
               type="button"
-              aria-label="Back to the Board"
-              title="Back to the Board (Esc)"
+              aria-label="Back to Home"
+              title="Back to Home (Esc)"
               onClick={closeFocus}
             >
               <ArrowLeft size={14} aria-hidden="true" />
-              <span>Board</span>
+              <span>Home</span>
+            </button>
+            {/* The rail folds away so the stage takes the whole width. A
+                fire the rail would have shown rides the control while it is
+                folded — the fold never hides an alarm (standing law). */}
+            <button
+              type="button"
+              className="icon-button relative"
+              aria-label={railFolded ? "Show the rail" : "Hide the rail"}
+              title={`${railFolded ? "Show the rail" : "Hide the rail"} (⌘\\)`}
+              aria-pressed={railFolded}
+              onClick={() => setRailFolded(!railFolded)}
+            >
+              {railFolded ? (
+                <PanelLeftOpen size={14} aria-hidden="true" />
+              ) : (
+                <PanelLeftClose size={14} aria-hidden="true" />
+              )}
+              {railFolded && railFire !== undefined ? (
+                <span
+                  className={`tend-fire tend-fire--${railFire} absolute -top-0.5 -right-0.5`}
+                  data-rail-fire={railFire}
+                  aria-hidden="true"
+                />
+              ) : null}
             </button>
             {/* The session's name, small, where a path would print: the
                 stage below is all terminal, so the name lives up here
@@ -2739,6 +2984,13 @@ export function TendApp({
                 {focusedSession.displayName.length > 0
                   ? focusedSession.displayName
                   : focusedSession.id}
+              </span>
+            )}
+            {/* A desk prints where it is: the context's name, then the key
+                it opened — the same small line a session's name takes. */}
+            {focus.desk === undefined ? null : (
+              <span className="app-bar__session" data-tauri-drag-region>
+                {focusedContext?.title ?? focus.contextId} · {focus.desk}
               </span>
             )}
           </>
@@ -2898,7 +3150,7 @@ export function TendApp({
         }${focus === null ? " board-scroll--workspace" : ""}${
           overviewOpen && focus === null ? " board-scroll--overview" : ""
         }`}
-        aria-label="Tend board"
+        aria-label="Home"
         inert={fullScreenTakeOver ? true : undefined}
         {...(overviewOpen && focus === null
           ? {
@@ -2937,7 +3189,7 @@ export function TendApp({
              picker — take a context and the first tile stands up. */
           <div className="workspace-invite">
             <Leaf className="brand__mark board-empty__mark" aria-hidden="true" />
-            <h2 className="board-empty__title">An empty board.</h2>
+            <h2 className="board-empty__title">An empty Home.</h2>
             <p className="board-empty__hint">
               Add a context as your first tab, then drag tabs to an edge to
               split the space.
@@ -2991,8 +3243,13 @@ export function TendApp({
           /* One shell, two states: the workspace whole, or the same region
              elements folded into a rail beside the stage. The regions never
              unmount between the two, which is what the morph flies on. */
-          <div className="board-shell">
-            <div className="context-board">
+          <div className="board-shell" data-rail={focus !== null && railFolded ? "folded" : "shown"}>
+            <div
+              className="context-board"
+              /* Folded, not unmounted: the regions stay so the morph has
+                 something to fly on when the rail returns. */
+              style={focus !== null && railFolded ? { display: "none" } : undefined}
+            >
               {workspaceTree === null ? null : (
                 <div className="workspace-tree">
                   {renderWorkspaceNode(workspaceTree)}
