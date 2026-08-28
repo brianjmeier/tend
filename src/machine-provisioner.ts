@@ -791,6 +791,15 @@ find "$root" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort |
         [ "$(stat -c %u "$candidate")" = "$expected_uid" ]
         [ "$(stat -c %a "$candidate")" = 600 ]
         [ "$(stat -c %s "$candidate")" -le 128 ]
+        # An empty candidate is an aborted write (a full disk, a holder
+        # killed between create and print): a holder writes its three words
+        # before it ever links, so an empty file is never the lock's other
+        # name. It is junk, not evidence — remove it rather than refuse every
+        # recovery after it forever (dev-brian, 2026-08-28).
+        if [ "$(stat -c %s "$candidate")" = 0 ] && ! [ "$candidate" -ef "$root/provision.lock" ]; then
+          rm -f -- "$candidate"
+          continue
+        fi
         line=$(cat "$candidate")
         set -- $line
         [ "$#" = 3 ]

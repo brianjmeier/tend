@@ -235,7 +235,34 @@ export const createSshMachineGateway = (options: {
         id: connection.id,
         label: host,
         deployDaemon: async () => {
-          const channel = await provisioner.deploy()
+          let channel: Awaited<ReturnType<typeof provisioner.deploy>>
+          try {
+            channel = await provisioner.deploy()
+          } catch (error) {
+            /* The frame prints one sentence; the reason lives here, on
+               stderr, for whoever runs the daemon by hand — the app's own
+               launch discards it. Each cause is one line. */
+            const lines: string[] = []
+            const describe = (value: unknown, depth: number): void => {
+              if (depth > 4 || value === undefined || value === null) return
+              const text =
+                value instanceof Error
+                  ? `${value.name}: ${value.message}${value.stack === undefined ? "" : `\n${value.stack.split("\n").slice(1, 6).join("\n")}`}`
+                  : String(value)
+              lines.push(`${"  ".repeat(depth)}${text}`)
+              if (value instanceof AggregateError) {
+                for (const inner of value.errors) describe(inner, depth + 1)
+              }
+              if (value instanceof Error && value.cause !== undefined) {
+                describe(value.cause, depth + 1)
+              }
+            }
+            describe(error, 0)
+            console.error(
+              `[tend] deploying the daemon to "${connection.id}" failed:\n${lines.join("\n")}`,
+            )
+            throw error
+          }
           client ??= createDaemonChannelClient({
             socketPath: channel.socketPath,
             machineId: connection.id,
