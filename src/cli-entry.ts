@@ -1,5 +1,5 @@
 import { runTendCliInProcess } from "./cli"
 
-/* A one-shot: exit as soon as the answer is written, so nothing a call
-   left open (a stream, a socket) can hold the shell. */
-process.exit(await runTendCliInProcess(Bun.argv.slice(2)))
+/* A one-shot, after the pipe has drained. A hard exit truncates large JSON
+   answers at the pipe buffer boundary. */
+process.exitCode = await runTendCliInProcess(Bun.argv.slice(2))
