@@ -1,0 +1,1004 @@
+/**
+ * The phone gateway: the reading daemon's network arm, end to end.
+ *
+ * The Unix socket trusts its holder — no header means the user. A network
+ * listener cannot inherit that, so the gateway owns the credential the plan
+ * adds (mobile-app-plan.md §3.2) and the door that checks it. Pairing is
+ * physical-presence-shaped: the desktop mints a short code, the phone
+ * exchanges it for a credential — a secret it keeps, or the public half of
+ * a key it made — and the code dies on its first success, its tenth minute,
+ * or its fifth wrong guess. From then on the phone proves itself for a
+ * session (device-sessions.ts) and rides a cookie, or presents the secret
+ * as a bearer; both are asked again per streamed chunk, so a revoke ends a
+ * stream at once.
+ *
+ * One module holds the whole arm: the durable document (`gateway.json`,
+ * 0600, replaced whole), the live pairing code, the addresses it may bind,
+ * the listener (the private address, and loopback for anything that
+ * forwards to it), the door, the pairing and session routes, the phone app
+ * it serves at `/`, the bounds a network arm keeps, and the home link — the
+ * outbound line to the Tend relay (home-link.ts) that lets a phone reach
+ * this Mac from anywhere. What it does NOT own is the daemon's route table:
+ * `open()` is handed the daemon's routes (`ArmRoutes`) and answers every
+ * request past the door through them, as a paired phone. The shapes the
+ * desktop and the phone read are in `phone-gateway-wire.ts`.
+ */
+
+import { randomBytes } from "node:crypto"
+import { mkdir, readFile } from "node:fs/promises"
+import { networkInterfaces } from "node:os"
+import { join } from "node:path"
+
+import type { PairedPhone } from "./caller"
+import { errorResponse } from "./daemon-server"
+import {
+  type DeviceCredentialRecord,
+  type SessionLedger,
+  type SessionOutcome,
+  type SessionProof,
+  createSessionLedger,
+  decodePublicKey,
+  decodeSessionProof,
+  digestSecret,
+  sessionCookieLine,
+  sessionCookieOf,
+} from "./device-sessions"
+import { createHomeLink, type HomeLink, type HomeLinkTimers, type LinkSocket } from "./home-link"
+import { writeOwnerFile } from "./owner-file"
+import type { PhoneAppFiles } from "./phone-app"
+import {
+  DEVICE_UNPAIRED_CODE,
+  GATEWAY_REQUEST_BODY_BOUND,
+  ORIGIN_REFUSED_CODE,
+  PAIR_BURNT_CODE,
+  PAIR_REFUSED_CODE,
+  SESSION_EXPIRED_CODE,
+  SESSION_REFUSED_CODE,
+  type GatewayAddress,
+  type GatewayDoor,
+  type GatewayStatus,
+  type PairingCode,
+} from "./phone-gateway-wire"
+import { isRecord, PAIRING_CODE_ALPHABET, normalizePairingCode } from "./wire-vocabulary"
+
+export const DEFAULT_GATEWAY_PORT = 7420
+export const GATEWAY_DOCUMENT_NAME = "gateway.json"
+/** Device tokens are 48 hex — a namespace agent credentials (32 hex) can
+ *  never collide with, so the arm can refuse one by shape alone. */
+export const DEVICE_TOKEN_PATTERN = /^[0-9a-f]{48}$/
+export { PAIRING_CODE_ALPHABET, normalizePairingCode }
+export const PAIRING_CODE_TTL_MS = 10 * 60_000
+export const PAIRING_CODE_MAX_ATTEMPTS = 5
+/** A device's last-seen stamp is written at most this often. */
+export const LAST_SEEN_WRITE_INTERVAL_MS = 60_000
+/** The network arm's answer bound — `uds.rs`'s, adopted server-side. */
+export const GATEWAY_RESPONSE_BOUND = 1024 * 1024
+/** The sentence the arm speaks for a phone app that was never built in. */
+export const PHONE_APP_MISSING_SENTENCE = "The phone app was not built into this Tend."
+
+export type GatewayDevice = {
+  readonly id: string
+  readonly name: string
+  /** How this device proves itself (device-sessions.ts): a secret's digest
+   *  — the raw secret is never stored — or the public half of its key. */
+  readonly credential: DeviceCredentialRecord
+  readonly pairedAt: string
+  readonly lastSeenAt?: string
+  /** Which door the device last came through: the private address, or
+   *  the away link. */
+  readonly lastSeenVia?: GatewayDoor
+}
+
+/** Who this Mac is to the relay: an id phones carry in their URL and a
+ *  secret only the relay ever hears — both minted here at first run. */
+export type HomeIdentity = {
+  readonly id: string
+  readonly secret: string
+}
+
+export type GatewayDocument = {
+  readonly enabled: boolean
+  readonly port: number
+  readonly devices: readonly GatewayDevice[]
+  readonly home?: HomeIdentity
+}
+
+export const DEFAULT_GATEWAY_DOCUMENT: GatewayDocument = {
+  enabled: false,
+  port: DEFAULT_GATEWAY_PORT,
+  devices: [],
+}
+
+// ---------------------------------------------------------------------------
+// Codes and tokens — pure.
+// ---------------------------------------------------------------------------
+
+export type RandomSource = (bytes: number) => Uint8Array
+
+const defaultRandom: RandomSource = (bytes) => new Uint8Array(randomBytes(bytes))
+
+export const mintDeviceToken = (random: RandomSource = defaultRandom): string =>
+  Buffer.from(random(24)).toString("hex")
+
+const BASE32 = "abcdefghijklmnopqrstuvwxyz234567"
+
+/** A home id: 26 base32 letters (130 bits) — unguessable, and the only
+ *  thing a phone's URL says about this Mac. */
+export const mintHomeIdentity = (random: RandomSource = defaultRandom): HomeIdentity => {
+  const letters: string[] = []
+  while (letters.length < 26) {
+    for (const byte of random(32)) {
+      if (byte >= 224) continue
+      letters.push(BASE32[byte % 32]!)
+      if (letters.length === 26) break
+    }
+  }
+  return { id: letters.join(""), secret: Buffer.from(random(32)).toString("hex") }
+}
+
+/** `XXXX-XXXX` over the unambiguous alphabet, rejection-sampled so every
+ *  letter is equally likely. */
+export const mintPairingCode = (random: RandomSource = defaultRandom): string => {
+  const letters: string[] = []
+  while (letters.length < 8) {
+    for (const byte of random(16)) {
+      /* 31 letters: bytes ≥ 248 would bias the tail, so they are skipped. */
+      if (byte >= 248) continue
+      letters.push(PAIRING_CODE_ALPHABET[byte % PAIRING_CODE_ALPHABET.length]!)
+      if (letters.length === 8) break
+    }
+  }
+  return `${letters.slice(0, 4).join("")}-${letters.slice(4).join("")}`
+}
+
+// ---------------------------------------------------------------------------
+// The live pairing code — one code, its clock and its guess budget.
+// ---------------------------------------------------------------------------
+
+export type PairingAttempt = "paired" | "refused" | "burnt"
+
+export type LivePairingCode = {
+  mint(): PairingCode
+  /** The live code, or null once it expired, paired, or burnt. */
+  current(): PairingCode | null
+  attempt(typed: string): PairingAttempt
+}
+
+export const createLivePairingCode = (options: {
+  now?: () => number
+  random?: RandomSource
+} = {}): LivePairingCode => {
+  const now = options.now ?? Date.now
+  let live: { code: string; expiresAt: number } | null = null
+  let wrongGuesses = 0
+  let burnt = false
+  const current = (): PairingCode | null => {
+    if (live === null || live.expiresAt <= now()) {
+      live = null
+      return null
+    }
+    return { code: live.code, expiresAt: new Date(live.expiresAt).toISOString() }
+  }
+  return {
+    mint: () => {
+      live = {
+        code: mintPairingCode(options.random),
+        expiresAt: now() + PAIRING_CODE_TTL_MS,
+      }
+      wrongGuesses = 0
+      burnt = false
+      return current()!
+    },
+    current,
+    attempt: (typed) => {
+      if (burnt) return "burnt"
+      const code = current()
+      if (
+        code !== null &&
+        normalizePairingCode(typed) === normalizePairingCode(code.code)
+      ) {
+        live = null
+        wrongGuesses = 0
+        return "paired"
+      }
+      wrongGuesses += 1
+      if (wrongGuesses >= PAIRING_CODE_MAX_ATTEMPTS) {
+        burnt = true
+        live = null
+        return "burnt"
+      }
+      return "refused"
+    },
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The document.
+// ---------------------------------------------------------------------------
+
+const isIsoStamp = (value: unknown): value is string =>
+  typeof value === "string" && !Number.isNaN(Date.parse(value))
+
+const isDigest = (value: unknown): value is string =>
+  typeof value === "string" && /^[0-9a-f]{64}$/.test(value)
+
+/** A device's credential as the document spells it — and the shape the
+ *  document spelled before sessions existed (`tokenDigest` alone), which
+ *  is a secret credential by another name. */
+const decodeCredential = (value: Record<string, unknown>): DeviceCredentialRecord | undefined => {
+  if (isDigest(value.tokenDigest)) return { kind: "secret", digest: value.tokenDigest }
+  const credential = value.credential
+  if (!isRecord(credential)) return undefined
+  if (credential.kind === "secret" && isDigest(credential.digest)) {
+    return { kind: "secret", digest: credential.digest }
+  }
+  if (credential.kind === "publicKey") {
+    const jwk = decodePublicKey(credential.jwk)
+    return jwk === undefined ? undefined : { kind: "publicKey", jwk }
+  }
+  return undefined
+}
+
+const decodeDevice = (value: unknown): GatewayDevice | undefined => {
+  if (!isRecord(value)) return undefined
+  const { id, name, pairedAt, lastSeenAt, lastSeenVia } = value
+  const credential = decodeCredential(value)
+  if (
+    typeof id !== "string" ||
+    id.length === 0 ||
+    typeof name !== "string" ||
+    credential === undefined ||
+    !isIsoStamp(pairedAt)
+  ) {
+    return undefined
+  }
+  return {
+    id,
+    name,
+    credential,
+    pairedAt,
+    ...(isIsoStamp(lastSeenAt) ? { lastSeenAt } : {}),
+    ...(lastSeenVia === "home" || lastSeenVia === "away" ? { lastSeenVia } : {}),
+  }
+}
+
+/** Tolerant: a malformed document is the default one, a malformed device
+ *  is dropped — the daemon must boot whatever the file holds. */
+export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
+  if (!isRecord(value)) return DEFAULT_GATEWAY_DOCUMENT
+  const port =
+    typeof value.port === "number" &&
+    Number.isInteger(value.port) &&
+    value.port >= 0 &&
+    value.port < 65536
+      ? value.port
+      : DEFAULT_GATEWAY_PORT
+  const devices = Array.isArray(value.devices)
+    ? value.devices.flatMap((entry) => {
+        const device = decodeDevice(entry)
+        return device === undefined ? [] : [device]
+      })
+    : []
+  const home =
+    isRecord(value.home) &&
+    typeof value.home.id === "string" &&
+    /^[a-z2-7]{26}$/.test(value.home.id) &&
+    typeof value.home.secret === "string" &&
+    value.home.secret.length >= 32
+      ? { id: value.home.id, secret: value.home.secret }
+      : undefined
+  return { enabled: value.enabled === true, port, devices, ...(home === undefined ? {} : { home }) }
+}
+
+export const parseGatewayDocument = (text: string): GatewayDocument => {
+  try {
+    return decodeGatewayDocument(JSON.parse(text))
+  } catch {
+    return DEFAULT_GATEWAY_DOCUMENT
+  }
+}
+
+/** The durable `gateway.json`: read whole, replaced whole. */
+export type GatewayDocumentFile = {
+  load(): Promise<GatewayDocument>
+  save(document: GatewayDocument): Promise<void>
+}
+
+/** `<stateDirectory>/gateway.json`, private to the user, replaced whole. */
+export const gatewayDocumentAt = (stateDirectory: string): GatewayDocumentFile => {
+  const path = join(stateDirectory, GATEWAY_DOCUMENT_NAME)
+  return {
+    load: async () => {
+      try {
+        return parseGatewayDocument(await readFile(path, "utf8"))
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+          return DEFAULT_GATEWAY_DOCUMENT
+        }
+        throw error
+      }
+    },
+    save: async (document) => {
+      await mkdir(stateDirectory, { recursive: true })
+      /* The digest file is the user's alone whatever the umask says. */
+      await writeOwnerFile(path, `${JSON.stringify(document, null, 2)}\n`, 0o600)
+    },
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Addresses — where the arm may bind.
+// ---------------------------------------------------------------------------
+
+type InterfaceTable = Readonly<
+  Record<string, ReadonlyArray<{ family: string | number; internal: boolean; address: string }> | undefined>
+>
+
+/** Tailscale (and any CGNAT overlay) hands out 100.64.0.0/10. */
+const isCarrierGradeNat = (address: string): boolean => {
+  const octets = address.split(".").map(Number)
+  return octets[0] === 100 && octets[1]! >= 64 && octets[1]! <= 127
+}
+
+const isLinkLocal = (address: string): boolean => address.startsWith("169.254.")
+
+/** The overlay address first, then LAN addresses in interface order —
+ *  never a loopback, never 0.0.0.0. */
+export const discoverGatewayAddresses = (
+  interfaces: InterfaceTable = networkInterfaces() as InterfaceTable,
+): GatewayAddress[] => {
+  const found: GatewayAddress[] = []
+  for (const entries of Object.values(interfaces)) {
+    for (const entry of entries ?? []) {
+      const ipv4 = entry.family === "IPv4" || entry.family === 4
+      if (!ipv4 || entry.internal || isLinkLocal(entry.address)) continue
+      found.push({
+        kind: isCarrierGradeNat(entry.address) ? "tailscale" : "lan",
+        address: entry.address,
+      })
+    }
+  }
+  return [
+    ...found.filter((entry) => entry.kind === "tailscale"),
+    ...found.filter((entry) => entry.kind === "lan"),
+  ]
+}
+
+/** An explicit bind address for the arm — `TEND_GATEWAY_BIND` — when the
+ *  discovered preference is wrong for a machine (a VPN interface, a test
+ *  on loopback). Refuses the wildcard: the arm never listens everywhere. */
+export const explicitBindAddress = (value: string | undefined): string | undefined => {
+  if (value === undefined || value.trim().length === 0) return undefined
+  const address = value.trim()
+  if (address === "0.0.0.0" || address === "::" || address === "[::]") {
+    throw new Error("TEND_GATEWAY_BIND must name one address, never every address.")
+  }
+  return address
+}
+
+// ---------------------------------------------------------------------------
+// The gateway — what the daemon holds.
+// ---------------------------------------------------------------------------
+
+export type PairingOutcome =
+  /** `token` is present only for a secret-credential pairing: the one
+   *  time the raw secret exists outside the phone. */
+  | { readonly kind: "paired"; readonly deviceId: string; readonly token?: string }
+  | { readonly kind: "refused" }
+  | { readonly kind: "burnt" }
+
+/** The daemon's routes as the arm answers them: every request past the
+ *  door goes through `wire` as the phone the door resolved; `health` is
+ *  the open probe. Handed to `open()` by the daemon server. */
+export type ArmRoutes = {
+  wire(request: Request, pathname: string, phone: PairedPhone): Promise<Response>
+  health(): Response
+}
+
+/** How the arm listens — one bound socket; Bun's by default, a fake under
+ *  test. Port 0 asks for an ephemeral one; `port` answers what was bound. */
+export type ArmSocket = { readonly port: number; stop(): Promise<void> }
+export type ArmListen = (binding: {
+  hostname: string
+  port: number
+  fetch: (request: Request) => Promise<Response>
+}) => ArmSocket
+
+const bunListen: ArmListen = ({ hostname, port, fetch }) => {
+  const server = Bun.serve({
+    hostname,
+    port,
+    development: false,
+    idleTimeout: 0,
+    maxRequestBodySize: GATEWAY_REQUEST_BODY_BOUND,
+    fetch,
+  })
+  return {
+    port: server.port ?? port,
+    stop: async () => {
+      await server.stop(true)
+    },
+  }
+}
+
+export type PhoneGateway = {
+  status(): GatewayStatus
+  setEnabled(enabled: boolean): Promise<GatewayStatus>
+  mintCode(): GatewayStatus
+  revoke(deviceId: string): Promise<GatewayStatus>
+  /** Who this Mac is to the relay — minted at first read, kept forever. */
+  home(): HomeIdentity
+  /** The device this bearer names, or undefined — never throws. */
+  authorizeDevice(token: string): GatewayDevice | undefined
+  /** Stamp a device seen through a door; written at most once a minute. */
+  touch(deviceId: string, via?: GatewayDoor): Promise<void>
+  /** A code and a name pair a device; a public key makes it a key-holding
+   *  device, its absence a secret-holding one (the raw secret comes back). */
+  pair(typed: string, name: string, publicKey?: JsonWebKey): Promise<PairingOutcome>
+  /** The arm's door, in process, for a request something forwarded here —
+   *  the home link's relay — with the forwarded headers already on it. */
+  answerFromAway(request: Request): Promise<Response>
+  /** Answer the daemon's routes on the arm from now on: binds when the
+   *  document says enabled (a refused port is spoken, never fatal) and
+   *  dials the relay. */
+  open(routes: ArmRoutes): Promise<void>
+  stop(): Promise<void>
+}
+
+export const createPhoneGateway = async (options: {
+  document: GatewayDocumentFile
+  addresses?: () => readonly GatewayAddress[]
+  /** Overrides the discovered preference; drawn in the status as the address. */
+  bind?: string
+  /** The phone app served at `/`; absent answers a sentence. */
+  phoneApp?: PhoneAppFiles
+  /** The Tend relay the home link dials; absent, the gateway has no away link. */
+  relay?: { url: string; dial?: (url: string) => LinkSocket; timers?: HomeLinkTimers }
+  listen?: ArmListen
+  now?: () => number
+  random?: RandomSource
+  /** Where a boot-time bind failure is spoken; the daemon's stderr. */
+  report?: (message: string, error: unknown) => void
+}): Promise<PhoneGateway> => {
+  const now = options.now ?? Date.now
+  const report = options.report ?? ((message, error) => console.error(message, error))
+  const addresses = options.addresses ?? (() => discoverGatewayAddresses())
+  const listen = options.listen ?? bunListen
+  const code = createLivePairingCode({ now, ...(options.random === undefined ? {} : { random: options.random }) })
+  const sessions: SessionLedger = createSessionLedger({
+    now,
+    ...(options.random === undefined ? {} : { random: options.random }),
+  })
+  let document = await options.document.load()
+  if (document.home === undefined) {
+    /* First run: this Mac's name to the relay, kept with the devices. */
+    document = { ...document, home: mintHomeIdentity(options.random) }
+    await options.document.save(document)
+  }
+  let routes: ArmRoutes | undefined
+  let link: HomeLink | undefined
+  /** The relay is told the live code as a digest, so a phone can find this
+   *  home from the code alone — never the code itself. */
+  const tellRelayCode = () => {
+    if (link === undefined) return
+    const live = document.enabled ? code.current() : null
+    if (live === null) {
+      link.setCode(null)
+      return
+    }
+    link.setCode(digestSecret(normalizePairingCode(live.code)), Date.parse(live.expiresAt))
+  }
+  /* The arm has two doors on one port: the private address the phone
+     types at home, and loopback — where anything that forwards to the arm
+     speaks to, so a Wi-Fi change never moves it. */
+  let door: ArmSocket | undefined
+  let loopbackDoor: ArmSocket | undefined
+  let liveAddress: string | undefined
+  let lastSeenWritten = new Map<string, number>()
+  /* Saves are serialized: two procedures racing must not interleave the
+     temp file. */
+  let saving: Promise<void> = Promise.resolve()
+
+  const persist = (revise: (current: GatewayDocument) => GatewayDocument): Promise<void> => {
+    /* The document is published in memory at once — a fire-and-forget touch,
+       and every read-your-writes caller, must see it before the durable save
+       lands — while the save itself is serialized behind the chain. */
+    const next = revise(document)
+    document = next
+    const save = saving.then(() => options.document.save(next))
+    /* The chain survives a refused save; the caller still hears about it. */
+    saving = save.catch(() => {})
+    return save
+  }
+  /* Enable/disable run one at a time: a switch flipped twice never leaves
+     the document saying off under a live listener. */
+  let transition: Promise<unknown> = Promise.resolve()
+  let acceptingTransitions = true
+  const serialized = <T>(work: () => Promise<T>): Promise<T> => {
+    if (!acceptingTransitions) {
+      return Promise.reject(new Error("The phone gateway has stopped."))
+    }
+    const run = transition.then(work)
+    transition = run.catch(() => {})
+    return run
+  }
+
+  const preferredOf = (known: readonly GatewayAddress[]): GatewayAddress | undefined =>
+    options.bind === undefined
+      ? known[0]
+      : { kind: isCarrierGradeNat(options.bind) ? "tailscale" : "lan", address: options.bind }
+
+  const bindAddress = (): string => preferredOf(addresses())?.address ?? "127.0.0.1"
+
+  const authorizeDigest = (digest: string): GatewayDevice | undefined =>
+    document.devices.find(
+      (device) => device.credential.kind === "secret" && device.credential.digest === digest,
+    )
+  const deviceById = (deviceId: string): GatewayDevice | undefined =>
+    document.devices.find((device) => device.id === deviceId)
+  const authorizeSession = (sessionId: string): GatewayDevice | undefined => {
+    const deviceId = sessions.deviceOf(sessionId)
+    if (deviceId === undefined) return undefined
+    const device = deviceById(deviceId)
+    /* A revoked device's session is ended the moment it is asked about. */
+    if (device === undefined) sessions.end(sessionId)
+    return device
+  }
+
+  const status = (): GatewayStatus => {
+    /* Listening: the address the listener actually holds, not today's
+       preference — the QR must name a door that is open. One interface
+       walk answers both the preference and the list. */
+    const known = addresses()
+    const address = (door === undefined ? preferredOf(known)?.address : liveAddress) ?? null
+    const port = door?.port ?? document.port
+    const url = address === null || door === undefined ? null : `http://${address}:${port}`
+    const live = code.current()
+    const away = link?.status() ?? null
+    /* The QR carries the away link or nothing: a phone is never handed the
+       private address (that door is the daemon's, for scripts). */
+    const codeUrl = away?.url === undefined || away.url === null ? null : `${away.url}/#pair=${live?.code ?? ""}`
+    return {
+      enabled: document.enabled,
+      listening: door !== undefined,
+      port,
+      address,
+      url,
+      addresses: known,
+      away,
+      devices: document.devices.map(({ credential: _credential, ...device }) => ({
+        ...device,
+        connected: sessions.connected(device.id),
+      })),
+      code: live === null || url === null ? null : { ...live, url: codeUrl },
+    }
+  }
+
+  // --- the door and the routes -------------------------------------------
+
+  const servePhoneApp = async (pathname: string, base: string): Promise<Response> => {
+    const file = await options.phoneApp?.file(pathname)
+    if (file === undefined) {
+      return options.phoneApp === undefined
+        ? new Response(PHONE_APP_MISSING_SENTENCE, {
+            status: 503,
+            headers: { "content-type": "text/plain; charset=utf-8" },
+          })
+        : new Response(null, { status: 404 })
+    }
+    if (base !== "" && (pathname === "/" || pathname === "/index.html")) {
+      /* Carried by a relay under `/h/<hostId>`: the page learns its base
+         from a <base> tag, and every relative URL in it follows. */
+      const html = await file.body.text()
+      const tag = `<base href="${base}/">`
+      const withBase = /<head[^>]*>/i.test(html)
+        ? html.replace(/<head([^>]*)>/i, `<head$1>${tag}`)
+        : `${tag}${html}`
+      return new Response(withBase, {
+        headers: {
+          "content-type": file.contentType,
+          "cache-control": "no-store",
+        },
+      })
+    }
+    return new Response(file.body, {
+      headers: {
+        "content-type": file.contentType,
+        "cache-control": file.cacheControl,
+      },
+    })
+  }
+
+  const bounded = async (response: Response): Promise<Response> => {
+    /* Streams are unbounded by design; only whole answers are measured. */
+    const type = response.headers.get("content-type") ?? ""
+    if (!type.startsWith("application/json")) return response
+    const bytes = await response.arrayBuffer()
+    if (bytes.byteLength > GATEWAY_RESPONSE_BOUND) {
+      return errorResponse("The answer is larger than the phone gateway carries.")
+    }
+    return new Response(bytes, { status: response.status, headers: response.headers })
+  }
+
+  /** Where the phone came in from: https when a TLS terminator in front
+   *  says so, plain http on the LAN. The session cookie is marked Secure
+   *  exactly then. */
+  const arrivedOverHttps = (request: Request): boolean =>
+    (request.headers.get("x-forwarded-proto") ?? "").toLowerCase().startsWith("https") ||
+    new URL(request.url).protocol === "https:"
+
+  /** The path the page lives under when a relay carries it (`/h/<hostId>`),
+   *  empty at home — the relay says so on every request it hands down. */
+  const baseOf = (request: Request): string => {
+    const base = request.headers.get("x-tend-base") ?? ""
+    return /^(\/h\/[a-z2-7]{26})?$/.test(base) ? base : ""
+  }
+
+  /** Which door a phone came through: `away` when something forwarded the
+   *  request here (the relay names the public host), `home` at the arm's
+   *  own address. */
+  const doorOf = (request: Request): GatewayDoor =>
+    request.headers.has("x-forwarded-host") || baseOf(request) !== "" ? "away" : "home"
+
+  /** A page that is not this daemon's must not ride a phone's cookie: any
+   *  request naming an Origin must name the served one. Scripts without an
+   *  Origin (curl, bun) pass — they hold no cookie jar to abuse. */
+  const originAllowed = (request: Request): boolean => {
+    const origin = request.headers.get("origin")
+    if (origin === null) return true
+    const host = request.headers.get("host") ?? new URL(request.url).host
+    const forwardedHost = request.headers.get("x-forwarded-host") ?? host
+    const protocol = arrivedOverHttps(request) ? "https" : "http"
+    return origin === `${protocol}://${host}` || origin === `${protocol}://${forwardedHost}`
+  }
+
+  const readJsonBody = async (request: Request): Promise<Record<string, unknown> | Response> => {
+    if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) {
+      return errorResponse("The phone gateway speaks JSON.", { status: 415, code: PAIR_REFUSED_CODE })
+    }
+    let body: unknown
+    try {
+      body = await request.json()
+    } catch {
+      return errorResponse("The request body is not valid JSON.")
+    }
+    return isRecord(body) ? body : errorResponse("The request body must be a JSON object.")
+  }
+
+  const pair: PhoneGateway["pair"] = async (typed, name, publicKey) => {
+    const attempt = code.attempt(typed)
+    /* A spent or burnt code is no longer anyone's to look up. */
+    tellRelayCode()
+    if (attempt !== "paired") return { kind: attempt }
+    const token = publicKey === undefined ? mintDeviceToken(options.random) : undefined
+    const device: GatewayDevice = {
+      id: crypto.randomUUID(),
+      name,
+      credential:
+        publicKey === undefined
+          ? { kind: "secret", digest: digestSecret(token!) }
+          : { kind: "publicKey", jwk: publicKey },
+      pairedAt: new Date(now()).toISOString(),
+    }
+    await persist((current) => ({ ...current, devices: [...current.devices, device] }))
+    return { kind: "paired", deviceId: device.id, ...(token === undefined ? {} : { token }) }
+  }
+
+  const servePair = async (request: Request): Promise<Response> => {
+    const body = await readJsonBody(request)
+    if (body instanceof Response) return body
+    if (
+      typeof body.code !== "string" ||
+      typeof body.name !== "string" ||
+      body.name.trim().length === 0
+    ) {
+      return errorResponse("Pairing takes a code and the phone's name.")
+    }
+    const publicKey = body.publicKey === undefined ? undefined : decodePublicKey(body.publicKey)
+    if (body.publicKey !== undefined && publicKey === undefined) {
+      return errorResponse("Pairing takes a P-256 public key, or none.")
+    }
+    const outcome = await pair(body.code, body.name.trim().slice(0, 80), publicKey)
+    switch (outcome.kind) {
+      case "paired":
+        return Response.json({
+          deviceId: outcome.deviceId,
+          ...(outcome.token === undefined ? {} : { token: outcome.token }),
+        })
+      case "burnt":
+        return errorResponse("Too many wrong codes — make a new one on the desktop.", {
+          status: 429,
+          code: PAIR_BURNT_CODE,
+        })
+      case "refused":
+        return errorResponse("That code did not pair.", { status: 403, code: PAIR_REFUSED_CODE })
+    }
+  }
+
+  const openSession = async (
+    deviceId: string,
+    proof: SessionProof,
+  ): Promise<SessionOutcome | "unknown-device"> => {
+    const device = deviceById(deviceId)
+    if (device === undefined) return "unknown-device"
+    return sessions.open(device, proof)
+  }
+
+  const unpairedResponse = (): Response =>
+    errorResponse("This phone is not paired with Tend.", { status: 401, code: DEVICE_UNPAIRED_CODE })
+
+  const serveSession = async (request: Request): Promise<Response> => {
+    const body = await readJsonBody(request)
+    if (body instanceof Response) return body
+    const proof = decodeSessionProof(body.proof)
+    if (typeof body.deviceId !== "string" || proof === undefined) {
+      return errorResponse("A session takes a device id and a proof.")
+    }
+    const outcome = await openSession(body.deviceId, proof)
+    if (outcome === "unknown-device") return unpairedResponse()
+    if (outcome.kind === "refused") {
+      return errorResponse("That proof did not open a session.", {
+        status: 403,
+        code: SESSION_REFUSED_CODE,
+      })
+    }
+    /* The phone's previous session, if it still carried one, is over. */
+    const previous = sessionCookieOf(request.headers.get("cookie"))
+    if (previous !== undefined) sessions.end(previous)
+    return new Response(
+      JSON.stringify({ deviceId: body.deviceId, expiresAt: new Date(outcome.expiresAt).toISOString() }),
+      {
+        headers: {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "set-cookie": sessionCookieLine(outcome.sessionId, arrivedOverHttps(request), baseOf(request)),
+        },
+      },
+    )
+  }
+
+  /** A stream opened by a paired phone ends the moment the phone is no
+   *  longer paired: every chunk re-asks before it leaves. A plain answer
+   *  passes untouched. */
+  const endedWhenUnpaired = (response: Response, stillPaired: () => boolean): Response => {
+    if (
+      response.body === null ||
+      !(response.headers.get("content-type") ?? "").startsWith("application/x-ndjson")
+    ) {
+      return response
+    }
+    const guarded = response.body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          if (stillPaired()) controller.enqueue(chunk)
+          else controller.error(new Error("This phone is no longer paired with Tend."))
+        },
+      }),
+    )
+    return new Response(guarded, { status: response.status, headers: response.headers })
+  }
+
+  const touch: PhoneGateway["touch"] = async (deviceId, via) => {
+    const at = now()
+    const written = lastSeenWritten.get(deviceId)
+    const known = document.devices.find((device) => device.id === deviceId)
+    if (known === undefined) return
+    /* A door change is worth a write at once; the same door waits a minute. */
+    if (
+      written !== undefined &&
+      at - written < LAST_SEEN_WRITE_INTERVAL_MS &&
+      (via === undefined || via === known.lastSeenVia)
+    ) {
+      return
+    }
+    lastSeenWritten.set(deviceId, at)
+    await persist((current) => ({
+      ...current,
+      devices: current.devices.map((device) =>
+        device.id === deviceId
+          ? {
+              ...device,
+              lastSeenAt: new Date(at).toISOString(),
+              ...(via === undefined ? {} : { lastSeenVia: via }),
+            }
+          : device,
+      ),
+    })).catch((error) => {
+      if (lastSeenWritten.get(deviceId) === at) lastSeenWritten.delete(deviceId)
+      throw error
+    })
+  }
+
+  /* The door (mobile-app-plan.md §3.1): the same routes on a network
+     address, behind a device. The socket's rule — no header is the user —
+     is inverted here: no device, no answer. The open doors are the health
+     probe, the pairing exchange, and the session handshake. */
+  const answer = async (request: Request): Promise<Response> => {
+    const daemon = routes
+    if (daemon === undefined) return new Response(null, { status: 404 })
+    const { pathname } = new URL(request.url)
+    const base = baseOf(request)
+    if (!pathname.startsWith("/v1/")) {
+      if (request.method !== "GET") return new Response(null, { status: 405 })
+      return servePhoneApp(pathname, base)
+    }
+    if (!originAllowed(request)) {
+      return errorResponse("That page is not this Tend's.", { status: 403, code: ORIGIN_REFUSED_CODE })
+    }
+    if (request.method === "GET" && pathname === "/v1/health") return daemon.health()
+    if (request.method === "POST" && pathname === "/v1/pair") return servePair(request)
+    if (request.method === "GET" && pathname === "/v1/session/nonce") {
+      return Response.json({ nonce: sessions.nonce() }, { headers: { "cache-control": "no-store" } })
+    }
+    if (request.method === "POST" && pathname === "/v1/session") return serveSession(request)
+
+    /* A session cookie, or — the secret's own proof, the posture a
+       plain-http page already has — the secret as a bearer. Both are asked
+       again per streamed chunk so a revoke ends a stream at once. */
+    const sessionId = sessionCookieOf(request.headers.get("cookie"))
+    const bearer = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")
+    const digest =
+      bearer !== null && DEVICE_TOKEN_PATTERN.test(bearer[1]!) ? digestSecret(bearer[1]!) : undefined
+    const stillPaired = (): GatewayDevice | undefined =>
+      sessionId !== undefined
+        ? authorizeSession(sessionId)
+        : digest !== undefined
+          ? authorizeDigest(digest)
+          : undefined
+    const device = stillPaired()
+    if (device === undefined) {
+      /* A cookie the daemon no longer knows — expired, or a daemon that
+         restarted — is a session to renew, not a device to pair again. */
+      return sessionId !== undefined && digest === undefined
+        ? errorResponse("This session has ended.", { status: 401, code: SESSION_EXPIRED_CODE })
+        : unpairedResponse()
+    }
+    if (sessionId !== undefined) sessions.heartbeat(sessionId)
+    void touch(device.id, doorOf(request)).catch(() => {})
+    if (request.method === "POST" && pathname === "/v1/session/heartbeat") {
+      return new Response(null, { status: 204 })
+    }
+    return endedWhenUnpaired(
+      await bounded(await daemon.wire(request, pathname, { deviceId: device.id, name: device.name })),
+      () => stillPaired() !== undefined,
+    )
+  }
+
+  // --- the listener and the link -----------------------------------------
+
+  const startListening = async (): Promise<void> => {
+    if (routes === undefined || door !== undefined) return
+    const hostname = bindAddress()
+    const opened = listen({ hostname, port: document.port, fetch: answer })
+    if (hostname !== "127.0.0.1" && hostname !== "localhost") {
+      try {
+        loopbackDoor = listen({ hostname: "127.0.0.1", port: opened.port, fetch: answer })
+      } catch (error) {
+        await opened.stop()
+        throw new Error(
+          `the loopback door 127.0.0.1:${opened.port} refused — ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        )
+      }
+    }
+    door = opened
+    liveAddress = hostname
+  }
+
+  const stopListening = async (): Promise<void> => {
+    const closing = [door, loopbackDoor]
+    door = undefined
+    loopbackDoor = undefined
+    liveAddress = undefined
+    await Promise.all(closing.map((socket) => socket?.stop()))
+  }
+
+  const setEnabled: PhoneGateway["setEnabled"] = (enabled) =>
+    serialized(async () => {
+      if (enabled === document.enabled) {
+        /* Already on: make sure it listens, and hand the desktop a fresh
+           code either way — the switch is where pairing starts. */
+        if (enabled) {
+          await startListening()
+          code.mint()
+          link?.connect()
+          tellRelayCode()
+        }
+        return status()
+      }
+      if (enabled) {
+        /* Bind first: an address already taken must refuse here, with the
+           document still saying off. */
+        await persist((current) => ({ ...current, enabled: true }))
+        try {
+          await startListening()
+        } catch (error) {
+          await persist((current) => ({ ...current, enabled: false }))
+          throw new Error(
+            `The phone gateway could not listen on ${bindAddress()}:${document.port} — ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          )
+        }
+        /* On means pairable: the switch shows a code at once. */
+        code.mint()
+        link?.connect()
+        tellRelayCode()
+      } else {
+        link?.setCode(null)
+        link?.disconnect()
+        await stopListening()
+        await persist((current) => ({ ...current, enabled: false }))
+      }
+      return status()
+    })
+
+  return {
+    status,
+    setEnabled,
+    mintCode: () => {
+      if (!document.enabled) throw new Error("Turn the phone gateway on first.")
+      code.mint()
+      tellRelayCode()
+      return status()
+    },
+    revoke: async (deviceId) => {
+      if (!document.devices.some((device) => device.id === deviceId)) {
+        throw new Error("No paired phone carries that id.")
+      }
+      lastSeenWritten.delete(deviceId)
+      sessions.endAllOf(deviceId)
+      await persist((current) => ({
+        ...current,
+        devices: current.devices.filter((device) => device.id !== deviceId),
+      }))
+      return status()
+    },
+    home: () => document.home!,
+    authorizeDevice: (token) =>
+      DEVICE_TOKEN_PATTERN.test(token) ? authorizeDigest(digestSecret(token)) : undefined,
+    touch,
+    pair,
+    answerFromAway: answer,
+    open: async (daemon) => {
+      routes = daemon
+      if (options.relay !== undefined && link === undefined) {
+        link = createHomeLink({
+          relayUrl: options.relay.url,
+          identity: document.home!,
+          answer,
+          ...(options.relay.dial === undefined ? {} : { dial: options.relay.dial }),
+          ...(options.relay.timers === undefined ? {} : { timers: options.relay.timers }),
+          now,
+        })
+        tellRelayCode()
+      }
+      if (!document.enabled) return
+      try {
+        await startListening()
+        link?.connect()
+      } catch (error) {
+        /* A boot must not die for a port: the gateway stays enabled in
+           the document, off in fact, and the desktop's switch shows it. */
+        report(`[tend] The phone gateway could not listen on ${bindAddress()}:${document.port}:`, error)
+      }
+    },
+    stop: (() => {
+      let stopping: Promise<void> | undefined
+      return () => {
+        if (stopping !== undefined) return stopping
+        acceptingTransitions = false
+        stopping = (async () => {
+          await transition
+          await link?.stop()
+          await stopListening()
+          await saving
+          sessions.stop()
+          lastSeenWritten = new Map()
+        })()
+        return stopping
+      }
+    })(),
+  }
+}

@@ -1,6 +1,5 @@
 /** Internal source custody for program adapters Tend carries in its daemon. */
 
-import { randomUUID } from "node:crypto"
 import { constants, realpathSync } from "node:fs"
 import {
   mkdir,
@@ -11,6 +10,8 @@ import {
 import { isAbsolute, join, normalize } from "node:path"
 
 import { TEND_BOARD_SKILL, TEND_BOARD_SKILL_NAME } from "./tend-board-skill"
+
+import { writeOwnerFile } from "../owner-file"
 
 import { cliLauncherScript } from "../cli-launch"
 import { readRepositorySource } from "../read-source.macro" with { type: "macro" }
@@ -101,38 +102,6 @@ export const createProgramAdapterPathPolicy = (
   }
 }
 
-const writeAtomic = async (
-  path: string,
-  contents: string,
-  mode: number,
-): Promise<void> => {
-  const temporaryPath = `${path}.${randomUUID()}.tmp`
-  let file: Awaited<ReturnType<typeof open>> | undefined
-  try {
-    file = await open(
-      temporaryPath,
-      constants.O_CREAT |
-        constants.O_EXCL |
-        constants.O_NOFOLLOW |
-        constants.O_WRONLY,
-      mode,
-    )
-    await file.writeFile(contents, "utf8")
-    await file.sync()
-    await file.chmod(mode)
-    await file.close()
-    file = undefined
-    await rename(temporaryPath, path)
-  } finally {
-    await file?.close().catch(() => {})
-    await unlink(temporaryPath).catch(
-      (error: NodeJS.ErrnoException) => {
-        if (error.code !== "ENOENT") throw error
-      },
-    )
-  }
-}
-
 const unsafePrivateState = (): Error =>
   new Error("Tend's private program-adapter state is unsafe.")
 
@@ -214,11 +183,11 @@ export const materializeProgramAdapters = async (options: {
   await ensurePrivateDirectory(directory)
   await ensurePrivateDirectory(binDirectory)
   if (!(await hasExactPrivateContents(piExtensionPath, pi.source, 0o600))) {
-    await writeAtomic(piExtensionPath, pi.source, 0o600)
+    await writeOwnerFile(piExtensionPath, pi.source, 0o600)
   }
   const piShimPath = join(binDirectory, "pi")
   if (!(await hasExactPrivateContents(piShimPath, PI_SHIM, 0o700))) {
-    await writeAtomic(piShimPath, PI_SHIM, 0o700)
+    await writeOwnerFile(piShimPath, PI_SHIM, 0o700)
   }
   /* The board skill beside the extension: the shim names it, so every
      conversation Tend spawns knows the board — no profile edit required. */
@@ -228,7 +197,7 @@ export const materializeProgramAdapters = async (options: {
   await ensurePrivateDirectory(boardSkillDirectory)
   const boardSkillPath = join(boardSkillDirectory, "SKILL.md")
   if (!(await hasExactPrivateContents(boardSkillPath, TEND_BOARD_SKILL, 0o600))) {
-    await writeAtomic(boardSkillPath, TEND_BOARD_SKILL, 0o600)
+    await writeOwnerFile(boardSkillPath, TEND_BOARD_SKILL, 0o600)
   }
   /* `tend` beside `pi`: the agent's hands and the shell's, one launcher. The
      adapter reaches it by this path; the pi shim resets PATH, so it is
@@ -237,7 +206,7 @@ export const materializeProgramAdapters = async (options: {
     const tendLauncherPath = join(binDirectory, "tend")
     const launcher = cliLauncherScript(options.cliLaunch)
     if (!(await hasExactPrivateContents(tendLauncherPath, launcher, 0o700))) {
-      await writeAtomic(tendLauncherPath, launcher, 0o700)
+      await writeOwnerFile(tendLauncherPath, launcher, 0o700)
     }
   }
   return { binDirectory, piExtensionPath, boardSkillDirectory }

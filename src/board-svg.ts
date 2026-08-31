@@ -9,7 +9,13 @@
  * Tend does not ship, so the SVG source is the image for now.
  */
 
-import type { BoardAnchor, BoardColor, BoardRecord, BoardShape } from "./board-geometry"
+import {
+  BOARD_PATH_WIDTH_DEFAULT,
+  type BoardAnchor,
+  type BoardColor,
+  type BoardRecord,
+  type BoardShape,
+} from "./board-geometry"
 
 type Point = { x: number; y: number }
 type Box = { x: number; y: number; w: number; h: number }
@@ -153,7 +159,9 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
   const bodies: string[] = []
   const selected = new Set(board.selection ?? [])
   const stroke = (shape: BoardShape) =>
-    `stroke="${selected.has(shape.id) ? "#3b82f6" : inkOf(shape)}" stroke-width="1.25" fill="none"`
+    `stroke="${selected.has(shape.id) ? "#3b82f6" : inkOf(shape)}" stroke-width="${
+      shape.kind === "path" && shape.width !== undefined ? shape.width : BOARD_PATH_WIDTH_DEFAULT
+    }" fill="none"`
   for (const shape of board.shapes) {
     switch (shape.kind) {
       case "rect":

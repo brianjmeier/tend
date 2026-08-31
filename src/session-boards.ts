@@ -64,7 +64,7 @@ export type SessionBoards = {
   read(input: unknown, caller: BoardCaller): Promise<BoardReadAnswer>
 }
 
-const findLive = (
+export const findLive = (
   document: StateDocument,
   id: string,
 ): SessionRecord | undefined => {

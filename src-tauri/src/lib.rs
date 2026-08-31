@@ -109,17 +109,30 @@ fn hide_main_window_with_visibility(
     }
 }
 
-/// Replace the board-stream cancellation, cancelling the reader it displaces.
-/// One daemon, one reader: starting a stream always ends the one before it.
+/// Replace one window's stream cancellation, cancelling the reader it
+/// displaces. One reader per window: starting a stream always ends the one
+/// the same window had before it, and never another window's — a detached
+/// context window reads the board beside the main window, not instead of it.
 fn replace_board_stream_cancellation(
-    current: &Mutex<Option<Arc<AtomicBool>>>,
+    slots: &Mutex<HashMap<String, Arc<AtomicBool>>>,
+    label: &str,
 ) -> Result<Arc<AtomicBool>, BridgeIssue> {
     let cancellation = Arc::new(AtomicBool::new(false));
-    let mut current = current.lock().map_err(|_| BridgeIssue::unavailable())?;
-    if let Some(previous) = current.replace(cancellation.clone()) {
+    let mut slots = slots.lock().map_err(|_| BridgeIssue::unavailable())?;
+    if let Some(previous) = slots.insert(label.to_owned(), cancellation.clone()) {
         previous.store(true, Ordering::Release);
     }
     Ok(cancellation)
+}
+
+/// A window's stream slot let go: the reader is cancelled and the slot
+/// forgotten, so a window that closes leaves nothing reading on its behalf.
+fn cancel_stream_slot(slots: &Mutex<HashMap<String, Arc<AtomicBool>>>, label: &str) {
+    if let Ok(mut slots) = slots.lock()
+        && let Some(cancellation) = slots.remove(label)
+    {
+        cancellation.store(true, Ordering::Release);
+    }
 }
 
 struct NativeState {
@@ -132,8 +145,8 @@ struct NativeState {
     daemon: DaemonCoordinator,
     launch_agent: LaunchAgent,
     attachments: AttachmentManager,
-    board_stream_cancellation: Mutex<Option<Arc<AtomicBool>>>,
-    conversation_stream_cancellation: Mutex<Option<Arc<AtomicBool>>>,
+    board_stream_cancellation: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    conversation_stream_cancellation: Mutex<HashMap<String, Arc<AtomicBool>>>,
 }
 
 impl NativeState {
@@ -156,39 +169,42 @@ impl NativeState {
             daemon: DaemonCoordinator::default(),
             launch_agent: LaunchAgent::new(&home_directory),
             attachments: AttachmentManager::new(),
-            board_stream_cancellation: Mutex::new(None),
-            conversation_stream_cancellation: Mutex::new(None),
+            board_stream_cancellation: Mutex::new(HashMap::new()),
+            conversation_stream_cancellation: Mutex::new(HashMap::new()),
         })
     }
 
-    fn begin_board_stream(&self) -> Result<Arc<AtomicBool>, BridgeIssue> {
-        replace_board_stream_cancellation(&self.board_stream_cancellation)
+    fn begin_board_stream(&self, label: &str) -> Result<Arc<AtomicBool>, BridgeIssue> {
+        replace_board_stream_cancellation(&self.board_stream_cancellation, label)
     }
 
-    /// One live conversation stream at a time (chat-surface performance
-    /// rule): opening the staged session's stream replaces — and cancels —
-    /// the previous one, exactly like the board's slot.
-    fn begin_conversation_stream(&self) -> Result<Arc<AtomicBool>, BridgeIssue> {
-        replace_board_stream_cancellation(&self.conversation_stream_cancellation)
+    /// One live conversation stream at a time per window (chat-surface
+    /// performance rule): opening the staged session's stream replaces —
+    /// and cancels — the same window's previous one, exactly like the
+    /// board's slot.
+    fn begin_conversation_stream(&self, label: &str) -> Result<Arc<AtomicBool>, BridgeIssue> {
+        replace_board_stream_cancellation(&self.conversation_stream_cancellation, label)
     }
 
-    fn cancel_conversation_stream(&self) {
-        if let Ok(mut current) = self.conversation_stream_cancellation.lock()
-            && let Some(cancellation) = current.take()
-        {
-            cancellation.store(true, Ordering::Release);
-        }
+    fn cancel_conversation_stream(&self, label: &str) {
+        cancel_stream_slot(&self.conversation_stream_cancellation, label);
+    }
+
+    /// A window went away: whatever it was reading stops with it.
+    fn cancel_window_streams(&self, label: &str) {
+        cancel_stream_slot(&self.board_stream_cancellation, label);
+        cancel_stream_slot(&self.conversation_stream_cancellation, label);
     }
 
     fn cancel_board_streams(&self) {
-        for slot in [
+        for slots in [
             &self.board_stream_cancellation,
             &self.conversation_stream_cancellation,
         ] {
-            if let Ok(mut current) = slot.lock()
-                && let Some(cancellation) = current.take()
-            {
-                cancellation.store(true, Ordering::Release);
+            if let Ok(mut slots) = slots.lock() {
+                for (_, cancellation) in slots.drain() {
+                    cancellation.store(true, Ordering::Release);
+                }
             }
         }
     }
@@ -428,11 +444,12 @@ async fn native_daemon_request(
 
 #[tauri::command]
 async fn native_board_stream(
+    window: tauri::Window,
     channel: tauri::ipc::Channel<board_stream::NativeBoardTransportEvent>,
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
     let socket_path = state.socket_path.clone();
-    let cancellation = state.begin_board_stream()?;
+    let cancellation = state.begin_board_stream(window.label())?;
     tauri::async_runtime::spawn_blocking(move || {
         board_stream::stream_board(&socket_path, channel, cancellation)
     })
@@ -447,12 +464,13 @@ async fn native_board_stream(
 /// over a channel exactly like the board's.
 #[tauri::command]
 async fn native_conversation_stream(
+    window: tauri::Window,
     session_id: String,
     channel: tauri::ipc::Channel<board_stream::NativeBoardTransportEvent>,
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
     let socket_path = state.socket_path.clone();
-    let cancellation = state.begin_conversation_stream()?;
+    let cancellation = state.begin_conversation_stream(window.label())?;
     tauri::async_runtime::spawn_blocking(move || {
         board_stream::stream_conversation(&socket_path, &session_id, channel, cancellation)
     })
@@ -463,9 +481,122 @@ async fn native_conversation_stream(
 /// Close the standing conversation stream (the panel folded). Opening a new
 /// one replaces the slot anyway; this is for closing WITHOUT reopening.
 #[tauri::command]
-async fn native_conversation_stream_stop(state: State<'_, NativeState>) -> Result<(), BridgeIssue> {
-    state.cancel_conversation_stream();
+async fn native_conversation_stream_stop(
+    window: tauri::Window,
+    state: State<'_, NativeState>,
+) -> Result<(), BridgeIssue> {
+    state.cancel_conversation_stream(window.label());
     Ok(())
+}
+
+/// Detached windows: a context tab or a worker's board carried out of the
+/// main window. The label is the renderer's (`detached-…`), the URL the one
+/// entry told what to be; the window is an ordinary second renderer of the
+/// same daemon, with its own stream slots (`NativeState`).
+const DETACHED_LABEL_PREFIX: &str = "detached-";
+const DETACHED_CLOSED_EVENT: &str = "tend://detached-closed";
+
+#[derive(Clone, Serialize)]
+struct DetachedClosed {
+    label: String,
+}
+
+#[tauri::command]
+async fn native_open_detached_window(
+    app: tauri::AppHandle,
+    label: String,
+    url: String,
+    title: String,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    if !label.starts_with(DETACHED_LABEL_PREFIX) {
+        return Err("Only detached windows open this way.".into());
+    }
+    if let Some(existing) = app.get_webview_window(&label) {
+        let _ = existing.set_focus();
+        return Ok(());
+    }
+    /* The renderer names an app-relative page (`index.html?detached=…`);
+       anything absolute is refused — a detached window shows Tend, nothing
+       else. */
+    if !url.starts_with("index.html?detached=")
+        || !url
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '?' | '=' | '%' | '.' | '_' | '-'))
+    {
+        return Err("The detached window's address is malformed.".to_owned());
+    }
+    let mut builder = tauri::WebviewWindowBuilder::new(
+        &app,
+        &label,
+        tauri::WebviewUrl::App(url.into()),
+    )
+    .title(title)
+    .position(x, y)
+    .inner_size(width.max(480.0), height.max(360.0));
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true);
+    }
+    builder
+        .build()
+        .map(|_| ())
+        .map_err(|error| format!("The window could not open: {error}"))
+}
+
+/// Where every detached window stands, in logical px — a board tab let go on
+/// the screens is measured against these to see which window, if any, it
+/// landed in.
+#[tauri::command]
+fn native_detached_window_frames(app: tauri::AppHandle) -> Vec<DetachedWindowFrame> {
+    let mut frames = Vec::new();
+    for (label, window) in app.webview_windows() {
+        if !label.starts_with(DETACHED_LABEL_PREFIX) {
+            continue;
+        }
+        let (Ok(position), Ok(size), Ok(scale)) =
+            (window.outer_position(), window.outer_size(), window.scale_factor())
+        else {
+            continue;
+        };
+        let position = position.to_logical::<f64>(scale);
+        let size = size.to_logical::<f64>(scale);
+        frames.push(DetachedWindowFrame {
+            label,
+            x: position.x,
+            y: position.y,
+            width: size.width,
+            height: size.height,
+        });
+    }
+    frames
+}
+
+#[derive(serde::Serialize)]
+struct DetachedWindowFrame {
+    label: String,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+fn detached_window_destroyed<R: Runtime>(app: &tauri::AppHandle<R>, label: &str) {
+    if let Some(state) = app.try_state::<NativeState>() {
+        state.cancel_window_streams(label);
+    }
+    let _ = app.emit_to(
+        "main",
+        DETACHED_CLOSED_EVENT,
+        DetachedClosed {
+            label: label.to_owned(),
+        },
+    );
 }
 
 #[tauri::command]
@@ -603,13 +734,22 @@ fn reapply_traffic_light_inset(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    /* A second Tend beside the installed one is a development-only door:
+       debug builds skip the single-instance hand-off when asked, so a build
+       under test can run against its own scratch home. Release builds never
+       read the flag. */
+    let allow_second_instance =
+        cfg!(debug_assertions) && std::env::var_os("TEND_ALLOW_SECOND_INSTANCE").is_some();
+    let builder = if allow_second_instance {
+        builder
+    } else {
         // Tauri requires single-instance to be the first registered plugin.
-        .plugin(tauri_plugin_single_instance::init(
-            |app, _arguments, _cwd| {
-                show_main_window(app);
-            },
-        ))
+        builder.plugin(tauri_plugin_single_instance::init(|app, _arguments, _cwd| {
+            show_main_window(app);
+        }))
+    };
+    let app = builder
         /* The frame comes back before the window is shown: the plugin
         restores it as the window is created, clamped to a monitor that
         still holds it, and `setup` shows the window afterwards. */
@@ -631,6 +771,8 @@ pub fn run() {
             native_board_stream,
             native_conversation_stream,
             native_conversation_stream_stop,
+            native_open_detached_window,
+            native_detached_window_frames,
             native_attachment_attach,
             native_attachment_write,
             native_attachment_resize,
@@ -666,6 +808,11 @@ pub fn run() {
             event: tauri::WindowEvent::Destroyed,
             ..
         } if label == "main" => begin_shutdown(app),
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } if label.starts_with(DETACHED_LABEL_PREFIX) => detached_window_destroyed(app, &label),
         #[cfg(target_os = "macos")]
         tauri::RunEvent::WindowEvent {
             label,
@@ -699,9 +846,10 @@ mod tests {
     use super::{
         MAIN_WINDOW_VISIBILITY_EVENT, NativeBootstrap, TendSettings,
         hide_main_window_with_visibility, is_openable_web_url, main_window_visibility_event,
-        prepare_private_data_directory, replace_board_stream_cancellation,
+        cancel_stream_slot, prepare_private_data_directory, replace_board_stream_cancellation,
     };
     use crate::daemon::{DaemonBootstrap, DaemonStatus};
+    use std::collections::HashMap;
 
     #[test]
     fn the_board_may_open_a_web_address() {
@@ -834,13 +982,28 @@ mod tests {
 
     #[test]
     fn starting_a_board_stream_cancels_the_reader_it_replaces() {
-        let stream = Mutex::new(None);
-        let first = replace_board_stream_cancellation(&stream).expect("start");
+        let stream = Mutex::new(HashMap::new());
+        let first = replace_board_stream_cancellation(&stream, "main").expect("start");
 
-        let second = replace_board_stream_cancellation(&stream).expect("replace");
+        let second = replace_board_stream_cancellation(&stream, "main").expect("replace");
 
         assert!(first.load(Ordering::Acquire));
         assert!(!second.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn a_detached_window_reads_beside_the_main_window_not_instead_of_it() {
+        let stream = Mutex::new(HashMap::new());
+        let main = replace_board_stream_cancellation(&stream, "main").expect("main");
+
+        let detached =
+            replace_board_stream_cancellation(&stream, "detached-context-prs").expect("detached");
+        assert!(!main.load(Ordering::Acquire));
+        assert!(!detached.load(Ordering::Acquire));
+
+        cancel_stream_slot(&stream, "detached-context-prs");
+        assert!(detached.load(Ordering::Acquire));
+        assert!(!main.load(Ordering::Acquire));
     }
 
     #[test]

@@ -69,9 +69,20 @@ export type BoardShape =
       to: BoardAnchor
       text?: string
     })
-  | (ShapeBase & { kind: "path"; points: BoardPoint[] })
+  | (ShapeBase & {
+      kind: "path"
+      points: BoardPoint[]
+      /** The stroke's weight — a pen's pressure, one number per path.
+       *  Absent is BOARD_PATH_WIDTH_DEFAULT; a mouse never writes one. */
+      width?: number
+    })
 
 export type BoardShapeKind = BoardShape["kind"]
+
+/** A freehand path's stroke when it names none, and the widest a pen
+ *  can press — the renderer's unit, the same on every screen. */
+export const BOARD_PATH_WIDTH_DEFAULT = 1.25
+export const BOARD_PATH_WIDTH_MAX = 8
 
 export const BOARD_SHAPE_KINDS = Object.freeze([
   "rect",
@@ -124,7 +135,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 export type Refuse = (detail: string) => never
 
-const expectKeys = (
+export const expectKeys = (
   value: Record<string, unknown>,
   required: readonly string[],
   optional: readonly string[],
@@ -158,7 +169,7 @@ const expectId = (value: unknown, where: string, refuse: Refuse): string => {
   return value
 }
 
-const expectText = (
+export const expectText = (
   value: unknown,
   where: string,
   limit: number,
@@ -199,7 +210,7 @@ const decodeLink = (value: unknown, where: string, refuse: Refuse): BoardLink =>
   return { session: expectId(value.session, `${where}.session`, refuse) }
 }
 
-const expectOneOf = <T extends string>(
+export const expectOneOf = <T extends string>(
   value: unknown,
   choices: readonly T[],
   where: string,
@@ -309,8 +320,14 @@ export const decodeBoardShape = (
       }
     }
     case "path": {
-      expectKeys(value, ["id", "kind", "points"], ["link", "color"], where, refuse)
+      expectKeys(value, ["id", "kind", "points"], ["link", "color", "width"], where, refuse)
       if (!Array.isArray(value.points)) refuse(`${where}.points must be an array`)
+      const width = Object.hasOwn(value, "width")
+        ? expectFinite(value.width, `${where}.width`, refuse)
+        : undefined
+      if (width !== undefined && (width <= 0 || width > BOARD_PATH_WIDTH_MAX)) {
+        refuse(`${where}.width must be between 0 and ${BOARD_PATH_WIDTH_MAX}`)
+      }
       if (value.points.length > BOARD_MAX_PATH_POINTS) {
         refuse(`${where}.points must hold at most ${BOARD_MAX_PATH_POINTS} points`)
       }
@@ -320,6 +337,7 @@ export const decodeBoardShape = (
         points: value.points.map((point: unknown, index: number) =>
           decodeBoardPoint(point, `${where}.points[${index}]`, refuse),
         ),
+        ...(width === undefined ? {} : { width }),
       }
     }
   }

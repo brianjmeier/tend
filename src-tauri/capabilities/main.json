@@ -1,14 +1,19 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The Tend board can use only application commands registered by the narrow Rust invoke bridge.",
-  "windows": ["main"],
+  "description": "The Tend board \u2014 the main window and every detached one \u2014 can use only application commands registered by the narrow Rust invoke bridge.",
+  "windows": [
+    "main",
+    "detached-*"
+  ],
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
+    "core:event:allow-emit-to",
     "core:window:allow-is-visible",
     "core:window:allow-set-theme",
     "core:window:allow-start-dragging",
+    "core:window:allow-close",
     "core:window:allow-internal-toggle-maximize"
   ]
 }

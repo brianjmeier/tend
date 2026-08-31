@@ -217,6 +217,16 @@ describe("the commands", () => {
     expect(JSON.parse(one.stdout())).toEqual(CATALOGUE.tools[2])
   })
 
+  test("gateway asks the phone gateway's status, unstamped", async () => {
+    const status = { enabled: true, listening: true, url: "http://192.168.0.217:7420", devices: [] }
+    const it = world({ "gateway.status": status })
+    expect(await runTendCli(["gateway"], it.io)).toBe(EXIT_OK)
+    expect(JSON.parse(it.stdout())).toEqual(status)
+    expect(it.rpcCalls()).toEqual([
+      { path: "/v1/rpc/gateway.status", method: "POST", body: {} },
+    ])
+  })
+
   test("a verb is stamped with a minted invocationId; a read is not; an action always is", async () => {
     const it = world({
       "sessions.send": {},

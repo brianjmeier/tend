@@ -1,5 +1,66 @@
 # Tend Mobile — plan
 
+> **2026-08-29 — the build arc, on `main`.** The plan below (2026-08-16) stands; four
+> things changed when it was built:
+>
+> - **Take-over (§3.4, M3) is not in v1.** Since 2026-08-22 every context runs on the
+>   chat surface, and the chat already rides plain HTTP
+>   (`/v1/sessions/<id>/conversation/stream`, `sessions.prompt`). Interacting with agents
+>   from the phone needs no daemon-hosted PTY; terminals keep answering "open the app".
+> - **The APK is a thin shell.** `tend/launcher/` is its own tiny Tauri 2 Android
+>   app: a launcher page that remembers the Mac's address and navigates its webview to
+>   the daemon-served phone app at `http://<address>:7420/`. The React app never ships
+>   inside the APK — skew-proof by construction (§3.3's argument), and no CORS.
+> - **Pairing is a short code, not a QR-only token.** The desktop mints `XXXX-XXXX`
+>   (10 minutes, dies on success, burns after five wrong tries); the phone posts it to
+>   `POST /v1/pair {code, name}` and receives its 48-hex device token, stored hashed on
+>   the daemon (`gateway.json`). The QR encodes `http://<address>:<port>/#pair=<CODE>`
+>   for the Chrome/PWA path. Socket-only procedures: `gateway.status`,
+>   `gateway.configure {enabled}` (minting a code as it turns on), `devices.pair`,
+>   `devices.revoke {id}`; `tend gateway` prints the status.
+> - **Bind order.** A 100.64/10 (Tailscale-class) address when one exists, else the
+>   primary LAN IPv4; never `0.0.0.0`. `TEND_GATEWAY_BIND` overrides for development.
+>   The private address is the daemon's own door (scripts, development); a phone is
+>   never handed it.
+> - **The away link (2026-08-30, supersedes D1's overlay-only stance).** Brian: "scan
+>   the QR and it just works anywhere; any configuration is a leak." The daemon dials
+>   OUT to the Tend relay (`tend/relay/`, deployed once by the developer, default
+>   `wss://tend-relay.fly.dev/hosts`) with an id and secret it minted at first run;
+>   the phone speaks HTTPS to the relay at `https://<relay>/h/<id>/`, which carries
+>   each request down the Mac's socket and streams the answer back — nothing inbound,
+>   nothing to configure. The relay stores nothing and sees plaintext (TLS ends
+>   there): the vendors' posture (Claude Code, Codex). An end-to-end layer above the
+>   relay's wire is the named next arc; the relay carries ciphertext unchanged.
+>   Sessions: pairing hands the daemon a public key (or, on a plain-http page where
+>   WebCrypto is absent, a secret); the daemon answers hour-long HttpOnly cookies
+>   scoped to the page's base (`/h/<id>/v1`), renewed silently; a quiet stream says
+>   `keepalive` every minute so the relay's idle limit never cuts it.
+>
+> - **Credential and sessions (2026-08-30, the away link).** Pairing enrols a
+>   credential chosen by the page's context: on https (the tunnel) a P-256
+>   keypair whose private half is non-extractable in IndexedDB — no script on
+>   the origin, authored views included, can read it — and the daemon keeps only
+>   the public half; on plain http (the LAN) `crypto.subtle` does not exist, so
+>   the page keeps the 48-hex secret the daemon minted, readable by any script on
+>   the origin: the posture a bearer always had, now confined to the home
+>   network. Either proves a SESSION (`POST /v1/session`, a signature over a
+>   one-use nonce or the secret itself) that the daemon answers with an
+>   HttpOnly, SameSite=Strict cookie on `/v1`, an hour long, Secure whenever the
+>   request came over https, renewed quietly ten minutes before it ends.
+>   Sessions live in daemon memory (a restart means every phone proves itself
+>   again on its next request, unseen). A revoke ends the device's sessions at
+>   once; the next request answers `session-expired`, the renewal answers
+>   `device-unpaired`, and the phone lands on the pairing screen. Any request
+>   naming an Origin other than the served one is refused (`origin-refused`).
+>   The secret is still accepted as a bearer on the arm — for scripts and the
+>   CLI — since a secret over the wire is what the http path already is.
+>
+> Layout as shipped: the phone renders the same board as one column at three depths
+> (Home rows → a context's region + sessions → the conversation), hardware back walks
+> up; a tablet gets two columns and the worker's whiteboard full-screen (the Board
+> Companion). Canvases: Tend Mobile, Board Companion, Tend Windows (design artifacts).
+
+
 *A side project on `claude/tend-mobile` (worktree `~/dev/tend-wt-mobile`),
 deliberately separated from mainline Tend work. This document is the plan's
 single source. Vocabulary is `rebuild-plan.md`'s; the shipped shape it builds

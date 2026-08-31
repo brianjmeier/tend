@@ -37,6 +37,11 @@ import {
   decodeBoards,
   type BoardsRecord,
 } from "./board-geometry"
+import {
+  cloneBoardViewers,
+  decodeBoardViewers,
+  type BoardViewersRecord,
+} from "./board-hands"
 
 // ---------------------------------------------------------------------------
 // The document
@@ -120,6 +125,10 @@ export type RunRecord =
        *  is unrepresentable, not policed. Absent = none, and every document
        *  written before boards existed restores unchanged. */
       boards?: BoardsRecord
+      /** Who is looking at which board right now — presence beside the
+       *  drawing, kept by the daemon's heartbeat host (board-presence.ts)
+       *  and written only when a hand joins or leaves. Absent = nobody. */
+      boardViewers?: BoardViewersRecord
       /** Written by the daemon when IT rested this conversation — a boot
        *  reconciling a crashed daemon's children, or a graceful stop — never
        *  by a person's or a verb's rest. The next boot revives what carries
@@ -258,6 +267,9 @@ export type WireConversationSummary = ConversationSummary & {
   /** The boards ride the snapshot whole — they are the drawing itself,
    *  bounded like a mailbox, and every renderer paints the same one. */
   boards?: BoardsRecord
+  /** The hands on each board, so every renderer can print who else is
+   *  looking — the same fact on the phone as on the desk. */
+  boardViewers?: BoardViewersRecord
 }
 
 export type WireSession = {
@@ -345,6 +357,9 @@ export const projectContext = (context: ContextRecord): WireContext => ({
             ...(session.run.boards === undefined
               ? {}
               : { boards: cloneBoards(session.run.boards) }),
+            ...(session.run.boardViewers === undefined
+              ? {}
+              : { boardViewers: cloneBoardViewers(session.run.boardViewers) }),
           },
         }
       : {}),
@@ -654,7 +669,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
     expectKeys(
       record,
       ["kind", "program", "sessionFile", "summary"],
-      ["configured", "boards", "restedByDaemon"],
+      ["configured", "boards", "boardViewers", "restedByDaemon"],
       where,
     )
     if (
@@ -679,6 +694,15 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
           }),
       ...(Object.hasOwn(record, "boards")
         ? { boards: decodeBoards(record.boards, `${where}.boards`, refuse) }
+        : {}),
+      ...(Object.hasOwn(record, "boardViewers")
+        ? {
+            boardViewers: decodeBoardViewers(
+              record.boardViewers,
+              `${where}.boardViewers`,
+              refuse,
+            ),
+          }
         : {}),
     }
   }

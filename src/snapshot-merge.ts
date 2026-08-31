@@ -1,6 +1,7 @@
 /** The reading daemon's snapshot: local state plus last-good remote states. */
 
 import { cloneBoards } from "./board-geometry"
+import { cloneBoardViewers } from "./board-hands"
 import {
   sameVisibleContext,
   type FrameCondition,
@@ -90,6 +91,9 @@ const cloneConversation = (
   ...(conversation.boards === undefined
     ? {}
     : { boards: cloneBoards(conversation.boards) }),
+  ...(conversation.boardViewers === undefined
+    ? {}
+    : { boardViewers: cloneBoardViewers(conversation.boardViewers) }),
 })
 
 const cloneContext = (context: WireContext): WireContext => ({

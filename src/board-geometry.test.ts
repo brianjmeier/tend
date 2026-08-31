@@ -4,6 +4,7 @@ import {
   BOARD_MAX_PATH_POINTS,
   BOARD_MAX_SHAPES,
   BOARD_MAX_TEXT_CHARS,
+  BOARD_PATH_WIDTH_MAX,
   BOARDS_MAX_PER_SESSION,
   cloneBoards,
   decodeBoard,
@@ -110,6 +111,33 @@ describe("decodeBoardShape", () => {
         refuse,
       ),
     ).toThrow(new RegExp(`at most ${BOARD_MAX_PATH_POINTS} points`))
+  })
+
+  test("a path's width is a pen's weight: optional, positive, bounded, kept exactly", () => {
+    const points = [{ x: 0, y: 0 }, { x: 10, y: 4 }]
+    expect(decodeBoardShape({ id: "p", kind: "path", points }, "s", refuse)).toEqual({
+      id: "p",
+      kind: "path",
+      points,
+    })
+    expect(decodeBoardShape({ id: "p", kind: "path", points, width: 2.5 }, "s", refuse)).toEqual({
+      id: "p",
+      kind: "path",
+      points,
+      width: 2.5,
+    })
+    expect(() => decodeBoardShape({ id: "p", kind: "path", points, width: 0 }, "s", refuse)).toThrow(
+      new RegExp(`s.width must be between 0 and ${BOARD_PATH_WIDTH_MAX}`),
+    )
+    expect(() =>
+      decodeBoardShape({ id: "p", kind: "path", points, width: BOARD_PATH_WIDTH_MAX + 1 }, "s", refuse),
+    ).toThrow(/s.width must be between/)
+    expect(() => decodeBoardShape({ id: "p", kind: "path", points, width: "2" }, "s", refuse)).toThrow(
+      /s.width must be a finite number/,
+    )
+    expect(() => decodeBoardShape({ id: "r", kind: "rect", x: 0, y: 0, w: 1, h: 1, width: 2 }, "s", refuse)).toThrow(
+      /width/,
+    )
   })
 })
 

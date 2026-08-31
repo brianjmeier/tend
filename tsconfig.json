@@ -6,6 +6,7 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
+    "jsx": "react-jsx",
     "types": ["bun"],
     // `tend/ui` is the component library's own specifier, and the root tsconfig
     // is the one bun resolves runtime paths from — so a test importing the
@@ -16,5 +17,5 @@
       "tend/ui": ["./ui/src/tend-ui.tsx"]
     }
   },
-  "include": ["src/**/*.ts", "scripts/**/*.ts", "acceptance/**/*.ts"]
+  "include": ["src/**/*.ts", "scripts/**/*.ts", "acceptance/**/*.ts", "relay/**/*.ts"]
 }

@@ -68,6 +68,7 @@ export const USAGE = `tend — Tend's daemon from a shell
   tend prompt <session> <message…> [--mode steer|followUp]
   tend action <context> <name> [--input <json>] [k=v…]
   tend draw <context> --input <json>
+  tend gateway                             the phone gateway: address, code, paired phones
 
   --socket <path>        the daemon socket (default: this machine's; TEND_SOCKET overrides)
   --token <token>        speak as a Tend session (default: TEND_SESSION_TOKEN; none = the user)
@@ -454,6 +455,11 @@ export const runTendCli = async (
       case "action": {
         const [contextId, name] = need(parsed, 2, "tend action <context> <name> [--input <json>] [k=v…]")
         print(await invoke(`actions.${contextId}.${name}`, inputFrom(parsed)))
+        return EXIT_OK
+      }
+      case "gateway": {
+        /* A read, unstamped: the status is asked, never invoked. */
+        print(await client.rpc("gateway.status", {}))
         return EXIT_OK
       }
       case "draw": {

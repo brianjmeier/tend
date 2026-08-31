@@ -37,6 +37,15 @@
 // happen next".
 // ---------------------------------------------------------------------------
 
+/** The phone-pairing code alphabet: no 0/O, 1/I/L — a code is read off a
+ *  screen and typed on a phone. Shared by the desk that mints and the
+ *  field that takes it. */
+export const PAIRING_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+/** What a typed code means: case folded, the dash and spaces dropped. */
+export const normalizePairingCode = (typed: string): string =>
+  typed.toUpperCase().replace(/[^A-Z0-9]/g, "")
+
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
@@ -114,7 +123,7 @@ export const isFrameKind = (value: unknown): value is FrameKind =>
  * the daemon binary and the renderer bundle from one place; until that exists,
  * bumping the version is what marks a build as a different one.
  */
-export const TEND_BUILD_ID = "0.1.51"
+export const TEND_BUILD_ID = "0.1.63"
 
 /**
  * A build identity that is *shaped* like one, whoever's build it is. The

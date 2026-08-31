@@ -14,6 +14,7 @@
  * log to rotate, so reading never frees space.
  */
 
+import type { Caller } from "./caller"
 import type {
   MailboxRecord,
   SessionRecord,
@@ -58,12 +59,10 @@ const encoder = new TextEncoder()
 export const messageBodyBytes = (body: string): number =>
   encoder.encode(body).length
 
-/** Who is calling, as the mail reads and the wait need to know it. An agent
- *  carries its own session id; the user and context code carry none. */
-export type MailCaller =
-  | { readonly kind: "user" }
-  | { readonly kind: "context"; readonly contextId: string }
-  | { readonly kind: "agent"; readonly sessionId: string }
+/** Who is calling, as the mail reads and the wait need to know it (caller.ts):
+ *  an agent carries its own session id; a person — the user, a paired
+ *  phone — or context code carries none the mail scopes by. */
+export type MailCaller = Caller
 
 export type SessionMail = {
   /** Verb: commit one message to a session's mailbox. */

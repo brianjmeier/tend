@@ -50,6 +50,10 @@ const startTestDaemon = async (
     "resolveAgent" | "resolveStartingAgent"
   > = {},
   artifactGeneration?: ArtifactGeneration,
+  streaming: Pick<
+    Parameters<typeof startDaemonServer>[0],
+    "conversationStreamProxy" | "keepaliveMs"
+  > = {},
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-daemon-"))
   const socketPath = join(directory, "tend.sock")
@@ -60,6 +64,7 @@ const startTestDaemon = async (
     procedures,
     snapshots,
     ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
+    ...streaming,
     ...authorization,
   })
   running.push({ server, writer })
@@ -427,6 +432,56 @@ describe("/v1/board/stream", () => {
     expect(text).not.toContain("secret")
     expect(text).not.toContain("/bin/zsh")
     expect(text).not.toContain("terminalSessionId")
+  })
+})
+
+describe("proxied conversation streams", () => {
+  test("the gateway arm keeps a quiet proxy alive without changing its remote envelope", async () => {
+    const encoder = new TextEncoder()
+    let proxy!: ReadableStreamDefaultController<Uint8Array>
+    const first = `${JSON.stringify({
+      protocolVersion: 1,
+      daemonInstanceId: "remote-daemon",
+      streamId: "remote-stream",
+      sequence: 0,
+      type: "hello",
+      buildId: TEND_BUILD_ID,
+      epoch: 1,
+    })}\n`
+    const next = `${JSON.stringify({
+      protocolVersion: 1,
+      daemonInstanceId: "remote-daemon",
+      streamId: "remote-stream",
+      sequence: 1,
+      type: "progress",
+      revision: 1,
+      event: { type: "text_delta", text: "still here" },
+    })}\n`
+    const { server } = await startTestDaemon({}, undefined, {}, undefined, {
+      keepaliveMs: 20,
+      conversationStreamProxy: async () => new ReadableStream<Uint8Array>({
+        start(controller) {
+          proxy = controller
+          controller.enqueue(encoder.encode(first))
+        },
+      }),
+    })
+    const pathname = "/v1/sessions/remote/conversation/stream"
+    const response = await server.arm.wire(
+      new Request(`http://tend.local${pathname}`),
+      pathname,
+      { deviceId: "phone-1", name: "Brian's phone" },
+    )
+    const reader = response.body!.getReader()
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe(first)
+    const keepalive = await Promise.race([
+      reader.read(),
+      Bun.sleep(200).then(() => { throw new Error("the proxied stream stayed silent") }),
+    ])
+    expect(new TextDecoder().decode(keepalive.value)).toBe("\n")
+    proxy.enqueue(encoder.encode(next))
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe(next)
+    await reader.cancel()
   })
 })
 

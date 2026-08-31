@@ -1,5 +1,8 @@
 /** User-call routing at the reading daemon; hosting daemons remain authoritative. */
 
+
+import { forwardedPresence } from "./board-presence"
+import { callerOf } from "./caller"
 import type { DaemonChannelClient } from "./daemon-channel-client"
 import {
   ProcedureInfrastructureFailure,
@@ -203,10 +206,15 @@ export const createRemoteProcedureRouter = (options: {
   resolveProcedure(name: string): Procedure | undefined
 } => {
   const archivedOwners = new Map<string, readonly ArchiveOwner[]>()
+  /* `tolerateUnavailable`: a routing lookup treats an unreachable machine's
+     archived claims as unknown rather than as a veto — a session live here
+     still routes here while a remote is down. The user-facing listing keeps
+     the failure: an archive list missing a machine would be a lie. */
   let collectArchived:
     | ((
         input: unknown,
         execution?: ProcedureExecutionContext,
+        tolerateUnavailable?: boolean,
       ) => Promise<unknown[]>)
     | undefined
 
@@ -237,7 +245,9 @@ export const createRemoteProcedureRouter = (options: {
     if (options.merger.sessionIsAmbiguous(sessionId)) {
       throw ambiguousSession(sessionId)
     }
-    if (collectArchived !== undefined) await collectArchived({})
+    if (collectArchived !== undefined) {
+      await collectArchived({}, undefined, true)
+    }
     if (options.merger.sessionIsAmbiguous(sessionId)) {
       throw ambiguousSession(sessionId)
     }
@@ -369,15 +379,14 @@ export const createRemoteProcedureRouter = (options: {
   /* A board is the conversation's, held where the conversation is — but
      the verb names its session as `session`, not `id`, and an agent's is
      implied (and local). */
+  const boardSessionOf = (input: unknown): string | undefined =>
+    isRecord(input) && typeof input.session === "string" ? input.session : undefined
   for (const name of ["board.patch", "board.read"] as const) {
     const local = options.local[name]
     if (local === undefined) continue
     procedures[name] = async (input, execution) => {
       if (execution?.caller?.kind === "agent") return local(input, execution)
-      const sessionId =
-        isRecord(input) && typeof input.session === "string"
-          ? input.session
-          : undefined
+      const sessionId = boardSessionOf(input)
       const target =
         sessionId === undefined
           ? undefined
@@ -385,6 +394,34 @@ export const createRemoteProcedureRouter = (options: {
       return target === undefined
         ? local(input, execution)
         : callRemote(target, name, input, execution)
+    }
+  }
+  /* Presence is a heartbeat on a board somebody is looking at, and a board
+     is only ever on a LIVE conversation — so the live owner alone decides
+     where it goes; the archives (a remote round trip each) have nothing to
+     say about it. */
+  for (const name of ["boards.present", "boards.absent"] as const) {
+    const local = options.local[name]
+    if (local === undefined) continue
+    procedures[name] = async (input, execution) => {
+      if (execution?.caller?.kind === "agent") return local(input, execution)
+      const sessionId = boardSessionOf(input)
+      if (sessionId === undefined) return local(input, execution)
+      if (options.merger.sessionIsAmbiguous(sessionId)) {
+        throw ambiguousSession(sessionId)
+      }
+      const machineId = options.merger.machineForSession(sessionId)
+      if (machineId === undefined || machineId === "local") {
+        return local(input, execution)
+      }
+      /* The hosting daemon sees this daemon as the user; the hand's name
+         is settled here, where the caller is known (board-presence.ts). */
+      return callRemote(
+        { machineId, client: options.remote.clientForMachine(machineId) },
+        name,
+        forwardedPresence(input, callerOf(execution)),
+        execution,
+      )
     }
   }
 
@@ -469,6 +506,7 @@ export const createRemoteProcedureRouter = (options: {
       : async (
           input: unknown,
           execution?: ProcedureExecutionContext,
+          tolerateUnavailable = false,
         ): Promise<unknown[]> => {
           const representatives = new Map<string, unknown>()
           const representativeIdentities = new Map<string, string>()
@@ -513,24 +551,33 @@ export const createRemoteProcedureRouter = (options: {
             .machineIds()
             .sort((left, right) => left.localeCompare(right))
           const remoteArchives = await settleInOrder(
-            machineIds.map(async (machineId) => {
+            machineIds.map(async (machineId): Promise<unknown[] | undefined> => {
               const client = options.remote.clientForMachine(machineId)
-              if (client === undefined) {
-                throw new MachineUnavailable({ machineId })
+              try {
+                if (client === undefined) {
+                  throw new MachineUnavailable({ machineId })
+                }
+                return decodeList(
+                  await callRemote(
+                    { machineId, client },
+                    "sessions.archived",
+                    input,
+                    execution,
+                  ),
+                  "sessions",
+                )
+              } catch (error) {
+                /* Unknown claims, not a veto (see `collectArchived`). */
+                if (tolerateUnavailable && isMachineUnavailable(error, machineId)) {
+                  return undefined
+                }
+                throw error
               }
-              return decodeList(
-                await callRemote(
-                  { machineId, client },
-                  "sessions.archived",
-                  input,
-                  execution,
-                ),
-                "sessions",
-              )
             }),
           )
           for (let index = 0; index < machineIds.length; index += 1) {
-            collect(machineIds[index]!, remoteArchives[index]!)
+            const archives = remoteArchives[index]
+            if (archives !== undefined) collect(machineIds[index]!, archives)
           }
 
           archivedOwners.clear()
@@ -559,7 +606,7 @@ export const createRemoteProcedureRouter = (options: {
     procedures["sessions.restore"] = async (input, execution) => {
       const sessionId = sessionIdOf(input)
       if (sessionId !== undefined && collectArchived !== undefined) {
-        await collectArchived({})
+        await collectArchived({}, undefined, true)
       }
       const owners =
         sessionId === undefined ? undefined : archivedOwners.get(sessionId)

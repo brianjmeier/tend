@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { hostname as machineHostname, tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
@@ -152,6 +152,8 @@ const world = (options?: {
       "contexts.configure",
       "board.patch",
       "board.read",
+      "boards.present",
+      "boards.absent",
     ].map((name) => [
       name,
       async (input: unknown) => {
@@ -379,6 +381,39 @@ test("board.patch follows the session it names; an agent's own is always local",
   expect(localCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
     { name: "board.patch", input: { session: "session-local", board: "plan", ops } },
     { name: "board.patch", input: { board: "plan", ops } },
+  ])
+})
+
+test("boards.present and boards.absent follow the session like a patch does", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+  const user = { caller: { kind: "user" as const } }
+  const viewer = { kind: "phone", name: "Brian's phone" }
+  await routed.procedures["boards.present"]!({ session: "session-remote", board: "plan", viewer }, user)
+  await routed.procedures["boards.absent"]!({ session: "session-local", board: "plan", viewer }, user)
+  expect(remoteCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
+    { name: "boards.present", input: { session: "session-remote", board: "plan", viewer } },
+  ])
+  expect(localCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
+    { name: "boards.absent", input: { session: "session-local", board: "plan", viewer } },
+  ])
+})
+
+test("a forwarded hand carries the name the reading daemon settled on", async () => {
+  const { remoteCalls, routed } = world()
+  const nameless = { kind: "desktop", id: "stage" }
+  await routed.procedures["boards.present"]!(
+    { session: "session-remote", board: "plan", viewer: nameless },
+    { caller: { kind: "user" as const } },
+  )
+  await routed.procedures["boards.present"]!(
+    { session: "session-remote", board: "plan", viewer: { kind: "phone", id: "page" } },
+    { caller: { kind: "device" as const, deviceId: "dev-1", name: "Brian's phone" } },
+  )
+  expect(
+    remoteCalls.filter(({ name }) => name === "boards.present").map(({ input }) => input),
+  ).toEqual([
+    { session: "session-remote", board: "plan", viewer: { kind: "desktop", id: "stage", name: machineHostname() } },
+    { session: "session-remote", board: "plan", viewer: { kind: "phone", id: "page", name: "Brian's phone" } },
   ])
 })
 
@@ -629,14 +664,22 @@ test("an unreachable retained remote session never falls through to local execut
   expect(localCalls).toBe(0)
 })
 
-test("session routing fails closed while an archive-owning machine is unavailable", async () => {
+test("a live local session routes local while an archive-owning machine is unreachable", async () => {
   const machineId = "brian@unavailable.internal"
-  let localKills = 0
+  const localCalls: string[] = []
   const routed = createRemoteProcedureRouter({
     local: {
       "sessions.archived": async () => ({ sessions: [] }),
       "sessions.kill": async () => {
-        localKills += 1
+        localCalls.push("sessions.kill")
+      },
+      "sessions.prompt": async () => {
+        localCalls.push("sessions.prompt")
+        return { accepted: true }
+      },
+      "board.read": async () => {
+        localCalls.push("board.read")
+        return { board: "plan" }
       },
     },
     localAction: () => undefined,
@@ -653,10 +696,88 @@ test("session routing fails closed while an archive-owning machine is unavailabl
     localFacts: () => undefined,
   })
 
+  /* The dead machine's archived claims are unknown, not a veto. */
+  await routed.procedures["sessions.kill"]!({ id: "session-local" })
   await expect(
-    routed.procedures["sessions.kill"]!({ id: "session-local" }),
+    routed.procedures["board.read"]!({ session: "session-local", board: "plan" }),
+  ).resolves.toEqual({ board: "plan" })
+  await expect(
+    routed.procedures["sessions.prompt"]!({ id: "session-local", text: "hi" }),
+  ).resolves.toEqual({ accepted: true })
+  expect(localCalls).toEqual(["sessions.kill", "board.read", "sessions.prompt"])
+
+  /* The listing itself still refuses: an archive list missing a machine would
+     be a lie. */
+  await expect(routed.procedures["sessions.archived"]!({})).rejects.toThrow(
+    `The machine "${machineId}" is unreachable.`,
+  )
+})
+
+test("a session live only on an unreachable machine still refuses, never falling through", async () => {
+  const machineId = "brian@unavailable.internal"
+  const merger = createSnapshotMerger({ local: localSource })
+  const machine = merger.machine(machineId, "dev-brian")
+  machine.registerContext("workers", "Workers")
+  machine.beginStream("daemon", "stream").publish({
+    revision: 1,
+    contexts: [
+      {
+        id: "workers",
+        title: "Workers",
+        updatedRevision: 1,
+        draw: null,
+        view: null,
+        pendingVersion: null,
+        sessions: [
+          {
+            id: "session-remote",
+            displayName: "Remote",
+            alive: true,
+            machine: machineId,
+            terminal: "zellij",
+            mail: { revision: 0, count: 0 },
+            card: { context: null, agent: null },
+          },
+        ],
+        frame: null,
+      },
+    ],
+  })
+  let localCalls = 0
+  const routed = createRemoteProcedureRouter({
+    local: {
+      "sessions.archived": async () => ({ sessions: [] }),
+      "board.read": async () => {
+        localCalls += 1
+      },
+      "sessions.prompt": async () => {
+        localCalls += 1
+      },
+    },
+    localAction: () => undefined,
+    merger,
+    remote: {
+      activate: async () => {
+        throw new MachineUnavailable({ machineId })
+      },
+      clientForContext: () => undefined,
+      clientForMachine: () => undefined,
+      machineForContext: (contextId) =>
+        contextId === "workers" ? machineId : undefined,
+      terminalForContext: () => "zellij",
+      machineIds: () => [machineId],
+      wrapAttach: (_machineId, command) => command,
+    },
+    localFacts: () => undefined,
+  })
+
+  await expect(
+    routed.procedures["board.read"]!({ session: "session-remote", board: "plan" }),
   ).rejects.toThrow(`The machine "${machineId}" is unreachable.`)
-  expect(localKills).toBe(0)
+  await expect(
+    routed.procedures["sessions.prompt"]!({ id: "session-remote", text: "hi" }),
+  ).rejects.toThrow(`The machine "${machineId}" is unreachable.`)
+  expect(localCalls).toBe(0)
 })
 
 test("a retained remote reload replays its exact remote activation after a lost committed response", async () => {

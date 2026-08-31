@@ -10,6 +10,7 @@
  * lands.
  */
 
+import { readFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -35,6 +36,14 @@ import {
 } from "./daemon-sidecar-lifecycle"
 import { reviveRestedByDaemon } from "./boot-revive"
 import { startDaemonServer } from "./daemon-server"
+import { DEFAULT_RELAY_URL } from "./home-link"
+import {
+  createPhoneGateway,
+  gatewayDocumentAt,
+  explicitBindAddress,
+} from "./phone-gateway"
+import { resolvePhoneApp } from "./phone-app"
+import { EMBEDDED_PHONE_APP } from "./phone-app.embedded"
 import { captureRemoteArtifactGeneration } from "./artifact-generation-capture"
 import {
   supervisingPidFromArgument,
@@ -147,6 +156,20 @@ const linuxArtifactDescriptorPath = (() => {
 
 const lockPath = `${socketPath}.lock`
 const stateDirectory = dirname(socketPath)
+
+/** Where the home link dials: the environment, a `relay.url` file beside
+ *  the state (a developer's local relay), or the app's own relay. */
+const relayUrlFor = async (directory: string): Promise<string> => {
+  const fromEnv = process.env.TEND_RELAY_URL?.trim()
+  if (fromEnv !== undefined && fromEnv.length > 0) return fromEnv
+  try {
+    const fromFile = (await readFile(join(directory, "relay.url"), "utf8")).trim()
+    if (fromFile.length > 0) return fromFile
+  } catch {
+    /* no file: the default */
+  }
+  return DEFAULT_RELAY_URL
+}
 const lockEndpoint = createPublishedEndpointOwner(lockPath)
 const socketEndpoint = createPublishedEndpointOwner(socketPath)
 
@@ -340,6 +363,25 @@ const boot = bootDaemonWithRollback({
     })
     custody.checkpoint()
 
+    /* The phone gateway (mobile-app-plan.md §3): the reading daemon's
+       network arm, off until the desktop turns it on; a hosting daemon has
+       no phone of its own. */
+    const gatewayBind = explicitBindAddress(process.env.TEND_GATEWAY_BIND)
+    const gateway =
+      machineId === "local"
+        ? await createPhoneGateway({
+            document: gatewayDocumentAt(stateDirectory),
+            ...(gatewayBind === undefined ? {} : { bind: gatewayBind }),
+            phoneApp: resolvePhoneApp({ env: process.env, embedded: EMBEDDED_PHONE_APP }),
+            /* The home link: the outbound line to the Tend relay, so a phone
+               reaches this Mac from anywhere. The relay is the app's own; a
+               developer points a daemon elsewhere with TEND_RELAY_URL or
+               <state>/relay.url. */
+            relay: { url: await relayUrlFor(stateDirectory) },
+          })
+        : undefined
+    if (gateway !== undefined) custody.addOwner(() => gateway.stop())
+
     const localProcedures = buildProcedures({
       sessions,
       drawContext: (contextId, view) => hosting.drawContext(contextId, view),
@@ -348,6 +390,7 @@ const boot = bootDaemonWithRollback({
         hosting.reload(contextId, expectedFingerprint, retainedInvocationId),
       releaseMachinePin: (contextId) => hosting.releaseMachinePin(contextId),
       remoteHosting,
+      ...(gateway === undefined ? {} : { gateway }),
     })
     const localActionResolver = makeActionProcedureResolver(
       hosting.invokeAction,
@@ -403,6 +446,9 @@ const boot = bootDaemonWithRollback({
       resolveProcedure:
         routedProcedures?.resolveProcedure ?? localActionResolver,
     })
+    /* The arm answers the daemon's routes from here on: binds when the
+       document says enabled, dials the relay. */
+    if (gateway !== undefined) await gateway.open(server.arm)
     /* The owner registers synchronously, before the capture can fail: a
        rejected capture must still find the server in custody for rollback.
        The bind-to-capture gap is synchronous, so the socket is owned the

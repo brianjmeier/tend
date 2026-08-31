@@ -2,6 +2,7 @@
 
 import { isMachineUnavailable, MachineUnavailable } from "./machine-failures"
 import { decodeBoards } from "./board-geometry"
+import { decodeBoardViewers } from "./board-hands"
 import type { WireContext, WireSession, WireSnapshot } from "./state-document"
 import {
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
@@ -14,6 +15,7 @@ import {
   isRecord,
   TEND_BUILD_ID,
 } from "./wire-vocabulary"
+import { createLineFramer } from "./wire-lines"
 
 type UnixFetch = (
   input: string | URL | Request,
@@ -92,6 +94,7 @@ const decodeConversation = (
   const optional: readonly string[] = [
     ...CONVERSATION_SUMMARY_OPTIONAL_KEYS,
     "boards",
+    "boardViewers",
   ]
   for (const key of Object.keys(value)) {
     if (!required.includes(key) && !optional.includes(key)) refuse()
@@ -124,6 +127,9 @@ const decodeConversation = (
   if ((summary.status === "waiting") !== (summary.pendingRequests > 0)) refuse()
   if (Object.hasOwn(value, "boards")) {
     summary.boards = decodeBoards(value.boards, "boards", () => refuse())
+  }
+  if (Object.hasOwn(value, "boardViewers")) {
+    summary.boardViewers = decodeBoardViewers(value.boardViewers, "boardViewers", () => refuse())
   }
   return summary
 }
@@ -454,8 +460,7 @@ export const createDaemonChannelClient = (options: {
         const reader = response.body.getReader()
         let primaryFailure: { readonly error: unknown } | undefined
         try {
-          const decoder = new TextDecoder("utf-8", { fatal: true })
-          let buffer = ""
+          const lines = createLineFramer({ refuse: () => refuse() })
           let sequence = 0
           let daemonInstanceId: string | undefined
           let streamId: string | undefined
@@ -484,6 +489,21 @@ export const createDaemonChannelClient = (options: {
             }
             if (value.sequence !== sequence) refuse()
             sequence += 1
+            if (value.type === "keepalive") {
+              /* A quiet stream saying it is still there. */
+              if (
+                !hasExactKeys(value, [
+                  "protocolVersion",
+                  "daemonInstanceId",
+                  "streamId",
+                  "sequence",
+                  "type",
+                ])
+              ) {
+                refuse()
+              }
+              return
+            }
             if (value.type === "hello") {
               const helloKeys =
                 value.artifactGeneration === undefined
@@ -588,18 +608,9 @@ export const createDaemonChannelClient = (options: {
           for (;;) {
             const chunk = await readChunk()
             if (chunk.done) break
-            buffer += decoder.decode(chunk.value, { stream: true })
-            if (buffer.length > 4 * 1024 * 1024) refuse()
-            for (;;) {
-              const newline = buffer.indexOf("\n")
-              if (newline === -1) break
-              const line = buffer.slice(0, newline)
-              buffer = buffer.slice(newline + 1)
-              await receive(line)
-            }
+            for (const line of lines.push(chunk.value)) await receive(line)
           }
-          buffer += decoder.decode()
-          if (buffer.length !== 0) refuse()
+          lines.finish()
         } catch (error) {
           primaryFailure = { error }
         }

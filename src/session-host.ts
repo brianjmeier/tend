@@ -38,6 +38,7 @@ import {
   validateSpawnLink,
   type SessionBoards,
 } from "./session-boards"
+import { createBoardPresence, type BoardPresence } from "./board-presence"
 import type {
   RunRecord,
   SessionRecord,
@@ -333,6 +334,9 @@ export type SessionHost = {
   /** Boards: the one patch, for every caller alike — scoped by identity in
    *  the same place mail is. */
   boards: SessionBoards
+  /** Presence: who is looking at which board — a person's heartbeat,
+   *  written to the document only when the set of hands changes. */
+  presence: BoardPresence
   /** Hosting's surface for move legality and arrivals. */
   wireHosting(port: HostingPort): void
   /** The conversation host's custody, wired at boot like hosting is. */
@@ -393,6 +397,7 @@ export const createSessionHost = (options: {
   const timers = options.timers ?? realTimers
   const mail = createSessionMail({ writer, timers })
   const boards = createSessionBoards({ writer })
+  const presence = createBoardPresence({ writer, timers })
   let byContext = new Map<string, Terminal>()
   let byTerminalId = new Map<string, Terminal>()
   let hostingPort: HostingPort | undefined
@@ -2458,6 +2463,7 @@ export const createSessionHost = (options: {
   return {
     mail,
     boards,
+    presence,
     verbsFor: (contextId, lease): SessionVerbs => ({
       /* A context speaks in its own voice (§5): the author is stamped here,
          at the boundary, exactly as the wire stamps an agent's. */
@@ -2567,6 +2573,7 @@ export const createSessionHost = (options: {
           if (starting.phase === "result") starting.settle()
         }
         timers.clearTimeout(pollTimer)
+        presence.stop()
         await (inFlightPoll ?? Promise.resolve())
         const ownedAtStop = [...ownedTerminalSpawns]
         await Promise.all(

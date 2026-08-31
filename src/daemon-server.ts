@@ -34,6 +34,8 @@ import {
 import type { StateWriter } from "./state-writer"
 import type { SnapshotSource } from "./snapshot-merge"
 import { CONTEXT_VIEW_ROUTE_PATTERN } from "./context-view-surface"
+import type { PairedPhone } from "./caller"
+import type { ArmRoutes } from "./phone-gateway"
 import { TEND_TOOL_DEFINITIONS } from "./tend/index"
 import {
   isRecord,
@@ -52,6 +54,10 @@ const WIRE_PROTOCOL_VERSION = 1
  */
 const MAX_STORED_INVOCATIONS = 512
 const contextViewRoutePattern = new RegExp(CONTEXT_VIEW_ROUTE_PATTERN)
+/** Which listener a request came in on: the private socket, or the phone
+ *  gateway (phone-gateway.ts), whose door hands the daemon a paired phone. */
+type WireArm = "socket" | "gateway"
+export type { PairedPhone } from "./caller"
 const globallyOpenReadProcedures = new Set([
   "sessions.archived",
   "sessions.attach",
@@ -71,6 +77,7 @@ export type ProcedureExecutionContext = {
 
 type ProcedureAuthorization =
   | { readonly kind: "user" }
+  | ({ readonly kind: "device" } & PairedPhone)
   | {
       readonly kind: "agent"
       /** Internal commit authority. Never serialized or interpolated. */
@@ -79,8 +86,11 @@ type ProcedureAuthorization =
       readonly credentialEpoch?: string
     }
 
+/** Who is calling: the user at the socket, a paired phone (which acts with
+ *  the user's authority, named by its pairing), or an agent's credential. */
 export type ProcedureCaller =
   | { readonly kind: "user" }
+  | ({ readonly kind: "device" } & PairedPhone)
   | {
       readonly kind: "agent"
       readonly sessionId: string
@@ -108,13 +118,26 @@ export type ViewStore = {
 
 export type DaemonServer = {
   stop(): Promise<void>
+  /** The daemon's routes as the phone gateway answers them on its arm
+   *  (phone-gateway.ts `open`): the same handlers, the same envelope, the
+   *  same invocation store — a paired phone at the door instead of the
+   *  socket's holder. */
+  arm: ArmRoutes
 }
 
 const speakable = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
-const errorResponse = (message: string): Response =>
-  Response.json({ error: { message } }, { status: 400 })
+/** The one refusal envelope; a code and a status only where a caller
+ *  branches on them (the phone gateway's doors). */
+export const errorResponse = (
+  message: string,
+  refusal?: { status: number; code: string },
+): Response =>
+  Response.json(
+    { error: refusal === undefined ? { message } : { code: refusal.code, message } },
+    { status: refusal?.status ?? 400 },
+  )
 
 const infrastructureResponse = (): Response => new Response(null, { status: 500 })
 
@@ -181,6 +204,10 @@ export const startDaemonServer = async (options: {
         publication: Promise<void>
       }
     | undefined
+  /** How often a quiet stream on the arm says it is still there, so a
+   *  proxy's idle limit never cuts it (the away link's edge closes after
+   *  100 s of silence). Default a minute; tests shorten it. */
+  keepaliveMs?: number
 }): Promise<DaemonServer> => {
   const { socketPath, writer, procedures } = options
   /* The projection is pure in the document, and the writer bumps the
@@ -248,7 +275,7 @@ export const startDaemonServer = async (options: {
   const activeCallerFor = (
     authorization: ProcedureAuthorization,
   ): ProcedureCaller | undefined => {
-    if (authorization.kind === "user") return authorization
+    if (authorization.kind !== "agent") return authorization
     const identity = options.resolveAgent?.(authorization.token)
     if (identity === undefined) {
       return undefined
@@ -264,7 +291,7 @@ export const startDaemonServer = async (options: {
     allowStartingIdentity: boolean,
   ): Promise<ProcedureCaller | undefined> => {
     const active = activeCallerFor(authorization)
-    if (active !== undefined || authorization.kind === "user") return active
+    if (active !== undefined || authorization.kind !== "agent") return active
     const starting = options.resolveStartingAgent?.(authorization.token)
     if (starting === undefined) {
       /* Publication may have completed between the durable read and the
@@ -287,12 +314,12 @@ export const startDaemonServer = async (options: {
   const awaitStartingPublication = async (
     authorization: ProcedureAuthorization,
   ): Promise<void> => {
-    if (authorization.kind === "user") return
+    if (authorization.kind !== "agent") return
     await options.resolveStartingAgent?.(authorization.token)?.publication
   }
 
   const agentMayCall = (name: string, caller: ProcedureCaller): boolean => {
-    if (caller.kind === "user") return true
+    if (caller.kind !== "agent") return true
     if (name === "tools" || agentDirectProcedures.has(name)) {
       return true
     }
@@ -312,7 +339,52 @@ export const startDaemonServer = async (options: {
     if (error?.code !== "ENOENT") throw error
   })
 
-  const boardStream = () => {
+  const keepaliveMs = options.keepaliveMs ?? 60_000
+  /** A stream that says "still here" whenever it has been quiet for `ms`:
+   *  the line rides the stream's own envelope, so sequence discipline holds.
+   *  Undefined ms leaves the stream as it is (the socket needs none). */
+  const keptAlive = (
+    stream: ReadableStream<Uint8Array>,
+    keepalive: () => Uint8Array,
+    ms: number | undefined,
+  ): ReadableStream<Uint8Array> => {
+    if (ms === undefined) return stream
+    let handle: ReturnType<typeof setTimeout> | undefined
+    let out: TransformStreamDefaultController<Uint8Array> | undefined
+    const clear = () => {
+      if (handle !== undefined) clearTimeout(handle)
+      handle = undefined
+    }
+    const arm = () => {
+      clear()
+      handle = setTimeout(() => {
+        handle = undefined
+        try {
+          out?.enqueue(keepalive())
+          arm()
+        } catch {
+          /* The consumer left; the next chunk (none) would have told us. */
+        }
+      }, ms)
+    }
+    return stream.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        start(controller) {
+          out = controller
+          arm()
+        },
+        transform(chunk, controller) {
+          controller.enqueue(chunk)
+          arm()
+        },
+        flush() {
+          clear()
+        },
+      }),
+    )
+  }
+
+  const boardStream = (keepalive?: number) => {
     const streamId = crypto.randomUUID()
     const encoder = new TextEncoder()
     let sequence = 0
@@ -340,7 +412,7 @@ export const startDaemonServer = async (options: {
         line({ type: "snapshot", snapshot }),
       )
     }
-    return new ReadableStream<Uint8Array>({
+    return keptAlive(new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(
           line({
@@ -371,7 +443,7 @@ export const startDaemonServer = async (options: {
         cancelled = true
         unsubscribe()
       },
-    })
+    }), () => line({ type: "keepalive" }), keepalive)
   }
 
   /** One conversation's stream (chat-surface S5): the same envelope
@@ -380,6 +452,7 @@ export const startDaemonServer = async (options: {
    *  conversation on this daemon's board — the route 404s. */
   const conversationStream = (
     sessionId: string,
+    keepalive?: number,
   ): ReadableStream<Uint8Array> | undefined => {
     const conversations = options.conversations
     if (conversations === undefined) return undefined
@@ -391,25 +464,30 @@ export const startDaemonServer = async (options: {
     const streamId = crypto.randomUUID()
     const encoder = new TextEncoder()
     let sequence = 0
-    return createConversationStreamSource({
-      subscribe: (listener) => conversations.subscribe(sessionId, listener),
-      current: () => conversations.transcript(sessionId),
-      /* A resting session greets with its durable epoch, never null. */
-      fallbackEpoch: record.run.summary.epoch,
-      encode: (line) =>
-        encoder.encode(
-          `${JSON.stringify({
-            protocolVersion: WIRE_PROTOCOL_VERSION,
-            daemonInstanceId,
-            streamId,
-            sequence: sequence++,
-            /* Build identity travels once, on the greeting — like the
-               board stream's hello. */
-            ...(line.type === "hello" ? { buildId: TEND_BUILD_ID } : {}),
-            ...line,
-          })}\n`,
-        ),
-    })
+    const encode = (line: Record<string, unknown>) =>
+      encoder.encode(
+        `${JSON.stringify({
+          protocolVersion: WIRE_PROTOCOL_VERSION,
+          daemonInstanceId,
+          streamId,
+          sequence: sequence++,
+          /* Build identity travels once, on the greeting — like the
+             board stream's hello. */
+          ...(line.type === "hello" ? { buildId: TEND_BUILD_ID } : {}),
+          ...line,
+        })}\n`,
+      )
+    return keptAlive(
+      createConversationStreamSource({
+        subscribe: (listener) => conversations.subscribe(sessionId, listener),
+        current: () => conversations.transcript(sessionId),
+        /* A resting session greets with its durable epoch, never null. */
+        fallbackEpoch: record.run.summary.epoch,
+        encode,
+      }),
+      () => encode({ type: "keepalive" }),
+      keepalive,
+    )
   }
 
   const storeAnswer = async (
@@ -533,6 +611,9 @@ export const startDaemonServer = async (options: {
   ): string => {
     if (authorization.kind === "user") {
       return JSON.stringify(["user", invocationId])
+    }
+    if (authorization.kind === "device") {
+      return JSON.stringify(["device", authorization.deviceId, invocationId])
     }
     if (authorization.credentialEpoch === undefined) {
       throw new Error("The agent credential epoch is unavailable.")
@@ -718,7 +799,11 @@ export const startDaemonServer = async (options: {
 
   let acceptingRpc = true
   const admittedRpcHandlers = new Set<Promise<void>>()
-  const handleRpc = async (request: Request, name: string): Promise<Response> => {
+  const handleRpc = async (
+    request: Request,
+    name: string,
+    phone?: PairedPhone,
+  ): Promise<Response> => {
     let body: unknown
     try {
       body = await request.json()
@@ -729,14 +814,20 @@ export const startDaemonServer = async (options: {
       return errorResponse("The request body must be a JSON object.")
     }
     let authorization: ProcedureAuthorization
-    try {
-      /* Parse the body and prepare the one-way replay namespace before
-         exact-answer recovery or the final durable identity read. */
-      const hasInvocationId =
-        typeof body.invocationId === "string" && body.invocationId.length > 0
-      authorization = authorizationFor(name, request, hasInvocationId)
-    } catch {
-      return errorResponse("The Tend session credential is invalid.")
+    if (phone !== undefined) {
+      /* The phone was checked at the arm's door: every call it makes is
+         the phone's, by name; an agent bearer never gets this far. */
+      authorization = { kind: "device", ...phone }
+    } else {
+      try {
+        /* Parse the body and prepare the one-way replay namespace before
+           exact-answer recovery or the final durable identity read. */
+        const hasInvocationId =
+          typeof body.invocationId === "string" && body.invocationId.length > 0
+        authorization = authorizationFor(name, request, hasInvocationId)
+      } catch {
+        return errorResponse("The Tend session credential is invalid.")
+      }
     }
     /* Procedure refusals are exact stored answers. Infrastructure that
        prevents storing one stays transport-ambiguous. */
@@ -745,9 +836,13 @@ export const startDaemonServer = async (options: {
     )
   }
 
-  const admitRpc = (request: Request, name: string): Promise<Response> => {
+  const admitRpc = (
+    request: Request,
+    name: string,
+    phone?: PairedPhone,
+  ): Promise<Response> => {
     if (!acceptingRpc) return Promise.resolve(infrastructureResponse())
-    const response = handleRpc(request, name)
+    const response = handleRpc(request, name, phone)
     const tracked = response
       .then(
         () => undefined,
@@ -758,6 +853,92 @@ export const startDaemonServer = async (options: {
     return response
   }
 
+  const healthResponse = (arm: WireArm): Response =>
+    Response.json({
+      protocolVersion: WIRE_PROTOCOL_VERSION,
+      daemonInstanceId,
+      buildId: TEND_BUILD_ID,
+      ...deploymentIdentity,
+      status: "ready",
+      ...(arm === "gateway" ? { gateway: true } : {}),
+    })
+
+  /** The routes both arms share, after the arm's own door. */
+  const serveWire = async (
+    request: Request,
+    pathname: string,
+    arm: WireArm,
+    phone?: PairedPhone,
+  ): Promise<Response> => {
+    if (request.method === "GET") {
+      if (pathname === "/v1/health") return healthResponse(arm)
+      /* GET /v1/views/<contextId>/<fingerprint> — the context's own React,
+         browser-built, immutable per fingerprint (§8). */
+      const viewMatch = pathname.match(contextViewRoutePattern)
+      if (viewMatch !== null) {
+        const source = options.views?.get(viewMatch[1]!, viewMatch[2]!)
+        if (source === undefined) return new Response(null, { status: 404 })
+        return new Response(source, {
+          headers: {
+            "cache-control": `${arm === "gateway" ? "private" : "public"}, max-age=31536000, immutable`,
+            "content-type": "text/javascript; charset=utf-8",
+          },
+        })
+      }
+      if (pathname === "/v1/board/stream") {
+        return new Response(boardStream(arm === "gateway" ? keepaliveMs : undefined), {
+          headers: {
+            "cache-control": "no-store",
+            "content-type": "application/x-ndjson",
+          },
+        })
+      }
+      /* GET /v1/sessions/<id>/conversation/stream — one conversation's
+         hello/snapshot/progress feed (chat-surface S5). */
+      const conversationMatch = pathname.match(
+        /^\/v1\/sessions\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/conversation\/stream$/,
+      )
+      if (conversationMatch !== null) {
+        const sessionId = conversationMatch[1]!
+        if (options.refuseConversationStream?.(sessionId) === true) {
+          return new Response(null, { status: 404 })
+        }
+        const local = conversationStream(
+          sessionId,
+          arm === "gateway" ? keepaliveMs : undefined,
+        )
+        const proxied = local === undefined
+          ? await options.conversationStreamProxy?.(sessionId).catch(() => undefined)
+          : undefined
+        /* The proxy's lines already carry the remote daemon's identity and
+           sequence. A blank NDJSON line keeps the edge alive while remaining
+           outside that envelope; both stream consumers deliberately drain it. */
+        const stream = local ?? (
+          proxied === undefined
+            ? undefined
+            : keptAlive(
+                proxied,
+                () => new Uint8Array([0x0a]),
+                arm === "gateway" ? keepaliveMs : undefined,
+              )
+        )
+        if (stream === undefined) return new Response(null, { status: 404 })
+        return new Response(stream, {
+          headers: {
+            "cache-control": "no-store",
+            "content-type": "application/x-ndjson",
+          },
+        })
+      }
+      return new Response(null, { status: 404 })
+    }
+    if (request.method === "POST" && pathname.startsWith("/v1/rpc/")) {
+      const name = pathname.slice("/v1/rpc/".length)
+      return admitRpc(request, name, phone)
+    }
+    return new Response(null, { status: 404 })
+  }
+
   const serverOptions = {
     unix: socketPath,
     development: false,
@@ -765,69 +946,8 @@ export const startDaemonServer = async (options: {
        The private UDS server therefore has no idle timeout; shutdown still
        force-closes every accepted connection. */
     idleTimeout: 0,
-    async fetch(request: Request) {
-      const { pathname } = new URL(request.url)
-      if (request.method === "GET") {
-        if (pathname === "/v1/health") {
-          return Response.json({
-            protocolVersion: WIRE_PROTOCOL_VERSION,
-            daemonInstanceId,
-            buildId: TEND_BUILD_ID,
-            ...deploymentIdentity,
-            status: "ready",
-          })
-        }
-        /* GET /v1/views/<contextId>/<fingerprint> — the context's own React,
-           browser-built, immutable per fingerprint (§8). */
-        const viewMatch = pathname.match(contextViewRoutePattern)
-        if (viewMatch !== null) {
-          const source = options.views?.get(viewMatch[1]!, viewMatch[2]!)
-          if (source === undefined) return new Response(null, { status: 404 })
-          return new Response(source, {
-            headers: {
-              "cache-control": "public, max-age=31536000, immutable",
-              "content-type": "text/javascript; charset=utf-8",
-            },
-          })
-        }
-        if (pathname === "/v1/board/stream") {
-          return new Response(boardStream(), {
-            headers: {
-              "cache-control": "no-store",
-              "content-type": "application/x-ndjson",
-            },
-          })
-        }
-        /* GET /v1/sessions/<id>/conversation/stream — one conversation's
-           hello/snapshot/progress feed (chat-surface S5). */
-        const conversationMatch = pathname.match(
-          /^\/v1\/sessions\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/conversation\/stream$/,
-        )
-        if (conversationMatch !== null) {
-          const sessionId = conversationMatch[1]!
-          if (options.refuseConversationStream?.(sessionId) === true) {
-            return new Response(null, { status: 404 })
-          }
-          const stream =
-            conversationStream(sessionId) ??
-            (await options
-              .conversationStreamProxy?.(sessionId)
-              .catch(() => undefined))
-          if (stream === undefined) return new Response(null, { status: 404 })
-          return new Response(stream, {
-            headers: {
-              "cache-control": "no-store",
-              "content-type": "application/x-ndjson",
-            },
-          })
-        }
-        return new Response(null, { status: 404 })
-      }
-      if (request.method === "POST" && pathname.startsWith("/v1/rpc/")) {
-        const name = pathname.slice("/v1/rpc/".length)
-        return admitRpc(request, name)
-      }
-      return new Response(null, { status: 404 })
+    fetch(request: Request) {
+      return serveWire(request, new URL(request.url).pathname, "socket")
     },
   } satisfies Bun.Serve.UnixServeOptions<undefined> & {
     idleTimeout: number
@@ -838,8 +958,13 @@ export const startDaemonServer = async (options: {
     serverOptions as unknown as Bun.Serve.Options<undefined>,
   )
 
+
   let stopping: Promise<void> | undefined
   return {
+    arm: {
+      wire: (request, pathname, phone) => serveWire(request, pathname, "gateway", phone),
+      health: () => healthResponse("gateway"),
+    },
     stop: () => {
       if (stopping !== undefined) return stopping
       acceptingRpc = false

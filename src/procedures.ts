@@ -10,7 +10,9 @@
  * direct reach) joins the same table when agents hold the SDK.
  */
 
+import { callerOf } from "./caller"
 import type { Procedure } from "./daemon-server"
+import type { PhoneGateway } from "./phone-gateway"
 import type {
   ActionTool,
   ActionToolAudience,
@@ -22,7 +24,6 @@ import type {
   HostSyncInput,
   RemoteHostingController,
 } from "./remote-hosting"
-import type { MailCaller } from "./session-mail"
 import { isRecord } from "./wire-vocabulary"
 import {
   decodeTendToolInput,
@@ -100,6 +101,44 @@ export const makeActionProcedureResolver = (
   }
 }
 
+/** `gateway.status`, `gateway.configure`, `devices.pair`, `devices.revoke`
+ *  — every one answers the whole status, so the desktop redraws from any
+ *  of them. Not in the catalogue: they are a person's, not an agent's —
+ *  and the desktop's, not a phone's: the gateway's custody never passes
+ *  through the door it guards. */
+const gatewayProcedures = (
+  gateway: PhoneGateway,
+  requireDesktop: (execution: Parameters<Procedure>[1]) => void,
+): Record<string, Procedure> => ({
+  "gateway.status": async (input, execution) => {
+    requireDesktop(execution)
+    if (Object.keys(expectRecord(input, "gateway.status")).length > 0) {
+      speakably("gateway.status takes no input.")
+    }
+    return gateway.status()
+  },
+  "gateway.configure": async (input, execution) => {
+    requireDesktop(execution)
+    const body = expectOnly(input, "gateway.configure", ["enabled"])
+    if (typeof body.enabled !== "boolean") {
+      speakably("gateway.configure takes enabled: true or false.")
+    }
+    return gateway.setEnabled(body.enabled)
+  },
+  "devices.pair": async (input, execution) => {
+    requireDesktop(execution)
+    if (Object.keys(expectRecord(input, "devices.pair")).length > 0) {
+      speakably("devices.pair takes no input.")
+    }
+    return gateway.mintCode()
+  },
+  "devices.revoke": async (input, execution) => {
+    requireDesktop(execution)
+    const body = expectOnly(input, "devices.revoke", ["id"])
+    return gateway.revoke(expectString(body.id, "id"))
+  },
+})
+
 export const buildProcedures = (options: {
   sessions: SessionHost
   drawContext(contextId: string, view: unknown): Promise<void>
@@ -111,6 +150,8 @@ export const buildProcedures = (options: {
   ): Promise<ContextReloadReceipt>
   releaseMachinePin(contextId: string): Promise<void>
   remoteHosting?: RemoteHostingController
+  /** The reading daemon's phone gateway; absent on hosting daemons. */
+  gateway?: PhoneGateway
 }): Record<string, Procedure> => {
   const user = options.sessions.userVerbs()
   const userTools = TEND_TOOL_DEFINITIONS.map(
@@ -132,12 +173,13 @@ export const buildProcedures = (options: {
       speakably("The Tend session credential cannot reach that procedure.")
     }
   }
-  /* A call without a token is the user (§5); a session credential carries
-     the one inbox the mail reads are scoped to. */
-  const mailCaller = (execution: Parameters<Procedure>[1]): MailCaller =>
-    execution?.caller?.kind === "agent"
-      ? { kind: "agent", sessionId: execution.caller.sessionId }
-      : { kind: "user" }
+  /* A paired phone acts as the user everywhere but on the gateway itself. */
+  const requireDesktop = (execution: Parameters<Procedure>[1]): void => {
+    requireUser(execution)
+    if (execution?.caller?.kind === "device") {
+      speakably("The phone gateway is the desktop's alone.")
+    }
+  }
   const verbs = {
     draw: async (input, execution) => {
       requireUser(execution)
@@ -233,16 +275,16 @@ export const buildProcedures = (options: {
     /* Boards: the scope rule (owner, linked sessions, the user) lives with
        the write, so the wire only stamps who is asking. */
     "board.patch": async (input, execution) =>
-      options.sessions.boards.patch(input, mailCaller(execution)),
+      options.sessions.boards.patch(input, callerOf(execution)),
   } satisfies Record<TendVerbName, Procedure>
 
   const reads = {
     "sessions.messages": async (input, execution) =>
-      options.sessions.mail.messages(input, mailCaller(execution)),
+      options.sessions.mail.messages(input, callerOf(execution)),
     "board.read": async (input, execution) =>
-      options.sessions.boards.read(input, mailCaller(execution)),
+      options.sessions.boards.read(input, callerOf(execution)),
     "sessions.await": async (input, execution) =>
-      options.sessions.mail.await(input, mailCaller(execution), {
+      options.sessions.mail.await(input, callerOf(execution), {
         ...(execution?.signal === undefined ? {} : { signal: execution.signal }),
       }),
     "sessions.transcript": async (input, execution) => {
@@ -317,6 +359,19 @@ export const buildProcedures = (options: {
         expectString(body.expectedFingerprint, "expectedFingerprint"),
         execution?.retainedInvocationId,
       )
+    },
+    /* The phone gateway (mobile-app-plan.md §3.2): the desktop's alone —
+       a phone cannot pair another phone or switch the gateway off. */
+    ...(options.gateway === undefined
+      ? {}
+      : gatewayProcedures(options.gateway, requireDesktop)),
+    /* Presence on a board (board-presence.ts): a person's heartbeat and
+       goodbye. Not in the catalogue — an agent is on a board by drawing.
+       The heartbeat answers the face the daemon recorded. */
+    "boards.present": async (input, execution) =>
+      options.sessions.presence.present(input, callerOf(execution)),
+    "boards.absent": async (input, execution) => {
+      await options.sessions.presence.absent(input, callerOf(execution))
     },
     "contexts.configure": async (input, execution) => {
       requireUser(execution)

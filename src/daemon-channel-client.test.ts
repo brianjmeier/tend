@@ -362,6 +362,14 @@ test("a conversation's boards ride the wire exactly, and a stray key inside a sh
     { ...summary, boards: { plan: board } },
   ])
   expect(await read(summary)).toEqual([summary])
+  /* A hosting daemon's hands on a board ride the same decoder. */
+  const viewers = { plan: [{ kind: "phone", name: "Brian's phone", since: "2026-08-28T00:00:00.000Z" }] }
+  expect(await read({ ...summary, boards: { plan: board }, boardViewers: viewers })).toEqual([
+    { ...summary, boards: { plan: board }, boardViewers: viewers },
+  ])
+  await expect(
+    read({ ...summary, boardViewers: { plan: [{ kind: "toaster", name: "x", since: "now" }] } }),
+  ).rejects.toThrow(/unreachable/)
   await expect(
     read({ ...summary, boards: { plan: { ...board, shapes: [{ ...board.shapes[0], fill: "red" }] } } }),
   ).rejects.toThrow(/unreachable/)
