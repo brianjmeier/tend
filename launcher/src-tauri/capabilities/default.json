@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "default",
+  "description": "The launcher page needs no application commands.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

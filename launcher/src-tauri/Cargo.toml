@@ -1,0 +1,22 @@
+[package]
+name = "tend-mobile"
+version = "0.1.0"
+description = "Tend on a phone — a webview aimed at the Mac's Tend daemon."
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[lib]
+name = "tend_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+# The launcher's one native ability: reading the desktop's pairing QR through
+# the phone's camera. Mobile-only — the desktop has no camera to lend.
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-barcode-scanner = "2"
