@@ -434,6 +434,21 @@ export const LOCAL_COMMANDS: PiCommandInfo[] = [
   { name: "effort", description: "Cycle the thinking level — Tab does this too", source: "extension" },
 ]
 
+export const dispatchLocalCommand = (
+  message: string,
+  handlers: {
+    readonly model: () => void
+    readonly effort: () => void
+    readonly compact: () => void
+  },
+): boolean => {
+  if (message === "/model") handlers.model()
+  else if (message === "/effort") handlers.effort()
+  else if (message === "/compact") handlers.compact()
+  else return false
+  return true
+}
+
 const paletteQueryOf = (draft: string): string | null => {
   if (!draft.startsWith("/")) return null
   const token = draft.slice(1)
@@ -464,6 +479,7 @@ export const ChatComposer = ({
   levels,
   onPrompt,
   onFollowUp,
+  onCompact,
   onAbort,
   onCycleModel,
   onCycleThinking,
@@ -489,6 +505,7 @@ export const ChatComposer = ({
   levels: string[]
   onPrompt: (message: string, images?: TendChatImage[]) => Promise<void>
   onFollowUp: (message: string) => Promise<void>
+  onCompact: () => Promise<void>
   onAbort: () => void
   onCycleModel: () => void
   onCycleThinking: () => void
@@ -588,15 +605,15 @@ export const ChatComposer = ({
     if (message === "") return
     setDraft("")
     setPaletteIndex(0)
-    /* the two panel-local commands act on the controls, not the agent */
-    if (message === "/model") {
-      onCycleModel()
+    /* Panel-local commands act on the session's controls, not the agent. */
+    if (
+      dispatchLocalCommand(message, {
+        model: onCycleModel,
+        effort: onCycleThinking,
+        compact: () => void onCompact(),
+      })
+    )
       return
-    }
-    if (message === "/effort") {
-      onCycleThinking()
-      return
-    }
     if (encoding > 0) {
       /* An attachment is still encoding: sending now would silently hand
          it to a LATER prompt. Keep the words; say why. */

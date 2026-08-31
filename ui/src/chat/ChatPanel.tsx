@@ -314,6 +314,7 @@ const ConnectedChatPanel = ({
         levels={levels}
         onPrompt={(message, images) => speak(message, images)}
         onFollowUp={(message) => controller.followUp(message)}
+        onCompact={() => controller.configure({ compact: true })}
         onAbort={() => void controller.abort()}
         onCycleModel={cycleModel}
         onCycleThinking={cycleThinking}

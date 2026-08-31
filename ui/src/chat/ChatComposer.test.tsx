@@ -10,7 +10,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import type { ChatModel } from "./chat-session"
-import { ChatComposer, type ModelChoice } from "./ChatComposer"
+import { ChatComposer, dispatchLocalCommand, type ModelChoice } from "./ChatComposer"
 
 afterEach(cleanup)
 
@@ -82,6 +82,7 @@ const mount = ({
       levels={LEVELS}
       onPrompt={async () => {}}
       onFollowUp={async () => {}}
+      onCompact={async () => {}}
       onAbort={() => {}}
       onCycleModel={() => chosen.cycled.push("model")}
       onCycleThinking={() => chosen.cycled.push("thinking")}
@@ -96,6 +97,20 @@ const mount = ({
   )
   return { ...view, chosen }
 }
+
+describe("panel-local commands", () => {
+  test("/compact invokes the conversation control instead of falling through to a prompt", () => {
+    const called: string[] = []
+    const handled = dispatchLocalCommand("/compact", {
+      model: () => called.push("model"),
+      effort: () => called.push("effort"),
+      compact: () => called.push("compact"),
+    })
+
+    expect(handled).toBe(true)
+    expect(called).toEqual(["compact"])
+  })
+})
 
 describe("the context's default model", () => {
   test("without a context there are no marks; with one, every row carries a mark and the default's is filled", () => {
