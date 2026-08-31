@@ -20,6 +20,7 @@
 
 import type { ConversationStatus } from "../wire-vocabulary"
 import type { ConversationSummary } from "../state-document"
+import type { ConversationForkMessage } from "../tend/index"
 import type { PiEvent } from "./pi-rpc-client"
 
 /** A dialog pi is blocked on — pi's own request object, carried whole so
@@ -48,6 +49,11 @@ export type ConversationState = {
   status: "starting" | "idle" | "running" | "exited"
   /** pi's completed messages, authoritative after every settle reconcile. */
   messages: unknown[]
+  /** pi session-entry ids aligned with `messages`; live events carry null
+   *  until the settle re-read supplies durable ids. */
+  messageEntryIds: Array<string | null>
+  /** The user messages pi's `/fork` selector offers, append order. */
+  forkMessages: ConversationForkMessage[]
   queue: { steering: unknown[]; followUp: unknown[] }
   pendingRequests: ConversationPendingRequest[]
   /** `setStatus`-fed lines by key — the agent's hand on its own card. */
@@ -64,6 +70,8 @@ export const initialConversationState = (epoch: number): ConversationState => ({
   revision: 0,
   status: "starting",
   messages: [],
+  messageEntryIds: [],
+  forkMessages: [],
   queue: { steering: [], followUp: [] },
   pendingRequests: [],
   statusLines: {},
@@ -120,6 +128,7 @@ export const reduceConversationEvent = (
           ...state,
           revision: state.revision + 1,
           messages: [...state.messages, event.message],
+          messageEntryIds: [...state.messageEntryIds, null],
         },
         coarse: false,
       }
@@ -205,6 +214,8 @@ export const withReconciled = (
   state: ConversationState,
   facts: {
     messages?: unknown[]
+    messageEntryIds?: Array<string | null>
+    forkMessages?: ConversationForkMessage[]
     model?: unknown
     thinkingLevel?: string | null
     stats?: unknown
@@ -213,6 +224,12 @@ export const withReconciled = (
   ...state,
   revision: state.revision + 1,
   ...(facts.messages === undefined ? {} : { messages: facts.messages }),
+  ...(facts.messageEntryIds === undefined
+    ? {}
+    : { messageEntryIds: facts.messageEntryIds }),
+  ...(facts.forkMessages === undefined
+    ? {}
+    : { forkMessages: facts.forkMessages }),
   ...(facts.model === undefined ? {} : { model: facts.model }),
   ...(facts.thinkingLevel === undefined
     ? {}

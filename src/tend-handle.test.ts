@@ -30,6 +30,7 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     messages: refuse,
     await: refuse,
     prompt: refuse,
+    fork: refuse,
     abort: refuse,
     respond: refuse,
     configure: refuse,

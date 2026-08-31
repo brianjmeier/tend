@@ -130,6 +130,66 @@ describe("the conversation host", () => {
     )
   })
 
+  test("fork replaces the active session file, restores the chosen prompt, and revives on the branch", async () => {
+    const { host, writer, directory } = await world()
+    const { id } = await host.spawnInto("workers", {
+      displayName: "Branching conversation",
+      program: fakeProgram,
+      prompt: "first attempt",
+    })
+    await until(
+      () => host.transcript(id)?.forkMessages[0],
+      "the first fork point",
+    )
+
+    const before = recordOf(writer, id)
+    if (before?.run?.kind !== "conversation") throw new Error("unreachable")
+    const previousFile = before.run.sessionFile
+    const point = host.transcript(id)!.forkMessages[0]!
+    const lines: Parameters<Parameters<typeof host.subscribe>[1]>[0][] = []
+    const unsubscribe = host.subscribe(id, (line) => lines.push(line))
+
+    const forked = await host.fork(id, point.entryId)
+
+    expect(forked).toEqual({ cancelled: false, text: "first attempt" })
+    const after = recordOf(writer, id)
+    if (after?.run?.kind !== "conversation") throw new Error("unreachable")
+    expect(after.run.sessionFile).not.toBe(previousFile)
+    expect(after.launch.args).toContain(after.run.sessionFile)
+    expect(after.launch.args).not.toContain(previousFile)
+    expect(after.run.summary.epoch).toBe(2)
+    expect(host.transcript(id)?.messages).toEqual([])
+    expect(lines.some((line) => line.type === "hello" && line.epoch === 2)).toBe(true)
+    unsubscribe()
+
+    await host.prompt(id, { message: "edited first attempt" })
+    await until(
+      () =>
+        JSON.stringify(host.transcript(id)?.messages).includes(
+          "You said: edited first attempt",
+        )
+          ? true
+          : undefined,
+      "the forked settle",
+    )
+    expect(JSON.stringify(host.transcript(id)?.messages)).not.toContain(
+      "You said: first attempt",
+    )
+
+    await host.stop()
+    await writer.close()
+    worlds.splice(0)
+    const rebooted = await rebootedWorld(directory)
+    await rebooted.host.bootReconcile()
+    await rebooted.host.revive(id)
+    expect(JSON.stringify(rebooted.host.transcript(id)?.messages)).toContain(
+      "You said: edited first attempt",
+    )
+    expect(JSON.stringify(rebooted.host.transcript(id)?.messages)).not.toContain(
+      "You said: first attempt",
+    )
+  })
+
   test("a dialog is waiting on the board; the answer takes it back", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", {
@@ -309,6 +369,10 @@ describe("the conversation host", () => {
     expect(JSON.stringify(restingItems)).toContain(
       "You said: remember this line",
     )
+    expect(restingItems.messageEntryIds.some((entryId) => entryId !== null)).toBe(
+      true,
+    )
+    expect(restingItems.forkMessages[0]?.text).toBe("remember this line")
 
     await rebooted.host.revive(id)
     const revived = recordOf(rebooted.writer, id)

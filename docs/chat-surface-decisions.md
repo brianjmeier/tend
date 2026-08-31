@@ -371,3 +371,25 @@ palette stayed empty on a fresh session — `ChatPanel` asked
 was never retried because nothing in the effect's deps moved afterwards.
 The ask now waits for the child to leave `starting` and knocks again two
 seconds after a refusal.
+
+## D11 — a fork is a new durable conversation branch (2026-08-31, Brian)
+
+**Decision:** Tend exposes pi's fork behavior in two places: `/fork` opens a
+latest-first picker of prior user messages, and each settled user turn has
+an edit control. Both fork *before* the selected message, switch the running
+conversation to pi's new session file, and restore the selected words to the
+composer for editing and resubmission. Forking waits for an idle child; a
+resting conversation wakes first. A cancelled extension prompt changes
+nothing.
+
+The fork is durable Tend state, not just child-process state: the session
+record's `run.sessionFile` and the matching launch argument are replaced in
+the same commit before the new epoch is broadcast. Revive therefore follows
+the branch. A custom agent program that does not expose its session file as
+one launch argument is refused before pi changes sessions, because Tend
+cannot honestly promise that durability.
+
+**Why:** Brian asked for parity with pi.dev both through `/fork` and through
+editing a previous message. This supersedes D7's temporary deferral of fork
+UI; the transcript-entry ids and fork candidates now come from pi's durable
+entry tree rather than being inferred from streamed message events.

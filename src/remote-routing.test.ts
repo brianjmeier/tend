@@ -140,6 +140,7 @@ const world = (options?: {
       "sessions.messages",
       "sessions.await",
       "sessions.prompt",
+      "sessions.fork",
       "sessions.abort",
       "sessions.respond",
       "sessions.configure",
@@ -1702,6 +1703,10 @@ test("the conversation calls follow the session to its hosting daemon (S10)", as
     id: "session-remote",
     message: "over the tunnel",
   })
+  await routed.procedures["sessions.fork"]!({
+    id: "session-remote",
+    entryId: "entry-1",
+  })
   await routed.procedures["sessions.abort"]!({ id: "session-remote" })
   await routed.procedures["sessions.respond"]!({
     id: "session-remote",
@@ -1726,6 +1731,7 @@ test("the conversation calls follow the session to its hosting daemon (S10)", as
       .map(({ name }) => name),
   ).toEqual([
     "sessions.prompt",
+    "sessions.fork",
     "sessions.abort",
     "sessions.respond",
     "sessions.configure",

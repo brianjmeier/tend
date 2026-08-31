@@ -204,7 +204,7 @@ export type RegionStage = {
 /**
  * What a view module's `Desk` export receives: the whole region, exactly as
  * the region does, plus the key on the stage and the shell's chat surface
- * for one of this context's sessions — transcript and composer, shell
+ * for any session on the board — transcript and composer, shell
  * furniture a view cannot import but may place.
  */
 export type DeskProps<Region = unknown, Card = unknown> = RegionProps<
@@ -213,8 +213,8 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<
 > & {
   /** The key on the stage — never null inside a Desk. */
   staged: string
-  /** The shell's conversation for one of this context's sessions; renders
-   *  nothing for an id the context does not hold. Fills its flex parent.
+  /** The shell's conversation for any session on the board; renders nothing
+   *  for an id the board does not hold. Fills its flex parent.
    *  `attach` is asked at each send for a block to ride the words — a desk's
    *  selection, under its own `[tend …]` header — the way the board delta
    *  rides; null attaches nothing. */
@@ -1792,9 +1792,10 @@ export function RegionAdd({
 }
 
 /** The region's own controls, on its title line — the same slot the + lands
- *  in (the tile row's right end on Home, the title bar in the rail). A view
- *  puts its region-wide presses and switches here, in one row; without a
- *  slot (a bare harness) there is nothing to land on and nothing renders. */
+ *  in (the tile row's right end on Home, a row of its own under the title
+ *  bar in the rail). A view puts its region-wide presses and switches here,
+ *  in one row; without a slot (a bare harness) there is nothing to land on
+ *  and nothing renders. */
 export function RegionActions({ children }: { readonly children: ReactNode }) {
   const { titleActions } = useRuntime()
   if (titleActions === undefined || titleActions === null) return null

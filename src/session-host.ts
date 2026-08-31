@@ -56,6 +56,8 @@ import type {
   AgentProgram,
   ConversationAgentInfoAnswer,
   ConversationConfigureInput,
+  ConversationForkAnswer,
+  ConversationForkInput,
   ConversationImage,
   ConversationPromptInput,
   ConversationRespondInput,
@@ -72,6 +74,7 @@ import {
   summarizeConversation,
   type ConversationState,
 } from "./conversation/conversation-state"
+import type { ConversationTranscriptFacts } from "./conversation/conversation-host"
 
 const LOCAL_MACHINE_ID = "local"
 
@@ -191,6 +194,7 @@ export type UserSessionVerbs = {
   /** The Session-history drawer's read: the archived records. */
   archived(): Array<{ contextId: string; id: string; displayName: string }>
   prompt(input: ConversationPromptInput): Promise<void>
+  fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
   abort(id: string): Promise<void>
   respond(input: ConversationRespondInput): Promise<void>
   configure(input: ConversationConfigureInput): Promise<void>
@@ -295,6 +299,7 @@ export type ConversationCustody = {
       mode?: "steer" | "followUp"
     },
   ): Promise<void>
+  fork(id: string, entryId: string): Promise<ConversationForkAnswer>
   abort(id: string): Promise<void>
   respond(
     id: string,
@@ -311,7 +316,7 @@ export type ConversationCustody = {
   agentInfo(id: string): Promise<ConversationAgentInfoAnswer>
   transcript(id: string): ConversationState | undefined
   /** The durable transcript off the session file (D5), for resting reads. */
-  readRestingTranscript(sessionFile: string): Promise<unknown[]>
+  readRestingTranscript(sessionFile: string): Promise<ConversationTranscriptFacts>
 }
 
 export type AdapterRegistryUpdate = {
@@ -705,6 +710,18 @@ export const createSessionHost = (options: {
     })
   }
 
+  const conversationFork = async (
+    input: ConversationForkInput,
+    withinContextId?: string,
+  ): Promise<ConversationForkAnswer> => {
+    requireOwnedConversation(
+      input.id,
+      withinContextId,
+      "a context forks only its own sessions",
+    )
+    return conversationsOr().fork(input.id, input.entryId)
+  }
+
   const conversationAbort = async (
     id: string,
     withinContextId?: string,
@@ -795,6 +812,8 @@ export const createSessionHost = (options: {
         status: summary.status,
         held: true,
         items: state.messages,
+        messageEntryIds: state.messageEntryIds,
+        forkMessages: state.forkMessages,
         pendingRequests: state.pendingRequests,
         statusLines: state.statusLines,
         model: state.model,
@@ -806,16 +825,18 @@ export const createSessionHost = (options: {
        file is the durable transcript (decision D5): read it whole, no
        model call, no child. `held` stays false: this is the record's word,
        not a live child's. */
-    const items =
+    const facts =
       conversationCustody === undefined
-        ? []
+        ? { messages: [], messageEntryIds: [], forkMessages: [] }
         : await conversationCustody.readRestingTranscript(run.sessionFile)
     return {
       epoch: run.summary.epoch,
       revision: run.summary.revision,
       status: run.summary.status,
       held: false,
-      items,
+      items: facts.messages,
+      messageEntryIds: facts.messageEntryIds,
+      forkMessages: facts.forkMessages,
       pendingRequests: [],
       statusLines: {},
       model: run.summary.model ?? null,
@@ -2488,6 +2509,7 @@ export const createSessionHost = (options: {
       draw: (id, card) =>
         drawCard(id, card, "context", contextId, lease),
       prompt: (input) => conversationPrompt(input, contextId),
+      fork: (input) => conversationFork(input, contextId),
       abort: (id) => conversationAbort(id, contextId),
       respond: (input) => conversationRespond(input, contextId),
       configure: (input) => conversationConfigure(input, contextId),
@@ -2504,6 +2526,7 @@ export const createSessionHost = (options: {
       rename: (id, displayName) => renameSession(id, displayName),
       draw: (id, card) => drawCard(id, card, "context"),
       prompt: (input) => conversationPrompt(input),
+      fork: (input) => conversationFork(input),
       abort: (id) => conversationAbort(id),
       respond: (input) => conversationRespond(input),
       configure: (input) => conversationConfigure(input),

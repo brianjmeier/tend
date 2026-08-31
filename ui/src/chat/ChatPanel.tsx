@@ -15,7 +15,14 @@
  * and folds the stage — one keypress never does both.
  */
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 
 import type { TendBoardContext, TendBoardSession, TendClientPort } from "../client"
 import { createChatController, type ChatController } from "./chat-session"
@@ -24,7 +31,7 @@ import { ChatComposer, LOCAL_COMMANDS, type ModelChoice } from "./ChatComposer"
 import { ChatTranscript } from "./ChatTranscript"
 import { AnnotationContext, type AnnotationPort } from "./DiffAnnotation"
 import { speakWithBoards, type BoardsMemory } from "../boards/board-delta"
-import { withPromptBlock } from "./prompt-blocks"
+import { splitPromptBlocks, withPromptBlock } from "./prompt-blocks"
 import "./chat.css"
 
 /** How long a refused palette ask waits before knocking again. */
@@ -108,6 +115,7 @@ const ConnectedChatPanel = ({
   const [models, setModels] = useState<ModelChoice[]>([])
   const [levels, setLevels] = useState<string[]>([])
   const [waking, setWaking] = useState(false)
+  const [restoreDraft, setRestoreDraft] = useState<{ text: string }>()
   const infoLoaded = useRef(false)
 
   const resting = !session.alive && !waking
@@ -280,6 +288,48 @@ const ConnectedChatPanel = ({
 
   const running = model.status === "running" && alive
 
+  const forkAt = useCallback(
+    async (entryId: string): Promise<string | null> => {
+      if (running) {
+        controller.notify("error", "Fork after the current run settles.")
+        return null
+      }
+      if (!alive) {
+        setWaking(true)
+        try {
+          await client.sessions.revive(sessionId)
+        } catch (error) {
+          controller.notify(
+            "error",
+            error instanceof Error
+              ? error.message
+              : "Tend could not wake this session.",
+          )
+          return null
+        } finally {
+          setWaking(false)
+        }
+      }
+      const answer = await controller.fork(entryId).catch(() => null)
+      if (answer === null || answer.cancelled) return null
+      /* The branch has not seen the renderer's remembered board state. The
+         resubmitted edit therefore carries a fresh full board delta, while
+         injected Tend context from the old prompt stays out of the textarea. */
+      boardsSeen.delete(sessionId)
+      return splitPromptBlocks(answer.text).words
+    },
+    [alive, client, controller, running, sessionId],
+  )
+
+  const editAt = useCallback(
+    (entryId: string): void => {
+      void forkAt(entryId).then((text) => {
+        if (text !== null) setRestoreDraft({ text })
+      })
+    },
+    [forkAt],
+  )
+
   return (
     <div
       className={["chat-panel", className].filter(Boolean).join(" ")}
@@ -300,6 +350,7 @@ const ConnectedChatPanel = ({
         <ChatTranscript
           model={model}
           respond={(requestId, response) => void controller.respond(requestId, response)}
+          {...(running ? {} : { onEdit: editAt })}
         />
       </AnnotationContext.Provider>
 
@@ -315,6 +366,7 @@ const ConnectedChatPanel = ({
         onPrompt={(message, images) => speak(message, images)}
         onFollowUp={(message) => controller.followUp(message)}
         onCompact={() => controller.configure({ compact: true })}
+        onFork={forkAt}
         onAbort={() => void controller.abort()}
         onCycleModel={cycleModel}
         onCycleThinking={cycleThinking}
@@ -323,6 +375,7 @@ const ConnectedChatPanel = ({
         defaultModel={defaultModel}
         {...(setDefaultModel === undefined ? {} : { onSetDefaultModel: setDefaultModel })}
         onNotice={(message) => controller.notify("error", message)}
+        {...(restoreDraft === undefined ? {} : { restoreDraft })}
       />
     </div>
   )

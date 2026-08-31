@@ -80,6 +80,17 @@ describe("boardToSvg", () => {
     expect(image.svg).toMatch(/font-size="12" fill="#000">note</)
   })
 
+  test("wraps a box's prose at word boundaries in the image form too", () => {
+    const prose = "why this changed and what happens next"
+    const image = boardToSvg(
+      board([{ id: "why", kind: "rect", x: 0, y: 0, w: 100, h: 80, text: prose }]),
+    )
+    const lines = Array.from(image.svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g), ([, line]) => line)
+
+    expect(lines.length).toBeGreaterThan(1)
+    expect(lines.join(" ")).toBe(prose)
+  })
+
   test("a dangling or self-anchored arrow draws nothing; an empty board is a blank sheet", () => {
     const image = boardToSvg(
       board([

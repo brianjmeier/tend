@@ -32,11 +32,15 @@
  */
 
 import { linkShapeInDocument, unlinkSessionInDocument } from "../session-boards"
-import type { SpawnLink } from "../tend/index"
+import type {
+  ConversationForkAnswer,
+  ConversationForkMessage,
+  SpawnLink,
+} from "../tend/index"
 import { mkdir, stat } from "node:fs/promises"
 import { createReadStream } from "node:fs"
 import { createInterface } from "node:readline"
-import { join } from "node:path"
+import { dirname, join, resolve } from "node:path"
 
 import { createProgramAdapterPathPolicy } from "../program-adapters/source"
 import type {
@@ -92,6 +96,81 @@ const requireAnswer = (answer: {
 const RESTING_TRANSCRIPT_MESSAGE_CAP = 500
 const RESTING_TRANSCRIPT_MAX_BYTES = 64 * 1024 * 1024
 
+export type ConversationTranscriptFacts = {
+  messages: unknown[]
+  messageEntryIds: Array<string | null>
+  forkMessages: ConversationForkMessage[]
+}
+
+type PiSessionEntry = {
+  id?: unknown
+  parentId?: unknown
+  type?: unknown
+  message?: unknown
+}
+
+const emptyTranscriptFacts = (): ConversationTranscriptFacts => ({
+  messages: [],
+  messageEntryIds: [],
+  forkMessages: [],
+})
+
+const messageText = (content: unknown): string => {
+  if (typeof content === "string") return content
+  if (!Array.isArray(content)) return ""
+  return content
+    .map((block) => {
+      if (typeof block !== "object" || block === null) return ""
+      const record = block as Record<string, unknown>
+      return record.type === "text" && typeof record.text === "string"
+        ? record.text
+        : ""
+    })
+    .join("")
+}
+
+const forkMessagesOf = (
+  entries: PiSessionEntry[],
+): ConversationForkMessage[] =>
+  entries.flatMap((entry) => {
+    if (
+      entry.type !== "message" ||
+      typeof entry.id !== "string" ||
+      typeof entry.message !== "object" ||
+      entry.message === null
+    ) {
+      return []
+    }
+    const message = entry.message as Record<string, unknown>
+    if (message.role !== "user") return []
+    const text = messageText(message.content)
+    return text === "" ? [] : [{ entryId: entry.id, text }]
+  })
+
+const entryPathTo = (
+  entries: PiSessionEntry[],
+  leafId: unknown,
+): PiSessionEntry[] => {
+  if (typeof leafId !== "string") return []
+  const byId = new Map<string, PiSessionEntry>()
+  for (const entry of entries) {
+    if (typeof entry.id === "string") byId.set(entry.id, entry)
+  }
+  const path: PiSessionEntry[] = []
+  const visited = new Set<string>()
+  let cursor = byId.get(leafId)
+  while (cursor !== undefined) {
+    if (typeof cursor.id !== "string" || visited.has(cursor.id)) break
+    visited.add(cursor.id)
+    path.push(cursor)
+    cursor =
+      typeof cursor.parentId === "string"
+        ? byId.get(cursor.parentId)
+        : undefined
+  }
+  return path.reverse()
+}
+
 /**
  * Read a resting session's transcript straight from pi's session JSONL —
  * with local types, never pi's library (decision D5). The file is a header
@@ -102,20 +181,16 @@ const RESTING_TRANSCRIPT_MAX_BYTES = 64 * 1024 * 1024
  */
 export const readRestingTranscript = async (
   sessionFile: string,
-): Promise<unknown[]> => {
-  type Entry = {
-    id?: unknown
-    parentId?: unknown
-    type?: unknown
-    message?: unknown
-  }
-  const entries: Entry[] = []
+): Promise<ConversationTranscriptFacts> => {
+  const entries: PiSessionEntry[] = []
   try {
     /* The bound is judged on the FILE's bytes, before anything loads. The
        lines stream: a 64 MiB transcript must not also exist twice as a
        string plus a split array just to be parsed. */
     const stats = await stat(sessionFile)
-    if (!stats.isFile() || stats.size > RESTING_TRANSCRIPT_MAX_BYTES) return []
+    if (!stats.isFile() || stats.size > RESTING_TRANSCRIPT_MAX_BYTES) {
+      return emptyTranscriptFacts()
+    }
     const lines = createInterface({
       input: createReadStream(sessionFile, { encoding: "utf8" }),
       crlfDelay: Infinity,
@@ -123,43 +198,39 @@ export const readRestingTranscript = async (
     for await (const line of lines) {
       if (line.trim() === "") continue
       try {
-        const parsed = JSON.parse(line) as Entry
+        const parsed = JSON.parse(line) as PiSessionEntry
         if (typeof parsed === "object" && parsed !== null) entries.push(parsed)
       } catch {
         /* pi's file, pi's business */
       }
     }
   } catch {
-    return []
-  }
-  const byId = new Map<string, Entry>()
-  for (const entry of entries) {
-    if (typeof entry.id === "string") byId.set(entry.id, entry)
+    return emptyTranscriptFacts()
   }
   /* Walk the active path from the leaf — the LAST id-bearing entry. */
-  const leaf = [...entries].reverse().find((entry) => typeof entry.id === "string")
-  const path: Entry[] = []
-  let cursor: Entry | undefined = leaf
-  const visited = new Set<string>()
-  while (cursor !== undefined) {
-    if (typeof cursor.id === "string") {
-      if (visited.has(cursor.id)) break
-      visited.add(cursor.id)
-    }
-    path.push(cursor)
-    cursor =
-      typeof cursor.parentId === "string" ? byId.get(cursor.parentId) : undefined
+  let leaf: PiSessionEntry | undefined
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    if (typeof entries[index]?.id !== "string") continue
+    leaf = entries[index]
+    break
   }
-  path.reverse()
-  const messagesOf = (source: Entry[]): unknown[] =>
-    source
-      .filter((entry) => entry.type === "message" && entry.message !== undefined)
-      .map((entry) => entry.message)
+  const path = entryPathTo(entries, leaf?.id)
+  const messageEntriesOf = (source: PiSessionEntry[]): PiSessionEntry[] =>
+    source.filter(
+      (entry) => entry.type === "message" && entry.message !== undefined,
+    )
   /* A strange trailing line must not blank the transcript: when the walked
      path carries no messages but the file does, file order stands in. */
-  const walked = messagesOf(path)
-  const chosen = walked.length > 0 ? walked : messagesOf(entries)
-  return chosen.slice(-RESTING_TRANSCRIPT_MESSAGE_CAP)
+  const walked = messageEntriesOf(path)
+  const chosen = walked.length > 0 ? walked : messageEntriesOf(entries)
+  const tail = chosen.slice(-RESTING_TRANSCRIPT_MESSAGE_CAP)
+  return {
+    messages: tail.map((entry) => entry.message),
+    messageEntryIds: tail.map((entry) =>
+      typeof entry.id === "string" ? entry.id : null,
+    ),
+    forkMessages: forkMessagesOf(entries),
+  }
 }
 
 /** A summary at rest: the child is gone, and so is anything waiting on
@@ -259,6 +330,9 @@ export type ConversationHost = {
       | { thinkingLevel: string }
       | { compact: true },
   ): Promise<void>
+  /** pi's `/fork`: replace the active session file before one user entry
+   *  and return that message for the composer to edit. */
+  fork(id: string, entryId: string): Promise<ConversationForkAnswer>
   agentInfo(id: string): Promise<{
     commands: unknown
     models: unknown
@@ -269,7 +343,7 @@ export type ConversationHost = {
    *  resting session is served from its durable session file. */
   transcript(id: string): ConversationState | undefined
   /** The durable transcript off the session file (decision D5). */
-  readRestingTranscript(sessionFile: string): Promise<unknown[]>
+  readRestingTranscript(sessionFile: string): Promise<ConversationTranscriptFacts>
   subscribe(
     id: string,
     listener: (line: ConversationStreamLine) => void,
@@ -284,7 +358,7 @@ export type ConversationHost = {
 
 type Running = {
   readonly sessionId: string
-  readonly epoch: number
+  epoch: number
   client: PiRpcClient
   state: ConversationState
   reconcileGeneration: number
@@ -449,6 +523,44 @@ export const createConversationHost = (options: {
     })
   }
 
+  /** Match pi's active-context messages back to their durable session
+   *  entries. Compaction can synthesize context messages, so unmatched
+   *  rows honestly carry null while later real entries may still match. */
+  const entryFacts = (
+    messages: unknown[],
+    data: unknown,
+  ): {
+    messageEntryIds: Array<string | null>
+    forkMessages: ConversationForkMessage[]
+  } => {
+    if (typeof data !== "object" || data === null) {
+      return {
+        messageEntryIds: messages.map(() => null),
+        forkMessages: [],
+      }
+    }
+    const record = data as Record<string, unknown>
+    const entries = Array.isArray(record.entries)
+      ? (record.entries as PiSessionEntry[])
+      : []
+    const active = entryPathTo(entries, record.leafId)
+    const messageEntries = active.filter(
+      (entry) => entry.type === "message" && entry.message !== undefined,
+    )
+    let after = -1
+    const messageEntryIds = messages.map((message) => {
+      const source = JSON.stringify(message)
+      const found = messageEntries.findIndex(
+        (entry, index) => index > after && JSON.stringify(entry.message) === source,
+      )
+      if (found === -1) return null
+      after = found
+      const id = messageEntries[found]?.id
+      return typeof id === "string" ? id : null
+    })
+    return { messageEntryIds, forkMessages: forkMessagesOf(entries) }
+  }
+
   /** pi's current facts, read tolerantly: the transcript plus model,
    *  thinking level, and stats. One reader for the spawn seed and the
    *  settle reconcile — they must never drift apart. */
@@ -457,13 +569,16 @@ export const createConversationHost = (options: {
     options?: { stats?: boolean },
   ): Promise<{
     messages?: unknown[]
+    messageEntryIds?: Array<string | null>
+    forkMessages?: ConversationForkMessage[]
     model?: unknown
     thinkingLevel?: string
     stats?: unknown
     failure?: string
   }> => {
-    const [messages, state, stats] = await Promise.all([
+    const [messages, entries, state, stats] = await Promise.all([
       client.request({ type: "get_messages" }),
+      client.request({ type: "get_entries" }),
       client.request({ type: "get_state" }),
       options?.stats === true
         ? client.request({ type: "get_session_stats" })
@@ -475,9 +590,20 @@ export const createConversationHost = (options: {
     const stateData = (state.success ? state.data : undefined) as
       | { model?: unknown; thinkingLevel?: string }
       | undefined
+    const transcriptMessages = Array.isArray(messagesData?.messages)
+      ? messagesData.messages
+      : undefined
+    const durable = entryFacts(
+      transcriptMessages ?? [],
+      entries.success ? entries.data : undefined,
+    )
     return {
-      ...(Array.isArray(messagesData?.messages)
-        ? { messages: messagesData.messages }
+      ...(transcriptMessages !== undefined
+        ? {
+            messages: transcriptMessages,
+            messageEntryIds: durable.messageEntryIds,
+            forkMessages: durable.forkMessages,
+          }
         : { failure: messages.error ?? "malformed answer" }),
       ...(stateData?.model === undefined ? {} : { model: stateData.model }),
       ...(typeof stateData?.thinkingLevel === "string"
@@ -1047,6 +1173,186 @@ export const createConversationHost = (options: {
     requireAnswer(await entry.client.request(command))
   }
 
+  /** Rebind the recorded AgentProgram launch to pi's replacement session
+   *  file. The public AgentProgram contract hands the file to `command`;
+   *  Tend's shipped pi adapter carries it as one argv item. Refuse before
+   *  forking when a custom program hid it in a shape that cannot be
+   *  durably rewritten. */
+  const reboundLaunch = (
+    session: SessionRecord,
+    previousFile: string,
+    nextFile?: string,
+  ): SessionRecord["launch"] => {
+    const args = session.launch.args ?? []
+    const matches = args.reduce(
+      (count, argument) => count + (argument === previousFile ? 1 : 0),
+      0,
+    )
+    if (matches !== 1) {
+      speakably(
+        "This conversation's agent program does not expose its session file as one argument, so Tend cannot preserve a fork across revive.",
+      )
+    }
+    if (nextFile === undefined) return session.launch
+    return {
+      ...session.launch,
+      args: args.map((argument) =>
+        argument === previousFile ? nextFile : argument,
+      ),
+    }
+  }
+
+  const fork = async (
+    id: string,
+    entryId: string,
+  ): Promise<ConversationForkAnswer> =>
+    withGate(id, async () => {
+      const entry = requireRunning(id)
+      if (entry.state.status === "running") {
+        speakably("Wait for the current run to settle before forking it.")
+      }
+      const found = requireConversation(id)
+      if (found.session.run?.kind !== "conversation") {
+        speakably(`The session "${id}" is not a conversation.`)
+      }
+      const run = found.session.run
+      const previousFile = run.sessionFile
+      const expectedEpoch = entry.epoch
+      const restAfterForkFailure = async (): Promise<void> => {
+        running.delete(id)
+        await takeChild(entry)
+        await writer
+          .writeIfChanged((document) => {
+            const { document: next, changed } = mapConversationRecord(
+              document,
+              id,
+              (session) =>
+                session.run?.kind === "conversation" &&
+                session.run.summary.epoch === expectedEpoch
+                  ? {
+                      ...session,
+                      alive: false,
+                      run: {
+                        ...session.run,
+                        summary: restingSummary(session.run.summary),
+                      },
+                    }
+                  : session,
+            )
+            return changed ? next : undefined
+          })
+          .catch((error) => {
+            console.error(
+              `[tend] a failed fork could not rest "${id}":`,
+              messageOf(error),
+            )
+          })
+      }
+      const abandonFork = async (message: string): Promise<never> => {
+        await restAfterForkFailure()
+        speakably(message)
+      }
+      /* Preflight the durable rewrite before pi changes sessions. */
+      reboundLaunch(found.session, previousFile)
+      const selected = entry.state.forkMessages.find(
+        (message) => message.entryId === entryId,
+      )
+
+      const answer = await entry.client.request({ type: "fork", entryId })
+      requireAnswer(answer)
+      const result =
+        typeof answer.data === "object" && answer.data !== null
+          ? (answer.data as Record<string, unknown>)
+          : {}
+      if (result.cancelled === true) {
+        return { cancelled: true, text: selected?.text ?? "" }
+      }
+
+      const stateAnswer = await entry.client.request({ type: "get_state" })
+      try {
+        requireAnswer(stateAnswer)
+      } catch (error) {
+        await restAfterForkFailure()
+        throw error
+      }
+      const stateData =
+        typeof stateAnswer.data === "object" && stateAnswer.data !== null
+          ? (stateAnswer.data as Record<string, unknown>)
+          : {}
+      const nextFile = stateData.sessionFile
+      if (
+        typeof nextFile !== "string" ||
+        nextFile === "" ||
+        resolve(dirname(nextFile)) !== resolve(conversationsDirectory)
+      ) {
+        return abandonFork(
+          "pi forked to a session file outside Tend's conversation store.",
+        )
+      }
+      const launch = reboundLaunch(found.session, previousFile, nextFile)
+      const nextEpoch = expectedEpoch + 1
+
+      entry.epoch = nextEpoch
+      entry.state = {
+        ...initialConversationState(nextEpoch),
+        status: "idle",
+      }
+      const worn = await wearConfigured(entry, run.configured ?? {})
+      if (worn !== undefined) {
+        await abandonFork(
+          `The forked conversation refused its configuration: ${worn}.`,
+        )
+      }
+      const facts = await readAgentFacts(entry.client, { stats: true })
+      if (facts.messages === undefined) {
+        await abandonFork(
+          `The forked conversation could not be read: ${facts.failure ?? "malformed answer"}.`,
+        )
+      }
+      entry.state = withReconciled(entry.state, facts)
+
+      try {
+        await writer.write((document) => {
+          const { document: next, changed } = mapConversationRecord(
+            document,
+            id,
+            (session) => {
+              if (
+                session.run?.kind !== "conversation" ||
+                !session.alive ||
+                session.run.sessionFile !== previousFile ||
+                session.run.summary.epoch !== expectedEpoch
+              ) {
+                speakably(`The session "${id}" changed mid-fork.`)
+              }
+              return {
+                ...session,
+                launch,
+                run: {
+                  ...session.run,
+                  sessionFile: nextFile,
+                  summary: summarizeConversation(entry.state),
+                },
+              }
+            },
+          )
+          if (!changed) speakably(`The session "${id}" left the board mid-fork.`)
+          return next
+        })
+      } catch (error) {
+        await restAfterForkFailure()
+        throw error
+      }
+
+      entry.summaryWrittenAt = Date.now()
+      broadcast(id, { type: "hello", epoch: nextEpoch })
+      broadcast(id, { type: "snapshot", state: entry.state })
+      return {
+        cancelled: false,
+        text: typeof result.text === "string" ? result.text : selected?.text ?? "",
+      }
+    })
+
   const abort = async (id: string): Promise<void> => {
     const entry = requireRunning(id)
     requireAnswer(await entry.client.request({ type: "abort" }))
@@ -1246,6 +1552,7 @@ export const createConversationHost = (options: {
     revive,
     rest,
     prompt,
+    fork,
     readRestingTranscript,
     abort,
     respond,

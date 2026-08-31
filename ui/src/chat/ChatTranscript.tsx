@@ -25,9 +25,11 @@ const PAGE = 200
 export const ChatTranscript = ({
   model,
   respond,
+  onEdit,
 }: {
   model: ChatModel
   respond: (requestId: string, response: object) => void
+  onEdit?: (entryId: string) => void
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const pinnedRef = useRef(true)
@@ -82,7 +84,12 @@ export const ChatTranscript = ({
             </button>
           ) : null}
           {rows.map(({ entry, continues }) => (
-            <ChatMessage key={entry.key} entry={entry} continues={continues} />
+            <ChatMessage
+              key={entry.key}
+              entry={entry}
+              continues={continues}
+              {...(onEdit === undefined ? {} : { onEdit })}
+            />
           ))}
           {model.live !== null ? (
             <LiveTailView live={model.live} continues={liveContinues} />
@@ -109,6 +116,23 @@ export const ChatTranscript = ({
           ) : null}
           {model.connection === "over" ? (
             <p className="chat-receipt">this conversation left the board</p>
+          ) : null}
+          {/* A stream that never arrives or falls away must not leave a
+              black void: the stage says what is happening. While the stream
+              is lost the transcript above is the last word the daemon heard,
+              so the note rides below it; the controller keeps knocking and
+              the fresh greeting lifts the note on its own. */}
+          {model.connection === "lost" ? (
+            <p className="chat-receipt chat-receipt--error" role="status">
+              the connection dropped — reconnecting…
+            </p>
+          ) : null}
+          {model.connection === "connecting" &&
+          model.entries.length === 0 &&
+          model.live === null ? (
+            <p className="chat-receipt" role="status">
+              reaching the session…
+            </p>
           ) : null}
         </div>
       </div>

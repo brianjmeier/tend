@@ -156,8 +156,10 @@ describe("a user message that carried a board delta", () => {
           text: 'draw the parser\n\n[tend board]\nboard pipeline @2\na rect 0,0 140×60 "intake"\n- b\nselection: a',
           imageCount: 0,
           local: false,
+          entryId: "entry-1",
         }}
         continues={false}
+        onEdit={() => {}}
       />,
     )
     expect(view.getByText("draw the parser")).toBeTruthy()
@@ -178,6 +180,7 @@ describe("a user message that carried a board delta", () => {
           text: "soften 2\n\n[tend selection]\n#3237 finding 2 · major — Dependency lookups fall back.\n#3237 finding 4 · nit — No glossary entry.\n\n[tend board]\nboard pipeline @2 unchanged",
           imageCount: 0,
           local: false,
+          entryId: "entry-3",
         }}
         continues={false}
       />,
@@ -192,10 +195,30 @@ describe("a user message that carried a board delta", () => {
 
   test("a message without a delta prints as before", () => {
     const view = render(
-      <ChatMessage entry={{ kind: "user", key: "u2", text: "plain words", imageCount: 0, local: true }} continues={false} />,
+      <ChatMessage entry={{ kind: "user", key: "u2", text: "plain words", imageCount: 0, local: true, entryId: null }} continues={false} />,
     )
     expect(view.getByText("plain words")).toBeTruthy()
     expect(view.container.querySelector(".chat-board-delta__head")).toBeNull()
+  })
+
+  test("a settled user message offers editing through a fork", () => {
+    const edited: string[] = []
+    const view = render(
+      <ChatMessage
+        entry={{
+          kind: "user",
+          key: "u4",
+          text: "change this",
+          imageCount: 0,
+          local: false,
+          entryId: "entry-4",
+        }}
+        continues={false}
+        onEdit={(entryId) => edited.push(entryId)}
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "Edit this message in a fork" }))
+    expect(edited).toEqual(["entry-4"])
   })
 })
 

@@ -217,6 +217,23 @@ describe("a column's title bar holds one line", () => {
       "none",
     )
   })
+
+  /* A view may portal a whole action row into the title bar. On the Board's
+     wide bars it rides beside the name; in the rail's drawer it crushed the
+     name to zero width and spilled out of the header (live-observed
+     2026-08-31). The rail gives the row a line of its own under the title
+     bar instead, wrapped within the rail and costing nothing when empty. */
+  test("in the rail the view's action row takes a line of its own", () => {
+    expect(declaration(".context-region__actions-row", "flex-wrap")).toBe(
+      "wrap",
+    )
+    expect(
+      declaration(".context-region__actions-row:empty", "display"),
+    ).toBe("none")
+    expect(
+      declaration(".context-region__actions-row *", "max-width"),
+    ).toBe("100%")
+  })
 })
 
 describe("a stub column", () => {

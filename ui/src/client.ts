@@ -369,6 +369,10 @@ export interface TendChatPort {
       readonly mode?: "steer" | "followUp"
     },
   ) => Promise<void>
+  readonly fork: (
+    sessionId: string,
+    entryId: string,
+  ) => Promise<{ readonly cancelled: boolean; readonly text: string }>
   readonly abort: (sessionId: string) => Promise<void>
   readonly respond: (
     sessionId: string,
@@ -569,6 +573,7 @@ const chatUnavailable: TendChatPort = {
   },
   transcript: chatUnavailableRefusal,
   prompt: chatUnavailableRefusal,
+  fork: chatUnavailableRefusal,
   abort: chatUnavailableRefusal,
   respond: chatUnavailableRefusal,
   configure: chatUnavailableRefusal,

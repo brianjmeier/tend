@@ -7,7 +7,7 @@
 import "../test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import type { ChatModel } from "./chat-session"
 import { ChatComposer, dispatchLocalCommand, type ModelChoice } from "./ChatComposer"
@@ -42,6 +42,7 @@ const model = (overrides: Partial<ChatModel> = {}): ChatModel => ({
   statusLines: [],
   exit: null,
   notices: [],
+  forkMessages: [],
   ...overrides,
 })
 
@@ -64,11 +65,13 @@ const mount = ({
     levels: string[]
     cycled: string[]
     defaults: (ModelChoice | null)[]
+    forks: string[]
   } = {
     models: [],
     levels: [],
     cycled: [],
     defaults: [],
+    forks: [],
   }
   const view = render(
     <ChatComposer
@@ -83,6 +86,10 @@ const mount = ({
       onPrompt={async () => {}}
       onFollowUp={async () => {}}
       onCompact={async () => {}}
+      onFork={async (entryId) => {
+        chosen.forks.push(entryId)
+        return "restored prompt"
+      }}
       onAbort={() => {}}
       onCycleModel={() => chosen.cycled.push("model")}
       onCycleThinking={() => chosen.cycled.push("thinking")}
@@ -105,10 +112,35 @@ describe("panel-local commands", () => {
       model: () => called.push("model"),
       effort: () => called.push("effort"),
       compact: () => called.push("compact"),
+      fork: () => called.push("fork"),
     })
 
     expect(handled).toBe(true)
     expect(called).toEqual(["compact"])
+  })
+
+  test("/fork opens the previous-message picker and restores the chosen prompt", async () => {
+    const it = mount({
+      chat: model({
+        forkMessages: [
+          { entryId: "first", text: "first prompt" },
+          { entryId: "second", text: "second prompt" },
+        ],
+      }),
+    })
+    const composer = it.getByRole("textbox")
+    fireEvent.input(composer, { target: { value: "/fork" } })
+    fireEvent.click(it.getByRole("button", { name: "Send" }))
+
+    const picker = it.getByRole("listbox", { name: "Fork from a message" })
+    expect(within(picker).getAllByRole("option").map((row) => row.textContent)).toEqual([
+      "second prompt",
+      "first prompt",
+    ])
+    fireEvent.click(within(picker).getByRole("option", { name: "second prompt" }))
+
+    await waitFor(() => expect(it.chosen.forks).toEqual(["second"]))
+    expect((composer as HTMLTextAreaElement).value).toBe("restored prompt")
   })
 })
 
@@ -272,5 +304,22 @@ describe("the foot's facts", () => {
       [...it.container.querySelectorAll(".chat-composer__fact--extension")].map((f) => f.textContent),
     ).toEqual(["LSP Inactive", "🔌 MCP: 3 servers enabled"])
     expect(it.container.querySelector(".chat-composer__status")?.textContent).toBe("settled")
+  })
+
+  /* A lost stream means pi's state is unknown to us — printing "waking…"
+     beside the LOST stamp reads as one broken phrase. The stamp speaks
+     alone until the fresh greeting lands. */
+  test("while the stream is lost, the connection stamp speaks alone", () => {
+    const it = mount({ chat: model({ connection: "lost", status: "starting" }) })
+    expect(it.container.querySelector(".chat-composer__status")).toBeNull()
+    expect(
+      it.container.querySelector(".chat-composer__connection")?.textContent,
+    ).toBe("lost")
+  })
+
+  test("a conversation that ended keeps its status word and prints no stamp", () => {
+    const it = mount({ alive: false, resting: true, chat: model({ connection: "over", status: "exited" }) })
+    expect(it.container.querySelector(".chat-composer__status")?.textContent).toBe("resting")
+    expect(it.container.querySelector(".chat-composer__connection")).toBeNull()
   })
 })

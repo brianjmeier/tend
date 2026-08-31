@@ -17,7 +17,8 @@
  *   - a message containing "sleep"   → the turn never settles (abort tests).
  */
 
-import { appendFileSync } from "node:fs"
+import { appendFileSync, writeFileSync } from "node:fs"
+import { basename, dirname, extname, join } from "node:path"
 
 type Json = Record<string, unknown>
 
@@ -26,12 +27,13 @@ const readFlag = (name: string): string | undefined => {
   const index = argv.indexOf(name)
   return index === -1 ? undefined : argv[index + 1]
 }
-const sessionFile = readFlag("--session")
+const initialSessionFile = readFlag("--session")
 const oldPi = argv.includes("--old")
-if (sessionFile === undefined) {
+if (initialSessionFile === undefined) {
   process.stderr.write("fake-pi: --session <path> is required\n")
   process.exit(64)
 }
+let sessionFile = initialSessionFile
 
 /* ————— the session file: JSONL entries, id/parentId like pi's ————— */
 
@@ -41,7 +43,8 @@ const entryId = (): string =>
 
 type Entry = { id: string; parentId: string | null; type: "message"; message: Json }
 
-const entries: Entry[] = []
+let entries: Entry[] = []
+let forkCounter = 0
 const loadSession = async (): Promise<void> => {
   const file = Bun.file(sessionFile)
   if (!(await file.exists())) return
@@ -261,12 +264,47 @@ const handle = (command: Json): void => {
           model: { id: currentModel.id, name: currentModel.name, provider: currentModel.provider },
           thinkingLevel: currentThinkingLevel,
           isStreaming: streaming,
+          sessionFile,
         },
       })
       return
     case "get_messages":
       respond(command, { success: true, data: { messages: entries.map((entry) => entry.message) } })
       return
+    case "fork": {
+      if (streaming) {
+        respond(command, { success: false, error: "cannot fork while streaming" })
+        return
+      }
+      const selected = entries.findIndex(
+        (entry) => entry.id === command.entryId && entry.message.role === "user",
+      )
+      if (selected === -1) {
+        respond(command, { success: false, error: "fork entry is not a user message" })
+        return
+      }
+      const chosen = entries[selected]!
+      const extension = extname(sessionFile)
+      const stem = basename(sessionFile, extension)
+      const nextFile = join(
+        dirname(sessionFile),
+        `${stem}-fork-${Date.now()}-${(forkCounter += 1)}${extension || ".jsonl"}`,
+      )
+      entries = entries.slice(0, selected)
+      entryCounter = entries.length
+      writeFileSync(
+        nextFile,
+        entries.length === 0
+          ? ""
+          : `${entries.map((entry) => JSON.stringify(entry)).join("\n")}\n`,
+      )
+      sessionFile = nextFile
+      respond(command, {
+        success: true,
+        data: { text: String(chosen.message.content ?? ""), cancelled: false },
+      })
+      return
+    }
     case "get_entries": {
       if (oldPi) {
         respond(command, { success: false, error: "unknown command: get_entries" })

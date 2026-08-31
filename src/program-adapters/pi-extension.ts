@@ -26,6 +26,8 @@ const RECONNECT_DELAY_MS = 250
 const MAX_RECONNECT_DELAY_MS = 5_000
 const REFRESH_RETRY_DELAY_MS = 250
 const MAX_REFRESH_RETRY_DELAY_MS = 5_000
+const ACTION_REPLAY_DELAY_MS = 250
+const MAX_ACTION_REPLAY_DELAY_MS = 5_000
 
 type JsonSchema = Readonly<Record<string, unknown>>
 
@@ -102,6 +104,11 @@ class TendPiRefusal extends Error {
     this.name = "TendPiRefusal"
   }
 }
+
+/** The CLI reached the durable invocation boundary but did not receive its
+ * answer. Actions may replay this exact invocation id; malformed output,
+ * missing executables, and daemon refusals are deliberately not replayable. */
+class TendPiReplayableUnavailable extends Error {}
 
 const unavailable = (): TendPiAdapterError => new TendPiAdapterError()
 
@@ -243,8 +250,9 @@ const defaultTendExecutable = (): string =>
 const MAX_CLI_OUTPUT_BYTES = MAX_RESPONSE_BYTES
 
 /** One `tend` call: the CLI's stdout is the daemon's answer, its exit 1 is
- *  the daemon's refusal (`tend: <sentence>` on stderr), anything else is
- *  opaque unavailability — the same three outcomes the wire had. */
+ *  the daemon's refusal (`tend: <sentence>` on stderr), and its exact exit-2
+ *  reachability sentence is replayable by an action. Everything else is
+ *  opaque unavailability. */
 const runTend = (
   tendExecutable: string,
   credential: TendCredential,
@@ -280,10 +288,65 @@ const runTend = (
           reject(message === undefined ? unavailable() : new TendPiRefusal(message))
           return
         }
+        if (
+          code === 2 &&
+          /^tend: no daemon at .+ — is Tend running\?\n$/.test(String(stderr))
+        ) {
+          reject(new TendPiReplayableUnavailable())
+          return
+        }
         reject(unavailable())
       },
     )
   })
+
+const waitForReplay = (
+  delayMs: number,
+  signal: AbortSignal | undefined,
+): Promise<void> =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted === true) {
+      reject(unavailable())
+      return
+    }
+    const timer = setTimeout(done, delayMs)
+    function done(): void {
+      signal?.removeEventListener("abort", aborted)
+      resolve()
+    }
+    function aborted(): void {
+      clearTimeout(timer)
+      reject(unavailable())
+    }
+    signal?.addEventListener("abort", aborted, { once: true })
+  })
+
+/** @internal Exported for the adapter's contract test. The caller closes over
+ * one immutable argv (including the invocation id), so every retry is replay,
+ * never a second logical action. */
+export const replayActionInvocation = async <T>(
+  name: string,
+  signal: AbortSignal | undefined,
+  attempt: () => Promise<T>,
+  options: {
+    retryable?(error: unknown): boolean
+    wait?(delayMs: number, signal: AbortSignal | undefined): Promise<void>
+  } = {},
+): Promise<T> => {
+  const retryable =
+    options.retryable ?? ((error: unknown) => error instanceof TendPiReplayableUnavailable)
+  const wait = options.wait ?? waitForReplay
+  let delayMs = ACTION_REPLAY_DELAY_MS
+  for (;;) {
+    try {
+      return await attempt()
+    } catch (error) {
+      if (!retryable(error) || !name.startsWith("actions.")) throw error
+      await wait(delayMs, signal)
+      delayMs = Math.min(delayMs * 2, MAX_ACTION_REPLAY_DELAY_MS)
+    }
+  }
+}
 
 const createDefaultWire = (
   credential: TendCredential,
@@ -294,13 +357,19 @@ const createDefaultWire = (
   listTools: async (signal) => ({
     tools: await runTend(tendExecutable, credential, ["tools"], signal),
   }),
-  invoke: (name, input, invocationId, signal) =>
-    runTend(
-      tendExecutable,
-      credential,
-      ["call", name, "--input", JSON.stringify(input), "--invocation-id", invocationId],
-      signal,
-    ),
+  invoke: async (name, input, invocationId, signal) => {
+    const args = [
+      "call",
+      name,
+      "--input",
+      JSON.stringify(input),
+      "--invocation-id",
+      invocationId,
+    ] as const
+    return replayActionInvocation(name, signal, () =>
+      runTend(tendExecutable, credential, args, signal),
+    )
+  },
   watch: (changed) => {
     let stopped = false
     let retry: ReturnType<typeof setTimeout> | undefined
@@ -466,7 +535,7 @@ export const createTendPiExtension = (
                 call.command,
                 call.input,
                 toolCallId,
-                signal,
+                signal ?? active.controller.signal,
               )
               /* An action may have moved this session; its result waits
                  for the new palette but does not fail with a palette read —

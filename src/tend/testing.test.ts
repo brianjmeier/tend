@@ -81,6 +81,21 @@ describe("the conversation test kit", () => {
     expect(kit.get(id).glance.model).toBe("fireworks/kimi-k3")
   })
 
+  test("fork is recorded and starts a fresh child epoch", async () => {
+    const kit = conversationTestKit()
+    const { id } = await kit.sessions.spawn({
+      displayName: "lane",
+      conversation: {},
+    })
+
+    expect(await kit.sessions.fork({ id, entryId: "entry-1" })).toEqual({
+      cancelled: false,
+      text: "",
+    })
+    expect(kit.get(id).forks).toEqual([{ entryId: "entry-1" }])
+    expect(kit.get(id).glance).toMatchObject({ epoch: 2, revision: 0 })
+  })
+
   test("a killed lane leaves the board but keeps its record", async () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({

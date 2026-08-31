@@ -10,7 +10,14 @@
  * a desk that changes its mind opens a fresh stream.
  */
 
-import { Component, useEffect, useMemo, useState, type ReactNode } from "react"
+import {
+  Component,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 
 import { ChatPanel } from "./chat/ChatPanel"
 import type { TendBoardContext, TendClientPort } from "./client"
@@ -52,22 +59,31 @@ class DeskErrorBoundary extends Component<
   }
 }
 
-/** The conversation surface a desk may place: the shell's chat panel for
- *  one of the context's sessions, the context read live from the runtime
- *  so the component's identity never changes across snapshots. */
+/** The conversation surface a desk may place: the shell's ordinary chat
+ *  panel for any session on the board. The session's owning context matters
+ *  here — model defaults and other context facts must follow the worker, not
+ *  the desk that happens to be showing it. */
 const conversationFor = (
   client: TendClientPort,
+  contexts: () => readonly TendBoardContext[],
 ): DeskProps["Conversation"] =>
   function Conversation({ sessionId, attach }) {
-    const context = useContextView()
-    const session = context.sessions.find((candidate) => candidate.id === sessionId)
-    if (session === undefined) return null
+    const deskContext = useContextView()
+    const owner = deskContext.sessions.some(
+      (candidate) => candidate.id === sessionId,
+    )
+      ? deskContext
+      : contexts().find((candidate) =>
+          candidate.sessions.some((session) => session.id === sessionId),
+        )
+    const session = owner?.sessions.find((candidate) => candidate.id === sessionId)
+    if (owner === undefined || session === undefined) return null
     return (
       <ChatPanel
         key={session.id}
         client={client}
         session={session}
-        context={context}
+        context={owner}
         {...(attach === undefined ? {} : { attach })}
       />
     )
@@ -76,12 +92,16 @@ const conversationFor = (
 export function DeskStage({
   client,
   context,
+  contexts,
   staged,
   stage,
 }: {
   readonly client: TendClientPort
   /** The context whose view holds the desk, as the snapshot holds it. */
   readonly context: TendBoardContext
+  /** Every context on the same board, so a desk may show an ordinary worker
+   *  conversation without pretending that the desk owns the worker. */
+  readonly contexts: readonly TendBoardContext[]
   /** The key on the stage. */
   readonly staged: string
   /** The region's hand on the stage, lent through to the desk. */
@@ -108,7 +128,14 @@ export function DeskStage({
       cancelled = true
     }
   }, [href, client])
-  const Conversation = useMemo(() => conversationFor(client), [client])
+  const contextsRef = useRef(contexts)
+  contextsRef.current = contexts
+  /* Keep the component type stable across snapshots. Replacing it whenever
+     the board updates would remount ChatPanel and break the live stream. */
+  const Conversation = useMemo(
+    () => conversationFor(client, () => contextsRef.current),
+    [client],
+  )
 
   const label = `${context.title} · ${staged} on stage`
   const body = (() => {

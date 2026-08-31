@@ -40,6 +40,7 @@ export type TestConversation = {
   prompts: { message: string; images?: unknown[]; mode?: "steer" | "followUp" }[]
   configures: TestConversationConfigure[]
   responses: { requestId: string; response: unknown }[]
+  forks: { entryId: string }[]
   aborts: number
   revives: number
 }
@@ -58,6 +59,10 @@ export type ConversationTestKit = {
       images?: unknown[]
       mode?: "steer" | "followUp"
     }): Promise<void>
+    fork(input: { id: string; entryId: string }): Promise<{
+      cancelled: boolean
+      text: string
+    }>
     abort(id: string): Promise<void>
     respond(input: { id: string; requestId: string; response: unknown }): Promise<void>
     configure(input: { id: string } & TestConversationConfigure): Promise<void>
@@ -128,6 +133,7 @@ export const conversationTestKit = (): ConversationTestKit => {
               : [{ message: input.conversation.prompt }],
           configures: [],
           responses: [],
+          forks: [],
           aborts: 0,
           revives: 0,
         })
@@ -140,6 +146,15 @@ export const conversationTestKit = (): ConversationTestKit => {
         lane.prompts.push(rest)
         lane.glance.status = "running"
         lane.glance.revision += 1
+      },
+      fork: async ({ id, entryId }) => {
+        const lane = get(id)
+        if (!lane.alive) speakably(`The conversation "${id}" is resting.`)
+        lane.forks.push({ entryId })
+        lane.glance.epoch += 1
+        lane.glance.revision = 0
+        lane.glance.status = "idle"
+        return { cancelled: false, text: "" }
       },
       abort: async (id) => {
         const lane = get(id)

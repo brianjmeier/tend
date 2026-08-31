@@ -334,14 +334,35 @@ const UserWords = ({ text, imageCount }: { text: string; imageCount: number }) =
   )
 }
 
-const EntryBody = ({ entry, continues }: { entry: ChatEntry; continues: boolean }) => {
+const EntryBody = ({
+  entry,
+  continues,
+  onEdit,
+}: {
+  entry: ChatEntry
+  continues: boolean
+  onEdit?: (entryId: string) => void
+}) => {
   switch (entry.kind) {
-    case "user":
+    case "user": {
+      const editableEntryId = entry.entryId
       return (
         <div className={`chat-turn chat-turn--user${entry.local ? " chat-turn--pending" : ""}`}>
           <UserWords text={entry.text} imageCount={entry.imageCount} />
+          {editableEntryId !== null && onEdit !== undefined ? (
+            <button
+              type="button"
+              className="chat-user-edit"
+              aria-label="Edit this message in a fork"
+              title="Edit in a fork"
+              onClick={() => onEdit(editableEntryId)}
+            >
+              <Pencil size={13} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
       )
+    }
     case "assistant":
       return (
         <div

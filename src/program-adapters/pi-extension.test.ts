@@ -6,6 +6,7 @@ import { resolve } from "node:path"
 
 import {
   createTendPiExtension,
+  replayActionInvocation,
   TEND_TOOL_NAME,
   type PiExtensionApi,
   type PiToolDefinition,
@@ -356,6 +357,32 @@ describe("the shipped Pi program adapter", () => {
       expect(result.details).toEqual({ killed: true })
       expect(commandsOf(tool)).toEqual(["sessions.kill"])
     })
+  })
+
+  test("an action replays a lost acknowledgement with the same invocation id", async () => {
+    const invocationId = "pi-delegate-1"
+    const calls: string[] = []
+    const delays: number[] = []
+    const retryable = new Error("acknowledgement lost")
+    const result = await replayActionInvocation(
+      "actions.workers.delegate",
+      undefined,
+      async () => {
+        calls.push(invocationId)
+        if (calls.length === 1) throw retryable
+        return { status: "accepted", slot: "slot-1" }
+      },
+      {
+        retryable: (error) => error === retryable,
+        wait: async (delayMs) => {
+          delays.push(delayMs)
+        },
+      },
+    )
+
+    expect(result).toEqual({ status: "accepted", slot: "slot-1" })
+    expect(calls).toEqual([invocationId, invocationId])
+    expect(delays).toEqual([250])
   })
 
   test("a command outside the session's reach is the daemon's refusal, never the tool's acceptance", async () => {

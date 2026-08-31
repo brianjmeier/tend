@@ -44,7 +44,14 @@ export type ToolCallView = {
 }
 
 export type ChatEntry =
-  | { kind: "user"; key: string; text: string; imageCount: number; local: boolean }
+  | {
+      kind: "user"
+      key: string
+      text: string
+      imageCount: number
+      local: boolean
+      entryId: string | null
+    }
   | {
       kind: "assistant"
       key: string
@@ -93,6 +100,8 @@ export type ChatModel = {
   thinkingLevel: string | null
   stats: ChatStats | null
   entries: ChatEntry[]
+  /** User messages pi can branch before, in transcript order. */
+  forkMessages: { entryId: string; text: string }[]
   live: LiveTail | null
   /** Sent but unread — the snapshot's queue plus the copies still in
    *  flight to it, steers before follow-ups (delivery order). */
@@ -127,7 +136,11 @@ const imageCountOf = (content: unknown): number =>
 let keyCounter = 0
 const nextKey = (prefix: string): string => `${prefix}-${(keyCounter += 1)}`
 
-const entryFromMessage = (message: PiMessage, key: string): ChatEntry | null => {
+const entryFromMessage = (
+  message: PiMessage,
+  key: string,
+  entryId: string | null = null,
+): ChatEntry | null => {
   switch (message.role) {
     case "user":
       return {
@@ -136,6 +149,7 @@ const entryFromMessage = (message: PiMessage, key: string): ChatEntry | null => 
         text: textOf(message.content),
         imageCount: imageCountOf(message.content),
         local: false,
+        entryId,
       }
     case "assistant": {
       const blocks = Array.isArray(message.content)
@@ -191,6 +205,7 @@ const entryFromMessage = (message: PiMessage, key: string): ChatEntry | null => 
 
 const reduceMessages = (
   messages: PiMessage[],
+  messageEntryIds: Array<string | null>,
   keyAt: (index: number) => string,
 ): ChatEntry[] => {
   const entries: ChatEntry[] = []
@@ -206,7 +221,7 @@ const reduceMessages = (
       }
       return
     }
-    const entry = entryFromMessage(message, keyAt(index))
+    const entry = entryFromMessage(message, keyAt(index), messageEntryIds[index] ?? null)
     if (entry === null) return
     if (entry.kind === "assistant") {
       for (const tool of entry.tools) toolOwners.set(tool.toolCallId, tool)
@@ -253,12 +268,30 @@ const statusOf = (value: unknown): ChatStatus =>
     ? value
     : "idle"
 
+const messageEntryIdsOf = (value: unknown): Array<string | null> =>
+  Array.isArray(value)
+    ? value.map((entryId) => (typeof entryId === "string" ? entryId : null))
+    : []
+
+const forkMessagesOf = (value: unknown): ChatModel["forkMessages"] =>
+  Array.isArray(value)
+    ? value.flatMap((candidate) => {
+        if (typeof candidate !== "object" || candidate === null) return []
+        const record = candidate as Json
+        return typeof record.entryId === "string" &&
+          typeof record.text === "string"
+          ? [{ entryId: record.entryId, text: record.text }]
+          : []
+      })
+    : []
+
 /* ————— the controller ————— */
 
 export type ChatController = {
   getModel: () => ChatModel
   subscribe: (listener: () => void) => () => void
   prompt: (message: string, images?: TendChatImage[]) => Promise<void>
+  fork: (entryId: string) => Promise<{ cancelled: boolean; text: string }>
   followUp: (message: string) => Promise<void>
   abort: () => Promise<void>
   respond: (requestId: string, response: object) => Promise<void>
@@ -300,6 +333,7 @@ export const createChatController = (
     thinkingLevel: null,
     stats: null,
     entries: [],
+    forkMessages: [],
     live: null,
     queued: [],
     pendingRequests: [],
@@ -399,9 +433,16 @@ export const createChatController = (
 
   /** Re-reduce the whole list, reusing the previous entry object wherever
    *  the source message is byte-identical — frozen rows keep identity. */
-  const reduceConfirmed = (messages: unknown[]): ChatEntry[] => {
+  const reduceConfirmed = (
+    messages: unknown[],
+    messageEntryIds: Array<string | null>,
+  ): ChatEntry[] => {
     const nextCache: { source: string; entry: ChatEntry }[] = []
-    const reduced = reduceMessages(messages as PiMessage[], (index) => `m${index}`)
+    const reduced = reduceMessages(
+      messages as PiMessage[],
+      messageEntryIds,
+      (index) => `m${index}`,
+    )
     /* reduceMessages folds toolResults, so entry indices do not line up
        with message indices — cache on the reduced list instead. */
     const previous = entryCache
@@ -423,6 +464,7 @@ export const createChatController = (
     const previousConfirmed = confirmed
     confirmed = reduceConfirmed(
       Array.isArray(state.messages) ? state.messages : [],
+      messageEntryIdsOf(state.messageEntryIds),
     )
     folded = []
     const status = statusOf(state.status)
@@ -475,6 +517,7 @@ export const createChatController = (
       modelName: modelNameOf(state.model),
       thinkingLevel: state.thinkingLevel ?? null,
       stats: statsOf(state.stats),
+      forkMessages: forkMessagesOf(state.forkMessages),
       pendingRequests: Array.isArray(state.pendingRequests)
         ? state.pendingRequests
         : [],
@@ -494,7 +537,7 @@ export const createChatController = (
     liveTools.clear()
     entryCache = []
     lastRevision = -1
-    model = { ...model, epoch, exit: null }
+    model = { ...model, epoch, exit: null, forkMessages: [] }
     publish()
   }
 
@@ -831,7 +874,14 @@ export const createChatController = (
       } else {
         localUser = [
           ...localUser,
-          { kind: "user", key, text: message, imageCount: images?.length ?? 0, local: true },
+          {
+            kind: "user",
+            key,
+            text: message,
+            imageCount: images?.length ?? 0,
+            local: true,
+            entryId: null,
+          },
         ]
       }
       publish()
@@ -850,6 +900,17 @@ export const createChatController = (
         )
         publish()
         /* The refusal travels: the composer hands the words back. */
+        throw error
+      }
+    },
+    fork: async (entryId) => {
+      try {
+        return await port.fork(sessionId, entryId)
+      } catch (error) {
+        notice(
+          "error",
+          error instanceof Error ? error.message : "the fork was refused",
+        )
         throw error
       }
     },

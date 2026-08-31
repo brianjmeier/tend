@@ -54,6 +54,7 @@ const world = (answers: (() => Promise<unknown>)[]) => {
     },
     transcript: async () => ({}),
     prompt: async () => {},
+    fork: async () => ({ cancelled: false, text: "" }),
     abort: async () => {},
     respond: async () => {},
     configure: async () => {},

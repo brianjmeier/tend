@@ -75,6 +75,7 @@ import {
   type BoardShape,
   type BoardTextSize,
 } from "../../../src/board-geometry"
+import { BOARD_BOX_TEXT_INSET_PX, wrapBoardText } from "../../../src/board-text"
 import type { BoardOp } from "../../../src/tend/index"
 import type {
   TendBoardContext,
@@ -759,7 +760,13 @@ const Shape = ({
     case "diamond": {
       const cx = shape.x + shape.w / 2
       const cy = shape.y + shape.h / 2
-      const label = shape.text === undefined ? [] : shape.text.split("\n")
+      const label =
+        shape.text === undefined
+          ? []
+          : wrapBoardText(
+              shape.text,
+              Math.max(0, Math.abs(shape.w) - BOARD_BOX_TEXT_INSET_PX * 2),
+            )
       return (
         <g {...common}>
           {shape.kind === "rect" ? (

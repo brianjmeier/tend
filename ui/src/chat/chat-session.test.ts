@@ -39,6 +39,10 @@ const world = (options?: {
       calls.push(`prompt:${input.mode ?? "plain"}`)
       if (refuseNext) throw new Error("the daemon said no")
     },
+    fork: async (_id, entryId) => {
+      calls.push(`fork:${entryId}`)
+      return { cancelled: false, text: "forked prompt" }
+    },
     abort: async () => {
       calls.push("abort")
     },
@@ -104,6 +108,36 @@ const textDelta = (revision: number, delta: string): TendChatStreamLine => ({
 })
 
 describe("the chat controller", () => {
+  test("a snapshot carries durable fork points and the fork verb restores its prompt", async () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({
+      kind: "snapshot",
+      state: {
+        epoch: 1,
+        revision: 1,
+        status: "idle",
+        messages: [{ role: "user", content: "try this" }],
+        messageEntryIds: ["entry-1"],
+        forkMessages: [{ entryId: "entry-1", text: "try this" }],
+      },
+    })
+    w.flush()
+
+    expect(w.controller.getModel().entries[0]).toMatchObject({
+      kind: "user",
+      entryId: "entry-1",
+    })
+    expect(w.controller.getModel().forkMessages).toEqual([
+      { entryId: "entry-1", text: "try this" },
+    ])
+    expect(await w.controller.fork("entry-1")).toEqual({
+      cancelled: false,
+      text: "forked prompt",
+    })
+    expect(w.calls).toContain("fork:entry-1")
+  })
+
   test("a 10k-delta storm coalesces to one publish per frame", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })

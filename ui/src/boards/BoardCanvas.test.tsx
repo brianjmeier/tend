@@ -107,6 +107,25 @@ describe("the Board", () => {
     expect(svg.textContent).not.toMatch(/click|drag|select|empty/i)
   })
 
+  test("wraps a box's prose at word boundaries instead of painting one overflowing line", () => {
+    const it = world()
+    const prose = "why this changed and what happens next"
+    const proseBoard: BoardRecord = {
+      revision: 1,
+      shapes: [{ id: "why", kind: "rect", x: 0, y: 0, w: 100, h: 80, text: prose }],
+    }
+    const view = render(
+      <BoardCanvas client={it.client} session={session({ plan: proseBoard })} />,
+    )
+
+    const lines = Array.from(
+      view.container.querySelectorAll('[data-shape="why"] [data-label] tspan'),
+      (line) => line.textContent ?? "",
+    )
+    expect(lines.length).toBeGreaterThan(1)
+    expect(lines.join(" ")).toBe(prose)
+  })
+
   test("an arrow at a shape the board no longer holds draws nothing", () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)

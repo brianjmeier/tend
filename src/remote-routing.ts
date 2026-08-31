@@ -366,6 +366,7 @@ export const createRemoteProcedureRouter = (options: {
     /* The conversation calls (chat-surface S10): the pi child is the
        hosting daemon's, so every one follows the session. */
     "sessions.prompt",
+    "sessions.fork",
     "sessions.abort",
     "sessions.respond",
     "sessions.configure",

@@ -11,12 +11,20 @@
  */
 
 import { ChevronDown, Search, Square } from "lucide-react"
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react"
 
 import type { TendChatImage } from "../client"
 import { FloatingMenu } from "../FloatingMenu"
 import type { ChatModel } from "./chat-session"
 import type { PiCommandInfo } from "./chat-protocol"
+import { splitPromptBlocks } from "./prompt-blocks"
 
 /* ————— attachments: paste or drop an image, it rides the next prompt ————— */
 
@@ -432,6 +440,7 @@ const SOURCE_LABEL: Record<PiCommandInfo["source"], string> = {
 export const LOCAL_COMMANDS: PiCommandInfo[] = [
   { name: "model", description: "Cycle the model — the Model menu picks directly", source: "extension" },
   { name: "effort", description: "Cycle the thinking level — Tab does this too", source: "extension" },
+  { name: "fork", description: "Branch from a previous message", source: "extension" },
 ]
 
 export const dispatchLocalCommand = (
@@ -440,11 +449,13 @@ export const dispatchLocalCommand = (
     readonly model: () => void
     readonly effort: () => void
     readonly compact: () => void
+    readonly fork: () => void
   },
 ): boolean => {
   if (message === "/model") handlers.model()
   else if (message === "/effort") handlers.effort()
   else if (message === "/compact") handlers.compact()
+  else if (message === "/fork") handlers.fork()
   else return false
   return true
 }
@@ -480,6 +491,7 @@ export const ChatComposer = ({
   onPrompt,
   onFollowUp,
   onCompact,
+  onFork,
   onAbort,
   onCycleModel,
   onCycleThinking,
@@ -488,6 +500,7 @@ export const ChatComposer = ({
   defaultModel = null,
   onSetDefaultModel,
   onNotice,
+  restoreDraft,
 }: {
   model: ChatModel
   sessionId: string
@@ -506,6 +519,7 @@ export const ChatComposer = ({
   onPrompt: (message: string, images?: TendChatImage[]) => Promise<void>
   onFollowUp: (message: string) => Promise<void>
   onCompact: () => Promise<void>
+  onFork: (entryId: string) => Promise<string | null>
   onAbort: () => void
   onCycleModel: () => void
   onCycleThinking: () => void
@@ -517,6 +531,8 @@ export const ChatComposer = ({
    *  clears it with null. */
   onSetDefaultModel?: (choice: ModelChoice | null) => void
   onNotice: (message: string) => void
+  /** A transcript edit forks first, then hands its original words here. */
+  restoreDraft?: { text: string }
 }) => {
   const [draft, setDraft] = useState("")
   const [images, setImages] = useState<TendChatImage[]>([])
@@ -524,6 +540,16 @@ export const ChatComposer = ({
   const [stash, setStash] = useState<string[]>(() => loadStash(sessionId))
   const [paletteIndex, setPaletteIndex] = useState(0)
   const [paletteDismissed, setPaletteDismissed] = useState<string | null>(null)
+  const [forkOpen, setForkOpen] = useState(false)
+  const [forkIndex, setForkIndex] = useState(0)
+  const textarea = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (restoreDraft === undefined) return
+    setDraft(restoreDraft.text)
+    setForkOpen(false)
+    textarea.current?.focus()
+  }, [restoreDraft])
 
   const running = model.status === "running" && !resting
 
@@ -574,6 +600,15 @@ export const ChatComposer = ({
     query !== null && commands !== null ? paletteMatches(commands, query) : []
   const paletteOpen = matches.length > 0 && paletteDismissed !== query
   const selected = Math.min(paletteIndex, Math.max(0, matches.length - 1))
+  const forkChoices = useMemo(
+    () =>
+      [...model.forkMessages].reverse().map((choice) => ({
+        ...choice,
+        label: splitPromptBlocks(choice.text).words || choice.text,
+      })),
+    [model.forkMessages],
+  )
+  const selectedFork = Math.min(forkIndex, Math.max(0, forkChoices.length - 1))
 
   const complete = (command: PiCommandInfo): void => {
     setDraft(`/${command.name} `)
@@ -600,6 +635,17 @@ export const ChatComposer = ({
       .finally(() => setEncoding((count) => count - 1))
   }
 
+  const chooseFork = (entryId: string): void => {
+    setForkOpen(false)
+    void onFork(entryId)
+      .then((text) => {
+        if (text === null) return
+        setDraft(text)
+        textarea.current?.focus()
+      })
+      .catch(() => {})
+  }
+
   const send = (mode: "auto" | "followUp"): void => {
     const message = draft.trim()
     if (message === "") return
@@ -611,6 +657,18 @@ export const ChatComposer = ({
         model: onCycleModel,
         effort: onCycleThinking,
         compact: () => void onCompact(),
+        fork: () => {
+          if (running) {
+            onNotice("Fork after the current run settles.")
+            return
+          }
+          if (forkChoices.length === 0) {
+            onNotice("There is no previous message to fork from yet.")
+            return
+          }
+          setForkIndex(0)
+          setForkOpen(true)
+        },
       })
     )
       return
@@ -698,6 +756,29 @@ export const ChatComposer = ({
         </div>
       ) : null}
       <div className="chat-composer__field">
+        {forkOpen ? (
+          <div
+            className="chat-palette chat-fork-picker"
+            role="listbox"
+            aria-label="Fork from a message"
+          >
+            {forkChoices.map((choice, index) => (
+              <button
+                key={choice.entryId}
+                type="button"
+                role="option"
+                aria-selected={index === selectedFork}
+                className={`chat-palette__row chat-fork-picker__row${
+                  index === selectedFork ? " chat-palette__row--selected" : ""
+                }`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => chooseFork(choice.entryId)}
+              >
+                {choice.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {paletteOpen ? (
           <div className="chat-palette" role="listbox">
             {matches.map((command, index) => (
@@ -724,6 +805,7 @@ export const ChatComposer = ({
           </div>
         ) : null}
         <textarea
+          ref={textarea}
           className="chat-composer__input"
           rows={Math.min(6, Math.max(1, draft.split("\n").length))}
           value={draft}
@@ -751,11 +833,36 @@ export const ChatComposer = ({
                 ? "Steer the run…"
                 : "Message the agent — / for commands"
           }
-          onChange={(e) => {
-            setDraft(e.target.value)
+          onInput={(e) => {
+            setDraft(e.currentTarget.value)
             setPaletteIndex(0)
           }}
           onKeyDown={(e) => {
+            if (forkOpen) {
+              if (e.key === "ArrowDown") {
+                e.preventDefault()
+                setForkIndex((selectedFork + 1) % forkChoices.length)
+                return
+              }
+              if (e.key === "ArrowUp") {
+                e.preventDefault()
+                setForkIndex(
+                  (selectedFork - 1 + forkChoices.length) % forkChoices.length,
+                )
+                return
+              }
+              if (e.key === "Enter") {
+                e.preventDefault()
+                const chosen = forkChoices[selectedFork]
+                if (chosen !== undefined) chooseFork(chosen.entryId)
+                return
+              }
+              if (e.key === "Escape") {
+                e.preventDefault()
+                setForkOpen(false)
+                return
+              }
+            }
             if (paletteOpen) {
               if (e.key === "ArrowDown") {
                 e.preventDefault()
@@ -871,17 +978,20 @@ export const ChatComposer = ({
       {/* The print line: pi's own state as a dot and a word, an extension's
           setStatus footer as a fact beside it (Brian's ruling, 2026-08-26 —
           a machine print, never the hand), the context and cost at the
-          right. */}
+          right. While the stream is down the connection stamp speaks alone —
+          pi's own state is unknown to us then, and "waking… LOST" beside it
+          reads as one broken phrase. */}
       <div className="chat-composer__line type-mono-fact">
-        <span
-          className="chat-composer__status"
-          data-status={resting ? "exited" : model.status}
-        >
-          {statusWord}
-        </span>
-        {model.connection !== "live" && model.connection !== "over" ? (
+        {model.connection === "live" || model.connection === "over" ? (
+          <span
+            className="chat-composer__status"
+            data-status={resting ? "exited" : model.status}
+          >
+            {statusWord}
+          </span>
+        ) : (
           <span className="chat-composer__connection type-stamp">{model.connection}</span>
-        ) : null}
+        )}
         {model.statusLines.map((line) => (
           <span key={line} className="chat-composer__fact chat-composer__fact--extension">
             {line}

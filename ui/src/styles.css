@@ -732,6 +732,28 @@ select:focus-visible {
   @apply overflow-y-visible max-h-none border-t-0;
 }
 
+/* A view may portal a whole action row into the title bar (a refresh, the
+   reviewing/fixing switches). The Board's wide bars absorb it; the rail's
+   drawer cannot — beside the name it crushed the name to zero width and
+   spilled out of the header (live-observed 2026-08-31). In the rail the
+   row takes a line of its own under the title bar, wrapping within the
+   rail rather than paying the name or the pin for its room. */
+.context-region__actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 2px 0 8px;
+}
+.context-region__actions-row:empty {
+  display: none;
+}
+.context-region__actions-row * {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* The rail's own state note — search emptied it, or every context left —
    sized for the rail, not for the open Board. */
 .board-scroll--focus .board-state {

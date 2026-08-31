@@ -54,6 +54,8 @@ export type ConversationSnapshot = {
   revision?: number
   status?: string
   messages?: unknown[]
+  messageEntryIds?: unknown[]
+  forkMessages?: unknown[]
   queue?: { steering?: unknown[]; followUp?: unknown[] }
   pendingRequests?: PendingRequest[]
   statusLines?: Record<string, string>

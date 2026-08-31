@@ -16,6 +16,7 @@ import {
   type BoardRecord,
   type BoardShape,
 } from "./board-geometry"
+import { BOARD_BOX_TEXT_INSET_PX, wrapBoardText } from "./board-text"
 
 type Point = { x: number; y: number }
 type Box = { x: number; y: number; w: number; h: number }
@@ -124,11 +125,10 @@ const textLines = (text: string): string[] => text.split("\n")
 const textBlock = (
   x: number,
   y: number,
-  text: string,
+  lines: readonly string[],
   anchor: "middle" | "start",
   style: { fill?: string; size?: keyof typeof TEXT_SIZE_PX; bold?: boolean } = {},
 ): string => {
-  const lines = textLines(text)
   const px = TEXT_SIZE_PX[style.size ?? "s"]
   const lineHeight = (TEXT_LINE * px) / TEXT_SIZE_PX.s
   const top = y - ((lines.length - 1) * lineHeight) / 2
@@ -180,7 +180,18 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
               : `<polygon points="${round(cx)},${round(box.y)} ${round(box.x + box.w)},${round(cy)} ${round(cx)},${round(box.y + box.h)} ${round(box.x)},${round(cy)}" ${stroke(shape)}/>`
         bodies.push(outline)
         if (shape.text !== undefined && shape.text !== "") {
-          bodies.push(textBlock(cx, cy, shape.text, "middle", { fill: inkOf(shape) }))
+          bodies.push(
+            textBlock(
+              cx,
+              cy,
+              wrapBoardText(
+                shape.text,
+                Math.max(0, box.w - BOARD_BOX_TEXT_INSET_PX * 2),
+              ),
+              "middle",
+              { fill: inkOf(shape) },
+            ),
+          )
         }
         if (shape.link !== undefined) {
           bodies.push(
@@ -196,7 +207,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         take(shape.x, shape.y - (lines.length * TEXT_LINE) / 2)
         take(shape.x + widest, shape.y + (lines.length * TEXT_LINE) / 2)
         bodies.push(
-          textBlock(shape.x, shape.y, shape.text, "start", {
+          textBlock(shape.x, shape.y, lines, "start", {
             fill: inkOf(shape),
             ...(shape.size === undefined ? {} : { size: shape.size }),
             ...(shape.bold === undefined ? {} : { bold: shape.bold }),
@@ -224,7 +235,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         )
         if (shape.text !== undefined && shape.text !== "") {
           bodies.push(
-            textBlock((ends.from.x + ends.to.x) / 2, (ends.from.y + ends.to.y) / 2 - TEXT_LINE / 2, shape.text, "middle", {
+            textBlock((ends.from.x + ends.to.x) / 2, (ends.from.y + ends.to.y) / 2 - TEXT_LINE / 2, textLines(shape.text), "middle", {
               fill: inkOf(shape),
             }),
           )

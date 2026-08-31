@@ -739,6 +739,7 @@ describe("a context's desk", () => {
     prompt: async (_sessionId, input) => {
       spoken.push(input.message)
     },
+    fork: async () => ({ cancelled: false, text: "" }),
     abort: async () => {},
     respond: async () => {},
     configure: async () => {},
@@ -804,6 +805,50 @@ describe("a context's desk", () => {
     ).toBe("none")
     /* No card wears the staged mark — a desk is not a session. */
     expect(view.container.querySelector(".session-card--staged")).toBeNull()
+  })
+
+  test("a desk conversation streams an ordinary session owned by another context", async () => {
+    let subscriptions = 0
+    let disposals = 0
+    const streamingChat: TendChatPort = {
+      ...chat,
+      subscribe: () => {
+        subscriptions += 1
+        return () => {
+          disposals += 1
+        }
+      },
+    }
+    const contexts = () => [
+      {
+        ...aContext("reviews", "Reviews"),
+        view: { href: "/v1/views/reviews/cross-context", fingerprint: "cross-context" },
+      },
+      aContext("workers", "Workers", [conversation]),
+    ]
+    const client = createFakeTendClient(
+      ready(contexts()),
+      {
+        chat: streamingChat,
+        fetchViewBundle: async () => reviewsSource,
+      },
+    )
+    const view = renderBoard(client)
+    await waitFor(() =>
+      expect(view.container.querySelector("[data-reviews-view]")).not.toBeNull(),
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Open #7" }))
+
+    await waitFor(() =>
+      expect(view.container.querySelector("[data-reviews-desk] .chat-panel")).not.toBeNull(),
+    )
+    await waitFor(() => expect(subscriptions).toBe(1))
+
+    act(() => client.publish(ready(contexts())))
+
+    expect(subscriptions).toBe(1)
+    expect(disposals).toBe(0)
   })
 
   test("what the desk attaches rides the words it sends, ahead of the board delta", async () => {

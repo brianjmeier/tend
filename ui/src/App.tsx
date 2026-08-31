@@ -483,7 +483,9 @@ function ContextRegion({
     titleId: `context-title-${index}`,
     titleActions: rail ? titleActionsSlot : (titleActionsHost ?? null),
     addsSessions,
-    onTitleActions: setTitleActionsSlot,
+    /* In the rail the action row stands on its own line under the title
+       bar (rendered below), so the kit's in-line slot never reports. */
+    onTitleActions: rail ? undefined : setTitleActionsSlot,
     ...(affordances === undefined ? {} : { affordances }),
     ...(cardOrder === undefined ? {} : { cardOrder }),
     /* The board's one door out, installed once by whoever booted the
@@ -655,6 +657,17 @@ function ContextRegion({
             {context.title}
           </h2>
         )}
+        {/* The rail's action row: what a view portals beside the name on
+            Home's wide bars takes a line of its own under the title bar
+            here — the drawer cannot hold both on one line without crushing
+            the name. It stands outside the fold so a stacked context keeps
+            its controls, exactly as they kept their title-bar slot. */}
+        {rail ? (
+          <div
+            className="context-region__actions-row"
+            ref={setTitleActionsSlot}
+          />
+        ) : null}
         <div
           className="context-region__fold-slot"
           inert={collapsed}
@@ -3299,6 +3312,7 @@ export function TendApp({
           key={`${focusedContext.id}:${focus.desk}`}
           client={client}
           context={focusedContext}
+          contexts={snapshot?.contexts ?? []}
           staged={focus.desk}
           stage={stageFor(focusedContext.id)}
         />

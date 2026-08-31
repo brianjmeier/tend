@@ -119,6 +119,24 @@ export type ConversationPromptInput = {
   mode?: "steer" | "followUp"
 }
 
+export type ConversationForkInput = {
+  id: string
+  /** pi's durable session-entry id for the user message being revised. */
+  entryId: string
+}
+
+export type ConversationForkAnswer = {
+  /** An extension may veto a fork through pi's session_before_fork hook. */
+  cancelled: boolean
+  /** The selected user message, restored into the caller's composer. */
+  text: string
+}
+
+export type ConversationForkMessage = {
+  entryId: string
+  text: string
+}
+
 /** Exactly one of the three shapes, mirroring pi's dialog protocol. */
 export type ConversationResponse =
   | { value: unknown }
@@ -142,8 +160,8 @@ export type ConversationConfigureInput = {
 }
 
 /** The pull-read of a conversation. `held` says whether this daemon holds
- *  the transcript (running, or retained since the child exited); after a
- *  daemon restart it is false and `items` is empty until revive. */
+ *  live conversation state; when false, `items` and fork metadata are read
+ *  from pi's durable session file. */
 export type ConversationTranscriptAnswer = {
   epoch: number
   revision: number
@@ -151,6 +169,10 @@ export type ConversationTranscriptAnswer = {
   held: boolean
   /** pi's message shapes, carried whole and read tolerantly. */
   items: unknown[]
+  /** Entry ids aligned with `items`; null marks synthesized or live paint. */
+  messageEntryIds: Array<string | null>
+  /** Every user message pi offers from `/fork`, in append order. */
+  forkMessages: ConversationForkMessage[]
   pendingRequests: unknown[]
   statusLines: Record<string, string>
   model: unknown
@@ -243,6 +265,8 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: speak into a conversation session — a prompt, a steer, or a
      *  queued follow-up. Refused for terminal sessions and resting ones. */
     prompt(input: ConversationPromptInput): Promise<void>
+    /** Verb: fork before a previous user message and restore its text. */
+    fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
     /** Verb: abort a conversation's streaming turn. */
     abort(id: string): Promise<void>
     /** Verb: answer a conversation's pending extension-UI dialog. Tend
@@ -630,6 +654,21 @@ export const TEND_TOOL_DEFINITIONS = [
     },
     /* No agent projection: the agent credential gets no conversation
        verbs — an agent prompting agents is a decision nobody made. */
+  },
+  {
+    name: "sessions.fork",
+    kind: "verb",
+    description:
+      "Fork a conversation before a previous user message and restore that message for editing.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "entryId"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        entryId: nonEmptyStringToolSchema,
+      },
+    },
   },
   {
     name: "sessions.abort",
