@@ -10,8 +10,12 @@ import { ChevronRight } from "lucide-react"
 
 import type { TendBoardContext, TendBoardMachinePin } from "./client"
 import { isUnreachable } from "./board-sizing"
-import { SessionStatusGlyph } from "./session-status"
-import { attentionToneOf, Chip, frameTone } from "./tend-ui"
+import {
+  attentionToneOf,
+  Chip,
+  frameTone,
+  SessionStatusGlyph,
+} from "./tend-ui"
 
 /** What a row stamps, read off the sessions the way the cards read them
  *  (`SessionState`): waiting summons, running keeps the green, the rest

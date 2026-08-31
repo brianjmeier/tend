@@ -36,6 +36,7 @@ import type {
 import type { StateWriter } from "./state-writer"
 import {
   decodeTendToolInput,
+  type ArchivedBoardsAnswer,
   type BoardOp,
   type BoardReadAnswer,
   type BoardReadBoard,
@@ -62,6 +63,8 @@ export type SessionBoards = {
   /** Read: the conversation's boards as geometry, or one board as an SVG
    *  image. Changes nothing; scoped like the patch. */
   read(input: unknown, caller: BoardCaller): Promise<BoardReadAnswer>
+  /** Read: summaries of one live conversation's closed boards. */
+  archived(input: unknown, caller: BoardCaller): Promise<ArchivedBoardsAnswer>
 }
 
 export const findLive = (
@@ -172,9 +175,12 @@ const decodeOps = (value: unknown[]): BoardOp[] => {
       case "drop":
         only(entry, [], where)
         return { op: "drop" }
+      case "restore":
+        only(entry, [], where)
+        return { op: "restore" }
       default:
         speakably(
-          `ops[${index}].op must be one of add, set, replace, remove, select, link, unlink, clear, rename, drop.`,
+          `ops[${index}].op must be one of add, set, replace, remove, select, link, unlink, clear, rename, drop, restore.`,
         )
     }
   })
@@ -306,29 +312,49 @@ export const unlinkSessionInDocument = (
     ...context,
     sessions: context.sessions.map((session) => {
       const run = session.run
-      if (run?.kind !== "conversation" || run.boards === undefined) return session
+      if (run?.kind !== "conversation") return session
       let touched = false
-      const boards = Object.fromEntries(
-        Object.entries(run.boards).map(([boardId, board]) => {
-          if (!board.shapes.some((shape) => shape.link?.session === sessionId)) {
-            return [boardId, board]
-          }
-          touched = true
-          return [
-            boardId,
-            {
-              ...board,
-              revision: board.revision + 1,
-              shapes: board.shapes.map((shape) => {
-                if (shape.link?.session !== sessionId) return shape
-                const { link: _gone, ...rest } = shape
-                return rest
-              }),
+      const withoutSessionLink = (
+        held: BoardsRecord | undefined,
+      ): BoardsRecord | undefined => {
+        if (held === undefined) return undefined
+        return Object.fromEntries(
+          Object.entries(held).map(([boardId, board]) => {
+            if (
+              !board.shapes.some(
+                (shape) => shape.link?.session === sessionId,
+              )
+            ) {
+              return [boardId, board]
+            }
+            touched = true
+            return [
+              boardId,
+              {
+                ...board,
+                revision: board.revision + 1,
+                shapes: board.shapes.map((shape) => {
+                  if (shape.link?.session !== sessionId) return shape
+                  const { link: _gone, ...rest } = shape
+                  return rest
+                }),
+              },
+            ]
+          }),
+        )
+      }
+      const boards = withoutSessionLink(run.boards)
+      const archivedBoards = withoutSessionLink(run.archivedBoards)
+      return touched
+        ? {
+            ...session,
+            run: {
+              ...run,
+              ...(boards === undefined ? {} : { boards }),
+              ...(archivedBoards === undefined ? {} : { archivedBoards }),
             },
-          ]
-        }),
-      )
-      return touched ? { ...session, run: { ...run, boards } } : session
+          }
+        : session
     }),
   })),
 })
@@ -341,13 +367,15 @@ export const selectorOf = (caller: BoardCaller): BoardSelector =>
 /** The pure update: one board's ops in order, then the bounds, then the
  *  revision. Returns the session's whole boards map, or undefined when the
  *  last board was dropped — so "no boards" is spelled by absence alone.
- *  `selector` is the hand that sent the ops — what a `select` records. */
+ *  `selector` is the hand that sent the ops — what a `select` records.
+ *  `onDrop` receives the board after every preceding op in the patch. */
 export const applyBoardPatch = (
   standing: BoardsRecord | undefined,
   boardId: string,
   ops: readonly BoardOp[],
   sessionExists: (id: string) => boolean,
   selector: BoardSelector = "user",
+  onDrop?: (board: BoardRecord) => void,
 ): BoardsRecord | undefined => {
   const boards: BoardsRecord = { ...(standing ?? {}) }
   const existing = boards[boardId]
@@ -469,9 +497,12 @@ export const applyBoardPatch = (
         dropped = true
         return
       }
+      case "restore":
+        speakably(`${where}: restore must be the only op in a board patch.`)
     }
   })
   if (dropped) {
+    onDrop?.(board)
     delete boards[boardId]
     return Object.keys(boards).length === 0 ? undefined : boards
   }
@@ -507,15 +538,77 @@ export const createSessionBoards = (options: {
       callOptions?.assertLive?.()
       const { run } = resolveBoardOwner(document, sessionId)
       assertMayDraw(run, sessionId, boardId, caller)
-      const boards = applyBoardPatch(
-        run.boards,
-        boardId,
-        ops,
-        (id) => findLive(document, id) !== undefined,
-        selectorOf(caller),
-      )
-      const { boards: _old, ...restRun } = run
-      const nextRun: RunRecord = boards === undefined ? restRun : { ...restRun, boards }
+      const restore = ops.some((op) => op.op === "restore")
+      if (restore && (ops.length !== 1 || ops[0]?.op !== "restore")) {
+        speakably("A board restore must be the only op in its patch.")
+      }
+      let nextRun: Extract<RunRecord, { kind: "conversation" }>
+      if (restore) {
+        if (run.boards?.[boardId] !== undefined) {
+          speakably(`The board "${boardId}" is already live.`)
+        }
+        const archived = run.archivedBoards?.[boardId]
+        if (archived === undefined) {
+          speakably(`There is no closed board "${boardId}" to restore.`)
+        }
+        if (Object.keys(run.boards ?? {}).length >= BOARDS_MAX_PER_SESSION) {
+          speakably(
+            `This conversation already holds ${BOARDS_MAX_PER_SESSION} boards; close one before restoring another.`,
+          )
+        }
+        const archivedBoards = { ...(run.archivedBoards ?? {}) }
+        delete archivedBoards[boardId]
+        const { archivedBoards: _oldArchive, ...restoredRun } = run
+        nextRun = {
+          ...restoredRun,
+          boards: {
+            ...(run.boards ?? {}),
+            [boardId]: { ...archived, revision: archived.revision + 1 },
+          },
+          ...(Object.keys(archivedBoards).length === 0
+            ? {}
+            : { archivedBoards }),
+        }
+      } else {
+        if (
+          run.boards?.[boardId] === undefined &&
+          run.archivedBoards?.[boardId] !== undefined
+        ) {
+          speakably(
+            `The board "${boardId}" is closed in history; restore it or use another id.`,
+          )
+        }
+        const closing = ops.some((op) => op.op === "drop")
+        let closedBoard: BoardRecord | undefined
+        const boards = applyBoardPatch(
+          run.boards,
+          boardId,
+          ops,
+          (id) => findLive(document, id) !== undefined,
+          selectorOf(caller),
+          (board) => {
+            closedBoard = board
+          },
+        )
+        const { boards: _old, archivedBoards: standingArchive, boardViewers, ...restRun } = run
+        const viewers = { ...(boardViewers ?? {}) }
+        if (closing) delete viewers[boardId]
+        nextRun = {
+          ...restRun,
+          ...(boards === undefined ? {} : { boards }),
+          ...(closedBoard === undefined
+            ? standingArchive === undefined
+              ? {}
+              : { archivedBoards: standingArchive }
+            : {
+                archivedBoards: {
+                  ...(standingArchive ?? {}),
+                  [boardId]: closedBoard,
+                },
+              }),
+          ...(Object.keys(viewers).length === 0 ? {} : { boardViewers: viewers }),
+        }
+      }
       return {
         ...document,
         contexts: document.contexts.map((context) => ({
@@ -575,7 +668,33 @@ export const createSessionBoards = (options: {
     return { boards }
   }
 
-  return { patch, read }
+  const archived: SessionBoards["archived"] = async (input, caller) => {
+    if (!isRecord(input)) speakably("boards.archived input must be an object.")
+    for (const key of Object.keys(input)) {
+      if (key !== "session") speakably(`boards.archived does not know the key "${key}".`)
+    }
+    const asked = input.session
+    if (asked !== undefined && (typeof asked !== "string" || asked.length === 0)) {
+      speakably("boards.archived session must be a non-empty string.")
+    }
+    let sessionId: string
+    if (typeof asked === "string") sessionId = asked
+    else if (caller.kind === "agent") sessionId = caller.sessionId
+    else speakably("boards.archived needs the session whose history to read.")
+    if (caller.kind === "agent" && caller.sessionId !== sessionId) {
+      speakably("A session reads only its own closed boards.")
+    }
+    const { run } = resolveBoardOwner(writer.current(), sessionId)
+    return {
+      boards: Object.entries(run.archivedBoards ?? {}).map(([boardId, board]) => ({
+        sessionId,
+        boardId,
+        ...(board.name === undefined ? {} : { name: board.name }),
+      })),
+    }
+  }
+
+  return { patch, read, archived }
 }
 
 /** Whole, or — at or below `since` — the revision alone. */

@@ -94,11 +94,6 @@ export const ChatTranscript = ({
               <span />
             </p>
           ) : null}
-          {model.answered.map((receipt) => (
-            <p key={receipt.key} className="chat-receipt">
-              {receipt.title} · {receipt.verdict}
-            </p>
-          ))}
           {model.pendingRequests.map((request) => (
             <RequestCard key={request.id} request={request} respond={respond} />
           ))}

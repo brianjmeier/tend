@@ -105,12 +105,12 @@ describe("once a pen has been seen", () => {
     stroke(svg, pen())
     expect(it.patches.length).toBe(1)
     /* A finger dragged across empty sheet: no stroke, the camera moved. */
-    const before = svg.querySelector("g")?.getAttribute("transform")
+    const before = svg.getAttribute("viewBox")
     fireEvent.pointerDown(svg, { ...finger(1), clientX: 500, clientY: 500 })
     fireEvent.pointerMove(svg, { ...finger(1), clientX: 560, clientY: 540 })
     fireEvent.pointerUp(svg, { ...finger(1), clientX: 560, clientY: 540 })
     expect(it.patches.length).toBe(1)
-    expect(svg.querySelector("g")?.getAttribute("transform")).not.toBe(before)
+    expect(svg.getAttribute("viewBox")).not.toBe(before)
     expect(zoomOf(view)).toBe(100)
   })
 

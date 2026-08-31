@@ -188,8 +188,8 @@ describe("a session on the phone", () => {
       expect(view.getByRole("main").getAttribute("data-phone-depth")).toBe("2"),
     )
     expect(view.getByRole("region", { name: "Worker one on stage" })).toBeDefined()
-    const status = view.getByLabelText("settled")
-    expect(status.getAttribute("title")).toBe("settled")
+    const status = view.getByLabelText("idle")
+    expect(status.getAttribute("title")).toBe("idle")
     expect(status.textContent).toBe("")
     /* No rail beside the stage: the context's region is not on screen. */
     expect(view.container.querySelector("[data-context-id]")).toBeNull()

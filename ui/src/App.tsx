@@ -306,17 +306,27 @@ const reloadTargetIsNoLongerPending = (
   context === undefined ||
   context.pendingVersion?.fingerprint !== target.fingerprint
 
-/* The Session-history drawer, as it stands: reading, read, or refused —
-   plus which entry a Restore is in flight for. */
-type ArchivedSessionsSurface = {
+/* The archive drawer, as it stands: reading, read, or refused — plus the
+   one board or session a Restore is in flight for. */
+type ArchiveSurface = {
   readonly phase: "loading" | "ready" | "failed"
+  readonly boards: readonly {
+    readonly sessionId: string
+    readonly boardId: string
+    readonly title: string
+    readonly owner: string
+  }[]
   readonly sessions: readonly {
     readonly id: string
     readonly title: string
   }[]
+  readonly restoringBoardKey?: string
   readonly restoringSessionId?: string
   readonly message?: string
 }
+
+const archivedBoardKey = (sessionId: string, boardId: string): string =>
+  `${sessionId}\u0000${boardId}`
 
 /**
  * Where a context is held, on the one line a closed region keeps. One
@@ -888,24 +898,87 @@ export function TendApp({
   const [overviewOpen, setOverviewOpen] = useState(false)
   const [overviewScale, setOverviewScale] = useState(1)
   const [archivedSessionsSurface, setArchivedSessionsSurface] =
-    useState<ArchivedSessionsSurface | null>(null)
+    useState<ArchiveSurface | null>(null)
   const archivedSessionsRequest = useRef(0)
-  /* The archive's badge: how many sessions rest in history, read once the
-     daemon answers ready and refreshed whenever the drawer is read. */
+  const boardArchiveOwners = (() => {
+    const owners = new Map<
+      string,
+      {
+        readonly id: string
+        readonly title: string
+        readonly activeBoards: readonly string[]
+      }
+    >()
+    for (const context of snapshot?.contexts ?? []) {
+      for (const session of context.sessions) {
+        if (session.conversation === undefined || owners.has(session.id)) continue
+        owners.set(session.id, {
+          id: session.id,
+          title:
+            session.displayName.length > 0 ? session.displayName : session.id,
+          activeBoards: Object.keys(session.conversation.boards ?? {}).sort(),
+        })
+      }
+    }
+    return [...owners.values()]
+  })()
+  const archiveSourceKey = JSON.stringify({
+    owners: boardArchiveOwners,
+    liveSessions:
+      snapshot?.contexts.flatMap((context) =>
+        context.sessions.map((session) => session.id),
+      ) ?? [],
+  })
+  const readArchive = useCallback(
+    async () => {
+      const [sessions, boardGroups] = await Promise.all([
+        client.sessions.archived(),
+        Promise.all(
+          boardArchiveOwners.map((owner) =>
+            client.boardArchive.archived(owner.id),
+          ),
+        ),
+      ])
+      const ownersById = new Map(
+        boardArchiveOwners.map((owner) => [owner.id, owner.title]),
+      )
+      return {
+        sessions,
+        boards: boardGroups.flatMap((boards) =>
+          boards.map((board) => ({
+            sessionId: board.sessionId,
+            boardId: board.boardId,
+            title:
+              board.name !== undefined && board.name.length > 0
+                ? board.name
+                : board.boardId,
+            owner: ownersById.get(board.sessionId) ?? board.sessionId,
+          })),
+        ),
+      }
+    },
+    /* The owners array is rebuilt with each immutable snapshot; its value
+       key keeps ordinary board strokes from re-reading the Archive. */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [archiveSourceKey, client],
+  )
+  /* The archive's badge counts both closed boards and archived sessions.
+     Snapshot changes refresh it because closing and restoring a board also
+     change the live conversation's board identities. */
   const [archivedCount, setArchivedCount] = useState(0)
   useEffect(() => {
     if (state.status !== "ready") return
     let current = true
-    void client.sessions.archived().then(
-      (sessions) => {
-        if (current) setArchivedCount(sessions.length)
+    void readArchive().then(
+      ({ boards, sessions }) => {
+        if (current) setArchivedCount(boards.length + sessions.length)
       },
       () => {},
     )
     return () => {
       current = false
     }
-  }, [state.status, client])
+  }, [state.status, readArchive])
   /* The board's overflow affordance: more columns stand offscreen than fit,
      and nothing said so. A fade at the right edge says it — shown only while
      scrolling right would reveal something. */
@@ -2515,16 +2588,20 @@ export function TendApp({
 
   const openArchivedSessions = () => {
     const request = ++archivedSessionsRequest.current
-    setArchivedSessionsSurface({ phase: "loading", sessions: [] })
-    void client.sessions.archived().then(
-      (sessions) => {
+    setArchivedSessionsSurface({ phase: "loading", boards: [], sessions: [] })
+    void readArchive().then(
+      ({ boards, sessions }) => {
         if (archivedSessionsRequest.current !== request) return
-        setArchivedCount(sessions.length)
+        setArchivedCount(boards.length + sessions.length)
         setArchivedSessionsSurface({
           phase: "ready",
+          boards,
           sessions: sessions.map((session) => ({
             id: session.id,
-            title: session.displayName.length > 0 ? session.displayName : session.id,
+            title:
+              session.displayName.length > 0
+                ? session.displayName
+                : session.id,
           })),
         })
       },
@@ -2532,11 +2609,12 @@ export function TendApp({
         if (archivedSessionsRequest.current !== request) return
         setArchivedSessionsSurface({
           phase: "failed",
+          boards: [],
           sessions: [],
           message:
             error instanceof Error && error.message.length > 0
               ? error.message
-              : "Tend could not read archived sessions. Retry to try again.",
+              : "Tend could not read the archive. Retry to try again.",
         })
       },
     )
@@ -2544,7 +2622,13 @@ export function TendApp({
 
   const restoreArchivedSession = (sessionId: string) => {
     const surface = archivedSessionsSurface
-    if (surface === null || surface.restoringSessionId !== undefined) return
+    if (
+      surface === null ||
+      surface.restoringSessionId !== undefined ||
+      surface.restoringBoardKey !== undefined
+    ) {
+      return
+    }
     const request = ++archivedSessionsRequest.current
     setArchivedSessionsSurface({
       ...surface,
@@ -2567,6 +2651,41 @@ export function TendApp({
             error instanceof Error && error.message.length > 0
               ? error.message
               : "Tend could not restore this session. Retry to try again.",
+        })
+      },
+    )
+  }
+
+  const restoreArchivedBoard = (sessionId: string, boardId: string) => {
+    const surface = archivedSessionsSurface
+    if (
+      surface === null ||
+      surface.restoringSessionId !== undefined ||
+      surface.restoringBoardKey !== undefined
+    ) {
+      return
+    }
+    const request = ++archivedSessionsRequest.current
+    const restoringBoardKey = archivedBoardKey(sessionId, boardId)
+    setArchivedSessionsSurface({
+      ...surface,
+      restoringBoardKey,
+    })
+    void client.boardArchive.restore(sessionId, boardId).then(
+      () => {
+        if (archivedSessionsRequest.current === request) {
+          openArchivedSessions()
+        }
+      },
+      (error) => {
+        if (archivedSessionsRequest.current !== request) return
+        setArchivedSessionsSurface({
+          ...surface,
+          phase: "failed",
+          message:
+            error instanceof Error && error.message.length > 0
+              ? error.message
+              : "Tend could not restore this board. Retry to try again.",
         })
       },
     )
@@ -3426,11 +3545,12 @@ export function TendApp({
             ref={archiveButtonRef}
             className="icon-button app-bar__action app-bar__action--badged"
             type="button"
-            aria-label="Archived sessions"
-            title="Archived sessions"
+            aria-label="Archive"
+            title="Archive"
             disabled={
               state.status !== "ready" ||
-              archivedSessionsSurface?.restoringSessionId !== undefined
+              archivedSessionsSurface?.restoringSessionId !== undefined ||
+              archivedSessionsSurface?.restoringBoardKey !== undefined
             }
             onClick={openArchivedSessions}
           >
@@ -3619,19 +3739,19 @@ export function TendApp({
           className="archived-sessions"
           role="dialog"
           aria-modal="false"
-          aria-label="Archived sessions"
+          aria-label="Archive"
           inert={fullScreenTakeOver ? true : undefined}
         >
           <header className="archived-sessions__header">
             <div>
-              <span>Session history</span>
-              <h2>Archived sessions</h2>
+              <span>History</span>
+              <h2>Archive</h2>
             </div>
             <button
               className="quiet-icon-button"
               type="button"
-              aria-label="Close archived sessions"
-              title="Close archived sessions"
+              aria-label="Close archive"
+              title="Close archive"
               onClick={() => {
                 archivedSessionsRequest.current += 1
                 setArchivedSessionsSurface(null)
@@ -3642,7 +3762,7 @@ export function TendApp({
           </header>
           <div className="archived-sessions__body">
             {archivedSessionsSurface.phase === "loading" ? (
-              <p>Reading archived sessions…</p>
+              <p>Reading archive…</p>
             ) : archivedSessionsSurface.phase === "failed" ? (
               <div role="alert">
                 <p>{archivedSessionsSurface.message}</p>
@@ -3655,35 +3775,93 @@ export function TendApp({
                   Retry
                 </button>
               </div>
-            ) : archivedSessionsSurface.sessions.length === 0 ? (
-              <p>No archived sessions.</p>
+            ) : archivedSessionsSurface.sessions.length === 0 &&
+              archivedSessionsSurface.boards.length === 0 ? (
+              <p>Nothing archived.</p>
             ) : (
-              <ul>
-                {archivedSessionsSurface.sessions.map((session) => (
-                  <li key={session.id}>
-                    <div>
-                      <strong>{session.title}</strong>
-                      {session.title === session.id ? null : (
-                        <small>{session.id}</small>
-                      )}
-                    </div>
-                    <button
-                      className="compact-action"
-                      type="button"
-                      aria-label={`Restore ${session.title}`}
-                      disabled={
-                        archivedSessionsSurface.restoringSessionId !== undefined
-                      }
-                      onClick={() => restoreArchivedSession(session.id)}
-                    >
-                      <RotateCcw size={14} aria-hidden="true" />
-                      {archivedSessionsSurface.restoringSessionId === session.id
-                        ? "Restoring…"
-                        : "Restore"}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <>
+                {archivedSessionsSurface.boards.length === 0 ? null : (
+                  <div className="archived-sessions__group">
+                    <h3>Closed boards</h3>
+                    <ul>
+                      {archivedSessionsSurface.boards.map((board) => {
+                        const boardKey = archivedBoardKey(
+                          board.sessionId,
+                          board.boardId,
+                        )
+                        return (
+                          <li key={boardKey}>
+                            <div>
+                              <strong>{board.title}</strong>
+                              <small>{board.owner}</small>
+                            </div>
+                            <button
+                              className="compact-action"
+                              type="button"
+                              aria-label={`Restore board ${board.title}`}
+                              disabled={
+                                archivedSessionsSurface.restoringSessionId !==
+                                  undefined ||
+                                archivedSessionsSurface.restoringBoardKey !==
+                                  undefined
+                              }
+                              onClick={() =>
+                                restoreArchivedBoard(
+                                  board.sessionId,
+                                  board.boardId,
+                                )
+                              }
+                            >
+                              <RotateCcw size={14} aria-hidden="true" />
+                              {archivedSessionsSurface.restoringBoardKey ===
+                              boardKey
+                                ? "Restoring…"
+                                : "Restore"}
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                )}
+                {archivedSessionsSurface.sessions.length === 0 ? null : (
+                  <div className="archived-sessions__group">
+                    <h3>Archived sessions</h3>
+                    <ul>
+                      {archivedSessionsSurface.sessions.map((session) => (
+                        <li key={session.id}>
+                          <div>
+                            <strong>{session.title}</strong>
+                            {session.title === session.id ? null : (
+                              <small>{session.id}</small>
+                            )}
+                          </div>
+                          <button
+                            className="compact-action"
+                            type="button"
+                            aria-label={`Restore ${session.title}`}
+                            disabled={
+                              archivedSessionsSurface.restoringSessionId !==
+                                undefined ||
+                              archivedSessionsSurface.restoringBoardKey !==
+                                undefined
+                            }
+                            onClick={() =>
+                              restoreArchivedSession(session.id)
+                            }
+                          >
+                            <RotateCcw size={14} aria-hidden="true" />
+                            {archivedSessionsSurface.restoringSessionId ===
+                            session.id
+                              ? "Restoring…"
+                              : "Restore"}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </section>

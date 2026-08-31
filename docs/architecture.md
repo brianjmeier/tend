@@ -191,12 +191,12 @@ twice" promise:
 **An action knows its caller.** `run`'s `ctx` is `ActionProps` — the
 ordinary context props plus `caller`, an `ActionCaller` of `{kind: "user"}`
 or `{kind: "agent", sessionId}` resolved in `context-hosting.ts` from the
-credential the wire verified, never from input. An action may declare
-`access: "user"`; absent means `"all"`, the same absent-means-required
-discipline the schema language uses. A user-only action is omitted from
-every agent's served tool list *and* refused at the daemon boundary when a
-session credential calls it — the omission is presentation, the refusal is
-the boundary.
+credential the wire verified, never from input. `access: "user"` keeps an
+action with the user; absent or `"context"` serves it to that context's
+agents; `"all"` deliberately publishes it to agents in other contexts on
+the same daemon. A user-only action is omitted from every agent's served
+tool list *and* refused at the daemon boundary when a session credential
+calls it — the omission is presentation, the refusal is the boundary.
 
 **`sessionLifecycle` is the fourth optional section**, beside `loop`,
 `actions`, and `arrival`: a required `remove(tend, event, ctx)` and an
@@ -502,9 +502,10 @@ At spawn and revive the daemon mints a session-scoped token and injects
 into the recorded launch, so the durable document holds the current token
 but a revive always re-mints. The daemon stamps every write with the
 identity the token resolves to and scopes the served tool surface from it:
-the direct reach (draw own card slot, kill self) plus the owning context's
-actions, resolved at call time so a moved session's tools follow its new
-owner.
+the direct reach (draw own card slot, kill self), the owning context's
+context-accessible actions, and every running context's explicitly
+all-access actions. Context-local tools follow a moved session's new owner;
+exported tools remain available across moves.
 
 **Provisional identity — why discovery is special.** There is a real
 window where the child process is already running (it got the credential

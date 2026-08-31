@@ -274,13 +274,28 @@ export type BoardOp =
   | { op: "unlink"; id: string }
   | { op: "clear" }
   | { op: "rename"; name: string }
+  /** Close into board history; the complete drawing remains restorable. */
   | { op: "drop" }
+  /** Restore the named board from history. Must be the patch's only op. */
+  | { op: "restore" }
 
 export type BoardPatchInput = {
   /** The conversation whose board this is. Implied for a session credential. */
   session?: string
   board: string
   ops: BoardOp[]
+}
+
+/** One closed board as the Archive read answers it. Geometry stays in the
+ *  durable document and is returned to the live snapshot only on restore. */
+export type ArchivedBoardSummary = {
+  sessionId: string
+  boardId: string
+  name?: string
+}
+
+export type ArchivedBoardsAnswer = {
+  boards: ArchivedBoardSummary[]
 }
 
 export type BoardReadInput = {
@@ -673,7 +688,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.patch",
     kind: "verb",
     description:
-      "Draw on a conversation's board: shapes at positions, applied in order. Each shape carries kind: rect|ellipse|diamond|text|arrow|line|path (the key is `kind`, not `type`) and a unique `id`. Shapes: rect/ellipse/diamond {id, kind, x, y, w, h, text?}; text {id, kind, x, y, text, size?, bold?}; arrow/line {id, kind, from, to, text?} where from/to is a point {x, y} or another shape's id (a line is an arrow without a head); path {id, kind, points: [{x, y}, …]}. Every shape may carry color: ink|accent|green|amber|brick|muted (a name, never a hex; absent is ink). Text size is s|m|l (12/16/24 px; absent is s) and bold is true|false. Ops: add {shape, at?} (at = index in the stack, default on top), set {id, fields} (color, size, bold included), replace {shape} (rewrite a shape whole under its id; its link must ride through unchanged), remove {id}, select {ids} (the board records whose hand selected — yours, when you send it), link {id, session}, unlink {id}, clear, rename {name}, drop. An unknown board id creates it. Example: {\"board\": \"plan\", \"ops\": [{\"op\": \"add\", \"shape\": {\"id\": \"parse\", \"kind\": \"rect\", \"x\": 40, \"y\": 40, \"w\": 160, \"h\": 56, \"text\": \"parse the feed\"}}]}.",
+      "Draw on a conversation's board: shapes at positions, applied in order. Each shape carries kind: rect|ellipse|diamond|text|arrow|line|path (the key is `kind`, not `type`) and a unique `id`. Shapes: rect/ellipse/diamond {id, kind, x, y, w, h, text?}; text {id, kind, x, y, text, size?, bold?}; arrow/line {id, kind, from, to, text?} where from/to is a point {x, y} or another shape's id (a line is an arrow without a head); path {id, kind, points: [{x, y}, …]}. Every shape may carry color: ink|accent|green|amber|brick|muted (a name, never a hex; absent is ink). Text size is s|m|l (12/16/24 px; absent is s) and bold is true|false. Ops: add {shape, at?} (at = index in the stack, default on top), set {id, fields} (color, size, bold included), replace {shape} (rewrite a shape whole under its id; its link must ride through unchanged), remove {id}, select {ids} (the board records whose hand selected — yours, when you send it), link {id, session}, unlink {id}, clear, rename {name}, drop (close into history), restore (bring the named board back; it must be the only op). An unknown board id creates it unless that id is in history. Example: {\"board\": \"plan\", \"ops\": [{\"op\": \"add\", \"shape\": {\"id\": \"parse\", \"kind\": \"rect\", \"x\": 40, \"y\": 40, \"w\": 160, \"h\": 56, \"text\": \"parse the feed\"}}]}.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -701,6 +716,7 @@ export const TEND_TOOL_DEFINITIONS = [
                   "clear",
                   "rename",
                   "drop",
+                  "restore",
                 ],
               },
               id: nonEmptyStringToolSchema,
@@ -1134,9 +1150,11 @@ export type ActionCaller =
   | { kind: "user" }
   | { kind: "agent"; sessionId: string }
 
-/** Who may reach an action. Absent means `"all"` — the same
- *  absent-means-required discipline the schema language uses. */
-export type ActionAccess = "all" | "user"
+/** Who may reach an action. `"context"` means the user and agents currently
+ *  owned by this context; `"all"` deliberately publishes it to agents in
+ *  other contexts on the same daemon. Absent preserves the narrow
+ *  `"context"` reach. */
+export type ActionAccess = "all" | "context" | "user"
 
 /** An action's reads: the loop's props, plus the caller it is running for. */
 export type ActionProps = ContextProps & { caller: ActionCaller }
@@ -1149,9 +1167,9 @@ export type ActionSection<Region, Card> = {
    *  the runtime validates every invocation against this declaration
    *  before `run` is called either way. */
   input: ActionInputSchema
-  /** `"user"` keeps this action out of every agent's served tools and
-   *  refuses a session credential at the daemon boundary. Absent is
-   *  `"all"`: the user and the context's agents both reach it. */
+  /** `"user"` keeps this action out of every agent's served tools;
+   *  `"context"` serves it only to this context's agents; `"all"` also
+   *  serves it to agents in other contexts. Absent is `"context"`. */
   access?: ActionAccess
   run(
     tend: Tend<Region, Card>,
@@ -1320,9 +1338,12 @@ export const defineContext = <Region = unknown, Card = unknown>(
       if (
         action.access !== undefined &&
         action.access !== "all" &&
+        action.access !== "context" &&
         action.access !== "user"
       ) {
-        speakably(`The action "${name}" access must be "all" or "user".`)
+        speakably(
+          `The action "${name}" access must be "all", "context", or "user".`,
+        )
       }
       if (
         typeof action.description !== "string" ||

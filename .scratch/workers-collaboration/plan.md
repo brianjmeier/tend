@@ -1022,3 +1022,15 @@ SDK-firmness review (`sdk-firmness.md` beside this file) proving the public
 SDK supports every behavior this plan asked for — including the folder UI as
 pure userland — with gaps named honestly. Arc A's live acceptance narrows to
 the functional E2E. Arcs P and R stand unchanged.
+
+## Amendment — 2026-08-31, Brian: UI and agents share context actions
+
+The earlier statements that Plan/Review/Babysit-style actions are necessarily
+user-only are superseded. Observation still never executes: a loop may draw an
+eligible object but may not start work from seeing it. Execution begins only
+through an explicit context-authored action. A context may publish that same
+action to agents in other contexts with `access: "all"`; the UI and agent then
+invoke one route and one closure, including the same point-read, authority
+checks, deduplication, workspace preparation, spawn decision, and lifecycle
+ownership. Tend core carries only generic spawn and action-routing machinery;
+workflow names and meanings remain user configuration.

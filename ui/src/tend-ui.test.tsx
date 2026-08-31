@@ -553,7 +553,7 @@ describe("a session's state", () => {
     expect(running.textContent).toBe("")
   })
 
-  test("draws an accessible still check, not a caption, when the agent settled", () => {
+  test("draws an accessible idle dot, not a completion mark, when the agent settled", () => {
     const settled = {
       ...aSession("s", "One", true),
       conversation: {
@@ -566,9 +566,9 @@ describe("a session's state", () => {
     }
     const view = inRegion(<SessionState session={settled} />)
 
-    const mark = view.getByLabelText("settled")
+    const mark = view.getByLabelText("idle")
     expect(mark.classList.contains("session-card__liveness--settled")).toBe(true)
-    expect(mark.getAttribute("title")).toBe("settled")
+    expect(mark.getAttribute("title")).toBe("idle")
     expect(mark.textContent).toBe("")
   })
 
@@ -2521,13 +2521,17 @@ describe("the kit's switch", () => {
     expect((still as HTMLButtonElement).disabled).toBe(true)
   })
 
-  test("keeps its last state and sways while busy", () => {
+  test("keeps its last state and puts its busy leaf inside the fixed-width track", () => {
     const view = render(
       <Switch label="Fixing" on busy onFlip={() => {}} />,
     )
     const control = view.getByRole("switch", { name: "Fixing" })
     expect(control.getAttribute("aria-checked")).toBe("true")
+    expect(control.getAttribute("aria-busy")).toBe("true")
     expect((control as HTMLButtonElement).disabled).toBe(true)
-    expect(view.getByRole("status", { name: "Switching fixing…" })).toBeDefined()
+    expect(control.querySelector(".tend-loader__leaf")).not.toBeNull()
+    /* A 30px loader after the 30px track made a narrow region-actions row
+       grow over the next switch. Busy paint belongs inside the track. */
+    expect(view.queryByRole("status", { name: "Switching fixing…" })).toBeNull()
   })
 })

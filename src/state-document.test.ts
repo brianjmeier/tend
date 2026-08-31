@@ -475,6 +475,7 @@ describe("decodeStateDocument", () => {
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
             boards: { plan: board },
+            archivedBoards: { closed: { ...board, name: "closed plan" } },
           },
         })),
       })),
@@ -485,6 +486,7 @@ describe("decodeStateDocument", () => {
     const projected = projectSnapshot(withBoards).contexts[0]!.sessions[0]!
     expect(projected.conversation?.boards).toEqual({ plan: board })
     expect(projected.conversation?.boards?.plan).not.toBe(board)
+    expect(Object.hasOwn(projected.conversation!, "archivedBoards")).toBe(false)
     /* A conversation without boards puts no key on the wire. */
     const bare = JSON.parse(JSON.stringify(withBoards))
     delete bare.contexts[0].sessions[0].run.boards

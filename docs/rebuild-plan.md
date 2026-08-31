@@ -57,8 +57,10 @@ exactly.
   result. It is how an agent or the user asks a context to do something
   the context knows how to do — and the door to any power beyond an
   agent's direct reach (§5): moving or killing other sessions is an
-  action the context chooses to provide. An action may declare
-  `access: "user"`; agents cannot reach it (§6). (Renamed from
+  action the context chooses to provide. `access: "user"` keeps it with
+  the user, absent or `"context"` serves it to that context's agents,
+  and `access: "all"` deliberately publishes it to agents in other
+  contexts on the same daemon (§6). (Renamed from
   `commands` by amendment, 2026-08-12 — no alias survives; from then on
   **command** means an actual terminal/shell command and nothing else.)
 - **Mail** — durable, ordered, author-stamped messages addressed to a
@@ -397,8 +399,9 @@ export type ManagedWork<T> = {
 **The agent's direct reach.** An agent may draw its own card slot, kill
 itself, send mail to any session on its hosting daemon, read its own
 inbox, await its own mail or any session's lifecycle, and invoke its
-owning context's actions — resolved at call time, so a moved session's
-tools follow its new owner automatically. An action declaring
+owning context's context-accessible actions plus every running context's
+explicitly all-access actions. Context-local tools follow a move;
+exported tools do not depend on ownership. An action declaring
 `access: "user"` is outside every agent's reach: omitted from its served
 tools and refused at the daemon boundary when called with a session
 credential (§6). An agent never reads another session's inbox and never
@@ -423,7 +426,8 @@ token — `TEND_SOCKET` and `TEND_SESSION_TOKEN`. The token is minted at
 spawn and at revive, lives in the state document, and stays valid
 across daemon retirement. The daemon serves the derived tool surface
 against it — the
-direct reach plus the owning context's actions, one tool per entry;
+direct reach plus the owning context's context-accessible actions and
+every running context's all-access actions, one tool per entry;
 actions declaring `access: "user"` are never served to an agent.
 Tool schemas are written once as data beside the `Tend` interface and
 pinned equal to it by test (one list read twice) — what a caller is
@@ -581,12 +585,12 @@ Hosting behavior — Tend's, never authored:
     | { kind: "user" }
     | { kind: "agent"; sessionId: string }
 
-  type ActionAccess = "all" | "user"
+  type ActionAccess = "all" | "context" | "user"
   ```
 
-  An action may declare `access: "user"`; absent means `"all"` — today's
-  user-and-agent behavior, the same absent-means-required discipline the
-  schema language already uses. A user-only action is omitted from every
+  Absent means `"context"`: the user and agents currently owned by that
+  context may call it. `"all"` publishes the action to agents in other
+  contexts on the same daemon. A user-only action is omitted from every
   agent's served tools and refused at the daemon boundary when called
   with a session credential. `ActionCaller` deliberately holds only the
   principals that authenticate an action route — user and agent

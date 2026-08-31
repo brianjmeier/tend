@@ -152,6 +152,7 @@ const world = (options?: {
       "contexts.configure",
       "board.patch",
       "board.read",
+      "boards.archived",
       "boards.present",
       "boards.absent",
     ].map((name) => [
@@ -1749,5 +1750,36 @@ test("board.read follows the session it names, like the patch; an agent's own is
   expect(localCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
     { name: "board.read", input: { session: "session-local", board: "plan", since: 2 } },
     { name: "board.read", input: {} },
+  ])
+})
+
+test("boards.archived follows the conversation it reads; an agent's own is local", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+  const user = { caller: { kind: "user" as const } }
+  await routed.procedures["boards.archived"]!(
+    { session: "session-remote" },
+    user,
+  )
+  await routed.procedures["boards.archived"]!(
+    { session: "session-local" },
+    user,
+  )
+  await routed.procedures["boards.archived"]!(
+    {},
+    {
+      caller: {
+        kind: "agent",
+        sessionId: "session-remote",
+        contextId: "workers",
+        token: "t",
+      },
+    },
+  )
+  expect(remoteCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
+    { name: "boards.archived", input: { session: "session-remote" } },
+  ])
+  expect(localCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
+    { name: "boards.archived", input: { session: "session-local" } },
+    { name: "boards.archived", input: {} },
   ])
 })

@@ -326,8 +326,7 @@ export const startDaemonServer = async (options: {
     const segments = name.split(".")
     return (
       segments.length === 3 &&
-      segments[0] === "actions" &&
-      segments[1] === caller.contextId
+      segments[0] === "actions"
     )
   }
 

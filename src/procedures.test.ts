@@ -683,6 +683,18 @@ describe("the board read", () => {
     })
     expect(await procedures["board.read"]!({ session: "sess-plan" }, agent("sess-worker"))).toEqual({ boards: {} })
     await expect(procedures["board.read"]!({}, { caller: { kind: "user" } })).rejects.toThrow(/needs the session/)
+    await procedures["board.patch"]!(
+      { session: "sess-plan", board: "plan", ops: [{ op: "drop" }] },
+      { caller: { kind: "user" } },
+    )
+    expect(
+      await procedures["boards.archived"]!(
+        { session: "sess-plan" },
+        { caller: { kind: "user" } },
+      ),
+    ).toEqual({
+      boards: [{ sessionId: "sess-plan", boardId: "plan" }],
+    })
     await writer.close()
   })
 })

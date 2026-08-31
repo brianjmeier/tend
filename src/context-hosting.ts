@@ -116,6 +116,8 @@ type Activation = {
   actionTools: readonly ActionTool[]
   /** The same list without the actions declared `access: "user"` (§6). */
   agentActionTools: readonly ActionTool[]
+  /** The actions this context deliberately publishes to agents elsewhere. */
+  globalAgentActionTools: readonly ActionTool[]
   loop: LoopHost | null
   /** The activation's own handle — actions and arrivals run with it. */
   handle: import("./tend/index").Tend
@@ -145,8 +147,9 @@ export type ActionTool = {
 }
 
 /** Who the action tools are being read for (§6). The user's projection is
- *  every running context's every action; an agent's is its own context's
- *  actions minus the ones declared `access: "user"`. */
+ *  every running context's every action. An agent receives its own context's
+ *  non-user actions plus every other context's explicit `access: "all"`
+ *  exports. */
 export type ActionToolAudience =
   | { readonly kind: "user" }
   | { readonly kind: "agent"; readonly contextId: string }
@@ -507,11 +510,12 @@ export const startContextHosting = (options: {
        host cannot become an accepted activation merely because construction
        happened to succeed. */
     const startLoop = preparedLoop?.prepareStart()
-    /* Both projections are decided once, here, from the same declaration the
-       boundary refusal reads: a user-only action is never a tool any agent
-       could have seen (§6). */
+    /* Every projection is decided once from the same declaration the boundary
+       refusal reads: user-only actions reach no agent, while all-access
+       actions are the context's deliberate cross-context exports (§6). */
     const actionTools: ActionTool[] = []
     const agentActionTools: ActionTool[] = []
+    const globalAgentActionTools: ActionTool[] = []
     for (const [name, action] of Object.entries(config.actions ?? {})) {
       const tool: ActionTool = {
         name: `actions.${config.id}.${name}`,
@@ -520,6 +524,7 @@ export const startContextHosting = (options: {
       }
       actionTools.push(tool)
       if (action.access !== "user") agentActionTools.push(tool)
+      if (action.access === "all") globalAgentActionTools.push(tool)
     }
     const next: Activation = {
       activationFingerprint: ready.activationFingerprint,
@@ -537,6 +542,7 @@ export const startContextHosting = (options: {
       config,
       actionTools,
       agentActionTools,
+      globalAgentActionTools,
       loop: preparedLoop?.host ?? null,
       handle,
       retire: () => {
@@ -708,13 +714,15 @@ export const startContextHosting = (options: {
        from input: the token re-resolves here, and only what it proves
        reaches `run`. */
     let caller: ActionCaller = { kind: "user" }
+    let agentContextId: string | undefined
     if (agentToken !== undefined) {
       const identity = options.sessions?.resolveAgent?.(agentToken)
-      if (identity === undefined || identity.contextId !== contextId) {
+      if (identity === undefined) {
         throw new Error(
           "The Tend session credential cannot reach that procedure.",
         )
       }
+      agentContextId = identity.contextId
       caller = { kind: "agent", sessionId: identity.sessionId }
     }
     if (stopped) {
@@ -739,6 +747,15 @@ export const startContextHosting = (options: {
         `The action "${actionName}" is the user's; the Tend session credential cannot reach it.`,
       )
     }
+    if (
+      caller.kind === "agent" &&
+      agentContextId !== contextId &&
+      action.access !== "all"
+    ) {
+      throw new Error(
+        "The Tend session credential cannot reach that procedure.",
+      )
+    }
     const decoded = validateActionInput(action.input, input ?? {})
     const result = await action.run(
       activation.handle,
@@ -753,14 +770,13 @@ export const startContextHosting = (options: {
   const actionTools = (audience: ActionToolAudience) => {
     const tools: ActionTool[] = []
     for (const context of writer.current().contexts) {
-      if (audience.kind === "agent" && context.id !== audience.contextId) {
-        continue
-      }
       const activation = activationOf(context.id)
       if (activation !== undefined) {
         tools.push(
           ...(audience.kind === "agent"
-            ? activation.agentActionTools
+            ? context.id === audience.contextId
+              ? activation.agentActionTools
+              : activation.globalAgentActionTools
             : activation.actionTools),
         )
       }

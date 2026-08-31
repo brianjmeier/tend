@@ -136,7 +136,7 @@ export function DeskStage({
     )
   })()
   return (
-    <section className="stage" aria-label={label}>
+    <section className="stage stage--desk" aria-label={label}>
       {body}
     </section>
   )

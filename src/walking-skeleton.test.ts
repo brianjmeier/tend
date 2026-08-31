@@ -738,6 +738,113 @@ describe("an action over the wire — §7's complete integration", () => {
     ])
   })
 
+  test("an authenticated session invokes one exported action through the same wire as the UI", async () => {
+    const world = await openWorld()
+    const actionContext = (id: string, actions: string) => `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("terminal-session"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: ${JSON.stringify(id)},
+        title: ${JSON.stringify(id)},
+        machine: local({ terminal }),
+        ${id === "reviewers" ? "sessionLifecycle: { remove() {} }," : ""}
+        actions: { ${actions} },
+      })
+    `
+    for (const [id, actions] of [
+      [
+        "workers",
+        `work: {
+          description: "Work here.",
+          input: {},
+          async run() { return { worked: true } },
+        }`,
+      ],
+      [
+        "reviewers",
+        `watch: {
+            description: "Watch a pull request.",
+            input: { pr: "number" },
+            access: "all",
+            async run(tend, input, ctx) {
+              const session = await tend.sessions.spawn({
+                displayName: "Watch PR #" + input.pr,
+                launch: { executable: "pi" },
+              })
+              return {
+                contextId: ctx.id,
+                caller: ctx.caller,
+                pr: input.pr,
+                sessionId: session.id,
+              }
+            },
+          },
+          report: {
+            description: "Report from a review lane.",
+            input: {},
+            async run() { return { reported: true } },
+          }`,
+      ],
+    ] as const) {
+      const directory = join(world.contextsRoot, id)
+      await mkdir(directory, { recursive: true })
+      await writeFile(
+        join(directory, "tend.context.ts"),
+        actionContext(id, actions),
+      )
+    }
+    await world.host.tick()
+    const source = await spawnAgent(world, "Worker")
+
+    const tools = await rawRpc(world.socketPath, source.token, "tools", {})
+    expect(
+      (tools.body as { tools: Array<{ name: string }> }).tools.map(
+        ({ name }) => name,
+      ),
+    ).toContain("actions.reviewers.watch")
+    const watched = await rawRpc(
+      world.socketPath,
+      source.token,
+      "actions.reviewers.watch",
+      { pr: 3129 },
+    )
+    expect(watched.status).toBe(200)
+    const watchedBody = watched.body as {
+      contextId: string
+      caller: { kind: "agent"; sessionId: string }
+      pr: number
+      sessionId: string
+    }
+    expect(watchedBody).toMatchObject({
+      contextId: "reviewers",
+      caller: { kind: "agent", sessionId: source.id },
+      pr: 3129,
+    })
+    const watchedSession = world.writer
+      .current()
+      .contexts.find(({ id }) => id === "reviewers")!
+      .sessions.find(({ id }) => id === watchedBody.sessionId)!
+    expect(watchedSession.lifecycleOwner).toEqual({ contextId: "reviewers" })
+    const privateAction = await rawRpc(
+      world.socketPath,
+      source.token,
+      "actions.reviewers.report",
+      {},
+    )
+    expect(privateAction.status).toBe(400)
+    expect(privateAction.body).toEqual({
+      error: {
+        message: "The Tend session credential cannot reach that procedure.",
+      },
+    })
+  })
+
   test("raw credential bytes draw the agent slot and the default card wears the hand", async () => {
     const world = await openWorld()
     await installContext(world)

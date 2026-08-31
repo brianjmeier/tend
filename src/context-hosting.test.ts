@@ -3772,6 +3772,82 @@ describe("the walking skeleton", () => {
     ).toEqual(["actions.workers.who"])
   })
 
+  test("an all-access action is one user-defined tool agents may reach across contexts", async () => {
+    const { contextsRoot, writer, host, sessions } = await openWorld()
+    const source = (id: string, actions: string) => `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: ${JSON.stringify(id)},
+        title: ${JSON.stringify(id)},
+        machine: local({ terminal }),
+        actions: { ${actions} },
+      })
+    `
+    await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      source(
+        "workers",
+        `local: {
+          description: "Stay within Workers.",
+          input: {},
+          run() { return { local: true } },
+        }`,
+      ),
+    )
+    await writeContextDirectory(
+      contextsRoot,
+      "prs",
+      source(
+        "prs",
+        `watch: {
+          description: "Watch a pull request.",
+          input: { pr: "number" },
+          access: "all",
+          run(_tend, input, ctx) {
+            return { contextId: ctx.id, caller: ctx.caller, pr: input.pr }
+          },
+        },
+        report: {
+          description: "Report from a PR lane.",
+          input: {},
+          run() { return { reported: true } },
+        }`,
+      ),
+    )
+    await host.tick()
+
+    const { id } = await sessions.userVerbs().spawnInto("workers", {
+      displayName: "Agent",
+      launch: { executable: "sh" },
+    })
+    const token = contextsOf(writer)
+      .find(({ id: contextId }) => contextId === "workers")!
+      .sessions[0]!.token
+
+    expect(
+      host
+        .actionTools({ kind: "agent", contextId: "workers" })
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual(["actions.prs.watch", "actions.workers.local"])
+    expect(await host.invokeAction("prs", "watch", { pr: 3129 }, token)).toEqual({
+      contextId: "prs",
+      caller: { kind: "agent", sessionId: id },
+      pr: 3129,
+    })
+    await expect(
+      host.invokeAction("prs", "report", {}, token),
+    ).rejects.toThrow("cannot reach that procedure")
+  })
+
   test("a hosted action advertises and receives nested prototype fields as inert own data", async () => {
     const { contextsRoot, host } = await openWorld()
     await writeContextDirectory(

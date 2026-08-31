@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 
 import type { TendChatPort, TendChatStreamLine } from "../client"
 import { createChatController, type ChatController } from "./chat-session"
+import { ChatTranscript } from "./ChatTranscript"
 
 /** Flip to make the next prompt on the wire refuse. */
 let refuseNext = false
@@ -275,7 +278,7 @@ describe("the chat controller", () => {
     ).toBe(2)
   })
 
-  test("an answered dialog leaves a receipt; a new epoch clears them", async () => {
+  test("an answered dialog leaves neither its card nor a persistent receipt", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
     w.emit({
@@ -294,13 +297,14 @@ describe("the chat controller", () => {
 
     await w.controller.respond("req-1", { confirmed: true })
     w.flush()
-    expect(w.controller.getModel().answered).toMatchObject([
-      { title: "Push the branch?", verdict: "yes" },
-    ])
-
-    w.emit({ kind: "hello", epoch: 2 })
-    w.flush()
-    expect(w.controller.getModel().answered).toEqual([])
+    expect(w.controller.getModel().pendingRequests).toEqual([])
+    const transcript = renderToStaticMarkup(
+      createElement(ChatTranscript, {
+        model: w.controller.getModel(),
+        respond: () => {},
+      }),
+    )
+    expect(transcript).not.toContain("Push the branch?")
   })
 
   test("an end line marks the conversation over; stop unsubscribes", () => {

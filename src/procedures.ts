@@ -348,6 +348,8 @@ export const buildProcedures = (options: {
       const body = expectOnly(input, "sessions.attach", ["id"])
       return options.sessions.attachCommandFor(expectString(body.id, "id"))
     },
+    "boards.archived": async (input, execution) =>
+      options.sessions.boards.archived(input, callerOf(execution)),
     "host.reload": async (input, execution) => {
       requireUser(execution)
       const body = expectOnly(input, "host.reload", [

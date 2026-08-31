@@ -98,9 +98,6 @@ export type ChatModel = {
    *  flight to it, steers before follow-ups (delivery order). */
   queued: QueuedMessage[]
   pendingRequests: PendingRequest[]
-  /** Dialogs already answered this epoch — the receipts that remain when
-   *  the cards leave (chat-surface S9). */
-  answered: { key: string; title: string; verdict: string }[]
   statusLines: string[]
   exit: { code: number | null; stderrTail: string } | null
   notices: { key: string; tone: string; message: string }[]
@@ -306,7 +303,6 @@ export const createChatController = (
     live: null,
     queued: [],
     pendingRequests: [],
-    answered: [],
     statusLines: [],
     exit: null,
     notices: [],
@@ -498,7 +494,7 @@ export const createChatController = (
     liveTools.clear()
     entryCache = []
     lastRevision = -1
-    model = { ...model, epoch, exit: null, answered: [] }
+    model = { ...model, epoch, exit: null }
     publish()
   }
 
@@ -877,9 +873,6 @@ export const createChatController = (
       await port.abort(sessionId).catch(() => {})
     },
     respond: async (requestId, response) => {
-      const request = model.pendingRequests.find(
-        (pending) => pending.id === requestId,
-      )
       const askedEpoch = model.epoch
       try {
         await port.respond(sessionId, requestId, response)
@@ -890,33 +883,16 @@ export const createChatController = (
         )
         return
       }
-      /* The card leaves with the snapshot; the receipt remains (S9). */
-      const answer = response as {
-        confirmed?: boolean
-        cancelled?: boolean
-        value?: unknown
-      }
-      const verdict =
-        answer.cancelled === true
-          ? "dismissed"
-          : typeof answer.confirmed === "boolean"
-            ? answer.confirmed
-              ? "yes"
-              : "no"
-            : String(answer.value ?? "answered").slice(0, 80)
-      const title =
-        typeof request?.title === "string"
-          ? request.title
-          : (request?.method ?? "dialog")
-      /* A revive raced the answer: the receipt belongs to a life that is
-         over, and the new epoch starts clean. */
+      /* A successful response is the daemon's acknowledgement that this
+         request is no longer pending. Clear the card immediately so a
+         missed or delayed snapshot cannot leave it standing. A revive that
+         raced the answer starts clean and must not inherit the old dialog. */
       if (model.epoch !== askedEpoch) return
       model = {
         ...model,
-        answered: [
-          ...model.answered.slice(-7),
-          { key: nextKey("a"), title, verdict },
-        ],
+        pendingRequests: model.pendingRequests.filter(
+          (pending) => pending.id !== requestId,
+        ),
       }
       publish()
     },

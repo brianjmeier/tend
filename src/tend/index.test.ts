@@ -262,10 +262,17 @@ describe("defineContext", () => {
           access: "all",
           run: async () => ({ ok: true }),
         },
+        report: {
+          description: "Report from this context only.",
+          input: {},
+          access: "context",
+          run: async () => ({ ok: true }),
+        },
       },
     })
     expect(context.actions?.["babysit-pr"]?.access).toBe("user")
     expect(context.actions?.review?.access).toBe("all")
+    expect(context.actions?.report?.access).toBe("context")
     expect(() =>
       defineContext({
         ...minimalConfig(),
@@ -278,7 +285,9 @@ describe("defineContext", () => {
           },
         },
       } as never),
-    ).toThrow('The action "babysit-pr" access must be "all" or "user".')
+    ).toThrow(
+      'The action "babysit-pr" access must be "all", "context", or "user".',
+    )
     expect(() =>
       defineContext({
         ...minimalConfig(),

@@ -26,6 +26,7 @@ import { installBoardZoomPort } from "./use-board-zoom"
 import { installExternalLinkPort } from "./external-links"
 import {
   createFakeTendClient,
+  type TendArchivedBoard,
   type TendArchivedSession,
   type TendBoardContext,
   type TendBoardMachinePin,
@@ -778,7 +779,7 @@ describe("a context's desk", () => {
     )
     const desk = view.container.querySelector("[data-reviews-desk]")!
     expect(desk.getAttribute("data-reviews-desk")).toBe("#7")
-    expect(desk.closest(".stage")).not.toBeNull()
+    expect(desk.closest(".stage")?.classList.contains("stage--desk")).toBe(true)
     expect(desk.getAttribute("data-desk-rail")).toBe("true")
     expect(desk.getAttribute("data-desk-key")).toBe("#7")
     /* The shell's chat surface, placed where the desk put it. */
@@ -2741,7 +2742,70 @@ describe("session move continuity", () => {
   })
 })
 
-describe("the Session-history drawer", () => {
+describe("the Archive drawer", () => {
+  test("lists closed boards with their owner and restores them", async () => {
+    const worker: TendBoardSession = {
+      ...aSession("sess-w1", "Worker one"),
+      conversation: {
+        program: "pi",
+        status: "idle",
+        revision: 1,
+        epoch: 1,
+        pendingRequests: 0,
+      },
+    }
+    const shelf: TendArchivedBoard[] = [
+      {
+        sessionId: worker.id,
+        boardId: "cycle-26-priorities",
+        name: "Cycle 26 Priorities",
+      },
+    ]
+    const restored: Array<{ sessionId: string; boardId: string }> = []
+    const client = createFakeTendClient(
+      ready([aContext("workers", "Workers", [worker])]),
+      {
+        boardArchive: {
+          archived: async (sessionId) =>
+            shelf.filter((board) => board.sessionId === sessionId),
+          restore: async (sessionId, boardId) => {
+            restored.push({ sessionId, boardId })
+            const index = shelf.findIndex(
+              (board) =>
+                board.sessionId === sessionId && board.boardId === boardId,
+            )
+            if (index !== -1) shelf.splice(index, 1)
+          },
+        },
+      },
+    )
+    const view = renderBoard(client)
+
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Archive" }))
+    })
+
+    const drawer = view.getByRole("dialog", { name: "Archive" })
+    expect(drawer.textContent).toContain("Closed boards")
+    expect(drawer.textContent).toContain("Cycle 26 Priorities")
+    expect(drawer.textContent).toContain("Worker one")
+
+    await act(async () => {
+      fireEvent.click(
+        view.getByRole("button", {
+          name: "Restore board Cycle 26 Priorities",
+        }),
+      )
+    })
+
+    expect(restored).toEqual([
+      { sessionId: "sess-w1", boardId: "cycle-26-priorities" },
+    ])
+    expect(view.getByRole("dialog", { name: "Archive" }).textContent).toContain(
+      "Nothing archived.",
+    )
+  })
+
   test("archive and restore round-trip through the drawer", async () => {
     const shelf: TendArchivedSession[] = []
     const restored: string[] = []
@@ -2774,10 +2838,10 @@ describe("the Session-history drawer", () => {
     })
 
     await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Archived sessions" }))
+      fireEvent.click(view.getByRole("button", { name: "Archive" }))
     })
-    const drawer = view.getByRole("dialog", { name: "Archived sessions" })
-    expect(drawer.textContent).toContain("Session history")
+    const drawer = view.getByRole("dialog", { name: "Archive" })
+    expect(drawer.textContent).toContain("History")
     expect(drawer.textContent).toContain("Worker one")
 
     await act(async () => {
@@ -2787,8 +2851,8 @@ describe("the Session-history drawer", () => {
     expect(restored).toEqual(["sess-w1"])
     /* Restore refreshes the drawer from the archive — now empty. */
     expect(
-      view.getByRole("dialog", { name: "Archived sessions" }).textContent,
-    ).toContain("No archived sessions.")
+      view.getByRole("dialog", { name: "Archive" }).textContent,
+    ).toContain("Nothing archived.")
   })
 
   test("says so when the archive cannot be read, and offers Retry", async () => {
@@ -2802,10 +2866,10 @@ describe("the Session-history drawer", () => {
     const view = renderBoard(client)
 
     await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Archived sessions" }))
+      fireEvent.click(view.getByRole("button", { name: "Archive" }))
     })
 
-    const drawer = view.getByRole("dialog", { name: "Archived sessions" })
+    const drawer = view.getByRole("dialog", { name: "Archive" })
     expect(drawer.textContent).toContain(
       "There is no daemon behind this board.",
     )
@@ -2817,18 +2881,14 @@ describe("the Session-history drawer", () => {
     const view = renderBoard(client)
 
     await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Archived sessions" }))
+      fireEvent.click(view.getByRole("button", { name: "Archive" }))
     })
     expect(
-      view.getByRole("dialog", { name: "Archived sessions" }).textContent,
-    ).toContain("No archived sessions.")
+      view.getByRole("dialog", { name: "Archive" }).textContent,
+    ).toContain("Nothing archived.")
 
-    fireEvent.click(
-      view.getByRole("button", { name: "Close archived sessions" }),
-    )
-    expect(
-      view.queryByRole("dialog", { name: "Archived sessions" }),
-    ).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Close archive" }))
+    expect(view.queryByRole("dialog", { name: "Archive" })).toBeNull()
   })
 })
 

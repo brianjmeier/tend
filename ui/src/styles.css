@@ -494,12 +494,16 @@ select:focus-visible {
   @apply grid gap-2.5 m-0 p-0;
 }
 
-.archived-sessions__body li {
-  @apply flex items-center justify-between gap-3.5 py-2.5 border-b border-dashed border-hairline list-none;
+.archived-sessions__group + .archived-sessions__group {
+  @apply mt-4 pt-4 border-t border-hairline;
 }
 
-.archived-sessions__body li:last-child {
-  @apply border-b-0;
+.archived-sessions__group h3 {
+  @apply m-0 text-muted text-label font-semibold;
+}
+
+.archived-sessions__body li {
+  @apply flex items-center justify-between gap-3.5 py-2 list-none;
 }
 
 .archived-sessions__body li > div {
@@ -811,6 +815,14 @@ select:focus-visible {
    the terminal owns its own screen. */
 .stage {
   @apply flex min-w-0 min-h-0 flex-auto flex-col gap-2.5 h-screen overflow-hidden pt-3 px-4 pb-4;
+}
+
+/* A context desk lives below the app bar, inside the board's fixed-height
+   scroll box. Unlike the ordinary conversation stage, its chat may be
+   nested below PR or ticket furniture, so the desk names this boundary
+   instead of relying on chat being its direct child. */
+.stage--desk {
+  height: 100%;
 }
 
 /* The room arrives under the flight: the terminal, the head's tools, and
@@ -1533,10 +1545,9 @@ select:focus-visible {
   @apply flex-none text-muted font-mono text-fact tracking-[0.04em];
 }
 
-/* Running and settled are compact hand marks: their full words remain in
-   the accessible name and native title, never in the narrow caption row. */
-.session-card__liveness--running,
-.session-card__liveness--settled {
+/* Lifecycle marks stay compact: their full words remain in the accessible
+   name and native title, never in the narrow caption row. */
+.session-card__liveness--running {
   @apply size-5 items-center justify-center rounded-full border border-accent-line bg-chip-bg text-accent font-hand text-[16px] leading-none tracking-normal;
 }
 
@@ -1552,15 +1563,16 @@ select:focus-visible {
   @apply py-[3px] px-[7px] border border-current rounded-[4px] text-warning-text font-sans text-stamp font-bold tracking-[0.13em] uppercase;
 }
 
-/* A settled agent's mark wears the hand (ruling 2) — quiet, lowercase,
-   the agent's own presence rather than the machine's print. */
+/* Idle is a quiet presence dot, not a circled check that could be mistaken
+   for completed work. */
 .session-card__liveness--settled {
-  @apply text-muted;
+  @apply size-3 items-center justify-center text-muted;
 }
 
 .session-card__liveness--settled::before {
-  content: "✓";
-  transform: rotate(-5deg);
+  @apply block size-1.5 rounded-full bg-current;
+  content: "";
+  opacity: 0.55;
 }
 
 @media (prefers-reduced-motion: no-preference) {

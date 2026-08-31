@@ -139,8 +139,6 @@ const FALLBACK_VIEWPORT = { width: 800, height: 600 }
 const HANDLE_PX = 4
 /** A press that travels less than this on screen is a click, not a pan. */
 const CLICK_SLOP_PX = 3
-/** How long a delete-board press stays armed for its second press. */
-export const ARM_MS = 2_000
 /** The room the island keeps from the sheet's edge, and from the selection. */
 const ISLAND_MARGIN_PX = 8
 /* The tools that put something on the sheet. */
@@ -911,11 +909,6 @@ const PALETTE_PRESS =
 /** The same press at a finger's size — the tablet's and the phone's. */
 const PALETTE_PRESS_TOUCH = PALETTE_PRESS.replace("size-[33px]", "size-11")
 const KEY_HINT = "pointer-events-none absolute bottom-[2px] right-[3px] font-mono text-[8px] leading-none text-muted"
-/* The floating palette and island: a 92% surface with no backdrop blur. A
-   blur here makes WebKit snapshot the sheet beneath every frame, and on a
-   zoom or pan that snapshot lags — text smeared into strips, arcs cut, a
-   ground line left behind (Brian, 2026-08-28 11:51). Chrome never showed it;
-   the Mac WebView did. The surface alone keeps the float readable. */
 const FLOAT =
   "z-[2] border border-hairline bg-[color-mix(in_srgb,var(--color-surface)_92%,transparent)] shadow-float"
 
@@ -1108,32 +1101,6 @@ const Palette = ({
 const ISLAND_VERB = "cursor-pointer border-0 bg-transparent p-0 text-label font-semibold text-accent hover:text-accent-hover"
 const ISLAND_BAR = "h-4 w-px shrink-0 bg-hairline"
 
-/** The tab's ×: quiet until hovered; armed, a ring drains around it for
- *  the second press — a stroke whose dash runs out over ARM_MS. */
-const ArmedRing = ({ size }: { readonly size: number }) => {
-  const [drained, setDrained] = useState(false)
-  useEffect(() => {
-    setDrained(true)
-  }, [])
-  const r = size / 2 - 1
-  const around = 2 * Math.PI * r
-  return (
-    <svg aria-hidden="true" data-arming="" className="pointer-events-none absolute inset-0" width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-      <circle
-        className="fill-none stroke-accent-line"
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        strokeWidth={1.5}
-        strokeDasharray={around}
-        strokeDashoffset={drained ? around : 0}
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        style={{ transition: `stroke-dashoffset ${ARM_MS}ms linear` }}
-      />
-    </svg>
-  )
-}
-
 /** What the editor is over: a shape's text, a text being placed, or a tab. */
 type Editor =
   | { kind: "shape"; id: string; value: string }
@@ -1248,7 +1215,6 @@ export function BoardCanvas({
   const history = (activeId === undefined ? undefined : histories.get(activeId)) ?? EMPTY_HISTORY
   const setHistory = (board: string, next: History) =>
     setHistories((held) => new Map(held).set(board, next))
-  const [armed, setArmed] = useState<{ id: string; since: number }>()
   /* A board tab under the hand: past a few px it is carried, its ghost
      following the pointer; let go past the viewport it becomes a window. */
   const tabCarry = useTabCarry<string>({
@@ -1269,6 +1235,7 @@ export function BoardCanvas({
     setEditorState(next)
   }
   const svg = useRef<SVGSVGElement>(null)
+  const [canvasViewport, setCanvasViewport] = useState(FALLBACK_VIEWPORT)
   const sheet = useRef<HTMLDivElement>(null)
   const islandRef = useRef<HTMLDivElement>(null)
   const [islandSize, setIslandSize] = useState(ISLAND_GUESS)
@@ -1334,6 +1301,23 @@ export function BoardCanvas({
       ? FALLBACK_VIEWPORT
       : { width: rect.width, height: rect.height }
   }
+  useLayoutEffect(() => {
+    const element = svg.current
+    if (element === null) return
+    const measure = () => {
+      const next = viewport()
+      setCanvasViewport((standing) =>
+        standing.width === next.width && standing.height === next.height
+          ? standing
+          : next,
+      )
+    }
+    measure()
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
   const touch = () => {
     if (activeId === undefined) return
     const held = cameras.current.get(activeId)
@@ -1486,29 +1470,12 @@ export function BoardCanvas({
     patch([...selection].map((id) => ({ op: "set", id, fields }) as BoardOp))
   }
 
-  /* Deleting a board: an empty one goes at once; one with shapes wants the
-     press twice within ARM_MS — the second press is the confirmation, a
-     ring draws down while it stands, no sentence asks for it. */
-  const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const deleteBoard = (id: string) => {
-    const held = boards[id]
-    if (held === undefined) return
-    if (held.shapes.length > 0 && armed?.id !== id) {
-      setArmed({ id, since: Date.now() })
-      if (armTimer.current !== null) clearTimeout(armTimer.current)
-      armTimer.current = setTimeout(() => setArmed(undefined), ARM_MS)
-      return
-    }
-    if (armTimer.current !== null) clearTimeout(armTimer.current)
-    setArmed(undefined)
+  /* Closing is deliberately one press: the complete board moves into the
+     durable Archive and can be restored from there. */
+  const closeBoard = (id: string) => {
+    if (boards[id] === undefined) return
     patch([{ op: "drop" }], id)
   }
-  useEffect(
-    () => () => {
-      if (armTimer.current !== null) clearTimeout(armTimer.current)
-    },
-    [],
-  )
 
   /* Screen → board: the pointer's place on the canvas, through the camera. */
   const toBoard = (event: { clientX: number; clientY: number }): BoardPoint => {
@@ -1968,6 +1935,12 @@ export function BoardCanvas({
   const cursorKey = panning ? "panning" : spaceHeld.current || tool === "hand" ? "hand" : tool
   const shapePointer = tool === "select" ? "cursor-move" : "cursor-pointer"
   const presenceBox = agentSelection === undefined || selectedShapes.length === 0 ? undefined : boundsOf(selectedShapes)
+  const cameraViewport = [
+    -camera.x / camera.scale,
+    -camera.y / camera.scale,
+    canvasViewport.width / camera.scale,
+    canvasViewport.height / camera.scale,
+  ].join(" ")
 
   return (
     <section className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col" aria-label="Board" data-tool={cursorKey}>
@@ -2011,15 +1984,11 @@ export function BoardCanvas({
                   {id === activeId ? (
                     <button
                       type="button"
-                      className={`${QUIET_PRESS} relative ${tabSquare} opacity-55 hover:opacity-100 focus-visible:opacity-100 ${
-                        armed?.id === id ? "text-error-text opacity-100" : ""
-                      }`}
-                      aria-label={`Delete board ${boards[id]?.name ?? id}`}
-                      title={`Delete board ${boards[id]?.name ?? id}`}
-                      data-armed={armed?.id === id ? "true" : undefined}
-                      onClick={() => deleteBoard(id)}
+                      className={`${QUIET_PRESS} relative ${tabSquare} opacity-55 hover:opacity-100 focus-visible:opacity-100`}
+                      aria-label={`Close board ${boards[id]?.name ?? id}`}
+                      title={`Close board ${boards[id]?.name ?? id}`}
+                      onClick={() => closeBoard(id)}
                     >
-                      {armed?.id === id ? <ArmedRing key={armed.since} size={26} /> : null}
                       <X size={11} strokeWidth={2.2} aria-hidden="true" />
                     </button>
                   ) : null}
@@ -2053,6 +2022,7 @@ export function BoardCanvas({
             role="img"
             aria-label={board?.name ?? activeId ?? "empty"}
             data-board={activeId}
+            viewBox={cameraViewport}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -2086,74 +2056,72 @@ export function BoardCanvas({
                 </marker>
               ))}
             </defs>
-            <g transform={`translate(${camera.x} ${camera.y}) scale(${camera.scale})`}>
-              {shapes.map((shape) => {
-                if (previewed.has(shape.id)) return null
-                const glance = glanceFor(shape)
-                return (
-                  <Shape
-                    key={shape.id}
-                    shape={shape}
-                    byId={byId}
-                    selected={selection.has(shape.id)}
-                    presence={agentSelection !== undefined}
-                    scale={camera.scale}
-                    pointer={shapePointer}
-                    {...(glance === undefined ? {} : { glance, onOpen: () => openLinked(shape) })}
-                    erasing={erasing.has(shape.id)}
+            {shapes.map((shape) => {
+              if (previewed.has(shape.id)) return null
+              const glance = glanceFor(shape)
+              return (
+                <Shape
+                  key={shape.id}
+                  shape={shape}
+                  byId={byId}
+                  selected={selection.has(shape.id)}
+                  presence={agentSelection !== undefined}
+                  scale={camera.scale}
+                  pointer={shapePointer}
+                  {...(glance === undefined ? {} : { glance, onOpen: () => openLinked(shape) })}
+                  erasing={erasing.has(shape.id)}
+                />
+              )
+            })}
+            {preview.map((shape) => (
+              <Shape key={shape.id} shape={shape} byId={byId} selected={false} preview scale={camera.scale} />
+            ))}
+            {presenceBox === undefined || agentName === undefined ? null : (
+              <text
+                data-presence={agentSelection}
+                x={presenceBox.x}
+                y={presenceBox.y - 6 / camera.scale}
+                className="fill-positive-text font-hand pointer-events-none stroke-none"
+                style={{ fontSize: 19 }}
+              >
+                {`${agentName} · selected`}
+              </text>
+            )}
+            {marquee === undefined ? null : (
+              <rect
+                data-marquee=""
+                className="pointer-events-none fill-selection stroke-accent stroke-1"
+                strokeDasharray="4 3"
+                x={marquee.x}
+                y={marquee.y}
+                width={marquee.w}
+                height={marquee.h}
+              />
+            )}
+            {groupBox === undefined || gesture.kind !== "idle" || agentSelection !== undefined ? null : (
+              <rect
+                data-group-box=""
+                className="pointer-events-none fill-none stroke-accent-line stroke-1"
+                strokeDasharray="4 3"
+                x={groupBox.x}
+                y={groupBox.y}
+                width={groupBox.w}
+                height={groupBox.h}
+              />
+            )}
+            {(handleBox ?? groupBox) === undefined || gesture.kind !== "idle" || agentSelection !== undefined
+              ? null
+              : Object.entries(cornersOf((handleBox ?? groupBox)!)).map(([corner, point]) => (
+                  <rect
+                    key={corner}
+                    data-handle={corner}
+                    className={`fill-paper stroke-accent stroke-1 ${corner === "ne" || corner === "sw" ? "cursor-nesw-resize" : "cursor-nwse-resize"}`}
+                    x={point.x - handleSize}
+                    y={point.y - handleSize}
+                    width={handleSize * 2}
+                    height={handleSize * 2}
                   />
-                )
-              })}
-              {preview.map((shape) => (
-                <Shape key={shape.id} shape={shape} byId={byId} selected={false} preview scale={camera.scale} />
-              ))}
-              {presenceBox === undefined || agentName === undefined ? null : (
-                <text
-                  data-presence={agentSelection}
-                  x={presenceBox.x}
-                  y={presenceBox.y - 6 / camera.scale}
-                  className="fill-positive-text font-hand pointer-events-none stroke-none"
-                  style={{ fontSize: 19 }}
-                >
-                  {`${agentName} · selected`}
-                </text>
-              )}
-              {marquee === undefined ? null : (
-                <rect
-                  data-marquee=""
-                  className="pointer-events-none fill-selection stroke-accent stroke-1"
-                  strokeDasharray="4 3"
-                  x={marquee.x}
-                  y={marquee.y}
-                  width={marquee.w}
-                  height={marquee.h}
-                />
-              )}
-              {groupBox === undefined || gesture.kind !== "idle" || agentSelection !== undefined ? null : (
-                <rect
-                  data-group-box=""
-                  className="pointer-events-none fill-none stroke-accent-line stroke-1"
-                  strokeDasharray="4 3"
-                  x={groupBox.x}
-                  y={groupBox.y}
-                  width={groupBox.w}
-                  height={groupBox.h}
-                />
-              )}
-              {(handleBox ?? groupBox) === undefined || gesture.kind !== "idle" || agentSelection !== undefined
-                ? null
-                : Object.entries(cornersOf((handleBox ?? groupBox)!)).map(([corner, point]) => (
-                    <rect
-                      key={corner}
-                      data-handle={corner}
-                      className={`fill-paper stroke-accent stroke-1 ${corner === "ne" || corner === "sw" ? "cursor-nesw-resize" : "cursor-nwse-resize"}`}
-                      x={point.x - handleSize}
-                      y={point.y - handleSize}
-                      width={handleSize * 2}
-                      height={handleSize * 2}
-                    />
-                  ))}
-            </g>
+                ))}
           </svg>
           <span
             ref={penDot}

@@ -45,6 +45,31 @@ describe("the drawn box is the target", () => {
   })
 })
 
+describe("a context desk fits beneath the app bar", () => {
+  /* A desk may place Conversation below its own PR or ticket furniture, so
+     the chat panel is not the stage's direct child. Its stage still spends
+     the board scroll box — never the full viewport hidden behind the bar. */
+  test("uses the board's available height instead of the viewport", () => {
+    expect(declaration(".stage--desk", "height")).toBe("100%")
+  })
+})
+
+describe("quiet lifecycle and archive marks", () => {
+  test("an idle agent is a dot, never a circled completion check", () => {
+    expect(rule(".session-card__liveness--settled")).not.toContain("border")
+    expect(rule(".session-card__liveness--settled::before")).toContain(
+      "rounded-full",
+    )
+    expect(declaration(".session-card__liveness--settled::before", "content")).toBe(
+      '""',
+    )
+  })
+
+  test("archive rows group with whitespace instead of dashed boxes", () => {
+    expect(rule(".archived-sessions__body li")).not.toContain("border")
+  })
+})
+
 describe("a chip is a glance token", () => {
   /* An authored chip can be a whole CI check name; it truncates rather than
      setting the width of the card it sits on. */

@@ -30,7 +30,7 @@ export type BoardDeltaRow = {
 }
 
 export type BoardDelta = {
-  /** The whole block, header included; empty when there are no boards. */
+  /** The whole block, header included; empty when no board changed. */
   readonly text: string
   readonly rows: readonly BoardDeltaRow[]
   /** What to remember once the message is accepted. */
@@ -88,7 +88,6 @@ export const describeBoards = (
     next.set(id, { revision: board.revision, shapes: current })
     if (before !== undefined && before.revision === board.revision) {
       rows.push({ board: id, label, revision: board.revision, changes: 0, unchanged: true })
-      lines.push(`board ${label} @${board.revision} unchanged`)
       continue
     }
     const changed: string[] = []

@@ -39,7 +39,6 @@ const model = (overrides: Partial<ChatModel> = {}): ChatModel => ({
   live: null,
   queued: [],
   pendingRequests: [],
-  answered: [],
   statusLines: [],
   exit: null,
   notices: [],

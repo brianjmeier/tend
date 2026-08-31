@@ -46,8 +46,6 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
-import { SessionStatusGlyph } from "./session-status"
-
 import { IconActionButton } from "./controls"
 import {
   EMPTY_SELECTION,
@@ -1810,9 +1808,9 @@ export function RegionActions({ children }: { readonly children: ReactNode }) {
 
 /** A switch: the word, then a track and a knob — accent when on. The flip
  *  is live only while `onFlip` is given; without it the switch is drawn
- *  where it stands, dimmed and inert. While `busy`, the leaf sways beside
- *  it and the switch keeps showing the state last confirmed until the
- *  redraw flips it. */
+ *  where it stands, dimmed and inert. While `busy`, the leaf sways inside
+ *  the fixed-width track and the switch keeps showing the state last
+ *  confirmed until the redraw flips it. */
 export function Switch({
   label,
   on,
@@ -1843,12 +1841,20 @@ export function Switch({
         onClick={() => onFlip?.(!on)}
         className={`relative h-4 w-[30px] shrink-0 cursor-[inherit] rounded-full border-0 p-0 transition-colors ${on ? "bg-accent" : "bg-line"}`}
       >
-        <span
-          aria-hidden="true"
-          className={`absolute left-0.5 top-0.5 size-3 rounded-full bg-paper shadow-[0_1px_2px_rgba(0,0,0,.25)] transition-transform ${on ? "translate-x-3.5" : "translate-x-0"}`}
-        />
+        {busy === true ? (
+          <span
+            aria-hidden="true"
+            className={`absolute inset-0 grid place-items-center ${on ? "text-paper" : "text-muted"}`}
+          >
+            <Leaf className="tend-loader__leaf" size={13} />
+          </span>
+        ) : (
+          <span
+            aria-hidden="true"
+            className={`absolute left-0.5 top-0.5 size-3 rounded-full bg-paper shadow-[0_1px_2px_rgba(0,0,0,.25)] transition-transform ${on ? "translate-x-3.5" : "translate-x-0"}`}
+          />
+        )}
       </button>
-      {busy === true ? <TendLoader label={`Switching ${label.toLowerCase()}…`} /> : null}
     </label>
   )
 }
@@ -1994,6 +2000,23 @@ export function SessionTitle({
   readonly session: TendBoardSession
 }) {
   return <span className="session-card__title">{titleOf(session)}</span>
+}
+
+/** The compact status mark shared by cards, title bars, and phone rows. */
+export function SessionStatusGlyph({
+  status,
+}: {
+  readonly status: "running" | "settled"
+}) {
+  const label = status === "settled" ? "idle" : status
+
+  return (
+    <span
+      className={`session-card__liveness session-card__liveness--${status}`}
+      aria-label={label}
+      title={label}
+    />
+  )
 }
 
 /** What Tend knows about the session. A stopped process is an ordinary resting

@@ -46,6 +46,28 @@ describe("the advertised states", () => {
 })
 
 describe("the states themselves", () => {
+  test("archived holds a restorable closed board for a live conversation", async () => {
+    const state = getVisualState("archived")
+    const options = getVisualClientOptions("archived")
+    const owner = state.snapshot?.contexts
+      .flatMap((context) => context.sessions)
+      .find((session) => session.id === "sess-plan")
+
+    expect(owner?.conversation).toBeDefined()
+    expect(await options?.boardArchive?.archived("sess-plan")).toEqual([
+      {
+        sessionId: "sess-plan",
+        boardId: "cycle-26-priorities",
+        name: "Cycle 26 Priorities",
+      },
+    ])
+    await options?.boardArchive?.restore(
+      "sess-plan",
+      "cycle-26-priorities",
+    )
+    expect(await options?.boardArchive?.archived("sess-plan")).toEqual([])
+  })
+
   test("populated is a ready board of three contexts", () => {
     const state = getVisualState("populated")
 

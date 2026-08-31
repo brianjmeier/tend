@@ -13,6 +13,7 @@ import type { BoardOp } from "../../src/tend/index"
 import type {
   FakeTendClient,
   FakeTendClientOptions,
+  TendBoardArchivePort,
   TendArchivedSession,
   TendBoardContext,
   TendBoardMachinePin,
@@ -512,10 +513,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "chat-queued-dark": ready(queuedContexts, "dark"),
   machines: ready(machineContexts, "light", machinePins),
   "machines-dark": ready(machineContexts, "dark", machinePins),
-  /* The Session-history drawer's world: open it from the app bar's box; the
-     entries come from this fixture's client options, not the snapshot. */
-  archived: ready(populatedContexts),
-  "archived-dark": ready(populatedContexts, "dark"),
+  /* The Archive drawer's world: live conversations let it read closed
+     boards while the other entries come from the fixture's client ports. */
+  archived: ready(whiteboardContexts),
+  "archived-dark": ready(whiteboardContexts, "dark"),
   connecting: { status: "connecting" },
   "build-skew": {
     status: "unavailable",
@@ -582,6 +583,32 @@ const archivedSessionVerbs: TendSessionVerbsPort = {
   ...unstagedVerbs,
   restore: () => Promise.resolve(),
   archived: () => Promise.resolve(archivedEntries),
+}
+
+const archivedBoardEntries = [
+  {
+    sessionId: "sess-plan",
+    boardId: "cycle-26-priorities",
+    name: "Cycle 26 Priorities",
+  },
+]
+
+const archivedBoardPort = (): TendBoardArchivePort => {
+  const shelf = [...archivedBoardEntries]
+  return {
+    archived: (sessionId) =>
+      Promise.resolve(
+        shelf.filter((board) => board.sessionId === sessionId),
+      ),
+    restore: (sessionId, boardId) => {
+      const index = shelf.findIndex(
+        (board) =>
+          board.sessionId === sessionId && board.boardId === boardId,
+      )
+      if (index !== -1) shelf.splice(index, 1)
+      return Promise.resolve()
+    },
+  }
 }
 
 /* The mail state's daemon: one session's mailbox answered a page at a time,
@@ -663,4 +690,9 @@ async function applyWhiteboardPatch(input: {
 /** The fake-client options a state needs beside its snapshot, when it does. */
 export const getVisualClientOptions = (
   name: string,
-): FakeTendClientOptions | undefined => visualClientOptions[name]
+): FakeTendClientOptions | undefined => {
+  const options = visualClientOptions[name]
+  return name === "archived" || name === "archived-dark"
+    ? { ...options, boardArchive: archivedBoardPort() }
+    : options
+}

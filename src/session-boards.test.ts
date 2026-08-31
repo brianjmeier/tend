@@ -276,7 +276,7 @@ describe("board.patch", () => {
     await writer.close()
   })
 
-  test("drop removes a board; the last one dropped leaves absence, and nothing follows a drop", async () => {
+  test("drop archives a board whole; restore returns it, and nothing follows a drop", async () => {
     const { writer, boards, boardsOf } = await world()
     for (const board of ["one", "two"]) {
       await boards.patch({ session: "sess-plan", board, ops: [{ op: "add", shape: rect("a") }] }, user)
@@ -285,12 +285,58 @@ describe("board.patch", () => {
     await expect(
       boards.patch({ session: "sess-plan", board: "one", ops: [{ op: "drop" }, { op: "clear" }] }, user),
     ).rejects.toThrow(/was dropped by an earlier op/)
-    await boards.patch({ session: "sess-plan", board: "one", ops: [{ op: "drop" }] }, user)
+    await boards.patch({
+      session: "sess-plan",
+      board: "one",
+      ops: [{ op: "rename", name: "Closed plan" }, { op: "drop" }],
+    }, user)
     expect(Object.keys(boardsOf("sess-plan") as object)).toEqual(["two"])
+    const archived = writer.current().contexts[0]!.sessions[0]!.run
+    if (archived?.kind !== "conversation") throw new Error("unreachable")
+    expect(
+      (archived as typeof archived & { archivedBoards?: BoardsRecord }).archivedBoards,
+    ).toEqual({
+      one: { revision: 1, name: "Closed plan", shapes: [rect("a")] },
+    })
+    expect(await boards.archived({ session: "sess-plan" }, user)).toEqual({
+      boards: [
+        { sessionId: "sess-plan", boardId: "one", name: "Closed plan" },
+      ],
+    })
+    await expect(
+      boards.archived({ session: "sess-plan" }, worker),
+    ).rejects.toThrow(/only its own closed boards/)
+
+    await boards.patch({
+      session: "sess-plan",
+      board: "one",
+      ops: [{ op: "restore" }],
+    }, user)
+    expect(Object.keys(boardsOf("sess-plan") as object)).toEqual(["two", "one"])
+    expect(boardsOf("sess-plan")?.one).toEqual({
+      revision: 2,
+      name: "Closed plan",
+      shapes: [rect("a")],
+    })
+    const restored = writer.current().contexts[0]!.sessions[0]!.run
+    if (restored?.kind !== "conversation") throw new Error("unreachable")
+    expect(
+      (restored as typeof restored & { archivedBoards?: BoardsRecord })
+        .archivedBoards,
+    ).toBeUndefined()
+    expect(await boards.archived({ session: "sess-plan" }, user)).toEqual({
+      boards: [],
+    })
+
     await boards.patch({ session: "sess-plan", board: "two", ops: [{ op: "drop" }] }, user)
-    expect(boardsOf("sess-plan")).toBeUndefined()
+    expect(Object.keys(boardsOf("sess-plan") as object)).toEqual(["one"])
     const record = writer.current().contexts[0]!.sessions[0]!.run
-    expect(record !== undefined && "boards" in record).toBe(false)
+    if (record?.kind !== "conversation") throw new Error("unreachable")
+    expect(
+      (record as typeof record & { archivedBoards?: BoardsRecord }).archivedBoards,
+    ).toEqual({
+      two: { revision: 1, shapes: [rect("a")] },
+    })
     await writer.close()
   })
 
@@ -430,13 +476,42 @@ describe("board.patch", () => {
     expect(board.boards?.plan?.shapes[0]?.link).toEqual({ session: "sess-new" })
     /* The link is judged again against the document it lands in. */
     expect(() => linkShapeInDocument(linked, link, user, "sess-other")).toThrow(/already stands for "sess-new"/)
-    /* A session that never stood takes its link back; untouched boards are untouched. */
-    const unlinked = unlinkSessionInDocument(linked, "sess-new").contexts[0]!.sessions[0]!.run
+    /* A session that never stood takes its link back, including from a board
+       closed before the session left; untouched boards stay untouched. */
+    const standing = linked.contexts[0]!.sessions[0]!.run
+    if (standing?.kind !== "conversation") throw new Error("unreachable")
+    const withArchived: StateDocument = {
+      ...linked,
+      contexts: linked.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((candidate) =>
+          candidate.id === "sess-plan"
+            ? {
+                ...candidate,
+                run: {
+                  ...standing,
+                  archivedBoards: {
+                    closed: { ...standing.boards!.plan!, revision: 10 },
+                  },
+                },
+              }
+            : candidate,
+        ),
+      })),
+    }
+    const unlinked = unlinkSessionInDocument(withArchived, "sess-new")
+      .contexts[0]!.sessions[0]!.run
     if (unlinked?.kind !== "conversation") throw new Error("unreachable")
     expect(unlinked.boards?.plan?.revision).toBe(3)
     expect("link" in (unlinked.boards?.plan?.shapes[0] ?? {})).toBe(false)
     expect(unlinked.boards?.plan?.shapes[1]?.link).toEqual({ session: "sess-worker" })
-    expect(unlinkSessionInDocument(linked, "sess-unknown")).toEqual(linked)
+    expect(unlinked.archivedBoards?.closed?.revision).toBe(11)
+    expect(
+      "link" in (unlinked.archivedBoards?.closed?.shapes[0] ?? {}),
+    ).toBe(false)
+    expect(unlinkSessionInDocument(withArchived, "sess-unknown")).toEqual(
+      withArchived,
+    )
     await writer.close()
   })
 

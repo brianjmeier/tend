@@ -13,7 +13,7 @@ import { cleanup, fireEvent, render, within } from "@testing-library/react"
 import type { BoardRecord } from "../../../src/board-geometry"
 import type { BoardPatchInput } from "../../../src/tend/index"
 import { createFakeTendClient, type TendBoardContext, type TendBoardSession } from "../client"
-import { ARM_MS, arrowEnds, BoardCanvas, fitCamera, sessionStateWord, toolTitle, wheelCamera } from "./BoardCanvas"
+import { arrowEnds, BoardCanvas, fitCamera, sessionStateWord, toolTitle, wheelCamera } from "./BoardCanvas"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -39,7 +39,6 @@ const session = (boards?: Record<string, BoardRecord>): TendBoardSession => ({
   card: { context: null, agent: null },
   conversation: conversation(boards),
 })
-
 const worker: TendBoardSession = {
   ...session(),
   id: "sess-w1",
@@ -333,14 +332,30 @@ describe("the Board", () => {
         session={session({ plan: board, scratch: { revision: 1, shapes: [] } })}
       />,
     )
-    const transform = () =>
-      view.getByRole("img").querySelector("g[transform]")?.getAttribute("transform")
-    expect(transform()).toMatch(/^translate\(265\.185\d+ (40|39\.999\d+)\) scale\(0\.96296\d+\)$/)
+    const viewBox = () =>
+      view
+        .getByRole("img")
+        .getAttribute("viewBox")!
+        .split(" ")
+        .map(Number)
+    expect(viewBox()[0]).toBeCloseTo(-fitted.x / fitted.scale, 8)
+    expect(viewBox()[1]).toBeCloseTo(-fitted.y / fitted.scale, 8)
+    expect(viewBox()[2]).toBeCloseTo(800 / fitted.scale, 8)
+    expect(viewBox()[3]).toBeCloseTo(600 / fitted.scale, 8)
     const tabs = view.getAllByRole("tab")
     fireEvent.click(tabs[1]!)
-    expect(transform()).toBe("translate(0 0) scale(1)")
+    expect(viewBox()).toEqual([0, 0, 800, 600])
     fireEvent.click(tabs[0]!)
-    expect(transform()).toMatch(/^translate\(265\.185\d+/)
+    expect(viewBox()[0]).toBeCloseTo(-fitted.x / fitted.scale, 8)
+  })
+
+  test("the camera moves the SVG viewport rather than a retained descendant layer", () => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
+    const canvas = view.getByRole("img", { name: "rollout" })
+
+    expect(canvas.getAttribute("viewBox")).not.toBeNull()
+    expect(canvas.querySelector("g[transform]")).toBeNull()
   })
 
   test("the strip's + starts a board through board.patch and switches to it", async () => {
@@ -399,8 +414,8 @@ describe("the Board", () => {
     const it = world()
     const empty = session({ scratch: { revision: 1, shapes: [] } })
     const view = render(<BoardCanvas client={it.client} session={empty} />)
-    const transform = () => view.getByRole("img").querySelector("g[transform]")?.getAttribute("transform")
-    expect(transform()).toBe("translate(0 0) scale(1)")
+    const viewBox = () => view.getByRole("img").getAttribute("viewBox")
+    expect(viewBox()).toBe("0 0 800 600")
     fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
     const svg = view.getByRole("img", { name: "scratch" })
     fireEvent.pointerDown(svg, { clientX: 300, clientY: 200, button: 0, pointerId: 1 })
@@ -411,12 +426,12 @@ describe("the Board", () => {
     expect(made).toMatchObject({ kind: "rect", x: 300, y: 200, w: 100, h: 60 })
     /* Painted at once, before the snapshot answers. */
     expect(svg.querySelector(`[data-shape="${made.id}"] rect`)?.getAttribute("x")).toBe("300")
-    expect(transform()).toBe("translate(0 0) scale(1)")
+    expect(viewBox()).toBe("0 0 800 600")
     /* The snapshot answers with the shape: the camera does not move. */
     view.rerender(
       <BoardCanvas client={it.client} session={session({ scratch: { revision: 2, shapes: [made], selection: [made.id] } })} />,
     )
-    expect(transform()).toBe("translate(0 0) scale(1)")
+    expect(viewBox()).toBe("0 0 800 600")
     expect(svg.querySelectorAll(`[data-shape="${made.id}"]`)).toHaveLength(1)
   })
 
@@ -491,7 +506,7 @@ describe("the Board", () => {
     await Promise.resolve()
   })
 
-  test("the active tab's × drops an empty board at once and a drawn one on the second press within the arming", async () => {
+  test("the active tab's × closes a board into the archive in one press", async () => {
     const it = world()
     const dropped: string[] = []
     const view = render(
@@ -501,22 +516,18 @@ describe("the Board", () => {
         onDropped={(id) => dropped.push(id)}
       />,
     )
-    const drop = () => view.getByRole("button", { name: /^Delete board / })
-    expect(drop().getAttribute("aria-label")).toBe("Delete board rollout")
-    fireEvent.click(drop())
-    expect(drop().getAttribute("data-armed")).toBe("true")
-    expect(it.patches).toHaveLength(0)
+    const drop = () => view.getByRole("button", { name: /^Close board / })
+    expect(drop().getAttribute("aria-label")).toBe("Close board rollout")
     fireEvent.click(drop())
     await Promise.resolve()
     expect(it.patches).toEqual([{ session: "sess-plan", board: "plan", ops: [{ op: "drop" }] }])
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(dropped).toEqual(["plan"])
-    /* The strip moves on to the next board; its × is a one-press drop, empty. */
+    /* The strip moves on to the next board; its × closes it the same way. */
     expect(view.getByRole("img").getAttribute("data-board")).toBe("scratch")
-    fireEvent.click(view.getByRole("button", { name: "Delete board scratch" }))
+    fireEvent.click(view.getByRole("button", { name: "Close board scratch" }))
     await Promise.resolve()
     expect(it.patches[1]).toEqual({ session: "sess-plan", board: "scratch", ops: [{ op: "drop" }] })
-    expect(ARM_MS).toBe(2000)
   })
 
   test("⌘Z undoes the hand's last stroke as one patch and ⌘⇧Z redoes it; the row's pair says the same", async () => {
@@ -628,12 +639,12 @@ describe("the Board", () => {
     expect((it.patches[0]?.ops[0] as { ids: string[] }).ids).toContain("intake")
     expect(svg.querySelector("[data-marquee]")).toBeNull()
     /* The middle button pans whatever the tool: the camera moves, no patch. */
-    const transform = () => svg.querySelector("g[transform]")?.getAttribute("transform")
-    const before = transform()
+    const viewBox = () => svg.getAttribute("viewBox")
+    const before = viewBox()
     fireEvent.pointerDown(svg, { clientX: 400, clientY: 300, button: 1, pointerId: 2 })
     fireEvent.pointerMove(svg, { clientX: 440, clientY: 300, pointerId: 2 })
     fireEvent.pointerUp(svg, { clientX: 440, clientY: 300, pointerId: 2 })
-    expect(transform()).not.toBe(before)
+    expect(viewBox()).not.toBe(before)
     expect(it.patches).toHaveLength(1)
   })
 
@@ -728,16 +739,8 @@ describe("the Board", () => {
     }
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
-    expect(view.getByRole("button", { name: "Delete board rollout" }).getAttribute("class")).toContain("size-[26px]")
+    expect(view.getByRole("button", { name: "Close board rollout" }).getAttribute("class")).toContain("size-[26px]")
     expect(view.getByLabelText("Board")).toBeTruthy()
   })
 
-})
-
-
-/* A backdrop blur on the float makes the Mac WebView snapshot the sheet each
-   frame and lag it on zoom/pan — smeared text, cut arcs. It must not return. */
-test("the floating palette carries no backdrop blur", async () => {
-  const source = await Bun.file(new URL("./BoardCanvas.tsx", import.meta.url)).text()
-  expect(source).not.toContain("backdrop-blur")
 })

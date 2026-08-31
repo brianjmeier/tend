@@ -73,7 +73,7 @@ describe("describeBoards", () => {
     expect(withBoardDelta("draw it", delta)).toBe(`draw it\n\n${delta.text}`)
   })
 
-  test("after a send, only what moved prints; an unmoved board is one line; nothing appends with no boards", () => {
+  test("after a send, only what moved prints; an unmoved board appends nothing", () => {
     const first = describeBoards({ pipeline: plan(1, [rect("a", 0, "intake"), rect("b", 200)]) }, new Map())
     const second = describeBoards(
       { pipeline: plan(2, [rect("a", 40, "intake"), rect("c", 400, "deliver")]) },
@@ -84,7 +84,7 @@ describe("describeBoards", () => {
     )
     expect(second.rows[0]?.changes).toBe(3)
     const third = describeBoards({ pipeline: plan(2, [rect("a", 40, "intake"), rect("c", 400, "deliver")]) }, second.next)
-    expect(third.text).toBe("[tend board]\nboard pipeline @2 unchanged")
+    expect(third.text).toBe("")
     expect(third.rows[0]?.unchanged).toBe(true)
     const none = describeBoards(undefined, third.next)
     expect(none.text).toBe("")
@@ -114,9 +114,7 @@ describe("speakWithBoards", () => {
     /* Not remembered (a refused prompt): the next speech lists it all again. */
     expect(speakWithBoards(memory, "sess-1", boards, "again").spoken).toBe(first.spoken.replace("draw it", "again"))
     first.remember()
-    expect(speakWithBoards(memory, "sess-1", boards, "again").spoken).toBe(
-      "again\n\n[tend board]\nboard pipeline @1 unchanged",
-    )
+    expect(speakWithBoards(memory, "sess-1", boards, "again").spoken).toBe("again")
     /* Another session has its own memory. */
     expect(speakWithBoards(memory, "sess-2", boards, "hi").spoken).toContain('a rect 0,0 140×60 "intake"')
     expect(speakWithBoards(memory, "sess-1", undefined, "no boards").spoken).toBe("no boards")

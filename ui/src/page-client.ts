@@ -464,6 +464,7 @@ export const createPageTendClient = (
     releaseContext: ports.releaseContext,
     configureContext: ports.configureContext,
     patchBoard: ports.patchBoard,
+    boardArchive: ports.boardArchive,
     presence: ports.presence,
     sessions: ports.sessions,
     attachment: {

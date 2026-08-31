@@ -12,6 +12,7 @@ import { decodeGatewayStatus } from "../../src/phone-gateway-wire"
 import type {
   TendBoardViewerFace,
   TendArchivedSession,
+  TendArchivedBoard,
   TendBoardPresencePort,
   TendChatPort,
   TendClientPort,
@@ -65,6 +66,27 @@ const decodeArchivedSessions = (
       contextId: entry.contextId,
       id: entry.id,
       displayName: entry.displayName,
+    }
+  })
+}
+
+const decodeArchivedBoards = (value: unknown): readonly TendArchivedBoard[] => {
+  if (!isObject(value) || !Array.isArray(value.boards)) {
+    throw new Error("The daemon answered a malformed archived-boards list.")
+  }
+  return value.boards.map((entry) => {
+    if (
+      !isObject(entry) ||
+      typeof entry.sessionId !== "string" ||
+      typeof entry.boardId !== "string" ||
+      (entry.name !== undefined && typeof entry.name !== "string")
+    ) {
+      throw new Error("The daemon answered a malformed archived-boards list.")
+    }
+    return {
+      sessionId: entry.sessionId,
+      boardId: entry.boardId,
+      ...(entry.name === undefined ? {} : { name: entry.name }),
     }
   })
 }
@@ -123,6 +145,7 @@ export interface ProcedurePorts {
   readonly releaseContext: TendClientPort["releaseContext"]
   readonly configureContext: TendClientPort["configureContext"]
   readonly patchBoard: TendClientPort["patchBoard"]
+  readonly boardArchive: TendClientPort["boardArchive"]
   readonly presence: TendBoardPresencePort
   readonly sessions: TendClientPort["sessions"]
   readonly chatVerbs: ChatVerbs
@@ -145,6 +168,19 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     },
     patchBoard: async (input: BoardPatchInput) => {
       await call("board.patch", input)
+    },
+    boardArchive: {
+      archived: async (sessionId) =>
+        decodeArchivedBoards(
+          await call("boards.archived", { session: sessionId }),
+        ),
+      restore: async (sessionId, boardId) => {
+        await call("board.patch", {
+          session: sessionId,
+          board: boardId,
+          ops: [{ op: "restore" }],
+        })
+      },
     },
     presence: {
       present: async (input) => decodeViewerFace(await call("boards.present", input), input.viewer),

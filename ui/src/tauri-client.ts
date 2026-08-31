@@ -876,6 +876,7 @@ export const createTauriTendClient = (
     releaseContext: ports.releaseContext,
     configureContext: ports.configureContext,
     patchBoard: ports.patchBoard,
+    boardArchive: ports.boardArchive,
     presence: ports.presence,
     sessions: ports.sessions,
     /* The conversation surface (chat-surface S7): the stream rides its own

@@ -161,6 +161,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "SessionMail",
     "SessionRow",
     "SessionState",
+    "SessionStatusGlyph",
     "SessionTitle",
     "SkeletonCard",
     "Stack",
