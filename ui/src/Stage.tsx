@@ -22,7 +22,7 @@
  * second look without losing the first.
  */
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import type { TendAppearance } from "./appearance"
 import type { TendBoardSession, TendClientPort, TendBoardContext } from "./client"
@@ -33,6 +33,7 @@ import {
   subscribeBoardPreferences,
 } from "./board-preferences"
 import { AddBoardButton, BoardCanvas, startBoard } from "./boards/BoardCanvas"
+import { DESKTOP_HAND } from "./boards/BoardHands"
 import { ChatPanel } from "./chat/ChatPanel"
 import { TendLoader } from "./tend-ui"
 import { TerminalAttachmentPanel } from "./TerminalAttachmentPanel"
@@ -45,10 +46,22 @@ export function Stage({
   resolveSession,
   contexts,
   onOpenSession,
+  onCarryOutBoard,
+  boards: boardsWanted = true,
   visible,
 }: {
   readonly client: TendClientPort
   readonly appearance: TendAppearance
+  /** Whether a conversation's whiteboards split the stage. The phone draws
+   *  its boards on a screen of their own and asks for the chat alone. */
+  readonly boards?: boolean
+  /** A board tab let go past the window's edge: the drawing carried out
+   *  into a window of its own at that screen point. */
+  readonly onCarryOutBoard?: (
+    sessionId: string,
+    boardId: string,
+    screen: { readonly x: number; readonly y: number },
+  ) => void
   /** Absent when the focused session left the snapshot mid-focus. */
   readonly session: TendBoardSession | undefined
   /** The session's context as the snapshot holds it — its defaults are the
@@ -116,7 +129,7 @@ export function Stage({
        one press that starts a board. The split overrides the stage's own
        column with important utilities: `.stage` is an unlayered rule and
        would otherwise outrank the utilities layer. */
-    const boards = session.conversation.boards !== undefined
+    const boards = session.conversation.boards !== undefined && boardsWanted
     return (
       <section
         ref={stageRef}
@@ -137,9 +150,18 @@ export function Stage({
               key={`board-${session.id}`}
               client={client}
               session={session}
+              viewer={DESKTOP_HAND}
               {...(resolveSession === undefined ? {} : { resolveSession })}
               {...(contexts === undefined ? {} : { contexts })}
               {...(onOpenSession === undefined ? {} : { onOpenSession })}
+              {...(onCarryOutBoard === undefined
+                ? {}
+                : {
+                    onCarryOut: (
+                      screen: { readonly x: number; readonly y: number },
+                      boardId: string,
+                    ) => onCarryOutBoard(session.id, boardId, screen),
+                  })}
             />
             {/* The edge between the drawing and the chat is the hand's:
                 drag it, double-click it to reset. Nothing scales; the

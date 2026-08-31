@@ -25,6 +25,8 @@
  * start from a known one.
  */
 
+import type { BoardRef, DetachedSubject, WindowFrame } from "./own-window"
+import { sameDetachedSubject } from "./own-window"
 import {
   parseWorkspaceTree,
   pruneDeparted,
@@ -69,6 +71,16 @@ export type BoardPreferences = {
    *  context's own desk. Absent is the Board whole. Restored only once a
    *  snapshot says the place still exists. */
   readonly focus?: BoardFocus
+  /** The windows carried out of the main one — a context tab, a worker's
+   *  board — with where each stood. Reopened at boot once a snapshot says
+   *  the subject still exists. Absent is none. */
+  readonly detached?: readonly DetachedWindowMemory[]
+}
+
+/** One detached window as the board remembers it. */
+export type DetachedWindowMemory = {
+  readonly subject: DetachedSubject
+  readonly frame: WindowFrame
 }
 
 /** What stood on the stage: a session opened from a context, or a desk key
@@ -255,6 +267,71 @@ const focusIn = (value: unknown): BoardFocus | undefined => {
   return undefined
 }
 
+const frameIn = (value: unknown): WindowFrame | undefined => {
+  if (typeof value !== "object" || value === null) return undefined
+  const { x, y, width, height } = value as Record<string, unknown>
+  if (
+    typeof x !== "number" ||
+    typeof y !== "number" ||
+    typeof width !== "number" ||
+    typeof height !== "number" ||
+    ![x, y, width, height].every(Number.isFinite) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return undefined
+  }
+  return { x, y, width, height }
+}
+
+const detachedSubjectIn = (value: unknown): DetachedSubject | undefined => {
+  if (typeof value !== "object" || value === null) return undefined
+  const { kind, contextId, sessionId, boardId, id, boards } = value as Record<string, unknown>
+  if (kind === "context" && typeof contextId === "string" && contextId !== "") {
+    return { kind: "context", contextId }
+  }
+  if (kind === "boards" && typeof id === "string" && id !== "" && Array.isArray(boards)) {
+    const refs = boards.flatMap((entry) => {
+      const ref = boardRefIn(entry)
+      return ref === undefined ? [] : [ref]
+    })
+    return refs.length === 0 ? undefined : { kind: "boards", id, boards: refs }
+  }
+  /* The shape before a window held several boards: one board, its window
+     named after it. One that named no board cannot be placed — dropped. */
+  if (kind === "board" && typeof sessionId === "string" && sessionId !== "") {
+    return typeof boardId === "string" && boardId !== ""
+      ? { kind: "boards", id: `${sessionId}.${boardId}`, boards: [{ sessionId, boardId }] }
+      : undefined
+  }
+  return undefined
+}
+
+const boardRefIn = (value: unknown): BoardRef | undefined => {
+  if (typeof value !== "object" || value === null) return undefined
+  const { sessionId, boardId } = value as Record<string, unknown>
+  return typeof sessionId === "string" &&
+    sessionId !== "" &&
+    typeof boardId === "string" &&
+    boardId !== ""
+    ? { sessionId, boardId }
+    : undefined
+}
+
+/* Each remembered window must carry a subject and a frame; a malformed
+   entry is dropped alone, never the list. */
+const detachedIn = (value: unknown): readonly DetachedWindowMemory[] => {
+  if (!Array.isArray(value)) return []
+  const memories: DetachedWindowMemory[] = []
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) continue
+    const subject = detachedSubjectIn((entry as Record<string, unknown>).subject)
+    const frame = frameIn((entry as Record<string, unknown>).frame)
+    if (subject !== undefined && frame !== undefined) memories.push({ subject, frame })
+  }
+  return memories
+}
+
 const load = (): BoardPreferences => {
   const store = currentStore()
   if (store === null) return EMPTY
@@ -267,7 +344,7 @@ const load = (): BoardPreferences => {
     return EMPTY
   }
   if (typeof document !== "object" || document === null) return EMPTY
-  const { appearance, collapsed, orders, workspace, zoom, rail, chatColumn, focus } =
+  const { appearance, collapsed, orders, workspace, zoom, rail, chatColumn, focus, detached } =
     document as {
       readonly appearance?: unknown
       readonly collapsed?: unknown
@@ -277,7 +354,9 @@ const load = (): BoardPreferences => {
       readonly rail?: unknown
       readonly chatColumn?: unknown
       readonly focus?: unknown
+      readonly detached?: unknown
     }
+  const detachedWindows = detachedIn(detached)
   const cardOrders = new Map<string, readonly string[]>()
   if (typeof orders === "object" && orders !== null) {
     for (const [contextId, value] of Object.entries(orders)) {
@@ -299,6 +378,7 @@ const load = (): BoardPreferences => {
       ? {}
       : { workspace: workspaceSlice }),
     ...(focusIn(focus) === undefined ? {} : { focus: focusIn(focus) }),
+    ...(detachedWindows.length === 0 ? {} : { detached: detachedWindows }),
   }
 }
 
@@ -331,6 +411,9 @@ const serialize = (preferences: BoardPreferences): string =>
               ? { contextId: preferences.focus.contextId, desk: preferences.focus.desk }
               : { contextId: preferences.focus.contextId, sessionId: preferences.focus.sessionId },
         }),
+    ...(preferences.detached === undefined || preferences.detached.length === 0
+      ? {}
+      : { detached: preferences.detached }),
   })
 
 let snapshot: BoardPreferences | null = null
@@ -534,6 +617,41 @@ export const setBoardFocus = (focus: BoardFocus | null): void =>
           ? { contextId: focus.contextId, desk: focus.desk }
           : { contextId: focus.contextId, sessionId: focus.sessionId },
     }
+  })
+
+/** A window carried out: remembered with its frame, one entry per subject. */
+export const rememberDetachedWindow = (memory: DetachedWindowMemory): void =>
+  commit((current) => ({
+    ...current,
+    detached: [
+      ...(current.detached ?? []).filter(
+        (entry) => !sameDetachedSubject(entry.subject, memory.subject),
+      ),
+      memory,
+    ],
+  }))
+
+/** A window of boards told what it holds now — its frame stays. */
+export const updateDetachedBoards = (id: string, boards: readonly BoardRef[]): void =>
+  commit((current) => ({
+    ...current,
+    detached: (current.detached ?? []).map((entry) =>
+      entry.subject.kind === "boards" && entry.subject.id === id
+        ? { ...entry, subject: { ...entry.subject, boards } }
+        : entry,
+    ),
+  }))
+
+/** A window closed, or its subject gone: forgotten. A window of boards is
+ *  named by its handle alone. */
+export const forgetDetachedWindow = (subject: DetachedSubject): void =>
+  commit((current) => {
+    const kept = (current.detached ?? []).filter(
+      (entry) => !sameDetachedSubject(entry.subject, subject),
+    )
+    if (kept.length === (current.detached ?? []).length) return current
+    const { detached: _, ...rest } = current
+    return kept.length === 0 ? rest : { ...rest, detached: kept }
   })
 
 /**

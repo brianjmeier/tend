@@ -1,0 +1,488 @@
+/**
+ * The HTTP client: the daemon's `/v1` routes over plain `fetch` from a page
+ * the daemon (or the dev server's socket proxy) served — same origin,
+ * relative paths, the wire decoders the app trusts.
+ *
+ * Two doors share it. The live harness rides the dev server's unix-socket
+ * proxy with no credential (the socket holder is the user). The phone rides
+ * the daemon's network arm, where the rule inverts: every `/v1` request
+ * carries the session cookie the daemon set (HttpOnly — this code never
+ * sees it, it only asks `fetch` to include it), a 401 `session-expired`
+ * is quietly answered by proving the device again through the session
+ * port, and a 401 `device-unpaired` means the daemon no longer knows this
+ * device — the pairing screen's cue, never a retry's.
+ *
+ * Settings are the browser's guess (no shell to ask). Terminal attachments
+ * need the shell's PTY bridge, so here they answer `attachment-unavailable`
+ * instead of pretending.
+ */
+
+import { CONTEXT_VIEW_ROUTE_PATTERN } from "../../src/context-view-surface"
+import {
+  DEVICE_UNPAIRED_CODE,
+  SESSION_EXPIRED_CODE,
+} from "../../src/phone-gateway-wire"
+import { createBoardStreamByteConsumer } from "./board-stream"
+import { createChatStreamConsumer } from "./chat/chat-stream"
+import type { SessionPort } from "./device-credential"
+import type { FetchLike } from "./pairing"
+import type {
+  TendChatPort,
+  TendClientPort,
+  TendClientState,
+  TendReloadReceipt,
+  TendSettings,
+} from "./client"
+import { wireVerbs } from "./shared-verbs"
+import { wirePath } from "./wire-path"
+
+/** The daemon's own view route — the only address the credential rides to. */
+const VIEW_ROUTE = new RegExp(CONTEXT_VIEW_ROUTE_PATTERN)
+
+export interface PageTendClientOptions {
+  /** The session the network arm demands, renewed through here; absent on
+   *  the socket proxy. */
+  readonly session?: SessionPort
+  /** Injected under test; the page's own `fetch` otherwise. */
+  readonly fetch?: FetchLike
+  /** Injected under test; the page's own clock otherwise. */
+  readonly timers?: StreamTimers
+}
+
+export type StreamTimers = {
+  readonly setTimeout: (callback: () => void, ms: number) => unknown
+  readonly clearTimeout: (handle: unknown) => void
+}
+
+const windowTimers: StreamTimers = {
+  setTimeout: (callback, ms) => setTimeout(callback, ms),
+  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+}
+
+/** The arm's 401 bodies, re-exported for existing client consumers. */
+export { DEVICE_UNPAIRED_CODE, SESSION_EXPIRED_CODE }
+/** A session is renewed this long before the daemon would end it. */
+export const SESSION_RENEW_AHEAD_MS = 10 * 60_000
+
+/** The quiet re-opens after a stream ends while a bearer is held — one rung
+ *  per ending, in order, before the ending is reported. Long enough to ride
+ *  through a Mac reinstall (the daemon is down for a few seconds), short
+ *  enough that a phone with a dead Mac still hears about it. */
+export const REOPEN_LADDER_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 16_000]
+
+/** How long a quietly re-opened stream must stay up before the ladder
+ *  starts over from its first rung. */
+export const REOPEN_HEAL_MS = 30_000
+
+/** The one refusal a phone must treat as "pair again", not "try again". */
+export class DeviceUnpairedError extends Error {
+  constructor(message = "This phone is not paired with Tend.") {
+    super(message)
+    this.name = "DeviceUnpairedError"
+  }
+}
+
+const refusalCode = (status: number, text: string): string | undefined => {
+  if (status !== 401) return undefined
+  try {
+    const parsed = JSON.parse(text) as { error?: { code?: string } }
+    return parsed.error?.code
+  } catch {
+    return undefined
+  }
+}
+const isDeviceUnpaired = (status: number, text: string): boolean =>
+  refusalCode(status, text) === DEVICE_UNPAIRED_CODE
+const isSessionExpired = (status: number, text: string): boolean =>
+  refusalCode(status, text) === SESSION_EXPIRED_CODE
+
+/** Feeds a response body to a byte consumer until it ends or the caller
+ *  loses interest — the one pump both streams ride. */
+const pump = async (
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  consumer: { readonly receive: (bytes: Uint8Array) => void },
+  stopped: () => boolean,
+): Promise<void> => {
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done || stopped()) return
+    consumer.receive(value)
+  }
+}
+
+export const createPageTendClient = (
+  options: PageTendClientOptions = {},
+): TendClientPort => {
+  const doFetch: FetchLike =
+    options.fetch ?? ((input, init) => fetch(input, init))
+  const session = options.session
+
+  let settings: TendSettings = {
+    appearance: window.matchMedia("(prefers-color-scheme: light)").matches
+      ? "light"
+      : "dark",
+    contextsDirectory: "~/.config/tend/contexts",
+  }
+  let state: TendClientState = { status: "connecting", settings }
+  const listeners = new Set<() => void>()
+  const setState = (next: TendClientState): void => {
+    state = next
+    for (const listener of listeners) listener()
+  }
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+
+  /** Any authenticated route answering device-unpaired unpairs the whole
+   *  client, not just the one call. */
+  const onUnpaired = (): void => {
+    if (state.status === "unavailable" && state.issue.code === DEVICE_UNPAIRED_CODE) return
+    timers.clearTimeout(renewTimer)
+    void reader?.cancel().catch(() => {})
+    setState({
+      status: "unavailable",
+      issue: { code: DEVICE_UNPAIRED_CODE, message: "This phone is no longer paired." },
+      settings,
+    })
+  }
+
+  /** Every route rides here so the cookie can never be forgotten. */
+  const request = (
+    path: string,
+    init: {
+      readonly method?: "GET" | "POST"
+      readonly headers?: Record<string, string>
+      readonly body?: string
+    } = {},
+  ): Promise<Response> => doFetch(path, { ...init, credentials: "include" })
+
+  const timers = options.timers ?? windowTimers
+  /* One renewal at a time: every caller that meets an ended session waits
+     on the same proof rather than racing the daemon with several. */
+  let renewing: Promise<boolean> | undefined
+  let renewTimer: unknown
+  const scheduleRenewal = (expiresAt: number): void => {
+    timers.clearTimeout(renewTimer)
+    const wait = Math.max(1_000, expiresAt - Date.now() - SESSION_RENEW_AHEAD_MS)
+    renewTimer = timers.setTimeout(() => {
+      renewTimer = undefined
+      void renew()
+    }, wait)
+  }
+  /** Prove the device again; true when a fresh session is set. A daemon
+   *  that no longer knows the device unpairs the client here. */
+  const renew = (): Promise<boolean> => {
+    if (session === undefined) return Promise.resolve(false)
+    if (renewing !== undefined) return renewing
+    renewing = session
+      .open()
+      .then((opening) => {
+        switch (opening.kind) {
+          case "opened":
+            scheduleRenewal(opening.expiresAt)
+            return true
+          case "unpaired":
+          case "refused":
+            onUnpaired()
+            return false
+          case "unreachable":
+            return false
+        }
+      })
+      .finally(() => {
+        renewing = undefined
+      })
+    return renewing
+  }
+
+  const rpc = async (name: string, body: object, renewed = false): Promise<unknown> => {
+    const response = await request(wirePath(`/v1/rpc/${name}`), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    })
+    const text = await response.text()
+    if (!response.ok) {
+      if (isDeviceUnpaired(response.status, text)) {
+        onUnpaired()
+        throw new DeviceUnpairedError()
+      }
+      if (!renewed && isSessionExpired(response.status, text) && (await renew())) {
+        return rpc(name, body, true)
+      }
+      let message = `${name} refused (${response.status})`
+      try {
+        const parsed = JSON.parse(text) as { error?: { message?: string } }
+        if (typeof parsed.error?.message === "string") message = parsed.error.message
+      } catch {
+        // The status line above already speaks.
+      }
+      throw new Error(message)
+    }
+    return text === "" ? {} : (JSON.parse(text) as unknown)
+  }
+
+  /* The verbs every transport speaks the same way, over `rpc`. */
+  const ports = wireVerbs(rpc)
+
+  /** The conversation surface over the same `/v1` routes the board rides —
+   *  which is exactly the phone's proof: a page speaks the whole chat with
+   *  zero new transport. */
+  const chatPort: TendChatPort = {
+    ...ports.chatVerbs,
+    subscribe: (sessionId, handlers) => {
+      let cancelled = false
+      let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+      const consumer = createChatStreamConsumer({
+        onLine: (line) => {
+          if (!cancelled) handlers.onLine(line)
+        },
+        onProtocolFailure: () => {
+          if (!cancelled) handlers.onClosed()
+        },
+        onClosed: () => {
+          if (!cancelled) handlers.onClosed()
+        },
+      })
+      void (async () => {
+        try {
+          let response = await request(
+            wirePath(`/v1/sessions/${sessionId}/conversation/stream`),
+          )
+          if (response.status === 401 && isSessionExpired(401, await response.clone().text())) {
+            if (!(await renew())) throw new Error("the session ended")
+            response = await request(wirePath(`/v1/sessions/${sessionId}/conversation/stream`))
+          }
+          if (!response.ok || response.body === null) {
+            throw new Error(`the stream answered ${response.status}`)
+          }
+          reader = response.body.getReader()
+          if (cancelled) {
+            /* The unsubscribe raced the fetch: close what just opened. */
+            await reader.cancel().catch(() => {})
+            return
+          }
+          await pump(reader, consumer, () => cancelled)
+        } catch {
+          /* fall through to closed */
+        }
+        if (!cancelled) consumer.closed()
+      })()
+      return () => {
+        cancelled = true
+        void reader?.cancel().catch(() => {})
+      }
+    },
+  }
+
+  /* Each open() belongs to a generation; whatever an older stream says after
+     a newer one started is ignored, so a retry's cancel never doubles up. */
+  let generation = 0
+  /* Quiet re-opens climb a ladder: a revoked phone learns it is unpaired
+     from the next answer, a reinstall's gap heals itself, and only an
+     ending past the last rung is reported. After that the last rung keeps
+     trying quietly. A stream that stays up resets the ladder. */
+  let rung = 0
+  let reportedUnavailable = false
+  let reopenPending: unknown
+  let reopenHealing: unknown
+  const clearReopen = (): void => {
+    timers.clearTimeout(reopenPending)
+    timers.clearTimeout(reopenHealing)
+    reopenPending = undefined
+    reopenHealing = undefined
+  }
+
+  const open = async (): Promise<void> => {
+    const epoch = ++generation
+    const live = (): boolean =>
+      epoch === generation &&
+      !(
+        state.status === "unavailable" &&
+        (state.issue.code === DEVICE_UNPAIRED_CODE || state.issue.code === "daemon-build-skew")
+      )
+    const ended = (report: () => void): void => {
+      if (!live()) return
+      clearReopen()
+      if (session !== undefined) {
+        const last = REOPEN_LADDER_MS.length - 1
+        const wait = REOPEN_LADDER_MS[Math.min(rung, last)]!
+        if (rung < REOPEN_LADDER_MS.length) rung += 1
+        else if (!reportedUnavailable) {
+          reportedUnavailable = true
+          report()
+        }
+        reopenPending = timers.setTimeout(() => {
+          reopenPending = undefined
+          void open()
+        }, wait)
+        return
+      }
+      report()
+    }
+    const consumer = createBoardStreamByteConsumer({
+      onSnapshot: (snapshot) => {
+        if (!live()) return
+        setState({ status: "ready", snapshot, settings })
+        if (rung > 0 && reopenHealing === undefined) {
+          reopenHealing = timers.setTimeout(() => {
+            rung = 0
+            reportedUnavailable = false
+            reopenHealing = undefined
+          }, REOPEN_HEAL_MS)
+        }
+      },
+      onProtocolFailure: (detail) =>
+        setState({
+          status: "unavailable",
+          issue: { code: "protocol-unavailable", message: detail },
+          settings,
+        }),
+      onBuildSkew: (buildId) =>
+        setState({
+          status: "unavailable",
+          issue: {
+            code: "daemon-build-skew",
+            message: `the daemon was built from ${buildId}`,
+          },
+          settings,
+        }),
+      onClosed: () =>
+        ended(() =>
+          setState({
+            status: "unavailable",
+            issue: { code: "daemon-unavailable", message: "Tend could not be reached. Reconnecting…" },
+            settings,
+          }),
+        ),
+    })
+    try {
+      const response = await request(wirePath("/v1/board/stream"))
+      if (epoch !== generation) {
+        await response.body?.cancel().catch(() => {})
+        return
+      }
+      if (!response.ok || response.body === null) {
+        const text = await response.text()
+        if (isDeviceUnpaired(response.status, text)) {
+          throw new DeviceUnpairedError()
+        }
+        if (isSessionExpired(response.status, text)) {
+          /* The session ended (an hour passed, or the daemon restarted):
+             prove again and open the same stream, this generation. */
+          if (await renew()) {
+            if (epoch !== generation) return
+            generation -= 1
+            return open()
+          }
+          /* `renew` already moved a refused or forgotten device to the
+             unpaired state. An unreachable proof is only a dropped stream. */
+          if (!live()) return
+          throw new Error("the stream closed")
+        }
+        throw new Error(`the stream answered ${response.status}`)
+      }
+      reader = response.body.getReader()
+      await pump(reader, consumer, () => epoch !== generation)
+      consumer.closed()
+    } catch (error) {
+      if (error instanceof DeviceUnpairedError) {
+        if (epoch !== generation) return
+        setState({
+          status: "unavailable",
+          issue: { code: DEVICE_UNPAIRED_CODE, message: error.message },
+          settings,
+        })
+        return
+      }
+      ended(() =>
+        setState({
+          status: "unavailable",
+          issue: {
+            code: "daemon-unavailable",
+            message: "Tend could not be reached. Reconnecting…",
+          },
+          settings,
+        }),
+      )
+    }
+  }
+
+  const fetchViewBundle = async (href: string, renewed = false): Promise<string> => {
+    /* A snapshot names the bundle; only the daemon's own route may ride
+       the session cookie — an href pointing anywhere else is refused. */
+    if (!VIEW_ROUTE.test(href)) {
+      throw new Error("the view bundle's address is not the daemon's")
+    }
+    const response = await request(wirePath(href))
+    const text = await response.text()
+    if (!response.ok) {
+      if (isDeviceUnpaired(response.status, text)) {
+        onUnpaired()
+        throw new DeviceUnpairedError()
+      }
+      if (!renewed && isSessionExpired(response.status, text)) {
+        if (await renew()) return fetchViewBundle(href, true)
+        if (state.status === "unavailable" && state.issue.code === DEVICE_UNPAIRED_CODE) {
+          throw new DeviceUnpairedError()
+        }
+      }
+      throw new Error(`the view bundle answered ${response.status}`)
+    }
+    return text
+  }
+
+  return {
+    getState: () => state,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    start: async () => {
+      /* A phone proves itself before its first request; the socket proxy
+         has nothing to prove. A proof that cannot reach the daemon still
+         lets the stream try — its ladder reports honestly. */
+      if (session !== undefined) await renew()
+      void open()
+    },
+    retry: async () => {
+      await reader?.cancel().catch(() => {})
+      clearReopen()
+      rung = 0
+      reportedUnavailable = false
+      setState({ status: "connecting", settings })
+      if (session !== undefined) await renew()
+      void open()
+    },
+    updateSettings: async (next) => {
+      settings = next
+      if (state.status === "ready") setState({ ...state, settings })
+    },
+    reloadContext: async (contextId, expectedFingerprint) =>
+      (await rpc("host.reload", {
+        contextId,
+        expectedFingerprint,
+      })) as TendReloadReceipt,
+    releaseContext: ports.releaseContext,
+    configureContext: ports.configureContext,
+    patchBoard: ports.patchBoard,
+    presence: ports.presence,
+    sessions: ports.sessions,
+    attachment: {
+      attach: async ({ onEvent }) => {
+        onEvent({
+          kind: "failed",
+          issue: {
+            code: "attachment-unavailable",
+            message: "a browser tab has no PTY bridge; open the app for terminals",
+          },
+        })
+      },
+      write: async () => {},
+      resize: async () => {},
+      detach: async () => {},
+    },
+    chat: chatPort,
+    fetchViewBundle,
+    dispatchAction: ports.dispatchAction,
+    gateway: ports.gateway,
+  }
+}

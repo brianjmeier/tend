@@ -22,17 +22,16 @@ import { createChatStreamConsumer } from "./chat/chat-stream"
 
 import { hasExactKeys, isRecord } from "../../src/wire-vocabulary"
 import {
-  createBoardStreamConsumer,
+  createBoardStreamByteConsumer,
   type BoardStreamHandlers,
 } from "./board-stream"
+import { wireVerbs } from "./shared-verbs"
 import type {
-  TendArchivedSession,
   TendAttachmentEvent,
   TendAttachmentPort,
   TendClientPort,
   TendClientState,
   TendMailboxPage,
-  TendMessageAuthor,
   TendReloadReceipt,
   TendSettings,
 } from "./client"
@@ -46,7 +45,6 @@ const MAX_STREAM_START_ATTEMPTS = 3
 const MAX_CONNECTION_RECOVERY_ATTEMPTS = 2
 const STREAM_RETRY_DELAYS_MS = [75, 150] as const
 const CONNECTION_RECOVERY_DELAYS_MS = [250, 500] as const
-const MAX_BOARD_STREAM_BUFFER_LENGTH = 4 * 1024 * 1024
 
 export const LOCAL_BUILD_SKEW_ISSUE = {
   code: "daemon-build-skew",
@@ -255,73 +253,6 @@ const decodeAttachCommand = (
   }
 }
 
-const decodeArchivedSessions = (
-  value: unknown,
-): readonly TendArchivedSession[] => {
-  if (!isRecord(value) || !Array.isArray(value.sessions)) {
-    throw new Error("The daemon answered a malformed archived-sessions list.")
-  }
-  return value.sessions.map((entry) => {
-    if (
-      !isRecord(entry) ||
-      typeof entry.contextId !== "string" ||
-      typeof entry.id !== "string" ||
-      typeof entry.displayName !== "string"
-    ) {
-      throw new Error("The daemon answered a malformed archived-sessions list.")
-    }
-    return {
-      contextId: entry.contextId,
-      id: entry.id,
-      displayName: entry.displayName,
-    }
-  })
-}
-
-const decodeMessageAuthor = (value: unknown): TendMessageAuthor => {
-  if (isRecord(value)) {
-    if (value.kind === "user") return { kind: "user" }
-    if (value.kind === "agent" && typeof value.sessionId === "string") {
-      return { kind: "agent", sessionId: value.sessionId }
-    }
-    if (value.kind === "context" && typeof value.contextId === "string") {
-      return { kind: "context", contextId: value.contextId }
-    }
-  }
-  throw new Error("The daemon answered a malformed mailbox page.")
-}
-
-const decodeMailboxPage = (value: unknown): TendMailboxPage => {
-  if (
-    !isRecord(value) ||
-    !Array.isArray(value.messages) ||
-    typeof value.nextRevision !== "number"
-  ) {
-    throw new Error("The daemon answered a malformed mailbox page.")
-  }
-  return {
-    messages: value.messages.map((entry) => {
-      if (
-        !isRecord(entry) ||
-        typeof entry.id !== "string" ||
-        typeof entry.revision !== "number" ||
-        typeof entry.body !== "string" ||
-        typeof entry.createdAt !== "string"
-      ) {
-        throw new Error("The daemon answered a malformed mailbox page.")
-      }
-      return {
-        id: entry.id,
-        revision: entry.revision,
-        from: decodeMessageAuthor(entry.from),
-        body: entry.body,
-        createdAt: entry.createdAt,
-      }
-    }),
-    nextRevision: value.nextRevision,
-  }
-}
-
 const attachmentFailure = (): Extract<
   TendAttachmentEvent,
   { kind: "failed" }
@@ -353,87 +284,19 @@ const decodeNativeAttachmentEvent = (value: unknown): TendAttachmentEvent => {
 
 /**
  * The native shell forwards the daemon's NDJSON body as byte chunks. This
- * adapter owns only that transport framing; the board consumer below remains
- * the single authority for the decoded wire vocabulary. Its framing rules
- * match the in-process daemon client: fatal UTF-8, a bounded buffer, and a
- * newline after every record.
+ * adapter owns only the channel's event shape; the framing and the decoded
+ * wire vocabulary are the board stream's own (`board-stream.ts`), shared
+ * with every other transport.
  */
 const createNativeBoardTransportDecoder = (
   handlers: BoardStreamHandlers,
 ) => {
-  const decoder = new TextDecoder("utf-8", { fatal: true })
-  let buffered = ""
-  let terminal = false
-
-  const fail = (detail: string) => {
-    if (terminal) return
-    terminal = true
-    handlers.onProtocolFailure(detail)
-  }
-  const wireConsumer = createBoardStreamConsumer({
-    ...handlers,
-    onProtocolFailure: fail,
-    onBuildSkew: (buildId) => {
-      if (terminal) return
-      terminal = true
-      handlers.onBuildSkew(buildId)
-    },
-  })
-
-  const receiveLine = (line: string): boolean => {
-    if (
-      line.length === 0 ||
-      line.length > MAX_BOARD_STREAM_BUFFER_LENGTH
-    ) {
-      fail("the native board transport sent an invalid NDJSON line")
-      return false
-    }
-    let event: unknown
-    try {
-      event = JSON.parse(line)
-    } catch {
-      fail("the native board transport sent malformed NDJSON")
-      return false
-    }
-    wireConsumer.receive(event)
-    return !terminal
-  }
-
-  const receiveCompleteLines = (): boolean => {
-    let newline = buffered.indexOf("\n")
-    while (newline >= 0) {
-      const line = buffered.slice(0, newline)
-      buffered = buffered.slice(newline + 1)
-      if (!receiveLine(line)) return false
-      newline = buffered.indexOf("\n")
-    }
-    return true
-  }
-
-  const finish = () => {
-    if (terminal) return
-    try {
-      buffered += decoder.decode()
-    } catch {
-      fail("the native board transport sent invalid UTF-8")
-      return
-    }
-    if (!receiveCompleteLines()) return
-    if (buffered.length > MAX_BOARD_STREAM_BUFFER_LENGTH) {
-      fail("the native board transport exceeded its NDJSON buffer limit")
-      return
-    }
-    if (buffered.length !== 0) {
-      fail("the native board transport ended without an NDJSON newline")
-      return
-    }
-    terminal = true
-    wireConsumer.closed()
-  }
-
+  const bytes = createBoardStreamByteConsumer(
+    handlers,
+    "the native board transport",
+  )
   return {
     receive: (event: unknown) => {
-      if (terminal) return
       if (
         isRecord(event) &&
         event.kind === "chunk" &&
@@ -441,19 +304,7 @@ const createNativeBoardTransportDecoder = (
         Array.isArray(event.bytes) &&
         event.bytes.every(isByte)
       ) {
-        try {
-          buffered += decoder.decode(Uint8Array.from(event.bytes), {
-            stream: true,
-          })
-        } catch {
-          fail("the native board transport sent invalid UTF-8")
-          return
-        }
-        if (!receiveCompleteLines()) return
-        if (buffered.length > MAX_BOARD_STREAM_BUFFER_LENGTH) {
-          fail("the native board transport exceeded its NDJSON buffer limit")
-          return
-        }
+        bytes.receive(Uint8Array.from(event.bytes))
         return
       }
       if (
@@ -461,12 +312,12 @@ const createNativeBoardTransportDecoder = (
         event.kind === "closed" &&
         hasExactKeys(event, ["kind"])
       ) {
-        finish()
+        bytes.closed()
         return
       }
-      fail("the native board transport sent a malformed event")
+      bytes.refuse("sent a malformed event")
     },
-    closed: finish,
+    closed: bytes.closed,
   }
 }
 
@@ -955,6 +806,10 @@ export const createTauriTendClient = (
     },
   }
 
+  /* The verbs every transport speaks the same way, over the unary bridge. */
+  const ports = wireVerbs((name, body) =>
+    callProcedure(invoke, name, body as Record<string, unknown>),
+  )
   return {
     getState: () => state,
     subscribe: (listener) => {
@@ -1018,56 +873,16 @@ export const createTauriTendClient = (
     /* One shot, no invocation id: the pin is a durable fact the next
        snapshot reports, so an answer lost in flight is read off the board
        rather than replayed from a receipt. */
-    releaseContext: async (contextId) => {
-      await callProcedure(invoke, "host.release", { contextId })
-    },
-    configureContext: async (contextId, change) => {
-      await callProcedure(invoke, "contexts.configure", {
-        contextId,
-        model: change.model,
-      })
-    },
-    patchBoard: async (input) => {
-      await callProcedure(invoke, "board.patch", input)
-    },
-    sessions: {
-      kill: async (id) => {
-        await callProcedure(invoke, "sessions.kill", { id })
-      },
-      revive: async (id) => {
-        await callProcedure(invoke, "sessions.revive", { id })
-      },
-      move: async (id, contextId) => {
-        await callProcedure(invoke, "sessions.move", { id, contextId })
-      },
-      archive: async (id) => {
-        await callProcedure(invoke, "sessions.archive", { id })
-      },
-      restore: async (id) => {
-        await callProcedure(invoke, "sessions.restore", { id })
-      },
-      rename: async (id, displayName) => {
-        await callProcedure(invoke, "sessions.rename", { id, displayName })
-      },
-      send: async (id, body) => {
-        await callProcedure(invoke, "sessions.send", { id, body })
-      },
-      messages: async (id, afterRevision) =>
-        decodeMailboxPage(
-          await callProcedure(invoke, "sessions.messages", {
-            id,
-            afterRevision,
-          }),
-        ),
-      archived: async () =>
-        decodeArchivedSessions(
-          await callProcedure(invoke, "sessions.archived", {}),
-        ),
-    },
+    releaseContext: ports.releaseContext,
+    configureContext: ports.configureContext,
+    patchBoard: ports.patchBoard,
+    presence: ports.presence,
+    sessions: ports.sessions,
     /* The conversation surface (chat-surface S7): the stream rides its own
        native channel — same replace-and-cancel slot discipline as the
        board's — and the verbs ride the unary bridge like every other. */
     chat: {
+      ...ports.chatVerbs,
       subscribe: (sessionId, handlers) => {
         let cancelled = false
         const consumer = createChatStreamConsumer({
@@ -1111,43 +926,10 @@ export const createTauriTendClient = (
           void invoke("native_conversation_stream_stop").catch(() => {})
         }
       },
-      transcript: (sessionId) =>
-        callProcedure(invoke, "sessions.transcript", { id: sessionId }),
-      prompt: async (sessionId, input) => {
-        await callProcedure(invoke, "sessions.prompt", {
-          id: sessionId,
-          ...input,
-        })
-      },
-      abort: async (sessionId) => {
-        await callProcedure(invoke, "sessions.abort", { id: sessionId })
-      },
-      respond: async (sessionId, requestId, response) => {
-        await callProcedure(invoke, "sessions.respond", {
-          id: sessionId,
-          requestId,
-          response,
-        })
-      },
-      configure: async (sessionId, change) => {
-        await callProcedure(invoke, "sessions.configure", {
-          id: sessionId,
-          ...change,
-        })
-      },
-      agentInfo: (sessionId) =>
-        callProcedure(invoke, "sessions.agentInfo", { id: sessionId }),
     },
     fetchViewBundle: (href) => fetchViewBundleOverBridge(invoke, href),
-    /* The §8 dispatcher: the context's own action route, the answer's JSON
-       as the resolution, a 400's speakable sentence as the rejection —
-       callProcedure's whole craft, reused. */
-    dispatchAction: async (contextId, action, input) =>
-      (await callProcedure(
-        invoke,
-        `actions.${contextId}.${action}`,
-        input as Record<string, unknown>,
-      )) as object,
+    dispatchAction: ports.dispatchAction,
+    gateway: ports.gateway,
     refreshSettings,
     updateSettings: async (settings) => {
       const savedSettings = decodeNativeSettings(

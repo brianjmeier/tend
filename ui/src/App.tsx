@@ -28,14 +28,17 @@ import {
   Leaf,
   PanelLeftClose,
   PanelLeftOpen,
+  PenTool,
   Plus,
   RotateCcw,
   Search,
   Settings,
   X,
 } from "lucide-react"
+import { AppWindow } from "lucide-react"
 import {
   useCallback,
+  useMemo,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -99,6 +102,7 @@ import type {
   TendBoardContext,
   TendBoardMachinePin,
   TendBoardSession,
+  TendBoardViewerFace,
   TendClientPort,
   TendReloadReceipt,
   TendSettings,
@@ -106,9 +110,24 @@ import type {
 import type { DirectorySuggestionsPort } from "./directory-suggestions"
 import { openExternalHref } from "./external-links"
 import type { MainWindowVisibilityPort } from "./main-window-visibility"
+import {
+  detachedWindowLabel,
+  type BoardRef,
+  detachedWindowPort,
+  droppedOutsideViewport,
+  TAB_DRAG_SLOP_PX,
+  type DetachedSubject,
+} from "./own-window"
 import { FloatingMenu } from "./FloatingMenu"
 import { PathField } from "./PathField"
+import { PhoneSettings } from "./PhoneSettings"
+import { useOwnWindows } from "./use-own-windows"
+import { LinkMark, PhoneAppBar, PhoneColumn } from "./PhoneChrome"
+import { PhoneHome } from "./PhoneHome"
+import { useScreen } from "./screen"
+import { usePhoneWalk } from "./use-phone-walk"
 import { DeskStage } from "./DeskStage"
+import { handFor } from "./boards/hand"
 import { RegionView } from "./RegionView"
 import { Stage } from "./Stage"
 import { SessionMoveTransitionLayer } from "./SessionMoveTransitionLayer"
@@ -118,7 +137,9 @@ import {
   isCriticalFrameKind,
   RegionFrame,
   RegionTitle,
+  SessionState,
   TendViewProvider,
+  titleOf,
   type RegionStage,
   type SessionAffordances,
   type TendViewRuntime,
@@ -130,6 +151,10 @@ export interface TendAppProps {
   readonly mainWindowVisibility?: MainWindowVisibilityPort
   readonly nativeAppearance?: NativeAppearancePort
   readonly directorySuggestions?: DirectorySuggestionsPort
+  /** This window shows one context carried out of the main window: its
+   *  tile alone, no Home, no other tabs, nothing to add. The main window
+   *  passes nothing. */
+  readonly detached?: Extract<DetachedSubject, { readonly kind: "context" }>
 }
 
 /* A live card drag freezes (and rehearses) an explicit order; otherwise
@@ -147,7 +172,7 @@ const orderBoardContexts = (
 
 /* Nothing is a drag until the pointer has moved this far — a click stays a
    click, for a card and for a title bar alike. */
-const DRAG_THRESHOLD_PX = 7
+const DRAG_THRESHOLD_PX = TAB_DRAG_SLOP_PX
 
 /* The one easing every flight and glide in this file plays. */
 const FLIGHT_EASING = "cubic-bezier(0.2, 0.7, 0.3, 1)"
@@ -364,6 +389,7 @@ function MachinePin({
 
 function ContextRegion({
   context,
+  addsSessions,
   wholeContext,
   revision,
   index,
@@ -390,6 +416,9 @@ function ContextRegion({
   readonly context: TendBoardContext
   /** Search may narrow the shell/default cards; authored views receive the
    *  untouched region from the snapshot (§8). */
+  /** Whether the region offers to add a session — the phone lists what
+   *  exists and adds nothing, Home's + row having gone by the same ruling. */
+  readonly addsSessions: boolean
   readonly wholeContext: TendBoardContext
   readonly revision: number
   readonly index: number
@@ -440,6 +469,7 @@ function ContextRegion({
     context,
     titleId: `context-title-${index}`,
     titleActions: rail ? titleActionsSlot : (titleActionsHost ?? null),
+    addsSessions,
     onTitleActions: setTitleActionsSlot,
     ...(affordances === undefined ? {} : { affordances }),
     ...(cardOrder === undefined ? {} : { cardOrder }),
@@ -651,6 +681,7 @@ function ContextRegion({
                   affordances={affordances}
                   cardOrder={cardOrder}
                   titleActions={runtime.titleActions ?? null}
+                  addsSessions={runtime.addsSessions ?? true}
                   onPresentationSettled={
                     reloadTarget === undefined ? undefined : presentationSettled
                   }
@@ -700,6 +731,7 @@ export function TendApp({
   mainWindowVisibility,
   nativeAppearance,
   directorySuggestions,
+  detached,
 }: TendAppProps) {
   const state = useSyncExternalStore(
     client.subscribe,
@@ -722,6 +754,14 @@ export function TendApp({
      person's own ramp instead of flashing dark on the way to it. */
   const appearance =
     availableSettings?.appearance ?? preferences.appearance ?? "dark"
+  /* The phone draws the same board as one column, three depths (mobile
+     §2): Home's rows, a context, the stage. Nothing here is a fork of the
+     tree — it is which of the same elements stands, read off the same
+     focus and workspace memory the desktop writes. */
+  const screen = useScreen()
+  const phone = screen.phone
+  /* The tablet: the phone's shell with room for two columns. */
+  const tablet = screen.tablet
   /* A preference is about something this person is looking at. When the
      board the daemon serves no longer holds a context, whatever was
      remembered about how it was drawn goes with it — keyed on the id set
@@ -811,6 +851,10 @@ export function TendApp({
      session id is the selection; the context id is where it was opened, kept
      so a session that leaves the snapshot still names a place to stand. */
   const [focus, setFocus] = useState<Focus | null>(null)
+  /* The phone's hand, as this screen announces it on a board, and its face
+     once the daemon has answered with the name it wears. */
+  const phoneHand = useMemo(() => handFor(screen), [screen.kind])
+  const [phoneFace, setPhoneFace] = useState<TendBoardViewerFace>()
   /* The stage as it was left comes back once, after the first snapshot says
      the place still exists: a context that departed, or a session no longer
      on it, drops the memory instead. From then on the stage writes itself
@@ -834,6 +878,9 @@ export function TendApp({
   const placeFocus = (next: Focus | null) => {
     setFocus(next)
     setBoardFocus(next)
+    /* On the phone a stage stands inside its context: closing it lands on
+       the context, not on Home, so the opening writes the context current. */
+    if (phone && next !== null) setWorkspaceActiveContext(next.contextId)
   }
   /* Overview: the GNOME-style zoom-out — every context on screen at once,
      live and scaled down. Momentary renderer state like the focus fold, not
@@ -1029,15 +1076,38 @@ export function TendApp({
   /* Nothing is forgotten before the board has looked: until the first
      snapshot the remembered tree stands as it was left, so a launch never
      prunes every tab against a collection it has not yet been shown. */
-  const workspaceTree =
-    rememberedTree === undefined
-      ? null
-      : snapshot === undefined
-        ? rememberedTree
-        : pruneDeparted(rememberedTree, allContextIds)
-  const unplacedContexts = unplacedContextIds(allContextIds, workspaceTree)
-    .map((id) => contextsById.get(id))
-    .filter((context) => context !== undefined)
+  /* A detached window is one tile with one tab, and that is the whole of
+     it: the remembered tree belongs to the main window, and nothing here
+     writes it back. Everything else is placed elsewhere, so nothing is
+     offered to add. */
+  const detachedTile = useMemo<WorkspaceTree | null>(
+    () =>
+      detached === undefined
+        ? null
+        : { kind: "tile", tabs: [detached.contextId], active: detached.contextId },
+    [detached],
+  )
+  const workspaceTree: WorkspaceTree | null =
+    detachedTile !== null
+      ? detachedTile
+      : rememberedTree === undefined
+        ? null
+        : snapshot === undefined
+          ? rememberedTree
+          : pruneDeparted(rememberedTree, allContextIds)
+  const detachedWindows = detached === undefined ? preferences.detached ?? [] : []
+  const detachedContextIds = new Set(
+    detachedWindows.flatMap((memory) =>
+      memory.subject.kind === "context" ? [memory.subject.contextId] : [],
+    ),
+  )
+  const unplacedContexts =
+    detached !== undefined
+      ? []
+      : unplacedContextIds(allContextIds, workspaceTree)
+          .filter((id) => !detachedContextIds.has(id))
+          .map((id) => contextsById.get(id))
+          .filter((context) => context !== undefined)
   const workspaceTabs = workspaceTree === null ? [] : treeTabs(workspaceTree)
   const activeContextId =
     workspace.active !== null && workspaceTabs.includes(workspace.active)
@@ -1058,6 +1128,11 @@ export function TendApp({
       : tileAtPath(workspaceTree, activeTilePath)
   const activeTileTabs = activeTile?.tabs ?? []
   const workspaceTreeRef = useRef<WorkspaceTree | null>(null)
+  /* The drag's finish is wired once, at mount; the carry-out it may end in
+     reads the current detach through this ref. */
+  const detachContextRef = useRef<
+    (contextId: string, screen: { readonly x: number; readonly y: number }) => void
+  >(() => {})
   workspaceTreeRef.current = workspaceTree
 
 
@@ -1066,11 +1141,11 @@ export function TendApp({
      empty workspace. A tree merely pruned is written back so the
      preference stops carrying the departed. */
   useEffect(() => {
-    if (rememberedTree === undefined) return
+    if (rememberedTree === undefined || detached !== undefined) return
     if (workspaceTree !== rememberedTree) {
       setWorkspaceTree(workspaceTree)
     }
-  }, [rememberedTree, workspaceTree])
+  }, [rememberedTree, workspaceTree, detached])
   /* The board's machine pins, by context, so a region asks only for its own. */
   const machinePins = new Map(
     (snapshot?.machinePins ?? []).map((pin) => [pin.contextId, pin]),
@@ -1478,7 +1553,7 @@ export function TendApp({
     dragCandidate.current = {
       pointerId: event.pointerId,
       sessionId: session.id,
-      title: session.displayName.length > 0 ? session.displayName : session.id,
+      title: titleOf(session),
       sourceContextId: contextId,
       startX: event.clientX,
       startY: event.clientY,
@@ -1757,6 +1832,21 @@ export function TendApp({
       const target = workspaceDropTarget.current
       const tree = workspaceTreeRef.current
       clearContextDrag()
+      /* Let go past the window's edge: the tab becomes a window of its own
+         where the hand opened. Inside, the tree takes it as ever. */
+      if (
+        wasDragging &&
+        droppedOutsideViewport(
+          { x: event.clientX, y: event.clientY },
+          { width: window.innerWidth, height: window.innerHeight },
+        )
+      ) {
+        detachContextRef.current(candidate.contextId, {
+          x: event.screenX,
+          y: event.screenY,
+        })
+        return
+      }
       if (wasDragging && target !== null && tree !== null) {
         const next =
           target.kind === "edge"
@@ -1935,6 +2025,26 @@ export function TendApp({
   }
   const closeFocusRef = useRef(closeFocus)
   closeFocusRef.current = closeFocus
+
+  /* The phone's walk: where it stands, how back lands one depth up, the
+     browser's history mirrored so the hardware back button agrees. */
+  const walk = usePhoneWalk({
+    phone,
+    focusContextId: focus?.contextId ?? null,
+    focusSessionId: focus?.sessionId ?? null,
+    workspaceActive: workspace.active,
+    contextsById,
+    focusedContext,
+    focusedSession,
+    closeFocus,
+    openContext: setWorkspaceActiveContext,
+  })
+  const phoneRoute = walk.route
+  const focusedSessionName =
+    focusedSession === undefined ? undefined : titleOf(focusedSession)
+  /* The staged session's whiteboards, for the bar's press and the screen. */
+  const focusedBoards = focusedSession?.conversation?.boards
+  const focusedBoardIds = focusedBoards === undefined ? [] : Object.keys(focusedBoards)
 
   const focusOpen = focus !== null
   /* Each element's standing flight, so a reversal mid-air cancels it: a
@@ -2166,6 +2276,47 @@ export function TendApp({
       )
     }
   }
+
+  /* ————— windows of their own —————
+     A tab carried past the window's edge (or asked to, from its menu)
+     opens as a window showing that context alone; a worker's board the
+     same. The tab leaves the strip while its window stands and returns
+     where it stood when the window closes. The board remembers every
+     window it carried out, so a quit reopens them. The shell's part sits
+     behind the detached-window port; without one (a browser tab) nothing
+     is offered. */
+  const [tabMenu, setTabMenu] = useState<{
+    readonly contextId: string
+    readonly anchor: HTMLElement
+  } | null>(null)
+  const { detachContext, carryBoard } = useOwnWindows({
+    active: detached === undefined,
+    snapshot,
+    allContextIds,
+    tabsOf: () => {
+      const tree = workspaceTreeRef.current
+      return tree === null ? null : treeTabs(tree)
+    },
+    closeTab: closeWorkspaceTab,
+    returnTab: (contextId, held) => {
+      const tree = workspaceTreeRef.current
+      if (tree === null) {
+        setWorkspaceTree({ kind: "tile", tabs: [contextId], active: contextId })
+      } else if (!held) {
+        const next = placeTab(tree, contextId, firstTilePath(tree))
+        if (next !== null) setWorkspaceTree(next)
+      }
+      setWorkspaceActiveContext(contextId)
+    },
+  })
+  detachContextRef.current = detachContext
+  const detachBoard = (
+    sessionId: string,
+    boardId: string,
+    screen: { readonly x: number; readonly y: number },
+  ) => {
+    void carryBoard({ sessionId, boardId }, screen)
+  }
   /* The first placement of an empty workspace: the invite's own picker. */
   const [inviteAnchor, setInviteAnchor] = useState<HTMLElement | null>(null)
   const beginWorkspace = (contextId: string) => {
@@ -2350,6 +2501,16 @@ export function TendApp({
       dragVisual?.sessionId === session.id &&
       dragVisual.sourceContextId === context.id,
     failureFor: (session) => sessionFailures[session.id],
+    /* The board companion's way in: the card's boards mark. The desktop
+       keeps its boards on the stage beside the chat, so it lends nothing. */
+    ...(phone
+      ? {
+          openBoard: (session: TendBoardSession, boardId: string) => {
+            openFocus(context.id, session.id)
+            walk.openBoard(boardId, 1)
+          },
+        }
+      : {}),
   })
 
   const openArchivedSessions = () => {
@@ -2363,8 +2524,7 @@ export function TendApp({
           phase: "ready",
           sessions: sessions.map((session) => ({
             id: session.id,
-            title:
-              session.displayName.length > 0 ? session.displayName : session.id,
+            title: session.displayName.length > 0 ? session.displayName : session.id,
           })),
         })
       },
@@ -2535,6 +2695,9 @@ export function TendApp({
   const renderWorkspaceContext = (
     contextId: string,
     titleActionsHost?: HTMLElement | null,
+    /** The phone at depth 1 has no tab row: the region prints its own
+     *  title bar, the way it does in the rail. */
+    ownHeader?: boolean,
   ): ReactNode => {
     const wholeContext = contextsInCardOrder.get(contextId)
     if (wholeContext === undefined) return null
@@ -2551,6 +2714,7 @@ export function TendApp({
       <ContextRegion
         key={context.id}
         context={context}
+        addsSessions={!phone}
         wholeContext={wholeContext}
         revision={snapshot?.revision ?? 0}
         index={Math.max(
@@ -2583,7 +2747,7 @@ export function TendApp({
           : { releaseRefusal: releaseRefusals[context.id] })}
         onRelease={releaseContext}
         stage={stageFor(context.id)}
-        rail={focus !== null}
+        rail={ownHeader ?? focus !== null}
         {...(titleActionsHost === undefined ? {} : { titleActionsHost })}
       />
     )
@@ -2718,6 +2882,11 @@ export function TendApp({
                   }
                 }}
                 onPointerDown={(event) => beginContextDrag(event, contextId)}
+                onContextMenu={(event) => {
+                  if (detached !== undefined || detachedWindowPort() === null) return
+                  event.preventDefault()
+                  setTabMenu({ contextId, anchor: event.currentTarget })
+                }}
               >
                 {fire === undefined ? null : (
                   <span
@@ -2729,25 +2898,88 @@ export function TendApp({
                 <span className="workspace-tab__count">
                   {context.sessions.length}
                 </span>
-                <button
-                  type="button"
-                  className="workspace-tab__close"
-                  aria-label={`Close ${context.title}`}
-                  title="Close tab"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    closeWorkspaceTab(contextId)
-                  }}
-                  onPointerDown={(event) => event.stopPropagation()}
-                >
-                  <X size={11} strokeWidth={2.2} aria-hidden="true" />
-                </button>
+                {detached !== undefined ? null : (
+                  <button
+                    type="button"
+                    className="workspace-tab__close"
+                    aria-label={`Close ${context.title}`}
+                    title="Close tab"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      closeWorkspaceTab(contextId)
+                    }}
+                    onPointerDown={(event) => event.stopPropagation()}
+                  >
+                    <X size={11} strokeWidth={2.2} aria-hidden="true" />
+                  </button>
+                )}
               </div>,
             ]
           })}
           {dropHere?.kind === "center" && dropHere.beforeTabId === undefined ? (
             <span className="workspace-drop-caret" aria-hidden="true" />
           ) : null}
+          {tabMenu === null || !node.tabs.includes(tabMenu.contextId) ? null : (
+            <FloatingMenu
+              anchor={tabMenu.anchor}
+              className="workspace-tab-picker"
+              label={`${contextsInCardOrder.get(tabMenu.contextId)?.title ?? tabMenu.contextId} tab`}
+              minWidth={200}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                className="workspace-tab-picker__item"
+                onClick={() => {
+                  const { contextId } = tabMenu
+                  setTabMenu(null)
+                  closeWorkspaceTab(contextId)
+                }}
+              >
+                <X size={13} aria-hidden="true" />
+                <span className="workspace-tab-picker__title">Close tab</span>
+              </button>
+            </FloatingMenu>
+          )}
+          {/* The windows carried out of this one, marked at the strip's end:
+              a press brings each forward. */}
+          {path.length === 0
+            ? detachedWindows.flatMap((memory) => {
+                const { subject } = memory
+                /* A context window wears the context's title; a window of
+                   boards wears "<board> — <worker>" for one, and counts
+                   them beyond that. */
+                let title: string | undefined
+                if (subject.kind === "context") {
+                  title = contextsInCardOrder.get(subject.contextId)?.title
+                } else {
+                  const sessions = snapshot?.contexts.flatMap((context) => context.sessions) ?? []
+                  const first = subject.boards[0]
+                  const session = sessions.find((candidate) => candidate.id === first?.sessionId)
+                  if (first !== undefined && session !== undefined) {
+                    const board = session.conversation?.boards?.[first.boardId]
+                    const rest = subject.boards.length - 1
+                    title = `${board?.name ?? first.boardId}${rest > 0 ? ` +${rest}` : ""} — ${titleOf(session)}`
+                  }
+                }
+                if (title === undefined) return []
+                return [
+                  <button
+                    type="button"
+                    key={`detached-${detachedWindowLabel(subject)}`}
+                    className="tend-chip inline-flex h-[30px] cursor-pointer items-center gap-1.5 border-dashed"
+                    title={`${title} is in its own window — bring it forward`}
+                    aria-label={`${title} in its own window`}
+                    onClick={() => {
+                      void detachedWindowPort()?.open(subject, memory.frame)
+                    }}
+                  >
+                    <AppWindow size={12} aria-hidden="true" />
+                    <span className="workspace-tab__title">{title}</span>
+                  </button>,
+                ]
+              })
+            : null}
           {unplacedContexts.length === 0 ? null : (
             <div className="workspace-tab-add">
               {/* A ghost tab: the shape of another tab, drawn dashed — this
@@ -2912,6 +3144,9 @@ export function TendApp({
         {...(focusedContext === undefined ? {} : { context: focusedContext })}
         client={client}
         appearance={appearance}
+        /* The phone draws a board on a screen of its own; its stage is the
+           chat alone. */
+        boards={!phone}
         session={focusedSession}
         resolveSession={(id) =>
           snapshot?.contexts
@@ -2919,6 +3154,7 @@ export function TendApp({
             .find((session) => session.id === id)
         }
         contexts={snapshot?.contexts ?? []}
+        {...(detachedWindowPort() === null ? {} : { onCarryOutBoard: detachBoard })}
         /* A linked shape's glance opens its session the way the rail does:
            the session's own context is found on the snapshot. */
         onOpenSession={(id) => {
@@ -2928,6 +3164,27 @@ export function TendApp({
         visible={appVisible}
       />
     )
+  /* The stage speaks the same affordances the rail speaks, lent the same
+     way a region's interior is lent them. A selection whose context left
+     the board keeps the bare stage — there is no region left to lend it
+     anything. */
+  const stageOnBoard =
+    stage === null || focusedContext === undefined ? (
+      stage
+    ) : (
+      <TendViewProvider
+        runtime={{
+          context: focusedContext,
+          titleId: "stage-title",
+          affordances: affordancesFor(focusedContext),
+          openExternal: openExternalHref,
+          dispatch: (action, input) =>
+            client.dispatchAction(focusedContext.id, action, input),
+        }}
+      >
+        {stage}
+      </TendViewProvider>
+    )
 
   return (
     <div className={`tend-app${windowsOpen ? " tend-app--windows-open" : ""}`}>
@@ -2936,11 +3193,53 @@ export function TendApp({
         data-tauri-drag-region
         inert={fullScreenTakeOver ? true : undefined}
       >
-        <div className="brand" aria-label="Tend" data-tauri-drag-region>
+        {phone && phoneRoute.depth > 0 ? (
           <Leaf className="brand__mark" aria-hidden="true" />
-          <span className="brand__name">Tend</span>
-        </div>
-        {focus === null ? null : (
+        ) : (
+          <div className="brand" aria-label="Tend" data-tauri-drag-region>
+            <Leaf className="brand__mark" aria-hidden="true" />
+            <span className="brand__name">Tend</span>
+          </div>
+        )}
+        {/* A window of its own prints what it holds beside the leaf, and the
+            one press that folds it back into the board: closing the window
+            is what returns the tab. */}
+        {detached === undefined ? null : (
+          <>
+            <span className="app-bar__session" data-tauri-drag-region>
+              {contextsById.get(detached.contextId)?.title ?? detached.contextId}
+            </span>
+            <button
+              className="app-bar__back"
+              type="button"
+              aria-label="Return to the board"
+              title="Return to the board"
+              onClick={() => void detachedWindowPort()?.closeThis()}
+            >
+              <AppWindow size={14} aria-hidden="true" />
+              <span>Return</span>
+            </button>
+          </>
+        )}
+        {phone ? (
+          <PhoneAppBar
+            route={phoneRoute}
+            backLabel={walk.backLabel}
+            onBack={walk.back}
+            machine={
+              phoneRoute.depth === 1 ? machinePins.get(phoneRoute.contextId)?.pinned : undefined
+            }
+            session={focusedSession}
+            sessionName={focusedSessionName}
+            desk={focus?.desk}
+            boardIds={focusedBoardIds}
+            boardName={
+              phoneRoute.depth === 3 ? focusedBoards?.[phoneRoute.boardId]?.name : undefined
+            }
+            hand={phoneFace ?? phoneHand}
+            onOpenBoard={(id) => walk.openBoard(id, 2)}
+          />
+        ) : focus === null ? null : (
           <>
             <button
               className="app-bar__back"
@@ -3020,6 +3319,7 @@ export function TendApp({
         {/* Search jumps, it never filters: matches are contexts by name,
             and choosing one stands its tab in front — placing it first if
             it has never been placed. */}
+        {phone ? null : (
         <div className="board-search">
           <label className="board-search__field">
             <Search size={16} aria-hidden="true" />
@@ -3073,18 +3373,26 @@ export function TendApp({
             )
           ) : null}
         </div>
+        )}
+        {/* The phone's bar keeps Home's presses on Home: a context or a
+            stage gives the name the room. */}
+        {phone && phoneRoute.depth > 0 ? null : (
         <div className="app-bar__actions">
-          <button
-            className="icon-button app-bar__action"
-            type="button"
-            aria-label="Workspace overview"
-            aria-pressed={overviewOpen}
-            title="Workspace overview (F9)"
-            disabled={focus !== null}
-            onClick={() => setOverviewOpen((open) => !open)}
-          >
-            <LayoutGrid size={15} strokeWidth={1.8} aria-hidden="true" />
-          </button>
+          {/* The phone says which door it came through — the relay, or home. */}
+          {phone ? <LinkMark /> : null}
+          {phone ? null : (
+            <button
+              className="icon-button app-bar__action"
+              type="button"
+              aria-label="Workspace overview"
+              aria-pressed={overviewOpen}
+              title="Workspace overview (F9)"
+              disabled={focus !== null}
+              onClick={() => setOverviewOpen((open) => !open)}
+            >
+              <LayoutGrid size={15} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          )}
           {pendingContexts.length === 0 && reloadBatch === null ? null : (
             <button
               ref={reloadButtonRef}
@@ -3142,6 +3450,7 @@ export function TendApp({
             <Settings size={15} strokeWidth={1.8} aria-hidden="true" />
           </button>
         </div>
+        )}
       </header>
       <main
         ref={boardElement}
@@ -3151,6 +3460,7 @@ export function TendApp({
           overviewOpen && focus === null ? " board-scroll--overview" : ""
         }`}
         aria-label="Home"
+        data-phone-depth={phone ? phoneRoute.depth : undefined}
         inert={fullScreenTakeOver ? true : undefined}
         {...(overviewOpen && focus === null
           ? {
@@ -3184,6 +3494,22 @@ export function TendApp({
               tend.context.ts. Write one and it appears here.
             </p>
           </div>
+        ) : phone ? (
+          <PhoneColumn
+            route={phoneRoute}
+            tablet={tablet}
+            client={client}
+            session={focusedSession}
+            hand={phoneHand}
+            onOwnFace={setPhoneFace}
+            contexts={snapshot.contexts}
+            orderedContexts={orderedContexts}
+            machinePins={machinePins}
+            onOpenContext={setWorkspaceActiveContext}
+            onOpenSession={openFocus}
+            renderContext={(id) => renderWorkspaceContext(id, undefined, true)}
+            stage={stageOnBoard}
+          />
         ) : focus === null && workspaceTree === null ? (
           /* The empty workspace: nothing placed yet. The invite is the
              picker — take a context and the first tile stands up. */
@@ -3256,26 +3582,7 @@ export function TendApp({
                 </div>
               )}
             </div>
-            {stage === null || focusedContext === undefined ? (
-              stage
-            ) : (
-              /* The stage speaks the same affordances the rail speaks, lent
-                 the same way a region's interior is lent them. A selection
-                 whose context left the board keeps the bare stage — there is
-                 no region left to lend it anything. */
-              <TendViewProvider
-                runtime={{
-                  context: focusedContext,
-                  titleId: "stage-title",
-                  affordances: affordancesFor(focusedContext),
-                  openExternal: openExternalHref,
-                  dispatch: (action, input) =>
-                    client.dispatchAction(focusedContext.id, action, input),
-                }}
-              >
-                {stage}
-              </TendViewProvider>
-            )}
+            {stageOnBoard}
           </div>
         )}
       </main>
@@ -3489,6 +3796,10 @@ export function TendApp({
                   suggest={directorySuggestions}
                 />
               </div>
+              {/* The phone: the daemon's network arm, governed from here
+                  (mobile §2). Reads and verbs ride the client's gateway
+                  port, never the settings save. */}
+              {phone ? null : <PhoneSettings gateway={client.gateway} />}
               {settingsSaveState.phase === "failed" ? (
                 <p className="settings-form__error" role="alert">
                   {settingsSaveState.message}

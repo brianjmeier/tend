@@ -127,3 +127,87 @@ describe("the stage", () => {
     expect((await view.findByRole("alert")).textContent).toMatch(/already holds 8 boards/)
   })
 })
+
+describe("the desktop's hand on a board", () => {
+  test("the stage announces the Mac on the board it shows, and prints the other hands as chips", async () => {
+    const calls: unknown[] = []
+    const held = session({
+      plan: { name: "rollout", revision: 1, shapes: [] },
+    })
+    const seen: TendBoardSession = {
+      ...held,
+      conversation: {
+        ...held.conversation!,
+        boardViewers: {
+          plan: [
+            { kind: "desktop", name: "Mac", since: "2026-08-29T00:00:00.000Z" },
+            { kind: "tablet", name: "iPad", since: "2026-08-29T00:00:01.000Z" },
+          ],
+        },
+      },
+    }
+    const view = render(
+      <Stage
+        client={createFakeTendClient({ status: "ready" } as never, {
+          presence: {
+            present: async (input) => {
+              calls.push(input)
+              return { kind: input.viewer.kind, name: "brians-mac" }
+            },
+            absent: async () => {},
+          },
+        })}
+        appearance="light"
+        session={seen}
+        visible
+      />,
+    )
+    await Promise.resolve()
+    expect(calls).toEqual([
+      {
+        session: "sess-plan",
+        board: "plan",
+        viewer: { kind: "desktop", id: expect.any(String) },
+      },
+    ])
+    const chips = view.getByLabelText("Also on this board")
+    expect([...chips.querySelectorAll("[data-board-viewer]")].map((chip) => chip.textContent)).toEqual(["tablet"])
+    expect(chips.querySelector("[data-board-viewer]")?.getAttribute("title")).toBe("iPad")
+  })
+
+  test("under the phone's shell the stage announces nobody — the board screen owns that hand", async () => {
+    document.documentElement.dataset.shell = "mobile"
+    try {
+      const calls: unknown[] = []
+      const held = session({
+        plan: { name: "rollout", revision: 1, shapes: [] },
+      })
+      render(
+        <Stage
+          boards={false}
+          client={createFakeTendClient({ status: "ready" } as never, {
+            presence: {
+              present: async (input) => {
+                calls.push(input)
+                return { kind: input.viewer.kind, name: "brians-mac" }
+              },
+              absent: async () => {},
+            },
+          })}
+          appearance="light"
+          session={held}
+          visible
+        />,
+      )
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(calls).toEqual([])
+      /* Structural, not a guard: no board column stands on the phone's
+         stage at all. */
+      expect(document.querySelector("[data-board]")).toBeNull()
+      expect(document.querySelector('[aria-label="Board"]')).toBeNull()
+    } finally {
+      delete document.documentElement.dataset.shell
+    }
+  })
+})

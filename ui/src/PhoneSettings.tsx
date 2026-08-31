@@ -1,0 +1,250 @@
+/**
+ * Settings → Phone (mobile §2, the away link 2026-08-30): the desktop's hand
+ * on the daemon's phone gateway. One switch, one line for the link the
+ * phone reaches this Mac through, the pairing code beside its QR, and the
+ * devices that hold a credential — each with its Revoke. Every verb answers
+ * the whole status, so the section is only ever a redraw of what the daemon
+ * last said. Nothing here is configured: the link is the app's own.
+ */
+
+import qrcode from "qrcode-generator"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+
+import type { TendGatewayDevice, TendGatewayPort, TendGatewayStatus, TendHomeLink } from "./client"
+import { Switch } from "./tend-ui"
+
+/** How often the Phone section re-reads the gateway while it is on. */
+export const PHONE_STATUS_REFRESH_MS = 5_000
+
+/** What the section is waiting on: the switch wears its own loader; any
+ *  other verb only holds the presses. */
+type Busy = "switch" | "other" | null
+
+/** The QR from the code's own URL — the phone's camera reads it straight
+ *  into the pairing screen. One path of unit squares, made once per text. */
+export function PairingQr({ text }: { readonly text: string }) {
+  const { count, path } = useMemo(() => {
+    const qr = qrcode(0, "M")
+    qr.addData(text)
+    qr.make()
+    const modules = qr.getModuleCount()
+    const cells: string[] = []
+    for (let y = 0; y < modules; y += 1) {
+      for (let x = 0; x < modules; x += 1) {
+        if (qr.isDark(y, x)) cells.push(`M${x} ${y}h1v1h-1z`)
+      }
+    }
+    return { count: modules, path: cells.join("") }
+  }, [text])
+  return (
+    <svg
+      role="img"
+      aria-label="Pairing QR"
+      viewBox={`0 0 ${count} ${count}`}
+      className="size-[132px] shrink-0 rounded-control bg-white p-2"
+      shapeRendering="crispEdges"
+    >
+      <path d={path} fill="#000" />
+    </svg>
+  )
+}
+
+const pairedOn = (device: TendGatewayDevice): string => {
+  const date = new Date(device.pairedAt)
+  return Number.isNaN(date.getTime())
+    ? device.pairedAt
+    : date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+}
+
+/** How long the link has held, in the coarse unit that reads at a glance. */
+export const heldFor = (since: string, now: number): string => {
+  const ms = now - new Date(since).getTime()
+  if (!Number.isFinite(ms) || ms < 60_000) return "just now"
+  const minutes = Math.floor(ms / 60_000)
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 48) return `${hours}h`
+  return `${Math.floor(hours / 24)}d`
+}
+
+/** The one line for the link: a dot for its state and the fact beside it. */
+export function LinkLine({
+  link,
+  enabled,
+  now = Date.now(),
+}: {
+  readonly link: TendHomeLink | null
+  readonly enabled: boolean
+  readonly now?: number
+}) {
+  const state = !enabled || link === null ? "off" : link.state
+  const dot =
+    state === "connected"
+      ? "bg-positive"
+      : state === "connecting"
+        ? "bg-warning"
+        : state === "failed"
+          ? "bg-critical"
+          : "bg-line"
+  const word =
+    state === "connected"
+      ? `connected${link?.since === undefined ? "" : ` · ${heldFor(link.since, now)}`}`
+      : state === "connecting"
+        ? "connecting"
+        : state === "failed"
+          ? "away link unavailable"
+          : "off"
+  return (
+    <span className="inline-flex items-center gap-2 type-mono-fact text-muted" data-link-state={state}>
+      <span aria-hidden="true" className={`size-1.5 rounded-full ${dot}`} />
+      {word}
+    </span>
+  )
+}
+
+export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }) {
+  const [status, setStatus] = useState<TendGatewayStatus | null>(null)
+  const [issue, setIssue] = useState<string | null>(null)
+  const [busy, setBusy] = useState<Busy>(null)
+  const statusTicket = useRef(0)
+
+  /* The one read: answers the status, and its refusal only when asked to
+     (the opening read prints it; the quiet re-reads do not). The `alive`
+     gate lets an effect's cleanup disown an answer still in flight. */
+  const read = useCallback(
+    (report: boolean, alive: () => boolean) => {
+      const ticket = ++statusTicket.current
+      return gateway
+        .status()
+        .then((next) => {
+          if (alive() && ticket === statusTicket.current) setStatus(next)
+        })
+        .catch((error: unknown) => {
+          if (alive() && report) {
+            setIssue(error instanceof Error ? error.message : String(error))
+          }
+        })
+    },
+    [gateway],
+  )
+  useEffect(() => {
+    let cancelled = false
+    void read(true, () => !cancelled)
+    return () => {
+      cancelled = true
+    }
+  }, [read])
+  /* While the gateway is on, the same read every few seconds: the link
+     comes up, a phone that just paired appears, a spent code leaves. */
+  const enabled = status?.enabled === true
+  useEffect(() => {
+    if (!enabled) return
+    let cancelled = false
+    const handle = setInterval(() => void read(false, () => !cancelled), PHONE_STATUS_REFRESH_MS)
+    return () => {
+      cancelled = true
+      clearInterval(handle)
+    }
+  }, [read, enabled])
+
+  const run = (kind: Exclude<Busy, null>, verb: () => Promise<TendGatewayStatus>) => {
+    const ticket = ++statusTicket.current
+    setBusy(kind)
+    setIssue(null)
+    verb()
+      .then((next) => {
+        if (ticket === statusTicket.current) setStatus(next)
+      })
+      .catch((error: unknown) =>
+        setIssue(error instanceof Error ? error.message : String(error)),
+      )
+      .finally(() => setBusy(null))
+  }
+
+  return (
+    /* The form autosaves on every blur; the presses in here move focus
+       without changing a setting, so their blur stops at this edge. */
+    <section
+      aria-label="Phone"
+      className="grid gap-3"
+      onBlur={(event) => event.stopPropagation()}
+    >
+      <div className="flex items-center justify-between gap-4">
+        <Switch
+          label="Phone"
+          on={status?.enabled ?? false}
+          busy={busy === "switch"}
+          onFlip={
+            status === null
+              ? undefined
+              : (on) => run("switch", () => gateway.configure(on))
+          }
+        />
+        <LinkLine link={status?.away ?? null} enabled={enabled} />
+      </div>
+      {status?.enabled === true && status.code === null ? (
+        <button
+          type="button"
+          className="quiet-link justify-self-start"
+          disabled={busy !== null}
+          onClick={() => run("other", () => gateway.pair())}
+        >
+          New code
+        </button>
+      ) : null}
+      {status?.enabled === true && status.code !== null ? (
+        <div className="flex items-start gap-4">
+          {status.code.url === null ? null : <PairingQr text={status.code.url} />}
+          <div className="grid content-start gap-2">
+            <span
+              className="font-mono text-[22px] tracking-[0.14em] text-ink"
+              data-pairing-code
+            >
+              {status.code.code}
+            </span>
+            <button
+              type="button"
+              className="quiet-link justify-self-start"
+              disabled={busy !== null}
+              onClick={() => run("other", () => gateway.pair())}
+            >
+              New code
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {status !== null && status.devices.length > 0 ? (
+        <ul className="m-0 grid list-none gap-1.5 p-0">
+          {status.devices.map((device) => (
+            <li
+              key={device.id}
+              className="flex items-center justify-between gap-3 type-mono-fact"
+            >
+              <span>
+                {device.name} · paired {pairedOn(device)}
+                {device.lastSeenVia === undefined ? "" : ` · ${device.lastSeenVia}`}
+              </span>
+              <span className="tend-chip tend-chip--neutral" data-device-connection={device.connected ? "connected" : "offline"}>
+                {device.connected ? "connected" : "offline"}
+              </span>
+              <button
+                type="button"
+                className="quiet-link"
+                aria-label={`Revoke ${device.name}`}
+                disabled={busy !== null}
+                onClick={() => run("other", () => gateway.revoke(device.id))}
+              >
+                Revoke
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {issue === null ? null : (
+        <p className="settings-form__error" role="alert">
+          {issue}
+        </p>
+      )}
+    </section>
+  )
+}

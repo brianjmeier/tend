@@ -21,6 +21,9 @@ import {
   type SessionAffordances,
 } from "./tend-ui"
 import "./styles.css"
+import { installScreenMark } from "./screen"
+
+installScreenMark()
 
 const parameters = new URLSearchParams(window.location.search)
 const empty = parameters.get("mode") === "empty"

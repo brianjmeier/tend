@@ -1,0 +1,239 @@
+/**
+ * The whiteboard under fingers and a pen: before a pen has been seen a
+ * finger draws; once one has, fingers pan, pick and pinch while the pen
+ * draws — and while the pen is down, the palm is nobody. A pen's
+ * pressure becomes the path's width; a pen in the air leaves a faint
+ * mark where the pencil would land.
+ */
+
+import "../test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, render } from "@testing-library/react"
+
+import type { BoardPatchInput } from "../../../src/tend/index"
+import { createFakeTendClient, type TendBoardSession } from "../client"
+import { BoardCanvas, pathWidthOf } from "./BoardCanvas"
+import { BoardScreen } from "./BoardScreen"
+
+const TEST_HAND = { kind: "tablet", name: "iPad" } as const
+
+afterEach(cleanup)
+
+const session = (): TendBoardSession => ({
+  id: "sess-1",
+  displayName: "Notifications rollout",
+  alive: true,
+  machine: "local",
+  terminal: "pi",
+  mail: { revision: 0, count: 0 },
+  card: { context: null, agent: null },
+  conversation: {
+    program: "pi",
+    status: "idle",
+    revision: 1,
+    epoch: 1,
+    pendingRequests: 0,
+    boards: {
+      plan: {
+        name: "rollout",
+        revision: 2,
+        shapes: [{ id: "intake", kind: "rect", x: 40, y: 60, w: 160, h: 56, text: "intake" }],
+      },
+    },
+  },
+})
+
+const world = () => {
+  const patches: BoardPatchInput[] = []
+  const client = createFakeTendClient({ status: "ready" } as never, {
+    patchBoard: (input) => {
+      patches.push(input)
+      return Promise.resolve()
+    },
+  })
+  return { client, patches }
+}
+
+const pen = (pointerId = 7) => ({ pointerId, pointerType: "pen", button: 0, buttons: 1 })
+const finger = (pointerId: number) => ({ pointerId, pointerType: "touch", button: 0, buttons: 1 })
+
+/** The screen at 1180×820, the pencil in hand, the sheet in view. The
+ *  camera fits the one rect (40..200 × 60..116) into the fallback
+ *  viewport: board (x, y) sits at screen (x + 280, y + 212). */
+const open = (it: ReturnType<typeof world>) => {
+  const view = render(<BoardScreen viewer={TEST_HAND} client={it.client} session={session()} companion="tablet" />)
+  fireEvent.click(view.getByRole("button", { name: "Pencil" }))
+  return { view, svg: view.getByRole("img", { name: "rollout" }) }
+}
+
+const stroke = (svg: HTMLElement, who: ReturnType<typeof pen>, extra: Record<string, unknown> = {}) => {
+  fireEvent.pointerDown(svg, { ...who, clientX: 300, clientY: 300, ...extra })
+  fireEvent.pointerMove(svg, { ...who, clientX: 330, clientY: 330, ...extra })
+  fireEvent.pointerMove(svg, { ...who, clientX: 370, clientY: 340, ...extra })
+  fireEvent.pointerUp(svg, { ...who, clientX: 370, clientY: 340, buttons: 0, pressure: 0 })
+}
+
+const zoomOf = (view: ReturnType<typeof render>) =>
+  Number(view.getByRole("button", { name: "Zoom to 100%" }).getAttribute("data-zoom"))
+
+describe("a path's width from a pen's pressure", () => {
+  test("half pressure is today's stroke and writes nothing; light is thin, full is twice", () => {
+    expect(pathWidthOf([0.5, 0.5])).toBeUndefined()
+    expect(pathWidthOf([])).toBeUndefined()
+    expect(pathWidthOf([0, 0])).toBeUndefined()
+    expect(pathWidthOf([0.2, 0.2])).toBe(0.5)
+    expect(pathWidthOf([1, 1])).toBe(2.5)
+    expect(pathWidthOf([0.8, 0.4])).toBe(1.5)
+  })
+})
+
+describe("before any pen has been seen", () => {
+  test("one finger draws with the pencil, as it always did", () => {
+    const it = world()
+    const { svg } = open(it)
+    stroke(svg, finger(1))
+    expect(it.patches.length).toBe(1)
+    expect((it.patches[0]!.ops[0] as { shape: { kind: string } }).shape.kind).toBe("path")
+  })
+})
+
+describe("once a pen has been seen", () => {
+  test("a finger on empty sheet pans instead of drawing, and a tap there lets the selection go", () => {
+    const it = world()
+    const { view, svg } = open(it)
+    stroke(svg, pen())
+    expect(it.patches.length).toBe(1)
+    /* A finger dragged across empty sheet: no stroke, the camera moved. */
+    const before = svg.querySelector("g")?.getAttribute("transform")
+    fireEvent.pointerDown(svg, { ...finger(1), clientX: 500, clientY: 500 })
+    fireEvent.pointerMove(svg, { ...finger(1), clientX: 560, clientY: 540 })
+    fireEvent.pointerUp(svg, { ...finger(1), clientX: 560, clientY: 540 })
+    expect(it.patches.length).toBe(1)
+    expect(svg.querySelector("g")?.getAttribute("transform")).not.toBe(before)
+    expect(zoomOf(view)).toBe(100)
+  })
+
+  test("a finger tapping a shape picks it, whatever tool the pen holds", () => {
+    const it = world()
+    const { svg } = open(it)
+    stroke(svg, pen())
+    /* Board (100, 80), inside "intake". */
+    fireEvent.pointerDown(svg, { ...finger(2), clientX: 380, clientY: 292 })
+    fireEvent.pointerUp(svg, { ...finger(2), clientX: 380, clientY: 292 })
+    const last = it.patches.at(-1)!.ops
+    expect(last).toEqual([{ op: "select", ids: ["intake"] }])
+  })
+
+  test("the palm beside a pen that is down is nobody: one path, no pinch", () => {
+    const it = world()
+    const { view, svg } = open(it)
+    stroke(svg, pen())
+    const zoomBefore = zoomOf(view)
+    fireEvent.pointerDown(svg, { ...pen(9), clientX: 300, clientY: 300 })
+    fireEvent.pointerDown(svg, { ...finger(3), clientX: 380, clientY: 420 })
+    fireEvent.pointerMove(svg, { ...pen(9), clientX: 340, clientY: 330 })
+    fireEvent.pointerDown(svg, { ...finger(4), clientX: 420, clientY: 440 })
+    fireEvent.pointerMove(svg, { ...finger(4), clientX: 520, clientY: 440 })
+    fireEvent.pointerMove(svg, { ...pen(9), clientX: 380, clientY: 350 })
+    fireEvent.pointerUp(svg, { ...finger(3), clientX: 380, clientY: 420 })
+    fireEvent.pointerUp(svg, { ...finger(4), clientX: 520, clientY: 440 })
+    fireEvent.pointerUp(svg, { ...pen(9), clientX: 380, clientY: 350, buttons: 0, pressure: 0 })
+    expect(it.patches.length).toBe(2)
+    expect((it.patches[1]!.ops[0] as { shape: { kind: string } }).shape.kind).toBe("path")
+    expect(zoomOf(view)).toBe(zoomBefore)
+  })
+
+  test("a finger that landed before the pen came down is dropped with it", () => {
+    const it = world()
+    const { svg } = open(it)
+    stroke(svg, pen())
+    fireEvent.pointerDown(svg, { ...finger(5), clientX: 500, clientY: 500 })
+    fireEvent.pointerDown(svg, { ...pen(9), clientX: 300, clientY: 300 })
+    fireEvent.pointerMove(svg, { ...pen(9), clientX: 340, clientY: 330 })
+    fireEvent.pointerUp(svg, { ...finger(5), clientX: 500, clientY: 500 })
+    fireEvent.pointerMove(svg, { ...pen(9), clientX: 380, clientY: 350 })
+    fireEvent.pointerUp(svg, { ...pen(9), clientX: 380, clientY: 350, buttons: 0, pressure: 0 })
+    expect(it.patches.length).toBe(2)
+    expect((it.patches[1]!.ops[0] as { shape: { kind: string; points: unknown[] } }).shape.points.length).toBeGreaterThan(2)
+  })
+})
+
+describe("the pen's pressure and its hover", () => {
+  test("a full-pressure stroke carries width 2.5; a mouse-like one carries none", () => {
+    const it = world()
+    const { svg } = open(it)
+    stroke(svg, pen(), { pressure: 1 })
+    stroke(svg, pen(), { pressure: 0.5 })
+    const heavy = (it.patches[0]!.ops[0] as { shape: { width?: number } }).shape
+    const plain = (it.patches[1]!.ops[0] as { shape: { width?: number } }).shape
+    expect(heavy.width).toBe(2.5)
+    expect(plain.width).toBeUndefined()
+  })
+
+  test("a pen in the air over the pencil leaves a mark, gone when it leaves the sheet", () => {
+    const it = world()
+    const { svg } = open(it)
+    fireEvent.pointerMove(svg, { pointerId: 7, pointerType: "pen", buttons: 0, clientX: 200, clientY: 200 })
+    expect(svg.parentElement?.querySelector("[data-pen-hover]")).not.toBeNull()
+    fireEvent.pointerLeave(svg)
+    expect(svg.parentElement?.querySelector("[data-pen-hover]")).toBeNull()
+  })
+})
+
+describe("picking a drawing tool lets the selection go", () => {
+  afterEach(cleanup)
+  const selected = (): TendBoardSession => {
+    const it = session()
+    const plan = it.conversation!.boards!.plan!
+    return {
+      ...it,
+      conversation: {
+        ...it.conversation!,
+        boards: { plan: { ...plan, selection: ["intake"], selectedBy: "user" } },
+      },
+    }
+  }
+  const opsOf = (patches: readonly BoardPatchInput[]) => patches.map((patch) => patch.ops)
+
+  test("the pencil clears a standing selection, once", () => {
+    const it = world()
+    const view = render(<BoardScreen viewer={TEST_HAND} client={it.client} session={selected()} companion="tablet" />)
+    fireEvent.click(view.getByRole("button", { name: "Pencil" }))
+    expect(opsOf(it.patches)).toEqual([[{ op: "select", ids: [] }]])
+  })
+
+  test("select and hand keep it; a pencil over nothing sends nothing", () => {
+    const it = world()
+    const view = render(<BoardScreen viewer={TEST_HAND} client={it.client} session={selected()} companion="tablet" />)
+    fireEvent.click(view.getByRole("button", { name: "Hand" }))
+    fireEvent.click(view.getByRole("button", { name: "Select" }))
+    expect(it.patches).toHaveLength(0)
+    cleanup()
+    const bare = world()
+    const again = render(<BoardScreen viewer={TEST_HAND} client={bare.client} session={session()} companion="tablet" />)
+    fireEvent.click(again.getByRole("button", { name: "Pencil" }))
+    expect(bare.patches).toHaveLength(0)
+  })
+})
+
+describe("the board tabs under a finger", () => {
+  test("stand 44px tall on a tablet or phone, and keep the desktop's row otherwise", () => {
+    const it = world()
+    const { view } = open(it)
+    const tab = view.getByRole("tab", { name: "rollout" })
+    expect(tab.className).toContain("h-11")
+    expect(tab.className).not.toContain("h-[26px]")
+    cleanup()
+    const desktop = render(
+      <BoardCanvas
+        client={it.client}
+        session={session()}
+        resolveSession={() => undefined}
+        contexts={[]}
+      />,
+    )
+    const row = desktop.getByRole("tab", { name: "rollout" })
+    expect(row.className).toContain("h-[26px]")
+  })
+})

@@ -13,7 +13,9 @@
  * thing that can (replace the daemon) is the shell's move, not ours.
  */
 
+import { createLineFramer, WIRE_LINE_BOUND } from "../../src/wire-lines"
 import { decodeBoards } from "../../src/board-geometry"
+import { decodeBoardViewers } from "../../src/board-hands"
 import {
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
@@ -113,7 +115,7 @@ const decodeConversation = (
   expectKeys(
     record,
     ["program", ...CONVERSATION_SUMMARY_REQUIRED_KEYS],
-    [...CONVERSATION_SUMMARY_OPTIONAL_KEYS, "boards"],
+    [...CONVERSATION_SUMMARY_OPTIONAL_KEYS, "boards", "boardViewers"],
     where,
   )
   const status = expectString(record.status, `${where}.status`)
@@ -158,6 +160,13 @@ const decodeConversation = (
   }
   if (Object.hasOwn(record, "boards")) {
     summary.boards = decodeBoards(record.boards, `${where}.boards`, refuse)
+  }
+  if (Object.hasOwn(record, "boardViewers")) {
+    summary.boardViewers = decodeBoardViewers(
+      record.boardViewers,
+      `${where}.boardViewers`,
+      refuse,
+    )
   }
   return summary
 }
@@ -388,6 +397,16 @@ export const createBoardStreamConsumer = (
     expectedSequence += 1
 
     const type = expectString(record.type, "type")
+    if (type === "keepalive") {
+      /* A quiet stream saying it is still there — the away link's edge
+         would otherwise close it. Nothing to draw. */
+      expectExactKeys(
+        record,
+        ["protocolVersion", "daemonInstanceId", "streamId", "sequence", "type"],
+        "keepalive",
+      )
+      return
+    }
     if (type === "hello") {
       expectExactKeys(
         record,
@@ -444,5 +463,102 @@ export const createBoardStreamConsumer = (
     closed: () => {
       handlers.onClosed()
     },
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The byte framing every transport shares: NDJSON off a byte stream — fatal
+// UTF-8, a bounded pending line, a newline after every record — into the
+// wire consumer above. The native shell's channel and the phone's `fetch`
+// body both hand bytes here; neither frames on its own.
+// ---------------------------------------------------------------------------
+
+export const MAX_BOARD_STREAM_BUFFER_LENGTH = WIRE_LINE_BOUND
+
+/** The framer's refusal, told apart from the decoder's UTF-8 throw. */
+class FramingRefusal extends Error {}
+
+export interface BoardStreamByteConsumer {
+  readonly receive: (bytes: Uint8Array) => void
+  /** The transport ended; a pending partial line is a refusal. */
+  readonly closed: () => void
+  /** The transport itself misbehaved (not its bytes): one refusal, then
+   *  silence — the same terminal state a bad line reaches. */
+  readonly refuse: (detail: string) => void
+}
+
+export const createBoardStreamByteConsumer = (
+  handlers: BoardStreamHandlers,
+  transport = "the board stream",
+): BoardStreamByteConsumer => {
+  /* The wire's one framer: UTF-8 that is not UTF-8 throws from the decoder,
+     a line past the bound or a stream ending mid-line refuses. */
+  const framer = createLineFramer({
+    refuse: (why) => {
+      throw new FramingRefusal(why)
+    },
+    bound: MAX_BOARD_STREAM_BUFFER_LENGTH,
+  })
+  let terminal = false
+
+  const fail = (detail: string) => {
+    if (terminal) return
+    terminal = true
+    handlers.onProtocolFailure(`${transport} ${detail}`)
+  }
+  const wireConsumer = createBoardStreamConsumer({
+    ...handlers,
+    onProtocolFailure: (detail) => {
+      if (terminal) return
+      terminal = true
+      handlers.onProtocolFailure(detail)
+    },
+    onBuildSkew: (buildId) => {
+      if (terminal) return
+      terminal = true
+      handlers.onBuildSkew(buildId)
+    },
+  })
+
+  const receiveLine = (line: string): boolean => {
+    if (line.length === 0 || line.length > MAX_BOARD_STREAM_BUFFER_LENGTH) {
+      fail("sent an invalid NDJSON line")
+      return false
+    }
+    let event: unknown
+    try {
+      event = JSON.parse(line)
+    } catch {
+      fail("sent malformed NDJSON")
+      return false
+    }
+    wireConsumer.receive(event)
+    return !terminal
+  }
+
+  return {
+    receive: (bytes) => {
+      if (terminal) return
+      let lines: string[]
+      try {
+        lines = framer.push(bytes)
+      } catch (refusal) {
+        fail(refusal instanceof FramingRefusal ? "exceeded its NDJSON buffer limit" : "sent invalid UTF-8")
+        return
+      }
+      for (const line of lines) if (!receiveLine(line)) return
+    },
+    closed: () => {
+      if (terminal) return
+      try {
+        framer.finish()
+      } catch (refusal) {
+        fail(refusal instanceof FramingRefusal ? "ended without an NDJSON newline" : "sent invalid UTF-8")
+        return
+      }
+      terminal = true
+      wireConsumer.closed()
+    },
+    refuse: fail,
   }
 }

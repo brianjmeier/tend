@@ -1,0 +1,468 @@
+/**
+ * The HTTP client under a fake fetch: which header rides which route, and
+ * which refusal becomes which state. Nothing here touches a socket; the
+ * board stream is a ReadableStream this file writes lines into.
+ */
+
+import "./test-dom"
+
+import { describe, expect, test } from "bun:test"
+
+import { TEND_BUILD_ID } from "../../src/wire-vocabulary"
+import type { TendGatewayStatus } from "./client"
+import {
+  REOPEN_HEAL_MS,
+  REOPEN_LADDER_MS,
+  createPageTendClient,
+  DEVICE_UNPAIRED_CODE,
+  DeviceUnpairedError,
+  SESSION_EXPIRED_CODE,
+} from "./page-client"
+import type { FetchLike } from "./pairing"
+
+interface Call {
+  readonly path: string
+  readonly method: string
+  readonly headers: Record<string, string>
+  readonly credentials?: string
+  readonly body?: string
+}
+
+const ndjson = (lines: readonly object[]): ReadableStream<Uint8Array> =>
+  new ReadableStream({
+    start(controller) {
+      const encoder = new TextEncoder()
+      for (const line of lines) {
+        controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`))
+      }
+      /* Left open: a board stream is quiet between snapshots by design. */
+    },
+  })
+
+/** A stream the arm ended — every line delivered, then closed. */
+const ndjsonEnded = (lines: readonly object[]): ReadableStream<Uint8Array> =>
+  new ReadableStream({
+    start(controller) {
+      const encoder = new TextEncoder()
+      for (const line of lines) {
+        controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`))
+      }
+      controller.close()
+    },
+  })
+
+const envelope = (sequence: number) => ({
+  protocolVersion: 1,
+  daemonInstanceId: "d-1",
+  streamId: "s-1",
+  sequence,
+})
+
+const boardLines = () => [
+  { ...envelope(0), type: "hello", buildId: TEND_BUILD_ID },
+  { ...envelope(1), type: "status", status: "ready" },
+  {
+    ...envelope(2),
+    type: "snapshot",
+    snapshot: { revision: 1, contexts: [], machinePins: [] },
+  },
+]
+
+const fakeFetch = (
+  answer: (call: Call) => Response | Promise<Response>,
+): { fetch: FetchLike; calls: Call[] } => {
+  const calls: Call[] = []
+  return {
+    calls,
+    fetch: async (path, init) => {
+      const call: Call = {
+        path,
+        method: init?.method ?? "GET",
+        headers: (init?.headers as Record<string, string> | undefined) ?? {},
+        ...(init?.credentials === undefined ? {} : { credentials: init.credentials }),
+        ...(typeof init?.body === "string" ? { body: init.body } : {}),
+      }
+      calls.push(call)
+      return answer(call)
+    },
+  }
+}
+
+/** A session port that opens at once — the phone's, with a proof the
+ *  daemon accepts. `opened` counts the proofs. */
+const sessionPort = () => {
+  const port = {
+    opened: 0,
+    open: async () => {
+      port.opened += 1
+      return { kind: "opened" as const, expiresAt: Date.now() + 3_600_000 }
+    },
+  }
+  return port
+}
+
+const sessionExpired = () =>
+  new Response(
+    JSON.stringify({ error: { code: SESSION_EXPIRED_CODE, message: "This session has ended." } }),
+    { status: 401, headers: { "content-type": "application/json" } },
+  )
+
+const unpaired = () =>
+  new Response(
+    JSON.stringify({
+      error: { code: DEVICE_UNPAIRED_CODE, message: "This phone is not paired with Tend." },
+    }),
+    { status: 401, headers: { "content-type": "application/json" } },
+  )
+
+const gatewayStatus: TendGatewayStatus = {
+  enabled: true,
+  listening: true,
+  port: 7420,
+  address: "192.168.0.217",
+  url: "http://192.168.0.217:7420",
+  addresses: [{ kind: "lan", address: "192.168.0.217" }],
+  away: null,
+  devices: [],
+  code: null,
+}
+
+const answerEverything = (call: Call): Response => {
+  if (call.path === "/v1/board/stream") return new Response(ndjson(boardLines()))
+  if (call.path.endsWith("/conversation/stream")) return new Response(ndjson([]))
+  if (call.path.startsWith("/v1/views/")) return new Response("export {}")
+  if (call.path.startsWith("/v1/rpc/gateway.")) return Response.json(gatewayStatus)
+  return new Response("{}", { status: 200 })
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+/** The stream's own timers — the ladder's rungs and the heal — apart from
+ *  the session's renewal, which sits fifty minutes out. */
+const rungs = (clock: { pending: () => number[] }): number[] =>
+  clock.pending().filter((ms) => ms <= REOPEN_HEAL_MS)
+
+/** Timers the test winds by hand: `fire()` runs the earliest pending one. */
+const manualTimers = () => {
+  const pending = new Map<number, { readonly at: number; readonly callback: () => void }>()
+  let next = 1
+  let now = 0
+  return {
+    timers: {
+      setTimeout: (callback: () => void, ms: number) => {
+        const handle = next++
+        pending.set(handle, { at: now + ms, callback })
+        return handle
+      },
+      clearTimeout: (handle: unknown) => {
+        pending.delete(handle as number)
+      },
+    },
+    pending: () => [...pending.values()].map((entry) => entry.at - now),
+    fire: async () => {
+      const [handle, entry] = [...pending.entries()].sort(
+        (a, b) => a[1].at - b[1].at,
+      )[0] ?? [undefined, undefined]
+      if (handle === undefined || entry === undefined) return
+      pending.delete(handle)
+      now = entry.at
+      entry.callback()
+      await settle()
+    },
+  }
+}
+
+describe("the session", () => {
+  test("is proven before the first request and its cookie rides every route", async () => {
+    const { fetch, calls } = fakeFetch(answerEverything)
+    const session = sessionPort()
+    const client = createPageTendClient({ session, fetch })
+
+    await client.start()
+    await client.sessions.kill("s-1")
+    await client.fetchViewBundle("/v1/views/prs/abc")
+    client.chat.subscribe("s-1", { onLine: () => {}, onClosed: () => {} })
+    await client.gateway.status()
+    await settle()
+
+    expect(calls.map((call) => call.path)).toEqual([
+      "/v1/board/stream",
+      "/v1/rpc/sessions.kill",
+      "/v1/views/prs/abc",
+      "/v1/sessions/s-1/conversation/stream",
+      "/v1/rpc/gateway.status",
+    ])
+    expect(session.opened).toBe(1)
+    for (const call of calls) {
+      /* The cookie is the browser's to attach; the page only asks for it. */
+      expect(call.credentials).toBe("include")
+      expect(call.headers.authorization).toBeUndefined()
+    }
+    expect(client.getState().status).toBe("ready")
+  })
+
+  test("the live harness's client proves nothing", async () => {
+    const { fetch, calls } = fakeFetch(answerEverything)
+    const client = createPageTendClient({ fetch })
+    await client.start()
+    await client.sessions.kill("s-1")
+    expect(calls.map((call) => call.path)).toEqual(["/v1/board/stream", "/v1/rpc/sessions.kill"])
+    expect(calls[1]?.headers.authorization).toBeUndefined()
+  })
+
+  test("an ended session is proven again once, quietly, and the call answered", async () => {
+    let refusals = 1
+    const { fetch, calls } = fakeFetch((call) => {
+      if (call.path === "/v1/rpc/sessions.kill" && refusals > 0) {
+        refusals -= 1
+        return sessionExpired()
+      }
+      return answerEverything(call)
+    })
+    const session = sessionPort()
+    const client = createPageTendClient({ session, fetch })
+    await client.start()
+    await client.sessions.kill("s-1")
+    expect(calls.filter((call) => call.path === "/v1/rpc/sessions.kill")).toHaveLength(2)
+    expect(session.opened).toBe(2)
+    expect(client.getState().status).toBe("ready")
+  })
+
+  test("an ended session renews once before fetching a view bundle again", async () => {
+    let bundles = 0
+    const { fetch, calls } = fakeFetch((call) => {
+      if (call.path === "/v1/views/prs/abc") {
+        bundles += 1
+        return bundles === 1 ? sessionExpired() : new Response("export const ready = true")
+      }
+      return answerEverything(call)
+    })
+    const session = sessionPort()
+    const client = createPageTendClient({ session, fetch })
+
+    await expect(client.fetchViewBundle("/v1/views/prs/abc")).resolves.toBe(
+      "export const ready = true",
+    )
+    expect(session.opened).toBe(1)
+    expect(calls.filter((call) => call.path === "/v1/views/prs/abc")).toHaveLength(2)
+  })
+
+  test("a session the daemon will not renew for an unknown device unpairs the client", async () => {
+    const { fetch } = fakeFetch((call) =>
+      call.path === "/v1/board/stream" ? sessionExpired() : answerEverything(call),
+    )
+    const session = { open: async () => ({ kind: "unpaired" as const }) }
+    const client = createPageTendClient({ session, fetch })
+    await client.start()
+    await settle()
+    const state = client.getState()
+    expect(state.status).toBe("unavailable")
+    if (state.status === "unavailable") expect(state.issue.code).toBe(DEVICE_UNPAIRED_CODE)
+  })
+
+  test("the rpc's own headers still ride beside it", async () => {
+    const { fetch, calls } = fakeFetch(answerEverything)
+    const client = createPageTendClient({ session: sessionPort(), fetch })
+    await client.sessions.send("s-1", "hello")
+    expect(calls[0]?.headers["content-type"]).toBe("application/json")
+    expect(calls[0]?.body).toBe(JSON.stringify({ id: "s-1", body: "hello" }))
+  })
+})
+
+describe("a 401 from the network arm", () => {
+  test("on the board stream becomes the device-unpaired state, no retry implied", async () => {
+    const { fetch } = fakeFetch(unpaired)
+    const client = createPageTendClient({ session: sessionPort(), fetch })
+    await client.start()
+    await settle()
+    const state = client.getState()
+    expect(state.status).toBe("unavailable")
+    if (state.status === "unavailable") {
+      expect(state.issue.code).toBe(DEVICE_UNPAIRED_CODE)
+      expect(state.issue.message).toBe("This phone is not paired with Tend.")
+    }
+  })
+
+  test("a stream that closes after a revoke lands on device-unpaired without a Retry", async () => {
+    let streams = 0
+    const { fetch, calls } = fakeFetch((call) => {
+      if (call.path !== "/v1/board/stream") return answerEverything(call)
+      streams += 1
+      return streams === 1 ? new Response(ndjsonEnded(boardLines())) : unpaired()
+    })
+    const clock = manualTimers()
+    const client = createPageTendClient({ session: sessionPort(), fetch, timers: clock.timers })
+    await client.start()
+    await settle()
+    expect(client.getState().status).toBe("ready")
+    expect(rungs(clock)).toEqual([REOPEN_LADDER_MS[0]])
+    await clock.fire()
+    const state = client.getState()
+    expect(state.status).toBe("unavailable")
+    if (state.status === "unavailable") {
+      expect(state.issue.code).toBe(DEVICE_UNPAIRED_CODE)
+    }
+    expect(calls.filter((call) => call.path === "/v1/board/stream")).toHaveLength(2)
+    expect(rungs(clock)).toEqual([])
+  })
+
+  test("a stream that keeps closing climbs the ladder, then reports daemon-unavailable once", async () => {
+    const { fetch, calls } = fakeFetch((call) =>
+      call.path === "/v1/board/stream"
+        ? new Response(ndjsonEnded(boardLines()))
+        : answerEverything(call),
+    )
+    const clock = manualTimers()
+    const client = createPageTendClient({ session: sessionPort(), fetch, timers: clock.timers })
+    const reported: string[] = []
+    client.subscribe(() => {
+      const state = client.getState()
+      if (state.status === "unavailable") reported.push(state.issue.code)
+    })
+    await client.start()
+    await settle()
+    const waits: number[] = []
+    for (let step = 0; step < REOPEN_LADDER_MS.length; step += 1) {
+      const [wait] = rungs(clock)
+      if (wait !== undefined) waits.push(wait)
+      await clock.fire()
+    }
+    expect(waits).toEqual([...REOPEN_LADDER_MS])
+    const state = client.getState()
+    expect(state.status).toBe("unavailable")
+    if (state.status === "unavailable") {
+      expect(state.issue).toEqual({
+        code: "daemon-unavailable",
+        message: "Tend could not be reached. Reconnecting…",
+      })
+    }
+    expect(reported).toEqual(["daemon-unavailable"])
+    expect(calls.filter((call) => call.path === "/v1/board/stream")).toHaveLength(
+      1 + REOPEN_LADDER_MS.length,
+    )
+    /* The error is honest but not terminal: the capped rung keeps trying
+       quietly until the page can reach its remembered Tend again. */
+    expect(rungs(clock)).toEqual([REOPEN_LADDER_MS.at(-1)!])
+    await clock.fire()
+    expect(calls.filter((call) => call.path === "/v1/board/stream")).toHaveLength(
+      2 + REOPEN_LADDER_MS.length,
+    )
+    expect(reported).toEqual(["daemon-unavailable"])
+  })
+
+  test("an unreachable renewal climbs the stream ladder without unpairing the device", async () => {
+    const { fetch } = fakeFetch((call) =>
+      call.path === "/v1/board/stream" ? sessionExpired() : answerEverything(call),
+    )
+    const clock = manualTimers()
+    const client = createPageTendClient({
+      session: { open: async () => ({ kind: "unreachable" as const }) },
+      fetch,
+      timers: clock.timers,
+    })
+
+    await client.start()
+    await settle()
+    for (let step = 0; step < REOPEN_LADDER_MS.length; step += 1) await clock.fire()
+
+    const state = client.getState()
+    expect(state.status).toBe("unavailable")
+    if (state.status === "unavailable") {
+      expect(state.issue.code).toBe("daemon-unavailable")
+      expect(state.issue.code).not.toBe(DEVICE_UNPAIRED_CODE)
+    }
+  })
+
+  test("the ladder rides through a five-second daemon gap", async () => {
+    let streams = 0
+    const { fetch, calls } = fakeFetch((call) => {
+      if (call.path !== "/v1/board/stream") return answerEverything(call)
+      streams += 1
+      if (streams === 1) return new Response(ndjsonEnded(boardLines()))
+      if (streams <= 4) throw new TypeError("Failed to fetch")
+      return new Response(ndjson(boardLines()))
+    })
+    const clock = manualTimers()
+    const client = createPageTendClient({ session: sessionPort(), fetch, timers: clock.timers })
+    const reported: string[] = []
+    client.subscribe(() => {
+      const state = client.getState()
+      if (state.status === "unavailable") reported.push(state.issue.code)
+    })
+    await client.start()
+    await settle()
+    for (let step = 0; step < 4; step += 1) await clock.fire()
+    expect(client.getState().status).toBe("ready")
+    expect(reported).toEqual([])
+    expect(calls.filter((call) => call.path === "/v1/board/stream")).toHaveLength(5)
+    /* The healed stream arms the reset; only that timer remains. */
+    expect(rungs(clock)).toEqual([REOPEN_HEAL_MS])
+  })
+
+  test("on an rpc rejects as DeviceUnpairedError", async () => {
+    const { fetch } = fakeFetch(unpaired)
+    const client = createPageTendClient({ session: sessionPort(), fetch })
+    await expect(client.sessions.kill("s-1")).rejects.toBeInstanceOf(
+      DeviceUnpairedError,
+    )
+  })
+
+  test("with any other body stays a plain daemon-unavailable refusal", async () => {
+    const { fetch } = fakeFetch(
+      () => new Response("nope", { status: 401 }),
+    )
+    const clock = manualTimers()
+    const client = createPageTendClient({ session: sessionPort(), fetch, timers: clock.timers })
+    await client.start()
+    await settle()
+    /* Not a pairing answer, so the ladder climbs before it is reported. */
+    for (let step = 0; step < REOPEN_LADDER_MS.length; step += 1) await clock.fire()
+    const state = client.getState()
+    expect(state.status).toBe("unavailable")
+    if (state.status === "unavailable") {
+      expect(state.issue.code).toBe("daemon-unavailable")
+    }
+  })
+})
+
+describe("stream generations", () => {
+  test("a fetch resolved after retry cannot publish its stale snapshot", async () => {
+    const pending: Array<(response: Response) => void> = []
+    const { fetch } = fakeFetch(
+      () => new Promise<Response>((resolve) => pending.push(resolve)),
+    )
+    const client = createPageTendClient({ fetch })
+
+    await client.start()
+    expect(pending).toHaveLength(1)
+    await client.retry()
+    expect(pending).toHaveLength(2)
+
+    pending[0]!(new Response(ndjson(boardLines())))
+    await settle()
+    expect(client.getState().status).toBe("connecting")
+  })
+})
+
+describe("the gateway port", () => {
+  test("speaks the four socket procedures and hands back the status", async () => {
+    const { fetch, calls } = fakeFetch(() => Response.json(gatewayStatus))
+    const client = createPageTendClient({ session: sessionPort(), fetch })
+    expect(await client.gateway.status()).toEqual(gatewayStatus)
+    expect(await client.gateway.configure(false)).toEqual(gatewayStatus)
+    expect(await client.gateway.pair()).toEqual(gatewayStatus)
+    expect(await client.gateway.revoke("dev-1")).toEqual(gatewayStatus)
+    expect(calls.map((call) => [call.path, call.body])).toEqual([
+      ["/v1/rpc/gateway.status", "{}"],
+      ["/v1/rpc/gateway.configure", JSON.stringify({ enabled: false })],
+      ["/v1/rpc/devices.pair", "{}"],
+      ["/v1/rpc/devices.revoke", JSON.stringify({ id: "dev-1" })],
+    ])
+  })
+
+  test("refuses a gateway answer outside the shared wire shape", async () => {
+    const { fetch } = fakeFetch(() => Response.json({ ...gatewayStatus, extra: true }))
+    const client = createPageTendClient({ fetch })
+    await expect(client.gateway.status()).rejects.toThrow('unknown key "extra"')
+  })
+})

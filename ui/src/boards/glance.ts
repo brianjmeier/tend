@@ -3,7 +3,7 @@
  *
  * The one crossing between the Board and the rest of Tend is a
  * shape's `link.session`. What that link paints is the session's own
- * facts — the state word the session card prints, the agent's hand line
+ * facts — a state word beside the linked drawing, the agent's hand line
  * (its `setStatus`, the one sanctioned sentence on a glance) — and never
  * a count or a sentence of ours. A link whose session has left the
  * snapshot prints the last name the canvas saw for it, greyed, and the
@@ -17,8 +17,8 @@
 
 import type { TendBoardSession } from "../client"
 
-/** The word the session card prints for a session's state (`SessionState`
- *  in tend-ui): the whiteboard prints the same one beside a linked shape. */
+/** A linked drawing has room for the state as data, unlike the compact
+ *  status glyph used by cards and title bars. */
 export const sessionStateWord = (session: TendBoardSession): string => {
   const conversation = session.conversation
   if (conversation !== undefined && session.alive) {

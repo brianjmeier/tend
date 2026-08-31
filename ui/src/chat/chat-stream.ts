@@ -9,6 +9,7 @@
  * shell bridge feeds it channel chunks. `\n` is the only delimiter.
  */
 
+import { createLineFramer } from "../../../src/wire-lines"
 import {
   isBuildIdentity,
   isRecord,
@@ -31,6 +32,8 @@ const KEYS_BY_TYPE: Record<string, readonly string[]> = {
   snapshot: [...BASE_KEYS, "state"],
   progress: [...BASE_KEYS, "revision", "event"],
   end: [...BASE_KEYS],
+  /* A quiet stream saying it is still there; nothing for the surface. */
+  keepalive: [...BASE_KEYS],
 }
 
 const isCount = (value: unknown): value is number =>
@@ -51,8 +54,13 @@ export interface ChatByteConsumer {
 export const createChatStreamConsumer = (
   handlers: ChatStreamHandlers,
 ): ChatByteConsumer => {
-  const decoder = new TextDecoder()
-  let buffered = ""
+  /* The wire's one framer: text that is not UTF-8, a line past the bound,
+     a stream ending mid-line — each a refusal, as on the board stream. */
+  const framer = createLineFramer({
+    refuse: (why) => {
+      throw new Error(why)
+    },
+  })
   let streamId: string | null = null
   let daemonInstanceId: string | null = null
   let greeted = false
@@ -170,6 +178,8 @@ export const createChatStreamConsumer = (
       case "end":
         handlers.onLine({ kind: "end" })
         return
+      case "keepalive":
+        return
       default:
         refuse(`the stream line type "${type}" is unknown`)
     }
@@ -178,16 +188,27 @@ export const createChatStreamConsumer = (
   return {
     receive: (chunk) => {
       if (failed) return
-      buffered += decoder.decode(chunk, { stream: true })
-      let newline = buffered.indexOf("\n")
-      while (newline !== -1 && !failed) {
-        const line = buffered.slice(0, newline)
-        buffered = buffered.slice(newline + 1)
+      let lines: string[]
+      try {
+        lines = framer.push(chunk)
+      } catch (refusal) {
+        refuse(refusal instanceof Error ? refusal.message : "the stream sent invalid UTF-8")
+        return
+      }
+      for (const line of lines) {
+        if (failed) return
         if (line.trim() !== "") receiveLine(line)
-        newline = buffered.indexOf("\n")
       }
     },
     closed: () => {
+      if (!failed) {
+        try {
+          framer.finish()
+        } catch (refusal) {
+          refuse(refusal instanceof Error ? refusal.message : "the stream sent invalid UTF-8")
+          return
+        }
+      }
       handlers.onClosed()
     },
   }

@@ -14,6 +14,12 @@
  */
 
 import type { BoardRecord } from "../../src/board-geometry"
+import type {
+  GatewayAddress,
+  GatewayStatus,
+  HomeLinkStatus,
+  PairedPhoneView,
+} from "../../src/phone-gateway-wire"
 import type { BoardPatchInput } from "../../src/tend/index"
 import type { ConversationStatus, FrameKind } from "../../src/wire-vocabulary"
 
@@ -46,6 +52,49 @@ export interface TendBoardConversation {
   /** The conversation's whiteboards, by id — the drawing itself, whole.
    *  Absent is none. */
   readonly boards?: Readonly<Record<string, BoardRecord>>
+  /** The hands on each board right now — who else is looking, the same
+   *  fact on every renderer. Absent is nobody. */
+  readonly boardViewers?: Readonly<Record<string, readonly TendBoardViewer[]>>
+}
+
+/** One hand on a board: what it is, what it calls itself, when it came. */
+export interface TendBoardViewer {
+  readonly kind: "desktop" | "phone" | "tablet"
+  readonly name: string
+  readonly since: string
+}
+
+/** A renderer's own hand, as it announces itself. The daemon names it — a
+ *  phone by its pairing, the desktop by the machine — so `name` here is
+ *  only what this renderer would guess, kept for telling its own hand
+ *  apart before the daemon has answered. */
+export interface TendBoardViewerIdentity {
+  readonly kind: TendBoardViewer["kind"]
+  readonly name?: string
+  /** This renderer's own handle (one per page load): two phones wearing the
+   *  same name are still two hands on the daemon. Never drawn. */
+  readonly id?: string
+}
+
+/** The face the daemon recorded for a hand: the heartbeat's answer. */
+export interface TendBoardViewerFace {
+  readonly kind: TendBoardViewer["kind"]
+  readonly name: string
+}
+
+/** Presence on a board (board-presence.ts): the heartbeat and the goodbye
+ *  a renderer sends while a board is on its screen. */
+export interface TendBoardPresencePort {
+  readonly present: (input: {
+    readonly session: string
+    readonly board: string
+    readonly viewer: TendBoardViewerIdentity
+  }) => Promise<TendBoardViewerFace>
+  readonly absent: (input: {
+    readonly session: string
+    readonly board: string
+    readonly viewer: TendBoardViewerIdentity
+  }) => Promise<void>
 }
 
 export interface TendBoardSession {
@@ -171,6 +220,12 @@ export type TendClientIssueCode =
   | "daemon-build-skew"
   /** The stream said something this renderer refuses. Retry may fix it. */
   | "protocol-unavailable"
+  /**
+   * The daemon's network arm answered 401: this device holds no credential
+   * it accepts (never paired, or revoked). Never retried — the phone entry
+   * renders the pairing screen instead.
+   */
+  | "device-unpaired"
 
 export type TendClientState =
   | {
@@ -314,6 +369,37 @@ export interface TendChatPort {
   readonly agentInfo: (sessionId: string) => Promise<unknown>
 }
 
+// ---------------------------------------------------------------------------
+// The phone gateway (mobile §1): the daemon's network arm, as the desktop
+// governs it over the private socket.
+// ---------------------------------------------------------------------------
+
+export type TendGatewayDevice = PairedPhoneView
+
+
+/** One address the arm could bind — the overlay's when there is one. */
+export type TendGatewayAddress = GatewayAddress
+
+/** A pairing code as the daemon holds it: the short code a phone types,
+ *  the URL a QR carries (`#pair=<code>`), and when it dies. */
+export type TendGatewayCode = NonNullable<GatewayStatus["code"]>
+
+/** The home link: the daemon's outbound line to the Tend relay, and where
+ *  a phone reaches this Mac while it holds. */
+export type TendHomeLink = HomeLinkStatus
+
+export type TendGatewayStatus = GatewayStatus
+
+/** The desktop's hand on the gateway: socket-only procedures, never a
+ *  phone's. Every verb answers the whole status so the section redraws. */
+export interface TendGatewayPort {
+  readonly status: () => Promise<TendGatewayStatus>
+  readonly configure: (enabled: boolean) => Promise<TendGatewayStatus>
+  /** Mint (or replace) the pairing code. Refuses while the gateway is off. */
+  readonly pair: () => Promise<TendGatewayStatus>
+  readonly revoke: (deviceId: string) => Promise<TendGatewayStatus>
+}
+
 export interface TendClientPort {
   readonly getState: () => TendClientState
   readonly subscribe: (listener: () => void) => () => void
@@ -336,6 +422,7 @@ export interface TendClientPort {
   /** Draw on a conversation's whiteboard — `board.patch`, the user's hand.
    *  Lands on the record and rides the next snapshot; rejects speakably. */
   readonly patchBoard: (input: BoardPatchInput) => Promise<void>
+  readonly presence: TendBoardPresencePort
   /** Drop one context's machine pin so the next load honors its
    *  definition. Rejects with the daemon's speakable refusal. */
   readonly releaseContext: (contextId: string) => Promise<void>
@@ -355,6 +442,8 @@ export interface TendClientPort {
     action: string,
     input: object,
   ) => Promise<object>
+  /** The phone gateway's governance (mobile §1). */
+  readonly gateway: TendGatewayPort
 }
 
 // ---------------------------------------------------------------------------
@@ -376,6 +465,7 @@ export interface FakeTendClientOptions {
     change: { readonly model: TendModelRef | null },
   ) => Promise<void>
   readonly patchBoard?: (input: BoardPatchInput) => Promise<void>
+  readonly presence?: TendBoardPresencePort
   readonly sessions?: TendSessionVerbsPort
   readonly attachment?: TendAttachmentPort
   readonly chat?: TendChatPort
@@ -385,6 +475,7 @@ export interface FakeTendClientOptions {
     action: string,
     input: object,
   ) => Promise<object>
+  readonly gateway?: TendGatewayPort
 }
 
 /* The fake must not be steadier than the thing it stands for: production
@@ -464,6 +555,35 @@ const chatUnavailable: TendChatPort = {
   agentInfo: chatUnavailableRefusal,
 }
 
+/* No daemon, nobody to tell: a heartbeat with no daemon is silence, not
+   a refusal — presence is a courtesy, never a verb a screen waits on. */
+const presenceUnavailable: TendBoardPresencePort = {
+  present: ({ viewer }) =>
+    Promise.resolve({ kind: viewer.kind, name: viewer.name ?? viewer.kind }),
+  absent: () => Promise.resolve(),
+}
+
+/* No daemon, no gateway: the read answers "off, nowhere to bind, nobody
+   paired" — the same empty state a daemonless board gives its drawers —
+   and the verbs refuse. */
+const gatewayUnavailable: TendGatewayPort = {
+  status: () =>
+    Promise.resolve({
+      enabled: false,
+      listening: false,
+      port: 0,
+      address: null,
+      url: null,
+      addresses: [],
+      away: null,
+      devices: [],
+      code: null,
+    }),
+  configure: noDaemon,
+  pair: noDaemon,
+  revoke: noDaemon,
+}
+
 export interface FakeTendClient extends TendClientPort {
   readonly publish: (state: TendClientState) => void
 }
@@ -504,11 +624,13 @@ export const createFakeTendClient = (
     releaseContext: options.releaseContext ?? noDaemon,
     configureContext: options.configureContext ?? noDaemon,
     patchBoard: options.patchBoard ?? noDaemon,
+    presence: options.presence ?? presenceUnavailable,
     sessions: options.sessions ?? sessionVerbsUnavailable,
     attachment: options.attachment ?? attachmentUnavailable,
     chat: options.chat ?? chatUnavailable,
     fetchViewBundle: options.fetchViewBundle ?? noDaemon,
     dispatchAction: options.dispatchAction ?? noDaemon,
+    gateway: options.gateway ?? gatewayUnavailable,
     publish,
   }
 }

@@ -217,6 +217,7 @@ export function RegionView({
   affordances,
   cardOrder,
   titleActions,
+  addsSessions,
   onPresentationSettled,
   stage = noStage,
   rail = false,
@@ -235,6 +236,8 @@ export function RegionView({
   /** The header's action slot, lent through so an authored view's
    *  `RegionAdd` can portal the region's + onto the title bar. */
   readonly titleActions?: HTMLElement | null
+  /** Whether the shell offers the region's + here (absent is yes). */
+  readonly addsSessions?: boolean
   /** The shell's reload barrier: fires after this exact immutable bundle has
    *  committed, or bounded retries have committed its existing failure
    *  fallback. */
@@ -397,6 +400,7 @@ export function RegionView({
         ...(affordances === undefined ? {} : { affordances }),
         ...(cardOrder === undefined ? {} : { cardOrder }),
         ...(titleActions === undefined ? {} : { titleActions }),
+        ...(addsSessions === undefined ? {} : { addsSessions }),
         /* The shell's one door out, reached module-level; the runtime is
            only how it gets to a kit that may not import it. */
         openExternal: openExternalHref,

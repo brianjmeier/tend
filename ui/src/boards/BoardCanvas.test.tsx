@@ -420,6 +420,20 @@ describe("the Board", () => {
     expect(svg.querySelectorAll(`[data-shape="${made.id}"]`)).toHaveLength(1)
   })
 
+  test("a dragged shape has one painted position while its preview stands", () => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
+    const svg = view.getByRole("img", { name: "rollout" })
+
+    /* Deliver starts selected. Its fitted centre is near (496, 59). */
+    fireEvent.pointerDown(svg, { clientX: 496, clientY: 59, button: 0, pointerId: 1 })
+    expect(svg.querySelector('[data-shape="deliver"]')).not.toBeNull()
+    fireEvent.pointerMove(svg, { clientX: 536, clientY: 59, pointerId: 1 })
+
+    expect(svg.querySelector('[data-preview="ellipse"]')).not.toBeNull()
+    expect(svg.querySelector('[data-shape="deliver"]')).toBeNull()
+  })
+
   test("what the hand sent is on the sheet before the daemon answers, and leaves with a refusal", async () => {
     let settle: (() => void) | undefined
     let refuse: ((error: Error) => void) | undefined

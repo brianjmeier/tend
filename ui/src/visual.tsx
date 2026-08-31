@@ -8,6 +8,9 @@ import {
 import { getVisualState, getVisualClientOptions, wireVisualWhiteboard } from "./visual-fixtures"
 import { createVisualTendClient } from "./visual-client"
 import type { WorkspaceTree } from "./workspace-layout"
+import { installScreenMark } from "./screen"
+
+installScreenMark()
 
 const params = new URLSearchParams(window.location.search)
 const stateName = params.get("state") ?? "populated"

@@ -62,7 +62,11 @@ import {
 } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 
+import { useTabCarry } from "./use-tab-carry"
+
 import {
+  BOARD_PATH_WIDTH_DEFAULT,
+  BOARD_PATH_WIDTH_MAX,
   isLineKind,
   type BoardAnchor,
   type BoardColor,
@@ -72,8 +76,17 @@ import {
   type BoardTextSize,
 } from "../../../src/board-geometry"
 import type { BoardOp } from "../../../src/tend/index"
-import type { TendBoardContext, TendBoardSession, TendClientPort } from "../client"
+import type {
+  TendBoardContext,
+  TendBoardSession,
+  TendBoardViewerFace,
+  TendBoardViewerIdentity,
+  TendClientPort,
+} from "../client"
 import { applyOpsLocally } from "./apply-ops"
+import { BoardViewerChips } from "./BoardHands"
+import { useBoardPresence, type PresenceTimers } from "./presence"
+import { type BoardCompanion } from "../screen"
 import { fitLine, glanceOf, sessionStateWord, type Glance } from "./glance"
 import { LinkPicker } from "./LinkPicker"
 import {
@@ -95,6 +108,7 @@ import {
   newShapeId,
   normalizeBox,
   nudgeOps,
+  hitShape,
   penDown,
   penMove,
   penUp,
@@ -129,6 +143,12 @@ const CLICK_SLOP_PX = 3
 export const ARM_MS = 2_000
 /** The room the island keeps from the sheet's edge, and from the selection. */
 const ISLAND_MARGIN_PX = 8
+/* The tools that put something on the sheet. */
+const DRAWING_TOOLS: ReadonlySet<Tool> = new Set<Tool>(["rect", "diamond", "ellipse", "arrow", "line", "path", "text"])
+/** Under this sheet width the island wraps to more than one row. */
+const ISLAND_WRAP_BELOW_PX = 400
+/** The room a foot palette (44px presses, its own margins) takes at the sheet's bottom. */
+const ISLAND_PALETTE_RESERVE_PX = 72
 /** What the island measures before it has been measured. */
 const ISLAND_GUESS = { width: 320, height: 34 }
 
@@ -407,6 +427,59 @@ export const wheelCamera = (
     x: wheel.at.x - (wheel.at.x - camera.x) * ratio,
     y: wheel.at.y - (wheel.at.y - camera.y) * ratio,
   }
+}
+
+export { companionOf, type BoardCompanion } from "../screen"
+
+/** What the phone's palette keeps: view-and-annotate. */
+export const PHONE_TOOLS: readonly Tool[] = ["select", "path"]
+
+/** The pressures a stroke pressed so far, as a running sum — the width is
+ *  wanted once, at the pen's lift, and the preview reads it off two numbers
+ *  rather than the whole stroke on every sample. */
+type PressureSum = { sum: number; count: number }
+
+const NO_PRESSURE: PressureSum = { sum: 0, count: 0 }
+
+const pressed = (held: PressureSum, pressure: number): PressureSum =>
+  Number.isFinite(pressure) && pressure > 0
+    ? { sum: held.sum + pressure, count: held.count + 1 }
+    : held
+
+/** A pen's weight for one path: the mean of the pressures it pressed,
+ *  0.5 (a mouse, a pen that reports none) being today's stroke. Nothing
+ *  when the stroke would only restate the default. */
+export const pathWidthOfSum = ({ sum, count }: PressureSum): number | undefined => {
+  if (count === 0) return undefined
+  const mean = sum / count
+  const width = Math.round(Math.min(BOARD_PATH_WIDTH_MAX, Math.max(0.5, mean * 2 * BOARD_PATH_WIDTH_DEFAULT)) * 100) / 100
+  return width === BOARD_PATH_WIDTH_DEFAULT ? undefined : width
+}
+
+export const pathWidthOf = (pressures: readonly number[]): number | undefined =>
+  pathWidthOfSum(pressures.reduce(pressed, NO_PRESSURE))
+
+/** What a pointer pressed, as the browser tells it — 0.5 when it says
+ *  nothing, the way a mouse presses. */
+const pressureOf = (event: { pressure?: number }): number =>
+  typeof event.pressure === "number" && Number.isFinite(event.pressure) ? event.pressure : 0.5
+
+/** Two fingers: the camera that keeps the board point under the first
+ *  midpoint under the current one, scaled by how far the fingers moved
+ *  apart — Excalidraw's pinch. `from` is the pair as it stood when the
+ *  pinch began, with the camera of that moment. */
+export const pinchCamera = (
+  from: { readonly camera: Camera; readonly a: { x: number; y: number }; readonly b: { x: number; y: number } },
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+): Camera => {
+  const d0 = Math.hypot(from.b.x - from.a.x, from.b.y - from.a.y)
+  const d = Math.hypot(b.x - a.x, b.y - a.y)
+  const scale = d0 === 0 ? from.camera.scale : Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, (from.camera.scale * d) / d0))
+  const mid0 = { x: (from.a.x + from.b.x) / 2, y: (from.a.y + from.b.y) / 2 }
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+  const under = { x: (mid0.x - from.camera.x) / from.camera.scale, y: (mid0.y - from.camera.y) / from.camera.scale }
+  return { scale, x: mid.x - under.x * scale, y: mid.y - under.y * scale }
 }
 
 /** Where a shape's text sits, for the editor to lay over it. */
@@ -772,7 +845,11 @@ const Shape = ({
       return (
         <g {...common}>
           {extent === undefined ? null : <SelectionRing box={extent} pad={pad} presence={presence} />}
-          <polyline className="fill-none" points={shape.points.map((point) => `${point.x},${point.y}`).join(" ")} />
+          <polyline
+            className="fill-none"
+            points={shape.points.map((point) => `${point.x},${point.y}`).join(" ")}
+            {...(shape.width === undefined ? {} : { style: { strokeWidth: shape.width } })}
+          />
           {glance === undefined ? null : (
             <GlanceMark
               shapeId={shape.id}
@@ -831,6 +908,8 @@ export const toolTitle = (tool: Tool): string =>
 
 const PALETTE_PRESS =
   "relative inline-grid size-[33px] shrink-0 cursor-pointer place-items-center rounded-control border-0 bg-transparent p-0 text-muted transition-colors hover:text-accent aria-pressed:bg-accent-wash aria-pressed:text-accent disabled:cursor-default disabled:opacity-[.42] disabled:hover:text-muted"
+/** The same press at a finger's size — the tablet's and the phone's. */
+const PALETTE_PRESS_TOUCH = PALETTE_PRESS.replace("size-[33px]", "size-11")
 const KEY_HINT = "pointer-events-none absolute bottom-[2px] right-[3px] font-mono text-[8px] leading-none text-muted"
 /* The floating palette and island: a 92% surface with no backdrop blur. A
    blur here makes WebKit snapshot the sheet beneath every frame, and on a
@@ -910,6 +989,7 @@ const Palette = ({
   history,
   onUndo,
   onRedo,
+  companion,
 }: {
   readonly tool: Tool
   readonly onPick: (tool: Tool) => void
@@ -918,38 +998,51 @@ const Palette = ({
   readonly history: History
   readonly onUndo: () => void
   readonly onRedo: () => void
+  readonly companion?: BoardCompanion
 }) => {
   const [colorsOpen, setColorsOpen] = useState(false)
+  const touch = companion !== undefined
+  const press = touch ? PALETTE_PRESS_TOUCH : PALETTE_PRESS
+  const tools = companion === "phone" ? PHONE_TOOLS : TOOLS
+  const rail = companion === "tablet-portrait"
   return (
     <div
-      className={`absolute bottom-3.5 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-[9px] p-[3px] ${FLOAT}`}
+      className={`absolute flex gap-0.5 rounded-[9px] p-[3px] ${FLOAT} ${
+        rail
+          ? "left-3.5 top-1/2 -translate-y-1/2 flex-col items-center"
+          : "bottom-3.5 left-1/2 -translate-x-1/2 items-center"
+      }`}
       role="toolbar"
       aria-label="Tools"
+      aria-orientation={rail ? "vertical" : undefined}
+      data-companion={companion}
     >
-      {TOOLS.map((candidate) => {
+      {tools.map((candidate) => {
         const { label, Icon } = TOOL_FACES[candidate]
         return (
           <button
             key={candidate}
             type="button"
-            className={PALETTE_PRESS}
+            className={press}
             aria-label={label}
             title={toolTitle(candidate)}
             aria-pressed={candidate === tool}
             onClick={() => onPick(candidate)}
           >
-            <Icon size={14} strokeWidth={1.8} aria-hidden="true" />
-            <span className={KEY_HINT} aria-hidden="true">
-              {TOOL_KEYS[candidate][0]?.toUpperCase()}
-            </span>
+            <Icon size={touch ? 18 : 14} strokeWidth={1.8} aria-hidden="true" />
+            {touch ? null : (
+              <span className={KEY_HINT} aria-hidden="true">
+                {TOOL_KEYS[candidate][0]?.toUpperCase()}
+              </span>
+            )}
           </button>
         )
       })}
-      <span className="w-1.5 shrink-0" aria-hidden="true" />
+      <span className={rail ? "h-1.5 shrink-0" : "w-1.5 shrink-0"} aria-hidden="true" />
       <span className="relative inline-grid">
         <button
           type="button"
-          className={PALETTE_PRESS}
+          className={press}
           aria-label={`Colour — ${color}`}
           title={`Colour — ${color} (C)`}
           aria-haspopup="true"
@@ -962,15 +1055,21 @@ const Palette = ({
             className={`block size-2.5 rounded-full ${BG_OF[color]}`}
             style={{ boxShadow: `0 0 0 1px var(--color-board-paper), 0 0 0 3px ${VAR_OF[color]}` }}
           />
-          <span className={KEY_HINT} aria-hidden="true">
-            C
-          </span>
+          {touch ? null : (
+            <span className={KEY_HINT} aria-hidden="true">
+              C
+            </span>
+          )}
         </button>
         {colorsOpen ? (
-          <div className={`absolute bottom-[calc(100%+8px)] left-1/2 flex -translate-x-1/2 items-center rounded-control px-2.5 py-2 ${FLOAT}`}>
+          <div
+            className={`absolute flex items-center rounded-control px-2.5 py-2 ${FLOAT} ${
+              rail ? "left-[calc(100%+8px)] top-1/2 -translate-y-1/2" : "bottom-[calc(100%+8px)] left-1/2 -translate-x-1/2"
+            }`}
+          >
             <Swatches
               current={color}
-              size={16}
+              size={touch ? 22 : 16}
               onPick={(picked) => {
                 onColor(picked)
                 setColorsOpen(false)
@@ -979,27 +1078,29 @@ const Palette = ({
           </div>
         ) : null}
       </span>
-      <span className="w-1.5 shrink-0" aria-hidden="true" />
+      <span className={rail ? "h-1.5 shrink-0" : "w-1.5 shrink-0"} aria-hidden="true" />
       <button
         type="button"
-        className={PALETTE_PRESS}
+        className={press}
         aria-label="Undo"
         title="Undo — ⌘Z"
         disabled={history.undo.length === 0}
         onClick={onUndo}
       >
-        <Undo2 size={14} strokeWidth={1.8} aria-hidden="true" />
+        <Undo2 size={touch ? 18 : 14} strokeWidth={1.8} aria-hidden="true" />
       </button>
-      <button
-        type="button"
-        className={PALETTE_PRESS}
-        aria-label="Redo"
-        title="Redo — ⌘⇧Z"
-        disabled={history.redo.length === 0}
-        onClick={onRedo}
-      >
-        <Redo2 size={14} strokeWidth={1.8} aria-hidden="true" />
-      </button>
+      {companion === "phone" ? null : (
+        <button
+          type="button"
+          className={press}
+          aria-label="Redo"
+          title="Redo — ⌘⇧Z"
+          disabled={history.redo.length === 0}
+          onClick={onRedo}
+        >
+          <Redo2 size={touch ? 18 : 14} strokeWidth={1.8} aria-hidden="true" />
+        </button>
+      )}
     </div>
   )
 }
@@ -1067,8 +1168,42 @@ export function BoardCanvas({
   contexts = [],
   onOpenSession,
   onDropped,
+  companion,
+  onCarryOut,
+  tabs = true,
+  initialBoardId,
+  viewer,
+  chips = true,
+  onOwnFace,
+  presenceTimers,
 }: {
   readonly client: TendClientPort
+  /** Told this hand's face as the daemon answered it — a bar that prints
+   *  the other hands itself tells its own apart with it. */
+  readonly onOwnFace?: (face: TendBoardViewerFace | undefined) => void
+  /** This renderer's hand on the open board, announced to the daemon while
+   *  the board is on the sheet so every other renderer's chips stay true.
+   *  Absent, the canvas announces nothing. */
+  readonly viewer?: TendBoardViewerIdentity
+  /** Whether the other hands wear chips over the sheet's corner; a screen
+   *  whose bar prints them itself passes false. */
+  readonly chips?: boolean
+  /** Test seam: the heartbeat's timers. */
+  readonly presenceTimers?: PresenceTimers
+  /** The board to open on, when the caller named one (a phone route, a
+   *  detached window); the first board otherwise. */
+  readonly initialBoardId?: string
+  /** A board tab let go past the window's edge: the drawing carried out
+   *  into a window of its own at that screen point. Absent where the shell
+   *  has no windows to give (a browser tab, a detached window) — then a tab
+   *  is only ever pressed. */
+  readonly onCarryOut?: (
+    screen: { readonly x: number; readonly y: number },
+    boardId: string,
+  ) => void
+  /** The strip of the session's boards above the sheet; a window that
+   *  draws its own strip turns this one off. */
+  readonly tabs?: boolean
   /** The staged conversation; its `conversation.boards` is the drawing. */
   readonly session: TendBoardSession
   /** A linked shape's session, live from the snapshot — undefined when it
@@ -1081,12 +1216,25 @@ export function BoardCanvas({
   readonly onOpenSession?: (id: string) => void
   /** Test seam: a board was dropped by the hand. */
   readonly onDropped?: (board: string) => void
+  /** The whiteboard on a tablet or a phone: a touch palette, a pinch. */
+  readonly companion?: BoardCompanion
 }) {
   const boards: Readonly<Record<string, BoardRecord>> = session.conversation?.boards ?? {}
   const ids = Object.keys(boards)
-  const [chosen, setChosen] = useState<string | undefined>()
+  const [chosen, setChosen] = useState<string | undefined>(initialBoardId)
   const activeId = chosen !== undefined && boards[chosen] !== undefined ? chosen : ids[0]
   const stored = activeId === undefined ? undefined : boards[activeId]
+  const ownFace = useBoardPresence({
+    presence: client.presence,
+    session: session.id,
+    board: activeId,
+    viewer,
+    ...(presenceTimers === undefined ? {} : { timers: presenceTimers }),
+  })
+  useEffect(() => {
+    onOwnFace?.(ownFace)
+  }, [ownFace, onOwnFace])
+  const otherHands = activeId === undefined ? undefined : session.conversation?.boardViewers?.[activeId]
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, scale: 1 })
   const [refusal, setRefusal] = useState<string>()
   const [tool, setTool] = useState<Tool>("select")
@@ -1101,6 +1249,17 @@ export function BoardCanvas({
   const setHistory = (board: string, next: History) =>
     setHistories((held) => new Map(held).set(board, next))
   const [armed, setArmed] = useState<{ id: string; since: number }>()
+  /* A board tab under the hand: past a few px it is carried, its ghost
+     following the pointer; let go past the viewport it becomes a window. */
+  const tabCarry = useTabCarry<string>({
+    onCarryOut:
+      onCarryOut === undefined
+        ? undefined
+        : (id, screen) => {
+            setChosen(id)
+            onCarryOut(screen, id)
+          },
+  })
   const [editor, setEditorState] = useState<Editor>()
   /* The editor as the commit sees it: an Escape empties this before the
      textarea unmounts, so the blur that follows commits nothing. */
@@ -1114,6 +1273,36 @@ export function BoardCanvas({
   const islandRef = useRef<HTMLDivElement>(null)
   const [islandSize, setIslandSize] = useState(ISLAND_GUESS)
   const pan = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null)
+  /* Fingers on the sheet, by pointer id, in screen px. Two of them are a
+     pinch: the stroke the first began is dropped and the camera follows
+     the pair until both lift. */
+  const touches = useRef(new Map<number, { x: number; y: number }>())
+  const pinch = useRef<{ camera: Camera; a: { x: number; y: number }; b: { x: number; y: number }; ids: [number, number] } | null>(null)
+  /* A pen on the sheet. Once one has been seen on this device the fingers
+     stop drawing — one pans, two pinch, a tap picks a shape or lets the
+     selection go — and while the pen is down every finger (the palm) is
+     ignored outright. The pressures a stroke pressed become its width. */
+  const penSeen = useRef(false)
+  const penDownId = useRef<number | null>(null)
+  const pressures = useRef<PressureSum>(NO_PRESSURE)
+  const fingerTool = useRef<"hand" | "select" | null>(null)
+  /* The pen in the air: a faint mark where the pencil would land. It moves
+     at the pen's own rate, so it is placed by hand, never by a render. */
+  const penDot = useRef<HTMLSpanElement | null>(null)
+  const showPenDot = (at: { x: number; y: number }) => {
+    const dot = penDot.current
+    if (dot === null) return
+    dot.style.left = `${at.x}px`
+    dot.style.top = `${at.y}px`
+    dot.classList.remove("hidden")
+    dot.setAttribute("data-pen-hover", "")
+  }
+  const hidePenDot = () => {
+    const dot = penDot.current
+    if (dot === null) return
+    dot.classList.add("hidden")
+    dot.removeAttribute("data-pen-hover")
+  }
   const gestureRef = useRef<Gesture>(IDLE)
   const spaceHeld = useRef(false)
 
@@ -1254,6 +1443,13 @@ export function BoardCanvas({
   const coloured = (ops: readonly BoardOp[]): BoardOp[] =>
     ops.map((op) => (op.op === "add" && color !== "ink" ? { ...op, shape: { ...op.shape, color } } : op))
   const select = (ids: string[]) => patch([{ op: "select", ids }])
+  /* Picking a drawing tool lets the selection go — the island would sit
+     over the sheet the hand is about to draw on. Select and hand keep it;
+     the eraser works on what is under the pointer, not on the selection. */
+  const pickTool = (next: Tool) => {
+    setTool(next)
+    if (DRAWING_TOOLS.has(next) && selection.size > 0) select([])
+  }
   const undo = () => {
     if (activeId === undefined || board === undefined) return
     const next = takeUndo(history, board)
@@ -1428,7 +1624,7 @@ export function BoardCanvas({
       const picked = TOOLS.find((candidate) => TOOL_KEYS[candidate].includes(event.key.toLowerCase()))
       if (picked !== undefined) {
         event.preventDefault()
-        setTool(picked)
+        pickTool(picked)
       }
     }
     const onKeyUp = (event: KeyboardEvent) => {
@@ -1521,8 +1717,84 @@ export function BoardCanvas({
     holdGesture({ kind: "pan", from: toBoard(event) })
     event.currentTarget.setPointerCapture?.(event.pointerId)
   }
+  const toSheet = (event: { clientX: number; clientY: number }): { x: number; y: number } => {
+    const rect = svg.current?.getBoundingClientRect()
+    return { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) }
+  }
+  /** A finger landing: the second one turns whatever was happening into a
+   *  pinch. Answers whether the press was taken by the touch hand. */
+  const dropTouchHand = () => {
+    touches.current.clear()
+    pinch.current = null
+    pan.current = null
+    fingerTool.current = null
+    setPanning(false)
+    holdGesture(IDLE)
+  }
+  const touchDown = (event: React.PointerEvent<SVGSVGElement>): boolean => {
+    if (event.pointerType !== "touch") return false
+    /* The palm beside a pen that is down: nothing. */
+    if (penDownId.current !== null) return true
+    touches.current.set(event.pointerId, toSheet(event))
+    if (touches.current.size < 2) {
+      if (!penSeen.current) return false
+      /* Pen-first: one finger is a hand on empty sheet, a pick on a shape. */
+      const at = toBoard(event)
+      const under = hitShape(world.shapes, at, world.ends)
+      if (under === undefined) {
+        fingerTool.current = "hand"
+        startPan(event)
+        return true
+      }
+      fingerTool.current = "select"
+      holdGesture(penDown("select", world, { at, shift: false }))
+      event.currentTarget.setPointerCapture?.(event.pointerId)
+      return true
+    }
+    if (pinch.current === null) {
+      const [first, second] = [...touches.current.entries()]
+      if (first === undefined || second === undefined) return true
+      pan.current = null
+      setPanning(false)
+      holdGesture(IDLE)
+      pinch.current = { camera, a: first[1], b: second[1], ids: [first[0], second[0]] }
+    }
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    return true
+  }
+  const touchMove = (event: React.PointerEvent<SVGSVGElement>): boolean => {
+    if (event.pointerType !== "touch") return false
+    if (penDownId.current !== null) return true
+    if (!touches.current.has(event.pointerId)) return false
+    touches.current.set(event.pointerId, toSheet(event))
+    const standing = pinch.current
+    if (standing === null) return false
+    const a = touches.current.get(standing.ids[0])
+    const b = touches.current.get(standing.ids[1])
+    if (a !== undefined && b !== undefined) moveCamera(pinchCamera(standing, a, b))
+    return true
+  }
+  /** A finger lifting: after a pinch, every finger of it lifts quietly. */
+  const touchUp = (event: React.PointerEvent<SVGSVGElement>): boolean => {
+    if (event.pointerType !== "touch") return false
+    if (penDownId.current !== null) return true
+    /* A finger never tracked (a palm dropped when the pen came down) has
+       nothing to finish. */
+    if (!touches.current.delete(event.pointerId)) return true
+    if (pinch.current === null) return false
+    if (touches.current.size === 0) pinch.current = null
+    return true
+  }
   const onPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
     if (editor !== undefined) return
+    if (event.pointerType === "pen") {
+      penSeen.current = true
+      hidePenDot()
+      if (touches.current.size > 0 || pinch.current !== null) dropTouchHand()
+      penDownId.current = event.pointerId
+      pressures.current = pressed(NO_PRESSURE, pressureOf(event))
+    }
+    if (touchDown(event)) return
     /* The middle button and the space bar pan whatever the tool. */
     if (event.button === 1 || (event.button === 0 && spaceHeld.current)) {
       event.preventDefault()
@@ -1554,6 +1826,18 @@ export function BoardCanvas({
     event.currentTarget.setPointerCapture?.(event.pointerId)
   }
   const onPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (event.pointerType === "pen") {
+      penSeen.current = true
+      if (penDownId.current === event.pointerId) {
+        if (gestureRef.current.kind === "stroke") {
+          pressures.current = pressed(pressures.current, pressureOf(event))
+        }
+      } else if (event.buttons === 0) {
+        if (tool === "path") showPenDot(toSheet(event))
+        else hidePenDot()
+      }
+    }
+    if (touchMove(event)) return
     const standing = pan.current
     if (standing !== null) {
       const dx = event.clientX - standing.x
@@ -1567,20 +1851,37 @@ export function BoardCanvas({
     holdGesture(penMove(gestureRef.current, world, toBoard(event), event.shiftKey))
   }
   const onPointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
+    const pen = event.pointerType === "pen" && penDownId.current === event.pointerId
+    if (pen) penDownId.current = null
+    if (touchUp(event)) return
     const panned = pan.current
     pan.current = null
     const standing = gestureRef.current
     holdGesture(IDLE)
+    const finger = fingerTool.current
+    fingerTool.current = null
     if (panned !== null) {
       setPanning(false)
+      /* A finger that landed on empty sheet and never moved lets the
+         selection go. */
+      if (finger === "hand" && !panned.moved && selection.size > 0) select([])
       return
     }
-    const effect = penUp(tool, standing, world, toBoard(event))
+    const held = finger === "select" ? "select" : tool
+    const effect = penUp(held, standing, world, toBoard(event))
     switch (effect.kind) {
-      case "patch":
-        patch(coloured(effect.select === undefined ? effect.ops : [...effect.ops, { op: "select", ids: effect.select }]))
-        if (tool !== "select" && tool !== "path" && tool !== "eraser") setTool("select")
+      case "patch": {
+        const width = pen ? pathWidthOfSum(pressures.current) : undefined
+        const ops =
+          width === undefined
+            ? effect.ops
+            : effect.ops.map((op) =>
+                op.op === "add" && op.shape.kind === "path" ? { ...op, shape: { ...op.shape, width } } : op,
+              )
+        patch(coloured(effect.select === undefined ? ops : [...ops, { op: "select", ids: effect.select }]))
+        if (held !== "select" && held !== "path" && held !== "eraser") setTool("select")
         return
+      }
       case "select":
         select(effect.ids)
         return
@@ -1598,8 +1899,19 @@ export function BoardCanvas({
     if (shape !== undefined) openEditorOn(shape)
   }
 
-  const preview = previewOf(gesture, world)
+  const penWidth = penDownId.current === null ? undefined : pathWidthOfSum(pressures.current)
+  const preview =
+    penWidth === undefined
+      ? previewOf(gesture, world)
+      : previewOf(gesture, world).map((shape) => (shape.kind === "path" ? { ...shape, width: penWidth } : shape))
   const erasing = erasingOf(gesture)
+  const previewed = new Set(
+    gesture.kind === "move" || gesture.kind === "group"
+      ? preview.map((shape) => shape.id.replace(/^preview-/, ""))
+      : gesture.kind === "resize" && preview.length > 0
+        ? [gesture.id]
+        : [],
+  )
   const handleSize = HANDLE_PX / camera.scale
   const marquee = gesture.kind === "marquee" ? normalizeBox(gesture.from, gesture.to) : undefined
 
@@ -1633,8 +1945,13 @@ export function BoardCanvas({
     left = Math.max(ISLAND_MARGIN_PX, Math.min(room.width - islandSize.width - ISLAND_MARGIN_PX, left))
     let y = offsetY + top.top - ISLAND_MARGIN_PX - islandSize.height
     if (y < ISLAND_MARGIN_PX) y = offsetY + bottom.top + ISLAND_MARGIN_PX
-    y = Math.max(ISLAND_MARGIN_PX, Math.min(room.height - islandSize.height - ISLAND_MARGIN_PX, y))
-    return { left, top: y }
+    /* A foot palette (tablet, phone) keeps the sheet's bottom; the island
+       stops above it rather than under it. */
+    const footPalette = companion !== undefined && companion !== "tablet-portrait"
+    const floor = room.height - islandSize.height - ISLAND_MARGIN_PX - (footPalette ? ISLAND_PALETTE_RESERVE_PX : 0)
+    y = Math.max(ISLAND_MARGIN_PX, Math.min(floor, y))
+    /* A phone-narrow sheet has no row for the whole island: it wraps. */
+    return { left, top: y, narrow: room.width < ISLAND_WRAP_BELOW_PX }
   })()
   const only = selectedShapes.length === 1 ? selectedShapes[0] : undefined
   const allText = selectedShapes.length > 0 && selectedShapes.every((shape) => shape.kind === "text")
@@ -1645,6 +1962,9 @@ export function BoardCanvas({
   const textSize = allText ? (selectedShapes[0] as Extract<BoardShape, { kind: "text" }>).size ?? "s" : undefined
   const textBold = allText && selectedShapes.every((shape) => shape.kind === "text" && shape.bold === true)
 
+  /* Under a finger the tabs stand 44px tall; a pointer keeps the 26px row. */
+  const tabPress = companion === undefined ? "h-[26px]" : "h-11"
+  const tabSquare = companion === undefined ? "size-[26px]" : "size-11"
   const cursorKey = panning ? "panning" : spaceHeld.current || tool === "hand" ? "hand" : tool
   const shapePointer = tool === "select" ? "cursor-move" : "cursor-pointer"
   const presenceBox = agentSelection === undefined || selectedShapes.length === 0 ? undefined : boundsOf(selectedShapes)
@@ -1655,13 +1975,15 @@ export function BoardCanvas({
         ref={sheet}
         className="relative mx-2.5 mt-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-[color:color-mix(in_srgb,var(--color-line)_12%,transparent)] bg-board-paper bg-[radial-gradient(circle,var(--color-board-grid)_0_1px,transparent_1.2px)] bg-[length:20px_20px]"
       >
+        {/* A window drawing its own strip turns this one off. */}
+        {tabs ? (
         <div className="flex flex-none items-center gap-0.5 overflow-x-auto px-2.5 pt-1.5">
           <div role="tablist" aria-label="Boards" className="flex min-w-0 items-center gap-0.5">
             {ids.map((id) =>
               editor?.kind === "tab" && editor.board === id ? (
                 <input
                   key={id}
-                  className="h-[26px] w-[140px] shrink-0 rounded-control border border-accent-line bg-transparent px-2 text-note font-medium text-ink outline-none"
+                  className={`${tabPress} w-[140px] shrink-0 rounded-control border border-accent-line bg-transparent px-2 text-note font-medium text-ink outline-none`}
                   aria-label="Board name"
                   autoFocus
                   value={editor.value}
@@ -1679,9 +2001,9 @@ export function BoardCanvas({
                   <button
                     type="button"
                     role="tab"
-                    className="inline-flex h-[26px] max-w-[280px] cursor-pointer items-center gap-1 rounded-control border border-transparent bg-transparent pl-2 pr-1.5 text-note font-medium text-muted transition-colors hover:bg-chip-bg hover:text-ink aria-selected:border-hairline aria-selected:text-ink"
+                    className={`inline-flex ${tabPress} max-w-[280px] cursor-pointer items-center gap-1 rounded-control border border-transparent bg-transparent pl-2 pr-1.5 text-note font-medium text-muted transition-colors hover:bg-chip-bg hover:text-ink aria-selected:border-hairline aria-selected:text-ink`}
                     aria-selected={id === activeId}
-                    onClick={() => setChosen(id)}
+                    {...tabCarry.handlersFor(id, () => setChosen(id))}
                     onDoubleClick={() => setEditor({ kind: "tab", board: id, value: boards[id]?.name ?? "" })}
                   >
                     <span className="overflow-hidden text-ellipsis whitespace-nowrap">{boards[id]?.name ?? id}</span>
@@ -1689,7 +2011,7 @@ export function BoardCanvas({
                   {id === activeId ? (
                     <button
                       type="button"
-                      className={`${QUIET_PRESS} relative size-[26px] opacity-55 hover:opacity-100 focus-visible:opacity-100 ${
+                      className={`${QUIET_PRESS} relative ${tabSquare} opacity-55 hover:opacity-100 focus-visible:opacity-100 ${
                         armed?.id === id ? "text-error-text opacity-100" : ""
                       }`}
                       aria-label={`Delete board ${boards[id]?.name ?? id}`}
@@ -1706,7 +2028,24 @@ export function BoardCanvas({
             )}
           </div>
           <AddBoardButton onPress={addBoard} />
+          {tabCarry.ghost === null ? null : (
+            <span
+              ref={tabCarry.ghostRef}
+              className="workspace-drag-ghost"
+              aria-hidden="true"
+              data-board-tab-ghost={tabCarry.ghost.key}
+              style={{
+                left: tabCarry.ghost.x,
+                top: tabCarry.ghost.y,
+                width: tabCarry.ghost.width,
+                height: tabCarry.ghost.height,
+              }}
+            >
+              {boards[tabCarry.ghost.key]?.name ?? tabCarry.ghost.key}
+            </span>
+          )}
         </div>
+        ) : null}
         <div className="relative flex min-h-0 flex-1">
           <svg
             ref={svg}
@@ -1717,6 +2056,18 @@ export function BoardCanvas({
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
+            /* The browser taking the touch back (a system gesture): the
+               stroke in flight is dropped, nothing is sent. */
+            onPointerCancel={(event) => {
+              touches.current.delete(event.pointerId)
+              if (touches.current.size === 0) pinch.current = null
+              if (penDownId.current === event.pointerId) penDownId.current = null
+              fingerTool.current = null
+              pan.current = null
+              setPanning(false)
+              holdGesture(IDLE)
+            }}
+            onPointerLeave={hidePenDot}
             onDoubleClick={onDoubleClick}
           >
             <defs>
@@ -1737,6 +2088,7 @@ export function BoardCanvas({
             </defs>
             <g transform={`translate(${camera.x} ${camera.y}) scale(${camera.scale})`}>
               {shapes.map((shape) => {
+                if (previewed.has(shape.id)) return null
                 const glance = glanceFor(shape)
                 return (
                   <Shape
@@ -1803,7 +2155,21 @@ export function BoardCanvas({
                   ))}
             </g>
           </svg>
+          <span
+            ref={penDot}
+            aria-hidden="true"
+            className="pointer-events-none absolute hidden size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink/40"
+          />
         </div>
+        {/* The other hands stand under the zoom pill, never on it — both
+            anchor to the sheet's corner, the pill at 42, the hands below. */}
+        {viewer !== undefined && chips ? (
+          <BoardViewerChips
+            viewers={otherHands}
+            self={ownFace ?? viewer}
+            className="pointer-events-none absolute right-3 top-[74px] z-[2] flex items-center gap-1.5"
+          />
+        ) : null}
         {board === undefined ? null : (
           <div className="pointer-events-none absolute right-3 top-[42px] z-[2] flex items-center gap-2 rounded-control border border-hairline bg-[color-mix(in_srgb,var(--color-surface)_92%,transparent)] px-2 py-1 font-mono text-fact text-muted">
             <button type="button" className="pointer-events-auto inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-muted hover:text-accent" aria-label="Fit the drawing" title="Fit — ⇧1" onClick={fit}>
@@ -1819,9 +2185,12 @@ export function BoardCanvas({
         {islandPlace === undefined || editor !== undefined ? null : (
           <div
             ref={islandRef}
-            className="absolute z-[2] inline-flex items-center gap-3 whitespace-nowrap rounded-card border border-hairline bg-surface px-3 py-1.5 shadow-float"
+            className={`absolute z-[2] inline-flex items-center gap-3 rounded-card border border-hairline bg-surface px-3 py-1.5 shadow-float ${
+              islandPlace.narrow ? "max-w-[calc(100%-16px)] flex-wrap justify-center gap-y-1.5" : "whitespace-nowrap"
+            }`}
             role="toolbar"
             aria-label="Selection"
+            data-island-narrow={islandPlace.narrow ? "" : undefined}
             style={{ left: islandPlace.left, top: islandPlace.top }}
           >
             <span className="font-mono text-fact text-muted">
@@ -1918,7 +2287,16 @@ export function BoardCanvas({
           />
         )}
         {board === undefined ? null : (
-          <Palette tool={tool} onPick={setTool} color={color} onColor={setColor} history={history} onUndo={undo} onRedo={redo} />
+          <Palette
+            tool={tool}
+            onPick={pickTool}
+            color={color}
+            onColor={setColor}
+            history={history}
+            onUndo={undo}
+            onRedo={redo}
+            {...(companion === undefined ? {} : { companion })}
+          />
         )}
         {refusal === undefined ? null : (
           <p className="absolute bottom-2.5 left-3 z-[2] m-0 font-mono text-meta text-error-text" role="alert">

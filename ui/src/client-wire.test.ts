@@ -11,7 +11,7 @@ import { describe, expect, test } from "bun:test"
 import "./test-dom"
 
 import type { TendSessionVerbsPort } from "./client"
-import { createLiveTendClient } from "./live-client"
+import { createPageTendClient } from "./page-client"
 import { createTauriTendClient } from "./tauri-client"
 
 /* The calls every verb must make, with the exact keys each body carries. */
@@ -88,7 +88,7 @@ describe("board.patch rides both clients whole", () => {
       return new Response("{}", { status: 200 })
     }) as never
     try {
-      await createLiveTendClient().patchBoard(input)
+      await createPageTendClient().patchBoard(input)
     } finally {
       globalThis.fetch = standingFetch
     }
@@ -125,7 +125,7 @@ describe("the wire keys both clients send", () => {
       return new Response(JSON.stringify(MAILBOX_PAGE), { status: 200 })
     }) as never
     try {
-      const client = createLiveTendClient()
+      const client = createPageTendClient()
       for (const verb of verbCalls) {
         requests.length = 0
         await verb.invoke(client.sessions)

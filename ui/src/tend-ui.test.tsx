@@ -209,9 +209,11 @@ describe("the region's title", () => {
 function RegionWithAdd({
   context = aContext(),
   add,
+  addsSessions,
 }: {
   readonly context?: TendBoardContext
   readonly add: ReactNode
+  readonly addsSessions?: boolean
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
@@ -221,6 +223,7 @@ function RegionWithAdd({
         titleId: "context-title-0",
         titleActions: slot,
         onTitleActions: setSlot,
+        ...(addsSessions === undefined ? {} : { addsSessions }),
       }}
     >
       <RegionTitle />
@@ -244,6 +247,17 @@ describe("the region's +", () => {
     ).not.toBeNull()
     fireEvent.click(button)
     expect(pressed).toBe(1)
+  })
+
+  test("a shell that adds nothing here draws no + at all", () => {
+    const view = render(
+      <RegionWithAdd
+        addsSessions={false}
+        add={<RegionAdd label="New worker" onPress={() => {}} />}
+      />,
+    )
+    expect(view.queryByRole("button", { name: "New worker" })).toBeNull()
+    expect(view.container.querySelector(".region-add__glyph")).toBeNull()
   })
 
   test("a choosing + opens its panel and hands the content close", () => {
@@ -527,14 +541,35 @@ describe("the frame detail, spoken for humans", () => {
 })
 
 describe("a session's state", () => {
-  test("reads running while it is alive", () => {
+  test("draws an accessible pulse, not a word, while it is running", () => {
     const view = inRegion(<SessionState session={aSession("s", "One", true)} />)
 
-    const running = view.getByText("running")
+    const running = view.getByLabelText("running")
     expect(running.classList.contains("session-card__liveness")).toBe(true)
     expect(running.classList.contains("session-card__liveness--running")).toBe(
       true,
     )
+    expect(running.getAttribute("title")).toBe("running")
+    expect(running.textContent).toBe("")
+  })
+
+  test("draws an accessible still check, not a caption, when the agent settled", () => {
+    const settled = {
+      ...aSession("s", "One", true),
+      conversation: {
+        program: "pi",
+        status: "idle" as const,
+        revision: 1,
+        epoch: 1,
+        pendingRequests: 0,
+      },
+    }
+    const view = inRegion(<SessionState session={settled} />)
+
+    const mark = view.getByLabelText("settled")
+    expect(mark.classList.contains("session-card__liveness--settled")).toBe(true)
+    expect(mark.getAttribute("title")).toBe("settled")
+    expect(mark.textContent).toBe("")
   })
 
   test("reads a stopped session as resting rather than an error", () => {
@@ -918,7 +953,8 @@ describe("a session card's authored trailing action", () => {
        of Tend's three icons. Mail lives inside the session, not here. */
     expect(
       view.getAllByRole("button").map((button) => button.textContent),
-    ).toEqual(["PR #15running", "Plan", "", "", ""])
+    ).toEqual(["PR #15", "Plan", "", "", ""])
+    expect(view.getByLabelText("running")).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: "Plan" }))
     expect(reached).toEqual(["plan"])
   })
@@ -1485,7 +1521,7 @@ describe("the default view", () => {
     )
 
     expect(view.getByText("PR #15 · registro auth")).toBeDefined()
-    expect(view.getByText("running")).toBeDefined()
+    expect(view.getByLabelText("running")).toBeDefined()
   })
 
   test("a draw outside the pinned shape renders as nothing matched", () => {

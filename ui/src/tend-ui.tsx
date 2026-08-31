@@ -29,9 +29,13 @@ import {
 } from "lucide-react"
 import {
   Children,
-  Fragment,
   createContext,
+  Fragment,
   isValidElement,
+  type ComponentType,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
@@ -39,12 +43,10 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
-  type ComponentType,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from "react"
 import { createPortal } from "react-dom"
+
+import { SessionStatusGlyph } from "./session-status"
 
 import { IconActionButton } from "./controls"
 import {
@@ -320,6 +322,11 @@ export interface SessionAffordances {
   readonly isDragging: (session: TendBoardSession) => boolean
   /** The last refusal this session's affordances met, to print on the card. */
   readonly failureFor: (session: TendBoardSession) => string | undefined
+  /** The board companion: opens one of the session's whiteboards alone,
+   *  full-screen. Lent only where the boards are not already on the stage
+   *  beside the chat (the phone, the tablet); absent, the card wears no
+   *  boards mark. */
+  readonly openBoard?: (session: TendBoardSession, boardId: string) => void
 }
 
 /** Everything the shell lends a region's interior. Provided, never authored. */
@@ -348,6 +355,9 @@ export interface TendViewRuntime {
    *  element lives in the shell's header while the view renders in the
    *  interior, so it travels on the runtime rather than through props. */
   readonly titleActions?: HTMLElement | null
+  /** Whether the shell offers the region's + here. Absent is yes; the
+   *  phone lists what exists and adds nothing, so it lends `false`. */
+  readonly addsSessions?: boolean
   /** How `RegionTitle` reports its slot element to the shell. Must be
    *  referentially stable — it is passed straight through as a ref. */
   readonly onTitleActions?: (element: HTMLElement | null) => void
@@ -386,7 +396,8 @@ export const useDispatch = ():
   | ((action: string, input: object) => Promise<object>)
   | undefined => useRuntime().dispatch
 
-const titleOf = (session: TendBoardSession) =>
+/** A session's spoken name: what it was named, else its id. */
+export const titleOf = (session: TendBoardSession) =>
   session.displayName.length > 0 ? session.displayName : session.id
 
 /* A refusal is printed in the daemon's own words wherever there are any;
@@ -1651,7 +1662,7 @@ export function RegionAdd({
   /** The panel flow: rendered under the button until `close` is called. */
   readonly children?: (close: () => void) => ReactNode
 }) {
-  const { titleActions } = useRuntime()
+  const { titleActions, addsSessions } = useRuntime()
   const buttonRef = useRef<HTMLButtonElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
   const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(
@@ -1694,8 +1705,10 @@ export function RegionAdd({
     }
   }, [open, close])
 
-  /* No slot, no + — a harness rendering a bare interior loses nothing. */
+  /* No slot, no + — a harness rendering a bare interior loses nothing; a
+     shell that adds nothing here (the phone) lends the same answer. */
   if (titleActions === undefined || titleActions === null) return null
+  if (addsSessions === false) return null
   /* The slot says how the + is worn. On Home the tile's row lends a slot
      marked `data-look="worded"`: there the add is the kit's action-button
      with its verb written out (+ New worker), because the row already
@@ -1862,7 +1875,7 @@ export function StatusNote({
  * voice. The detail is already a whole sentence — the kind only sets the
  * temperature.
  */
-const frameTone: Record<FrameKind, TendTone> = {
+export const frameTone: Record<FrameKind, TendTone> = {
   "context-unavailable": "critical",
   "duplicate-id": "critical",
   provisioning: "neutral",
@@ -2004,28 +2017,18 @@ export function SessionState({
       )
     }
     if (conversation.status === "running") {
-      return (
-        <span className="session-card__liveness session-card__liveness--running">
-          running
-        </span>
-      )
+      return <SessionStatusGlyph status="running" />
     }
     /* The settled mark wears the hand (ruling 2): the agent's presence,
        not the machine's print. */
-    return (
-      <span className="session-card__liveness session-card__liveness--settled">
-        settled ✓
-      </span>
-    )
+    return <SessionStatusGlyph status="settled" />
   }
   return (
-    <span
-      className={`session-card__liveness${
-        session.alive ? " session-card__liveness--running" : ""
-      }`}
-    >
-      {session.alive ? "running" : "resting"}
-    </span>
+    session.alive ? (
+      <SessionStatusGlyph status="running" />
+    ) : (
+      <span className="session-card__liveness">resting</span>
+    )
   )
 }
 
@@ -2226,6 +2229,32 @@ export function SessionActions({
         <X size={17} aria-hidden="true" />
       </IconActionButton>
     </>
+  )
+}
+
+/** The card's boards mark: how many whiteboards the conversation holds,
+ *  as a press that opens the first of them alone — the way into the board
+ *  companion. Drawn only where the shell lends `openBoard`. */
+function BoardsMark({ session }: { readonly session: TendBoardSession }) {
+  const { affordances } = useRuntime()
+  const boards = session.conversation?.boards
+  const ids = boards === undefined ? [] : Object.keys(boards)
+  const first = ids[0]
+  if (affordances?.openBoard === undefined || first === undefined) return null
+  const open = affordances.openBoard
+  return (
+    <button
+      type="button"
+      className="tend-chip tend-chip--neutral min-h-11 cursor-pointer border-0 px-2.5 font-mono"
+      aria-label={`Open the board of ${titleOf(session)}`}
+      data-boards-mark={session.id}
+      onClick={(event) => {
+        event.stopPropagation()
+        open(session, first)
+      }}
+    >
+      {ids.length} {ids.length === 1 ? "board" : "boards"}
+    </button>
   )
 }
 
@@ -2542,6 +2571,7 @@ export function SessionCard({
           {trailing === undefined ? null : (
             <div className="session-card__trailing">{trailing}</div>
           )}
+          <BoardsMark session={session} />
           <SessionActions session={session} />
         </span>
         {failure === undefined ? null : (

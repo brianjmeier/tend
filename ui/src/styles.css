@@ -177,6 +177,15 @@ body,
   @apply min-w-[720px] min-h-full m-0;
 }
 
+/* The phone (data-phone, stamped by use-phone-layout.ts from the one read:
+   the phone's shell or a phone-narrow viewport) has no 720px desk to insist
+   on: the page is the viewport, whatever width the device gives it. */
+:root[data-phone],
+:root[data-phone] body,
+:root[data-phone] #root {
+  @apply min-w-0;
+}
+
 body {
   @apply min-h-screen overflow-hidden text-ink font-sans text-body antialiased;
   background:
@@ -1524,10 +1533,17 @@ select:focus-visible {
   @apply flex-none text-muted font-mono text-fact tracking-[0.04em];
 }
 
-/* A living state gets the stamp; a passive one just prints (the landing's
-   rule). "running" is the one liveness that is alive. */
-.session-card__liveness--running {
-  @apply py-[3px] px-[7px] border border-current rounded-[4px] text-positive-text font-sans text-stamp font-bold tracking-[0.13em] uppercase;
+/* Running and settled are compact hand marks: their full words remain in
+   the accessible name and native title, never in the narrow caption row. */
+.session-card__liveness--running,
+.session-card__liveness--settled {
+  @apply size-5 items-center justify-center rounded-full border border-accent-line bg-chip-bg text-accent font-hand text-[16px] leading-none tracking-normal;
+}
+
+.session-card__liveness--running::before {
+  @apply block size-1.5 rounded-full bg-current;
+  content: "";
+  opacity: 0.65;
 }
 
 /* The needs-you stamp (chat-surface S9): a conversation blocked on a
@@ -1539,7 +1555,23 @@ select:focus-visible {
 /* A settled agent's mark wears the hand (ruling 2) — quiet, lowercase,
    the agent's own presence rather than the machine's print. */
 .session-card__liveness--settled {
-  @apply type-hand-note text-muted normal-case tracking-normal;
+  @apply text-muted;
+}
+
+.session-card__liveness--settled::before {
+  content: "✓";
+  transform: rotate(-5deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .session-card__liveness--running::before {
+    animation: session-running-pulse 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes session-running-pulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.82); }
+  50% { opacity: 1; transform: scale(1.12); }
 }
 
 /* Optional authored stamps keep their firmer glance-token geometry. */
@@ -3469,4 +3501,65 @@ select:focus-visible {
   .board-shell {
     transition: none;
   }
+}
+
+/* ————— the phone —————
+   The same board as one column (mobile §2, canvas "Tend Mobile"). Keyed on
+   the phone's shell and, for any renderer, on a phone-narrow viewport —
+   overrides of the rules above only, no vocabulary of its own. The app bar
+   and the composer make room for the device's own insets; heights read the
+   dynamic viewport so the keyboard never hides the composer; presses reach
+   the 44px floor. */
+:root[data-phone] .tend-app {
+  height: 100dvh;
+}
+/* Under the app bar the room is the scroll box, not the viewport: the
+   stage and the focus column fill it, so the composer stays in view. */
+:root[data-phone] .board-scroll--focus .context-board,
+:root[data-phone] .stage {
+  height: 100%;
+  min-height: 0;
+}
+:root[data-phone] .board-scroll--focus .board-shell {
+  height: 100%;
+  align-items: stretch;
+}
+:root[data-phone] .app-bar {
+  height: calc(56px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 16px 0;
+  gap: 12px;
+}
+:root[data-phone] .board-scroll {
+  height: calc(100dvh - 56px - env(safe-area-inset-top));
+}
+:root[data-phone] .icon-button {
+  width: 44px;
+  height: 44px;
+}
+:root[data-phone] .context-region__header,
+:root[data-phone] .context-region__title-line {
+  flex-wrap: wrap;
+  cursor: default;
+}
+:root[data-phone] .context-region__title-actions {
+  flex: 1 0 100%;
+  order: 9;
+  gap: 14px;
+  min-height: 44px;
+}
+:root[data-phone] .context-region__fold {
+  display: none;
+}
+:root[data-phone] .chat-transcript__inner {
+  padding: 22px 16px 16px;
+}
+:root[data-phone] .chat-composer {
+  padding: 4px 12px calc(12px + env(safe-area-inset-bottom));
+}
+/* The board companion: one whiteboard alone, edge to edge — the sheet
+   keeps its own margins, the stage's padding goes. */
+:root[data-phone] .stage[data-board-companion] {
+  height: 100%;
+  padding: 0 0 env(safe-area-inset-bottom);
+  gap: 0;
 }
