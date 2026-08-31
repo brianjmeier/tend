@@ -32,7 +32,7 @@ import {
   setChatColumn,
   subscribeBoardPreferences,
 } from "./board-preferences"
-import { AddBoardButton, BoardCanvas, startBoard } from "./boards/BoardCanvas"
+import { BoardCanvas } from "./boards/BoardCanvas"
 import { DESKTOP_HAND } from "./boards/BoardHands"
 import { ChatPanel } from "./chat/ChatPanel"
 import { TendLoader } from "./tend-ui"
@@ -81,9 +81,6 @@ export function Stage({
 }) {
   const [waking, setWaking] = useState(false)
   const [refusal, setRefusal] = useState<string>()
-  /* Starting the first board from the stage: the daemon's refusal (the
-     eight-board cap, a resting daemon) prints beside the control. */
-  const [boardRefusal, setBoardRefusal] = useState<string>()
   /* The split between Board and chat: where the hand left the
      separator, remembered beside the rail's fold. */
   const preferences = useSyncExternalStore(subscribeBoardPreferences, readBoardPreferences, readBoardPreferences)
@@ -123,13 +120,11 @@ export function Stage({
      terminal-only. An rpc child has no TTY and there is deliberately no
      "Screen" toggle; the escape hatch is a sibling shell in the same cwd. */
   if (session.conversation !== undefined) {
-    /* A conversation that holds boards splits the stage (Q2a): the Board
-       takes the width the chat leaves, the chat keeps its column. No
-       boards — the chat is the whole stage, exactly as before, plus the
-       one press that starts a board. The split overrides the stage's own
-       column with important utilities: `.stage` is an unlayered rule and
-       would otherwise outrank the utilities layer. */
-    const boards = session.conversation.boards !== undefined && boardsWanted
+    /* An open board workspace splits the stage: the Board takes the width
+       the chat leaves, the chat keeps its column. The app-bar pen owns the
+       open/close state; the stage only draws the state it was handed. */
+    const drawings = session.conversation.boards ?? {}
+    const boards = boardsWanted && Object.keys(drawings).length > 0
     return (
       <section
         ref={stageRef}
@@ -196,25 +191,7 @@ export function Stage({
               onDoubleClick={() => setChatColumn(null)}
             />
           </>
-        ) : (
-          <div className="absolute left-2.5 top-1.5 z-[1] flex items-center gap-2">
-            <AddBoardButton
-              onPress={() => {
-                setBoardRefusal(undefined)
-                startBoard(client, session.id).done.catch((error: unknown) => {
-                  setBoardRefusal(
-                    error instanceof Error && error.message.length > 0 ? error.message : "refused",
-                  )
-                })
-              }}
-            />
-            {boardRefusal === undefined ? null : (
-              <p className="m-0 font-mono text-meta text-error-text" role="alert">
-                {boardRefusal}
-              </p>
-            )}
-          </div>
-        )}
+        ) : null}
         {/* Keyed on the session so switching focus opens the new session's
             stream instead of writing into the old one. */}
         <ChatPanel

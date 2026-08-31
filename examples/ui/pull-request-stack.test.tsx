@@ -8,7 +8,7 @@
 import "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render } from "@testing-library/react"
+import { cleanup, fireEvent, render } from "@testing-library/react"
 import type { ReactNode } from "react"
 import {
   TendViewProvider,
@@ -91,5 +91,93 @@ describe("the shared pull request stack", () => {
         .getByRole("button", { name: "Stack #40" })
         .querySelector(".tend-fire--critical"),
     ).not.toBeNull()
+  })
+
+  test("the filter keeps only the pull requests that match", () => {
+    const view = inRegion(
+      <PullRequestStack
+        pullRequests={[
+          { ...aPullRequest(40, "main"), title: "Add a filter field" },
+          { ...aPullRequest(41, "pr-40"), title: "Fix the flaky test" },
+        ]}
+        act="babysit"
+        cta="Babysit"
+        empty="No open pull requests."
+        dispatch={() => Promise.resolve({})}
+      />,
+      aContext(),
+    )
+
+    const field = () =>
+      view.getByRole("searchbox", { name: "Filter pull requests" })
+
+    fireEvent.input(field(), { target: { value: "filter" } })
+    expect(view.queryByText("Add a filter field")).not.toBeNull()
+    expect(view.queryByText("Fix the flaky test")).toBeNull()
+
+    /* Case and the number sign are the user's business. */
+    fireEvent.input(field(), { target: { value: "#41" } })
+    expect(view.queryByText("Fix the flaky test")).not.toBeNull()
+    expect(view.queryByText("Add a filter field")).toBeNull()
+
+    /* Clearing the field deals the whole list again. */
+    fireEvent.input(field(), { target: { value: "" } })
+    expect(view.queryByText("Add a filter field")).not.toBeNull()
+    expect(view.queryByText("Fix the flaky test")).not.toBeNull()
+  })
+
+  test("a filtered-out pull request keeps its session out of the tail", () => {
+    const babysitter = aSession("sess-41", "#41 · babysitting")
+    const view = inRegion(
+      <PullRequestStack
+        pullRequests={[aPullRequest(40, "main"), aPullRequest(41, "pr-40")]}
+        act="babysit"
+        cta="Babysit"
+        empty="No open pull requests."
+        dispatch={() => Promise.resolve({})}
+      />,
+      aContext({ sessions: [babysitter] }),
+    )
+
+    /* Unfiltered, the session stands in for its pull request. */
+    expect(
+      view.container.querySelector('[data-session-id="sess-41"]'),
+    ).not.toBeNull()
+
+    fireEvent.input(
+      view.getByRole("searchbox", { name: "Filter pull requests" }),
+      { target: { value: "main" } },
+    )
+
+    /* The tail is for sessions the draw never knew — a hidden pull request's
+       session goes with it, it does not wash up unplaced. */
+    expect(
+      view.container.querySelector('[data-session-id="sess-41"]'),
+    ).toBeNull()
+    expect(view.queryByText("PR #40")).not.toBeNull()
+  })
+
+  test("a filter that matches nothing says so and keeps the field", () => {
+    const view = inRegion(
+      <PullRequestStack
+        pullRequests={[aPullRequest(40, "main")]}
+        act="babysit"
+        cta="Babysit"
+        empty="No open pull requests."
+        dispatch={() => Promise.resolve({})}
+      />,
+      aContext(),
+    )
+
+    fireEvent.input(
+      view.getByRole("searchbox", { name: "Filter pull requests" }),
+      { target: { value: "zzz" } },
+    )
+
+    expect(
+      view.getByRole("searchbox", { name: "Filter pull requests" }),
+    ).toBeDefined()
+    expect(view.getByText(/No pull requests match/)).toBeDefined()
+    expect(view.queryByText("PR #40")).toBeNull()
   })
 })

@@ -6,15 +6,20 @@
 
 import "./test-dom"
 
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { cleanup, render } from "@testing-library/react"
 
 import { fireEvent } from "@testing-library/react"
 
-import { readBoardPreferences, reloadBoardPreferences } from "./board-preferences"
+import { installBoardStorePort, readBoardPreferences, reloadBoardPreferences } from "./board-preferences"
 import { createFakeTendClient, type TendBoardSession } from "./client"
 import { Stage } from "./Stage"
 
+beforeEach(() => {
+  installBoardStorePort()
+  window.localStorage.clear()
+  reloadBoardPreferences()
+})
 afterEach(cleanup)
 
 const conversation = (boards?: unknown) =>
@@ -38,11 +43,12 @@ const session = (boards?: unknown): TendBoardSession => ({
   conversation: conversation(boards),
 })
 
-const stage = (held: TendBoardSession) =>
+const stage = (held: TendBoardSession, boards = true) =>
   render(
     <Stage
       client={createFakeTendClient({ status: "ready" } as never)}
       appearance="light"
+      boards={boards}
       session={held}
       visible
     />,
@@ -67,9 +73,19 @@ describe("the stage", () => {
     expect(room.querySelector(":scope > .chat-panel")).not.toBeNull()
   })
 
+  test("a closed board workspace leaves the chat alone and owns no duplicate controls", () => {
+    const view = stage(
+      session({ plan: { name: "rollout", revision: 1, shapes: [] } }),
+      false,
+    )
+    const room = view.getByLabelText("Planner on stage")
+    expect(room.className).toBe("stage relative")
+    expect(room.querySelector('[aria-label="Board"]')).toBeNull()
+    expect(view.queryByRole("button", { name: "Add a board" })).toBeNull()
+    expect(view.queryByRole("button", { name: "Show hidden boards" })).toBeNull()
+  })
+
   test("the edge between the drawing and the chat is the hand's: drag it, double-click it home, and it is remembered", () => {
-    window.localStorage.clear()
-    reloadBoardPreferences()
     const view = stage(session({ plan: { revision: 1, shapes: [] } }))
     const edge = view.getByRole("separator", { name: "Chat column" })
     expect(edge.getAttribute("aria-orientation")).toBe("vertical")
@@ -87,44 +103,13 @@ describe("the stage", () => {
     expect(room.style.getPropertyValue("--chat-column")).toBe("")
   })
 
-  test("a conversation without boards is the chat alone, as before, plus the one control that starts a board", async () => {
-    const patches: unknown[] = []
-    const view = render(
-      <Stage
-        client={createFakeTendClient({ status: "ready" } as never, {
-          patchBoard: async (input) => {
-            patches.push(input)
-          },
-        })}
-        appearance="light"
-        session={session()}
-        visible
-      />,
-    )
+  test("a conversation without boards is the chat alone; the app bar owns the pen", () => {
+    const view = stage(session())
     const room = view.getByLabelText("Planner on stage")
     expect(room.className).toBe("stage relative")
     expect(room.querySelector('[aria-label="Board"]')).toBeNull()
     expect(room.querySelector(":scope > .chat-panel")).not.toBeNull()
-    fireEvent.click(view.getByRole("button", { name: "Add a board" }))
-    await Promise.resolve()
-    expect(patches).toHaveLength(1)
-    expect(patches[0]).toMatchObject({ session: "sess-plan", ops: [{ op: "clear" }] })
-    expect((patches[0] as { board: string }).board).toMatch(/^b-[a-z0-9]{6}$/)
-  })
-
-  test("a refused start prints the daemon's sentence beside the control", async () => {
-    const view = render(
-      <Stage
-        client={createFakeTendClient({ status: "ready" } as never, {
-          patchBoard: () => Promise.reject(new Error("This conversation already holds 8 boards; drop one before drawing a new one.")),
-        })}
-        appearance="light"
-        session={session()}
-        visible
-      />,
-    )
-    fireEvent.click(view.getByRole("button", { name: "Add a board" }))
-    expect((await view.findByRole("alert")).textContent).toMatch(/already holds 8 boards/)
+    expect(view.queryByRole("button", { name: "Add a board" })).toBeNull()
   })
 })
 

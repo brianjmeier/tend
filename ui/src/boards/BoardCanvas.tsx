@@ -44,6 +44,7 @@
  */
 
 import {
+  Archive,
   ArrowUpRight,
   Circle,
   Diamond,
@@ -58,7 +59,6 @@ import {
   Square,
   Type,
   Undo2,
-  X,
 } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 
@@ -870,9 +870,8 @@ const Shape = ({
 const QUIET_PRESS =
   "inline-grid shrink-0 cursor-pointer place-items-center rounded-control border-0 bg-transparent p-0 text-muted transition-colors hover:bg-accent-wash hover:text-accent"
 
-/** The one control that starts a board — a quiet "+" in the strip's first
- *  spot, an icon with a name and no sentence. The same press sits on the
- *  stage before any board exists and at the strip's end once one does. */
+/** The strip's compact control for adding another board. The app-bar pen
+ *  opens the workspace itself; creation stays inside it. */
 export const AddBoardButton = ({ onPress }: { readonly onPress: () => void }) => (
   <button
     type="button"
@@ -1470,9 +1469,7 @@ export function BoardCanvas({
     patch([...selection].map((id) => ({ op: "set", id, fields }) as BoardOp))
   }
 
-  /* Closing is deliberately one press: the complete board moves into the
-     durable Archive and can be restored from there. */
-  const closeBoard = (id: string) => {
+  const archiveBoard = (id: string) => {
     if (boards[id] === undefined) return
     patch([{ op: "drop" }], id)
   }
@@ -1985,11 +1982,11 @@ export function BoardCanvas({
                     <button
                       type="button"
                       className={`${QUIET_PRESS} relative ${tabSquare} opacity-55 hover:opacity-100 focus-visible:opacity-100`}
-                      aria-label={`Close board ${boards[id]?.name ?? id}`}
-                      title={`Close board ${boards[id]?.name ?? id}`}
-                      onClick={() => closeBoard(id)}
+                      aria-label={`Archive board ${boards[id]?.name ?? id}`}
+                      title={`Archive board ${boards[id]?.name ?? id}`}
+                      onClick={() => archiveBoard(id)}
                     >
-                      <X size={11} strokeWidth={2.2} aria-hidden="true" />
+                      <Archive size={11} strokeWidth={2.2} aria-hidden="true" />
                     </button>
                   ) : null}
                 </span>

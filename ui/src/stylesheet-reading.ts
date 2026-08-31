@@ -14,7 +14,9 @@ export const stylesheet = await (async () => {
   const partial = await Bun.file(
     new URL("./design-system.css", import.meta.url),
   ).text()
-  return sheet.replace('@import "./design-system.css";', partial)
+  /* Chat is module-imported by ChatPanel, but joins the same browser sheet. */
+  const chat = await Bun.file(new URL("./chat/chat.css", import.meta.url)).text()
+  return `${sheet.replace('@import "./design-system.css";', partial)}\n${chat}`
 })()
 
 const escaped = (selector: string) =>

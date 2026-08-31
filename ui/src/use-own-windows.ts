@@ -2,12 +2,14 @@
  * Windows of their own, as the main window keeps them: a context tab
  * carried past the edge opens as a window showing that context alone; a
  * board tab the same, or — let go inside a standing board window's frame —
- * joins that window. The tab leaves the strip while its window stands and
- * returns where it stood when the window closes; the board remembers every
- * window it carried out, so a quit reopens them. A board is on one window
- * at most, so it first leaves the window that held it; a window left empty
- * is told so and closes itself. Every memory is this window's to keep; the
- * board windows only ask (carry this out) and hear (these are your boards).
+ * joins that window. A context tab leaves the strip and returns when its
+ * window closes. A carried board puts its main workspace away; the app-bar
+ * pen opens it again independently of the detached window. The board
+ * remembers every window it carried out, so a quit reopens them. A board
+ * is on one detached window at most, so it first leaves the window that
+ * held it; a window left empty is told so and closes itself. Every memory
+ * is this window's to keep; the board windows only ask (carry this out) and
+ * hear (these are your boards).
  *
  * The shell's part sits behind the detached-window port; without one (a
  * browser tab) nothing here does anything.
@@ -16,6 +18,7 @@
 import { useEffect, useRef } from "react"
 
 import {
+  closeBoardWorkspace,
   forgetDetachedWindow,
   readBoardPreferences,
   rememberDetachedWindow,
@@ -117,15 +120,17 @@ export const useOwnWindows = ({
     if (target !== undefined) {
       const joined = joinBoard(target, ref)
       updateDetachedBoards(target.id, joined.boards)
+      closeBoardWorkspace(ref.sessionId)
       void port.tellBoards(detachedWindowLabel(target), joined.boards)
       return
     }
     const subject: BoardWindowSubject = { kind: "boards", id: newBoardWindowId(), boards: [ref] }
     const frame = frameForDrop(screen, DETACHED_BOARD_SIZE)
     rememberDetachedWindow({ subject, frame })
-    void port.open(subject, frame).catch(() => {
-      forgetDetachedWindow(subject)
-    })
+    void port.open(subject, frame).then(
+      () => closeBoardWorkspace(ref.sessionId),
+      () => forgetDetachedWindow(subject),
+    )
   }
   const carryBoardRef = useRef(carryBoard)
   carryBoardRef.current = carryBoard
@@ -219,9 +224,14 @@ export const useOwnWindows = ({
         forgetDetachedWindow(subject)
         continue
       }
-      void port.open(subject, memory.frame).catch(() => {
-        forgetDetachedWindow(subject)
-      })
+      void port.open(subject, memory.frame).then(
+        () => {
+          if (subject.kind === "boards") {
+            for (const ref of subject.boards) closeBoardWorkspace(ref.sessionId)
+          }
+        },
+        () => forgetDetachedWindow(subject),
+      )
     }
   }, [snapshot, active, allContextIds])
 

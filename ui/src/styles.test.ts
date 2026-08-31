@@ -45,6 +45,18 @@ describe("the drawn box is the target", () => {
   })
 })
 
+describe("the chat composer", () => {
+  test("grows with wrapped text through six lines, then scrolls", () => {
+    expect(declaration(".chat-composer__input", "field-sizing")).toBe(
+      "content",
+    )
+    expect(declaration(".chat-composer__input", "max-height")).toBe(
+      "calc(9em + 4px)",
+    )
+    expect(declaration(".chat-composer__input", "overflow-y")).toBe("auto")
+  })
+})
+
 describe("a context desk fits beneath the app bar", () => {
   /* A desk may place Conversation below its own PR or ticket furniture, so
      the chat panel is not the stage's direct child. Its stage still spends

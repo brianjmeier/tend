@@ -4,8 +4,10 @@ import { beforeEach, describe, expect, test } from "bun:test"
 
 import {
   applyRememberedAppearance,
+  closeBoardWorkspace,
   installBoardStorePort,
   legacyStoredDocument,
+  openBoardWorkspace,
   pruneBoardPreferences,
   setBoardFocus,
   readBoardPreferences,
@@ -39,6 +41,34 @@ beforeEach(() => {
 })
 
 describe("what the board remembers about how it was left", () => {
+  test("a session's board workspace can be put away and opened again", () => {
+    closeBoardWorkspace("sess-plan")
+    closeBoardWorkspace("sess-plan")
+    expect(stored().closedBoardSessions).toEqual(["sess-plan"])
+    expect([...readBoardPreferences().closedBoardSessionIds]).toEqual([
+      "sess-plan",
+    ])
+
+    openBoardWorkspace("sess-plan")
+    expect(readBoardPreferences().closedBoardSessionIds.size).toBe(0)
+    expect("closedBoardSessions" in stored()).toBe(false)
+  })
+
+  test("the short-lived per-board hiding shape migrates to a closed workspace", () => {
+    writeDocument({
+      collapsed: [],
+      orders: {},
+      hiddenBoards: [
+        { sessionId: "sess-plan", boardId: "priorities" },
+        { sessionId: "sess-plan", boardId: "scratch" },
+      ],
+    })
+
+    expect([...readBoardPreferences().closedBoardSessionIds]).toEqual([
+      "sess-plan",
+    ])
+  })
+
   test("the chat column beside a whiteboard is remembered in px, within bounds, and null is the default split", () => {
     setChatColumn(512.4)
     expect(stored().chatColumn).toBe(512)
@@ -209,6 +239,18 @@ describe("forgetting the contexts that left the board", () => {
     pruneBoardPreferences([])
 
     expect(readBoardPreferences().appearance).toBe("light")
+  })
+
+  test("drops closed-board memory for sessions that are gone", () => {
+    closeBoardWorkspace("sess-plan")
+    closeBoardWorkspace("sess-retired")
+
+    pruneBoardPreferences(["workers"], ["sess-plan"])
+
+    expect([...readBoardPreferences().closedBoardSessionIds]).toEqual([
+      "sess-plan",
+    ])
+    expect(stored().closedBoardSessions).toEqual(["sess-plan"])
   })
 
   test("a prune that drops nothing is not a write", () => {

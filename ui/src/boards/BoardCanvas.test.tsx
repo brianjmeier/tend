@@ -506,7 +506,21 @@ describe("the Board", () => {
     await Promise.resolve()
   })
 
-  test("the active tab's × closes a board into the archive in one press", async () => {
+  test("board tabs do not carry a second close system", () => {
+    const it = world()
+    const view = render(
+      <BoardCanvas
+        client={it.client}
+        session={session({ plan: board, scratch: { revision: 1, shapes: [] } })}
+      />,
+    )
+    expect(view.getByRole("tab", { name: "rollout" })).toBeDefined()
+    expect(view.getByRole("tab", { name: "scratch" })).toBeDefined()
+    expect(view.queryByRole("button", { name: /^Hide board/ })).toBeNull()
+    expect(view.queryByRole("button", { name: "Show hidden boards" })).toBeNull()
+  })
+
+  test("archiving is a separate explicit action that drops the board", async () => {
     const it = world()
     const dropped: string[] = []
     const view = render(
@@ -516,18 +530,14 @@ describe("the Board", () => {
         onDropped={(id) => dropped.push(id)}
       />,
     )
-    const drop = () => view.getByRole("button", { name: /^Close board / })
-    expect(drop().getAttribute("aria-label")).toBe("Close board rollout")
-    fireEvent.click(drop())
+
+    fireEvent.click(view.getByRole("button", { name: "Archive board rollout" }))
     await Promise.resolve()
-    expect(it.patches).toEqual([{ session: "sess-plan", board: "plan", ops: [{ op: "drop" }] }])
+    expect(it.patches).toEqual([
+      { session: "sess-plan", board: "plan", ops: [{ op: "drop" }] },
+    ])
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(dropped).toEqual(["plan"])
-    /* The strip moves on to the next board; its × closes it the same way. */
-    expect(view.getByRole("img").getAttribute("data-board")).toBe("scratch")
-    fireEvent.click(view.getByRole("button", { name: "Close board scratch" }))
-    await Promise.resolve()
-    expect(it.patches[1]).toEqual({ session: "sess-plan", board: "scratch", ops: [{ op: "drop" }] })
   })
 
   test("⌘Z undoes the hand's last stroke as one patch and ⌘⇧Z redoes it; the row's pair says the same", async () => {
@@ -731,7 +741,7 @@ describe("the Board", () => {
     expect(view.container.querySelectorAll("[data-handle]")).toHaveLength(4)
   })
 
-  test("the chrome is utilities — no stylesheet of its own, no whiteboard class anywhere, a 26px tab ×", () => {
+  test("the chrome is utilities — no stylesheet of its own or second board-close control", () => {
     const here = join(import.meta.dir)
     for (const file of ["BoardCanvas.tsx", "LinkPicker.tsx", "pen.ts", "glance.ts", "apply-ops.ts", "../Stage.tsx"]) {
       const source = readFileSync(join(here, file), "utf8")
@@ -739,7 +749,7 @@ describe("the Board", () => {
     }
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
-    expect(view.getByRole("button", { name: "Close board rollout" }).getAttribute("class")).toContain("size-[26px]")
+    expect(view.queryByRole("button", { name: /^Hide board/ })).toBeNull()
     expect(view.getByLabelText("Board")).toBeTruthy()
   })
 

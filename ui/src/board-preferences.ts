@@ -75,6 +75,10 @@ export type BoardPreferences = {
    *  board — with where each stood. Reopened at boot once a snapshot says
    *  the subject still exists. Absent is none. */
   readonly detached?: readonly DetachedWindowMemory[]
+  /** Sessions whose board workspace is put away in the main window. The
+   *  drawings and any detached renderer stand untouched; the app-bar pen
+   *  opens the same workspace again. */
+  readonly closedBoardSessionIds: ReadonlySet<string>
 }
 
 /** One detached window as the board remembers it. */
@@ -107,6 +111,7 @@ export const DEFAULT_WORKSPACE: WorkspacePreferences = {
 const EMPTY: BoardPreferences = {
   collapsedContextIds: new Set(),
   cardOrders: new Map(),
+  closedBoardSessionIds: new Set(),
 }
 
 /* Resolved per call: the test DOM installs `window` after this module loads,
@@ -284,17 +289,33 @@ const frameIn = (value: unknown): WindowFrame | undefined => {
   return { x, y, width, height }
 }
 
+const boardRefIn = (value: unknown): BoardRef | undefined => {
+  if (typeof value !== "object" || value === null) return undefined
+  const { sessionId, boardId } = value as Record<string, unknown>
+  return typeof sessionId === "string" &&
+    sessionId !== "" &&
+    typeof boardId === "string" &&
+    boardId !== ""
+    ? { sessionId, boardId }
+    : undefined
+}
+
+const boardRefsIn = (value: unknown): readonly BoardRef[] =>
+  Array.isArray(value)
+    ? value.flatMap((entry) => {
+        const ref = boardRefIn(entry)
+        return ref === undefined ? [] : [ref]
+      })
+    : []
+
 const detachedSubjectIn = (value: unknown): DetachedSubject | undefined => {
   if (typeof value !== "object" || value === null) return undefined
   const { kind, contextId, sessionId, boardId, id, boards } = value as Record<string, unknown>
   if (kind === "context" && typeof contextId === "string" && contextId !== "") {
     return { kind: "context", contextId }
   }
-  if (kind === "boards" && typeof id === "string" && id !== "" && Array.isArray(boards)) {
-    const refs = boards.flatMap((entry) => {
-      const ref = boardRefIn(entry)
-      return ref === undefined ? [] : [ref]
-    })
+  if (kind === "boards" && typeof id === "string" && id !== "") {
+    const refs = boardRefsIn(boards)
     return refs.length === 0 ? undefined : { kind: "boards", id, boards: refs }
   }
   /* The shape before a window held several boards: one board, its window
@@ -305,17 +326,6 @@ const detachedSubjectIn = (value: unknown): DetachedSubject | undefined => {
       : undefined
   }
   return undefined
-}
-
-const boardRefIn = (value: unknown): BoardRef | undefined => {
-  if (typeof value !== "object" || value === null) return undefined
-  const { sessionId, boardId } = value as Record<string, unknown>
-  return typeof sessionId === "string" &&
-    sessionId !== "" &&
-    typeof boardId === "string" &&
-    boardId !== ""
-    ? { sessionId, boardId }
-    : undefined
 }
 
 /* Each remembered window must carry a subject and a frame; a malformed
@@ -344,8 +354,19 @@ const load = (): BoardPreferences => {
     return EMPTY
   }
   if (typeof document !== "object" || document === null) return EMPTY
-  const { appearance, collapsed, orders, workspace, zoom, rail, chatColumn, focus, detached } =
-    document as {
+  const {
+    appearance,
+    collapsed,
+    orders,
+    workspace,
+    zoom,
+    rail,
+    chatColumn,
+    focus,
+    detached,
+    closedBoardSessions,
+    hiddenBoards,
+  } = document as {
       readonly appearance?: unknown
       readonly collapsed?: unknown
       readonly orders?: unknown
@@ -355,8 +376,15 @@ const load = (): BoardPreferences => {
       readonly chatColumn?: unknown
       readonly focus?: unknown
       readonly detached?: unknown
+      readonly closedBoardSessions?: unknown
+      /** The short-lived per-board shape before the app-bar toggle. */
+      readonly hiddenBoards?: unknown
     }
   const detachedWindows = detachedIn(detached)
+  const closedBoardSessionIds = new Set([
+    ...stringsIn(closedBoardSessions),
+    ...boardRefsIn(hiddenBoards).map((ref) => ref.sessionId),
+  ])
   const cardOrders = new Map<string, readonly string[]>()
   if (typeof orders === "object" && orders !== null) {
     for (const [contextId, value] of Object.entries(orders)) {
@@ -379,6 +407,7 @@ const load = (): BoardPreferences => {
       : { workspace: workspaceSlice }),
     ...(focusIn(focus) === undefined ? {} : { focus: focusIn(focus) }),
     ...(detachedWindows.length === 0 ? {} : { detached: detachedWindows }),
+    closedBoardSessionIds,
   }
 }
 
@@ -414,6 +443,9 @@ const serialize = (preferences: BoardPreferences): string =>
     ...(preferences.detached === undefined || preferences.detached.length === 0
       ? {}
       : { detached: preferences.detached }),
+    ...(preferences.closedBoardSessionIds.size === 0
+      ? {}
+      : { closedBoardSessions: [...preferences.closedBoardSessionIds] }),
   })
 
 let snapshot: BoardPreferences | null = null
@@ -642,6 +674,24 @@ export const updateDetachedBoards = (id: string, boards: readonly BoardRef[]): v
     ),
   }))
 
+/** Puts one session's board workspace away in the main window. */
+export const closeBoardWorkspace = (sessionId: string): void =>
+  commit((current) => {
+    if (current.closedBoardSessionIds.has(sessionId)) return current
+    const closedBoardSessionIds = new Set(current.closedBoardSessionIds)
+    closedBoardSessionIds.add(sessionId)
+    return { ...current, closedBoardSessionIds }
+  })
+
+/** Opens one session's board workspace in the main window. */
+export const openBoardWorkspace = (sessionId: string): void =>
+  commit((current) => {
+    if (!current.closedBoardSessionIds.has(sessionId)) return current
+    const closedBoardSessionIds = new Set(current.closedBoardSessionIds)
+    closedBoardSessionIds.delete(sessionId)
+    return { ...current, closedBoardSessionIds }
+  })
+
 /** A window closed, or its subject gone: forgotten. A window of boards is
  *  named by its handle alone. */
 export const forgetDetachedWindow = (subject: DetachedSubject): void =>
@@ -661,9 +711,12 @@ export const forgetDetachedWindow = (subject: DetachedSubject): void =>
  */
 export const pruneBoardPreferences = (
   liveContextIds: readonly string[],
+  liveSessionIds?: readonly string[],
 ): void =>
   commit((current) => {
     const live = new Set(liveContextIds)
+    const liveSessions =
+      liveSessionIds === undefined ? undefined : new Set(liveSessionIds)
     const focus =
       current.focus !== undefined && live.has(current.focus.contextId)
         ? current.focus
@@ -672,6 +725,14 @@ export const pruneBoardPreferences = (
       live.has(id),
     )
     const orders = [...current.cardOrders].filter(([id]) => live.has(id))
+    const closedBoardSessionIds =
+      liveSessions === undefined
+        ? current.closedBoardSessionIds
+        : new Set(
+            [...current.closedBoardSessionIds].filter((id) =>
+              liveSessions.has(id),
+            ),
+          )
     const workspace = current.workspace
     const workspaceTree =
       workspace?.tree === undefined
@@ -689,6 +750,7 @@ export const pruneBoardPreferences = (
     if (
       collapsed.length === current.collapsedContextIds.size &&
       orders.length === current.cardOrders.size &&
+      closedBoardSessionIds.size === current.closedBoardSessionIds.size &&
       workspaceStands &&
       focus === current.focus
     ) {
@@ -700,6 +762,7 @@ export const pruneBoardPreferences = (
       ...(focus === undefined ? {} : { focus }),
       collapsedContextIds: new Set(collapsed),
       cardOrders: new Map(orders),
+      closedBoardSessionIds,
       ...(workspace === undefined ||
       workspaceIsDefault({
         ...(workspaceTree === undefined ? {} : { tree: workspaceTree }),

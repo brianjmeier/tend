@@ -59,6 +59,8 @@ import {
 } from "./card-order"
 import {
   DEFAULT_WORKSPACE,
+  closeBoardWorkspace,
+  openBoardWorkspace,
   pruneBoardPreferences,
   setBoardFocus,
   readBoardPreferences,
@@ -128,6 +130,7 @@ import { useScreen } from "./screen"
 import { usePhoneWalk } from "./use-phone-walk"
 import { DeskStage } from "./DeskStage"
 import { handFor } from "./boards/hand"
+import { startBoard } from "./boards/BoardCanvas"
 import { RegionView } from "./RegionView"
 import { Stage } from "./Stage"
 import { SessionMoveTransitionLayer } from "./SessionMoveTransitionLayer"
@@ -778,14 +781,27 @@ export function TendApp({
      itself, so this runs when the board gains or loses a context and not
      on every tick of the ones it kept. */
   const liveContextIds = snapshot?.contexts.map((context) => context.id)
-  const liveContextKey = liveContextIds?.join("\u0000")
+  const liveSessionIds = snapshot?.contexts.flatMap((context) =>
+    context.sessions.map((session) => session.id),
+  )
+  const livePreferenceKey =
+    liveContextIds === undefined
+      ? undefined
+      : `${liveContextIds.join("\u0000")}\u0001${liveSessionIds?.join("\u0000") ?? ""}`
   useEffect(() => {
     /* The id set is the whole dependency: the ids this effect closes over
        are exactly the ones its key stands for. */
-    if (liveContextIds !== undefined) pruneBoardPreferences(liveContextIds)
-  }, [liveContextKey])
+    if (liveContextIds !== undefined) {
+      pruneBoardPreferences(liveContextIds, liveSessionIds)
+    }
+  }, [livePreferenceKey])
 
   const [boardSearch, setBoardSearch] = useState("")
+  const [startingBoardFor, setStartingBoardFor] = useState<string>()
+  const [boardStartFailure, setBoardStartFailure] = useState<{
+    readonly sessionId: string
+    readonly message: string
+  }>()
   const [appVisible, setAppVisible] = useState(true)
   const [windowsOpen, setWindowsOpen] = useState(false)
   const [fullScreenTakeOver, setFullScreenTakeOver] = useState(false)
@@ -2118,6 +2134,36 @@ export function TendApp({
   /* The staged session's whiteboards, for the bar's press and the screen. */
   const focusedBoards = focusedSession?.conversation?.boards
   const focusedBoardIds = focusedBoards === undefined ? [] : Object.keys(focusedBoards)
+  const boardWorkspaceOpen =
+    focusedSession?.conversation !== undefined &&
+    focusedBoardIds.length > 0 &&
+    !preferences.closedBoardSessionIds.has(focusedSession.id)
+  const toggleBoardWorkspace = () => {
+    if (focusedSession?.conversation === undefined) return
+    const sessionId = focusedSession.id
+    setBoardStartFailure(undefined)
+    if (boardWorkspaceOpen) {
+      closeBoardWorkspace(sessionId)
+      return
+    }
+    openBoardWorkspace(sessionId)
+    if (focusedBoardIds.length > 0 || startingBoardFor === sessionId) return
+    setStartingBoardFor(sessionId)
+    startBoard(client, sessionId).done.then(
+      () =>
+        setStartingBoardFor((standing) =>
+          standing === sessionId ? undefined : standing,
+        ),
+      (error: unknown) => {
+        setStartingBoardFor((standing) => (standing === sessionId ? undefined : standing))
+        setBoardStartFailure({
+          sessionId,
+          message:
+            error instanceof Error && error.message.length > 0 ? error.message : "refused",
+        })
+      },
+    )
+  }
 
   const focusOpen = focus !== null
   /* Each element's standing flight, so a reversal mid-air cancels it: a
@@ -2353,11 +2399,12 @@ export function TendApp({
   /* ————— windows of their own —————
      A tab carried past the window's edge (or asked to, from its menu)
      opens as a window showing that context alone; a worker's board the
-     same. The tab leaves the strip while its window stands and returns
-     where it stood when the window closes. The board remembers every
-     window it carried out, so a quit reopens them. The shell's part sits
-     behind the detached-window port; without one (a browser tab) nothing
-     is offered. */
+     same. A context tab leaves the strip while its window stands and
+     returns when it closes. Carrying a board out puts its main workspace
+     away; the app-bar pen, never a window lifecycle event, opens it again.
+     The board remembers every window it carried out, so a quit reopens
+     them. The shell's part sits behind the detached-window port; without
+     one (a browser tab) nothing is offered. */
   const [tabMenu, setTabMenu] = useState<{
     readonly contextId: string
     readonly anchor: HTMLElement
@@ -3265,7 +3312,7 @@ export function TendApp({
         appearance={appearance}
         /* The phone draws a board on a screen of its own; its stage is the
            chat alone. */
-        boards={!phone}
+        boards={!phone && boardWorkspaceOpen}
         session={focusedSession}
         resolveSession={(id) =>
           snapshot?.contexts
@@ -3404,6 +3451,30 @@ export function TendApp({
                   : focusedSession.id}
               </span>
             )}
+            {focusedSession?.conversation === undefined ? null : (
+              <>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={boardWorkspaceOpen ? "Close board" : "Open board"}
+                  title={boardWorkspaceOpen ? "Close board" : "Open board"}
+                  aria-pressed={boardWorkspaceOpen}
+                  disabled={startingBoardFor === focusedSession.id}
+                  onClick={toggleBoardWorkspace}
+                >
+                  {boardWorkspaceOpen ? (
+                    <X size={16} aria-hidden="true" />
+                  ) : (
+                    <PenTool size={16} aria-hidden="true" />
+                  )}
+                </button>
+                {boardStartFailure?.sessionId !== focusedSession.id ? null : (
+                  <span className="app-bar__failure" role="alert">
+                    {boardStartFailure.message}
+                  </span>
+                )}
+              </>
+            )}
             {/* A desk prints where it is: the context's name, then the key
                 it opened — the same small line a session's name takes. */}
             {focus.desk === undefined ? null : (
@@ -3537,7 +3608,7 @@ export function TendApp({
             </button>
           )}
           {reloadFailure === null ? null : (
-            <span className="app-bar__reload-failure" role="alert">
+            <span className="app-bar__failure" role="alert">
               {reloadFailure}
             </span>
           )}

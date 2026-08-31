@@ -2364,6 +2364,69 @@ describe("session affordances", () => {
     expect(view.container.querySelector(".stage")).toBeNull()
   })
 
+  test("the app bar's pen opens the board workspace and becomes its one close control", async () => {
+    const worker: TendBoardSession = {
+      ...aSession("sess-w1", "Worker one"),
+      conversation: {
+        program: "pi",
+        status: "idle",
+        revision: 1,
+        epoch: 1,
+        pendingRequests: 0,
+        boards: { priorities: { name: "priorities", revision: 1, shapes: [] } },
+      },
+    }
+    const view = renderBoard(
+      createFakeTendClient(ready([aContext("workers", "Workers", [worker])])),
+    )
+    fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
+
+    const close = await view.findByRole("button", { name: "Close board" })
+    expect(close.querySelector(".lucide-x")).not.toBeNull()
+    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
+
+    fireEvent.click(close)
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    const open = view.getByRole("button", { name: "Open board" })
+    expect(open.querySelector(".lucide-pen-tool")).not.toBeNull()
+    expect([...readBoardPreferences().closedBoardSessionIds]).toEqual([
+      "sess-w1",
+    ])
+
+    fireEvent.click(open)
+    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
+    expect(view.getByRole("button", { name: "Close board" })).toBeDefined()
+    expect(readBoardPreferences().closedBoardSessionIds.size).toBe(0)
+  })
+
+  test("the same pen starts a first board when the conversation has none", async () => {
+    const patches: unknown[] = []
+    const worker: TendBoardSession = {
+      ...aSession("sess-w1", "Worker one"),
+      conversation: {
+        program: "pi",
+        status: "idle",
+        revision: 1,
+        epoch: 1,
+        pendingRequests: 0,
+      },
+    }
+    const view = renderBoard(
+      createFakeTendClient(ready([aContext("workers", "Workers", [worker])]), {
+        patchBoard: async (input) => {
+          patches.push(input)
+        },
+      }),
+    )
+    fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
+    const pen = await view.findByRole("button", { name: "Open board" })
+    expect(pen.querySelector(".lucide-pen-tool")).not.toBeNull()
+
+    fireEvent.click(pen)
+    await waitFor(() => expect(patches).toHaveLength(1))
+    expect(patches[0]).toMatchObject({ session: "sess-w1", ops: [{ op: "clear" }] })
+  })
+
   test("the rail folds away with its control or ⌘\\, remembers it, and wears the fire it would have shown", async () => {
     const client = createFakeTendClient(
       ready([

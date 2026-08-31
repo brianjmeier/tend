@@ -372,6 +372,17 @@ describe("a worker's board in its own window", () => {
     })
     expect(view.container.querySelector("[data-board-tab-ghost]")).toBeNull()
     expect(readBoardPreferences().detached?.[0]?.subject).toEqual(shell.opened[0]!.subject)
+    /* Carrying a board out puts the main workspace away. The one pen is
+       how it comes back; closing the detached window does not move it. */
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    expect(view.getByRole("button", { name: "Open board" }).querySelector(".lucide-pen-tool")).not.toBeNull()
+    expect(view.getByRole("button", { name: "print layout — the chat prints in its own window" })).toBeDefined()
+
+    shell.close(detachedWindowLabel(shell.opened[0]!.subject))
+    await waitFor(() => expect(readBoardPreferences().detached).toBeUndefined())
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Open board" }))
+    expect(view.getByRole("tab", { name: "print layout" })).toBeDefined()
   })
 
   test("two boards of one worker carried out apart are two windows, each marked by its board", async () => {
@@ -383,6 +394,7 @@ describe("a worker's board in its own window", () => {
     fireEvent.click(await view.findByRole("button", { name: /^Open the chat prints/ }))
     await carryOut(view, "print layout", 5, { x: 2400, y: 300 })
     await waitFor(() => expect(shell.opened).toHaveLength(1))
+    fireEvent.click(view.getByRole("button", { name: "Open board" }))
     await carryOut(view, "second", 6, { x: 4000, y: 300 })
     await waitFor(() => expect(shell.opened).toHaveLength(2))
     expect(shell.opened.map((entry) => entry.subject.kind === "boards" && entry.subject.boards)).toEqual([[b1], [b2]])
@@ -402,6 +414,7 @@ describe("a worker's board in its own window", () => {
     fireEvent.click(await view.findByRole("button", { name: /^Open the chat prints/ }))
     await carryOut(view, "print layout", 5, { x: 2400, y: 300 })
     await waitFor(() => expect(shell.opened).toHaveLength(1))
+    fireEvent.click(view.getByRole("button", { name: "Open board" }))
     const standing = shell.opened[0]!
     shell.standAt([{ label: detachedWindowLabel(standing.subject), frame: standing.frame }])
     await carryOut(view, "second", 6, { x: 2500, y: 400 })

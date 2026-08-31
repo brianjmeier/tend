@@ -14,8 +14,13 @@
  * this file styles itself entirely through the published component vocabulary
  * and needs no stylesheet of its own. That is deliberate: a shared component
  * composes the kit's components rather than reaching for the app's class names,
- * and the kit's stylesheet keeps owning every pixel it paints.
+ * and the kit's stylesheet keeps owning every pixel it paints. The one bare
+ * element is the filter field — the kit ships no input atom — and it wears
+ * Tailwind utilities against the shared tokens exactly as a context's own view
+ * may (AGENTS.md).
  */
+
+import { useState } from "react"
 
 import {
   ActionButton,
@@ -23,6 +28,7 @@ import {
   EmptyState,
   ExternalLink,
   SessionCard,
+  Stack,
   TreeStack,
   treeOf,
   useSessionIndex,
@@ -113,6 +119,20 @@ const prNumberFrom = (session: TendBoardSession): number | undefined => {
   return match === null ? undefined : Number(match[1])
 }
 
+/* The filter reads what a card already says — number, title, and the two
+   branch names — because those are the words someone hunting a pull request
+   would type. Case and the number sign are the user's business. */
+const prMatches = (pullRequest: PullRequest, query: string): boolean =>
+  [
+    `#${pullRequest.number}`,
+    pullRequest.title,
+    pullRequest.headRefName,
+    pullRequest.baseRefName,
+  ]
+    .join("\n")
+    .toLowerCase()
+    .includes(query)
+
 /**
  * GitHub pull requests as stacks you navigate — the whole policy, one
  * component. Every pull request is drawn with its CI state, a call to
@@ -121,7 +141,9 @@ const prNumberFrom = (session: TendBoardSession): number | undefined => {
  * fork's head lives in another repo, so a cross-repository pull request
  * never parents — and the tree renders through `TreeStack`: runs flow
  * flat, side branches fold in place, sessions the draw does not know
- * still render at the tail.
+ * still render at the tail. A field above the stack filters the drawn
+ * pull requests by number, title, or branch; the query is component
+ * state, and a pull request it hides keeps its session out of the tail.
  */
 export function PullRequestStack({
   pullRequests,
@@ -139,19 +161,29 @@ export function PullRequestStack({
   readonly empty: string
   readonly dispatch: (action: string, input: object) => Promise<object>
 }) {
+  const [query, setQuery] = useState("")
   const { sessionFor, unplaced } = useSessionIndex(prNumberFrom)
+  /* The tail answers against the whole draw, not the filtered one: a pull
+     request the field hides takes its session with it, and only a session
+     the draw never knew washes up unplaced. */
   const loose = unplaced(pullRequests.map(({ number }) => number))
   if (pullRequests.length === 0 && loose.length === 0) {
     return <EmptyState>{empty}</EmptyState>
   }
 
+  const needle = query.trim().toLowerCase()
+  const visible =
+    needle === ""
+      ? pullRequests
+      : pullRequests.filter((pullRequest) => prMatches(pullRequest, needle))
+
   const byHead = new Map(
-    pullRequests
+    visible
       .filter((pullRequest) => !pullRequest.isCrossRepository)
       .map((pullRequest) => [pullRequest.headRefName, pullRequest]),
   )
   const nodes = treeOf(
-    [...pullRequests].sort((left, right) => left.number - right.number),
+    [...visible].sort((left, right) => left.number - right.number),
     (pullRequest) => pullRequest.number,
     (pullRequest) => byHead.get(pullRequest.baseRefName)?.number,
   )
@@ -200,12 +232,28 @@ export function PullRequestStack({
   }
 
   return (
-    <TreeStack
-      nodes={nodes}
-      row={row}
-      speechFor={(pullRequest) => `#${pullRequest.number}`}
-      toneOf={toneFor}
-      unplaced={loose}
-    />
+    <Stack>
+      {pullRequests.length > 0 && (
+        <input
+          type="search"
+          aria-label="Filter pull requests"
+          placeholder="Filter pull requests"
+          value={query}
+          onInput={(event) => setQuery(event.currentTarget.value)}
+          className="w-full rounded border border-hairline bg-card-bg px-2.5 py-1.5 type-note text-ink placeholder:text-muted focus:border-accent-line focus:outline-none"
+        />
+      )}
+      {visible.length === 0 && loose.length === 0 ? (
+        <EmptyState>No pull requests match “{needle}”.</EmptyState>
+      ) : (
+        <TreeStack
+          nodes={nodes}
+          row={row}
+          speechFor={(pullRequest) => `#${pullRequest.number}`}
+          toneOf={toneFor}
+          unplaced={loose}
+        />
+      )}
+    </Stack>
   )
 }

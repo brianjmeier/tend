@@ -342,7 +342,7 @@ select:focus-visible {
   @apply cursor-wait opacity-[0.42];
 }
 
-.app-bar__reload-failure {
+.app-bar__failure {
   @apply max-w-[min(360px,30vw)] text-critical-text type-mono-fact;
 }
 
