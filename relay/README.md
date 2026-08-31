@@ -1,0 +1,118 @@
+# Tend relay
+
+How a phone reaches a Mac's Tend from anywhere. The Mac's daemon dials **out**
+to this relay and stays connected; the phone talks plain HTTPS to the relay,
+which carries each request down that socket and streams the answer back.
+Nothing is ever open inbound on the Mac, and the relay remembers nothing — a
+home is known only while connected; its id (26 characters the daemon minted)
+is the routing key and the only thing a phone's URL carries.
+
+Trust: TLS ends at the relay, so the relay sees the bytes it carries — the
+same posture as Claude Code's and Codex's remote links. An end-to-end layer
+above this wire is the next arc; the relay carries ciphertext unchanged.
+
+## Doors
+
+- `wss://<relay>/hosts` — a home. First frame `{"t":"auth","hostId","secret"}`;
+  the relay answers `{"t":"hello","origin","base"}`. Then `req` / `res` /
+  binary chunks (`[4-byte id][bytes]`) / `end` / `abort`; pings every 30 s,
+  a home silent for 60 s is dropped.
+- `https://<relay>/h/<hostId>/…` — a phone (path mode). The relay strips the
+  prefix and hands the daemon `x-tend-base: /h/<hostId>` so the page is
+  served base-relative. In path mode all homes share one origin, so
+  `/v1/*` requests require same-origin proof from that home's own page:
+  `Sec-Fetch-Site: same-origin` or a `Referer` path under `/h/<hostId>/`.
+  Registrations can be pinned with `ALLOWED_HOMES`, a comma-separated list
+  of host ids; an empty or absent value accepts any home.
+- `https://<hostId>.<domain>/…` — a phone (subdomain mode), when
+  `TEND_RELAY_DOMAIN` is set and a wildcard certificate sits in front. Each
+  home gets its own origin — the stronger posture.
+
+Answers: 502 `home-away` when the home is not connected; 429 on
+`/v1/pair` beyond 10 attempts a minute from one address; 413 beyond 1 MiB.
+
+## Deploy once — two homes for the same relay
+
+The relay is one program in two runtimes; a phone or a home cannot tell
+them apart (`relay-suite.ts` runs the same expectations against both).
+
+**Cloudflare Workers — free.** One Durable Object holds every home's
+socket through the Hibernation API: while nothing is in flight the object
+sleeps and is not billed, the sockets stay connected at Cloudflare's edge,
+and a phone's next request wakes it. On the Workers Free plan Durable
+Objects are included (SQLite-backed only, which `wrangler.toml` declares):
+100,000 requests/day, 13,000 GB-s/day, 5 GB storage (the relay stores
+nothing); incoming WebSocket messages count 20:1 against requests; a
+hibernating object incurs no duration. Limits that matter here: 32 MiB per
+received WebSocket message, 30 s CPU per request (streaming waits are not
+CPU). Sources: developers.cloudflare.com/durable-objects/platform/pricing,
+/platform/limits, /best-practices/websockets.
+
+```
+cd tend/relay
+bunx wrangler login          # once: a Cloudflare account, free plan is enough
+bunx wrangler deploy         # prints https://tend-relay.<account>.workers.dev
+```
+
+Pin the Worker to known homes by adding its comma-separated ids as a variable
+(`ALLOWED_HOMES = "<id>,<id>"`; empty accepts any):
+
+```toml
+# wrangler.toml
+[vars]
+ALLOWED_HOMES = "<id>,<id>"
+```
+
+Then point the daemon at it: `TEND_RELAY_URL=wss://tend-relay.<account>.workers.dev/hosts`
+in its environment, or that URL in `<state directory>/relay.url`. The
+`*.workers.dev` hostname is the unfriendly, internal one — never the
+product's landing domain.
+
+**Fly.io — paid (about $2–5 a month for the smallest always-on machine).**
+```
+cd tend/relay
+fly launch --copy-config --yes     # first time: creates the app from fly.toml
+fly secrets set ALLOWED_HOMES=<id>,<id>  # optional Bun entry env; empty accepts any
+fly deploy
+```
+The daemon's built-in default is `wss://tend-relay.fly.dev/hosts`; the
+Workers URL above overrides it. Nothing else to configure — the desktop
+mints its home id and secret at first run, the phone scans the QR.
+
+The Cloudflare Worker relay is experimental until its unauthenticated-socket
+and oversized-frame ceilings are hardened; the Bun relay already has them.
+
+What the Worker does not carry over from Bun: the relay-initiated protocol
+ping (the runtime has no `ping()`); a dead home is learnt when its socket
+closes, and the home redials on its own ladder either way. A phone that
+hangs up reaches the home as an abort through `enable_request_signal` +
+`request_signal_passthrough` (set in `wrangler.toml`) and the Worker's own
+pipe of the answer; `wrangler dev`'s local proxy never passes a disconnect
+on, so that one behaviour is the production runtime's to prove (the suite
+skips it locally and says so). Inside the object a phone's stream ends
+cleanly rather than with an error (an errored stream is an uncaught error
+that resets the object); a phone's client reopens on any end.
+
+## Local
+
+`relay/run-local.sh` serves plain http on the LAN address (port 7430).
+Point a daemon at it with `TEND_RELAY_URL=ws://<address>:7430/hosts` or by
+writing that URL into `<state directory>/relay.url`.
+
+## Tests
+
+`bun test` in this directory — a fake home and a fake phone through the real
+relay: `relay.test.ts` in process under Bun, `worker.test.ts` against the
+Worker under `wrangler dev` (local workerd, no account; it starts wrangler
+itself, or uses `TEND_RELAY_TEST_URL` when one is already running).
+
+## Finding a home from a code (`/pair-lookup`)
+
+The launcher never shows a URL: a person scans or types the pairing code, and
+the relay says whose it is. Each home tells the relay its **live code as a
+SHA-256 digest** over the hosts socket (`{"t":"code","digest",…}` — the relay
+never holds the code); `POST /pair-lookup {"code":"XXXX-XXXX"}` answers
+`{"home":"<hostId>"}`, `404 code-unknown`, or `429` after five tries from one
+address in ten minutes. It is the one route answered with CORS (`*`) — the
+launcher's page is another origin. The daemon still judges the code itself at
+`/v1/pair`; the lookup only says where to knock.

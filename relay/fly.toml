@@ -1,0 +1,22 @@
+# Tend relay on Fly.io: one small machine, TLS at Fly's edge, a stable
+# hostname (tend-relay.fly.dev). `fly launch --copy-config --yes` once, then
+# `fly deploy`. The relay stores nothing, so it needs no volume.
+app = "tend-relay"
+primary_region = "gru"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  TEND_RELAY_PUBLIC_URL = "https://tend-relay.fly.dev"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

@@ -1,0 +1,11 @@
+{
+  "name": "tend-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun run relay-entry.ts",
+    "test": "bun test",
+    "dev:worker": "wrangler dev",
+    "deploy:worker": "wrangler deploy"
+  }
+}

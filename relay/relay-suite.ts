@@ -1,0 +1,315 @@
+/**
+ * The relay's behaviour, whichever runtime holds it: a fake home on the
+ * hosts door, a fake phone on the https door, and the bytes between them.
+ * `relay.test.ts` runs it against the Bun relay in process; `worker.test.ts`
+ * against the Cloudflare Worker under `wrangler dev`. Same expectations,
+ * byte for byte — a phone or a home must never tell the two apart.
+ */
+import { afterEach, describe, expect, test } from "bun:test"
+
+import { encodeChunk, parseControl, sha256Hex, type RelayControl } from "./frames"
+
+/** A running relay as the suite sees it. */
+export type RelayUnderTest = {
+  /** `http://host:port` — phones fetch here. */
+  readonly url: string
+  /** `ws://host:port` — homes dial here. */
+  readonly wsUrl: string
+  /** The public origin the relay greets homes with. */
+  readonly publicUrl: string
+  homes(): Promise<readonly string[]>
+}
+
+export const HOME_A = "abcdefghijklmnopqrstuvwxyz"
+export const HOME_B = "zyxwvutsrqponmlkjihgfedcba"
+
+type Answer = (request: { method: string; path: string; headers: Record<string, string>; body?: string }) => {
+  status: number
+  headers?: Record<string, string>
+  chunks?: string[]
+  /** Leave the answer open (never send end), ticking a keepalive chunk
+   *  every 100 ms the way a real daemon's stream does — a relay learns a
+   *  phone is gone on the next write, never from silence. */
+  hang?: boolean
+}
+
+export const runRelaySuite = (
+  name: string,
+  relayOn: () => Promise<RelayUnderTest> | RelayUnderTest,
+  facts: {
+    /** Whether this runtime, as tested, tells the relay when a phone
+     *  disconnects. Under `wrangler dev` the local proxy swallows it; in
+     *  production the Worker hears it through `enable_request_signal`. */
+    hangUpObservable: boolean
+  } = { hangUpObservable: true },
+) => {
+  const sockets: WebSocket[] = []
+  const tickers: ReturnType<typeof setInterval>[] = []
+  afterEach(() => {
+    for (const ticker of tickers.splice(0)) clearInterval(ticker)
+    for (const socket of sockets.splice(0)) socket.close()
+  })
+
+  /** A fake home: answers every relayed request from a handler. */
+  const home = async (relay: RelayUnderTest, hostId: string, secret: string, answer: Answer) => {
+    const socket = new WebSocket(`${relay.wsUrl}/hosts`)
+    socket.binaryType = "arraybuffer"
+    const controls: RelayControl[] = []
+    const aborted: number[] = []
+    const hello = new Promise<RelayControl>((resolve, reject) => {
+      socket.addEventListener("message", (event) => {
+        if (typeof event.data !== "string") return
+        const control = parseControl(event.data)
+        if (control === undefined) return
+        controls.push(control)
+        if (control.t === "hello") resolve(control)
+        if (control.t === "refused") reject(new Error(control.reason))
+        if (control.t === "abort") aborted.push(control.id)
+        if (control.t === "req") {
+          const answered = answer(control)
+          socket.send(
+            JSON.stringify({ t: "res", id: control.id, status: answered.status, headers: answered.headers ?? {} }),
+          )
+          for (const chunk of answered.chunks ?? []) {
+            socket.send(encodeChunk(control.id, new TextEncoder().encode(chunk)))
+          }
+          if (answered.hang !== true) {
+            socket.send(JSON.stringify({ t: "end", id: control.id }))
+          } else {
+            const ticker = setInterval(() => {
+              if (socket.readyState !== WebSocket.OPEN || aborted.includes(control.id)) {
+                clearInterval(ticker)
+                return
+              }
+              socket.send(encodeChunk(control.id, new TextEncoder().encode("")))
+            }, 100)
+            tickers.push(ticker)
+          }
+        }
+      })
+      socket.addEventListener("close", (event) => reject(new Error(`closed ${event.code} ${event.reason}`)))
+    })
+    await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
+    socket.send(JSON.stringify({ t: "auth", hostId, secret } satisfies RelayControl))
+    const greeted = await hello
+    sockets.push(socket)
+    return { socket, greeted, controls, aborted }
+  }
+
+  const until = async (condition: () => Promise<boolean> | boolean, ms = 3_000) => {
+    const deadline = Date.now() + ms
+    while (!(await condition()) && Date.now() < deadline) await Bun.sleep(25)
+  }
+
+  describe(`the relay (${name})`, () => {
+    test("a home dials in, is greeted with its public origin, and answers a phone", async () => {
+      const relay = await relayOn()
+      const seen: Array<{ method: string; path: string; headers: Record<string, string>; body?: string }> = []
+      const it = await home(relay, HOME_A, "a-secret-long-enough", (request) => {
+        seen.push(request)
+        return { status: 200, headers: { "content-type": "application/json" }, chunks: ['{"ok":true}'] }
+      })
+      expect(it.greeted).toEqual({ t: "hello", origin: `${relay.publicUrl}/h/${HOME_A}`, base: `/h/${HOME_A}` })
+      expect(await relay.homes()).toEqual([HOME_A])
+      const response = await fetch(`${relay.url}/h/${HOME_A}/v1/health?x=1`, {
+        headers: { cookie: "tend_session=abc", origin: relay.publicUrl, "sec-fetch-site": "same-origin" },
+      })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ ok: true })
+      expect(seen[0]?.method).toBe("GET")
+      expect(seen[0]?.path).toBe("/v1/health?x=1")
+      expect(seen[0]?.headers["x-tend-base"]).toBe(`/h/${HOME_A}`)
+      expect(seen[0]?.headers["x-forwarded-proto"]).toBe("https")
+      expect(seen[0]?.headers["x-forwarded-host"]).toBe(new URL(relay.publicUrl).host)
+      expect(seen[0]?.headers.cookie).toBe("tend_session=abc")
+      expect(seen[0]?.headers.host).toBeUndefined()
+    })
+
+    test("a POST body rides base64 down the socket; a streamed answer arrives chunk by chunk", async () => {
+      const relay = await relayOn()
+      let body: string | undefined
+      await home(relay, HOME_A, "a-secret-long-enough", (request) => {
+        body = request.body
+        return {
+          status: 200,
+          headers: { "content-type": "application/x-ndjson" },
+          chunks: ['{"n":1}\n', '{"n":2}\n', '{"n":3}\n'],
+        }
+      })
+      const response = await fetch(`${relay.url}/h/${HOME_A}/v1/rpc/tools`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "sec-fetch-site": "same-origin" },
+        body: JSON.stringify({ a: 1 }),
+      })
+      expect(atob(body ?? "")).toBe('{"a":1}')
+      expect(response.headers.get("content-type")).toBe("application/x-ndjson")
+      expect(await response.text()).toBe('{"n":1}\n{"n":2}\n{"n":3}\n')
+    })
+
+    test("no home behind the id: 502 home-away; a malformed id: 404", async () => {
+      const relay = await relayOn()
+      const away = await fetch(`${relay.url}/h/${HOME_B}/v1/health`)
+      expect(away.status).toBe(502)
+      expect(((await away.json()) as { error: { code: string } }).error.code).toBe("home-away")
+      expect((await fetch(`${relay.url}/h/not-an-id/v1/health`)).status).toBe(404)
+    })
+
+    test("two homes are two doors; a second home cannot take a connected id", async () => {
+      const relay = await relayOn()
+      await home(relay, HOME_A, "a-secret-long-enough", () => ({ status: 200, chunks: ["A"] }))
+      await home(relay, HOME_B, "b-secret-long-enough", () => ({ status: 200, chunks: ["B"] }))
+      expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("A")
+      expect(await (await fetch(`${relay.url}/h/${HOME_B}/`)).text()).toBe("B")
+      await expect(home(relay, HOME_A, "another-secret-entirely", () => ({ status: 200 }))).rejects.toThrow(
+        /another home holds that id/,
+      )
+      expect([...(await relay.homes())].sort()).toEqual([HOME_A, HOME_B].sort())
+    })
+
+    test.if(facts.hangUpObservable)("a phone that hangs up aborts the home's answer", async () => {
+      const relay = await relayOn()
+      const it = await home(relay, HOME_A, "a-secret-long-enough", () => ({
+        status: 200,
+        headers: { "content-type": "application/x-ndjson" },
+        chunks: ["first\n"],
+        hang: true,
+      }))
+      const controller = new AbortController()
+      const response = await fetch(`${relay.url}/h/${HOME_A}/v1/board/stream`, {
+        headers: { "sec-fetch-site": "same-origin" },
+        signal: controller.signal,
+      })
+      const reader = response.body!.getReader()
+      expect(new TextDecoder().decode((await reader.read()).value)).toBe("first\n")
+      controller.abort()
+      await reader.cancel().catch(() => {})
+      await until(() => it.aborted.length > 0)
+      expect(it.aborted).toEqual([1])
+    })
+
+    test("a home that leaves mid-answer ends the phone's stream; a fresh request says home-away", async () => {
+      const relay = await relayOn()
+      const it = await home(relay, HOME_A, "a-secret-long-enough", () => ({
+        status: 200,
+        headers: { "content-type": "application/x-ndjson" },
+        chunks: ["first\n"],
+        hang: true,
+      }))
+      const response = await fetch(`${relay.url}/h/${HOME_A}/v1/board/stream`, {
+        headers: { "sec-fetch-site": "same-origin" },
+      })
+      const reader = response.body!.getReader()
+      await reader.read()
+      it.socket.close()
+      /* The phone's stream ends — as a rejection or a clean end, whichever
+         the runtime turns a server-side error into; nothing more comes. */
+      const next = await reader.read().catch(() => ({ done: true as const, value: undefined }))
+      expect(next.done).toBe(true)
+      await until(async () => (await relay.homes()).length === 0)
+      expect((await fetch(`${relay.url}/h/${HOME_A}/v1/health`)).status).toBe(502)
+    })
+
+    test("in path mode /v1 requires proof from this home's page; pairing is rate-limited per address", async () => {
+      const relay = await relayOn()
+      await home(relay, HOME_A, "a-secret-long-enough", () => ({ status: 200, chunks: ["ok"] }))
+      const unproved = await fetch(`${relay.url}/h/${HOME_A}/v1/rpc/tools`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      })
+      expect(unproved.status).toBe(403)
+      expect(((await unproved.json()) as { error: { code: string } }).error.code).toBe("origin-refused")
+
+      const fetchMetadata = await fetch(`${relay.url}/h/${HOME_A}/v1/rpc/tools`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "sec-fetch-site": "same-origin" },
+        body: "{}",
+      })
+      expect(fetchMetadata.status).toBe(200)
+
+      const own = await fetch(`${relay.url}/h/${HOME_A}/v1/rpc/tools`, {
+        method: "POST",
+        headers: { "content-type": "application/json", referer: `${relay.publicUrl}/h/${HOME_A}/` },
+        body: "{}",
+      })
+      expect(own.status).toBe(200)
+
+      const foreign = await fetch(`${relay.url}/h/${HOME_A}/v1/rpc/tools`, {
+        method: "POST",
+        headers: { "content-type": "application/json", referer: `${relay.publicUrl}/h/${HOME_B}/` },
+        body: "{}",
+      })
+      expect(foreign.status).toBe(403)
+      let last = 200
+      for (let attempt = 0; attempt < 12; attempt += 1) {
+        last = (
+          await fetch(`${relay.url}/h/${HOME_A}/v1/pair`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "sec-fetch-site": "same-origin",
+              "x-forwarded-for": "203.0.113.9",
+            },
+            body: "{}",
+          })
+        ).status
+      }
+      expect(last).toBe(429)
+    })
+
+    test("a typed code finds its home — and only while a live digest stands", async () => {
+      const relay = await relayOn()
+      const it = await home(relay, HOME_A, "a-secret-long-enough", () => ({ status: 200 }))
+      const lookup = (code: string) =>
+        fetch(`${relay.url}/pair-lookup`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ code }),
+        })
+      /* The home tells the relay its live code as a digest, never the code. */
+      it.socket.send(
+        JSON.stringify({
+          t: "code",
+          digest: await sha256Hex("AAAA2222"),
+          expiresAt: Date.now() + 600_000,
+        } satisfies RelayControl),
+      )
+      await until(async () => (await lookup("aaaa-2222")).status === 200)
+      const found = await lookup(" aaaa 2222 ")
+      expect(found.status).toBe(200)
+      expect(found.headers.get("access-control-allow-origin")).toBe("*")
+      expect(await found.json()).toEqual({ home: HOME_A })
+      /* The preflight a cross-origin launcher sends first. */
+      const preflight = await fetch(`${relay.url}/pair-lookup`, { method: "OPTIONS" })
+      expect(preflight.status).toBe(204)
+      expect(preflight.headers.get("access-control-allow-origin")).toBe("*")
+      /* A code nobody is showing. */
+      expect((await lookup("bbbb-3333")).status).toBe(404)
+      /* An expired digest is nobody's. */
+      it.socket.send(
+        JSON.stringify({ t: "code", digest: await sha256Hex("AAAA2222"), expiresAt: Date.now() - 1 } satisfies RelayControl),
+      )
+      await until(async () => (await lookup("aaaa-2222")).status === 404)
+      /* A cleared digest too — and the sixth try inside ten minutes is refused. */
+      it.socket.send(JSON.stringify({ t: "code", digest: null } satisfies RelayControl))
+      const last = await lookup("aaaa-2222")
+      expect([404, 429]).toContain(last.status)
+      let refused = last.status
+      for (let attempt = 0; attempt < 6 && refused !== 429; attempt += 1) {
+        refused = (await lookup("aaaa-2222")).status
+      }
+      expect(refused).toBe(429)
+    })
+
+    test("the first frame must be auth", async () => {
+      const relay = await relayOn()
+      const socket = new WebSocket(`${relay.wsUrl}/hosts`)
+      await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
+      const closed = new Promise<number>((resolve) =>
+        socket.addEventListener("close", (event) => resolve(event.code)),
+      )
+      socket.send(JSON.stringify({ t: "res", id: 1, status: 200, headers: {} }))
+      expect(await closed).toBe(4401)
+    })
+  })
+}
