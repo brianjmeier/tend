@@ -1412,7 +1412,81 @@ describe("explicit reload", () => {
     expect(view.getByRole("heading", { name: "Planner next" })).toBeDefined()
   })
 
-  test("a filtered custom target settles only on the exact fingerprint and remounts from the new href", async () => {
+  test("a superseded unplaced target cannot strand the visible workspace", async () => {
+    const pending = (
+      id: string,
+      title: string,
+      fingerprint: string,
+    ): TendBoardContext => ({
+      ...aContext(id, title),
+      view: {
+        href: `/v1/views/${id}/${fingerprint}-old`,
+        fingerprint: `${fingerprint}-old`,
+      },
+      pendingVersion: { fingerprint },
+    })
+    const oldContexts = [
+      pending("workers", "Workers", "workers-next"),
+      pending("planner", "Planner", "planner-next"),
+    ]
+    const newContexts: TendBoardContext[] = [
+      {
+        ...oldContexts[0]!,
+        view: {
+          href: "/v1/views/workers/workers-next",
+          fingerprint: "workers-next",
+        },
+        pendingVersion: null,
+      },
+      {
+        ...oldContexts[1]!,
+        view: {
+          href: "/v1/views/planner/planner-newer",
+          fingerprint: "planner-newer",
+        },
+        pendingVersion: null,
+      },
+    ]
+    const client = createFakeTendClient(ready(oldContexts), {
+      fetchViewBundle: async (href) => [
+        `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+        `export default () => runtime.createElement("button", null, ${JSON.stringify(
+          href,
+        )})`,
+      ].join("\n"),
+      reloadContext: async (_contextId, expectedFingerprint) => ({
+        fingerprint: expectedFingerprint,
+        revision: 2,
+      }),
+    })
+    gatheredTreeLeftAs(["workers"])
+    const view = render(<TendApp client={client} />)
+    await waitFor(() =>
+      expect(view.getByText("/v1/views/workers/workers-next-old")).toBeDefined(),
+    )
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Reload all contexts" }),
+    )
+    act(() =>
+      client.publish({
+        ...ready(newContexts),
+        snapshot: { revision: 2, contexts: newContexts },
+      }),
+    )
+
+    await waitFor(() =>
+      expect(view.getByText("/v1/views/workers/workers-next")).toBeDefined(),
+    )
+    await waitForReloadToLeave(view)
+    expect(
+      regionOf(view, "workers")
+        .querySelector(".context-region__interior")!
+        .hasAttribute("inert"),
+    ).toBe(false)
+  })
+
+  test("an unplaced custom target releases after commit and remounts from the current href", async () => {
     let receiptStarted!: () => void
     let releaseReceipt!: () => void
     const receiptCalled = new Promise<void>((resolve) => {
@@ -1488,9 +1562,10 @@ describe("explicit reload", () => {
       }),
     )
     await act(async () => releaseReceipt())
-    expect(
-      view.getByRole("button", { name: "Reload all contexts" }),
-    ).toBeDefined()
+    /* Nothing from this context is mounted, so the committed receipt is the
+       whole fence. The intermediate fingerprint may be coalesced away before
+       this tab is opened again. */
+    await waitForReloadToLeave(view)
 
     await act(async () =>
       client.publish({

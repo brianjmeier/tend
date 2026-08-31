@@ -1305,7 +1305,10 @@ export function TendApp({
      an id-changing reload removes the old region, and a fingerprint that
      is no longer pending is safe to settle wherever the context now
      stands. A context still placed keeps presenting its own reload, so
-     its acknowledgement waits for the region it belongs to. */
+     its acknowledgement waits for the region it belongs to. An unplaced
+     context has no pixels to fence: once the daemon has moved past the
+     accepted fingerprint, an exact later view may have been coalesced away
+     and must not hold every visible context inert forever. */
   useEffect(() => {
     if (snapshot === undefined) return
     const placedContextIds = new Set(workspaceTabs)
@@ -1319,12 +1322,7 @@ export function TendApp({
         continue
       }
       if (placedContextIds.has(contextId)) continue
-      if (
-        context.view === null ||
-        context.view.fingerprint === target.fingerprint
-      ) {
-        completeReloadPresentation(contextId, target.fingerprint)
-      }
+      completeReloadPresentation(contextId, target.fingerprint)
     }
   }, [completeReloadPresentation, reloadTargets, snapshot, workspaceTabs])
 
