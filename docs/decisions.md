@@ -381,6 +381,39 @@ phone request, disconnects, then rejects a different secret and accepts its
 original secret. The same result must survive a relay restart before D010 is
 complete; concurrent first claims must produce exactly one durable owner.
 
+## D016 — Bun persists relay fences in an explicit private SQLite registry
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** The Bun relay's durable fence adapter uses one SQLite database at
+an explicitly configured path. Opening a new registry creates an owner-only
+regular file and a versioned schema. `authenticateOrRegister` arbitrates the
+first claim in one immediate transaction. An existing corrupt, unreadable,
+unsafe, or unknown-version registry fails closed and is never deleted,
+truncated, or replaced with an empty authority.
+
+The adapter is opt-in until D015's bounded hosted admission and recovery gate
+is resolved. Omitting the path retains the current live-socket-only relay. A
+configured deployment owns the adapter's lifecycle and closes it only after the
+relay has stopped.
+
+**Deployment constraint:** SQLite is the authority for processes sharing one
+local filesystem. The first hosted deployment therefore uses one Bun relay
+machine with one private mounted volume. Scaling across machines requires a
+different transactional authority; copying or independently mounting registry
+files is not supported.
+
+**Why:** A JSON rewrite needs a separate inter-process lock, crash-safe replace,
+directory sync, corruption policy, and schema protocol. SQLite already provides
+the atomic uniqueness and durable commit boundary this security state needs.
+
+**Behavioral proof required:** A legacy owner serves a phone request, the relay
+and registry close, and a fresh relay on the same path refuses a different
+secret while the original secret serves the unchanged URL. Two live relay
+instances sharing the path accept exactly one different-secret first claimant.
+A corrupt existing registry produces no greeting or live route and remains
+corrupt rather than becoming a new registry.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings
