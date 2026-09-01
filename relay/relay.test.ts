@@ -1394,7 +1394,7 @@ describe("machine relay authentication deadline", () => {
       publicUrl: "https://relay.test",
       machineFences: delayedAuthority,
       authGraceMs: 10,
-    } as Parameters<typeof startRelay>[0] & { readonly authGraceMs: number })
+    })
     running.push(relay)
 
     const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/hosts`)
@@ -1455,6 +1455,7 @@ runRelaySuite("bun", async () => {
     allowedHomes: [HOME_A, HOME_B],
     homeFences: createMemoryHomeFenceStore(),
     machineFences,
+    authGraceMs: 100,
   })
   running.push(relay)
   return {

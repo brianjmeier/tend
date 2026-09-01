@@ -35,6 +35,8 @@ type SocketData = { session?: HomeSession; request?: Request; authTimer?: Return
 export type RelayOptions = RelayCoreOptions & {
   hostname?: string
   port?: number
+  /** Internal/runtime override; production keeps RELAY_AUTH_GRACE_MS. */
+  authGraceMs?: number
 }
 
 export type Relay = {
@@ -45,8 +47,12 @@ export type Relay = {
 }
 
 export const startRelay = (options: RelayOptions = {}): Relay => {
-  const { hostname, port, ...coreOptions } = options
+  const { hostname, port, authGraceMs, ...coreOptions } = options
   const core = createRelayCore(coreOptions)
+  const authenticationGrace =
+    authGraceMs !== undefined && Number.isFinite(authGraceMs) && authGraceMs >= 0
+      ? authGraceMs
+      : RELAY_AUTH_GRACE_MS
 
   const server = Bun.serve<SocketData>({
     hostname: hostname ?? "0.0.0.0",
@@ -80,8 +86,8 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
       open(ws) {
         ws.data.session = core.homeOpened(ws, ws.data.request)
         ws.data.authTimer = setTimeout(() => {
-          if (ws.data.session?.authenticated !== true) ws.close(4401, "auth first")
-        }, RELAY_AUTH_GRACE_MS)
+          ws.data.session?.expireAuthentication()
+        }, authenticationGrace)
       },
       message(ws, message) {
         const session = ws.data.session

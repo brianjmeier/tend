@@ -341,6 +341,9 @@ export const runRelaySuite = (
           origin: `${relay.publicUrl}/i/${INSTALLATION_A}/m/${MACHINE_B}`,
           base: `/i/${INSTALLATION_A}/m/${MACHINE_B}`,
         })
+        /* Both authenticated sockets must outlive the runtime's short test
+         * auth deadline; expiry applies only while authentication is pending. */
+        await Bun.sleep(125)
         expect(await (await fetchMachine(MACHINE_A)).text()).toBe("machine A")
         expect(await (await fetchMachine(MACHINE_B)).text()).toBe("machine B")
         expect(seen).toEqual([

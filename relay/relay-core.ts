@@ -103,6 +103,9 @@ export type HomeSession = {
   /** The route endpoint behind this socket once its first frame authenticated it. */
   readonly home: Home | undefined
   readonly authenticated: boolean
+  /** Atomically make an unauthenticated session terminal before its runtime
+   *  closes the underlying socket. */
+  expireAuthentication(): void
   control(text: string): Promise<void>
   chunk(frame: Uint8Array): void
   heard(): void
@@ -1008,7 +1011,16 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         return home
       },
       get authenticated() {
-        return home !== undefined
+        return !ended && home !== undefined
+      },
+      expireAuthentication: () => {
+        if (ended || home !== undefined) return
+        ended = true
+        try {
+          socket.close(4401, "auth first")
+        } catch {
+          /* already gone */
+        }
       },
       control: (text) => {
         queue = queue.then(async () => {
