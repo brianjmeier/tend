@@ -37,6 +37,7 @@ import {
 import { withProvisionLockLease } from "./provision-lock-lease"
 import { ASSERT_EXACT_EMPTY_PROVISION_GATE } from "./provision-gate-seal"
 import { HOLD_TRANSACTION_LOCK } from "./provision-lock-holder"
+import { prepareCurrentClientProvisionFence } from "./current-client-provision-fence"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
@@ -1585,6 +1586,28 @@ const exactLine = (value: string, expected: RegExp): string | undefined => {
   return expected.test(line) ? line : undefined
 }
 
+const homeFromPasswdRecord = (
+  result: SshCommandResult,
+  remoteUid: string,
+): string | undefined => {
+  if (
+    result.exitCode !== 0 ||
+    result.stdout.length > 4096 ||
+    !result.stdout.endsWith("\n") ||
+    /[\u0000\r]/.test(result.stdout)
+  ) {
+    return undefined
+  }
+  const line = result.stdout.slice(0, -1)
+  if (line.includes("\n")) return undefined
+  const fields = line.split(":")
+  if (fields.length !== 7 || fields[2] !== remoteUid) return undefined
+  const home = fields[5]
+  return home !== undefined && /^\/[A-Za-z0-9_./-]{1,1023}$/.test(home)
+    ? home
+    : undefined
+}
+
 type RemoteDaemonIdentity = Readonly<{
   buildId: string
   artifactGeneration?: ArtifactGeneration
@@ -2307,6 +2330,39 @@ export const createRemoteDaemonProvisioner = (options: {
       loginEnvironment.stdout !== `${loginEnvironmentMarker}\n`
     ) {
       throw unsupported(options.connection.id)
+    }
+
+    if (options.remoteRoot === undefined) {
+      const homeAnswer = await directRunRemote(
+        [
+          "/bin/sh",
+          "-c",
+          'set -eu; [ "$#" = 1 ]; command -v getent >/dev/null; exec getent passwd "$1"',
+          "tend-user-home-probe",
+          remoteUid,
+        ],
+      )
+      const remoteHome = homeFromPasswdRecord(homeAnswer, remoteUid)
+      if (remoteHome === undefined) throw unsupported(options.connection.id)
+      let fence: Awaited<
+        ReturnType<typeof prepareCurrentClientProvisionFence>
+      >
+      try {
+        fence = await prepareCurrentClientProvisionFence({
+          remoteUid,
+          remoteHome,
+          machineId: options.connection.id,
+          runRemote: directRunRemote,
+        })
+      } catch (error) {
+        if (isStoppedCancellation(error)) throw error
+        throw unavailable(options.connection.id)
+      }
+      if (fence.authority === "persistent") {
+        /* The sealed runtime is now safe from legacy entry. The next cutover
+           slice owns systemd artifact convergence and health adoption. */
+        throw unavailable(options.connection.id)
+      }
     }
 
     let daemonPlan: RemoteDaemonPlan

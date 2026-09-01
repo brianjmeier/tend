@@ -39,6 +39,8 @@ const result = (
   stdout = "",
   stderr = "",
 ): SshCommandResult => ({ exitCode, stdout, stderr })
+const passwdRecord =
+  "brian:x:1000:1000:Brian:/home/brian:/bin/bash\n"
 
 const transactionCommandArgv = (argv: readonly string[]): readonly string[] =>
   argv[3] === "tend-transaction-command" ? argv.slice(10) : argv
@@ -156,6 +158,12 @@ const fakeConnection = (
       if (command.includes("tend-user-environment-probe")) {
         return result(0, "tend-user-environment-ready\n")
       }
+      if (command.includes("tend-user-home-probe")) {
+        return result(0, passwdRecord)
+      }
+      if (command[3] === "tend-remote-state-authority") {
+        return result(0, "legacy-v1\n")
+      }
       if (command[3] === "tend-root-inspect") return rootInspection
       if (command[3] === "tend-gate-inspect") return result(0)
       if (command[3] === "tend-lock-inspect") {
@@ -238,6 +246,238 @@ const options = (
   }
 }
 
+test("persistent authority fences current clients before legacy provisioning", async () => {
+  const calls: string[][] = []
+  let artifactReads = 0
+  let spawned = 0
+  const connection: SshConnection = {
+    id: "brian@dev.internal",
+    host: "dev-brian",
+    controlPath: "/tmp/tend-ssh-501/master.ctl",
+    ensureMaster: async () => {},
+    runRemote: async (argv) => {
+      calls.push([...argv])
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[3] === "tend-preflight") return result(0)
+      if (argv.includes("tend-user-environment-probe")) {
+        return result(0, "tend-user-environment-ready\n")
+      }
+      if (argv.includes("tend-user-home-probe")) {
+        return result(0, passwdRecord)
+      }
+      if (argv[3] === "tend-remote-state-authority") {
+        return result(0, "persistent-v1\n")
+      }
+      if (
+        argv[3] === "tend-user-service-runtime" ||
+        argv[3] === "tend-user-service-retired-fence"
+      ) {
+        return result(0)
+      }
+      return result(1)
+    },
+    spawnRemote: async () => {
+      spawned += 1
+      throw new Error("legacy holder must not start")
+    },
+    forward: async () => {},
+    wrapAttach: (command) => command,
+  }
+  const provisioner = createRemoteDaemonProvisioner({
+    ...options(connection, async () => {
+      artifactReads += 1
+      return defaultRuntime
+    }),
+  })
+
+  await expect(provisioner.deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+  expect(
+    calls.flatMap((argv) =>
+      [
+        "tend-user-home-probe",
+        "tend-remote-state-authority",
+        "tend-user-service-runtime",
+        "tend-user-service-retired-fence",
+      ].filter((marker) => argv.includes(marker)),
+    ),
+  ).toEqual([
+    "tend-user-home-probe",
+    "tend-remote-state-authority",
+    "tend-user-service-runtime",
+    "tend-user-service-retired-fence",
+  ])
+  expect(
+    calls.some(
+      (argv) =>
+        argv.includes("tend-gate-prepare") || argv.includes("tend-start"),
+    ),
+  ).toBe(false)
+  expect({ artifactReads, spawned }).toEqual({ artifactReads: 0, spawned: 0 })
+  const homeProbe = calls.find((argv) => argv.includes("tend-user-home-probe"))
+  expect(homeProbe).toEqual([
+    "/bin/sh",
+    "-c",
+    expect.stringContaining('exec getent passwd "$1"'),
+    "tend-user-home-probe",
+    "1000",
+  ])
+  expect(homeProbe?.[2]).not.toContain("$HOME")
+})
+
+test("conflicting authority stops before runtime or legacy mutation", async () => {
+  const calls: string[][] = []
+  let artifactReads = 0
+  const connection: SshConnection = {
+    id: "brian@dev.internal",
+    host: "dev-brian",
+    controlPath: "/tmp/tend-ssh-501/master.ctl",
+    ensureMaster: async () => {},
+    runRemote: async (argv) => {
+      calls.push([...argv])
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[3] === "tend-preflight") return result(0)
+      if (argv.includes("tend-user-environment-probe")) {
+        return result(0, "tend-user-environment-ready\n")
+      }
+      if (argv.includes("tend-user-home-probe")) {
+        return result(0, passwdRecord)
+      }
+      if (argv[3] === "tend-remote-state-authority") return result(1)
+      return result(1)
+    },
+    spawnRemote: async () => {
+      throw new Error("no holder")
+    },
+    forward: async () => {},
+    wrapAttach: (command) => command,
+  }
+  const provisioner = createRemoteDaemonProvisioner({
+    ...options(connection, async () => {
+      artifactReads += 1
+      return defaultRuntime
+    }),
+  })
+
+  await expect(provisioner.deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+  expect(calls.some((argv) => argv.includes("tend-remote-state-authority"))).toBe(
+    true,
+  )
+  expect(
+    calls.some((argv) =>
+      [
+        "tend-user-service-runtime",
+        "tend-user-service-retired-fence",
+        "tend-gate-prepare",
+        "tend-start",
+      ].some((marker) => argv.includes(marker)),
+    ),
+  ).toBe(false)
+  expect(artifactReads).toBe(0)
+})
+
+test("passwd-home mismatch refuses before authority or legacy mutation", async () => {
+  const calls: string[][] = []
+  let artifactReads = 0
+  let spawned = 0
+  const connection: SshConnection = {
+    id: "brian@dev.internal",
+    host: "dev-brian",
+    controlPath: "/tmp/tend-ssh-501/master.ctl",
+    ensureMaster: async () => {},
+    runRemote: async (argv) => {
+      calls.push([...argv])
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[3] === "tend-preflight") return result(0)
+      if (argv.includes("tend-user-environment-probe")) {
+        return result(0, "tend-user-environment-ready\n")
+      }
+      if (argv.includes("tend-user-home-probe")) {
+        return result(0, "brian:x:1001:1001:Brian:/home/other:/bin/bash\n")
+      }
+      return result(1)
+    },
+    spawnRemote: async () => {
+      spawned += 1
+      throw new Error("no holder")
+    },
+    forward: async () => {},
+    wrapAttach: (command) => command,
+  }
+  const provisioner = createRemoteDaemonProvisioner({
+    ...options(connection, async () => {
+      artifactReads += 1
+      return defaultRuntime
+    }),
+  })
+
+  await expect(provisioner.deploy()).rejects.toThrow("does not support Tend")
+  expect(
+    calls.some((argv) =>
+      [
+        "tend-remote-state-authority",
+        "tend-gate-prepare",
+        "tend-start",
+      ].some((marker) => argv.includes(marker)),
+    ),
+  ).toBe(false)
+  expect({ artifactReads, spawned }).toEqual({ artifactReads: 0, spawned: 0 })
+})
+
+test("stop during authority observation remains expected cancellation", async () => {
+  let authorityStarted!: () => void
+  const started = new Promise<void>((resolve) => {
+    authorityStarted = resolve
+  })
+  let artifactReads = 0
+  const connection: SshConnection = {
+    id: "brian@dev.internal",
+    host: "dev-brian",
+    controlPath: "/tmp/tend-ssh-501/master.ctl",
+    ensureMaster: async () => {},
+    runRemote: async (argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[3] === "tend-preflight") return result(0)
+      if (argv.includes("tend-user-environment-probe")) {
+        return result(0, "tend-user-environment-ready\n")
+      }
+      if (argv.includes("tend-user-home-probe")) {
+        return result(0, passwdRecord)
+      }
+      if (argv[3] === "tend-remote-state-authority") {
+        authorityStarted()
+        return new Promise<SshCommandResult>(() => {})
+      }
+      return result(1)
+    },
+    spawnRemote: async () => {
+      throw new Error("no holder")
+    },
+    forward: async () => {},
+    wrapAttach: (command) => command,
+  }
+  const provisioner = createRemoteDaemonProvisioner({
+    ...options(connection, async () => {
+      artifactReads += 1
+      return defaultRuntime
+    }),
+  })
+  const deployment = provisioner.deploy()
+  const deploymentFailure = deployment.catch((error) => error)
+  await started
+
+  await expect(provisioner.stop()).resolves.toBeUndefined()
+  await expect(deploymentFailure).resolves.toBeInstanceOf(MachineUnavailable)
+  expect(artifactReads).toBe(0)
+})
+
 describe("remote Tend daemon provisioning", () => {
   test("production ordering installs one reachable forward after joining a healthy daemon", async () => {
     const runtimeDirectory = await mkdtemp("/tmp/t-p-")
@@ -272,6 +512,12 @@ describe("remote Tend daemon provisioning", () => {
         if (remote.includes("'tend-preflight'")) return result(0)
         if (remote.includes("'tend-user-environment-probe'")) {
           return result(0, "tend-user-environment-ready\n")
+        }
+        if (remote.includes("'tend-user-home-probe'")) {
+          return result(0, passwdRecord)
+        }
+        if (remote.includes("'tend-remote-state-authority'")) {
+          return result(0, "legacy-v1\n")
         }
         if (remote.includes("'tend-root-inspect'")) return result(0)
         if (remote.includes("'tend-gate-inspect'")) return result(0)
@@ -389,6 +635,12 @@ describe("remote Tend daemon provisioning", () => {
         }
         if (command.includes("tend-user-environment-probe")) {
           return result(0, "tend-user-environment-ready\n")
+        }
+        if (command.includes("tend-user-home-probe")) {
+          return result(0, passwdRecord)
+        }
+        if (command[3] === "tend-remote-state-authority") {
+          return result(0, "legacy-v1\n")
         }
         if (command[3] === "tend-lock-inspect") {
           return result(
@@ -916,6 +1168,17 @@ describe("remote Tend daemon provisioning", () => {
         "/tmp/tend-arc-f-smoke-4f3b2a1c/tend.sock",
       ],
     ])
+    expect(
+      fake.calls.some(
+        (call) =>
+          call.argv.includes("tend-user-home-probe") ||
+          call.argv.includes("tend-remote-state-authority"),
+      ),
+    ).toBe(false)
+    const preflight = fake.calls.find(
+      (call) => call.argv[3] === "tend-preflight",
+    )
+    expect(preflight?.argv[2]).not.toContain("getent")
   })
 
   test("replacement, launch, health, and forwarding share one literal daemon identity", async () => {

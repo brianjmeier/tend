@@ -33,6 +33,8 @@ const answer = (exitCode: number, stdout = ""): SshCommandResult => ({
   stdout,
   stderr: "",
 })
+const passwdRecord =
+  "brian:x:1000:1000:Brian:/home/brian:/bin/bash\n"
 
 const transactionCommandArgv = (argv: readonly string[]): readonly string[] =>
   argv[3] === "tend-transaction-command" ? argv.slice(10) : argv
@@ -118,6 +120,12 @@ const connectionWith = (
         calls.push([...command])
         if (command.includes("tend-user-environment-probe")) {
           return loginEnvironment
+        }
+        if (command.includes("tend-user-home-probe")) {
+          return answer(0, passwdRecord)
+        }
+        if (command[3] === "tend-remote-state-authority") {
+          return answer(0, "legacy-v1\n")
         }
         if (command[3] === "tend-root-inspect") return answer(0)
         if (command[3] === "tend-gate-inspect") return gateInspection
@@ -1795,6 +1803,12 @@ rm -f -- "${pidDirectory}/status" "${pidDirectory}/cmdline" "${pidDirectory}/exe
         if (command.includes("tend-user-environment-probe")) {
           return answer(0, "tend-user-environment-ready\n")
         }
+        if (command.includes("tend-user-home-probe")) {
+          return answer(0, passwdRecord)
+        }
+        if (command[3] === "tend-remote-state-authority") {
+          return answer(0, "legacy-v1\n")
+        }
         if (command[0] === "uname" && command[1] === "-s") {
           return answer(0, "Linux\n")
         }
@@ -1979,6 +1993,12 @@ rm -f -- "${pidDirectory}/status" "${pidDirectory}/cmdline" "${pidDirectory}/exe
           const command = transactionCommandArgv(argv)
           if (command.includes("tend-user-environment-probe")) {
             return answer(0, "tend-user-environment-ready\n")
+          }
+          if (command.includes("tend-user-home-probe")) {
+            return answer(0, passwdRecord)
+          }
+          if (command[3] === "tend-remote-state-authority") {
+            return answer(0, "legacy-v1\n")
           }
           if (command[0] === "uname" && command[1] === "-s") {
             return answer(0, "Linux\n")
@@ -3363,6 +3383,12 @@ done
         calls.push([...command])
         if (command.includes("tend-user-environment-probe")) {
           return answer(0, "tend-user-environment-ready\n")
+        }
+        if (command.includes("tend-user-home-probe")) {
+          return answer(0, passwdRecord)
+        }
+        if (command[3] === "tend-remote-state-authority") {
+          return answer(0, "legacy-v1\n")
         }
         const label = command[3]?.startsWith("tend-")
           ? command[3]

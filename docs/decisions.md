@@ -1503,6 +1503,12 @@ systemd unit's authority-validated `ExecStartPre` and current-client entry first
 create or prove the private runtime directory, then create or adopt the exact
 seal-and-tombstone pair before socket creation or daemon launch. Clean legacy
 authority alone may create an empty gate, and ambiguous authority refuses.
+Current production clients obtain the stable account home from a UID-matched
+passwd database record rather than mutable shell `$HOME`, run one extracted
+read-only authority classifier before their first runtime-root mutation, and
+stop the legacy direct-launch path after reconstructing a persistent
+authority's runtime fence. Explicit bounded `/tmp/tend-*` smoke roots have no
+persistent home authority and retain the byte-compatible legacy test path.
 Already required lingering starts the user manager without a Mac login and is
 the strongest unprivileged boot ordering available.
 
