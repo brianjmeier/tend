@@ -1448,6 +1448,12 @@ runRelaySuite("bun", async () => {
     generation: 0,
     secretDigest: await sha256Hex("machine-b-secret-long-enough"),
   })
+  await machineFences.enroll({
+    installationId: INSTALLATION_A,
+    machineRouteId: HOME_A,
+    generation: 0,
+    secretDigest: await sha256Hex("machine-c-secret-long-enough"),
+  })
   const relay = startRelay({
     hostname: "127.0.0.1",
     port: 0,

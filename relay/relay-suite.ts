@@ -427,6 +427,49 @@ export const runRelaySuite = (
       },
     )
 
+    test.if(facts.machineRoutes === true)(
+      "legacy and machine routes with the same raw id remain separate owners",
+      async () => {
+        const relay = await relayOn()
+        const seen: Array<{ owner: "legacy" | "machine"; base: string | undefined }> = []
+        await home(
+          relay,
+          HOME_A,
+          "a-secret-long-enough",
+          (request) => {
+            seen.push({ owner: "legacy", base: request.headers["x-tend-base"] })
+            return { status: 200, chunks: ["legacy owner"] }
+          },
+        )
+        await machine(
+          relay,
+          HOME_A,
+          "machine-c-secret-long-enough",
+          (request) => {
+            seen.push({ owner: "machine", base: request.headers["x-tend-base"] })
+            return { status: 200, chunks: ["machine owner"] }
+          },
+        )
+        const headers = { "sec-fetch-site": "same-origin" }
+        expect(await (
+          await fetch(`${relay.url}/h/${HOME_A}/v1/health`, { headers })
+        ).text()).toBe("legacy owner")
+        expect(await (
+          await fetch(
+            `${relay.url}/i/${INSTALLATION_A}/m/${HOME_A}/v1/health`,
+            { headers },
+          )
+        ).text()).toBe("machine owner")
+        expect(seen).toEqual([
+          { owner: "legacy", base: `/h/${HOME_A}` },
+          {
+            owner: "machine",
+            base: `/i/${INSTALLATION_A}/m/${HOME_A}`,
+          },
+        ])
+      },
+    )
+
     test.if(facts.departedHomeFence === true)(
       "a departed home remains fenced to its registered owner",
       async () => {
