@@ -275,8 +275,8 @@ printf 'anchored-v1\n'
 const shellSingleQuoted = (value: string): string =>
   `'${value.replaceAll("'", `'\\''`)}'`
 
-/** Forward-complete the gate rename after the lock tombstone committed. */
-export const COMPLETE_LOCK_SEALED_LEGACY_PROVISION_FENCE = `
+/** Forward-complete an already one-way legacy provision fence. */
+export const FORWARD_COMPLETE_LEGACY_PROVISION_FENCE = `
 set -eu
 set -f
 [ "$#" = 6 ]
