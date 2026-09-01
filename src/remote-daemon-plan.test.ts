@@ -16,6 +16,10 @@ describe("remote daemon plan", () => {
         lockPath: "/tmp/tend-daemon-1000/tend.sock.lock",
       },
       contextsPath: "/tmp/tend-daemon-1000/contexts",
+      machineEndpoint: {
+        credentialPath:
+          "/tmp/tend-daemon-1000/machine-endpoint-v1.json",
+      },
       provision: {
         gatePath: "/tmp/tend-daemon-1000/provision.gate",
         lockPath: "/tmp/tend-daemon-1000/provision.lock",
@@ -90,6 +94,7 @@ describe("remote daemon plan", () => {
       runtime: plan.runtimeDirectory,
       socket: plan.socket.path,
       contexts: plan.contextsPath,
+      credential: plan.machineEndpoint.credentialPath,
     }).toEqual({
       installation: "/home/brian/.local/share/dev.michiadas.tend",
       state: "/home/brian/.local/share/dev.michiadas.tend/state",
@@ -97,6 +102,8 @@ describe("remote daemon plan", () => {
       socket: "/tmp/tend-daemon-1000/tend.sock",
       contexts:
         "/home/brian/.local/share/dev.michiadas.tend/state/contexts",
+      credential:
+        "/home/brian/.local/share/dev.michiadas.tend/state/machine-endpoint-v1.json",
     })
     expect(plan.process.argv).toEqual([
       "/home/brian/.local/share/dev.michiadas.tend/active/runtime",

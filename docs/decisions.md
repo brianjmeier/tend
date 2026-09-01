@@ -1295,6 +1295,59 @@ Invalid ids, duplicate routes, wrong installation, foreign modes/links, and
 corrupt or oversized bytes fail without replacement. Merely opening the
 ledger and exercising local-only behavior creates no ledger document.
 
+## D033 — A devbox credential is one immutable private endpoint document
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** Each remote daemon layout names exactly one
+`machine-endpoint-v1.json` inside its state directory. Its strict canonical
+document contains only `version: 1`, the canonical machine id, installation
+id, opaque machine route id, generation zero, and the 256-bit machine secret.
+It does not contain the Mac home secret, phone devices, contexts, an enrollment
+receipt, or a relay URL. Relay location remains operational configuration;
+phone authorization remains a later, separate audience boundary.
+
+The credential is readable only from a stable, owner-owned, single-link
+`0600` regular file beneath an owner-owned, non-symlink `0700` state
+directory. Unknown fields, invalid identities, another machine id, another
+generation, unsafe custody, corrupt bytes, and oversized bytes fail closed.
+The file is immutable for generation zero: deployment may publish it once or
+prove that the exact bytes already stand, but may never replace different
+standing bytes. Credential contents travel to SSH on stdin, never in process
+arguments, logs, service unit text, or receipts.
+
+The credential belongs to the canonical devbox rather than any one context,
+so deleting or moving the last context does not delete it. Missing credentials
+are allowed before the first confirmed remote activation and simply provide
+no machine endpoint; once endpoint boot is wired, malformed or unsafe standing
+credentials are a startup refusal rather than a fallback to a new identity.
+
+The shared remote daemon plan exposes the credential path but does not yet
+make its presence a startup condition in this slice. That condition is added
+only with the private publisher and machine-link boot wiring, so this contract
+checkpoint cannot regress current local or remote launch behavior.
+Production publication is gated on the persistent systemd-user cutover: the
+current legacy `/tmp` launcher is not accepted as durable Mac-off custody.
+
+**Why:** The devbox must reconnect to the relay while the Mac is asleep, so it
+needs durable private authentication of its own. Binding the document to the
+canonical machine prevents accidental cross-machine installation. Keeping
+location and phone authority out prevents this bearer credential from growing
+into a directory, recovery, or device-auth source of truth.
+
+**Tradeoff accepted:** Owner-only mode protects the credential from other
+devbox users, not arbitrary code already running as the same Unix account.
+Stronger isolation would require a separate service principal and is outside
+this contained reach.
+
+**Behavioral proof required:** Exact ledger intent renders one canonical
+credential and reopens as the same machine-link identity after restart. A
+different expected machine, unknown or malformed fields, invalid route or
+secret, wrong mode or owner, a hard link or symlink, corrupt content, and an
+oversized document all refuse without modifying standing bytes. Every remote
+daemon layout derives exactly one credential path under its own state, while
+its current launch arguments remain unchanged.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings
