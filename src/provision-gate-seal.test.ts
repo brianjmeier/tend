@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
 import {
   link,
+  mkdir,
   mkdtemp,
   readFile,
-  rename,
   rm,
   stat,
   writeFile,
@@ -15,7 +15,17 @@ import {
   ASSERT_EXACT_EMPTY_PROVISION_GATE,
   PROVISION_GATE_SEAL_V1,
   PROVISION_LOCK_SEAL_V1,
+  SEAL_LEGACY_PROVISION_GATE,
 } from "./provision-gate-seal"
+import { HOLD_TRANSACTION_LOCK } from "./provision-lock-holder"
+
+const waitForPath = async (path: string): Promise<void> => {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if (await Bun.file(path).exists()) return
+    await Bun.sleep(5)
+  }
+  throw new Error(`Timed out waiting for ${path}`)
+}
 
 test("the version-one retired legacy fence has two exact public bodies", () => {
   expect(PROVISION_GATE_SEAL_V1).toBe("tend-provision-gate-sealed-v1\n")
@@ -64,25 +74,274 @@ ${ASSERT_EXACT_EMPTY_PROVISION_GATE}`,
 )
 
 test.skipIf(process.platform !== "linux")(
+  "swapped or aliased gate descriptors refuse before locking or mutation",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-seal-fd-preflight-"))
+    const persistentRoot = join(root, "persistent")
+    const gate = join(root, "provision.gate")
+    const lock = join(root, "provision.lock")
+    const persistentGate = join(persistentRoot, "provision.gate")
+    const blockerReady = join(root, "legacy-blocker-ready")
+    const token = "3".repeat(32)
+    const expectedUid = String(process.getuid?.() ?? 0)
+    let blocker: ReturnType<typeof Bun.spawn> | undefined
+
+    try {
+      await mkdir(persistentRoot, { mode: 0o700 })
+      await Promise.all([
+        writeFile(gate, "", { mode: 0o600 }),
+        writeFile(persistentGate, "", { mode: 0o600 }),
+      ])
+      blocker = Bun.spawn(
+        [
+          "flock",
+          "-s",
+          gate,
+          "sh",
+          "-c",
+          ': > "$1"; IFS= read -r _ || true',
+          "tend-test-legacy-blocker",
+          blockerReady,
+        ],
+        { stdin: "pipe", stdout: "ignore", stderr: "pipe" },
+      )
+      await waitForPath(blockerReady)
+
+      for (const [fd9Path, fd8Path] of [
+        [persistentGate, gate],
+        [gate, gate],
+      ] as const) {
+        const invalid = Bun.spawn(
+          [
+            "/bin/sh",
+            "-c",
+            `set -eu
+fd9_path=$1
+fd8_path=$2
+publisher=$3
+shift 3
+exec 9<"$fd9_path"
+exec 8<"$fd8_path"
+exec /bin/sh -c "$publisher" tend-test-invalid-seal-fds "$@"`,
+            "tend-test-invalid-seal-wrapper",
+            fd9Path,
+            fd8Path,
+            SEAL_LEGACY_PROVISION_GATE,
+            root,
+            lock,
+            gate,
+            expectedUid,
+            token,
+            HOLD_TRANSACTION_LOCK,
+            "/proc",
+            persistentGate,
+          ],
+          { stdout: "ignore", stderr: "ignore" },
+        )
+        const outcome = await Promise.race([
+          invalid.exited.then((exitCode) => ({ kind: "exit" as const, exitCode })),
+          Bun.sleep(500).then(() => ({ kind: "timeout" as const })),
+        ])
+        if (outcome.kind === "timeout") invalid.kill()
+        expect(outcome.kind).toBe("exit")
+        if (outcome.kind === "exit") expect(outcome.exitCode).not.toBe(0)
+        expect(await readFile(gate, "utf8")).toBe("")
+        expect(await readFile(persistentGate, "utf8")).toBe("")
+        expect(await Bun.file(lock).exists()).toBe(false)
+        expect(
+          await Bun.file(
+            join(root, `provision.gate.unsealed-${token}`),
+          ).exists(),
+        ).toBe(false)
+      }
+    } finally {
+      const blockerInput = blocker?.stdin
+      if (typeof blockerInput === "object" && blockerInput !== null) {
+        blockerInput.end()
+      }
+      blocker?.kill()
+      await rm(root, { recursive: true, force: true })
+    }
+  },
+)
+
+test.skipIf(process.platform !== "linux")(
+  "the real publisher leaves an exact retired fence after holder cleanup",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-publish-legacy-seal-"))
+    const persistentRoot = join(root, "persistent")
+    const gate = join(root, "provision.gate")
+    const lock = join(root, "provision.lock")
+    const persistentGate = join(persistentRoot, "provision.gate")
+    const token = "2".repeat(32)
+    const candidate = join(root, `provision.owner-${token}`)
+    const anchor = join(root, `provision.gate.unsealed-${token}`)
+    const persistentBlockerReady = join(root, "persistent-blocker-ready")
+    const expectedUid = String(process.getuid?.() ?? 0)
+    const holderScript = HOLD_TRANSACTION_LOCK
+    let holder: ReturnType<typeof Bun.spawn> | undefined
+    let persistentBlocker: ReturnType<typeof Bun.spawn> | undefined
+
+    try {
+      await mkdir(persistentRoot, { mode: 0o700 })
+      await Promise.all([
+        writeFile(gate, "", { mode: 0o600 }),
+        writeFile(persistentGate, "", { mode: 0o600 }),
+      ])
+      holder = Bun.spawn(
+        [
+          "sh",
+          "-c",
+          holderScript,
+          "tend-lock-holder",
+          root,
+          lock,
+          expectedUid,
+          token,
+          gate,
+        ],
+        { stdin: "pipe", stdout: "ignore", stderr: "pipe" },
+      )
+      await waitForPath(lock)
+
+      persistentBlocker = Bun.spawn(
+        [
+          "flock",
+          "-s",
+          persistentGate,
+          "sh",
+          "-c",
+          ': > "$1"; IFS= read -r _ || true',
+          "tend-test-persistent-blocker",
+          persistentBlockerReady,
+        ],
+        { stdin: "pipe", stdout: "ignore", stderr: "pipe" },
+      )
+      await waitForPath(persistentBlockerReady)
+
+      const publisher = Bun.spawn(
+        [
+          "/bin/sh",
+          "-c",
+          `set -eu
+legacy_gate=$1
+persistent_gate=$2
+publisher=$3
+shift 3
+exec 9<"$legacy_gate"
+exec 8<"$persistent_gate"
+exec /bin/sh -c "$publisher" tend-test-seal-publisher "$@"`,
+          "tend-test-exclusive-admission",
+          gate,
+          persistentGate,
+          SEAL_LEGACY_PROVISION_GATE,
+          root,
+          lock,
+          gate,
+          expectedUid,
+          token,
+          holderScript,
+          "/proc",
+          persistentGate,
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      )
+      let legacyIsExclusive = false
+      for (let attempt = 0; attempt < 200; attempt += 1) {
+        legacyIsExclusive =
+          Bun.spawnSync(["flock", "-n", "-s", gate, "true"]).exitCode !== 0
+        if (legacyIsExclusive) break
+        await Bun.sleep(5)
+      }
+      expect(legacyIsExclusive).toBe(true)
+      expect(await readFile(gate, "utf8")).toBe("")
+      expect(await readFile(lock, "utf8")).not.toBe(PROVISION_LOCK_SEAL_V1)
+      expect(await Bun.file(anchor).exists()).toBe(false)
+
+      const blockerInput = persistentBlocker.stdin
+      if (typeof blockerInput !== "object" || blockerInput === null) {
+        throw new Error("The persistent blocker lost its custody input.")
+      }
+      blockerInput.end()
+      expect(await persistentBlocker.exited).toBe(0)
+
+      const [publisherExit, publisherStdout, publisherStderr] =
+        await Promise.all([
+          publisher.exited,
+          new Response(publisher.stdout).text(),
+          new Response(publisher.stderr).text(),
+        ])
+
+      expect({ publisherExit, publisherStdout, publisherStderr }).toEqual({
+        publisherExit: 0,
+        publisherStdout: "sealed-v1\n",
+        publisherStderr: "",
+      })
+      expect(await readFile(gate, "utf8")).toBe(PROVISION_GATE_SEAL_V1)
+      expect(await readFile(lock, "utf8")).toBe(PROVISION_LOCK_SEAL_V1)
+      expect(await readFile(anchor, "utf8")).toBe("")
+      expect((await stat(gate)).nlink).toBe(1)
+      expect((await stat(lock)).nlink).toBe(1)
+      expect((await stat(anchor)).nlink).toBe(1)
+      expect(await Bun.file(candidate).exists()).toBe(true)
+
+      const holderInput = holder.stdin
+      if (typeof holderInput !== "object" || holderInput === null) {
+        throw new Error("The test holder lost its custody input.")
+      }
+      holderInput.end()
+      expect(await holder.exited).toBe(0)
+      expect(await Bun.file(candidate).exists()).toBe(false)
+      expect(await readFile(lock, "utf8")).toBe(PROVISION_LOCK_SEAL_V1)
+      expect(await readFile(gate, "utf8")).toBe(PROVISION_GATE_SEAL_V1)
+    } finally {
+      persistentBlocker?.kill()
+      holder?.kill()
+      await rm(root, { recursive: true, force: true })
+    }
+  },
+)
+
+test.skipIf(process.platform !== "linux")(
   "a prevalidated old holder cannot claim the atomically tombstoned lock",
   async () => {
     const root = await mkdtemp(join(tmpdir(), "tend-provision-lock-seal-"))
+    const persistentRoot = join(root, "persistent")
     const gate = join(root, "provision.gate")
     const lock = join(root, "provision.lock")
-    const gateIncoming = join(root, "provision.gate.sealed-v1.incoming-test")
-    const lockIncoming = join(root, "provision.lock.sealed-v1.incoming-test")
+    const persistentGate = join(persistentRoot, "provision.gate")
     const passedValidation = join(root, "old-holder-validated")
     const resume = join(root, "resume-old-holder")
-    const token = "1".repeat(32)
-    const candidate = join(root, `provision.owner-${token}`)
+    const oldToken = "1".repeat(32)
+    const currentToken = "2".repeat(32)
+    const oldCandidate = join(root, `provision.owner-${oldToken}`)
+    const currentCandidate = join(root, `provision.owner-${currentToken}`)
     const expectedUid = String(process.getuid?.() ?? 0)
     let oldHolder: ReturnType<typeof Bun.spawn> | undefined
+    let currentHolder: ReturnType<typeof Bun.spawn> | undefined
 
     try {
+      await mkdir(persistentRoot, { mode: 0o700 })
       await Promise.all([
         writeFile(gate, "", { mode: 0o600 }),
-        writeFile(lock, "current holder\n", { mode: 0o600 }),
+        writeFile(persistentGate, "", { mode: 0o600 }),
       ])
+      currentHolder = Bun.spawn(
+        [
+          "sh",
+          "-c",
+          HOLD_TRANSACTION_LOCK,
+          "tend-lock-holder",
+          root,
+          lock,
+          expectedUid,
+          currentToken,
+          gate,
+        ],
+        { stdin: "pipe", stdout: "ignore", stderr: "pipe" },
+      )
+      await waitForPath(lock)
+
       oldHolder = Bun.spawn(
         [
           "/bin/sh",
@@ -113,7 +372,7 @@ fi`,
           gate,
           lock,
           expectedUid,
-          token,
+          oldToken,
           passedValidation,
           resume,
         ],
@@ -126,18 +385,58 @@ fi`,
       }
       expect(await Bun.file(passedValidation).exists()).toBe(true)
 
-      await writeFile(lockIncoming, PROVISION_LOCK_SEAL_V1, { mode: 0o600 })
-      await rename(lockIncoming, lock)
-      await writeFile(gateIncoming, PROVISION_GATE_SEAL_V1, { mode: 0o600 })
-      await rename(gateIncoming, gate)
+      const publisher = Bun.spawn(
+        [
+          "/bin/sh",
+          "-c",
+          `set -eu
+legacy_gate=$1
+persistent_gate=$2
+publisher=$3
+shift 3
+exec 9<"$legacy_gate"
+exec 8<"$persistent_gate"
+exec /bin/sh -c "$publisher" tend-test-seal-publisher "$@"`,
+          "tend-test-exclusive-admission",
+          gate,
+          persistentGate,
+          SEAL_LEGACY_PROVISION_GATE,
+          root,
+          lock,
+          gate,
+          expectedUid,
+          currentToken,
+          HOLD_TRANSACTION_LOCK,
+          "/proc",
+          persistentGate,
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      )
+      const [publisherExit, publisherStderr] = await Promise.all([
+        publisher.exited,
+        new Response(publisher.stderr).text(),
+      ])
+      expect({ publisherExit, publisherStderr }).toEqual({
+        publisherExit: 0,
+        publisherStderr: "",
+      })
+
       await writeFile(resume, "")
 
       expect(await oldHolder.exited).toBe(75)
+      const currentInput = currentHolder.stdin
+      if (typeof currentInput !== "object" || currentInput === null) {
+        throw new Error("The current holder lost its custody input.")
+      }
+      currentInput.end()
+      expect(await currentHolder.exited).toBe(0)
       expect(await readFile(lock, "utf8")).toBe(PROVISION_LOCK_SEAL_V1)
       expect(await readFile(gate, "utf8")).toBe(PROVISION_GATE_SEAL_V1)
       expect((await stat(lock)).nlink).toBe(1)
-      expect(await Bun.file(candidate).exists()).toBe(false)
+      expect(await Bun.file(oldCandidate).exists()).toBe(false)
+      expect(await Bun.file(currentCandidate).exists()).toBe(false)
     } finally {
+      currentHolder?.kill()
       oldHolder?.kill()
       await rm(root, { recursive: true, force: true })
     }

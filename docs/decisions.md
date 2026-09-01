@@ -1430,10 +1430,10 @@ authority but its absence never permits an empty legacy gate to be recreated.
 The transaction that first seals a legacy root keeps the existing empty-gate
 holder script byte-for-byte unchanged. That script is part of the holder's
 `/proc/<pid>/cmdline`; changing it before publication would let an older client
-misclassify a live current holder as stale. A seal-specific admission wrapper
-takes the legacy gate exclusively on descriptor 9 and then the persistent gate
-exclusively on descriptor 8, so all earlier shared mutations drain in the
-global legacy-to-persistent order.
+misclassify a live current holder as stale. The seal publisher itself takes the
+legacy gate exclusively on descriptor 9 and then the persistent gate
+exclusively on descriptor 8, so direct use cannot bypass the drain and all
+earlier shared mutations finish in the global legacy-to-persistent order.
 
 Under both exact holders, Tend writes and syncs token-scoped gate-seal and
 lock-tombstone temporaries, hard-links the empty legacy gate to the exact
