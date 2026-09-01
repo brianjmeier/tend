@@ -13,8 +13,8 @@ device across a fenced, recoverable transfer.
 - [✓] 2. Keep A reachable and honest — The Mac daemon outlives the app, reconnecting retains stale read-only state, and recovery needs no rescan. [AFK]
 - [✓] 3. Add an inert direct-devbox capability — An explicitly selected remote sidecar can answer the existing gateway over an outbound relay without any listener. [AFK]
 - [✓] 4. Fence a departed home — An unchanged legacy A keeps ownership after disconnect; a different secret cannot take its URL. [AFK]
-- [→] 5. Persist the Bun relay fence — The same ownership result survives a real relay stop and restart with fail-closed durable storage. [AFK]
-- [ ] 6. Rotate ownership durably — An authenticated owner advances the generation and only the new credential survives lost acknowledgements and restarts. [AFK]
+- [✓] 5. Persist the Bun relay fence — The same ownership result survives a real relay stop and restart with fail-closed durable storage. [AFK]
+- [→] 6. Rotate ownership durably — An authenticated owner advances the generation and only the new credential survives lost acknowledgements and restarts. [AFK]
 - [ ] 7. Preserve Worker ownership through hibernation — Durable Object reconstruction revalidates attachments against the durable fence. [AFK]
 - [ ] 8. Gate hosted legacy enrollment — Choose and prove bounded admission plus an explicit recovery path before shared-relay enforcement. [HITL]
 - [ ] 9. Centralize the remote daemon plan — Characterize and extract one root/layout/argv plan used by launch and every exact retirement path. [AFK]
@@ -26,15 +26,15 @@ device across a fenced, recoverable transfer.
 
 ## Active slice
 
-**5. Persist the Bun relay fence**
+**6. Rotate ownership durably**
 
 Acceptance criteria:
 
-- [ ] A real Bun relay binds an unchanged generation-less A owner, stops, and a second relay using the same registry refuses a different secret.
-- [ ] The original secret reconnects after restart and serves the same phone URL.
-- [ ] Two relay instances contending through the same registry accept exactly one different-secret first claimant.
-- [ ] An existing unreadable or corrupt registry fails closed; it is never replaced with an empty authority.
-- [ ] Durable storage is explicit opt-in until bounded hosted admission is decided; the default relay and all A placement/launcher behavior remain unchanged.
+- [ ] Only the currently authenticated owner can request a rotation from generation `n` to `n + 1` and a new secret digest.
+- [ ] Retrying the same committed rotation after a lost acknowledgement succeeds idempotently; a different target at either generation is refused.
+- [ ] After commit and after registry restart, the old credential is refused and the new credential serves the unchanged phone URL.
+- [ ] Concurrent different rotations from the same generation commit exactly one successor.
+- [ ] Legacy A remains generation-less on the wire and B stays ineligible until a successful non-legacy rotation; no production entrypoint is activated.
 
 Test files: `relay/relay.test.ts`
 
@@ -55,6 +55,10 @@ Tests: placement, machine identity, daemon sidecar, real relay-only process, pho
 ### ✓ 4. Fence a departed home
 
 Tests: `relay/relay.test.ts`, `relay/relay-suite.ts`, A-path sidecar/home-link/wire suites, and Worker protocol parity | Bun relay 23 passing; A path 12 passing; Worker parity 10 passing, 2 intentionally deferred | commit: `e11e3238`
+
+### ✓ 5. Persist the Bun relay fence
+
+Tests: real Bun relay/SQLite restart, two-connection claim race, corrupt and noncanonical registry refusal, primary-key index integrity, A-path compatibility | Bun relay 28 passing; A path 13 passing | commit: `658d9e57`
 
 ## Notes
 
