@@ -1,8 +1,20 @@
 import { describe, expect, test } from "bun:test"
-import { spawnSync } from "node:child_process"
-import { lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
+import { spawn, spawnSync } from "node:child_process"
+import {
+  chmod,
+  link,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import {
   createRemoteUserServicePlan,
@@ -58,35 +70,23 @@ describe("remote systemd-user service plan", () => {
       unitDirectory: "/home/brian/.config/systemd/user",
       unitPath:
         "/home/brian/.config/systemd/user/dev.michiadas.tend.daemon.service",
-      unitText: `[Unit]
-Description=Tend remote daemon
-StartLimitIntervalSec=0
-ConditionPathExists="/home/brian/.local/share/dev.michiadas.tend/state-migration-v1.receipt"
-
-[Service]
-Type=simple
-ExecStartPre="sh" "-c" "set -eu; runtime=$1; uid=$2; if [ ! -e \\"$runtime\\" ] && [ ! -L \\"$runtime\\" ]; then umask 077; mkdir -- \\"$runtime\\"; fi; [ -d \\"$runtime\\" ]; [ ! -L \\"$runtime\\" ]; [ \\"$(stat -c %%u \\"$runtime\\")\\" = \\"$uid\\" ]; [ \\"$(stat -c %%a \\"$runtime\\")\\" = 700 ]" "tend-user-service-runtime" "/tmp/tend-daemon-1000" "1000"
-ExecStart="/bin/sh" "-lc" "exec \\"$@\\"" "tend-user-command" "/home/brian/.local/share/dev.michiadas.tend/active/runtime" "/home/brian/.local/share/dev.michiadas.tend/active/daemon.mjs" "--socket-path" "/tmp/tend-daemon-1000/tend.sock" "--state-directory" "/home/brian/.local/share/dev.michiadas.tend/state" "--contexts-directory" "/home/brian/.local/share/dev.michiadas.tend/state/contexts" "--machine-id" "brian@dev.internal" "--artifact-manifest-path" "/home/brian/.local/share/dev.michiadas.tend/active/manifest"
-WorkingDirectory="/home/brian"
-Restart=always
-RestartSec=2s
-TimeoutStopSec=15s
-KillMode=process
-UMask=0077
-
-[Install]
-WantedBy=default.target
-`,
+      unitText: plan.service.unitText,
       runtimePreparation: [
-        "sh",
+        "/bin/sh",
         "-c",
         'set -eu; runtime=$1; uid=$2; if [ ! -e "$runtime" ] && [ ! -L "$runtime" ]; then umask 077; mkdir -- "$runtime"; fi; [ -d "$runtime" ]; [ ! -L "$runtime" ]; [ "$(stat -c %u "$runtime")" = "$uid" ]; [ "$(stat -c %a "$runtime")" = 700 ]',
         "tend-user-service-runtime",
         "/tmp/tend-daemon-1000",
         "1000",
       ],
-      migrationReceiptPath:
-        "/home/brian/.local/share/dev.michiadas.tend/state-migration-v1.receipt",
+      migrationReceipt: {
+        path: "/home/brian/.local/share/dev.michiadas.tend/state-migration-v1.receipt",
+        text: `tend-remote-state-migration-v1
+uid 1000
+state /home/brian/.local/share/dev.michiadas.tend/state
+`,
+        validation: plan.service.migrationReceipt.validation,
+      },
     })
   })
 
@@ -144,7 +144,6 @@ WantedBy=default.target
         "tend-user-command",
         "systemctl",
         "--user",
-        "--quiet",
         "is-enabled",
         "dev.michiadas.tend.daemon.service",
       ],
@@ -232,6 +231,106 @@ WantedBy=default.target
     })
   })
 
+  test("service admission requires one exact migration receipt and durable enablement", () => {
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/home/brian",
+      machineId: "brian@dev.internal",
+    })
+
+    expect(plan.service.migrationReceipt).toMatchObject({
+      path: "/home/brian/.local/share/dev.michiadas.tend/state-migration-v1.receipt",
+      text: `tend-remote-state-migration-v1
+uid 1000
+state /home/brian/.local/share/dev.michiadas.tend/state
+`,
+    })
+    const startPre = plan.service.unitText
+      .split("\n")
+      .filter((line) => line.startsWith("ExecStartPre="))
+    expect(plan.service.unitText).not.toContain("ExecCondition=")
+    expect(plan.service.unitText).toContain(
+      'ConditionPathExists="/home/brian/.local/share/dev.michiadas.tend/state-migration-v1.receipt"',
+    )
+    expect(startPre).toHaveLength(2)
+    expect(startPre[0]).toStartWith(
+      'ExecStartPre="/bin/sh" "-c" "set -eu; receipt=$$1; uid=$$2',
+    )
+    expect(startPre[1]).toStartWith(
+      'ExecStartPre="/bin/sh" "-c" "set -eu; runtime=$$1; uid=$$2',
+    )
+    expect(plan.service.unitText).toContain('exec \\"$$@\\"')
+    expect(plan.service.runtimePreparation[0]).toBe("/bin/sh")
+    expect(plan.lifecycle.isEnabled).toEqual([
+      "/bin/sh",
+      "-lc",
+      'exec "$@"',
+      "tend-user-command",
+      "systemctl",
+      "--user",
+      "is-enabled",
+      "dev.michiadas.tend.daemon.service",
+    ])
+  })
+
+  test("receipt validation accepts only exact private single-link authority", async () => {
+    const remoteHome = await mkdtemp(join(tmpdir(), "tend-service-receipt-"))
+    const uid = String((await stat(remoteHome)).uid)
+    const plan = createRemoteUserServicePlan({
+      remoteUid: uid,
+      remoteHome,
+      machineId: "brian@dev.internal",
+    })
+    const receipt = plan.service.migrationReceipt
+    const secondLink = join(remoteHome, "receipt-second-link")
+    const symlinkTarget = join(remoteHome, "receipt-target")
+
+    try {
+      await mkdir(dirname(receipt.path), { recursive: true, mode: 0o700 })
+      await writeFile(receipt.path, receipt.text, { mode: 0o600 })
+      await expect(run(receipt.validation, "")).resolves.toEqual({
+        exitCode: 0,
+        stdout: "",
+        stderr: "",
+      })
+
+      const corruptReceipt = receipt.text.replace(
+        "tend-remote-state-migration-v1",
+        "xend-remote-state-migration-v1",
+      )
+      expect(Buffer.byteLength(corruptReceipt)).toBe(
+        Buffer.byteLength(receipt.text),
+      )
+      await writeFile(receipt.path, corruptReceipt, { mode: 0o600 })
+      await expect(run(receipt.validation, "")).resolves.toMatchObject({
+        exitCode: 1,
+      })
+      expect(await readFile(receipt.path, "utf8")).toBe(corruptReceipt)
+      await writeFile(receipt.path, receipt.text, { mode: 0o600 })
+
+      await chmod(receipt.path, 0o644)
+      await expect(run(receipt.validation, "")).resolves.toMatchObject({
+        exitCode: 1,
+      })
+      await chmod(receipt.path, 0o600)
+      await link(receipt.path, secondLink)
+      await expect(run(receipt.validation, "")).resolves.toMatchObject({
+        exitCode: 1,
+      })
+
+      await rm(receipt.path)
+      await rm(secondLink)
+      await writeFile(symlinkTarget, receipt.text, { mode: 0o600 })
+      await symlink(symlinkTarget, receipt.path)
+      await expect(run(receipt.validation, "")).resolves.toMatchObject({
+        exitCode: 1,
+      })
+      expect(await readFile(symlinkTarget, "utf8")).toBe(receipt.text)
+    } finally {
+      await rm(remoteHome, { recursive: true, force: true })
+    }
+  })
+
   test("unsafe homes are refused and percent in a valid machine id is literal", () => {
     for (const remoteHome of [
       "",
@@ -266,6 +365,15 @@ WantedBy=default.target
     const linkedHome = await mkdtemp(join(tmpdir(), "tend-service-linked-"))
     const occupiedHome = await mkdtemp(
       join(tmpdir(), "tend-service-occupied-"),
+    )
+    const wrongModeHome = await mkdtemp(
+      join(tmpdir(), "tend-service-mode-"),
+    )
+    const hardLinkedHome = await mkdtemp(
+      join(tmpdir(), "tend-service-hardlink-"),
+    )
+    const linkedParentHome = await mkdtemp(
+      join(tmpdir(), "tend-service-parent-"),
     )
     const target = join(linkedHome, "foreign-target")
     const uid = String((await stat(remoteHome)).uid)
@@ -356,11 +464,125 @@ WantedBy=default.target
       ).resolves.toMatchObject({ exitCode: 1 })
       expect((await lstat(occupiedStage)).isSymbolicLink()).toBe(true)
       expect(await readFile(occupiedTarget, "utf8")).toBe("occupied\n")
+
+      const wrongModePlan = createRemoteUserServicePlan({
+        remoteUid: uid,
+        remoteHome: wrongModeHome,
+        machineId: "brian@dev.internal",
+      })
+      await mkdir(wrongModePlan.service.unitDirectory, { recursive: true })
+      await writeFile(
+        wrongModePlan.service.unitPath,
+        wrongModePlan.service.unitText,
+        { mode: 0o600 },
+      )
+      await chmod(wrongModePlan.service.unitPath, 0o644)
+      await expect(
+        run(
+          remoteUserServiceInstallCommand(wrongModePlan, "f".repeat(32)),
+          wrongModePlan.service.unitText,
+        ),
+      ).resolves.toMatchObject({ exitCode: 1 })
+      expect((await stat(wrongModePlan.service.unitPath)).mode & 0o777).toBe(
+        0o644,
+      )
+
+      const hardLinkedPlan = createRemoteUserServicePlan({
+        remoteUid: uid,
+        remoteHome: hardLinkedHome,
+        machineId: "brian@dev.internal",
+      })
+      const secondLink = join(hardLinkedHome, "second-link")
+      await mkdir(hardLinkedPlan.service.unitDirectory, { recursive: true })
+      await writeFile(
+        hardLinkedPlan.service.unitPath,
+        hardLinkedPlan.service.unitText,
+        { mode: 0o600 },
+      )
+      await link(hardLinkedPlan.service.unitPath, secondLink)
+      await expect(
+        run(
+          remoteUserServiceInstallCommand(hardLinkedPlan, "1".repeat(32)),
+          hardLinkedPlan.service.unitText,
+        ),
+      ).resolves.toMatchObject({ exitCode: 1 })
+      expect((await stat(hardLinkedPlan.service.unitPath)).nlink).toBe(2)
+      expect(await readFile(secondLink, "utf8")).toBe(
+        hardLinkedPlan.service.unitText,
+      )
+
+      const linkedParentPlan = createRemoteUserServicePlan({
+        remoteUid: uid,
+        remoteHome: linkedParentHome,
+        machineId: "brian@dev.internal",
+      })
+      const configTarget = join(linkedParentHome, "config-target")
+      await mkdir(configTarget)
+      await symlink(configTarget, join(linkedParentHome, ".config"))
+      await expect(
+        run(
+          remoteUserServiceInstallCommand(linkedParentPlan, "2".repeat(32)),
+          linkedParentPlan.service.unitText,
+        ),
+      ).resolves.toMatchObject({ exitCode: 1 })
+      expect(await readdir(configTarget)).toEqual([])
     } finally {
       await rm(remoteHome, { recursive: true, force: true })
       await rm(foreignHome, { recursive: true, force: true })
       await rm(linkedHome, { recursive: true, force: true })
       await rm(occupiedHome, { recursive: true, force: true })
+      await rm(wrongModeHome, { recursive: true, force: true })
+      await rm(hardLinkedHome, { recursive: true, force: true })
+      await rm(linkedParentHome, { recursive: true, force: true })
+    }
+  })
+
+  test("an interrupted install cannot report success or publish authority", async () => {
+    const remoteHome = await mkdtemp(join(tmpdir(), "tend-service-signal-"))
+    const uid = String((await stat(remoteHome)).uid)
+    const plan = createRemoteUserServicePlan({
+      remoteUid: uid,
+      remoteHome,
+      machineId: "brian@dev.internal",
+    })
+    const token = "3".repeat(32)
+    const stage = `${plan.service.unitPath}.incoming-${token}`
+    const commandDirectory = join(remoteHome, "test-command")
+    await mkdir(commandDirectory, { mode: 0o700 })
+    await writeFile(
+      join(commandDirectory, "dd"),
+      `#!/bin/sh
+kill -TERM "$PPID"
+exit 143
+`,
+      { mode: 0o700 },
+    )
+    const command = remoteUserServiceInstallCommand(plan, token)
+    const child = spawn(command[0]!, command.slice(1), {
+      stdio: ["pipe", "ignore", "ignore"],
+      env: {
+        ...process.env,
+        PATH: `${commandDirectory}:${process.env.PATH ?? "/usr/bin:/bin"}`,
+      },
+    })
+    const outcomePromise = new Promise<{
+      code: number | null
+      signal: NodeJS.Signals | null
+    }>((resolve, reject) => {
+      child.once("error", reject)
+      child.once("close", (code, signal) => resolve({ code, signal }))
+    })
+
+    try {
+      child.stdin.end(plan.service.unitText)
+      const outcome = await outcomePromise
+
+      expect(outcome.code).not.toBe(0)
+      expect(await Bun.file(plan.service.unitPath).exists()).toBe(false)
+      expect(await Bun.file(stage).exists()).toBe(false)
+    } finally {
+      child.kill("SIGKILL")
+      await rm(remoteHome, { recursive: true, force: true })
     }
   })
 })

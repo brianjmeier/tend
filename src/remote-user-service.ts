@@ -15,6 +15,17 @@ const PREPARE_RUNTIME_DIRECTORY =
   '[ -d "$runtime" ]; [ ! -L "$runtime" ]; ' +
   '[ "$(stat -c %u "$runtime")" = "$uid" ]; ' +
   '[ "$(stat -c %a "$runtime")" = 700 ]'
+const VALIDATE_MIGRATION_RECEIPT =
+  'set -eu; receipt=$1; uid=$2; expected_digest=$3; expected_bytes=$4; ' +
+  '[ -f "$receipt" ]; [ ! -L "$receipt" ]; ' +
+  'receipt_uid=$(stat -c %u "$receipt" 2>/dev/null || stat -f %u "$receipt"); ' +
+  'receipt_mode=$(stat -c %a "$receipt" 2>/dev/null || stat -f %Lp "$receipt"); ' +
+  'receipt_links=$(stat -c %h "$receipt" 2>/dev/null || stat -f %l "$receipt"); ' +
+  'receipt_bytes=$(stat -c %s "$receipt" 2>/dev/null || stat -f %z "$receipt"); ' +
+  'if command -v sha256sum >/dev/null 2>&1; then receipt_digest=$(sha256sum "$receipt" | cut -d " " -f 1); else receipt_digest=$(shasum -a 256 "$receipt" | cut -d " " -f 1); fi; ' +
+  '[ "$receipt_uid" = "$uid" ]; [ "$receipt_mode" = 600 ]; ' +
+  '[ "$receipt_links" = 1 ]; [ "$receipt_bytes" = "$expected_bytes" ]; ' +
+  '[ "$receipt_digest" = "$expected_digest" ]'
 
 const INSTALL_USER_SERVICE = `set -eu
 home=$1
@@ -44,7 +55,10 @@ cleanup() {
   fi
   exit "$status"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 [ "$unit_directory" = "$systemd_directory/user" ]
 [ "$unit" = "$unit_directory/dev.michiadas.tend.daemon.service" ]
@@ -103,13 +117,13 @@ done
 step=stage-create
 umask 077
 ( set -C; : > "$stage" )
+stage_identity=$(file_identity "$stage")
+stage_owned=1
 [ -f "$stage" ]
 [ ! -L "$stage" ]
 [ "$(file_uid "$stage")" = "$uid" ]
 [ "$(file_mode "$stage")" = 600 ]
 [ "$(file_links "$stage")" = 1 ]
-stage_identity=$(file_identity "$stage")
-stage_owned=1
 step=stage-write
 dd of="$stage" bs=65536 conv=notrunc 2>/dev/null
 [ "$(file_identity "$stage")" = "$stage_identity" ]
@@ -134,11 +148,11 @@ if [ -e "$unit" ] || [ -L "$unit" ]; then
 fi
 
 step=unit-publish
-if ! ln "$stage" "$unit" 2>/dev/null; then
+mv -n -- "$stage" "$unit"
+if [ -e "$stage" ] || [ -L "$stage" ]; then
   validate_unit
   exit 0
 fi
-rm -f -- "$stage"
 stage_owned=0
 step=published-unit-validation
 [ -f "$unit" ]
@@ -155,6 +169,7 @@ const systemdWord = (word: string): string =>
   `"${word
     .replaceAll("\\", "\\\\")
     .replaceAll('"', '\\"')
+    .replaceAll("$", () => "$$")
     .replaceAll("%", "%%")}"`
 
 const systemctl = (...argv: readonly string[]): readonly string[] =>
@@ -172,7 +187,11 @@ export type RemoteUserServicePlan = Readonly<{
     unitPath: string
     unitText: string
     runtimePreparation: readonly string[]
-    migrationReceiptPath: string
+    migrationReceipt: Readonly<{
+      path: string
+      text: string
+      validation: readonly string[]
+    }>
   }>
   preflight: Readonly<{
     linger: readonly string[]
@@ -237,8 +256,25 @@ export const createRemoteUserServicePlan = (input: {
   const unitDirectory = `${input.remoteHome}/.config/systemd/user`
   const unitPath = `${unitDirectory}/${UNIT_NAME}`
   const migrationReceiptPath = `${daemon.root}/state-migration-v1.receipt`
+  const migrationReceiptText = `tend-remote-state-migration-v1
+uid ${input.remoteUid}
+state ${daemon.stateDirectory}
+`
+  const migrationReceiptDigest = createHash("sha256")
+    .update(migrationReceiptText)
+    .digest("hex")
+  const receiptValidation = [
+    "/bin/sh",
+    "-c",
+    VALIDATE_MIGRATION_RECEIPT,
+    "tend-user-service-receipt",
+    migrationReceiptPath,
+    input.remoteUid,
+    migrationReceiptDigest,
+    String(Buffer.byteLength(migrationReceiptText)),
+  ]
   const runtimePreparation = [
-    "sh",
+    "/bin/sh",
     "-c",
     PREPARE_RUNTIME_DIRECTORY,
     "tend-user-service-runtime",
@@ -252,6 +288,7 @@ ConditionPathExists=${systemdWord(migrationReceiptPath)}
 
 [Service]
 Type=simple
+ExecStartPre=${receiptValidation.map(systemdWord).join(" ")}
 ExecStartPre=${runtimePreparation.map(systemdWord).join(" ")}
 ExecStart=${daemon.process.launcherArgv.map(systemdWord).join(" ")}
 WorkingDirectory=${systemdWord(input.remoteHome)}
@@ -277,7 +314,11 @@ WantedBy=default.target
       unitPath,
       unitText,
       runtimePreparation,
-      migrationReceiptPath,
+      migrationReceipt: {
+        path: migrationReceiptPath,
+        text: migrationReceiptText,
+        validation: receiptValidation,
+      },
     },
     preflight: {
       linger: [
@@ -292,7 +333,7 @@ WantedBy=default.target
     lifecycle: {
       daemonReload: systemctl("--no-ask-password", "daemon-reload"),
       enable: systemctl("--no-ask-password", "enable", unitPath),
-      isEnabled: systemctl("--quiet", "is-enabled", UNIT_NAME),
+      isEnabled: systemctl("is-enabled", UNIT_NAME),
       fragmentPath: systemctl(
         "show",
         UNIT_NAME,
