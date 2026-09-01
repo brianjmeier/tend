@@ -58,3 +58,25 @@ test("a Mac desktop sees remote contexts without publishing them through the Mac
 
   projections.mergedSnapshots?.stop()
 })
+
+test("a devbox publishes its owned contexts through its own phone endpoint", () => {
+  const document: StateDocument = {
+    ...emptyStateDocument(),
+    contexts: [context("on-the-devbox")],
+  }
+  const projections = createDaemonSnapshotProjections({
+    machineId: "brian@dev.internal",
+    documents: {
+      current: () => document,
+      subscribe: () => () => {},
+    },
+  })
+
+  expect(projections.desktop.current().contexts.map(({ id }) => id)).toEqual([
+    "on-the-devbox",
+  ])
+  expect(projections.phone.current().contexts.map(({ id }) => id)).toEqual([
+    "on-the-devbox",
+  ])
+  expect(projections.mergedSnapshots).toBeUndefined()
+})

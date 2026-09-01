@@ -25,9 +25,8 @@ import { unlink } from "node:fs/promises"
 import type { ConversationStreamLine } from "./conversation/conversation-host"
 import type { ConversationState } from "./conversation/conversation-state"
 import { createConversationStreamSource } from "./conversation/conversation-stream"
+import { createStateSnapshotSource } from "./daemon-snapshot-projections"
 import {
-  projectSnapshot,
-  type StateDocument,
   type StoredInvocationAnswer,
   type WireSnapshot,
 } from "./state-document"
@@ -213,25 +212,8 @@ export const startDaemonServer = async (options: {
   keepaliveMs?: number
 }): Promise<DaemonServer> => {
   const { socketPath, writer, procedures } = options
-  /* The projection is pure in the document, and the writer bumps the
-     revision on every commit — so one projection per revision can be shared
-     by every subscriber instead of rebuilt per connection per write. */
-  let projectedRevision = -1
-  let projectedSnapshot: WireSnapshot | undefined
-  const snapshotFor = (document: StateDocument): WireSnapshot => {
-    if (document.revision !== projectedRevision || projectedSnapshot === undefined) {
-      projectedSnapshot = projectSnapshot(document)
-      projectedRevision = document.revision
-    }
-    return projectedSnapshot
-  }
   const snapshots: SnapshotSource =
-    options.snapshots ??
-    {
-      current: () => snapshotFor(writer.current()),
-      subscribe: (subscriber) =>
-        writer.subscribe((document) => subscriber(snapshotFor(document))),
-    }
+    options.snapshots ?? createStateSnapshotSource(writer)
   const gatewaySnapshots = options.gatewaySnapshots ?? snapshots
   const daemonInstanceId = crypto.randomUUID()
   const deploymentIdentity =

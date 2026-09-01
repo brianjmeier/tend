@@ -37,6 +37,7 @@ import {
 } from "./daemon-sidecar-lifecycle"
 import { reviveRestedByDaemon } from "./boot-revive"
 import { startDaemonServer } from "./daemon-server"
+import { createDaemonSnapshotProjections } from "./daemon-snapshot-projections"
 import { DEFAULT_RELAY_URL } from "./home-link"
 import {
   createPhoneGateway,
@@ -64,12 +65,6 @@ import {
   createSshMachineGateway,
 } from "./remote-contexts"
 import { createRemoteProcedureRouter } from "./remote-routing"
-import { createSnapshotMerger } from "./snapshot-merge"
-import {
-  projectSnapshot,
-  type StateDocument,
-  type WireSnapshot,
-} from "./state-document"
 import { openStateWriter } from "./state-writer"
 
 /* Arc D ships the exact tested Pi-extension bytes inside this executable;
@@ -285,31 +280,11 @@ const boot = bootDaemonWithRollback({
     await conversations.bootReconcile()
     sessions.wireConversations(conversations)
 
-    let projectedRevision = -1
-    let projectedSnapshot: WireSnapshot | undefined
-    const snapshotFor = (document: StateDocument): WireSnapshot => {
-      if (
-        document.revision !== projectedRevision ||
-        projectedSnapshot === undefined
-      ) {
-        projectedSnapshot = projectSnapshot(document)
-        projectedRevision = document.revision
-      }
-      return projectedSnapshot
-    }
-    const mergedSnapshots =
-      machineId === "local"
-        ? createSnapshotMerger({
-            /* One projection per writer revision, shared by subscribers. */
-            local: {
-              current: () => snapshotFor(writer.current()),
-              subscribe: (subscriber) =>
-                writer.subscribe((document) =>
-                  subscriber(snapshotFor(document)),
-                ),
-            },
-          })
-        : undefined
+    const snapshotProjections = createDaemonSnapshotProjections({
+      machineId,
+      documents: writer,
+    })
+    const { mergedSnapshots } = snapshotProjections
     if (mergedSnapshots !== undefined) {
       custody.addOwner(() => mergedSnapshots.stop())
     }
@@ -430,7 +405,8 @@ const boot = bootDaemonWithRollback({
       socketPath,
       ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
       writer,
-      snapshots: mergedSnapshots,
+      snapshots: snapshotProjections.desktop,
+      gatewaySnapshots: snapshotProjections.phone,
       procedures: routedProcedures?.procedures ?? localProcedures,
       views: {
         get: (contextId, fingerprint) => {
