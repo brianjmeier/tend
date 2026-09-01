@@ -30,6 +30,10 @@ import {
   createRemoteDaemonPlan,
   type RemoteDaemonPlan,
 } from "./remote-daemon-plan"
+import {
+  type ProvisionGateFileDescriptor,
+  wrapProvisionLockCommands,
+} from "./provision-lock-command"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
@@ -308,7 +312,9 @@ IFS= read -r _ || true
  * cannot make the public lock absent until every admitted command has drained.
  * Re-proving the complete owner under the shared lock rejects commands queued
  * behind cleanup after an old token has lost ownership. */
-const RUN_TRANSACTION_COMMAND = `
+const runTransactionCommand = (
+  gateFileDescriptor: ProvisionGateFileDescriptor,
+): string => `
 set -eu
 root=$1
 lock=$2
@@ -320,9 +326,9 @@ shift 6
 [ "$#" -gt 0 ]
 closing="$root/provision.closing-$token"
 ${ASSERT_EXACT_TRANSACTION_GATE}
-exec 9<"$gate"
-flock -s 9
-[ "/proc/$$/fd/9" -ef "$gate" ]
+exec ${gateFileDescriptor}<"$gate"
+flock -s ${gateFileDescriptor}
+[ "/proc/$$/fd/${gateFileDescriptor}" -ef "$gate" ]
 [ ! -e "$closing" ]
 [ ! -L "$closing" ]
 [ -f "$lock" ]
@@ -2474,19 +2480,20 @@ export const createRemoteDaemonProvisioner = (options: {
           ? lockAbort.signal
           : AbortSignal.any([runOptions.signal, lockAbort.signal])
       const command = directRunRemote(
-        [
-          "sh",
-          "-c",
-          RUN_TRANSACTION_COMMAND,
-          "tend-transaction-command",
-          root,
-          daemonPlan.provision.lockPath,
-          gatePath,
-          remoteUid,
-          lockToken,
-          HOLD_TRANSACTION_LOCK,
-          ...argv,
-        ],
+        wrapProvisionLockCommands({
+          locks: [
+            {
+              root,
+              lockPath: daemonPlan.provision.lockPath,
+              gatePath,
+              uid: remoteUid,
+              token: lockToken,
+            },
+          ],
+          holderScript: HOLD_TRANSACTION_LOCK,
+          runnerScript: runTransactionCommand,
+          argv,
+        }),
         { ...runOptions, signal },
       )
       const completed = command.then(
