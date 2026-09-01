@@ -301,13 +301,13 @@ export const createPageTendClient = (
     reopenHealing = undefined
   }
 
-  const disconnectedState = (): TendClientState => ({
+  const disconnectedState = (snapshot = state.snapshot): TendClientState => ({
     status: "unavailable",
     issue: {
       code: "daemon-unavailable",
       message: "Tend could not be reached. Reconnecting…",
     },
-    ...(state.snapshot === undefined ? {} : { snapshot: state.snapshot }),
+    ...(snapshot === undefined ? {} : { snapshot }),
     settings,
   })
 
@@ -449,11 +449,20 @@ export const createPageTendClient = (
       void open()
     },
     retry: async () => {
+      /* Cancel can let the old stream finish before the new generation starts;
+         remember its last good screen first. With one, Retry is an explicit
+         reconnecting state (and therefore mutation-blocked), never a blank
+         initial-connect screen. */
+      const snapshot = state.snapshot
       await reader?.cancel().catch(() => {})
       clearReopen()
       rung = 0
       reportedUnavailable = false
-      setState({ status: "connecting", settings })
+      setState(
+        snapshot === undefined
+          ? { status: "connecting", settings }
+          : disconnectedState(snapshot),
+      )
       if (session !== undefined) await renew()
       void open()
     },

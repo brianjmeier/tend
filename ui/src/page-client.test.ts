@@ -408,6 +408,34 @@ describe("a 401 from the network arm", () => {
 })
 
 describe("stream generations", () => {
+  test("manual retry keeps the last screen reconnecting and refuses its verbs", async () => {
+    let streams = 0
+    const { fetch, calls } = fakeFetch((call) => {
+      if (call.path !== "/v1/board/stream") return answerEverything(call)
+      streams += 1
+      return streams === 1
+        ? new Response(ndjson(boardLines()))
+        : new Promise<Response>(() => {})
+    })
+    const client = createPageTendClient({ fetch })
+
+    await client.start()
+    await settle()
+    expect(client.getState().status).toBe("ready")
+
+    await client.retry()
+    const retrying = client.getState()
+    expect(retrying.status).toBe("unavailable")
+    if (retrying.status === "unavailable") {
+      expect(retrying.issue.code).toBe("daemon-unavailable")
+      expect(retrying.snapshot?.revision).toBe(1)
+    }
+    await expect(client.sessions.kill("stale-session")).rejects.toThrow(
+      "Tend is reconnecting.",
+    )
+    expect(calls.filter((call) => call.path === "/v1/rpc/sessions.kill")).toHaveLength(0)
+  })
+
   test("a fetch resolved after retry cannot publish its stale snapshot", async () => {
     const pending: Array<(response: Response) => void> = []
     const { fetch } = fakeFetch(

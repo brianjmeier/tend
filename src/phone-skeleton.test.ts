@@ -1,7 +1,7 @@
 import "../ui/src/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -15,7 +15,13 @@ import {
   type DeviceStore,
   type StoredDevice,
 } from "../ui/src/device-credential"
-import { createPageTendClient, DEVICE_UNPAIRED_CODE } from "../ui/src/page-client"
+import { manualTimers } from "../ui/src/manual-timers.test-support"
+import {
+  createPageTendClient,
+  DEVICE_UNPAIRED_CODE,
+  REOPEN_LADDER_MS,
+  type StreamTimers,
+} from "../ui/src/page-client"
 import { installScreenMark } from "../ui/src/screen"
 import { startContextHosting, type ContextHost } from "./context-hosting"
 import { startDaemonServer, type DaemonServer } from "./daemon-server"
@@ -126,15 +132,44 @@ const socketRpc = async (world: World, name: string, body: Record<string, unknow
 /** The page's fetch as a browser would do it: same-origin paths resolved
  *  against the arm, and the session cookie the daemon set carried back —
  *  the one thing Bun's fetch does not do for a page. */
-const pageFetch = (base: string) => {
+type PageNetworkCall = {
+  readonly method: string
+  readonly path: string
+}
+
+/** The browser edge around the real arm. It carries cookies like a browser,
+ *  and can take only the phone's network away while leaving the daemon up. */
+const pageNetwork = (base: string) => {
   let cookie: string | undefined
-  return async (input: string, init?: RequestInit): Promise<Response> => {
+  let connected = true
+  let connection = new AbortController()
+  const calls: PageNetworkCall[] = []
+  const doFetch = async (input: string, init?: RequestInit): Promise<Response> => {
+    const url = new URL(input, base)
+    calls.push({ method: init?.method ?? "GET", path: url.pathname })
+    if (!connected) throw new TypeError("the phone's network is offline")
     const headers = new Headers(init?.headers)
     if (cookie !== undefined) headers.set("cookie", cookie)
-    const response = await fetch(new URL(input, base).href, { ...init, headers })
+    const response = await fetch(url.href, {
+      ...init,
+      headers,
+      signal: connection.signal,
+    })
     const set = response.headers.get("set-cookie")
     if (set !== null) cookie = set.split(";")[0]
     return response
+  }
+  return {
+    calls,
+    fetch: doFetch,
+    disconnect: () => {
+      connected = false
+      connection.abort()
+    },
+    reconnect: () => {
+      connected = true
+      connection = new AbortController()
+    },
   }
 }
 
@@ -148,36 +183,44 @@ const memoryStore = (): DeviceStore => {
   }
 }
 
+const openPairedPhone = async (world: World, timers?: StreamTimers) => {
+  const { url } = await socketRpc(world, "gateway.configure", { enabled: true })
+  const network = pageNetwork(url as string)
+
+  const minted = await socketRpc(world, "devices.pair")
+  const code = (minted.code as { code: string }).code
+  const credential = createDeviceCredentialPort({
+    subtle: undefined,
+    vault: createMemoryKeyVault(),
+    store: memoryStore(),
+  })
+  const enrolment = await credential.enrol()
+  const paired = await network.fetch("/v1/pair", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code, name: "the skeleton's phone" }),
+  })
+  expect(paired.status).toBe(200)
+  const answer = (await paired.json()) as { deviceId: string; token?: string }
+  const device = await enrolment.remember(answer.deviceId, answer.token)
+  const client = createPageTendClient({
+    fetch: network.fetch,
+    session: createSessionPort({ fetch: network.fetch, credential, device }),
+    ...(timers === undefined ? {} : { timers }),
+  })
+  return { client, deviceId: answer.deviceId, network }
+}
+
+const postsTo = (
+  calls: readonly PageNetworkCall[],
+  path: string,
+): readonly PageNetworkCall[] =>
+  calls.filter((call) => call.method === "POST" && call.path === path)
+
 describe("the phone's walking skeleton", () => {
   test("a context on disk renders on a paired phone through the real arm, a verb round-trips, a revoke lands on the pairing sentence", async () => {
     const world = await openWorld()
-    const { url } = await socketRpc(world, "gateway.configure", { enabled: true })
-    const base = url as string
-    const doFetch = pageFetch(base)
-
-    /* Pair through the front door: the code minted on the socket, exchanged
-       on the arm by the page's own credential (the http path — a secret). */
-    const minted = await socketRpc(world, "devices.pair")
-    const code = (minted.code as { code: string }).code
-    const credential = createDeviceCredentialPort({
-      subtle: undefined,
-      vault: createMemoryKeyVault(),
-      store: memoryStore(),
-    })
-    const enrolment = await credential.enrol()
-    const paired = await doFetch("/v1/pair", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code, name: "the skeleton's phone" }),
-    })
-    expect(paired.status).toBe(200)
-    const answer = (await paired.json()) as { deviceId: string; token?: string }
-    const device = await enrolment.remember(answer.deviceId, answer.token)
-
-    const client = createPageTendClient({
-      fetch: doFetch,
-      session: createSessionPort({ fetch: doFetch, credential, device }),
-    })
+    const { client, deviceId } = await openPairedPhone(world)
     /* The phone entry's two marks: the shell, and the screen read stamped
        for the stylesheet. */
     document.documentElement.dataset.shell = "mobile"
@@ -209,11 +252,103 @@ describe("the phone's walking skeleton", () => {
 
     /* Revoked on the desktop: the phone's next word meets 401 and the client
        says why — the pairing screen's cue. */
-    await socketRpc(world, "devices.revoke", { id: answer.deviceId })
+    await socketRpc(world, "devices.revoke", { id: deviceId })
     await client.sessions.rename(spawned.id as string, "once more").catch(() => {})
     await waitFor(() => {
       const state = client.getState()
       expect(state.status === "unavailable" && state.issue.code).toBe(DEVICE_UNPAIRED_CODE)
     }, { timeout: 10_000 })
+  }, 40_000)
+
+  test("keeps the phone's last context visible and inert through an outage, then restores its actions after reconnect", async () => {
+    const world = await openWorld()
+    await socketRpc(world, "sessions.spawn", {
+      contextId: "workers",
+      displayName: "worker one",
+      launch: { executable: "pi" },
+    })
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
+    const clock = manualTimers(settle)
+    const { client, network } = await openPairedPhone(world, clock.timers)
+
+    document.documentElement.dataset.shell = "mobile"
+    installScreenMark()
+    const view = render(createElement(TendApp, { client }))
+    await waitFor(
+      () => expect(view.getByRole("listitem", { name: "Open Workers" })).toBeDefined(),
+      { timeout: 10_000 },
+    )
+    fireEvent.click(view.getByRole("listitem", { name: "Open Workers" }))
+    await waitFor(() => expect(view.getByRole("main").getAttribute("data-phone-depth")).toBe("1"))
+
+    const main = view.getByRole("main")
+    const kill = view.getByRole("button", { name: "Kill worker one" })
+    expect(main.textContent).toContain("Workers")
+    expect(main.textContent).toContain("worker one")
+
+    await act(async () => {
+      network.disconnect()
+      await settle()
+    })
+    await waitFor(() => expect(clock.pending()).toContain(REOPEN_LADDER_MS[0]))
+    for (let step = 0; step < REOPEN_LADDER_MS.length; step += 1) {
+      await act(async () => {
+        await clock.fire()
+      })
+    }
+
+    await waitFor(() => expect(view.getByRole("alert").textContent).toContain("Reconnecting"))
+    expect(main.getAttribute("data-phone-depth")).toBe("1")
+    expect(main.textContent).toContain("Workers")
+    expect(main.textContent).toContain("worker one")
+    expect(main.hasAttribute("inert")).toBe(true)
+
+    const retry = view.getByRole("button", { name: "Retry connection" })
+    expect(kill.closest("[inert]")).toBe(main)
+    expect(retry.closest("[inert]")).toBeNull()
+    expect((retry as HTMLButtonElement).disabled).toBe(false)
+
+    const writesBefore = postsTo(network.calls, "/v1/rpc/sessions.kill").length
+    fireEvent.click(kill)
+    expect(postsTo(network.calls, "/v1/rpc/sessions.kill")).toHaveLength(writesBefore)
+
+    /* A person's explicit Retry must be as safe as the quiet ladder: the
+       remembered screen cannot blink away while that attempt is offline. */
+    const proofsBeforeRetry = postsTo(network.calls, "/v1/session").length
+    await act(async () => {
+      fireEvent.click(retry)
+    })
+    await waitFor(() => {
+      expect(postsTo(network.calls, "/v1/session")).toHaveLength(proofsBeforeRetry + 1)
+      expect(clock.pending()).toContain(REOPEN_LADDER_MS[0])
+    })
+    expect(main.getAttribute("data-phone-depth")).toBe("1")
+    expect(main.textContent).toContain("Workers")
+    expect(main.textContent).toContain("worker one")
+    expect(main.hasAttribute("inert")).toBe(true)
+    expect(view.getByRole("alert").textContent).toContain("Reconnecting")
+
+    const proofsBeforeReconnect = postsTo(network.calls, "/v1/session").length
+    network.reconnect()
+    await act(async () => {
+      await clock.fire()
+    })
+    await waitFor(() => expect(client.getState().status).toBe("ready"), {
+      timeout: 10_000,
+    })
+    expect(main.hasAttribute("inert")).toBe(false)
+    expect(view.queryByRole("alert")).toBeNull()
+    expect(main.textContent).toContain("worker one")
+    expect(postsTo(network.calls, "/v1/session")).toHaveLength(proofsBeforeReconnect)
+
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Kill worker one" }))
+    })
+    await waitFor(
+      () => expect(view.queryByRole("button", { name: "Kill worker one" })).toBeNull(),
+      { timeout: 10_000 },
+    )
+    expect(postsTo(network.calls, "/v1/rpc/sessions.kill")).toHaveLength(writesBefore + 1)
+    expect(postsTo(network.calls, "/v1/pair")).toHaveLength(1)
   }, 40_000)
 })
