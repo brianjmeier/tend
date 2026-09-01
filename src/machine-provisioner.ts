@@ -30,13 +30,11 @@ import {
   createRemoteDaemonPlan,
   type RemoteDaemonPlan,
 } from "./remote-daemon-plan"
-import {
-  type ProvisionGateFileDescriptor,
-  START_DETACHED_PROVISION_COMMAND,
-} from "./provision-lock-command"
+import { START_DETACHED_PROVISION_COMMAND } from "./provision-lock-command"
 import { withProvisionLockLease } from "./provision-lock-lease"
 import { ASSERT_EXACT_EMPTY_PROVISION_GATE } from "./provision-gate-seal"
 import { HOLD_TRANSACTION_LOCK } from "./provision-lock-holder"
+import { runTransactionCommand } from "./provision-lock-runner"
 import { prepareCurrentClientProvisionFence } from "./current-client-provision-fence"
 
 export type RemoteDaemonChannel = {
@@ -211,58 +209,6 @@ grep -qw sse4_2 /proc/cpuinfo
 loader=/lib64/ld-linux-x86-64.so.2
 [ -x "$loader" ]
 ${GLIBC_LOADER_VERSION_CHECK}
-`
-
-/* Commands admitted by one transaction hold the stable gate shared through
- * the original command's exit. The holder's exclusive EOF cleanup therefore
- * cannot make the public lock absent until every admitted command has drained.
- * Re-proving the complete owner under the shared lock rejects commands queued
- * behind cleanup after an old token has lost ownership. */
-const runTransactionCommand = (
-  gateFileDescriptor: ProvisionGateFileDescriptor,
-): string => `
-set -eu
-root=$1
-lock=$2
-gate=$3
-expected_uid=$4
-token=$5
-holder=$6
-shift 6
-[ "$#" -gt 0 ]
-closing="$root/provision.closing-$token"
-${ASSERT_EXACT_EMPTY_PROVISION_GATE}
-exec ${gateFileDescriptor}<"$gate"
-flock -s ${gateFileDescriptor}
-[ "/proc/$$/fd/${gateFileDescriptor}" -ef "$gate" ]
-[ ! -e "$closing" ]
-[ ! -L "$closing" ]
-[ -f "$lock" ]
-[ ! -L "$lock" ]
-[ "$(stat -c %u "$lock")" = "$expected_uid" ]
-[ "$(stat -c %a "$lock")" = 600 ]
-[ "$(stat -c %s "$lock")" -le 128 ]
-line=$(cat "$lock")
-printf '%s\n' "$line" | grep -Eq "^$token [1-9][0-9]{0,9} $expected_uid$"
-set -- $line "$@"
-[ "$#" -ge 4 ]
-[ "$1" = "$token" ]
-pid=$2
-[ "$3" = "$expected_uid" ]
-candidate="$root/provision.owner-$token"
-[ -f "$candidate" ]
-[ ! -L "$candidate" ]
-[ "$(stat -c %u "$candidate")" = "$expected_uid" ]
-[ "$(stat -c %a "$candidate")" = 600 ]
-[ "$(stat -c %s "$candidate")" -le 128 ]
-[ "$candidate" -ef "$lock" ]
-[ ! -e "$closing" ]
-[ ! -L "$closing" ]
-[ -r "/proc/$pid/status" ]
-[ "$(awk '/^Uid:/{print $2}' "/proc/$pid/status")" = "$expected_uid" ]
-printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$token" "$gate" | cmp -s - "/proc/$pid/cmdline"
-shift 3
-exec "$@"
 `
 
 const INSPECT_TRANSACTION_LOCK = `

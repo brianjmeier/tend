@@ -1368,6 +1368,13 @@ Nested admission reserves descriptor 9 for the outer legacy gate and descriptor
 8 for the inner persistent gate. Foreground mutations inherit both until they
 exit. A detached child closes descriptor 8 and then descriptor 9 before
 `exec`, so it cannot outlive the command while silently extending either lock.
+The first production bootstrap acquires the legacy holder alone. Through a
+legacy-admitted command it creates or proves the stable account's private
+persistent root and exact empty persistent gate, and only then acquires the
+persistent holder. The bootstrap never creates P from an unadmitted command,
+never recreates a missing or nonempty P gate around visible ownership, and
+never runs for an explicit bounded smoke root. After P exists, preparation
+mutations require both holders in the same legacy-to-persistent order.
 Pre-seal clients accept only the former empty gate and therefore refuse later
 provisioning while that runtime root stands. After a runtime-filesystem wipe,
 the lingering user service and every current provisioner reconstruct the seal
