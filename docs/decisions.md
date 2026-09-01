@@ -410,11 +410,14 @@ The registry uses rollback-journal `DELETE` mode with `synchronous=EXTRA`.
 must survive power loss; in rollback mode, `FULL` can lose that transaction
 when the journal unlink's directory entry has not reached durable storage.
 
-**Deployment constraint:** SQLite is the authority for processes sharing one
-local filesystem. The first hosted deployment therefore uses one Bun relay
-machine with one private mounted volume. Scaling across machines requires a
-different transactional authority; copying or independently mounting registry
-files is not supported.
+**Deployment constraint:** The first hosted deployment runs exactly one active
+Bun relay core/process with one private mounted volume. Merely placing multiple
+relay processes on the same machine is not supported: SQLite serializes fence
+writes, but an already-routed socket in another process would need shared
+invalidation or per-route fence revalidation before it could be made stale.
+Scaling to multiple active processes or machines therefore requires that extra
+coordination plus a suitable transactional authority; copying or independently
+mounting registry files is not supported.
 
 **Why:** A JSON rewrite needs a separate inter-process lock, crash-safe replace,
 directory sync, corruption policy, and schema protocol. SQLite already provides
@@ -441,16 +444,17 @@ with a different secret. The authority atomically compares the standing fence
 and advances it; finding the exact successor already committed is an idempotent
 accepted result, while every other standing value is refused.
 
-The relay claims that home's transition marker and increments its epoch before
-waiting on the authority. Authentication attempts for the home fail closed
-while the transition is unresolved, and an authentication that began against
-an older epoch cannot become live afterward. Every accepted result, including
-"exact successor already standing," removes the generation `n` socket from
-routing, fails its pending phone requests, sends a best-effort `rotated`
-receipt without echoing the secret, and closes the socket. An authority refusal
-or error also removes and closes the requesting socket because it is stale or
-the commit result is ambiguous. The relay never relabels the retiring Mac
-socket as generation `n + 1`.
+The relay claims that home's transition marker, increments its epoch, removes
+the generation `n` home from routing, and fails its pending phone requests
+before waiting on the authority. Only the retiring transport remains open for
+the outcome receipt and close; no new phone work enters a control queue blocked
+on the transition. Authentication attempts for the home fail closed while the
+transition is unresolved, and an authentication that began against an older
+epoch cannot become live afterward. Every accepted result, including "exact
+successor already standing," sends a best-effort `rotated` receipt without
+echoing the secret and closes the socket. An authority refusal or error also
+closes it because the requester is stale or the commit result is ambiguous.
+The relay never relabels the retiring Mac socket as generation `n + 1`.
 
 **Lost-receipt recovery:** The transfer coordinator already holds the staged
 successor credential. Authenticating it at generation `n + 1` and receiving the
@@ -466,11 +470,12 @@ authority does not offer rotation, and remote contexts never add a generation
 or select B implicitly. The phone home id and public URL do not change across a
 successful rotation.
 
-**Behavioral proof required:** The old socket leaves routing at commit; only
-the successor authenticates after process restart; a lost receipt is resolved
-by successor authentication; concurrent different successors yield one
-durable winner; and an authentication delayed across the transition cannot
-resurrect the old generation.
+**Behavioral proof required:** The old socket leaves routing and its pending
+phone work fails at transition start, before the authority wait; only the
+successor authenticates after process restart; a lost receipt is resolved by
+successor authentication; concurrent different successors yield one durable
+winner; and an authentication delayed across the transition cannot resurrect
+the old generation.
 
 ## In-flight decisions
 

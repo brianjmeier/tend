@@ -235,6 +235,7 @@ describe("relay core refusals", () => {
         await release.promise
         return { kind: "accepted", fence: candidate }
       },
+      rotate: async () => ({ kind: "refused" }),
     }
     const sent: RelayControl[] = []
     const core = createRelayCore({
@@ -275,6 +276,7 @@ describe("relay core refusals", () => {
         await releases[call]!.promise
         return { kind: "accepted", fence: candidate }
       },
+      rotate: async () => ({ kind: "refused" }),
     }
     const sent: [RelayControl[], RelayControl[]] = [[], []]
     const closed: [
@@ -329,6 +331,9 @@ describe("relay core refusals", () => {
           attempts += 1
           throw new Error("private store detail")
         },
+        rotate: async () => {
+          throw new Error("private store detail")
+        },
       },
       report: () => {},
     })
@@ -356,6 +361,176 @@ describe("relay core refusals", () => {
     expect(closed).toHaveLength(1)
     core.stop()
   })
+
+  test("rotation removes routing and fails pending phone work before authority settles", async () => {
+    const rotationEntered = deferred<void>()
+    const releaseRotation = deferred<void>()
+    const homeFences: HomeFenceStore = {
+      authenticateOrRegister: async (candidate) => ({ kind: "accepted", fence: candidate }),
+      rotate: async (_current, successor) => {
+        rotationEntered.resolve()
+        await releaseRotation.promise
+        return { kind: "accepted", fence: successor }
+      },
+    }
+    const world = await relayCoreWorld({ homeFences })
+    world.sent.length = 0
+    const carrying = carriedRequest(world.core)
+    await Promise.resolve()
+    expect(world.sent.some((control) => !(control instanceof Uint8Array) && control.t === "req")).toBe(true)
+
+    const rotating = world.session.control(JSON.stringify({
+      t: "rotate",
+      generation: 1,
+      secret: "successor-secret-long-enough",
+    } satisfies RelayControl))
+    await rotationEntered.promise
+    expect(world.core.connectedHomes()).toEqual([])
+    const response = await Promise.race([
+      carrying,
+      Bun.sleep(100).then(() => { throw new Error("the pending phone request survived transition start") }),
+    ])
+    expect(response.status).toBe(502)
+    expect(await response.json()).toEqual({
+      error: { code: "home-away", message: "Tend at home went away mid-answer." },
+    })
+    expect(world.closed).toEqual([])
+
+    releaseRotation.resolve()
+    await rotating
+    expect(world.sent.at(-1)).toEqual({ t: "rotated", generation: 1 })
+    expect(world.closed).toEqual([{ code: 4001, reason: "rotated" }])
+    world.core.stop()
+  })
+
+  test("a refused rotation retires the stale predecessor and leaves no route", async () => {
+    const world = await relayCoreWorld({
+      homeFences: {
+        authenticateOrRegister: async (candidate) => ({ kind: "accepted", fence: candidate }),
+        rotate: async () => ({ kind: "refused" }),
+      },
+    })
+    world.sent.length = 0
+
+    await world.session.control(JSON.stringify({
+      t: "rotate",
+      generation: 1,
+      secret: "successor-secret-long-enough",
+    } satisfies RelayControl))
+
+    expect(world.sent).toEqual([{ t: "refused", reason: "another home holds that id" }])
+    expect(world.closed).toEqual([{ code: 4403, reason: "another home holds that id" }])
+    expect(world.core.connectedHomes()).toEqual([])
+    expect((await carriedRequest(world.core)).status).toBe(502)
+    world.core.stop()
+  })
+
+  test("a commit-ambiguous rotation error retires old routing but preserves its successor", async () => {
+    const authority = createMemoryHomeFenceStore()
+    const homeFences: HomeFenceStore = {
+      authenticateOrRegister: (candidate) => authority.authenticateOrRegister(candidate),
+      rotate: async (current, successor) => {
+        const result = await authority.rotate(current, successor)
+        if (result.kind === "accepted") throw new Error("the commit receipt was lost")
+        return result
+      },
+    }
+    const world = await relayCoreWorld({ homeFences, report: () => {} })
+    world.sent.length = 0
+    const successorSecret = "successor-secret-long-enough"
+
+    await world.session.control(JSON.stringify({
+      t: "rotate",
+      generation: 1,
+      secret: successorSecret,
+    } satisfies RelayControl))
+    expect(world.sent).toEqual([{ t: "refused", reason: "home authentication unavailable" }])
+    expect(world.closed).toEqual([{ code: 1011, reason: "home authentication unavailable" }])
+    expect(world.core.connectedHomes()).toEqual([])
+
+    const successorSent: Array<RelayControl | Uint8Array> = []
+    const successor = world.core.homeOpened({
+      send: (data) => successorSent.push(
+        typeof data === "string" ? JSON.parse(data) as RelayControl : data,
+      ),
+      close: () => {},
+    })
+    await successor.control(JSON.stringify({
+      t: "auth",
+      hostId: HOME_A,
+      generation: 1,
+      secret: successorSecret,
+    } satisfies RelayControl))
+    expect(successorSent).toEqual([{
+      t: "hello",
+      origin: `https://relay.test/h/${HOME_A}`,
+      base: `/h/${HOME_A}`,
+    }])
+
+    const carrying = carriedRequest(world.core)
+    await Promise.resolve()
+    const request = successorSent.find(
+      (control): control is Extract<RelayControl, { t: "req" }> =>
+        !(control instanceof Uint8Array) && control.t === "req",
+    )
+    expect(request?.t).toBe("req")
+    if (request === undefined) throw new Error("successor did not receive the phone request")
+    await successor.control(JSON.stringify({ t: "res", id: request.id, status: 200, headers: {} }))
+    await successor.control(JSON.stringify({ t: "end", id: request.id }))
+    expect((await carrying).status).toBe(200)
+    world.core.stop()
+  })
+
+  test("a lost rotated receipt still closes the predecessor after the durable commit", async () => {
+    const authority = createMemoryHomeFenceStore()
+    const sent: RelayControl[] = []
+    const closed: Array<{ code?: number; reason?: string }> = []
+    const core = createRelayCore({ publicUrl: "https://relay.test", homeFences: authority })
+    const predecessor = core.homeOpened({
+      send: (data) => {
+        if (typeof data !== "string") return
+        const control = JSON.parse(data) as RelayControl
+        if (control.t === "rotated") throw new Error("the receipt transport was lost")
+        sent.push(control)
+      },
+      close: (code, reason) => closed.push({ code, reason }),
+    })
+    await predecessor.control(JSON.stringify({
+      t: "auth",
+      hostId: HOME_A,
+      secret: "standing-secret-long-enough",
+    } satisfies RelayControl))
+    sent.length = 0
+
+    await predecessor.control(JSON.stringify({
+      t: "rotate",
+      generation: 1,
+      secret: "successor-secret-long-enough",
+    } satisfies RelayControl))
+    expect(sent).toEqual([])
+    expect(closed).toEqual([{ code: 4001, reason: "rotated" }])
+    expect(core.connectedHomes()).toEqual([])
+
+    const successorSent: RelayControl[] = []
+    const successor = core.homeOpened({
+      send: (data) => {
+        if (typeof data === "string") successorSent.push(JSON.parse(data) as RelayControl)
+      },
+      close: () => {},
+    })
+    await successor.control(JSON.stringify({
+      t: "auth",
+      hostId: HOME_A,
+      generation: 1,
+      secret: "successor-secret-long-enough",
+    } satisfies RelayControl))
+    expect(successorSent).toEqual([{
+      t: "hello",
+      origin: `https://relay.test/h/${HOME_A}`,
+      base: `/h/${HOME_A}`,
+    }])
+    core.stop()
+  })
 })
 
 type DialedHome = {
@@ -363,24 +538,147 @@ type DialedHome = {
   readonly greeting: Extract<RelayControl, { t: "hello" }>
 }
 
-const dialHome = (relay: Relay, secret: string, answer?: string): Promise<DialedHome> => {
+const dialHome = (
+  relay: Relay,
+  secret: string,
+  answer?: string,
+  generation?: number,
+): Promise<DialedHome> => {
   const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/hosts`)
   return new Promise((resolve, reject) => {
+    let settled = false
+    const finish = (outcome: () => void) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      outcome()
+    }
+    const rejectOnce = (error: Error) => {
+      finish(() => reject(error))
+    }
     socket.addEventListener("open", () => {
-      socket.send(JSON.stringify({ t: "auth", hostId: HOME_A, secret } satisfies RelayControl))
+      socket.send(JSON.stringify({
+        t: "auth",
+        hostId: HOME_A,
+        secret,
+        ...(generation === undefined ? {} : { generation }),
+      }))
     })
     socket.addEventListener("message", (event) => {
       if (typeof event.data !== "string") return
       const control = JSON.parse(event.data) as RelayControl
-      if (control.t === "hello") resolve({ socket, greeting: control })
-      if (control.t === "refused") reject(new Error(control.reason))
+      if (control.t === "hello") finish(() => resolve({ socket, greeting: control }))
+      if (control.t === "refused") rejectOnce(new Error(control.reason))
       if (control.t === "req" && answer !== undefined) {
         socket.send(JSON.stringify({ t: "res", id: control.id, status: 200, headers: {} }))
         socket.send(encodeChunk(control.id, new TextEncoder().encode(answer)))
         socket.send(JSON.stringify({ t: "end", id: control.id }))
       }
     })
-    socket.addEventListener("close", (event) => reject(new Error(`closed ${event.code} ${event.reason}`)))
+    socket.addEventListener("close", (event) => {
+      rejectOnce(new Error(`closed ${event.code} ${event.reason}`))
+    })
+    const timer = setTimeout(() => {
+      if (settled) return
+      rejectOnce(new Error("the home did not authenticate"))
+      socket.close()
+    }, 2_000)
+  })
+}
+
+const nextControl = (
+  socket: WebSocket,
+  types: readonly string[],
+  timeoutMs = 1_000,
+): Promise<Record<string, unknown>> => new Promise((resolve, reject) => {
+  const cleanup = () => {
+    clearTimeout(timer)
+    socket.removeEventListener("message", onMessage)
+    socket.removeEventListener("close", onClose)
+  }
+  const onMessage = (event: MessageEvent) => {
+    if (typeof event.data !== "string") return
+    const control = JSON.parse(event.data) as Record<string, unknown>
+    if (typeof control.t !== "string" || !types.includes(control.t)) return
+    cleanup()
+    resolve(control)
+  }
+  const onClose = (event: CloseEvent) => {
+    cleanup()
+    reject(new Error(`closed ${event.code} ${event.reason}`))
+  }
+  const timer = setTimeout(() => {
+    cleanup()
+    reject(new Error(`no ${types.join("/")} control arrived`))
+  }, timeoutMs)
+  socket.addEventListener("message", onMessage)
+  socket.addEventListener("close", onClose)
+})
+
+const nextClose = (socket: WebSocket, timeoutMs = 2_000): Promise<CloseEvent> =>
+  new Promise((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer)
+      socket.removeEventListener("close", onClose)
+    }
+    const onClose = (event: CloseEvent) => {
+      cleanup()
+      resolve(event)
+    }
+    const timer = setTimeout(() => {
+      cleanup()
+      reject(new Error("the home socket stayed open"))
+    }, timeoutMs)
+    socket.addEventListener("close", onClose)
+  })
+
+type RefusedHome = {
+  readonly control: Extract<RelayControl, { t: "refused" }>
+  readonly close: CloseEvent
+}
+
+const refuseHome = (
+  relay: Relay,
+  secret: string,
+  generation?: unknown,
+): Promise<RefusedHome> => {
+  const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/hosts`)
+  return new Promise((resolve, reject) => {
+    let refusal: Extract<RelayControl, { t: "refused" }> | undefined
+    let settled = false
+    const finish = (outcome: () => void) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      outcome()
+    }
+    socket.addEventListener("open", () => {
+      socket.send(JSON.stringify({
+        t: "auth",
+        hostId: HOME_A,
+        secret,
+        ...(generation === undefined ? {} : { generation }),
+      }))
+    })
+    socket.addEventListener("message", (event) => {
+      if (typeof event.data !== "string") return
+      const control = JSON.parse(event.data) as RelayControl
+      if (control.t === "refused") refusal = control
+      if (control.t === "hello") {
+        finish(() => reject(new Error("the refused home received hello")))
+        socket.close()
+      }
+    })
+    socket.addEventListener("close", (event) => {
+      finish(() => {
+        if (refusal === undefined) reject(new Error(`closed ${event.code} without refusal`))
+        else resolve({ control: refusal, close: event })
+      })
+    })
+    const timer = setTimeout(() => {
+      finish(() => reject(new Error("the refused home stayed open")))
+      socket.close()
+    }, 2_000)
   })
 }
 
@@ -397,6 +695,32 @@ describe("relay ownership fence", () => {
 
     const next = await dialHome(relay, "second-secret-long-enough")
     expect(next.socket.readyState).toBe(WebSocket.OPEN)
+  })
+
+  test("an unfenced relay keeps generationless A and offers no rotation", async () => {
+    const relay = startRelay({ hostname: "127.0.0.1", port: 0 })
+    running.push(relay)
+    expect((await refuseHome(relay, "unsupported-successor", 1)).control.reason).toBe(
+      "another home holds that id",
+    )
+    expect(relay.connectedHomes()).toEqual([])
+
+    const legacy = await dialHome(relay, "legacy-secret-long-enough", "legacy A")
+    expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("legacy A")
+
+    const response = nextControl(legacy.socket, ["rotated", "refused"])
+    const retired = nextClose(legacy.socket)
+    legacy.socket.send(JSON.stringify({
+      t: "rotate",
+      generation: 1,
+      secret: "unused-successor-secret",
+    } satisfies RelayControl))
+    expect(await response).toEqual({ t: "refused", reason: "home rotation refused" })
+    await retired
+    expect(relay.connectedHomes()).toEqual([])
+
+    await dialHome(relay, "another-legacy-secret", "legacy A reclaimed")
+    expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("legacy A reclaimed")
   })
 
   test("two relay instances accept exactly one concurrent first owner", async () => {
@@ -420,6 +744,190 @@ describe("relay ownership fence", () => {
     expect(rejected).toHaveLength(1)
     expect(String(rejected[0]!.reason)).toMatch(/another home holds that id/)
     expect(relays.reduce((count, relay) => count + relay.connectedHomes().length, 0)).toBe(1)
+  })
+
+  test("malformed authentication generations never create a durable owner", async () => {
+    const relay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      homeFences: createMemoryHomeFenceStore(),
+    })
+    running.push(relay)
+    const malformed: unknown[] = [null, -1, 0.5, Number.MAX_SAFE_INTEGER + 1, "1"]
+
+    for (const generation of malformed) {
+      const refused = await refuseHome(relay, "malformed-generation-secret", generation)
+      expect(refused.control.reason).toBe("malformed home")
+      expect(relay.connectedHomes()).toEqual([])
+    }
+
+    await dialHome(relay, "legacy-owner-long-enough", "legacy owner")
+    expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("legacy owner")
+  })
+
+  test("only a registered generation-zero owner can rotate to generation one", async () => {
+    const relay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      publicUrl: "https://relay.test",
+      homeFences: createMemoryHomeFenceStore(),
+    })
+    running.push(relay)
+    const successorSecret = "successor-secret-long-enough"
+
+    await expect(dialHome(relay, successorSecret, undefined, 1)).rejects.toThrow(
+      /another home holds that id/,
+    )
+    expect(relay.connectedHomes()).toEqual([])
+
+    const standing = await dialHome(relay, "standing-secret-long-enough", "standing owner")
+    expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("standing owner")
+    const rotated = nextControl(standing.socket, ["rotated", "refused"])
+    const retired = nextClose(standing.socket)
+    standing.socket.send(JSON.stringify({
+      t: "rotate",
+      generation: 1,
+      secret: successorSecret,
+    }))
+    expect(await rotated).toEqual({ t: "rotated", generation: 1 })
+    expect((await retired).code).toBe(4001)
+    expect(relay.connectedHomes()).toEqual([])
+
+    const successor = await dialHome(relay, successorSecret, "successor owner", 1)
+    expect(successor.greeting).toEqual({
+      t: "hello",
+      origin: `https://relay.test/h/${HOME_A}`,
+      base: `/h/${HOME_A}`,
+    })
+    expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("successor owner")
+    await expect(dialHome(relay, "standing-secret-long-enough")).rejects.toThrow(
+      /another home holds that id/,
+    )
+  })
+
+  test("invalid rotation targets retire their socket without changing the durable owner", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-relay-fence-"))
+    temporaryDirectories.push(directory)
+    const registryPath = join(directory, "fences.sqlite")
+    const firstStore = openSqliteHomeFenceStore(registryPath)
+    openedFenceStores.push(firstStore)
+    const firstRelay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      homeFences: firstStore,
+    })
+    running.push(firstRelay)
+    const standingSecret = "standing-secret-long-enough"
+    const invalidRotations: readonly Record<string, unknown>[] = [
+      { t: "rotate", generation: 0, secret: "stale-successor-secret" },
+      { t: "rotate", generation: 2, secret: "skipped-successor-secret" },
+      { t: "rotate", generation: 1.5, secret: "fractional-successor-secret" },
+      { t: "rotate", generation: null, secret: "null-generation-secret" },
+      { t: "rotate", generation: 1, secret: null },
+      { t: "rotate", generation: 1, secret: "too-short" },
+      { t: "rotate", generation: 1, secret: "x".repeat(4097) },
+      { t: "rotate", generation: 1, secret: standingSecret },
+    ]
+
+    for (const rotation of invalidRotations) {
+      const standing = await dialHome(firstRelay, standingSecret)
+      const outcome = nextControl(standing.socket, ["rotated", "refused"], 2_000)
+      const retired = nextClose(standing.socket)
+
+      standing.socket.send(JSON.stringify(rotation))
+      expect(await outcome).toEqual({ t: "refused", reason: "home rotation refused" })
+      expect((await retired).code).toBe(4403)
+      expect(firstRelay.connectedHomes()).toEqual([])
+    }
+
+    await firstRelay.stop()
+    running.splice(running.indexOf(firstRelay), 1)
+    firstStore.close()
+    openedFenceStores.splice(openedFenceStores.indexOf(firstStore), 1)
+
+    const secondStore = openSqliteHomeFenceStore(registryPath)
+    openedFenceStores.push(secondStore)
+    const secondRelay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      homeFences: secondStore,
+    })
+    running.push(secondRelay)
+    expect((await refuseHome(secondRelay, "stale-successor-secret", 0)).control.reason).toBe(
+      "another home holds that id",
+    )
+    expect((await refuseHome(secondRelay, "skipped-successor-secret", 2)).control.reason).toBe(
+      "another home holds that id",
+    )
+    expect((await refuseHome(secondRelay, standingSecret, 1)).control.reason).toBe(
+      "another home holds that id",
+    )
+
+    await dialHome(secondRelay, standingSecret, "standing owner remains")
+    expect(await (await fetch(`${secondRelay.url}/h/${HOME_A}/`)).text()).toBe(
+      "standing owner remains",
+    )
+  })
+
+  test("an old authentication completing during rotation never becomes routable", async () => {
+    const authority = createMemoryHomeFenceStore()
+    const staleAuthenticationEntered = deferred<void>()
+    const releaseStaleAuthentication = deferred<void>()
+    const rotationEntered = deferred<void>()
+    const releaseRotation = deferred<void>()
+    let authentications = 0
+    const homeFences: HomeFenceStore = {
+      authenticateOrRegister: async (candidate) => {
+        authentications += 1
+        if (authentications !== 2) return authority.authenticateOrRegister(candidate)
+        staleAuthenticationEntered.resolve()
+        await releaseStaleAuthentication.promise
+        return { kind: "accepted", fence: candidate }
+      },
+      rotate: async (current, successor) => {
+        rotationEntered.resolve()
+        await releaseRotation.promise
+        return authority.rotate(current, successor)
+      },
+    }
+    const relay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      publicUrl: "https://relay.test",
+      homeFences,
+    })
+    running.push(relay)
+    const standingSecret = "standing-secret-long-enough"
+    const successorSecret = "successor-secret-long-enough"
+    const standing = await dialHome(relay, standingSecret, "standing owner")
+
+    const stale = dialHome(relay, standingSecret, "stale zombie")
+    await staleAuthenticationEntered.promise
+    const rotated = nextControl(standing.socket, ["rotated", "refused"])
+    const retired = nextClose(standing.socket)
+    standing.socket.send(JSON.stringify({
+      t: "rotate",
+      generation: 1,
+      secret: successorSecret,
+    } satisfies RelayControl))
+    await rotationEntered.promise
+
+    releaseStaleAuthentication.resolve()
+    await expect(stale).rejects.toThrow(/home ownership changed/)
+    expect(relay.connectedHomes()).toEqual([])
+    const transitioning = await fetch(`${relay.url}/h/${HOME_A}/`)
+    expect(transitioning.status).toBe(502)
+    expect(await transitioning.json()).toEqual({
+      error: { code: "home-away", message: "Tend at home is not connected." },
+    })
+
+    releaseRotation.resolve()
+    expect(await rotated).toEqual({ t: "rotated", generation: 1 })
+    await retired
+    expect(relay.connectedHomes()).toEqual([])
+
+    await dialHome(relay, successorSecret, "successor owner", 1)
+    expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("successor owner")
   })
 
   test("a registered owner survives a Bun relay and registry restart", async () => {
@@ -468,6 +976,148 @@ describe("relay ownership fence", () => {
     expect(await (await fetch(`${secondRelay.url}/h/${HOME_A}/`)).text()).toBe("after restart")
   })
 
+  test("successor authentication recovers a durable rotation whose receipt was lost", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-relay-fence-"))
+    temporaryDirectories.push(directory)
+    const registryPath = join(directory, "fences.sqlite")
+    const standingSecret = "standing-secret-long-enough"
+    const successorSecret = "successor-secret-long-enough"
+
+    const firstStore = openSqliteHomeFenceStore(registryPath)
+    openedFenceStores.push(firstStore)
+    const firstRelay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      publicUrl: "https://relay.test",
+      homeFences: firstStore,
+    })
+    running.push(firstRelay)
+    const standing = await dialHome(firstRelay, standingSecret, "before rotation")
+    expect(await (await fetch(`${firstRelay.url}/h/${HOME_A}/`)).text()).toBe("before rotation")
+    const retired = nextClose(standing.socket)
+    standing.socket.send(JSON.stringify({
+      t: "rotate",
+      generation: 1,
+      secret: successorSecret,
+    } satisfies RelayControl))
+    await retired
+    expect(firstRelay.connectedHomes()).toEqual([])
+
+    await firstRelay.stop()
+    running.splice(running.indexOf(firstRelay), 1)
+    firstStore.close()
+    openedFenceStores.splice(openedFenceStores.indexOf(firstStore), 1)
+
+    const secondStore = openSqliteHomeFenceStore(registryPath)
+    openedFenceStores.push(secondStore)
+    const secondRelay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      publicUrl: "https://relay.test",
+      homeFences: secondStore,
+    })
+    running.push(secondRelay)
+
+    const refused = await refuseHome(secondRelay, standingSecret)
+    expect(refused.control).toEqual({ t: "refused", reason: "another home holds that id" })
+    expect(secondRelay.connectedHomes()).toEqual([])
+
+    const successor = await dialHome(secondRelay, successorSecret, "after rotation", 1)
+    expect(successor.greeting).toEqual({
+      t: "hello",
+      origin: `https://relay.test/h/${HOME_A}`,
+      base: `/h/${HOME_A}`,
+    })
+    expect(await (await fetch(`${secondRelay.url}/h/${HOME_A}/`)).text()).toBe("after rotation")
+  })
+
+  test("a restarted generation-one owner can rotate again and only generation two survives", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-relay-fence-"))
+    temporaryDirectories.push(directory)
+    const registryPath = join(directory, "fences.sqlite")
+    const secrets = [
+      "generation-zero-secret-long-enough",
+      "generation-one-secret-long-enough",
+      "generation-two-secret-long-enough",
+    ] as const
+
+    const firstStore = openSqliteHomeFenceStore(registryPath)
+    openedFenceStores.push(firstStore)
+    const firstRelay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      publicUrl: "https://relay.test",
+      homeFences: firstStore,
+    })
+    running.push(firstRelay)
+    expect((await refuseHome(firstRelay, secrets[1], 1)).control.reason).toBe(
+      "another home holds that id",
+    )
+
+    const generationZero = await dialHome(firstRelay, secrets[0])
+    const firstRotation = nextControl(generationZero.socket, ["rotated", "refused"], 2_000)
+    const firstRetirement = nextClose(generationZero.socket)
+    generationZero.socket.send(JSON.stringify({
+      t: "rotate",
+      generation: 1,
+      secret: secrets[1],
+    } satisfies RelayControl))
+    expect(await firstRotation).toEqual({ t: "rotated", generation: 1 })
+    expect((await firstRetirement).code).toBe(4001)
+
+    await firstRelay.stop()
+    running.splice(running.indexOf(firstRelay), 1)
+    firstStore.close()
+    openedFenceStores.splice(openedFenceStores.indexOf(firstStore), 1)
+
+    const secondStore = openSqliteHomeFenceStore(registryPath)
+    openedFenceStores.push(secondStore)
+    const secondRelay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      publicUrl: "https://relay.test",
+      homeFences: secondStore,
+    })
+    running.push(secondRelay)
+    const generationOne = await dialHome(secondRelay, secrets[1], "generation one", 1)
+    expect(generationOne.greeting).toEqual(generationZero.greeting)
+    expect(await (await fetch(`${secondRelay.url}/h/${HOME_A}/`)).text()).toBe("generation one")
+    const secondRotation = nextControl(generationOne.socket, ["rotated", "refused"], 2_000)
+    const secondRetirement = nextClose(generationOne.socket)
+    generationOne.socket.send(JSON.stringify({
+      t: "rotate",
+      generation: 2,
+      secret: secrets[2],
+    } satisfies RelayControl))
+    expect(await secondRotation).toEqual({ t: "rotated", generation: 2 })
+    expect((await secondRetirement).code).toBe(4001)
+
+    await secondRelay.stop()
+    running.splice(running.indexOf(secondRelay), 1)
+    secondStore.close()
+    openedFenceStores.splice(openedFenceStores.indexOf(secondStore), 1)
+
+    const thirdStore = openSqliteHomeFenceStore(registryPath)
+    openedFenceStores.push(thirdStore)
+    const thirdRelay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      publicUrl: "https://relay.test",
+      homeFences: thirdStore,
+    })
+    running.push(thirdRelay)
+    expect((await refuseHome(thirdRelay, secrets[0])).control.reason).toBe(
+      "another home holds that id",
+    )
+    expect((await refuseHome(thirdRelay, secrets[1], 1)).control.reason).toBe(
+      "another home holds that id",
+    )
+
+    const generationTwo = await dialHome(thirdRelay, secrets[2], "generation two", 2)
+    expect(generationTwo.greeting).toEqual(generationZero.greeting)
+    expect(await (await fetch(`${thirdRelay.url}/h/${HOME_A}/`)).text()).toBe("generation two")
+  })
+
   test("two Bun relays sharing a registry accept exactly one concurrent first owner", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-relay-fence-"))
     temporaryDirectories.push(directory)
@@ -496,6 +1146,123 @@ describe("relay ownership fence", () => {
     expect(rejected).toHaveLength(1)
     expect(String(rejected[0]!.reason)).toMatch(/another home holds that id/)
     expect(relays.reduce((count, relay) => count + relay.connectedHomes().length, 0)).toBe(1)
+  })
+
+  test("two SQLite-backed relays racing different successors persist one winner", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-relay-fence-"))
+    temporaryDirectories.push(directory)
+    const registryPath = join(directory, "fences.sqlite")
+    const stores = [
+      openSqliteHomeFenceStore(registryPath),
+      openSqliteHomeFenceStore(registryPath),
+    ]
+    openedFenceStores.push(...stores)
+    const relays = stores.map((homeFences) => startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      publicUrl: "https://relay.test",
+      homeFences,
+    }))
+    running.push(...relays)
+    const standingSecret = "standing-secret-long-enough"
+    const successorSecrets = [
+      "first-successor-secret-long-enough",
+      "second-successor-secret-long-enough",
+    ] as const
+    const predecessors = await Promise.all(relays.map((relay) => dialHome(relay, standingSecret)))
+    const outcomes = predecessors.map((predecessor) => nextControl(
+      predecessor.socket,
+      ["rotated", "refused"],
+      2_000,
+    ))
+    const retired = predecessors.map((predecessor) => nextClose(predecessor.socket))
+
+    predecessors.forEach((predecessor, index) => {
+      predecessor.socket.send(JSON.stringify({
+        t: "rotate",
+        generation: 1,
+        secret: successorSecrets[index]!,
+      } satisfies RelayControl))
+    })
+    const controls = await Promise.all(outcomes)
+    expect(controls.map((control) => control.t).sort()).toEqual(["refused", "rotated"])
+    await Promise.all(retired)
+    expect(relays.flatMap((relay) => relay.connectedHomes())).toEqual([])
+    const winner = controls.findIndex((control) => control.t === "rotated")
+    const loser = winner === 0 ? 1 : 0
+
+    for (const relay of relays) {
+      await relay.stop()
+      running.splice(running.indexOf(relay), 1)
+    }
+    for (const store of stores) {
+      store.close()
+      openedFenceStores.splice(openedFenceStores.indexOf(store), 1)
+    }
+
+    const restartedStore = openSqliteHomeFenceStore(registryPath)
+    openedFenceStores.push(restartedStore)
+    const restartedRelay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      publicUrl: "https://relay.test",
+      homeFences: restartedStore,
+    })
+    running.push(restartedRelay)
+    expect((await refuseHome(restartedRelay, standingSecret)).control.reason).toBe(
+      "another home holds that id",
+    )
+    expect((await refuseHome(restartedRelay, successorSecrets[loser]!, 1)).control.reason).toBe(
+      "another home holds that id",
+    )
+
+    const successor = await dialHome(
+      restartedRelay,
+      successorSecrets[winner]!,
+      "durable rotation winner",
+      1,
+    )
+    expect(successor.greeting).toEqual({
+      t: "hello",
+      origin: `https://relay.test/h/${HOME_A}`,
+      base: `/h/${HOME_A}`,
+    })
+    expect(await (await fetch(`${restartedRelay.url}/h/${HOME_A}/`)).text()).toBe(
+      "durable rotation winner",
+    )
+  })
+
+  test("SQLite accepts an exact committed successor replay and preserves it across reopen", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-relay-fence-"))
+    temporaryDirectories.push(directory)
+    const registryPath = join(directory, "fences.sqlite")
+    const current = { homeId: HOME_A, generation: 0, secretDigest: "a".repeat(64) }
+    const successor = { homeId: HOME_A, generation: 1, secretDigest: "b".repeat(64) }
+
+    const firstStore = openSqliteHomeFenceStore(registryPath)
+    openedFenceStores.push(firstStore)
+    expect(await firstStore.authenticateOrRegister(current)).toEqual({
+      kind: "accepted",
+      fence: current,
+    })
+    expect(await firstStore.rotate(current, successor)).toEqual({
+      kind: "accepted",
+      fence: successor,
+    })
+    firstStore.close()
+    openedFenceStores.splice(openedFenceStores.indexOf(firstStore), 1)
+
+    const reopenedStore = openSqliteHomeFenceStore(registryPath)
+    openedFenceStores.push(reopenedStore)
+    expect(await reopenedStore.rotate(current, successor)).toEqual({
+      kind: "accepted",
+      fence: successor,
+    })
+    expect(await reopenedStore.authenticateOrRegister(current)).toEqual({ kind: "refused" })
+    expect(await reopenedStore.authenticateOrRegister(successor)).toEqual({
+      kind: "accepted",
+      fence: successor,
+    })
   })
 
   test("a corrupt existing registry fails closed without being reset", async () => {

@@ -351,7 +351,11 @@ describe("the live code on the link", () => {
     })
     link.connect()
     fake.emit("open")
-    expect(JSON.parse(String(fake.sent[0])).t).toBe("auth")
+    expect(JSON.parse(String(fake.sent[0]))).toEqual({
+      t: "auth",
+      hostId: HOME,
+      secret: "0".repeat(64),
+    })
     /* Stored before the greeting: nothing rides a connecting socket. */
     link.setCode("d1".repeat(32), 1_000)
     expect(fake.sent).toHaveLength(1)

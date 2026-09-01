@@ -10,7 +10,11 @@ export const HOME_ID_PATTERN = /^[a-z2-7]{26}$/
 
 export type RelayControl =
   /** The home's first frame: who it is. */
-  | { t: "auth"; hostId: string; secret: string }
+  | { t: "auth"; hostId: string; secret: string; generation?: number }
+  /** An authenticated owner proposes its already-staged successor. */
+  | { t: "rotate"; generation: number; secret: string }
+  /** The durable successor stands. The retiring socket closes next. */
+  | { t: "rotated"; generation: number }
   /** The relay's answer: where the phone reaches this home. */
   | { t: "hello"; origin: string; base: string }
   | {

@@ -6,7 +6,13 @@ import { closeSync, constants, lstatSync, openSync } from "node:fs"
 import { dirname, isAbsolute } from "node:path"
 
 import { HOME_ID_PATTERN } from "./frames"
-import type { HomeFence, HomeFenceAuthentication, HomeFenceStore } from "./home-fence"
+import {
+  isImmediateHomeFenceSuccessor,
+  sameHomeFence,
+  type HomeFence,
+  type HomeFenceAuthentication,
+  type HomeFenceStore,
+} from "./home-fence"
 
 const SCHEMA_VERSION = 1
 const HOME_FENCES_SCHEMA = `CREATE TABLE home_fences (
@@ -155,9 +161,15 @@ export const openSqliteHomeFenceStore = (path: string): SqliteHomeFenceStore => 
       INSERT INTO home_fences (home_id, generation, secret_digest)
       VALUES (?, ?, ?)
     `)
+    const update = database.query<void, [number, string, string, number, string]>(`
+      UPDATE home_fences
+      SET generation = ?, secret_digest = ?
+      WHERE home_id = ? AND generation = ? AND secret_digest = ?
+    `)
     const authenticateOrRegister = database.transaction((candidate: HomeFence): HomeFenceAuthentication => {
       const standing = find.get(candidate.homeId)
       if (standing === null) {
+        if (candidate.generation !== 0) return { kind: "refused" }
         insert.run(candidate.homeId, candidate.generation, candidate.secretDigest)
         return { kind: "accepted", fence: { ...candidate } }
       }
@@ -170,17 +182,42 @@ export const openSqliteHomeFenceStore = (path: string): SqliteHomeFenceStore => 
       }
       return { kind: "accepted", fence }
     })
+    const rotate = database.transaction((
+      current: HomeFence,
+      successor: HomeFence,
+    ): HomeFenceAuthentication => {
+      if (!isImmediateHomeFenceSuccessor(current, successor)) return { kind: "refused" }
+      const standingRow = find.get(current.homeId)
+      if (standingRow === null) return { kind: "refused" }
+      const standing = decodeFence(standingRow)
+      if (sameHomeFence(standing, successor)) return { kind: "accepted", fence: standing }
+      if (!sameHomeFence(standing, current)) return { kind: "refused" }
+      const changed = update.run(
+        successor.generation,
+        successor.secretDigest,
+        current.homeId,
+        current.generation,
+        current.secretDigest,
+      )
+      if (changed.changes !== 1) throw new Error("relay fence changed during rotation")
+      return { kind: "accepted", fence: { ...successor } }
+    })
 
     return {
       authenticateOrRegister: async (candidate) => {
         if (!open) throw new Error("relay fence registry is closed")
         return authenticateOrRegister.immediate(candidate)
       },
+      rotate: async (current, successor) => {
+        if (!open) throw new Error("relay fence registry is closed")
+        return rotate.immediate(current, successor)
+      },
       close: () => {
         if (!open) return
         open = false
         find.finalize()
         insert.finalize()
+        update.finalize()
         database.close()
       },
     }

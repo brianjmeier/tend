@@ -14,7 +14,7 @@ import {
   sha256Hex,
   type RelayControl,
 } from "./frames"
-import type { HomeFenceAuthentication, HomeFenceStore } from "./home-fence"
+import type { HomeFence, HomeFenceAuthentication, HomeFenceStore } from "./home-fence"
 
 export const RELAY_HOSTS_PATH = "/hosts"
 export const RELAY_PATH_PREFIX = "/h/"
@@ -55,6 +55,7 @@ type Pending = {
 
 export type Home = {
   readonly id: string
+  readonly generation: number
   readonly secretDigest: string
   readonly socket: HomeSocket
   readonly pending: Map<number, Pending>
@@ -186,6 +187,8 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   const allowedHomes = new Set(options.allowedHomes ?? [])
   const homeFences = options.homeFences
   const homes = new Map<string, Home>()
+  const transitionEpochs = new Map<string, number>()
+  const transitioningHomes = new Set<string>()
   const pairAttempts = new Map<string, number[]>()
   const tickets = new Map<string, () => void>()
   const endStream = (controller: ReadableStreamDefaultController<Uint8Array> | undefined, reason: string) => {
@@ -454,8 +457,16 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     return { t: "hello", origin, base }
   }
 
-  const register = (socket: HomeSocket, id: string, secretDigest: string): Home => {
-    const home: Home = { id, secretDigest, socket, pending: new Map(), nextRequest: 1, lastHeard: now() }
+  const register = (socket: HomeSocket, id: string, generation: number, secretDigest: string): Home => {
+    const home: Home = {
+      id,
+      generation,
+      secretDigest,
+      socket,
+      pending: new Map(),
+      nextRequest: 1,
+      lastHeard: now(),
+    }
     homes.set(id, home)
     return home
   }
@@ -466,11 +477,29 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     /* Frames are heard in order even though a digest is asynchronous. */
     let queue: Promise<void> = Promise.resolve()
 
-    const refuse = (reason: string, code: number) => {
+    const terminate = (control: RelayControl, code: number, reason: string) => {
       if (ended) return
       ended = true
-      socket.send(JSON.stringify({ t: "refused", reason } satisfies RelayControl))
-      socket.close(code, reason)
+      try {
+        socket.send(JSON.stringify(control))
+      } catch {
+        /* the durable result, not delivery of its receipt, is authoritative */
+      }
+      try {
+        socket.close(code, reason)
+      } catch {
+        /* already gone */
+      }
+    }
+
+    const refuse = (reason: string, code: number) => {
+      terminate({ t: "refused", reason }, code, reason)
+    }
+
+    const removeHome = (reason: string) => {
+      if (home === undefined) return
+      dropHome(home, reason)
+      home = undefined
     }
 
     const authenticationUnavailable = () => {
@@ -483,17 +512,29 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     }
 
     const authenticate = async (control: RelayControl & { t: "auth" }) => {
+      const generation = control.generation === undefined ? 0 : control.generation
+      const authenticationEpoch = transitionEpochs.get(control.hostId) ?? 0
       if (
         !HOME_ID_PATTERN.test(control.hostId) ||
         typeof control.secret !== "string" ||
         control.secret.length < 16 ||
-        control.secret.length > 4096
+        control.secret.length > 4096 ||
+        !Number.isSafeInteger(generation) ||
+        generation < 0
       ) {
         refuse("malformed home", 4400)
         return
       }
       if (allowedHomes.size > 0 && !allowedHomes.has(control.hostId)) {
         refuse("home not allowed", 4403)
+        return
+      }
+      if (homeFences === undefined && generation !== 0) {
+        refuse("another home holds that id", 4403)
+        return
+      }
+      if (transitioningHomes.has(control.hostId)) {
+        refuse("home ownership is changing", 4403)
         return
       }
       let secretDigest: string
@@ -504,31 +545,62 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         return
       }
       if (ended) return
+      if (
+        transitioningHomes.has(control.hostId) ||
+        (transitionEpochs.get(control.hostId) ?? 0) !== authenticationEpoch
+      ) {
+        refuse("home ownership changed", 4403)
+        return
+      }
       let standing = homes.get(control.hostId)
-      if (standing !== undefined && standing.secretDigest !== secretDigest) {
+      if (
+        standing !== undefined &&
+        (standing.generation !== generation || standing.secretDigest !== secretDigest)
+      ) {
         refuse("another home holds that id", 4403)
         return
       }
+      let authenticatedFence: HomeFence = { homeId: control.hostId, generation, secretDigest }
       if (homeFences !== undefined) {
         let authenticated: HomeFenceAuthentication
         try {
           authenticated = await homeFences.authenticateOrRegister({
             homeId: control.hostId,
-            generation: 0,
+            generation,
             secretDigest,
           })
         } catch {
           authenticationUnavailable()
           return
         }
+        if (ended) return
+        if (
+          transitioningHomes.has(control.hostId) ||
+          (transitionEpochs.get(control.hostId) ?? 0) !== authenticationEpoch
+        ) {
+          refuse("home ownership changed", 4403)
+          return
+        }
         if (authenticated.kind === "refused") {
           refuse("another home holds that id", 4403)
           return
         }
+        if (
+          authenticated.fence.homeId !== control.hostId ||
+          authenticated.fence.generation !== generation ||
+          authenticated.fence.secretDigest !== secretDigest
+        ) {
+          authenticationUnavailable()
+          return
+        }
+        authenticatedFence = authenticated.fence
       }
       if (ended) return
       standing = homes.get(control.hostId)
-      if (standing !== undefined && standing.secretDigest !== secretDigest) {
+      if (
+        standing !== undefined &&
+        (standing.generation !== generation || standing.secretDigest !== secretDigest)
+      ) {
         refuse("another home holds that id", 4403)
         return
       }
@@ -537,14 +609,93 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         dropHome(standing, "the home reconnected")
         standing.socket.close(4000, "replaced")
       }
-      home = register(socket, control.hostId, secretDigest)
+      home = register(
+        socket,
+        authenticatedFence.homeId,
+        authenticatedFence.generation,
+        authenticatedFence.secretDigest,
+      )
       options.onHome?.(home)
       socket.send(JSON.stringify(greeting(home, request)))
     }
 
     const malformedHomeFrame = () => {
-      if (home !== undefined) dropHome(home, "malformed home frame")
+      removeHome("malformed home frame")
       refuse("malformed home frame", 4400)
+    }
+
+    const rotateHome = async (control: RelayControl & { t: "rotate" }) => {
+      const current = home
+      if (current === undefined) return
+      if (
+        homes.get(current.id) !== current ||
+        homeFences === undefined ||
+        typeof control.secret !== "string" ||
+        control.secret.length < 16 ||
+        control.secret.length > 4096 ||
+        !Number.isSafeInteger(control.generation) ||
+        current.generation >= Number.MAX_SAFE_INTEGER ||
+        control.generation !== current.generation + 1 ||
+        transitioningHomes.has(current.id)
+      ) {
+        removeHome("home rotation refused")
+        refuse("home rotation refused", 4403)
+        return
+      }
+
+      transitioningHomes.add(current.id)
+      transitionEpochs.set(current.id, (transitionEpochs.get(current.id) ?? 0) + 1)
+      removeHome("home ownership changing")
+      try {
+        let successorDigest: string
+        try {
+          successorDigest = await sha256Hex(control.secret)
+        } catch {
+          removeHome("home rotation authority unavailable")
+          authenticationUnavailable()
+          return
+        }
+        if (successorDigest === current.secretDigest) {
+          removeHome("home rotation refused")
+          refuse("home rotation refused", 4403)
+          return
+        }
+        const successor: HomeFence = {
+          homeId: current.id,
+          generation: control.generation,
+          secretDigest: successorDigest,
+        }
+        let rotated: HomeFenceAuthentication
+        try {
+          rotated = await homeFences.rotate({
+            homeId: current.id,
+            generation: current.generation,
+            secretDigest: current.secretDigest,
+          }, successor)
+        } catch {
+          removeHome("home rotation authority unavailable")
+          authenticationUnavailable()
+          return
+        }
+        if (rotated.kind === "refused") {
+          removeHome("home ownership changed")
+          refuse("another home holds that id", 4403)
+          return
+        }
+        if (
+          rotated.fence.homeId !== successor.homeId ||
+          rotated.fence.generation !== successor.generation ||
+          rotated.fence.secretDigest !== successor.secretDigest
+        ) {
+          removeHome("home rotation authority unavailable")
+          authenticationUnavailable()
+          return
+        }
+        removeHome("home ownership rotated")
+        terminate({ t: "rotated", generation: successor.generation }, 4001, "rotated")
+      } finally {
+        transitioningHomes.delete(current.id)
+      }
     }
 
     const hear = (control: RelayControl) => {
@@ -646,6 +797,10 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
             await authenticate(control)
             return
           }
+          if (control.t === "rotate") {
+            await rotateHome(control)
+            return
+          }
           hear(control)
         })
         return queue
@@ -694,7 +849,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     lookup,
     homeOpened: (socket, request) => session(socket, request),
     adoptHome: (socket, known) => {
-      const home = register(socket, known.id, known.secretDigest)
+      const home = register(socket, known.id, 0, known.secretDigest)
       if (known.codeDigest !== undefined) {
         home.codeDigest = known.codeDigest
         if (known.codeExpiresAt !== undefined) home.codeExpiresAt = known.codeExpiresAt
