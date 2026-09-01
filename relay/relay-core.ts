@@ -120,7 +120,14 @@ export type RelayCore = {
   /** A socket the runtime kept across a nap, already authenticated. */
   adoptHome(
     socket: HomeSocket,
-    home: { id: string; secretDigest: string; codeDigest?: string; codeExpiresAt?: number },
+    home: {
+      id: string
+      generation?: number
+      secretDigest: string
+      codeDigest?: string
+      codeExpiresAt?: number
+    },
+    replaceExisting?: boolean,
   ): HomeSession
   connectedHomes(): readonly string[]
   /** Drop homes that fell silent; ping the rest. */
@@ -615,7 +622,13 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         authenticatedFence.generation,
         authenticatedFence.secretDigest,
       )
-      options.onHome?.(home)
+      try {
+        options.onHome?.(home)
+      } catch {
+        removeHome("home attachment unavailable")
+        authenticationUnavailable()
+        return
+      }
       socket.send(JSON.stringify(greeting(home, request)))
     }
 
@@ -718,7 +731,16 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
             if (control.expiresAt === undefined) delete home.codeExpiresAt
             else home.codeExpiresAt = control.expiresAt
           }
-          options.onCode?.(home)
+          try {
+            options.onCode?.(home)
+          } catch {
+            removeHome("home attachment unavailable")
+            terminate(
+              { t: "refused", reason: "home attachment unavailable" },
+              1011,
+              "home attachment unavailable",
+            )
+          }
           return
         }
         case "res": {
@@ -848,8 +870,15 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     },
     lookup,
     homeOpened: (socket, request) => session(socket, request),
-    adoptHome: (socket, known) => {
-      const home = register(socket, known.id, 0, known.secretDigest)
+    adoptHome: (socket, known, replaceExisting = false) => {
+      if (replaceExisting) {
+        const standing = homes.get(known.id)
+        if (standing !== undefined) {
+          dropHome(standing, "the home was reconstructed twice")
+          standing.socket.close(4000, "replaced")
+        }
+      }
+      const home = register(socket, known.id, known.generation ?? 0, known.secretDigest)
       if (known.codeDigest !== undefined) {
         home.codeDigest = known.codeDigest
         if (known.codeExpiresAt !== undefined) home.codeExpiresAt = known.codeExpiresAt
