@@ -20,10 +20,14 @@ import {
   createRelayCore,
   RELAY_HOSTS_PATH,
   RELAY_LOOKUP_PATH,
-  type Home,
   type HomeSession,
   type RelayCore,
 } from "./relay-core"
+import {
+  configureWorkerHomeFences,
+  rememberWorkerHome,
+  restoreWorkerHome,
+} from "./worker-home-fence"
 
 type Env = {
   RELAY: DurableObjectNamespace
@@ -32,17 +36,8 @@ type Env = {
   TEND_RELAY_PUBLIC_URL?: string
   TEND_RELAY_DOMAIN?: string
   ALLOWED_HOMES?: string
+  TEND_RELAY_HOME_FENCES?: string
 }
-
-type Remembered = { id: string; secretDigest: string; codeDigest?: string; codeExpiresAt?: number }
-
-/** What a socket must remember for a nap: the home, and its live code. */
-const remembered = (home: Home): Remembered => ({
-  id: home.id,
-  secretDigest: home.secretDigest,
-  ...(home.codeDigest === undefined ? {} : { codeDigest: home.codeDigest }),
-  ...(home.codeExpiresAt === undefined ? {} : { codeExpiresAt: home.codeExpiresAt }),
-})
 
 /** Every home dials the one door, so one object is the whole relay. */
 const DOOR = "the-door"
@@ -57,6 +52,10 @@ export class TendRelayDoor extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
+    const homeFenceConfiguration = configureWorkerHomeFences(
+      ctx.storage,
+      env.TEND_RELAY_HOME_FENCES,
+    )
     const allowedHomes = (env.ALLOWED_HOMES ?? "")
       .split(",")
       .map((hostId) => hostId.trim())
@@ -65,19 +64,18 @@ export class TendRelayDoor extends DurableObject<Env> {
       ...(env.TEND_RELAY_PUBLIC_URL === undefined ? {} : { publicUrl: env.TEND_RELAY_PUBLIC_URL }),
       ...(env.TEND_RELAY_DOMAIN === undefined ? {} : { domain: env.TEND_RELAY_DOMAIN }),
       allowedHomes,
+      ...(homeFenceConfiguration.kind === "fenced"
+        ? { homeFences: homeFenceConfiguration.homeFences }
+        : {}),
       report: (message) => console.error(message),
       streamEnding: "close",
-      onHome: (home) => (home.socket as WebSocket).serializeAttachment(remembered(home)),
-      onCode: (home) => (home.socket as WebSocket).serializeAttachment(remembered(home)),
+      onHome: (home) => rememberWorkerHome(home, homeFenceConfiguration),
+      onCode: (home) => rememberWorkerHome(home, homeFenceConfiguration),
     })
     /* Waking from a nap: the sockets survived, the memory of them did not. */
     for (const ws of ctx.getWebSockets()) {
-      const remembered = ws.deserializeAttachment() as Remembered | null | undefined
-      if (remembered === null || remembered === undefined) {
-        ws.close(4401, "auth first")
-        continue
-      }
-      this.sessions.set(ws, this.core.adoptHome(ws, remembered))
+      const session = restoreWorkerHome(this.core, ws, homeFenceConfiguration)
+      if (session !== undefined) this.sessions.set(ws, session)
     }
   }
 

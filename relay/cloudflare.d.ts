@@ -20,6 +20,16 @@ interface DurableObjectState {
   acceptWebSocket(ws: WebSocket, tags?: string[]): void
   getWebSockets(tag?: string): WebSocket[]
   readonly id: { toString(): string }
+  readonly storage: DurableObjectStorage
+}
+
+interface DurableObjectStorage {
+  readonly kv: {
+    get<T = unknown>(key: string): T | undefined
+    put(key: string, value: unknown): void
+    list<T = unknown>(options?: { prefix?: string; limit?: number }): Map<string, T>
+  }
+  transactionSync<T>(callback: () => T): T
 }
 
 interface WebSocket {
