@@ -24,7 +24,7 @@ use std::{
     },
 };
 
-use daemon::{DaemonBootstrap, DaemonCoordinator};
+use daemon::{DaemonBootstrap, DaemonCoordinator, DaemonOwner};
 use launch_agent::LaunchAgent;
 use preferences::{PreferencesIssue, PreferencesStore};
 use serde::Serialize;
@@ -244,6 +244,7 @@ fn native_bootstrap(state: State<'_, NativeState>) -> Result<NativeBootstrap, Se
     let settings = state.settings.load_or_create()?;
     let login_autostart_enabled = state.refresh_launch_agent(&settings);
     let daemon = state.daemon.ensure(
+        DaemonOwner::Shell,
         &state.socket_path,
         &settings,
         &state.linux_runtime_path,

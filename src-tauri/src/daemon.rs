@@ -44,6 +44,14 @@ enum EnsureAction {
     Fail,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum DaemonOwner {
+    #[default]
+    Unknown,
+    Shell,
+    LaunchAgent,
+}
+
 /// What a bootstrap does about whatever is on the socket.
 ///
 /// The one interesting row is `Connected(Mismatch)`: a daemon left running by a
@@ -140,6 +148,7 @@ impl DaemonBootstrap {
 
 #[derive(Debug, Default)]
 struct EnsureState {
+    owner: DaemonOwner,
     last_spawn_attempt: Option<Instant>,
     /// Retained only until matching health proves the detached daemon ready.
     spawned_child: Option<Child>,
@@ -647,6 +656,12 @@ fn retire_daemon_on_shutdown(child: Option<&mut Child>, socket_path: &Path) {
     let _ = signal_process(pid, libc::SIGKILL);
 }
 
+fn retire_daemon_for_owner(owner: DaemonOwner, child: Option<&mut Child>, socket_path: &Path) {
+    if owner == DaemonOwner::Shell {
+        retire_daemon_on_shutdown(child, socket_path);
+    }
+}
+
 fn wait_for_child_exit(child: &mut Child, grace: Duration) -> bool {
     let deadline = Instant::now() + grace;
     loop {
@@ -679,12 +694,13 @@ impl DaemonCoordinator {
             return;
         }
         state.shutdown_started = true;
-        retire_daemon_on_shutdown(state.spawned_child.as_mut(), socket_path);
+        retire_daemon_for_owner(state.owner, state.spawned_child.as_mut(), socket_path);
         state.spawned_child = None;
     }
 
     pub fn ensure(
         &self,
+        owner: DaemonOwner,
         socket_path: &Path,
         settings: &TendSettings,
         linux_runtime_path: &Path,
@@ -700,6 +716,7 @@ impl DaemonCoordinator {
             Ok(guard) => guard,
             Err(_) => return DaemonBootstrap::unavailable(),
         };
+        state.owner = owner;
         let spawn_in_progress = match state.spawned_child.as_mut() {
             None => false,
             Some(child) => match child.try_wait() {
@@ -1291,6 +1308,55 @@ mod tests {
         );
 
         std::fs::remove_dir_all(directory).expect("remove retirement fixture");
+    }
+
+    #[test]
+    fn a_launch_agent_owned_daemon_outlives_the_shell_that_bootstrapped_it() {
+        let mut target = StdCommand::new("sleep")
+            .arg("30")
+            .spawn()
+            .expect("spawn launch-agent-owned target");
+
+        super::retire_daemon_for_owner(
+            super::DaemonOwner::LaunchAgent,
+            Some(&mut target),
+            Path::new("/a/socket-the-launch-agent-owns.sock"),
+        );
+
+        assert!(
+            target
+                .try_wait()
+                .expect("inspect launch-agent-owned target")
+                .is_none(),
+            "closing the Tend shell retired a daemon owned by macOS",
+        );
+
+        target.kill().expect("clean up launch-agent-owned target");
+        target.wait().expect("reap launch-agent-owned target");
+    }
+
+    #[test]
+    fn a_shell_owned_daemon_is_retired_when_its_shell_exits() {
+        let mut target = StdCommand::new("sleep")
+            .arg("30")
+            .spawn()
+            .expect("spawn shell-owned target");
+
+        super::retire_daemon_for_owner(
+            super::DaemonOwner::Shell,
+            Some(&mut target),
+            Path::new("/a/socket-the-shell-owns.sock"),
+        );
+
+        let status = target
+            .try_wait()
+            .expect("inspect shell-owned target")
+            .expect("shell-owned daemon outlived its shell");
+        assert_eq!(
+            status.signal(),
+            Some(libc::SIGTERM),
+            "the shell-owned daemon did not exit on the polite signal",
+        );
     }
 
     /// The adopt-as-today fallback. The socket, not the process table, is the

@@ -294,8 +294,15 @@ recovery without pairing.
 **Decision:** Once the LaunchAgent is installed and loaded, quitting the Tend
 desktop shell does not shut its daemon down. The service is kept alive and
 restarted after failure; installation loads it immediately rather than waiting
-for a later login. Direct development children remain explicitly supervised
-and shut down with their parent.
+for a later login. Daemon ownership begins `unknown`, becomes `launch-agent`
+only after installation and activation both succeed, and otherwise becomes
+`shell`. `unknown` and `launch-agent` are preserved during shell exit; only a
+`shell` daemon is retired. Direct development children remain explicitly
+supervised and shut down with their parent.
+
+**Fallback:** A failed LaunchAgent activation preserves today's direct-spawn
+behavior for that app run. Writing a plist alone is not evidence that macOS
+owns the daemon.
 
 **Behavioral proof required:** A lifecycle test proves shell exit preserves a
 service-owned daemon, and a gated disposable macOS integration proves initial

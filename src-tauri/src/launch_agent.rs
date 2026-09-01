@@ -40,6 +40,8 @@ fn document(program: &Path, arguments: &[String]) -> String {
   </dict>
   <key>RunAtLoad</key>
   <true/>
+  <key>KeepAlive</key>
+  <true/>
   <key>ProcessType</key>
   <string>Background</string>
 </dict>
@@ -103,6 +105,7 @@ mod tests {
         );
 
         assert!(plist.contains("<key>RunAtLoad</key>"));
+        assert!(plist.contains("<key>KeepAlive</key>"));
         assert!(plist.contains("/Applications/Tend &amp; Tools/tend-daemon"));
         assert!(plist.contains("/Users/test/&lt;repo&gt;"));
         assert!(!plist.contains("Tend.app/Contents/MacOS/tend-native"));
