@@ -805,6 +805,40 @@ receives no greeting, and never becomes routable even after the authority
 eventually accepts it. An authentication that completes before the deadline
 continues to remain connected and routable after the timer fires.
 
+## D025 — Bun stores legacy-home and machine fences in separate registries
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** The Bun relay uses two owner-only SQLite registry files: the
+existing version-one `home_fences` registry remains byte-for-byte unchanged,
+and machine tuples use a new registry with a tuple-native `machine_fences`
+table. One relay process owns both registries. Shared file hardening,
+canonical-schema validation, enrollment, exact authentication, and atomic
+rotation live in the common ownership-fence SQLite module; each adapter owns
+its exact schema and prepared statements.
+
+The machine table stores `installation_id`, `machine_route_id`, `generation`,
+and `secret_digest`, with a composite primary key over the two opaque IDs. It
+does not store the tagged in-memory key, machine names, contexts, procedures,
+snapshots, or device authority.
+
+**Why:** Adding a second table to the existing home file would require a
+version-two catalog, a production v1→v2 migration, canonical validation of both
+tables, and one shared lifecycle owner. Separate registries preserve the
+existing compatibility and corruption guarantees while still sharing the deep
+transaction implementation. Cloudflare Durable Object storage is a different
+adapter and may use separate tables in its one storage namespace.
+
+**Tradeoff accepted:** Bun opens two small private SQLite files instead of one.
+This is operationally simpler and safer than migrating the legacy registry;
+combining them later requires an explicit migration decision and tests.
+
+**Behavioral proof required:** A machine tuple and its rotation survive registry
+close/reopen and a real Bun relay restart; A's changes never alter B. Unknown
+tuples cannot enroll during authentication. Concurrent conflicting enrollment
+has one durable winner, and noncanonical or corrupt machine storage fails
+closed without reset. All existing home registry tests remain green.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings
