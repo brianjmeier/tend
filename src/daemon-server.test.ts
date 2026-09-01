@@ -53,7 +53,7 @@ const startTestDaemon = async (
   streaming: Pick<
     Parameters<typeof startDaemonServer>[0],
     "conversationStreamProxy" | "keepaliveMs"
-  > = {},
+  > & { readonly gatewaySnapshots?: SnapshotSource } = {},
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-daemon-"))
   const socketPath = join(directory, "tend.sock")
@@ -66,6 +66,8 @@ const startTestDaemon = async (
     ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
     ...streaming,
     ...authorization,
+  } as Parameters<typeof startDaemonServer>[0] & {
+    readonly gatewaySnapshots?: SnapshotSource
   })
   running.push({ server, writer })
   return { server, socketPath, writer }
@@ -263,6 +265,40 @@ describe("/v1/health", () => {
 })
 
 describe("/v1/board/stream", () => {
+  test("the desktop keeps its merged view while the phone arm reads only this machine", async () => {
+    const source = (revision: number): SnapshotSource => ({
+      current: () => ({ revision, contexts: [] }),
+      subscribe: () => () => {},
+    })
+    const merged = source(41)
+    const thisMachine = source(7)
+    const { server, socketPath } = await startTestDaemon(
+      {},
+      merged,
+      {},
+      undefined,
+      { gatewaySnapshots: thisMachine },
+    )
+
+    const desktop = await call(socketPath, "/v1/board/stream")
+    const phone = await server.arm.wire(
+      new Request("http://tend.local/v1/board/stream"),
+      "/v1/board/stream",
+      { deviceId: "phone-1", name: "Brian's phone" },
+    )
+    const desktopOpening = await readStreamLines(desktop, 3)
+    const phoneOpening = await readStreamLines(phone, 3)
+
+    expect(desktopOpening[2]).toMatchObject({
+      type: "snapshot",
+      snapshot: { revision: 41 },
+    })
+    expect(phoneOpening[2]).toMatchObject({
+      type: "snapshot",
+      snapshot: { revision: 7 },
+    })
+  })
+
   test("can serve the reading daemon's merged snapshot source and revisions", async () => {
     let current = {
       revision: 41,
