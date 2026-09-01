@@ -14,8 +14,8 @@ device across a fenced, recoverable transfer.
 - [✓] 3. Add an inert direct-devbox capability — An explicitly selected remote sidecar can answer the existing gateway over an outbound relay without any listener. [AFK]
 - [✓] 4. Fence a departed home — An unchanged legacy A keeps ownership after disconnect; a different secret cannot take its URL. [AFK]
 - [✓] 5. Persist the Bun relay fence — The same ownership result survives a real relay stop and restart with fail-closed durable storage. [AFK]
-- [→] 6. Rotate ownership durably — An authenticated owner advances the generation and only the new credential survives lost acknowledgements and restarts. [AFK]
-- [ ] 7. Preserve Worker ownership through hibernation — Durable Object reconstruction revalidates attachments against the durable fence. [AFK]
+- [✓] 6. Rotate ownership durably — An authenticated owner advances the generation and only the new credential survives lost acknowledgements and restarts. [AFK]
+- [→] 7. Preserve Worker ownership through hibernation — Durable Object reconstruction revalidates attachments against the durable fence. [AFK]
 - [ ] 8. Gate hosted legacy enrollment — Choose and prove bounded admission plus an explicit recovery path before shared-relay enforcement. [HITL]
 - [ ] 9. Centralize the remote daemon plan — Characterize and extract one root/layout/argv plan used by launch and every exact retirement path. [AFK]
 - [ ] 10. Give the selected devbox a persistent user service — Explicit systemd-user ownership survives SSH loss, process death, and reboot-level re-entry; default remotes remain `/tmp` plus `nohup`. [AFK]
@@ -26,17 +26,17 @@ device across a fenced, recoverable transfer.
 
 ## Active slice
 
-**6. Rotate ownership durably**
+**7. Preserve Worker ownership through hibernation**
 
 Acceptance criteria:
 
-- [ ] Only the currently authenticated owner can request a rotation from generation `n` to `n + 1` and a new secret digest.
-- [ ] A lost `rotated` receipt is resolved idempotently by authenticating the staged generation `n + 1` credential; stale or conflicting targets are refused.
-- [ ] After commit and after registry restart, the old credential is refused and the new credential serves the unchanged phone URL.
-- [ ] Concurrent different rotations from the same generation commit exactly one successor.
-- [ ] Legacy A remains generation-less on the wire and B stays ineligible until a successful non-legacy rotation; no production entrypoint is activated.
+- [ ] A Worker fence adapter uses the Durable Object's transactional storage and is enabled only by an explicit gate; the current hosted/default Worker remains unfenced until slice 8 resolves admission.
+- [ ] A hibernation attachment carries its authenticated generation and is routed only after reconstruction revalidates the exact durable fence.
+- [ ] A stale, malformed, or superseded attachment is closed and never becomes a phone route after reconstruction.
+- [ ] Rotation and exact-successor recovery survive Durable Object reconstruction; only the successor serves the unchanged phone URL.
+- [ ] Legacy A remains generation-less on the wire, and leaving the durability gate absent preserves current Worker behavior.
 
-Test files: `relay/relay.test.ts`
+Test files: `relay/worker.test.ts` plus a focused Worker fence adapter suite
 
 ## Completed
 
@@ -59,6 +59,10 @@ Tests: `relay/relay.test.ts`, `relay/relay-suite.ts`, A-path sidecar/home-link/w
 ### ✓ 5. Persist the Bun relay fence
 
 Tests: real Bun relay/SQLite restart, two-connection claim race, corrupt and noncanonical registry refusal, primary-key index integrity, A-path compatibility | Bun relay 28 passing; A path 13 passing | commit: `658d9e57`
+
+### ✓ 6. Rotate ownership durably
+
+Tests: exact generation-less A wire, transition-start route teardown, malformed and stale targets, SQLite restart and exact-successor replay, `0→1→2`, lost receipt, delayed authentication, concurrent different successors, Bun/Worker protocol parity | Bun relay 41 passing (239 assertions); A path 13 passing (79 assertions); Worker parity 10 passing, 2 intentionally deferred | commit: `a7c3abd8`
 
 ## Notes
 
