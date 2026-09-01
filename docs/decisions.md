@@ -1023,6 +1023,14 @@ drained admitted commands, every matching generation is necessarily abandoned;
 a journal would duplicate the already proven lock-holder protocol without
 adding another ownership fact.
 
+The packaged sidecar exposes one internal migration mode so the exact uploaded
+bundle performs this trusted operation on the devbox without a second script
+implementation. It enters before daemon startup, derives the receipt from the
+validated uid and persistent state path, and reports legacy, persistent, and
+conflict failures with distinct internal exit codes. The provisioner invokes
+that mode only through a command admitted beneath the exclusive persistent
+provision lock; it is not a user-visible A/B or context-placement control.
+
 Immediately after verifying the unpublished payload and before publishing it,
 the module writes and fsyncs one byte-exact private
 `.tend-state-migration-v1.json` authority marker inside the generation. It
