@@ -159,6 +159,24 @@
   color: var(--color-critical-text);
 }
 
+/* A compaction is part of the transcript, not a card around it: the label
+   marks the context boundary and the summary keeps the sheet's own type. */
+.chat-compaction {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 0 2px;
+}
+.chat-compaction__label {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-fact);
+  color: var(--color-muted);
+}
+.chat-compaction__body {
+  color: var(--color-ink);
+}
+
 .chat-earlier {
   align-self: center;
   font-family: var(--font-mono);

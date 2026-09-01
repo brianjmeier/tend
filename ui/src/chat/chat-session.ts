@@ -68,6 +68,7 @@ export type ChatEntry =
       model: string | null
     }
   | { kind: "bash"; key: string; command: string; output: string; exitCode: number | null }
+  | { kind: "compaction"; key: string; summary: string }
   | { kind: "receipt"; key: string; label: string; body: string }
 
 export type LiveTail = {
@@ -195,6 +196,10 @@ const entryFromMessage = (
         output: message.output ?? "",
         exitCode: message.exitCode ?? null,
       }
+    case "compactionSummary":
+      return typeof message.summary === "string" && message.summary !== ""
+        ? { kind: "compaction", key, summary: message.summary }
+        : null
     default: {
       const body = textOf(message.content)
       if (message.display === false || body === "") return null

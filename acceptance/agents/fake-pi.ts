@@ -42,7 +42,17 @@ let entryCounter = 0
 const entryId = (): string =>
   (0x10000000 + (entryCounter += 1)).toString(16).slice(-8)
 
-type Entry = { id: string; parentId: string | null; type: "message"; message: Json }
+type Entry =
+  | { id: string; parentId: string | null; type: "message"; message: Json }
+  | {
+      id: string
+      parentId: string | null
+      type: "compaction"
+      summary: string
+      firstKeptEntryId: string
+      tokensBefore: number
+      timestamp: string
+    }
 
 let entries: Entry[] = []
 let forkCounter = 0
@@ -65,6 +75,24 @@ const appendMessage = (message: Json): void => {
   entries.push(entry)
   /* Synchronous, append-only: the record must be durable BEFORE any event
      that announces it — a test may kill this child on agent_settled. */
+  appendFileSync(sessionFile, `${JSON.stringify(entry)}\n`)
+}
+const appendCompaction = (): void => {
+  const firstPrompt = entries.find(
+    (entry) => entry.type === "message" && entry.message.role === "user",
+  )
+  const entry: Entry = {
+    id: entryId(),
+    parentId: entries.length === 0 ? null : entries[entries.length - 1]!.id,
+    type: "compaction",
+    summary: `The earlier conversation established: ${String(
+      firstPrompt?.type === "message" ? firstPrompt.message.content ?? "" : "",
+    )}`,
+    firstKeptEntryId: "none",
+    tokensBefore: 1_000,
+    timestamp: new Date().toISOString(),
+  }
+  entries.push(entry)
   appendFileSync(sessionFile, `${JSON.stringify(entry)}\n`)
 }
 await loadSession()
@@ -269,22 +297,51 @@ const handle = (command: Json): void => {
         },
       })
       return
-    case "get_messages":
-      respond(command, { success: true, data: { messages: entries.map((entry) => entry.message) } })
+    case "get_messages": {
+      let compactionIndex = -1
+      for (let index = entries.length - 1; index >= 0; index -= 1) {
+        if (entries[index]?.type !== "compaction") continue
+        compactionIndex = index
+        break
+      }
+      const active =
+        compactionIndex === -1 ? entries : entries.slice(compactionIndex)
+      respond(command, {
+        success: true,
+        data: {
+          messages: active.flatMap((entry) =>
+            entry.type === "message"
+              ? [entry.message]
+              : [
+                  {
+                    role: "compactionSummary",
+                    summary: entry.summary,
+                    tokensBefore: entry.tokensBefore,
+                    timestamp: Date.parse(entry.timestamp),
+                  },
+                ],
+          ),
+        },
+      })
       return
+    }
     case "fork": {
       if (streaming) {
         respond(command, { success: false, error: "cannot fork while streaming" })
         return
       }
       const selected = entries.findIndex(
-        (entry) => entry.id === command.entryId && entry.message.role === "user",
+        (entry) =>
+          entry.id === command.entryId &&
+          entry.type === "message" &&
+          entry.message.role === "user",
       )
       if (selected === -1) {
         respond(command, { success: false, error: "fork entry is not a user message" })
         return
       }
       const chosen = entries[selected]!
+      if (chosen.type !== "message") throw new Error("unreachable")
       const extension = extname(sessionFile)
       const stem = basename(sessionFile, extension)
       const nextFile = join(
@@ -380,13 +437,18 @@ const handle = (command: Json): void => {
     case "set_session_name":
       respond(command, { success: true })
       return
-    case "compact":
-      if (Number.isFinite(compactDelayMs) && compactDelayMs > 0) {
-        setTimeout(() => respond(command, { success: true }), compactDelayMs)
-      } else {
+    case "compact": {
+      const finish = (): void => {
+        appendCompaction()
         respond(command, { success: true })
       }
+      if (Number.isFinite(compactDelayMs) && compactDelayMs > 0) {
+        setTimeout(finish, compactDelayMs)
+      } else {
+        finish()
+      }
       return
+    }
     default:
       respond(command, { success: false, error: `unknown command: ${type}` })
   }

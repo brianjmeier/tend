@@ -98,9 +98,9 @@ const requireAnswer = (answer: {
   }
 }
 
-/** How much of a resting transcript one read returns — the tail, which is
- *  what a windowed panel shows anyway. */
-const RESTING_TRANSCRIPT_MESSAGE_CAP = 500
+/** How much transcript history one read returns — the tail, which is what
+ *  the windowed panel can progressively reveal. */
+const TRANSCRIPT_MESSAGE_CAP = 500
 const RESTING_TRANSCRIPT_MAX_BYTES = 64 * 1024 * 1024
 
 export type ConversationTranscriptFacts = {
@@ -114,7 +114,17 @@ type PiSessionEntry = {
   parentId?: unknown
   type?: unknown
   message?: unknown
+  summary?: unknown
+  tokensBefore?: unknown
+  timestamp?: unknown
+  fromId?: unknown
+  customType?: unknown
+  content?: unknown
+  display?: unknown
+  details?: unknown
 }
+
+type TranscriptRow = { message: unknown; entryId: string | null }
 
 const emptyTranscriptFacts = (): ConversationTranscriptFacts => ({
   messages: [],
@@ -178,6 +188,74 @@ const entryPathTo = (
   return path.reverse()
 }
 
+/** Pi keeps compacted-away turns in its append-only path even though it
+ *  replaces them in model context with a summary. Project that durable path
+ *  into a display transcript so the summary is a visible boundary and the
+ *  earlier turns remain available to the reader. */
+const transcriptRowsOf = (entries: PiSessionEntry[]): TranscriptRow[] =>
+  entries.flatMap((entry): TranscriptRow[] => {
+    if (entry.type === "message" && entry.message !== undefined) {
+      return [
+        {
+          message: entry.message,
+          entryId: typeof entry.id === "string" ? entry.id : null,
+        },
+      ]
+    }
+    const timestamp =
+      typeof entry.timestamp === "string"
+        ? Date.parse(entry.timestamp)
+        : typeof entry.timestamp === "number"
+          ? entry.timestamp
+          : 0
+    if (entry.type === "compaction" && typeof entry.summary === "string") {
+      return [
+        {
+          message: {
+            role: "compactionSummary",
+            summary: entry.summary,
+            tokensBefore:
+              typeof entry.tokensBefore === "number" ? entry.tokensBefore : 0,
+            timestamp,
+          },
+          entryId: null,
+        },
+      ]
+    }
+    if (entry.type === "branch_summary" && typeof entry.summary === "string") {
+      return [
+        {
+          message: {
+            role: "branchSummary",
+            summary: entry.summary,
+            fromId: typeof entry.fromId === "string" ? entry.fromId : "",
+            timestamp,
+          },
+          entryId: null,
+        },
+      ]
+    }
+    if (
+      entry.type === "custom_message" &&
+      typeof entry.customType === "string"
+    ) {
+      return [
+        {
+          message: {
+            role: "custom",
+            customType: entry.customType,
+            content: entry.content ?? [],
+            display: entry.display === true,
+            details: entry.details,
+            timestamp,
+          },
+          entryId: null,
+        },
+      ]
+    }
+    return []
+  })
+
 /**
  * Read a resting session's transcript straight from pi's session JSONL —
  * with local types, never pi's library (decision D5). The file is a header
@@ -222,20 +300,14 @@ export const readRestingTranscript = async (
     break
   }
   const path = entryPathTo(entries, leaf?.id)
-  const messageEntriesOf = (source: PiSessionEntry[]): PiSessionEntry[] =>
-    source.filter(
-      (entry) => entry.type === "message" && entry.message !== undefined,
-    )
   /* A strange trailing line must not blank the transcript: when the walked
      path carries no messages but the file does, file order stands in. */
-  const walked = messageEntriesOf(path)
-  const chosen = walked.length > 0 ? walked : messageEntriesOf(entries)
-  const tail = chosen.slice(-RESTING_TRANSCRIPT_MESSAGE_CAP)
+  const walked = transcriptRowsOf(path)
+  const chosen = walked.length > 0 ? walked : transcriptRowsOf(entries)
+  const tail = chosen.slice(-TRANSCRIPT_MESSAGE_CAP)
   return {
-    messages: tail.map((entry) => entry.message),
-    messageEntryIds: tail.map((entry) =>
-      typeof entry.id === "string" ? entry.id : null,
-    ),
+    messages: tail.map((row) => row.message),
+    messageEntryIds: tail.map((row) => row.entryId),
     forkMessages: forkMessagesOf(entries),
   }
 }
@@ -534,11 +606,13 @@ export const createConversationHost = (options: {
     messages: unknown[],
     data: unknown,
   ): {
+    messages: unknown[]
     messageEntryIds: Array<string | null>
     forkMessages: ConversationForkMessage[]
   } => {
     if (typeof data !== "object" || data === null) {
       return {
+        messages,
         messageEntryIds: messages.map(() => null),
         forkMessages: [],
       }
@@ -548,6 +622,14 @@ export const createConversationHost = (options: {
       ? (record.entries as PiSessionEntry[])
       : []
     const active = entryPathTo(entries, record.leafId)
+    if (active.some((entry) => entry.type === "compaction")) {
+      const rows = transcriptRowsOf(active).slice(-TRANSCRIPT_MESSAGE_CAP)
+      return {
+        messages: rows.map((row) => row.message),
+        messageEntryIds: rows.map((row) => row.entryId),
+        forkMessages: forkMessagesOf(entries),
+      }
+    }
     const messageEntries = active.filter(
       (entry) => entry.type === "message" && entry.message !== undefined,
     )
@@ -562,7 +644,7 @@ export const createConversationHost = (options: {
       const id = messageEntries[found]?.id
       return typeof id === "string" ? id : null
     })
-    return { messageEntryIds, forkMessages: forkMessagesOf(entries) }
+    return { messages, messageEntryIds, forkMessages: forkMessagesOf(entries) }
   }
 
   /** pi's current facts, read tolerantly: the transcript plus model,
@@ -604,7 +686,7 @@ export const createConversationHost = (options: {
     return {
       ...(transcriptMessages !== undefined
         ? {
-            messages: transcriptMessages,
+            messages: durable.messages,
             messageEntryIds: durable.messageEntryIds,
             forkMessages: durable.forkMessages,
           }

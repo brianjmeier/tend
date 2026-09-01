@@ -579,6 +579,19 @@ describe("the conversation host", () => {
 
     await compact
     expect(host.transcript(id)?.status).toBe("idle")
+    expect(JSON.stringify(host.transcript(id)?.messages)).toContain(
+      "The earlier conversation established: hello",
+    )
+    expect(
+      host
+        .transcript(id)
+        ?.messages.some(
+          (message) =>
+            typeof message === "object" &&
+            message !== null &&
+            (message as { role?: string }).role === "compactionSummary",
+        ),
+    ).toBe(true)
     const after = recordOf(writer, id)
     if (after?.run?.kind !== "conversation") throw new Error("unreachable")
     expect(after.run.summary.status).toBe("idle")

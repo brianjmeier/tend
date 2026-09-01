@@ -33,6 +33,9 @@ export type PiMessage = {
   command?: string
   output?: string
   exitCode?: number | null
+  /* compactionSummary */
+  summary?: string
+  tokensBefore?: number
   /* custom (extension-authored) */
   customType?: string
   display?: boolean

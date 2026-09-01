@@ -7,7 +7,7 @@
 import "../test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render } from "@testing-library/react"
+import { cleanup, fireEvent, render } from "@testing-library/react"
 
 import type { ChatModel } from "./chat-session"
 import { ChatTranscript } from "./ChatTranscript"
@@ -57,5 +57,42 @@ describe("the transcript at the stream's edges", () => {
     const it = mount(model({ status: "compacting" }))
     expect(it.getByRole("status", { name: "Compacting conversation" })).toBeDefined()
     expect(it.container.querySelectorAll(".chat-working span")).toHaveLength(3)
+  })
+
+  test("the existing earlier button reveals messages from before compaction", () => {
+    const it = mount(
+      model({
+        entries: [
+          {
+            kind: "user",
+            key: "old",
+            text: "the compacted-away request",
+            imageCount: 0,
+            local: false,
+            entryId: "old-entry",
+          },
+          {
+            kind: "compaction",
+            key: "boundary",
+            summary: "The earlier request established the board direction.",
+          },
+          {
+            kind: "assistant",
+            key: "new",
+            textParts: ["Work continued from the compacted context."],
+            thinkingParts: [],
+            tools: [],
+            stopReason: null,
+            errorMessage: null,
+            model: null,
+          },
+        ],
+      }),
+    )
+
+    expect(it.queryByText("the compacted-away request")).toBeNull()
+    expect(it.getByText("The earlier request established the board direction.")).toBeDefined()
+    fireEvent.click(it.getByRole("button", { name: "show 1 earlier · 1 above" }))
+    expect(it.getByText("the compacted-away request")).toBeDefined()
   })
 })

@@ -399,6 +399,80 @@ const queuedChat: TendChatPort = {
     }),
 }
 
+/* A compacted conversation keeps the durable turns on the stream while the
+   transcript folds everything before the summary behind its usual earlier
+   control. This fixture exists for browser QA of both halves of that seam. */
+const compactedContexts: readonly TendBoardContext[] = [
+  context("planner", "Planner", [
+    {
+      ...session("sess-compact", "Cycle 26 priorities"),
+      conversation: conversationGlance("idle"),
+    },
+  ]),
+]
+const compactedChat: TendChatPort = {
+  subscribe: (_id, handlers) => {
+    queueMicrotask(() => {
+      handlers.onLine({ kind: "hello", epoch: 1 })
+      handlers.onLine({
+        kind: "snapshot",
+        state: {
+          epoch: 1,
+          revision: 1,
+          status: "idle",
+          messages: [
+            {
+              role: "user",
+              content: "Keep the archive reversible and use the existing board controls.",
+            },
+            {
+              role: "assistant",
+              content: [
+                {
+                  type: "text",
+                  text: "I mapped the board lifecycle and the existing stage affordances.",
+                },
+              ],
+            },
+            {
+              role: "compactionSummary",
+              summary:
+                "The board lifecycle now distinguishes hiding a board from archiving it. The remaining task is to preserve conversation history across compaction.",
+              tokensBefore: 42_000,
+            },
+            {
+              role: "assistant",
+              content: [
+                {
+                  type: "text",
+                  text: "The compacted context is visible here, with the earlier turns still available above.",
+                },
+              ],
+              stopReason: "stop",
+            },
+          ],
+          model: "GPT-5.6 Sol",
+          thinkingLevel: "high",
+        },
+      })
+    })
+    return () => {}
+  },
+  transcript: () => Promise.resolve({}),
+  prompt: () => Promise.resolve(),
+  fork: () => Promise.resolve({ cancelled: false, text: "" }),
+  abort: () => Promise.resolve(),
+  respond: () => Promise.resolve(),
+  configure: () => Promise.resolve(),
+  agentInfo: () =>
+    Promise.resolve({
+      commands: { commands: [] },
+      models: { models: [{ id: "gpt-5.6-sol", name: "GPT-5.6 Sol", provider: "litellm" }] },
+      thinkingLevels: { levels: ["low", "high"] },
+      stats: {},
+    }),
+}
+
 /* A conversation the harness can stage: the stream says hello and settles
    idle, so the chat prints beside the drawing without a daemon. */
 const settledChat: TendChatPort = {
@@ -513,6 +587,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "whiteboard-dark": ready(whiteboardContexts, "dark"),
   "chat-queued": ready(queuedContexts),
   "chat-queued-dark": ready(queuedContexts, "dark"),
+  "chat-compacted": ready(compactedContexts),
+  "chat-compacted-dark": ready(compactedContexts, "dark"),
   machines: ready(machineContexts, "light", machinePins),
   "machines-dark": ready(machineContexts, "dark", machinePins),
   /* The Archive drawer's world: live conversations let it read closed
@@ -645,6 +721,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "whiteboard-dark": { chat: settledChat, patchBoard: applyWhiteboardPatch },
   "chat-queued": { chat: queuedChat },
   "chat-queued-dark": { chat: queuedChat },
+  "chat-compacted": { chat: compactedChat },
+  "chat-compacted-dark": { chat: compactedChat },
 }
 
 /* The harness's stand-in for the daemon's board update: the ops the pen

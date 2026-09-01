@@ -330,6 +330,32 @@ describe("the chat controller", () => {
     expect(w.calls.some((call) => call.startsWith("prompt:"))).toBe(false)
   })
 
+  test("a completed compaction prints the context summary in the transcript", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(
+      snapshotAt(1, [
+        {
+          role: "compactionSummary",
+          summary: "The user wants the board controls to stay quiet and direct.",
+          tokensBefore: 42_100,
+        },
+      ]),
+    )
+    w.flush()
+
+    const transcript = renderToStaticMarkup(
+      createElement(ChatTranscript, {
+        model: w.controller.getModel(),
+        respond: () => {},
+      }),
+    )
+    expect(transcript).toContain("compacted context")
+    expect(transcript).toContain(
+      "The user wants the board controls to stay quiet and direct.",
+    )
+  })
+
   test("starting compaction paints immediately and a failed-to-start call clears it", async () => {
     let refuse!: (error: Error) => void
     const held = new Promise<void>((_resolve, reject) => {

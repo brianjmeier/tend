@@ -394,6 +394,15 @@ const EntryBody = ({
           </pre>
         </div>
       )
+    case "compaction":
+      return (
+        <section className="chat-compaction" aria-label="Compacted context">
+          <p className="chat-compaction__label">compacted context</p>
+          <div className="chat-compaction__body">
+            <Markdown text={entry.summary} />
+          </div>
+        </section>
+      )
     case "receipt":
       return (
         <p className="chat-receipt">

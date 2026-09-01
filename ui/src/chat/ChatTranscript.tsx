@@ -33,7 +33,10 @@ export const ChatTranscript = ({
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const pinnedRef = useRef(true)
-  const [visibleCount, setVisibleCount] = useState(PAGE)
+  const [historyReveal, setHistoryReveal] = useState<{
+    boundaryKey: string | null
+    count: number
+  }>({ boundaryKey: null, count: 0 })
   const [, repaint] = useState(0)
 
   useEffect(() => {
@@ -44,7 +47,20 @@ export const ChatTranscript = ({
   }, [model])
 
   const total = model.entries.length
-  const start = Math.max(0, total - visibleCount)
+  let compactionIndex = -1
+  for (let index = total - 1; index >= 0; index -= 1) {
+    if (model.entries[index]?.kind !== "compaction") continue
+    compactionIndex = index
+    break
+  }
+  const boundaryKey = model.entries[compactionIndex]?.key ?? null
+  /* A fresh compaction is the transcript's default beginning. The same
+     paged reveal used by long chats can walk above it; a newer boundary
+     naturally resets that reveal without an effect or a second control. */
+  const defaultStart = Math.max(0, total - PAGE, compactionIndex)
+  const revealed =
+    historyReveal.boundaryKey === boundaryKey ? historyReveal.count : 0
+  const start = Math.max(0, defaultStart - revealed)
   const shown = start === 0 ? model.entries : model.entries.slice(start)
 
   /* An agent entry that follows another agent entry continues one answer
@@ -79,7 +95,14 @@ export const ChatTranscript = ({
             <button
               type="button"
               className="chat-earlier"
-              onClick={() => setVisibleCount((count) => count + PAGE)}
+              onClick={() =>
+                setHistoryReveal((current) => ({
+                  boundaryKey,
+                  count:
+                    (current.boundaryKey === boundaryKey ? current.count : 0) +
+                    PAGE,
+                }))
+              }
             >
               show {Math.min(PAGE, start)} earlier · {start} above
             </button>
