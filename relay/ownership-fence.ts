@@ -19,6 +19,14 @@ export type OwnershipFenceStore<Fence extends OwnershipFence> = {
   ): Promise<OwnershipFenceAuthentication<Fence>>
 }
 
+export type OwnershipFenceRegistry<Fence extends OwnershipFence> =
+  OwnershipFenceStore<Fence> & {
+    enroll(candidate: Fence): Promise<OwnershipFenceAuthentication<Fence>>
+    authenticateExisting(
+      candidate: Fence,
+    ): Promise<OwnershipFenceAuthentication<Fence>>
+  }
+
 export const sameOwnershipFence = <Fence extends OwnershipFence>(
   left: Fence,
   right: Fence,
@@ -45,23 +53,56 @@ export const createMemoryOwnershipFenceStore = <
 >(options: {
   readonly keyOf: (fence: Fence) => string
   readonly isValid: (fence: unknown) => fence is Fence
-}): OwnershipFenceStore<Fence> => {
+}): OwnershipFenceRegistry<Fence> => {
   const fences = new Map<string, Fence>()
-  return {
-    authenticateOrRegister: async (candidate) => {
-      if (!options.isValid(candidate)) return { kind: "refused" }
-      const key = options.keyOf(candidate)
-      const standing = fences.get(key)
-      if (standing === undefined) {
-        if (candidate.generation !== 0) return { kind: "refused" }
-        const registered = { ...candidate }
-        fences.set(key, registered)
-        return { kind: "accepted", fence: registered }
-      }
+  const authenticateExisting = async (
+    candidate: Fence,
+  ): Promise<OwnershipFenceAuthentication<Fence>> => {
+    if (!options.isValid(candidate)) return { kind: "refused" }
+    const standing = fences.get(options.keyOf(candidate))
+    return standing !== undefined &&
+      sameOwnershipFence(standing, candidate, options.keyOf)
+      ? { kind: "accepted", fence: standing }
+      : { kind: "refused" }
+  }
+  const enroll = async (
+    candidate: Fence,
+  ): Promise<OwnershipFenceAuthentication<Fence>> => {
+    if (!options.isValid(candidate) || candidate.generation !== 0) {
+      return { kind: "refused" }
+    }
+    const key = options.keyOf(candidate)
+    const standing = fences.get(key)
+    if (standing !== undefined) {
       return sameOwnershipFence(standing, candidate, options.keyOf)
         ? { kind: "accepted", fence: standing }
         : { kind: "refused" }
-    },
+    }
+    const registered = { ...candidate }
+    fences.set(key, registered)
+    return { kind: "accepted", fence: registered }
+  }
+  const authenticateOrRegister = async (
+    candidate: Fence,
+  ): Promise<OwnershipFenceAuthentication<Fence>> => {
+    if (!options.isValid(candidate)) return { kind: "refused" }
+    const key = options.keyOf(candidate)
+    const standing = fences.get(key)
+    if (standing !== undefined) {
+      return sameOwnershipFence(standing, candidate, options.keyOf)
+        ? { kind: "accepted", fence: standing }
+        : { kind: "refused" }
+    }
+    if (candidate.generation !== 0) return { kind: "refused" }
+    const registered = { ...candidate }
+    fences.set(key, registered)
+    return { kind: "accepted", fence: registered }
+  }
+
+  return {
+    authenticateOrRegister,
+    enroll,
+    authenticateExisting,
     rotate: async (current, successor) => {
       if (
         !options.isValid(current) ||
