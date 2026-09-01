@@ -33,8 +33,8 @@ import {
 import {
   type ProvisionGateFileDescriptor,
   START_DETACHED_PROVISION_COMMAND,
-  wrapProvisionLockCommands,
 } from "./provision-lock-command"
+import { withProvisionLockLease } from "./provision-lock-lease"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
@@ -2443,70 +2443,7 @@ export const createRemoteDaemonProvisioner = (options: {
       ])
     }
     const lockToken = crypto.randomUUID().replaceAll("-", "")
-    const lockHolder = await acquireTransactionLock(
-      daemonPlan,
-      remoteUid,
-      lockToken,
-    )
-    let releasingLock = false
-    let lockLost = false
-    const lockAbort = new AbortController()
-    const lockExited = lockHolder.exited.then(
-      () => {
-        if (!releasingLock) {
-          lockLost = true
-          lockAbort.abort()
-        }
-      },
-      () => {
-        if (!releasingLock) {
-          lockLost = true
-          lockAbort.abort()
-        }
-      },
-    )
-    runRemote = async (argv, runOptions) => {
-      if (lockLost) throw unavailable(options.connection.id)
-      const signal =
-        runOptions?.signal === undefined
-          ? lockAbort.signal
-          : AbortSignal.any([runOptions.signal, lockAbort.signal])
-      const command = directRunRemote(
-        wrapProvisionLockCommands({
-          locks: [
-            {
-              root,
-              lockPath: daemonPlan.provision.lockPath,
-              gatePath,
-              uid: remoteUid,
-              token: lockToken,
-            },
-          ],
-          holderScript: HOLD_TRANSACTION_LOCK,
-          runnerScript: runTransactionCommand,
-          argv,
-        }),
-        { ...runOptions, signal },
-      )
-      const completed = command.then(
-        (answer) => ({ kind: "completed" as const, answer }),
-        (error: unknown) => ({ kind: "failed" as const, error }),
-      )
-      const outcome = await Promise.race([
-        completed,
-        lockExited.then(() => ({ kind: "lost" as const })),
-      ])
-      if (outcome.kind === "lost") {
-        lockAbort.abort()
-        await completed
-        throw unavailable(options.connection.id)
-      }
-      if (outcome.kind === "failed") throw outcome.error
-      if (lockLost) throw unavailable(options.connection.id)
-      return outcome.answer
-    }
-    let transactionFailure: { readonly error: unknown } | undefined
-    try {
+    const runLockedTransaction = async (): Promise<void> => {
       if (await recoveryWouldMutate(daemonPlan, remoteUid)) {
         await validateLocalArtifacts()
       }
@@ -2848,35 +2785,51 @@ export const createRemoteDaemonProvisioner = (options: {
         )
         retainedMaintenanceFailure = error
       }
-    } catch (error) {
-      transactionFailure = { error }
     }
-    releasingLock = true
-    runRemote = directRunRemote
-    let releaseFailure: { readonly error: unknown } | undefined
-    try {
-      await releaseTransactionLock(
-        daemonPlan,
-        remoteUid,
-        lockToken,
-        lockHolder,
-      )
-    } catch (error) {
-      releaseFailure = { error }
-    }
-    const stoppedDuringTransaction = isStoppedCancellation(
-      transactionFailure?.error,
-    )
-    const failures = [transactionFailure, releaseFailure]
-      .filter(
-        (failure): failure is { readonly error: unknown } =>
-          failure !== undefined && !isStoppedCancellation(failure.error),
-      )
-      .map((failure) => failure.error)
-    if (failures.length > 0) {
-      throwFailures(failures, "Remote Tend provisioning failed.")
-    }
-    if (stoppedDuringTransaction) throw stoppedCancellation
+    await withProvisionLockLease({
+      targets: [
+        {
+          identity: {
+            root,
+            lockPath: daemonPlan.provision.lockPath,
+            gatePath,
+            uid: remoteUid,
+            token: lockToken,
+          },
+          acquire: async () => {
+            const holder = await acquireTransactionLock(
+              daemonPlan,
+              remoteUid,
+              lockToken,
+            )
+            return {
+              exited: holder.exited,
+              release: () =>
+                releaseTransactionLock(
+                  daemonPlan,
+                  remoteUid,
+                  lockToken,
+                  holder,
+                ),
+            }
+          },
+        },
+      ],
+      execute: directRunRemote,
+      holderScript: HOLD_TRANSACTION_LOCK,
+      runnerScript: runTransactionCommand,
+      lostError: () => unavailable(options.connection.id),
+      isCancellation: isStoppedCancellation,
+      failureMessage: "Remote Tend provisioning failed.",
+      operation: async (lease) => {
+        runRemote = lease.runRemote
+        try {
+          await runLockedTransaction()
+        } finally {
+          runRemote = directRunRemote
+        }
+      },
+    })
     if (lifetimeAbort.signal.aborted) throw stoppedCancellation
     await raceLifetime(() =>
       options.connection.forward(options.localSocketPath, socketPath),
