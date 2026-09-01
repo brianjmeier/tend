@@ -42,6 +42,217 @@ anchor_is_exact() {
   [ "$(stat -c %s "$anchor")" = 0 ]
 }`
 
+/**
+ * Read-only classifier for one token's crash-visible legacy fence topology.
+ * Only `sealed-v1` is a committed compatibility fence; every earlier answer
+ * is informational and must not be adopted as a successful seal.
+ */
+export const OBSERVE_LEGACY_PROVISION_FENCE = `
+set -eu
+set -f
+root=$1
+lock=$2
+gate=$3
+expected_uid=$4
+token=$5
+candidate="$root/provision.owner-$token"
+closing="$root/provision.closing-$token"
+anchor="$root/provision.gate.unsealed-$token"
+gate_incoming="$root/provision.gate.sealed-v1.incoming-$token"
+lock_incoming="$root/provision.lock.sealed-v1.incoming-$token"
+reconstructing_gate="$root/provision.gate.sealed-v1.reconstructing"
+reconstructing_lock="$root/provision.lock.sealed-v1.reconstructing"
+[ "$gate" = "$root/provision.gate" ]
+[ "$lock" = "$root/provision.lock" ]
+case "$token" in (*[!0-9a-f]*|'') exit 1;; esac
+[ "\${#token}" = 32 ]
+[ -d "$root" ]
+[ ! -L "$root" ]
+[ "$(stat -c %u "$root")" = "$expected_uid" ]
+[ "$(stat -c %a "$root")" = 700 ]
+
+missing() {
+  [ ! -e "$1" ] && [ ! -L "$1" ]
+}
+missing "$reconstructing_gate"
+missing "$reconstructing_lock"
+empty_gate_is_exact() {
+  expected_links=$1
+  [ -f "$gate" ] || return 1
+  [ ! -L "$gate" ] || return 1
+  [ "$(stat -c %u "$gate")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$gate")" = 600 ] || return 1
+  [ "$(stat -c %s "$gate")" = 0 ] || return 1
+  [ "$(stat -c %h "$gate")" = "$expected_links" ] || return 1
+}
+gate_seal_is_exact() {
+  [ -f "$gate" ] || return 1
+  [ ! -L "$gate" ] || return 1
+  [ "$(stat -c %u "$gate")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$gate")" = 600 ] || return 1
+  [ "$(stat -c %s "$gate")" = 30 ] || return 1
+  [ "$(stat -c %h "$gate")" = 1 ] || return 1
+  printf 'tend-provision-gate-sealed-v1\n' | cmp -s - "$gate" || return 1
+}
+lock_seal_is_exact() {
+  [ -f "$lock" ] || return 1
+  [ ! -L "$lock" ] || return 1
+  [ "$(stat -c %u "$lock")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$lock")" = 600 ] || return 1
+  [ "$(stat -c %s "$lock")" = 30 ] || return 1
+  [ "$(stat -c %h "$lock")" = 1 ] || return 1
+  printf 'tend-provision-lock-sealed-v1\n' | cmp -s - "$lock" || return 1
+}
+incoming_gate_is_exact() {
+  [ -f "$gate_incoming" ] || return 1
+  [ ! -L "$gate_incoming" ] || return 1
+  [ "$(stat -c %u "$gate_incoming")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$gate_incoming")" = 600 ] || return 1
+  [ "$(stat -c %s "$gate_incoming")" = 30 ] || return 1
+  [ "$(stat -c %h "$gate_incoming")" = 1 ] || return 1
+  printf 'tend-provision-gate-sealed-v1\n' | cmp -s - "$gate_incoming" || return 1
+}
+incoming_lock_is_exact() {
+  [ -f "$lock_incoming" ] || return 1
+  [ ! -L "$lock_incoming" ] || return 1
+  [ "$(stat -c %u "$lock_incoming")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$lock_incoming")" = 600 ] || return 1
+  [ "$(stat -c %s "$lock_incoming")" = 30 ] || return 1
+  [ "$(stat -c %h "$lock_incoming")" = 1 ] || return 1
+  printf 'tend-provision-lock-sealed-v1\n' | cmp -s - "$lock_incoming" || return 1
+}
+candidate_is_exact() {
+  [ -f "$candidate" ] || return 1
+  [ ! -L "$candidate" ] || return 1
+  [ "$(stat -c %u "$candidate")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$candidate")" = 600 ] || return 1
+  [ "$(stat -c %s "$candidate")" -le 128 ] || return 1
+  line=$(cat "$candidate") || return 1
+  set -- $line
+  [ "$#" = 3 ] || return 1
+  [ "$1" = "$token" ] || return 1
+  printf '%s\n' "$2" | grep -Eq '^[1-9][0-9]{0,9}$' || return 1
+  [ "$3" = "$expected_uid" ] || return 1
+  holder_pid=$2
+  [ "$line" = "$token $holder_pid $expected_uid" ] || return 1
+}
+closing_is_exact() {
+  [ -f "$closing" ] || return 1
+  [ ! -L "$closing" ] || return 1
+  [ "$(stat -c %u "$closing")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$closing")" = 600 ] || return 1
+  [ "$(stat -c %s "$closing")" -le 128 ] || return 1
+  [ "$(stat -c %h "$closing")" = 1 ] || return 1
+  [ "$(cat "$closing")" = "$token $holder_pid $expected_uid" ] || return 1
+}
+holder_lock_is_exact() {
+  candidate_is_exact || return 1
+  [ -f "$lock" ] || return 1
+  [ ! -L "$lock" ] || return 1
+  [ "$(stat -c %u "$lock")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$lock")" = 600 ] || return 1
+  [ "$(stat -c %s "$lock")" -le 128 ] || return 1
+  [ "$candidate" -ef "$lock" ] || return 1
+  [ "$(stat -c %h "$candidate")" = 2 ] || return 1
+  if ! missing "$closing"; then closing_is_exact || return 1; fi
+}
+anchor_is_linked_gate() {
+  [ -f "$anchor" ] || return 1
+  [ ! -L "$anchor" ] || return 1
+  [ "$(stat -c %u "$anchor")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$anchor")" = 600 ] || return 1
+  [ "$(stat -c %s "$anchor")" = 0 ] || return 1
+  [ "$(stat -c %h "$anchor")" = 2 ] || return 1
+  [ "$anchor" -ef "$gate" ] || return 1
+}
+anchor_is_retired() {
+  [ -f "$anchor" ] || return 1
+  [ ! -L "$anchor" ] || return 1
+  [ "$(stat -c %u "$anchor")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$anchor")" = 600 ] || return 1
+  [ "$(stat -c %s "$anchor")" = 0 ] || return 1
+  [ "$(stat -c %h "$anchor")" = 1 ] || return 1
+  if [ -e "$gate" ] && [ "$anchor" -ef "$gate" ]; then return 1; fi
+}
+residue_is_exact_or_missing() {
+  if ! missing "$candidate"; then
+    candidate_is_exact || return 1
+    [ "$(stat -c %h "$candidate")" = 1 ] || return 1
+    if ! missing "$closing"; then closing_is_exact || return 1; fi
+  else
+    missing "$closing" || return 1
+  fi
+}
+
+# Another token's cutover residue makes this observation ambiguous.
+reserved_count=$(find "$root" -mindepth 1 -maxdepth 1 '(' -name 'provision.owner-*' -o -name 'provision.closing-*' -o -name 'provision.gate.unsealed-*' -o -name 'provision.gate.sealed-v1.incoming-*' -o -name 'provision.lock.sealed-v1.incoming-*' ')' -printf x | wc -c)
+expected_count=0
+for path in "$candidate" "$closing" "$anchor" "$gate_incoming" "$lock_incoming"; do
+  if ! missing "$path"; then expected_count=$((expected_count + 1)); fi
+done
+[ "$reserved_count" -eq "$expected_count" ]
+
+if missing "$gate"; then
+  missing "$lock"
+  [ "$expected_count" -eq 0 ]
+  printf 'missing-v1\n'
+  exit 0
+fi
+
+if gate_seal_is_exact 2>/dev/null; then
+  lock_seal_is_exact
+  missing "$gate_incoming"
+  missing "$lock_incoming"
+  if ! missing "$anchor"; then
+    anchor_is_retired
+    residue_is_exact_or_missing
+  else
+    missing "$candidate"
+    missing "$closing"
+  fi
+  printf 'sealed-v1\n'
+  exit 0
+fi
+
+if empty_gate_is_exact 1 2>/dev/null; then
+  missing "$anchor"
+  if missing "$gate_incoming"; then
+    missing "$lock_incoming"
+    if missing "$lock"; then
+      missing "$candidate"
+      missing "$closing"
+    else
+      holder_lock_is_exact
+    fi
+    printf 'legacy-v1\n'
+    exit 0
+  fi
+  incoming_gate_is_exact
+  if ! missing "$lock_incoming"; then incoming_lock_is_exact; fi
+  if missing "$lock"; then
+    missing "$candidate"
+    missing "$closing"
+  else
+    holder_lock_is_exact
+  fi
+  printf 'prepared-v1\n'
+  exit 0
+fi
+
+empty_gate_is_exact 2
+anchor_is_linked_gate
+incoming_gate_is_exact
+if lock_seal_is_exact 2>/dev/null; then
+  missing "$lock_incoming"
+  residue_is_exact_or_missing
+  printf 'lock-sealed-v1\n'
+  exit 0
+fi
+incoming_lock_is_exact
+holder_lock_is_exact
+printf 'anchored-v1\n'
+`
+
 /** Recreate the runtime-only retired pair after durable authority is proved. */
 export const RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE = `
 set -eu

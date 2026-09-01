@@ -1448,6 +1448,20 @@ gate rename, descriptor 9 and the anchor still name the drained old inode. A
 lost response adopts only this exact topology; foreign bodies, modes, links,
 symlinks, temporaries, anchors, or tombstones remain untouched and fail closed.
 
+Recovery names two distinct one-way boundaries. Exact seal temporaries before
+the anchor are still pre-publication work and are never proof that sealing
+succeeded. Publishing the empty-gate anchor is the forward-only recovery
+boundary: once the public gate and anchor are the same two-link inode, recovery
+must not restore single-link empty admission. The exact single-link public
+seal plus exact single-link public lock tombstone is the fence commit point and
+is the only topology an ambiguous publisher response may adopt as success.
+Anchored and lock-replaced states remain incomplete until a later recovery
+step forward-completes them. The observer is read-only, requires at most one
+exact transaction token across every reserved cutover name, and leaves partial
+or foreign near-matches inert. Under legacy authority, exact pre-anchor
+temporaries may later be abandoned; persistent marker authority always
+forbids recreating an empty gate.
+
 Post-seal commands prove the sealed public gate, permanent lock tombstone, and
 still-empty persistent gate. During the first transition they additionally
 prove the exact unchanged legacy holder and its anchored descriptor. Release
