@@ -779,6 +779,32 @@ requests return `404` and produce no machine request frame. A legacy `code`
 frame closes the machine route with `4403`, lookup cannot resolve the advertised
 code, and a legacy home continues to pair exactly as before.
 
+## D024 — Authentication expiry is a terminal session transition
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** The relay session, not a delayed socket-close callback, owns the
+authentication deadline. When the deadline expires before an endpoint is
+authenticated, the session becomes terminal synchronously and then closes the
+socket with `4401`. Any in-flight digest or ownership-authority result that
+settles afterward is ignored: it cannot register a route or send a greeting.
+
+The Bun runtime keeps the existing five-second default and accepts an internal
+deadline-duration option for deterministic tests and embedding. Changing the
+duration does not change frame, route, or credential semantics.
+
+**Why:** Closing a WebSocket and observing its close callback are separate
+events. If session state remained live between them, a slow successful
+authority result could briefly publish a socket that had already exceeded its
+deadline. Making expiry an atomic core transition removes that timing window
+and gives every runtime the same terminal-state rule.
+
+**Behavioral proof required:** Delay an otherwise valid pre-enrolled machine
+authentication beyond a short configured deadline. The socket closes `4401`,
+receives no greeting, and never becomes routable even after the authority
+eventually accepts it. An authentication that completes before the deadline
+continues to remain connected and routable after the timer fires.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings
