@@ -42,6 +42,25 @@ anchor_is_exact() {
   [ "$(stat -c %s "$anchor")" = 0 ]
 }`
 
+const PERSISTENT_PROVISION_GATE_ASSERTIONS = `
+persistent_gate_is_exact() {
+  [ "$persistent_gate" = "$persistent_root/provision.gate" ] || return 1
+  [ "$persistent_root" != "$root" ] || return 1
+  [ -d "$persistent_root" ] || return 1
+  [ ! -L "$persistent_root" ] || return 1
+  [ "$(stat -c %u "$persistent_root")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$persistent_root")" = 700 ] || return 1
+  [ -f "$persistent_gate" ] || return 1
+  [ ! -L "$persistent_gate" ] || return 1
+  [ "$(stat -c %u "$persistent_gate")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$persistent_gate")" = 600 ] || return 1
+  [ "$(stat -c %s "$persistent_gate")" = 0 ] || return 1
+  [ "$(stat -c %h "$persistent_gate")" = 1 ] || return 1
+  [ "/proc/$$/fd/8" -ef "$persistent_gate" ] || return 1
+  if [ "$persistent_gate" -ef "$gate" ]; then return 1; fi
+  if [ "/proc/$$/fd/8" -ef "/proc/$$/fd/9" ]; then return 1; fi
+}`
+
 /**
  * Read-only classifier for one token's crash-visible legacy fence topology.
  * Only `sealed-v1` is a committed compatibility fence; every earlier answer
@@ -424,23 +443,7 @@ empty_gate_is_exact() {
   [ "$(stat -c %s "$gate")" = 0 ]
   [ "$(stat -c %h "$gate")" = 1 ]
 }
-persistent_gate_is_exact() {
-  [ "$persistent_gate" = "$persistent_root/provision.gate" ]
-  [ "$persistent_root" != "$root" ]
-  [ -d "$persistent_root" ]
-  [ ! -L "$persistent_root" ]
-  [ "$(stat -c %u "$persistent_root")" = "$expected_uid" ]
-  [ "$(stat -c %a "$persistent_root")" = 700 ]
-  [ -f "$persistent_gate" ]
-  [ ! -L "$persistent_gate" ]
-  [ "$(stat -c %u "$persistent_gate")" = "$expected_uid" ]
-  [ "$(stat -c %a "$persistent_gate")" = 600 ]
-  [ "$(stat -c %s "$persistent_gate")" = 0 ]
-  [ "$(stat -c %h "$persistent_gate")" = 1 ]
-  [ "/proc/$$/fd/8" -ef "$persistent_gate" ]
-  if [ "$persistent_gate" -ef "$gate" ]; then return 1; fi
-  if [ "/proc/$$/fd/8" -ef "/proc/$$/fd/9" ]; then return 1; fi
-}
+${PERSISTENT_PROVISION_GATE_ASSERTIONS}
 candidate_is_exact() {
   [ -f "$candidate" ]
   [ ! -L "$candidate" ]
