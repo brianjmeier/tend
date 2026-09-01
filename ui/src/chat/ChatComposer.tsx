@@ -450,12 +450,14 @@ export const dispatchLocalCommand = (
     readonly effort: () => void
     readonly compact: () => void
     readonly fork: () => void
+    readonly reload: () => void
   },
 ): boolean => {
   if (message === "/model") handlers.model()
   else if (message === "/effort") handlers.effort()
   else if (message === "/compact") handlers.compact()
   else if (message === "/fork") handlers.fork()
+  else if (message === "/reload") handlers.reload()
   else return false
   return true
 }
@@ -491,6 +493,7 @@ export const ChatComposer = ({
   onPrompt,
   onFollowUp,
   onCompact,
+  onReload,
   onFork,
   onAbort,
   onCycleModel,
@@ -519,6 +522,7 @@ export const ChatComposer = ({
   onPrompt: (message: string, images?: TendChatImage[]) => Promise<void>
   onFollowUp: (message: string) => Promise<void>
   onCompact: () => Promise<void>
+  onReload: () => Promise<void>
   onFork: (entryId: string) => Promise<string | null>
   onAbort: () => void
   onCycleModel: () => void
@@ -678,6 +682,16 @@ export const ChatComposer = ({
           }
           setForkIndex(0)
           setForkOpen(true)
+        },
+        reload: () => {
+          if (running) {
+            setDraft(message)
+            onNotice("Reload after the current run settles.")
+            return
+          }
+          void onReload().catch(() => {
+            setDraft((current) => (current === "" ? message : current))
+          })
         },
       })
     )

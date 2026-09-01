@@ -22,6 +22,7 @@ const world = (options?: {
   let close: (() => void) | undefined
   let subscribes = 0
   const calls: string[] = []
+  const prompts: { message: string; mode?: "steer" | "followUp" }[] = []
   const scheduled: (() => void)[] = []
   const port: TendChatPort = {
     subscribe: (_sessionId, handlers) => {
@@ -38,6 +39,10 @@ const world = (options?: {
     },
     prompt: async (_id, input) => {
       calls.push(`prompt:${input.mode ?? "plain"}`)
+      prompts.push({
+        message: input.message,
+        ...(input.mode === undefined ? {} : { mode: input.mode }),
+      })
       if (refuseNext) throw new Error("the daemon said no")
     },
     fork: async (_id, entryId) => {
@@ -70,6 +75,7 @@ const world = (options?: {
   return {
     controller,
     calls,
+    prompts,
     emit: (line: TendChatStreamLine) => emit!(line),
     close: () => close!(),
     subscribes: () => subscribes,
@@ -110,6 +116,35 @@ const textDelta = (revision: number, delta: string): TendChatStreamLine => ({
 })
 
 describe("the chat controller", () => {
+  test("reload sends the exact extension command without adding a transcript row", async () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(1, [{ role: "user", content: "before" }]))
+    w.flush()
+
+    const before = userRows(w)
+    await w.controller.reload()
+    w.flush()
+
+    expect(w.prompts).toEqual([{ message: "/reload" }])
+    expect(userRows(w)).toEqual(before)
+  })
+
+  test("reload refuses while the agent is running without touching the wire", async () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({
+      kind: "snapshot",
+      state: { epoch: 1, revision: 1, status: "running", messages: [] },
+    })
+    w.flush()
+
+    await expect(w.controller.reload()).rejects.toThrow(
+      "Reload after the current run settles.",
+    )
+    expect(w.prompts).toEqual([])
+  })
+
   test("a snapshot carries durable fork points and the fork verb restores its prompt", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })

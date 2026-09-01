@@ -8,6 +8,7 @@ import {
   createTendPiExtension,
   replayActionInvocation,
   TEND_TOOL_NAME,
+  type PiCommandDefinition,
   type PiExtensionApi,
   type PiToolDefinition,
   type TendPiWire,
@@ -31,6 +32,8 @@ type PiHandlers = {
   session_start?: () => void | Promise<void>
   session_shutdown?: () => void | Promise<void>
 }
+
+type PiCommandRegistration = PiCommandDefinition & { readonly name: string }
 
 const flush = async () => {
   for (let index = 0; index < 12; index += 1) await Promise.resolve()
@@ -73,6 +76,7 @@ const fakePi = (
   handlers: PiHandlers,
   registrations: PiToolDefinition[],
   active: string[][],
+  commands: PiCommandRegistration[] = [],
 ): PiExtensionApi => {
   const tools = new Map<string, PiToolDefinition>()
   return {
@@ -87,6 +91,9 @@ const fakePi = (
     ],
     getActiveTools: () => active.at(-1) ?? ["read", "bash"],
     setActiveTools: (names) => active.push([...names]),
+    registerCommand: (name, command) => {
+      commands.push({ name, ...command })
+    },
     on: (event, handler) => {
       handlers[event] = handler
     },
@@ -177,6 +184,31 @@ const withDefaultWireTool = async (
 }
 
 describe("the shipped Pi program adapter", () => {
+  test("registers /reload as an in-place Pi resource reload", async () => {
+    const handlers: PiHandlers = {}
+    const commands: PiCommandRegistration[] = []
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => ({
+        listTools: async () => ({ tools: [] }),
+        invoke: async () => ({}),
+        watch: () => () => {},
+      }),
+    })(fakePi(handlers, [], [["read"]], commands))
+
+    expect(commands.map(({ name }) => name)).toContain("reload")
+    let reloads = 0
+    await commands.find(({ name }) => name === "reload")!.handler("", {
+      reload: async () => {
+        reloads += 1
+      },
+    })
+    expect(reloads).toBe(1)
+  })
+
   test("reads the injected credential, registers the scoped schemas, and calls the exact procedure", async () => {
     const token = "0123456789abcdef0123456789abcdef"
     const calls: unknown[] = []

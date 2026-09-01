@@ -8,7 +8,7 @@
 import "../test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
 import {
   createFakeTendClient,
@@ -47,13 +47,16 @@ const snapshot = (status: string, epoch = 1): TendChatStreamLine => ({
 const world = (answers: (() => Promise<unknown>)[]) => {
   let emit: ((line: TendChatStreamLine) => void) | undefined
   let asks = 0
+  const prompts: string[] = []
   const chat: TendChatPort = {
     subscribe: (_id, handlers) => {
       emit = handlers.onLine
       return () => {}
     },
     transcript: async () => ({}),
-    prompt: async () => {},
+    prompt: async (_id, input) => {
+      prompts.push(input.message)
+    },
     fork: async () => ({ cancelled: false, text: "" }),
     abort: async () => {},
     respond: async () => {},
@@ -67,12 +70,42 @@ const world = (answers: (() => Promise<unknown>)[]) => {
   const client = createFakeTendClient({ status: "ready" } as never, { chat })
   return {
     client,
+    prompts,
     asks: () => asks,
     emit: (line: TendChatStreamLine) => emit!(line),
   }
 }
 
 describe("the palette ask", () => {
+  test("/reload refreshes the child's command palette without changing epoch", async () => {
+    const it = world([
+      async () => PALETTE,
+      async () => ({
+        ...PALETTE,
+        commands: { commands: [{ name: "after-reload", source: "extension" }] },
+      }),
+    ])
+    const view = render(<ChatPanel client={it.client} session={session} infoRetryMs={10} />)
+    act(() => {
+      it.emit({ kind: "hello", epoch: 1 })
+      it.emit(snapshot("idle"))
+    })
+    await waitFor(() => expect(it.asks()).toBe(1))
+
+    fireEvent.input(view.getByRole("textbox"), { target: { value: "/reload" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+
+    await waitFor(() => expect(it.asks()).toBe(2))
+    expect(it.prompts).toEqual(["/reload"])
+    expect(view.getByText("Pi extensions and resources reloaded.")).toBeDefined()
+    fireEvent.input(view.getByRole("textbox"), {
+      target: { value: "/after" },
+    })
+    await waitFor(() =>
+      expect(view.getByRole("option", { name: /after-reload/ })).toBeDefined(),
+    )
+  })
+
   test("waits for the child to leave starting, then lights the controls", async () => {
     const it = world([async () => PALETTE])
     const view = render(<ChatPanel client={it.client} session={session} infoRetryMs={10} />)

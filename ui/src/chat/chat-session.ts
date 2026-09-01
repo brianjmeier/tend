@@ -304,6 +304,7 @@ export type ChatController = {
   getModel: () => ChatModel
   subscribe: (listener: () => void) => () => void
   prompt: (message: string, images?: TendChatImage[]) => Promise<void>
+  reload: () => Promise<void>
   fork: (entryId: string) => Promise<{ cancelled: boolean; text: string }>
   followUp: (message: string) => Promise<void>
   abort: () => Promise<void>
@@ -923,6 +924,24 @@ export const createChatController = (
         )
         publish()
         /* The refusal travels: the composer hands the words back. */
+        throw error
+      }
+    },
+    reload: async () => {
+      if (model.status === "running") {
+        const error = new Error("Reload after the current run settles.")
+        notice("error", error.message)
+        throw error
+      }
+      requirePromptable()
+      try {
+        await port.prompt(sessionId, { message: "/reload" })
+        notice("info", "Pi extensions and resources reloaded.")
+      } catch (error) {
+        notice(
+          "error",
+          error instanceof Error ? error.message : "the reload was refused",
+        )
         throw error
       }
     },

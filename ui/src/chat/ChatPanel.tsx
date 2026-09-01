@@ -367,6 +367,13 @@ const ConnectedChatPanel = ({
         onPrompt={(message, images) => speak(message, images)}
         onFollowUp={(message) => controller.followUp(message)}
         onCompact={() => controller.configure({ compact: true })}
+        onReload={async () => {
+          await controller.reload()
+          /* Reload may change extension commands and model resources without
+             changing the conversation epoch, so re-read the child's facts. */
+          infoLoaded.current = false
+          setInfoAttempt((attempt) => attempt + 1)
+        }}
         onFork={forkAt}
         onAbort={() => void controller.abort()}
         onCycleModel={cycleModel}

@@ -49,8 +49,21 @@ export interface PiToolDefinition {
 type PiEventName = "session_start" | "session_shutdown"
 type PiEventHandler = () => void | Promise<void>
 
+export interface PiCommandContext {
+  reload(): Promise<void>
+}
+
+export interface PiCommandDefinition {
+  readonly description?: string
+  readonly handler: (
+    args: string,
+    context: PiCommandContext,
+  ) => void | Promise<void>
+}
+
 export interface PiExtensionApi {
   registerTool(tool: PiToolDefinition): void
+  registerCommand(name: string, command: PiCommandDefinition): void
   getAllTools(): readonly { readonly name: string }[]
   getActiveTools(): string[]
   setActiveTools(names: string[]): void
@@ -466,6 +479,13 @@ export const createTendPiExtension = (
   }
 
   return (pi: PiExtensionApi): void => {
+    pi.registerCommand("reload", {
+      description: "Reload Pi extensions, skills, prompts, themes, and context files",
+      handler: async (_args, context) => {
+        await context.reload()
+      },
+    })
+
     type Connection = {
       readonly wire: TendPiWire
       readonly controller: AbortController

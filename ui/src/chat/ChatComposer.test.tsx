@@ -86,6 +86,7 @@ const mount = ({
       onPrompt={async () => {}}
       onFollowUp={async () => {}}
       onCompact={async () => {}}
+      onReload={async () => {}}
       onFork={async (entryId) => {
         chosen.forks.push(entryId)
         return "restored prompt"
@@ -113,10 +114,25 @@ describe("panel-local commands", () => {
       effort: () => called.push("effort"),
       compact: () => called.push("compact"),
       fork: () => called.push("fork"),
+      reload: () => called.push("reload"),
     })
 
     expect(handled).toBe(true)
     expect(called).toEqual(["compact"])
+  })
+
+  test("/reload invokes the conversation control instead of falling through to a prompt", () => {
+    const called: string[] = []
+    const handled = dispatchLocalCommand("/reload", {
+      model: () => called.push("model"),
+      effort: () => called.push("effort"),
+      compact: () => called.push("compact"),
+      fork: () => called.push("fork"),
+      reload: () => called.push("reload"),
+    })
+
+    expect(handled).toBe(true)
+    expect(called).toEqual(["reload"])
   })
 
   test("/fork opens the previous-message picker and restores the chosen prompt", async () => {

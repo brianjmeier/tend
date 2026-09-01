@@ -1386,6 +1386,7 @@ describe("an action over the wire — §7's complete integration", () => {
       tendExecutable: join(import.meta.dir, "..", "bin", "tend"),
     })({
       registerTool: (tool) => registered.set(tool.name, tool),
+      registerCommand: () => {},
       getAllTools: () => [
         { name: "read" },
         { name: "bash" },
