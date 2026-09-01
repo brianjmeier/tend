@@ -1483,13 +1483,19 @@ prove the exact unchanged legacy holder and its anchored descriptor. Release
 remains persistent then legacy. The persistent holder uses normal cleanup. The
 current client closes and, if necessary, signals only the exact unchanged
 legacy holder, then exclusively locks both the sealed path and anchor,
-re-proves holder absence, and removes only that transaction's candidate,
-optional closing marker, anchor, and temporary files. It leaves the exact gate
-seal and lock tombstone. A clean retry treats that pair as a retired legacy
-lock, acquires only the persistent holder, and admits commands through the
-read-only sealed outer fence plus the empty persistent gate. Older holders
-never accept the seal and already-prevalidated holders can never replace the
-tombstone.
+re-proves holder absence, and invokes cleanup that embeds both the module-owned
+holder identity and read-only observer rather than accepting caller-supplied
+process identity or validation. Cleanup
+first proves the exact committed pair and token-scoped residue, removes an
+optional closing marker and syncs the root, removes the candidate and syncs
+again, then removes the anchor last and syncs once more. Every crash prefix is
+re-observed before further mutation. Foreign or multi-token residue remains
+inert. A lost cleanup response is idempotent: the already-clean exact seal and
+lock tombstone are adopted as `clean-v1`. A clean retry treats that pair as a
+retired legacy lock, acquires only the persistent holder, and admits commands
+through the read-only sealed outer fence plus the empty persistent gate. Older
+holders never accept the seal and already-prevalidated holders can never
+replace the tombstone.
 
 Because the legacy gate is under `/tmp`, its bytes cannot themselves survive a
 runtime-filesystem wipe. Exact persistent authority therefore makes both the

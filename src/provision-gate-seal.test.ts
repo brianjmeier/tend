@@ -95,7 +95,9 @@ const flatFileSnapshot = async (root: string) =>
         name,
         body: metadata.isSymbolicLink()
           ? `link:${await readlink(path)}`
-          : await readFile(path, "utf8"),
+          : metadata.isDirectory()
+            ? "directory"
+            : await readFile(path, "utf8"),
         inode: metadata.ino,
         links: metadata.nlink,
         mode: metadata.mode & 0o777,
@@ -918,7 +920,7 @@ test.skipIf(process.platform !== "linux")(
       ).toBe("sealed-v1\n")
 
       const beforeCleanup = await flatFileSnapshot(root)
-      const refusedCleanup = Bun.spawnSync([
+      const cleaned = Bun.spawnSync([
         "sh",
         "-c",
         CLEAN_RETIRED_LEGACY_PROVISION_FENCE,
@@ -928,11 +930,21 @@ test.skipIf(process.platform !== "linux")(
         gate,
         expectedUid,
         token,
-        HOLD_TRANSACTION_LOCK,
         "/proc",
       ])
-      expect(refusedCleanup.exitCode).not.toBe(0)
-      expect(await flatFileSnapshot(root)).toEqual(beforeCleanup)
+      expect(beforeCleanup.some((entry) => entry.name.includes("closing"))).toBe(
+        true,
+      )
+      expect({
+        exitCode: cleaned.exitCode,
+        stdout: cleaned.stdout?.toString(),
+        stderr: cleaned.stderr?.toString(),
+      }).toEqual({ exitCode: 0, stdout: "clean-v1\n", stderr: "" })
+      expect(await Bun.file(anchor).exists()).toBe(false)
+      expect(await Bun.file(candidate).exists()).toBe(false)
+      expect(await Bun.file(closing).exists()).toBe(false)
+      expect(await readFile(gate, "utf8")).toBe(PROVISION_GATE_SEAL_V1)
+      expect(await readFile(lock, "utf8")).toBe(PROVISION_LOCK_SEAL_V1)
     } finally {
       completer?.kill()
       blocker?.kill()
@@ -941,6 +953,124 @@ test.skipIf(process.platform !== "linux")(
         rm(root, { recursive: true, force: true }),
         rm(persistentRoot, { recursive: true, force: true }),
       ])
+    }
+  },
+)
+
+test.skipIf(process.platform !== "linux")(
+  "retired-fence cleanup converges crash residue and leaves ambiguity inert",
+  async () => {
+    const token = "b".repeat(32)
+    const otherToken = "c".repeat(32)
+    const expectedUid = String(process.getuid?.() ?? 0)
+    const roots: string[] = []
+    const makeSealedRoot = async (
+      label: string,
+      withCandidate = true,
+    ): Promise<string> => {
+      const root = await mkdtemp(join(tmpdir(), `tend-clean-${label}-`))
+      roots.push(root)
+      await Promise.all([
+        writeFile(join(root, "provision.gate"), PROVISION_GATE_SEAL_V1, {
+          mode: 0o600,
+        }),
+        writeFile(join(root, "provision.lock"), PROVISION_LOCK_SEAL_V1, {
+          mode: 0o600,
+        }),
+        writeFile(join(root, `provision.gate.unsealed-${token}`), "", {
+          mode: 0o600,
+        }),
+        ...(withCandidate
+          ? [
+              writeFile(
+                join(root, `provision.owner-${token}`),
+                `${token} 999997 ${expectedUid}\n`,
+                { mode: 0o600 },
+              ),
+            ]
+          : []),
+      ])
+      return root
+    }
+    const clean = (root: string): ReturnType<typeof Bun.spawnSync> =>
+      Bun.spawnSync([
+        "sh",
+        "-c",
+        CLEAN_RETIRED_LEGACY_PROVISION_FENCE,
+        "tend-test-clean-retired-crash-residue",
+        root,
+        join(root, "provision.lock"),
+        join(root, "provision.gate"),
+        expectedUid,
+        token,
+        "/proc",
+      ])
+    const outcome = (result: ReturnType<typeof Bun.spawnSync>) => ({
+      exitCode: result.exitCode,
+      stdout: result.stdout?.toString(),
+      stderr: result.stderr?.toString(),
+    })
+
+    try {
+      const candidateOnlyRoot = await makeSealedRoot("candidate-only")
+      expect(
+        observeLegacyFence(candidateOnlyRoot, expectedUid, token).stdout?.toString(),
+      ).toBe("sealed-v1\n")
+
+      expect(outcome(clean(candidateOnlyRoot))).toEqual({
+        exitCode: 0,
+        stdout: "clean-v1\n",
+        stderr: "",
+      })
+
+      const anchorOnlyRoot = await makeSealedRoot("anchor-only", false)
+      const publicInodes = {
+        gate: (await stat(join(anchorOnlyRoot, "provision.gate"))).ino,
+        lock: (await stat(join(anchorOnlyRoot, "provision.lock"))).ino,
+      }
+
+      expect(outcome(clean(anchorOnlyRoot))).toEqual({
+        exitCode: 0,
+        stdout: "clean-v1\n",
+        stderr: "",
+      })
+      expect((await readdir(anchorOnlyRoot)).sort()).toEqual([
+        "provision.gate",
+        "provision.lock",
+      ])
+      expect({
+        gate: (await stat(join(anchorOnlyRoot, "provision.gate"))).ino,
+        lock: (await stat(join(anchorOnlyRoot, "provision.lock"))).ino,
+      }).toEqual(publicInodes)
+      expect(outcome(clean(anchorOnlyRoot))).toEqual({
+        exitCode: 0,
+        stdout: "clean-v1\n",
+        stderr: "",
+      })
+      expect((await readdir(candidateOnlyRoot)).sort()).toEqual([
+        "provision.gate",
+        "provision.lock",
+      ])
+      expect(outcome(clean(candidateOnlyRoot))).toEqual({
+        exitCode: 0,
+        stdout: "clean-v1\n",
+        stderr: "",
+      })
+
+      const ambiguousRoot = await makeSealedRoot("ambiguous")
+      await writeFile(
+        join(ambiguousRoot, `provision.owner-${otherToken}`),
+        `${otherToken} 999996 ${expectedUid}\n`,
+        { mode: 0o600 },
+      )
+      const before = await flatFileSnapshot(ambiguousRoot)
+
+      expect(clean(ambiguousRoot).exitCode).not.toBe(0)
+      expect(await flatFileSnapshot(ambiguousRoot)).toEqual(before)
+    } finally {
+      await Promise.all(
+        roots.map((root) => rm(root, { recursive: true, force: true })),
+      )
     }
   },
 )
@@ -1344,9 +1474,25 @@ exec /bin/sh -c "$publisher" tend-test-seal-publisher "$@"`,
           gate,
           expectedUid,
           token,
-          holderScript,
           "/proc",
         ])
+      const legacyCallerSuppliedHolder = () =>
+        Bun.spawnSync([
+          "sh",
+          "-c",
+          CLEAN_RETIRED_LEGACY_PROVISION_FENCE,
+          "tend-test-clean-retired-fence-with-caller-holder",
+          root,
+          lock,
+          gate,
+          expectedUid,
+          token,
+          "exit 0",
+          "/proc",
+        ])
+      const beforeLyingCleanup = await flatFileSnapshot(root)
+      expect(legacyCallerSuppliedHolder().exitCode).not.toBe(0)
+      expect(await flatFileSnapshot(root)).toEqual(beforeLyingCleanup)
       expect(cleanTransition().exitCode).not.toBe(0)
       expect(await Bun.file(anchor).exists()).toBe(true)
       const heldCandidate = `${candidate}.held-test`

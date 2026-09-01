@@ -1,5 +1,7 @@
 /** Byte-exact compatibility contracts for remote provision gates. */
 
+import { HOLD_TRANSACTION_LOCK } from "./provision-lock-holder"
+
 export const PROVISION_GATE_SEAL_V1 =
   "tend-provision-gate-sealed-v1\n"
 
@@ -621,17 +623,18 @@ sync -f "$root"
 printf 'sealed-v1\n'
 `
 
-/** Remove only the drained old-gate anchor after the unchanged holder exits. */
+/** Converge exact drained-holder residue to the permanent retired fence. */
 export const CLEAN_RETIRED_LEGACY_PROVISION_FENCE = `
 set -eu
 set -f
+[ "$#" = 6 ]
 root=$1
 lock=$2
 gate=$3
 expected_uid=$4
 token=$5
-holder=$6
-proc_root=$7
+proc_root=$6
+holder=${shellSingleQuoted(HOLD_TRANSACTION_LOCK)}
 candidate="$root/provision.owner-$token"
 closing="$root/provision.closing-$token"
 anchor="$root/provision.gate.unsealed-$token"
@@ -646,9 +649,29 @@ case "$token" in (*[!0-9a-f]*|'') exit 1;; esac
 [ ! -L "$root" ]
 [ "$(stat -c %u "$root")" = "$expected_uid" ]
 [ "$(stat -c %a "$root")" = 700 ]
+observe() {
+  /bin/sh -c ${shellSingleQuoted(OBSERVE_LEGACY_PROVISION_FENCE)} \
+    tend-observe-clean-retired-fence \
+    "$root" "$lock" "$gate" "$expected_uid" "$token"
+}
+[ "$(observe)" = sealed-v1 ]
 ${RETIRED_LEGACY_FENCE_ASSERTIONS}
 gate_seal_is_exact
 lock_seal_is_exact
+if [ ! -e "$anchor" ] && [ ! -L "$anchor" ]; then
+  [ ! -e "$candidate" ]
+  [ ! -L "$candidate" ]
+  [ ! -e "$closing" ]
+  [ ! -L "$closing" ]
+  [ ! -e "$gate_incoming" ]
+  [ ! -L "$gate_incoming" ]
+  [ ! -e "$lock_incoming" ]
+  [ ! -L "$lock_incoming" ]
+  sync -f "$root"
+  [ "$(observe)" = sealed-v1 ]
+  printf 'clean-v1\n'
+  exit 0
+fi
 anchor_is_exact
 [ "$(stat -c %h "$anchor")" = 1 ]
 if [ "$gate" -ef "$anchor" ]; then exit 1; fi
@@ -679,10 +702,23 @@ for status do
     exit 1
   fi
 done
-for residue in "$candidate" "$closing" "$gate_incoming" "$lock_incoming"; do
-  [ ! -e "$residue" ]
-  [ ! -L "$residue" ]
-done
+[ "$(observe)" = sealed-v1 ]
+if [ -e "$closing" ] || [ -L "$closing" ]; then
+  [ "$(observe)" = sealed-v1 ]
+  rm -- "$closing"
+  sync -f "$root"
+  [ "$(observe)" = sealed-v1 ]
+fi
+if [ -e "$candidate" ] || [ -L "$candidate" ]; then
+  [ "$(observe)" = sealed-v1 ]
+  rm -- "$candidate"
+  sync -f "$root"
+  [ "$(observe)" = sealed-v1 ]
+fi
+[ ! -e "$gate_incoming" ]
+[ ! -L "$gate_incoming" ]
+[ ! -e "$lock_incoming" ]
+[ ! -L "$lock_incoming" ]
 gate_seal_is_exact
 lock_seal_is_exact
 anchor_is_exact
@@ -695,5 +731,6 @@ gate_seal_is_exact
 lock_seal_is_exact
 [ ! -e "$anchor" ]
 [ ! -L "$anchor" ]
+[ "$(observe)" = sealed-v1 ]
 printf 'clean-v1\n'
 `
