@@ -12,6 +12,7 @@ import {
 } from "./home-fence"
 import { openSqliteHomeFenceStore } from "./home-fence-sqlite"
 import { createMemoryMachineFenceRegistry } from "./machine-fence"
+import { openSqliteMachineFenceRegistry } from "./machine-fence-sqlite"
 import {
   createRelayCore,
   type HomeSession,
@@ -1545,6 +1546,89 @@ describe("machine relay authentication deadline", () => {
       base: `/i/${INSTALLATION_A}/m/${MACHINE_A}`,
     }])
     core.stop()
+  })
+})
+
+describe("machine relay durable fence", () => {
+  test("a rotated machine owner survives a Bun relay and registry restart", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-machine-relay-fence-"))
+    temporaryDirectories.push(directory)
+    const registryPath = join(directory, "machine-fences.sqlite")
+    const firstStore = openSqliteMachineFenceRegistry(registryPath)
+    openedFenceStores.push(firstStore)
+    await firstStore.enroll({
+      installationId: INSTALLATION_A,
+      machineRouteId: MACHINE_A,
+      generation: 0,
+      secretDigest: await sha256Hex("machine-a-secret-long-enough"),
+    })
+    const firstRelay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      publicUrl: "https://relay.test",
+      machineFences: firstStore,
+    })
+    running.push(firstRelay)
+    const predecessor = await dialMachine(firstRelay, {
+      installationId: INSTALLATION_A,
+      machineRouteId: MACHINE_A,
+      generation: 0,
+      secret: "machine-a-secret-long-enough",
+    })
+    const rotated = nextControl(predecessor.socket, ["rotated", "refused"])
+    const retired = nextClose(predecessor.socket)
+    predecessor.socket.send(JSON.stringify({
+      t: "rotate",
+      generation: 1,
+      secret: "machine-a-successor-long-enough",
+    } satisfies RelayControl))
+    expect(await rotated).toEqual({ t: "rotated", generation: 1 })
+    expect((await retired).code).toBe(4001)
+
+    await firstRelay.stop()
+    running.splice(running.indexOf(firstRelay), 1)
+    firstStore.close()
+    openedFenceStores.splice(openedFenceStores.indexOf(firstStore), 1)
+
+    const reopenedStore = openSqliteMachineFenceRegistry(registryPath)
+    openedFenceStores.push(reopenedStore)
+    const secondRelay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      publicUrl: "https://relay.test",
+      machineFences: reopenedStore,
+    })
+    running.push(secondRelay)
+    await expect(dialMachine(secondRelay, {
+      installationId: INSTALLATION_A,
+      machineRouteId: MACHINE_A,
+      generation: 0,
+      secret: "machine-a-secret-long-enough",
+    })).rejects.toThrow(/another machine holds that route/)
+    await expect(dialMachine(secondRelay, {
+      installationId: INSTALLATION_A,
+      machineRouteId: MACHINE_B,
+      generation: 1,
+      secret: "machine-a-successor-long-enough",
+    })).rejects.toThrow(/another machine holds that route/)
+    const successor = await dialMachine(secondRelay, {
+      installationId: INSTALLATION_A,
+      machineRouteId: MACHINE_A,
+      generation: 1,
+      secret: "machine-a-successor-long-enough",
+      answer: "machine successor after restart",
+    })
+    expect(successor.greeting).toEqual({
+      t: "hello",
+      origin: `https://relay.test/i/${INSTALLATION_A}/m/${MACHINE_A}`,
+      base: `/i/${INSTALLATION_A}/m/${MACHINE_A}`,
+    })
+    expect(await (
+      await fetch(
+        `${secondRelay.url}/i/${INSTALLATION_A}/m/${MACHINE_A}/v1/health`,
+        { headers: { "sec-fetch-site": "same-origin" } },
+      )
+    ).text()).toBe("machine successor after restart")
   })
 })
 
