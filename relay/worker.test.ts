@@ -44,7 +44,7 @@ beforeAll(async () => {
         "--log-level",
         "error",
       ],
-      { cwd: import.meta.dir, stdout: "ignore", stderr: "pipe", stdin: "ignore", env: { ...process.env, CI: "1" } },
+      { cwd: import.meta.dir, stdout: "ignore", stderr: "inherit", stdin: "ignore", env: { ...process.env, CI: "1" } },
     )
   } catch (error) {
     reason = `wrangler could not start: ${error instanceof Error ? error.message : String(error)}`
@@ -93,4 +93,7 @@ describe("worker availability", () => {
 /* wrangler dev's local proxy never tells workerd that a phone hung up, so
    that one expectation cannot be observed here; production hears it through
    `enable_request_signal` + `request_signal_passthrough` (wrangler.toml). */
-runRelaySuite("cloudflare worker", relayOn, { hangUpObservable: false })
+runRelaySuite("cloudflare worker", relayOn, {
+  hangUpObservable: false,
+  departedHomeCanBeReclaimed: true,
+})

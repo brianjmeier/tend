@@ -44,6 +44,9 @@ export const runRelaySuite = (
     /** This configured runtime retains an owner's credential after its live
      *  socket departs. Restart/hibernation durability is a later suite. */
     departedHomeFence?: boolean
+    /** This runtime is intentionally unfenced: after the live owner departs,
+     *  another generation-less A may reclaim the same stable phone URL. */
+    departedHomeCanBeReclaimed?: boolean
   } = { hangUpObservable: true },
 ) => {
   const sockets: WebSocket[] = []
@@ -228,6 +231,29 @@ export const runRelaySuite = (
           chunks: ["same owner returned"],
         }))
         expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("same owner returned")
+      },
+    )
+
+    test.if(facts.departedHomeCanBeReclaimed === true)(
+      "an unfenced departed home remains reclaimable by generation-less A",
+      async () => {
+        const relay = await relayOn()
+        const first = await home(relay, HOME_A, "a-secret-long-enough", () => ({
+          status: 200,
+          chunks: ["first live owner"],
+        }))
+        expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("first live owner")
+
+        first.socket.close()
+        await until(async () => (await relay.homes()).length === 0)
+        expect(await relay.homes()).toEqual([])
+
+        const replacement = await home(relay, HOME_A, "another-secret-entirely", () => ({
+          status: 200,
+          chunks: ["replacement live owner"],
+        }))
+        expect(replacement.greeted).toEqual(first.greeted)
+        expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("replacement live owner")
       },
     )
 
