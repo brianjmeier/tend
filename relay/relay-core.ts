@@ -400,6 +400,17 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   }
 
   const carry = async (request: Request, route: Route, address: string, ticket?: string): Promise<Response> => {
+    if (
+      route.kind === "machine" &&
+      (
+        !route.path.startsWith("/v1/") ||
+        route.path === "/v1/pair" ||
+        route.path === "/v1/session" ||
+        route.path.startsWith("/v1/session/")
+      )
+    ) {
+      return new Response(null, { status: 404 })
+    }
     const home = endpoints.get(route.key)
     if (home === undefined) {
       if (
@@ -905,6 +916,11 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       home.lastHeard = now()
       switch (control.t) {
         case "code": {
+          if (home.identity.kind === "machine") {
+            removeHome("machine pairing authority refused")
+            refuse("machine pairing authority refused", 4403)
+            return
+          }
           if (
             (control.digest !== null && typeof control.digest !== "string") ||
             (control.expiresAt !== undefined && typeof control.expiresAt !== "number")
