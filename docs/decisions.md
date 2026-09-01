@@ -839,6 +839,34 @@ tuples cannot enroll during authentication. Concurrent conflicting enrollment
 has one durable winner, and noncanonical or corrupt machine storage fails
 closed without reset. All existing home registry tests remain green.
 
+## D026 — Worker machine authority is always present and empty by default
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** Every `TendRelayDoor` constructs the machine-fence authority over
+a distinct versioned KV prefix in its existing Durable Object storage. There is
+no environment mode, seed list, first socket claim, or implicit enrollment.
+Constructing the authority performs no write. With zero rows, every
+`machine-auth` request fails closed; authenticated remote activation in D021
+slice 13 is the only normal operation that creates a tuple.
+
+`TEND_RELAY_HOME_FENCES` remains exclusively the legacy-home migration gate.
+It neither enables nor disables machine routing. Local-only A keeps its current
+wire, attachment, storage mode, and pairing behavior while the unused machine
+authority stays inert.
+
+**Why:** A Worker seed or B-mode environment variable would create a second
+enrollment product, complicate credential rotation, and make remote behavior an
+operator setting instead of an automatic consequence of activating a remote
+context. An always-present exact-existing authority gives activation one stable
+target and preserves the no-TOFU rule.
+
+**Behavioral proof required:** Creating the authority over empty storage writes
+nothing and refuses an unknown tuple. After an explicit test enrollment, a
+machine attachment survives reconstruction only while its exact tuple fence
+stands; a rotated predecessor is closed and its successor restores. Existing
+default and fenced Worker A suites remain unchanged.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings
