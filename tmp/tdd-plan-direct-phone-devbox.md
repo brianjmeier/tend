@@ -17,8 +17,8 @@ installation without using the Mac as a runtime proxy.
 - [✓] 5. Persist the Bun relay fence — The same ownership result survives a real relay stop and restart with fail-closed durable storage. [AFK]
 - [✓] 6. Rotate ownership durably — An authenticated owner advances the generation and only the new credential survives lost acknowledgements and restarts. [AFK]
 - [✓] 7. Preserve Worker ownership through hibernation — Durable Object reconstruction revalidates attachments against the durable fence. [AFK]
-- [→] 8. Re-characterize the D021 boundary — One Mac source is identical to A; a remote phone projection contains only its owning devbox contexts; no phone request proxies through the Mac. [AFK]
-- [ ] 9. Extract one installation-view module — Refactor snapshot federation and target resolution behind a runtime-neutral interface while current Mac behavior stays green. [AFK]
+- [✓] 8. Re-characterize the D021 boundary — One Mac source is identical to A; a remote phone projection contains only its owning devbox contexts; no phone request proxies through the Mac. [AFK]
+- [→] 9. Extract one installation-view module — Refactor snapshot federation and target resolution behind a runtime-neutral interface while current Mac behavior stays green. [AFK]
 - [ ] 10. Fence machine endpoints inside one installation — Give Mac and every devbox distinct relay credentials, generations, and routes; no shared home secret. [AFK]
 - [ ] 11. Centralize the remote daemon plan — Characterize and extract one root/layout/argv plan used by launch and every exact retirement path. [AFK]
 - [ ] 12. Give every activated devbox a persistent user service — systemd-user ownership survives SSH loss, process death, and reboot-level re-entry. [AFK]
@@ -30,17 +30,17 @@ installation without using the Mac as a runtime proxy.
 
 ## Active slice
 
-**8. Re-characterize the D021 boundary**
+**9. Extract one installation-view module**
 
 Acceptance criteria:
 
-- [ ] A phone client with only the Mac source produces the same snapshot, pairing, session, RPC, and reconnect behavior as current A.
-- [ ] The Mac's phone projection contains only Mac-owned contexts even while its desktop projection merges remote contexts.
-- [ ] A remote daemon's phone projection contains only contexts it owns and answers them through the real outbound relay with the Mac stopped.
-- [ ] A remote declaration that has not completed authenticated activation creates no phone endpoint.
-- [ ] Tests observe requests at each real machine boundary so a hidden `Phone → Mac → Devbox` proxy cannot pass.
+- [ ] One runtime-neutral interface owns snapshot federation and context/session-to-machine resolution.
+- [ ] Existing Mac desktop snapshot and RPC behavior remains observationally unchanged through the extracted interface.
+- [ ] The interface refuses ambiguous context and session ownership before resolving a mutation target.
+- [ ] The interface represents independent machine availability without making one failed source fail the combined view.
+- [ ] Browser/phone code can consume the interface without importing SSH, daemon, or Node runtime modules.
 
-Test files: focused projection tests plus real Mac/devbox/relay process coverage
+Test files: focused installation-view behavior plus unchanged snapshot-merge and remote-routing suites
 
 ## Completed
 
@@ -71,6 +71,10 @@ Tests: exact generation-less A wire, transition-start route teardown, malformed 
 ### ✓ 7. Preserve Worker ownership through reconstruction
 
 Tests: Durable Object storage adapter, sticky gated mode, strict attachment reconstruction, stale/superseded closure, exact-successor rotation, duplicate restore arbitration, serialization failure, corrupt authority, and isolated real-Worker default/gated persistence | deterministic Worker fence suite 17 passing (130 assertions); default real Worker 11 passing, 2 intentionally deferred (52 assertions); gated real Worker 11 passing, 2 intentionally deferred (53 assertions); A compatibility 10 passing (66 assertions) | commits: `cb7df1dc`, `65230a8a`, `8e4a05b5`, `d4f74278`, `3e2a884e`, `97742558`, `14cbf4c0`, `7dac2671`
+
+### ✓ 8. Re-characterize the D021 boundary
+
+Tests: daemon desktop/gateway stream separation, Mac projection federation without phone leakage, devbox-owned phone projection, existing local-only phone compatibility, and real relay-only devbox reachability with no Mac process | focused projection 2 passing; board-stream 6 passing; core types green | commits: `051829f9`, `5359fa3e`, `a5506c9d`, `992d6b16`
 
 ## Notes
 
