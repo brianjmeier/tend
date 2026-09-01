@@ -229,6 +229,7 @@ export const stopRemoteHostingStack = async (services: {
  * owner before the state writer disappears beneath managed work. */
 export const stopDaemonLifecycle = async (services: {
   readonly server: AsyncStop
+  readonly gateway?: AsyncStop
   readonly remoteContexts?: AsyncStop
   readonly remoteHosting?: AsyncStop
   readonly hosting: AsyncStop
@@ -241,6 +242,10 @@ export const stopDaemonLifecycle = async (services: {
   readonly writer: { close(): Promise<void> }
 }): Promise<void> => {
   const serverStopping = observe(() => services.server.stop())
+  const gatewayStopping =
+    services.gateway === undefined
+      ? Promise.resolve<StopOutcome>({ status: "fulfilled" })
+      : observe(() => services.gateway!.stop())
   const conversationsStopping =
     services.conversations === undefined
       ? Promise.resolve<StopOutcome>({ status: "fulfilled" })
@@ -270,6 +275,7 @@ export const stopDaemonLifecycle = async (services: {
 
   const outcomes = [
     await serverStopping,
+    await gatewayStopping,
     await conversationsStopping,
     ...(hostingStackStopping === undefined
       ? [await hostingStopping!, await sessionsStopping!]

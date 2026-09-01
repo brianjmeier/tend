@@ -26,7 +26,7 @@ import {
   daemonHostingPollInterval,
   reconcileDaemonBeforeServing,
 } from "./daemon-boot"
-import { isDaemonMachineId } from "./machine-id"
+import { isDaemonMachineId, isRemoteMachineId } from "./machine-id"
 import {
   bootDaemonWithRollback,
   createDaemonShutdown,
@@ -109,7 +109,23 @@ const machineId = (() => {
   return value
 })()
 
-const phoneHome = phoneHomePlacement({ machineId })
+const selectedRemotePhoneHome = (() => {
+  const value = argumentValue("--phone-home-machine-id")
+  if (value === undefined) return undefined
+  if (!isRemoteMachineId(value)) {
+    throw new Error(
+      "The Tend daemon received an invalid --phone-home-machine-id.",
+    )
+  }
+  return value
+})()
+
+const phoneHome = phoneHomePlacement({
+  machineId,
+  ...(selectedRemotePhoneHome === undefined
+    ? {}
+    : { selectedRemoteMachineId: selectedRemotePhoneHome }),
+})
 
 const artifactManifestPath = (() => {
   if (machineId === "local") return undefined
@@ -180,6 +196,7 @@ const shutdown = createDaemonShutdown({
       const booted = await boot
       await stopDaemonLifecycle({
         server: booted.server,
+        gateway: booted.gateway,
         remoteContexts: booted.remoteContexts,
         remoteHosting: booted.remoteHosting,
         hosting: booted.hosting,
@@ -365,15 +382,19 @@ const boot = bootDaemonWithRollback({
     /* The phone gateway (mobile-app-plan.md §3): default placement remains
        the reading daemon's network arm. Remote placement is an explicit,
        separately selected capability; daemon identity does not imply it. */
-    const gatewayBind = explicitBindAddress(process.env.TEND_GATEWAY_BIND)
-    const gateway =
+    const gatewayBind =
       phoneHome === "local-and-relay"
+        ? explicitBindAddress(process.env.TEND_GATEWAY_BIND)
+        : undefined
+    const gateway =
+      phoneHome !== "off"
         ? await createPhoneGateway({
+            placement: phoneHome,
             document: gatewayDocumentAt(stateDirectory),
             ...(gatewayBind === undefined ? {} : { bind: gatewayBind }),
             phoneApp: resolvePhoneApp({ env: process.env, embedded: EMBEDDED_PHONE_APP }),
             /* The home link: the outbound line to the Tend relay, so a phone
-               reaches this Mac from anywhere. The relay is the app's own; a
+               reaches this daemon from anywhere. The relay is the app's own; a
                developer points a daemon elsewhere with TEND_RELAY_URL or
                <state>/relay.url. */
             relay: { url: await relayUrlFor(stateDirectory) },
@@ -445,15 +466,14 @@ const boot = bootDaemonWithRollback({
       resolveProcedure:
         routedProcedures?.resolveProcedure ?? localActionResolver,
     })
+    /* A gateway open can dial or bind. The already-published server enters
+       rollback custody before either operation can fail or be interrupted. */
+    custody.addOwner(() => server.stop())
+    await socketEndpoint.capture()
+    custody.checkpoint()
     /* The arm answers the daemon's routes from here on: binds when the
        document says enabled, dials the relay. */
     if (gateway !== undefined) await gateway.open(server.arm)
-    /* The owner registers synchronously, before the capture can fail: a
-       rejected capture must still find the server in custody for rollback.
-       The bind-to-capture gap is synchronous, so the socket is owned the
-       moment anything can observe it. */
-    custody.addOwner(() => server.stop())
-    await socketEndpoint.capture()
     custody.checkpoint()
     hosting.startPolling()
     custody.checkpoint()
@@ -481,6 +501,7 @@ const boot = bootDaemonWithRollback({
       remoteHosting,
       hosting,
       server,
+      gateway,
     }
   },
 })

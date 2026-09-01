@@ -10,9 +10,12 @@ import { join } from "node:path"
 
 import { startRelay } from "../relay/relay"
 import { digestEncodedContextTransferFiles } from "./context-transfer"
+import { digestSecret } from "./device-sessions"
 
 const MAC_HOME = "abcdefghijklmnopqrstuvwxyz"
+const REMOTE_HOME = "bcdefghijklmnopqrstuvwxyza"
 const REMOTE_MACHINE = "brian@dev.internal"
+const PHONE_TOKEN = "ab".repeat(24)
 
 type Sidecar = {
   readonly process: ReturnType<typeof Bun.spawn>
@@ -58,8 +61,10 @@ const waitForSidecar = async (sidecar: Sidecar): Promise<void> => {
   })
 }
 
-const stopSidecar = async (sidecar: Sidecar | undefined): Promise<void> => {
-  if (sidecar === undefined) return
+const stopSidecar = async (
+  sidecar: Sidecar | undefined,
+): Promise<{ readonly exitCode: number; readonly forced: boolean } | undefined> => {
+  if (sidecar === undefined) return undefined
   const exited = await Promise.race([
     sidecar.process.exited.then(() => true),
     Bun.sleep(0).then(() => false),
@@ -69,16 +74,20 @@ const stopSidecar = async (sidecar: Sidecar | undefined): Promise<void> => {
     sidecar.process.exited.then(() => true),
     Bun.sleep(2_000).then(() => false),
   ])
+  let forced = false
   if (!stopped) {
+    forced = true
     sidecar.process.kill("SIGKILL")
-    await sidecar.process.exited
   }
+  return { exitCode: await sidecar.process.exited, forced }
 }
 
 const spawnSidecar = async (options: {
   readonly root: string
   readonly relayUrl: string
   readonly machineId?: string
+  readonly phoneHomeMachineId?: string
+  readonly gatewayBind?: string
   readonly gatewayDocument?: object
 }): Promise<Sidecar> => {
   const stateDirectory = join(options.root, "state")
@@ -131,12 +140,15 @@ const spawnSidecar = async (options: {
       socketPath,
       "--contexts-directory",
       contextsDirectory,
+      ...(options.phoneHomeMachineId === undefined
+        ? []
+        : ["--phone-home-machine-id", options.phoneHomeMachineId]),
       ...argumentsForRole,
     ],
     {
       env: {
         ...process.env,
-        TEND_GATEWAY_BIND: "127.0.0.1",
+        TEND_GATEWAY_BIND: options.gatewayBind ?? "127.0.0.1",
         TEND_RELAY_URL: options.relayUrl,
       },
       stdout: "pipe",
@@ -164,6 +176,60 @@ const rpc = (
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   })
+
+const phoneRpc = (
+  relayUrl: string,
+  homeId: string,
+  name: string,
+  body: Record<string, unknown>,
+): Promise<Response> =>
+  fetch(`${relayUrl}/h/${homeId}/v1/rpc/${name}`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${PHONE_TOKEN}`,
+      "content-type": "application/json",
+      "sec-fetch-site": "same-origin",
+    },
+    body: JSON.stringify(body),
+  })
+
+const readBoardSnapshot = async (response: Response): Promise<{
+  readonly contexts: ReadonlyArray<{
+    readonly id?: unknown
+    readonly sessions?: ReadonlyArray<{ readonly id?: unknown }>
+  }>
+}> => {
+  const reader = response.body?.getReader()
+  if (reader === undefined) throw new Error("The phone board stream has no body.")
+  const decoder = new TextDecoder()
+  let buffered = ""
+  try {
+    for (;;) {
+      const next = await reader.read()
+      if (next.done) throw new Error("The phone board stream closed before its snapshot.")
+      buffered += decoder.decode(next.value, { stream: true })
+      for (;;) {
+        const newline = buffered.indexOf("\n")
+        if (newline === -1) break
+        const line = JSON.parse(buffered.slice(0, newline)) as {
+          readonly type?: unknown
+          readonly snapshot?: {
+            readonly contexts?: ReadonlyArray<{
+              readonly id?: unknown
+              readonly sessions?: ReadonlyArray<{ readonly id?: unknown }>
+            }>
+          }
+        }
+        buffered = buffered.slice(newline + 1)
+        if (line.type === "snapshot" && Array.isArray(line.snapshot?.contexts)) {
+          return { contexts: line.snapshot.contexts }
+        }
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined)
+  }
+}
 
 const remoteContext = () => {
   const source = `
@@ -223,6 +289,13 @@ test("without an explicit remote selection, the Mac remains the only phone home"
       root: join(root, "remote"),
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       machineId: REMOTE_MACHINE,
+      /* Even enabled latent state cannot turn a hosted context into B. */
+      gatewayDocument: {
+        enabled: true,
+        port: 0,
+        devices: [],
+        home: { id: REMOTE_HOME, secret: "1".repeat(64) },
+      },
     })
 
     const context = remoteContext()
@@ -247,9 +320,129 @@ test("without an explicit remote selection, the Mac remains the only phone home"
       status: "ready",
       gateway: true,
     })
+    expect((await rpc(remote, "gateway.status", {})).status).toBe(400)
   } finally {
     await stopSidecar(remote)
     await stopSidecar(local)
+    await relay.stop()
+    await rm(root, { recursive: true, force: true })
+  }
+}, 20_000)
+
+test("an explicitly selected devbox is reachable straight through the relay with no inbound listener", async () => {
+  const root = await mkdtemp("/tmp/tph-")
+  const relay = startRelay({
+    hostname: "127.0.0.1",
+    port: 0,
+    publicUrl: "https://relay.test",
+  })
+  let remote: Sidecar | undefined
+
+  try {
+    remote = await spawnSidecar({
+      root: join(root, "remote"),
+      relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
+      machineId: REMOTE_MACHINE,
+      phoneHomeMachineId: REMOTE_MACHINE,
+      /* Listening here would fail; relay-only must never try. */
+      gatewayBind: "203.0.113.1",
+      gatewayDocument: {
+        enabled: true,
+        port: 7420,
+        devices: [
+          {
+            id: "phone-1",
+            name: "Brian's phone",
+            credential: { kind: "secret", digest: digestSecret(PHONE_TOKEN) },
+            pairedAt: "2026-09-01T00:00:00.000Z",
+          },
+        ],
+        home: { id: MAC_HOME, secret: "0".repeat(64) },
+      },
+    })
+
+    const context = remoteContext()
+    await eventually(() => {
+      expect(relay.connectedHomes()).toEqual([MAC_HOME])
+    })
+    for (const [name, input] of [
+      ["host.sync", context],
+      [
+        "host.activate",
+        {
+          machineId: context.machineId,
+          contextId: context.contextId,
+          fingerprint: context.fingerprint,
+          transferDigest: context.transferDigest,
+        },
+      ],
+    ] as const) {
+      const refused = await phoneRpc(relay.url, MAC_HOME, name, input)
+      expect(refused.status, name).toBe(400)
+      expect(await refused.json(), name).toEqual({
+        error: {
+          message: "Remote context deployment is the desktop's alone.",
+        },
+      })
+    }
+
+    expect((await rpc(remote, "host.sync", context)).status).toBe(200)
+    expect(
+      (
+        await rpc(remote, "host.activate", {
+          machineId: context.machineId,
+          contextId: context.contextId,
+          fingerprint: context.fingerprint,
+          transferDigest: context.transferDigest,
+        })
+      ).status,
+    ).toBe(200)
+
+    const gatewayStatus = await rpc(remote, "gateway.status", {})
+    expect(await gatewayStatus.json()).toMatchObject({
+      enabled: true,
+      listening: false,
+      url: null,
+      away: { state: "connected" },
+    })
+    expect((await phoneRpc(relay.url, MAC_HOME, "tools", {})).status).toBe(200)
+    const spawned = await phoneRpc(
+      relay.url,
+      MAC_HOME,
+      "sessions.spawn",
+      {
+        contextId: "workers",
+        displayName: "From the phone",
+        launch: { executable: "sh" },
+      },
+    )
+    expect(spawned.status).toBe(200)
+    const spawnedSession = (await spawned.json()) as { readonly id?: unknown }
+    expect(spawnedSession.id).toEqual(expect.any(String))
+
+    const stream = await fetch(`${relay.url}/h/${MAC_HOME}/v1/board/stream`, {
+      headers: {
+        authorization: `Bearer ${PHONE_TOKEN}`,
+        "sec-fetch-site": "same-origin",
+      },
+    })
+    expect(stream.status).toBe(200)
+    expect((await readBoardSnapshot(stream)).contexts).toContainEqual(
+      expect.objectContaining({
+        id: "workers",
+        sessions: expect.arrayContaining([
+          expect.objectContaining({ id: spawnedSession.id }),
+        ]),
+      }),
+    )
+
+    expect(await stopSidecar(remote)).toEqual({ exitCode: 0, forced: false })
+    remote = undefined
+    await eventually(() => {
+      expect(relay.connectedHomes()).toEqual([])
+    })
+  } finally {
+    await stopSidecar(remote)
     await relay.stop()
     await rm(root, { recursive: true, force: true })
   }

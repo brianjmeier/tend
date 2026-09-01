@@ -867,6 +867,55 @@ test("shutdown drains remote hosting before stopping its hosting and writer depe
   expect(events.at(-1)).toBe("writer-closed")
 })
 
+test("shutdown closes and drains the phone gateway before its writer", async () => {
+  const events: string[] = []
+  let releaseGateway!: () => void
+  const gatewayReleased = new Promise<void>((resolve) => {
+    releaseGateway = resolve
+  })
+  const stopping = stopDaemonLifecycle({
+    server: {
+      stop: async () => {
+        events.push("server-stopped")
+      },
+    },
+    gateway: {
+      stop: async () => {
+        events.push("gateway-stopping")
+        await gatewayReleased
+        events.push("gateway-stopped")
+      },
+    },
+    hosting: {
+      stop: async () => {
+        events.push("hosting-stopped")
+      },
+    },
+    sessions: {
+      stop: async () => {
+        events.push("sessions-stopped")
+      },
+    },
+    writer: {
+      close: async () => {
+        events.push("writer-closed")
+      },
+    },
+  })
+
+  expect(events).toEqual([
+    "server-stopped",
+    "gateway-stopping",
+    "hosting-stopped",
+    "sessions-stopped",
+  ])
+  await Bun.sleep(0)
+  expect(events).not.toContain("writer-closed")
+  releaseGateway()
+  await stopping
+  expect(events.slice(-2)).toEqual(["gateway-stopped", "writer-closed"])
+})
+
 test("shutdown closes every component admission before awaiting the server drain", async () => {
   const stopped: string[] = []
   let hostingStarted!: () => void

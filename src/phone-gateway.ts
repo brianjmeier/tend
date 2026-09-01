@@ -18,7 +18,7 @@
  * forwards to it), the door, the pairing and session routes, the phone app
  * it serves at `/`, the bounds a network arm keeps, and the home link — the
  * outbound line to the Tend relay (home-link.ts) that lets a phone reach
- * this Mac from anywhere. What it does NOT own is the daemon's route table:
+ * this home daemon from anywhere. What it does NOT own is the daemon's route table:
  * `open()` is handed the daemon's routes (`ArmRoutes`) and answers every
  * request past the door through them, as a paired phone. The shapes the
  * desktop and the phone read are in `phone-gateway-wire.ts`.
@@ -46,6 +46,7 @@ import {
 import { createHomeLink, type HomeLink, type HomeLinkTimers, type LinkSocket } from "./home-link"
 import { writeOwnerFile } from "./owner-file"
 import type { PhoneAppFiles } from "./phone-app"
+import type { PhoneHomePlacement } from "./phone-home-placement"
 import {
   DEVICE_UNPAIRED_CODE,
   GATEWAY_REQUEST_BODY_BOUND,
@@ -89,7 +90,7 @@ export type GatewayDevice = {
   readonly lastSeenVia?: GatewayDoor
 }
 
-/** Who this Mac is to the relay: an id phones carry in their URL and a
+/** Who this home daemon is to the relay: an id phones carry in their URL and a
  *  secret only the relay ever hears — both minted here at first run. */
 export type HomeIdentity = {
   readonly id: string
@@ -123,7 +124,7 @@ export const mintDeviceToken = (random: RandomSource = defaultRandom): string =>
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567"
 
 /** A home id: 26 base32 letters (130 bits) — unguessable, and the only
- *  thing a phone's URL says about this Mac. */
+ *  thing a phone's URL says about its home daemon. */
 export const mintHomeIdentity = (random: RandomSource = defaultRandom): HomeIdentity => {
   const letters: string[] = []
   while (letters.length < 26) {
@@ -426,7 +427,7 @@ export type PhoneGateway = {
   setEnabled(enabled: boolean): Promise<GatewayStatus>
   mintCode(): GatewayStatus
   revoke(deviceId: string): Promise<GatewayStatus>
-  /** Who this Mac is to the relay — minted at first read, kept forever. */
+  /** Who this home daemon is to the relay — minted once, kept forever. */
   home(): HomeIdentity
   /** The device this bearer names, or undefined — never throws. */
   authorizeDevice(token: string): GatewayDevice | undefined
@@ -446,6 +447,8 @@ export type PhoneGateway = {
 }
 
 export const createPhoneGateway = async (options: {
+  /** Which live phone-home doors this daemon owns. `off` has no gateway. */
+  placement?: Exclude<PhoneHomePlacement, "off">
   document: GatewayDocumentFile
   addresses?: () => readonly GatewayAddress[]
   /** Overrides the discovered preference; drawn in the status as the address. */
@@ -460,6 +463,7 @@ export const createPhoneGateway = async (options: {
   /** Where a boot-time bind failure is spoken; the daemon's stderr. */
   report?: (message: string, error: unknown) => void
 }): Promise<PhoneGateway> => {
+  const placement = options.placement ?? "local-and-relay"
   const now = options.now ?? Date.now
   const report = options.report ?? ((message, error) => console.error(message, error))
   const addresses = options.addresses ?? (() => discoverGatewayAddresses())
@@ -471,7 +475,12 @@ export const createPhoneGateway = async (options: {
   })
   let document = await options.document.load()
   if (document.home === undefined) {
-    /* First run: this Mac's name to the relay, kept with the devices. */
+    if (placement === "relay-only") {
+      throw new Error(
+        "A relay-only phone home needs its staged gateway identity.",
+      )
+    }
+    /* First local run: the home's relay identity, kept with the devices. */
     document = { ...document, home: mintHomeIdentity(options.random) }
     await options.document.save(document)
   }
@@ -549,7 +558,7 @@ export const createPhoneGateway = async (options: {
     /* Listening: the address the listener actually holds, not today's
        preference — the QR must name a door that is open. One interface
        walk answers both the preference and the list. */
-    const known = addresses()
+    const known = placement === "relay-only" ? [] : addresses()
     const address = (door === undefined ? preferredOf(known)?.address : liveAddress) ?? null
     const port = door?.port ?? document.port
     const url = address === null || door === undefined ? null : `http://${address}:${port}`
@@ -558,6 +567,7 @@ export const createPhoneGateway = async (options: {
     /* The QR carries the away link or nothing: a phone is never handed the
        private address (that door is the daemon's, for scripts). */
     const codeUrl = away?.url === undefined || away.url === null ? null : `${away.url}/#pair=${live?.code ?? ""}`
+    const reachableCode = url !== null || codeUrl !== null
     return {
       enabled: document.enabled,
       listening: door !== undefined,
@@ -570,7 +580,8 @@ export const createPhoneGateway = async (options: {
         ...device,
         connected: sessions.connected(device.id),
       })),
-      code: live === null || url === null ? null : { ...live, url: codeUrl },
+      code:
+        live === null || !reachableCode ? null : { ...live, url: codeUrl },
     }
   }
 
@@ -867,7 +878,13 @@ export const createPhoneGateway = async (options: {
   // --- the listener and the link -----------------------------------------
 
   const startListening = async (): Promise<void> => {
-    if (routes === undefined || door !== undefined) return
+    if (
+      placement === "relay-only" ||
+      routes === undefined ||
+      door !== undefined
+    ) {
+      return
+    }
     const hostname = bindAddress()
     const opened = listen({ hostname, port: document.port, fetch: answer })
     if (hostname !== "127.0.0.1" && hostname !== "localhost") {

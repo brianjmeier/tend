@@ -188,6 +188,8 @@ remote home makes that hosting daemon `relay-only` and makes the Mac reader
 
 `relay-only` answers the existing daemon arm in process and dials the relay.
 It does not call the listener boundary, including on loopback.
+It also refuses to start without the identity staged by D011; only the
+default Mac placement may mint a first-run home identity.
 
 **Why:** `machineId === "local"` currently conflates reading/merge authority,
 discovery ownership, and phone reachability. Only reachability moves; the

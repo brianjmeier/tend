@@ -31,7 +31,7 @@ export type PairingCode = {
 export type HomeLinkState = "off" | "connecting" | "connected" | "failed"
 export const HOME_LINK_STATES: readonly HomeLinkState[] = ["off", "connecting", "connected", "failed"]
 
-/** The home link as the desktop draws it: where a phone reaches this Mac
+/** The home link as the desktop draws it: where a phone reaches this home
  *  from anywhere while connected, and how the line stands. */
 export type HomeLinkStatus = {
   readonly state: HomeLinkState
@@ -55,7 +55,8 @@ export type PairedPhoneView = {
 
 export type GatewayStatus = {
   readonly enabled: boolean
-  /** Enabled AND bound: false with enabled true means the port refused. */
+  /** Whether a local listener is bound. Relay-only remains false while its
+   *  away link is connected. */
   readonly listening: boolean
   readonly port: number
   readonly address: string | null

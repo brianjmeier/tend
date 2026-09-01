@@ -502,6 +502,28 @@ const fakeRelay = (calls: string[], codes: Array<string | null> = []) => {
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe("the home link on the host", () => {
+  test("relay-only refuses to mint a replacement home when staging is missing", async () => {
+    let saves = 0
+    await expect(
+      createPhoneGateway({
+        placement: "relay-only",
+        document: {
+          load: async () => ({
+            enabled: true,
+            port: DEFAULT_GATEWAY_PORT,
+            devices: [],
+          }),
+          save: async () => {
+            saves += 1
+          },
+        },
+      }),
+    ).rejects.toThrow(
+      "A relay-only phone home needs its staged gateway identity.",
+    )
+    expect(saves).toBe(0)
+  })
+
   test("an identity is minted at first read and kept; the QR carries the away link or nothing", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-home-"))
     const first = await createPhoneGateway({
@@ -539,6 +561,80 @@ describe("the home link on the host", () => {
     expect(off.away?.state).toBe("off")
     expect(off.code).toBeNull()
     await again.stop()
+  })
+
+  test("relay-only placement answers through the outbound link without opening a listener", async () => {
+    const relayCalls: string[] = []
+    const reports: string[] = []
+    let listenerCalls = 0
+    let addressDiscoveryCalls = 0
+    const identity = {
+      id: "abcdefghijklmnopqrstuvwxyz",
+      secret: "0".repeat(64),
+    }
+    const gateway = await createPhoneGateway({
+      placement: "relay-only",
+      document: {
+        load: async () => ({
+          enabled: true,
+          port: DEFAULT_GATEWAY_PORT,
+          devices: [],
+          home: identity,
+        }),
+        save: async () => {},
+      },
+      addresses: () => {
+        addressDiscoveryCalls += 1
+        return [{ kind: "lan", address: "192.168.0.217" }]
+      },
+      listen: () => {
+        listenerCalls += 1
+        throw new Error("relay-only tried to listen")
+      },
+      relay: {
+        url: "wss://relay.test/hosts",
+        dial: fakeRelay(relayCalls).dial,
+      },
+      random: fixedRandom(3),
+      report: (message) => reports.push(message),
+    })
+
+    await gateway.open({
+      wire: async () => new Response("wired"),
+      health: () => Response.json({ status: "ready", machineId: "brian@dev.internal" }),
+    })
+    await settled()
+    const paired = gateway.mintCode()
+    await settled()
+
+    expect(listenerCalls).toBe(0)
+    expect(addressDiscoveryCalls).toBe(0)
+    expect(reports).toEqual([])
+    expect(relayCalls.slice(0, 2)).toEqual([
+      "dial wss://relay.test/hosts",
+      "auth",
+    ])
+    expect(paired).toMatchObject({
+      enabled: true,
+      listening: false,
+      address: null,
+      url: null,
+      addresses: [],
+      away: { state: "connected" },
+      code: {
+        code: "DDDD-DDDD",
+        url: `https://relay.test/h/${identity.id}/#pair=DDDD-DDDD`,
+      },
+    })
+    const health = await gateway.answerFromAway(
+      new Request("https://relay.test/v1/health"),
+    )
+    expect(await health.json()).toEqual({
+      status: "ready",
+      machineId: "brian@dev.internal",
+    })
+    await gateway.stop()
+    expect(relayCalls.at(-1)).toBe("close 1001")
   })
 })
 
