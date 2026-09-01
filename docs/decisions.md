@@ -1462,6 +1462,19 @@ or foreign near-matches inert. Under legacy authority, exact pre-anchor
 temporaries may later be abandoned; persistent marker authority always
 forbids recreating an empty gate.
 
+Forward completion of the lock-replaced state takes the same exclusive legacy
+then persistent gate order, re-observes the complete `lock-sealed-v1` topology
+under those locks, and atomically renames only the already-synced exact gate
+temporary over the public gate. It then syncs the legacy root and requires the
+read-only observer to report the committed pair. This step deliberately leaves
+the old-gate anchor and exact holder/closing residue alone; their removal has a
+separate holder-absence proof. A pre-tombstone anchored state, swapped or
+aliased descriptor, foreign persistent gate, or ambiguous observer result is
+not eligible and causes no mutation.
+The mutation command composes the module-owned observer bytes internally and
+accepts one exact argument shape; caller-supplied validation code can never
+authorize the rename.
+
 Post-seal commands prove the sealed public gate, permanent lock tombstone, and
 still-empty persistent gate. During the first transition they additionally
 prove the exact unchanged legacy holder and its anchored descriptor. Release

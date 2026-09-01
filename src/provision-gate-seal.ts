@@ -272,6 +272,61 @@ holder_lock_is_exact
 printf 'anchored-v1\n'
 `
 
+const shellSingleQuoted = (value: string): string =>
+  `'${value.replaceAll("'", `'\\''`)}'`
+
+/** Forward-complete the gate rename after the lock tombstone committed. */
+export const COMPLETE_LOCK_SEALED_LEGACY_PROVISION_FENCE = `
+set -eu
+set -f
+[ "$#" = 6 ]
+root=$1
+lock=$2
+gate=$3
+expected_uid=$4
+token=$5
+persistent_gate=$6
+anchor="$root/provision.gate.unsealed-$token"
+gate_incoming="$root/provision.gate.sealed-v1.incoming-$token"
+[ "$gate" = "$root/provision.gate" ]
+[ "$lock" = "$root/provision.lock" ]
+case "$token" in (*[!0-9a-f]*|'') exit 1;; esac
+[ "\${#token}" = 32 ]
+persistent_root=$(dirname "$persistent_gate")
+[ "$persistent_gate" = "$persistent_root/provision.gate" ]
+[ "$persistent_root" != "$root" ]
+[ -f "$gate" ]
+[ ! -L "$gate" ]
+[ -f "$persistent_gate" ]
+[ ! -L "$persistent_gate" ]
+[ "/proc/$$/fd/9" -ef "$gate" ]
+[ "/proc/$$/fd/8" -ef "$persistent_gate" ]
+if [ "$gate" -ef "$persistent_gate" ]; then exit 1; fi
+if [ "/proc/$$/fd/9" -ef "/proc/$$/fd/8" ]; then exit 1; fi
+flock -x 9
+flock -x 8
+[ -d "$root" ]
+[ ! -L "$root" ]
+[ "$(stat -c %u "$root")" = "$expected_uid" ]
+[ "$(stat -c %a "$root")" = 700 ]
+${PERSISTENT_PROVISION_GATE_ASSERTIONS}
+persistent_gate_is_exact
+observe() {
+  /bin/sh -c ${shellSingleQuoted(OBSERVE_LEGACY_PROVISION_FENCE)} \
+    tend-observe-lock-sealed-fence \
+    "$root" "$lock" "$gate" "$expected_uid" "$token"
+}
+[ "$(observe)" = lock-sealed-v1 ]
+[ "/proc/$$/fd/9" -ef "$gate" ]
+mv -T -- "$gate_incoming" "$gate"
+sync -f "$root"
+[ "/proc/$$/fd/9" -ef "$anchor" ]
+if [ "/proc/$$/fd/9" -ef "$gate" ]; then exit 1; fi
+persistent_gate_is_exact
+[ "$(observe)" = sealed-v1 ]
+printf 'sealed-v1\n'
+`
+
 /** Recreate the runtime-only retired pair after durable authority is proved. */
 export const RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE = `
 set -eu

@@ -20,6 +20,7 @@ import { join } from "node:path"
 import {
   ASSERT_EXACT_EMPTY_PROVISION_GATE,
   CLEAN_RETIRED_LEGACY_PROVISION_FENCE,
+  COMPLETE_LOCK_SEALED_LEGACY_PROVISION_FENCE,
   OBSERVE_LEGACY_PROVISION_FENCE,
   PROVISION_GATE_SEAL_V1,
   PROVISION_LOCK_SEAL_V1,
@@ -52,6 +53,38 @@ const observeLegacyFence = (
     expectedUid,
     token,
   ])
+
+const completeLockSealedFenceArgv = (input: {
+  readonly root: string
+  readonly lock: string
+  readonly gate: string
+  readonly expectedUid: string
+  readonly token: string
+  readonly persistentGate: string
+  readonly legacyGateDescriptorPath: string
+  readonly persistentGateDescriptorPath: string
+}): string[] => [
+  "/bin/sh",
+  "-c",
+  `set -eu
+legacy_gate=$1
+persistent_gate=$2
+complete=$3
+shift 3
+exec 9<"$legacy_gate"
+exec 8<"$persistent_gate"
+exec /bin/sh -c "$complete" tend-test-complete-lock-sealed "$@"`,
+  "tend-test-complete-lock-sealed-wrapper",
+  input.legacyGateDescriptorPath,
+  input.persistentGateDescriptorPath,
+  COMPLETE_LOCK_SEALED_LEGACY_PROVISION_FENCE,
+  input.root,
+  input.lock,
+  input.gate,
+  input.expectedUid,
+  input.token,
+  input.persistentGate,
+]
 
 const flatFileSnapshot = async (root: string) =>
   Promise.all(
@@ -384,6 +417,264 @@ test.skipIf(process.platform !== "linux")(
         expect(answer.stdout?.toString()).toBe("")
         expect(await flatFileSnapshot(root)).toEqual(before)
       }
+    } finally {
+      await Promise.all(
+        roots.map((root) => rm(root, { recursive: true, force: true })),
+      )
+    }
+  },
+)
+
+test.skipIf(process.platform !== "linux")(
+  "lock-tombstone recovery forward-completes the public seal without reopening admission",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-complete-lock-sealed-"))
+    const persistentRoot = await mkdtemp(
+      join(tmpdir(), "tend-complete-lock-sealed-persistent-"),
+    )
+    const token = "7".repeat(32)
+    const expectedUid = String(process.getuid?.() ?? 0)
+    const holderBody = `${token} 999996 ${expectedUid}\n`
+    const gate = join(root, "provision.gate")
+    const lock = join(root, "provision.lock")
+    const anchor = join(root, `provision.gate.unsealed-${token}`)
+    const incomingGate = join(
+      root,
+      `provision.gate.sealed-v1.incoming-${token}`,
+    )
+    const candidate = join(root, `provision.owner-${token}`)
+    const closing = join(root, `provision.closing-${token}`)
+    const persistentGate = join(persistentRoot, "provision.gate")
+    const blockerReady = join(persistentRoot, "blocker-ready")
+    let blocker: ReturnType<typeof Bun.spawn> | undefined
+    let completer: Bun.Subprocess<"ignore", "pipe", "pipe"> | undefined
+
+    try {
+      await Promise.all([
+        writeFile(gate, "", { mode: 0o600 }),
+        writeFile(lock, PROVISION_LOCK_SEAL_V1, { mode: 0o600 }),
+        writeFile(incomingGate, PROVISION_GATE_SEAL_V1, { mode: 0o600 }),
+        writeFile(candidate, holderBody, { mode: 0o600 }),
+        writeFile(closing, holderBody, { mode: 0o600 }),
+        writeFile(persistentGate, "", { mode: 0o600 }),
+      ])
+      await link(gate, anchor)
+      expect(
+        observeLegacyFence(root, expectedUid, token).stdout?.toString(),
+      ).toBe("lock-sealed-v1\n")
+      const before = {
+        lock: (await stat(lock)).ino,
+        anchor: (await stat(anchor)).ino,
+        candidate: (await stat(candidate)).ino,
+        closing: (await stat(closing)).ino,
+        persistentGate: (await stat(persistentGate)).ino,
+      }
+
+      blocker = Bun.spawn(
+        [
+          "flock",
+          "-s",
+          persistentGate,
+          "sh",
+          "-c",
+          ': > "$1"; IFS= read -r _ || true',
+          "tend-test-persistent-gate-blocker",
+          blockerReady,
+        ],
+        { stdin: "pipe", stdout: "ignore", stderr: "pipe" },
+      )
+      await waitForPath(blockerReady)
+
+      completer = Bun.spawn(
+        completeLockSealedFenceArgv({
+          root,
+          lock,
+          gate,
+          expectedUid,
+          token,
+          persistentGate,
+          legacyGateDescriptorPath: gate,
+          persistentGateDescriptorPath: persistentGate,
+        }),
+        { stdout: "pipe", stderr: "pipe" },
+      )
+      let legacyIsExclusive = false
+      for (let attempt = 0; attempt < 200; attempt += 1) {
+        legacyIsExclusive =
+          Bun.spawnSync(["flock", "-n", "-s", gate, "true"]).exitCode !== 0
+        if (legacyIsExclusive) break
+        await Bun.sleep(5)
+      }
+      expect(legacyIsExclusive).toBe(true)
+      expect(await readFile(gate, "utf8")).toBe("")
+      expect(await Bun.file(incomingGate).exists()).toBe(true)
+
+      const blockerInput = blocker.stdin
+      if (typeof blockerInput !== "object" || blockerInput === null) {
+        throw new Error("The persistent gate blocker lost its custody input.")
+      }
+      blockerInput.end()
+      expect(await blocker.exited).toBe(0)
+      const [completedExit, completedStdout, completedStderr] =
+        await Promise.all([
+          completer.exited,
+          new Response(completer.stdout).text(),
+          new Response(completer.stderr).text(),
+        ])
+
+      expect({
+        exitCode: completedExit,
+        stdout: completedStdout,
+        stderr: completedStderr,
+      }).toEqual({ exitCode: 0, stdout: "sealed-v1\n", stderr: "" })
+      expect(await readFile(gate, "utf8")).toBe(PROVISION_GATE_SEAL_V1)
+      expect(await readFile(lock, "utf8")).toBe(PROVISION_LOCK_SEAL_V1)
+      expect(await Bun.file(incomingGate).exists()).toBe(false)
+      expect(await readFile(anchor, "utf8")).toBe("")
+      expect(await readFile(candidate, "utf8")).toBe(holderBody)
+      expect(await readFile(closing, "utf8")).toBe(holderBody)
+      expect(await readFile(persistentGate, "utf8")).toBe("")
+      expect({
+        lock: (await stat(lock)).ino,
+        anchor: (await stat(anchor)).ino,
+        candidate: (await stat(candidate)).ino,
+        closing: (await stat(closing)).ino,
+        persistentGate: (await stat(persistentGate)).ino,
+      }).toEqual(before)
+      expect(
+        observeLegacyFence(root, expectedUid, token).stdout?.toString(),
+      ).toBe("sealed-v1\n")
+    } finally {
+      completer?.kill()
+      blocker?.kill()
+      await Promise.all([
+        rm(root, { recursive: true, force: true }),
+        rm(persistentRoot, { recursive: true, force: true }),
+      ])
+    }
+  },
+)
+
+test.skipIf(process.platform !== "linux")(
+  "forward completion refuses pre-tombstone and invalid descriptor states without mutation",
+  async () => {
+    const token = "8".repeat(32)
+    const expectedUid = String(process.getuid?.() ?? 0)
+    const holderBody = `${token} 999995 ${expectedUid}\n`
+    const roots = await Promise.all([
+      mkdtemp(join(tmpdir(), "tend-refuse-lock-sealed-")),
+      mkdtemp(join(tmpdir(), "tend-refuse-lock-sealed-persistent-")),
+      mkdtemp(join(tmpdir(), "tend-refuse-anchored-")),
+      mkdtemp(join(tmpdir(), "tend-refuse-anchored-persistent-")),
+    ])
+    const [lockSealedRoot, lockSealedPersistentRoot, anchoredRoot, anchoredPersistentRoot] =
+      roots as [string, string, string, string]
+    const makePaths = (root: string, persistentRoot: string) => ({
+      gate: join(root, "provision.gate"),
+      lock: join(root, "provision.lock"),
+      anchor: join(root, `provision.gate.unsealed-${token}`),
+      gateIncoming: join(
+        root,
+        `provision.gate.sealed-v1.incoming-${token}`,
+      ),
+      lockIncoming: join(
+        root,
+        `provision.lock.sealed-v1.incoming-${token}`,
+      ),
+      candidate: join(root, `provision.owner-${token}`),
+      persistentGate: join(persistentRoot, "provision.gate"),
+    })
+    const lockSealed = makePaths(lockSealedRoot, lockSealedPersistentRoot)
+    const anchored = makePaths(anchoredRoot, anchoredPersistentRoot)
+
+    try {
+      await Promise.all([
+        writeFile(lockSealed.gate, "", { mode: 0o600 }),
+        writeFile(lockSealed.lock, PROVISION_LOCK_SEAL_V1, { mode: 0o600 }),
+        writeFile(lockSealed.gateIncoming, PROVISION_GATE_SEAL_V1, {
+          mode: 0o600,
+        }),
+        writeFile(lockSealed.persistentGate, "", { mode: 0o600 }),
+      ])
+      await link(lockSealed.gate, lockSealed.anchor)
+
+      const lockSealedBefore = await flatFileSnapshot(lockSealedRoot)
+      const persistentBefore = await flatFileSnapshot(
+        lockSealedPersistentRoot,
+      )
+      for (const [legacyGateDescriptorPath, persistentGateDescriptorPath] of [
+        [lockSealed.persistentGate, lockSealed.gate],
+        [lockSealed.gate, lockSealed.gate],
+      ] as const) {
+        const refused = Bun.spawnSync(completeLockSealedFenceArgv({
+          root: lockSealedRoot,
+          lock: lockSealed.lock,
+          gate: lockSealed.gate,
+          expectedUid,
+          token,
+          persistentGate: lockSealed.persistentGate,
+          legacyGateDescriptorPath,
+          persistentGateDescriptorPath,
+        }))
+        expect(refused.exitCode).not.toBe(0)
+        expect(refused.stdout?.toString()).toBe("")
+        expect(await flatFileSnapshot(lockSealedRoot)).toEqual(lockSealedBefore)
+        expect(await flatFileSnapshot(lockSealedPersistentRoot)).toEqual(
+          persistentBefore,
+        )
+      }
+
+      await writeFile(lockSealed.gateIncoming, "foreign\n")
+      const malformedBefore = await flatFileSnapshot(lockSealedRoot)
+      const exactArgv = completeLockSealedFenceArgv({
+        root: lockSealedRoot,
+        lock: lockSealed.lock,
+        gate: lockSealed.gate,
+        expectedUid,
+        token,
+        persistentGate: lockSealed.persistentGate,
+        legacyGateDescriptorPath: lockSealed.gate,
+        persistentGateDescriptorPath: lockSealed.persistentGate,
+      })
+      for (const argv of [
+        exactArgv,
+        [...exactArgv, "printf 'lock-sealed-v1\\nsealed-v1\\n'"],
+      ]) {
+        const refused = Bun.spawnSync(argv)
+        expect(refused.exitCode).not.toBe(0)
+        expect(refused.stdout?.toString()).toBe("")
+        expect(await flatFileSnapshot(lockSealedRoot)).toEqual(malformedBefore)
+      }
+
+      await Promise.all([
+        writeFile(anchored.gate, "", { mode: 0o600 }),
+        writeFile(anchored.candidate, holderBody, { mode: 0o600 }),
+        writeFile(anchored.gateIncoming, PROVISION_GATE_SEAL_V1, {
+          mode: 0o600,
+        }),
+        writeFile(anchored.lockIncoming, PROVISION_LOCK_SEAL_V1, {
+          mode: 0o600,
+        }),
+        writeFile(anchored.persistentGate, "", { mode: 0o600 }),
+      ])
+      await Promise.all([
+        link(anchored.gate, anchored.anchor),
+        link(anchored.candidate, anchored.lock),
+      ])
+      const anchoredBefore = await flatFileSnapshot(anchoredRoot)
+      const refusedAnchored = Bun.spawnSync(completeLockSealedFenceArgv({
+        root: anchoredRoot,
+        lock: anchored.lock,
+        gate: anchored.gate,
+        expectedUid,
+        token,
+        persistentGate: anchored.persistentGate,
+        legacyGateDescriptorPath: anchored.gate,
+        persistentGateDescriptorPath: anchored.persistentGate,
+      }))
+      expect(refusedAnchored.exitCode).not.toBe(0)
+      expect(refusedAnchored.stdout?.toString()).toBe("")
+      expect(await flatFileSnapshot(anchoredRoot)).toEqual(anchoredBefore)
     } finally {
       await Promise.all(
         roots.map((root) => rm(root, { recursive: true, force: true })),
