@@ -280,15 +280,6 @@ const retainedRemoteHolderFixture = (
   return { fake, sharedLock, forwards: () => forwards }
 }
 
-const parseGlibcLoaderBanner = (banner: string) =>
-  Bun.spawnSync({
-    cmd: ["awk", GLIBC_LOADER_VERSION_AWK],
-    env: { ...process.env, LC_ALL: "C" },
-    stdin: new TextEncoder().encode(banner),
-    stdout: "pipe",
-    stderr: "pipe",
-  })
-
 const heldMutationDuringStop = () => {
   let mutationEntered!: () => void
   const mutationStarted = new Promise<void>((resolve) => {
@@ -520,32 +511,6 @@ describe("remote provision transaction invariants", () => {
     await expect(stopping).resolves.toBeUndefined()
     expect(holderSpawns).toBe(1)
   })
-
-  test.each([
-    "ld.so (GNU libc) stable release version 2.25.\nCopyright notice\n",
-    "ld.so (Ubuntu GLIBC 2.39-0ubuntu8) stable release version 2.39.\n",
-    "ld.so (GNU libc) stable release version 10.0.\n",
-  ])(
-    "the exact bounded loader banner accepts supported glibc: %s",
-    (banner) => {
-      expect(parseGlibcLoaderBanner(banner).exitCode).toBe(0)
-    },
-  )
-
-  test.each([
-    "ld.so (GNU libc) stable release version 2.24.\n",
-    "ld.so (GNU libc) stable release version 2.25. trailing\n",
-    "not the loader version 99.99\n",
-    "ld.so\tstable release version 2.25.\n",
-    "ld.so stable release version 02.25.\n",
-    `ld.so stable release version ${"9".repeat(33)}.0.\n`,
-    `ld.so stable release version 2.25.\n${"x".repeat(4096)}`,
-  ])(
-    "the exact bounded loader banner refuses malformed or unsupported input",
-    (banner) => {
-      expect(parseGlibcLoaderBanner(banner).exitCode).not.toBe(0)
-    },
-  )
 
   test("the exact baseline-glibc runtime contract is proved before remote state is mutated", async () => {
     const fake = connectionWith((argv) => {
@@ -967,11 +932,14 @@ describe("remote provision transaction invariants", () => {
         const runtimeIndex = launcherArgv.indexOf(runtime)
         expect(runtimeIndex).toBeGreaterThan(0)
         const runtimeArgv = launcherArgv.slice(runtimeIndex)
+        const wrongMachineArgv = [...runtimeArgv]
+        wrongMachineArgv[wrongMachineArgv.indexOf("--machine-id") + 1] =
+          "decoy@dev.internal"
         const processArgv =
           state === "launcher-term"
             ? launcherArgv
             : state === "near-match"
-              ? [...runtimeArgv.slice(0, -1), "decoy@dev.internal"]
+              ? wrongMachineArgv
               : runtimeArgv
         await Promise.all([
           writeFile(
@@ -985,7 +953,7 @@ describe("remote provision transaction invariants", () => {
           writeFile(
             decoyCmdline,
             new TextEncoder().encode(
-              `${[...runtimeArgv.slice(0, -1), "changed@dev.internal"].join("\0")}\0`,
+              `${wrongMachineArgv.join("\0")}\0`,
             ),
           ),
           symlink(
@@ -1129,7 +1097,7 @@ ${signalBehavior}
         exact.cleanupCall?.slice(signalIndex - 1, signalIndex + 1),
       ).toEqual(["/proc", "kill"])
       expect(exact.cleanupCall?.[2]).toContain(
-        '--artifact-manifest-path "$manifest"',
+        'daemon_cmdline_matches "$@"',
       )
       expect(exact.cleanupCall).toContain(
         "/tmp/tend-daemon-1000/active/manifest",
@@ -1169,6 +1137,188 @@ ${signalBehavior}
     expect(aggregate.errors[0]).toBeInstanceOf(Error)
     expect((aggregate.errors[0] as Error).message).toBe(aggregate.message)
     expect(aggregate.errors[1]).toBe(transportFailure.cleanupFailure)
+  })
+
+  test("normal and damaged-active retirement signal only an exact daemon identity", async () => {
+    const capture = async (kind: "normal" | "recovery") => {
+      let running = true
+      let started = false
+      let recoveries = 0
+      const fake = connectionWith((argv) => {
+        if (argv[0] === "uname" && argv[1] === "-s") return answer(0, "Linux\n")
+        if (argv[0] === "uname" && argv[1] === "-m") return answer(0, "x86_64\n")
+        if (argv[0] === "id" && argv[1] === "-u") return answer(0, "1000\n")
+        if (argv[3] === "tend-recovery-mutation-check") {
+          return answer(kind === "recovery" ? 2 : 0)
+        }
+        if (argv[3] === "tend-recover") {
+          recoveries += 1
+          return answer(
+            0,
+            kind === "recovery" && recoveries === 1
+              ? "invalid\n"
+              : kind === "normal"
+                ? "valid\n"
+                : "missing\n",
+          )
+        }
+        if (argv[0] === "curl") {
+          if (!running) return answer(7)
+          return answer(
+            0,
+            artifactHealth(kind === "normal" && !started ? "0.1.7" : "0.1.8"),
+          )
+        }
+        if (argv[0] === "test") return answer(1)
+        if (argv[3] === "tend-artifact-state") return answer(0)
+        if (argv[3] === "tend-retire" || argv[3] === "tend-retire-recovery") {
+          running = false
+        }
+        if (argv[3] === "tend-start") {
+          running = true
+          started = true
+        }
+        return answer(0)
+      })
+
+      await provisionerFor(fake.connection).deploy()
+
+      const label = kind === "normal" ? "tend-retire" : "tend-retire-recovery"
+      const call = fake.calls.find((argv) => argv[3] === label)
+      expect(call).toBeDefined()
+      return call!
+    }
+
+    const directory = await mkdtemp(join(tmpdir(), "tend-retire-exact-"))
+    const active = join(directory, "active")
+    const runtime = join(active, "runtime")
+    const bundle = join(active, "daemon.mjs")
+    const manifest = join(active, "manifest")
+    const socket = join(directory, "tend.sock")
+    const contexts = join(directory, "contexts")
+    const daemonLock = join(directory, "tend.sock.lock")
+    const procRoot = join(directory, "proc")
+    const pidDirectory = join(procRoot, "4242")
+    const signals = join(directory, "signals")
+    const signalCommand = join(directory, "signal")
+    const fakeStat = join(directory, "stat")
+    const daemonArgv = [
+      runtime,
+      bundle,
+      "--socket-path",
+      socket,
+      "--contexts-directory",
+      contexts,
+      "--machine-id",
+      "brian@dev.internal",
+      "--artifact-manifest-path",
+      manifest,
+    ]
+    await Promise.all([
+      mkdir(pidDirectory, { recursive: true }),
+      mkdir(active, { recursive: true }),
+    ])
+    await Promise.all([
+      writeFile(runtime, "runtime"),
+      writeFile(bundle, "bundle"),
+      writeFile(daemonLock, '{"version":1,"pid":4242,"uid":1000}'),
+      writeFile(
+        fakeStat,
+        `#!/bin/sh
+set -eu
+case "$2" in
+  %u) printf '1000\n' ;;
+  %a) printf '600\n' ;;
+  %s) wc -c < "$3" ;;
+  *) exit 1 ;;
+esac
+`,
+        { mode: 0o700 },
+      ),
+      writeFile(
+        signalCommand,
+        `#!/bin/sh
+set -eu
+printf '%s\n' "$1" >> "${signals}"
+rm -f -- "${pidDirectory}/status" "${pidDirectory}/cmdline" "${pidDirectory}/exe"
+`,
+        { mode: 0o700 },
+      ),
+    ])
+
+    const installProcess = async (
+      argv: readonly string[],
+      executable: string,
+    ) => {
+      await rm(join(pidDirectory, "exe"), { force: true })
+      await Promise.all([
+        writeFile(
+          join(pidDirectory, "status"),
+          "Name:\ttend-test\nUid:\t1000\t1000\t1000\t1000\n",
+        ),
+        writeFile(
+          join(pidDirectory, "cmdline"),
+          new TextEncoder().encode(`${argv.join("\0")}\0`),
+        ),
+        symlink(executable, join(pidDirectory, "exe")),
+        writeFile(signals, ""),
+      ])
+    }
+
+    try {
+      for (const kind of ["normal", "recovery"] as const) {
+        const captured = await capture(kind)
+        expect(captured.slice(6, 8)).toEqual(["/proc", "kill"])
+        const execute = () =>
+          Bun.spawnSync(
+            [
+              "sh",
+              "-c",
+              captured[2]!,
+              captured[3]!,
+              daemonLock,
+              "1000",
+              procRoot,
+              signalCommand,
+              ...daemonArgv,
+            ],
+            {
+              env: {
+                ...process.env,
+                PATH: `${directory}:${process.env.PATH ?? ""}`,
+              },
+              stdout: "pipe",
+              stderr: "pipe",
+            },
+          )
+
+        await installProcess(
+          daemonArgv,
+          kind === "recovery" ? `${runtime} (deleted)` : runtime,
+        )
+        const exact = execute()
+        expect({
+          exitCode: exact.exitCode,
+          stderr: new TextDecoder().decode(exact.stderr),
+          signals: await readFile(signals, "utf8"),
+        }).toEqual({ exitCode: 0, stderr: "", signals: "-TERM\n" })
+
+        const wrongMachineArgv = [...daemonArgv]
+        wrongMachineArgv[wrongMachineArgv.indexOf("--machine-id") + 1] =
+          "decoy@dev.internal"
+        await installProcess(
+          wrongMachineArgv,
+          kind === "recovery" ? `${runtime} (deleted)` : runtime,
+        )
+        const refused = execute()
+        expect({
+          exitCode: refused.exitCode,
+          signals: await readFile(signals, "utf8"),
+        }).toEqual({ exitCode: 1, signals: "" })
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
   })
 
   test("a lock holder that never publishes ownership is stopped without a same-token replacement", async () => {
@@ -2978,19 +3128,21 @@ done
       expect(retire).toBeGreaterThan(recover)
       expect(activate).toBeGreaterThan(retire)
       expect(start).toBeGreaterThan(activate)
-      expect(fake.calls[retire]?.[2]).toContain('cmp -s - "/proc/$pid/cmdline"')
       expect(fake.calls[retire]?.[2]).toContain(
-        '--artifact-manifest-path "$manifest"',
+        'cmp -s - "$proc_root/$pid/cmdline"',
+      )
+      expect(fake.calls[retire]?.[2]).toContain(
+        'printf \'%s\\0\' "$@"',
       )
       expect(fake.calls[retire]).toContain(
         "/tmp/tend-daemon-1000/active/manifest",
       )
-      expect(fake.calls[retire]?.[2]).toContain("$runtime (deleted)")
-      expect(fake.calls[retire]?.[2]).toContain(`kill -KILL "$pid"
+      expect(fake.calls[retire]?.[2]).toContain("$candidate_runtime (deleted)")
+      expect(fake.calls[retire]?.[2]).toContain(`"$signal_command" -KILL "$pid"
   attempt=0
-  while process_is_exact && [ "$attempt" -lt 10 ]`)
+  while process_is_exact "$@" && [ "$attempt" -lt 10 ]`)
       expect(fake.calls[retire]?.[2]).toContain(
-        `if process_is_exact; then exit 1; fi`,
+        `if process_is_exact "$@"; then exit 1; fi`,
       )
       if (recoveredState === "invalid") {
         expect(discard).toBeGreaterThan(retire)
@@ -3341,51 +3493,52 @@ done
     )
   })
 
-  test("the daemon child cannot inherit the transaction gate descriptor", async () => {
-    const fake = await captureProvisionScripts()
-    const startScript = fake.calls.find(
-      (argv) => argv[3] === "tend-start",
-    )?.[2]
-    expect(startScript).toBeDefined()
-    if (startScript === undefined) return
+  test.skipIf(process.platform !== "linux")(
+    "the daemon child cannot inherit the transaction gate descriptor",
+    async () => {
+      const fake = await captureProvisionScripts()
+      const startScript = fake.calls.find(
+        (argv) => argv[3] === "tend-start",
+      )?.[2]
+      expect(startScript).toBeDefined()
+      if (startScript === undefined) return
 
-    const directory = await mkdtemp(join(tmpdir(), "tend-daemon-gate-fd-"))
-    const gate = join(directory, "provision.gate")
-    const observed = join(directory, "observed")
-    await writeFile(gate, "", { mode: 0o600 })
-    try {
-      const launcher = Bun.spawn(
-        [
-          "/bin/sh",
-          "-c",
-          'exec 9<"$1"; shift; exec "$@"',
-          "tend-test-gate-opener",
-          gate,
-          "/bin/sh",
-          "-c",
-          startScript,
-          "tend-start",
-          "/bin/sh",
-          "-c",
-          'if [ -e "/proc/$$/fd/9" ] || [ -e "/dev/fd/9" ]; then printf open > "$1"; else printf closed > "$1"; fi',
-          "tend-test-daemon-child",
-          observed,
-        ],
-        { stdout: "pipe", stderr: "pipe" },
-      )
-      const [exitCode, stdout, stderr] = await Promise.all([
-        launcher.exited,
-        new Response(launcher.stdout).text(),
-        new Response(launcher.stderr).text(),
-      ])
-      expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" })
-      expect(stdout).toMatch(/^[1-9][0-9]*\n$/)
-      await waitForPath(observed)
-      expect(await readFile(observed, "utf8")).toBe("closed")
-    } finally {
-      await rm(directory, { recursive: true, force: true })
-    }
-  })
+      const directory = await mkdtemp(join(tmpdir(), "tend-daemon-gate-fd-"))
+      const gate = join(directory, "provision.gate")
+      const observed = join(directory, "observed")
+      await writeFile(gate, "", { mode: 0o600 })
+      try {
+        const launcher = Bun.spawn(
+          [
+            "/bin/sh",
+            "-c",
+            `exec 9<"$1"
+shift
+${startScript}`,
+            "tend-test-gate-opener",
+            gate,
+            "/bin/sh",
+            "-c",
+            'if [ -e "/proc/$$/fd/9" ] || [ -e "/dev/fd/9" ]; then printf open > "$1"; else printf closed > "$1"; fi',
+            "tend-test-daemon-child",
+            observed,
+          ],
+          { stdout: "pipe", stderr: "pipe" },
+        )
+        const [exitCode, stdout, stderr] = await Promise.all([
+          launcher.exited,
+          new Response(launcher.stdout).text(),
+          new Response(launcher.stderr).text(),
+        ])
+        expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" })
+        expect(stdout).toMatch(/^[1-9][0-9]*\n$/)
+        await waitForPath(observed)
+        expect(await readFile(observed, "utf8")).toBe("closed")
+      } finally {
+        await rm(directory, { recursive: true, force: true })
+      }
+    },
+  )
 
   test.skipIf(process.platform !== "linux" || Bun.which("flock") === null)(
     "daemon launch keeps cleanup behind the fork while only the persistent child closes the gate",

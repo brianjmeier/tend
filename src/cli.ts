@@ -25,6 +25,7 @@ import { join } from "node:path"
 
 import { createDaemonChannelClient } from "./daemon-channel-client"
 import { isMachineUnavailable, MachineUnavailable } from "./machine-failures"
+import { remoteDaemonSocketPathForUid } from "./remote-daemon-plan"
 import type { WireSnapshot } from "./state-document"
 import { TEND_TOOL_DEFINITIONS } from "./tend/index"
 
@@ -94,7 +95,7 @@ export const defaultSocketPath = (io: Pick<CliIo, "env" | "platform" | "uid">): 
     )
   }
   const uid = io.uid ?? process.getuid?.() ?? 0
-  return `/tmp/tend-daemon-${uid}/tend.sock`
+  return remoteDaemonSocketPathForUid(uid)
 }
 
 type Parsed = {

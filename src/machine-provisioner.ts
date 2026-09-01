@@ -26,6 +26,10 @@ import {
   isRecord,
   type ArtifactGeneration,
 } from "./wire-vocabulary"
+import {
+  createRemoteDaemonPlan,
+  type RemoteDaemonPlan,
+} from "./remote-daemon-plan"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
@@ -156,7 +160,9 @@ BEGIN { total = 0; found = 0 }
     if (length(version) > 32 ||
         version !~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/) exit 1
     split(version, part, /[.]/)
-    if (!(part[1] > 2 || (part[1] == 2 && part[2] >= 25))) exit 1
+    major = part[1] + 0
+    minor = part[2] + 0
+    if (!(major > 2 || (major == 2 && minor >= 25))) exit 1
     found = 1
   }
 }
@@ -1410,31 +1416,45 @@ printf '%s\n' "$!"
 const RETIRE_FAILED_DAEMON_START = `
 set -eu
 pid=$1
-runtime=$2
-bundle=$3
-manifest=$4
-socket=$5
-contexts=$6
-machine=$7
-expected_uid=$8
-proc_root=$9
-shift 9
-signal_command=$1
-shift
-[ "$#" -gt 0 ]
-launcher_executable=$(readlink -f "$1")
+expected_uid=$2
+proc_root=$3
+signal_command=$4
+daemon_argc=$5
+shift 5
+case $daemon_argc in ''|*[!0-9]*) exit 1 ;; esac
+[ "$daemon_argc" -gt 0 ]
+[ "$#" -gt "$daemon_argc" ]
+runtime=$1
+launcher_executable=$(
+  shift "$daemon_argc"
+  readlink -f "$1"
+)
 [ -n "$launcher_executable" ]
 printf '%s\n' "$pid" | grep -Eq '^[1-9][0-9]{0,9}$'
+daemon_cmdline_matches() {
+  remaining=$daemon_argc
+  (
+    while [ "$remaining" -gt 0 ]; do
+      printf '%s\\0' "$1"
+      shift
+      remaining=$((remaining - 1))
+    done
+  ) | cmp -s - "$proc_root/$pid/cmdline"
+}
+launcher_cmdline_matches() {
+  shift "$daemon_argc"
+  printf '%s\\0' "$@" | cmp -s - "$proc_root/$pid/cmdline"
+}
 process_is_exact() {
   [ -r "$proc_root/$pid/status" ] || return 1
   [ "$(awk '/^Uid:/{print $2}' "$proc_root/$pid/status")" = "$expected_uid" ] || return 1
   executable=$(readlink "$proc_root/$pid/exe")
   if [ "$executable" = "$runtime" ] &&
-     printf '%s\\0' "$runtime" "$bundle" --socket-path "$socket" --contexts-directory "$contexts" --machine-id "$machine" --artifact-manifest-path "$manifest" | cmp -s - "$proc_root/$pid/cmdline"; then
+     daemon_cmdline_matches "$@"; then
     return 0
   fi
   [ "$executable" = "$launcher_executable" ] || return 1
-  printf '%s\\0' "$@" | cmp -s - "$proc_root/$pid/cmdline"
+  launcher_cmdline_matches "$@"
 }
 if ! process_is_exact "$@"; then
   [ ! -r "$proc_root/$pid/status" ]
@@ -1465,21 +1485,23 @@ const RETIRE_DAEMON = `
 set -eu
 [ -f "$1" ]
 [ ! -L "$1" ]
-[ "$(stat -c %u "$1")" = "$8" ]
+[ "$(stat -c %u "$1")" = "$2" ]
 [ "$(stat -c %a "$1")" = 600 ]
 [ "$(stat -c %s "$1")" -le 128 ]
-pair=$(sed -n 's/^{"version":1,"pid":\\([1-9][0-9]*\\),"uid":\\([0-9][0-9]*\\)}$/\\1 \\2/p' "$1")
+daemon_lock=$1
+expected_uid=$2
+proc_root=$3
+signal_command=$4
+shift 4
+[ "$#" -gt 1 ]
+runtime=$1
+bundle=$2
+pair=$(sed -n 's/^{"version":1,"pid":\\([1-9][0-9]*\\),"uid":\\([0-9][0-9]*\\)}$/\\1 \\2/p' "$daemon_lock")
 [ -n "$pair" ]
-set -- $pair "$2" "$3" "$4" "$5" "$6" "$7" "$8"
+set -- $pair "$@"
 pid=$1
 lock_uid=$2
-runtime=$3
-bundle=$4
-manifest=$5
-socket=$6
-contexts=$7
-machine=$8
-expected_uid=$9
+shift 2
 [ "$lock_uid" = "$expected_uid" ]
 [ -f "$runtime" ]
 [ ! -L "$runtime" ]
@@ -1488,26 +1510,27 @@ expected_uid=$9
 [ ! -L "$bundle" ]
 [ "$(stat -c %u "$bundle")" = "$expected_uid" ]
 process_is_exact() {
-  [ -r "/proc/$pid/status" ] || return 1
-  [ "$(awk '/^Uid:/{print $2}' "/proc/$pid/status")" = "$expected_uid" ] || return 1
-  [ "$(readlink "/proc/$pid/exe")" = "$runtime" ] || return 1
-  printf '%s\\0' "$runtime" "$bundle" --socket-path "$socket" --contexts-directory "$contexts" --machine-id "$machine" --artifact-manifest-path "$manifest" | cmp -s - "/proc/$pid/cmdline"
+  candidate_runtime=$1
+  [ -r "$proc_root/$pid/status" ] || return 1
+  [ "$(awk '/^Uid:/{print $2}' "$proc_root/$pid/status")" = "$expected_uid" ] || return 1
+  [ "$(readlink "$proc_root/$pid/exe")" = "$candidate_runtime" ] || return 1
+  printf '%s\\0' "$@" | cmp -s - "$proc_root/$pid/cmdline"
 }
-process_is_exact
-kill -TERM "$pid"
+process_is_exact "$@"
+"$signal_command" -TERM "$pid"
 attempt=0
-while process_is_exact && [ "$attempt" -lt 30 ]; do
+while process_is_exact "$@" && [ "$attempt" -lt 30 ]; do
   sleep 0.1
   attempt=$((attempt + 1))
 done
-if process_is_exact; then
-  kill -KILL "$pid"
+if process_is_exact "$@"; then
+  "$signal_command" -KILL "$pid"
   attempt=0
-  while process_is_exact && [ "$attempt" -lt 10 ]; do
+  while process_is_exact "$@" && [ "$attempt" -lt 10 ]; do
     sleep 0.1
     attempt=$((attempt + 1))
   done
-  if process_is_exact; then exit 1; fi
+  if process_is_exact "$@"; then exit 1; fi
 fi
 `
 
@@ -1520,46 +1543,47 @@ const RETIRE_DAEMON_FOR_RECOVERY = `
 set -eu
 [ -f "$1" ]
 [ ! -L "$1" ]
-[ "$(stat -c %u "$1")" = "$8" ]
+[ "$(stat -c %u "$1")" = "$2" ]
 [ "$(stat -c %a "$1")" = 600 ]
 [ "$(stat -c %s "$1")" -le 128 ]
-pair=$(sed -n 's/^{"version":1,"pid":\\([1-9][0-9]*\\),"uid":\\([0-9][0-9]*\\)}$/\\1 \\2/p' "$1")
+daemon_lock=$1
+expected_uid=$2
+proc_root=$3
+signal_command=$4
+shift 4
+[ "$#" -gt 1 ]
+pair=$(sed -n 's/^{"version":1,"pid":\\([1-9][0-9]*\\),"uid":\\([0-9][0-9]*\\)}$/\\1 \\2/p' "$daemon_lock")
 [ -n "$pair" ]
-set -- $pair "$2" "$3" "$4" "$5" "$6" "$7" "$8"
+set -- $pair "$@"
 pid=$1
 lock_uid=$2
-runtime=$3
-bundle=$4
-manifest=$5
-socket=$6
-contexts=$7
-machine=$8
-expected_uid=$9
+shift 2
 [ "$lock_uid" = "$expected_uid" ]
 process_is_exact() {
-  [ -r "/proc/$pid/status" ] || return 1
-  [ "$(awk '/^Uid:/{print $2}' "/proc/$pid/status")" = "$expected_uid" ] || return 1
-  executable=$(readlink "/proc/$pid/exe") || return 1
-  if [ "$executable" != "$runtime" ] && [ "$executable" != "$runtime (deleted)" ]; then
+  candidate_runtime=$1
+  [ -r "$proc_root/$pid/status" ] || return 1
+  [ "$(awk '/^Uid:/{print $2}' "$proc_root/$pid/status")" = "$expected_uid" ] || return 1
+  executable=$(readlink "$proc_root/$pid/exe") || return 1
+  if [ "$executable" != "$candidate_runtime" ] && [ "$executable" != "$candidate_runtime (deleted)" ]; then
     return 1
   fi
-  printf '%s\\0' "$runtime" "$bundle" --socket-path "$socket" --contexts-directory "$contexts" --machine-id "$machine" --artifact-manifest-path "$manifest" | cmp -s - "/proc/$pid/cmdline"
+  printf '%s\\0' "$@" | cmp -s - "$proc_root/$pid/cmdline"
 }
-process_is_exact
-kill -TERM "$pid"
+process_is_exact "$@"
+"$signal_command" -TERM "$pid"
 attempt=0
-while process_is_exact && [ "$attempt" -lt 30 ]; do
+while process_is_exact "$@" && [ "$attempt" -lt 30 ]; do
   sleep 0.1
   attempt=$((attempt + 1))
 done
-if process_is_exact; then
-  kill -KILL "$pid"
+if process_is_exact "$@"; then
+  "$signal_command" -KILL "$pid"
   attempt=0
-  while process_is_exact && [ "$attempt" -lt 10 ]; do
+  while process_is_exact "$@" && [ "$attempt" -lt 10 ]; do
     sleep 0.1
     attempt=$((attempt + 1))
   done
-  if process_is_exact; then exit 1; fi
+  if process_is_exact "$@"; then exit 1; fi
 fi
 `
 
@@ -1844,13 +1868,12 @@ export const createRemoteDaemonProvisioner = (options: {
   }
 
   const probe = async (
-    root: string,
-    socketPath: string,
+    plan: RemoteDaemonPlan,
     remoteUid: string,
     lockToken: string,
     beforeRecoveryMutation: () => Promise<void>,
   ): Promise<"missing" | "matching" | "mismatch"> => {
-    const answer = await runRemote(healthCommand(socketPath))
+    const answer = await runRemote(healthCommand(plan.socket.path))
     if (answer.exitCode === 0) {
       const identity = healthIdentity(answer)
       if (identity === undefined) throw unavailable(options.connection.id)
@@ -1860,7 +1883,7 @@ export const createRemoteDaemonProvisioner = (options: {
         ? "matching"
         : "mismatch"
     }
-    const socket = await runRemote(["test", "-S", socketPath])
+    const socket = await runRemote(["test", "-S", plan.socket.path])
     if (socket.exitCode === 1) return "missing"
     if (socket.exitCode === 0) {
       await beforeRecoveryMutation()
@@ -1869,14 +1892,14 @@ export const createRemoteDaemonProvisioner = (options: {
         "-c",
         RECOVER_ORPHAN_SOCKET,
         "tend-socket-recover",
-        root,
-        socketPath,
-        `${socketPath}.lock`,
+        plan.root,
+        plan.socket.path,
+        plan.socket.lockPath,
         remoteUid,
-        `${root}/provision.lock`,
+        plan.provision.lockPath,
         lockToken,
         HOLD_TRANSACTION_LOCK,
-        `${root}/provision.gate`,
+        plan.provision.gatePath,
       ])
       if (recovered.exitCode === 0) return "missing"
     }
@@ -1937,7 +1960,7 @@ export const createRemoteDaemonProvisioner = (options: {
   }
 
   const recoverTransactionState = async (
-    root: string,
+    plan: RemoteDaemonPlan,
     remoteUid: string,
   ): Promise<"valid" | "invalid" | "missing"> => {
     const answer = await runRemote([
@@ -1945,10 +1968,10 @@ export const createRemoteDaemonProvisioner = (options: {
       "-c",
       RECOVER_TRANSACTION_STATE,
       "tend-recover",
-      root,
+      plan.root,
       remoteUid,
       HOLD_TRANSACTION_LOCK,
-      `${root}/provision.gate`,
+      plan.provision.gatePath,
     ])
     const state =
       answer.exitCode === 0
@@ -1961,7 +1984,7 @@ export const createRemoteDaemonProvisioner = (options: {
   }
 
   const recoveryWouldMutate = async (
-    root: string,
+    plan: RemoteDaemonPlan,
     remoteUid: string,
   ): Promise<boolean> => {
     const answer = await runRemote([
@@ -1969,9 +1992,9 @@ export const createRemoteDaemonProvisioner = (options: {
       "-c",
       RECOVERY_MUTATION_CHECK,
       "tend-recovery-mutation-check",
-      root,
-      `${root}/provision.lock`,
-      `${root}/provision.gate`,
+      plan.root,
+      plan.provision.lockPath,
+      plan.provision.gatePath,
       remoteUid,
     ])
     if (answer.exitCode === 0) return false
@@ -1992,7 +2015,7 @@ export const createRemoteDaemonProvisioner = (options: {
   type TransactionLockState = "mine" | "busy" | "stale" | "missing"
 
   const inspectTransactionLock = async (
-    root: string,
+    plan: RemoteDaemonPlan,
     remoteUid: string,
     token: string,
     execute: SshConnection["runRemote"] = directRunRemote,
@@ -2002,12 +2025,12 @@ export const createRemoteDaemonProvisioner = (options: {
       "-c",
       INSPECT_TRANSACTION_LOCK,
       "tend-lock-inspect",
-      root,
-      `${root}/provision.lock`,
+      plan.root,
+      plan.provision.lockPath,
       remoteUid,
       token,
       HOLD_TRANSACTION_LOCK,
-      `${root}/provision.gate`,
+      plan.provision.gatePath,
     ])
     const state =
       answer.exitCode === 0
@@ -2025,7 +2048,7 @@ export const createRemoteDaemonProvisioner = (options: {
   }
 
   const transactionHolderIsPresent = async (
-    root: string,
+    plan: RemoteDaemonPlan,
     remoteUid: string,
     token: string,
     execute: SshConnection["runRemote"] = directRunRemote,
@@ -2035,13 +2058,13 @@ export const createRemoteDaemonProvisioner = (options: {
       "-c",
       INSPECT_TRANSACTION_HOLDER,
       "tend-lock-holder-inspect",
-      root,
-      `${root}/provision.lock`,
+      plan.root,
+      plan.provision.lockPath,
       remoteUid,
       token,
       HOLD_TRANSACTION_LOCK,
       "/proc",
-      `${root}/provision.gate`,
+      plan.provision.gatePath,
     ])
     const state =
       answer.exitCode === 0
@@ -2054,7 +2077,7 @@ export const createRemoteDaemonProvisioner = (options: {
   }
 
   const recoverStaleTransactionLock = async (
-    root: string,
+    plan: RemoteDaemonPlan,
     remoteUid: string,
     execute: SshConnection["runRemote"] = directRunRemote,
   ): Promise<boolean> => {
@@ -2063,21 +2086,21 @@ export const createRemoteDaemonProvisioner = (options: {
       "-c",
       RECOVER_STALE_LOCK,
       "tend-lock-recover",
-      root,
-      `${root}/provision.lock`,
+      plan.root,
+      plan.provision.lockPath,
       remoteUid,
       HOLD_TRANSACTION_LOCK,
-      `${root}/provision.gate`,
+      plan.provision.gatePath,
     ])
     return recovered.exitCode === 0
   }
 
   const acquireTransactionLock = async (
-    root: string,
+    plan: RemoteDaemonPlan,
     remoteUid: string,
     token: string,
   ): Promise<SshCustodyProcess> => {
-    const lockPath = `${root}/provision.lock`
+    const lockPath = plan.provision.lockPath
     for (let attempt = 0; attempt < 50; attempt += 1) {
       if (lifetimeAbort.signal.aborted) throw stoppedCancellation
       /* A success-first spawn transfers exact holder custody here even if stop
@@ -2089,11 +2112,11 @@ export const createRemoteDaemonProvisioner = (options: {
           "-c",
           HOLD_TRANSACTION_LOCK,
           "tend-lock-holder",
-          root,
+          plan.root,
           lockPath,
           remoteUid,
           token,
-          `${root}/provision.gate`,
+          plan.provision.gatePath,
         ]),
       )
       let retryAfter: number | undefined
@@ -2103,12 +2126,12 @@ export const createRemoteDaemonProvisioner = (options: {
          deployment failure while still allowing exact adoption and grant. */
       try {
         for (let poll = 0; poll < transactionLockPublicationPolls; poll += 1) {
-          const standing = await inspectTransactionLock(root, remoteUid, token)
+          const standing = await inspectTransactionLock(plan, remoteUid, token)
           if (standing === "mine") {
             return holder
           }
           if (standing === "stale") {
-            if (!(await recoverStaleTransactionLock(root, remoteUid))) {
+            if (!(await recoverStaleTransactionLock(plan, remoteUid))) {
               throw unavailable(options.connection.id)
             }
             retryAfter = 0
@@ -2127,7 +2150,7 @@ export const createRemoteDaemonProvisioner = (options: {
         /* Local SSH exit does not prove that its remote holder never
            published. Require a complete post-retirement missing window. */
         await releaseTransactionLock(
-          root,
+          plan,
           remoteUid,
           token,
           holder,
@@ -2155,7 +2178,7 @@ export const createRemoteDaemonProvisioner = (options: {
   }
 
   async function releaseTransactionLock(
-    root: string,
+    plan: RemoteDaemonPlan,
     remoteUid: string,
     token: string,
     holder: SshCustodyProcess,
@@ -2167,7 +2190,7 @@ export const createRemoteDaemonProvisioner = (options: {
     > => {
       try {
         return await inspectTransactionLock(
-          root,
+          plan,
           remoteUid,
           token,
           custodyRunRemote,
@@ -2182,7 +2205,7 @@ export const createRemoteDaemonProvisioner = (options: {
     > => {
       try {
         return await transactionHolderIsPresent(
-          root,
+          plan,
           remoteUid,
           token,
           custodyRunRemote,
@@ -2249,14 +2272,14 @@ export const createRemoteDaemonProvisioner = (options: {
           "-c",
           STOP_TRANSACTION_LOCK,
           "tend-lock-stop",
-          root,
-          `${root}/provision.lock`,
+          plan.root,
+          plan.provision.lockPath,
           remoteUid,
           token,
           HOLD_TRANSACTION_LOCK,
           "/proc",
           "kill",
-          `${root}/provision.gate`,
+          plan.provision.gatePath,
         ])
       } catch (error) {
         failures.push(error)
@@ -2266,7 +2289,7 @@ export const createRemoteDaemonProvisioner = (options: {
 
     if (standing === "stale") {
       try {
-        if (!(await recoverStaleTransactionLock(root, remoteUid, custodyRunRemote))) {
+        if (!(await recoverStaleTransactionLock(plan, remoteUid, custodyRunRemote))) {
           failures.push(unavailable(options.connection.id))
         }
       } catch (error) {
@@ -2384,12 +2407,20 @@ export const createRemoteDaemonProvisioner = (options: {
       throw unsupported(options.connection.id)
     }
 
-    const root = options.remoteRoot ?? `/tmp/tend-daemon-${remoteUid}`
-    if (!/^\/tmp\/tend-[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(root)) {
+    let daemonPlan: RemoteDaemonPlan
+    try {
+      daemonPlan = createRemoteDaemonPlan({
+        remoteUid,
+        machineId: options.connection.id,
+        ...(options.remoteRoot === undefined
+          ? {}
+          : { remoteRoot: options.remoteRoot }),
+      })
+    } catch {
       throw unavailable(options.connection.id)
     }
-    const socketPath = `${root}/tend.sock`
-    const contextsPath = `${root}/contexts`
+    const root = daemonPlan.root
+    const socketPath = daemonPlan.socket.path
     if ((await preparedDirectoryState(root, remoteUid)) === "missing") {
       await validateLocalArtifacts()
       await requireSuccess([
@@ -2401,7 +2432,7 @@ export const createRemoteDaemonProvisioner = (options: {
         remoteUid,
       ])
     }
-    const gatePath = `${root}/provision.gate`
+    const gatePath = daemonPlan.provision.gatePath
     if ((await transactionGateState(gatePath, remoteUid)) === "missing") {
       await validateLocalArtifacts()
       await requireSuccess([
@@ -2414,7 +2445,11 @@ export const createRemoteDaemonProvisioner = (options: {
       ])
     }
     const lockToken = crypto.randomUUID().replaceAll("-", "")
-    const lockHolder = await acquireTransactionLock(root, remoteUid, lockToken)
+    const lockHolder = await acquireTransactionLock(
+      daemonPlan,
+      remoteUid,
+      lockToken,
+    )
     let releasingLock = false
     let lockLost = false
     const lockAbort = new AbortController()
@@ -2445,7 +2480,7 @@ export const createRemoteDaemonProvisioner = (options: {
           RUN_TRANSACTION_COMMAND,
           "tend-transaction-command",
           root,
-          `${root}/provision.lock`,
+          daemonPlan.provision.lockPath,
           gatePath,
           remoteUid,
           lockToken,
@@ -2473,15 +2508,14 @@ export const createRemoteDaemonProvisioner = (options: {
     }
     let transactionFailure: { readonly error: unknown } | undefined
     try {
-      if (await recoveryWouldMutate(root, remoteUid)) {
+      if (await recoveryWouldMutate(daemonPlan, remoteUid)) {
         await validateLocalArtifacts()
       }
-      const activeState = await recoverTransactionState(root, remoteUid)
+      const activeState = await recoverTransactionState(daemonPlan, remoteUid)
       /* Another reader may have completed the exact build while this one
          waited. Every shared-state decision begins again under the lock. */
       let initial = await probe(
-        root,
-        socketPath,
+        daemonPlan,
         remoteUid,
         lockToken,
         async () => {
@@ -2496,14 +2530,11 @@ export const createRemoteDaemonProvisioner = (options: {
           "-c",
           RETIRE_DAEMON_FOR_RECOVERY,
           "tend-retire-recovery",
-          `${socketPath}.lock`,
-          `${root}/active/runtime`,
-          `${root}/active/daemon.mjs`,
-          `${root}/active/manifest`,
-          socketPath,
-          contextsPath,
-          options.connection.id,
+          daemonPlan.socket.lockPath,
           remoteUid,
+          "/proc",
+          "kill",
+          ...daemonPlan.process.argv,
         ])
         initial = "missing"
       }
@@ -2514,15 +2545,17 @@ export const createRemoteDaemonProvisioner = (options: {
           "-c",
           DISCARD_INVALID_ACTIVE,
           "tend-discard-invalid-active",
-          `${root}/active`,
+          daemonPlan.active.directory,
           remoteUid,
         ])
-        if ((await recoverTransactionState(root, remoteUid)) === "invalid") {
+        if (
+          (await recoverTransactionState(daemonPlan, remoteUid)) === "invalid"
+        ) {
           throw unavailable(options.connection.id)
         }
       }
       if (initial !== "matching" || activePairDamaged) {
-        const artifactRoot = `${root}/artifacts`
+        const artifactRoot = daemonPlan.artifactsPath
         const {
           runtimeArchive,
           daemonBundle,
@@ -2671,24 +2704,21 @@ export const createRemoteDaemonProvisioner = (options: {
         await stageRuntime()
         await stageBundle()
 
-        const activeDirectory = `${root}/active`
-        const activeRuntimePath = `${activeDirectory}/runtime`
-        const activeBundlePath = `${activeDirectory}/daemon.mjs`
-        const activeManifestPath = `${activeDirectory}/manifest`
+        const activeDirectory = daemonPlan.active.directory
+        const activeRuntimePath = daemonPlan.active.runtimePath
+        const activeBundlePath = daemonPlan.active.bundlePath
+        const activeManifestPath = daemonPlan.active.manifestPath
         if (initial === "mismatch") {
           await requireSuccess([
             "sh",
             "-c",
             RETIRE_DAEMON,
             "tend-retire",
-            `${socketPath}.lock`,
-            activeRuntimePath,
-            activeBundlePath,
-            activeManifestPath,
-            socketPath,
-            contextsPath,
-            options.connection.id,
+            daemonPlan.socket.lockPath,
             remoteUid,
+            "/proc",
+            "kill",
+            ...daemonPlan.process.argv,
           ])
         }
         const activeStage = `${root}/active.incoming-${generationSuffix()}`
@@ -2757,25 +2787,12 @@ export const createRemoteDaemonProvisioner = (options: {
               remoteUid,
             ]),
         })
-        const daemonArgv = [
-          activeRuntimePath,
-          activeBundlePath,
-          "--socket-path",
-          socketPath,
-          "--contexts-directory",
-          contextsPath,
-          "--machine-id",
-          options.connection.id,
-          "--artifact-manifest-path",
-          activeManifestPath,
-        ]
-        const daemonLauncherArgv = remoteUserCommand(daemonArgv)
         const started = await runRemote([
           "sh",
           "-c",
           START_DAEMON,
           "tend-start",
-          ...daemonLauncherArgv,
+          ...daemonPlan.process.launcherArgv,
         ])
         const launcherPid =
           started.exitCode === 0 && /^[1-9][0-9]{0,9}\n$/.test(started.stdout)
@@ -2793,16 +2810,12 @@ export const createRemoteDaemonProvisioner = (options: {
               RETIRE_FAILED_DAEMON_START,
               "tend-start-retire",
               launcherPid,
-              activeRuntimePath,
-              activeBundlePath,
-              activeManifestPath,
-              socketPath,
-              contextsPath,
-              options.connection.id,
               remoteUid,
               "/proc",
               "kill",
-              ...daemonLauncherArgv,
+              String(daemonPlan.process.argv.length),
+              ...daemonPlan.process.argv,
+              ...daemonPlan.process.launcherArgv,
             ])
           } catch (error) {
             failures.push(error)
@@ -2821,7 +2834,7 @@ export const createRemoteDaemonProvisioner = (options: {
           "tend-gc",
           root,
           remoteUid,
-          `${root}/active`,
+          daemonPlan.active.directory,
         ])
         retainedMaintenanceFailure = undefined
       } catch (error) {
@@ -2843,7 +2856,12 @@ export const createRemoteDaemonProvisioner = (options: {
     runRemote = directRunRemote
     let releaseFailure: { readonly error: unknown } | undefined
     try {
-      await releaseTransactionLock(root, remoteUid, lockToken, lockHolder)
+      await releaseTransactionLock(
+        daemonPlan,
+        remoteUid,
+        lockToken,
+        lockHolder,
+      )
     } catch (error) {
       releaseFailure = { error }
     }

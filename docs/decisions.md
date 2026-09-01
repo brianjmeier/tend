@@ -867,6 +867,49 @@ machine attachment survives reconstruction only while its exact tuple fence
 stands; a rotated predecessor is closed and its successor restores. Existing
 default and fenced Worker A suites remain unchanged.
 
+## D027 — One remote-daemon plan owns layout and process identity
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** A pure remote-daemon plan is the single source of truth for one
+machine's private root, socket and lock, contexts directory, transaction gate
+and lock, active runtime/bundle/manifest paths, daemon argv, and login-shell
+launcher argv. Provisioning, health checks, tunnel setup, normal replacement,
+damaged-active recovery, and failed-start retirement consume that plan instead
+of rebuilding overlapping strings at each call site.
+
+This slice preserves the current validated `/tmp/tend-daemon-<uid>` product
+layout and the bounded `/tmp/tend-*` test override. Moving the daemon into a
+persistent user-service layout belongs to D021 slice 12 and must change the
+plan once rather than add a second path model. Artifact cache generations and
+transaction-specific incoming/previous suffixes remain transaction values;
+they derive beneath the plan's fixed roots but are not stable daemon identity.
+
+This refactor does not add installation identity to the existing remote daemon:
+the current runtime remains one daemon for one canonical SSH identity and uid.
+Authenticated installation binding belongs to activation slice 13, where its
+credential lifecycle and multi-installation semantics can be decided with the
+relay boundary present rather than implied by a filesystem-path refactor.
+
+The exact process identity stays the active runtime executable plus the full
+daemon argv. Every retirement path receives the same daemon argv that launch
+used; failed-start cleanup additionally receives the exact login-shell launcher
+argv because either process may still own the captured pid. A malformed uid,
+machine id, or root is refused before any remote mutation.
+
+**Why:** Independently reconstructed paths can drift so launch starts one
+process while cleanup validates or signals another. A deep immutable plan
+makes lifecycle changes local, lets the future user service reuse the exact
+identity, and keeps destructive retirement bounded to the validated machine
+root.
+
+**Behavioral proof required:** The default and bounded-override plans produce
+one canonical layout and exact daemon/login-launch argv, rejecting malformed
+inputs. A real provisioner trace launches, replaces, recovers, cleans a failed
+start, probes, and forwards using that same identity. Existing adversarial
+tests must continue proving that near-match or changed argv processes are not
+signalled.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings

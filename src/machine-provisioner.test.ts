@@ -918,6 +918,130 @@ describe("remote Tend daemon provisioning", () => {
     ])
   })
 
+  test("replacement, launch, health, and forwarding share one literal daemon identity", async () => {
+    const root = "/tmp/tend-plan-trace-a1"
+    const daemonArgv = [
+      `${root}/active/runtime`,
+      `${root}/active/daemon.mjs`,
+      "--socket-path",
+      `${root}/tend.sock`,
+      "--contexts-directory",
+      `${root}/contexts`,
+      "--machine-id",
+      "brian@dev.internal",
+      "--artifact-manifest-path",
+      `${root}/active/manifest`,
+    ]
+    let started = false
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") {
+        return result(0, health(started ? "0.1.8" : "0.1.7"))
+      }
+      if (argv[3] === "tend-artifact-state") return result(0)
+      if (argv[3] === "tend-start") started = true
+      return result(0)
+    })
+    const provisioner = createRemoteDaemonProvisioner({
+      ...options(fake.connection, async () => new Uint8Array([1])),
+      remoteRoot: root,
+    })
+
+    await provisioner.deploy()
+
+    const healthCalls = fake.calls.filter((call) => call.argv[0] === "curl")
+    expect(healthCalls.length).toBeGreaterThanOrEqual(2)
+    for (const call of healthCalls) {
+      expect(call.argv).toContain(`${root}/tend.sock`)
+    }
+    expect(fake.calls.find((call) => call.argv[3] === "tend-retire")?.argv)
+      .toEqual([
+        "sh",
+        "-c",
+        expect.stringContaining('printf \'%s\\0\' "$@"'),
+        "tend-retire",
+        `${root}/tend.sock.lock`,
+        "1000",
+        "/proc",
+        "kill",
+        ...daemonArgv,
+      ])
+    expect(fake.calls.find((call) => call.argv[3] === "tend-start")?.argv)
+      .toEqual([
+        "sh",
+        "-c",
+        expect.any(String),
+        "tend-start",
+        "/bin/sh",
+        "-lc",
+        'exec "$@"',
+        "tend-user-command",
+        ...daemonArgv,
+      ])
+    expect(fake.forwards).toEqual([
+      ["/tmp/tend-ssh-501/remote.sock", `${root}/tend.sock`],
+    ])
+  })
+
+  test("failed-start cleanup receives the exact daemon and login-launch identities", async () => {
+    const root = "/tmp/tend-plan-failed-start-a1"
+    const daemonArgv = [
+      `${root}/active/runtime`,
+      `${root}/active/daemon.mjs`,
+      "--socket-path",
+      `${root}/tend.sock`,
+      "--contexts-directory",
+      `${root}/contexts`,
+      "--machine-id",
+      "brian@dev.internal",
+      "--artifact-manifest-path",
+      `${root}/active/manifest`,
+    ]
+    const launcherArgv = [
+      "/bin/sh",
+      "-lc",
+      'exec "$@"',
+      "tend-user-command",
+      ...daemonArgv,
+    ]
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") return result(7)
+      if (argv[0] === "test") return result(1)
+      if (argv[3] === "tend-artifact-state") return result(0)
+      return result(0)
+    })
+    const provisioner = createRemoteDaemonProvisioner({
+      ...options(fake.connection, async () => new Uint8Array([1])),
+      remoteRoot: root,
+    })
+
+    await expect(provisioner.deploy()).rejects.toThrow(
+      'The machine "brian@dev.internal" is unreachable.',
+    )
+
+    expect(
+      fake.calls.find((call) => call.argv[3] === "tend-start-retire")?.argv,
+    ).toEqual([
+      "sh",
+      "-c",
+      expect.stringContaining("daemon_argc=$5"),
+      "tend-start-retire",
+      "4242",
+      "1000",
+      "/proc",
+      "kill",
+      String(daemonArgv.length),
+      ...daemonArgv,
+      ...launcherArgv,
+    ])
+    expect(fake.forwards).toEqual([])
+  })
+
   test("a first install transfers the compressed runtime and daemon bundle, then starts their exact active pair", async () => {
     const runtime = new Uint8Array([0, 1, 2, 255])
     const runtimeArchive = Bun.gzipSync(runtime)
@@ -1174,19 +1298,25 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
           return startReturned ? result(0, health()) : result(7)
         }
         if (argv[3] === "tend-start") {
-          const launched = Bun.spawnSync([...argv], {
+          /* Nohup/fork/gate custody is covered by the launcher suites. This
+             fixture executes the captured login-shell tail and observes the
+             environment the daemon process itself receives. */
+          const launched = Bun.spawnSync(argv.slice(4), {
             env: remoteEnvironment,
             stdout: "pipe",
             stderr: "pipe",
           })
-          const stdout = new TextDecoder().decode(launched.stdout)
-          expect(stdout).toMatch(/^[1-9][0-9]{0,9}\n$/)
-          launcherPid = stdout.slice(0, -1)
+          expect({
+            exitCode: launched.exitCode,
+            stdout: new TextDecoder().decode(launched.stdout),
+            stderr: new TextDecoder().decode(launched.stderr),
+          }).toEqual({ exitCode: 0, stdout: "", stderr: "" })
+          launcherPid = String(launched.pid)
           startReturned = launched.exitCode === 0
           return result(
             launched.exitCode,
-            stdout,
-            new TextDecoder().decode(launched.stderr),
+            `${launcherPid}\n`,
+            "",
           )
         }
         return result(0)
@@ -1232,8 +1362,8 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
       if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
       if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
       if (argv[0] === "curl") {
-        const alreadyRetired = fake.calls.some((call) =>
-          call.argv[2]?.includes("/proc/$pid/exe"),
+        const alreadyRetired = fake.calls.some(
+          (call) => call.argv[3] === "tend-retire",
         )
         return result(
           0,
@@ -1248,31 +1378,37 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
 
     await provisioner.deploy()
 
-    const retire = fake.calls.find((call) =>
-      call.argv[2]?.includes("/proc/$pid/exe"),
-    )
+    const retire = fake.calls.find((call) => call.argv[3] === "tend-retire")
     expect(retire?.argv[2]).toContain(
       '^{"version":1,"pid":\\([1-9][0-9]*\\),"uid":\\([0-9][0-9]*\\)}$',
     )
-    expect(retire?.argv[2]).toContain('readlink "/proc/$pid/exe"')
-    expect(retire?.argv[2]).toContain('cmp -s - "/proc/$pid/cmdline"')
+    expect(retire?.argv[2]).toContain('readlink "$proc_root/$pid/exe"')
+    expect(retire?.argv[2]).toContain('cmp -s - "$proc_root/$pid/cmdline"')
     expect(retire?.argv[2]).toContain('[ ! -L "$bundle" ]')
     expect(retire?.argv[2]).toContain(`[ "$(stat -c %s "$1")" -le 128 ]`)
-    expect(retire?.argv[2]).toContain('kill -TERM "$pid"')
-    expect(retire?.argv[2]).toContain(`kill -KILL "$pid"
+    expect(retire?.argv[2]).toContain('"$signal_command" -TERM "$pid"')
+    expect(retire?.argv[2]).toContain(`"$signal_command" -KILL "$pid"
   attempt=0
-  while process_is_exact && [ "$attempt" -lt 10 ]`)
-    expect(retire?.argv[2]).toContain(`if process_is_exact; then exit 1; fi`)
+  while process_is_exact "$@" && [ "$attempt" -lt 10 ]`)
+    expect(retire?.argv[2]).toContain(
+      `if process_is_exact "$@"; then exit 1; fi`,
+    )
     expect(retire?.argv.slice(3)).toEqual([
       "tend-retire",
       "/tmp/tend-daemon-1000/tend.sock.lock",
+      "1000",
+      "/proc",
+      "kill",
       "/tmp/tend-daemon-1000/active/runtime",
       "/tmp/tend-daemon-1000/active/daemon.mjs",
-      "/tmp/tend-daemon-1000/active/manifest",
+      "--socket-path",
       "/tmp/tend-daemon-1000/tend.sock",
+      "--contexts-directory",
       "/tmp/tend-daemon-1000/contexts",
+      "--machine-id",
       "brian@dev.internal",
-      "1000",
+      "--artifact-manifest-path",
+      "/tmp/tend-daemon-1000/active/manifest",
     ])
   })
 
