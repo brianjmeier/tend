@@ -1109,6 +1109,42 @@ root is recreated privately before the service becomes healthy. Terminal
 records survive reboot and reconcile honestly, but detached terminal processes
 are not claimed to survive a devbox reboot.
 
+## D030 — Home and machine links share one carrier, not one authority
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** The daemon's outbound relay transport is one deep carrier that
+owns dialing, reconnect backoff, request cancellation, bounded request bodies,
+response streaming, and socket backpressure. Small authority adapters supply
+the first authentication frame and the controls allowed after authentication.
+The legacy home adapter continues to emit its byte-compatible `auth` frame and
+may advertise pairing codes. The machine adapter emits only `machine-auth`
+with its exact pre-enrolled installation tuple and generation; it has no API
+for pairing-code advertisement.
+
+The carrier accepts the relay's greeting as routing metadata but never infers
+authority from its base URL. This transport slice accepts an exact decoded
+machine wire identity. Production construction is forbidden until the
+activation slice defines and validates its private credential artifact;
+constructing the link cannot mint, enroll, rotate, or copy a legacy home
+identity. Until activation has enrolled that exact tuple, the relay refuses it
+and the daemon remains unreachable on the machine route.
+
+**Why:** The legacy and machine wires differ at the security boundary, while
+their reconnect and byte-carry behavior is identical. Copying `home-link.ts`
+would create two implementations of cancellation, limits, backpressure, and
+redial behavior. Teaching the legacy gateway about machine authority would
+instead risk exposing pairing and installation-wide device governance from a
+devbox. A shared carrier with narrow adapters reuses mechanics without merging
+capabilities.
+
+**Behavioral proof required:** Existing home-link tests retain the exact first
+frame, pairing-code behavior, `/h` route, streaming, cancellation, and redial
+semantics. Against a real relay with one pre-enrolled tuple, the machine link
+emits `machine-auth`, reaches only its `/i/<installation>/m/<machine>` daemon
+route, answers a streamed request, and never opens an inbound listener or
+advertises a pairing code. A missing or wrong fence never becomes routable.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings

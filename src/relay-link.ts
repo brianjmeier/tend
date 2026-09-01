@@ -1,0 +1,441 @@
+/**
+ * One daemon endpoint's outbound carrier to the Tend relay.
+ *
+ * Home and machine authority deliberately live in small adapters. This
+ * module owns only their common mechanics: redial, request cancellation,
+ * bounded bodies, streamed answers, and socket backpressure.
+ */
+
+import { decodeBase64, encodeChunk, parseControl, type RelayControl } from "../relay/frames"
+
+export const DEFAULT_RELAY_URL = "wss://tend-relay.fly.dev/hosts"
+export const RELAY_LINK_LADDER_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const
+export const RELAY_LINK_SEND_CEILING_BYTES = 4 * 1024 * 1024
+export const RELAY_LINK_SEND_STALL_MS = 30_000
+const RELAY_LINK_SEND_POLL_MS = 25
+
+import {
+  GATEWAY_REQUEST_BODY_BOUND,
+  type HomeLinkState,
+  type HomeLinkStatus,
+} from "./phone-gateway-wire"
+
+/** What the link needs of a socket — the browser-shaped WebSocket Bun ships. */
+export type LinkSocket = {
+  binaryType: string
+  readonly readyState: number
+  readonly bufferedAmount?: number
+  send(data: string | Uint8Array): void
+  close(code?: number, reason?: string): void
+  addEventListener(type: "open", listener: () => void): void
+  addEventListener(type: "close", listener: (event: { code: number; reason: string }) => void): void
+  addEventListener(type: "error", listener: () => void): void
+  addEventListener(type: "message", listener: (event: { data: unknown }) => void): void
+}
+
+export type RelayLinkTimers = {
+  setTimeout(callback: () => void, ms: number): unknown
+  clearTimeout(handle: unknown): void
+}
+
+export type RelayLink = {
+  status(): HomeLinkStatus
+  /** Dial, and keep dialing until told otherwise. */
+  connect(): void
+  /** Hang up and stay off. */
+  disconnect(): void
+  stop(): Promise<void>
+}
+
+type RelayLinkAuthentication = Extract<
+  RelayControl,
+  { t: "auth" | "machine-auth" }
+>
+type PairingCodeControl = Extract<RelayControl, { t: "code" }>
+
+const createRelayLink = (options: {
+  relayUrl?: string
+  authentication: RelayLinkAuthentication
+  /** The arm's door, in process: the relayed request as the arm would see it. */
+  answer: (request: Request) => Promise<Response>
+  dial?: (url: string) => LinkSocket
+  timers?: RelayLinkTimers
+  now?: () => number
+  report?: (message: string) => void
+  /** Authority-specific controls allowed only after a relay greeting. */
+  afterHello?: (send: (control: PairingCodeControl) => boolean) => void
+  onDisconnected?: () => void
+  endpointKind: "home" | "machine"
+  disconnectReason: string
+}): RelayLink => {
+  const relayUrl = options.relayUrl ?? DEFAULT_RELAY_URL
+  const now = options.now ?? Date.now
+  const report = options.report ?? ((message) => console.error(message))
+  const timers: RelayLinkTimers = options.timers ?? {
+    setTimeout: (callback, ms) => setTimeout(callback, ms),
+    clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  }
+  const dial =
+    options.dial ??
+    ((url: string) => {
+      const socket = new WebSocket(url)
+      return socket as unknown as LinkSocket
+    })
+
+  let wanted = false
+  let state: HomeLinkState = "off"
+  let socket: LinkSocket | undefined
+  let origin: string | undefined
+  let since: number | undefined
+  let detail: string | undefined
+  let failures = 0
+  let redial: unknown
+  /** The answers in flight, by request id — cancelled on abort or a drop. */
+  const inFlight = new Map<number, { cancel: () => void }>()
+
+  const clearRedial = () => {
+    if (redial !== undefined) timers.clearTimeout(redial)
+    redial = undefined
+  }
+
+  const scheduleRedial = () => {
+    if (!wanted) return
+    clearRedial()
+    const wait = RELAY_LINK_LADDER_MS[Math.min(failures, RELAY_LINK_LADDER_MS.length) - 1] ?? RELAY_LINK_LADDER_MS[0]
+    redial = timers.setTimeout(() => {
+      redial = undefined
+      open()
+    }, wait)
+  }
+
+  const dropAll = () => {
+    for (const [, flight] of inFlight) flight.cancel()
+    inFlight.clear()
+  }
+
+  const send = (live: LinkSocket, frame: RelayControl | Uint8Array): boolean => {
+    if (socket !== live) return false
+    try {
+      live.send(frame instanceof Uint8Array ? frame : JSON.stringify(frame))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const serve = async (live: LinkSocket, control: Extract<RelayControl, { t: "req" }>) => {
+    const abort = new AbortController()
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+    const myEntry = {
+      cancel: () => {
+        abort.abort()
+        void reader?.cancel().catch(() => {})
+      },
+    }
+    inFlight.set(control.id, myEntry)
+    const waitForSendCapacity = async (): Promise<"ready" | "aborted" | "stalled"> => {
+      if (live.bufferedAmount === undefined || live.bufferedAmount <= RELAY_LINK_SEND_CEILING_BYTES) {
+        return "ready"
+      }
+      const started = now()
+      while (!abort.signal.aborted) {
+        if (live.bufferedAmount === undefined || live.bufferedAmount <= RELAY_LINK_SEND_CEILING_BYTES) {
+          return "ready"
+        }
+        const elapsed = now() - started
+        if (elapsed >= RELAY_LINK_SEND_STALL_MS) return "stalled"
+        await new Promise<void>((resolve) => {
+          const onAbort = () => {
+            timers.clearTimeout(handle)
+            resolve()
+          }
+          const handle = timers.setTimeout(() => {
+            abort.signal.removeEventListener("abort", onAbort)
+            resolve()
+          }, Math.min(RELAY_LINK_SEND_POLL_MS, RELAY_LINK_SEND_STALL_MS - elapsed))
+          abort.signal.addEventListener("abort", onAbort, { once: true })
+          if (abort.signal.aborted) onAbort()
+        })
+      }
+      return "aborted"
+    }
+    try {
+      const body = control.body === undefined ? undefined : decodeBase64(control.body)
+      if (body !== undefined && body.byteLength > GATEWAY_REQUEST_BODY_BOUND) {
+        const message = new TextEncoder().encode(JSON.stringify({
+          error: { message: "The request is larger than the phone gateway carries." },
+        }))
+        if (!send(live, {
+          t: "res",
+          id: control.id,
+          status: 413,
+          headers: { "cache-control": "no-store", "content-type": "application/json" },
+        })) return
+        if (!send(live, encodeChunk(control.id, message))) return
+        send(live, { t: "end", id: control.id })
+        return
+      }
+      const request = new Request(`http://home${control.path}`, {
+        method: control.method,
+        headers: control.headers,
+        ...(body === undefined ? {} : { body: body as unknown as BodyInit }),
+        signal: abort.signal,
+      })
+      const response = await options.answer(request)
+      const headers: Record<string, string> = {}
+      response.headers.forEach((value, key) => {
+        if (key.toLowerCase() !== "set-cookie") headers[key] = value
+      })
+      const cookies = response.headers.getSetCookie()
+      if (cookies.length > 0) headers["set-cookie"] = cookies[0]!
+      if (!send(live, { t: "res", id: control.id, status: response.status, headers })) return
+      if (response.body !== null) {
+        reader = response.body.getReader()
+        for (;;) {
+          const { value, done } = await reader.read()
+          if (done) break
+          if (abort.signal.aborted) break
+          const capacity = await waitForSendCapacity()
+          if (capacity === "aborted") return
+          if (capacity === "stalled") {
+            send(live, { t: "abort", id: control.id })
+            abort.abort()
+            void reader.cancel().catch(() => {})
+            return
+          }
+          if (!send(live, encodeChunk(control.id, value))) return
+        }
+      }
+      if (!abort.signal.aborted) send(live, { t: "end", id: control.id })
+    } catch (error) {
+      if (!abort.signal.aborted) {
+        report(
+          `[tend ${options.endpointKind}] an answer for the relay failed: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        )
+        send(live, { t: "abort", id: control.id })
+      }
+    } finally {
+      if (inFlight.get(control.id) === myEntry) inFlight.delete(control.id)
+    }
+  }
+
+  const open = () => {
+    if (!wanted || socket !== undefined) return
+    state = "connecting"
+    let live: LinkSocket
+    try {
+      live = dial(relayUrl)
+    } catch (error) {
+      failures += 1
+      state = "failed"
+      detail = error instanceof Error ? error.message : String(error)
+      scheduleRedial()
+      return
+    }
+    socket = live
+    live.binaryType = "arraybuffer"
+    live.addEventListener("open", () => {
+      if (socket !== live) return
+      live.send(JSON.stringify(options.authentication))
+    })
+    live.addEventListener("message", (event) => {
+      if (socket !== live) return
+      if (typeof event.data === "string") {
+        const control = parseControl(event.data)
+        if (control === undefined) return
+        switch (control.t) {
+          case "hello":
+            origin = control.origin
+            state = "connected"
+            since = now()
+            failures = 0
+            detail = undefined
+            options.afterHello?.((next) => send(live, next))
+            return
+          case "req":
+            void serve(live, control)
+            return
+          case "abort": {
+            inFlight.get(control.id)?.cancel()
+            inFlight.delete(control.id)
+            return
+          }
+          case "refused":
+            detail = control.reason
+            report(
+              `[tend ${options.endpointKind}] the relay refused this ${options.endpointKind}: ${control.reason}`,
+            )
+            return
+          default:
+            return
+        }
+      }
+    })
+    live.addEventListener("error", () => {
+      /* close follows; nothing to say twice. */
+    })
+    live.addEventListener("close", (event) => {
+      if (socket !== live) return
+      socket = undefined
+      dropAll()
+      origin = undefined
+      options.onDisconnected?.()
+      if (!wanted) {
+        state = "off"
+        return
+      }
+      failures += 1
+      state = "failed"
+      detail = detail ?? (event.reason.length > 0 ? event.reason : `the relay closed (${event.code})`)
+      scheduleRedial()
+    })
+  }
+
+  return {
+    status: () => ({
+      state,
+      ...(since === undefined || state !== "connected" ? {} : { since: new Date(since).toISOString() }),
+      url: state === "connected" ? (origin ?? null) : null,
+      relay: relayUrl,
+      ...(detail === undefined || state === "connected" ? {} : { detail }),
+    }),
+    connect: () => {
+      if (wanted) return
+      wanted = true
+      failures = 0
+      open()
+    },
+    disconnect: () => {
+      wanted = false
+      clearRedial()
+      const live = socket
+      socket = undefined
+      dropAll()
+      origin = undefined
+      since = undefined
+      state = "off"
+      options.onDisconnected?.()
+      try {
+        live?.close(1000, options.disconnectReason)
+      } catch {
+        /* already gone */
+      }
+    },
+    stop: async () => {
+      wanted = false
+      clearRedial()
+      const live = socket
+      socket = undefined
+      dropAll()
+      state = "off"
+      options.onDisconnected?.()
+      try {
+        live?.close(1001, "the daemon is stopping")
+      } catch {
+        /* already gone */
+      }
+    },
+  }
+}
+
+export type LegacyHomeLinkIdentity = {
+  readonly id: string
+  readonly secret: string
+}
+
+export type LegacyHomeRelayLink = RelayLink & {
+  setCode(digest: string | null, expiresAt?: number): void
+}
+
+/** The legacy adapter alone can advertise a pairing code. */
+export const createLegacyHomeRelayLink = (options: {
+  relayUrl?: string
+  identity: LegacyHomeLinkIdentity
+  answer: (request: Request) => Promise<Response>
+  dial?: (url: string) => LinkSocket
+  timers?: RelayLinkTimers
+  now?: () => number
+  report?: (message: string) => void
+}): LegacyHomeRelayLink => {
+  let codeDigest: string | null = null
+  let codeExpiresAt: number | undefined
+  let sendConnected: ((control: PairingCodeControl) => boolean) | undefined
+  const tellCode = (): void => {
+    sendConnected?.({
+      t: "code",
+      digest: codeDigest,
+      ...(codeDigest === null || codeExpiresAt === undefined
+        ? {}
+        : { expiresAt: codeExpiresAt }),
+    })
+  }
+  const link = createRelayLink({
+    ...(options.relayUrl === undefined ? {} : { relayUrl: options.relayUrl }),
+    authentication: {
+      t: "auth",
+      hostId: options.identity.id,
+      secret: options.identity.secret,
+    },
+    endpointKind: "home",
+    disconnectReason: "the phone gateway is off",
+    answer: options.answer,
+    ...(options.dial === undefined ? {} : { dial: options.dial }),
+    ...(options.timers === undefined ? {} : { timers: options.timers }),
+    ...(options.now === undefined ? {} : { now: options.now }),
+    ...(options.report === undefined ? {} : { report: options.report }),
+    afterHello: (send) => {
+      sendConnected = send
+      tellCode()
+    },
+    onDisconnected: () => {
+      sendConnected = undefined
+    },
+  })
+  return {
+    ...link,
+    setCode: (digest, expiresAt) => {
+      codeDigest = digest
+      codeExpiresAt = digest === null ? undefined : expiresAt
+      tellCode()
+    },
+  }
+}
+
+export type MachineLinkIdentity = {
+  readonly installationId: string
+  readonly machineRouteId: string
+  readonly generation: number
+  readonly secret: string
+}
+
+export type MachineLink = RelayLink
+
+/** The machine adapter structurally has no pairing-code control. */
+export const createMachineLink = (options: {
+  relayUrl?: string
+  identity: MachineLinkIdentity
+  answer: (request: Request) => Promise<Response>
+  dial?: (url: string) => LinkSocket
+  timers?: RelayLinkTimers
+  now?: () => number
+  report?: (message: string) => void
+}): MachineLink =>
+  createRelayLink({
+    ...(options.relayUrl === undefined ? {} : { relayUrl: options.relayUrl }),
+    authentication: {
+      t: "machine-auth",
+      installationId: options.identity.installationId,
+      machineRouteId: options.identity.machineRouteId,
+      generation: options.identity.generation,
+      secret: options.identity.secret,
+    },
+    endpointKind: "machine",
+    disconnectReason: "the machine link is off",
+    answer: options.answer,
+    ...(options.dial === undefined ? {} : { dial: options.dial }),
+    ...(options.timers === undefined ? {} : { timers: options.timers }),
+    ...(options.now === undefined ? {} : { now: options.now }),
+    ...(options.report === undefined ? {} : { report: options.report }),
+  })
