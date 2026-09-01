@@ -20,20 +20,26 @@ flowchart LR
 The phone loses every devbox context when the Mac is unavailable because the
 Mac is the relay home and the only reading daemon.
 
-### Target when a remote phone home is explicitly selected
+### Target
 
 ```mermaid
 flowchart LR
   Phone -->|HTTPS| Relay
-  Relay -->|outbound home link| Devbox[Devbox hosting daemon + phone home]
-  Devbox --> Contexts[Devbox-owned contexts]
-  Mac[Mac reading daemon] -->|SSH-forwarded Tend wire; optional| Devbox
+  Relay -->|machine link| Mac[Mac daemon]
+  Relay -->|machine link| DevboxA[Devbox A daemon]
+  Relay -->|machine link| DevboxB[Devbox B daemon]
+  Mac --> Local[Mac-owned contexts]
+  DevboxA --> RemoteA[Devbox A contexts]
+  DevboxB --> RemoteB[Devbox B contexts]
 ```
 
-The phone-to-devbox path contains no Mac hop. The existing Mac reader can
-still merge and control that same hosting daemon while the Mac is awake.
+Context placement determines routing. A local context is served directly by
+the Mac; a remote context is served directly by its devbox. The phone
+federates those independently available machine sources into one installation
+view. The phone-to-devbox path contains no Mac hop, and adding a remote context
+does not move or disable the Mac endpoint.
 
-### Default target when no remote phone home is selected
+### Local-only compatibility
 
 ```mermaid
 flowchart LR
@@ -42,13 +48,13 @@ flowchart LR
   Mac --> Local[Mac-owned contexts]
 ```
 
-The direct-devbox capability is opt-in. A user without remote machines keeps
-the existing Mac-owned phone path and receives only the reconnect and daemon
-lifecycle improvements from this arc.
+With no remote contexts, the installation has one machine endpoint and is
+observationally the existing A path. No remote enrollment, account, machine
+switcher, or additional relay connection appears.
 
 ## D001 — Extend the existing hosting daemon; do not create a second reader
 
-**Status:** Accepted on 2026-08-31.
+**Status:** Accepted on 2026-08-31; refined by D021 on 2026-09-01.
 
 **Decision:** A selected remote hosting daemon gains an explicit `phone home`
 capability. It serves its own writer snapshot, local procedures, views, and
@@ -96,7 +102,7 @@ part of the fixture.
 
 ## D003 — One active phone home owns one home identity
 
-**Status:** Accepted on 2026-08-31.
+**Status:** Superseded by D021 on 2026-09-01.
 
 **Decision:** Activating a devbox as phone home moves the existing home
 identity and paired-device ledger to it and disables the Mac's home link before
@@ -148,7 +154,7 @@ returns.
 
 ## D006 — A remains the default; B is an additive opt-in
 
-**Status:** Accepted on 2026-08-31.
+**Status:** Superseded by D021 on 2026-09-01.
 
 **Decision:** Absence of an explicit remote phone-home selection preserves the
 current Mac-owned gateway, relay identity, pairing, board, and procedure
@@ -172,7 +178,7 @@ behavior as before.
 
 ## D007 — Phone-home placement is an explicit capability
 
-**Status:** Accepted on 2026-09-01.
+**Status:** Superseded by D021 on 2026-09-01.
 
 **Decision:** Daemon identity and phone-home placement are separate concerns.
 The placement has three values: `local-and-relay`, `relay-only`, and `off`.
@@ -256,7 +262,7 @@ home after each relay lifecycle boundary, while the rotated owner can.
 
 ## D011 — Home transfer is a recoverable fenced transaction
 
-**Status:** Accepted on 2026-09-01.
+**Status:** Superseded by D021 on 2026-09-01.
 
 **Decision:** Remote selection stages the private identity/device bundle on
 the devbox while disabled, records transfer-pending on the Mac, fences and
@@ -546,7 +552,7 @@ states remain unchanged and fail closed.
 
 ## D019 — Hosted fencing is per home; absence remains legacy A
 
-**Status:** Accepted on 2026-09-01.
+**Status:** Superseded by D021 on 2026-09-01.
 
 **Decision:** Enabling durable-home capability on a shared relay does not
 globally migrate its homes. A home with no durable fence, enrollment grant, or
@@ -590,7 +596,7 @@ An unrelated remote context remains dark throughout.
 
 ## D020 — Offline legacy recovery needs an external ownership proof
 
-**Status:** Proposed on 2026-09-01; awaiting the recovery-product choice.
+**Status:** Superseded by D021 on 2026-09-01 before implementation.
 
 **Decision to make:** A legacy A home that was offline during the bounded
 connected-owner enrollment cohort has no historical verifier at the hosted
@@ -617,6 +623,80 @@ one use, and one deadline; wrong-home, wrong-token, expiry, replay, restart, and
 concurrent-claim cases all refuse. The accepted path preserves either the
 existing URL and device proof or intentionally replaces both, according to the
 selected product contract.
+
+## D021 — Context placement determines a direct machine endpoint
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** A and B are not installation-wide modes and B has no explicit
+selection. Every context is served to the phone by the daemon that owns it:
+local contexts through the Mac endpoint and remote contexts through their
+devbox endpoint. Every steady-state request follows the same topology,
+`Phone → Relay → owning machine`. Declaring and successfully activating a
+remote context therefore provisions its devbox endpoint automatically. Mere
+discovery or an uncommitted declaration does not enroll a machine.
+
+One stable Tend installation namespace contains independently authenticated
+machine endpoints. The Mac and each devbox receive distinct, scoped relay
+credentials and ownership generations; they never share one home secret or
+race as simultaneous owners of one route. The installation issues a bounded,
+one-machine enrollment grant through the authenticated desktop deployment path.
+The relay remains an opaque carrier and durable machine directory; it does not
+learn Tend procedures or merge board state.
+
+The phone keeps the existing single-board product. A runtime-neutral
+installation-view module federates one authenticated source per enrolled
+machine, merges snapshots, owns context/session-to-machine resolution, refuses
+ambiguous identities, and routes each mutation directly to its owner. The Mac
+desktop may continue using the same module over its local source and
+SSH-forwarded remote sources. Its phone endpoint exposes only Mac-owned
+contexts, so a remote context never travels `Phone → Mac → Devbox` or appears
+twice.
+
+Pairing belongs to the installation, not an individual machine. Normal
+machine enrollment and phone reconnect remain login-free: an installation
+root authorizes machine-scoped credentials and phone-device grants. A devbox
+cannot mutate the global device ledger or serve trusted shell code with
+installation-wide authority. Machine sessions and proofs are audience-scoped,
+so compromising one devbox does not authenticate another. Losing the
+installation root and every already-authorized device is a separate recovery
+problem that may require a recovery capability or account; it is not on the
+ordinary direct-connect path.
+
+Machine availability is independent. If the Mac is offline, its contexts keep
+their last snapshot marked stale and inert while live devbox contexts remain
+usable. If one devbox is offline, other machines remain live. Moving a context
+between machines requires a committed route generation so source and
+destination cannot both accept writes.
+
+**Why:** A single active phone home made an installation choose between local
+and remote reachability and required a fragile identity/device-ledger transfer.
+Machine endpoints match context ownership directly, support multiple devboxes,
+and make the runtime invariant uniform without breaking the one-machine A
+experience.
+
+**Tradeoff accepted:** The deleted home-transfer transaction is replaced by a
+machine directory, installation-scoped enrollment, multiple phone connections,
+client-side federation, partial-availability semantics, and audience-scoped
+credentials. A per-machine switcher would be smaller, but would replace Tend's
+single board with separate products; the shared installation-view module keeps
+that complexity behind one deep interface and reuses Tend's existing snapshot
+merge and remote-routing behavior.
+
+**Supersedes and refines:** D003, D006, D007, D011, D019, and D020 are
+superseded. D001 remains the direct hosting-daemon boundary. D004 becomes
+installation-scoped device authorization; D005 and D012 apply per machine;
+D010 and D017 fence machine routes rather than transferring one global home.
+D008, D009, D013, and D014 remain valid.
+
+**Behavioral proof required:** One Mac source is observationally identical to
+current A. A mixed Mac/devbox installation shows one combined board and sends
+each read, mutation, view, and conversation only to its owning machine. Turning
+off the Mac leaves devbox contexts live; turning off one devbox leaves every
+other machine live. Two devboxes remain independently usable. Duplicate
+context/session ownership never routes a mutation. A remote declaration cannot
+enroll a machine before authenticated activation, and one machine credential
+cannot claim another route.
 
 ## In-flight decisions
 
