@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test"
-import { chmod, mkdtemp, rm } from "node:fs/promises"
+import { Database } from "bun:sqlite"
+import { chmod, mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -75,4 +76,54 @@ test("one machine rotation survives reopen without enrolling or changing peers",
     fence(MACHINE_B, 1, "c"),
   )).toEqual({ kind: "refused" })
   reopened.close()
+})
+
+test("conflicting first enrollment persists exactly one tuple owner", async () => {
+  const path = await registryPath()
+  const first = openSqliteMachineFenceRegistry(path)
+  const second = openSqliteMachineFenceRegistry(path)
+  const candidateA = fence(MACHINE_A, 0, "a")
+  const candidateB = fence(MACHINE_A, 0, "b")
+
+  const claims = await Promise.all([
+    first.enroll(candidateA),
+    second.enroll(candidateB),
+  ])
+  expect(claims.filter((claim) => claim.kind === "accepted")).toHaveLength(1)
+  expect(claims.filter((claim) => claim.kind === "refused")).toHaveLength(1)
+  first.close()
+  second.close()
+
+  const reopened = openSqliteMachineFenceRegistry(path)
+  const authentications = await Promise.all([
+    reopened.authenticateExisting(candidateA),
+    reopened.authenticateExisting(candidateB),
+  ])
+  expect(
+    authentications.filter((authentication) => authentication.kind === "accepted"),
+  ).toHaveLength(1)
+  expect(
+    authentications.filter((authentication) => authentication.kind === "refused"),
+  ).toHaveLength(1)
+  reopened.close()
+})
+
+test("a noncanonical machine registry fails closed without being reset", async () => {
+  const path = await registryPath()
+  openSqliteMachineFenceRegistry(path).close()
+  const database = new Database(path, { strict: true })
+  database.exec(`
+    CREATE TRIGGER discard_machine_fence
+    BEFORE INSERT ON machine_fences
+    BEGIN
+      SELECT RAISE(IGNORE);
+    END
+  `)
+  database.close()
+  const before = new Uint8Array(await readFile(path))
+
+  expect(() => openSqliteMachineFenceRegistry(path)).toThrow(
+    /noncanonical schema/,
+  )
+  expect(new Uint8Array(await readFile(path))).toEqual(before)
 })
