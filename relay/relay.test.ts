@@ -541,17 +541,16 @@ describe("relay core refusals", () => {
   })
 })
 
-type DialedHome = {
+type DialedEndpoint = {
   readonly socket: WebSocket
   readonly greeting: Extract<RelayControl, { t: "hello" }>
 }
 
-const dialHome = (
+const dialEndpoint = (
   relay: Relay,
-  secret: string,
+  authentication: Extract<RelayControl, { t: "auth" | "machine-auth" }>,
   answer?: string,
-  generation?: number,
-): Promise<DialedHome> => {
+): Promise<DialedEndpoint> => {
   const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/hosts`)
   return new Promise((resolve, reject) => {
     let settled = false
@@ -565,12 +564,7 @@ const dialHome = (
       finish(() => reject(error))
     }
     socket.addEventListener("open", () => {
-      socket.send(JSON.stringify({
-        t: "auth",
-        hostId: HOME_A,
-        secret,
-        ...(generation === undefined ? {} : { generation }),
-      }))
+      socket.send(JSON.stringify(authentication))
     })
     socket.addEventListener("message", (event) => {
       if (typeof event.data !== "string") return
@@ -588,11 +582,40 @@ const dialHome = (
     })
     const timer = setTimeout(() => {
       if (settled) return
-      rejectOnce(new Error("the home did not authenticate"))
+      rejectOnce(new Error("the relay endpoint did not authenticate"))
       socket.close()
     }, 2_000)
   })
 }
+
+const dialHome = (
+  relay: Relay,
+  secret: string,
+  answer?: string,
+  generation?: number,
+): Promise<DialedEndpoint> => dialEndpoint(relay, {
+  t: "auth",
+  hostId: HOME_A,
+  secret,
+  ...(generation === undefined ? {} : { generation }),
+}, answer)
+
+const dialMachine = (
+  relay: Relay,
+  options: {
+    readonly installationId: string
+    readonly machineRouteId: string
+    readonly generation: number
+    readonly secret: string
+    readonly answer?: string
+  },
+): Promise<DialedEndpoint> => dialEndpoint(relay, {
+  t: "machine-auth",
+  installationId: options.installationId,
+  machineRouteId: options.machineRouteId,
+  generation: options.generation,
+  secret: options.secret,
+}, options.answer)
 
 const nextControl = (
   socket: WebSocket,
