@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { encodeChunk, sha256Hex, type RelayControl } from "./frames"
 import type { HomeFence } from "./home-fence"
+import type { MachineFence } from "./machine-fence"
 import {
   configureWorkerHomeFences,
   rememberWorkerHome,
@@ -11,6 +12,11 @@ import {
   type WorkerHomeFenceStorage,
   type WorkerHomeSocket,
 } from "./worker-home-fence"
+import {
+  createWorkerMachineFenceRegistry,
+  rememberWorkerMachine,
+  restoreWorkerMachine,
+} from "./worker-machine-fence"
 import { createRelayCore, type HomeSession, type RelayCore } from "./relay-core"
 import { HOME_A, HOME_B } from "./relay-suite"
 
@@ -779,5 +785,113 @@ describe("Worker durable home fences", () => {
 
     liveCore.stop()
     restoredCore.stop()
+  })
+})
+
+describe("Worker durable machine fences", () => {
+  test("reconstruction rejects a rotated machine attachment and restores its successor", async () => {
+    const storage = new FakeTransactionalKv()
+    const machineFences = createWorkerMachineFenceRegistry(storage)
+    const installationId = "bcdefghijklmnopqrstuvwxyza"
+    const machineRouteId = "cdefghijklmnopqrstuvwxyzab"
+    const predecessorSecret = "machine-predecessor-long-enough"
+    const successorSecret = "machine-successor-long-enough"
+    const predecessor: MachineFence = {
+      installationId,
+      machineRouteId,
+      generation: 0,
+      secretDigest: await sha256Hex(predecessorSecret),
+    }
+    const successor: MachineFence = {
+      ...predecessor,
+      generation: 1,
+      secretDigest: await sha256Hex(successorSecret),
+    }
+    expect(await machineFences.enroll(predecessor)).toEqual({
+      kind: "accepted",
+      fence: predecessor,
+    })
+
+    const initialCore = createRelayCore({
+      publicUrl: "https://relay.test",
+      machineFences,
+      onMachine: rememberWorkerMachine,
+    })
+    const predecessorSocket = new FakeWorkerHomeSocket()
+    const predecessorSession = initialCore.homeOpened(predecessorSocket)
+    await predecessorSession.control(JSON.stringify({
+      t: "machine-auth",
+      installationId,
+      machineRouteId,
+      generation: 0,
+      secret: predecessorSecret,
+    } satisfies RelayControl))
+    const greeting = predecessorSocket.sent.find(
+      (control): control is Extract<RelayControl, { t: "hello" }> =>
+        !(control instanceof Uint8Array) && control.t === "hello",
+    )
+    if (greeting === undefined) throw new Error("machine predecessor was not greeted")
+    expect(predecessorSocket.attachment).toBeDefined()
+
+    await predecessorSession.control(JSON.stringify({
+      t: "rotate",
+      generation: 1,
+      secret: successorSecret,
+    } satisfies RelayControl))
+    expect(predecessorSocket.sent).toContainEqual({
+      t: "rotated",
+      generation: 1,
+    })
+
+    const reconstructedCore = createRelayCore({
+      publicUrl: "https://relay.test",
+      machineFences,
+      onMachine: rememberWorkerMachine,
+    })
+    const staleSocket = new FakeWorkerHomeSocket(predecessorSocket.attachment)
+    expect(
+      restoreWorkerMachine(reconstructedCore, staleSocket, machineFences),
+    ).toBeUndefined()
+    expect(staleSocket.closed).toEqual([{
+      code: 4403,
+      reason: "stale machine attachment",
+    }])
+
+    const successorSocket = new FakeWorkerHomeSocket()
+    const successorSession = reconstructedCore.homeOpened(successorSocket)
+    await successorSession.control(JSON.stringify({
+      t: "machine-auth",
+      installationId,
+      machineRouteId,
+      generation: 1,
+      secret: successorSecret,
+    } satisfies RelayControl))
+    expect(successorSocket.sent).toContainEqual(greeting)
+    expect(successorSocket.attachment).toBeDefined()
+
+    const finalCore = createRelayCore({
+      publicUrl: "https://relay.test",
+      machineFences,
+      onMachine: rememberWorkerMachine,
+    })
+    const restoredSocket = new FakeWorkerHomeSocket(successorSocket.attachment)
+    const restored = restoreWorkerMachine(
+      finalCore,
+      restoredSocket,
+      machineFences,
+    )
+    if (restored === undefined) throw new Error("machine successor did not restore")
+    expect(restoredSocket.closed).toEqual([])
+    await servePhone(
+      finalCore,
+      restored,
+      restoredSocket,
+      greeting.origin,
+      "restored machine successor",
+    )
+
+    initialCore.stop()
+    reconstructedCore.stop()
+    finalCore.stop()
   })
 })
