@@ -1432,6 +1432,97 @@ describe("machine relay authentication deadline", () => {
       `${relay.url}/i/${INSTALLATION_A}/m/${MACHINE_A}/v1/health`,
     )).status).toBe(502)
   })
+
+  test("a predecessor authentication completing across rotation never becomes routable", async () => {
+    const registry = createMemoryMachineFenceRegistry()
+    await registry.enroll({
+      installationId: INSTALLATION_A,
+      machineRouteId: MACHINE_A,
+      generation: 0,
+      secretDigest: await sha256Hex("machine-a-secret-long-enough"),
+    })
+    const staleEntered = deferred<void>()
+    const releaseStale = deferred<void>()
+    let authentications = 0
+    const authority = {
+      authenticateExisting: async (
+        candidate: Parameters<typeof registry.authenticateExisting>[0],
+      ) => {
+        authentications += 1
+        if (authentications !== 2) {
+          return registry.authenticateExisting(candidate)
+        }
+        staleEntered.resolve()
+        await releaseStale.promise
+        return { kind: "accepted" as const, fence: candidate }
+      },
+      rotate: registry.rotate,
+    }
+    const core = createRelayCore({
+      publicUrl: "https://relay.test",
+      machineFences: authority,
+    })
+    const opened = () => {
+      const sent: RelayControl[] = []
+      const closed: Array<{ code?: number; reason?: string }> = []
+      const session = core.homeOpened({
+        send: (data) => {
+          if (typeof data === "string") sent.push(JSON.parse(data) as RelayControl)
+        },
+        close: (code, reason) => closed.push({ code, reason }),
+      })
+      return { session, sent, closed }
+    }
+    const authentication = (
+      generation: number,
+      secret: string,
+    ): Extract<RelayControl, { t: "machine-auth" }> => ({
+      t: "machine-auth",
+      installationId: INSTALLATION_A,
+      machineRouteId: MACHINE_A,
+      generation,
+      secret,
+    })
+
+    const standing = opened()
+    await standing.session.control(JSON.stringify(
+      authentication(0, "machine-a-secret-long-enough"),
+    ))
+    const stale = opened()
+    const staleAuthentication = stale.session.control(JSON.stringify(
+      authentication(0, "machine-a-secret-long-enough"),
+    ))
+    await staleEntered.promise
+
+    await standing.session.control(JSON.stringify({
+      t: "rotate",
+      generation: 1,
+      secret: "machine-a-successor-long-enough",
+    } satisfies RelayControl))
+    expect(standing.sent.at(-1)).toEqual({ t: "rotated", generation: 1 })
+    releaseStale.resolve()
+    await staleAuthentication
+    expect(stale.sent.some((control) => control.t === "hello")).toBe(false)
+    expect(stale.sent.at(-1)).toEqual({
+      t: "refused",
+      reason: "machine ownership changed",
+    })
+    expect(stale.closed).toEqual([{
+      code: 4403,
+      reason: "machine ownership changed",
+    }])
+
+    const successor = opened()
+    await successor.session.control(JSON.stringify(
+      authentication(1, "machine-a-successor-long-enough"),
+    ))
+    expect(successor.sent).toEqual([{
+      t: "hello",
+      origin: `https://relay.test/i/${INSTALLATION_A}/m/${MACHINE_A}`,
+      base: `/i/${INSTALLATION_A}/m/${MACHINE_A}`,
+    }])
+    core.stop()
+  })
 })
 
 runRelaySuite("bun", async () => {
