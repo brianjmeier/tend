@@ -1,42 +1,46 @@
-# TDD Plan: Direct phone-to-devbox home
+# TDD Plan: Direct phone-to-context machine
 
 ## Goal
 
-Keep Tend Mobile's Mac-owned home as the unchanged default while allowing one
-explicitly selected devbox to become a durable, outbound-only phone home that
-works when the Mac is asleep or locked. Preserve the same phone URL and enrolled
-device across a fenced, recoverable transfer.
+Keep the existing one-machine Mac experience unchanged while routing every
+phone request directly through the relay to the machine that owns its context.
+Remote contexts automatically gain persistent outbound-only devbox endpoints;
+the phone federates all independently available machine sources into one Tend
+installation without using the Mac as a runtime proxy.
 
 ## Slices
 
-- [✓] 1. Lock A as the default — Remote contexts alone never create or select a remote phone home. [AFK]
+- [✓] 1. Characterize the old A/default boundary — Historical tests pinned explicit home selection before D021 superseded that product rule. [AFK]
 - [✓] 2. Keep A reachable and honest — The Mac daemon outlives the app, reconnecting retains stale read-only state, and recovery needs no rescan. [AFK]
-- [✓] 3. Add an inert direct-devbox capability — An explicitly selected remote sidecar can answer the existing gateway over an outbound relay without any listener. [AFK]
+- [✓] 3. Prove a hosting daemon can answer directly — A remote sidecar serves its own context through an outbound relay without any listener or Mac hop. [AFK]
 - [✓] 4. Fence a departed home — An unchanged legacy A keeps ownership after disconnect; a different secret cannot take its URL. [AFK]
 - [✓] 5. Persist the Bun relay fence — The same ownership result survives a real relay stop and restart with fail-closed durable storage. [AFK]
 - [✓] 6. Rotate ownership durably — An authenticated owner advances the generation and only the new credential survives lost acknowledgements and restarts. [AFK]
 - [✓] 7. Preserve Worker ownership through hibernation — Durable Object reconstruction revalidates attachments against the durable fence. [AFK]
-- [→] 8. Gate hosted legacy enrollment — Choose and prove bounded admission plus an explicit recovery path before shared-relay enforcement. [HITL]
-- [ ] 9. Centralize the remote daemon plan — Characterize and extract one root/layout/argv plan used by launch and every exact retirement path. [AFK]
-- [ ] 10. Give the selected devbox a persistent user service — Explicit systemd-user ownership survives SSH loss, process death, and reboot-level re-entry; default remotes remain `/tmp` plus `nohup`. [AFK]
-- [ ] 11. Stage transfer without moving authority — Copy the existing identity/device state and prove B ready while A remains the sole relay owner. [AFK]
-- [ ] 12. Commit or roll back the fenced transfer — Rotate, activate, verify, and recover after every phase with exactly one owner and no phone rescan. [AFK]
-- [ ] 13. Expose explicit selection safely — Settings show durable intent versus applied owner; no selection preserves A byte-for-byte. [AFK]
-- [ ] 14. Validate the release matrix — Run local-only, direct-devbox, outage, restart, reboot, security, type, and full regression checks. [AFK]
+- [→] 8. Re-characterize the D021 boundary — One Mac source is identical to A; a remote phone projection contains only its owning devbox contexts; no phone request proxies through the Mac. [AFK]
+- [ ] 9. Extract one installation-view module — Refactor snapshot federation and target resolution behind a runtime-neutral interface while current Mac behavior stays green. [AFK]
+- [ ] 10. Fence machine endpoints inside one installation — Give Mac and every devbox distinct relay credentials, generations, and routes; no shared home secret. [AFK]
+- [ ] 11. Centralize the remote daemon plan — Characterize and extract one root/layout/argv plan used by launch and every exact retirement path. [AFK]
+- [ ] 12. Give every activated devbox a persistent user service — systemd-user ownership survives SSH loss, process death, and reboot-level re-entry. [AFK]
+- [ ] 13. Enroll a machine only through authenticated activation — A successful remote activation consumes one scoped installation grant; discovery alone is inert. [AFK]
+- [ ] 14. Federate the phone across machine sources — One board merges independent streams and routes reads, mutations, views, and conversations only to their owner. [AFK]
+- [ ] 15. Prove partial failure and multiple devboxes — Each offline machine is stale/inert without degrading live peers; ambiguous ownership never mutates. [AFK]
+- [ ] 16. Scope device authority and trusted shell delivery — Pair once at the installation, issue audience-scoped machine proofs, and keep one devbox from impersonating peers. [AFK]
+- [ ] 17. Validate the release matrix — Run local-only, mixed, multi-devbox, outage, restart, reboot, security, type, and full regression checks. [AFK]
 
 ## Active slice
 
-**8. Gate hosted legacy enrollment**
+**8. Re-characterize the D021 boundary**
 
 Acceptance criteria:
 
-- [ ] Existing A users are not silently enrolled into shared durable ownership, and no remote-context discovery can opt them into B.
-- [ ] The admission path is bounded: an attacker cannot anonymously claim an unoccupied historical home on the shared relay.
-- [ ] A connected legacy owner can enroll without a phone rescan or mandatory account login.
-- [ ] An offline owner has an explicit recovery path whose security and product tradeoff is documented before implementation.
-- [ ] The hosted gate stays disabled until admission and recovery behavior have executable coverage.
+- [ ] A phone client with only the Mac source produces the same snapshot, pairing, session, RPC, and reconnect behavior as current A.
+- [ ] The Mac's phone projection contains only Mac-owned contexts even while its desktop projection merges remote contexts.
+- [ ] A remote daemon's phone projection contains only contexts it owns and answers them through the real outbound relay with the Mac stopped.
+- [ ] A remote declaration that has not completed authenticated activation creates no phone endpoint.
+- [ ] Tests observe requests at each real machine boundary so a hidden `Phone → Mac → Devbox` proxy cannot pass.
 
-Test files: focused hosted-admission contract tests plus Worker integration coverage
+Test files: focused projection tests plus real Mac/devbox/relay process coverage
 
 ## Completed
 
@@ -70,11 +74,12 @@ Tests: Durable Object storage adapter, sticky gated mode, strict attachment reco
 
 ## Notes
 
-- D006 is the release gate: A is the default; B is explicit opt-in only.
-- D015 preserves A's legacy wire with generation-zero enrollment. It does not authorize shared hosted rollout without the slice 8 admission/recovery decision.
+- D021 supersedes explicit B selection and the single-active-home transfer. Context placement determines the direct machine endpoint.
+- Local-only compatibility is still a release gate: one Mac source must remain observationally current A.
+- D015–D018 remain useful fence/rotation infrastructure, but their route key and admission semantics must become machine-scoped before production wiring.
 - D018 makes Worker fencing exact, sticky, and fail-closed only behind the explicit gate. The production Worker configuration remains ungated.
 - The deterministic reconstruction seam exercises the production restore logic but does not claim a literal runtime-driven hibernation eviction. Isolated local Workers prove the actual storage binding and departed-owner behavior in both default and gated modes.
 - `check-types:core` was green after the Worker changes. It is currently blocked only by two implicit-`any` parameters in the user's concurrent, unrelated `src/program-adapters/pi-extension.test.ts` edit; slice 7 files report no type errors.
 - Slice 4 introduced only an explicit process-lifetime authority seam. Neither production relay entrypoint uses the memory adapter.
-- Complete D010 (slices 4–8) before persistent B ownership or any product cutover wiring.
+- Do not wire the current single-home rotation into product cutover; D021 deleted that transaction.
 - The current unrelated board/pen/Airshapes working-tree changes belong to the user and must remain untouched.
