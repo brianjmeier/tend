@@ -16,6 +16,14 @@ import {
 import { startPollBackoff } from "./backoff-schedules"
 import { runActivePairTransaction } from "./provision-activation"
 import {
+  CLEAN_ACTIVE_PREVIOUS,
+  MOVE_ACTIVE_TO_PREVIOUS,
+  PREPARE_ACTIVE_GENERATION,
+  PROMOTE_ACTIVE_GENERATION,
+  PUBLISH_ACTIVE_MANIFEST,
+  WRITE_ACTIVE_MANIFEST_TEMP,
+} from "./provision-activation-filesystem"
+import {
   deriveArtifactGeneration,
   type LinuxArtifactDescriptor,
 } from "./artifact-generation"
@@ -1136,130 +1144,6 @@ if [ ! -e "$1" ]; then exit 0; fi
 [ -d "$1" ]
 rm -f -- "$1/runtime.gz" "$1/runtime" "$1/daemon.mjs"
 rmdir -- "$1"
-`
-
-const PREPARE_ACTIVE_GENERATION = `
-set -eu
-umask 077
-[ -f "$1" ]
-[ ! -L "$1" ]
-[ "$(stat -c %u "$1")" = "$4" ]
-[ -f "$2" ]
-[ ! -L "$2" ]
-[ "$(stat -c %u "$2")" = "$4" ]
-[ ! -e "$3" ]
-[ ! -L "$3" ]
-mkdir "$3"
-chmod 700 "$3"
-ln "$1" "$3/runtime"
-ln "$2" "$3/daemon.mjs"
-sync -f "$3"
-`
-
-const WRITE_ACTIVE_MANIFEST_TEMP = `
-set -eu
-set -C
-stage=$1
-expected_uid=$2
-[ -d "$stage" ]
-[ ! -L "$stage" ]
-[ "$(stat -c %u "$stage")" = "$expected_uid" ]
-[ "$(stat -c %a "$stage")" = 700 ]
-[ ! -e "$stage/manifest.incoming" ]
-[ ! -L "$stage/manifest.incoming" ]
-printf 'runtime %s\ndaemon %s\n' "$3" "$4" > "$stage/manifest.incoming"
-chmod 600 "$stage/manifest.incoming"
-sync -f "$stage/manifest.incoming"
-`
-
-const PUBLISH_ACTIVE_MANIFEST = `
-set -eu
-stage=$1
-expected_uid=$2
-[ -d "$stage" ]
-[ ! -L "$stage" ]
-[ "$(stat -c %u "$stage")" = "$expected_uid" ]
-[ -f "$stage/manifest.incoming" ]
-[ ! -L "$stage/manifest.incoming" ]
-[ "$(stat -c %u "$stage/manifest.incoming")" = "$expected_uid" ]
-[ ! -e "$stage/manifest" ]
-[ ! -L "$stage/manifest" ]
-mv -T -- "$stage/manifest.incoming" "$stage/manifest"
-sync -f "$stage"
-`
-
-const MOVE_ACTIVE_TO_PREVIOUS = `
-set -eu
-active=$1
-previous=$2
-expected_uid=$3
-[ ! -e "$previous" ]
-[ ! -L "$previous" ]
-if [ -e "$active" ] || [ -L "$active" ]; then
-  [ -d "$active" ]
-  [ ! -L "$active" ]
-  [ "$(stat -c %u "$active")" = "$expected_uid" ]
-  [ "$(find "$active" -mindepth 1 -maxdepth 1 -printf . | wc -c)" = 3 ]
-  for name in runtime daemon.mjs manifest; do
-    [ -f "$active/$name" ]
-    [ ! -L "$active/$name" ]
-    [ "$(stat -c %u "$active/$name")" = "$expected_uid" ]
-  done
-  mv -T -- "$active" "$previous"
-  sync -f "$(dirname "$active")"
-fi
-`
-
-const PROMOTE_ACTIVE_GENERATION = `
-set -eu
-stage=$1
-active=$2
-expected_uid=$3
-[ ! -e "$active" ]
-[ ! -L "$active" ]
-[ -d "$stage" ]
-[ ! -L "$stage" ]
-[ "$(stat -c %u "$stage")" = "$expected_uid" ]
-[ "$(find "$stage" -mindepth 1 -maxdepth 1 -printf . | wc -c)" = 3 ]
-[ -f "$stage/runtime" ]
-[ ! -L "$stage/runtime" ]
-[ "$(stat -c %u "$stage/runtime")" = "$expected_uid" ]
-[ "$(stat -c %a "$stage/runtime")" = 700 ]
-[ "$(stat -c %s "$stage/runtime")" = "$4" ]
-[ -f "$stage/daemon.mjs" ]
-[ ! -L "$stage/daemon.mjs" ]
-[ "$(stat -c %u "$stage/daemon.mjs")" = "$expected_uid" ]
-[ "$(stat -c %a "$stage/daemon.mjs")" = 600 ]
-[ "$(stat -c %s "$stage/daemon.mjs")" = "$5" ]
-[ -f "$stage/manifest" ]
-[ ! -L "$stage/manifest" ]
-[ "$(stat -c %u "$stage/manifest")" = "$expected_uid" ]
-[ "$(stat -c %a "$stage/manifest")" = 600 ]
-[ "$(stat -c %s "$stage/manifest")" = 145 ]
-runtime=$(sha256sum "$stage/runtime"); runtime=\${runtime%% *}
-bundle=$(sha256sum "$stage/daemon.mjs"); bundle=\${bundle%% *}
-[ "$(cat "$stage/manifest")" = "runtime $runtime\ndaemon $bundle" ]
-mv -T -- "$stage" "$active"
-sync -f "$(dirname "$active")"
-`
-
-const CLEAN_ACTIVE_PREVIOUS = `
-set -eu
-previous=$1
-expected_uid=$2
-if [ ! -e "$previous" ] && [ ! -L "$previous" ]; then exit 0; fi
-[ -d "$previous" ]
-[ ! -L "$previous" ]
-[ "$(stat -c %u "$previous")" = "$expected_uid" ]
-[ "$(find "$previous" -mindepth 1 -maxdepth 1 -printf . | wc -c)" = 3 ]
-for name in runtime daemon.mjs manifest; do
-  [ -f "$previous/$name" ]
-  [ ! -L "$previous/$name" ]
-  [ "$(stat -c %u "$previous/$name")" = "$expected_uid" ]
-done
-rm -f -- "$previous/runtime" "$previous/daemon.mjs" "$previous/manifest"
-rmdir -- "$previous"
-sync -f "$(dirname "$previous")"
 `
 
 const RETIRE_FAILED_DAEMON_START = `

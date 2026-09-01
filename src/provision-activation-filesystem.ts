@@ -1,0 +1,348 @@
+/** Exact crash-visible filesystem operations for active artifact generations. */
+
+export const PREPARE_ACTIVE_GENERATION = `
+set -eu
+umask 077
+[ -f "$1" ]
+[ ! -L "$1" ]
+[ "$(stat -c %u "$1")" = "$4" ]
+[ -f "$2" ]
+[ ! -L "$2" ]
+[ "$(stat -c %u "$2")" = "$4" ]
+[ ! -e "$3" ]
+[ ! -L "$3" ]
+mkdir "$3"
+chmod 700 "$3"
+ln "$1" "$3/runtime"
+ln "$2" "$3/daemon.mjs"
+sync -f "$3"
+`
+
+export const WRITE_ACTIVE_MANIFEST_TEMP = `
+set -eu
+set -C
+stage=$1
+expected_uid=$2
+[ -d "$stage" ]
+[ ! -L "$stage" ]
+[ "$(stat -c %u "$stage")" = "$expected_uid" ]
+[ "$(stat -c %a "$stage")" = 700 ]
+[ ! -e "$stage/manifest.incoming" ]
+[ ! -L "$stage/manifest.incoming" ]
+printf 'runtime %s\ndaemon %s\n' "$3" "$4" > "$stage/manifest.incoming"
+chmod 600 "$stage/manifest.incoming"
+sync -f "$stage/manifest.incoming"
+`
+
+export const PUBLISH_ACTIVE_MANIFEST = `
+set -eu
+stage=$1
+expected_uid=$2
+[ -d "$stage" ]
+[ ! -L "$stage" ]
+[ "$(stat -c %u "$stage")" = "$expected_uid" ]
+[ -f "$stage/manifest.incoming" ]
+[ ! -L "$stage/manifest.incoming" ]
+[ "$(stat -c %u "$stage/manifest.incoming")" = "$expected_uid" ]
+[ ! -e "$stage/manifest" ]
+[ ! -L "$stage/manifest" ]
+mv -T -- "$stage/manifest.incoming" "$stage/manifest"
+sync -f "$stage"
+`
+
+export const MOVE_ACTIVE_TO_PREVIOUS = `
+set -eu
+active=$1
+previous=$2
+expected_uid=$3
+[ ! -e "$previous" ]
+[ ! -L "$previous" ]
+if [ -e "$active" ] || [ -L "$active" ]; then
+  [ -d "$active" ]
+  [ ! -L "$active" ]
+  [ "$(stat -c %u "$active")" = "$expected_uid" ]
+  [ "$(find "$active" -mindepth 1 -maxdepth 1 -printf . | wc -c)" = 3 ]
+  for name in runtime daemon.mjs manifest; do
+    [ -f "$active/$name" ]
+    [ ! -L "$active/$name" ]
+    [ "$(stat -c %u "$active/$name")" = "$expected_uid" ]
+  done
+  mv -T -- "$active" "$previous"
+  sync -f "$(dirname "$active")"
+fi
+`
+
+export const PROMOTE_ACTIVE_GENERATION = `
+set -eu
+stage=$1
+active=$2
+expected_uid=$3
+[ ! -e "$active" ]
+[ ! -L "$active" ]
+[ -d "$stage" ]
+[ ! -L "$stage" ]
+[ "$(stat -c %u "$stage")" = "$expected_uid" ]
+[ "$(find "$stage" -mindepth 1 -maxdepth 1 -printf . | wc -c)" = 3 ]
+[ -f "$stage/runtime" ]
+[ ! -L "$stage/runtime" ]
+[ "$(stat -c %u "$stage/runtime")" = "$expected_uid" ]
+[ "$(stat -c %a "$stage/runtime")" = 700 ]
+[ "$(stat -c %s "$stage/runtime")" = "$4" ]
+[ -f "$stage/daemon.mjs" ]
+[ ! -L "$stage/daemon.mjs" ]
+[ "$(stat -c %u "$stage/daemon.mjs")" = "$expected_uid" ]
+[ "$(stat -c %a "$stage/daemon.mjs")" = 600 ]
+[ "$(stat -c %s "$stage/daemon.mjs")" = "$5" ]
+[ -f "$stage/manifest" ]
+[ ! -L "$stage/manifest" ]
+[ "$(stat -c %u "$stage/manifest")" = "$expected_uid" ]
+[ "$(stat -c %a "$stage/manifest")" = 600 ]
+[ "$(stat -c %s "$stage/manifest")" = 145 ]
+runtime=$(sha256sum "$stage/runtime"); runtime=\${runtime%% *}
+bundle=$(sha256sum "$stage/daemon.mjs"); bundle=\${bundle%% *}
+[ "$(cat "$stage/manifest")" = "runtime $runtime\ndaemon $bundle" ]
+mv -T -- "$stage" "$active"
+sync -f "$(dirname "$active")"
+`
+
+export const CLEAN_ACTIVE_PREVIOUS = `
+set -eu
+previous=$1
+expected_uid=$2
+if [ ! -e "$previous" ] && [ ! -L "$previous" ]; then exit 0; fi
+[ -d "$previous" ]
+[ ! -L "$previous" ]
+[ "$(stat -c %u "$previous")" = "$expected_uid" ]
+[ "$(find "$previous" -mindepth 1 -maxdepth 1 -printf . | wc -c)" = 3 ]
+for name in runtime daemon.mjs manifest; do
+  [ -f "$previous/$name" ]
+  [ ! -L "$previous/$name" ]
+  [ "$(stat -c %u "$previous/$name")" = "$expected_uid" ]
+done
+rm -f -- "$previous/runtime" "$previous/daemon.mjs" "$previous/manifest"
+rmdir -- "$previous"
+sync -f "$(dirname "$previous")"
+`
+
+/**
+ * Restore one exact predecessor after its candidate service has been stopped.
+ * Arguments bind both generations so a lost response can adopt only a known
+ * fresh, parked, restored, partially cleaned, or already-clean topology.
+ */
+export const RESTORE_PREVIOUS_ACTIVE_GENERATION = `
+set -eu
+set -f
+[ "$#" = 13 ]
+root=$1
+active=$2
+previous=$3
+rejected=$4
+expected_uid=$5
+shift 5
+previous_runtime_digest=$1
+previous_runtime_bytes=$2
+previous_bundle_digest=$3
+previous_bundle_bytes=$4
+candidate_runtime_digest=$5
+candidate_runtime_bytes=$6
+candidate_bundle_digest=$7
+candidate_bundle_bytes=$8
+[ "$active" = "$root/active" ]
+previous_name=\${previous#"$root/"}
+rejected_name=\${rejected#"$root/"}
+[ "$previous" = "$root/$previous_name" ]
+[ "$rejected" = "$root/$rejected_name" ]
+printf '%s\n' "$previous_name" | grep -Eq '^active[.]previous-[0-9a-f]{16}$'
+printf '%s\n' "$rejected_name" | grep -Eq '^active[.]incoming-[0-9a-f]{16}$'
+[ "$previous" != "$rejected" ]
+case "$expected_uid" in (*[!0-9]*|'') exit 1;; esac
+for digest in "$previous_runtime_digest" "$previous_bundle_digest" "$candidate_runtime_digest" "$candidate_bundle_digest"; do
+  printf '%s\n' "$digest" | grep -Eq '^[0-9a-f]{64}$'
+done
+for bytes in "$previous_runtime_bytes" "$previous_bundle_bytes" "$candidate_runtime_bytes" "$candidate_bundle_bytes"; do
+  case "$bytes" in (*[!0-9]*|'') exit 1;; esac
+  [ "$bytes" -gt 0 ]
+done
+[ "$previous_runtime_bytes" -le 268435456 ]
+[ "$candidate_runtime_bytes" -le 268435456 ]
+[ "$previous_bundle_bytes" -le 1048576 ]
+[ "$candidate_bundle_bytes" -le 1048576 ]
+[ -d "$root" ]
+[ ! -L "$root" ]
+[ "$(stat -c %u "$root")" = "$expected_uid" ]
+[ "$(stat -c %a "$root")" = 700 ]
+
+missing() {
+  [ ! -e "$1" ] && [ ! -L "$1" ]
+}
+
+generation_is_exact() {
+  directory=$1
+  runtime_digest=$2
+  runtime_bytes=$3
+  bundle_digest=$4
+  bundle_bytes=$5
+  [ -d "$directory" ] || return 1
+  [ ! -L "$directory" ] || return 1
+  [ "$(stat -c %u "$directory")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$directory")" = 700 ] || return 1
+  entries=$(find "$directory" -mindepth 1 -maxdepth 1 -printf x) || return 1
+  [ "\${#entries}" = 3 ] || return 1
+  [ -f "$directory/runtime" ] || return 1
+  [ ! -L "$directory/runtime" ] || return 1
+  [ "$(stat -c %u "$directory/runtime")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$directory/runtime")" = 700 ] || return 1
+  [ "$(stat -c %s "$directory/runtime")" = "$runtime_bytes" ] || return 1
+  actual=$(sha256sum "$directory/runtime") || return 1
+  actual=\${actual%% *}
+  [ "$actual" = "$runtime_digest" ] || return 1
+  [ -f "$directory/daemon.mjs" ] || return 1
+  [ ! -L "$directory/daemon.mjs" ] || return 1
+  [ "$(stat -c %u "$directory/daemon.mjs")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$directory/daemon.mjs")" = 600 ] || return 1
+  [ "$(stat -c %s "$directory/daemon.mjs")" = "$bundle_bytes" ] || return 1
+  actual=$(sha256sum "$directory/daemon.mjs") || return 1
+  actual=\${actual%% *}
+  [ "$actual" = "$bundle_digest" ] || return 1
+  [ -f "$directory/manifest" ] || return 1
+  [ ! -L "$directory/manifest" ] || return 1
+  [ "$(stat -c %u "$directory/manifest")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$directory/manifest")" = 600 ] || return 1
+  [ "$(stat -c %s "$directory/manifest")" = 145 ] || return 1
+  [ "$(stat -c %h "$directory/manifest")" = 1 ] || return 1
+  [ "$(cat "$directory/manifest")" = "runtime $runtime_digest\ndaemon $bundle_digest" ] || return 1
+}
+
+predecessor_is_exact() {
+  generation_is_exact "$1" \
+    "$previous_runtime_digest" "$previous_runtime_bytes" \
+    "$previous_bundle_digest" "$previous_bundle_bytes"
+}
+
+candidate_is_exact() {
+  generation_is_exact "$1" \
+    "$candidate_runtime_digest" "$candidate_runtime_bytes" \
+    "$candidate_bundle_digest" "$candidate_bundle_bytes"
+}
+
+candidate_runtime_is_exact() {
+  path=$1
+  [ -f "$path" ] || return 1
+  [ ! -L "$path" ] || return 1
+  [ "$(stat -c %u "$path")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$path")" = 700 ] || return 1
+  [ "$(stat -c %s "$path")" = "$candidate_runtime_bytes" ] || return 1
+  actual=$(sha256sum "$path") || return 1
+  actual=\${actual%% *}
+  [ "$actual" = "$candidate_runtime_digest" ] || return 1
+}
+
+candidate_bundle_is_exact() {
+  path=$1
+  [ -f "$path" ] || return 1
+  [ ! -L "$path" ] || return 1
+  [ "$(stat -c %u "$path")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$path")" = 600 ] || return 1
+  [ "$(stat -c %s "$path")" = "$candidate_bundle_bytes" ] || return 1
+  actual=$(sha256sum "$path") || return 1
+  actual=\${actual%% *}
+  [ "$actual" = "$candidate_bundle_digest" ] || return 1
+}
+
+candidate_manifest_is_exact() {
+  path=$1
+  [ -f "$path" ] || return 1
+  [ ! -L "$path" ] || return 1
+  [ "$(stat -c %u "$path")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$path")" = 600 ] || return 1
+  [ "$(stat -c %s "$path")" = 145 ] || return 1
+  [ "$(stat -c %h "$path")" = 1 ] || return 1
+  [ "$(cat "$path")" = "runtime $candidate_runtime_digest\ndaemon $candidate_bundle_digest" ] || return 1
+}
+
+rejected_cleanup_is_safe() {
+  directory=$1
+  [ -d "$directory" ] || return 1
+  [ ! -L "$directory" ] || return 1
+  [ "$(stat -c %u "$directory")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$directory")" = 700 ] || return 1
+  foreign=$(find "$directory" -mindepth 1 -maxdepth 1 \
+    ! -name runtime ! -name daemon.mjs ! -name manifest -printf x -quit) || return 1
+  [ -z "$foreign" ] || return 1
+
+  runtime_present=false
+  bundle_present=false
+  manifest_present=false
+  if ! missing "$directory/runtime"; then
+    candidate_runtime_is_exact "$directory/runtime" || return 1
+    runtime_present=true
+  fi
+  if ! missing "$directory/daemon.mjs"; then
+    candidate_bundle_is_exact "$directory/daemon.mjs" || return 1
+    bundle_present=true
+  fi
+  if ! missing "$directory/manifest"; then
+    candidate_manifest_is_exact "$directory/manifest" || return 1
+    manifest_present=true
+  fi
+
+  if [ "$runtime_present" = true ]; then [ "$bundle_present" = true ]; fi
+  if [ "$bundle_present" = true ]; then [ "$manifest_present" = true ]; fi
+}
+
+classify() {
+  if candidate_is_exact "$active" 2>/dev/null &&
+     predecessor_is_exact "$previous" 2>/dev/null &&
+     missing "$rejected"; then
+    printf 'fresh\n'
+  elif missing "$active" &&
+       predecessor_is_exact "$previous" 2>/dev/null &&
+       candidate_is_exact "$rejected" 2>/dev/null; then
+    printf 'parked\n'
+  elif predecessor_is_exact "$active" 2>/dev/null &&
+       missing "$previous" &&
+       candidate_is_exact "$rejected" 2>/dev/null; then
+    printf 'restored\n'
+  elif predecessor_is_exact "$active" 2>/dev/null &&
+       missing "$previous" &&
+       rejected_cleanup_is_safe "$rejected" 2>/dev/null; then
+    printf 'cleaning\n'
+  elif predecessor_is_exact "$active" 2>/dev/null &&
+       missing "$previous" && missing "$rejected"; then
+    printf 'clean\n'
+  else
+    return 1
+  fi
+}
+
+state=$(classify)
+if [ "$state" = fresh ]; then
+  mv -T -- "$active" "$rejected"
+  sync -f "$root"
+  [ "$(classify)" = parked ]
+  state=parked
+fi
+if [ "$state" = parked ]; then
+  mv -T -- "$previous" "$active"
+  sync -f "$root"
+  [ "$(classify)" = restored ]
+  state=restored
+fi
+if [ "$state" = restored ] || [ "$state" = cleaning ]; then
+  rejected_cleanup_is_safe "$rejected"
+  for name in runtime daemon.mjs manifest; do
+    if ! missing "$rejected/$name"; then
+      rejected_cleanup_is_safe "$rejected"
+      rm -- "$rejected/$name"
+      sync -f "$rejected"
+      rejected_cleanup_is_safe "$rejected"
+    fi
+  done
+  rejected_cleanup_is_safe "$rejected"
+  rmdir -- "$rejected"
+  sync -f "$root"
+fi
+[ "$(classify)" = clean ]
+sync -f "$root"
+printf 'restored-v1\n'
+`
