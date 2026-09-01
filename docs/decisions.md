@@ -348,6 +348,39 @@ process.
 launchd ownership, and a later identical attempt reloads the desired definition
 instead of treating the written plist as already applied.
 
+## D015 — Legacy A enrolls generation zero without an account
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** A generation-less home authentication frame remains valid for an
+unfenced home. The relay atomically binds that first accepted secret digest as
+generation zero. Once bound, the same legacy client may reconnect only with the
+same secret; a different secret remains refused after the owner disconnects or
+the relay restarts. B is not allowed to cut over until the authenticated owner
+has rotated the fence to a non-legacy generation.
+
+**Why:** Existing home ids and secrets were minted independently, so an empty
+relay has no cryptographic fact with which to distinguish their historical
+owner. Preserving A without forcing every existing user through an account or a
+new QR scan therefore requires one bounded trust-on-first-use enrollment. The
+home id is a random, non-enumerable routing id, but anyone who already learned
+an unfenced URL could still race that first claim.
+
+**Rollout consequence:** This bootstrap is a migration mechanism, not permission
+for unbounded anonymous durable registrations. Before enforcing fences on the
+shared hosted relay, rollout must seed connected A homes and provide bounded
+admission plus an explicit recovery path for an offline legacy home. If an
+accountless recovery cannot authenticate the historical owner, that recovery
+may require login rather than silently resetting the fence.
+
+**Compatibility consequence:** The current A auth frame and first connection
+remain unchanged. Remote contexts and B selection have no role in enrollment.
+
+**Behavioral proof required:** An unchanged legacy A authenticates and serves a
+phone request, disconnects, then rejects a different secret and accepts its
+original secret. The same result must survive a relay restart before D010 is
+complete; concurrent first claims must produce exactly one durable owner.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings
