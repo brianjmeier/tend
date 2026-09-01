@@ -42,6 +42,7 @@ import {
   gatewayDocumentAt,
   explicitBindAddress,
 } from "./phone-gateway"
+import { phoneHomePlacement } from "./phone-home-placement"
 import { resolvePhoneApp } from "./phone-app"
 import { EMBEDDED_PHONE_APP } from "./phone-app.embedded"
 import { captureRemoteArtifactGeneration } from "./artifact-generation-capture"
@@ -111,6 +112,8 @@ const machineId = (() => {
   }
   return value
 })()
+
+const phoneHome = phoneHomePlacement({ machineId })
 
 const artifactManifestPath = (() => {
   if (machineId === "local") return undefined
@@ -363,12 +366,12 @@ const boot = bootDaemonWithRollback({
     })
     custody.checkpoint()
 
-    /* The phone gateway (mobile-app-plan.md §3): the reading daemon's
-       network arm, off until the desktop turns it on; a hosting daemon has
-       no phone of its own. */
+    /* The phone gateway (mobile-app-plan.md §3): default placement remains
+       the reading daemon's network arm. Remote placement is an explicit,
+       separately selected capability; daemon identity does not imply it. */
     const gatewayBind = explicitBindAddress(process.env.TEND_GATEWAY_BIND)
     const gateway =
-      machineId === "local"
+      phoneHome === "local-and-relay"
         ? await createPhoneGateway({
             document: gatewayDocumentAt(stateDirectory),
             ...(gatewayBind === undefined ? {} : { bind: gatewayBind }),
