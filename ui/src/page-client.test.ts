@@ -19,6 +19,7 @@ import {
   SESSION_EXPIRED_CODE,
 } from "./page-client"
 import type { FetchLike } from "./pairing"
+import { manualTimers } from "./manual-timers.test-support"
 
 interface Call {
   readonly path: string
@@ -142,36 +143,6 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
 const rungs = (clock: { pending: () => number[] }): number[] =>
   clock.pending().filter((ms) => ms <= REOPEN_HEAL_MS)
 
-/** Timers the test winds by hand: `fire()` runs the earliest pending one. */
-const manualTimers = () => {
-  const pending = new Map<number, { readonly at: number; readonly callback: () => void }>()
-  let next = 1
-  let now = 0
-  return {
-    timers: {
-      setTimeout: (callback: () => void, ms: number) => {
-        const handle = next++
-        pending.set(handle, { at: now + ms, callback })
-        return handle
-      },
-      clearTimeout: (handle: unknown) => {
-        pending.delete(handle as number)
-      },
-    },
-    pending: () => [...pending.values()].map((entry) => entry.at - now),
-    fire: async () => {
-      const [handle, entry] = [...pending.entries()].sort(
-        (a, b) => a[1].at - b[1].at,
-      )[0] ?? [undefined, undefined]
-      if (handle === undefined || entry === undefined) return
-      pending.delete(handle)
-      now = entry.at
-      entry.callback()
-      await settle()
-    },
-  }
-}
-
 describe("the session", () => {
   test("is proven before the first request and its cookie rides every route", async () => {
     const { fetch, calls } = fakeFetch(answerEverything)
@@ -290,7 +261,7 @@ describe("a 401 from the network arm", () => {
       streams += 1
       return streams === 1 ? new Response(ndjsonEnded(boardLines())) : unpaired()
     })
-    const clock = manualTimers()
+    const clock = manualTimers(settle)
     const client = createPageTendClient({ session: sessionPort(), fetch, timers: clock.timers })
     await client.start()
     await settle()
@@ -312,7 +283,7 @@ describe("a 401 from the network arm", () => {
         ? new Response(ndjsonEnded(boardLines()))
         : answerEverything(call),
     )
-    const clock = manualTimers()
+    const clock = manualTimers(settle)
     const client = createPageTendClient({ session: sessionPort(), fetch, timers: clock.timers })
     const reported: string[] = []
     client.subscribe(() => {
@@ -365,7 +336,7 @@ describe("a 401 from the network arm", () => {
     const { fetch } = fakeFetch((call) =>
       call.path === "/v1/board/stream" ? sessionExpired() : answerEverything(call),
     )
-    const clock = manualTimers()
+    const clock = manualTimers(settle)
     const client = createPageTendClient({
       session: { open: async () => ({ kind: "unreachable" as const }) },
       fetch,
@@ -393,7 +364,7 @@ describe("a 401 from the network arm", () => {
       if (streams <= 4) throw new TypeError("Failed to fetch")
       return new Response(ndjson(boardLines()))
     })
-    const clock = manualTimers()
+    const clock = manualTimers(settle)
     const client = createPageTendClient({ session: sessionPort(), fetch, timers: clock.timers })
     const reported: string[] = []
     client.subscribe(() => {
@@ -422,7 +393,7 @@ describe("a 401 from the network arm", () => {
     const { fetch } = fakeFetch(
       () => new Response("nope", { status: 401 }),
     )
-    const clock = manualTimers()
+    const clock = manualTimers(settle)
     const client = createPageTendClient({ session: sessionPort(), fetch, timers: clock.timers })
     await client.start()
     await settle()
