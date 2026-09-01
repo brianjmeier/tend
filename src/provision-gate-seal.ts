@@ -15,6 +15,33 @@ export const ASSERT_EXACT_EMPTY_PROVISION_GATE = `[ "$gate" = "$root/provision.g
 [ "$(stat -c %s "$gate")" = 0 ]
 [ "$(stat -c %h "$gate")" = 1 ]`
 
+const RETIRED_LEGACY_FENCE_ASSERTIONS = `
+gate_seal_is_exact() {
+  [ -f "$gate" ]
+  [ ! -L "$gate" ]
+  [ "$(stat -c %u "$gate")" = "$expected_uid" ]
+  [ "$(stat -c %a "$gate")" = 600 ]
+  [ "$(stat -c %s "$gate")" = 30 ]
+  [ "$(stat -c %h "$gate")" = 1 ]
+  printf 'tend-provision-gate-sealed-v1\n' | cmp -s - "$gate"
+}
+lock_seal_is_exact() {
+  [ -f "$lock" ]
+  [ ! -L "$lock" ]
+  [ "$(stat -c %u "$lock")" = "$expected_uid" ]
+  [ "$(stat -c %a "$lock")" = 600 ]
+  [ "$(stat -c %s "$lock")" = 30 ]
+  [ "$(stat -c %h "$lock")" = 1 ]
+  printf 'tend-provision-lock-sealed-v1\n' | cmp -s - "$lock"
+}
+anchor_is_exact() {
+  [ -f "$anchor" ]
+  [ ! -L "$anchor" ]
+  [ "$(stat -c %u "$anchor")" = "$expected_uid" ]
+  [ "$(stat -c %a "$anchor")" = 600 ]
+  [ "$(stat -c %s "$anchor")" = 0 ]
+}`
+
 /**
  * Publishes the retired legacy fence beneath inherited exclusive descriptor 9
  * and persistent descriptor 8. Crash-visible transitional topology is left
@@ -113,31 +140,7 @@ holder_is_exact() {
   [ "$(awk '/^Uid:/{print $2}' "$proc_root/$holder_pid/status")" = "$expected_uid" ]
   printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$token" "$gate" | cmp -s - "$proc_root/$holder_pid/cmdline"
 }
-gate_seal_is_exact() {
-  [ -f "$gate" ]
-  [ ! -L "$gate" ]
-  [ "$(stat -c %u "$gate")" = "$expected_uid" ]
-  [ "$(stat -c %a "$gate")" = 600 ]
-  [ "$(stat -c %s "$gate")" = 30 ]
-  [ "$(stat -c %h "$gate")" = 1 ]
-  printf 'tend-provision-gate-sealed-v1\n' | cmp -s - "$gate"
-}
-lock_seal_is_exact() {
-  [ -f "$lock" ]
-  [ ! -L "$lock" ]
-  [ "$(stat -c %u "$lock")" = "$expected_uid" ]
-  [ "$(stat -c %a "$lock")" = 600 ]
-  [ "$(stat -c %s "$lock")" = 30 ]
-  [ "$(stat -c %h "$lock")" = 1 ]
-  printf 'tend-provision-lock-sealed-v1\n' | cmp -s - "$lock"
-}
-anchor_is_exact() {
-  [ -f "$anchor" ]
-  [ ! -L "$anchor" ]
-  [ "$(stat -c %u "$anchor")" = "$expected_uid" ]
-  [ "$(stat -c %a "$anchor")" = 600 ]
-  [ "$(stat -c %s "$anchor")" = 0 ]
-}
+${RETIRED_LEGACY_FENCE_ASSERTIONS}
 incoming_gate_is_exact() {
   [ -f "$gate_incoming" ]
   [ ! -L "$gate_incoming" ]
@@ -218,4 +221,81 @@ candidate_is_exact
 holder_is_exact
 sync -f "$root"
 printf 'sealed-v1\n'
+`
+
+/** Remove only the drained old-gate anchor after the unchanged holder exits. */
+export const CLEAN_RETIRED_LEGACY_PROVISION_FENCE = `
+set -eu
+set -f
+root=$1
+lock=$2
+gate=$3
+expected_uid=$4
+token=$5
+holder=$6
+proc_root=$7
+candidate="$root/provision.owner-$token"
+closing="$root/provision.closing-$token"
+anchor="$root/provision.gate.unsealed-$token"
+gate_incoming="$root/provision.gate.sealed-v1.incoming-$token"
+lock_incoming="$root/provision.lock.sealed-v1.incoming-$token"
+[ "$gate" = "$root/provision.gate" ]
+[ "$lock" = "$root/provision.lock" ]
+[ "$proc_root" = /proc ]
+case "$token" in (*[!0-9a-f]*|'') exit 1;; esac
+[ "\${#token}" = 32 ]
+[ -d "$root" ]
+[ ! -L "$root" ]
+[ "$(stat -c %u "$root")" = "$expected_uid" ]
+[ "$(stat -c %a "$root")" = 700 ]
+${RETIRED_LEGACY_FENCE_ASSERTIONS}
+gate_seal_is_exact
+lock_seal_is_exact
+anchor_is_exact
+[ "$(stat -c %h "$anchor")" = 1 ]
+if [ "$gate" -ef "$anchor" ]; then exit 1; fi
+exec 9<"$gate"
+exec 8<"$anchor"
+[ "/proc/$$/fd/9" -ef "$gate" ]
+[ "/proc/$$/fd/8" -ef "$anchor" ]
+if [ "/proc/$$/fd/9" -ef "/proc/$$/fd/8" ]; then exit 1; fi
+flock -x 9
+flock -x 8
+gate_seal_is_exact
+lock_seal_is_exact
+anchor_is_exact
+[ "$(stat -c %h "$anchor")" = 1 ]
+[ "/proc/$$/fd/9" -ef "$gate" ]
+[ "/proc/$$/fd/8" -ef "$anchor" ]
+set +f
+set -- "$proc_root"/[1-9]*/status
+set -f
+for status do
+  pid=\${status#"$proc_root"/}
+  pid=\${pid%/status}
+  cmdline="$proc_root/$pid/cmdline"
+  [ -r "$status" ] || continue
+  [ -r "$cmdline" ] || continue
+  [ "$(awk '/^Uid:/{print $2}' "$status")" = "$expected_uid" ] || continue
+  if printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$token" "$gate" | cmp -s - "$cmdline"; then
+    exit 1
+  fi
+done
+for residue in "$candidate" "$closing" "$gate_incoming" "$lock_incoming"; do
+  [ ! -e "$residue" ]
+  [ ! -L "$residue" ]
+done
+gate_seal_is_exact
+lock_seal_is_exact
+anchor_is_exact
+[ "$(stat -c %h "$anchor")" = 1 ]
+[ "/proc/$$/fd/9" -ef "$gate" ]
+[ "/proc/$$/fd/8" -ef "$anchor" ]
+rm -- "$anchor"
+sync -f "$root"
+gate_seal_is_exact
+lock_seal_is_exact
+[ ! -e "$anchor" ]
+[ ! -L "$anchor" ]
+printf 'clean-v1\n'
 `

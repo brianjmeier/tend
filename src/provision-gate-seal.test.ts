@@ -4,6 +4,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  rename,
   rm,
   stat,
   writeFile,
@@ -13,6 +14,7 @@ import { join } from "node:path"
 
 import {
   ASSERT_EXACT_EMPTY_PROVISION_GATE,
+  CLEAN_RETIRED_LEGACY_PROVISION_FENCE,
   PROVISION_GATE_SEAL_V1,
   PROVISION_LOCK_SEAL_V1,
   SEAL_LEGACY_PROVISION_GATE,
@@ -285,6 +287,28 @@ exec /bin/sh -c "$publisher" tend-test-seal-publisher "$@"`,
       expect((await stat(anchor)).nlink).toBe(1)
       expect(await Bun.file(candidate).exists()).toBe(true)
 
+      const cleanTransition = (): ReturnType<typeof Bun.spawnSync> =>
+        Bun.spawnSync([
+          "sh",
+          "-c",
+          CLEAN_RETIRED_LEGACY_PROVISION_FENCE,
+          "tend-test-clean-retired-fence",
+          root,
+          lock,
+          gate,
+          expectedUid,
+          token,
+          holderScript,
+          "/proc",
+        ])
+      expect(cleanTransition().exitCode).not.toBe(0)
+      expect(await Bun.file(anchor).exists()).toBe(true)
+      const heldCandidate = `${candidate}.held-test`
+      await rename(candidate, heldCandidate)
+      expect(cleanTransition().exitCode).not.toBe(0)
+      expect(await Bun.file(anchor).exists()).toBe(true)
+      await rename(heldCandidate, candidate)
+
       const holderInput = holder.stdin
       if (typeof holderInput !== "object" || holderInput === null) {
         throw new Error("The test holder lost its custody input.")
@@ -292,6 +316,12 @@ exec /bin/sh -c "$publisher" tend-test-seal-publisher "$@"`,
       holderInput.end()
       expect(await holder.exited).toBe(0)
       expect(await Bun.file(candidate).exists()).toBe(false)
+      const cleaned = cleanTransition()
+      expect({
+        exitCode: cleaned.exitCode,
+        stderr: cleaned.stderr?.toString() ?? "",
+      }).toEqual({ exitCode: 0, stderr: "" })
+      expect(await Bun.file(anchor).exists()).toBe(false)
       expect(await readFile(lock, "utf8")).toBe(PROVISION_LOCK_SEAL_V1)
       expect(await readFile(gate, "utf8")).toBe(PROVISION_GATE_SEAL_V1)
     } finally {
