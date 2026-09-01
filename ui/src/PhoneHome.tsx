@@ -98,7 +98,7 @@ export function PhoneHome({
               )}
               <span className="ml-auto inline-flex flex-none items-center gap-1.5">
                 {context.pendingVersion === null ? null : (
-                  <Chip tone="warning">pending</Chip>
+                  <Chip tone="warning">outdated</Chip>
                 )}
                 {context.frame === null ? null : (
                   <Chip tone={frameTone[context.frame.kind]}>{context.frame.kind}</Chip>

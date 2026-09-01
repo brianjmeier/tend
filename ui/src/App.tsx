@@ -611,7 +611,7 @@ function ContextRegion({
                   exists must be visible. */}
               {context.pendingVersion === null ? null : (
                 <span className="tend-chip tend-chip--warning context-region__pending">
-                  pending
+                  outdated
                 </span>
               )}
             </RegionTitle>
@@ -3217,7 +3217,7 @@ export function TendApp({
           {activeContext === undefined ? null : (
             <span className="ml-auto inline-flex flex-none items-center gap-2 pl-2">
               {activeContext.pendingVersion === null ? null : (
-                <span className="tend-chip tend-chip--warning">pending</span>
+                <span className="tend-chip tend-chip--warning">outdated</span>
               )}
               {machinePins.get(active) === undefined ? null : (
                 <MachinePin
