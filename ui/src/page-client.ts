@@ -194,6 +194,16 @@ export const createPageTendClient = (
   }
 
   const rpc = async (name: string, body: object, renewed = false): Promise<unknown> => {
+    if (state.status === "unavailable") {
+      if (state.issue.code === DEVICE_UNPAIRED_CODE) {
+        throw new DeviceUnpairedError(state.issue.message)
+      }
+      throw new Error(
+        state.issue.code === "daemon-unavailable"
+          ? "Tend is reconnecting."
+          : state.issue.message,
+      )
+    }
     const response = await request(wirePath(`/v1/rpc/${name}`), {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -291,6 +301,16 @@ export const createPageTendClient = (
     reopenHealing = undefined
   }
 
+  const disconnectedState = (): TendClientState => ({
+    status: "unavailable",
+    issue: {
+      code: "daemon-unavailable",
+      message: "Tend could not be reached. Reconnecting…",
+    },
+    ...(state.snapshot === undefined ? {} : { snapshot: state.snapshot }),
+    settings,
+  })
+
   const open = async (): Promise<void> => {
     const epoch = ++generation
     const live = (): boolean =>
@@ -346,13 +366,7 @@ export const createPageTendClient = (
           settings,
         }),
       onClosed: () =>
-        ended(() =>
-          setState({
-            status: "unavailable",
-            issue: { code: "daemon-unavailable", message: "Tend could not be reached. Reconnecting…" },
-            settings,
-          }),
-        ),
+        ended(() => setState(disconnectedState())),
     })
     try {
       const response = await request(wirePath("/v1/board/stream"))
@@ -393,16 +407,7 @@ export const createPageTendClient = (
         })
         return
       }
-      ended(() =>
-        setState({
-          status: "unavailable",
-          issue: {
-            code: "daemon-unavailable",
-            message: "Tend could not be reached. Reconnecting…",
-          },
-          settings,
-        }),
-      )
+      ended(() => setState(disconnectedState()))
     }
   }
 

@@ -773,6 +773,7 @@ export function TendApp({
     readBoardPreferences,
   )
   const snapshot = state.snapshot
+  const staleSnapshot = state.status !== "ready" && snapshot !== undefined
   const availableSettings = state.settings
   /* Dark is Tend's default face; light is the choice. Until the shell has
      answered with the settings document — the source of truth — the board
@@ -3602,7 +3603,7 @@ export function TendApp({
               type="button"
               aria-label="Reload all contexts"
               title="Reload all contexts"
-              disabled={reloadBatch !== null}
+              disabled={state.status !== "ready" || reloadBatch !== null}
               onClick={() => {
                 if (reloadBatch !== null) return
                 setReloadFailure(null)
@@ -3664,16 +3665,34 @@ export function TendApp({
         }`}
         aria-label="Home"
         data-phone-depth={phone ? phoneRoute.depth : undefined}
-        inert={fullScreenTakeOver ? true : undefined}
-        {...(overviewOpen && focus === null
-          ? {
-              style: {
+        inert={fullScreenTakeOver || staleSnapshot ? true : undefined}
+        aria-disabled={staleSnapshot || undefined}
+        style={
+          overviewOpen && focus === null
+            ? ({
                 "--overview-scale": overviewScale,
                 "--overview-shift": `${overviewShift}px`,
-              } as CSSProperties,
-              onClickCapture: pressOverviewTile,
-            }
-          : {})}
+              } as CSSProperties)
+            : undefined
+        }
+        onClickCapture={
+          staleSnapshot
+            ? (event) => {
+                event.preventDefault()
+                event.stopPropagation()
+              }
+            : overviewOpen && focus === null
+              ? pressOverviewTile
+              : undefined
+        }
+        onPointerDownCapture={
+          staleSnapshot
+            ? (event) => {
+                event.preventDefault()
+                event.stopPropagation()
+              }
+            : undefined
+        }
       >
         {snapshot === undefined ? (
           /* The whole-window states stand centered, under the mark, the

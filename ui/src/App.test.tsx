@@ -387,6 +387,52 @@ describe("the board", () => {
     )
   })
 
+  test("keeps a stale board visible but prevents its actions until the connection returns", async () => {
+    const context: TendBoardContext = {
+      ...aContext("workers", "Workers"),
+      view: {
+        href: "/v1/views/workers/stale-action",
+        fingerprint: "stale-action",
+      },
+    }
+    const dispatched: string[] = []
+    const client = createFakeTendClient(ready([context]), {
+      fetchViewBundle: async () =>
+        [
+          `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+          `export default (props) => runtime.createElement("button", {`,
+          `  onClick: () => props.dispatch("ship", {}),`,
+          `}, "Ship")`,
+        ].join("\n"),
+      dispatchAction: async (_contextId, action) => {
+        dispatched.push(action)
+        return {}
+      },
+    })
+    const view = renderBoard(client)
+    await waitFor(() => expect(view.getByText("Ship")).toBeDefined())
+
+    act(() =>
+      client.publish({
+        status: "unavailable",
+        issue: {
+          code: "daemon-unavailable",
+          message: "Tend could not be reached. Reconnecting…",
+        },
+        settings: someSettings,
+        snapshot: { revision: 1, contexts: [context] },
+      }),
+    )
+    expect(view.getByText("Ship")).toBeDefined()
+    expect(view.getByRole("alert").textContent).toContain("Reconnecting…")
+    fireEvent.click(view.getByText("Ship"))
+    expect(dispatched).toEqual([])
+
+    act(() => client.publish(ready([context])))
+    fireEvent.click(view.getByText("Ship"))
+    await waitFor(() => expect(dispatched).toEqual(["ship"]))
+  })
+
   test("without a snapshot to fall back on, it says the board is missing", () => {
     const view = renderBoard(createFakeTendClient({
           status: "unavailable",

@@ -335,7 +335,18 @@ describe("a 401 from the network arm", () => {
         code: "daemon-unavailable",
         message: "Tend could not be reached. Reconnecting…",
       })
+      expect(state.snapshot).toEqual({
+        revision: 1,
+        contexts: [],
+        machinePins: [],
+      })
     }
+    await expect(client.sessions.kill("stale-session")).rejects.toThrow(
+      "Tend is reconnecting.",
+    )
+    expect(
+      calls.some((call) => call.path === "/v1/rpc/sessions.kill"),
+    ).toBe(false)
     expect(reported).toEqual(["daemon-unavailable"])
     expect(calls.filter((call) => call.path === "/v1/board/stream")).toHaveLength(
       1 + REOPEN_LADDER_MS.length,
