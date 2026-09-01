@@ -24,8 +24,8 @@ use std::{
     },
 };
 
-use daemon::{DaemonBootstrap, DaemonCoordinator, DaemonOwner};
-use launch_agent::LaunchAgent;
+use daemon::{DaemonBootstrap, DaemonCoordinator, DaemonOwner, DaemonStatus};
+use launch_agent::{LaunchAgent, LaunchAgentActivation};
 use preferences::{PreferencesIssue, PreferencesStore};
 use serde::Serialize;
 use settings::{SettingsIssue, SettingsStore, TendSettings};
@@ -135,6 +135,46 @@ fn cancel_stream_slot(slots: &Mutex<HashMap<String, Arc<AtomicBool>>>, label: &s
     }
 }
 
+#[derive(Debug, Default)]
+struct LifecycleGate {
+    exiting: AtomicBool,
+    transaction: Mutex<()>,
+}
+
+impl LifecycleGate {
+    fn transaction<T>(&self, operation: impl FnOnce() -> T) -> Result<T, ()> {
+        if self.exiting.load(Ordering::Acquire) {
+            return Err(());
+        }
+        let _guard = self.transaction.lock().map_err(|_| ())?;
+        if self.exiting.load(Ordering::Acquire) {
+            return Err(());
+        }
+        Ok(operation())
+    }
+
+    fn exit<T>(&self, operation: impl FnOnce() -> T) -> Result<T, ()> {
+        self.exiting.store(true, Ordering::Release);
+        let _guard = self.transaction.lock().map_err(|_| ())?;
+        Ok(operation())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct DaemonSelection {
+    owner: DaemonOwner,
+    definition_current: bool,
+}
+
+impl DaemonSelection {
+    fn shell() -> Self {
+        Self {
+            owner: DaemonOwner::Shell,
+            definition_current: true,
+        }
+    }
+}
+
 struct NativeState {
     settings: SettingsStore,
     preferences: PreferencesStore,
@@ -143,6 +183,7 @@ struct NativeState {
     linux_daemon_bundle_path: PathBuf,
     linux_artifact_descriptor_path: PathBuf,
     daemon: DaemonCoordinator,
+    daemon_lifecycle: LifecycleGate,
     launch_agent: LaunchAgent,
     attachments: AttachmentManager,
     board_stream_cancellation: Mutex<HashMap<String, Arc<AtomicBool>>>,
@@ -167,6 +208,7 @@ impl NativeState {
             linux_daemon_bundle_path: resource_directory.join("tend-daemon-linux-x64.mjs"),
             linux_artifact_descriptor_path: resource_directory.join("tend-linux-x64.artifact.json"),
             daemon: DaemonCoordinator::default(),
+            daemon_lifecycle: LifecycleGate::default(),
             launch_agent: LaunchAgent::new(&home_directory),
             attachments: AttachmentManager::new(),
             board_stream_cancellation: Mutex::new(HashMap::new()),
@@ -209,9 +251,9 @@ impl NativeState {
         }
     }
 
-    fn refresh_launch_agent(&self, settings: &TendSettings) -> bool {
+    fn refresh_launch_agent(&self, settings: &TendSettings) -> DaemonSelection {
         if cfg!(debug_assertions) {
-            return false;
+            return DaemonSelection::shell();
         }
         let arguments = daemon::daemon_arguments(
             &self.socket_path,
@@ -223,9 +265,19 @@ impl NativeState {
             // gone; unlike a direct shell spawn, it has no live supervisor.
             None,
         );
-        daemon::sidecar_path()
-            .and_then(|program| self.launch_agent.install(&program, &arguments))
-            .is_ok()
+        match daemon::sidecar_path()
+            .and_then(|program| self.launch_agent.install_and_activate(&program, &arguments))
+        {
+            Ok(LaunchAgentActivation::Active) => DaemonSelection {
+                owner: DaemonOwner::LaunchAgent,
+                definition_current: true,
+            },
+            Ok(LaunchAgentActivation::ActiveStale) => DaemonSelection {
+                owner: DaemonOwner::LaunchAgent,
+                definition_current: false,
+            },
+            Err(()) => DaemonSelection::shell(),
+        }
     }
 }
 
@@ -241,23 +293,29 @@ struct NativeBootstrap {
 
 #[tauri::command]
 fn native_bootstrap(state: State<'_, NativeState>) -> Result<NativeBootstrap, SettingsIssue> {
-    let settings = state.settings.load_or_create()?;
-    let login_autostart_enabled = state.refresh_launch_agent(&settings);
-    let daemon = state.daemon.ensure(
-        DaemonOwner::Shell,
-        &state.socket_path,
-        &settings,
-        &state.linux_runtime_path,
-        &state.linux_daemon_bundle_path,
-        &state.linux_artifact_descriptor_path,
-    );
-    Ok(NativeBootstrap {
-        protocol_version: NATIVE_PROTOCOL_VERSION,
-        socket_path: state.socket_path.to_string_lossy().into_owned(),
-        settings,
-        daemon,
-        login_autostart_enabled,
-    })
+    state
+        .daemon_lifecycle
+        .transaction(|| {
+            let settings = state.settings.load_or_create()?;
+            let daemon_selection = state.refresh_launch_agent(&settings);
+            let login_autostart_enabled = daemon_selection.owner == DaemonOwner::LaunchAgent;
+            let daemon = state.daemon.ensure(
+                daemon_selection.owner,
+                &state.socket_path,
+                &settings,
+                &state.linux_runtime_path,
+                &state.linux_daemon_bundle_path,
+                &state.linux_artifact_descriptor_path,
+            );
+            Ok(NativeBootstrap {
+                protocol_version: NATIVE_PROTOCOL_VERSION,
+                socket_path: state.socket_path.to_string_lossy().into_owned(),
+                settings,
+                daemon,
+                login_autostart_enabled,
+            })
+        })
+        .map_err(|()| SettingsIssue::unavailable())?
 }
 
 #[tauri::command]
@@ -270,9 +328,25 @@ fn native_settings_update(
     settings: TendSettings,
     state: State<'_, NativeState>,
 ) -> Result<TendSettings, SettingsIssue> {
-    state.settings.save(&settings)?;
-    state.refresh_launch_agent(&settings);
-    Ok(settings)
+    state
+        .daemon_lifecycle
+        .transaction(|| {
+            state.settings.save(&settings)?;
+            let daemon_selection = state.refresh_launch_agent(&settings);
+            let daemon = state.daemon.ensure(
+                daemon_selection.owner,
+                &state.socket_path,
+                &settings,
+                &state.linux_runtime_path,
+                &state.linux_daemon_bundle_path,
+                &state.linux_artifact_descriptor_path,
+            );
+            if !daemon_selection.definition_current || daemon.status == DaemonStatus::Unavailable {
+                return Err(SettingsIssue::unavailable());
+            }
+            Ok(settings)
+        })
+        .map_err(|()| SettingsIssue::unavailable())?
 }
 
 /* ————— the board as it was left —————
@@ -675,7 +749,9 @@ fn begin_exit_shutdown<R: Runtime>(app: &tauri::AppHandle<R>) {
     remember_window_frame(app);
     begin_shutdown(app);
     if let Some(state) = app.try_state::<NativeState>() {
-        state.daemon.shutdown(&state.socket_path);
+        let _ = state
+            .daemon_lifecycle
+            .exit(|| state.daemon.shutdown(&state.socket_path));
     }
 }
 
@@ -845,12 +921,125 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        MAIN_WINDOW_VISIBILITY_EVENT, NativeBootstrap, TendSettings,
-        hide_main_window_with_visibility, is_openable_web_url, main_window_visibility_event,
-        cancel_stream_slot, prepare_private_data_directory, replace_board_stream_cancellation,
+        LifecycleGate, MAIN_WINDOW_VISIBILITY_EVENT, NativeBootstrap, TendSettings,
+        cancel_stream_slot, hide_main_window_with_visibility, is_openable_web_url,
+        main_window_visibility_event, prepare_private_data_directory,
+        replace_board_stream_cancellation,
     };
     use crate::daemon::{DaemonBootstrap, DaemonStatus};
     use std::collections::HashMap;
+
+    #[test]
+    fn local_daemon_lifecycle_transactions_do_not_overlap() {
+        use std::{
+            sync::{Arc, mpsc},
+            time::Duration,
+        };
+
+        let gate = Arc::new(LifecycleGate::default());
+        let (first_entered_send, first_entered_receive) = mpsc::channel();
+        let (release_first_send, release_first_receive) = mpsc::channel();
+        let first_gate = Arc::clone(&gate);
+        let first = std::thread::spawn(move || {
+            first_gate
+                .transaction(|| {
+                    first_entered_send.send(()).expect("announce first entry");
+                    release_first_receive.recv().expect("release first entry");
+                })
+                .expect("first lifecycle transaction");
+        });
+        first_entered_receive
+            .recv()
+            .expect("first lifecycle transaction entered");
+
+        let (second_attempt_send, second_attempt_receive) = mpsc::channel();
+        let (second_entered_send, second_entered_receive) = mpsc::channel();
+        let second_gate = Arc::clone(&gate);
+        let second = std::thread::spawn(move || {
+            second_attempt_send
+                .send(())
+                .expect("announce second attempt");
+            second_gate
+                .transaction(|| {
+                    second_entered_send.send(()).expect("announce second entry");
+                })
+                .expect("second lifecycle transaction");
+        });
+        second_attempt_receive
+            .recv()
+            .expect("second lifecycle transaction attempted");
+
+        assert!(
+            second_entered_receive
+                .recv_timeout(Duration::from_millis(100))
+                .is_err(),
+            "the second daemon-lifecycle transaction overlapped the first",
+        );
+
+        release_first_send
+            .send(())
+            .expect("release first transaction");
+        second_entered_receive
+            .recv_timeout(Duration::from_secs(1))
+            .expect("second transaction entered after release");
+        first.join().expect("join first lifecycle transaction");
+        second.join().expect("join second lifecycle transaction");
+    }
+
+    #[test]
+    fn lifecycle_exit_waits_for_inflight_work_and_rejects_every_later_transaction() {
+        use std::{
+            sync::{Arc, mpsc},
+            time::Duration,
+        };
+
+        let gate = Arc::new(LifecycleGate::default());
+        let (first_entered_send, first_entered_receive) = mpsc::channel();
+        let (release_first_send, release_first_receive) = mpsc::channel();
+        let first_gate = Arc::clone(&gate);
+        let first = std::thread::spawn(move || {
+            first_gate
+                .transaction(|| {
+                    first_entered_send.send(()).expect("announce first entry");
+                    release_first_receive.recv().expect("release first entry");
+                })
+                .expect("in-flight lifecycle transaction");
+        });
+        first_entered_receive
+            .recv()
+            .expect("in-flight lifecycle transaction entered");
+
+        let (exit_entered_send, exit_entered_receive) = mpsc::channel();
+        let exit_gate = Arc::clone(&gate);
+        let exit = std::thread::spawn(move || {
+            exit_gate
+                .exit(|| exit_entered_send.send(()).expect("announce exit entry"))
+                .expect("lifecycle exit transaction");
+        });
+        while !gate.exiting.load(Ordering::Acquire) {
+            std::thread::yield_now();
+        }
+
+        assert!(
+            gate.transaction(|| panic!("late transaction ran after exit began"))
+                .is_err(),
+        );
+        assert!(
+            exit_entered_receive
+                .recv_timeout(Duration::from_millis(100))
+                .is_err(),
+            "exit overlapped the in-flight lifecycle transaction",
+        );
+
+        release_first_send
+            .send(())
+            .expect("release in-flight transaction");
+        exit_entered_receive
+            .recv_timeout(Duration::from_secs(1))
+            .expect("exit entered after in-flight transaction");
+        first.join().expect("join in-flight transaction");
+        exit.join().expect("join exit transaction");
+    }
 
     #[test]
     fn the_board_may_open_a_web_address() {

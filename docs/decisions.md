@@ -294,11 +294,29 @@ recovery without pairing.
 **Decision:** Once the LaunchAgent is installed and loaded, quitting the Tend
 desktop shell does not shut its daemon down. The service is kept alive and
 restarted after failure; installation loads it immediately rather than waiting
-for a later login. Daemon ownership begins `unknown`, becomes `launch-agent`
-only after installation and activation both succeed, and otherwise becomes
-`shell`. `unknown` and `launch-agent` are preserved during shell exit; only a
-`shell` daemon is retired. Direct development children remain explicitly
-supervised and shut down with their parent.
+for a later login. Daemon ownership begins `unknown` and becomes
+`launch-agent` only after launchd reports the job loaded. A new job must first
+be installed and bootstrapped; an already-loaded job remains `launch-agent`
+owned if refreshing its on-disk definition fails. The failed refresh is not
+allowed to relabel a live launchd-owned process as shell-owned. When no loaded
+job is verified, ownership becomes `shell`. `unknown` and `launch-agent` are
+preserved during shell exit; only a `shell` daemon is retired. Direct
+development children remain explicitly supervised and shut down with their
+parent.
+
+The desired plist and the last definition Tend proved loaded are separate
+durable facts. An unchanged desired plist skips a restart only when its applied
+marker also matches. If an existing job cannot be booted out, Tend preserves
+its launchd ownership but leaves the marker stale so a later bootstrap retries
+the update.
+
+Settings persistence, LaunchAgent refresh, coordinator ownership selection,
+and shell exit run under one process-local lifecycle transaction. Exit marks
+the gate closed before waiting for an in-flight transaction, then shuts down
+against its final owner. Bootstrap or settings work queued after exit is
+rejected. Concurrent commands cannot interleave those phases, let an older
+configuration overwrite the newer owner decision, or retire a service in the
+activation-to-adoption gap.
 
 **Fallback:** A failed LaunchAgent activation preserves today's direct-spawn
 behavior for that app run. Writing a plist alone is not evidence that macOS
@@ -307,6 +325,26 @@ owns the daemon.
 **Behavioral proof required:** A lifecycle test proves shell exit preserves a
 service-owned daemon, and a gated disposable macOS integration proves initial
 load plus restart after process death.
+
+## D014 — A settings save distinguishes durable intent from service application
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** `native_settings_update` writes the desired settings durably, then
+refreshes the selected daemon owner inside the same lifecycle transaction. It
+returns success only when that owner is available and a LaunchAgent definition,
+when used, is the definition Tend proved applied. A failed application returns
+an error but leaves the desired settings durable so the next serialized
+bootstrap or save can retry it.
+
+**Why:** Reporting a settings save as successful while launchd is known to be
+running stale arguments makes the UI and daemon disagree. Rolling ownership
+back to the shell would be worse because it can create or retire the wrong
+process.
+
+**Behavioral proof required:** A refused reload reports `active-stale`, keeps
+launchd ownership, and a later identical attempt reloads the desired definition
+instead of treating the written plist as already applied.
 
 ## In-flight decisions
 

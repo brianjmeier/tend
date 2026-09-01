@@ -716,6 +716,9 @@ impl DaemonCoordinator {
             Ok(guard) => guard,
             Err(_) => return DaemonBootstrap::unavailable(),
         };
+        if state.shutdown_started {
+            return DaemonBootstrap::unavailable();
+        }
         state.owner = owner;
         let spawn_in_progress = match state.spawned_child.as_mut() {
             None => false,
@@ -754,6 +757,14 @@ impl DaemonCoordinator {
                         // one did, and let the renderer name the skew.
                         return DaemonBootstrap::joined();
                     }
+                }
+                if owner == DaemonOwner::LaunchAgent {
+                    // Activation was already handed to launchd before ensure.
+                    // A refused socket here is startup in flight; spawning a
+                    // child from the shell would create a competing owner.
+                    state.last_spawn_attempt = Some(Instant::now());
+                    state.spawned_child = None;
+                    return DaemonBootstrap::spawned();
                 }
                 let arguments = daemon_arguments(
                     socket_path,
@@ -875,6 +886,71 @@ mod tests {
             ),
             EnsureAction::Spawn,
         );
+    }
+
+    #[test]
+    fn a_launch_agent_owner_waits_for_its_service_instead_of_spawning_a_competitor() {
+        let directory = fixture_directory("launch-agent-startup");
+        let socket_path = directory.join("tend.sock");
+        let coordinator = super::DaemonCoordinator::default();
+        let settings = TendSettings {
+            appearance: Default::default(),
+            contexts_directory: directory.join("contexts").to_string_lossy().into_owned(),
+            repository_path: None,
+            context_order: Default::default(),
+            board_enabled: None,
+        };
+
+        let outcome = coordinator.ensure(
+            super::DaemonOwner::LaunchAgent,
+            &socket_path,
+            &settings,
+            Path::new("/runtime/bun.gz"),
+            Path::new("/runtime/daemon.mjs"),
+            Path::new("/runtime/artifact.json"),
+        );
+
+        assert_eq!(outcome.status, super::DaemonStatus::Spawned);
+        let state = coordinator.state.lock().expect("inspect coordinator state");
+        assert_eq!(state.owner, super::DaemonOwner::LaunchAgent);
+        assert!(
+            state.spawned_child.is_none(),
+            "the shell spawned a second daemon while launchd owned startup",
+        );
+
+        std::fs::remove_dir_all(directory).expect("remove startup fixture");
+    }
+
+    #[test]
+    fn a_coordinator_that_began_shutdown_refuses_later_ensure_work() {
+        let directory = fixture_directory("ensure-after-shutdown");
+        let socket_path = directory.join("tend.sock");
+        let coordinator = super::DaemonCoordinator::default();
+        coordinator.shutdown(&socket_path);
+        let settings = TendSettings {
+            appearance: Default::default(),
+            contexts_directory: directory.join("contexts").to_string_lossy().into_owned(),
+            repository_path: None,
+            context_order: Default::default(),
+            board_enabled: None,
+        };
+
+        let outcome = coordinator.ensure(
+            super::DaemonOwner::Shell,
+            &socket_path,
+            &settings,
+            Path::new("/runtime/bun.gz"),
+            Path::new("/runtime/daemon.mjs"),
+            Path::new("/runtime/artifact.json"),
+        );
+
+        assert_eq!(outcome.status, super::DaemonStatus::Unavailable);
+        let state = coordinator.state.lock().expect("inspect coordinator state");
+        assert_eq!(state.owner, super::DaemonOwner::Unknown);
+        assert!(state.spawned_child.is_none());
+        assert!(state.last_spawn_attempt.is_none());
+
+        std::fs::remove_dir_all(directory).expect("remove shutdown fixture");
     }
 
     #[test]
