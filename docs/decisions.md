@@ -1007,6 +1007,60 @@ The module fsyncs and verifies the generation, publishes it atomically, and
 writes the exact versioned receipt last. Retry adopts a matching receipt and
 refuses a conflict; it never remigrates standing authoritative state.
 
+The existing private persistent-root provision transaction is the only
+migration serializer; migration does not introduce a second lock protocol.
+Its exact 32-hex transaction token names the unpublished state generation and
+receipt temporary. While holding that Linux `flock`, retry validates and
+discards only bounded, exact `state.incoming-<token>` generations left before
+publication. Cleanup re-proves the private parent and captured generation
+device/inode before recursive removal. A mismatched or unsafe reserved entry is
+preserved and refused. Tend observes a conflicting target before cleanup and,
+while the target is absent, observes a conflicting receipt before cleanup.
+Once an exact target marker proves persistent authority, abandoned stages may
+be cleaned before a later foreign-receipt refusal.
+No per-stage owner journal is added: after the exclusive transaction lock has
+drained admitted commands, every matching generation is necessarily abandoned;
+a journal would duplicate the already proven lock-holder protocol without
+adding another ownership fact.
+
+Immediately after verifying the unpublished payload and before publishing it,
+the module writes and fsyncs one byte-exact private
+`.tend-state-migration-v1.json` authority marker inside the generation. It
+names only the migration version, uid, legacy source, and persistent target.
+The marker is not a historical content hash: once published, a fallback bridge
+or daemon may legitimately update state and rebuild derived caches. A final
+`state` directory with that exact marker proves that authority already crossed
+the rename/outer-receipt crash gap; retry validates current private structural
+safety and typed conversation paths, then repairs only the outer receipt even
+when the legacy `/tmp` root no longer exists. A final directory without the
+exact marker is a conflict and is never adopted or overwritten.
+
+Every published generation contains a private, decodable
+`state-document.json`. If the legacy bridge has not written one yet, migration
+publishes the canonical empty document rather than making absence meaningful.
+After the marker-bearing generation is renamed, a missing or corrupt document
+is a persistent-authority failure: it cannot repair admission, but it can never
+authorize rollback to stale legacy bytes.
+
+The outer receipt is published without replacement: Tend fsyncs an exclusive
+same-directory temporary, hard-links it to the absent final name, fsyncs the
+parent, removes the temporary link, fsyncs again, and requires the final file
+to have exactly one link. A standing final wins the race and is only adopted
+when byte-exact. Retry recognizes the precise crash state where final and
+temporary are the same private two-link inode, removes only the temporary
+link, and revalidates the final receipt. It never overwrites foreign bytes.
+One pure authority-contract module constructs the exact marker and receipt
+paths and bytes for both the migration engine and systemd admission plan; the
+service does not import or duplicate the filesystem migration engine.
+
+Compatibility validation distinguishes the old and new mode contracts. The
+legacy root itself must still be the exact owner-held private root, but files
+and directories beneath it may carry `0644`/`0755` from the old login umask;
+they must be owner-held, nonsymlink, and of the expected regular/directory
+type. The unpublished target normalizes them to `0600`/`0700`. Every
+current-package bridge that can write persistent state runs with umask `077`,
+so post-publication writes remain admissible on retry.
+
 Authority changes at persistent-state publication. Before publication, failure
 restarts the proven bridge against untouched legacy state. After publication,
 persistent state is authoritative: service failure stops only the exactly
@@ -1015,6 +1069,21 @@ stable socket. Tend never copies target state backward or restarts against the
 now-stale legacy document, because terminal agents or a phone may write as soon
 as that socket reopens. A retry after lost SSH adopts the exact service and
 receipt rather than replaying migration.
+
+Failures are classified from a fresh filesystem observation, never an
+in-memory `published` flag: exact target marker means persistent authority;
+absent target and receipt with a valid legacy root means legacy authority;
+receipt without target, target without the exact marker, or an unsafe root is
+a conflict. Operation and cleanup failures are preserved together.
+
+The systemd unit admits the daemon only when the persistent root and state
+directory are exact private directories, the marker and receipt have their
+byte-exact digests, and marker, receipt, and required state document are
+owner-held `0600` single-link regular files. Unit bytes and their parent
+directory are explicitly synced before installation can report success. These
+receipt, migration, and systemd contracts exist only for remote-context
+devboxes. A local context retains its existing `Phone → Relay → Mac` owner path
+without acquiring a remote state directory or user-service dependency.
 
 **Why:** The old `/tmp` root mixed lifecycle files with product data. A raw copy
 would leave absolute conversation paths pointing at data that disappears on

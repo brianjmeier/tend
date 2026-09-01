@@ -7,6 +7,10 @@ import {
   type RemoteDaemonPlan,
 } from "./remote-daemon-plan"
 import { remoteUserCommand } from "./machine-ssh"
+import {
+  remoteStateMigrationMarkerV1,
+  remoteStateMigrationReceiptV1,
+} from "./remote-state-migration-contract"
 
 const UNIT_NAME = "dev.michiadas.tend.daemon.service"
 const PREPARE_RUNTIME_DIRECTORY =
@@ -15,17 +19,24 @@ const PREPARE_RUNTIME_DIRECTORY =
   '[ -d "$runtime" ]; [ ! -L "$runtime" ]; ' +
   '[ "$(stat -c %u "$runtime")" = "$uid" ]; ' +
   '[ "$(stat -c %a "$runtime")" = 700 ]'
-const VALIDATE_MIGRATION_RECEIPT =
-  'set -eu; receipt=$1; uid=$2; expected_digest=$3; expected_bytes=$4; ' +
-  '[ -f "$receipt" ]; [ ! -L "$receipt" ]; ' +
-  'receipt_uid=$(stat -c %u "$receipt" 2>/dev/null || stat -f %u "$receipt"); ' +
-  'receipt_mode=$(stat -c %a "$receipt" 2>/dev/null || stat -f %Lp "$receipt"); ' +
-  'receipt_links=$(stat -c %h "$receipt" 2>/dev/null || stat -f %l "$receipt"); ' +
-  'receipt_bytes=$(stat -c %s "$receipt" 2>/dev/null || stat -f %z "$receipt"); ' +
-  'if command -v sha256sum >/dev/null 2>&1; then receipt_digest=$(sha256sum "$receipt" | cut -d " " -f 1); else receipt_digest=$(shasum -a 256 "$receipt" | cut -d " " -f 1); fi; ' +
-  '[ "$receipt_uid" = "$uid" ]; [ "$receipt_mode" = 600 ]; ' +
-  '[ "$receipt_links" = 1 ]; [ "$receipt_bytes" = "$expected_bytes" ]; ' +
-  '[ "$receipt_digest" = "$expected_digest" ]'
+const VALIDATE_MIGRATION_AUTHORITY =
+  'set -eu; receipt=$1; state=$2; marker=$3; document=$4; uid=$5; receipt_digest=$6; receipt_bytes=$7; marker_digest=$8; marker_bytes=$9; ' +
+  'root=$(dirname "$state"); ' +
+  '[ "$receipt" = "$root/state-migration-v1.receipt" ]; ' +
+  '[ "$marker" = "$state/.tend-state-migration-v1.json" ]; ' +
+  '[ "$document" = "$state/state-document.json" ]; ' +
+  'file_uid() { stat -c %u "$1" 2>/dev/null || stat -f %u "$1"; }; ' +
+  'file_mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }; ' +
+  'file_links() { stat -c %h "$1" 2>/dev/null || stat -f %l "$1"; }; ' +
+  'file_size() { stat -c %s "$1" 2>/dev/null || stat -f %z "$1"; }; ' +
+  'file_digest() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d " " -f 1; else shasum -a 256 "$1" | cut -d " " -f 1; fi; }; ' +
+  'validate_directory() { [ -d "$1" ]; [ ! -L "$1" ]; [ "$(file_uid "$1")" = "$uid" ]; [ "$(file_mode "$1")" = 700 ]; }; ' +
+  'validate_file() { [ -f "$1" ]; [ ! -L "$1" ]; [ "$(file_uid "$1")" = "$uid" ]; [ "$(file_mode "$1")" = 600 ]; [ "$(file_links "$1")" = 1 ]; }; ' +
+  'validate_directory "$root"; validate_directory "$state"; ' +
+  'validate_file "$receipt"; validate_file "$marker"; validate_file "$document"; ' +
+  '[ "$(file_size "$receipt")" = "$receipt_bytes" ]; [ "$(file_digest "$receipt")" = "$receipt_digest" ]; ' +
+  '[ "$(file_size "$marker")" = "$marker_bytes" ]; [ "$(file_digest "$marker")" = "$marker_digest" ]; ' +
+  '[ "$(file_size "$document")" -gt 0 ]'
 
 const INSTALL_USER_SERVICE = `set -eu
 home=$1
@@ -95,6 +106,10 @@ file_digest() {
   fi
 }
 
+sync_path() {
+  sync -f "$1"
+}
+
 validate_directory() {
   directory=$1
   [ -d "$directory" ]
@@ -129,6 +144,7 @@ dd of="$stage" bs=65536 conv=notrunc 2>/dev/null
 [ "$(file_identity "$stage")" = "$stage_identity" ]
 [ "$(file_size "$stage")" = "$expected_bytes" ]
 [ "$(file_digest "$stage")" = "$expected_digest" ]
+sync_path "$stage"
 
 step=standing-unit-validation
 validate_unit() {
@@ -144,6 +160,7 @@ validate_unit() {
 
 if [ -e "$unit" ] || [ -L "$unit" ]; then
   validate_unit
+  sync_path "$unit_directory"
   exit 0
 fi
 
@@ -151,9 +168,11 @@ step=unit-publish
 mv -n -- "$stage" "$unit"
 if [ -e "$stage" ] || [ -L "$stage" ]; then
   validate_unit
+  sync_path "$unit_directory"
   exit 0
 fi
 stage_owned=0
+sync_path "$unit_directory"
 step=published-unit-validation
 [ -f "$unit" ]
 [ ! -L "$unit" ]
@@ -187,6 +206,11 @@ export type RemoteUserServicePlan = Readonly<{
     unitPath: string
     unitText: string
     runtimePreparation: readonly string[]
+    stateDocumentPath: string
+    migrationMarker: Readonly<{
+      path: string
+      text: string
+    }>
     migrationReceipt: Readonly<{
       path: string
       text: string
@@ -255,23 +279,36 @@ export const createRemoteUserServicePlan = (input: {
 
   const unitDirectory = `${input.remoteHome}/.config/systemd/user`
   const unitPath = `${unitDirectory}/${UNIT_NAME}`
-  const migrationReceiptPath = `${daemon.root}/state-migration-v1.receipt`
-  const migrationReceiptText = `tend-remote-state-migration-v1
-uid ${input.remoteUid}
-state ${daemon.stateDirectory}
-`
+  const migrationReceipt = remoteStateMigrationReceiptV1({
+    remoteUid: input.remoteUid,
+    persistentStateDirectory: daemon.stateDirectory,
+  })
   const migrationReceiptDigest = createHash("sha256")
-    .update(migrationReceiptText)
+    .update(migrationReceipt.text)
     .digest("hex")
+  const migrationMarker = remoteStateMigrationMarkerV1({
+    remoteUid: input.remoteUid,
+    legacyStateDirectory: `/tmp/tend-daemon-${input.remoteUid}`,
+    persistentStateDirectory: daemon.stateDirectory,
+  })
+  const migrationMarkerDigest = createHash("sha256")
+    .update(migrationMarker.text)
+    .digest("hex")
+  const stateDocumentPath = `${daemon.stateDirectory}/state-document.json`
   const receiptValidation = [
     "/bin/sh",
     "-c",
-    VALIDATE_MIGRATION_RECEIPT,
+    VALIDATE_MIGRATION_AUTHORITY,
     "tend-user-service-receipt",
-    migrationReceiptPath,
+    migrationReceipt.path,
+    daemon.stateDirectory,
+    migrationMarker.path,
+    stateDocumentPath,
     input.remoteUid,
     migrationReceiptDigest,
-    String(Buffer.byteLength(migrationReceiptText)),
+    String(Buffer.byteLength(migrationReceipt.text)),
+    migrationMarkerDigest,
+    String(Buffer.byteLength(migrationMarker.text)),
   ]
   const runtimePreparation = [
     "/bin/sh",
@@ -284,7 +321,7 @@ state ${daemon.stateDirectory}
   const unitText = `[Unit]
 Description=Tend remote daemon
 StartLimitIntervalSec=0
-ConditionPathExists=${systemdWord(migrationReceiptPath)}
+ConditionPathExists=${systemdWord(migrationReceipt.path)}
 
 [Service]
 Type=simple
@@ -314,9 +351,10 @@ WantedBy=default.target
       unitPath,
       unitText,
       runtimePreparation,
+      stateDocumentPath,
+      migrationMarker,
       migrationReceipt: {
-        path: migrationReceiptPath,
-        text: migrationReceiptText,
+        ...migrationReceipt,
         validation: receiptValidation,
       },
     },

@@ -1,7 +1,33 @@
 import { describe, expect, test } from "bun:test"
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
 
-import { rewriteRemoteStateDocumentV1 } from "./remote-state-migration"
+import {
+  migrateRemoteStateV1,
+  REMOTE_STATE_MIGRATION_MANIFEST,
+  RemoteStateMigrationFailure,
+  rewriteRemoteStateDocumentV1,
+} from "./remote-state-migration"
+import { createRemoteUserServicePlan } from "./remote-user-service"
+import { gatewayDocumentAt, type GatewayDocument } from "./phone-gateway"
+import type { ContextHost } from "./context-hosting"
+import { digestEncodedContextTransferFiles } from "./context-transfer"
+import { startRemoteHostingController } from "./remote-hosting"
 import type { SessionRecord, StateDocument } from "./state-document"
+import { openStateWriter, STATE_DOCUMENT_FILENAME } from "./state-writer"
 
 const sourceRoot = "/tmp/tend-daemon-1000"
 const targetState = "/home/brian/.local/share/dev.michiadas.tend/state"
@@ -66,6 +92,195 @@ const document = (): StateDocument => ({
   },
   retainedInvocations: ["inv-1"],
 })
+
+const privateFile = async (path: string, contents: string): Promise<void> => {
+  await writeFile(path, contents, { mode: 0o600 })
+}
+
+const gatewayFixture: GatewayDocument = {
+  enabled: true,
+  port: 7421,
+  devices: [
+    {
+      id: "phone-1",
+      name: "Brian's phone",
+      credential: { kind: "secret", digest: "f".repeat(64) },
+      pairedAt: "2026-09-01T00:00:00.000Z",
+      lastSeenVia: "away",
+    },
+  ],
+  home: { id: "a".repeat(26), secret: "s".repeat(32) },
+}
+
+const hostingRecoveryStub = {
+  declaredFacts: () => undefined,
+  tick: async () => {},
+  reload: async () => {
+    throw new Error("The staging-only fixture must not reload a context.")
+  },
+} as unknown as ContextHost
+
+const hostedSyncInput = () => {
+  const files = [
+    {
+      path: "tend.context.ts",
+      contents: Buffer.from("export default { id: 'workers' }\n").toString(
+        "base64",
+      ),
+    },
+  ]
+  return {
+    machineId: "brian@dev.internal",
+    contextId: "workers",
+    fingerprint: "hosted-fingerprint-v1",
+    transferDigest: digestEncodedContextTransferFiles(files),
+    files,
+  }
+}
+
+const createRecoverableHostedStage = async (input: {
+  stateDirectory: string
+  contextsRoot: string
+}): Promise<ReturnType<typeof hostedSyncInput>> => {
+  await rm(input.contextsRoot, { recursive: true, force: true })
+  await mkdir(input.contextsRoot, { mode: 0o700 })
+  await rm(join(input.stateDirectory, "hosted-staging"), {
+    recursive: true,
+    force: true,
+  })
+  const writer = await openStateWriter({ stateDirectory: input.stateDirectory })
+  const controller = startRemoteHostingController({
+    stateDirectory: input.stateDirectory,
+    contextsRoot: input.contextsRoot,
+    machineId: "brian@dev.internal",
+    hosting: hostingRecoveryStub,
+    writer,
+  })
+  const sync = hostedSyncInput()
+  try {
+    await controller.sync(sync)
+  } finally {
+    await controller.stop()
+    await writer.close()
+  }
+  return sync
+}
+
+const filesystemDocument = (legacy: string): StateDocument => {
+  const active = conversation("active")
+  const archived = conversation("archived")
+  const rebase = (session: SessionRecord): SessionRecord => {
+    if (session.run?.kind !== "conversation") {
+      throw new Error("The migration fixture needs a conversation.")
+    }
+    const oldFile = session.run.sessionFile
+    const newFile = oldFile.replace(sourceRoot, legacy)
+    return {
+      ...session,
+      launch: {
+        ...session.launch,
+        args: session.launch.args?.map((argument) =>
+          argument === oldFile ? newFile : argument,
+        ),
+      },
+      run: { ...session.run, sessionFile: newFile },
+    }
+  }
+  return {
+    ...document(),
+    contexts: [
+      {
+        ...document().contexts[0]!,
+        sessions: [rebase(active)],
+      },
+    ],
+    archived: [{ contextId: "workers", session: rebase(archived) }],
+  }
+}
+
+const directorySnapshot = async (root: string): Promise<unknown> => {
+  const visit = async (directory: string, prefix: string): Promise<unknown[]> => {
+    const entries = await readdir(directory, { withFileTypes: true })
+    entries.sort((left, right) => left.name.localeCompare(right.name))
+    const snapshot: unknown[] = []
+    for (const entry of entries) {
+      const path = join(directory, entry.name)
+      const logical = prefix.length === 0 ? entry.name : `${prefix}/${entry.name}`
+      const standing = await lstat(path)
+      if (entry.isDirectory()) {
+        snapshot.push({
+          path: logical,
+          kind: "directory",
+          mode: standing.mode & 0o777,
+          entries: await visit(path, logical),
+        })
+      } else {
+        snapshot.push({
+          path: logical,
+          kind: entry.isFile() ? "file" : "other",
+          mode: standing.mode & 0o777,
+          bytes: Buffer.from(await readFile(path)).toString("base64"),
+        })
+      }
+    }
+    return snapshot
+  }
+  return visit(root, "")
+}
+
+const createFilesystemWorld = async () => {
+  const legacy = await mkdtemp("/tmp/tend-migration-legacy-")
+  const remoteHome = await mkdtemp(join(tmpdir(), "tend-migration-home-"))
+  const remoteUid = String((await stat(remoteHome)).uid)
+  const service = createRemoteUserServicePlan({
+    remoteUid,
+    remoteHome,
+    machineId: "brian@dev.internal",
+  })
+  await mkdir(service.daemon.root, { recursive: true, mode: 0o700 })
+  await chmod(service.daemon.root, 0o700)
+  const durableDirectories = [
+    "conversations",
+    "contexts/workers",
+    "context-pins/workers",
+    "hosted-staging/.incoming-interrupted",
+  ]
+  for (const directory of durableDirectories) {
+    await mkdir(join(legacy, directory), { recursive: true, mode: 0o700 })
+  }
+  await mkdir(join(legacy, "context-builds/derived"), {
+    recursive: true,
+    mode: 0o700,
+  })
+  await mkdir(join(legacy, "program-adapters-v1"), {
+    mode: 0o700,
+  })
+  await mkdir(join(legacy, "artifacts"), { mode: 0o700 })
+  await privateFile(
+    join(legacy, STATE_DOCUMENT_FILENAME),
+    `${JSON.stringify(filesystemDocument(legacy), null, 2)}\n`,
+  )
+  await privateFile(join(legacy, "conversations/active.jsonl"), "active\n")
+  await privateFile(join(legacy, "conversations/archived.jsonl"), "archived\n")
+  await privateFile(join(legacy, "contexts/workers/tend.context.ts"), "context\n")
+  await privateFile(join(legacy, "context-pins/workers/pin.json"), "pin\n")
+  await privateFile(
+    join(legacy, "hosted-staging/.incoming-interrupted/manifest.json"),
+    "staged\n",
+  )
+  await gatewayDocumentAt(legacy).save(gatewayFixture)
+  await privateFile(join(legacy, "relay.url"), "https://relay.example\n")
+  await privateFile(join(legacy, "context-builds/derived/cache"), "derived\n")
+  await privateFile(join(legacy, "program-adapters-v1/pi.ts"), "derived\n")
+  await privateFile(join(legacy, "artifacts/runtime"), "lifecycle\n")
+  await privateFile(join(legacy, "tend.sock"), "runtime\n")
+  await privateFile(join(legacy, "tend.sock.lock"), "runtime\n")
+  await chmod(join(legacy, STATE_DOCUMENT_FILENAME), 0o644)
+  await chmod(join(legacy, "gateway.json"), 0o644)
+  await chmod(join(legacy, "context-pins"), 0o755)
+  await chmod(join(legacy, "context-pins/workers"), 0o755)
+  return { legacy, remoteHome, remoteUid, service }
+}
 
 describe("remote durable-state migration", () => {
   test("only typed active and archived conversation paths move to persistent state", () => {
@@ -147,6 +362,687 @@ describe("remote durable-state migration", () => {
           document: refused,
         }),
       ).toThrow("The remote state migration was refused.")
+    }
+  })
+
+  test("publishes one verified durable generation while legacy rollback bytes stay untouched", async () => {
+    const world = await createFilesystemWorld()
+    const target = world.service.daemon.stateDirectory
+    const retiredLegacy = `${world.legacy}.retired`
+    const hostedSync = await createRecoverableHostedStage({
+      stateDirectory: world.legacy,
+      contextsRoot: join(world.legacy, "contexts"),
+    })
+    const sourceBefore = await directorySnapshot(world.legacy)
+
+    try {
+      await expect(
+        migrateRemoteStateV1({
+          remoteUid: world.remoteUid,
+          legacyStateDirectory: world.legacy,
+          persistentStateDirectory: target,
+          migrationReceipt: world.service.service.migrationReceipt,
+          stageToken: "a".repeat(32),
+          boundedLegacyRootOverride: world.legacy,
+        }),
+      ).resolves.toEqual({ kind: "published" })
+
+      expect(await directorySnapshot(world.legacy)).toEqual(sourceBefore)
+      expect(await readFile(world.service.service.migrationReceipt.path, "utf8")).toBe(
+        world.service.service.migrationReceipt.text,
+      )
+      expect(await gatewayDocumentAt(target).load()).toEqual(gatewayFixture)
+      expect(await Bun.file(join(target, REMOTE_STATE_MIGRATION_MANIFEST)).exists()).toBe(
+        true,
+      )
+      for (const durable of [
+        "context-pins/workers/pin.json",
+        "gateway.json",
+        "relay.url",
+      ]) {
+        expect(await Bun.file(join(target, durable)).exists()).toBe(true)
+      }
+      expect((await lstat(join(target, "contexts"))).isDirectory()).toBe(true)
+      expect(
+        (await lstat(join(target, "hosted-staging"))).isDirectory(),
+      ).toBe(true)
+      for (const excluded of [
+        "context-builds",
+        "program-adapters-v1",
+        "artifacts",
+        "tend.sock",
+        "tend.sock.lock",
+      ]) {
+        expect(await Bun.file(join(target, excluded)).exists()).toBe(false)
+      }
+      expect((await lstat(join(target, STATE_DOCUMENT_FILENAME))).mode & 0o777).toBe(
+        0o600,
+      )
+      expect((await lstat(join(target, "gateway.json"))).mode & 0o777).toBe(
+        0o600,
+      )
+      expect((await lstat(join(target, "context-pins"))).mode & 0o777).toBe(
+        0o700,
+      )
+
+      await rename(world.legacy, retiredLegacy)
+      const writer = await openStateWriter({ stateDirectory: target })
+      const hosted = startRemoteHostingController({
+        stateDirectory: target,
+        contextsRoot: join(target, "contexts"),
+        machineId: "brian@dev.internal",
+        hosting: hostingRecoveryStub,
+        writer,
+      })
+      try {
+        await hosted.ready()
+        const stagedBefore = await directorySnapshot(
+          join(target, "hosted-staging"),
+        )
+        await expect(hosted.sync(hostedSync)).resolves.toEqual({
+          fingerprint: hostedSync.fingerprint,
+          transferDigest: hostedSync.transferDigest,
+          activeFingerprint: null,
+        })
+        expect(await directorySnapshot(join(target, "hosted-staging"))).toEqual(
+          stagedBefore,
+        )
+        const active = writer.current().contexts[0]!.sessions[0]!
+        const archived = writer.current().archived[0]!.session
+        expect(active.run?.kind === "conversation" && active.run.sessionFile).toBe(
+          join(target, "conversations/active.jsonl"),
+        )
+        expect(archived.run?.kind === "conversation" && archived.run.sessionFile).toBe(
+          join(target, "conversations/archived.jsonl"),
+        )
+        expect(await readFile((active.run as { sessionFile: string }).sessionFile, "utf8")).toBe(
+          "active\n",
+        )
+        expect(await readFile((archived.run as { sessionFile: string }).sessionFile, "utf8")).toBe(
+          "archived\n",
+        )
+      } finally {
+        await hosted.stop()
+        await writer.close()
+      }
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
+      await rm(retiredLegacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("a crash after state publication adopts target authority without recopying legacy", async () => {
+    const world = await createFilesystemWorld()
+    const target = world.service.daemon.stateDirectory
+    const originalActive = "active\n"
+    const retiredLegacy = `${world.legacy}.unavailable`
+    try {
+      const publicationFailure = await migrateRemoteStateV1({
+          remoteUid: world.remoteUid,
+          legacyStateDirectory: world.legacy,
+          persistentStateDirectory: target,
+          migrationReceipt: world.service.service.migrationReceipt,
+          stageToken: "b".repeat(32),
+          boundedLegacyRootOverride: world.legacy,
+          afterStatePublication: () => {
+            throw new Error("lost ssh after publication")
+          },
+        }).catch((error: unknown) => error)
+      expect(publicationFailure).toBeInstanceOf(RemoteStateMigrationFailure)
+      expect(
+        (publicationFailure as RemoteStateMigrationFailure).authority,
+      ).toBe("persistent")
+      expect(
+        (publicationFailure as RemoteStateMigrationFailure).cause,
+      ).toEqual(new Error("lost ssh after publication"))
+      expect((await lstat(target)).isDirectory()).toBe(true)
+      expect(
+        await Bun.file(world.service.service.migrationReceipt.path).exists(),
+      ).toBe(false)
+
+      const publishedWriter = await openStateWriter({ stateDirectory: target })
+      await publishedWriter.write((standing) => ({
+        ...standing,
+        contexts: standing.contexts.map((context) => ({
+          ...context,
+          title: "written after publication",
+        })),
+      }))
+      await publishedWriter.close()
+      await chmod(join(target, STATE_DOCUMENT_FILENAME), 0o600)
+      await mkdir(join(target, "context-builds/rebuilt"), {
+        recursive: true,
+        mode: 0o700,
+      })
+      await privateFile(
+        join(target, "context-builds/rebuilt/cache"),
+        "derived after publication\n",
+      )
+      await mkdir(join(target, "program-adapters-v1"), { mode: 0o700 })
+      await privateFile(
+        join(target, "program-adapters-v1/pi-extension.ts"),
+        "adapter rebuilt after publication\n",
+      )
+      await privateFile(
+        join(world.legacy, "conversations/active.jsonl"),
+        "stale legacy mutation\n",
+      )
+      await rename(world.legacy, retiredLegacy)
+      await expect(
+        migrateRemoteStateV1({
+          remoteUid: world.remoteUid,
+          legacyStateDirectory: world.legacy,
+          persistentStateDirectory: target,
+          migrationReceipt: world.service.service.migrationReceipt,
+          stageToken: "c".repeat(32),
+          boundedLegacyRootOverride: world.legacy,
+        }),
+      ).resolves.toEqual({ kind: "adopted" })
+      expect(await readFile(join(target, "conversations/active.jsonl"), "utf8")).toBe(
+        originalActive,
+      )
+      expect(await readFile(world.service.service.migrationReceipt.path, "utf8")).toBe(
+        world.service.service.migrationReceipt.text,
+      )
+      const adoptedWriter = await openStateWriter({ stateDirectory: target })
+      expect(adoptedWriter.current().contexts[0]!.title).toBe(
+        "written after publication",
+      )
+      await adoptedWriter.close()
+      expect(
+        await readFile(join(target, "context-builds/rebuilt/cache"), "utf8"),
+      ).toBe("derived after publication\n")
+      expect(
+        await readFile(
+          join(target, "program-adapters-v1/pi-extension.ts"),
+          "utf8",
+        ),
+      ).toBe("adapter rebuilt after publication\n")
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
+      await rm(retiredLegacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("a legacy root without a state document publishes an explicit empty state", async () => {
+    const world = await createFilesystemWorld()
+    const target = world.service.daemon.stateDirectory
+    try {
+      await rm(join(world.legacy, STATE_DOCUMENT_FILENAME))
+
+      await expect(
+        migrateRemoteStateV1({
+          remoteUid: world.remoteUid,
+          legacyStateDirectory: world.legacy,
+          persistentStateDirectory: target,
+          migrationReceipt: world.service.service.migrationReceipt,
+          stageToken: "3".repeat(32),
+          boundedLegacyRootOverride: world.legacy,
+        }),
+      ).resolves.toEqual({ kind: "published" })
+
+      const writer = await openStateWriter({ stateDirectory: target })
+      try {
+        expect(writer.current()).toEqual({
+          revision: 0,
+          contexts: [],
+          archived: [],
+          invocations: {},
+          retainedInvocations: [],
+        })
+      } finally {
+        await writer.close()
+      }
+      expect(
+        (await lstat(join(target, STATE_DOCUMENT_FILENAME))).mode & 0o777,
+      ).toBe(0o600)
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("an exact published marker without its required state stays persistent but cannot repair admission", async () => {
+    const world = await createFilesystemWorld()
+    const target = world.service.daemon.stateDirectory
+    try {
+      await migrateRemoteStateV1({
+        remoteUid: world.remoteUid,
+        legacyStateDirectory: world.legacy,
+        persistentStateDirectory: target,
+        migrationReceipt: world.service.service.migrationReceipt,
+        stageToken: "4".repeat(32),
+        boundedLegacyRootOverride: world.legacy,
+        afterStatePublication: () => {
+          throw new Error("receipt gap")
+        },
+      }).catch(() => undefined)
+      await rm(join(target, STATE_DOCUMENT_FILENAME))
+
+      const failure = await migrateRemoteStateV1({
+        remoteUid: world.remoteUid,
+        legacyStateDirectory: world.legacy,
+        persistentStateDirectory: target,
+        migrationReceipt: world.service.service.migrationReceipt,
+        stageToken: "5".repeat(32),
+        boundedLegacyRootOverride: world.legacy,
+      }).catch((error: unknown) => error)
+
+      expect(failure).toBeInstanceOf(RemoteStateMigrationFailure)
+      expect((failure as RemoteStateMigrationFailure).authority).toBe(
+        "persistent",
+      )
+      expect(
+        await Bun.file(world.service.service.migrationReceipt.path).exists(),
+      ).toBe(false)
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("a pre-publication failure keeps legacy authority and cleans its unpublished generation", async () => {
+    const world = await createFilesystemWorld()
+    const target = world.service.daemon.stateDirectory
+    const sourceBefore = await directorySnapshot(world.legacy)
+    try {
+      const failure = await migrateRemoteStateV1({
+        remoteUid: world.remoteUid,
+        legacyStateDirectory: world.legacy,
+        persistentStateDirectory: target,
+        migrationReceipt: world.service.service.migrationReceipt,
+        stageToken: "d".repeat(32),
+        boundedLegacyRootOverride: world.legacy,
+        beforeStatePublication: () => {
+          throw new Error("stop before authority switch")
+        },
+      }).catch((error: unknown) => error)
+
+      expect(failure).toBeInstanceOf(RemoteStateMigrationFailure)
+      expect((failure as RemoteStateMigrationFailure).authority).toBe(
+        "legacy",
+      )
+      expect(await directorySnapshot(world.legacy)).toEqual(sourceBefore)
+      expect(await Bun.file(target).exists()).toBe(false)
+      expect(
+        await Bun.file(world.service.service.migrationReceipt.path).exists(),
+      ).toBe(false)
+      expect(
+        (await readdir(world.service.daemon.root)).some((entry) =>
+          entry.startsWith("state.incoming-"),
+        ),
+      ).toBe(false)
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("retry removes a bounded private generation left before publication", async () => {
+    const world = await createFilesystemWorld()
+    const target = world.service.daemon.stateDirectory
+    const stale = `${target}.incoming-${"9".repeat(32)}`
+    try {
+      await mkdir(stale, { mode: 0o700 })
+      await privateFile(join(stale, "partial-copy"), "unpublished\n")
+
+      await expect(
+        migrateRemoteStateV1({
+          remoteUid: world.remoteUid,
+          legacyStateDirectory: world.legacy,
+          persistentStateDirectory: target,
+          migrationReceipt: world.service.service.migrationReceipt,
+          stageToken: "a".repeat(32),
+          boundedLegacyRootOverride: world.legacy,
+        }),
+      ).resolves.toEqual({ kind: "published" })
+      await expect(lstat(stale)).rejects.toMatchObject({ code: "ENOENT" })
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("cleanup never recursively deletes a generation replaced after ownership capture", async () => {
+    const world = await createFilesystemWorld()
+    const target = world.service.daemon.stateDirectory
+    const token = "b".repeat(32)
+    const stage = `${target}.incoming-${token}`
+    const displaced = `${stage}.displaced`
+    try {
+      const failure = await migrateRemoteStateV1({
+        remoteUid: world.remoteUid,
+        legacyStateDirectory: world.legacy,
+        persistentStateDirectory: target,
+        migrationReceipt: world.service.service.migrationReceipt,
+        stageToken: token,
+        boundedLegacyRootOverride: world.legacy,
+        beforeStatePublication: async () => {
+          await rename(stage, displaced)
+          await mkdir(stage, { mode: 0o700 })
+          await privateFile(join(stage, "sentinel"), "replacement survives\n")
+          throw new Error("stop after replacement")
+        },
+      }).catch((error: unknown) => error)
+
+      expect(failure).toBeInstanceOf(RemoteStateMigrationFailure)
+      expect((failure as RemoteStateMigrationFailure).authority).toBe(
+        "legacy",
+      )
+      expect(await readFile(join(stage, "sentinel"), "utf8")).toBe(
+        "replacement survives\n",
+      )
+      expect((await lstat(displaced)).isDirectory()).toBe(true)
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("two prepared publishers produce one authority and never report stale legacy after the winner", async () => {
+    const world = await createFilesystemWorld()
+    const target = world.service.daemon.stateDirectory
+    let arrivals = 0
+    let release!: () => void
+    const bothPrepared = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const boundary = async (): Promise<void> => {
+      arrivals += 1
+      if (arrivals === 2) release()
+      await bothPrepared
+    }
+    const run = (token: string) =>
+      migrateRemoteStateV1({
+        remoteUid: world.remoteUid,
+        legacyStateDirectory: world.legacy,
+        persistentStateDirectory: target,
+        migrationReceipt: world.service.service.migrationReceipt,
+        stageToken: token,
+        boundedLegacyRootOverride: world.legacy,
+        beforeStatePublication: boundary,
+      })
+    try {
+      const results = await Promise.allSettled([
+        run("c".repeat(32)),
+        run("d".repeat(32)),
+      ])
+      const successes = results.filter(
+        (result): result is PromiseFulfilledResult<{ kind: "published" | "adopted" }> =>
+          result.status === "fulfilled",
+      )
+      const failures = results.filter(
+        (result): result is PromiseRejectedResult => result.status === "rejected",
+      )
+      expect(successes).toHaveLength(1)
+      expect(successes[0]!.value).toEqual({ kind: "published" })
+      expect(failures).toHaveLength(1)
+      expect(failures[0]!.reason).toBeInstanceOf(RemoteStateMigrationFailure)
+      expect((failures[0]!.reason as RemoteStateMigrationFailure).authority).toBe(
+        "persistent",
+      )
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("a conflicting receipt after state publication is preserved and reported as persistent authority", async () => {
+    const world = await createFilesystemWorld()
+    const target = world.service.daemon.stateDirectory
+    const foreignReceipt = "foreign authority\n"
+    try {
+      const failure = await migrateRemoteStateV1({
+        remoteUid: world.remoteUid,
+        legacyStateDirectory: world.legacy,
+        persistentStateDirectory: target,
+        migrationReceipt: world.service.service.migrationReceipt,
+        stageToken: "e".repeat(32),
+        boundedLegacyRootOverride: world.legacy,
+        afterStatePublication: () =>
+          privateFile(
+            world.service.service.migrationReceipt.path,
+            foreignReceipt,
+          ),
+      }).catch((error: unknown) => error)
+
+      expect(failure).toBeInstanceOf(RemoteStateMigrationFailure)
+      expect((failure as RemoteStateMigrationFailure).authority).toBe(
+        "persistent",
+      )
+      expect((await lstat(target)).isDirectory()).toBe(true)
+      expect(
+        await readFile(world.service.service.migrationReceipt.path, "utf8"),
+      ).toBe(foreignReceipt)
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("a receipt created in the publication race is never overwritten", async () => {
+    const world = await createFilesystemWorld()
+    const target = world.service.daemon.stateDirectory
+    const foreignReceipt = "foreign authority won the race\n"
+    try {
+      const failure = await migrateRemoteStateV1({
+        remoteUid: world.remoteUid,
+        legacyStateDirectory: world.legacy,
+        persistentStateDirectory: target,
+        migrationReceipt: world.service.service.migrationReceipt,
+        stageToken: "6".repeat(32),
+        boundedLegacyRootOverride: world.legacy,
+        beforeReceiptPublication: () =>
+          privateFile(
+            world.service.service.migrationReceipt.path,
+            foreignReceipt,
+          ),
+      }).catch((error: unknown) => error)
+
+      expect(failure).toBeInstanceOf(RemoteStateMigrationFailure)
+      expect((failure as RemoteStateMigrationFailure).authority).toBe(
+        "persistent",
+      )
+      expect(
+        await readFile(world.service.service.migrationReceipt.path, "utf8"),
+      ).toBe(foreignReceipt)
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("retry repairs a crash between receipt link and temporary-link removal", async () => {
+    const world = await createFilesystemWorld()
+    const target = world.service.daemon.stateDirectory
+    const receipt = world.service.service.migrationReceipt
+    try {
+      const failure = await migrateRemoteStateV1({
+        remoteUid: world.remoteUid,
+        legacyStateDirectory: world.legacy,
+        persistentStateDirectory: target,
+        migrationReceipt: receipt,
+        stageToken: "7".repeat(32),
+        boundedLegacyRootOverride: world.legacy,
+        afterReceiptLink: () => {
+          throw new Error("power loss after receipt link")
+        },
+      }).catch((error: unknown) => error)
+
+      expect(failure).toBeInstanceOf(RemoteStateMigrationFailure)
+      expect((failure as RemoteStateMigrationFailure).authority).toBe(
+        "persistent",
+      )
+      expect((await lstat(receipt.path)).nlink).toBe(2)
+      expect(
+        (await readdir(dirname(receipt.path))).filter((entry) =>
+          entry.startsWith("state-migration-v1.receipt.incoming-"),
+        ),
+      ).toEqual([`state-migration-v1.receipt.incoming-${"7".repeat(32)}`])
+
+      await expect(
+        migrateRemoteStateV1({
+          remoteUid: world.remoteUid,
+          legacyStateDirectory: world.legacy,
+          persistentStateDirectory: target,
+          migrationReceipt: receipt,
+          stageToken: "8".repeat(32),
+          boundedLegacyRootOverride: world.legacy,
+        }),
+      ).resolves.toEqual({ kind: "adopted" })
+      expect((await lstat(receipt.path)).nlink).toBe(1)
+      expect(
+        (await readdir(dirname(receipt.path))).filter((entry) =>
+          entry.startsWith("state-migration-v1.receipt.incoming-"),
+        ),
+      ).toEqual([])
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("retry discards a private partial receipt temporary left before linking", async () => {
+    const world = await createFilesystemWorld()
+    const target = world.service.daemon.stateDirectory
+    const receipt = world.service.service.migrationReceipt
+    const partial = `${receipt.path}.incoming-${"f".repeat(32)}`
+    try {
+      await migrateRemoteStateV1({
+        remoteUid: world.remoteUid,
+        legacyStateDirectory: world.legacy,
+        persistentStateDirectory: target,
+        migrationReceipt: receipt,
+        stageToken: "1".repeat(32),
+        boundedLegacyRootOverride: world.legacy,
+        afterStatePublication: () => {
+          throw new Error("receipt gap")
+        },
+      }).catch(() => undefined)
+      await privateFile(partial, receipt.text.slice(0, 11))
+
+      await expect(
+        migrateRemoteStateV1({
+          remoteUid: world.remoteUid,
+          legacyStateDirectory: world.legacy,
+          persistentStateDirectory: target,
+          migrationReceipt: receipt,
+          stageToken: "2".repeat(32),
+          boundedLegacyRootOverride: world.legacy,
+        }),
+      ).resolves.toEqual({ kind: "adopted" })
+      expect(await readFile(receipt.path, "utf8")).toBe(receipt.text)
+      await expect(lstat(partial)).rejects.toMatchObject({ code: "ENOENT" })
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("a semantically similar but byte-different authority marker is never adopted", async () => {
+    const world = await createFilesystemWorld()
+    const target = world.service.daemon.stateDirectory
+    const retiredLegacy = `${world.legacy}.unavailable`
+    try {
+      await migrateRemoteStateV1({
+        remoteUid: world.remoteUid,
+        legacyStateDirectory: world.legacy,
+        persistentStateDirectory: target,
+        migrationReceipt: world.service.service.migrationReceipt,
+        stageToken: "1".repeat(32),
+        boundedLegacyRootOverride: world.legacy,
+        afterStatePublication: () => {
+          throw new Error("receipt gap")
+        },
+      }).catch(() => undefined)
+      const marker = join(target, REMOTE_STATE_MIGRATION_MANIFEST)
+      const sameValue = JSON.parse(await readFile(marker, "utf8"))
+      await privateFile(marker, `${JSON.stringify(sameValue)}\n`)
+      const reservedButUnowned = `${target}.incoming-${"0".repeat(32)}`
+      await mkdir(reservedButUnowned, { mode: 0o700 })
+      await privateFile(
+        join(reservedButUnowned, "sentinel"),
+        "conflict must not clean\n",
+      )
+      await rename(world.legacy, retiredLegacy)
+
+      const failure = await migrateRemoteStateV1({
+        remoteUid: world.remoteUid,
+        legacyStateDirectory: world.legacy,
+        persistentStateDirectory: target,
+        migrationReceipt: world.service.service.migrationReceipt,
+        stageToken: "2".repeat(32),
+        boundedLegacyRootOverride: world.legacy,
+      }).catch((error: unknown) => error)
+      expect(failure).toBeInstanceOf(RemoteStateMigrationFailure)
+      expect((failure as RemoteStateMigrationFailure).authority).toBe(
+        "conflict",
+      )
+      expect(
+        await Bun.file(world.service.service.migrationReceipt.path).exists(),
+      ).toBe(false)
+      expect(
+        await readFile(join(reservedButUnowned, "sentinel"), "utf8"),
+      ).toBe("conflict must not clean\n")
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
+      await rm(retiredLegacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("an exact receipt without its published state is a preserved conflict", async () => {
+    const world = await createFilesystemWorld()
+    const receipt = world.service.service.migrationReceipt
+    const sourceBefore = await directorySnapshot(world.legacy)
+    try {
+      await privateFile(receipt.path, receipt.text)
+      const failure = await migrateRemoteStateV1({
+        remoteUid: world.remoteUid,
+        legacyStateDirectory: world.legacy,
+        persistentStateDirectory: world.service.daemon.stateDirectory,
+        migrationReceipt: receipt,
+        stageToken: "e".repeat(32),
+        boundedLegacyRootOverride: world.legacy,
+      }).catch((error: unknown) => error)
+
+      expect(failure).toBeInstanceOf(RemoteStateMigrationFailure)
+      expect((failure as RemoteStateMigrationFailure).authority).toBe(
+        "conflict",
+      )
+      expect(await readFile(receipt.path, "utf8")).toBe(receipt.text)
+      expect(await directorySnapshot(world.legacy)).toEqual(sourceBefore)
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("a symlinked persistent root is refused without mutating its target", async () => {
+    const world = await createFilesystemWorld()
+    const victim = await mkdtemp(join(tmpdir(), "tend-migration-victim-"))
+    await chmod(victim, 0o755)
+    try {
+      await rm(world.service.daemon.root, { recursive: true })
+      await symlink(victim, world.service.daemon.root)
+      await expect(
+        migrateRemoteStateV1({
+          remoteUid: world.remoteUid,
+          legacyStateDirectory: world.legacy,
+          persistentStateDirectory: world.service.daemon.stateDirectory,
+          migrationReceipt: world.service.service.migrationReceipt,
+          stageToken: "f".repeat(32),
+          boundedLegacyRootOverride: world.legacy,
+        }),
+      ).rejects.toThrow("The remote state migration was refused.")
+      expect((await lstat(victim)).mode & 0o777).toBe(0o755)
+      expect(await readdir(victim)).toEqual([])
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+      await rm(victim, { recursive: true, force: true })
     }
   })
 })
