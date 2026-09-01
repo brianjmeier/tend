@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  prepareActivePairCandidate,
   runActivePairTransaction,
   type ActivePairTransaction,
 } from "./provision-activation"
@@ -88,6 +89,30 @@ const transaction = (
 }
 
 describe("remote active-pair transaction recovery", () => {
+  test("candidate preparation retains the proven predecessor until explicit commit", async () => {
+    const model: Model = {
+      active: { id: "old", manifest: "durable", bytesValid: true },
+      artifactStages: [],
+      unreferencedArtifacts: [],
+    }
+    const operations = transaction(model)
+
+    await prepareActivePairCandidate(operations)
+
+    expect(model.active).toEqual({
+      id: "new",
+      manifest: "durable",
+      bytesValid: true,
+    })
+    expect(model.previous).toEqual({
+      id: "old",
+      manifest: "durable",
+      bytesValid: true,
+    })
+    await operations.cleanPrevious()
+    expect(model.previous).toBeUndefined()
+  })
+
   for (const boundary of [
     "prepareGeneration",
     "writeManifestTemporary",
