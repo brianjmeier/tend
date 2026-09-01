@@ -12,8 +12,8 @@ device across a fenced, recoverable transfer.
 - [✓] 1. Lock A as the default — Remote contexts alone never create or select a remote phone home. [AFK]
 - [✓] 2. Keep A reachable and honest — The Mac daemon outlives the app, reconnecting retains stale read-only state, and recovery needs no rescan. [AFK]
 - [✓] 3. Add an inert direct-devbox capability — An explicitly selected remote sidecar can answer the existing gateway over an outbound relay without any listener. [AFK]
-- [→] 4. Fence a departed home — An unchanged legacy A keeps ownership after disconnect; a different secret cannot take its URL. [AFK]
-- [ ] 5. Persist the Bun relay fence — The same ownership result survives a real relay stop and restart with fail-closed durable storage. [AFK]
+- [✓] 4. Fence a departed home — An unchanged legacy A keeps ownership after disconnect; a different secret cannot take its URL. [AFK]
+- [→] 5. Persist the Bun relay fence — The same ownership result survives a real relay stop and restart with fail-closed durable storage. [AFK]
 - [ ] 6. Rotate ownership durably — An authenticated owner advances the generation and only the new credential survives lost acknowledgements and restarts. [AFK]
 - [ ] 7. Preserve Worker ownership through hibernation — Durable Object reconstruction revalidates attachments against the durable fence. [AFK]
 - [ ] 8. Gate hosted legacy enrollment — Choose and prove bounded admission plus an explicit recovery path before shared-relay enforcement. [HITL]
@@ -26,17 +26,17 @@ device across a fenced, recoverable transfer.
 
 ## Active slice
 
-**4. Fence a departed home**
+**5. Persist the Bun relay fence**
 
 Acceptance criteria:
 
-- [ ] The existing generation-less A auth frame connects and serves a real phone HTTP request unchanged.
-- [ ] After A disconnects and no live home remains, a different secret for the same id is refused with the existing generic ownership error.
-- [ ] The original secret reconnects and the unchanged phone URL is routed to it again.
-- [ ] Two concurrent first claims for one new id produce exactly one accepted owner.
-- [ ] Placement, launcher, settings, and remote-context behavior are untouched.
+- [ ] A real Bun relay binds an unchanged generation-less A owner, stops, and a second relay using the same registry refuses a different secret.
+- [ ] The original secret reconnects after restart and serves the same phone URL.
+- [ ] Two relay instances contending through the same registry accept exactly one different-secret first claimant.
+- [ ] An existing unreadable or corrupt registry fails closed; it is never replaced with an empty authority.
+- [ ] Durable storage is explicit opt-in until bounded hosted admission is decided; the default relay and all A placement/launcher behavior remain unchanged.
 
-Test files: `relay/relay-suite.ts`, `relay/relay.test.ts`
+Test files: `relay/relay.test.ts`
 
 ## Completed
 
@@ -52,9 +52,14 @@ Tests: phone application, gateway, launcher lifecycle, and reconnect suites | co
 
 Tests: placement, machine identity, daemon sidecar, real relay-only process, phone wire, and desktop-only deployment suites | 69 focused tests green | commits: `83f5fb64`, `92dd1d3e`, `fffe5a1d`
 
+### ✓ 4. Fence a departed home
+
+Tests: `relay/relay.test.ts`, `relay/relay-suite.ts`, A-path sidecar/home-link/wire suites, and Worker protocol parity | Bun relay 23 passing; A path 12 passing; Worker parity 10 passing, 2 intentionally deferred | commit: `e11e3238`
+
 ## Notes
 
 - D006 is the release gate: A is the default; B is explicit opt-in only.
 - D015 preserves A's legacy wire with generation-zero enrollment. It does not authorize shared hosted rollout without the slice 8 admission/recovery decision.
+- Slice 4 introduced only an explicit process-lifetime authority seam. Neither production relay entrypoint uses the memory adapter.
 - Complete D010 (slices 4–8) before persistent B ownership or any product cutover wiring.
 - The current unrelated board/pen/Airshapes working-tree changes belong to the user and must remain untouched.
