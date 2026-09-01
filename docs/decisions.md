@@ -544,6 +544,80 @@ accepts and serializes the successor, reconstructs again, and serves the same
 phone URL only through the successor. Corrupt authority and invalid sticky-mode
 states remain unchanged and fail closed.
 
+## D019 — Hosted fencing is per home; absence remains legacy A
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** Enabling durable-home capability on a shared relay does not
+globally migrate its homes. A home with no durable fence, enrollment grant, or
+managed tombstone remains an unmanaged legacy A home: generation-less
+authentication uses the existing live-socket arbitration and performs no
+durable ownership write. This is the compatibility path for installations that
+never select a remote phone home.
+
+An A home becomes managed only by atomically consuming a one-use hosted
+enrollment grant bound to its exact current home id and secret digest. The grant
+has an explicit expiry and may be issued only from a bounded, pre-observed
+connected-owner cohort or a separately authorized recovery path. A raw home
+socket cannot mint its own grant, and a pairing code or paired-phone credential
+cannot authorize home ownership. Consuming the exact grant creates generation
+zero; the existing authenticated owner may then rotate `0` to `1` to activate
+B.
+
+Once a grant, fence, or managed tombstone exists for a home id, that id never
+falls back to unmanaged A. Missing, expired, replayed, mismatched, corrupt, or
+unknown managed state refuses without routing or mutation. An exact lost-receipt
+replay may recover only the already-committed result.
+
+This decision narrows D018's shared-rollout semantics. The Worker capability
+gate remains exact and sticky, but missing per-home authority is not permission
+to register an arbitrary generation-zero claimant. D018's open first
+registration remains restricted to isolated tests until this admission contract
+replaces it. Remote-context discovery still cannot issue a grant, enroll a
+home, add a generation, or select B.
+
+**Why:** A global first-claim migration would either break offline A homes or
+let someone who learned an unfenced home URL permanently bind their own secret.
+Per-home enrollment gives B durable ownership without changing A for users who
+never choose it.
+
+**Behavioral proof required:** With shared durable capability enabled, an
+unmanaged generation-less A routes and reconnects without creating durable
+state. A connected pre-observed owner consumes its exact grant once, survives a
+relay reconstruction at the same URL, and alone may rotate into B. Wrong-home,
+wrong-secret, expired, concurrent, and replayed grants cannot claim ownership.
+An unrelated remote context remains dark throughout.
+
+## D020 — Offline legacy recovery needs an external ownership proof
+
+**Status:** Proposed on 2026-09-01; awaiting the recovery-product choice.
+
+**Decision to make:** A legacy A home that was offline during the bounded
+connected-owner enrollment cohort has no historical verifier at the hosted
+relay. Tend currently has no account, recovery key, or server-held device-key
+commitment that can distinguish its real secret from an attacker's first claim.
+The home must remain on unchanged A until a secure recovery authority exists;
+shared fencing must not silently reset it or block its ordinary A reconnect.
+
+The recommended recovery preserves the existing URL and paired phones through
+a rare authenticated account/operator flow, or through a high-entropy recovery
+capability registered before the home goes offline. The secure accountless
+fallback is a fresh home identity followed by re-pairing. Anonymous TOFU,
+pairing-code recovery, and a raw socket claiming that it represents a local Mac
+are rejected because the relay cannot verify those assertions.
+
+**Product choice required:** Prefer rare login/operator recovery to retain the
+URL and pairing, or prefer a new home URL plus re-pairing without an account.
+Neither choice changes default A; it affects only an unobserved legacy home that
+later asks to opt into B.
+
+**Behavioral proof required after selection:** An unobserved legacy home keeps
+working as A but cannot create durable ownership. Recovery is scoped to one home,
+one use, and one deadline; wrong-home, wrong-token, expiry, replay, restart, and
+concurrent-claim cases all refuse. The accepted path preserves either the
+existing URL and device proof or intentionally replaces both, according to the
+selected product contract.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings
