@@ -288,6 +288,7 @@ token=$5
 persistent_gate=$6
 anchor="$root/provision.gate.unsealed-$token"
 gate_incoming="$root/provision.gate.sealed-v1.incoming-$token"
+lock_incoming="$root/provision.lock.sealed-v1.incoming-$token"
 [ "$gate" = "$root/provision.gate" ]
 [ "$lock" = "$root/provision.lock" ]
 case "$token" in (*[!0-9a-f]*|'') exit 1;; esac
@@ -316,7 +317,16 @@ observe() {
     tend-observe-lock-sealed-fence \
     "$root" "$lock" "$gate" "$expected_uid" "$token"
 }
-[ "$(observe)" = lock-sealed-v1 ]
+state=$(observe)
+case "$state" in
+  anchored-v1)
+    [ "/proc/$$/fd/9" -ef "$gate" ]
+    mv -T -- "$lock_incoming" "$lock"
+    sync -f "$root"
+    [ "$(observe)" = lock-sealed-v1 ] ;;
+  lock-sealed-v1) ;;
+  *) exit 1 ;;
+esac
 [ "/proc/$$/fd/9" -ef "$gate" ]
 mv -T -- "$gate_incoming" "$gate"
 sync -f "$root"
