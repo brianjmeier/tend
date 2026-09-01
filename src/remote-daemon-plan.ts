@@ -5,6 +5,8 @@ import { isRemoteMachineId } from "./machine-id"
 
 export type RemoteDaemonPlan = Readonly<{
   root: string
+  stateDirectory: string
+  runtimeDirectory: string
   socket: Readonly<{
     path: string
     lockPath: string
@@ -30,30 +32,62 @@ export type RemoteDaemonPlan = Readonly<{
 }>
 
 type RemoteDaemonLayout = Omit<RemoteDaemonPlan, "process">
+type RemoteDaemonRoot = Readonly<{
+  kind: "legacy-override" | "persistent"
+  path: string
+}>
 
 const UID_PATTERN = /^(0|[1-9][0-9]{0,9})$/
 const ROOT_PATTERN = /^\/tmp\/tend-[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/
+const HOME_COMPONENT_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/
+const PERSISTENT_ROOT_PATTERN =
+  /^\/(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,63}\/){1,16}[.]local\/share\/dev[.]michiadas[.]tend$/
+
+export const persistentRemoteDaemonRootForHome = (
+  remoteHome: string,
+): string => {
+  if (
+    remoteHome.length > 1024 ||
+    !remoteHome.startsWith("/") ||
+    remoteHome === "/" ||
+    !remoteHome.slice(1).split("/").every((part) =>
+      HOME_COMPONENT_PATTERN.test(part),
+    )
+  ) {
+    throw new Error("The remote daemon plan was refused.")
+  }
+  return `${remoteHome}/.local/share/dev.michiadas.tend`
+}
 
 const createRemoteDaemonLayout = (input: {
   readonly remoteUid: string
-  readonly remoteRoot?: string
+  readonly root: RemoteDaemonRoot
 }): RemoteDaemonLayout => {
-  const root = input.remoteRoot ?? `/tmp/tend-daemon-${input.remoteUid}`
+  const root = input.root.path
   if (
     !UID_PATTERN.test(input.remoteUid) ||
-    !ROOT_PATTERN.test(root)
+    (input.root.kind === "legacy-override"
+      ? !ROOT_PATTERN.test(root)
+      : !PERSISTENT_ROOT_PATTERN.test(root))
   ) {
     throw new Error("The remote daemon plan was refused.")
   }
 
-  const socketPath = `${root}/tend.sock`
+  const persistent = input.root.kind === "persistent"
+  const stateDirectory = persistent ? `${root}/state` : root
+  const runtimeDirectory = persistent
+    ? `/tmp/tend-daemon-${input.remoteUid}`
+    : root
+  const socketPath = `${runtimeDirectory}/tend.sock`
   const activeDirectory = `${root}/active`
   const activeRuntimePath = `${activeDirectory}/runtime`
   const activeBundlePath = `${activeDirectory}/daemon.mjs`
   const activeManifestPath = `${activeDirectory}/manifest`
-  const contextsPath = `${root}/contexts`
+  const contextsPath = `${stateDirectory}/contexts`
   return {
     root,
+    stateDirectory,
+    runtimeDirectory,
     socket: {
       path: socketPath,
       lockPath: `${socketPath}.lock`,
@@ -74,25 +108,46 @@ const createRemoteDaemonLayout = (input: {
 }
 
 export const remoteDaemonSocketPathForUid = (uid: number): string =>
-  createRemoteDaemonLayout({ remoteUid: String(uid) }).socket.path
+  createRemoteDaemonLayout({
+    remoteUid: String(uid),
+    root: {
+      kind: "legacy-override",
+      path: `/tmp/tend-daemon-${uid}`,
+    },
+  }).socket.path
 
 export const createRemoteDaemonPlan = (input: {
   readonly remoteUid: string
   readonly machineId: string
   readonly remoteRoot?: string
+  readonly remoteHome?: string
 }): RemoteDaemonPlan => {
-  if (!isRemoteMachineId(input.machineId)) {
+  if (
+    !isRemoteMachineId(input.machineId) ||
+    (input.remoteRoot !== undefined && input.remoteHome !== undefined)
+  ) {
     throw new Error("The remote daemon plan was refused.")
   }
+  const remoteRoot =
+    input.remoteRoot ??
+    (input.remoteHome === undefined
+      ? `/tmp/tend-daemon-${input.remoteUid}`
+      : persistentRemoteDaemonRootForHome(input.remoteHome))
   const layout = createRemoteDaemonLayout({
     remoteUid: input.remoteUid,
-    ...(input.remoteRoot === undefined ? {} : { remoteRoot: input.remoteRoot }),
+    root: {
+      kind: input.remoteHome === undefined ? "legacy-override" : "persistent",
+      path: remoteRoot,
+    },
   })
   const argv = [
     layout.active.runtimePath,
     layout.active.bundlePath,
     "--socket-path",
     layout.socket.path,
+    ...(layout.stateDirectory === layout.runtimeDirectory
+      ? []
+      : ["--state-directory", layout.stateDirectory]),
     "--contexts-directory",
     layout.contextsPath,
     "--machine-id",

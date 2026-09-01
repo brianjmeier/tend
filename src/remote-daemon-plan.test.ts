@@ -9,6 +9,8 @@ describe("remote daemon plan", () => {
       machineId: "brian@dev.internal",
     })).toEqual({
       root: "/tmp/tend-daemon-1000",
+      stateDirectory: "/tmp/tend-daemon-1000",
+      runtimeDirectory: "/tmp/tend-daemon-1000",
       socket: {
         path: "/tmp/tend-daemon-1000/tend.sock",
         lockPath: "/tmp/tend-daemon-1000/tend.sock.lock",
@@ -75,6 +77,43 @@ describe("remote daemon plan", () => {
       .toBe(true)
   })
 
+  test("a persistent plan separates durable state from the stable runtime endpoint", () => {
+    const plan = createRemoteDaemonPlan({
+      remoteUid: "1000",
+      remoteHome: "/home/brian",
+      machineId: "brian@dev.internal",
+    })
+
+    expect({
+      installation: plan.root,
+      state: plan.stateDirectory,
+      runtime: plan.runtimeDirectory,
+      socket: plan.socket.path,
+      contexts: plan.contextsPath,
+    }).toEqual({
+      installation: "/home/brian/.local/share/dev.michiadas.tend",
+      state: "/home/brian/.local/share/dev.michiadas.tend/state",
+      runtime: "/tmp/tend-daemon-1000",
+      socket: "/tmp/tend-daemon-1000/tend.sock",
+      contexts:
+        "/home/brian/.local/share/dev.michiadas.tend/state/contexts",
+    })
+    expect(plan.process.argv).toEqual([
+      "/home/brian/.local/share/dev.michiadas.tend/active/runtime",
+      "/home/brian/.local/share/dev.michiadas.tend/active/daemon.mjs",
+      "--socket-path",
+      "/tmp/tend-daemon-1000/tend.sock",
+      "--state-directory",
+      "/home/brian/.local/share/dev.michiadas.tend/state",
+      "--contexts-directory",
+      "/home/brian/.local/share/dev.michiadas.tend/state/contexts",
+      "--machine-id",
+      "brian@dev.internal",
+      "--artifact-manifest-path",
+      "/home/brian/.local/share/dev.michiadas.tend/active/manifest",
+    ])
+  })
+
   test("invalid identity or root input is refused before a plan exists", () => {
     for (const input of [
       { remoteUid: "01", machineId: "brian@dev.internal" },
@@ -91,6 +130,17 @@ describe("remote daemon plan", () => {
         remoteUid: "1000",
         machineId: "brian@dev.internal",
         remoteRoot: "/home/brian/.tend",
+      },
+      {
+        remoteUid: "1000",
+        machineId: "brian@dev.internal",
+        remoteRoot: "/home/brian/.local/share/dev.michiadas.tend",
+      },
+      {
+        remoteUid: "1000",
+        machineId: "brian@dev.internal",
+        remoteRoot: "/tmp/tend-smoke-a1",
+        remoteHome: "/home/brian",
       },
     ]) {
       expect(() => createRemoteDaemonPlan(input)).toThrow(

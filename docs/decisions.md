@@ -910,6 +910,128 @@ start, probes, and forwards using that same identity. Existing adversarial
 tests must continue proving that near-match or changed argv processes are not
 signalled.
 
+## D028 — systemd-user is the sole steady-state owner of a remote daemon
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** An activated Linux devbox runs one canonical
+`dev.michiadas.tend.daemon.service` in its user systemd manager. Production
+installation and durable state move beneath the validated login user's
+`$HOME/.local/share/dev.michiadas.tend`; explicit bounded `/tmp/tend-*` roots
+remain test/smoke overrides only. The runtime socket keeps its existing
+`/tmp/tend-daemon-<uid>/tend.sock` address so already-running terminal children
+retain a valid injected `TEND_SOCKET`. The service recreates and revalidates
+that private runtime directory when `/tmp` is empty after reboot. The unit
+lives at the exact private path
+`$HOME/.config/systemd/user/dev.michiadas.tend.daemon.service`, launches the
+remote-daemon plan through its existing login-shell argv, uses `UMask=0077`,
+and restarts after every unexpected daemon exit.
+
+Before remote mutation, Tend proves an exact bounded absolute login home,
+`systemctl --user` availability, and `loginctl` reporting `Linger=yes` for the
+numeric uid. Tend does not silently enable lingering: that operation crosses
+the host's PolicyKit/administrator boundary. A target without already-enabled
+lingering is refused with actionable copy before cutover. The local Mac launch
+agent and all local-context behavior remain unchanged.
+
+The unit is installed atomically and accepted only when absent or byte-exact;
+a foreign fragment, symlink, owner, mode, or body is refused and never stopped.
+Once installed, systemd is the only normal start/stop/restart authority. Direct
+exact-PID retirement remains solely for migrating the validated legacy `nohup`
+daemon and for cleanup before service ownership is established.
+
+Artifact cutover retains the previous valid active generation until the
+systemd-owned candidate passes daemon health. Candidate failure stops the
+exact unit, restores the prior generation, restarts and health-checks it, then
+reports the original failure (plus any rollback failure). A valid previous
+generation is never discarded merely because a candidate directory is
+structurally valid.
+
+`KillMode=process` intentionally preserves Tend's detached zellij/tmux session
+servers across daemon upgrade or restart, matching existing replacement
+behavior. The tradeoff is that an arbitrary leaked child is not swept with the
+daemon; Tend's terminal adapters and exact session reconciliation remain their
+owners. The unit has no network-online ordering: relay reconnect already
+retries, including when networking appears after user-manager boot.
+
+**Why:** A shell-owned `nohup` process may survive SSH loss but cannot satisfy
+Mac-independent crash and reboot recovery. Letting systemd and the provisioner
+both supervise the same pid creates signal/restart races; deleting the previous
+generation before service health can strand a formerly healthy devbox.
+
+**Behavioral proof required:** Failed unit installation or enablement leaves a
+healthy predecessor running with no retirement, promotion, service start, or
+forward. Exact unit cutover survives SSH loss, restarts with a different pid
+after daemon death, and rolls back a failed candidate. Wrong fragments and
+near-match process identities remain inert. A disposable Linux integration
+environment proves enabled lingering re-enters the unit without a Mac session;
+the existing local Mac relay and context suites remain unchanged.
+
+## D029 — remote installation, durable state, and runtime endpoints are separate roots
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** A production remote daemon plan names three distinct ownership
+domains instead of deriving all state from the socket's parent:
+
+- the persistent installation root owns active runtime/bundle generations,
+  artifacts, and provision transactions;
+- its private `state` child owns `state-document.json`, `gateway.json`,
+  `relay.url`, conversations, context pins, hosted contexts, and hosted staging;
+- the uid-scoped `/tmp/tend-daemon-<uid>` runtime root owns only the Unix socket,
+  socket lock, and restart-recreated runtime entries.
+
+The daemon accepts an explicit `--state-directory` for the remote plan. Its
+absence continues to mean `dirname(--socket-path)`, preserving every local Mac,
+direct-launch, and bounded-smoke caller. Contexts are addressed beneath the
+durable state root. A remote CLI and all injected terminal credentials keep
+dialling the stable uid-scoped runtime socket.
+
+Legacy migration first converges the current packaged bundle in place under the
+legacy layout and proves it healthy. That bridge understands the explicit state
+directory even if the installed predecessor did not. The new unit is then
+installed, enabled, and statically fenced while the bridge remains live, but a
+versioned migration receipt keeps systemd inert until publication. Only then
+does Tend gracefully stop the exact bridge, using the daemon's full owner-drain
+bound rather than the normal three-second replacement retirement.
+
+A trusted migration module copies the complete durable set into an unpublished
+private state generation, preserving `contexts` and `hosted-staging` together
+for crash recovery. It decodes the state document and rewrites only typed
+conversation `run.sessionFile` fields and their exactly corresponding recorded
+launch argument from the legacy conversation root to the new one. Opaque cwd,
+env, draw, mail, transcript, and invocation strings are never searched or
+replaced. Derived context builds and program adapters are rebuilt; sockets,
+locks, provision files, active binaries, and artifact caches are not migrated.
+The module fsyncs and verifies the generation, publishes it atomically, and
+writes the exact versioned receipt last. Retry adopts a matching receipt and
+refuses a conflict; it never remigrates standing authoritative state.
+
+Authority changes at persistent-state publication. Before publication, failure
+restarts the proven bridge against untouched legacy state. After publication,
+persistent state is authoritative: service failure stops only the exactly
+fenced candidate and runs the proven bridge against persistent state plus the
+stable socket. Tend never copies target state backward or restarts against the
+now-stale legacy document, because terminal agents or a phone may write as soon
+as that socket reopens. A retry after lost SSH adopts the exact service and
+receipt rather than replaying migration.
+
+**Why:** The old `/tmp` root mixed lifecycle files with product data. A raw copy
+would leave absolute conversation paths pointing at data that disappears on
+reboot; moving the socket would leave preserved terminal processes pointing at
+an address no daemon serves. Separating the three roots makes persistence and
+runtime compatibility explicit without changing local-context behavior.
+
+**Behavioral proof required:** Migration preserves boards, paired-phone/home
+identity, hosted-context crash recovery, archived and active conversation
+transcripts, and exact opaque strings that merely contain the old path. A
+preserved terminal can call Tend through its pre-migration `TEND_SOCKET` after
+cutover. Failed migration or candidate health restores the old daemon and old
+bytes according to the publication authority boundary. A reboot-empty runtime
+root is recreated privately before the service becomes healthy. Terminal
+records survive reboot and reconcile honestly, but detached terminal processes
+are not claimed to survive a devbox reboot.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings

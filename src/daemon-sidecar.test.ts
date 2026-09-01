@@ -80,6 +80,76 @@ test("a directly launched daemon creates its missing state root privately", asyn
   }
 })
 
+test("a remote daemon keeps durable state separate from its stable runtime socket", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-remote-durable-state-"))
+  const runtimeDirectory = join(root, "runtime")
+  const stateDirectory = join(root, "durable-state")
+  const contextsDirectory = join(root, "contexts")
+  const activeDirectory = join(root, "active")
+  const manifestPath = join(activeDirectory, "manifest")
+  const socketPath = join(runtimeDirectory, "tend.sock")
+  await Promise.all([
+    mkdir(runtimeDirectory, { mode: 0o700 }),
+    mkdir(contextsDirectory, { mode: 0o700 }),
+    mkdir(activeDirectory, { mode: 0o700 }),
+  ])
+  await writeFile(
+    manifestPath,
+    `runtime ${"a".repeat(64)}\ndaemon ${"b".repeat(64)}\n`,
+    { mode: 0o600 },
+  )
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      new URL("./daemon-sidecar.ts", import.meta.url).pathname,
+      "--socket-path",
+      socketPath,
+      "--state-directory",
+      stateDirectory,
+      "--contexts-directory",
+      contextsDirectory,
+      "--machine-id",
+      "brian@dev.internal",
+      "--artifact-manifest-path",
+      manifestPath,
+    ],
+    { stdout: "pipe", stderr: "pipe" },
+  )
+  const stderr = new Response(child.stderr).text()
+  const unixFetch = fetch as typeof fetch &
+    ((url: string, init: RequestInit & { readonly unix: string }) => Promise<Response>)
+
+  try {
+    let health: Response | undefined
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      health = await unixFetch("http://tend.local/v1/health", {
+        unix: socketPath,
+      }).catch(() => undefined)
+      if (health?.ok) break
+      const exitCode = await Promise.race([
+        child.exited,
+        Bun.sleep(20).then(() => undefined),
+      ])
+      if (exitCode !== undefined) {
+        throw new Error(`The remote daemon exited ${exitCode}: ${await stderr}`)
+      }
+    }
+
+    expect(health?.ok).toBe(true)
+    expect((await lstat(stateDirectory)).mode & 0o777).toBe(0o700)
+    expect(
+      await Bun.file(join(stateDirectory, "program-adapters-v1", "pi-extension.ts")).exists(),
+    ).toBe(true)
+    expect(
+      await Bun.file(join(runtimeDirectory, "program-adapters-v1", "pi-extension.ts")).exists(),
+    ).toBe(false)
+  } finally {
+    child.kill("SIGTERM")
+    await child.exited
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("SIGTERM bounds a real daemon even when admitted context code never settles", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-daemon-term-bound-"))
   const stateDirectory = join(root, "state")

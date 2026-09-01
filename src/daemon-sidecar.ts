@@ -2,12 +2,12 @@
  * The daemon's entry: parse the shell's argv, restore the state document,
  * serve the wire, and let the next daemon retire this one (§12).
  *
- * The state directory is the socket's directory — 0.1.7's paths, kept so the
- * cutover handshake can retire the installed daemon: socket at
- * `<data-dir>/tend.sock`, pid lock beside it at `<socket>.lock`, and now the
- * state document as a sibling. The shell also passes `--contexts-directory`
- * (and legacy flags this entry ignores); hosting reads it when discovery
- * lands.
+ * A local daemon keeps state beside its socket — 0.1.7's paths, kept so the
+ * cutover handshake can retire the installed daemon. A remote daemon may name
+ * a persistent `--state-directory` while retaining its stable runtime socket;
+ * omission preserves the old direct-launch layout. The shell also passes
+ * `--contexts-directory` (and legacy flags this entry ignores); hosting reads
+ * it when discovery lands.
  */
 
 import { readFile } from "node:fs/promises"
@@ -165,7 +165,16 @@ const linuxArtifactDescriptorPath = (() => {
 })()
 
 const lockPath = `${socketPath}.lock`
-const stateDirectory = dirname(socketPath)
+const stateDirectory = (() => {
+  const value = argumentValue("--state-directory")
+  if (value === undefined) return dirname(socketPath)
+  if (machineId === "local" || !value.startsWith("/")) {
+    throw new Error(
+      "Only a remote Tend daemon may name an absolute --state-directory.",
+    )
+  }
+  return value
+})()
 
 /** Where the home link dials: the environment, a `relay.url` file beside
  *  the state (a developer's local relay), or the app's own relay. */
