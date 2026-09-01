@@ -1370,6 +1370,70 @@ describe("relay ownership fence", () => {
   })
 })
 
+describe("machine relay authentication deadline", () => {
+  test("a timed-out authority result cannot publish its machine afterward", async () => {
+    const registry = createMemoryMachineFenceRegistry()
+    await registry.enroll({
+      installationId: INSTALLATION_A,
+      machineRouteId: MACHINE_A,
+      generation: 0,
+      secretDigest: await sha256Hex("machine-a-secret-long-enough"),
+    })
+    const delayedAuthority = {
+      authenticateExisting: async (
+        candidate: Parameters<typeof registry.authenticateExisting>[0],
+      ) => {
+        await Bun.sleep(75)
+        return registry.authenticateExisting(candidate)
+      },
+      rotate: registry.rotate,
+    }
+    const relay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      publicUrl: "https://relay.test",
+      machineFences: delayedAuthority,
+      authGraceMs: 10,
+    } as Parameters<typeof startRelay>[0] & { readonly authGraceMs: number })
+    running.push(relay)
+
+    const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/hosts`)
+    const controls: RelayControl[] = []
+    socket.addEventListener("message", (event) => {
+      if (typeof event.data !== "string") return
+      const control = JSON.parse(event.data) as RelayControl
+      controls.push(control)
+    })
+    const closed = new Promise<{ code: number; reason: string }>((resolve) => {
+      socket.addEventListener("close", (event) => {
+        resolve({ code: event.code, reason: event.reason })
+      })
+    })
+    await new Promise<void>((resolve) => {
+      socket.addEventListener("open", () => resolve())
+    })
+    socket.send(JSON.stringify({
+      t: "machine-auth",
+      installationId: INSTALLATION_A,
+      machineRouteId: MACHINE_A,
+      generation: 0,
+      secret: "machine-a-secret-long-enough",
+    } satisfies RelayControl))
+
+    expect(await Promise.race([
+      closed,
+      Bun.sleep(500).then(() => {
+        throw new Error("machine authentication deadline did not close")
+      }),
+    ])).toEqual({ code: 4401, reason: "auth first" })
+    await Bun.sleep(100)
+    expect(controls.some((control) => control.t === "hello")).toBe(false)
+    expect((await fetch(
+      `${relay.url}/i/${INSTALLATION_A}/m/${MACHINE_A}/v1/health`,
+    )).status).toBe(502)
+  })
+})
+
 runRelaySuite("bun", async () => {
   const machineFences = createMemoryMachineFenceRegistry()
   await machineFences.enroll({
