@@ -17,6 +17,7 @@ const MODE_KEY = "tend:relay:home-fences:mode"
 const FENCE_KEY_PREFIX = "tend:relay:home-fence:"
 const FORMAT_VERSION = 1
 const ATTACHMENT_VERSION = 1
+const READ_HOME_ATTACHMENT = Symbol("read home attachment")
 const CODE_DIGEST_PATTERN = /^[0-9a-f]{64}$/
 
 export type WorkerHomeFenceStorage = WorkerFenceStorage
@@ -172,10 +173,13 @@ export const restoreWorkerHome = (
   core: RelayCore,
   socket: WorkerHomeSocket,
   configuration: WorkerHomeFenceConfiguration,
+  providedAttachment: unknown | typeof READ_HOME_ATTACHMENT = READ_HOME_ATTACHMENT,
 ): HomeSession | undefined => {
   let attachment: unknown
   try {
-    attachment = socket.deserializeAttachment()
+    attachment = providedAttachment === READ_HOME_ATTACHMENT
+      ? socket.deserializeAttachment()
+      : providedAttachment
   } catch {
     socket.close(4401, "invalid home attachment")
     return undefined

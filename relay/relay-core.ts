@@ -131,6 +131,9 @@ export type RelayCoreOptions = {
   /** Told once a socket's first frame named a home — the Durable Object
    *  remembers it on the socket so a nap forgets nothing. */
   onHome?: (home: Home) => void
+  /** Machine equivalent of onHome, kept separate so legacy attachments and
+   *  installation-scoped machine attachments cannot be confused. */
+  onMachine?: (machine: Home) => void
   /** Told when a home's live-code digest changed — remembered the same way. */
   onCode?: (home: Home) => void
   /** How a phone's stream ends when the home leaves or aborts mid-answer:
@@ -163,6 +166,18 @@ export type RelayCore = {
       secretDigest: string
       codeDigest?: string
       codeExpiresAt?: number
+    },
+    replaceExisting?: boolean,
+  ): HomeSession
+  /** A hibernating machine socket already revalidated against its exact
+   *  durable tuple fence. */
+  adoptMachine(
+    socket: HomeSocket,
+    machine: {
+      installationId: string
+      machineRouteId: string
+      generation: number
+      secretDigest: string
     },
     replaceExisting?: boolean,
   ): HomeSession
@@ -859,6 +874,13 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         authenticated.fence.generation,
         authenticated.fence.secretDigest,
       )
+      try {
+        options.onMachine?.(home)
+      } catch {
+        removeHome("machine attachment unavailable")
+        machineAuthenticationUnavailable()
+        return
+      }
       socket.send(JSON.stringify(greeting(home, request)))
     }
 
@@ -1225,6 +1247,28 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         if (known.codeExpiresAt !== undefined) home.codeExpiresAt = known.codeExpiresAt
       }
       return session(socket, undefined, home)
+    },
+    adoptMachine: (socket, known, replaceExisting = false) => {
+      const identity = {
+        kind: "machine" as const,
+        installationId: known.installationId,
+        machineRouteId: known.machineRouteId,
+      }
+      const key = machineFenceKey(identity)
+      if (replaceExisting) {
+        const standing = endpoints.get(key)
+        if (standing !== undefined) {
+          dropHome(standing, "the machine was reconstructed twice")
+          standing.socket.close(4000, "replaced")
+        }
+      }
+      const machine = register(
+        socket,
+        identity,
+        known.generation,
+        known.secretDigest,
+      )
+      return session(socket, undefined, machine)
     },
     connectedHomes: () => [...endpoints.values()]
       .filter((endpoint) => endpoint.identity.kind === "home")

@@ -17,6 +17,7 @@ import {
   rememberWorkerMachine,
   restoreWorkerMachine,
 } from "./worker-machine-fence"
+import { createWorkerDoorState } from "./worker-door-state"
 import { createRelayCore, type HomeSession, type RelayCore } from "./relay-core"
 import { HOME_A, HOME_B } from "./relay-suite"
 
@@ -153,6 +154,24 @@ const servePhone = async (
   const response = await within(carrying, "phone response")
   expect(response.status).toBe(200)
   expect(await within(response.text(), "phone response body")).toBe(body)
+}
+
+const expectPhoneOffline = async (
+  core: RelayCore,
+  url: string,
+): Promise<void> => {
+  const request = new Request(url, {
+    headers: { "sec-fetch-site": "same-origin" },
+  })
+  const route = core.routeOf(request)
+  if (route === undefined) throw new Error("expected stable offline route")
+  const response = await within(
+    core.carry(request, route, "192.0.2.1"),
+    "offline phone response",
+  )
+  expect(response.status).toBe(502)
+  expect(((await response.json()) as { error: { code: string } }).error.code)
+    .toBe("home-away")
 }
 
 describe("Worker durable home fences", () => {
@@ -789,6 +808,248 @@ describe("Worker durable home fences", () => {
 })
 
 describe("Worker durable machine fences", () => {
+  test("the production Worker state rejects malformed or unreadable machine wake data", () => {
+    const storage = new FakeTransactionalKv()
+    const malformed = new FakeWorkerHomeSocket({
+      kind: "machine",
+      version: 1,
+      installationId: "not-an-installation-id",
+      machineRouteId: "not-a-machine-route-id",
+      generation: 0,
+      secretDigest: "not-a-secret-digest",
+    })
+    const unreadable = new FakeWorkerHomeSocket()
+    unreadable.failDeserialization = true
+    const state = createWorkerDoorState({
+      storage,
+      getWebSockets: () => [malformed, unreadable],
+    }, {
+      publicUrl: "https://relay.test",
+      report: () => {},
+    })
+
+    expect(malformed.closed).toEqual([{
+      code: 4401,
+      reason: "invalid machine attachment",
+    }])
+    expect(unreadable.closed).toEqual([{
+      code: 4401,
+      reason: "invalid endpoint attachment",
+    }])
+    expect(state.sessions.size).toBe(0)
+    expect([...storage.values]).toEqual([])
+
+    state.core.stop()
+  })
+
+  test("the production Worker state restores a surviving machine socket after hibernation", async () => {
+    const storage = new FakeTransactionalKv()
+    const installationId = "bcdefghijklmnopqrstuvwxyza"
+    const machineRouteId = "cdefghijklmnopqrstuvwxyzab"
+    const secret = "machine-hibernation-secret-long-enough"
+    const owner: MachineFence = {
+      installationId,
+      machineRouteId,
+      generation: 0,
+      secretDigest: await sha256Hex(secret),
+    }
+    expect(await createWorkerMachineFenceRegistry(storage).enroll(owner)).toEqual({
+      kind: "accepted",
+      fence: owner,
+    })
+
+    const liveSockets: FakeWorkerHomeSocket[] = []
+    const context = {
+      storage,
+      getWebSockets: () => liveSockets,
+    }
+    const initial = createWorkerDoorState(context, {
+      publicUrl: "https://relay.test",
+      report: () => {},
+    })
+    const liveSocket = new FakeWorkerHomeSocket()
+    const liveSession = initial.core.homeOpened(liveSocket)
+    initial.sessions.set(liveSocket, liveSession)
+    await within(liveSession.control(JSON.stringify({
+      t: "machine-auth",
+      installationId,
+      machineRouteId,
+      generation: 0,
+      secret,
+    } satisfies RelayControl)), "production state machine authentication")
+    const greeting = liveSocket.sent.find(
+      (control): control is Extract<RelayControl, { t: "hello" }> =>
+        !(control instanceof Uint8Array) && control.t === "hello",
+    )
+    if (greeting === undefined) throw new Error("production state did not greet machine")
+
+    const restoredSocket = new FakeWorkerHomeSocket(liveSocket.attachment)
+    liveSockets.push(restoredSocket)
+    const reconstructed = createWorkerDoorState(context, {
+      publicUrl: "https://relay.test",
+      report: () => {},
+    })
+    const restoredSession = reconstructed.sessions.get(restoredSocket)
+    if (restoredSession === undefined) {
+      throw new Error("production state did not restore surviving machine")
+    }
+    await servePhone(
+      reconstructed.core,
+      restoredSession,
+      restoredSocket,
+      greeting.origin,
+      "production Worker reconstruction",
+    )
+
+    initial.core.stop()
+    reconstructed.core.stop()
+  })
+
+  test("the production Worker state drops a machine whose wake attachment cannot be rewritten", async () => {
+    const storage = new FakeTransactionalKv()
+    const installationId = "bcdefghijklmnopqrstuvwxyza"
+    const machineRouteId = "cdefghijklmnopqrstuvwxyzab"
+    const secret = "machine-wake-rewrite-secret-long-enough"
+    const owner: MachineFence = {
+      installationId,
+      machineRouteId,
+      generation: 0,
+      secretDigest: await sha256Hex(secret),
+    }
+    expect(await createWorkerMachineFenceRegistry(storage).enroll(owner)).toEqual({
+      kind: "accepted",
+      fence: owner,
+    })
+
+    const initial = createWorkerDoorState({
+      storage,
+      getWebSockets: () => [],
+    }, {
+      publicUrl: "https://relay.test",
+      report: () => {},
+    })
+    const liveSocket = new FakeWorkerHomeSocket()
+    const liveSession = initial.core.homeOpened(liveSocket)
+    await within(liveSession.control(JSON.stringify({
+      t: "machine-auth",
+      installationId,
+      machineRouteId,
+      generation: 0,
+      secret,
+    } satisfies RelayControl)), "wake rewrite fixture")
+    expect(liveSocket.attachment).toBeDefined()
+
+    const restoredSocket = new FakeWorkerHomeSocket(liveSocket.attachment)
+    restoredSocket.failSerialization = true
+    const reconstructed = createWorkerDoorState({
+      storage,
+      getWebSockets: () => [restoredSocket],
+    }, {
+      publicUrl: "https://relay.test",
+      report: () => {},
+    })
+    expect(restoredSocket.closed).toEqual([{
+      code: 1011,
+      reason: "machine attachment unavailable",
+    }])
+    expect(reconstructed.sessions.size).toBe(0)
+    await expectPhoneOffline(
+      reconstructed.core,
+      `https://relay.test/i/${installationId}/m/${machineRouteId}/v1/health`,
+    )
+
+    initial.core.stop()
+    reconstructed.core.stop()
+  })
+
+  test("attachment serialization failure refuses the machine before it becomes routable", async () => {
+    const storage = new FakeTransactionalKv()
+    const machineFences = createWorkerMachineFenceRegistry(storage)
+    const installationId = "bcdefghijklmnopqrstuvwxyza"
+    const machineRouteId = "cdefghijklmnopqrstuvwxyzab"
+    const secret = "machine-serialization-secret-long-enough"
+    const owner: MachineFence = {
+      installationId,
+      machineRouteId,
+      generation: 0,
+      secretDigest: await sha256Hex(secret),
+    }
+    expect(await machineFences.enroll(owner)).toEqual({
+      kind: "accepted",
+      fence: owner,
+    })
+
+    const core = createRelayCore({
+      publicUrl: "https://relay.test",
+      machineFences,
+      onMachine: rememberWorkerMachine,
+      report: () => {},
+    })
+    const socket = new FakeWorkerHomeSocket()
+    socket.failSerialization = true
+    const session = core.homeOpened(socket)
+    await within(session.control(JSON.stringify({
+      t: "machine-auth",
+      installationId,
+      machineRouteId,
+      generation: 0,
+      secret,
+    } satisfies RelayControl)), "failing machine attachment serialization")
+
+    expect(socket.sent).not.toContainEqual(expect.objectContaining({ t: "hello" }))
+    expect(socket.closed).toEqual([{
+      code: 1011,
+      reason: "machine authentication unavailable",
+    }])
+    await expectPhoneOffline(
+      core,
+      `https://relay.test/i/${installationId}/m/${machineRouteId}/v1/health`,
+    )
+
+    core.stop()
+  })
+
+  test("a forged valid-looking machine attachment cannot create a route", async () => {
+    const storage = new FakeTransactionalKv()
+    const machineFences = createWorkerMachineFenceRegistry(storage)
+    const installationId = "bcdefghijklmnopqrstuvwxyza"
+    const enrolledMachineRouteId = "cdefghijklmnopqrstuvwxyzab"
+    const forgedMachineRouteId = "defghijklmnopqrstuvwxyzabc"
+    const enrolled: MachineFence = {
+      installationId,
+      machineRouteId: enrolledMachineRouteId,
+      generation: 0,
+      secretDigest: await sha256Hex("enrolled-machine-secret-long-enough"),
+    }
+    expect(await machineFences.enroll(enrolled)).toEqual({
+      kind: "accepted",
+      fence: enrolled,
+    })
+    const beforeRestore = structuredClone(storage.values)
+
+    const core = createRelayCore({ publicUrl: "https://relay.test" })
+    const socket = new FakeWorkerHomeSocket({
+      version: 1,
+      kind: "machine",
+      installationId,
+      machineRouteId: forgedMachineRouteId,
+      generation: 0,
+      secretDigest: await sha256Hex("forged-machine-secret-long-enough"),
+    })
+    expect(restoreWorkerMachine(core, socket, machineFences)).toBeUndefined()
+    expect(socket.closed).toEqual([{
+      code: 4403,
+      reason: "stale machine attachment",
+    }])
+    await expectPhoneOffline(
+      core,
+      `https://relay.test/i/${installationId}/m/${forgedMachineRouteId}/v1/health`,
+    )
+    expect(storage.values).toEqual(beforeRestore)
+
+    core.stop()
+  })
+
   test("reconstruction rejects a rotated machine attachment and restores its successor", async () => {
     const storage = new FakeTransactionalKv()
     const machineFences = createWorkerMachineFenceRegistry(storage)
@@ -807,6 +1068,11 @@ describe("Worker durable machine fences", () => {
       generation: 1,
       secretDigest: await sha256Hex(successorSecret),
     }
+    expect([...storage.values]).toEqual([])
+    expect(await machineFences.authenticateExisting(predecessor)).toEqual({
+      kind: "refused",
+    })
+    expect([...storage.values]).toEqual([])
     expect(await machineFences.enroll(predecessor)).toEqual({
       kind: "accepted",
       fence: predecessor,
@@ -843,14 +1109,19 @@ describe("Worker durable machine fences", () => {
       generation: 1,
     })
 
+    const reconstructedFences = createWorkerMachineFenceRegistry(storage)
     const reconstructedCore = createRelayCore({
       publicUrl: "https://relay.test",
-      machineFences,
+      machineFences: reconstructedFences,
       onMachine: rememberWorkerMachine,
     })
     const staleSocket = new FakeWorkerHomeSocket(predecessorSocket.attachment)
     expect(
-      restoreWorkerMachine(reconstructedCore, staleSocket, machineFences),
+      restoreWorkerMachine(
+        reconstructedCore,
+        staleSocket,
+        reconstructedFences,
+      ),
     ).toBeUndefined()
     expect(staleSocket.closed).toEqual([{
       code: 4403,
@@ -869,16 +1140,17 @@ describe("Worker durable machine fences", () => {
     expect(successorSocket.sent).toContainEqual(greeting)
     expect(successorSocket.attachment).toBeDefined()
 
+    const finalFences = createWorkerMachineFenceRegistry(storage)
     const finalCore = createRelayCore({
       publicUrl: "https://relay.test",
-      machineFences,
+      machineFences: finalFences,
       onMachine: rememberWorkerMachine,
     })
     const restoredSocket = new FakeWorkerHomeSocket(successorSocket.attachment)
     const restored = restoreWorkerMachine(
       finalCore,
       restoredSocket,
-      machineFences,
+      finalFences,
     )
     if (restored === undefined) throw new Error("machine successor did not restore")
     expect(restoredSocket.closed).toEqual([])

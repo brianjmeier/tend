@@ -17,17 +17,12 @@
 import { DurableObject } from "cloudflare:workers"
 
 import {
-  createRelayCore,
   RELAY_HOSTS_PATH,
   RELAY_LOOKUP_PATH,
   type HomeSession,
   type RelayCore,
 } from "./relay-core"
-import {
-  configureWorkerHomeFences,
-  rememberWorkerHome,
-  restoreWorkerHome,
-} from "./worker-home-fence"
+import { createWorkerDoorState } from "./worker-door-state"
 
 type Env = {
   RELAY: DurableObjectNamespace
@@ -48,35 +43,26 @@ const HANG_UP_PATH = "/_hang-up"
 
 export class TendRelayDoor extends DurableObject<Env> {
   private readonly core: RelayCore
-  private readonly sessions = new Map<WebSocket, HomeSession>()
+  private readonly sessions: Map<WebSocket, HomeSession>
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
-    const homeFenceConfiguration = configureWorkerHomeFences(
-      ctx.storage,
-      env.TEND_RELAY_HOME_FENCES,
-    )
-    const allowedHomes = (env.ALLOWED_HOMES ?? "")
-      .split(",")
-      .map((hostId) => hostId.trim())
-      .filter((hostId) => hostId.length > 0)
-    this.core = createRelayCore({
-      ...(env.TEND_RELAY_PUBLIC_URL === undefined ? {} : { publicUrl: env.TEND_RELAY_PUBLIC_URL }),
-      ...(env.TEND_RELAY_DOMAIN === undefined ? {} : { domain: env.TEND_RELAY_DOMAIN }),
-      allowedHomes,
-      ...(homeFenceConfiguration.kind === "fenced"
-        ? { homeFences: homeFenceConfiguration.homeFences }
-        : {}),
-      report: (message) => console.error(message),
-      streamEnding: "close",
-      onHome: (home) => rememberWorkerHome(home, homeFenceConfiguration),
-      onCode: (home) => rememberWorkerHome(home, homeFenceConfiguration),
+    const state = createWorkerDoorState(ctx, {
+      ...(env.TEND_RELAY_PUBLIC_URL === undefined
+        ? {}
+        : { publicUrl: env.TEND_RELAY_PUBLIC_URL }),
+      ...(env.TEND_RELAY_DOMAIN === undefined
+        ? {}
+        : { domain: env.TEND_RELAY_DOMAIN }),
+      ...(env.ALLOWED_HOMES === undefined
+        ? {}
+        : { allowedHomes: env.ALLOWED_HOMES }),
+      ...(env.TEND_RELAY_HOME_FENCES === undefined
+        ? {}
+        : { homeFenceMode: env.TEND_RELAY_HOME_FENCES }),
     })
-    /* Waking from a nap: the sockets survived, the memory of them did not. */
-    for (const ws of ctx.getWebSockets()) {
-      const session = restoreWorkerHome(this.core, ws, homeFenceConfiguration)
-      if (session !== undefined) this.sessions.set(ws, session)
-    }
+    this.core = state.core
+    this.sessions = state.sessions
   }
 
   override async fetch(request: Request): Promise<Response> {
