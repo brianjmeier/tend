@@ -16,6 +16,16 @@ type ProvisionLockSet =
 
 const gateFileDescriptors = [9, 8] as const
 
+export const START_DETACHED_PROVISION_COMMAND = `
+set -eu
+(
+  exec 8>&-
+  exec 9>&-
+  exec nohup "$@" </dev/null >/dev/null 2>&1
+) &
+printf '%s\n' "$!"
+`
+
 /** Locks are ordered outer-to-inner and receive distinct inherited gate fds. */
 export const wrapProvisionLockCommands = (input: {
   readonly locks: ProvisionLockSet

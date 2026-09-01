@@ -32,6 +32,7 @@ import {
 } from "./remote-daemon-plan"
 import {
   type ProvisionGateFileDescriptor,
+  START_DETACHED_PROVISION_COMMAND,
   wrapProvisionLockCommands,
 } from "./provision-lock-command"
 
@@ -1408,15 +1409,6 @@ done
 rm -f -- "$previous/runtime" "$previous/daemon.mjs" "$previous/manifest"
 rmdir -- "$previous"
 sync -f "$(dirname "$previous")"
-`
-
-const START_DAEMON = `
-set -eu
-(
-  exec 9>&-
-  exec nohup "$@" </dev/null >/dev/null 2>&1
-) &
-printf '%s\n' "$!"
 `
 
 const RETIRE_FAILED_DAEMON_START = `
@@ -2797,7 +2789,7 @@ export const createRemoteDaemonProvisioner = (options: {
         const started = await runRemote([
           "sh",
           "-c",
-          START_DAEMON,
+          START_DETACHED_PROVISION_COMMAND,
           "tend-start",
           ...daemonPlan.process.launcherArgv,
         ])

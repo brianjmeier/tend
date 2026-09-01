@@ -3489,7 +3489,7 @@ done
     if (gatedStart === undefined || start === undefined) return
     expect(transactionCommandArgv(gatedStart)).toEqual(start)
     expect(start[2]).toContain(
-      '(\n  exec 9>&-\n  exec nohup "$@" </dev/null >/dev/null 2>&1\n) &',
+      '(\n  exec 8>&-\n  exec 9>&-\n  exec nohup "$@" </dev/null >/dev/null 2>&1\n) &',
     )
   })
 
@@ -3504,22 +3504,28 @@ done
       if (startScript === undefined) return
 
       const directory = await mkdtemp(join(tmpdir(), "tend-daemon-gate-fd-"))
-      const gate = join(directory, "provision.gate")
+      const innerGate = join(directory, "persistent.gate")
+      const outerGate = join(directory, "legacy.gate")
       const observed = join(directory, "observed")
-      await writeFile(gate, "", { mode: 0o600 })
+      await Promise.all([
+        writeFile(innerGate, "", { mode: 0o600 }),
+        writeFile(outerGate, "", { mode: 0o600 }),
+      ])
       try {
         const launcher = Bun.spawn(
           [
             "/bin/sh",
             "-c",
-            `exec 9<"$1"
-shift
+            `exec 8<"$1"
+exec 9<"$2"
+shift 2
 ${startScript}`,
             "tend-test-gate-opener",
-            gate,
+            innerGate,
+            outerGate,
             "/bin/sh",
             "-c",
-            'if [ -e "/proc/$$/fd/9" ] || [ -e "/dev/fd/9" ]; then printf open > "$1"; else printf closed > "$1"; fi',
+            'if [ -e "/proc/$$/fd/8" ] || [ -e "/dev/fd/8" ] || [ -e "/proc/$$/fd/9" ] || [ -e "/dev/fd/9" ]; then printf open > "$1"; else printf closed > "$1"; fi',
             "tend-test-daemon-child",
             observed,
           ],
@@ -3650,6 +3656,7 @@ ${startScript}`,
           new Response(started.stdout).text(),
           new Response(started.stderr).text(),
         ])
+        childPid = stdout.trim()
         expect({ startCode, holderCode, stderr }).toEqual({
           startCode: 0,
           holderCode: 0,
@@ -3657,7 +3664,6 @@ ${startScript}`,
         })
         expect(order).toEqual(["start", "holder"])
         expect(await readFile(childGate, "utf8")).toBe("closed")
-        childPid = stdout.trim()
         expect(childPid).toMatch(/^[1-9][0-9]*$/)
         expect(
           Bun.spawnSync([
@@ -3687,6 +3693,7 @@ ${startScript}`,
         }
         expect(childRetired).toBe(true)
       } finally {
+        await writeFile(releaseChild, "release\n").catch(() => undefined)
         holder.stdin.end()
         holder.kill()
         start?.kill()

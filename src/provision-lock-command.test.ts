@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test"
+import { spawnSync } from "node:child_process"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
   type ProvisionGateFileDescriptor,
+  START_DETACHED_PROVISION_COMMAND,
   wrapProvisionLockCommands,
 } from "./provision-lock-command"
 
@@ -185,6 +187,43 @@ exec "$@"
     }
   },
 )
+
+test("a detached provision child inherits neither reserved gate descriptor", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-detached-fd-"))
+  const innerGate = join(directory, "inner.gate")
+  const outerGate = join(directory, "outer.gate")
+  const observed = join(directory, "observed")
+  await Promise.all([
+    writeFile(innerGate, "", { mode: 0o600 }),
+    writeFile(outerGate, "", { mode: 0o600 }),
+  ])
+
+  try {
+    spawnSync(
+      "sh",
+      [
+        "-c",
+        `exec 8<"$1"
+exec 9<"$2"
+shift 2
+${START_DETACHED_PROVISION_COMMAND}`,
+        "tend-test-gate-opener",
+        innerGate,
+        outerGate,
+        "sh",
+        "-c",
+        'if [ -e /dev/fd/8 ] || [ -e /dev/fd/9 ]; then printf open > "$1"; else printf closed > "$1"; fi',
+        "tend-test-detached-child",
+        observed,
+      ],
+      { encoding: "utf8" },
+    )
+    await waitForPath(observed)
+    expect(await Bun.file(observed).text()).toBe("closed")
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
 
 const exclusiveProbe = (gatePath: string): number =>
   Bun.spawnSync(["flock", "-n", "-x", gatePath, "true"]).exitCode

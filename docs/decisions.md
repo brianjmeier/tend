@@ -1364,6 +1364,10 @@ The legacy and persistent provision locks have one global acquisition order:
 legacy then persistent, released persistent then legacy. Every preparation
 mutation is admitted by both once both exist. Before stopping the bridge, Tend
 atomically publishes a byte-exact nonempty versioned seal at the legacy gate.
+Nested admission reserves descriptor 9 for the outer legacy gate and descriptor
+8 for the inner persistent gate. Foreground mutations inherit both until they
+exit. A detached child closes descriptor 8 and then descriptor 9 before
+`exec`, so it cannot outlive the command while silently extending either lock.
 Pre-seal clients accept only the former empty gate and therefore refuse all
 later provisioning instead of resurrecting stale `/tmp` state. The sealing
 client uses a versioned release/cleanup path that re-proves its exact holder
@@ -1404,7 +1408,8 @@ re-observes authority and restores the bridge on the correct state root; a
 conflict remains inert. Nested lock tests prove acquisition/release order,
 holder-loss cancellation, and sealed cleanup. A pre-seal client refuses the
 sealed gate, persistent retries never remigrate, and local-only suites issue no
-systemd or migration command.
+systemd or migration command. A detached-child proof opens both reserved gate
+descriptors and observes that the exact launcher passes neither to its child.
 
 ## In-flight decisions
 
