@@ -1,5 +1,4 @@
 import {
-  isImmediateHomeFenceSuccessor,
   isValidHomeFence,
   sameHomeFence,
   type HomeFence,
@@ -7,6 +6,10 @@ import {
   type HomeFenceStore,
 } from "./home-fence"
 import type { Home, HomeSession, HomeSocket, RelayCore } from "./relay-core"
+import {
+  createWorkerOwnershipFenceRegistry,
+  type WorkerFenceStorage,
+} from "./ownership-fence-worker"
 
 export const WORKER_HOME_FENCE_MODE = "durable-object-v1"
 
@@ -16,14 +19,7 @@ const FORMAT_VERSION = 1
 const ATTACHMENT_VERSION = 1
 const CODE_DIGEST_PATTERN = /^[0-9a-f]{64}$/
 
-export type WorkerHomeFenceStorage = {
-  readonly kv: {
-    get<T = unknown>(key: string): T | undefined
-    put(key: string, value: unknown): void
-    list<T = unknown>(options?: { prefix?: string; limit?: number }): Iterable<readonly [string, T]>
-  }
-  transactionSync<T>(callback: () => T): T
-}
+export type WorkerHomeFenceStorage = WorkerFenceStorage
 
 export type WorkerHomeFenceAuthority = HomeFenceStore & {
   authenticateExisting(candidate: HomeFence): HomeFenceAuthentication
@@ -235,55 +231,19 @@ export const restoreWorkerHome = (
 const createWorkerHomeFenceAuthority = (
   storage: WorkerHomeFenceStorage,
 ): WorkerHomeFenceAuthority => {
-  const authenticateExisting = (candidate: HomeFence): HomeFenceAuthentication => {
-    if (!isValidHomeFence(candidate)) return { kind: "refused" }
-    const stored = storage.kv.get<unknown>(fenceKey(candidate.homeId))
-    if (stored === undefined) return { kind: "refused" }
-    const standing = decodeFence(stored, candidate.homeId)
-    return sameHomeFence(standing, candidate)
-      ? { kind: "accepted", fence: standing }
-      : { kind: "refused" }
-  }
+  const registry = createWorkerOwnershipFenceRegistry<HomeFence>({
+    storage,
+    storageKey: (fence) => fenceKey(fence.homeId),
+    keyOf: (fence) => `home:${fence.homeId}`,
+    isValid: isValidHomeFence,
+    encode: encodeFence,
+    decode: (value, candidate) => decodeFence(value, candidate.homeId),
+  })
 
   return {
-    authenticateOrRegister: async (candidate) => {
-      if (!isValidHomeFence(candidate)) return { kind: "refused" }
-      return storage.transactionSync(() => {
-        const key = fenceKey(candidate.homeId)
-        const stored = storage.kv.get<unknown>(key)
-        if (stored === undefined) {
-          if (candidate.generation !== 0) return { kind: "refused" }
-          storage.kv.put(key, encodeFence(candidate))
-          return { kind: "accepted", fence: { ...candidate } }
-        }
-        const standing = decodeFence(stored, candidate.homeId)
-        return sameHomeFence(standing, candidate)
-          ? { kind: "accepted", fence: standing }
-          : { kind: "refused" }
-      })
-    },
-    rotate: async (current, successor) => {
-      if (
-        !isValidHomeFence(current) ||
-        !isValidHomeFence(successor) ||
-        !isImmediateHomeFenceSuccessor(current, successor)
-      ) {
-        return { kind: "refused" }
-      }
-      return storage.transactionSync(() => {
-        const key = fenceKey(current.homeId)
-        const stored = storage.kv.get<unknown>(key)
-        if (stored === undefined) return { kind: "refused" }
-        const standing = decodeFence(stored, current.homeId)
-        if (sameHomeFence(standing, successor)) {
-          return { kind: "accepted", fence: standing }
-        }
-        if (!sameHomeFence(standing, current)) return { kind: "refused" }
-        storage.kv.put(key, encodeFence(successor))
-        return { kind: "accepted", fence: { ...successor } }
-      })
-    },
-    authenticateExisting,
+    authenticateOrRegister: registry.authenticateOrRegister,
+    rotate: registry.rotate,
+    authenticateExisting: registry.authenticateExistingSync,
   }
 }
 
