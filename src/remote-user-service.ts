@@ -7,6 +7,7 @@ import {
   type RemoteDaemonPlan,
 } from "./remote-daemon-plan"
 import { remoteUserCommand } from "./machine-ssh"
+import { RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE } from "./provision-gate-seal"
 import {
   remoteStateMigrationMarkerV1,
   remoteStateMigrationReceiptV1,
@@ -187,6 +188,7 @@ trap - EXIT HUP INT TERM
 const systemdWord = (word: string): string =>
   `"${word
     .replaceAll("\\", "\\\\")
+    .replaceAll("\n", "\\n")
     .replaceAll('"', '\\"')
     .replaceAll("$", () => "$$")
     .replaceAll("%", "%%")}"`
@@ -206,6 +208,7 @@ export type RemoteUserServicePlan = Readonly<{
     unitPath: string
     unitText: string
     runtimePreparation: readonly string[]
+    legacyFencePreparation: readonly string[]
     stateDocumentPath: string
     migrationMarker: Readonly<{
       path: string
@@ -318,17 +321,28 @@ export const createRemoteUserServicePlan = (input: {
     daemon.runtimeDirectory,
     input.remoteUid,
   ]
+  const legacyFencePreparation = [
+    "/bin/sh",
+    "-c",
+    RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE,
+    "tend-user-service-retired-fence",
+    daemon.runtimeDirectory,
+    `${daemon.runtimeDirectory}/provision.lock`,
+    `${daemon.runtimeDirectory}/provision.gate`,
+    input.remoteUid,
+  ]
   const unitText = `[Unit]
 Description=Tend remote daemon
 StartLimitIntervalSec=0
-ConditionPathExists=${systemdWord(migrationReceipt.path)}
+ConditionPathExists=${migrationReceipt.path}
 
 [Service]
 Type=simple
 ExecStartPre=${receiptValidation.map(systemdWord).join(" ")}
 ExecStartPre=${runtimePreparation.map(systemdWord).join(" ")}
+ExecStartPre=${legacyFencePreparation.map(systemdWord).join(" ")}
 ExecStart=${daemon.process.launcherArgv.map(systemdWord).join(" ")}
-WorkingDirectory=${systemdWord(input.remoteHome)}
+WorkingDirectory=${input.remoteHome}
 Restart=always
 RestartSec=2s
 TimeoutStopSec=15s
@@ -351,6 +365,7 @@ WantedBy=default.target
       unitPath,
       unitText,
       runtimePreparation,
+      legacyFencePreparation,
       stateDocumentPath,
       migrationMarker,
       migrationReceipt: {

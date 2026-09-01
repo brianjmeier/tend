@@ -16,6 +16,8 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
+import { RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE } from "./provision-gate-seal"
+
 import {
   createRemoteUserServicePlan,
   remoteUserServiceInstallCommand,
@@ -105,6 +107,16 @@ describe("remote systemd-user service plan", () => {
         "/tmp/tend-daemon-1000",
         "1000",
       ],
+      legacyFencePreparation: [
+        "/bin/sh",
+        "-c",
+        RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE,
+        "tend-user-service-retired-fence",
+        "/tmp/tend-daemon-1000",
+        "/tmp/tend-daemon-1000/provision.lock",
+        "/tmp/tend-daemon-1000/provision.gate",
+        "1000",
+      ],
       stateDocumentPath:
         "/home/brian/.local/share/dev.michiadas.tend/state/state-document.json",
       migrationMarker: {
@@ -130,6 +142,33 @@ state /home/brian/.local/share/dev.michiadas.tend/state
       },
     })
   })
+
+  test.skipIf(
+    process.platform !== "linux" || Bun.which("systemd-analyze") === null,
+  )(
+    "systemd accepts the rendered lock-first reconstruction unit",
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), "tend-systemd-unit-"))
+      const unitPath = join(root, "dev.michiadas.tend.daemon.service")
+      try {
+        const plan = createRemoteUserServicePlan({
+          remoteUid: String(process.getuid?.() ?? 0),
+          remoteHome: "/home/tend-test",
+          machineId: "tend-test@dev.internal",
+        })
+        await writeFile(unitPath, plan.service.unitText, { mode: 0o600 })
+        const verified = spawnSync("systemd-analyze", ["verify", unitPath], {
+          encoding: "utf8",
+        })
+        expect({
+          exitCode: verified.status,
+          stderr: verified.stderr,
+        }).toEqual({ exitCode: 0, stderr: "" })
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    },
+  )
 
   test("lifecycle commands address only the exact user manager and unit", () => {
     const plan = createRemoteUserServicePlan({
@@ -297,14 +336,17 @@ state /home/brian/.local/share/dev.michiadas.tend/state
       .filter((line) => line.startsWith("ExecStartPre="))
     expect(plan.service.unitText).not.toContain("ExecCondition=")
     expect(plan.service.unitText).toContain(
-      'ConditionPathExists="/home/brian/.local/share/dev.michiadas.tend/state-migration-v1.receipt"',
+      "ConditionPathExists=/home/brian/.local/share/dev.michiadas.tend/state-migration-v1.receipt",
     )
-    expect(startPre).toHaveLength(2)
+    expect(startPre).toHaveLength(3)
     expect(startPre[0]).toStartWith(
       'ExecStartPre="/bin/sh" "-c" "set -eu; receipt=$$1; state=$$2; marker=$$3; document=$$4; uid=$$5',
     )
     expect(startPre[1]).toStartWith(
       'ExecStartPre="/bin/sh" "-c" "set -eu; runtime=$$1; uid=$$2',
+    )
+    expect(startPre[2]).toStartWith(
+      'ExecStartPre="/bin/sh" "-c" "\\nset -eu\\nset -f\\numask 077\\nroot=$$1',
     )
     expect(plan.service.unitText).toContain('exec \\"$$@\\"')
     expect(plan.service.runtimePreparation[0]).toBe("/bin/sh")

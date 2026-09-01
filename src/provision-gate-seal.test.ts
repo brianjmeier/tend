@@ -17,6 +17,7 @@ import {
   CLEAN_RETIRED_LEGACY_PROVISION_FENCE,
   PROVISION_GATE_SEAL_V1,
   PROVISION_LOCK_SEAL_V1,
+  RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE,
   SEAL_LEGACY_PROVISION_GATE,
 } from "./provision-gate-seal"
 import { HOLD_TRANSACTION_LOCK } from "./provision-lock-holder"
@@ -35,6 +36,124 @@ test("the version-one retired legacy fence has two exact public bodies", () => {
   expect(PROVISION_LOCK_SEAL_V1).toBe("tend-provision-lock-sealed-v1\n")
   expect(Buffer.byteLength(PROVISION_LOCK_SEAL_V1)).toBe(30)
 })
+
+test.skipIf(process.platform !== "linux")(
+  "persistent authority reconstructs the retired pair lock-first and idempotently",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-reconstruct-fence-"))
+    const foreignRoot = await mkdtemp(join(tmpdir(), "tend-refuse-fence-"))
+    const malformedRoot = await mkdtemp(join(tmpdir(), "tend-malformed-fence-"))
+    const earlyGateRoot = await mkdtemp(join(tmpdir(), "tend-early-gate-fence-"))
+    const gate = join(root, "provision.gate")
+    const lock = join(root, "provision.lock")
+    const foreignGate = join(foreignRoot, "provision.gate")
+    const foreignLock = join(foreignRoot, "provision.lock")
+    const malformedGateIncoming = join(
+      malformedRoot,
+      "provision.gate.sealed-v1.reconstructing",
+    )
+    const malformedLock = join(malformedRoot, "provision.lock")
+    const earlyGateIncoming = join(
+      earlyGateRoot,
+      "provision.gate.sealed-v1.reconstructing",
+    )
+    const earlyLock = join(earlyGateRoot, "provision.lock")
+    const expectedUid = String(process.getuid?.() ?? 0)
+    const reconstruct = (targetRoot: string, targetGate: string, targetLock: string) =>
+      Bun.spawnSync([
+        "sh",
+        "-c",
+        RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE,
+        "tend-test-reconstruct-retired-fence",
+        targetRoot,
+        targetLock,
+        targetGate,
+        expectedUid,
+      ])
+
+    try {
+      const first = reconstruct(root, gate, lock)
+      expect({ exitCode: first.exitCode, stdout: first.stdout?.toString() })
+        .toEqual({ exitCode: 0, stdout: "reconstructed-v1\n" })
+      expect(await readFile(lock, "utf8")).toBe(PROVISION_LOCK_SEAL_V1)
+      expect(await readFile(gate, "utf8")).toBe(PROVISION_GATE_SEAL_V1)
+      const firstLock = await stat(lock)
+      const firstGate = await stat(gate)
+
+      const adopted = reconstruct(root, gate, lock)
+      expect(adopted.exitCode).toBe(0)
+      expect((await stat(lock)).ino).toBe(firstLock.ino)
+      expect((await stat(gate)).ino).toBe(firstGate.ino)
+
+      const lockIncoming = join(
+        root,
+        "provision.lock.sealed-v1.reconstructing",
+      )
+      await link(lock, lockIncoming)
+      expect((await stat(lock)).nlink).toBe(2)
+      expect(reconstruct(root, gate, lock).exitCode).toBe(0)
+      expect((await stat(lock)).ino).toBe(firstLock.ino)
+      expect((await stat(lock)).nlink).toBe(1)
+      expect(await Bun.file(lockIncoming).exists()).toBe(false)
+
+      const gateIncoming = join(
+        root,
+        "provision.gate.sealed-v1.reconstructing",
+      )
+      await link(gate, gateIncoming)
+      expect((await stat(gate)).nlink).toBe(2)
+      expect(reconstruct(root, gate, lock).exitCode).toBe(0)
+      expect((await stat(gate)).ino).toBe(firstGate.ino)
+      expect((await stat(gate)).nlink).toBe(1)
+      expect(await Bun.file(gateIncoming).exists()).toBe(false)
+
+      await rm(gate)
+      const repaired = reconstruct(root, gate, lock)
+      expect(repaired.exitCode).toBe(0)
+      expect((await stat(lock)).ino).toBe(firstLock.ino)
+      expect(await readFile(gate, "utf8")).toBe(PROVISION_GATE_SEAL_V1)
+
+      await writeFile(foreignGate, "", { mode: 0o600 })
+      const refused = reconstruct(foreignRoot, foreignGate, foreignLock)
+      expect(refused.exitCode).not.toBe(0)
+      expect(await readFile(foreignGate, "utf8")).toBe("")
+      expect(await Bun.file(foreignLock).exists()).toBe(false)
+
+      await writeFile(malformedGateIncoming, "foreign\n", { mode: 0o600 })
+      expect(
+        reconstruct(
+          malformedRoot,
+          join(malformedRoot, "provision.gate"),
+          malformedLock,
+        ).exitCode,
+      ).not.toBe(0)
+      expect(await Bun.file(malformedLock).exists()).toBe(false)
+      expect(await readFile(malformedGateIncoming, "utf8")).toBe("foreign\n")
+
+      await writeFile(earlyGateIncoming, PROVISION_GATE_SEAL_V1, {
+        mode: 0o600,
+      })
+      expect(
+        reconstruct(
+          earlyGateRoot,
+          join(earlyGateRoot, "provision.gate"),
+          earlyLock,
+        ).exitCode,
+      ).not.toBe(0)
+      expect(await Bun.file(earlyLock).exists()).toBe(false)
+      expect(await readFile(earlyGateIncoming, "utf8")).toBe(
+        PROVISION_GATE_SEAL_V1,
+      )
+    } finally {
+      await Promise.all([
+        rm(root, { recursive: true, force: true }),
+        rm(foreignRoot, { recursive: true, force: true }),
+        rm(malformedRoot, { recursive: true, force: true }),
+        rm(earlyGateRoot, { recursive: true, force: true }),
+      ])
+    }
+  },
+)
 
 test.skipIf(process.platform !== "linux")(
   "the legacy empty-gate assertion refuses sealed and hard-linked transitions",

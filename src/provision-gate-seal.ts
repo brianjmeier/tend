@@ -42,6 +42,125 @@ anchor_is_exact() {
   [ "$(stat -c %s "$anchor")" = 0 ]
 }`
 
+/** Recreate the runtime-only retired pair after durable authority is proved. */
+export const RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE = `
+set -eu
+set -f
+umask 077
+root=$1
+lock=$2
+gate=$3
+expected_uid=$4
+lock_incoming="$root/provision.lock.sealed-v1.reconstructing"
+gate_incoming="$root/provision.gate.sealed-v1.reconstructing"
+[ "$lock" = "$root/provision.lock" ]
+[ "$gate" = "$root/provision.gate" ]
+[ -d "$root" ]
+[ ! -L "$root" ]
+[ "$(stat -c %u "$root")" = "$expected_uid" ]
+[ "$(stat -c %a "$root")" = 700 ]
+
+lock_path_is_exact() {
+  path=$1
+  [ -f "$path" ]
+  [ ! -L "$path" ]
+  [ "$(stat -c %u "$path")" = "$expected_uid" ]
+  [ "$(stat -c %a "$path")" = 600 ]
+  [ "$(stat -c %s "$path")" = 30 ]
+  links=$(stat -c %h "$path")
+  [ "$links" = 1 ] || [ "$links" = 2 ]
+  printf 'tend-provision-lock-sealed-v1\n' | cmp -s - "$path"
+}
+gate_path_is_exact() {
+  path=$1
+  [ -f "$path" ]
+  [ ! -L "$path" ]
+  [ "$(stat -c %u "$path")" = "$expected_uid" ]
+  [ "$(stat -c %a "$path")" = 600 ]
+  [ "$(stat -c %s "$path")" = 30 ]
+  links=$(stat -c %h "$path")
+  [ "$links" = 1 ] || [ "$links" = 2 ]
+  printf 'tend-provision-gate-sealed-v1\n' | cmp -s - "$path"
+}
+normalize_lock() {
+  if [ ! -e "$lock" ] && [ ! -L "$lock" ]; then
+    if [ ! -e "$lock_incoming" ] && [ ! -L "$lock_incoming" ]; then
+      (set -C; printf 'tend-provision-lock-sealed-v1\n' > "$lock_incoming") 2>/dev/null
+      chmod 600 "$lock_incoming"
+      lock_path_is_exact "$lock_incoming"
+      [ "$(stat -c %h "$lock_incoming")" = 1 ]
+      sync -f "$lock_incoming"
+    else
+      lock_path_is_exact "$lock_incoming"
+      [ "$(stat -c %h "$lock_incoming")" = 1 ]
+    fi
+    ln -- "$lock_incoming" "$lock" 2>/dev/null || true
+    sync -f "$root"
+  fi
+  lock_path_is_exact "$lock"
+  if [ -e "$lock_incoming" ] || [ -L "$lock_incoming" ]; then
+    lock_path_is_exact "$lock_incoming"
+    if [ "$lock_incoming" -ef "$lock" ]; then
+      [ "$(stat -c %h "$lock")" = 2 ]
+    else
+      [ "$(stat -c %h "$lock")" = 1 ]
+      [ "$(stat -c %h "$lock_incoming")" = 1 ]
+    fi
+    rm -- "$lock_incoming"
+    sync -f "$root"
+  fi
+  lock_path_is_exact "$lock"
+  [ "$(stat -c %h "$lock")" = 1 ]
+}
+normalize_gate() {
+  if [ ! -e "$gate" ] && [ ! -L "$gate" ]; then
+    if [ ! -e "$gate_incoming" ] && [ ! -L "$gate_incoming" ]; then
+      (set -C; printf 'tend-provision-gate-sealed-v1\n' > "$gate_incoming") 2>/dev/null
+      chmod 600 "$gate_incoming"
+      gate_path_is_exact "$gate_incoming"
+      [ "$(stat -c %h "$gate_incoming")" = 1 ]
+      sync -f "$gate_incoming"
+    else
+      gate_path_is_exact "$gate_incoming"
+      [ "$(stat -c %h "$gate_incoming")" = 1 ]
+    fi
+    ln -- "$gate_incoming" "$gate" 2>/dev/null || true
+    sync -f "$root"
+  fi
+  gate_path_is_exact "$gate"
+  if [ -e "$gate_incoming" ] || [ -L "$gate_incoming" ]; then
+    gate_path_is_exact "$gate_incoming"
+    if [ "$gate_incoming" -ef "$gate" ]; then
+      [ "$(stat -c %h "$gate")" = 2 ]
+    else
+      [ "$(stat -c %h "$gate")" = 1 ]
+      [ "$(stat -c %h "$gate_incoming")" = 1 ]
+    fi
+    rm -- "$gate_incoming"
+    sync -f "$root"
+  fi
+  gate_path_is_exact "$gate"
+  [ "$(stat -c %h "$gate")" = 1 ]
+}
+
+if [ -e "$gate_incoming" ] || [ -L "$gate_incoming" ]; then
+  gate_path_is_exact "$gate_incoming"
+  if [ ! -e "$lock" ] && [ ! -L "$lock" ]; then exit 1; fi
+  lock_path_is_exact "$lock"
+  [ "$(stat -c %h "$lock")" = 1 ]
+  [ ! -e "$lock_incoming" ]
+  [ ! -L "$lock_incoming" ]
+fi
+if [ -e "$gate" ] || [ -L "$gate" ]; then
+  gate_path_is_exact "$gate"
+  if [ ! -e "$lock" ] && [ ! -L "$lock" ]; then exit 1; fi
+fi
+normalize_lock
+normalize_gate
+sync -f "$root"
+printf 'reconstructed-v1\n'
+`
+
 /**
  * Publishes the retired legacy fence beneath inherited exclusive descriptor 9
  * and persistent descriptor 8. Crash-visible transitional topology is left
