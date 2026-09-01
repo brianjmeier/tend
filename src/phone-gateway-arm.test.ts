@@ -10,6 +10,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { startDaemonServer, type DaemonServer, type Procedure } from "./daemon-server"
+import { digestEncodedContextTransferFiles } from "./context-transfer"
 import {
   createPhoneGateway,
   gatewayDocumentAt,
@@ -20,6 +21,7 @@ import {
 import { proofMessage } from "./device-sessions"
 import { phoneAppFromDirectory } from "./phone-app"
 import { buildProcedures } from "./procedures"
+import type { RemoteHostingController } from "./remote-hosting"
 import { createSessionHost, type SessionHost } from "./session-host"
 import { openStateWriter, type StateWriter } from "./state-writer"
 import { TEND_BUILD_ID } from "./wire-vocabulary"
@@ -39,7 +41,12 @@ afterEach(async () => {
 })
 
 const world = async (
-  options: { phoneApp?: boolean; extra?: Record<string, Procedure>; keepaliveMs?: number } = {},
+  options: {
+    phoneApp?: boolean
+    extra?: Record<string, Procedure>
+    keepaliveMs?: number
+    remoteHosting?: RemoteHostingController
+  } = {},
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-gateway-arm-"))
   const socketPath = join(directory, "tend.sock")
@@ -71,6 +78,9 @@ const world = async (
         releaseMachinePin: async () => {},
         reloadContext: async () => ({ fingerprint: "unused", revision: 0 }),
         gateway,
+        ...(options.remoteHosting === undefined
+          ? {}
+          : { remoteHosting: options.remoteHosting }),
       }),
       ...options.extra,
     },
@@ -311,6 +321,69 @@ describe("the gateway arm", () => {
         "The phone gateway is the desktop's alone.",
       )
     }
+  })
+
+  test("remote deployment answers the desktop socket but never a paired phone", async () => {
+    const hosted: Array<{ readonly name: string; readonly input: object }> = []
+    const remoteHosting: RemoteHostingController = {
+      ready: async () => {},
+      sync: async (input) => {
+        hosted.push({ name: "host.sync", input })
+        return {
+          fingerprint: input.fingerprint,
+          transferDigest: input.transferDigest,
+          activeFingerprint: null,
+        }
+      },
+      activate: async (input) => {
+        hosted.push({ name: "host.activate", input })
+        return {
+          fingerprint: input.fingerprint,
+          transferDigest: input.transferDigest,
+          revision: 1,
+        }
+      },
+      stop: async () => {},
+    }
+    const it = await world({ remoteHosting })
+    const base = await it.enable()
+    const paired = await pairPhone(it, base)
+    const files = [{ path: "tend.context.ts", contents: "c291cmNl" }]
+    const sync = {
+      machineId: "brian@dev.internal",
+      contextId: "workers",
+      fingerprint: "fp-1",
+      transferDigest: digestEncodedContextTransferFiles(files),
+      files,
+    }
+    const activate = {
+      machineId: sync.machineId,
+      contextId: sync.contextId,
+      fingerprint: sync.fingerprint,
+      transferDigest: sync.transferDigest,
+    }
+
+    /* A paired phone remains a person for its ordinary work. */
+    expect((await rpcOn(base, "tools", {}, bearer(paired.token))).status).toBe(200)
+    for (const [name, input] of [
+      ["host.sync", sync],
+      ["host.activate", activate],
+    ] as const) {
+      const response = await rpcOn(base, name, input, bearer(paired.token))
+      expect(response.status).toBe(400)
+      expect(((await response.json()) as { error: { message: string } }).error.message).toBe(
+        "Remote context deployment is the desktop's alone.",
+      )
+    }
+    expect(hosted).toEqual([])
+
+    const synced = await it.socketRpc("host.sync", sync)
+    expect(synced.status).toBe(200)
+    expect(synced.body).toMatchObject({ fingerprint: "fp-1", activeFingerprint: null })
+    const activated = await it.socketRpc("host.activate", activate)
+    expect(activated.status).toBe(200)
+    expect(activated.body).toMatchObject({ fingerprint: "fp-1", revision: 1 })
+    expect(hosted.map(({ name }) => name)).toEqual(["host.sync", "host.activate"])
   })
 
   test("the phone app is served at /, hashed assets immutable, or a sentence without one", async () => {

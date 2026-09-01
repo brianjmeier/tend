@@ -174,11 +174,15 @@ export const buildProcedures = (options: {
       speakably("The Tend session credential cannot reach that procedure.")
     }
   }
-  /* A paired phone acts as the user everywhere but on the gateway itself. */
-  const requireDesktop = (execution: Parameters<Procedure>[1]): void => {
+  /* A paired phone acts as the user except at desktop custody boundaries:
+     gateway governance and executable remote-context deployment. */
+  const requireDesktop = (
+    execution: Parameters<Procedure>[1],
+    subject = "The phone gateway",
+  ): void => {
     requireUser(execution)
     if (execution?.caller?.kind === "device") {
-      speakably("The phone gateway is the desktop's alone.")
+      speakably(`${subject} is the desktop's alone.`)
     }
   }
   const verbs = {
@@ -411,7 +415,7 @@ export const buildProcedures = (options: {
       await options.releaseMachinePin(expectString(body.contextId, "contextId"))
     },
     "host.sync": async (input, execution) => {
-      requireUser(execution)
+      requireDesktop(execution, "Remote context deployment")
       const removal = isRecord(input) && input.removed === true
       const body = expectOnly(
         input,
@@ -470,7 +474,7 @@ export const buildProcedures = (options: {
       return options.remoteHosting.sync(decoded)
     },
     "host.activate": async (input, execution) => {
-      requireUser(execution)
+      requireDesktop(execution, "Remote context deployment")
       const body = expectOnly(input, "host.activate", [
         "machineId",
         "contextId",
