@@ -31,7 +31,7 @@ device across a fenced, recoverable transfer.
 Acceptance criteria:
 
 - [ ] Only the currently authenticated owner can request a rotation from generation `n` to `n + 1` and a new secret digest.
-- [ ] Retrying the same committed rotation after a lost acknowledgement succeeds idempotently; a different target at either generation is refused.
+- [ ] A lost `rotated` receipt is resolved idempotently by authenticating the staged generation `n + 1` credential; stale or conflicting targets are refused.
 - [ ] After commit and after registry restart, the old credential is refused and the new credential serves the unchanged phone URL.
 - [ ] Concurrent different rotations from the same generation commit exactly one successor.
 - [ ] Legacy A remains generation-less on the wire and B stays ineligible until a successful non-legacy rotation; no production entrypoint is activated.

@@ -427,6 +427,51 @@ instances sharing the path accept exactly one different-secret first claimant.
 A corrupt existing registry produces no greeting or live route and remains
 corrupt rather than becoming a new registry.
 
+## D017 — A successful rotation retires its authenticated socket
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** The home authentication frame gains an optional non-negative safe
+integer `generation`; omitting it preserves the existing A frame and means
+generation zero. A fresh durable fence may be registered only at generation
+zero, and a relay without durable authority refuses nonzero-generation
+authentication. Once a fence exists, an authenticated generation `n` socket,
+where `n < Number.MAX_SAFE_INTEGER`, may request exactly generation `n + 1`
+with a different secret. The authority atomically compares the standing fence
+and advances it; finding the exact successor already committed is an idempotent
+accepted result, while every other standing value is refused.
+
+The relay claims that home's transition marker and increments its epoch before
+waiting on the authority. Authentication attempts for the home fail closed
+while the transition is unresolved, and an authentication that began against
+an older epoch cannot become live afterward. Every accepted result, including
+"exact successor already standing," removes the generation `n` socket from
+routing, fails its pending phone requests, sends a best-effort `rotated`
+receipt without echoing the secret, and closes the socket. An authority refusal
+or error also removes and closes the requesting socket because it is stale or
+the commit result is ambiguous. The relay never relabels the retiring Mac
+socket as generation `n + 1`.
+
+**Lost-receipt recovery:** The transfer coordinator already holds the staged
+successor credential. Authenticating it at generation `n + 1` and receiving the
+normal `hello` proves the commit. The coordinator retries from generation `n`
+only after that old credential itself durably authenticates. If both
+credentials are refused or the authority is unavailable, it stops and retries
+later; it never resets ownership. Recovery does not need an account or a second
+QR scan.
+
+**Compatibility consequence:** A generation-less home continues to
+authenticate and serve exactly as before. A relay without a durable fence
+authority does not offer rotation, and remote contexts never add a generation
+or select B implicitly. The phone home id and public URL do not change across a
+successful rotation.
+
+**Behavioral proof required:** The old socket leaves routing at commit; only
+the successor authenticates after process restart; a lost receipt is resolved
+by successor authentication; concurrent different successors yield one
+durable winner; and an authentication delayed across the transition cannot
+resurrect the old generation.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings
