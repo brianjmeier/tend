@@ -264,18 +264,31 @@ describe("/v1/health", () => {
 
 describe("/v1/board/stream", () => {
   test("the desktop keeps its merged view while the phone arm reads only this machine", async () => {
-    const source = (revision: number): SnapshotSource => ({
-      current: () => ({ revision, contexts: [] }),
-      subscribe: () => () => {},
-    })
-    const merged = source(41)
-    const thisMachine = source(7)
+    const mutableSource = (revision: number) => {
+      let current = { revision, contexts: [] }
+      const subscribers = new Set<(snapshot: typeof current) => void>()
+      return {
+        source: {
+          current: () => current,
+          subscribe: (subscriber) => {
+            subscribers.add(subscriber)
+            return () => subscribers.delete(subscriber)
+          },
+        } satisfies SnapshotSource,
+        publish(nextRevision: number) {
+          current = { revision: nextRevision, contexts: [] }
+          for (const subscriber of subscribers) subscriber(current)
+        },
+      }
+    }
+    const merged = mutableSource(41)
+    const thisMachine = mutableSource(7)
     const { server, socketPath } = await startTestDaemon(
       {},
-      merged,
+      merged.source,
       {},
       undefined,
-      { gatewaySnapshots: thisMachine },
+      { gatewaySnapshots: thisMachine.source },
     )
 
     const desktop = await call(socketPath, "/v1/board/stream")
@@ -284,17 +297,67 @@ describe("/v1/board/stream", () => {
       "/v1/board/stream",
       { deviceId: "phone-1", name: "Brian's phone" },
     )
-    const desktopOpening = await readStreamLines(desktop, 3)
-    const phoneOpening = await readStreamLines(phone, 3)
+    const desktopOpening = await readStreamLinesKeepOpen(desktop, 3)
+    const phoneOpening = await readStreamLinesKeepOpen(phone, 3)
 
-    expect(desktopOpening[2]).toMatchObject({
+    expect(desktopOpening.lines[2]).toMatchObject({
       type: "snapshot",
       snapshot: { revision: 41 },
     })
-    expect(phoneOpening[2]).toMatchObject({
+    expect(phoneOpening.lines[2]).toMatchObject({
       type: "snapshot",
       snapshot: { revision: 7 },
     })
+
+    merged.publish(42)
+    thisMachine.publish(8)
+    expect((await desktopOpening.read(1))[0]).toMatchObject({
+      type: "snapshot",
+      snapshot: { revision: 42 },
+    })
+    expect((await phoneOpening.read(1))[0]).toMatchObject({
+      type: "snapshot",
+      snapshot: { revision: 8 },
+    })
+    await Promise.all([desktopOpening.cancel(), phoneOpening.cancel()])
+  })
+
+  test("omitting a phone projection keeps both arms on the same live source", async () => {
+    let current = { revision: 3, contexts: [] }
+    const subscribers = new Set<(snapshot: typeof current) => void>()
+    const source: SnapshotSource = {
+      current: () => current,
+      subscribe: (subscriber) => {
+        subscribers.add(subscriber)
+        return () => subscribers.delete(subscriber)
+      },
+    }
+    const { server, socketPath } = await startTestDaemon({}, source)
+    const desktop = await readStreamLinesKeepOpen(
+      await call(socketPath, "/v1/board/stream"),
+      3,
+    )
+    const phone = await readStreamLinesKeepOpen(
+      await server.arm.wire(
+        new Request("http://tend.local/v1/board/stream"),
+        "/v1/board/stream",
+        { deviceId: "phone-1", name: "Brian's phone" },
+      ),
+      3,
+    )
+
+    expect([desktop.lines[2], phone.lines[2]]).toEqual([
+      expect.objectContaining({ snapshot: { revision: 3, contexts: [] } }),
+      expect.objectContaining({ snapshot: { revision: 3, contexts: [] } }),
+    ])
+
+    current = { revision: 4, contexts: [] }
+    for (const subscriber of subscribers) subscriber(current)
+    expect([(await desktop.read(1))[0], (await phone.read(1))[0]]).toEqual([
+      expect.objectContaining({ snapshot: { revision: 4, contexts: [] } }),
+      expect.objectContaining({ snapshot: { revision: 4, contexts: [] } }),
+    ])
+    await Promise.all([desktop.cancel(), phone.cancel()])
   })
 
   test("can serve the reading daemon's merged snapshot source and revisions", async () => {

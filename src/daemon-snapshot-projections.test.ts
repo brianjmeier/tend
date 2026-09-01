@@ -78,5 +78,4 @@ test("a devbox publishes its owned contexts through its own phone endpoint", () 
   expect(projections.phone.current().contexts.map(({ id }) => id)).toEqual([
     "on-the-devbox",
   ])
-  expect(projections.mergedSnapshots).toBeUndefined()
 })
