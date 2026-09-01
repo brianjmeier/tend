@@ -363,6 +363,67 @@ export const runRelaySuite = (
       },
     )
 
+    test.if(facts.machineRoutes === true)(
+      "a machine route carries daemon APIs but cannot serve or acquire installation authority",
+      async () => {
+        const relay = await relayOn()
+        const base = `${relay.url}/i/${INSTALLATION_A}/m/${MACHINE_A}`
+        const seen: string[] = []
+        const connected = await machine(
+          relay,
+          MACHINE_A,
+          "machine-a-secret-long-enough",
+          (request) => {
+            seen.push(request.path)
+            return { status: 200, chunks: ["machine API"] }
+          },
+        )
+        const fromOwnShell = { "sec-fetch-site": "same-origin" }
+
+        for (const request of [
+          new Request(`${base}/`),
+          new Request(`${base}/app.js`),
+          new Request(`${base}/v1/pair`, { method: "POST", headers: fromOwnShell }),
+          new Request(`${base}/v1/session`, { method: "POST", headers: fromOwnShell }),
+          new Request(`${base}/v1/session/nonce`, { headers: fromOwnShell }),
+        ]) {
+          expect((await fetch(request)).status).toBe(404)
+        }
+        expect(await (
+          await fetch(`${base}/v1/health`, { headers: fromOwnShell })
+        ).text()).toBe("machine API")
+        expect(await (
+          await fetch(`${base}/v1/sessions/session-1/conversation/stream`, {
+            headers: fromOwnShell,
+          })
+        ).text()).toBe("machine API")
+        expect(seen).toEqual([
+          "/v1/health",
+          "/v1/sessions/session-1/conversation/stream",
+        ])
+
+        const code = "ABCD2345"
+        connected.socket.send(JSON.stringify({
+          t: "code",
+          digest: await sha256Hex(code),
+        } satisfies RelayControl))
+        const closure = await Promise.race([
+          connected.closed,
+          Bun.sleep(500).then(() => {
+            throw new Error("machine pairing authority remained connected")
+          }),
+        ])
+        expect(closure.code).toBe(4403)
+        const lookup = await fetch(`${relay.url}/pair-lookup`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ code }),
+        })
+        expect(lookup.status).toBe(404)
+        expect((await fetch(`${base}/v1/health`)).status).toBe(502)
+      },
+    )
+
     test.if(facts.departedHomeFence === true)(
       "a departed home remains fenced to its registered owner",
       async () => {
