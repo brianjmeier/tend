@@ -749,6 +749,36 @@ routable, and leaves B offline. B's own secret then connects and the two machine
 paths answer from distinct owners. The same result survives Bun relay restart
 and Worker reconstruction. Legacy `/h` behavior and bytes remain unchanged.
 
+## D023 — Machine relay endpoints carry daemon APIs, not installation authority
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** The relay enforces the D022 machine boundary before forwarding a
+request. A machine route carries `/v1/` daemon APIs, including context-scoped
+views and plural `/v1/sessions/…` conversation streams. It does not carry the
+application root or static assets, `/v1/pair`, the singular `/v1/session`, or
+any `/v1/session/…` device-session route. Blocked paths answer `404` without
+reaching the machine. Legacy `/h/<homeId>/…` routing is unchanged.
+
+Pairing-code advertisement is also legacy-home authority. If an authenticated
+machine emits a `code` control frame, the relay removes its route and closes
+the socket with `4403`; the digest is never published to lookup and no
+installation device state changes.
+
+**Why:** A devbox is allowed to serve the contexts it owns, including their
+context-specific view modules, but it is not a trusted installation shell and
+cannot enroll or refresh phone devices. Enforcing the distinction at the relay
+keeps a misconfigured or older machine gateway from accidentally acquiring
+installation-wide authority. The singular/plural route distinction preserves
+remote conversation streams while reserving device-session lifecycle for the
+installation shell.
+
+**Behavioral proof required:** With a legitimate machine connected, health and
+other daemon API traffic reaches it. Root, asset, pairing, and singular-session
+requests return `404` and produce no machine request frame. A legacy `code`
+frame closes the machine route with `4403`, lookup cannot resolve the advertised
+code, and a legacy home continues to pair exactly as before.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings
