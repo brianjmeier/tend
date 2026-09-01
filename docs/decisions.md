@@ -1,0 +1,309 @@
+# Tend architecture and product decisions
+
+This is the living decision record for the direct phone-to-devbox arc. A
+decision lands here before the code that depends on it. Each entry records the
+observable product consequence, alternatives, and the tests that prove the
+decision was implemented.
+
+## System boundary
+
+### Before
+
+```mermaid
+flowchart LR
+  Phone -->|HTTPS| Relay
+  Relay -->|outbound home link| Mac[Mac reading daemon]
+  Mac -->|SSH-forwarded Tend wire| Devbox[Devbox hosting daemon]
+  Devbox --> Contexts[Devbox-owned contexts]
+```
+
+The phone loses every devbox context when the Mac is unavailable because the
+Mac is the relay home and the only reading daemon.
+
+### Target when a remote phone home is explicitly selected
+
+```mermaid
+flowchart LR
+  Phone -->|HTTPS| Relay
+  Relay -->|outbound home link| Devbox[Devbox hosting daemon + phone home]
+  Devbox --> Contexts[Devbox-owned contexts]
+  Mac[Mac reading daemon] -->|SSH-forwarded Tend wire; optional| Devbox
+```
+
+The phone-to-devbox path contains no Mac hop. The existing Mac reader can
+still merge and control that same hosting daemon while the Mac is awake.
+
+### Default target when no remote phone home is selected
+
+```mermaid
+flowchart LR
+  Phone -->|HTTPS| Relay
+  Relay -->|outbound home link| Mac[Mac reading daemon + phone home]
+  Mac --> Local[Mac-owned contexts]
+```
+
+The direct-devbox capability is opt-in. A user without remote machines keeps
+the existing Mac-owned phone path and receives only the reconnect and daemon
+lifecycle improvements from this arc.
+
+## D001 — Extend the existing hosting daemon; do not create a second reader
+
+**Status:** Accepted on 2026-08-31.
+
+**Decision:** A selected remote hosting daemon gains an explicit `phone home`
+capability. It serves its own writer snapshot, local procedures, views, and
+conversations through the existing phone gateway and outbound relay link. It
+does not become a second discovery/merge coordinator.
+
+**Product consequence:** While the Mac is unavailable, the phone can read and
+operate contexts owned by the selected devbox. Mac-local contexts are honestly
+unavailable and are not synthesized or queued.
+
+**Why:** The remote daemon already owns those contexts, sessions, procedures,
+and durable invocation answers. Adding another full reading daemon would give
+two coordinators authority over the same hosting state and create split-brain
+risk.
+
+**Alternatives rejected:**
+
+- Keep the Mac as proxy: fails the asleep/offline constraint.
+- Start an independent reading daemon on the devbox: duplicates discovery and
+  ownership.
+- Move all Tend state to a new cloud runtime now: much wider than the critical
+  reach.
+
+**Behavioral proof required:** A real remote daemon with an activated context
+must answer a paired phone's board stream and a context/session operation when
+no local reading daemon exists.
+
+## D002 — Zero inbound networking on the devbox
+
+**Status:** Accepted on 2026-08-31.
+
+**Decision:** The devbox dials the hosted relay over outbound WSS. The phone
+uses HTTPS to the relay. Tend opens no public devbox listener and does not
+require Tailscale for steady-state phone access.
+
+**Product consequence:** Tailscale, SSH, or a cloud console may be used for
+initial installation and recovery, but is not in the phone's runtime path.
+
+**Alternatives rejected:** A public inbound port and a required tailnet both
+add setup and network custody that the existing relay already avoids.
+
+**Behavioral proof required:** The relay integration test must carry a phone
+request over the devbox's outbound home socket; a direct public listener is not
+part of the fixture.
+
+## D003 — One active phone home owns one home identity
+
+**Status:** Accepted on 2026-08-31.
+
+**Decision:** Activating a devbox as phone home moves the existing home
+identity and paired-device ledger to it and disables the Mac's home link before
+the devbox link becomes authoritative. The identity is never copied into two
+simultaneously active homes.
+
+**Product consequence:** Existing paired phones silently prove the same device
+key after cutover; no rescan or account login is required. Explicit revocation
+continues to unpair the device.
+
+**Why:** Reusing the identity preserves the stable relay URL and device public
+keys. Single active ownership prevents two daemons from replacing each other on
+the relay or accepting divergent revocations.
+
+**Unsafe shortcut rejected:** Letting both daemons race with the same home id
+and secret.
+
+**Behavioral proof required:** Cutover preserves an enrolled device, the old
+home stops answering, the new home accepts a fresh session proof, and rollback
+never leaves two active links.
+
+## D004 — Device keys, not an account login
+
+**Status:** Accepted on 2026-08-31.
+
+**Decision:** The existing non-extractable P-256 phone key remains the user
+credential. The selected devbox stores the public key/device record and the
+relay-home secret in its private Tend state.
+
+**Product consequence:** Pair once remains the normal experience. Login can be
+added later for account recovery or multi-user sharing, but is not required for
+this reachability path.
+
+**Behavioral proof required:** The migrated device can renew after daemon
+restart; an unknown, revoked, or wrongly signed device cannot.
+
+## D005 — Offline is stale/read-only, never fake success
+
+**Status:** Accepted on 2026-08-31.
+
+**Decision:** If the selected devbox is unavailable, the phone keeps the last
+rendered snapshot marked unavailable and retries. Mutating verbs are not
+reported successful or silently queued while no owning daemon can durably
+commit their invocation answer.
+
+**Behavioral proof required:** A dropped home preserves the rendered snapshot,
+shows reconnecting state, and resumes without pairing when the same home
+returns.
+
+## D006 — A remains the default; B is an additive opt-in
+
+**Status:** Accepted on 2026-08-31.
+
+**Decision:** Absence of an explicit remote phone-home selection preserves the
+current Mac-owned gateway, relay identity, pairing, board, and procedure
+behavior. Selecting a remote phone home changes only that configured Tend
+installation. The implementation must not infer a phone home merely because a
+remote context exists.
+
+**Product consequence:** Tend Mobile continues to work for users who never use
+a remote desktop. They receive A: persistent Mac daemon lifecycle, remembered
+pairing, stale/read-only reconnect state, and automatic recovery. B adds the
+zero-Mac devbox path only after an explicit selection.
+
+**Alternatives rejected:** Automatically promoting the first or only remote
+machine; making remote hosting a prerequisite; changing the default home during
+upgrade.
+
+**Behavioral proof required:** Existing local-daemon phone integration tests
+remain unchanged and green, plus a real sidecar regression proves that omitting
+the new selection creates the same local gateway behavior and no remote gateway
+behavior as before.
+
+## D007 — Phone-home placement is an explicit capability
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** Daemon identity and phone-home placement are separate concerns.
+The placement has three values: `local-and-relay`, `relay-only`, and `off`.
+With no explicit selection, a local reading daemon remains
+`local-and-relay` and every remote hosting daemon remains `off`. Selecting a
+remote home makes that hosting daemon `relay-only` and makes the Mac reader
+`off` only as part of the fenced cutover in D011.
+
+| Daemon | No remote selected | This devbox selected |
+| --- | --- | --- |
+| Mac reading daemon | `local-and-relay` | `off` after cutover commits |
+| Remote hosting daemon | `off` | `relay-only` |
+
+`relay-only` answers the existing daemon arm in process and dials the relay.
+It does not call the listener boundary, including on loopback.
+
+**Why:** `machineId === "local"` currently conflates reading/merge authority,
+discovery ownership, and phone reachability. Only reachability moves; the
+devbox remains a hosting daemon with its canonical machine id.
+
+**Behavioral proof required:** The default real-process relay
+characterization stays green, and a relay-only gateway test proves outbound
+requests work while a listener that would fail the test is never called.
+
+## D008 — Remote deployment procedures remain desktop-only
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** `host.sync` and `host.activate` are private control-plane
+procedures. A paired phone cannot call them even when the hosting daemon also
+owns the phone home. The Mac's authenticated SSH-forwarded Unix-socket path can
+continue to call them.
+
+**Why:** Paired phones are users for ordinary verbs, but these procedures can
+replace and activate executable context bytes. Exposing them through the
+phone gateway would turn a mobile credential into deployment authority.
+
+**Behavioral proof required:** The same real hosting daemon refuses both
+procedures through a paired gateway request and accepts them through its Unix
+socket.
+
+## D009 — A selected devbox home is durable beyond SSH and reboot
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** Before B can activate, its gateway, hosted-context, writer, and
+supervision state move out of `/tmp` into a private persistent directory. A
+platform-native user service owns the daemon and starts without a Mac SSH
+session; on Linux this is a user systemd service whose ability to run without
+an interactive login is verified before cutover. Selection fails safely when
+the host cannot provide that lifecycle.
+
+**Why:** The current `nohup` process survives an SSH disconnect but not a
+devbox reboot, process crash, or loss of `/tmp`. That does not satisfy the
+no-Mac runtime contract.
+
+**Behavioral proof required:** Killing and restarting the service, then
+reboot-level service re-entry in a disposable integration environment, keeps
+the same home URL, device enrollment, and hosted state without a Mac
+connection.
+
+## D010 — The relay durably fences home ownership
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** B does not rely on WebSocket replacement as an ownership
+protocol. The relay durably binds a home id to a secret digest and ownership
+generation. Registration or rotation occurs while the current owner is
+authenticated; a stale generation or secret remains refused after disconnect,
+hibernation, and relay restart.
+
+**Why:** Today the relay forgets the secret when a socket disconnects, so any
+secret can claim that known id later. Copying one identity to a devbox without
+a durable fence would let a waking Mac displace it and would make revocation
+state ambiguous.
+
+**Behavioral proof required:** A wrong or superseded owner cannot claim the
+home after each relay lifecycle boundary, while the rotated owner can.
+
+## D011 — Home transfer is a recoverable fenced transaction
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** Remote selection stages the private identity/device bundle on
+the devbox while disabled, records transfer-pending on the Mac, fences and
+disconnects the Mac owner, activates and verifies the devbox through the
+public relay, then commits the Mac as delegated. Every phase is durable and
+idempotent. Rollback performs the inverse with the same identity and device
+records.
+
+**Product consequence:** Existing paired phones keep their URL and device key,
+but there is never a deliberate interval with two authoritative homes. A
+failed staging or readiness check leaves A operating on the Mac.
+
+**Behavioral proof required:** Interrupt and restart after every phase; each
+recovery and rollback exposes exactly one relay owner and preserves a paired
+device.
+
+## D012 — Stale phone state is memory-only and interaction-inert
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** A keeps the last good snapshot in memory across transient stream
+loss, renders it behind an explicit reconnecting/unavailable state, and
+disables every mutation until a live snapshot returns. It does not persist
+board contents on the phone in this arc.
+
+**Why:** Retention without disabling controls invites actions that cannot be
+committed; persistence would introduce a separate at-rest data decision.
+
+**Behavioral proof required:** A user sees the last board and reconnect state,
+cannot dispatch an action while stale, and can act again after automatic
+recovery without pairing.
+
+## D013 — The installed Mac daemon, not the app shell, owns continuity
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** Once the LaunchAgent is installed and loaded, quitting the Tend
+desktop shell does not shut its daemon down. The service is kept alive and
+restarted after failure; installation loads it immediately rather than waiting
+for a later login. Direct development children remain explicitly supervised
+and shut down with their parent.
+
+**Behavioral proof required:** A lifecycle test proves shell exit preserves a
+service-owned daemon, and a gated disposable macOS integration proves initial
+load plus restart after process death.
+
+## In-flight decisions
+
+New decisions are appended here before their implementation. Review findings
+that change product behavior, trust boundaries, ownership, or public wire
+contracts must either become a decision entry or be declined with the reason
+recorded here.
