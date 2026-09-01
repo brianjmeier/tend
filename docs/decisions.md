@@ -392,10 +392,23 @@ first claim in one immediate transaction. An existing corrupt, unreadable,
 unsafe, or unknown-version registry fails closed and is never deleted,
 truncated, or replaced with an empty authority.
 
+A version-matching registry is still untrusted input: it is accepted only when
+SQLite's integrity check passes and the objects targeting `home_fences` are
+exactly Tend's canonical table plus SQLite's implicit primary-key index.
+Triggers, explicit indexes, and structurally compatible substitute tables fail
+closed. This keeps the persisted authority's actual write behavior inside the
+reviewed contract; unrelated registry objects are outside that lookup and write
+path.
+
 The adapter is opt-in until D015's bounded hosted admission and recovery gate
 is resolved. Omitting the path retains the current live-socket-only relay. A
 configured deployment owns the adapter's lifecycle and closes it only after the
 relay has stopped.
+
+The registry uses rollback-journal `DELETE` mode with `synchronous=EXTRA`.
+`EXTRA` is required here because the fence's last committed first-owner claim
+must survive power loss; in rollback mode, `FULL` can lose that transaction
+when the journal unlink's directory entry has not reached durable storage.
 
 **Deployment constraint:** SQLite is the authority for processes sharing one
 local filesystem. The first hosted deployment therefore uses one Bun relay

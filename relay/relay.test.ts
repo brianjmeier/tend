@@ -1,11 +1,16 @@
 /** The Bun relay, in process, through the shared suite. */
 import { afterEach, describe, expect, test } from "bun:test"
+import { Database } from "bun:sqlite"
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 import { decodeChunk, encodeChunk, type RelayControl } from "./frames"
 import {
   createMemoryHomeFenceStore,
   type HomeFenceStore,
 } from "./home-fence"
+import { openSqliteHomeFenceStore } from "./home-fence-sqlite"
 import {
   createRelayCore,
   type HomeSession,
@@ -16,8 +21,14 @@ import { startRelay, type Relay } from "./relay"
 import { HOME_A, HOME_B, runRelaySuite } from "./relay-suite"
 
 const running: Relay[] = []
+const openedFenceStores: Array<{ close(): void }> = []
+const temporaryDirectories: string[] = []
 afterEach(async () => {
   for (const relay of running.splice(0)) await relay.stop()
+  for (const store of openedFenceStores.splice(0)) store.close()
+  for (const directory of temporaryDirectories.splice(0)) {
+    await rm(directory, { recursive: true, force: true })
+  }
 })
 
 describe("frames", () => {
@@ -347,7 +358,12 @@ describe("relay core refusals", () => {
   })
 })
 
-const dialHome = (relay: Relay, secret: string): Promise<WebSocket> => {
+type DialedHome = {
+  readonly socket: WebSocket
+  readonly greeting: Extract<RelayControl, { t: "hello" }>
+}
+
+const dialHome = (relay: Relay, secret: string, answer?: string): Promise<DialedHome> => {
   const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/hosts`)
   return new Promise((resolve, reject) => {
     socket.addEventListener("open", () => {
@@ -356,8 +372,13 @@ const dialHome = (relay: Relay, secret: string): Promise<WebSocket> => {
     socket.addEventListener("message", (event) => {
       if (typeof event.data !== "string") return
       const control = JSON.parse(event.data) as RelayControl
-      if (control.t === "hello") resolve(socket)
+      if (control.t === "hello") resolve({ socket, greeting: control })
       if (control.t === "refused") reject(new Error(control.reason))
+      if (control.t === "req" && answer !== undefined) {
+        socket.send(JSON.stringify({ t: "res", id: control.id, status: 200, headers: {} }))
+        socket.send(encodeChunk(control.id, new TextEncoder().encode(answer)))
+        socket.send(JSON.stringify({ t: "end", id: control.id }))
+      }
     })
     socket.addEventListener("close", (event) => reject(new Error(`closed ${event.code} ${event.reason}`)))
   })
@@ -369,13 +390,13 @@ describe("relay ownership fence", () => {
     running.push(relay)
 
     const first = await dialHome(relay, "first-secret-long-enough")
-    first.close()
+    first.socket.close()
     const deadline = Date.now() + 3_000
     while (relay.connectedHomes().length > 0 && Date.now() < deadline) await Bun.sleep(25)
     expect(relay.connectedHomes()).toEqual([])
 
     const next = await dialHome(relay, "second-secret-long-enough")
-    expect(next.readyState).toBe(WebSocket.OPEN)
+    expect(next.socket.readyState).toBe(WebSocket.OPEN)
   })
 
   test("two relay instances accept exactly one concurrent first owner", async () => {
@@ -399,6 +420,178 @@ describe("relay ownership fence", () => {
     expect(rejected).toHaveLength(1)
     expect(String(rejected[0]!.reason)).toMatch(/another home holds that id/)
     expect(relays.reduce((count, relay) => count + relay.connectedHomes().length, 0)).toBe(1)
+  })
+
+  test("a registered owner survives a Bun relay and registry restart", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-relay-fence-"))
+    temporaryDirectories.push(directory)
+    const registryPath = join(directory, "fences.sqlite")
+
+    const firstStore = openSqliteHomeFenceStore(registryPath)
+    openedFenceStores.push(firstStore)
+    const firstRelay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      publicUrl: "https://relay.test",
+      homeFences: firstStore,
+    })
+    running.push(firstRelay)
+    const firstHome = await dialHome(firstRelay, "first-secret-long-enough", "before restart")
+    expect(firstHome.greeting).toEqual({
+      t: "hello",
+      origin: `https://relay.test/h/${HOME_A}`,
+      base: `/h/${HOME_A}`,
+    })
+    expect(await (await fetch(`${firstRelay.url}/h/${HOME_A}/`)).text()).toBe("before restart")
+
+    await firstRelay.stop()
+    running.splice(running.indexOf(firstRelay), 1)
+    firstStore.close()
+    openedFenceStores.splice(openedFenceStores.indexOf(firstStore), 1)
+
+    const secondStore = openSqliteHomeFenceStore(registryPath)
+    openedFenceStores.push(secondStore)
+    const secondRelay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      publicUrl: "https://relay.test",
+      homeFences: secondStore,
+    })
+    running.push(secondRelay)
+    await expect(dialHome(secondRelay, "second-secret-long-enough", "impostor")).rejects.toThrow(
+      /another home holds that id/,
+    )
+    expect(secondRelay.connectedHomes()).toEqual([])
+
+    const returned = await dialHome(secondRelay, "first-secret-long-enough", "after restart")
+    expect(returned.greeting).toEqual(firstHome.greeting)
+    expect(await (await fetch(`${secondRelay.url}/h/${HOME_A}/`)).text()).toBe("after restart")
+  })
+
+  test("two Bun relays sharing a registry accept exactly one concurrent first owner", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-relay-fence-"))
+    temporaryDirectories.push(directory)
+    const registryPath = join(directory, "fences.sqlite")
+    const stores = [
+      openSqliteHomeFenceStore(registryPath),
+      openSqliteHomeFenceStore(registryPath),
+    ]
+    openedFenceStores.push(...stores)
+    const relays = stores.map((homeFences) => startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      homeFences,
+    }))
+    running.push(...relays)
+    expect(
+      await Promise.all(relays.map(async (relay) => (await fetch(`${relay.url}/health`)).status)),
+    ).toEqual([200, 200])
+
+    const claims = await Promise.allSettled([
+      dialHome(relays[0]!, "first-secret-long-enough"),
+      dialHome(relays[1]!, "second-secret-long-enough"),
+    ])
+    expect(claims.filter((claim) => claim.status === "fulfilled")).toHaveLength(1)
+    const rejected = claims.filter((claim) => claim.status === "rejected")
+    expect(rejected).toHaveLength(1)
+    expect(String(rejected[0]!.reason)).toMatch(/another home holds that id/)
+    expect(relays.reduce((count, relay) => count + relay.connectedHomes().length, 0)).toBe(1)
+  })
+
+  test("a corrupt existing registry fails closed without being reset", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-relay-fence-"))
+    temporaryDirectories.push(directory)
+    const registryPath = join(directory, "fences.sqlite")
+    const corrupt = new TextEncoder().encode("this is not a Tend relay fence registry")
+    await writeFile(registryPath, corrupt)
+    await chmod(registryPath, 0o600)
+
+    expect(() => openSqliteHomeFenceStore(registryPath)).toThrow()
+    expect(new Uint8Array(await readFile(registryPath))).toEqual(corrupt)
+  })
+
+  test("a version-one registry with noncanonical write behavior fails closed", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-relay-fence-"))
+    temporaryDirectories.push(directory)
+    const registryPath = join(directory, "fences.sqlite")
+    openSqliteHomeFenceStore(registryPath).close()
+    const database = new Database(registryPath)
+    database.exec(`
+      CREATE TRIGGER discard_fence BEFORE INSERT ON home_fences
+      BEGIN
+        SELECT RAISE(IGNORE);
+      END
+    `)
+    database.close()
+    await chmod(registryPath, 0o600)
+    const before = new Uint8Array(await readFile(registryPath))
+
+    expect(() => openSqliteHomeFenceStore(registryPath)).toThrow()
+    expect(new Uint8Array(await readFile(registryPath))).toEqual(before)
+  })
+
+  test("a registry whose owner is missing from its primary-key index fails closed", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-relay-fence-"))
+    temporaryDirectories.push(directory)
+    const registryPath = join(directory, "fences.sqlite")
+    const store = openSqliteHomeFenceStore(registryPath)
+    expect(await store.authenticateOrRegister({
+      homeId: HOME_A,
+      generation: 0,
+      secretDigest: "a".repeat(64),
+    })).toEqual({
+      kind: "accepted",
+      fence: { homeId: HOME_A, generation: 0, secretDigest: "a".repeat(64) },
+    })
+    store.close()
+
+    const database = new Database(registryPath, { readonly: true, strict: true })
+    const pageSize = database
+      .query<{ page_size: number }, []>("PRAGMA page_size")
+      .get()?.page_size
+    const rootPage = database
+      .query<{ rootPage: number }, []>(`
+        SELECT rootpage AS rootPage
+        FROM sqlite_schema
+        WHERE name = 'sqlite_autoindex_home_fences_1'
+      `)
+      .get()?.rootPage
+    database.close()
+    expect(pageSize).toBeNumber()
+    expect(rootPage).toBeNumber()
+
+    const bytes = new Uint8Array(await readFile(registryPath))
+    const pageOffset = (rootPage! - 1) * pageSize!
+    expect(bytes[pageOffset]).toBe(0x0a)
+    const standingOwner = new TextEncoder().encode(HOME_A)
+    const falseOwner = new TextEncoder().encode(HOME_B)
+    let ownerOffset = -1
+    for (let offset = pageOffset; offset <= pageOffset + pageSize! - standingOwner.length; offset += 1) {
+      if (standingOwner.every((byte, index) => bytes[offset + index] === byte)) {
+        ownerOffset = offset
+        break
+      }
+    }
+    expect(ownerOffset).toBeGreaterThanOrEqual(pageOffset)
+    bytes.set(falseOwner, ownerOffset)
+    await writeFile(registryPath, bytes)
+
+    const corrupted = new Database(registryPath, { readonly: true, strict: true })
+    expect(
+      corrupted.query<{ quick_check: string }, []>("PRAGMA quick_check").all(),
+    ).toEqual([{ quick_check: "ok" }])
+    expect(
+      corrupted
+        .query<{ integrity_check: string }, []>("PRAGMA integrity_check")
+        .all()
+        .map((row) => row.integrity_check)
+        .join("\n"),
+    ).toMatch(/index|missing/i)
+    corrupted.close()
+    const before = new Uint8Array(await readFile(registryPath))
+
+    expect(() => openSqliteHomeFenceStore(registryPath)).toThrow()
+    expect(new Uint8Array(await readFile(registryPath))).toEqual(before)
   })
 })
 
