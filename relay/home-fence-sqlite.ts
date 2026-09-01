@@ -5,9 +5,9 @@ import { Database } from "bun:sqlite"
 import { closeSync, constants, lstatSync, openSync } from "node:fs"
 import { dirname, isAbsolute } from "node:path"
 
-import { HOME_ID_PATTERN } from "./frames"
 import {
   isImmediateHomeFenceSuccessor,
+  isValidHomeFence,
   sameHomeFence,
   type HomeFence,
   type HomeFenceAuthentication,
@@ -78,18 +78,15 @@ const createRegistryFile = (path: string): boolean => {
 }
 
 const decodeFence = (row: FenceRow): HomeFence => {
-  if (
-    typeof row.homeId !== "string" ||
-    !HOME_ID_PATTERN.test(row.homeId) ||
-    typeof row.generation !== "number" ||
-    !Number.isSafeInteger(row.generation) ||
-    row.generation < 0 ||
-    typeof row.secretDigest !== "string" ||
-    !/^[0-9a-f]{64}$/.test(row.secretDigest)
-  ) {
+  const fence = {
+    homeId: row.homeId,
+    generation: row.generation,
+    secretDigest: row.secretDigest,
+  }
+  if (!isValidHomeFence(fence)) {
     throw new Error("relay fence registry contains an invalid owner")
   }
-  return { homeId: row.homeId, generation: row.generation, secretDigest: row.secretDigest }
+  return fence
 }
 
 const assertCanonicalSchema = (database: Database): void => {

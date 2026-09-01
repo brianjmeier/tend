@@ -1,6 +1,8 @@
 /** Relay ownership is separate from live routing. A runtime may supply one
  * atomic authority operation while the durable adapters are built. */
 
+import { HOME_ID_PATTERN } from "./frames"
+
 export type HomeFence = {
   readonly homeId: string
   readonly generation: number
@@ -14,6 +16,20 @@ export type HomeFenceAuthentication =
 export type HomeFenceStore = {
   authenticateOrRegister(candidate: HomeFence): Promise<HomeFenceAuthentication>
   rotate(current: HomeFence, successor: HomeFence): Promise<HomeFenceAuthentication>
+}
+
+export const isValidHomeFence = (value: unknown): value is HomeFence => {
+  if (typeof value !== "object" || value === null) return false
+  const candidate = value as Partial<HomeFence>
+  return (
+    typeof candidate.homeId === "string" &&
+    HOME_ID_PATTERN.test(candidate.homeId) &&
+    typeof candidate.generation === "number" &&
+    Number.isSafeInteger(candidate.generation) &&
+    candidate.generation >= 0 &&
+    typeof candidate.secretDigest === "string" &&
+    /^[0-9a-f]{64}$/.test(candidate.secretDigest)
+  )
 }
 
 export const sameHomeFence = (left: HomeFence, right: HomeFence): boolean =>
