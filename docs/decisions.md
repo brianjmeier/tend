@@ -1242,6 +1242,59 @@ produces the one exact idempotent fence. Bun restart and Worker reconstruction
 preserve the enrolled tuple. Existing `/h` suites remain unchanged, and a
 local-only run performs no enrollment write.
 
+## D032 — One private Mac ledger owns immutable machine endpoint intent
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** The Mac stores one strict version-one machine-endpoint ledger in
+a dedicated owner-only directory beneath its Tend state. The document binds
+the existing installation id to at most one generation-zero opaque route id
+and 256-bit secret per canonical devbox id. Entries are sorted, machine and
+route ids are unique, and the exact tuple is immutable for this generation.
+The only mutable field is an `enrolled` receipt bit.
+
+An exact remote-context activation is first durably confirmed in the existing
+ownership ledger. Only then may its serialized coordinator call `ensure` for
+the canonical machine. A missing entry is minted once and fsynced before any
+devbox install or relay request; an existing entry is always reused. After the
+devbox holds the exact private credential and the relay returns the exact
+non-secret D031 receipt, the coordinator may durably mark that same tuple
+enrolled. A lost response, restart, or ambiguous directory sync therefore
+replays the standing bytes instead of minting a replacement. Conflicting,
+malformed, unsafe, wrong-installation, or wrong-tuple state fails closed.
+
+The ledger contains no contexts, phone devices, host aliases, conversations,
+or relay home secret. Its raw machine secret is intentionally present because
+the Mac is the installation root that must install the credential on its
+devbox; the dedicated directory is `0700` and the atomically replaced document
+is a stable, single-link `0600` file. Shared relay-identity generation lives in
+one module, while home and machine documents retain distinct schemas and
+authorities.
+
+Opening the ledger does not create its document, and local-only context flows
+never call `ensure`. Creating or restoring an unconfirmed remote declaration,
+`host.sync`, failed activation, and a remote tombstone likewise create no
+endpoint intent. Confirmed restart reconciliation may idempotently ensure the
+already-authorized machine so a lost post-confirmation continuation heals.
+
+**Why:** The relay fence and devbox credential are two publications of one
+installation-owned intent. Without a durable source tuple on the Mac, a crash
+between them could generate a second credential, strand an inert fence, or
+make retries destructive. Keying by canonical machine id also ensures that
+many contexts on one devbox share one endpoint without making a context the
+credential owner. The dedicated directory's parent is fsynced before the
+ledger can be used, and persisted ordering uses explicit code-unit comparison
+so neither first-create durability nor canonical bytes depend on locale.
+
+**Behavioral proof required:** Concurrent ensures for one canonical machine
+mint once and return byte-identical credentials; another machine gets a
+distinct route. Close/reopen preserves staged and enrolled entries. A write
+whose rename landed but whose completion was reported as failed adopts the
+exact standing generation, while a different standing generation refuses.
+Invalid ids, duplicate routes, wrong installation, foreign modes/links, and
+corrupt or oversized bytes fail without replacement. Merely opening the
+ledger and exercising local-only behavior creates no ledger document.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings

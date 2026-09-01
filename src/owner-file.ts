@@ -9,6 +9,24 @@ import { constants } from "node:fs"
 import { open, rename, unlink } from "node:fs/promises"
 import { dirname } from "node:path"
 
+export const syncOwnerDirectory = async (path: string): Promise<void> => {
+  let directory: Awaited<ReturnType<typeof open>> | undefined
+  try {
+    directory = await open(path, constants.O_RDONLY)
+    await directory.sync()
+  } catch (error) {
+    if (
+      !["EISDIR", "EPERM", "EINVAL"].includes(
+        (error as NodeJS.ErrnoException).code ?? "",
+      )
+    ) {
+      throw error
+    }
+  } finally {
+    await directory?.close()
+  }
+}
+
 export const writeOwnerFile = async (
   path: string,
   contents: string,
@@ -31,17 +49,7 @@ export const writeOwnerFile = async (
     await file.close()
     file = undefined
     await rename(temporaryPath, path)
-    let directory: Awaited<ReturnType<typeof open>> | undefined
-    try {
-      directory = await open(dirname(path), constants.O_RDONLY)
-      await directory.sync()
-    } catch (error) {
-      if (!["EISDIR", "EPERM", "EINVAL"].includes((error as NodeJS.ErrnoException).code ?? "")) {
-        throw error
-      }
-    } finally {
-      await directory?.close()
-    }
+    await syncOwnerDirectory(dirname(path))
   } finally {
     await file?.close().catch(() => {})
     await unlink(temporaryPath).catch(

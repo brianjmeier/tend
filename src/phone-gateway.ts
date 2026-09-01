@@ -24,7 +24,6 @@
  * desktop and the phone read are in `phone-gateway-wire.ts`.
  */
 
-import { randomBytes } from "node:crypto"
 import { mkdir, readFile } from "node:fs/promises"
 import { networkInterfaces } from "node:os"
 import { join } from "node:path"
@@ -47,6 +46,12 @@ import { createHomeLink, type HomeLink, type HomeLinkTimers, type LinkSocket } f
 import { writeOwnerFile } from "./owner-file"
 import type { PhoneAppFiles } from "./phone-app"
 import type { PhoneHomePlacement } from "./phone-home-placement"
+import {
+  mintRelayIdentity,
+  secureRandom,
+  type RandomSource,
+  type RelayIdentity,
+} from "./relay-identity"
 import {
   DEVICE_UNPAIRED_CODE,
   GATEWAY_REQUEST_BODY_BOUND,
@@ -92,10 +97,7 @@ export type GatewayDevice = {
 
 /** Who this home daemon is to the relay: an id phones carry in their URL and a
  *  secret only the relay ever hears — both minted here at first run. */
-export type HomeIdentity = {
-  readonly id: string
-  readonly secret: string
-}
+export type HomeIdentity = RelayIdentity
 
 export type GatewayDocument = {
   readonly enabled: boolean
@@ -114,28 +116,18 @@ export const DEFAULT_GATEWAY_DOCUMENT: GatewayDocument = {
 // Codes and tokens — pure.
 // ---------------------------------------------------------------------------
 
-export type RandomSource = (bytes: number) => Uint8Array
+export type { RandomSource }
 
-const defaultRandom: RandomSource = (bytes) => new Uint8Array(randomBytes(bytes))
+const defaultRandom: RandomSource = secureRandom
 
 export const mintDeviceToken = (random: RandomSource = defaultRandom): string =>
   Buffer.from(random(24)).toString("hex")
 
-const BASE32 = "abcdefghijklmnopqrstuvwxyz234567"
-
 /** A home id: 26 base32 letters (130 bits) — unguessable, and the only
  *  thing a phone's URL says about its home daemon. */
-export const mintHomeIdentity = (random: RandomSource = defaultRandom): HomeIdentity => {
-  const letters: string[] = []
-  while (letters.length < 26) {
-    for (const byte of random(32)) {
-      if (byte >= 224) continue
-      letters.push(BASE32[byte % 32]!)
-      if (letters.length === 26) break
-    }
-  }
-  return { id: letters.join(""), secret: Buffer.from(random(32)).toString("hex") }
-}
+export const mintHomeIdentity = (
+  random: RandomSource = defaultRandom,
+): HomeIdentity => mintRelayIdentity(random)
 
 /** `XXXX-XXXX` over the unambiguous alphabet, rejection-sampled so every
  *  letter is equally likely. */
