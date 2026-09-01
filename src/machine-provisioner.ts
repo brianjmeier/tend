@@ -35,6 +35,7 @@ import {
   START_DETACHED_PROVISION_COMMAND,
 } from "./provision-lock-command"
 import { withProvisionLockLease } from "./provision-lock-lease"
+import { ASSERT_EXACT_EMPTY_PROVISION_GATE } from "./provision-gate-seal"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
@@ -138,14 +139,6 @@ fi
 sync -f "$gate"
 sync -f "$(dirname "$gate")"
 `
-
-const ASSERT_EXACT_TRANSACTION_GATE = `[ "$gate" = "$root/provision.gate" ]
-[ -f "$gate" ]
-[ ! -L "$gate" ]
-[ "$(stat -c %u "$gate")" = "$expected_uid" ]
-[ "$(stat -c %a "$gate")" = 600 ]
-[ "$(stat -c %s "$gate")" = 0 ]
-[ "$(stat -c %h "$gate")" = 1 ]`
 
 /** The loader banner is streamed through one bounded parser rather than
  * captured wholesale by the remote shell. Its first line has glibc's exact
@@ -326,7 +319,7 @@ holder=$6
 shift 6
 [ "$#" -gt 0 ]
 closing="$root/provision.closing-$token"
-${ASSERT_EXACT_TRANSACTION_GATE}
+${ASSERT_EXACT_EMPTY_PROVISION_GATE}
 exec ${gateFileDescriptor}<"$gate"
 flock -s ${gateFileDescriptor}
 [ "/proc/$$/fd/${gateFileDescriptor}" -ef "$gate" ]
@@ -368,7 +361,7 @@ expected_uid=$3
 wanted_token=$4
 holder=$5
 gate=$6
-${ASSERT_EXACT_TRANSACTION_GATE}
+${ASSERT_EXACT_EMPTY_PROVISION_GATE}
 if [ ! -e "$lock" ] && [ ! -L "$lock" ]; then printf 'missing\n'; exit 0; fi
 [ -f "$lock" ]
 [ ! -L "$lock" ]
@@ -404,7 +397,7 @@ token=$4
 holder=$5
 proc_root=$6
 gate=$7
-${ASSERT_EXACT_TRANSACTION_GATE}
+${ASSERT_EXACT_EMPTY_PROVISION_GATE}
 for status in "$proc_root"/[1-9]*/status; do
   pid=\${status#"$proc_root"/}
   pid=\${pid%/status}
@@ -427,7 +420,7 @@ lock=$2
 expected_uid=$3
 holder=$4
 gate=$5
-${ASSERT_EXACT_TRANSACTION_GATE}
+${ASSERT_EXACT_EMPTY_PROVISION_GATE}
 exec 9<"$gate"
 flock -x 9
 [ "/proc/$$/fd/9" -ef "$gate" ]
@@ -981,7 +974,7 @@ root=$1
 lock=$2
 gate=$3
 expected_uid=$4
-${ASSERT_EXACT_TRANSACTION_GATE}
+${ASSERT_EXACT_EMPTY_PROVISION_GATE}
 active="$root/active"
 if [ -e "$active/manifest.incoming" ] || [ -L "$active/manifest.incoming" ]; then
   exit 2
@@ -1602,7 +1595,7 @@ gate=$8
 [ ! -L "$root" ]
 [ "$(stat -c %u "$root")" = "$expected_uid" ]
 [ "$(stat -c %a "$root")" = 700 ]
-${ASSERT_EXACT_TRANSACTION_GATE}
+${ASSERT_EXACT_EMPTY_PROVISION_GATE}
 [ -f "$transaction_lock" ]
 [ ! -L "$transaction_lock" ]
 [ "$(stat -c %u "$transaction_lock")" = "$expected_uid" ]

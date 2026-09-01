@@ -1368,11 +1368,14 @@ Nested admission reserves descriptor 9 for the outer legacy gate and descriptor
 8 for the inner persistent gate. Foreground mutations inherit both until they
 exit. A detached child closes descriptor 8 and then descriptor 9 before
 `exec`, so it cannot outlive the command while silently extending either lock.
-Pre-seal clients accept only the former empty gate and therefore refuse all
-later provisioning instead of resurrecting stale `/tmp` state. The sealing
-client uses a versioned release/cleanup path that re-proves its exact holder
-and sealed gate; it never asks the old empty-gate cleanup protocol to interpret
-the new state.
+Pre-seal clients accept only the former empty gate and therefore refuse later
+provisioning while that runtime root stands. After a runtime-filesystem wipe,
+the lingering user service and every current provisioner reconstruct the seal
+from exact persistent authority before launching a daemon. The sealing client
+uses a versioned release/cleanup path that re-proves its exact holder and
+sealed gate; it never asks the old empty-gate cleanup protocol to interpret the
+new state. D035 records the exact transition and the residual no-admin boot
+ordering limit.
 
 After sealing, Tend gracefully drains the exact bridge, invokes the packaged
 migration under the persistent lock, starts the exact systemd user unit, and
@@ -1410,6 +1413,89 @@ holder-loss cancellation, and sealed cleanup. A pre-seal client refuses the
 sealed gate, persistent retries never remigrate, and local-only suites issue no
 systemd or migration command. A detached-child proof opens both reserved gate
 descriptors and observes that the exact launcher passes neither to its child.
+
+## D035 — The legacy seal preserves the old holder and is reconstructed from durable authority
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** The compatibility fence is the pair of exact 30-byte files
+`tend-provision-gate-sealed-v1\n` at `provision.gate` and
+`tend-provision-lock-sealed-v1\n` at `provision.lock`: owner-held, mode `0600`,
+regular, nonsymlink, and single-link. They are versioned compatibility bits,
+not another authority record; neither contains a transaction token, pid, path,
+or credential. D029's exact persistent target marker establishes durable state
+authority even before the outer receipt is repaired; the receipt confirms that
+authority but its absence never permits an empty legacy gate to be recreated.
+
+The transaction that first seals a legacy root keeps the existing empty-gate
+holder script byte-for-byte unchanged. That script is part of the holder's
+`/proc/<pid>/cmdline`; changing it before publication would let an older client
+misclassify a live current holder as stale. A seal-specific admission wrapper
+takes the legacy gate exclusively on descriptor 9 and then the persistent gate
+exclusively on descriptor 8, so all earlier shared mutations drain in the
+global legacy-to-persistent order.
+
+Under both exact holders, Tend writes and syncs token-scoped gate-seal and
+lock-tombstone temporaries, hard-links the empty legacy gate to the exact
+token-scoped `provision.gate.unsealed-<token>` anchor, and syncs the root. The
+two-link interval prevents a newly arriving old holder from passing its empty
+gate contract. Tend then atomically replaces the standing holder lock with the
+lock tombstone before atomically replacing the public gate with the seal,
+syncing the root at each publication boundary. The lock path is never absent:
+an old holder that passed gate validation before the link but paused before
+claiming ownership therefore cannot publish after current cleanup. After the
+gate rename, descriptor 9 and the anchor still name the drained old inode. A
+lost response adopts only this exact topology; foreign bodies, modes, links,
+symlinks, temporaries, anchors, or tombstones remain untouched and fail closed.
+
+Post-seal commands prove the sealed public gate, permanent lock tombstone, and
+still-empty persistent gate. During the first transition they additionally
+prove the exact unchanged legacy holder and its anchored descriptor. Release
+remains persistent then legacy. The persistent holder uses normal cleanup. The
+current client closes and, if necessary, signals only the exact unchanged
+legacy holder, then exclusively locks both the sealed path and anchor,
+re-proves holder absence, and removes only that transaction's candidate,
+optional closing marker, anchor, and temporary files. It leaves the exact gate
+seal and lock tombstone. A clean retry treats that pair as a retired legacy
+lock, acquires only the persistent holder, and admits commands through the
+read-only sealed outer fence plus the empty persistent gate. Older holders
+never accept the seal and already-prevalidated holders can never replace the
+tombstone.
+
+Because the legacy gate is under `/tmp`, its bytes cannot themselves survive a
+runtime-filesystem wipe. Exact persistent authority therefore makes both the
+systemd unit's authority-validated `ExecStartPre` and current-client entry first
+create or prove the private runtime directory, then create or adopt the exact
+seal-and-tombstone pair before socket creation or daemon launch. Clean legacy
+authority alone may create an empty gate, and ambiguous authority refuses.
+Already required lingering starts the user manager without a Mac login and is
+the strongest unprivileged boot ordering available.
+
+**Tradeoff accepted:** An arbitrarily early old SSH provisioner can race the
+lingering user manager immediately after `/tmp` is wiped because old code does
+not consult persistent authority. Removing that residual mixed-version boot
+race requires an administrator-installed tmpfiles or mount fence and is
+outside this contained, no-admin reach. The relay still never routes a remote
+context through the Mac: direct machine authentication and persistent state
+remain authoritative, and the current user service re-establishes the runtime
+fence before it advertises the devbox endpoint.
+
+**Why:** Updating the initial holder appears simpler but breaks compatibility
+at the exact moment both versions must coexist. Anchoring the old inode makes
+pre-seal drain and crash cleanup observable after atomic replacement. Reusing
+the migration authority for reboot reconstruction avoids inventing a second
+durable source of truth.
+
+**Behavioral proof required:** Real Linux `flock` tests prove exclusive
+legacy-to-persistent drain, exact atomic publication, old-client refusal,
+post-seal admission, persistent-to-legacy cleanup, and holder-loss
+cancellation. An adversarial old holder paused after empty-gate validation
+cannot claim the never-absent tombstoned lock. Parameterized crash tests cover
+temporary-only, linked anchor, replaced lock, renamed seal, live/stale holder,
+and closing-marker states. Foreign near-matches remain inert. Removing the
+runtime root while exact persistent authority stands causes service prestart
+and current-client entry to reconstruct the pair before daemon launch;
+local-only provisioning never constructs or interprets it.
 
 ## In-flight decisions
 
