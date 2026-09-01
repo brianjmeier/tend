@@ -1348,6 +1348,64 @@ oversized document all refuse without modifying standing bytes. Every remote
 daemon layout derives exactly one credential path under its own state, while
 its current launch arguments remain unchanged.
 
+## D034 — Remote service cutover is a one-way, compatibility-sealed state machine
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** Production remote provisioning performs D028/D029 through one
+explicit cutover state machine rather than substituting `systemctl` for the
+legacy launch command inline. Before mutation it proves the login home, user
+manager, and `Linger=yes`. It then proves a current packaged legacy bridge
+healthy, prepares the exact persistent unit and artifact generation while the
+migration receipt keeps that unit inert, and only then begins the availability
+cutover.
+
+The legacy and persistent provision locks have one global acquisition order:
+legacy then persistent, released persistent then legacy. Every preparation
+mutation is admitted by both once both exist. Before stopping the bridge, Tend
+atomically publishes a byte-exact nonempty versioned seal at the legacy gate.
+Pre-seal clients accept only the former empty gate and therefore refuse all
+later provisioning instead of resurrecting stale `/tmp` state. The sealing
+client uses a versioned release/cleanup path that re-proves its exact holder
+and sealed gate; it never asks the old empty-gate cleanup protocol to interpret
+the new state.
+
+After sealing, Tend gracefully drains the exact bridge, invokes the packaged
+migration under the persistent lock, starts the exact systemd user unit, and
+proves its fragment, absence of drop-ins, enabled/active state, main pid, and
+daemon health at the unchanged runtime socket. Only a healthy service permits
+previous-generation cleanup. Systemd is then the sole steady-state owner; a
+direct launcher remains only the proven rollback bridge.
+
+Rollback always observes filesystem authority again. With legacy authority,
+the sealed current client ensures the proven bridge against untouched legacy
+state. With persistent marker authority, it never copies bytes backward and
+ensures a proven bridge against persistent state if the service candidate
+cannot become healthy. Conflict performs no guessed mutation. Operation and
+rollback failures are retained together in causal order. Cleanup failure after
+a healthy service is maintenance failure, not a reason to destroy availability.
+
+Explicit bounded `/tmp/tend-*` roots remain legacy smoke-test mode and do not
+enter this production cutover. Local contexts never construct this state
+machine and retain `Phone → Relay → Mac` unchanged.
+
+**Why:** A monolithic command splice obscures the exact instant authority
+becomes one-way and makes failure handling depend on in-memory progress. A
+tested state machine exposes that boundary. The legacy seal is necessary
+because the persistent socket can legitimately be absent during reboot or
+restart; socket absence must not authorize an old client to start a stale
+legacy owner.
+
+**Behavioral proof required:** Prerequisite, unit-install, enable, and artifact
+failures issue no bridge stop, migration, or service start. Success orders
+healthy bridge, inert persistent preparation, seal, drain, migration, service
+start, exact admission/health, and cleanup. Failure at every later boundary
+re-observes authority and restores the bridge on the correct state root; a
+conflict remains inert. Nested lock tests prove acquisition/release order,
+holder-loss cancellation, and sealed cleanup. A pre-seal client refuses the
+sealed gate, persistent retries never remigrate, and local-only suites issue no
+systemd or migration command.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings
