@@ -477,6 +477,73 @@ successor authentication; concurrent different successors yield one durable
 winner; and an authentication delayed across the transition cannot resurrect
 the old generation.
 
+## D018 — Worker fencing is explicit, sticky, and reconstructs from authority
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** The Cloudflare Worker keeps its current unfenced behavior unless
+`TEND_RELAY_HOME_FENCES` is exactly `durable-object-v1`. The variable being
+absent while no durable mode marker exists means "off"; any other defined value
+is a configuration error. Enabling the gate writes a versioned mode marker in
+the Durable Object's transactional storage before accepting fenced work. Once
+that marker exists, omitting the gate, changing its value, or finding an
+unknown/corrupt marker fails closed. Fenced mode is therefore sticky for that
+Durable Object namespace and cannot silently downgrade to the legacy relay.
+
+The Worker stores one versioned fence envelope per home. Home ids, generations,
+secret digests, versions, and exact envelope shape are validated with the same
+rules as the Bun adapter. Invalid or corrupt authority is never deleted, reset,
+or interpreted as an empty registry. First-owner arbitration and rotation run
+entirely inside `transactionSync`: registration is generation zero, rotation is
+exactly `n` to `n + 1` with a different digest, and replay of the exact
+successor is idempotent. The transaction callback performs no socket writes,
+logging, or other effects. Tend does not bypass Cloudflare's storage output
+gate. A separate read-only `authenticateExisting` operation accepts only an
+exact standing fence; absence or mismatch refuses and corruption throws. A
+restored socket may never create authority.
+
+In fenced mode, hibernation attachments are untrusted, versioned caches that
+carry the authenticated home id, generation, digest, and optional pairing-code
+state. Reconstruction validates their exact shape and revalidates each one
+against `authenticateExisting` before adding a route. Missing, malformed,
+unknown-version, stale, or superseded attachments close before routing. A
+legacy attachment may be interpreted as generation zero only when an exact
+generation-zero fence already exists, after which Tend rewrites it in the
+versioned shape. It cannot seed that fence. If several restored sockets claim
+the same standing fence, one route survives and the superseded sockets close.
+Adoption preserves the authenticated generation rather than assuming zero.
+
+With the gate absent and no sticky marker, Tend retains the legacy attachment
+shape, generation-less A wire, disconnected-home reclaim behavior, and phone
+request flow byte-for-byte. Merely configuring or connecting remote contexts
+does not set the Worker gate, mint a generation, or select B. B remains an
+explicit product choice, and A remains the path for users who never configure a
+remote desktop.
+
+The fixed `the-door` object is a singleton authority only inside its exact
+Durable Object namespace. Preview namespaces, copied deployments, other
+environments, and Bun relays remain separate authorities. Shared-production
+enablement is prohibited until D015's bounded legacy admission and recovery
+choice is resolved in slice 8. Until then, fenced mode is restricted to
+disposable or isolated test namespaces because enabling it is intentionally
+non-reversible.
+
+**Why:** A hibernated WebSocket attachment is a cached transport snapshot, not
+the ownership source of truth. Revalidating it prevents a pre-rotation socket
+from regaining the stable phone URL after Durable Object reconstruction. The
+explicit, sticky gate protects current A users while also preventing an
+operator mistake from reopening a namespace that has already enforced fences.
+
+**Behavioral proof required:** With the gate genuinely absent, a generation-less
+A disconnects, a new generation-less secret reclaims the same URL, and a real
+phone request still completes. In an isolated gated namespace, a departed
+owner remains fenced and its original credential reconnects. Deterministic
+reconstruction captures attachments through the production serializer, commits
+a rotation while retaining the old attachment, rejects that stale socket,
+accepts and serializes the successor, reconstructs again, and serves the same
+phone URL only through the successor. Corrupt authority and invalid sticky-mode
+states remain unchanged and fail closed.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings
