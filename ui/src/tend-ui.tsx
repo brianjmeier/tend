@@ -168,7 +168,7 @@ export type RegionProps<Region = unknown, Card = unknown> = {
      *  contract keeps importing nothing. */
     conversation?: {
       program: string
-      status: "idle" | "running" | "waiting" | "exited"
+      status: "idle" | "running" | "compacting" | "waiting" | "exited"
       revision: number
       epoch: number
       pendingRequests: number
@@ -2040,7 +2040,10 @@ export function SessionState({
         </span>
       )
     }
-    if (conversation.status === "running") {
+    if (
+      conversation.status === "running" ||
+      conversation.status === "compacting"
+    ) {
       return <SessionStatusGlyph status="running" />
     }
     /* The settled mark wears the hand (ruling 2): the agent's presence,

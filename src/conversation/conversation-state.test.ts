@@ -5,6 +5,8 @@ import {
   plainStatusText,
   reduceConversationEvent,
   summarizeConversation,
+  withCompactionFinished,
+  withCompactionStarted,
 } from "./conversation-state"
 
 type Event = Parameters<typeof reduceConversationEvent>[1]
@@ -57,5 +59,23 @@ describe("the steer and follow-up queues", () => {
       followUpMessages: [],
     } as unknown as Event)
     expect(state.queue).toEqual({ steering: ["old name"], followUp: [] })
+  })
+})
+
+describe("manual compaction", () => {
+  test("is an explicit coarse state until the compact request finishes", () => {
+    const idle = {
+      ...initialConversationState(1),
+      status: "idle" as const,
+    }
+    const compacting = withCompactionStarted(idle)
+
+    expect(compacting.status).toBe("compacting")
+    expect(summarizeConversation(compacting).status).toBe("compacting")
+    expect(
+      reduceConversationEvent(compacting, { type: "agent_settled" }).state
+        .status,
+    ).toBe("compacting")
+    expect(withCompactionFinished(compacting).status).toBe("idle")
   })
 })

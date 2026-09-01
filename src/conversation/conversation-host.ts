@@ -33,6 +33,7 @@
 
 import { linkShapeInDocument, unlinkSessionInDocument } from "../session-boards"
 import type {
+  ConversationControlChange,
   ConversationForkAnswer,
   ConversationForkMessage,
   SpawnLink,
@@ -55,6 +56,8 @@ import {
   initialConversationState,
   reduceConversationEvent,
   summarizeConversation,
+  withCompactionFinished,
+  withCompactionStarted,
   withExit,
   withReconciled,
   withRequestAnswered,
@@ -70,6 +73,10 @@ import {
 } from "./pi-rpc-client"
 
 const LOCAL_MACHINE_ID = "local"
+
+/** Compaction is model work, not a control-plane acknowledgement. Keep its
+ * pi request alive for the same bounded window the remote route grants it. */
+export const CONVERSATION_COMPACTION_TIMEOUT_MS = 10 * 60_000
 
 const speakably: (message: string) => never = (message) => {
   throw new Error(message)
@@ -325,10 +332,7 @@ export type ConversationHost = {
   ): Promise<void>
   configure(
     id: string,
-    change:
-      | { model: { provider: string; modelId: string } }
-      | { thinkingLevel: string }
-      | { compact: true },
+    change: ConversationControlChange,
   ): Promise<void>
   /** pi's `/fork`: replace the active session file before one user entry
    *  and return that message for the composer to edit. */
@@ -618,7 +622,10 @@ export const createConversationHost = (options: {
   /** The settle reconcile: progress was paint; the transcript is re-read
    *  whole, with the model/thinking/stats facts beside it. A failed or
    *  superseded read is NOT authoritative — nothing is broadcast then. */
-  const reconcile = async (entry: Running): Promise<void> => {
+  const reconcile = async (
+    entry: Running,
+    finish: (state: ConversationState) => ConversationState = (state) => state,
+  ): Promise<void> => {
     const generation = (entry.reconcileGeneration += 1)
     const facts = await readAgentFacts(entry.client, { stats: true })
     if (
@@ -633,7 +640,7 @@ export const createConversationHost = (options: {
       )
       return
     }
-    entry.state = withReconciled(entry.state, facts)
+    entry.state = finish(withReconciled(entry.state, facts))
     broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
     await writeSummary(entry)
   }
@@ -1155,6 +1162,9 @@ export const createConversationHost = (options: {
     input: { message: string; images?: PiImage[]; mode?: "steer" | "followUp" },
   ): Promise<void> => {
     const entry = requireRunning(id)
+    if (entry.state.status === "compacting") {
+      speakably("Wait for compaction to finish before sending a message.")
+    }
     if (input.mode !== undefined && input.images !== undefined) {
       /* pi's steer/follow_up carry text only — dropping the images and
          reporting success would be a lie. */
@@ -1386,10 +1396,7 @@ export const createConversationHost = (options: {
 
   const configure = async (
     id: string,
-    change:
-      | { model: { provider: string; modelId: string } }
-      | { thinkingLevel: string }
-      | { compact: true },
+    change: ConversationControlChange,
   ): Promise<void> =>
     /* Model and thinking level are part of what the lane WEARS (the
        recorded configuration a revive replays) — so a resting conversation
@@ -1417,17 +1424,45 @@ export const createConversationHost = (options: {
         : "thinkingLevel" in change
           ? { type: "set_thinking_level", level: change.thinkingLevel }
           : { type: "compact" }
-    requireAnswer(await live.client.request(command))
-    if (!("compact" in change)) await recordConfigured(id, change)
-    /* Control commands change facts the summary glances at. */
-    await reconcile(live)
+    if (!("compact" in change)) {
+      requireAnswer(await live.client.request(command))
+      await recordConfigured(id, change)
+      /* Control commands change facts the summary glances at. */
+      await reconcile(live)
+      return
+    }
+
+    if (live.state.status !== "idle" || live.state.pendingRequests.length > 0) {
+      speakably("Wait for the conversation to settle before compacting it.")
+    }
+
+    /* pi answers compact only after its context rewrite. Publish that whole
+       interval as snapshot truth, and always clear it — including a refusal
+       — so one failed control never strands the composer behind a loader. */
+    live.state = withCompactionStarted(live.state)
+    broadcast(id, { type: "snapshot", state: live.state })
+    try {
+      await writeSummary(live)
+      requireAnswer(
+        await live.client.request(command, {
+          timeoutMs: CONVERSATION_COMPACTION_TIMEOUT_MS,
+        }),
+      )
+      await reconcile(live, withCompactionFinished)
+    } finally {
+      if (running.get(id) === live && live.state.status === "compacting") {
+        live.state = withCompactionFinished(live.state)
+        broadcast(id, { type: "snapshot", state: live.state })
+        await writeSummary(live)
+      }
+    }
     })
 
   /** Folds one accepted control change into the recorded configuration —
    *  what the next revive will wear. */
   const recordConfigured = async (
     id: string,
-    change: { model: { provider: string; modelId: string } } | { thinkingLevel: string },
+    change: Exclude<ConversationControlChange, { compact: true }>,
   ): Promise<void> => {
     await writer.writeIfChanged((document) => {
       const { document: next, changed } = mapConversationRecord(
@@ -1535,6 +1570,13 @@ export const createConversationHost = (options: {
 
   const stop = async (): Promise<void> => {
     stopped = true
+    /* Compaction is the one gated control that may wait on model work for
+       minutes. End that child first so an upgrade cannot wait for its whole
+       request timeout before the gate drains. The request and gate settle
+       through the ordinary child-exit path. */
+    for (const entry of running.values()) {
+      if (entry.state.status === "compacting") entry.client.kill()
+    }
     /* Drain the verbs: an in-flight spawn or revive finishes (and sees
        `stopped` before adopting) before custody is taken. */
     await Promise.all([...gates.values()].map((gate) => gate.catch(() => {})))

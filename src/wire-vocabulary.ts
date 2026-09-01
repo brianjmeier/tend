@@ -123,7 +123,7 @@ export const isFrameKind = (value: unknown): value is FrameKind =>
  * the daemon binary and the renderer bundle from one place; until that exists,
  * bumping the version is what marks a build as a different one.
  */
-export const TEND_BUILD_ID = "0.1.68"
+export const TEND_BUILD_ID = "0.1.69"
 
 /**
  * A build identity that is *shaped* like one, whoever's build it is. The
@@ -165,13 +165,15 @@ export const decodeArtifactGeneration = (
 // A session whose program is an agent spoken to over RPC rather than a
 // terminal. The board glances at one through a summary of facts; these are
 // the words that summary is allowed to use. The statuses are a closed list:
-// idle (child up, agent settled), running (a turn in flight), waiting (a
-// dialog needs the user), exited (no child — resting or dead).
+// idle (child up, agent settled), running (a turn in flight), compacting
+// (pi is rewriting context), waiting (a dialog needs the user), exited (no
+// child — resting or dead).
 // ---------------------------------------------------------------------------
 
 export const CONVERSATION_STATUSES = Object.freeze([
   "idle",
   "running",
+  "compacting",
   "waiting",
   "exited",
 ] as const)

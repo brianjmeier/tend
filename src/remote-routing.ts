@@ -13,6 +13,7 @@ import {
   duplicateContextMessage,
   duplicateSessionMessage,
 } from "./product-copy"
+import { CONVERSATION_COMPACTION_TIMEOUT_MS } from "./conversation/conversation-host"
 import { SESSION_LIFECYCLE_HOOK_TIMEOUT_MS } from "./session-host"
 import {
   isMachineUnavailable,
@@ -90,6 +91,11 @@ const LIFECYCLE_FORWARD_DEADLINE_MS =
  * that honest slowness as "machine unreachable" (conversations-everywhere);
  * ten minutes is the same generosity the action would get running locally. */
 const ACTION_FORWARD_DEADLINE_MS = 10 * 60_000
+/* Compaction is model work too. The request answers only after pi has
+ * rewritten the context, so the five-second unary default would abandon a
+ * healthy remote operation and misreport its machine as unreachable. */
+const COMPACTION_FORWARD_DEADLINE_MS =
+  CONVERSATION_COMPACTION_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
 const awaitDeadlineOf = (input: unknown): number => {
   const asked =
     isRecord(input) && typeof input.timeoutMs === "number"
@@ -321,7 +327,11 @@ export const createRemoteProcedureRouter = (options: {
             execution,
             LIFECYCLE_VERBS.has(name)
               ? { deadlineMs: LIFECYCLE_FORWARD_DEADLINE_MS }
-              : undefined,
+              : name === "sessions.configure" &&
+                  isRecord(input) &&
+                  input.compact === true
+                ? { deadlineMs: COMPACTION_FORWARD_DEADLINE_MS }
+                : undefined,
           )
     }
 

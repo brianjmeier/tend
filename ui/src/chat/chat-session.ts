@@ -19,7 +19,12 @@
  *     `sessions.transcript` once and applies it as the snapshot it is.
  */
 
-import type { TendChatImage, TendChatPort } from "../client"
+import type {
+  TendChatConfigure,
+  TendChatImage,
+  TendChatPort,
+} from "../client"
+import type { ConversationStatus } from "../../../src/wire-vocabulary"
 import type {
   AssistantBlock,
   ConversationSnapshot,
@@ -80,7 +85,7 @@ export type ChatStats = {
   cacheHitPercent: number | null
 }
 
-export type ChatStatus = "starting" | "idle" | "running" | "exited"
+export type ChatStatus = Exclude<ConversationStatus, "waiting"> | "starting"
 
 /** A message the agent has NOT read yet: sent mid-run, waiting in pi's
  *  steer queue (delivered after the current tool call) or follow-up queue
@@ -264,7 +269,10 @@ const modelNameOf = (model: unknown): string | null => {
 }
 
 const statusOf = (value: unknown): ChatStatus =>
-  value === "running" || value === "exited" || value === "starting"
+  value === "running" ||
+  value === "compacting" ||
+  value === "exited" ||
+  value === "starting"
     ? value
     : "idle"
 
@@ -295,7 +303,7 @@ export type ChatController = {
   followUp: (message: string) => Promise<void>
   abort: () => Promise<void>
   respond: (requestId: string, response: object) => Promise<void>
-  configure: (change: object) => Promise<void>
+  configure: (change: TendChatConfigure) => Promise<void>
   agentInfo: () => Promise<unknown>
   /** A resting session's transcript, pulled once off the durable record —
    *  the stream cannot snapshot what no child holds (S11/D5). Applied only
@@ -640,6 +648,15 @@ export const createChatController = (
     publish()
   }
 
+  const requirePromptable = (): void => {
+    if (model.status !== "compacting") return
+    const error = new Error(
+      "Wait for compaction to finish before sending a message.",
+    )
+    notice("error", error.message)
+    throw error
+  }
+
   const applyEvent = (event: Json): void => {
     switch (event.type) {
       case "agent_start":
@@ -860,6 +877,7 @@ export const createChatController = (
       return () => listeners.delete(listener)
     },
     prompt: async (message, images) => {
+      requirePromptable()
       const streaming = model.status === "running"
       if (streaming && images !== undefined && images.length > 0) {
         notice("error", "Images ride only an ordinary prompt — send them after the run settles.")
@@ -915,6 +933,7 @@ export const createChatController = (
       }
     },
     followUp: async (message) => {
+      requirePromptable()
       const key = nextKey("u")
       localQueued = [...localQueued, { key, text: message, mode: "followUp" }]
       publish()
@@ -958,6 +977,12 @@ export const createChatController = (
       publish()
     },
     configure: async (change) => {
+      const compaction = "compact" in change
+      const previousStatus = model.status
+      if (compaction && previousStatus === "idle") {
+        model = { ...model, status: "compacting" }
+        publish()
+      }
       try {
         await port.configure(sessionId, change)
       } catch (error) {
@@ -965,6 +990,14 @@ export const createChatController = (
           "error",
           error instanceof Error ? error.message : "the change was refused",
         )
+      } finally {
+        /* The daemon's snapshots normally take this from compacting to idle.
+           If the command never reached it, do not strand the optimistic
+           loader locally. */
+        if (compaction && model.status === "compacting") {
+          model = { ...model, status: previousStatus }
+          publish()
+        }
       }
     },
     agentInfo: () => port.agentInfo(sessionId),

@@ -287,10 +287,11 @@ const ConnectedChatPanel = ({
   }
 
   const running = model.status === "running" && alive
+  const busy = (model.status === "running" || model.status === "compacting") && alive
 
   const forkAt = useCallback(
     async (entryId: string): Promise<string | null> => {
-      if (running) {
+      if (busy) {
         controller.notify("error", "Fork after the current run settles.")
         return null
       }
@@ -318,7 +319,7 @@ const ConnectedChatPanel = ({
       boardsSeen.delete(sessionId)
       return splitPromptBlocks(answer.text).words
     },
-    [alive, client, controller, running, sessionId],
+    [alive, busy, client, controller, sessionId],
   )
 
   const editAt = useCallback(
@@ -350,7 +351,7 @@ const ConnectedChatPanel = ({
         <ChatTranscript
           model={model}
           respond={(requestId, response) => void controller.respond(requestId, response)}
-          {...(running ? {} : { onEdit: editAt })}
+          {...(busy ? {} : { onEdit: editAt })}
         />
       </AnnotationContext.Provider>
 

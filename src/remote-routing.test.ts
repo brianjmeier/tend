@@ -1696,6 +1696,28 @@ test("a forwarded archive, kill or restore outlives the owner's bounded lifecycl
   ])
 })
 
+test("a forwarded compaction outlives the agent work it starts", async () => {
+  const { remoteCalls, routed } = world()
+
+  await routed.procedures["sessions.configure"]!({
+    id: "session-remote",
+    thinkingLevel: "low",
+  })
+  await routed.procedures["sessions.configure"]!({
+    id: "session-remote",
+    compact: true,
+  })
+
+  /* Model/thinking changes are quick. Compaction is model work and can run
+     for minutes; abandoning its answer at the flat five-second deadline
+     reports the hosting machine unreachable while pi keeps compacting. */
+  expect(
+    remoteCalls
+      .filter(({ name }) => name === "sessions.configure")
+      .map(({ deadlineMs }) => deadlineMs),
+  ).toEqual([undefined, 10 * 60_000 + 10_000])
+})
+
 test("the conversation calls follow the session to its hosting daemon (S10)", async () => {
   const { routed, remoteCalls, localCalls } = world()
 

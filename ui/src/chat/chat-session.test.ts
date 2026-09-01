@@ -16,6 +16,7 @@ const userRows = (w: { controller: ChatController }) =>
  *  every publish deliberate — no frames, no timers. */
 const world = (options?: {
   transcript?: () => Promise<unknown>
+  configure?: () => Promise<void>
 }) => {
   let emit: ((line: TendChatStreamLine) => void) | undefined
   let close: (() => void) | undefined
@@ -51,6 +52,7 @@ const world = (options?: {
     },
     configure: async () => {
       calls.push("configure")
+      await options?.configure?.()
     },
     agentInfo: async () => ({}),
   }
@@ -310,6 +312,42 @@ describe("the chat controller", () => {
       w.controller.getModel().entries.filter((entry) => entry.kind === "user")
         .length,
     ).toBe(2)
+  })
+
+  test("a compacting snapshot remains distinct and refuses a new prompt locally", async () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({
+      kind: "snapshot",
+      state: { epoch: 1, revision: 1, status: "compacting", messages: [] },
+    })
+    w.flush()
+
+    expect(w.controller.getModel().status).toBe("compacting")
+    await expect(w.controller.prompt("too soon")).rejects.toThrow(
+      /Wait for compaction/,
+    )
+    expect(w.calls.some((call) => call.startsWith("prompt:"))).toBe(false)
+  })
+
+  test("starting compaction paints immediately and a failed-to-start call clears it", async () => {
+    let refuse!: (error: Error) => void
+    const held = new Promise<void>((_resolve, reject) => {
+      refuse = reject
+    })
+    const w = world({ configure: () => held })
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+
+    const compact = w.controller.configure({ compact: true })
+    expect(w.controller.getModel().status).toBe("compacting")
+    refuse(new Error("the daemon could not start compaction"))
+    await compact
+    expect(w.controller.getModel().status).toBe("idle")
+    expect(w.controller.getModel().notices.at(-1)?.message).toContain(
+      "could not start compaction",
+    )
   })
 
   test("an answered dialog leaves neither its card nor a persistent receipt", async () => {

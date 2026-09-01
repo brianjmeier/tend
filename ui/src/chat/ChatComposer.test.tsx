@@ -144,6 +144,22 @@ describe("panel-local commands", () => {
   })
 })
 
+describe("compaction", () => {
+  test("locks the prompt and names the work until it finishes", () => {
+    const it = mount({ chat: model({ status: "compacting" }) })
+    const composer = it.getByRole("textbox") as HTMLTextAreaElement
+
+    expect(composer.disabled).toBe(true)
+    expect(composer.placeholder).toBe("Compacting conversation…")
+    expect(
+      (it.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    expect(it.container.querySelector(".chat-composer__status")?.textContent).toBe(
+      "compacting…",
+    )
+  })
+})
+
 describe("the context's default model", () => {
   test("without a context there are no marks; with one, every row carries a mark and the default's is filled", () => {
     const bare = mount()

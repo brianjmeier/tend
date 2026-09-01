@@ -46,7 +46,7 @@ export type ConversationState = {
   revision: number
   /** The base liveness: waiting is DERIVED (pending requests exist), so it
    *  cannot drift from the queue that defines it. */
-  status: "starting" | "idle" | "running" | "exited"
+  status: Exclude<ConversationStatus, "waiting"> | "starting"
   /** pi's completed messages, authoritative after every settle reconcile. */
   messages: unknown[]
   /** pi session-entry ids aligned with `messages`; live events carry null
@@ -103,7 +103,11 @@ export const reduceConversationEvent = (
   switch (event.type) {
     case "agent_start":
       return {
-        state: { ...state, revision: state.revision + 1, status: "running" },
+        state: {
+          ...state,
+          revision: state.revision + 1,
+          status: state.status === "compacting" ? "compacting" : "running",
+        },
         coarse: true,
       }
     case "agent_settled":
@@ -116,7 +120,7 @@ export const reduceConversationEvent = (
         state: {
           ...state,
           revision: state.revision + 1,
-          status: "idle",
+          status: state.status === "compacting" ? "compacting" : "idle",
           pendingRequests: [],
         },
         coarse: true,
@@ -208,6 +212,25 @@ export const withRequestAnswered = (
   ),
 })
 
+/** Manual compaction is neither an idle child nor an agent turn. It owns a
+ * coarse snapshot state so every renderer blocks prompts while pi rewrites
+ * the context. Host admission keeps prompts out while this overlay stands;
+ * finishing clears only the state this operation owns. */
+export const withCompactionStarted = (
+  state: ConversationState,
+): ConversationState => ({
+  ...state,
+  revision: state.revision + 1,
+  status: "compacting",
+})
+
+export const withCompactionFinished = (
+  state: ConversationState,
+): ConversationState =>
+  state.status === "compacting"
+    ? { ...state, revision: state.revision + 1, status: "idle" }
+    : state
+
 /** The settle reconcile, applied: pi's whole message list and fresh facts
  *  replace the streamed approximation. */
 export const withReconciled = (
@@ -256,6 +279,7 @@ export const withExit = (
 const wireStatus = (state: ConversationState): ConversationStatus => {
   if (state.status === "exited") return "exited"
   if (state.pendingRequests.length > 0) return "waiting"
+  if (state.status === "compacting") return "compacting"
   if (state.status === "running") return "running"
   return "idle"
 }

@@ -21,6 +21,7 @@
  */
 
 import type { BoardShape, BoardSelector } from "../board-geometry"
+import type { ConversationStatus } from "../wire-vocabulary"
 import {
   decodeToolInput,
   validateInputSchema,
@@ -152,6 +153,12 @@ export type ConversationRespondInput = {
 /** One control change per call (decision D2): a stored invocation answer
  *  then always corresponds to one gesture, so a retry can never half-apply
  *  a pair. */
+export type ConversationControlChange =
+  | { model: { provider: string; modelId: string } }
+  | { thinkingLevel: string }
+  | { compact: true }
+
+/** The wire carries the same closed control vocabulary plus its target. */
 export type ConversationConfigureInput = {
   id: string
   model?: { provider: string; modelId: string }
@@ -165,7 +172,7 @@ export type ConversationConfigureInput = {
 export type ConversationTranscriptAnswer = {
   epoch: number
   revision: number
-  status: "idle" | "running" | "waiting" | "exited"
+  status: ConversationStatus
   held: boolean
   /** pi's message shapes, carried whole and read tolerantly. */
   items: unknown[]
@@ -949,7 +956,7 @@ export const decodeTendToolInput = (
  */
 export type ConversationGlance = {
   program: string
-  status: "idle" | "running" | "waiting" | "exited"
+  status: ConversationStatus
   revision: number
   epoch: number
   pendingRequests: number

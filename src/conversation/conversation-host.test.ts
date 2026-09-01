@@ -23,6 +23,38 @@ const fakeProgram: AgentProgramSpawn = {
   }),
 }
 
+const slowCompactProgram: AgentProgramSpawn = {
+  id: "fake-pi-slow-compact",
+  command: ({ sessionFile }) => ({
+    executable: "bun",
+    args: [
+      FAKE_PI,
+      "--mode",
+      "rpc",
+      "--session",
+      sessionFile,
+      "--compact-delay-ms",
+      "200",
+    ],
+  }),
+}
+
+const longCompactProgram: AgentProgramSpawn = {
+  id: "fake-pi-long-compact",
+  command: ({ sessionFile }) => ({
+    executable: "bun",
+    args: [
+      FAKE_PI,
+      "--mode",
+      "rpc",
+      "--session",
+      sessionFile,
+      "--compact-delay-ms",
+      "10000",
+    ],
+  }),
+}
+
 const worlds: { host: ConversationHost; writer: StateWriter }[] = []
 
 const world = async (): Promise<{
@@ -511,6 +543,71 @@ describe("the conversation host", () => {
 
     await host.revive(id)
     expect(JSON.stringify(host.transcript(id)?.model)).toContain("later")
+  })
+
+  test("compaction is visible until pi finishes it", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", {
+      displayName: "Long context",
+      program: slowCompactProgram,
+      prompt: "hello",
+    })
+    await until(
+      () => (host.transcript(id)?.status === "idle" ? true : undefined),
+      "the initial settle",
+    )
+    const lines: Parameters<Parameters<typeof host.subscribe>[1]>[0][] = []
+    const unsubscribe = host.subscribe(id, (line) => lines.push(line))
+
+    const compact = host.configure(id, { compact: true })
+    await until(
+      () => (host.transcript(id)?.status === "compacting" ? true : undefined),
+      "the compacting state",
+    )
+    const during = recordOf(writer, id)
+    if (during?.run?.kind !== "conversation") throw new Error("unreachable")
+    expect(during.run.summary.status).toBe("compacting")
+    expect(
+      lines.some(
+        (line) =>
+          line.type === "snapshot" && line.state.status === "compacting",
+      ),
+    ).toBe(true)
+    await expect(host.prompt(id, { message: "too soon" })).rejects.toThrow(
+      /Wait for compaction/,
+    )
+
+    await compact
+    expect(host.transcript(id)?.status).toBe("idle")
+    const after = recordOf(writer, id)
+    if (after?.run?.kind !== "conversation") throw new Error("unreachable")
+    expect(after.run.summary.status).toBe("idle")
+    unsubscribe()
+  })
+
+  test("daemon stop cancels compaction instead of waiting for its model timeout", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", {
+      displayName: "Long context",
+      program: longCompactProgram,
+      prompt: "hello",
+    })
+    await until(
+      () => (host.transcript(id)?.status === "idle" ? true : undefined),
+      "the initial settle",
+    )
+    const compact = host.configure(id, { compact: true }).catch((error) => error)
+    await until(
+      () => (host.transcript(id)?.status === "compacting" ? true : undefined),
+      "the compacting state",
+    )
+
+    const stopped = await Promise.race([
+      host.stop().then(() => true),
+      new Promise<false>((resolve) => setTimeout(() => resolve(false), 2_000)),
+    ])
+    expect(stopped).toBe(true)
+    expect(await compact).toBeInstanceOf(Error)
   })
 
   test("a spawn whose model the agent refuses did not happen", async () => {

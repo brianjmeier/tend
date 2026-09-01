@@ -20,7 +20,10 @@ import type {
   HomeLinkStatus,
   PairedPhoneView,
 } from "../../src/phone-gateway-wire"
-import type { BoardPatchInput } from "../../src/tend/index"
+import type {
+  BoardPatchInput,
+  ConversationControlChange,
+} from "../../src/tend/index"
 import type { ConversationStatus, FrameKind } from "../../src/wire-vocabulary"
 
 // ---------------------------------------------------------------------------
@@ -31,6 +34,8 @@ export interface TendSettings {
   readonly appearance: "light" | "dark"
   readonly contextsDirectory: string
 }
+
+export type TendChatConfigure = ConversationControlChange
 
 // ---------------------------------------------------------------------------
 // The board (§7), one-to-one with the snapshot document.
@@ -380,7 +385,10 @@ export interface TendChatPort {
     response: object,
   ) => Promise<void>
   /** One control change per call: {model} | {thinkingLevel} | {compact}. */
-  readonly configure: (sessionId: string, change: object) => Promise<void>
+  readonly configure: (
+    sessionId: string,
+    change: TendChatConfigure,
+  ) => Promise<void>
   /** The agent's palette: commands, models, thinking levels, stats. */
   readonly agentInfo: (sessionId: string) => Promise<unknown>
 }

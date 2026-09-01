@@ -29,6 +29,7 @@ const readFlag = (name: string): string | undefined => {
 }
 const initialSessionFile = readFlag("--session")
 const oldPi = argv.includes("--old")
+const compactDelayMs = Number(readFlag("--compact-delay-ms") ?? "0")
 if (initialSessionFile === undefined) {
   process.stderr.write("fake-pi: --session <path> is required\n")
   process.exit(64)
@@ -376,9 +377,15 @@ const handle = (command: Json): void => {
       return
     case "cycle_model":
     case "cycle_thinking_level":
-    case "compact":
     case "set_session_name":
       respond(command, { success: true })
+      return
+    case "compact":
+      if (Number.isFinite(compactDelayMs) && compactDelayMs > 0) {
+        setTimeout(() => respond(command, { success: true }), compactDelayMs)
+      } else {
+        respond(command, { success: true })
+      }
       return
     default:
       respond(command, { success: false, error: `unknown command: ${type}` })

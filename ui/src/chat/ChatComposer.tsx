@@ -552,18 +552,21 @@ export const ChatComposer = ({
   }, [restoreDraft])
 
   const running = model.status === "running" && !resting
+  const compacting = model.status === "compacting" && !resting
 
   const statusWord = resting
     ? "resting"
     : waking
       ? "waking…"
-      : model.status === "running"
-        ? "thinking…"
-        : model.status === "exited"
-          ? "gone"
-          : model.status === "starting"
-            ? "waking…"
-            : "settled"
+      : compacting
+        ? "compacting…"
+        : model.status === "running"
+          ? "thinking…"
+          : model.status === "exited"
+            ? "gone"
+            : model.status === "starting"
+              ? "waking…"
+              : "settled"
 
   const updateStash = (next: string[]): void => {
     setStash(next)
@@ -647,6 +650,7 @@ export const ChatComposer = ({
   }
 
   const send = (mode: "auto" | "followUp"): void => {
+    if (compacting) return
     const message = draft.trim()
     if (message === "") return
     setDraft("")
@@ -656,7 +660,13 @@ export const ChatComposer = ({
       dispatchLocalCommand(message, {
         model: onCycleModel,
         effort: onCycleThinking,
-        compact: () => void onCompact(),
+        compact: () => {
+          if (running) {
+            onNotice("Compact after the current run settles.")
+            return
+          }
+          void onCompact()
+        },
         fork: () => {
           if (running) {
             onNotice("Fork after the current run settles.")
@@ -809,6 +819,7 @@ export const ChatComposer = ({
           className="chat-composer__input"
           rows={Math.min(6, Math.max(1, draft.split("\n").length))}
           value={draft}
+          disabled={compacting}
           onPaste={(e) => {
             const files = [...e.clipboardData.items]
               .filter((item) => item.kind === "file")
@@ -827,7 +838,9 @@ export const ChatComposer = ({
           }}
           onDragOver={(e) => e.preventDefault()}
           placeholder={
-            resting
+            compacting
+              ? "Compacting conversation…"
+              : resting
               ? "Wake this conversation…"
               : running
                 ? "Steer the run…"
@@ -961,7 +974,7 @@ export const ChatComposer = ({
                     ? "Wake & send"
                     : "Send"
             }
-            disabled={!running && draft.trim() === ""}
+            disabled={compacting || (!running && draft.trim() === "")}
             onClick={() => {
               if (running && draft.trim() === "") onAbort()
               else send("auto")

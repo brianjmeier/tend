@@ -58,6 +58,7 @@ export const ChatTranscript = ({
   })
   const liveContinues = previousSpeaker === "pi"
   const running = model.status === "running"
+  const compacting = model.status === "compacting"
 
   return (
     <>
@@ -94,8 +95,14 @@ export const ChatTranscript = ({
           {model.live !== null ? (
             <LiveTailView live={model.live} continues={liveContinues} />
           ) : null}
-          {running && model.live === null ? (
-            <p className="chat-working" role="status" aria-label="Working">
+          {(compacting || (running && model.live === null)) ? (
+            <p
+              className="chat-working"
+              role="status"
+              aria-label={
+                compacting ? "Compacting conversation" : "Working"
+              }
+            >
               <span />
               <span />
               <span />

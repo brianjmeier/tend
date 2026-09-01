@@ -52,4 +52,10 @@ describe("the transcript at the stream's edges", () => {
     const it = mount(model({ connection: "live" }))
     expect(it.container.querySelector(".chat-receipt")).toBeNull()
   })
+
+  test("compaction uses the transcript's quiet working indicator", () => {
+    const it = mount(model({ status: "compacting" }))
+    expect(it.getByRole("status", { name: "Compacting conversation" })).toBeDefined()
+    expect(it.container.querySelectorAll(".chat-working span")).toHaveLength(3)
+  })
 })

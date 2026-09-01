@@ -23,7 +23,10 @@ export const sessionStateWord = (session: TendBoardSession): string => {
   const conversation = session.conversation
   if (conversation !== undefined && session.alive) {
     if (conversation.status === "waiting") return "needs you"
-    if (conversation.status === "running") return "running"
+    if (
+      conversation.status === "running" ||
+      conversation.status === "compacting"
+    ) return "running"
     return "settled"
   }
   return session.alive ? "running" : "resting"
