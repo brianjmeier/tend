@@ -5,6 +5,9 @@
  * come up within a minute (offline, or the CLI missing).
  */
 import { afterAll, beforeAll, describe, test } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 import { runRelaySuite, type RelayUnderTest } from "./relay-suite"
 
@@ -14,6 +17,7 @@ const PUBLIC_URL = "https://relay.test"
 let child: ReturnType<typeof Bun.spawn> | undefined
 let url = process.env.TEND_RELAY_TEST_URL
 let reason: string | undefined
+let persistencePath: string | undefined
 
 const health = async (at: string): Promise<boolean> => {
   try {
@@ -28,6 +32,7 @@ beforeAll(async () => {
   if (url !== undefined) return
   const candidate = `http://127.0.0.1:${PORT}`
   try {
+    persistencePath = await mkdtemp(join(tmpdir(), "tend-worker-default-"))
     child = Bun.spawn(
       [
         "bunx",
@@ -41,6 +46,8 @@ beforeAll(async () => {
         `TEND_RELAY_PUBLIC_URL:${PUBLIC_URL}`,
         "--var",
         `ALLOWED_HOMES:${WORKER_HOMES.join(",")}`,
+        "--persist-to",
+        persistencePath,
         "--log-level",
         "error",
       ],
@@ -62,8 +69,12 @@ beforeAll(async () => {
   reason = "wrangler dev did not answer /health within a minute"
 }, 120_000)
 
-afterAll(() => {
+afterAll(async () => {
   child?.kill()
+  if (child !== undefined) await child.exited
+  if (persistencePath !== undefined) {
+    await rm(persistencePath, { recursive: true, force: true })
+  }
 })
 
 const relayOn = (): RelayUnderTest => {
