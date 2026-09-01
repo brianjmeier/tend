@@ -63,12 +63,22 @@ export const runRelaySuite = (
     for (const socket of sockets.splice(0)) socket.close()
   })
 
-  /** A fake home: answers every relayed request from a handler. */
-  const home = async (relay: RelayUnderTest, hostId: string, secret: string, answer: Answer) => {
+  type EndpointAuth = Extract<RelayControl, { t: "auth" | "machine-auth" }>
+
+  /** A fake connected endpoint: answers every relayed request from a handler. */
+  const endpoint = async (
+    relay: RelayUnderTest,
+    auth: EndpointAuth,
+    answer: Answer,
+  ) => {
     const socket = new WebSocket(`${relay.wsUrl}/hosts`)
     socket.binaryType = "arraybuffer"
     const controls: RelayControl[] = []
     const aborted: number[] = []
+    let closeOut!: (closed: { code: number; reason: string }) => void
+    const closed = new Promise<{ code: number; reason: string }>((resolve) => {
+      closeOut = resolve
+    })
     const hello = new Promise<RelayControl>((resolve, reject) => {
       socket.addEventListener("message", (event) => {
         if (typeof event.data !== "string") return
@@ -100,14 +110,25 @@ export const runRelaySuite = (
           }
         }
       })
-      socket.addEventListener("close", (event) => reject(new Error(`closed ${event.code} ${event.reason}`)))
+      socket.addEventListener("close", (event) => {
+        closeOut({ code: event.code, reason: event.reason })
+        reject(new Error(`closed ${event.code} ${event.reason}`))
+      })
     })
     await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
-    socket.send(JSON.stringify({ t: "auth", hostId, secret } satisfies RelayControl))
+    socket.send(JSON.stringify(auth))
     const greeted = await hello
     sockets.push(socket)
-    return { socket, greeted, controls, aborted }
+    return { socket, greeted, controls, aborted, closed }
   }
+
+  /** A fake legacy home. */
+  const home = (
+    relay: RelayUnderTest,
+    hostId: string,
+    secret: string,
+    answer: Answer,
+  ) => endpoint(relay, { t: "auth", hostId, secret }, answer)
 
   const machine = async (
     relay: RelayUnderTest,
@@ -115,45 +136,13 @@ export const runRelaySuite = (
     secret: string,
     answer: Answer,
   ) => {
-    const socket = new WebSocket(`${relay.wsUrl}/hosts`)
-    socket.binaryType = "arraybuffer"
-    const controls: RelayControl[] = []
-    const hello = new Promise<RelayControl>((resolve, reject) => {
-      socket.addEventListener("message", (event) => {
-        if (typeof event.data !== "string") return
-        const control = parseControl(event.data)
-        if (control === undefined) return
-        controls.push(control)
-        if (control.t === "hello") resolve(control)
-        if (control.t === "refused") reject(new Error(control.reason))
-        if (control.t !== "req") return
-        const answered = answer(control)
-        socket.send(JSON.stringify({
-          t: "res",
-          id: control.id,
-          status: answered.status,
-          headers: answered.headers ?? {},
-        }))
-        for (const chunk of answered.chunks ?? []) {
-          socket.send(encodeChunk(control.id, new TextEncoder().encode(chunk)))
-        }
-        socket.send(JSON.stringify({ t: "end", id: control.id }))
-      })
-      socket.addEventListener("close", (event) => {
-        reject(new Error(`closed ${event.code} ${event.reason}`))
-      })
-    })
-    await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
-    socket.send(JSON.stringify({
+    return endpoint(relay, {
       t: "machine-auth",
       installationId: INSTALLATION_A,
       machineRouteId,
       generation: 0,
       secret,
-    }))
-    const greeted = await hello
-    sockets.push(socket)
-    return { socket, greeted, controls }
+    }, answer)
   }
 
   const refusedMachine = async (
