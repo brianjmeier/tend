@@ -324,6 +324,7 @@ test("remote manifest startup failures happen before server publication", async 
     const manifestPath = join(activeDirectory, "manifest")
     const targetPath = join(root, "manifest-target")
     const socketPath = join(stateDirectory, "tend.sock")
+    const diagnosticPath = join(root, "daemon.stderr")
     await Promise.all([
       mkdir(contextsDirectory, { mode: 0o700 }),
       mkdir(activeDirectory, { mode: 0o700 }),
@@ -368,9 +369,8 @@ test("remote manifest startup failures happen before server publication", async 
         "brian@dev.internal",
         ...manifestArguments,
       ],
-      { stdout: "pipe", stderr: "pipe" },
+      { stdout: "ignore", stderr: Bun.file(diagnosticPath) },
     )
-    const stderr = new Response(child.stderr).text()
 
     try {
       const exitCode = await Promise.race([
@@ -378,7 +378,7 @@ test("remote manifest startup failures happen before server publication", async 
         Bun.sleep(1_000).then(() => undefined),
       ])
       expect(exitCode, scenario).not.toBeUndefined()
-      expect(await stderr, scenario).toContain(
+      expect(await readFile(diagnosticPath, "utf8"), scenario).toContain(
         scenario === "missing flag" || scenario === "relative path"
           ? "The remote Tend daemon needs an absolute --artifact-manifest-path."
           : "The remote Tend artifact manifest is invalid.",

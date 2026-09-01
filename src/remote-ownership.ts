@@ -13,14 +13,13 @@ import { constants } from "node:fs"
 import { join } from "node:path"
 
 import { hasExactKeys, isRecord } from "./wire-vocabulary"
+import { isRemoteMachineId } from "./machine-id"
 
 const OWNERSHIP_FILENAME = "remote-context-ownership-v1.json"
 const MAXIMUM_LEDGER_BYTES = 512 * 1024
 const MAXIMUM_OWNERSHIPS = 1_024
 const MAXIMUM_INTERRUPTED_WRITES = 64
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
-const MACHINE =
-  /^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}@[A-Za-z0-9][A-Za-z0-9.:%_-]{0,254}$/
 const TEMPORARY = /^\.remote-context-ownership-[0-9]+-[0-9a-f-]{36}\.tmp$/
 
 export type RemoteContextOwnership = {
@@ -58,8 +57,7 @@ const decodeEntry = (value: unknown): RemoteContextOwnership => {
     ]) ||
     typeof entry.contextId !== "string" ||
     !NAME.test(entry.contextId) ||
-    typeof entry.machineId !== "string" ||
-    !MACHINE.test(entry.machineId) ||
+    !isRemoteMachineId(entry.machineId) ||
     typeof entry.host !== "string" ||
     entry.host.length === 0 ||
     entry.host.length > 512 ||

@@ -26,6 +26,7 @@ import {
   daemonHostingPollInterval,
   reconcileDaemonBeforeServing,
 } from "./daemon-boot"
+import { isDaemonMachineId } from "./machine-id"
 import {
   bootDaemonWithRollback,
   createDaemonShutdown,
@@ -102,12 +103,7 @@ const contextsRoot = (() => {
 
 const machineId = (() => {
   const value = argumentValue("--machine-id") ?? "local"
-  if (
-    value !== "local" &&
-    !/^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}@[A-Za-z0-9][A-Za-z0-9.:%_-]{0,254}$/.test(
-      value,
-    )
-  ) {
+  if (!isDaemonMachineId(value)) {
     throw new Error("The Tend daemon received an invalid --machine-id.")
   }
   return value
