@@ -80,7 +80,7 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
       open(ws) {
         ws.data.session = core.homeOpened(ws, ws.data.request)
         ws.data.authTimer = setTimeout(() => {
-          if (ws.data.session?.home === undefined) ws.close(4401, "auth first")
+          if (ws.data.session?.authenticated !== true) ws.close(4401, "auth first")
         }, RELAY_AUTH_GRACE_MS)
       },
       message(ws, message) {

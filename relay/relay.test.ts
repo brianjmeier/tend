@@ -18,7 +18,7 @@ import {
   type RelayCore,
   type RelayCoreOptions,
 } from "./relay-core"
-import { startRelay, type Relay, type RelayOptions } from "./relay"
+import { startRelay, type Relay } from "./relay"
 import {
   HOME_A,
   HOME_B,
@@ -1391,7 +1391,7 @@ runRelaySuite("bun", async () => {
     allowedHomes: [HOME_A, HOME_B],
     homeFences: createMemoryHomeFenceStore(),
     machineFences,
-  } as RelayOptions & { readonly machineFences: typeof machineFences })
+  })
   running.push(relay)
   return {
     url: relay.url,

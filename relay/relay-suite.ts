@@ -292,14 +292,30 @@ export const runRelaySuite = (
       "machine credentials are scoped to one pre-enrolled route while peers remain independent",
       async () => {
         const relay = await relayOn()
+        const seen: Array<{
+          owner: "A" | "B"
+          path: string
+          base: string | undefined
+        }> = []
         const path = (machineRouteId: string) =>
-          `${relay.url}/i/${INSTALLATION_A}/m/${machineRouteId}/`
+          `${relay.url}/i/${INSTALLATION_A}/m/${machineRouteId}/v1/health?source=phone`
+        const fetchMachine = (machineRouteId: string) => fetch(
+          path(machineRouteId),
+          { headers: { "sec-fetch-site": "same-origin" } },
+        )
 
         const machineA = await machine(
           relay,
           MACHINE_A,
           "machine-a-secret-long-enough",
-          () => ({ status: 200, chunks: ["machine A"] }),
+          (request) => {
+            seen.push({
+              owner: "A",
+              path: request.path,
+              base: request.headers["x-tend-base"],
+            })
+            return { status: 200, chunks: ["machine A"] }
+          },
         )
         expect(machineA.greeted).toEqual({
           t: "hello",
@@ -315,22 +331,46 @@ export const runRelaySuite = (
         expect(attack.closure.code).toBe(4403)
         expect(attack.controls.some((control) => control.t === "refused")).toBe(true)
         expect(attack.controls.some((control) => control.t === "hello")).toBe(false)
-        expect(await (await fetch(path(MACHINE_A))).text()).toBe("machine A")
-        expect((await fetch(path(MACHINE_B))).status).toBe(502)
+        expect(await (await fetchMachine(MACHINE_A)).text()).toBe("machine A")
+        expect((await fetchMachine(MACHINE_B)).status).toBe(502)
 
         const machineB = await machine(
           relay,
           MACHINE_B,
           "machine-b-secret-long-enough",
-          () => ({ status: 200, chunks: ["machine B"] }),
+          (request) => {
+            seen.push({
+              owner: "B",
+              path: request.path,
+              base: request.headers["x-tend-base"],
+            })
+            return { status: 200, chunks: ["machine B"] }
+          },
         )
         expect(machineB.greeted).toEqual({
           t: "hello",
           origin: `${relay.publicUrl}/i/${INSTALLATION_A}/m/${MACHINE_B}`,
           base: `/i/${INSTALLATION_A}/m/${MACHINE_B}`,
         })
-        expect(await (await fetch(path(MACHINE_A))).text()).toBe("machine A")
-        expect(await (await fetch(path(MACHINE_B))).text()).toBe("machine B")
+        expect(await (await fetchMachine(MACHINE_A)).text()).toBe("machine A")
+        expect(await (await fetchMachine(MACHINE_B)).text()).toBe("machine B")
+        expect(seen).toEqual([
+          {
+            owner: "A",
+            path: "/v1/health?source=phone",
+            base: `/i/${INSTALLATION_A}/m/${MACHINE_A}`,
+          },
+          {
+            owner: "A",
+            path: "/v1/health?source=phone",
+            base: `/i/${INSTALLATION_A}/m/${MACHINE_A}`,
+          },
+          {
+            owner: "B",
+            path: "/v1/health?source=phone",
+            base: `/i/${INSTALLATION_A}/m/${MACHINE_B}`,
+          },
+        ])
       },
     )
 

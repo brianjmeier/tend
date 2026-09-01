@@ -15,9 +15,16 @@ import {
   type RelayControl,
 } from "./frames"
 import type { HomeFence, HomeFenceAuthentication, HomeFenceStore } from "./home-fence"
+import {
+  machineFenceKey,
+  type MachineFence,
+  type MachineFenceAuthentication,
+  type MachineFenceAuthority,
+} from "./machine-fence"
 
 export const RELAY_HOSTS_PATH = "/hosts"
 export const RELAY_PATH_PREFIX = "/h/"
+export const RELAY_MACHINE_PATH_PREFIX = "/i/"
 /** A phone's request body beyond this is refused before it is read. */
 export const RELAY_REQUEST_BODY_BOUND = 1024 * 1024
 /** Bytes a slow phone may leave unread on one answer before the request is
@@ -54,6 +61,14 @@ type Pending = {
 }
 
 export type Home = {
+  readonly key: string
+  readonly identity:
+    | { readonly kind: "home"; readonly hostId: string }
+    | {
+        readonly kind: "machine"
+        readonly installationId: string
+        readonly machineRouteId: string
+      }
   readonly id: string
   readonly generation: number
   readonly secretDigest: string
@@ -66,12 +81,28 @@ export type Home = {
   codeExpiresAt?: number
 }
 
-export type Route = { hostId: string; path: string; base: string }
+export type Route =
+  | {
+      readonly kind: "home"
+      readonly key: string
+      readonly hostId: string
+      readonly path: string
+      readonly base: string
+    }
+  | {
+      readonly kind: "machine"
+      readonly key: string
+      readonly installationId: string
+      readonly machineRouteId: string
+      readonly path: string
+      readonly base: string
+    }
 
 /** One home's socket as the relay hears it: frames in, the home out. */
 export type HomeSession = {
-  /** The home behind this socket once its first frame authenticated it. */
+  /** The route endpoint behind this socket once its first frame authenticated it. */
   readonly home: Home | undefined
+  readonly authenticated: boolean
   control(text: string): Promise<void>
   chunk(frame: Uint8Array): void
   heard(): void
@@ -89,6 +120,9 @@ export type RelayCoreOptions = {
   /** Explicit atomic ownership authority. Absent preserves the current
    *  live-socket-only relay until durable, bounded admission ships. */
   homeFences?: HomeFenceStore
+  /** Pre-enrolled machine ownership. Unlike legacy home auth, this authority
+   *  never creates a missing route during socket authentication. */
+  machineFences?: MachineFenceAuthority
   now?: () => number
   report?: (message: string) => void
   /** Told once a socket's first frame named a home — the Durable Object
@@ -193,7 +227,8 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   const report = options.report ?? ((message) => console.error(message))
   const allowedHomes = new Set(options.allowedHomes ?? [])
   const homeFences = options.homeFences
-  const homes = new Map<string, Home>()
+  const machineFences = options.machineFences
+  const endpoints = new Map<string, Home>()
   const transitionEpochs = new Map<string, number>()
   const transitioningHomes = new Set<string>()
   const pairAttempts = new Map<string, number[]>()
@@ -221,7 +256,15 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host).toLowerCase()
     if (options.domain !== undefined && host.endsWith(`.${options.domain.toLowerCase()}`)) {
       const label = host.slice(0, host.length - options.domain.length - 1)
-      if (HOME_ID_PATTERN.test(label)) return { hostId: label, path: url.pathname, base: "" }
+      if (HOME_ID_PATTERN.test(label)) {
+        return {
+          kind: "home",
+          key: `home:${label}`,
+          hostId: label,
+          path: url.pathname,
+          base: "",
+        }
+      }
     }
     if (url.pathname.startsWith(RELAY_PATH_PREFIX)) {
       const rest = url.pathname.slice(RELAY_PATH_PREFIX.length)
@@ -229,7 +272,34 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       const hostId = slash === -1 ? rest : rest.slice(0, slash)
       if (!HOME_ID_PATTERN.test(hostId)) return undefined
       const base = `${RELAY_PATH_PREFIX}${hostId}`
-      return { hostId, path: slash === -1 ? "/" : rest.slice(slash), base }
+      return {
+        kind: "home",
+        key: `home:${hostId}`,
+        hostId,
+        path: slash === -1 ? "/" : rest.slice(slash),
+        base,
+      }
+    }
+    if (url.pathname.startsWith(RELAY_MACHINE_PATH_PREFIX)) {
+      const match = url.pathname.match(
+        /^\/i\/([a-z2-7]{26})\/m\/([a-z2-7]{26})(?:\/|$)/,
+      )
+      if (match === null) return undefined
+      const [, installationId, machineRouteId] = match
+      if (installationId === undefined || machineRouteId === undefined) {
+        return undefined
+      }
+      const base = `${RELAY_MACHINE_PATH_PREFIX}${installationId}/m/${machineRouteId}`
+      return {
+        kind: "machine",
+        key: machineFenceKey({ installationId, machineRouteId }),
+        installationId,
+        machineRouteId,
+        path: url.pathname.length === base.length
+          ? "/"
+          : url.pathname.slice(base.length),
+        base,
+      }
     }
     return undefined
   }
@@ -246,7 +316,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   }
 
   const dropHome = (home: Home, reason: string) => {
-    if (homes.get(home.id) === home) homes.delete(home.id)
+    if (endpoints.get(home.key) === home) endpoints.delete(home.key)
     failPending(home, reason)
   }
 
@@ -300,8 +370,9 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     }
     const digest = await sha256Hex(normalized)
     const at = now()
-    for (const home of homes.values()) {
+    for (const home of endpoints.values()) {
       if (
+        home.identity.kind === "home" &&
         home.codeDigest === digest &&
         (home.codeExpiresAt === undefined || home.codeExpiresAt > at)
       ) {
@@ -329,7 +400,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   }
 
   const carry = async (request: Request, route: Route, address: string, ticket?: string): Promise<Response> => {
-    const home = homes.get(route.hostId)
+    const home = endpoints.get(route.key)
     if (home === undefined) {
       if (
         route.path === "/" &&
@@ -385,7 +456,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     headers["x-forwarded-for"] = address
     headers["x-tend-base"] = route.base
 
-    if (homes.get(route.hostId) !== home) {
+    if (endpoints.get(route.key) !== home) {
       return jsonError(502, "home-away", "Tend at home reconnected mid-request.")
     }
     const id = home.nextRequest++
@@ -456,6 +527,10 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   }
 
   const greeting = (home: Home, request: Request | undefined): RelayControl => {
+    if (home.identity.kind === "machine") {
+      const base = `${RELAY_MACHINE_PATH_PREFIX}${home.identity.installationId}/m/${home.identity.machineRouteId}`
+      return { t: "hello", origin: `${publicOrigin(request)}${base}`, base }
+    }
     const origin =
       options.domain === undefined
         ? `${publicOrigin(request)}${RELAY_PATH_PREFIX}${home.id}`
@@ -464,8 +539,21 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     return { t: "hello", origin, base }
   }
 
-  const register = (socket: HomeSocket, id: string, generation: number, secretDigest: string): Home => {
+  const register = (
+    socket: HomeSocket,
+    identity: Home["identity"],
+    generation: number,
+    secretDigest: string,
+  ): Home => {
+    const key = identity.kind === "home"
+      ? `home:${identity.hostId}`
+      : machineFenceKey(identity)
+    const id = identity.kind === "home"
+      ? identity.hostId
+      : identity.machineRouteId
     const home: Home = {
+      key,
+      identity,
       id,
       generation,
       secretDigest,
@@ -474,7 +562,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       nextRequest: 1,
       lastHeard: now(),
     }
-    homes.set(id, home)
+    endpoints.set(key, home)
     return home
   }
 
@@ -518,6 +606,15 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       refuse("home authentication unavailable", 1011)
     }
 
+    const machineAuthenticationUnavailable = () => {
+      try {
+        report("[tend relay] machine authentication authority unavailable")
+      } catch {
+        /* reporting cannot turn a refusal into a live socket */
+      }
+      refuse("machine authentication unavailable", 1011)
+    }
+
     const authenticate = async (control: RelayControl & { t: "auth" }) => {
       const generation = control.generation === undefined ? 0 : control.generation
       const authenticationEpoch = transitionEpochs.get(control.hostId) ?? 0
@@ -559,7 +656,8 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         refuse("home ownership changed", 4403)
         return
       }
-      let standing = homes.get(control.hostId)
+      const endpointKey = `home:${control.hostId}`
+      let standing = endpoints.get(endpointKey)
       if (
         standing !== undefined &&
         (standing.generation !== generation || standing.secretDigest !== secretDigest)
@@ -603,7 +701,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         authenticatedFence = authenticated.fence
       }
       if (ended) return
-      standing = homes.get(control.hostId)
+      standing = endpoints.get(endpointKey)
       if (
         standing !== undefined &&
         (standing.generation !== generation || standing.secretDigest !== secretDigest)
@@ -618,7 +716,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       }
       home = register(
         socket,
-        authenticatedFence.homeId,
+        { kind: "home", hostId: authenticatedFence.homeId },
         authenticatedFence.generation,
         authenticatedFence.secretDigest,
       )
@@ -632,6 +730,96 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       socket.send(JSON.stringify(greeting(home, request)))
     }
 
+    const authenticateMachine = async (
+      control: RelayControl & { t: "machine-auth" },
+    ) => {
+      if (
+        !HOME_ID_PATTERN.test(control.installationId) ||
+        !HOME_ID_PATTERN.test(control.machineRouteId) ||
+        typeof control.secret !== "string" ||
+        control.secret.length < 16 ||
+        control.secret.length > 4096 ||
+        !Number.isSafeInteger(control.generation) ||
+        control.generation < 0
+      ) {
+        refuse("malformed machine", 4400)
+        return
+      }
+      if (machineFences === undefined) {
+        refuse("another machine holds that route", 4403)
+        return
+      }
+      let secretDigest: string
+      try {
+        secretDigest = await sha256Hex(control.secret)
+      } catch {
+        machineAuthenticationUnavailable()
+        return
+      }
+      if (ended) return
+      const candidate: MachineFence = {
+        installationId: control.installationId,
+        machineRouteId: control.machineRouteId,
+        generation: control.generation,
+        secretDigest,
+      }
+      const endpointKey = machineFenceKey(candidate)
+      let standing = endpoints.get(endpointKey)
+      if (
+        standing !== undefined &&
+        (standing.generation !== candidate.generation ||
+          standing.secretDigest !== candidate.secretDigest)
+      ) {
+        refuse("another machine holds that route", 4403)
+        return
+      }
+      let authenticated: MachineFenceAuthentication
+      try {
+        authenticated = await machineFences.authenticateExisting(candidate)
+      } catch {
+        machineAuthenticationUnavailable()
+        return
+      }
+      if (ended) return
+      if (authenticated.kind === "refused") {
+        refuse("another machine holds that route", 4403)
+        return
+      }
+      if (
+        authenticated.fence.installationId !== candidate.installationId ||
+        authenticated.fence.machineRouteId !== candidate.machineRouteId ||
+        authenticated.fence.generation !== candidate.generation ||
+        authenticated.fence.secretDigest !== candidate.secretDigest
+      ) {
+        machineAuthenticationUnavailable()
+        return
+      }
+      standing = endpoints.get(endpointKey)
+      if (
+        standing !== undefined &&
+        (standing.generation !== candidate.generation ||
+          standing.secretDigest !== candidate.secretDigest)
+      ) {
+        refuse("another machine holds that route", 4403)
+        return
+      }
+      if (standing !== undefined) {
+        dropHome(standing, "the machine reconnected")
+        standing.socket.close(4000, "replaced")
+      }
+      home = register(
+        socket,
+        {
+          kind: "machine",
+          installationId: authenticated.fence.installationId,
+          machineRouteId: authenticated.fence.machineRouteId,
+        },
+        authenticated.fence.generation,
+        authenticated.fence.secretDigest,
+      )
+      socket.send(JSON.stringify(greeting(home, request)))
+    }
+
     const malformedHomeFrame = () => {
       removeHome("malformed home frame")
       refuse("malformed home frame", 4400)
@@ -641,7 +829,8 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       const current = home
       if (current === undefined) return
       if (
-        homes.get(current.id) !== current ||
+        current.identity.kind !== "home" ||
+        endpoints.get(current.key) !== current ||
         homeFences === undefined ||
         typeof control.secret !== "string" ||
         control.secret.length < 16 ||
@@ -802,6 +991,9 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       get home() {
         return home
       },
+      get authenticated() {
+        return home !== undefined
+      },
       control: (text) => {
         queue = queue.then(async () => {
           if (ended) return
@@ -812,14 +1004,23 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
           const control = parseControl(text)
           if (control === undefined) return
           if (home === undefined) {
-            if (control.t !== "auth") {
-              refuse("auth first", 4401)
+            if (control.t === "auth") {
+              await authenticate(control)
               return
             }
-            await authenticate(control)
+            if (control.t === "machine-auth") {
+              await authenticateMachine(control)
+              return
+            }
+            refuse("auth first", 4401)
             return
           }
           if (control.t === "rotate") {
+            if (home.identity.kind !== "home") {
+              removeHome("machine rotation refused")
+              refuse("machine rotation refused", 4403)
+              return
+            }
             await rotateHome(control)
             return
           }
@@ -871,24 +1072,32 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     lookup,
     homeOpened: (socket, request) => session(socket, request),
     adoptHome: (socket, known, replaceExisting = false) => {
+      const key = `home:${known.id}`
       if (replaceExisting) {
-        const standing = homes.get(known.id)
+        const standing = endpoints.get(key)
         if (standing !== undefined) {
           dropHome(standing, "the home was reconstructed twice")
           standing.socket.close(4000, "replaced")
         }
       }
-      const home = register(socket, known.id, known.generation ?? 0, known.secretDigest)
+      const home = register(
+        socket,
+        { kind: "home", hostId: known.id },
+        known.generation ?? 0,
+        known.secretDigest,
+      )
       if (known.codeDigest !== undefined) {
         home.codeDigest = known.codeDigest
         if (known.codeExpiresAt !== undefined) home.codeExpiresAt = known.codeExpiresAt
       }
       return session(socket, undefined, home)
     },
-    connectedHomes: () => [...homes.keys()],
+    connectedHomes: () => [...endpoints.values()]
+      .filter((endpoint) => endpoint.identity.kind === "home")
+      .map((endpoint) => endpoint.id),
     sweep: () => {
       const at = now()
-      for (const home of [...homes.values()]) {
+      for (const home of [...endpoints.values()]) {
         if (at - home.lastHeard > RELAY_PONG_GRACE_MS) {
           report(`[tend relay] home ${home.id} fell silent; dropping`)
           home.socket.close(4408, "silent")
@@ -903,7 +1112,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       }
     },
     stop: () => {
-      for (const home of [...homes.values()]) {
+      for (const home of [...endpoints.values()]) {
         dropHome(home, "the relay stopped")
         try {
           home.socket.close(1001, "relay stopping")

@@ -11,6 +11,14 @@ export const HOME_ID_PATTERN = /^[a-z2-7]{26}$/
 export type RelayControl =
   /** The home's first frame: who it is. */
   | { t: "auth"; hostId: string; secret: string; generation?: number }
+  /** A pre-enrolled machine's first frame: which installation route it owns. */
+  | {
+      t: "machine-auth"
+      installationId: string
+      machineRouteId: string
+      generation: number
+      secret: string
+    }
   /** An authenticated owner proposes its already-staged successor. */
   | { t: "rotate"; generation: number; secret: string }
   /** The durable successor stands. The retiring socket closes next. */
