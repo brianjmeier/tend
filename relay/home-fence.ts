@@ -2,6 +2,13 @@
  * atomic authority operation while the durable adapters are built. */
 
 import { HOME_ID_PATTERN } from "./frames"
+import {
+  createMemoryOwnershipFenceStore,
+  isImmediateOwnershipFenceSuccessor,
+  sameOwnershipFence,
+  type OwnershipFenceAuthentication,
+  type OwnershipFenceStore,
+} from "./ownership-fence"
 
 export type HomeFence = {
   readonly homeId: string
@@ -9,14 +16,9 @@ export type HomeFence = {
   readonly secretDigest: string
 }
 
-export type HomeFenceAuthentication =
-  | { readonly kind: "accepted"; readonly fence: HomeFence }
-  | { readonly kind: "refused" }
+export type HomeFenceAuthentication = OwnershipFenceAuthentication<HomeFence>
 
-export type HomeFenceStore = {
-  authenticateOrRegister(candidate: HomeFence): Promise<HomeFenceAuthentication>
-  rotate(current: HomeFence, successor: HomeFence): Promise<HomeFenceAuthentication>
-}
+export type HomeFenceStore = OwnershipFenceStore<HomeFence>
 
 export const isValidHomeFence = (value: unknown): value is HomeFence => {
   if (typeof value !== "object" || value === null) return false
@@ -33,51 +35,23 @@ export const isValidHomeFence = (value: unknown): value is HomeFence => {
 }
 
 export const sameHomeFence = (left: HomeFence, right: HomeFence): boolean =>
-  left.homeId === right.homeId &&
-  left.generation === right.generation &&
-  left.secretDigest === right.secretDigest
+  sameOwnershipFence(left, right, ({ homeId }) => homeId)
 
 export const isImmediateHomeFenceSuccessor = (
   current: HomeFence,
   successor: HomeFence,
 ): boolean =>
-  current.homeId === successor.homeId &&
-  current.generation < Number.MAX_SAFE_INTEGER &&
-  successor.generation === current.generation + 1 &&
-  successor.secretDigest !== current.secretDigest
+  isImmediateOwnershipFenceSuccessor(
+    current,
+    successor,
+    ({ homeId }) => homeId,
+  )
 
 /** Process-local test adapter. Internet-facing entrypoints must not use it:
  * anonymous first claims would otherwise accumulate until process exit. */
 export const createMemoryHomeFenceStore = (): HomeFenceStore => {
-  const fences = new Map<string, HomeFence>()
-  return {
-    authenticateOrRegister: async (candidate) => {
-      const standing = fences.get(candidate.homeId)
-      if (standing === undefined) {
-        if (candidate.generation !== 0) return { kind: "refused" }
-        const registered = { ...candidate }
-        fences.set(candidate.homeId, registered)
-        return { kind: "accepted", fence: registered }
-      }
-      if (
-        standing.generation !== candidate.generation ||
-        standing.secretDigest !== candidate.secretDigest
-      ) {
-        return { kind: "refused" }
-      }
-      return { kind: "accepted", fence: standing }
-    },
-    rotate: async (current, successor) => {
-      if (!isImmediateHomeFenceSuccessor(current, successor)) return { kind: "refused" }
-      const standing = fences.get(current.homeId)
-      if (standing === undefined) return { kind: "refused" }
-      if (sameHomeFence(standing, successor)) {
-        return { kind: "accepted", fence: { ...standing } }
-      }
-      if (!sameHomeFence(standing, current)) return { kind: "refused" }
-      const advanced = { ...successor }
-      fences.set(current.homeId, advanced)
-      return { kind: "accepted", fence: advanced }
-    },
-  }
+  return createMemoryOwnershipFenceStore({
+    keyOf: ({ homeId }) => homeId,
+    isValid: isValidHomeFence,
+  })
 }
