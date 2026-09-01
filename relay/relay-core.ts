@@ -14,6 +14,7 @@ import {
   sha256Hex,
   type RelayControl,
 } from "./frames"
+import type { HomeFenceAuthentication, HomeFenceStore } from "./home-fence"
 
 export const RELAY_HOSTS_PATH = "/hosts"
 export const RELAY_PATH_PREFIX = "/h/"
@@ -84,6 +85,9 @@ export type RelayCoreOptions = {
   domain?: string
   /** Home ids this relay accepts. Empty or absent accepts any home. */
   allowedHomes?: readonly string[]
+  /** Explicit atomic ownership authority. Absent preserves the current
+   *  live-socket-only relay until durable, bounded admission ships. */
+  homeFences?: HomeFenceStore
   now?: () => number
   report?: (message: string) => void
   /** Told once a socket's first frame named a home — the Durable Object
@@ -180,6 +184,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   const now = options.now ?? Date.now
   const report = options.report ?? ((message) => console.error(message))
   const allowedHomes = new Set(options.allowedHomes ?? [])
+  const homeFences = options.homeFences
   const homes = new Map<string, Home>()
   const pairAttempts = new Map<string, number[]>()
   const tickets = new Map<string, () => void>()
@@ -457,12 +462,24 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
 
   const session = (socket: HomeSocket, request: Request | undefined, adopted?: Home): HomeSession => {
     let home: Home | undefined = adopted
+    let ended = false
     /* Frames are heard in order even though a digest is asynchronous. */
     let queue: Promise<void> = Promise.resolve()
 
     const refuse = (reason: string, code: number) => {
+      if (ended) return
+      ended = true
       socket.send(JSON.stringify({ t: "refused", reason } satisfies RelayControl))
       socket.close(code, reason)
+    }
+
+    const authenticationUnavailable = () => {
+      try {
+        report("[tend relay] home authentication authority unavailable")
+      } catch {
+        /* reporting cannot turn a refusal into a live socket */
+      }
+      refuse("home authentication unavailable", 1011)
     }
 
     const authenticate = async (control: RelayControl & { t: "auth" }) => {
@@ -479,8 +496,38 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         refuse("home not allowed", 4403)
         return
       }
-      const secretDigest = await sha256Hex(control.secret)
-      const standing = homes.get(control.hostId)
+      let secretDigest: string
+      try {
+        secretDigest = await sha256Hex(control.secret)
+      } catch {
+        authenticationUnavailable()
+        return
+      }
+      if (ended) return
+      let standing = homes.get(control.hostId)
+      if (standing !== undefined && standing.secretDigest !== secretDigest) {
+        refuse("another home holds that id", 4403)
+        return
+      }
+      if (homeFences !== undefined) {
+        let authenticated: HomeFenceAuthentication
+        try {
+          authenticated = await homeFences.authenticateOrRegister({
+            homeId: control.hostId,
+            generation: 0,
+            secretDigest,
+          })
+        } catch {
+          authenticationUnavailable()
+          return
+        }
+        if (authenticated.kind === "refused") {
+          refuse("another home holds that id", 4403)
+          return
+        }
+      }
+      if (ended) return
+      standing = homes.get(control.hostId)
       if (standing !== undefined && standing.secretDigest !== secretDigest) {
         refuse("another home holds that id", 4403)
         return
@@ -584,6 +631,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       },
       control: (text) => {
         queue = queue.then(async () => {
+          if (ended) return
           if (text.length > RELAY_CONTROL_FRAME_BOUND) {
             if (home === undefined) refuse("malformed home", 4400)
             return
@@ -629,6 +677,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         if (home !== undefined) home.lastHeard = now()
       },
       closed: () => {
+        ended = true
         if (home !== undefined) dropHome(home, "the home disconnected")
       },
     }

@@ -41,6 +41,9 @@ export const runRelaySuite = (
      *  disconnects. Under `wrangler dev` the local proxy swallows it; in
      *  production the Worker hears it through `enable_request_signal`. */
     hangUpObservable: boolean
+    /** This configured runtime retains an owner's credential after its live
+     *  socket departs. Restart/hibernation durability is a later suite. */
+    departedHomeFence?: boolean
   } = { hangUpObservable: true },
 ) => {
   const sockets: WebSocket[] = []
@@ -197,6 +200,36 @@ export const runRelaySuite = (
       )
       expect([...(await relay.homes())].sort()).toEqual([HOME_A, HOME_B].sort())
     })
+
+    test.if(facts.departedHomeFence === true)(
+      "a departed home remains fenced to its registered owner",
+      async () => {
+        const relay = await relayOn()
+        const first = await home(relay, HOME_A, "a-secret-long-enough", () => ({
+          status: 200,
+          chunks: ["first owner"],
+        }))
+        expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("first owner")
+
+        first.socket.close()
+        await until(async () => (await relay.homes()).length === 0)
+        expect(await relay.homes()).toEqual([])
+
+        await expect(
+          home(relay, HOME_A, "another-secret-entirely", () => ({
+            status: 200,
+            chunks: ["impostor"],
+          })),
+        ).rejects.toThrow(/another home holds that id/)
+        expect(await relay.homes()).toEqual([])
+
+        await home(relay, HOME_A, "a-secret-long-enough", () => ({
+          status: 200,
+          chunks: ["same owner returned"],
+        }))
+        expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("same owner returned")
+      },
+    )
 
     test.if(facts.hangUpObservable)("a phone that hangs up aborts the home's answer", async () => {
       const relay = await relayOn()

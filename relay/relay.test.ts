@@ -3,6 +3,10 @@ import { afterEach, describe, expect, test } from "bun:test"
 
 import { decodeChunk, encodeChunk, type RelayControl } from "./frames"
 import {
+  createMemoryHomeFenceStore,
+  type HomeFenceStore,
+} from "./home-fence"
+import {
   createRelayCore,
   type HomeSession,
   type RelayCore,
@@ -30,6 +34,14 @@ type RelayCoreWorld = {
   session: HomeSession
   sent: Array<RelayControl | Uint8Array>
   closed: Array<{ code?: number; reason?: string }>
+}
+
+const deferred = <T>() => {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((accept) => {
+    resolve = accept
+  })
+  return { promise, resolve }
 }
 
 const relayCoreWorld = async (options: RelayCoreOptions = {}): Promise<RelayCoreWorld> => {
@@ -202,6 +214,192 @@ describe("relay core refusals", () => {
       world.core.stop()
     }
   })
+
+  test("a socket closed during fence authentication never becomes a live home", async () => {
+    const entered = deferred<void>()
+    const release = deferred<void>()
+    const homeFences: HomeFenceStore = {
+      authenticateOrRegister: async (candidate) => {
+        entered.resolve()
+        await release.promise
+        return { kind: "accepted", fence: candidate }
+      },
+    }
+    const sent: RelayControl[] = []
+    const core = createRelayCore({
+      publicUrl: "https://relay.test",
+      homeFences,
+    })
+    const session = core.homeOpened({
+      send: (data) => {
+        if (typeof data === "string") sent.push(JSON.parse(data) as RelayControl)
+      },
+      close: () => {},
+    })
+
+    const authenticating = session.control(JSON.stringify({
+      t: "auth",
+      hostId: HOME_A,
+      secret: "a-secret-long-enough",
+    } satisfies RelayControl))
+    await entered.promise
+    session.closed()
+    release.resolve()
+    await authenticating
+
+    expect(sent).toEqual([])
+    expect(core.connectedHomes()).toEqual([])
+    expect((await carriedRequest(core)).status).toBe(502)
+    core.stop()
+  })
+
+  test("concurrent same-secret authentication replaces the superseded live socket", async () => {
+    const bothEntered = deferred<void>()
+    const releases = [deferred<void>(), deferred<void>()]
+    let calls = 0
+    const homeFences: HomeFenceStore = {
+      authenticateOrRegister: async (candidate) => {
+        const call = calls++
+        if (calls === 2) bothEntered.resolve()
+        await releases[call]!.promise
+        return { kind: "accepted", fence: candidate }
+      },
+    }
+    const sent: [RelayControl[], RelayControl[]] = [[], []]
+    const closed: [
+      Array<{ code?: number; reason?: string }>,
+      Array<{ code?: number; reason?: string }>,
+    ] = [[], []]
+    const core = createRelayCore({ publicUrl: "https://relay.test", homeFences })
+    const sessions = ([0, 1] as const).map((index) => core.homeOpened({
+      send: (data) => {
+        if (typeof data === "string") sent[index].push(JSON.parse(data) as RelayControl)
+      },
+      close: (code, reason) => closed[index].push({ code, reason }),
+    }))
+    const auth = sessions.map((session) => session.control(JSON.stringify({
+      t: "auth",
+      hostId: HOME_A,
+      secret: "the-same-secret-long-enough",
+    } satisfies RelayControl)))
+
+    await bothEntered.promise
+    releases[0].resolve()
+    await auth[0]
+    releases[1].resolve()
+    await auth[1]
+
+    expect(core.connectedHomes()).toEqual([HOME_A])
+    expect(closed[0]).toEqual([{ code: 4000, reason: "replaced" }])
+    expect(closed[1]).toEqual([])
+
+    sent[0].length = 0
+    sent[1].length = 0
+    const carrying = carriedRequest(core)
+    await Promise.resolve()
+    expect(sent[0].filter((control) => control.t === "req")).toEqual([])
+    const request = sent[1].find((control) => control.t === "req")
+    expect(request?.t).toBe("req")
+    if (request?.t !== "req") throw new Error("current home did not receive the phone request")
+    await sessions[1]!.control(JSON.stringify({ t: "res", id: request.id, status: 200, headers: {} }))
+    await sessions[1]!.control(JSON.stringify({ t: "end", id: request.id }))
+    expect((await carrying).status).toBe(200)
+    core.stop()
+  })
+
+  test("a fence authority failure terminates authentication without a live route", async () => {
+    let attempts = 0
+    const sent: RelayControl[] = []
+    const closed: Array<{ code?: number; reason?: string }> = []
+    const core = createRelayCore({
+      publicUrl: "https://relay.test",
+      homeFences: {
+        authenticateOrRegister: async () => {
+          attempts += 1
+          throw new Error("private store detail")
+        },
+      },
+      report: () => {},
+    })
+    const session = core.homeOpened({
+      send: (data) => {
+        if (typeof data === "string") sent.push(JSON.parse(data) as RelayControl)
+      },
+      close: (code, reason) => closed.push({ code, reason }),
+    })
+    const authenticate = () => session.control(JSON.stringify({
+      t: "auth",
+      hostId: HOME_A,
+      secret: "a-secret-long-enough",
+    } satisfies RelayControl))
+
+    await expect(authenticate()).resolves.toBeUndefined()
+    expect(sent).toEqual([{ t: "refused", reason: "home authentication unavailable" }])
+    expect(closed).toEqual([{ code: 1011, reason: "home authentication unavailable" }])
+    expect(core.connectedHomes()).toEqual([])
+    expect((await carriedRequest(core)).status).toBe(502)
+
+    await expect(authenticate()).resolves.toBeUndefined()
+    expect(attempts).toBe(1)
+    expect(sent).toHaveLength(1)
+    expect(closed).toHaveLength(1)
+    core.stop()
+  })
+})
+
+const dialHome = (relay: Relay, secret: string): Promise<WebSocket> => {
+  const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/hosts`)
+  return new Promise((resolve, reject) => {
+    socket.addEventListener("open", () => {
+      socket.send(JSON.stringify({ t: "auth", hostId: HOME_A, secret } satisfies RelayControl))
+    })
+    socket.addEventListener("message", (event) => {
+      if (typeof event.data !== "string") return
+      const control = JSON.parse(event.data) as RelayControl
+      if (control.t === "hello") resolve(socket)
+      if (control.t === "refused") reject(new Error(control.reason))
+    })
+    socket.addEventListener("close", (event) => reject(new Error(`closed ${event.code} ${event.reason}`)))
+  })
+}
+
+describe("relay ownership fence", () => {
+  test("an unfenced relay does not retain anonymous claims after departure", async () => {
+    const relay = startRelay({ hostname: "127.0.0.1", port: 0 })
+    running.push(relay)
+
+    const first = await dialHome(relay, "first-secret-long-enough")
+    first.close()
+    const deadline = Date.now() + 3_000
+    while (relay.connectedHomes().length > 0 && Date.now() < deadline) await Bun.sleep(25)
+    expect(relay.connectedHomes()).toEqual([])
+
+    const next = await dialHome(relay, "second-secret-long-enough")
+    expect(next.readyState).toBe(WebSocket.OPEN)
+  })
+
+  test("two relay instances accept exactly one concurrent first owner", async () => {
+    const homeFences = createMemoryHomeFenceStore()
+    const relays = [
+      startRelay({ hostname: "127.0.0.1", port: 0, homeFences }),
+      startRelay({ hostname: "127.0.0.1", port: 0, homeFences }),
+    ]
+    running.push(...relays)
+    expect(
+      await Promise.all(relays.map(async (relay) => (await fetch(`${relay.url}/health`)).status)),
+    ).toEqual([200, 200])
+
+    const claims = await Promise.allSettled([
+      dialHome(relays[0]!, "first-secret-long-enough"),
+      dialHome(relays[1]!, "second-secret-long-enough"),
+    ])
+
+    expect(claims.filter((claim) => claim.status === "fulfilled")).toHaveLength(1)
+    const rejected = claims.filter((claim) => claim.status === "rejected")
+    expect(rejected).toHaveLength(1)
+    expect(String(rejected[0]!.reason)).toMatch(/another home holds that id/)
+    expect(relays.reduce((count, relay) => count + relay.connectedHomes().length, 0)).toBe(1)
+  })
 })
 
 runRelaySuite("bun", () => {
@@ -210,6 +408,7 @@ runRelaySuite("bun", () => {
     port: 0,
     publicUrl: "https://relay.test",
     allowedHomes: [HOME_A, HOME_B],
+    homeFences: createMemoryHomeFenceStore(),
   })
   running.push(relay)
   return {
@@ -218,4 +417,4 @@ runRelaySuite("bun", () => {
     publicUrl: "https://relay.test",
     homes: async () => relay.connectedHomes(),
   }
-})
+}, { hangUpObservable: true, departedHomeFence: true })
