@@ -23,16 +23,34 @@ import { openStateWriter } from "./state-writer"
 const runSidecar = async (
   argv: readonly string[],
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> => {
-  const child = spawnSync(
-    process.execPath,
-    [new URL("./sidecar-entry.ts", import.meta.url).pathname, ...argv],
-    { encoding: "utf8" },
-  )
-  if (child.error !== undefined) throw child.error
-  return {
-    exitCode: child.status ?? 1,
-    stdout: child.stdout,
-    stderr: child.stderr,
+  const built = await Bun.build({
+    entrypoints: [new URL("./sidecar-entry.ts", import.meta.url).pathname],
+    format: "esm",
+    minify: true,
+    sourcemap: "none",
+    target: "bun",
+  })
+  if (!built.success || built.outputs.length !== 1) {
+    throw new Error("The migration test could not build the sidecar bundle.")
+  }
+  const directory = await mkdtemp(join(tmpdir(), "tend-entry-bundle-"))
+  const bundle = join(directory, "daemon.mjs")
+  try {
+    await writeFile(
+      bundle,
+      new Uint8Array(await built.outputs[0]!.arrayBuffer()),
+    )
+    const child = spawnSync(process.execPath, [bundle, ...argv], {
+      encoding: "utf8",
+    })
+    if (child.error !== undefined) throw child.error
+    return {
+      exitCode: child.status ?? 1,
+      stdout: child.stdout,
+      stderr: child.stderr,
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true })
   }
 }
 
