@@ -698,6 +698,57 @@ context/session ownership never routes a mutation. A remote declaration cannot
 enroll a machine before authenticated activation, and one machine credential
 cannot claim another route.
 
+## D022 — Machine relay routes are additive, opaque, and pre-enrolled
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** The direct-machine wire is additive; it does not overload or
+reinterpret legacy A. A legacy home continues to authenticate byte-for-byte
+with `{ t: "auth", hostId, secret, generation? }` and remains reachable at
+`/h/<homeId>/…`.
+
+A machine endpoint authenticates with a distinct control frame:
+`{ t: "machine-auth", installationId, machineRouteId, generation, secret }`.
+`generation` is required. `installationId` and `machineRouteId` are independent,
+opaque 26-character base32 identifiers. `machineRouteId` is not the human or
+canonical SSH `user@host` identity; Tend keeps that name end-to-end inside its
+own snapshots. The canonical relay key is the tagged tuple
+`machine:<installationId>:<machineRouteId>`. A legacy key is separately tagged
+`home:<homeId>`; neither kind is concatenated or hashed into the other's
+26-character identity.
+
+Phone API traffic for one endpoint uses
+`/i/<installationId>/m/<machineRouteId>/<daemon-path>`. The machine greeting
+names that exact route and base. `/i/<installationId>/` is reserved for the
+trusted installation shell and directory; a machine endpoint is an opaque API
+carrier and cannot serve installation-wide executable application code, pair a
+device, or mutate the installation device ledger.
+
+Machine authentication accepts only an already-authorized exact tuple fence.
+It never uses anonymous first-claim or `authenticateOrRegister`. Authenticated
+activation will create the initial fence in D021 slice 13; until then an absent
+machine fence refuses. Rotation preserves both tuple fields, advances exactly
+one generation, and changes only that endpoint's secret. One machine secret
+cannot authenticate, claim, or rotate any peer route, including a peer that is
+currently offline.
+
+The relay persists only the opaque tuple, generation, and secret digest needed
+for directory and transport authority. It does not persist machine names, Tend
+procedures, snapshots, context placement, or device-wide authority.
+
+**Why:** Reusing `auth` or the legacy `home_id` would make an old relay capable
+of silently interpreting a machine as a home and would collapse installation
+and endpoint authority. A tagged tuple and separate discriminant preserve A
+exactly while making credential audience and route ownership unambiguous.
+Pre-enrollment closes the offline first-claim hole.
+
+**Behavioral proof required:** Seed two generation-zero machine fences under
+one installation. Connect A, then while B is offline try B's tuple with A's
+secret: the relay refuses and closes with `4403`, sends no greeting, keeps A
+routable, and leaves B offline. B's own secret then connects and the two machine
+paths answer from distinct owners. The same result survives Bun relay restart
+and Worker reconstruction. Legacy `/h` behavior and bytes remain unchanged.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings
