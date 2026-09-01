@@ -3,9 +3,11 @@
 How a phone reaches a Mac's Tend from anywhere. The Mac's daemon dials **out**
 to this relay and stays connected; the phone talks plain HTTPS to the relay,
 which carries each request down that socket and streams the answer back.
-Nothing is ever open inbound on the Mac, and the relay remembers nothing — a
-home is known only while connected; its id (26 characters the daemon minted)
-is the routing key and the only thing a phone's URL carries.
+Nothing is ever open inbound on the Mac. A legacy local home is known only
+while connected; its id (26 characters the daemon minted) is the routing key
+and the only thing a local phone URL carries. The relay durably stores only
+opaque ownership fences for explicitly enrolled remote machines—never context,
+conversation, procedure, or phone data.
 
 Trust: TLS ends at the relay, so the relay sees the bytes it carries — the
 same posture as Claude Code's and Codex's remote links. An end-to-end layer
@@ -17,6 +19,13 @@ above this wire is the next arc; the relay carries ciphertext unchanged.
   the relay answers `{"t":"hello","origin","base"}`. Then `req` / `res` /
   binary chunks (`[4-byte id][bytes]`) / `end` / `abort`; pings every 30 s,
   a home silent for 60 s is dropped.
+- The same outbound socket door accepts `machine-auth` only for an already
+  enrolled installation/machine tuple. Its phone route is
+  `/i/<installationId>/m/<machineRouteId>/…`; it carries daemon APIs but not
+  pairing, device enrollment, or the installation shell.
+- `POST /_tend/v1/machine-enroll` — the private activation control plane. An
+  exact live home authorizes one opaque machine-secret digest; the bounded,
+  no-CORS endpoint never accepts a raw machine secret or creates a phone route.
 - `https://<relay>/h/<hostId>/…` — a phone (path mode). The relay strips the
   prefix and hands the daemon `x-tend-base: /h/<hostId>` so the page is
   served base-relative. In path mode all homes share one origin, so
@@ -41,8 +50,9 @@ socket through the Hibernation API: while nothing is in flight the object
 sleeps and is not billed, the sockets stay connected at Cloudflare's edge,
 and a phone's next request wakes it. On the Workers Free plan Durable
 Objects are included (SQLite-backed only, which `wrangler.toml` declares):
-100,000 requests/day, 13,000 GB-s/day, 5 GB storage (the relay stores
-nothing); incoming WebSocket messages count 20:1 against requests; a
+100,000 requests/day, 13,000 GB-s/day, and 5 GB storage (Tend stores only
+opaque ownership fences and a bounded hashed abuse window); incoming WebSocket
+messages count 20:1 against requests; a
 hibernating object incurs no duration. Limits that matter here: 32 MiB per
 received WebSocket message, 30 s CPU per request (streaming waits are not
 CPU). Sources: developers.cloudflare.com/durable-objects/platform/pricing,
@@ -71,13 +81,18 @@ product's landing domain.
 **Fly.io — paid (about $2–5 a month for the smallest always-on machine).**
 ```
 cd tend/relay
-fly launch --copy-config --yes     # first time: creates the app from fly.toml
+fly apps create tend-relay         # first time only; fly.toml already exists
+fly volumes create tend_relay_data --region gru --size 1  # first time only
 fly secrets set ALLOWED_HOMES=<id>,<id>  # optional Bun entry env; empty accepts any
 fly deploy
 ```
 The daemon's built-in default is `wss://tend-relay.fly.dev/hosts`; the
-Workers URL above overrides it. Nothing else to configure — the desktop
-mints its home id and secret at first run, the phone scans the QR.
+Workers URL above overrides it. The mounted volume stores only the opaque
+machine-fence SQLite registry used by authenticated remote activation. Omitting
+`TEND_RELAY_MACHINE_FENCE_PATH` keeps a local/dev relay legacy-only: `/h`
+continues unchanged and the private machine-enrollment endpoint returns 503.
+The desktop still mints its home id and secret at first run, and local-only
+users still pair by scanning the same QR.
 
 The Cloudflare Worker relay is experimental until its unauthenticated-socket
 and oversized-frame ceilings are hardened; the Bun relay already has them.

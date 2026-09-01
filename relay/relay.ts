@@ -24,6 +24,7 @@ import {
   RELAY_AUTH_GRACE_MS,
   RELAY_HOSTS_PATH,
   RELAY_LOOKUP_PATH,
+  RELAY_MACHINE_ENROLL_PATH,
   RELAY_PING_INTERVAL_MS,
   RELAY_REQUEST_BODY_BOUND,
   type HomeSession,
@@ -78,6 +79,9 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
         bunServer.requestIP(request)?.address ??
         "unknown"
       if (url.pathname === RELAY_LOOKUP_PATH) return core.lookup(request, address)
+      if (url.pathname === RELAY_MACHINE_ENROLL_PATH) {
+        return core.enrollMachine(request, address)
+      }
       const route = core.routeOf(request)
       if (route === undefined) return new Response(null, { status: 404 })
       return core.carry(request, route, address)

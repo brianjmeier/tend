@@ -19,6 +19,7 @@ import { DurableObject } from "cloudflare:workers"
 import {
   RELAY_HOSTS_PATH,
   RELAY_LOOKUP_PATH,
+  RELAY_MACHINE_ENROLL_PATH,
   type HomeSession,
   type RelayCore,
 } from "./relay-core"
@@ -92,6 +93,12 @@ export class TendRelayDoor extends DurableObject<Env> {
     if (url.pathname === RELAY_LOOKUP_PATH) {
       return this.core.lookup(request, request.headers.get("cf-connecting-ip") ?? "unknown")
     }
+    if (url.pathname === RELAY_MACHINE_ENROLL_PATH) {
+      return this.core.enrollMachine(
+        request,
+        request.headers.get("cf-connecting-ip") ?? "unknown",
+      )
+    }
     const route = this.core.routeOf(request)
     if (route === undefined) return new Response(null, { status: 404 })
     const address =
@@ -130,6 +137,7 @@ export default {
     const door = env.RELAY.get(env.RELAY.idFromName(DOOR))
     const url = new URL(request.url)
     if (url.pathname === HANG_UP_PATH) return new Response(null, { status: 404 })
+    if (url.pathname === RELAY_MACHINE_ENROLL_PATH) return door.fetch(request)
     if (!url.pathname.startsWith("/h/") && url.pathname !== RELAY_HOSTS_PATH) {
       /* health, the domain door: nothing to hang up */
     }

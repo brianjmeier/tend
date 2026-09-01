@@ -20,11 +20,18 @@ import {
   type MachineFence,
   type MachineFenceAuthentication,
   type MachineFenceAuthority,
+  type MachineFenceRegistry,
 } from "./machine-fence"
+import { readBoundedBody } from "./bounded-body"
+import { createRateWindow, type AsyncRateWindow } from "./rate-window"
 
 export const RELAY_HOSTS_PATH = "/hosts"
 export const RELAY_PATH_PREFIX = "/h/"
 export const RELAY_MACHINE_PATH_PREFIX = "/i/"
+/** Authenticated installation-root control plane; never a phone/daemon route. */
+export const RELAY_MACHINE_ENROLL_PATH = "/_tend/v1/machine-enroll"
+export const RELAY_MACHINE_ENROLL_BODY_BOUND = 4 * 1024
+export const RELAY_MACHINE_ENROLLMENTS_PER_MINUTE = 10
 /** A phone's request body beyond this is refused before it is read. */
 export const RELAY_REQUEST_BODY_BOUND = 1024 * 1024
 /** Bytes a slow phone may leave unread on one answer before the request is
@@ -126,6 +133,12 @@ export type RelayCoreOptions = {
   /** Pre-enrolled machine ownership. Unlike legacy home auth, this authority
    *  never creates a missing route during socket authentication. */
   machineFences?: MachineFenceAuthority
+  /** The least additional authority needed by confirmed activation. Socket
+   *  authentication receives only `machineFences`, never this enrollment port. */
+  machineEnrollment?: Pick<MachineFenceRegistry, "enroll">
+  /** Runtime-owned attempt authority. Workers persist it across hibernation;
+   *  the Bun process uses the default in-memory window. */
+  machineEnrollmentRateLimit?: AsyncRateWindow
   now?: () => number
   report?: (message: string) => void
   /** Told once a socket's first frame named a home — the Durable Object
@@ -155,6 +168,8 @@ export type RelayCore = {
   /** A launcher's "whose code is this?" — `{home}` or a refusal; the one
    *  route answered with CORS (the launcher is another origin). */
   lookup(request: Request, address: string): Promise<Response>
+  /** Enroll one machine through the exact currently connected legacy home. */
+  enrollMachine(request: Request, address: string): Promise<Response>
   /** A socket that just opened on the hosts door. */
   homeOpened(socket: HomeSocket, request?: Request): HomeSession
   /** A socket the runtime kept across a nap, already authenticated. */
@@ -246,12 +261,23 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   const allowedHomes = new Set(options.allowedHomes ?? [])
   const homeFences = options.homeFences
   const machineFences = options.machineFences
+  const machineEnrollment = options.machineEnrollment
   const endpoints = new Map<string, Home>()
   const transitionEpochs = new Map<string, number>()
   const transitioningHomes = new Set<string>()
   const machineTransitionEpochs = new Map<string, number>()
   const transitioningMachines = new Set<string>()
-  const pairAttempts = new Map<string, number[]>()
+  const pairAttempts = createRateWindow({
+    limit: RELAY_PAIRS_PER_MINUTE,
+    windowMs: 60_000,
+    now,
+  })
+  const enrollmentAttempts = options.machineEnrollmentRateLimit ??
+    createRateWindow({
+      limit: RELAY_MACHINE_ENROLLMENTS_PER_MINUTE,
+      windowMs: 60_000,
+      now,
+    })
   const tickets = new Map<string, () => void>()
   const endStream = (controller: ReadableStreamDefaultController<Uint8Array> | undefined, reason: string) => {
     try {
@@ -340,19 +366,11 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     failPending(home, reason)
   }
 
-  const lookupAttempts = new Map<string, number[]>()
-  const tooManyLookups = (address: string): boolean => {
-    const at = now()
-    const recent = (lookupAttempts.get(address) ?? []).filter((stamp) => at - stamp < 600_000)
-    for (const [other, attempts] of lookupAttempts) {
-      if (other !== address && at - (attempts.at(-1) ?? at) >= 600_000) {
-        lookupAttempts.delete(other)
-      }
-    }
-    recent.push(at)
-    lookupAttempts.set(address, recent)
-    return recent.length > RELAY_LOOKUPS_PER_10_MIN
-  }
+  const lookupAttempts = createRateWindow({
+    limit: RELAY_LOOKUPS_PER_10_MIN,
+    windowMs: 600_000,
+    now,
+  })
 
   /** The launcher lives on another origin (the shell's own page); the one
    *  lookup route says so out loud. Nothing rides it but a code. */
@@ -382,7 +400,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         { status: 404, headers: corsHeaders },
       )
     }
-    if (tooManyLookups(address)) {
+    if (lookupAttempts.consume(address)) {
       return Response.json(
         { error: { code: "pair-burnt", message: "Too many code lookups from this address." } },
         { status: 429, headers: corsHeaders },
@@ -405,18 +423,209 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     )
   }
 
-  const tooManyPairs = (address: string): boolean => {
-    const at = now()
-    const recent = (pairAttempts.get(address) ?? []).filter((stamp) => at - stamp < 60_000)
-    if (recent.length === 0) pairAttempts.delete(address)
-    for (const [other, attempts] of pairAttempts) {
-      if (other !== address && at - (attempts.at(-1) ?? at) >= 60_000) {
-        pairAttempts.delete(other)
-      }
+  const enrollmentHeaders = { "cache-control": "no-store" }
+  const enrollmentError = (
+    status: number,
+    code: string,
+    message: string,
+  ): Response =>
+    Response.json(
+      { error: { code, message } },
+      { status, headers: enrollmentHeaders },
+    )
+
+  const enrollMachine = async (
+    request: Request,
+    address: string,
+  ): Promise<Response> => {
+    if (request.headers.has("origin")) {
+      return enrollmentError(
+        403,
+        "origin-refused",
+        "A browser cannot enroll a Tend machine.",
+      )
     }
-    recent.push(at)
-    pairAttempts.set(address, recent)
-    return recent.length > RELAY_PAIRS_PER_MINUTE
+    if (request.method !== "POST") {
+      const response = enrollmentError(
+        405,
+        "method-refused",
+        "Machine enrollment uses POST.",
+      )
+      response.headers.set("allow", "POST")
+      return response
+    }
+    let enrollmentBurnt: boolean
+    try {
+      enrollmentBurnt = await enrollmentAttempts.consume(address)
+    } catch {
+      return enrollmentError(
+        503,
+        "enrollment-unavailable",
+        "Machine enrollment is unavailable.",
+      )
+    }
+    if (enrollmentBurnt) {
+      return enrollmentError(
+        429,
+        "enrollment-burnt",
+        "Too many machine enrollment attempts from this address.",
+      )
+    }
+    if (machineEnrollment === undefined) {
+      return enrollmentError(
+        503,
+        "enrollment-unavailable",
+        "Machine enrollment is unavailable.",
+      )
+    }
+    if (
+      (request.headers.get("content-type") ?? "")
+        .split(";", 1)[0]
+        ?.trim()
+        .toLowerCase() !== "application/json"
+    ) {
+      return enrollmentError(
+        415,
+        "content-type-refused",
+        "Machine enrollment speaks JSON.",
+      )
+    }
+    const declaredLength = Number(request.headers.get("content-length") ?? "0")
+    if (
+      !Number.isFinite(declaredLength) ||
+      declaredLength < 0 ||
+      declaredLength > RELAY_MACHINE_ENROLL_BODY_BOUND
+    ) {
+      return enrollmentError(
+        413,
+        "too-large",
+        "The machine enrollment is too large.",
+      )
+    }
+    const body = await readBoundedBody(request, RELAY_MACHINE_ENROLL_BODY_BOUND)
+    if (body.kind === "too-large") {
+      return enrollmentError(
+        413,
+        "too-large",
+        "The machine enrollment is too large.",
+      )
+    }
+    if (body.kind === "unreadable") {
+      return enrollmentError(400, "malformed-enrollment", "Invalid machine enrollment.")
+    }
+    const bytes = body.bytes
+    let decoded: unknown
+    try {
+      decoded = JSON.parse(new TextDecoder().decode(bytes))
+    } catch {
+      return enrollmentError(400, "malformed-enrollment", "Invalid machine enrollment.")
+    }
+    if (typeof decoded !== "object" || decoded === null || Array.isArray(decoded)) {
+      return enrollmentError(400, "malformed-enrollment", "Invalid machine enrollment.")
+    }
+    const value = decoded as Record<string, unknown>
+    const keys = [
+      "installationId",
+      "machineRouteId",
+      "generation",
+      "secretDigest",
+    ] as const
+    if (
+      Object.keys(value).length !== keys.length ||
+      keys.some((key) => !Object.hasOwn(value, key)) ||
+      typeof value.installationId !== "string" ||
+      !HOME_ID_PATTERN.test(value.installationId) ||
+      typeof value.machineRouteId !== "string" ||
+      !HOME_ID_PATTERN.test(value.machineRouteId) ||
+      value.generation !== 0 ||
+      typeof value.secretDigest !== "string" ||
+      !/^[0-9a-f]{64}$/.test(value.secretDigest)
+    ) {
+      return enrollmentError(400, "malformed-enrollment", "Invalid machine enrollment.")
+    }
+    const authorization = /^Tend-Home (\S{16,4096})$/.exec(
+      request.headers.get("authorization") ?? "",
+    )
+    const homeGenerationText = request.headers.get("x-tend-home-generation") ?? ""
+    const homeGeneration = Number(homeGenerationText)
+    if (
+      authorization === null ||
+      !Number.isSafeInteger(homeGeneration) ||
+      homeGeneration < 0 ||
+      String(homeGeneration) !== homeGenerationText
+    ) {
+      return enrollmentError(401, "home-refused", "The installation home refused enrollment.")
+    }
+    const home = endpoints.get(`home:${value.installationId}`)
+    const homeEpoch = transitionEpochs.get(value.installationId) ?? 0
+    if (
+      home === undefined ||
+      home.identity.kind !== "home" ||
+      home.generation !== homeGeneration ||
+      transitioningHomes.has(value.installationId)
+    ) {
+      return enrollmentError(401, "home-refused", "The installation home refused enrollment.")
+    }
+    let homeSecretDigest: string
+    try {
+      homeSecretDigest = await sha256Hex(authorization[1]!)
+    } catch {
+      return enrollmentError(
+        503,
+        "enrollment-unavailable",
+        "Machine enrollment is unavailable.",
+      )
+    }
+    if (
+      endpoints.get(home.key) !== home ||
+      home.secretDigest !== homeSecretDigest ||
+      transitioningHomes.has(value.installationId) ||
+      (transitionEpochs.get(value.installationId) ?? 0) !== homeEpoch
+    ) {
+      return enrollmentError(401, "home-refused", "The installation home refused enrollment.")
+    }
+    const candidate: MachineFence = {
+      installationId: value.installationId,
+      machineRouteId: value.machineRouteId,
+      generation: 0,
+      secretDigest: value.secretDigest,
+    }
+    let enrolled: MachineFenceAuthentication
+    try {
+      enrolled = await machineEnrollment.enroll(candidate)
+    } catch {
+      return enrollmentError(
+        503,
+        "enrollment-unavailable",
+        "Machine enrollment is unavailable.",
+      )
+    }
+    if (enrolled.kind === "refused") {
+      return enrollmentError(
+        409,
+        "machine-conflict",
+        "Another credential owns that machine route.",
+      )
+    }
+    if (
+      machineFenceKey(enrolled.fence) !== machineFenceKey(candidate) ||
+      enrolled.fence.generation !== candidate.generation ||
+      enrolled.fence.secretDigest !== candidate.secretDigest
+    ) {
+      return enrollmentError(
+        503,
+        "enrollment-unavailable",
+        "Machine enrollment is unavailable.",
+      )
+    }
+    return Response.json(
+      {
+        installationId: enrolled.fence.installationId,
+        machineRouteId: enrolled.fence.machineRouteId,
+        generation: enrolled.fence.generation,
+      },
+      { headers: enrollmentHeaders },
+    )
   }
 
   const carry = async (request: Request, route: Route, address: string, ticket?: string): Promise<Response> => {
@@ -461,7 +670,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
           return jsonError(403, "origin-refused", "That page is not this Tend's.")
         }
       }
-      if (route.path === "/v1/pair" && tooManyPairs(address)) {
+      if (route.path === "/v1/pair" && pairAttempts.consume(address)) {
         return jsonError(429, "pair-burnt", "Too many pairing attempts from this address.")
       }
     }
@@ -1226,6 +1435,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       hang?.()
     },
     lookup,
+    enrollMachine,
     homeOpened: (socket, request) => session(socket, request),
     adoptHome: (socket, known, replaceExisting = false) => {
       const key = `home:${known.id}`

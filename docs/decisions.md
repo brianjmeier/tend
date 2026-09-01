@@ -1145,6 +1145,103 @@ emits `machine-auth`, reaches only its `/i/<installation>/m/<machine>` daemon
 route, answers a streamed request, and never opens an inbound listener or
 advertises a pairing code. A missing or wrong fence never becomes routable.
 
+## D031 — A live home authorizes idempotent machine enrollment
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** Version one reuses the existing random 26-character legacy home
+id as its stable installation routing id. This does not merge authorities:
+`home:<id>` and `machine:<id>:<route>` remain distinct tagged relay keys,
+`/h/<id>` remains byte-compatible A, and only the new
+`/i/<id>/m/<route>` namespace carries machine endpoints. Changing this durable
+id later requires an explicit alias or re-enrollment migration; it is not an
+incidental implementation detail.
+
+After an exact remote activation receipt has been durably confirmed in the
+Mac ownership ledger, the Mac first durably mints or reuses one private
+generation-zero route id and secret for that canonical devbox, then may submit
+that exact tuple to the relay's private installation enrollment endpoint.
+Concurrent activation attempts serialize behind that durable intent and lost
+responses reuse its bytes; regenerating after an ambiguous commit is forbidden.
+The request is authorized by the exact currently connected legacy home's id,
+generation, and secret. The relay hashes the presented home secret, accepts
+only the already-computed machine-secret digest, re-proves in one turn
+that the same live home still owns a non-transitioning installation route, and
+atomically calls the machine registry's `enroll`; a socket `machine-auth` still
+never creates authority. Repeating the exact request returns the exact receipt.
+A different secret for a standing tuple, another installation id, a
+missing/departed home, or unavailable durable machine registry refuses without
+mutation. Once admitted, an asynchronous registry commit may finish after the
+home disconnects; that exact idempotent authorization is not rolled back.
+
+The enrollment endpoint accepts one bounded, exact JSON machine candidate over
+`POST`. The home secret rides the standard `Authorization: Tend-Home …`
+channel, its canonical generation rides a dedicated header, and the bounded
+TLS request body contains only the opaque route, generation, and SHA-256 digest
+of the already-staged machine secret. This lets ordinary infrastructure redact
+installation-root authorization and makes an accidentally recorded request
+body insufficient to authenticate the machine. Raw secrets stay out of URLs,
+responses, attachments, and application logs. The endpoint
+sets `cache-control: no-store`, exposes no CORS permission, reflects no secret,
+rate-limits attempts by source address, and treats any browser `Origin` as a
+refusal. It is a relay control plane, not a daemon or phone route. It cannot
+list machines, enroll devices, pair a phone, rotate a home, or route a request.
+The Worker stores only a bounded SHA-256-keyed attempt window in its Durable
+Object so hibernation cannot reset that minute; it never persists the raw
+source address. Bun's one always-on process keeps the equivalent window in
+memory.
+
+Only the confirmed-ownership coordinator calls this endpoint. Discovery,
+declaration, provisioning, `host.sync`, and an activation that has not durably
+confirmed ownership cannot enroll. One canonical devbox reuses one durable
+opaque route id and secret for every context it owns. Local-only installations
+make no enrollment request, create no machine fence, and retain their exact
+legacy link, URL, pairing, and mobile behavior.
+
+The Bun program enables this authority only when
+`TEND_RELAY_MACHINE_FENCE_PATH` names its owner-only SQLite file, passes that
+one registry to both enrollment and machine authentication, and closes it only
+after the relay stops. The hosted Fly deployment mounts one private regional
+volume at `/data` and stores that file there under one active relay process.
+Omitting the path is an intentional legacy-only runtime mode: `/h` remains
+available while machine enrollment returns unavailable.
+
+**Why:** Initial remote activation already requires the Mac and its outbound
+home link, while the required steady state does not. Authorizing the durable
+machine fence from that live, already-authenticated root avoids a new login,
+anonymous first claim, copied home credential, or inbound devbox network. The
+tagged path/key split prevents routing-id reuse from granting machine or
+installation capabilities to the legacy home protocol.
+
+**Tradeoff accepted:** A brand-new remote endpoint cannot be enrolled while
+the Mac home is offline; adding a context is a desktop deployment action
+anyway. Once enrolled, devbox authentication and reconnect no longer depend on
+the Mac. This decision establishes machine transport authority only. The
+installation shell, phone device authorization, machine directory, and mobile
+federation remain required before Tend can claim the complete Mac-off phone
+experience.
+
+A live unfenced legacy home proves only the current route owner, not the
+historical installation owner: legacy A intentionally permits a new secret to
+reclaim an offline unmanaged id. Machine route ids are therefore fresh
+unguessable values staged before enrollment, never enumerated by this endpoint,
+and enrolled machine rows are not installation-directory membership. A false
+current owner can create only an inert route the legitimate phone does not
+know; future directory/device authority must use a durable installation-root,
+device, recovery, or account proof and may not infer membership from the
+machine-fence table. This preserves D019/D020's offline first-claim boundary.
+
+**Behavioral proof required:** With a real home link connected, the exact
+enrollment request returns one non-secret receipt; replay returns the same
+receipt and the machine then authenticates and answers after the home stops.
+Wrong home id/generation/secret, browser-originated input, unknown keys,
+oversize input, rate excess, a departed/replaced/transitioning home, and a
+conflicting standing machine all refuse without a greeting or route. A home
+disconnect after authorization but before a delayed durable commit still
+produces the one exact idempotent fence. Bun restart and Worker reconstruction
+preserve the enrolled tuple. Existing `/h` suites remain unchanged, and a
+local-only run performs no enrollment write.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings

@@ -1,6 +1,11 @@
 /** Production initialization shared by the Durable Object and reconstruction tests. */
 
-import { createRelayCore, type HomeSession, type RelayCore } from "./relay-core"
+import {
+  createRelayCore,
+  RELAY_MACHINE_ENROLLMENTS_PER_MINUTE,
+  type HomeSession,
+  type RelayCore,
+} from "./relay-core"
 import {
   configureWorkerHomeFences,
   rememberWorkerHome,
@@ -14,6 +19,7 @@ import {
   rememberWorkerMachine,
   restoreWorkerMachine,
 } from "./worker-machine-fence"
+import { createWorkerMachineEnrollmentRateWindow } from "./worker-rate-window"
 
 export type WorkerDoorContext<Socket extends WorkerHomeSocket> = {
   readonly storage: WorkerHomeFenceStorage
@@ -54,6 +60,11 @@ export const createWorkerDoorState = <Socket extends WorkerHomeSocket>(
       ? { homeFences: homeFenceConfiguration.homeFences }
       : {}),
     machineFences,
+    machineEnrollment: machineFences,
+    machineEnrollmentRateLimit: createWorkerMachineEnrollmentRateWindow(
+      context.storage,
+      { limit: RELAY_MACHINE_ENROLLMENTS_PER_MINUTE, windowMs: 60_000 },
+    ),
     report: options.report ?? ((message) => console.error(message)),
     streamEnding: "close",
     onHome: (home) => rememberWorkerHome(home, homeFenceConfiguration),

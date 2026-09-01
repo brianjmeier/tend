@@ -1,0 +1,445 @@
+/**
+ * Accountless machine enrollment through an already-authenticated legacy
+ * home. These are public-boundary tests: real HTTP, WebSockets, relay
+ * routing, and the durable fence interface all participate.
+ */
+import { afterEach, expect, test } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import {
+  createMemoryMachineFenceRegistry,
+  type MachineFence,
+  type MachineFenceRegistry,
+} from "./machine-fence"
+import { sha256Hex } from "./frames"
+import { startRelay, type Relay } from "./relay"
+import { createRelayCore } from "./relay-core"
+import { startRelayProgram } from "./relay-program"
+import { createHomeLink, type HomeLink } from "../src/home-link"
+import { createMachineLink, type MachineLink } from "../src/relay-link"
+
+const ENROLL_PATH = "/_tend/v1/machine-enroll"
+const INSTALLATION = "abcdefghijklmnopqrstuvwxyz"
+const OTHER_INSTALLATION = "bcdefghijklmnopqrstuvwxyza"
+const MACHINE_ROUTE = "cdefghijklmnopqrstuvwxyzab"
+const HOME_SECRET = "home-secret-long-enough"
+const MACHINE_SECRET = "machine-secret-long-enough"
+const MACHINE_SECRET_DIGEST =
+  "9dbed761530aa5498b196f28328604b18e06bf93d3fcfc51798bd0da8d733862"
+
+const running: Array<Relay | HomeLink | MachineLink> = []
+const temporaryDirectories: string[] = []
+afterEach(async () => {
+  for (const item of running.splice(0)) await item.stop()
+  for (const directory of temporaryDirectories.splice(0)) {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+const until = async (condition: () => boolean, ms = 3_000): Promise<void> => {
+  const deadline = Date.now() + ms
+  while (!condition() && Date.now() < deadline) await Bun.sleep(10)
+  expect(condition()).toBe(true)
+}
+
+const relayWith = (
+  machineFences: MachineFenceRegistry,
+  machineEnrollment: Pick<MachineFenceRegistry, "enroll"> = machineFences,
+): Relay => {
+  const relay = startRelay({
+    hostname: "127.0.0.1",
+    port: 0,
+    publicUrl: "https://relay.test",
+    machineFences,
+    machineEnrollment,
+  })
+  running.push(relay)
+  return relay
+}
+
+const connectHome = async (
+  relay: Relay,
+  answer: (request: Request) => Promise<Response> = async () =>
+    new Response(null, { status: 404 }),
+): Promise<HomeLink> => {
+  const home = createHomeLink({
+    relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
+    identity: { id: INSTALLATION, secret: HOME_SECRET },
+    answer,
+  })
+  running.push(home)
+  home.connect()
+  await until(() => home.status().state === "connected")
+  return home
+}
+
+const enrollmentBody = (overrides: Record<string, unknown> = {}) => ({
+  installationId: INSTALLATION,
+  machineRouteId: MACHINE_ROUTE,
+  generation: 0,
+  secretDigest: MACHINE_SECRET_DIGEST,
+  ...overrides,
+})
+
+const enroll = (
+  relay: Relay,
+  body: Record<string, unknown>,
+  headers: Record<string, string> = {},
+): Promise<Response> =>
+  fetch(`${relay.url}${ENROLL_PATH}`, {
+    method: "POST",
+    headers: {
+      authorization: `Tend-Home ${HOME_SECRET}`,
+      "content-type": "application/json",
+      "x-tend-home-generation": "0",
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  })
+
+test("an exact live home enrolls one idempotent machine that remains reachable after the home stops", async () => {
+  const machineFences = createMemoryMachineFenceRegistry()
+  const relay = relayWith(machineFences)
+  const home = await connectHome(relay)
+
+  const attempts = await Promise.all([
+    enroll(relay, enrollmentBody()),
+    enroll(relay, enrollmentBody()),
+  ])
+  for (const response of attempts) {
+    expect(response.status).toBe(200)
+    expect(response.headers.get("cache-control")).toBe("no-store")
+    expect(await response.json()).toEqual({
+      installationId: INSTALLATION,
+      machineRouteId: MACHINE_ROUTE,
+      generation: 0,
+    })
+  }
+
+  await home.stop()
+  await until(() => relay.connectedHomes().length === 0)
+
+  const machine = createMachineLink({
+    relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
+    identity: {
+      installationId: INSTALLATION,
+      machineRouteId: MACHINE_ROUTE,
+      generation: 0,
+      secret: MACHINE_SECRET,
+    },
+    answer: async () => Response.json({ owner: "devbox" }),
+  })
+  running.push(machine)
+  machine.connect()
+  await until(() => machine.status().state === "connected")
+
+  const response = await fetch(
+    `${relay.url}/i/${INSTALLATION}/m/${MACHINE_ROUTE}/v1/health`,
+    { headers: { "sec-fetch-site": "same-origin" } },
+  )
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({ owner: "devbox" })
+})
+
+test("an unconfigured relay program keeps the legacy local-home path and refuses only machine enrollment", async () => {
+  const relay = startRelayProgram({
+    PORT: "0",
+    TEND_RELAY_BIND: "127.0.0.1",
+    TEND_RELAY_PUBLIC_URL: "https://relay.test",
+  })
+  running.push(relay)
+  await connectHome(relay, async () => Response.json({ owner: "local Mac" }))
+
+  const local = await fetch(`${relay.url}/h/${INSTALLATION}/v1/health`, {
+    headers: { "sec-fetch-site": "same-origin" },
+  })
+  expect(local.status).toBe(200)
+  expect(await local.json()).toEqual({ owner: "local Mac" })
+  expect((await enroll(relay, enrollmentBody())).status).toBe(503)
+})
+
+test("the configured relay program preserves an enrolled devbox across a full restart", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-machine-enrollment-"))
+  temporaryDirectories.push(directory)
+  const environment = {
+    PORT: "0",
+    TEND_RELAY_BIND: "127.0.0.1",
+    TEND_RELAY_PUBLIC_URL: "https://relay.test",
+    TEND_RELAY_MACHINE_FENCE_PATH: join(directory, "machine-fences.sqlite"),
+  }
+  const first = startRelayProgram(environment)
+  running.push(first)
+  const home = await connectHome(first)
+  expect((await enroll(first, enrollmentBody())).status).toBe(200)
+
+  await home.stop()
+  running.splice(running.indexOf(home), 1)
+  await first.stop()
+  running.splice(running.indexOf(first), 1)
+
+  const restarted = startRelayProgram(environment)
+  running.push(restarted)
+  const machine = createMachineLink({
+    relayUrl: `ws://127.0.0.1:${restarted.port}/hosts`,
+    identity: {
+      installationId: INSTALLATION,
+      machineRouteId: MACHINE_ROUTE,
+      generation: 0,
+      secret: MACHINE_SECRET,
+    },
+    answer: async () => Response.json({ owner: "devbox after restart" }),
+  })
+  running.push(machine)
+  machine.connect()
+  await until(() => machine.status().state === "connected")
+
+  const response = await fetch(
+    `${restarted.url}/i/${INSTALLATION}/m/${MACHINE_ROUTE}/v1/health`,
+    { headers: { "sec-fetch-site": "same-origin" } },
+  )
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({ owner: "devbox after restart" })
+})
+
+test("invalid enrollment input and a departed home create no machine fence", async () => {
+  const machineFences = createMemoryMachineFenceRegistry()
+  const relay = relayWith(machineFences)
+  const home = await connectHome(relay)
+
+  for (const [name, body, headers, status] of [
+    ["wrong home secret", enrollmentBody(), { authorization: "Tend-Home wrong-home-secret-long-enough" }, 401],
+    ["wrong home generation", enrollmentBody(), { "x-tend-home-generation": "1" }, 401],
+    ["another installation", enrollmentBody({ installationId: OTHER_INSTALLATION }), {}, 401],
+    ["browser origin", enrollmentBody(), { origin: "https://attacker.test" }, 403],
+    ["unknown key", enrollmentBody({ surprise: true }), {}, 400],
+    ["nonzero machine generation", enrollmentBody({ generation: 1 }), {}, 400],
+  ] as const) {
+    const response = await enroll(relay, body, headers)
+    expect(response.status, name).toBe(status)
+  }
+
+  const oversized = await enroll(
+    relay,
+    enrollmentBody({ secretDigest: "x".repeat(5_000) }),
+  )
+  expect(oversized.status).toBe(413)
+
+  await home.stop()
+  await until(() => relay.connectedHomes().length === 0)
+  expect((await enroll(relay, enrollmentBody())).status).toBe(401)
+  expect(
+    await machineFences.authenticateExisting({
+      installationId: INSTALLATION,
+      machineRouteId: MACHINE_ROUTE,
+      generation: 0,
+      secretDigest: await sha256Hex(MACHINE_SECRET),
+    }),
+  ).toEqual({ kind: "refused" })
+})
+
+test("machine enrollment attempts are bounded per source address", async () => {
+  const machineFences = createMemoryMachineFenceRegistry()
+  const relay = relayWith(machineFences)
+  await connectHome(relay)
+
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    expect(
+      (
+        await enroll(relay, enrollmentBody(), {
+          authorization: "Tend-Home wrong-home-secret-long-enough",
+        })
+      ).status,
+    ).toBe(401)
+  }
+  expect(
+    (
+      await enroll(relay, enrollmentBody(), {
+        authorization: "Tend-Home wrong-home-secret-long-enough",
+      })
+    ).status,
+  ).toBe(429)
+})
+
+test("malformed enrollment attempts consume the same source-address budget", async () => {
+  const machineFences = createMemoryMachineFenceRegistry()
+  const relay = relayWith(machineFences)
+  await connectHome(relay)
+
+  const malformedAttempt = () => fetch(`${relay.url}${ENROLL_PATH}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{",
+  })
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    expect((await malformedAttempt()).status).toBe(400)
+  }
+  expect((await malformedAttempt()).status).toBe(429)
+})
+
+test("a live home cannot replace a standing machine secret", async () => {
+  const machineFences = createMemoryMachineFenceRegistry()
+  const standingSecret = "standing-machine-secret-long-enough"
+  await machineFences.enroll({
+    installationId: INSTALLATION,
+    machineRouteId: MACHINE_ROUTE,
+    generation: 0,
+    secretDigest: await sha256Hex(standingSecret),
+  })
+  const relay = relayWith(machineFences)
+  await connectHome(relay)
+
+  const response = await enroll(relay, enrollmentBody())
+  expect(response.status).toBe(409)
+  const refusal = await response.text()
+  expect(refusal).not.toContain(HOME_SECRET)
+  expect(refusal).not.toContain(MACHINE_SECRET)
+  expect(refusal).not.toContain(MACHINE_SECRET_DIGEST)
+  expect(await machineFences.authenticateExisting({
+    installationId: INSTALLATION,
+    machineRouteId: MACHINE_ROUTE,
+    generation: 0,
+    secretDigest: await sha256Hex(standingSecret),
+  })).toEqual({
+    kind: "accepted",
+    fence: {
+      installationId: INSTALLATION,
+      machineRouteId: MACHINE_ROUTE,
+      generation: 0,
+      secretDigest: await sha256Hex(standingSecret),
+    },
+  })
+})
+
+test("authorization stays admitted when the home disconnects during the durable write", async () => {
+  const machineFences = createMemoryMachineFenceRegistry()
+  let entered!: (candidate: MachineFence) => void
+  const admitted = new Promise<MachineFence>((resolve) => {
+    entered = resolve
+  })
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const relay = relayWith(machineFences, {
+    enroll: async (candidate) => {
+      entered(candidate)
+      await held
+      return machineFences.enroll(candidate)
+    },
+  })
+  const home = await connectHome(relay)
+
+  const enrolling = enroll(relay, enrollmentBody())
+  expect(await admitted).toEqual({
+    installationId: INSTALLATION,
+    machineRouteId: MACHINE_ROUTE,
+    generation: 0,
+    secretDigest: MACHINE_SECRET_DIGEST,
+  })
+  await home.stop()
+  await until(() => relay.connectedHomes().length === 0)
+  release()
+
+  expect((await enrolling).status).toBe(200)
+  expect(
+    await machineFences.authenticateExisting({
+      installationId: INSTALLATION,
+      machineRouteId: MACHINE_ROUTE,
+      generation: 0,
+      secretDigest: MACHINE_SECRET_DIGEST,
+    }),
+  ).toEqual({
+    kind: "accepted",
+    fence: {
+      installationId: INSTALLATION,
+      machineRouteId: MACHINE_ROUTE,
+      generation: 0,
+      secretDigest: MACHINE_SECRET_DIGEST,
+    },
+  })
+})
+
+test("authority failures and dishonest accepted results fail closed without secrets", async () => {
+  for (const machineEnrollment of [
+    {
+      enroll: async (): Promise<never> => {
+        throw new Error("database details containing no product secret")
+      },
+    },
+    {
+      enroll: async () => ({
+        kind: "accepted" as const,
+        fence: {
+          installationId: INSTALLATION,
+          machineRouteId: "defghijklmnopqrstuvwxyzabc",
+          generation: 0,
+          secretDigest: MACHINE_SECRET_DIGEST,
+        },
+      }),
+    },
+  ]) {
+    const relay = relayWith(createMemoryMachineFenceRegistry(), machineEnrollment)
+    await connectHome(relay)
+    const response = await enroll(relay, enrollmentBody())
+    expect(response.status).toBe(503)
+    const text = await response.text()
+    expect(text).not.toContain(HOME_SECRET)
+    expect(text).not.toContain(MACHINE_SECRET)
+    expect(text).not.toContain(MACHINE_SECRET_DIGEST)
+  }
+})
+
+test("the private endpoint denies browsers, preflight, wrong media, and a streamed oversize body", async () => {
+  const machineFences = createMemoryMachineFenceRegistry()
+  const relay = relayWith(machineFences)
+  await connectHome(relay)
+
+  const preflight = await fetch(`${relay.url}${ENROLL_PATH}`, {
+    method: "OPTIONS",
+    headers: { origin: "https://attacker.test" },
+  })
+  expect(preflight.status).toBe(403)
+  expect(preflight.headers.get("access-control-allow-origin")).toBeNull()
+
+  const method = await fetch(`${relay.url}${ENROLL_PATH}`)
+  expect(method.status).toBe(405)
+  expect(method.headers.get("allow")).toBe("POST")
+
+  const nullOrigin = await enroll(relay, enrollmentBody(), { origin: "null" })
+  expect(nullOrigin.status).toBe(403)
+  expect(nullOrigin.headers.get("access-control-allow-origin")).toBeNull()
+
+  const wrongMedia = await fetch(`${relay.url}${ENROLL_PATH}`, {
+    method: "POST",
+    headers: { "content-type": "text/plain" },
+    body: "{}",
+  })
+  expect(wrongMedia.status).toBe(415)
+
+  const core = createRelayCore({
+    machineFences,
+    machineEnrollment: machineFences,
+  })
+  let pulls = 0
+  let cancelled = false
+  const oversized = new Request(`https://relay.test${ENROLL_PATH}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1
+        if (pulls > 5) throw new Error("the relay read beyond its enrollment bound")
+        controller.enqueue(new Uint8Array(1_024))
+      },
+      cancel: () => { cancelled = true },
+    }, { highWaterMark: 0 }),
+  })
+  expect(await core.enrollMachine(oversized, "streamed-address")).toMatchObject({
+    status: 413,
+  })
+  expect(pulls).toBe(5)
+  expect(cancelled).toBe(true)
+  core.stop()
+})

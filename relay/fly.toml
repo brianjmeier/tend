@@ -1,6 +1,6 @@
 # Tend relay on Fly.io: one small machine, TLS at Fly's edge, a stable
-# hostname (tend-relay.fly.dev). `fly launch --copy-config --yes` once, then
-# `fly deploy`. The relay stores nothing, so it needs no volume.
+# hostname (tend-relay.fly.dev). Create the one private regional volume named
+# below before the first deploy; one active relay process owns it.
 app = "tend-relay"
 primary_region = "gru"
 
@@ -9,6 +9,11 @@ primary_region = "gru"
 
 [env]
   TEND_RELAY_PUBLIC_URL = "https://tend-relay.fly.dev"
+  TEND_RELAY_MACHINE_FENCE_PATH = "/data/machine-fences.sqlite"
+
+[mounts]
+  source = "tend_relay_data"
+  destination = "/data"
 
 [http_service]
   internal_port = 8080

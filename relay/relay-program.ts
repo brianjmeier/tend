@@ -1,0 +1,62 @@
+/**
+ * Lifecycle owner for the Bun relay program. Keeping environment parsing and
+ * durable-registry ownership here lets tests restart the same program the
+ * container runs without importing signal handlers or exiting the process.
+ */
+
+import { openSqliteMachineFenceRegistry } from "./machine-fence-sqlite"
+import { startRelay, type Relay } from "./relay"
+
+export type RelayProgramEnvironment = Readonly<{
+  [name: string]: string | undefined
+}>
+
+export const startRelayProgram = (
+  environment: RelayProgramEnvironment,
+): Relay => {
+  const port = Number(environment.PORT ?? "7430")
+  const allowedHomes = (environment.ALLOWED_HOMES ?? "")
+    .split(",")
+    .map((hostId) => hostId.trim())
+    .filter((hostId) => hostId.length > 0)
+  const machineFencePath = environment.TEND_RELAY_MACHINE_FENCE_PATH?.trim()
+  const machineFences =
+    machineFencePath === undefined || machineFencePath.length === 0
+      ? undefined
+      : openSqliteMachineFenceRegistry(machineFencePath)
+
+  let relay: Relay
+  try {
+    relay = startRelay({
+      hostname: environment.TEND_RELAY_BIND ?? "0.0.0.0",
+      port: Number.isInteger(port) ? port : 7430,
+      allowedHomes,
+      ...(environment.TEND_RELAY_PUBLIC_URL === undefined
+        ? {}
+        : { publicUrl: environment.TEND_RELAY_PUBLIC_URL }),
+      ...(environment.TEND_RELAY_DOMAIN === undefined
+        ? {}
+        : { domain: environment.TEND_RELAY_DOMAIN }),
+      ...(machineFences === undefined
+        ? {}
+        : {
+            machineFences,
+            machineEnrollment: machineFences,
+          }),
+    })
+  } catch (error) {
+    machineFences?.close()
+    throw error
+  }
+
+  let stopping: Promise<void> | undefined
+  return {
+    url: relay.url,
+    port: relay.port,
+    connectedHomes: relay.connectedHomes,
+    stop: () => {
+      stopping ??= relay.stop().finally(() => machineFences?.close())
+      return stopping
+    },
+  }
+}
