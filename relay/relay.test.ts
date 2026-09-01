@@ -5,20 +5,28 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { decodeChunk, encodeChunk, type RelayControl } from "./frames"
+import { decodeChunk, encodeChunk, sha256Hex, type RelayControl } from "./frames"
 import {
   createMemoryHomeFenceStore,
   type HomeFenceStore,
 } from "./home-fence"
 import { openSqliteHomeFenceStore } from "./home-fence-sqlite"
+import { createMemoryMachineFenceRegistry } from "./machine-fence"
 import {
   createRelayCore,
   type HomeSession,
   type RelayCore,
   type RelayCoreOptions,
 } from "./relay-core"
-import { startRelay, type Relay } from "./relay"
-import { HOME_A, HOME_B, runRelaySuite } from "./relay-suite"
+import { startRelay, type Relay, type RelayOptions } from "./relay"
+import {
+  HOME_A,
+  HOME_B,
+  INSTALLATION_A,
+  MACHINE_A,
+  MACHINE_B,
+  runRelaySuite,
+} from "./relay-suite"
 
 const running: Relay[] = []
 const openedFenceStores: Array<{ close(): void }> = []
@@ -1362,14 +1370,28 @@ describe("relay ownership fence", () => {
   })
 })
 
-runRelaySuite("bun", () => {
+runRelaySuite("bun", async () => {
+  const machineFences = createMemoryMachineFenceRegistry()
+  await machineFences.enroll({
+    installationId: INSTALLATION_A,
+    machineRouteId: MACHINE_A,
+    generation: 0,
+    secretDigest: await sha256Hex("machine-a-secret-long-enough"),
+  })
+  await machineFences.enroll({
+    installationId: INSTALLATION_A,
+    machineRouteId: MACHINE_B,
+    generation: 0,
+    secretDigest: await sha256Hex("machine-b-secret-long-enough"),
+  })
   const relay = startRelay({
     hostname: "127.0.0.1",
     port: 0,
     publicUrl: "https://relay.test",
     allowedHomes: [HOME_A, HOME_B],
     homeFences: createMemoryHomeFenceStore(),
-  })
+    machineFences,
+  } as RelayOptions & { readonly machineFences: typeof machineFences })
   running.push(relay)
   return {
     url: relay.url,
@@ -1377,4 +1399,4 @@ runRelaySuite("bun", () => {
     publicUrl: "https://relay.test",
     homes: async () => relay.connectedHomes(),
   }
-}, { hangUpObservable: true, departedHomeFence: true })
+}, { hangUpObservable: true, departedHomeFence: true, machineRoutes: true })

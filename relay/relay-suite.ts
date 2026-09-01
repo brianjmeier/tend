@@ -22,6 +22,9 @@ export type RelayUnderTest = {
 
 export const HOME_A = "abcdefghijklmnopqrstuvwxyz"
 export const HOME_B = "zyxwvutsrqponmlkjihgfedcba"
+export const INSTALLATION_A = "bcdefghijklmnopqrstuvwxyza"
+export const MACHINE_A = "cdefghijklmnopqrstuvwxyzab"
+export const MACHINE_B = "defghijklmnopqrstuvwxyzabc"
 
 type Answer = (request: { method: string; path: string; headers: Record<string, string>; body?: string }) => {
   status: number
@@ -47,6 +50,10 @@ export const runRelaySuite = (
     /** This runtime is intentionally unfenced: after the live owner departs,
      *  another generation-less A may reclaim the same stable phone URL. */
     departedHomeCanBeReclaimed?: boolean
+    /** This runtime has two pre-enrolled machine routes under one
+     *  installation, fenced to `machine-a-secret-long-enough` and
+     *  `machine-b-secret-long-enough` respectively. */
+    machineRoutes?: boolean
   } = { hangUpObservable: true },
 ) => {
   const sockets: WebSocket[] = []
@@ -100,6 +107,83 @@ export const runRelaySuite = (
     const greeted = await hello
     sockets.push(socket)
     return { socket, greeted, controls, aborted }
+  }
+
+  const machine = async (
+    relay: RelayUnderTest,
+    machineRouteId: string,
+    secret: string,
+    answer: Answer,
+  ) => {
+    const socket = new WebSocket(`${relay.wsUrl}/hosts`)
+    socket.binaryType = "arraybuffer"
+    const controls: RelayControl[] = []
+    const hello = new Promise<RelayControl>((resolve, reject) => {
+      socket.addEventListener("message", (event) => {
+        if (typeof event.data !== "string") return
+        const control = parseControl(event.data)
+        if (control === undefined) return
+        controls.push(control)
+        if (control.t === "hello") resolve(control)
+        if (control.t === "refused") reject(new Error(control.reason))
+        if (control.t !== "req") return
+        const answered = answer(control)
+        socket.send(JSON.stringify({
+          t: "res",
+          id: control.id,
+          status: answered.status,
+          headers: answered.headers ?? {},
+        }))
+        for (const chunk of answered.chunks ?? []) {
+          socket.send(encodeChunk(control.id, new TextEncoder().encode(chunk)))
+        }
+        socket.send(JSON.stringify({ t: "end", id: control.id }))
+      })
+      socket.addEventListener("close", (event) => {
+        reject(new Error(`closed ${event.code} ${event.reason}`))
+      })
+    })
+    await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
+    socket.send(JSON.stringify({
+      t: "machine-auth",
+      installationId: INSTALLATION_A,
+      machineRouteId,
+      generation: 0,
+      secret,
+    }))
+    const greeted = await hello
+    sockets.push(socket)
+    return { socket, greeted, controls }
+  }
+
+  const refusedMachine = async (
+    relay: RelayUnderTest,
+    machineRouteId: string,
+    secret: string,
+  ) => {
+    const socket = new WebSocket(`${relay.wsUrl}/hosts`)
+    const controls: RelayControl[] = []
+    const closed = new Promise<{ code: number; reason: string }>((resolve) => {
+      socket.addEventListener("message", (event) => {
+        if (typeof event.data !== "string") return
+        const control = parseControl(event.data)
+        if (control !== undefined) controls.push(control)
+      })
+      socket.addEventListener("close", (event) => {
+        resolve({ code: event.code, reason: event.reason })
+      })
+    })
+    await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
+    socket.send(JSON.stringify({
+      t: "machine-auth",
+      installationId: INSTALLATION_A,
+      machineRouteId,
+      generation: 0,
+      secret,
+    }))
+    const closure = await closed
+    sockets.push(socket)
+    return { controls, closure }
   }
 
   const until = async (condition: () => Promise<boolean> | boolean, ms = 3_000) => {
@@ -203,6 +287,52 @@ export const runRelaySuite = (
       )
       expect([...(await relay.homes())].sort()).toEqual([HOME_A, HOME_B].sort())
     })
+
+    test.if(facts.machineRoutes === true)(
+      "machine credentials are scoped to one pre-enrolled route while peers remain independent",
+      async () => {
+        const relay = await relayOn()
+        const path = (machineRouteId: string) =>
+          `${relay.url}/i/${INSTALLATION_A}/m/${machineRouteId}/`
+
+        const machineA = await machine(
+          relay,
+          MACHINE_A,
+          "machine-a-secret-long-enough",
+          () => ({ status: 200, chunks: ["machine A"] }),
+        )
+        expect(machineA.greeted).toEqual({
+          t: "hello",
+          origin: `${relay.publicUrl}/i/${INSTALLATION_A}/m/${MACHINE_A}`,
+          base: `/i/${INSTALLATION_A}/m/${MACHINE_A}`,
+        })
+
+        const attack = await refusedMachine(
+          relay,
+          MACHINE_B,
+          "machine-a-secret-long-enough",
+        )
+        expect(attack.closure.code).toBe(4403)
+        expect(attack.controls.some((control) => control.t === "refused")).toBe(true)
+        expect(attack.controls.some((control) => control.t === "hello")).toBe(false)
+        expect(await (await fetch(path(MACHINE_A))).text()).toBe("machine A")
+        expect((await fetch(path(MACHINE_B))).status).toBe(502)
+
+        const machineB = await machine(
+          relay,
+          MACHINE_B,
+          "machine-b-secret-long-enough",
+          () => ({ status: 200, chunks: ["machine B"] }),
+        )
+        expect(machineB.greeted).toEqual({
+          t: "hello",
+          origin: `${relay.publicUrl}/i/${INSTALLATION_A}/m/${MACHINE_B}`,
+          base: `/i/${INSTALLATION_A}/m/${MACHINE_B}`,
+        })
+        expect(await (await fetch(path(MACHINE_A))).text()).toBe("machine A")
+        expect(await (await fetch(path(MACHINE_B))).text()).toBe("machine B")
+      },
+    )
 
     test.if(facts.departedHomeFence === true)(
       "a departed home remains fenced to its registered owner",
