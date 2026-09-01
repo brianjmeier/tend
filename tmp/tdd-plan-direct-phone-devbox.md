@@ -19,9 +19,9 @@ installation without using the Mac as a runtime proxy.
 - [✓] 7. Preserve Worker ownership through hibernation — Durable Object reconstruction revalidates attachments against the durable fence. [AFK]
 - [✓] 8. Re-characterize the D021 boundary — One Mac source is identical to A; a remote phone projection contains only its owning devbox contexts; no phone request proxies through the Mac. [AFK]
 - [✓] 9. Extract one installation-view module — Refactor snapshot federation and target resolution behind a runtime-neutral interface while current Mac behavior stays green. [AFK]
-- [→] 10. Fence machine endpoints inside one installation — Give Mac and every devbox distinct relay credentials, generations, and routes; no shared home secret. [AFK]
-- [ ] 11. Centralize the remote daemon plan — Characterize and extract one root/layout/argv plan used by launch and every exact retirement path. [AFK]
-- [ ] 12. Give every activated devbox a persistent user service — systemd-user ownership survives SSH loss, process death, and reboot-level re-entry. [AFK]
+- [✓] 10. Fence machine endpoints inside one installation — Give Mac and every devbox distinct relay credentials, generations, and routes; no shared home secret. [AFK]
+- [✓] 11. Centralize the remote daemon plan — Characterize and extract one root/layout/argv plan used by launch and every exact retirement path. [AFK]
+- [→] 12. Give every activated devbox a persistent user service — systemd-user ownership survives SSH loss, process death, and reboot-level re-entry. [AFK]
 - [ ] 13. Enroll a machine only through authenticated activation — A successful remote activation consumes one scoped installation grant; discovery alone is inert. [AFK]
 - [ ] 14. Federate the phone across machine sources — One board merges independent streams and routes reads, mutations, views, and conversations only to their owner. [AFK]
 - [ ] 15. Prove partial failure and multiple devboxes — Each offline machine is stale/inert without degrading live peers; ambiguous ownership never mutates. [AFK]
@@ -30,17 +30,17 @@ installation without using the Mac as a runtime proxy.
 
 ## Active slice
 
-**10. Fence machine endpoints inside one installation**
+**12. Give every activated devbox a persistent user service**
 
 Acceptance criteria:
 
-- [ ] One stable installation namespace contains distinct routes for the Mac and every enrolled devbox.
-- [ ] Each machine authenticates with its own secret and monotonic generation; one credential cannot claim or rotate a peer route.
-- [ ] Existing single-Mac home URLs and reconnect behavior remain unchanged through a compatibility adapter.
-- [ ] Machine route ownership survives relay restart and Worker reconstruction with the same fail-closed guarantees as the existing fence.
-- [ ] The relay stores only opaque installation/machine directory and transport authority; no Tend procedures or snapshots.
+- [ ] A successful activation installs and enables one user-owned systemd service using the canonical remote-daemon plan.
+- [ ] The devbox daemon survives SSH ControlMaster loss and restarts after process failure without the Mac.
+- [ ] Login lingering/reboot behavior is detected explicitly; unsupported persistence fails closed with an actionable machine-unavailable result.
+- [ ] Existing activation remains transactional: a failed service install cannot replace or strand a previously healthy daemon.
+- [ ] Local Mac contexts and their relay path remain unchanged.
 
-Test files: relay protocol parity, durable relay restart, Worker reconstruction, and unchanged A compatibility
+Test files: systemd-user service rendering/install/rollback, SSH-loss survival, restart, and unchanged local compatibility
 
 ## Completed
 
@@ -79,6 +79,14 @@ Tests: daemon desktop/gateway stream separation, Mac projection federation witho
 ### ✓ 9. Extract one installation view
 
 Tests: atomic context/session owner resolution, ambiguity refusal, independent machine outage projection, live snapshot-arm isolation, the 45-case remote routing suite, local-to-SSH handoff, and core types | installation view 2 passing; routing reached 45/45 before an unrelated concurrent program-adapter macro edit began blocking whole-file evaluation; focused local reload and core types remain green | commits: `76e04297`, `6d1c5bfe`, `508c40cb`, `6c6faac1`, `6399b55a`
+
+### ✓ 10. Fence machine endpoints inside one installation
+
+Tests: tagged legacy/machine route isolation, exact pre-enrolled tuple authority, peer isolation, API boundary, terminal authentication expiry, scoped rotation, Bun SQLite persistence/restart, Worker KV reconstruction, forged/stale/malformed attachment refusal, production Worker state reconstruction, and unchanged default/fenced Worker A behavior | Bun relay 48 passing (283 assertions); deterministic fence/Worker 27 passing (186 assertions); real Worker A variants 22 passing (105 assertions); core types green; independent review approved | commits: `bbb84997`, `620e3294`, `c2691a44`, `eeeab41c`, `d7dbe727`, `c466ea69`, `b46dbb76`, `4e48671c`, `1e54e9d2`, `d8055a4d`, `55cd8d39`, `c0f0a5bf`, `8aa498f9`, `845a3fe6`, `b763c7c6`, `5889322c`, `48963c69`, `c04ae409`, `b5921055`, `ccaf73a3`, `a8fb3b55`, `509a329a`, `790c8c6e`, `95c57d1a`, `60ea0205`
+
+### ✓ 11. Centralize the remote daemon plan
+
+Tests: exact default/override layout and daemon/login-shell identity, malformed input refusal, public provisioner trace across replacement/launch/health/forwarding, exact failed-start cleanup, behaviorally executed normal and damaged-active retirement with wrong-machine refusal, unchanged CLI socket default, and full existing provision lifecycle | 110 passing, 669 assertions, 6 Linux-only skips; core types green; independent review approved | commit: `978c6d67`
 
 ## Notes
 
