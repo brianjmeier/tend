@@ -9,11 +9,11 @@ import {
   type StateDocument,
   type WireSnapshot,
 } from "./state-document"
+import type { SnapshotSource } from "./snapshot-merge"
 import {
-  createSnapshotMerger,
-  type SnapshotMerger,
-  type SnapshotSource,
-} from "./snapshot-merge"
+  createInstallationView,
+  type InstallationView,
+} from "./installation-view"
 
 export type StateDocumentSource = {
   current(): StateDocument
@@ -46,7 +46,7 @@ export const createStateSnapshotSource = (
 export type DaemonSnapshotProjections = {
   readonly desktop: SnapshotSource
   readonly phone: SnapshotSource
-  readonly mergedSnapshots?: SnapshotMerger
+  readonly mergedSnapshots?: InstallationView
 }
 
 export const createDaemonSnapshotProjections = (options: {
@@ -55,7 +55,7 @@ export const createDaemonSnapshotProjections = (options: {
 }): DaemonSnapshotProjections => {
   const local = createStateSnapshotSource(options.documents)
   const mergedSnapshots =
-    options.machineId === "local" ? createSnapshotMerger({ local }) : undefined
+    options.machineId === "local" ? createInstallationView({ local }) : undefined
 
   return {
     desktop: mergedSnapshots ?? local,
