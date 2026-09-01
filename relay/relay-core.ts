@@ -139,6 +139,43 @@ const HOP_HEADERS = new Set([
 const jsonError = (status: number, code: string, message: string): Response =>
   Response.json({ error: { code, message } }, { status, headers: { "cache-control": "no-store" } })
 
+const OFFLINE_DOCUMENT_CSP =
+  "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; style-src 'unsafe-inline'"
+
+const offlineDocument = (method: string): Response => {
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="refresh" content="5">
+  <title>Tend is reconnecting</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; }
+    main { max-width: 24rem; padding: 2rem; text-align: center; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Tend is reconnecting</h1>
+    <p>The computer hosting this Tend is not connected yet. This page will try again.</p>
+  </main>
+</body>
+</html>
+`
+  return new Response(method === "HEAD" ? null : html, {
+    status: 503,
+    headers: {
+      "cache-control": "no-store",
+      "content-security-policy": OFFLINE_DOCUMENT_CSP,
+      "content-type": "text/html; charset=utf-8",
+      "referrer-policy": "no-referrer",
+      "x-content-type-options": "nosniff",
+    },
+  })
+}
+
 export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   const now = options.now ?? Date.now
   const report = options.report ?? ((message) => console.error(message))
@@ -279,6 +316,13 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   const carry = async (request: Request, route: Route, address: string, ticket?: string): Promise<Response> => {
     const home = homes.get(route.hostId)
     if (home === undefined) {
+      if (
+        route.path === "/" &&
+        (request.method === "GET" || request.method === "HEAD") &&
+        (request.headers.get("accept") ?? "").includes("text/html")
+      ) {
+        return offlineDocument(request.method)
+      }
       return jsonError(502, "home-away", "Tend at home is not connected.")
     }
     const url = new URL(request.url)

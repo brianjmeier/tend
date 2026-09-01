@@ -47,7 +47,7 @@ describe("shouldReloadForSkew", () => {
 })
 
 import "./test-dom"
-import { renderHook, waitFor } from "@testing-library/react"
+import { act, renderHook, waitFor } from "@testing-library/react"
 
 import { createFakeTendClient } from "./client"
 import {
@@ -156,6 +156,45 @@ describe("the phone's credential at boot", () => {
     })
   })
 
+  test("a connectivity outage keeps the remembered device; only device-unpaired forgets it", async () => {
+    const held = store(remembered)
+    const client = createFakeTendClient({ status: "connecting" })
+    const { result, rerender } = renderHook(() =>
+      usePhoneCredential({
+        credential: credentialOn(held),
+        fetch: async () => Response.json({}, { status: 500 }),
+        hash: "",
+        replaceHash: () => {},
+        userAgent: "Android",
+        openClient: () => client,
+      }),
+    )
+    await waitFor(() => expect(result.current.state.phase).toBe("paired"))
+
+    act(() => {
+      client.publish({
+        status: "unavailable",
+        issue: {
+          code: "daemon-unavailable",
+          message: "Tend could not be reached. Reconnecting…",
+        },
+      })
+      rerender()
+    })
+    expect(result.current.state.phase).toBe("paired")
+    expect(held.held()).toEqual(remembered)
+
+    act(() => {
+      client.publish({
+        status: "unavailable",
+        issue: { code: "device-unpaired", message: "gone" },
+      })
+      rerender()
+    })
+    await waitFor(() => expect(result.current.state.phase).toBe("unpaired"))
+    expect(held.held()).toBeNull()
+  })
+
   test("a daemon that no longer knows the device forgets it; a build skew reloads once", async () => {
     const held = store(remembered)
     const reloads: string[] = []
@@ -179,14 +218,32 @@ describe("the phone's credential at boot", () => {
       }),
     )
     await waitFor(() => expect(result.current.state.phase).toBe("paired"))
-    client.publish({ status: "unavailable", issue: { code: "daemon-build-skew", message: "the daemon was built from 0.1.60" } })
-    rerender()
+    act(() => {
+      client.publish({
+        status: "unavailable",
+        issue: {
+          code: "daemon-build-skew",
+          message: "the daemon was built from 0.1.60",
+        },
+      })
+      rerender()
+    })
     await waitFor(() => expect(reloads).toEqual(["reload"]))
-    client.publish({ status: "unavailable", issue: { code: "daemon-build-skew", message: "the daemon was built from 0.1.60" } })
-    rerender()
+    act(() => {
+      client.publish({
+        status: "unavailable",
+        issue: {
+          code: "daemon-build-skew",
+          message: "the daemon was built from 0.1.60",
+        },
+      })
+      rerender()
+    })
     expect(reloads).toEqual(["reload"])
-    client.publish({ status: "unavailable", issue: { code: "device-unpaired", message: "gone" } })
-    rerender()
+    act(() => {
+      client.publish({ status: "unavailable", issue: { code: "device-unpaired", message: "gone" } })
+      rerender()
+    })
     await waitFor(() => expect(result.current.state.phase).toBe("unpaired"))
     expect(result.current.state.phase === "unpaired" && result.current.state.refusal).toBe(UNPAIRED_SENTENCE)
     expect(held.held()).toBeNull()

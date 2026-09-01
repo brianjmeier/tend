@@ -154,6 +154,38 @@ export const runRelaySuite = (
       expect((await fetch(`${relay.url}/h/not-an-id/v1/health`)).status).toBe(404)
     })
 
+    test("an HTML navigation to an absent home gets an inert same-address retry document", async () => {
+      const relay = await relayOn()
+      const url = `${relay.url}/h/${HOME_B}/`
+      const away = await fetch(url, {
+        headers: { accept: "text/html" },
+      })
+      expect(away.status).toBe(503)
+      expect(away.headers.get("content-type")).toBe(
+        "text/html; charset=utf-8",
+      )
+      expect(away.headers.get("cache-control")).toBe("no-store")
+      expect(away.headers.get("content-security-policy")).toBe(
+        "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; style-src 'unsafe-inline'",
+      )
+      const page = await away.text()
+      expect(page).toContain("Tend is reconnecting")
+      expect(page).toContain('<meta http-equiv="refresh" content="5">')
+      expect(page).not.toMatch(/<(script|form|input|button|iframe|object)\b/i)
+      expect(page).not.toMatch(/\b(src|href|action)\s*=/i)
+      expect(page).not.toContain(HOME_B)
+
+      await home(relay, HOME_B, "b-secret-long-enough", () => ({
+        status: 200,
+        chunks: ["Tend is back"],
+      }))
+      expect(
+        await (
+          await fetch(url, { headers: { accept: "text/html" } })
+        ).text(),
+      ).toBe("Tend is back")
+    })
+
     test("two homes are two doors; a second home cannot take a connected id", async () => {
       const relay = await relayOn()
       await home(relay, HOME_A, "a-secret-long-enough", () => ({ status: 200, chunks: ["A"] }))
