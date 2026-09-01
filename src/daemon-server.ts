@@ -163,6 +163,9 @@ export const startDaemonServer = async (options: {
    *  remains the invocation/durability owner; only snapshot publication is
    *  replaceable. */
   snapshots?: SnapshotSource
+  /** The relay-facing arm may expose a narrower, machine-owned projection.
+   *  Omit it to preserve the same projection on both arms. */
+  gatewaySnapshots?: SnapshotSource
   procedures: Record<string, Procedure>
   views?: ViewStore
   /** Consulted when the static table misses — actions live and die with
@@ -229,6 +232,7 @@ export const startDaemonServer = async (options: {
       subscribe: (subscriber) =>
         writer.subscribe((document) => subscriber(snapshotFor(document))),
     }
+  const gatewaySnapshots = options.gatewaySnapshots ?? snapshots
   const daemonInstanceId = crypto.randomUUID()
   const deploymentIdentity =
     options.artifactGeneration === undefined
@@ -383,7 +387,7 @@ export const startDaemonServer = async (options: {
     )
   }
 
-  const boardStream = (keepalive?: number) => {
+  const boardStream = (source: SnapshotSource, keepalive?: number) => {
     const streamId = crypto.randomUUID()
     const encoder = new TextEncoder()
     let sequence = 0
@@ -421,8 +425,8 @@ export const startDaemonServer = async (options: {
           }),
         )
         controller.enqueue(line({ type: "status", status: "ready" }))
-        enqueueSnapshot(controller, snapshots.current())
-        unsubscribe = snapshots.subscribe((snapshot) => {
+        enqueueSnapshot(controller, source.current())
+        unsubscribe = source.subscribe((snapshot) => {
           if (cancelled) return
           if ((controller.desiredSize ?? 0) > 0) {
             enqueueSnapshot(controller, snapshot)
@@ -885,12 +889,16 @@ export const startDaemonServer = async (options: {
         })
       }
       if (pathname === "/v1/board/stream") {
-        return new Response(boardStream(arm === "gateway" ? keepaliveMs : undefined), {
-          headers: {
-            "cache-control": "no-store",
-            "content-type": "application/x-ndjson",
+        const source = arm === "gateway" ? gatewaySnapshots : snapshots
+        return new Response(
+          boardStream(source, arm === "gateway" ? keepaliveMs : undefined),
+          {
+            headers: {
+              "cache-control": "no-store",
+              "content-type": "application/x-ndjson",
+            },
           },
-        })
+        )
       }
       /* GET /v1/sessions/<id>/conversation/stream — one conversation's
          hello/snapshot/progress feed (chat-surface S5). */

@@ -52,8 +52,8 @@ const startTestDaemon = async (
   artifactGeneration?: ArtifactGeneration,
   streaming: Pick<
     Parameters<typeof startDaemonServer>[0],
-    "conversationStreamProxy" | "keepaliveMs"
-  > & { readonly gatewaySnapshots?: SnapshotSource } = {},
+    "conversationStreamProxy" | "gatewaySnapshots" | "keepaliveMs"
+  > = {},
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-daemon-"))
   const socketPath = join(directory, "tend.sock")
@@ -66,8 +66,6 @@ const startTestDaemon = async (
     ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
     ...streaming,
     ...authorization,
-  } as Parameters<typeof startDaemonServer>[0] & {
-    readonly gatewaySnapshots?: SnapshotSource
   })
   running.push({ server, writer })
   return { server, socketPath, writer }
