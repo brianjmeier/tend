@@ -12,7 +12,7 @@ import {
 import type { SnapshotSource } from "./snapshot-merge"
 import {
   createInstallationView,
-  type InstallationView,
+  type InstallationViewController,
 } from "./installation-view"
 
 export type StateDocumentSource = {
@@ -46,7 +46,7 @@ export const createStateSnapshotSource = (
 export type DaemonSnapshotProjections = {
   readonly desktop: SnapshotSource
   readonly phone: SnapshotSource
-  readonly mergedSnapshots?: InstallationView
+  readonly mergedSnapshots?: InstallationViewController
 }
 
 export const createDaemonSnapshotProjections = (options: {

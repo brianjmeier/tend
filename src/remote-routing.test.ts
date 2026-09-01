@@ -17,7 +17,8 @@ import {
   type RemoteMachineGateway,
 } from "./remote-contexts"
 import { createRemoteProcedureRouter } from "./remote-routing"
-import { createSnapshotMerger, type SnapshotSource } from "./snapshot-merge"
+import { createInstallationView } from "./installation-view"
+import type { SnapshotSource } from "./snapshot-merge"
 import { openStateWriter } from "./state-writer"
 import { MachineUnavailable } from "./machine-failures"
 
@@ -58,7 +59,7 @@ const world = (options?: {
     input: Record<string, unknown>,
   ) => Promise<unknown>
 }) => {
-  const merger = createSnapshotMerger({ local: localSource })
+  const merger = createInstallationView({ local: localSource })
   const remoteMachine = merger.machine("brian@dev.internal", "dev-brian")
   remoteMachine.registerContext("workers", "Workers")
   remoteMachine.beginStream("daemon", "stream").publish({
@@ -177,8 +178,6 @@ const world = (options?: {
       contextId === "workers" ? client : undefined,
     clientForMachine: (machineId: string) =>
       machineId === "brian@dev.internal" ? client : undefined,
-    machineForContext: (contextId: string) =>
-      contextId === "workers" ? "brian@dev.internal" : undefined,
     terminalForContext: (contextId: string) =>
       contextId === "workers" ? "zellij" : undefined,
     machineIds: () => ["brian@dev.internal"],
@@ -190,7 +189,7 @@ const world = (options?: {
     local,
     localAction: (name) =>
       name === "actions.local.run" ? local["draw"] : undefined,
-    merger,
+    view: merger,
     remote,
     localFacts: (contextId) =>
       contextId === "local" ? { machine: "local", terminal: "fake" } : undefined,
@@ -246,7 +245,7 @@ const expectLostResponseReplay = async (options: {
       return response
     },
   })
-  const merger = createSnapshotMerger({ local: localSource })
+  const merger = createInstallationView({ local: localSource })
   const machine = merger.machine(machineId, "dev-brian")
   machine.registerContext("workers", "Workers")
   machine.beginStream("daemon", "stream").publish({
@@ -287,15 +286,13 @@ const expectLostResponseReplay = async (options: {
     localAction: () => {
       throw new Error("local action must not run")
     },
-    merger,
+    view: merger,
     remote: {
       activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
       clientForContext: (contextId) =>
         contextId === "workers" ? client : undefined,
       clientForMachine: (candidate) =>
         candidate === machineId ? client : undefined,
-      machineForContext: (contextId) =>
-        contextId === "workers" ? machineId : undefined,
       terminalForContext: () => "zellij",
       machineIds: () => [machineId],
       wrapAttach: (_machineId, command) => command,
@@ -572,6 +569,8 @@ test("a lost retained remote action response replays without running twice", asy
 test("an unreachable declared remote context never falls through to local execution", async () => {
   const machineId = "brian@dev.internal"
   let localCalls = 0
+  const view = createInstallationView({ local: localSource })
+  view.machine(machineId, "dev-brian").registerContext("workers", "Workers")
   const unavailable = createRemoteProcedureRouter({
     local: {
       "sessions.spawn": async () => {
@@ -580,15 +579,13 @@ test("an unreachable declared remote context never falls through to local execut
       },
     },
     localAction: () => undefined,
-    merger: createSnapshotMerger({ local: localSource }),
+    view,
     remote: {
       activate: async () => {
         throw new MachineUnavailable({ machineId })
       },
       clientForContext: () => undefined,
       clientForMachine: () => undefined,
-      machineForContext: (contextId) =>
-        contextId === "workers" ? machineId : undefined,
       terminalForContext: () => "zellij",
       machineIds: () => [],
       wrapAttach: (_machineId, command) => command,
@@ -608,7 +605,7 @@ test("an unreachable declared remote context never falls through to local execut
 
 test("an unreachable retained remote session never falls through to local execution", async () => {
   const machineId = "brian@dev.internal"
-  const merger = createSnapshotMerger({ local: localSource })
+  const merger = createInstallationView({ local: localSource })
   const machine = merger.machine(machineId, "dev-brian")
   machine.registerContext("workers", "Workers")
   machine.beginStream("daemon", "stream").publish({
@@ -644,15 +641,13 @@ test("an unreachable retained remote session never falls through to local execut
       },
     },
     localAction: () => undefined,
-    merger,
+    view: merger,
     remote: {
       activate: async () => {
         throw new MachineUnavailable({ machineId })
       },
       clientForContext: () => undefined,
       clientForMachine: () => undefined,
-      machineForContext: (contextId) =>
-        contextId === "workers" ? machineId : undefined,
       terminalForContext: () => "zellij",
       machineIds: () => [machineId],
       wrapAttach: (_machineId, command) => command,
@@ -685,12 +680,11 @@ test("a live local session routes local while an archive-owning machine is unrea
       },
     },
     localAction: () => undefined,
-    merger: createSnapshotMerger({ local: localSource }),
+    view: createInstallationView({ local: localSource }),
     remote: {
       activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
       clientForContext: () => undefined,
       clientForMachine: () => undefined,
-      machineForContext: () => undefined,
       terminalForContext: () => undefined,
       machineIds: () => [machineId],
       wrapAttach: (_machineId, command) => command,
@@ -717,7 +711,7 @@ test("a live local session routes local while an archive-owning machine is unrea
 
 test("a session live only on an unreachable machine still refuses, never falling through", async () => {
   const machineId = "brian@unavailable.internal"
-  const merger = createSnapshotMerger({ local: localSource })
+  const merger = createInstallationView({ local: localSource })
   const machine = merger.machine(machineId, "dev-brian")
   machine.registerContext("workers", "Workers")
   machine.beginStream("daemon", "stream").publish({
@@ -757,15 +751,13 @@ test("a session live only on an unreachable machine still refuses, never falling
       },
     },
     localAction: () => undefined,
-    merger,
+    view: merger,
     remote: {
       activate: async () => {
         throw new MachineUnavailable({ machineId })
       },
       clientForContext: () => undefined,
       clientForMachine: () => undefined,
-      machineForContext: (contextId) =>
-        contextId === "workers" ? machineId : undefined,
       terminalForContext: () => "zellij",
       machineIds: () => [machineId],
       wrapAttach: (_machineId, command) => command,
@@ -782,6 +774,22 @@ test("a session live only on an unreachable machine still refuses, never falling
   expect(localCalls).toBe(0)
 })
 
+test("a local context reload stays local through the installation view", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+
+  await expect(
+    routed.procedures["host.reload"]!({
+      contextId: "local",
+      expectedFingerprint: "fp-local",
+    }),
+  ).resolves.toEqual({ local: "host.reload" })
+  expect(localCalls).toContainEqual({
+    name: "host.reload",
+    input: { contextId: "local", expectedFingerprint: "fp-local" },
+  })
+  expect(remoteCalls).toEqual([])
+})
+
 test("a retained remote reload replays its exact remote activation after a lost committed response", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-remote-reload-"))
   const socketPath = join(root, "reader.sock")
@@ -791,7 +799,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
   const activationInputs: Record<string, unknown>[] = []
   let retainedActivation: Record<string, unknown> | undefined
   let retainedActivationId: string | undefined
-  const merger = createSnapshotMerger({ local: localSource })
+  const merger = createInstallationView({ local: localSource })
   const machineId = "brian@dev.internal"
   const client: DaemonChannelClient = {
   openConversationStream: async () => {
@@ -882,7 +890,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
       },
     },
     localAction: () => undefined,
-    merger,
+    view: merger,
     remote,
     localFacts: () => undefined,
   })
@@ -1233,18 +1241,17 @@ test("archive refresh starts every remote read together and collects in stable m
       readSnapshots: async () => {},
     })
   }
-  const merger = createSnapshotMerger({ local: localSource })
+  const merger = createInstallationView({ local: localSource })
   const routed = createRemoteProcedureRouter({
     local: {
       "sessions.archived": async () => ({ sessions: [] }),
     },
     localAction: () => undefined,
-    merger,
+    view: merger,
     remote: {
       activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
       clientForContext: () => undefined,
       clientForMachine: (machineId) => clients.get(machineId),
-      machineForContext: () => undefined,
       terminalForContext: () => undefined,
       machineIds: () => ["brian@two.internal", "brian@one.internal"],
       wrapAttach: (_machineId, command) => command,
@@ -1307,18 +1314,17 @@ test("tool discovery starts every remote read together and preserves machine ord
       readSnapshots: async () => {},
     })
   }
-  const merger = createSnapshotMerger({ local: localSource })
+  const merger = createInstallationView({ local: localSource })
   const routed = createRemoteProcedureRouter({
     local: {
       tools: async () => ({ tools: [{ name: "local" }] }),
     },
     localAction: () => undefined,
-    merger,
+    view: merger,
     remote: {
       activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
       clientForContext: () => undefined,
       clientForMachine: (machineId) => clients.get(machineId),
-      machineForContext: () => undefined,
       terminalForContext: () => undefined,
       machineIds: () => machineIds,
       wrapAttach: (_machineId, command) => command,
@@ -1383,18 +1389,17 @@ test("archive refresh drains every started machine read before reporting the fir
       },
     ],
   ])
-  const merger = createSnapshotMerger({ local: localSource })
+  const merger = createInstallationView({ local: localSource })
   const routed = createRemoteProcedureRouter({
     local: {
       "sessions.archived": async () => ({ sessions: [] }),
     },
     localAction: () => undefined,
-    merger,
+    view: merger,
     remote: {
       activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
       clientForContext: () => undefined,
       clientForMachine: (machineId) => clients.get(machineId),
-      machineForContext: () => undefined,
       terminalForContext: () => undefined,
       machineIds: () => ["brian@two.internal", "brian@one.internal"],
       wrapAttach: (_machineId, command) => command,
@@ -1618,12 +1623,11 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
       },
     },
     localAction: () => undefined,
-    merger: createSnapshotMerger({ local: localSource }),
+    view: createInstallationView({ local: localSource }),
     remote: {
       activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
       clientForContext: () => undefined,
       clientForMachine: (machineId) => clients.get(machineId),
-      machineForContext: () => undefined,
       terminalForContext: () => undefined,
       machineIds: () => ["brian@two.internal", "brian@one.internal"],
       wrapAttach: (_machineId, command) => command,

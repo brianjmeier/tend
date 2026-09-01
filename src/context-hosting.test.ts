@@ -32,7 +32,7 @@ import {
 } from "./remote-contexts"
 import { createRemoteProcedureRouter } from "./remote-routing"
 import { createSessionHost } from "./session-host"
-import { createSnapshotMerger } from "./snapshot-merge"
+import { createInstallationView } from "./installation-view"
 import { projectSnapshot, type ContextRecord } from "./state-document"
 import {
   openStateWriter,
@@ -2813,7 +2813,7 @@ describe("the walking skeleton", () => {
     const stateDirectory = join(root, "state")
     await mkdir(contextsRoot, { recursive: true })
     const writer = await openStateWriter({ stateDirectory })
-    const merger = createSnapshotMerger({
+    const merger = createInstallationView({
       local: {
         current: () => projectSnapshot(writer.current()),
         subscribe: (subscriber) =>
@@ -2944,7 +2944,7 @@ describe("the walking skeleton", () => {
     const stateDirectory = join(root, "state")
     await mkdir(contextsRoot, { recursive: true })
     const writer = await openStateWriter({ stateDirectory })
-    const merger = createSnapshotMerger({
+    const merger = createInstallationView({
       local: {
         current: () => projectSnapshot(writer.current()),
         subscribe: (subscriber) =>
@@ -3131,7 +3131,7 @@ describe("the walking skeleton", () => {
         }),
       },
       localAction: (name) => localProcedure(name, { local: name }),
-      merger,
+      view: merger,
       remote: {
         activate: async (_contextId, fingerprint) => ({
           fingerprint,
@@ -3141,7 +3141,6 @@ describe("the walking skeleton", () => {
           contextId === "workers" ? remoteClient : undefined,
         clientForMachine: (candidate) =>
           candidate === machineId ? remoteClient : undefined,
-        machineForContext: merger.machineForContext,
         terminalForContext: (contextId) =>
           contextId === "workers" ? "fake" : undefined,
         machineIds: () => [machineId],

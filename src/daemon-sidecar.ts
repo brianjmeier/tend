@@ -395,7 +395,7 @@ const boot = bootDaemonWithRollback({
         ? createRemoteProcedureRouter({
             local: localProcedures,
             localAction: localActionResolver,
-            merger: mergedSnapshots,
+            view: mergedSnapshots,
             remote: remoteContexts,
             localFacts: hosting.declaredFacts,
           })

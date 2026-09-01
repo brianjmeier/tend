@@ -23,7 +23,7 @@ import {
   MAIL_DEFAULT_TIMEOUT_MS,
   MAIL_MAX_TIMEOUT_MS,
 } from "./session-mail"
-import type { SnapshotMerger } from "./snapshot-merge"
+import type { InstallationView } from "./installation-view"
 import type { AttachCommand } from "./tend/index"
 import { hasExactKeys, isRecord } from "./wire-vocabulary"
 
@@ -35,7 +35,6 @@ export type RemoteRoutingPort = {
   ): Promise<{ fingerprint: string; revision: number }>
   clientForContext(contextId: string): DaemonChannelClient | undefined
   clientForMachine(machineId: string): DaemonChannelClient | undefined
-  machineForContext(contextId: string): string | undefined
   terminalForContext(contextId: string): string | undefined
   machineIds(): string[]
   wrapAttach(machineId: string, command: AttachCommand): AttachCommand
@@ -202,7 +201,7 @@ const settleInOrder = async <Value>(
 export const createRemoteProcedureRouter = (options: {
   readonly local: Record<string, Procedure>
   readonly localAction: (name: string) => Procedure | undefined
-  readonly merger: SnapshotMerger
+  readonly view: InstallationView
   readonly remote: RemoteRoutingPort
   readonly localFacts: (
     contextId: string,
@@ -231,13 +230,16 @@ export const createRemoteProcedureRouter = (options: {
     | undefined => {
     const contextId = contextIdOf(input)
     if (contextId === undefined) return undefined
-    if (options.merger.contextIsAmbiguous(contextId)) {
+    const owner = options.view.contextOwner(contextId)
+    if (owner.kind === "ambiguous") {
       throw ambiguousContext(contextId)
     }
-    const machineId = options.remote.machineForContext(contextId)
-    return machineId === undefined || machineId === "local"
+    return owner.kind !== "machine" || owner.machineId === "local"
       ? undefined
-      : { machineId, client: options.remote.clientForContext(contextId) }
+      : {
+          machineId: owner.machineId,
+          client: options.remote.clientForContext(contextId),
+        }
   }
 
   const clientForSession = async (
@@ -248,17 +250,18 @@ export const createRemoteProcedureRouter = (options: {
   > => {
     const sessionId = sessionIdOf(input)
     if (sessionId === undefined) return undefined
-    if (options.merger.sessionIsAmbiguous(sessionId)) {
+    if (options.view.sessionOwner(sessionId).kind === "ambiguous") {
       throw ambiguousSession(sessionId)
     }
     if (collectArchived !== undefined) {
       await collectArchived({}, undefined, true)
     }
-    if (options.merger.sessionIsAmbiguous(sessionId)) {
+    const live = options.view.sessionOwner(sessionId)
+    if (live.kind === "ambiguous") {
       throw ambiguousSession(sessionId)
     }
     const archivedClaims = archivedOwners.get(sessionId)
-    const liveOwner = options.merger.machineForSession(sessionId)
+    const liveOwner = live.kind === "machine" ? live.machineId : undefined
     if (
       (liveOwner !== undefined && archivedClaims !== undefined) ||
       (archivedClaims !== undefined && archivedClaims.length > 1)
@@ -352,8 +355,18 @@ export const createRemoteProcedureRouter = (options: {
       const link = isRecord(input) && isRecord(input.link) ? input.link : undefined
       const contextId = contextIdOf(input)
       if (link !== undefined && typeof link.session === "string" && contextId !== undefined) {
-        const boardMachine = options.merger.machineForSession(link.session) ?? "local"
-        const contextMachine = options.remote.machineForContext(contextId) ?? "local"
+        const boardOwner = options.view.sessionOwner(link.session)
+        if (boardOwner.kind === "ambiguous") {
+          throw ambiguousSession(link.session)
+        }
+        const contextOwner = options.view.contextOwner(contextId)
+        if (contextOwner.kind === "ambiguous") {
+          throw ambiguousContext(contextId)
+        }
+        const boardMachine =
+          boardOwner.kind === "machine" ? boardOwner.machineId : "local"
+        const contextMachine =
+          contextOwner.kind === "machine" ? contextOwner.machineId : "local"
         if (boardMachine !== contextMachine) {
           throw new Error(
             `The board's session "${link.session}" is held on ${boardMachine} and the context "${contextId}" on ${contextMachine}; a spawn links only across one machine.`,
@@ -418,17 +431,20 @@ export const createRemoteProcedureRouter = (options: {
       if (execution?.caller?.kind === "agent") return local(input, execution)
       const sessionId = boardSessionOf(input)
       if (sessionId === undefined) return local(input, execution)
-      if (options.merger.sessionIsAmbiguous(sessionId)) {
+      const owner = options.view.sessionOwner(sessionId)
+      if (owner.kind === "ambiguous") {
         throw ambiguousSession(sessionId)
       }
-      const machineId = options.merger.machineForSession(sessionId)
-      if (machineId === undefined || machineId === "local") {
+      if (owner.kind !== "machine" || owner.machineId === "local") {
         return local(input, execution)
       }
       /* The hosting daemon sees this daemon as the user; the hand's name
          is settled here, where the caller is known (board-presence.ts). */
       return callRemote(
-        { machineId, client: options.remote.clientForMachine(machineId) },
+        {
+          machineId: owner.machineId,
+          client: options.remote.clientForMachine(owner.machineId),
+        },
         name,
         forwardedPresence(input, callerOf(execution)),
         execution,
@@ -457,21 +473,23 @@ export const createRemoteProcedureRouter = (options: {
       if (execution?.caller?.kind === "agent") return localMove(input, execution)
       const source = await clientForSession(input)
       const destinationId = contextIdOf(input)
-      if (
-        destinationId !== undefined &&
-        options.merger.contextIsAmbiguous(destinationId)
-      ) {
-        throw ambiguousContext(destinationId)
+      const destinationOwner =
+        destinationId === undefined
+          ? undefined
+          : options.view.contextOwner(destinationId)
+      if (destinationOwner?.kind === "ambiguous") {
+        throw ambiguousContext(destinationId!)
       }
       const destinationMachine =
         destinationId === undefined
           ? undefined
-          : options.remote.machineForContext(destinationId) ??
-            options.localFacts(destinationId)?.machine
+          : destinationOwner?.kind === "machine"
+            ? destinationOwner.machineId
+            : options.localFacts(destinationId)?.machine
       if (source === undefined) {
         if (destinationMachine !== undefined && destinationMachine !== "local") {
           const sessionId = sessionIdOf(input) ?? ""
-          const session = options.merger
+          const session = options.view
             .current()
             .contexts.flatMap((context) => context.sessions)
             .find((candidate) => candidate.id === sessionId)
@@ -491,7 +509,7 @@ export const createRemoteProcedureRouter = (options: {
       }
       if (destinationMachine !== source.machineId) {
         const sessionId = sessionIdOf(input) ?? ""
-        const session = options.merger
+        const session = options.view
           .current()
           .contexts.flatMap((context) => context.sessions)
           .find((candidate) => candidate.id === sessionId)
@@ -624,10 +642,13 @@ export const createRemoteProcedureRouter = (options: {
       const liveOwner =
         sessionId === undefined
           ? undefined
-          : options.merger.machineForSession(sessionId)
+          : (() => {
+              const owner = options.view.sessionOwner(sessionId)
+              return owner.kind === "machine" ? owner.machineId : undefined
+            })()
       if (
         (sessionId !== undefined &&
-          options.merger.sessionIsAmbiguous(sessionId)) ||
+          options.view.sessionOwner(sessionId).kind === "ambiguous") ||
         (liveOwner !== undefined && owners !== undefined) ||
         (owners !== undefined && owners.length > 1)
       ) {
@@ -697,16 +718,17 @@ export const createRemoteProcedureRouter = (options: {
         isRecord(input) && typeof input.expectedFingerprint === "string"
           ? input.expectedFingerprint
           : undefined
-      if (
-        contextId !== undefined &&
-        options.merger.contextIsAmbiguous(contextId)
-      ) {
-        throw ambiguousContext(contextId)
-      }
-      const machineId =
+      const owner =
         contextId === undefined
           ? undefined
-          : options.remote.machineForContext(contextId)
+          : options.view.contextOwner(contextId)
+      if (owner?.kind === "ambiguous") {
+        throw ambiguousContext(contextId!)
+      }
+      const machineId =
+        owner?.kind === "machine" && owner.machineId !== "local"
+          ? owner.machineId
+          : undefined
       if (
         contextId === undefined ||
         fingerprint === undefined ||
@@ -741,23 +763,23 @@ export const createRemoteProcedureRouter = (options: {
         return options.localAction(name)
       }
       const contextId = segments[1]!
-      if (options.merger.contextIsAmbiguous(contextId)) {
+      const owner = options.view.contextOwner(contextId)
+      if (owner.kind === "ambiguous") {
         return async () => {
           throw ambiguousContext(contextId)
         }
       }
-      const machineId = options.remote.machineForContext(contextId)
-      if (machineId === undefined || machineId === "local") {
+      if (owner.kind !== "machine" || owner.machineId === "local") {
         return options.localAction(name)
       }
       const client = options.remote.clientForContext(contextId)
       if (client === undefined) {
         return async () => {
-          throw new MachineUnavailable({ machineId })
+          throw new MachineUnavailable({ machineId: owner.machineId })
         }
       }
       return (input, execution) =>
-        callRemote({ machineId, client }, name, input, execution, {
+        callRemote({ machineId: owner.machineId, client }, name, input, execution, {
           deadlineMs: ACTION_FORWARD_DEADLINE_MS,
         })
     },
