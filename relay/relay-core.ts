@@ -234,6 +234,8 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   const endpoints = new Map<string, Home>()
   const transitionEpochs = new Map<string, number>()
   const transitioningHomes = new Set<string>()
+  const machineTransitionEpochs = new Map<string, number>()
+  const transitioningMachines = new Set<string>()
   const pairAttempts = new Map<string, number[]>()
   const tickets = new Map<string, () => void>()
   const endStream = (controller: ReadableStreamDefaultController<Uint8Array> | undefined, reason: string) => {
@@ -763,6 +765,12 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         refuse("another machine holds that route", 4403)
         return
       }
+      const endpointKey = machineFenceKey(control)
+      const authenticationEpoch = machineTransitionEpochs.get(endpointKey) ?? 0
+      if (transitioningMachines.has(endpointKey)) {
+        refuse("machine ownership is changing", 4403)
+        return
+      }
       let secretDigest: string
       try {
         secretDigest = await sha256Hex(control.secret)
@@ -771,13 +779,19 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         return
       }
       if (ended) return
+      if (
+        transitioningMachines.has(endpointKey) ||
+        (machineTransitionEpochs.get(endpointKey) ?? 0) !== authenticationEpoch
+      ) {
+        refuse("machine ownership changed", 4403)
+        return
+      }
       const candidate: MachineFence = {
         installationId: control.installationId,
         machineRouteId: control.machineRouteId,
         generation: control.generation,
         secretDigest,
       }
-      const endpointKey = machineFenceKey(candidate)
       let standing = endpoints.get(endpointKey)
       if (
         standing !== undefined &&
@@ -795,6 +809,13 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         return
       }
       if (ended) return
+      if (
+        transitioningMachines.has(endpointKey) ||
+        (machineTransitionEpochs.get(endpointKey) ?? 0) !== authenticationEpoch
+      ) {
+        refuse("machine ownership changed", 4403)
+        return
+      }
       if (authenticated.kind === "refused") {
         refuse("another machine holds that route", 4403)
         return
@@ -809,6 +830,13 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         return
       }
       standing = endpoints.get(endpointKey)
+      if (
+        transitioningMachines.has(endpointKey) ||
+        (machineTransitionEpochs.get(endpointKey) ?? 0) !== authenticationEpoch
+      ) {
+        refuse("machine ownership changed", 4403)
+        return
+      }
       if (
         standing !== undefined &&
         (standing.generation !== candidate.generation ||
@@ -832,6 +860,85 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         authenticated.fence.secretDigest,
       )
       socket.send(JSON.stringify(greeting(home, request)))
+    }
+
+    const rotateMachine = async (control: RelayControl & { t: "rotate" }) => {
+      const current = home
+      if (current === undefined) return
+      if (
+        current.identity.kind !== "machine" ||
+        endpoints.get(current.key) !== current ||
+        machineFences === undefined ||
+        typeof control.secret !== "string" ||
+        control.secret.length < 16 ||
+        control.secret.length > 4096 ||
+        !Number.isSafeInteger(control.generation) ||
+        current.generation >= Number.MAX_SAFE_INTEGER ||
+        control.generation !== current.generation + 1 ||
+        transitioningMachines.has(current.key)
+      ) {
+        removeHome("machine rotation refused")
+        refuse("machine rotation refused", 4403)
+        return
+      }
+
+      transitioningMachines.add(current.key)
+      machineTransitionEpochs.set(
+        current.key,
+        (machineTransitionEpochs.get(current.key) ?? 0) + 1,
+      )
+      removeHome("machine ownership changing")
+      try {
+        let successorDigest: string
+        try {
+          successorDigest = await sha256Hex(control.secret)
+        } catch {
+          machineAuthenticationUnavailable()
+          return
+        }
+        if (successorDigest === current.secretDigest) {
+          refuse("machine rotation refused", 4403)
+          return
+        }
+        const predecessor: MachineFence = {
+          installationId: current.identity.installationId,
+          machineRouteId: current.identity.machineRouteId,
+          generation: current.generation,
+          secretDigest: current.secretDigest,
+        }
+        const successor: MachineFence = {
+          ...predecessor,
+          generation: control.generation,
+          secretDigest: successorDigest,
+        }
+        let rotated: MachineFenceAuthentication
+        try {
+          rotated = await machineFences.rotate(predecessor, successor)
+        } catch {
+          machineAuthenticationUnavailable()
+          return
+        }
+        if (rotated.kind === "refused") {
+          refuse("another machine holds that route", 4403)
+          return
+        }
+        if (
+          rotated.fence.installationId !== successor.installationId ||
+          rotated.fence.machineRouteId !== successor.machineRouteId ||
+          rotated.fence.generation !== successor.generation ||
+          rotated.fence.secretDigest !== successor.secretDigest
+        ) {
+          machineAuthenticationUnavailable()
+          return
+        }
+        terminate(
+          { t: "rotated", generation: successor.generation },
+          4001,
+          "rotated",
+        )
+      } finally {
+        transitioningMachines.delete(current.key)
+      }
     }
 
     const malformedHomeFrame = () => {
@@ -1044,9 +1151,8 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
             return
           }
           if (control.t === "rotate") {
-            if (home.identity.kind !== "home") {
-              removeHome("machine rotation refused")
-              refuse("machine rotation refused", 4403)
+            if (home.identity.kind === "machine") {
+              await rotateMachine(control)
               return
             }
             await rotateHome(control)
