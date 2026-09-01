@@ -17,7 +17,7 @@ export const ASSERT_EXACT_EMPTY_PROVISION_GATE = `[ "$gate" = "$root/provision.g
 [ "$(stat -c %s "$gate")" = 0 ]
 [ "$(stat -c %h "$gate")" = 1 ]`
 
-const RETIRED_LEGACY_FENCE_ASSERTIONS = `
+export const RETIRED_LEGACY_FENCE_ASSERTIONS = `
 gate_seal_is_exact() {
   [ -f "$gate" ]
   [ ! -L "$gate" ]
@@ -206,7 +206,8 @@ residue_is_exact_or_missing() {
 }
 
 # Another token's cutover residue makes this observation ambiguous.
-reserved_count=$(find "$root" -mindepth 1 -maxdepth 1 '(' -name 'provision.owner-*' -o -name 'provision.closing-*' -o -name 'provision.gate.unsealed-*' -o -name 'provision.gate.sealed-v1.incoming-*' -o -name 'provision.lock.sealed-v1.incoming-*' ')' -printf x | wc -c)
+reserved_marks=$(find "$root" -mindepth 1 -maxdepth 1 '(' -name 'provision.owner-*' -o -name 'provision.closing-*' -o -name 'provision.gate.unsealed-*' -o -name 'provision.gate.sealed-v1.incoming-*' -o -name 'provision.lock.sealed-v1.incoming-*' ')' -printf x) || exit 1
+reserved_count=\${#reserved_marks}
 expected_count=0
 for path in "$candidate" "$closing" "$anchor" "$gate_incoming" "$lock_incoming"; do
   if ! missing "$path"; then expected_count=$((expected_count + 1)); fi
