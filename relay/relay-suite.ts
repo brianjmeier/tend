@@ -135,12 +135,13 @@ export const runRelaySuite = (
     machineRouteId: string,
     secret: string,
     answer: Answer,
+    generation = 0,
   ) => {
     return endpoint(relay, {
       t: "machine-auth",
       installationId: INSTALLATION_A,
       machineRouteId,
-      generation: 0,
+      generation,
       secret,
     }, answer)
   }
@@ -149,6 +150,7 @@ export const runRelaySuite = (
     relay: RelayUnderTest,
     machineRouteId: string,
     secret: string,
+    generation = 0,
   ) => {
     const socket = new WebSocket(`${relay.wsUrl}/hosts`)
     const controls: RelayControl[] = []
@@ -167,7 +169,7 @@ export const runRelaySuite = (
       t: "machine-auth",
       installationId: INSTALLATION_A,
       machineRouteId,
-      generation: 0,
+      generation,
       secret,
     }))
     const closure = await closed
@@ -467,6 +469,69 @@ export const runRelaySuite = (
             base: `/i/${INSTALLATION_A}/m/${HOME_A}`,
           },
         ])
+      },
+    )
+
+    test.if(facts.machineRoutes === true)(
+      "machine rotation advances only its tuple and retires the predecessor",
+      async () => {
+        const relay = await relayOn()
+        const successorSecret = "machine-a-successor-long-enough"
+        const first = await machine(
+          relay,
+          MACHINE_A,
+          "machine-a-secret-long-enough",
+          () => ({ status: 200, chunks: ["predecessor"] }),
+        )
+        first.socket.send(JSON.stringify({
+          t: "rotate",
+          generation: 1,
+          secret: successorSecret,
+        } satisfies RelayControl))
+        await until(() => first.controls.some((control) => control.t === "rotated"))
+        expect(first.controls).toContainEqual({ t: "rotated", generation: 1 })
+        expect(await first.closed).toEqual({ code: 4001, reason: "rotated" })
+
+        const stale = await refusedMachine(
+          relay,
+          MACHINE_A,
+          "machine-a-secret-long-enough",
+        )
+        expect(stale.closure.code).toBe(4403)
+        const peerAttack = await refusedMachine(
+          relay,
+          MACHINE_B,
+          successorSecret,
+          1,
+        )
+        expect(peerAttack.closure.code).toBe(4403)
+
+        await machine(
+          relay,
+          MACHINE_A,
+          successorSecret,
+          () => ({ status: 200, chunks: ["successor A"] }),
+          1,
+        )
+        await machine(
+          relay,
+          MACHINE_B,
+          "machine-b-secret-long-enough",
+          () => ({ status: 200, chunks: ["standing B"] }),
+        )
+        const headers = { "sec-fetch-site": "same-origin" }
+        expect(await (
+          await fetch(
+            `${relay.url}/i/${INSTALLATION_A}/m/${MACHINE_A}/v1/health`,
+            { headers },
+          )
+        ).text()).toBe("successor A")
+        expect(await (
+          await fetch(
+            `${relay.url}/i/${INSTALLATION_A}/m/${MACHINE_B}/v1/health`,
+            { headers },
+          )
+        ).text()).toBe("standing B")
       },
     )
 
