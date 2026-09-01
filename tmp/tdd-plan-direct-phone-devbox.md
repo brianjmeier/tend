@@ -18,8 +18,8 @@ installation without using the Mac as a runtime proxy.
 - [✓] 6. Rotate ownership durably — An authenticated owner advances the generation and only the new credential survives lost acknowledgements and restarts. [AFK]
 - [✓] 7. Preserve Worker ownership through hibernation — Durable Object reconstruction revalidates attachments against the durable fence. [AFK]
 - [✓] 8. Re-characterize the D021 boundary — One Mac source is identical to A; a remote phone projection contains only its owning devbox contexts; no phone request proxies through the Mac. [AFK]
-- [→] 9. Extract one installation-view module — Refactor snapshot federation and target resolution behind a runtime-neutral interface while current Mac behavior stays green. [AFK]
-- [ ] 10. Fence machine endpoints inside one installation — Give Mac and every devbox distinct relay credentials, generations, and routes; no shared home secret. [AFK]
+- [✓] 9. Extract one installation-view module — Refactor snapshot federation and target resolution behind a runtime-neutral interface while current Mac behavior stays green. [AFK]
+- [→] 10. Fence machine endpoints inside one installation — Give Mac and every devbox distinct relay credentials, generations, and routes; no shared home secret. [AFK]
 - [ ] 11. Centralize the remote daemon plan — Characterize and extract one root/layout/argv plan used by launch and every exact retirement path. [AFK]
 - [ ] 12. Give every activated devbox a persistent user service — systemd-user ownership survives SSH loss, process death, and reboot-level re-entry. [AFK]
 - [ ] 13. Enroll a machine only through authenticated activation — A successful remote activation consumes one scoped installation grant; discovery alone is inert. [AFK]
@@ -30,17 +30,17 @@ installation without using the Mac as a runtime proxy.
 
 ## Active slice
 
-**9. Extract one installation-view module**
+**10. Fence machine endpoints inside one installation**
 
 Acceptance criteria:
 
-- [ ] One runtime-neutral interface owns snapshot federation and context/session-to-machine resolution.
-- [ ] Existing Mac desktop snapshot and RPC behavior remains observationally unchanged through the extracted interface.
-- [ ] The interface refuses ambiguous context and session ownership before resolving a mutation target.
-- [ ] The interface represents independent machine availability without making one failed source fail the combined view.
-- [ ] Browser/phone code can consume the interface without importing SSH, daemon, or Node runtime modules.
+- [ ] One stable installation namespace contains distinct routes for the Mac and every enrolled devbox.
+- [ ] Each machine authenticates with its own secret and monotonic generation; one credential cannot claim or rotate a peer route.
+- [ ] Existing single-Mac home URLs and reconnect behavior remain unchanged through a compatibility adapter.
+- [ ] Machine route ownership survives relay restart and Worker reconstruction with the same fail-closed guarantees as the existing fence.
+- [ ] The relay stores only opaque installation/machine directory and transport authority; no Tend procedures or snapshots.
 
-Test files: focused installation-view behavior plus unchanged snapshot-merge and remote-routing suites
+Test files: relay protocol parity, durable relay restart, Worker reconstruction, and unchanged A compatibility
 
 ## Completed
 
@@ -76,6 +76,10 @@ Tests: Durable Object storage adapter, sticky gated mode, strict attachment reco
 
 Tests: daemon desktop/gateway stream separation, Mac projection federation without phone leakage, devbox-owned phone projection, existing local-only phone compatibility, and real relay-only devbox reachability with no Mac process | focused projection 2 passing; board-stream 6 passing; core types green | commits: `051829f9`, `5359fa3e`, `a5506c9d`, `992d6b16`
 
+### ✓ 9. Extract one installation view
+
+Tests: atomic context/session owner resolution, ambiguity refusal, independent machine outage projection, live snapshot-arm isolation, the 45-case remote routing suite, local-to-SSH handoff, and core types | installation view 2 passing; routing reached 45/45 before an unrelated concurrent program-adapter macro edit began blocking whole-file evaluation; focused local reload and core types remain green | commits: `76e04297`, `6d1c5bfe`, `508c40cb`, `6c6faac1`, `6399b55a`
+
 ## Notes
 
 - D021 supersedes explicit B selection and the single-active-home transfer. Context placement determines the direct machine endpoint.
@@ -83,7 +87,7 @@ Tests: daemon desktop/gateway stream separation, Mac projection federation witho
 - D015–D018 remain useful fence/rotation infrastructure, but their route key and admission semantics must become machine-scoped before production wiring.
 - D018 makes Worker fencing exact, sticky, and fail-closed only behind the explicit gate. The production Worker configuration remains ungated.
 - The deterministic reconstruction seam exercises the production restore logic but does not claim a literal runtime-driven hibernation eviction. Isolated local Workers prove the actual storage binding and departed-owner behavior in both default and gated modes.
-- `check-types:core` was green after the Worker changes. It is currently blocked only by two implicit-`any` parameters in the user's concurrent, unrelated `src/program-adapters/pi-extension.test.ts` edit; slice 7 files report no type errors.
+- `check-types:core` is green. A concurrent unrelated program-adapter macro edit currently blocks runtime evaluation of broad suites that import `program-adapters/source.ts`; focused ownership tests remain available and green.
 - Slice 4 introduced only an explicit process-lifetime authority seam. Neither production relay entrypoint uses the memory adapter.
 - Do not wire the current single-home rotation into product cutover; D021 deleted that transaction.
 - The current unrelated board/pen/Airshapes working-tree changes belong to the user and must remain untouched.
