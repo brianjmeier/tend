@@ -1,5 +1,89 @@
 /** Exact crash-visible filesystem operations for active artifact generations. */
 
+export type ActiveGenerationIdentity = Readonly<{
+  runtimeDigest: string
+  runtimeBytes: number
+  bundleDigest: string
+  bundleBytes: number
+}>
+
+const ACTIVE_GENERATION_IDENTITY =
+  /^active-generation-v1\nruntime ([0-9a-f]{64}) ([1-9][0-9]{0,8})\ndaemon ([0-9a-f]{64}) ([1-9][0-9]{0,6})\n$/
+
+export const decodeActiveGenerationIdentity = (
+  result: Readonly<{ exitCode: number; stdout: string }>,
+): ActiveGenerationIdentity | undefined => {
+  if (result.exitCode !== 0) return undefined
+  const match = ACTIVE_GENERATION_IDENTITY.exec(result.stdout)
+  if (match === null) return undefined
+  const runtimeBytes = Number(match[2])
+  const bundleBytes = Number(match[4])
+  if (
+    runtimeBytes > 268_435_456 ||
+    bundleBytes > 1_048_576 ||
+    match[1] === undefined ||
+    match[3] === undefined
+  ) {
+    return undefined
+  }
+  return {
+    runtimeDigest: match[1],
+    runtimeBytes,
+    bundleDigest: match[3],
+    bundleBytes,
+  }
+}
+
+/** Read and hash one exact active generation without normalizing or mutating it. */
+export const READ_ACTIVE_GENERATION_IDENTITY = `
+set -eu
+set -f
+[ "$#" = 2 ]
+active=$1
+expected_uid=$2
+root=$(dirname "$active")
+[ "$active" = "$root/active" ]
+[ -d "$root" ]
+[ ! -L "$root" ]
+[ "$(stat -c %u "$root")" = "$expected_uid" ]
+[ "$(stat -c %a "$root")" = 700 ]
+[ -d "$active" ]
+[ ! -L "$active" ]
+[ "$(stat -c %u "$active")" = "$expected_uid" ]
+[ "$(stat -c %a "$active")" = 700 ]
+entries=$(find "$active" -mindepth 1 -maxdepth 1 -printf x)
+[ "\${#entries}" = 3 ]
+for name in runtime daemon.mjs manifest; do
+  path="$active/$name"
+  [ -f "$path" ]
+  [ ! -L "$path" ]
+  [ "$(stat -c %u "$path")" = "$expected_uid" ]
+done
+[ "$(stat -c %a "$active/runtime")" = 700 ]
+runtime_bytes=$(stat -c %s "$active/runtime")
+[ "$runtime_bytes" -gt 0 ]
+[ "$runtime_bytes" -le 268435456 ]
+[ "$(stat -c %a "$active/daemon.mjs")" = 600 ]
+bundle_bytes=$(stat -c %s "$active/daemon.mjs")
+[ "$bundle_bytes" -gt 0 ]
+[ "$bundle_bytes" -le 1048576 ]
+[ "$(stat -c %a "$active/manifest")" = 600 ]
+[ "$(stat -c %s "$active/manifest")" = 145 ]
+[ "$(stat -c %h "$active/manifest")" = 1 ]
+[ "$(wc -l < "$active/manifest")" = 2 ]
+runtime_digest=$(sed -n 's/^runtime \\([0-9a-f]\\{64\\}\\)$/\\1/p' "$active/manifest")
+bundle_digest=$(sed -n 's/^daemon \\([0-9a-f]\\{64\\}\\)$/\\1/p' "$active/manifest")
+[ -n "$runtime_digest" ]
+[ -n "$bundle_digest" ]
+actual=$(sha256sum "$active/runtime"); actual=\${actual%% *}
+[ "$actual" = "$runtime_digest" ]
+actual=$(sha256sum "$active/daemon.mjs"); actual=\${actual%% *}
+[ "$actual" = "$bundle_digest" ]
+[ "$(cat "$active/manifest")" = "runtime $runtime_digest\ndaemon $bundle_digest" ]
+printf 'active-generation-v1\nruntime %s %s\ndaemon %s %s\n' \
+  "$runtime_digest" "$runtime_bytes" "$bundle_digest" "$bundle_bytes"
+`
+
 export const PREPARE_ACTIVE_GENERATION = `
 set -eu
 umask 077

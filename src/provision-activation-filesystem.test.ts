@@ -16,10 +16,12 @@ import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
 
 import {
+  decodeActiveGenerationIdentity,
   MOVE_ACTIVE_TO_PREVIOUS,
   PREPARE_ACTIVE_GENERATION,
   PROMOTE_ACTIVE_GENERATION,
   PUBLISH_ACTIVE_MANIFEST,
+  READ_ACTIVE_GENERATION_IDENTITY,
   RESTORE_PREVIOUS_ACTIVE_GENERATION,
   WRITE_ACTIVE_MANIFEST_TEMP,
 } from "./provision-activation-filesystem"
@@ -48,6 +50,47 @@ const generation = (label: string): Generation => {
 
 const oldGeneration = generation("old")
 const newGeneration = generation("new")
+
+test("active-generation identity decoding accepts only the exact bounded wire shape", () => {
+  const exact = `active-generation-v1\nruntime ${oldGeneration.runtimeDigest} ${oldGeneration.runtimeBytes}\ndaemon ${oldGeneration.bundleDigest} ${oldGeneration.bundleBytes}\n`
+  expect(
+    decodeActiveGenerationIdentity({ exitCode: 0, stdout: exact }),
+  ).toEqual({
+    runtimeDigest: oldGeneration.runtimeDigest,
+    runtimeBytes: oldGeneration.runtimeBytes,
+    bundleDigest: oldGeneration.bundleDigest,
+    bundleBytes: oldGeneration.bundleBytes,
+  })
+  for (const malformed of [
+    "",
+    `active-generation-v1\nruntime ${oldGeneration.runtimeDigest} 0\ndaemon ${oldGeneration.bundleDigest} ${oldGeneration.bundleBytes}\n`,
+    `active-generation-v1\nruntime ${oldGeneration.runtimeDigest} ${268435457}\ndaemon ${oldGeneration.bundleDigest} ${oldGeneration.bundleBytes}\n`,
+    `active-generation-v1\nruntime ${oldGeneration.runtimeDigest} ${oldGeneration.runtimeBytes}\ndaemon ${oldGeneration.bundleDigest} 1048577\n`,
+    `active-generation-v1\nruntime ${oldGeneration.runtimeDigest} 0${oldGeneration.runtimeBytes}\ndaemon ${oldGeneration.bundleDigest} ${oldGeneration.bundleBytes}\n`,
+    exact.slice(0, -1),
+    exact.replace("\n", "\r\n"),
+    `${exact}\0`,
+    `active-generation-v1\nruntime ${oldGeneration.runtimeDigest} ${oldGeneration.runtimeBytes}\ndaemon ${oldGeneration.bundleDigest} ${oldGeneration.bundleBytes}\nextra\n`,
+  ]) {
+    expect(
+      decodeActiveGenerationIdentity({ exitCode: 0, stdout: malformed }),
+    ).toBeUndefined()
+  }
+  expect(
+    decodeActiveGenerationIdentity({ exitCode: 1, stdout: exact }),
+  ).toBeUndefined()
+  expect(
+    decodeActiveGenerationIdentity({
+      exitCode: 0,
+      stdout: `active-generation-v1\nruntime ${oldGeneration.runtimeDigest} 268435456\ndaemon ${oldGeneration.bundleDigest} 1048576\n`,
+    }),
+  ).toEqual({
+    runtimeDigest: oldGeneration.runtimeDigest,
+    runtimeBytes: 268435456,
+    bundleDigest: oldGeneration.bundleDigest,
+    bundleBytes: 1048576,
+  })
+})
 
 const writeGeneration = async (
   directory: string,
@@ -310,6 +353,122 @@ const snapshot = async (root: string): Promise<readonly SnapshotEntry[]> => {
   await visit(root)
   return entries
 }
+
+test.skipIf(process.platform !== "linux")(
+  "active-generation identity is read-only and reports only verified exact bytes",
+  async () => {
+    for (const variant of ["valid", "digest", "extra", "symlink"] as const) {
+      const root = await mkdtemp(join(tmpdir(), `tend-active-read-${variant}-`))
+      const active = join(root, "active")
+      const uid = String(process.getuid?.() ?? 0)
+      try {
+        await chmod(root, 0o700)
+        await writeGeneration(active, oldGeneration)
+        if (variant === "digest") {
+          await writeFile(join(active, "runtime"), "corrupt\n", { mode: 0o700 })
+        } else if (variant === "extra") {
+          await writeFile(join(active, "foreign"), "foreign\n", { mode: 0o600 })
+        } else if (variant === "symlink") {
+          await rm(join(active, "manifest"))
+          await symlink(join(active, "runtime"), join(active, "manifest"))
+        }
+        const before = await snapshot(root)
+
+        const executed = run(
+          READ_ACTIVE_GENERATION_IDENTITY,
+          `tend-test-active-read-${variant}`,
+          [active, uid],
+        )
+
+        if (variant === "valid") {
+          expect({
+            exitCode: executed.exitCode,
+            stderr: executed.stderr?.toString(),
+            decoded: decodeActiveGenerationIdentity(
+              {
+                exitCode: executed.exitCode,
+                stdout: executed.stdout?.toString() ?? "",
+              },
+            ),
+          }).toEqual({
+            exitCode: 0,
+            stderr: "",
+            decoded: {
+              runtimeDigest: oldGeneration.runtimeDigest,
+              runtimeBytes: oldGeneration.runtimeBytes,
+              bundleDigest: oldGeneration.bundleDigest,
+              bundleBytes: oldGeneration.bundleBytes,
+            },
+          })
+        } else {
+          expect({
+            variant,
+            exitCode: executed.exitCode,
+            stdout: executed.stdout?.toString(),
+          }).toEqual({ variant, exitCode: 1, stdout: "" })
+        }
+        const extraArgument = run(
+          READ_ACTIVE_GENERATION_IDENTITY,
+          `tend-test-active-read-${variant}-extra`,
+          [active, uid, "unexpected"],
+        )
+        expect({
+          exitCode: extraArgument.exitCode,
+          stdout: extraArgument.stdout?.toString(),
+        }).toEqual({ exitCode: 1, stdout: "" })
+        expect(await snapshot(root)).toEqual(before)
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    }
+  },
+)
+
+test.skipIf(process.platform !== "linux")(
+  "a partial failing active-generation inventory never emits an identity",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-active-read-find-"))
+    const fakeBin = await mkdtemp(join(tmpdir(), "tend-active-read-bin-"))
+    const active = join(root, "active")
+    const shadowFind = join(fakeBin, "find")
+    const uid = String(process.getuid?.() ?? 0)
+    try {
+      await chmod(root, 0o700)
+      await writeGeneration(active, oldGeneration)
+      await writeFile(shadowFind, "#!/bin/sh\nprintf xxx\nexit 41\n", {
+        mode: 0o700,
+      })
+      const before = await snapshot(root)
+
+      const executed = Bun.spawnSync(
+        [
+          "/bin/sh",
+          "-c",
+          READ_ACTIVE_GENERATION_IDENTITY,
+          "tend-test-active-read-find",
+          active,
+          uid,
+        ],
+        {
+          env: { PATH: `${fakeBin}:${process.env.PATH ?? ""}` },
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      )
+
+      expect({
+        exitCode: executed.exitCode,
+        stdout: executed.stdout.toString(),
+      }).toEqual({ exitCode: 41, stdout: "" })
+      expect(await snapshot(root)).toEqual(before)
+    } finally {
+      await Promise.all([
+        rm(root, { recursive: true, force: true }),
+        rm(fakeBin, { recursive: true, force: true }),
+      ])
+    }
+  },
+)
 
 test.skipIf(process.platform !== "linux")(
   "foreign or malformed rollback custody is refused without filesystem mutation",
