@@ -21,6 +21,7 @@ import { RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE } from "./provision-gate-sea
 import {
   createRemoteUserServicePlan,
   proveRemoteUserService,
+  proveRemoteUserServicePrerequisites,
   remoteUserServiceInstallCommand,
 } from "./remote-user-service"
 import { emptyStateDocument } from "./state-document"
@@ -213,7 +214,22 @@ state /home/brian/.local/share/dev.michiadas.tend/state
         "--user",
         "show-environment",
       ],
+      unit: plan.preflight.unit,
     })
+    expect(plan.preflight.unit).toEqual([
+      "/bin/sh",
+      "-c",
+      expect.stringContaining(
+        '[ "$(file_digest "$unit")" = "$expected_digest" ]',
+      ),
+      "tend-user-service-unit-proof",
+      "/srv/tend-user",
+      "/srv/tend-user/.config/systemd/user",
+      "/srv/tend-user/.config/systemd/user/dev.michiadas.tend.daemon.service",
+      "1000",
+      expect.stringMatching(/^[0-9a-f]{64}$/),
+      String(Buffer.byteLength(plan.service.unitText)),
+    ])
     expect(plan.lifecycle).toEqual({
       daemonReload: [
         "/bin/sh",
@@ -281,6 +297,193 @@ state /home/brian/.local/share/dev.michiadas.tend/state
         "dev.michiadas.tend.daemon.service",
       ],
     })
+  })
+
+  test("persistent prerequisites prove linger, manager, then exact unit bytes", async () => {
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/srv/tend-user",
+      machineId: "brian@dev.internal",
+    })
+    const calls: Array<readonly string[]> = []
+
+    await expect(
+      proveRemoteUserServicePrerequisites(plan, async (argv) => {
+        calls.push([...argv])
+        if (argv === plan.preflight.linger) {
+          return { exitCode: 0, stdout: "yes\n", stderr: "" }
+        }
+        return {
+          exitCode: 0,
+          stdout: "ignored manager output",
+          stderr: "",
+        }
+      }),
+    ).resolves.toBeUndefined()
+    expect(calls).toEqual([
+      plan.preflight.linger,
+      plan.preflight.manager,
+      plan.preflight.unit,
+    ])
+  })
+
+  test.each([
+    ["linger", [{ exitCode: 0, stdout: "no\n", stderr: "" }], 1],
+    [
+      "manager",
+      [
+        { exitCode: 0, stdout: "yes\n", stderr: "" },
+        { exitCode: 1, stdout: "", stderr: "" },
+      ],
+      2,
+    ],
+    [
+      "unit",
+      [
+        { exitCode: 0, stdout: "yes\n", stderr: "" },
+        { exitCode: 0, stdout: "", stderr: "" },
+        { exitCode: 1, stdout: "", stderr: "" },
+      ],
+      3,
+    ],
+  ] as const)(
+    "persistent prerequisites fail closed at %s",
+    async (_label, answers, expectedCalls) => {
+      const plan = createRemoteUserServicePlan({
+        remoteUid: "1000",
+        remoteHome: "/srv/tend-user",
+        machineId: "brian@dev.internal",
+      })
+      let calls = 0
+
+      await expect(
+        proveRemoteUserServicePrerequisites(plan, async () =>
+          answers[calls++] ?? { exitCode: 0, stdout: "", stderr: "" },
+        ),
+      ).rejects.toThrow("remote user service prerequisites were refused")
+      expect(calls).toBe(expectedCalls)
+    },
+  )
+
+  test.each([
+    ["linger", 0],
+    ["manager", 1],
+    ["unit", 2],
+  ] as const)(
+    "persistent prerequisite cancellation at %s stays recognizable",
+    async (_label, failureIndex) => {
+      const plan = createRemoteUserServicePlan({
+        remoteUid: "1000",
+        remoteHome: "/srv/tend-user",
+        machineId: "brian@dev.internal",
+      })
+      const expected = [
+        plan.preflight.linger,
+        plan.preflight.manager,
+        plan.preflight.unit,
+      ]
+      const calls: Array<readonly string[]> = []
+      const cancellation = new Error(`cancelled ${_label}`)
+
+      await expect(
+        proveRemoteUserServicePrerequisites(plan, async (argv) => {
+          calls.push(argv)
+          if (calls.length === failureIndex + 1) throw cancellation
+          return calls.length === 1
+            ? { exitCode: 0, stdout: "yes\n", stderr: "" }
+            : { exitCode: 0, stdout: "", stderr: "" }
+        }),
+      ).rejects.toBe(cancellation)
+      expect(calls).toEqual(expected.slice(0, failureIndex + 1))
+    },
+  )
+
+  test("unit prerequisite proves real bytes and private filesystem custody", async () => {
+    const remoteHome = await mkdtemp(join(tmpdir(), "tend-service-proof-"))
+    const remoteUid = String((await stat(remoteHome)).uid)
+    const plan = createRemoteUserServicePlan({
+      remoteUid,
+      remoteHome,
+      machineId: "brian@dev.internal",
+    })
+    const configDirectory = join(remoteHome, ".config")
+    const systemdDirectory = join(configDirectory, "systemd")
+    const secondLink = join(remoteHome, "unit-second-link")
+    const symlinkTarget = join(remoteHome, "unit-target")
+    const foreignUnitDirectory = join(remoteHome, "foreign-user")
+
+    try {
+      await mkdir(plan.service.unitDirectory, { recursive: true, mode: 0o700 })
+      await writeFile(plan.service.unitPath, plan.service.unitText, {
+        mode: 0o600,
+      })
+      await expect(run(plan.preflight.unit, "")).resolves.toMatchObject({
+        exitCode: 0,
+      })
+
+      for (const directory of [
+        remoteHome,
+        configDirectory,
+        systemdDirectory,
+        plan.service.unitDirectory,
+      ]) {
+        const originalMode = (await stat(directory)).mode & 0o777
+        await chmod(directory, originalMode | 0o022)
+        await expect(run(plan.preflight.unit, "")).resolves.toMatchObject({
+          exitCode: 1,
+        })
+        await chmod(directory, originalMode)
+      }
+
+      await chmod(plan.service.unitPath, 0o644)
+      await expect(run(plan.preflight.unit, "")).resolves.toMatchObject({
+        exitCode: 1,
+      })
+      await chmod(plan.service.unitPath, 0o600)
+
+      const changedUnitText = plan.service.unitText.replace(
+        "Description=Tend remote daemon",
+        "Description=Fend remote daemon",
+      )
+      expect(changedUnitText).not.toBe(plan.service.unitText)
+      expect(Buffer.byteLength(changedUnitText)).toBe(
+        Buffer.byteLength(plan.service.unitText),
+      )
+      await writeFile(plan.service.unitPath, changedUnitText)
+      await expect(run(plan.preflight.unit, "")).resolves.toMatchObject({
+        exitCode: 1,
+      })
+      await writeFile(plan.service.unitPath, plan.service.unitText, {
+        mode: 0o600,
+      })
+
+      await link(plan.service.unitPath, secondLink)
+      await expect(run(plan.preflight.unit, "")).resolves.toMatchObject({
+        exitCode: 1,
+      })
+      await rm(secondLink)
+
+      await writeFile(symlinkTarget, plan.service.unitText, { mode: 0o600 })
+      await rm(plan.service.unitPath)
+      await symlink(symlinkTarget, plan.service.unitPath)
+      await expect(run(plan.preflight.unit, "")).resolves.toMatchObject({
+        exitCode: 1,
+      })
+
+      await rm(plan.service.unitDirectory, { recursive: true })
+      await mkdir(foreignUnitDirectory, { mode: 0o700 })
+      await writeFile(
+        join(foreignUnitDirectory, plan.service.unitName),
+        plan.service.unitText,
+        { mode: 0o600 },
+      )
+      await symlink(foreignUnitDirectory, plan.service.unitDirectory)
+      await expect(run(plan.preflight.unit, "")).resolves.toMatchObject({
+        exitCode: 1,
+      })
+    } finally {
+      await rm(remoteHome, { recursive: true, force: true })
+    }
   })
 
   test("service proof accepts one coherent loaded running exact-unit snapshot", async () => {

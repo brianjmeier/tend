@@ -38,6 +38,63 @@ const VALIDATE_MIGRATION_AUTHORITY =
   '[ "$(file_size "$receipt")" = "$receipt_bytes" ]; [ "$(file_digest "$receipt")" = "$receipt_digest" ]; ' +
   '[ "$(file_size "$marker")" = "$marker_bytes" ]; [ "$(file_digest "$marker")" = "$marker_digest" ]; ' +
   '[ "$(file_size "$document")" -gt 0 ]'
+const VALIDATE_USER_SERVICE_UNIT = `
+set -eu
+set -f
+home=$1
+unit_directory=$2
+unit=$3
+uid=$4
+expected_digest=$5
+expected_bytes=$6
+config_directory="$home/.config"
+systemd_directory="$config_directory/systemd"
+[ "$unit_directory" = "$systemd_directory/user" ]
+[ "$unit" = "$unit_directory/dev.michiadas.tend.daemon.service" ]
+
+file_uid() {
+  stat -c %u "$1" 2>/dev/null || stat -f %u "$1"
+}
+
+file_mode() {
+  stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"
+}
+
+file_links() {
+  stat -c %h "$1" 2>/dev/null || stat -f %l "$1"
+}
+
+file_size() {
+  stat -c %s "$1" 2>/dev/null || stat -f %z "$1"
+}
+
+file_digest() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d ' ' -f 1
+  else
+    shasum -a 256 "$1" | cut -d ' ' -f 1
+  fi
+}
+
+validate_directory() {
+  [ -d "$1" ]
+  [ ! -L "$1" ]
+  [ "$(file_uid "$1")" = "$uid" ]
+  directory_mode=$(file_mode "$1")
+  [ $((0$directory_mode & 022)) = 0 ]
+}
+
+for directory in "$home" "$config_directory" "$systemd_directory" "$unit_directory"; do
+  validate_directory "$directory"
+done
+[ -f "$unit" ]
+[ ! -L "$unit" ]
+[ "$(file_uid "$unit")" = "$uid" ]
+[ "$(file_mode "$unit")" = 600 ]
+[ "$(file_links "$unit")" = 1 ]
+[ "$(file_size "$unit")" = "$expected_bytes" ]
+[ "$(file_digest "$unit")" = "$expected_digest" ]
+`
 
 const INSTALL_USER_SERVICE = `set -eu
 home=$1
@@ -196,6 +253,11 @@ const systemdWord = (word: string): string =>
 const systemctl = (...argv: readonly string[]): readonly string[] =>
   remoteUserCommand(["systemctl", "--user", ...argv])
 
+const userServiceUnitIdentity = (unitText: string) => ({
+  digest: createHash("sha256").update(unitText).digest("hex"),
+  bytes: String(Buffer.byteLength(unitText)),
+})
+
 export type RemoteUserServicePlan = Readonly<{
   daemon: RemoteDaemonPlan
   owner: Readonly<{
@@ -223,6 +285,7 @@ export type RemoteUserServicePlan = Readonly<{
   preflight: Readonly<{
     linger: readonly string[]
     manager: readonly string[]
+    unit: readonly string[]
   }>
   lifecycle: Readonly<{
     daemonReload: readonly string[]
@@ -241,10 +304,7 @@ export const remoteUserServiceInstallCommand = (
   if (!/^[0-9a-f]{32}$/.test(token)) {
     throw new Error("The remote user service installation was refused.")
   }
-  const unitBytes = Buffer.byteLength(plan.service.unitText)
-  const unitDigest = createHash("sha256")
-    .update(plan.service.unitText)
-    .digest("hex")
+  const unitIdentity = userServiceUnitIdentity(plan.service.unitText)
   return [
     "sh",
     "-c",
@@ -254,10 +314,36 @@ export const remoteUserServiceInstallCommand = (
     plan.service.unitDirectory,
     plan.service.unitPath,
     plan.owner.uid,
-    unitDigest,
-    String(unitBytes),
+    unitIdentity.digest,
+    unitIdentity.bytes,
     token,
   ]
+}
+
+export class RemoteUserServicePrerequisiteFailure extends Error {
+  readonly name = "RemoteUserServicePrerequisiteFailure"
+
+  constructor() {
+    super("The remote user service prerequisites were refused.")
+  }
+}
+
+export const proveRemoteUserServicePrerequisites = async (
+  plan: RemoteUserServicePlan,
+  runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+): Promise<void> => {
+  const linger = await runRemote(plan.preflight.linger)
+  if (linger.exitCode !== 0 || linger.stdout !== "yes\n") {
+    throw new RemoteUserServicePrerequisiteFailure()
+  }
+  const manager = await runRemote(plan.preflight.manager)
+  if (manager.exitCode !== 0) {
+    throw new RemoteUserServicePrerequisiteFailure()
+  }
+  const unit = await runRemote(plan.preflight.unit)
+  if (unit.exitCode !== 0) {
+    throw new RemoteUserServicePrerequisiteFailure()
+  }
 }
 
 export class RemoteUserServiceProofFailure extends Error {
@@ -397,6 +483,7 @@ UMask=0077
 [Install]
 WantedBy=default.target
 `
+  const unitIdentity = userServiceUnitIdentity(unitText)
 
   return {
     daemon,
@@ -427,6 +514,18 @@ WantedBy=default.target
         "--value",
       ],
       manager: systemctl("show-environment"),
+      unit: [
+        "/bin/sh",
+        "-c",
+        VALIDATE_USER_SERVICE_UNIT,
+        "tend-user-service-unit-proof",
+        input.remoteHome,
+        unitDirectory,
+        unitPath,
+        input.remoteUid,
+        unitIdentity.digest,
+        unitIdentity.bytes,
+      ],
     },
     lifecycle: {
       daemonReload: systemctl("--no-ask-password", "daemon-reload"),
