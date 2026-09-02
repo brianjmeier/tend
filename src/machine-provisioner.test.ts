@@ -246,10 +246,29 @@ const options = (
   }
 }
 
-test("persistent authority fences current clients before legacy provisioning", async () => {
+test("persistent authority adopts the exact system service without legacy provisioning", async () => {
   const calls: string[][] = []
-  let artifactReads = 0
+  const forwards: Array<[string, string]> = []
+  let descriptorReads = 0
+  let runtimeReads = 0
+  let bundleReads = 0
   let spawned = 0
+  const serviceProof = [
+    "UnitFileState=enabled",
+    "LoadState=loaded",
+    "FragmentPath=/home/brian/.config/systemd/user/dev.michiadas.tend.daemon.service",
+    "DropInPaths=",
+    "NeedDaemonReload=no",
+    "ActiveState=active",
+    "SubState=running",
+    "MainPID=4242",
+  ]
+    .map((line) => `${line}\n`)
+    .join("")
+  const activeIdentity =
+    `active-generation-v1\n` +
+    `runtime ${defaultDescriptor.runtime.sha256} ${defaultDescriptor.runtime.bytes}\n` +
+    `daemon ${defaultDescriptor.daemonBundle.sha256} ${defaultDescriptor.daemonBundle.bytes}\n`
   const connection: SshConnection = {
     id: "brian@dev.internal",
     host: "dev-brian",
@@ -276,23 +295,56 @@ test("persistent authority fences current clients before legacy provisioning", a
       ) {
         return result(0)
       }
+      if (argv[0] === "loginctl") return result(0, "yes\n")
+      if (
+        argv[3] === "tend-user-service-unit-proof" ||
+        argv.includes("show-environment") ||
+        argv[3] === "tend-daemon-process-receipt"
+      ) {
+        return result(0)
+      }
+      if (
+        argv.includes(
+          "--property=UnitFileState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,SubState,MainPID",
+        )
+      ) {
+        return result(0, serviceProof)
+      }
+      if (argv[3] === "tend-active-generation-proof") {
+        return result(0, activeIdentity)
+      }
+      if (argv[0] === "curl") return result(0, health())
       return result(1)
     },
     spawnRemote: async () => {
       spawned += 1
       throw new Error("legacy holder must not start")
     },
-    forward: async () => {},
+    forward: async (local, remote) => {
+      forwards.push([local, remote])
+    },
     wrapAttach: (command) => command,
   }
   const provisioner = createRemoteDaemonProvisioner({
-    ...options(connection, async () => {
-      artifactReads += 1
-      return defaultRuntime
-    }),
+    ...options(connection, async () => defaultRuntime),
+    readArtifactDescriptor: async () => {
+      descriptorReads += 1
+      return defaultDescriptor
+    },
+    readRuntimeArchive: async () => {
+      runtimeReads += 1
+      return defaultRuntimeArchive
+    },
+    readDaemonBundle: async () => {
+      bundleReads += 1
+      return defaultDaemonBundle
+    },
   })
 
-  await expect(provisioner.deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+  await expect(provisioner.deploy()).resolves.toEqual({
+    machineId: "brian@dev.internal",
+    socketPath: "/tmp/tend-ssh-501/remote.sock",
+  })
   expect(
     calls.flatMap((argv) =>
       [
@@ -314,7 +366,15 @@ test("persistent authority fences current clients before legacy provisioning", a
         argv.includes("tend-gate-prepare") || argv.includes("tend-start"),
     ),
   ).toBe(false)
-  expect({ artifactReads, spawned }).toEqual({ artifactReads: 0, spawned: 0 })
+  expect({ descriptorReads, runtimeReads, bundleReads, spawned }).toEqual({
+    descriptorReads: 1,
+    runtimeReads: 0,
+    bundleReads: 0,
+    spawned: 0,
+  })
+  expect(forwards).toEqual([
+    ["/tmp/tend-ssh-501/remote.sock", "/tmp/tend-daemon-1000/tend.sock"],
+  ])
   const homeProbe = calls.find((argv) => argv.includes("tend-user-home-probe"))
   expect(homeProbe).toEqual([
     "/bin/sh",

@@ -47,6 +47,7 @@ import {
   remoteDaemonHealthCommand,
 } from "./remote-daemon-health"
 import { EXACT_ACTIVE_REMOTE_DAEMON_PROCESS } from "./remote-daemon-process-identity"
+import { provePersistentRemoteDaemonAdoption } from "./persistent-remote-daemon-adoption"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
@@ -1718,9 +1719,29 @@ export const createRemoteDaemonProvisioner = (options: {
         throw unavailable(options.connection.id)
       }
       if (fence.authority === "persistent") {
-        /* The sealed runtime is now safe from legacy entry. The next cutover
-           slice owns systemd artifact convergence and health adoption. */
-        throw unavailable(options.connection.id)
+        try {
+          const desired = await readDesiredArtifact()
+          await provePersistentRemoteDaemonAdoption(
+            {
+              service: fence.service,
+              expectedActiveIdentity: {
+                runtimeDigest: desired.descriptor.runtime.sha256,
+                runtimeBytes: desired.descriptor.runtime.bytes,
+                bundleDigest: desired.descriptor.daemonBundle.sha256,
+                bundleBytes: desired.descriptor.daemonBundle.bytes,
+              },
+              expectedHealth: {
+                buildId: options.buildId,
+                generation: desired.generation,
+              },
+            },
+            directRunRemote,
+          )
+        } catch (error) {
+          if (isStoppedCancellation(error)) throw error
+          throw unavailable(options.connection.id)
+        }
+        return forwardDaemon(fence.service.daemon.socket.path)
       }
     }
 
