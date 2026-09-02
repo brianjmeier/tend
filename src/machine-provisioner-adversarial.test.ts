@@ -74,7 +74,7 @@ const artifactHealth = (
   buildId = "0.1.8",
   artifacts = testArtifacts(),
 ) =>
-  JSON.stringify({
+  `${JSON.stringify({
     protocolVersion: 1,
     daemonInstanceId: "remote",
     buildId,
@@ -83,7 +83,7 @@ const artifactHealth = (
       artifacts.descriptor.daemonBundle.sha256,
     ),
     status: "ready",
-  })
+  })}\n200\n`
 
 const connectionWith = (
   run: (
@@ -1019,24 +1019,24 @@ ${signalBehavior}
           if (state === "runtime-wrong-generation") {
             return answer(
               0,
-              JSON.stringify({
+              `${JSON.stringify({
                 protocolVersion: 1,
                 daemonInstanceId: "remote",
                 buildId: "0.1.8",
                 artifactGeneration: "a".repeat(64),
                 status: "ready",
-              }),
+              })}\n200\n`,
             )
           }
           if (state === "runtime-absent-generation") {
             return answer(
               0,
-              JSON.stringify({
+              `${JSON.stringify({
                 protocolVersion: 1,
                 daemonInstanceId: "remote",
                 buildId: "0.1.8",
                 status: "ready",
-              }),
+              })}\n200\n`,
             )
           }
           return answer(7)

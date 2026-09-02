@@ -62,13 +62,13 @@ const health = (
   buildId = "0.1.8",
   artifactGeneration: string | null = defaultGeneration,
 ) =>
-  JSON.stringify({
+  `${JSON.stringify({
     protocolVersion: 1,
     daemonInstanceId: "daemon-remote",
     buildId,
     ...(artifactGeneration === null ? {} : { artifactGeneration }),
     status: "ready",
-  })
+  })}\n200\n`
 
 test("the glibc loader producer runs under the C locale", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-loader-locale-"))
@@ -1097,13 +1097,13 @@ describe("remote Tend daemon provisioning", () => {
         if (argv[0] === "curl") {
           return result(
             0,
-            JSON.stringify({
+            `${JSON.stringify({
               protocolVersion: 1,
               daemonInstanceId: "daemon-remote",
               buildId: "0.1.8",
               ...extension,
               status: "ready",
-            }),
+            })}\n200\n`,
           )
         }
         return result(0)
