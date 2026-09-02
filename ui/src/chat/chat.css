@@ -281,6 +281,44 @@
 .chat-markdown a {
   color: var(--color-accent);
 }
+.chat-markdown__table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+}
+.chat-markdown table {
+  width: 100%;
+  min-width: 36rem;
+  border-collapse: collapse;
+  font-size: var(--text-note);
+  line-height: 1.45;
+}
+.chat-markdown th,
+.chat-markdown td {
+  padding: 7px 10px;
+  border-right: 1px solid var(--color-hairline);
+  border-bottom: 1px solid var(--color-hairline);
+  text-align: left;
+  vertical-align: top;
+}
+.chat-markdown th {
+  background: var(--color-surface-strong);
+  font-weight: 650;
+}
+.chat-markdown th:last-child,
+.chat-markdown td:last-child {
+  border-right: 0;
+}
+.chat-markdown tbody tr:last-child td {
+  border-bottom: 0;
+}
+.chat-markdown .chat-markdown__cell--center {
+  text-align: center;
+}
+.chat-markdown .chat-markdown__cell--right {
+  text-align: right;
+}
 
 /* ————— the trace: the agent's process, one folded row per step ————— */
 

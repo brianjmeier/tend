@@ -5,7 +5,8 @@
  *
  * Deliberately small (the plan's "vendor, don't adopt" decision): paragraphs,
  * headings, unordered/ordered lists, blockquotes, fenced code, inline
- * code/bold/italic/links. No HTML passthrough — model output is untrusted.
+ * code/bold/italic/links, and pipe tables. No HTML passthrough — model output
+ * is untrusted.
  */
 
 import type { ReactNode } from "react"
@@ -62,7 +63,79 @@ type Block =
   | { kind: "heading"; level: number; text: string }
   | { kind: "list"; ordered: boolean; items: string[] }
   | { kind: "quote"; lines: string[] }
+  | { kind: "table"; alignments: TableAlignment[]; rows: string[][] }
   | { kind: "paragraph"; lines: string[] }
+
+type TableAlignment = "left" | "center" | "right" | null
+
+const splitTableRow = (line: string): string[] | null => {
+  const source = line.trim()
+  const cells: string[] = []
+  let cell = ""
+  let codeFence = 0
+  let sawDivider = false
+
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index] ?? ""
+    if (character === "\\" && source[index + 1] === "|") {
+      cell += "|"
+      index += 1
+      continue
+    }
+    if (character === "`") {
+      let run = 1
+      while (source[index + run] === "`") run += 1
+      if (codeFence === 0) codeFence = run
+      else if (codeFence === run) codeFence = 0
+      cell += "`".repeat(run)
+      index += run - 1
+      continue
+    }
+    if (character === "|" && codeFence === 0) {
+      cells.push(cell.trim())
+      cell = ""
+      sawDivider = true
+      continue
+    }
+    cell += character
+  }
+  cells.push(cell.trim())
+
+  if (!sawDivider) return null
+  if (cells[0] === "") cells.shift()
+  if (cells.at(-1) === "") cells.pop()
+  return cells.length > 0 ? cells : null
+}
+
+const tableAlignments = (line: string, width: number): TableAlignment[] | null => {
+  const cells = splitTableRow(line)
+  if (cells === null || cells.length !== width) return null
+  if (!cells.every((cell) => /^:?-{3,}:?$/.test(cell))) return null
+  return cells.map((cell) => {
+    const left = cell.startsWith(":")
+    const right = cell.endsWith(":")
+    if (left && right) return "center"
+    if (right) return "right"
+    if (left) return "left"
+    return null
+  })
+}
+
+const normalizeTableRow = (cells: string[], width: number): string[] =>
+  Array.from({ length: width }, (_, index) => cells[index] ?? "")
+
+const tableStart = (
+  lines: string[],
+  index: number,
+): { header: string[]; alignments: TableAlignment[] } | null => {
+  const header = splitTableRow(lines[index] ?? "")
+  if (header === null) return null
+  const alignments = tableAlignments(lines[index + 1] ?? "", header.length)
+  return alignments === null ? null : { header, alignments }
+}
+
+const tableCellClass = (alignment: TableAlignment): string | undefined =>
+  alignment === null ? undefined : `chat-markdown__cell--${alignment}`
 
 const parseBlocks = (markdown: string): Block[] => {
   const blocks: Block[] = []
@@ -120,6 +193,19 @@ const parseBlocks = (markdown: string): Block[] => {
       blocks.push({ kind: "quote", lines: body })
       continue
     }
+    const table = tableStart(lines, index)
+    if (table !== null) {
+      const rows = [table.header]
+      index += 2
+      while (index < lines.length) {
+        const row = splitTableRow(lines[index] ?? "")
+        if (row === null) break
+        rows.push(normalizeTableRow(row, table.header.length))
+        index += 1
+      }
+      blocks.push({ kind: "table", alignments: table.alignments, rows })
+      continue
+    }
     if (line.trim() === "") {
       index += 1
       continue
@@ -136,7 +222,8 @@ const parseBlocks = (markdown: string): Block[] => {
         next.startsWith("```") ||
         /^#{1,4}\s/.test(next) ||
         /^\s*([-*]|\d+[.)])\s+/.test(next) ||
-        next.startsWith(">")
+        next.startsWith(">") ||
+        tableStart(lines, index) !== null
       ) {
         break
       }
@@ -186,6 +273,40 @@ export const Markdown = ({ text }: { text: string }): ReactNode => {
             )
           case "quote":
             return <blockquote key={key}>{renderInline(block.lines.join(" "), key)}</blockquote>
+          case "table":
+            return (
+              <div className="chat-markdown__table-scroll" key={key}>
+                <table>
+                  <thead>
+                    <tr>
+                      {(block.rows[0] ?? []).map((cell, cellIndex) => (
+                        <th
+                          className={tableCellClass(block.alignments[cellIndex] ?? null)}
+                          key={`${key}-head-${cellIndex}`}
+                          scope="col"
+                        >
+                          {renderInline(cell, `${key}-head-${cellIndex}`)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {block.rows.slice(1).map((row, rowIndex) => (
+                      <tr key={`${key}-row-${rowIndex}`}>
+                        {row.map((cell, cellIndex) => (
+                          <td
+                            className={tableCellClass(block.alignments[cellIndex] ?? null)}
+                            key={`${key}-row-${rowIndex}-${cellIndex}`}
+                          >
+                            {renderInline(cell, `${key}-row-${rowIndex}-${cellIndex}`)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
           case "paragraph":
             return <p key={key}>{renderInline(block.lines.join(" "), key)}</p>
           default:
