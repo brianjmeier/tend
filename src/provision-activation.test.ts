@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test"
 import {
   prepareActivePairCandidate,
   runActivePairTransaction,
+  runHealthCheckedActivePairActivation,
+  stageActivePairCandidate,
   type ActivePairTransaction,
 } from "./provision-activation"
 
@@ -164,5 +166,222 @@ describe("remote active-pair transaction recovery", () => {
     recover(discarded)
     expect(discarded.active).toBeUndefined()
     expect(discarded.artifactStages).toEqual([])
+  })
+
+  test("health commits the predecessor only after the candidate is proved", async () => {
+    const events: string[] = []
+    const operations = transaction({
+      active: { id: "old", manifest: "durable", bytesValid: true },
+      artifactStages: [],
+      unreferencedArtifacts: [],
+    })
+    await stageActivePairCandidate(operations)
+
+    await expect(
+      runHealthCheckedActivePairActivation({
+        ...operations,
+        startCandidate: async () => {
+          events.push("start candidate")
+          return "candidate-4242"
+        },
+        proveCandidate: async (receipt) => {
+          expect(receipt).toBe("candidate-4242")
+          events.push("prove candidate")
+        },
+        rollbackCandidate: async () => {
+          events.push("rollback candidate")
+        },
+        cleanPrevious: async () => {
+          events.push("clean previous")
+          await operations.cleanPrevious()
+        },
+      }),
+    ).resolves.toEqual({})
+    expect(events).toEqual([
+      "start candidate",
+      "prove candidate",
+      "clean previous",
+    ])
+  })
+
+  test("candidate failure rolls back and retains the primary failure first", async () => {
+    const primary = new Error("candidate health failed")
+    const rollback = new Error("rollback failed")
+    const events: string[] = []
+    const operations = transaction({
+      active: { id: "old", manifest: "durable", bytesValid: true },
+      artifactStages: [],
+      unreferencedArtifacts: [],
+    })
+    await stageActivePairCandidate(operations)
+
+    const failure = await runHealthCheckedActivePairActivation({
+      ...operations,
+      startCandidate: async () => {
+        events.push("start candidate")
+        return "candidate-4242"
+      },
+      proveCandidate: async (receipt) => {
+        expect(receipt).toBe("candidate-4242")
+        events.push("prove candidate")
+        throw primary
+      },
+      rollbackCandidate: async (failure) => {
+        expect(failure).toEqual({
+          phase: "health",
+          cause: primary,
+          receipt: "candidate-4242",
+        })
+        events.push("rollback candidate")
+        throw rollback
+      },
+      cleanPrevious: async () => {
+        events.push("clean previous")
+      },
+    }).catch((error) => error)
+
+    expect(failure).toBeInstanceOf(AggregateError)
+    expect((failure as AggregateError).errors).toEqual([primary, rollback])
+    expect(events).toEqual([
+      "start candidate",
+      "prove candidate",
+      "rollback candidate",
+    ])
+  })
+
+  test.each(["start", "prove"] as const)(
+    "%s failure reports the original failure after successful rollback",
+    async (failureAt) => {
+      const primary = new Error(`${failureAt} failed`)
+      const events: string[] = []
+      const operations = transaction({
+        active: { id: "old", manifest: "durable", bytesValid: true },
+        artifactStages: [],
+        unreferencedArtifacts: [],
+      })
+      await stageActivePairCandidate(operations)
+
+      const failure = await runHealthCheckedActivePairActivation({
+        ...operations,
+        startCandidate: async () => {
+          events.push("start candidate")
+          if (failureAt === "start") throw primary
+          return "candidate-4242"
+        },
+        proveCandidate: async (receipt) => {
+          expect(receipt).toBe("candidate-4242")
+          events.push("prove candidate")
+          if (failureAt === "prove") throw primary
+        },
+        rollbackCandidate: async (failure) => {
+          expect(failure).toEqual(
+            failureAt === "start"
+              ? { phase: "start", cause: primary }
+              : {
+                  phase: "health",
+                  cause: primary,
+                  receipt: "candidate-4242",
+                },
+          )
+          events.push("rollback candidate")
+        },
+        cleanPrevious: async () => {
+          events.push("clean previous")
+        },
+      }).catch((error) => error)
+
+      expect(failure).toBe(primary)
+      expect(events).toEqual([
+        "start candidate",
+        ...(failureAt === "prove" ? ["prove candidate"] : []),
+        "rollback candidate",
+      ])
+    },
+  )
+
+  test.each([
+    ["move", "moveActiveToPrevious"],
+    ["promote", "promoteGeneration"],
+  ] as const)(
+    "a lost response after %s enters rollback before reporting the boundary failure",
+    async (_label, boundary) => {
+      const model: Model = {
+        active: { id: "old", manifest: "durable", bytesValid: true },
+        artifactStages: [],
+        unreferencedArtifacts: [],
+      }
+      const events: string[] = []
+      const operations = transaction(model, boundary)
+      await stageActivePairCandidate(operations)
+
+      const failure = await runHealthCheckedActivePairActivation({
+        ...operations,
+        startCandidate: async () => {
+          events.push("start candidate")
+          return "candidate-4242"
+        },
+        proveCandidate: async () => {
+          events.push("prove candidate")
+        },
+        rollbackCandidate: async (failure) => {
+          expect(failure).toEqual({
+            phase: "activation",
+            cause: new Error(`lost after ${boundary}`),
+          })
+          events.push("rollback candidate")
+          model.active = model.previous
+          model.previous = undefined
+          model.incoming = undefined
+        },
+        cleanPrevious: async () => {
+          events.push("clean previous")
+        },
+      }).catch((error) => error)
+
+      expect(failure).toEqual(new Error(`lost after ${boundary}`))
+      expect(events).toEqual(["rollback candidate"])
+      expect(model).toMatchObject({
+        active: { id: "old", manifest: "durable", bytesValid: true },
+        incoming: undefined,
+        previous: undefined,
+      })
+    },
+  )
+
+  test("cleanup failure is maintenance after exact candidate health", async () => {
+    const maintenanceFailure = new Error("cleanup response lost")
+    const events: string[] = []
+    const operations = transaction({
+      active: { id: "old", manifest: "durable", bytesValid: true },
+      artifactStages: [],
+      unreferencedArtifacts: [],
+    })
+    await stageActivePairCandidate(operations)
+
+    await expect(
+      runHealthCheckedActivePairActivation({
+        ...operations,
+        startCandidate: async () => {
+          events.push("start candidate")
+          return "candidate-4242"
+        },
+        proveCandidate: async (receipt) => {
+          expect(receipt).toBe("candidate-4242")
+          events.push("prove candidate")
+        },
+        rollbackCandidate: async () => {
+          events.push("rollback candidate")
+        },
+        cleanPrevious: async () => {
+          events.push("clean previous")
+          throw maintenanceFailure
+        },
+      }),
+    ).resolves.toEqual({ maintenanceFailure })
+    expect(events).toEqual([
+      "start candidate",
+      "prove candidate",
+      "clean previous",
+    ])
   })
 })
