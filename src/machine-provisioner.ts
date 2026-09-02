@@ -1096,6 +1096,19 @@ export const createRemoteDaemonProvisioner = (options: {
         throw unavailable(options.connection.id)
       }))
 
+  const forwardDaemon = async (
+    socketPath: string,
+  ): Promise<RemoteDaemonChannel> => {
+    if (lifetimeAbort.signal.aborted) throw stoppedCancellation
+    await raceLifetime(() =>
+      options.connection.forward(options.localSocketPath, socketPath),
+    )
+    return {
+      machineId: options.connection.id,
+      socketPath: options.localSocketPath,
+    }
+  }
+
   const requireSuccess = async (
     argv: readonly string[],
     runOptions?: Parameters<SshConnection["runRemote"]>[1],
@@ -2136,14 +2149,7 @@ export const createRemoteDaemonProvisioner = (options: {
         }
       },
     })
-    if (lifetimeAbort.signal.aborted) throw stoppedCancellation
-    await raceLifetime(() =>
-      options.connection.forward(options.localSocketPath, socketPath),
-    )
-    return {
-      machineId: options.connection.id,
-      socketPath: options.localSocketPath,
-    }
+    return forwardDaemon(socketPath)
   }
 
   return {
