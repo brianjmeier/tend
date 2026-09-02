@@ -29,10 +29,7 @@ import {
   type LinuxArtifactDescriptor,
 } from "./artifact-generation"
 import {
-  decodeArtifactGeneration,
-  hasExactKeys,
   isBuildIdentity,
-  isRecord,
   type ArtifactGeneration,
 } from "./wire-vocabulary"
 import {
@@ -45,6 +42,10 @@ import { ASSERT_EXACT_EMPTY_PROVISION_GATE } from "./provision-gate-seal"
 import { HOLD_TRANSACTION_LOCK } from "./provision-lock-holder"
 import { runTransactionCommand } from "./provision-lock-runner"
 import { prepareCurrentClientProvisionFence } from "./current-client-provision-fence"
+import {
+  decodeRemoteDaemonHealthIdentity,
+  remoteDaemonHealthCommand,
+} from "./remote-daemon-health"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
@@ -1016,64 +1017,6 @@ const homeFromPasswdRecord = (
     : undefined
 }
 
-type RemoteDaemonIdentity = Readonly<{
-  buildId: string
-  artifactGeneration?: ArtifactGeneration
-}>
-
-const healthIdentity = (
-  result: SshCommandResult,
-): RemoteDaemonIdentity | undefined => {
-  if (result.exitCode !== 0 || result.stdout.length > 16_384) return undefined
-  try {
-    const value: unknown = JSON.parse(result.stdout)
-    if (!isRecord(value)) return undefined
-    const carriesGeneration = Object.prototype.hasOwnProperty.call(
-      value,
-      "artifactGeneration",
-    )
-    const artifactGeneration = carriesGeneration
-      ? decodeArtifactGeneration(value.artifactGeneration)
-      : undefined
-    if (
-      !hasExactKeys(value, [
-        "protocolVersion",
-        "daemonInstanceId",
-        "buildId",
-        ...(carriesGeneration ? ["artifactGeneration"] : []),
-        "status",
-      ]) ||
-      value.protocolVersion !== 1 ||
-      typeof value.daemonInstanceId !== "string" ||
-      value.daemonInstanceId.length === 0 ||
-      value.daemonInstanceId.length > 128 ||
-      value.daemonInstanceId.trim() !== value.daemonInstanceId ||
-      !isBuildIdentity(value.buildId) ||
-      (carriesGeneration && artifactGeneration === undefined) ||
-      value.status !== "ready"
-    ) {
-      return undefined
-    }
-    return {
-      buildId: value.buildId,
-      ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
-    }
-  } catch {
-    return undefined
-  }
-}
-
-const healthCommand = (socketPath: string): readonly string[] => [
-  "curl",
-  "--silent",
-  "--show-error",
-  "--max-time",
-  "1",
-  "--unix-socket",
-  socketPath,
-  "http://localhost/v1/health",
-]
-
 export const createRemoteDaemonProvisioner = (options: {
   readonly connection: SshConnection
   readonly buildId: string
@@ -1206,9 +1149,9 @@ export const createRemoteDaemonProvisioner = (options: {
     lockToken: string,
     beforeRecoveryMutation: () => Promise<void>,
   ): Promise<"missing" | "matching" | "mismatch"> => {
-    const answer = await runRemote(healthCommand(plan.socket.path))
+    const answer = await runRemote(remoteDaemonHealthCommand(plan.socket.path))
     if (answer.exitCode === 0) {
-      const identity = healthIdentity(answer)
+      const identity = decodeRemoteDaemonHealthIdentity(answer)
       if (identity === undefined) throw unavailable(options.connection.id)
       const desired = await readDesiredArtifact()
       return identity.buildId === options.buildId &&
@@ -1242,9 +1185,9 @@ export const createRemoteDaemonProvisioner = (options: {
   const awaitStarted = async (socketPath: string): Promise<void> => {
     const backoff = startPollBackoff()
     for (let attempt = 0; attempt < 30; attempt += 1) {
-      const answer = await runRemote(healthCommand(socketPath))
+      const answer = await runRemote(remoteDaemonHealthCommand(socketPath))
       if (answer.exitCode === 0) {
-        const identity = healthIdentity(answer)
+        const identity = decodeRemoteDaemonHealthIdentity(answer)
         const desired = await readDesiredArtifact()
         if (
           identity?.buildId === options.buildId &&
