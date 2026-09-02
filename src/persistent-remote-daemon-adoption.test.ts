@@ -5,7 +5,12 @@ import { remoteDaemonProcessReceiptCommand } from "./remote-daemon-process-ident
 import { createRemoteUserServicePlan } from "./remote-user-service"
 import { decodeArtifactGeneration } from "./wire-vocabulary"
 import { READ_ACTIVE_GENERATION_IDENTITY } from "./provision-activation-filesystem"
-import { provePersistentRemoteDaemonAdoption } from "./persistent-remote-daemon-adoption"
+import { deriveArtifactGeneration } from "./artifact-generation"
+import {
+  observePersistentRemoteDaemon,
+  observePersistentRemoteDaemonStanding,
+  provePersistentRemoteDaemonAdoption,
+} from "./persistent-remote-daemon-adoption"
 
 const generation = decodeArtifactGeneration("a".repeat(64))!
 const activeIdentity = {
@@ -14,6 +19,10 @@ const activeIdentity = {
   bundleDigest: "c".repeat(64),
   bundleBytes: 6_789,
 }
+const observedGeneration = deriveArtifactGeneration(
+  activeIdentity.runtimeDigest,
+  activeIdentity.bundleDigest,
+)
 
 const serviceProofSnapshot = (
   plan: ReturnType<typeof createRemoteUserServicePlan>,
@@ -119,6 +128,78 @@ describe("persistent remote daemon adoption", () => {
     ).resolves.toEqual({ mainPid: "4242" })
     expect(calls).toEqual(expectedCalls)
     expect(answers).toHaveLength(0)
+  })
+
+  test("one internally consistent older service is observable without desired-build equality", async () => {
+    const { answers, expectedCalls, service } = fixture()
+    answers[6] = {
+      exitCode: 0,
+      stdout: health({
+        buildId: "0.1.7",
+        artifactGeneration: observedGeneration,
+      }),
+      stderr: "",
+    }
+    const calls: Array<readonly string[]> = []
+
+    await expect(
+      observePersistentRemoteDaemon(service, async (argv) => {
+        calls.push(argv)
+        const answer = answers.shift()
+        if (answer === undefined) throw new Error("unexpected command")
+        return answer
+      }),
+    ).resolves.toEqual({
+      mainPid: "4242",
+      activeIdentity,
+      health: { buildId: "0.1.7", generation: observedGeneration },
+    })
+    expect(calls).toEqual(expectedCalls)
+    expect(answers).toHaveLength(0)
+  })
+
+  test("standing observation proves a stable service and active generation without trusting health", async () => {
+    const current = fixture()
+    const standingAnswers = [
+      ...current.answers.slice(0, 6),
+      ...current.answers.slice(7),
+    ]
+    const standingCalls = [
+      ...current.expectedCalls.slice(0, 6),
+      ...current.expectedCalls.slice(7),
+    ]
+    const calls: Array<readonly string[]> = []
+
+    await expect(
+      observePersistentRemoteDaemonStanding(current.service, async (argv) => {
+        calls.push(argv)
+        const answer = standingAnswers.shift()
+        if (answer === undefined) throw new Error("unexpected command")
+        return answer
+      }),
+    ).resolves.toEqual({ mainPid: "4242", activeIdentity })
+    expect(calls).toEqual(standingCalls)
+    expect(standingAnswers).toHaveLength(0)
+  })
+
+  test("active and health generation disagreement is refused before mutation admission", async () => {
+    const { answers, expectedCalls, service } = fixture()
+    answers[6] = {
+      exitCode: 0,
+      stdout: health({ artifactGeneration: "d".repeat(64) }),
+      stderr: "",
+    }
+    const calls: Array<readonly string[]> = []
+
+    await expect(
+      observePersistentRemoteDaemon(service, async (argv) => {
+        calls.push(argv)
+        const answer = answers.shift()
+        if (answer === undefined) throw new Error("unexpected command")
+        return answer
+      }),
+    ).rejects.toThrow()
+    expect(calls).toEqual(expectedCalls.slice(0, 7))
   })
 
   test.each([

@@ -329,6 +329,56 @@ describe("the shipped Pi program adapter", () => {
     })
   })
 
+  test("an obsolete self-kill guess teaches the durable archive path", async () => {
+    const asked: string[] = []
+    const wire: TendPiWire = {
+      listTools: async () => ({
+        tools: [
+          {
+            name: "sessions.archive",
+            description: "Archive this session and preserve its record.",
+            input: { type: "object", additionalProperties: false },
+          },
+          {
+            name: "sessions.send",
+            description: "Send mail to another session.",
+            input: { type: "object", additionalProperties: false },
+          },
+        ],
+      }),
+      invoke: async (name) => {
+        asked.push(name)
+        throw Object.assign(new Error("not in reach"), {
+          name: "TendPiRefusal",
+        })
+      },
+      watch: () => () => {},
+    }
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+    })(fakePi(handlers, registrations, [["read"]]))
+    await handlers.session_start?.()
+
+    expect(
+      await rejectedMessage(
+        registrations[0]!.execute(
+          "obsolete-self-kill",
+          { command: "sessions.kill", input: {} },
+          undefined,
+        ),
+      ),
+    ).toBe(
+      'No command "sessions.kill" in this session\'s catalogue. To finish without discarding its record, call sessions.archive with {}. Durable mail does not wake a resting session; lifecycle authority over another session must come from a context action in this session\'s catalogue.',
+    )
+    expect(asked).toEqual(["sessions.kill"])
+  })
+
   test("keeps malformed daemon refusal bodies opaque", async () => {
     await withDefaultWireTool(async (tool, { reply }) => {
       const malformed = [

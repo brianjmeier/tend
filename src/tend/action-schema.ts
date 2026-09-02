@@ -265,8 +265,17 @@ const decodeActionProperties = (
   for (const [key, node] of Object.entries(schema)) {
     const propertyPath = path === undefined ? key : `${path}.${key}`
     if (!Object.hasOwn(value, key)) {
-      if (normalize(node).optional !== true) {
-        speakably(`The input is missing "${propertyPath}".`)
+      const shape = normalize(node)
+      if (shape.optional !== true) {
+        const choice =
+          "enum" in shape && shape.enum !== undefined
+            ? ` Choose one of ${shape.enum.map((member) => JSON.stringify(member)).join(" or ")}.`
+            : ""
+        const meaning =
+          shape.description === undefined ? "" : ` ${shape.description}`
+        speakably(
+          `The input is missing "${propertyPath}".${choice}${meaning}`,
+        )
       }
       continue
     }
@@ -322,6 +331,11 @@ const decodeToolNode = (
         continue
       }
       if (schema.additionalProperties === false) {
+        if (path === "sessions.archive") {
+          speakably(
+            'sessions.archive archives this session and takes no input; call it with {}. Durable mail does not wake a resting session; lifecycle authority over another session must come from a context action in this session\'s catalogue.',
+          )
+        }
         if (path === "sessions.spawn.launch") {
           speakably(`The launch does not know the key "${key}".`)
         }

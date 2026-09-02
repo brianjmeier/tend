@@ -631,12 +631,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   const carry = async (request: Request, route: Route, address: string, ticket?: string): Promise<Response> => {
     if (
       route.kind === "machine" &&
-      (
-        !route.path.startsWith("/v1/") ||
-        route.path === "/v1/pair" ||
-        route.path === "/v1/session" ||
-        route.path.startsWith("/v1/session/")
-      )
+      route.path === "/v1/pair"
     ) {
       return new Response(null, { status: 404 })
     }

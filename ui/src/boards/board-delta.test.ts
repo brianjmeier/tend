@@ -5,6 +5,7 @@ import { TEND_BOARD_DELTA_HEADER } from "../../../src/program-adapters/tend-boar
 import {
   BOARD_DELTA_HEADER,
   describeBoards,
+  shapeLine,
   speakWithBoards,
   splitBoardDelta,
   withBoardDelta,
@@ -34,6 +35,18 @@ const rect = (id: string, x: number, text?: string) => ({
 })
 
 describe("describeBoards", () => {
+  test("a curved arrow names its intermediate route in the board delta", () => {
+    expect(
+      shapeLine({
+        id: "curve",
+        kind: "arrow",
+        from: { x: 0, y: 0 },
+        to: { x: 240, y: 0 },
+        points: [{ x: 80, y: -40 }, { x: 160, y: 60 }],
+      }),
+    ).toBe("curve arrow 0,0 → 240,0 via 2 points")
+  })
+
   test("the header is the daemon's; nothing seen lists the whole board, one line per shape", () => {
     expect(BOARD_DELTA_HEADER).toBe(TEND_BOARD_DELTA_HEADER)
     const delta = describeBoards(

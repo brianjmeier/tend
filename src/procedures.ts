@@ -202,12 +202,7 @@ export const buildProcedures = (options: {
       return user.spawnInto(contextId, spawn)
     },
     "sessions.kill": async (input, execution) => {
-      if (execution?.caller?.kind === "agent") {
-        await options.sessions
-          .agentVerbs(execution.caller.sessionId, execution.caller.token)
-          .kill()
-        return
-      }
+      requireUser(execution)
       await user.kill((input as Record<string, unknown>).id as string)
     },
     "sessions.revive": async (input, execution) => {
@@ -231,7 +226,12 @@ export const buildProcedures = (options: {
       }
     },
     "sessions.archive": async (input, execution) => {
-      requireUser(execution)
+      if (execution?.caller?.kind === "agent") {
+        await options.sessions
+          .agentVerbs(execution.caller.sessionId, execution.caller.token)
+          .archive()
+        return
+      }
       await user.archive((input as Record<string, unknown>).id as string)
     },
     "sessions.restore": async (input, execution) => {

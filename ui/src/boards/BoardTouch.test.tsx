@@ -96,6 +96,17 @@ describe("before any pen has been seen", () => {
     expect(it.patches.length).toBe(1)
     expect((it.patches[0]!.ops[0] as { shape: { kind: string } }).shape.kind).toBe("path")
   })
+
+  test("smart draw is in the phone palette and a finger can sketch a shape", () => {
+    const it = world()
+    const view = render(<BoardScreen viewer={TEST_HAND} client={it.client} session={session()} companion="phone" />)
+    fireEvent.click(view.getByRole("button", { name: "Smart draw" }))
+    const svg = view.getByRole("img", { name: "rollout" })
+    fireEvent.pointerDown(svg, { ...finger(1), clientX: 300, clientY: 300 })
+    fireEvent.pointerMove(svg, { ...finger(1), clientX: 350, clientY: 301 })
+    fireEvent.pointerUp(svg, { ...finger(1), clientX: 400, clientY: 300, buttons: 0 })
+    expect((it.patches[0]!.ops[0] as { shape: { kind: string } }).shape.kind).toBe("line")
+  })
 })
 
 describe("once a pen has been seen", () => {
@@ -178,6 +189,16 @@ describe("the pen's pressure and its hover", () => {
     expect(svg.parentElement?.querySelector("[data-pen-hover]")).not.toBeNull()
     fireEvent.pointerLeave(svg)
     expect(svg.parentElement?.querySelector("[data-pen-hover]")).toBeNull()
+  })
+
+  test("an uncertain smart stroke keeps the pen's pressure when it remains freehand", () => {
+    const it = world()
+    const { view, svg } = open(it)
+    fireEvent.click(view.getByRole("button", { name: "Smart draw" }))
+    stroke(svg, pen(), { pressure: 1 })
+    const shape = (it.patches[0]!.ops[0] as { shape: { kind: string; width?: number } }).shape
+    expect(shape.kind).toBe("path")
+    expect(shape.width).toBe(2.5)
   })
 })
 

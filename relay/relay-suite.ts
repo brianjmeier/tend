@@ -369,7 +369,7 @@ export const runRelaySuite = (
     )
 
     test.if(facts.machineRoutes === true)(
-      "a machine route carries daemon APIs but cannot serve or acquire installation authority",
+      "a machine route carries its phone app and sessions but cannot acquire pairing authority",
       async () => {
         const relay = await relayOn()
         const base = `${relay.url}/i/${INSTALLATION_A}/m/${MACHINE_A}`
@@ -388,12 +388,15 @@ export const runRelaySuite = (
         for (const request of [
           new Request(`${base}/`),
           new Request(`${base}/app.js`),
-          new Request(`${base}/v1/pair`, { method: "POST", headers: fromOwnShell }),
           new Request(`${base}/v1/session`, { method: "POST", headers: fromOwnShell }),
           new Request(`${base}/v1/session/nonce`, { headers: fromOwnShell }),
         ]) {
-          expect((await fetch(request)).status).toBe(404)
+          expect(await (await fetch(request)).text()).toBe("machine API")
         }
+        expect((await fetch(`${base}/v1/pair`, {
+          method: "POST",
+          headers: fromOwnShell,
+        })).status).toBe(404)
         expect(await (
           await fetch(`${base}/v1/health`, { headers: fromOwnShell })
         ).text()).toBe("machine API")
@@ -403,6 +406,10 @@ export const runRelaySuite = (
           })
         ).text()).toBe("machine API")
         expect(seen).toEqual([
+          "/",
+          "/app.js",
+          "/v1/session",
+          "/v1/session/nonce",
           "/v1/health",
           "/v1/sessions/session-1/conversation/stream",
         ])

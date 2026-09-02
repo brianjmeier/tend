@@ -702,6 +702,10 @@ cannot claim another route.
 
 **Status:** Accepted on 2026-09-01.
 
+The application/static/session restriction below is superseded by D038. The
+tagged route, pre-enrollment, transport credential, and pairing restrictions
+remain in force.
+
 **Decision:** The direct-machine wire is additive; it does not overload or
 reinterpret legacy A. A legacy home continues to authenticate byte-for-byte
 with `{ t: "auth", hostId, secret, generation? }` and remains reachable at
@@ -751,7 +755,7 @@ and Worker reconstruction. Legacy `/h` behavior and bytes remain unchanged.
 
 ## D023 — Machine relay endpoints carry daemon APIs, not installation authority
 
-**Status:** Accepted on 2026-09-01.
+**Status:** Superseded by D038 on 2026-09-02.
 
 **Decision:** The relay enforces the D022 machine boundary before forwarding a
 request. A machine route carries `/v1/` daemon APIs, including context-scoped
@@ -1585,6 +1589,289 @@ valid incoming generations refuse without moving, deleting, or rewriting
 either candidate. A partial failing generation inventory and an asymmetric
 manifest digest both fail closed without selecting a winner. Existing local
 and legacy provisioner suites remain green.
+
+## D037 — The sole pre-product install may use a maintenance bootstrap
+
+**Status:** Accepted on 2026-09-02.
+
+**Decision:** Tend's one existing pre-product remote install may cross from the
+legacy direct launcher to D028's persistent devbox service through an explicit,
+idempotent maintenance bootstrap. The operator accepts a short outage. The
+bootstrap reuses the durable migration, machine-enrollment, service-install,
+and exact-health primitives already required for new installs; it does not add
+a second migration protocol or promise a live mixed-version handoff. It
+publishes and validates persistent authority before retiring volatile legacy
+state, and stops with evidence when that authority cannot be proven. It never
+copies persistent state backward.
+
+This exception is migration policy, not product behavior. New remote contexts
+must automatically enroll and install their owning devbox endpoint. Local-only
+installs never run the bootstrap and keep the existing `/h/<home>` phone path
+unchanged. Seamless legacy cutover, polished rollback, credential rotation,
+and multi-version migration UX are deferred until there is more than one
+installed user to migrate.
+
+The maintenance command has two explicit runs. The first uses the live Mac home
+only to enroll the immutable machine route and prepares an inert service and
+artifact generation. It refuses the one-way boundary while the Mac Tend app is
+running. For the second run the operator also temporarily moves the known
+`/Applications/Tend.app` bundle aside; an observed quit was followed by an
+automatic relaunch during migration, so one process snapshot alone is not a
+sufficient maintenance boundary. The command proves both the generic Tend
+process/SSH-owner absence and the default bundle absence, then stops the exact
+legacy daemon, migrates under the persistent gate, installs the machine
+credential and relay location, restarts the user service, and proves the phone
+app, session door, and daemon routes through the relay. The bundle is restored
+only after that proof. Every interrupted persistent migration reruns the
+migration's existing adoption path so a missing receipt cannot strand the
+service.
+
+For this sole install, the bootstrap takes one validated snapshot of the Mac's
+enabled gateway document and installs it as the devbox's temporary device
+authority after durable-state migration. The legacy remote state did not own a
+gateway document. The staged snapshot contains the paired devices' public
+grants but deliberately omits the Mac home identity and secret; phone private
+keys remain only on their phones. The independently enrolled machine
+credential is the devbox's only relay carrier. Pairing is refused on a machine
+route. The command prints one direct machine URL that an already-paired phone
+can open and bookmark without a scan or login. A hosted installation shell,
+automatic route discovery, grant synchronization/revocation, and mixed
+Mac-plus-devbox federation remain the fresh-install product path, not promises
+of this one-user migration exception.
+
+**Why:** Building a general zero-downtime migration framework for one known
+installation delays the actual `Phone → Relay → Devbox` reach without
+improving the fresh-install path. A visible maintenance command is smaller,
+recoverable from the proven durable authority (and this install's explicit
+salvage copy), and honest about the only migration that currently exists.
+
+**Behavioral proof required:** A legacy devbox bootstrap produces one private
+persistent state tree and credential, one enabled lingering user service, and
+one relay-routable daemon with the same remote contexts. Re-running it adopts
+the exact installed identity without remigration or reminting. A failure never
+reports success or mutates a local-only install. A failure before receipt
+publication leaves legacy state intact; success retires it as specified by
+D043.
+
+## D038 — The maintenance machine serves a phone door but never pairing authority
+
+**Status:** Accepted on 2026-09-02 for D037's sole pre-product install.
+
+**Decision:** D037's direct remote-context path is uniformly
+`Phone → Relay → owning machine`. Its pre-enrolled machine route may therefore
+carry the bundled phone application, singular device-session routes, and the
+daemon APIs in addition to context-specific streams. `/v1/pair` remains a
+relay-enforced `404` and is also refused by the machine gateway. Legacy
+`/h/<home>/…` routing and local-only installs are unchanged. The relay wire can
+carry these paths, but automatic multi-machine setup must not install this
+temporary machine phone door until the isolation below is resolved.
+
+A machine phone door holds the installation's paired-device public grants and
+no home identity or home relay secret. A phone proves its existing private key
+against a fresh nonce from that machine; the resulting cookie is path-scoped to
+that exact `/i/<installation>/m/<machine>/` route. The independently fenced
+machine credential is the endpoint's only transport credential. The machine
+cannot advertise pairing codes, mutate the installation device ledger,
+authenticate a home route directly, or claim a peer machine route directly.
+
+This deliberately trusts the sole devbox to serve the UI through which its own
+contexts are used. All relay paths currently share one browser origin. A
+compromised machine-served script could therefore use the phone's
+non-extractable IndexedDB signing key, without exporting its bytes, to answer a
+nonce from a home or peer path. Path-scoped cookies do not prevent that. The
+known install has no peer devbox and accepts this temporary risk; it is not the
+promised multi-machine isolation of D021. Before general automatic setup, the
+trusted installation shell and phone credentials must become origin- or
+audience-isolated while the data path remains direct to each owning machine.
+
+**Why:** Requiring a separate hosted installation shell before a paired phone
+can open one remote context makes the critical reconnect depend on an
+unfinished directory product. Serving the exact machine-scoped door makes the
+route work now and preserves the simpler ownership invariant the product chose:
+the phone talks to the process that owns the context. Pairing remains the
+installation boundary rather than silently moving onto the devbox.
+
+**Supersedes and refines:** D023 is superseded for the D037 install. D021 and
+D022 are temporarily relaxed where they prohibited machine-served
+application/session routes. Their installation pairing, route fencing, and
+opaque identity requirements remain valid; D021's peer-compromise isolation is
+explicitly not met by this shortcut and remains a release gate for general
+multi-machine activation.
+
+**Behavioral proof required:** With the Mac absent, an already-paired P-256
+phone opens the machine app, obtains a nonce and route-scoped session, and
+reaches RPC plus board data. The same machine route returns `404` for pairing,
+an unpaired request returns `401`, and a restart reconnects the same fenced
+machine identity. A local-only install still serves its unchanged home route.
+
+## D039 — Migration preserves already-missing exited archive transcripts
+
+**Status:** Accepted on 2026-09-02.
+
+**Decision:** Legacy state may contain an exited archived conversation whose
+transcript file was already removed. Durable migration preserves that archive's
+metadata and rewritten persistent path without fabricating transcript bytes.
+Published-state validation permits this absence only when the record is both
+archived and exited. A missing transcript for any live context session still
+refuses the entire migration and leaves legacy authority intact.
+
+**Why:** The sole real legacy state contains one such exited archive. Creating
+an empty file would invent user data; deleting the archive record would lose
+metadata. Preserving the exact pre-existing absence is the only lossless
+translation, while keeping the stronger invariant for sessions that can still
+be resumed or acted upon.
+
+**Behavioral proof required:** Migration succeeds with an absent exited archive
+transcript, retains the rewritten archive record, and does not create a target
+file. The same absence in a live context session fails before publication.
+
+## D040 — Maintenance readiness allows context-heavy route startup
+
+**Status:** Accepted on 2026-09-02 for D037's maintenance bootstrap.
+
+**Decision:** A healthy persistent daemon may need up to three minutes after a
+restart to restore existing remote context processes and establish its first
+hosted machine uplink. D037's bootstrap therefore keeps retrying the public
+machine route for that bounded window. It does not relax acceptance: success
+still requires the expected build and artifact generation, gateway mode, a
+working nonce route, an unauthenticated board refusal, disabled pairing, and
+the bundled HTML application.
+
+The sole legacy migration may also retain exact, non-authoritative transition
+artifacts under explicit rollback names. In particular, after the Mac client
+is quarantined and the old daemon, lock, and socket are proven absent, its
+expected empty runtime gate may be moved aside so the persistent service can
+reconstruct the permanent sealed pair. This is an operator action for D037,
+not a second automatic migration protocol. Fresh remote installs begin on the
+persistent path and local-only installs never enter this flow.
+
+**Why:** The real migrated installation restores enough context processes that
+the public route appeared after the old ten-second window, even though systemd
+and the local daemon were already healthy. Reporting migration failure in that
+state is a false negative. Reusing the strict end-to-end probes with a larger
+bounded window proves the user-visible outcome without adding readiness state.
+
+**Behavioral proof required:** A route that remains offline for fifteen seconds
+after restart and then serves the exact app/session/daemon contract succeeds.
+The existing strict route assertions remain the only success condition.
+
+## D041 — The portable daemon owns a compressed phone application
+
+**Status:** Accepted on 2026-09-02.
+
+**Decision:** Both native and portable Linux daemon builds embed the exact
+mobile distribution as independently gzip-compressed, base64-encoded file
+bytes. The runtime inflates a requested file into a response body; it never
+depends on a build-machine path. The Linux daemon bundle remains bounded, with
+its artifact limit raised from 1 MiB to 2 MiB to carry both the daemon and the
+mobile application. Existing digest, byte-count, owner, mode, and transport
+validation applies to the enlarged bundle unchanged.
+
+**Why:** Bun's compiled native file loader can resolve embedded build paths,
+but the separately transferred Linux `.mjs` cannot. The real machine route
+therefore passed health and session checks while returning “phone app was not
+built.” Inline compressed bytes make the single transferred artifact portable;
+2 MiB is the smallest round binary bound that fits the already near-1-MiB
+daemon plus the compressed current app without removing the existing cap.
+
+**Behavioral proof required:** Embedded text and binary files survive without
+their source paths and decode byte-for-byte. A production sidecar build embeds
+the mobile distribution in both daemon targets, fits the 2 MiB descriptor
+bound, and the hosted machine root serves HTML rather than the missing-app
+response.
+
+## D042 — Persistent devboxes upgrade through their standing systemd owner
+
+**Status:** Accepted on 2026-09-02.
+
+**Decision:** A current Mac client distinguishes an exact-current persistent
+devbox service from an exact-outdated one. Exact-current remains a read-only
+adoption. Exact-outdated is admitted only after the unit, stable main process,
+active generation, and health generation agree with each other; a generic
+adoption failure is never treated as permission to mutate.
+
+The outdated service upgrades under its existing persistent provision lock.
+Tend stages the packaged artifacts, stops the exact systemd user unit, retains
+the previous active generation, publishes the candidate, and starts that same
+unit. Stopping before the filesystem swap is part of the protocol: every
+pre-start crash state is quiescent, so a fresh client never has to interpret an
+old process running from a renamed generation. Only an exact candidate
+service/process/active/health proof permits previous-generation cleanup and
+socket forwarding. Candidate start or health failure stops the unit, restores
+the byte-bound predecessor, starts and proves it, and still reports the
+candidate failure.
+
+A fresh deployment also resumes the three durable interruption states under
+the same lock. Missing active restores its sole valid predecessor; a promoted
+desired candidate with a quiescent unit and sole predecessor rolls back before
+retry; and a healthy desired service with retained predecessor custody commits
+that predecessor before forwarding. A running unhealthy candidate may roll
+back only after its exact unit, stable PID, process receipt, desired active
+bytes, and sole predecessor are all proved. The ordinary systemd
+`activating/auto-restart` and transient `failed/failed` restart states are
+admitted only with no main process, exact desired active bytes, and sole
+predecessor custody; under the lock Tend re-proves the exact unit bytes, stops
+it, proves stable `inactive/dead` quiescence, and restores. A
+unit prerequisite failure is terminal for that attempt and can never fall
+through into a lifecycle-state recovery branch. When a later build finds a healthy
+older active with retained custody, that exact health is the prior cutover's
+commit: Tend cleans the sole predecessor before beginning the next upgrade.
+Ambiguous custody remains mutation-free. Persistent authority never uses
+direct PID retirement or the detached legacy launcher. Legacy remote
+provisioning and local-computer phone routing are unchanged.
+
+**Why:** Persistent authority is the durable Mac-off path, but the current
+client previously implemented it as exact-adopt-only. Installing a newer Mac
+app therefore turned a healthy older devbox into “machine unreachable” before
+any updater ran. Reusing the existing artifact transaction while adapting only
+activation to systemd preserves one supervisor and the rollback custody the
+transaction already models.
+
+**Behavioral proof required:** An exact old service upgrades in the order
+systemd stop, publish, systemd start, exact proof, cleanup, and forward, with no
+direct retire or detached start. Candidate health failure stops the unit,
+restores and proves the predecessor, never cleans rollback custody, and never
+forwards. Fresh provisioner instances converge after losing the client at the
+move, promote, healthy-start, and restart-backoff boundaries. A healthy middle
+generation commits an older retained predecessor before upgrading to the next
+generation. Exact-current adoption remains metadata-only, inconsistent
+persistent custody remains mutation-free, and the existing legacy and local
+suites remain green.
+
+## D043 — Persistent migration retires volatile session state
+
+**Status:** Accepted on 2026-09-02.
+
+**Decision:** A persistent remote daemon keeps its socket and retired legacy
+provisioning fence under `/tmp/tend-daemon-<uid>`, but no session or hosted
+context state. The authoritative `state-document.json`, conversation
+transcripts, hosted contexts and staging, context pins, gateway document, and
+relay address live only under the daemon's private persistent state directory.
+
+The v1 migration retires those exact legacy state entries only after the
+persistent generation, migration marker, and receipt have all been validated.
+It performs the same idempotent retirement when adopting an already-published
+persistent authority, which repairs installs migrated by an earlier build.
+The runtime root itself and its socket, lock, gate, active executable, artifact
+cache, and derived adapters remain untouched. A linked, foreign-owned, or
+wrong-kind legacy entry refuses retirement rather than following or deleting
+it.
+
+**Why:** Copying state to persistent storage fixed future writes but left a
+complete stale session tree in `/tmp`. Besides violating the durability model,
+that duplicate made the old volatile layout appear authoritative during
+incident diagnosis. Receipt-first retirement preserves the crash boundary: a
+failure before durable authority leaves legacy state intact, while a failure
+during retirement retries from the already-proven persistent side.
+
+**Behavioral proof required:** Initial publication and later adoption both
+remove only the exact legacy state entries while persistent transcripts remain
+readable and runtime-only files survive. A symlinked legacy entry is refused
+without touching its target. Failures before state or receipt publication keep
+the legacy source intact. On the real devbox, no transcript or state document
+remains below `/tmp/tend-daemon-<uid>`, the systemd service reads the persistent
+paths, and the machine relay route continues serving the same daemon after a
+restart.
 
 ## In-flight decisions
 

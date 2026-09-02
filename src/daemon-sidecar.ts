@@ -10,7 +10,6 @@
  * it when discovery lands.
  */
 
-import { readFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -27,6 +26,8 @@ import {
   reconcileDaemonBeforeServing,
 } from "./daemon-boot"
 import { isDaemonMachineId, isRemoteMachineId } from "./machine-id"
+import { openMachineEndpoint } from "./machine-endpoint"
+import { loadMachineEndpointCredential } from "./machine-endpoint-credential"
 import {
   bootDaemonWithRollback,
   createDaemonShutdown,
@@ -38,7 +39,6 @@ import {
 import { reviveRestedByDaemon } from "./boot-revive"
 import { startDaemonServer } from "./daemon-server"
 import { createDaemonSnapshotProjections } from "./daemon-snapshot-projections"
-import { DEFAULT_RELAY_URL } from "./home-link"
 import {
   createPhoneGateway,
   gatewayDocumentAt,
@@ -66,6 +66,7 @@ import {
 } from "./remote-contexts"
 import { createRemoteProcedureRouter } from "./remote-routing"
 import { openStateWriter } from "./state-writer"
+import { relayUrlForStateDirectory } from "./relay-url"
 
 /* Arc D ships the exact tested Pi-extension bytes inside this executable;
    it does not mutate or place files into an installed program profile. */
@@ -176,19 +177,6 @@ const stateDirectory = (() => {
   return value
 })()
 
-/** Where the home link dials: the environment, a `relay.url` file beside
- *  the state (a developer's local relay), or the app's own relay. */
-const relayUrlFor = async (directory: string): Promise<string> => {
-  const fromEnv = process.env.TEND_RELAY_URL?.trim()
-  if (fromEnv !== undefined && fromEnv.length > 0) return fromEnv
-  try {
-    const fromFile = (await readFile(join(directory, "relay.url"), "utf8")).trim()
-    if (fromFile.length > 0) return fromFile
-  } catch {
-    /* no file: the default */
-  }
-  return DEFAULT_RELAY_URL
-}
 const lockEndpoint = createPublishedEndpointOwner(lockPath)
 const socketEndpoint = createPublishedEndpointOwner(socketPath)
 
@@ -201,6 +189,7 @@ const shutdown = createDaemonShutdown({
       await stopDaemonLifecycle({
         server: booted.server,
         gateway: booted.gateway,
+        machineEndpoint: booted.machineEndpoint,
         remoteContexts: booted.remoteContexts,
         remoteHosting: booted.remoteHosting,
         hosting: booted.hosting,
@@ -366,14 +355,21 @@ const boot = bootDaemonWithRollback({
     /* The phone gateway (mobile-app-plan.md §3): default placement remains
        the reading daemon's network arm. Remote placement is an explicit,
        separately selected capability; daemon identity does not imply it. */
+    const machineCredential =
+      machineId === "local"
+        ? undefined
+        : await loadMachineEndpointCredential({
+            stateDirectory,
+            expectedMachineId: machineId,
+          })
     const gatewayBind =
       phoneHome === "local-and-relay"
         ? explicitBindAddress(process.env.TEND_GATEWAY_BIND)
         : undefined
     const gateway =
-      phoneHome !== "off"
+      phoneHome !== "off" || machineCredential !== undefined
         ? await createPhoneGateway({
-            placement: phoneHome,
+            placement: phoneHome === "off" ? "relay-only" : phoneHome,
             document: gatewayDocumentAt(stateDirectory),
             ...(gatewayBind === undefined ? {} : { bind: gatewayBind }),
             phoneApp: resolvePhoneApp({ env: process.env, embedded: EMBEDDED_PHONE_APP }),
@@ -381,7 +377,9 @@ const boot = bootDaemonWithRollback({
                reaches this daemon from anywhere. The relay is the app's own; a
                developer points a daemon elsewhere with TEND_RELAY_URL or
                <state>/relay.url. */
-            relay: { url: await relayUrlFor(stateDirectory) },
+            ...(phoneHome === "off"
+              ? {}
+              : { relay: { url: await relayUrlForStateDirectory(stateDirectory) } }),
           })
         : undefined
     if (gateway !== undefined) custody.addOwner(() => gateway.stop())
@@ -394,7 +392,7 @@ const boot = bootDaemonWithRollback({
         hosting.reload(contextId, expectedFingerprint, retainedInvocationId),
       releaseMachinePin: (contextId) => hosting.releaseMachinePin(contextId),
       remoteHosting,
-      ...(gateway === undefined ? {} : { gateway }),
+      ...(gateway === undefined || phoneHome === "off" ? {} : { gateway }),
     })
     const localActionResolver = makeActionProcedureResolver(
       hosting.invokeAction,
@@ -456,10 +454,23 @@ const boot = bootDaemonWithRollback({
     custody.addOwner(() => server.stop())
     await socketEndpoint.capture()
     custody.checkpoint()
-    /* The arm answers the daemon's routes from here on: binds when the
-       document says enabled, dials the relay. */
     if (gateway !== undefined) await gateway.open(server.arm)
     custody.checkpoint()
+    const machineEndpoint =
+      machineCredential === undefined || gateway === undefined
+        ? undefined
+        : await openMachineEndpoint({
+            stateDirectory,
+            machineId,
+            relayUrl: await relayUrlForStateDirectory(stateDirectory),
+            answer: gateway.answerFromAway,
+            credential: machineCredential,
+          })
+    if (machineEndpoint !== undefined) {
+      custody.addOwner(() => machineEndpoint.stop())
+    }
+    custody.checkpoint()
+    /* The phone door is open before its carrier advertises the endpoint. */
     hosting.startPolling()
     custody.checkpoint()
 
@@ -487,6 +498,7 @@ const boot = bootDaemonWithRollback({
       hosting,
       server,
       gateway,
+      machineEndpoint,
     }
   },
 })

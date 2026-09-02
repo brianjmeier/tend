@@ -54,6 +54,7 @@ import {
   Minus,
   MousePointer2,
   Pencil,
+  PencilSparkles,
   Plus,
   Redo2,
   Square,
@@ -68,6 +69,7 @@ import {
   BOARD_PATH_WIDTH_DEFAULT,
   BOARD_PATH_WIDTH_MAX,
   isLineKind,
+  smoothBoardPoints,
   type BoardAnchor,
   type BoardColor,
   type BoardPoint,
@@ -143,7 +145,7 @@ const CLICK_SLOP_PX = 3
 /** The room the island keeps from the sheet's edge, and from the selection. */
 const ISLAND_MARGIN_PX = 8
 /* The tools that put something on the sheet. */
-const DRAWING_TOOLS: ReadonlySet<Tool> = new Set<Tool>(["rect", "diamond", "ellipse", "arrow", "line", "path", "text"])
+const DRAWING_TOOLS: ReadonlySet<Tool> = new Set<Tool>(["rect", "diamond", "ellipse", "arrow", "line", "path", "smart", "text"])
 /** Under this sheet width the island wraps to more than one row. */
 const ISLAND_WRAP_BELOW_PX = 400
 /** The room a foot palette (44px presses, its own margins) takes at the sheet's bottom. */
@@ -265,7 +267,10 @@ const placeOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): Plac
       const from = pointOf(shape.from, byId, shape.id)
       const to = pointOf(shape.to, byId, shape.id)
       if (from === undefined || to === undefined) return undefined
-      return { center: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 } }
+      const route = shape.kind === "arrow" && shape.points !== undefined
+        ? smoothBoardPoints([from, ...shape.points, to])
+        : [from, to]
+      return { center: route[Math.floor(route.length / 2)]! }
     }
   }
 }
@@ -324,10 +329,24 @@ export const arrowEnds = (
   const from = resolve(shape.from)
   const to = resolve(shape.to)
   if (from === undefined || to === undefined) return undefined
+  const route = shape.kind === "arrow" ? (shape.points ?? []) : []
   return {
-    from: edgeToward(from, to.center),
-    to: edgeToward(to, from.center),
+    from: edgeToward(from, route[0] ?? to.center),
+    to: edgeToward(to, route.at(-1) ?? from.center),
   }
+}
+
+/** The painted route, including clipped anchors and any curved-arrow
+ *  waypoints. Straight arrows and lines remain exactly two points. */
+export const arrowRoute = (
+  shape: Extract<BoardShape, { kind: "arrow" | "line" }>,
+  byId: ReadonlyMap<string, BoardShape>,
+): BoardPoint[] | undefined => {
+  const ends = arrowEnds(shape, byId)
+  if (ends === undefined) return undefined
+  return shape.kind === "arrow" && shape.points !== undefined
+    ? smoothBoardPoints([ends.from, ...shape.points, ends.to])
+    : [ends.from, ends.to]
 }
 
 /** The drawing's extent: every shape's box, lines by their resolved ends,
@@ -361,10 +380,9 @@ export const boundsOf = (shapes: readonly BoardShape[]): Box | undefined => {
         break
       case "arrow":
       case "line": {
-        const ends = arrowEnds(shape, byId)
-        if (ends === undefined) break
-        take(ends.from.x, ends.from.y)
-        take(ends.to.x, ends.to.y)
+        const route = arrowRoute(shape, byId)
+        if (route === undefined) break
+        for (const point of route) take(point.x, point.y)
         break
       }
     }
@@ -431,7 +449,7 @@ export const wheelCamera = (
 export { companionOf, type BoardCompanion } from "../screen"
 
 /** What the phone's palette keeps: view-and-annotate. */
-export const PHONE_TOOLS: readonly Tool[] = ["select", "path"]
+export const PHONE_TOOLS: readonly Tool[] = ["select", "smart", "path"]
 
 /** The pressures a stroke pressed so far, as a running sum — the width is
  *  wanted once, at the pen's lift, and the preview reads it off two numbers
@@ -492,9 +510,9 @@ const textAnchorOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>):
       return { at: { x: shape.x, y: shape.y } }
     case "arrow":
     case "line": {
-      const ends = arrowEnds(shape, byId)
-      if (ends === undefined) return undefined
-      return { at: { x: (ends.from.x + ends.to.x) / 2, y: (ends.from.y + ends.to.y) / 2 } }
+      const route = arrowRoute(shape, byId)
+      if (route === undefined) return undefined
+      return { at: route[Math.floor(route.length / 2)]! }
     }
     case "path":
       return undefined
@@ -816,20 +834,30 @@ const Shape = ({
       )
     case "arrow":
     case "line": {
-      const ends = arrowEnds(shape, byId)
-      if (ends === undefined) return null
-      const mid = { x: (ends.from.x + ends.to.x) / 2, y: (ends.from.y + ends.to.y) / 2 }
+      const route = arrowRoute(shape, byId)
+      if (route === undefined) return null
+      const from = route[0]!
+      const to = route[route.length - 1]!
+      const mid = route[Math.floor(route.length / 2)]!
       const head = selected && !presence ? "accent" : preview ? "ink" : color
       return (
         <g {...common}>
           {extent === undefined ? null : <SelectionRing box={extent} pad={pad} presence={presence} />}
-          <line
-            x1={ends.from.x}
-            y1={ends.from.y}
-            x2={ends.to.x}
-            y2={ends.to.y}
-            {...(shape.kind === "arrow" ? { markerEnd: `url(#board-arrowhead-${head})` } : {})}
-          />
+          {route.length > 2 ? (
+            <polyline
+              className="fill-none"
+              points={route.map((point) => `${point.x},${point.y}`).join(" ")}
+              markerEnd={`url(#board-arrowhead-${head})`}
+            />
+          ) : (
+            <line
+              x1={from.x}
+              y1={from.y}
+              x2={to.x}
+              y2={to.y}
+              {...(shape.kind === "arrow" ? { markerEnd: `url(#board-arrowhead-${head})` } : {})}
+            />
+          )}
           <Label x={mid.x} y={mid.y - LABEL_LINE_PX / 2} lines={shape.text === undefined ? [] : [shape.text]} fill={fill} halo />
           {glance === undefined ? null : (
             <GlanceMark
@@ -903,6 +931,7 @@ const TOOL_FACES: Record<Tool, { readonly label: string; readonly Icon: typeof S
   arrow: { label: "Arrow", Icon: ArrowUpRight },
   line: { label: "Line", Icon: Minus },
   path: { label: "Pencil", Icon: Pencil },
+  smart: { label: "Smart draw", Icon: PencilSparkles },
   text: { label: "Text", Icon: Type },
   eraser: { label: "Eraser", Icon: Eraser },
 }
@@ -1127,6 +1156,7 @@ const CURSOR_OF: Record<string, string> = {
   arrow: "cursor-crosshair",
   line: "cursor-crosshair",
   path: "cursor-crosshair",
+  smart: "cursor-crosshair",
   text: "cursor-text",
   eraser: "cursor-cell",
 }
@@ -1210,7 +1240,7 @@ export function BoardCanvas({
   const otherHands = activeId === undefined ? undefined : session.conversation?.boardViewers?.[activeId]
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, scale: 1 })
   const [refusal, setRefusal] = useState<string>()
-  const [tool, setTool] = useState<Tool>("select")
+  const [tool, setTool] = useState<Tool>("smart")
   const [color, setColor] = useState<BoardColor>("ink")
   const [gesture, setGesture] = useState<Gesture>(IDLE)
   const [pending, setPending] = useState<readonly Pending[]>([])
@@ -1804,7 +1834,7 @@ export function BoardCanvas({
           pressures.current = pressed(pressures.current, pressureOf(event))
         }
       } else if (event.buttons === 0) {
-        if (tool === "path") showPenDot(toSheet(event))
+        if (tool === "path" || tool === "smart") showPenDot(toSheet(event))
         else hidePenDot()
       }
     }
@@ -1850,7 +1880,7 @@ export function BoardCanvas({
                 op.op === "add" && op.shape.kind === "path" ? { ...op, shape: { ...op.shape, width } } : op,
               )
         patch(coloured(effect.select === undefined ? ops : [...ops, { op: "select", ids: effect.select }]))
-        if (held !== "select" && held !== "path" && held !== "eraser") setTool("select")
+        if (held !== "select" && held !== "path" && held !== "smart" && held !== "eraser") setTool("select")
         return
       }
       case "select":

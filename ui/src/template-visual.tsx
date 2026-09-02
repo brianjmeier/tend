@@ -15,6 +15,7 @@ import {
   Section,
   SessionCard,
   SessionList,
+  SessionRow,
   Stack,
   TendViewProvider,
   type RegionProps,
@@ -60,12 +61,11 @@ function WorkersProjectsView({ sessions }: RegionProps) {
         <Disclosure
           label={`the ${inside.length} workers inside ${head.displayName}`}
           count={inside.length}
+          live={inside.some((worker) => worker.alive)}
           summary={<SessionCard session={head} />}
         >
           {inside.map((worker) => (
-            <div key={worker.id} style={{ paddingLeft: 22 }}>
-              <SessionCard session={worker} />
-            </div>
+            <SessionRow key={worker.id} session={worker} actions="quiet" />
           ))}
         </Disclosure>
       </Section>

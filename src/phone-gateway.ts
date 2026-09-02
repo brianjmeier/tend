@@ -291,6 +291,12 @@ export const parseGatewayDocument = (text: string): GatewayDocument => {
   }
 }
 
+/** One canonical private snapshot, shared by the normal owner-file store and
+ * the one-time remote maintenance publisher. The input has already crossed
+ * the decoder boundary, so unknown on-disk fields never hitch a ride. */
+export const encodeGatewayDocument = (document: GatewayDocument): string =>
+  `${JSON.stringify(document, null, 2)}\n`
+
 /** The durable `gateway.json`: read whole, replaced whole. */
 export type GatewayDocumentFile = {
   load(): Promise<GatewayDocument>
@@ -314,7 +320,7 @@ export const gatewayDocumentAt = (stateDirectory: string): GatewayDocumentFile =
     save: async (document) => {
       await mkdir(stateDirectory, { recursive: true })
       /* The digest file is the user's alone whatever the umask says. */
-      await writeOwnerFile(path, `${JSON.stringify(document, null, 2)}\n`, 0o600)
+      await writeOwnerFile(path, encodeGatewayDocument(document), 0o600)
     },
   }
 }
@@ -467,14 +473,18 @@ export const createPhoneGateway = async (options: {
   })
   let document = await options.document.load()
   if (document.home === undefined) {
-    if (placement === "relay-only") {
+    if (placement === "relay-only" && options.relay !== undefined) {
       throw new Error(
         "A relay-only phone home needs its staged gateway identity.",
       )
     }
-    /* First local run: the home's relay identity, kept with the devices. */
-    document = { ...document, home: mintHomeIdentity(options.random) }
-    await options.document.save(document)
+    if (placement !== "relay-only") {
+      /* First local run: the home's relay identity, kept with the devices.
+         A machine-carried gateway has no home link and deliberately owns no
+         home secret; its separately fenced machine credential is the carrier. */
+      document = { ...document, home: mintHomeIdentity(options.random) }
+      await options.document.save(document)
+    }
   }
   let routes: ArmRoutes | undefined
   let link: HomeLink | undefined
@@ -634,7 +644,9 @@ export const createPhoneGateway = async (options: {
    *  empty at home — the relay says so on every request it hands down. */
   const baseOf = (request: Request): string => {
     const base = request.headers.get("x-tend-base") ?? ""
-    return /^(\/h\/[a-z2-7]{26})?$/.test(base) ? base : ""
+    return /^(?:\/h\/[a-z2-7]{26}|\/i\/[a-z2-7]{26}\/m\/[a-z2-7]{26})?$/.test(base)
+      ? base
+      : ""
   }
 
   /** Which door a phone came through: `away` when something forwarded the
@@ -829,6 +841,9 @@ export const createPhoneGateway = async (options: {
       return errorResponse("That page is not this Tend's.", { status: 403, code: ORIGIN_REFUSED_CODE })
     }
     if (request.method === "GET" && pathname === "/v1/health") return daemon.health()
+    if (base.startsWith("/i/") && pathname === "/v1/pair") {
+      return new Response(null, { status: 404 })
+    }
     if (request.method === "POST" && pathname === "/v1/pair") return servePair(request)
     if (request.method === "GET" && pathname === "/v1/session/nonce") {
       return Response.json({ nonce: sessions.nonce() }, { headers: { "cache-control": "no-store" } })
@@ -964,7 +979,12 @@ export const createPhoneGateway = async (options: {
       }))
       return status()
     },
-    home: () => document.home!,
+    home: () => {
+      if (document.home === undefined) {
+        throw new Error("This phone gateway does not own a home identity.")
+      }
+      return document.home
+    },
     authorizeDevice: (token) =>
       DEVICE_TOKEN_PATTERN.test(token) ? authorizeDigest(digestSecret(token)) : undefined,
     touch,

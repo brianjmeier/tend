@@ -11,6 +11,7 @@
 
 import {
   BOARD_PATH_WIDTH_DEFAULT,
+  smoothBoardPoints,
   type BoardAnchor,
   type BoardColor,
   type BoardRecord,
@@ -68,7 +69,11 @@ const centerOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>, dept
     case "line": {
       if (depth > 0) return undefined
       const ends = endsOf(shape, byId, depth + 1)
-      return ends === undefined ? undefined : { x: (ends.from.x + ends.to.x) / 2, y: (ends.from.y + ends.to.y) / 2 }
+      if (ends === undefined) return undefined
+      const route = shape.kind === "arrow" && shape.points !== undefined
+        ? smoothBoardPoints([ends.from, ...shape.points, ends.to])
+        : [ends.from, ends.to]
+      return route[Math.floor(route.length / 2)]
     }
   }
 }
@@ -114,9 +119,10 @@ const endsOf = (
   const from = resolve(shape.from)
   const to = resolve(shape.to)
   if (from === undefined || to === undefined) return undefined
+  const route = shape.kind === "arrow" ? (shape.points ?? []) : []
   return {
-    from: edgeToward(from.shape, from.center, to.center),
-    to: edgeToward(to.shape, to.center, from.center),
+    from: edgeToward(from.shape, from.center, route[0] ?? to.center),
+    to: edgeToward(to.shape, to.center, route.at(-1) ?? from.center),
   }
 }
 
@@ -228,14 +234,19 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
       case "line": {
         const ends = endsOf(shape, byId)
         if (ends === undefined) break
-        take(ends.from.x, ends.from.y)
-        take(ends.to.x, ends.to.y)
+        const route = shape.kind === "arrow" && shape.points !== undefined
+          ? smoothBoardPoints([ends.from, ...shape.points, ends.to])
+          : [ends.from, ends.to]
+        for (const point of route) take(point.x, point.y)
         bodies.push(
-          `<line x1="${round(ends.from.x)}" y1="${round(ends.from.y)}" x2="${round(ends.to.x)}" y2="${round(ends.to.y)}" ${stroke(shape)}${shape.kind === "arrow" ? ' marker-end="url(#head)"' : ""}/>`,
+          route.length > 2
+            ? `<polyline points="${route.map((point) => `${round(point.x)},${round(point.y)}`).join(" ")}" ${stroke(shape)} stroke-linejoin="round" stroke-linecap="round" marker-end="url(#head)"/>`
+            : `<line x1="${round(ends.from.x)}" y1="${round(ends.from.y)}" x2="${round(ends.to.x)}" y2="${round(ends.to.y)}" ${stroke(shape)}${shape.kind === "arrow" ? ' marker-end="url(#head)"' : ""}/>`,
         )
         if (shape.text !== undefined && shape.text !== "") {
+          const mid = route[Math.floor(route.length / 2)]!
           bodies.push(
-            textBlock((ends.from.x + ends.to.x) / 2, (ends.from.y + ends.to.y) / 2 - TEXT_LINE / 2, textLines(shape.text), "middle", {
+            textBlock(mid.x, mid.y - TEXT_LINE / 2, textLines(shape.text), "middle", {
               fill: inkOf(shape),
             }),
           )

@@ -113,6 +113,26 @@ test("mail's direct reach is served to agents with nothing implied away", () => 
        another's inbox — so nothing is omitted from the served schema. */
     expect("agent" in entry && entry.agent.omit).toEqual([])
   }
+
+  expect(mailEntries[0]!.description).toContain(
+    "does not wake, revive, or prompt",
+  )
+})
+
+test("an agent archives itself instead of permanently killing its record", () => {
+  const lifecycle = TEND_TOOL_DEFINITIONS.filter(({ name }) =>
+    ["sessions.kill", "sessions.archive"].includes(name),
+  )
+
+  expect(
+    lifecycle.map((entry) => [
+      entry.name,
+      "agent" in entry ? entry.agent.omit : undefined,
+    ]),
+  ).toEqual([
+    ["sessions.kill", undefined],
+    ["sessions.archive", ["id"]],
+  ])
 })
 
 // @ts-expect-error A read is not a verb; the two names are disjoint.

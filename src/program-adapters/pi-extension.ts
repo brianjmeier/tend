@@ -239,7 +239,9 @@ const unlistedCommand = (
   commands: readonly string[],
 ): TendPiRefusal =>
   new TendPiRefusal(
-    `No command "${command}" in this session's catalogue. The commands are: ${commands.join(", ")}.`,
+    command === "sessions.kill" && commands.includes("sessions.archive")
+      ? 'No command "sessions.kill" in this session\'s catalogue. To finish without discarding its record, call sessions.archive with {}. Durable mail does not wake a resting session; lifecycle authority over another session must come from a context action in this session\'s catalogue.'
+      : `No command "${command}" in this session's catalogue. The commands are: ${commands.join(", ")}.`,
   )
 
 const readCall = (

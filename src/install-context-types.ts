@@ -52,7 +52,7 @@ import { TEND_BUILD_ID } from "./wire-vocabulary"
 /* The decision half — skip reasons, the stamp path, the shared sentence —
    lives in `install-context-types-plan.ts`, which the daemon may import;
    this module imports the TypeScript compiler and must never reach a
-   daemon bundle (the Linux artifact is bounded at 1 MiB). */
+   daemon bundle (the Linux artifact is bounded at 2 MiB). */
 export {
   contextTypesInstallSkipReason,
   installedContextTypesSentence,

@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
 
+import { LINUX_DAEMON_BUNDLE_MAX_BYTES } from "./artifact-generation"
 import {
   decodeActiveGenerationIdentity,
   MOVE_ACTIVE_TO_PREVIOUS,
@@ -69,7 +70,7 @@ test("active-generation identity decoding accepts only the exact bounded wire sh
     "",
     `active-generation-v1\nruntime ${oldGeneration.runtimeDigest} 0\ndaemon ${oldGeneration.bundleDigest} ${oldGeneration.bundleBytes}\n`,
     `active-generation-v1\nruntime ${oldGeneration.runtimeDigest} ${268435457}\ndaemon ${oldGeneration.bundleDigest} ${oldGeneration.bundleBytes}\n`,
-    `active-generation-v1\nruntime ${oldGeneration.runtimeDigest} ${oldGeneration.runtimeBytes}\ndaemon ${oldGeneration.bundleDigest} 1048577\n`,
+    `active-generation-v1\nruntime ${oldGeneration.runtimeDigest} ${oldGeneration.runtimeBytes}\ndaemon ${oldGeneration.bundleDigest} ${LINUX_DAEMON_BUNDLE_MAX_BYTES + 1}\n`,
     `active-generation-v1\nruntime ${oldGeneration.runtimeDigest} 0${oldGeneration.runtimeBytes}\ndaemon ${oldGeneration.bundleDigest} ${oldGeneration.bundleBytes}\n`,
     exact.slice(0, -1),
     exact.replace("\n", "\r\n"),
@@ -86,13 +87,13 @@ test("active-generation identity decoding accepts only the exact bounded wire sh
   expect(
     decodeActiveGenerationIdentity({
       exitCode: 0,
-      stdout: `active-generation-v1\nruntime ${oldGeneration.runtimeDigest} 268435456\ndaemon ${oldGeneration.bundleDigest} 1048576\n`,
+      stdout: `active-generation-v1\nruntime ${oldGeneration.runtimeDigest} 268435456\ndaemon ${oldGeneration.bundleDigest} ${LINUX_DAEMON_BUNDLE_MAX_BYTES}\n`,
     }),
   ).toEqual({
     runtimeDigest: oldGeneration.runtimeDigest,
     runtimeBytes: 268435456,
     bundleDigest: oldGeneration.bundleDigest,
-    bundleBytes: 1048576,
+    bundleBytes: LINUX_DAEMON_BUNDLE_MAX_BYTES,
   })
 })
 

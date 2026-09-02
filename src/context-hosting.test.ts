@@ -2764,6 +2764,10 @@ describe("the walking skeleton", () => {
     const writer = await openStateWriter({ stateDirectory })
     const failure = new Error("remote convergence defect")
     const reported: unknown[] = []
+    const reloadFailures: Array<{
+      contextId: string
+      detail: string | null
+    }> = []
     const scheduled: Array<() => void> = []
     const host = startContextHosting({
       contextsRoot,
@@ -2789,7 +2793,9 @@ describe("the walking skeleton", () => {
         },
         releaseContext: async () => {},
         removeContext: async () => true,
-        setReloadFailure: () => {},
+        setReloadFailure: (contextId, detail) => {
+          reloadFailures.push({ contextId, detail })
+        },
         setCollision: () => {},
         reconcileSources: async () => {},
       },
@@ -2804,6 +2810,10 @@ describe("the walking skeleton", () => {
     await host.reconcileBeforeServing()
     host.startPolling()
     await eventually(() => expect(reported).toEqual([failure]))
+    expect(reloadFailures.at(-1)).toEqual({
+      contextId: "workers",
+      detail: "remote convergence defect",
+    })
     expect(scheduled).toHaveLength(1)
   })
 

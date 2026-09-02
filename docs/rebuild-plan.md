@@ -396,7 +396,7 @@ export type ManagedWork<T> = {
   draws included.
 - Errors are plain thrown `Error`s with speakable messages.
 
-**The agent's direct reach.** An agent may draw its own card slot, kill
+**The agent's direct reach.** An agent may draw its own card slot, archive
 itself, send mail to any session on its hosting daemon, read its own
 inbox, await its own mail or any session's lifecycle, and invoke its
 owning context's context-accessible actions plus every running context's
@@ -405,7 +405,10 @@ exported tools do not depend on ownership. An action declaring
 `access: "user"` is outside every agent's reach: omitted from its served
 tools and refused at the daemon boundary when called with a session
 credential (§6). An agent never reads another session's inbox and never
-impersonates an author — authorship is stamped from the credential.
+impersonates an author — authorship is stamped from the credential. Mail is
+durable speech only: sending it never wakes, revives, or prompts a resting
+session. A context action must provide any lifecycle authority over another
+session.
 Everything else — spawning, killing or moving other sessions, drawing
 the region — is reached through actions the context provides. No hard
 limit anywhere: all power beyond the direct reach is behind the context
@@ -1128,7 +1131,7 @@ runtime and bundle cache bounds come from the locally carried byte lengths.
 Carried local artifacts obey the same custody before SSH work: descriptor-first
 `O_NOFOLLOW` reads require a stable, non-group/world-writable regular pathname
 through the exact read, with hard ceilings of 64 MiB for the runtime gzip and
-1 MiB for the daemon bundle. Gzip expansion is incremental and refuses output
+2 MiB for the daemon bundle. Gzip expansion is incremental and refuses output
 above 256 MiB before allocating the final buffer. The healthy exact-daemon fast
 path may skip those artifact reads, but any target prepare, mutation-capable
 recovery, orphan retirement, damaged-generation discard, or replacement first

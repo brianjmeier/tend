@@ -1,6 +1,7 @@
 /** Exact crash-visible filesystem operations for active artifact generations. */
 
 import type { SshCommandResult } from "./machine-ssh"
+import { LINUX_DAEMON_BUNDLE_MAX_BYTES } from "./artifact-generation"
 
 export type ActiveGenerationIdentity = Readonly<{
   runtimeDigest: string
@@ -8,6 +9,15 @@ export type ActiveGenerationIdentity = Readonly<{
   bundleDigest: string
   bundleBytes: number
 }>
+
+export const sameActiveGenerationIdentity = (
+  left: ActiveGenerationIdentity,
+  right: ActiveGenerationIdentity,
+): boolean =>
+  left.runtimeDigest === right.runtimeDigest &&
+  left.runtimeBytes === right.runtimeBytes &&
+  left.bundleDigest === right.bundleDigest &&
+  left.bundleBytes === right.bundleBytes
 
 const ACTIVE_GENERATION_IDENTITY =
   /^active-generation-v1\nruntime ([0-9a-f]{64}) ([1-9][0-9]{0,8})\ndaemon ([0-9a-f]{64}) ([1-9][0-9]{0,6})\n$/
@@ -22,7 +32,7 @@ export const decodeActiveGenerationIdentity = (
   const bundleBytes = Number(match[4])
   if (
     runtimeBytes > 268_435_456 ||
-    bundleBytes > 1_048_576 ||
+    bundleBytes > LINUX_DAEMON_BUNDLE_MAX_BYTES ||
     match[1] === undefined ||
     match[3] === undefined
   ) {
@@ -35,6 +45,47 @@ export const decodeActiveGenerationIdentity = (
     bundleBytes,
   }
 }
+
+/** Shared read-only validator for one exact generation directory. */
+export const EXACT_GENERATION_IDENTITY = `
+generation_identity() {
+generation=$1
+[ -d "$generation" ]
+[ ! -L "$generation" ]
+[ "$(stat -c %u "$generation")" = "$expected_uid" ]
+[ "$(stat -c %a "$generation")" = 700 ]
+entries=$(find "$generation" -mindepth 1 -maxdepth 1 -printf x)
+[ "\${#entries}" = 3 ]
+for name in runtime daemon.mjs manifest; do
+  path="$generation/$name"
+  [ -f "$path" ]
+  [ ! -L "$path" ]
+  [ "$(stat -c %u "$path")" = "$expected_uid" ]
+done
+[ "$(stat -c %a "$generation/runtime")" = 700 ]
+runtime_bytes=$(stat -c %s "$generation/runtime")
+[ "$runtime_bytes" -gt 0 ]
+[ "$runtime_bytes" -le 268435456 ]
+[ "$(stat -c %a "$generation/daemon.mjs")" = 600 ]
+bundle_bytes=$(stat -c %s "$generation/daemon.mjs")
+[ "$bundle_bytes" -gt 0 ]
+[ "$bundle_bytes" -le ${LINUX_DAEMON_BUNDLE_MAX_BYTES} ]
+[ "$(stat -c %a "$generation/manifest")" = 600 ]
+[ "$(stat -c %s "$generation/manifest")" = 145 ]
+[ "$(stat -c %h "$generation/manifest")" = 1 ]
+[ "$(wc -l < "$generation/manifest")" = 2 ]
+runtime_digest=$(sed -n 's/^runtime \\([0-9a-f]\\{64\\}\\)$/\\1/p' "$generation/manifest")
+bundle_digest=$(sed -n 's/^daemon \\([0-9a-f]\\{64\\}\\)$/\\1/p' "$generation/manifest")
+[ -n "$runtime_digest" ]
+[ -n "$bundle_digest" ]
+actual=$(sha256sum "$generation/runtime"); actual=\${actual%% *}
+[ "$actual" = "$runtime_digest" ]
+actual=$(sha256sum "$generation/daemon.mjs"); actual=\${actual%% *}
+[ "$actual" = "$bundle_digest" ]
+[ "$(cat "$generation/manifest")" = "runtime $runtime_digest\ndaemon $bundle_digest" ]
+printf '%s %s %s %s\n' "$runtime_digest" "$runtime_bytes" "$bundle_digest" "$bundle_bytes"
+}
+`
 
 /** Read and hash one exact active generation without normalizing or mutating it. */
 export const READ_ACTIVE_GENERATION_IDENTITY = `
@@ -49,41 +100,11 @@ root=$(dirname "$active")
 [ ! -L "$root" ]
 [ "$(stat -c %u "$root")" = "$expected_uid" ]
 [ "$(stat -c %a "$root")" = 700 ]
-[ -d "$active" ]
-[ ! -L "$active" ]
-[ "$(stat -c %u "$active")" = "$expected_uid" ]
-[ "$(stat -c %a "$active")" = 700 ]
-entries=$(find "$active" -mindepth 1 -maxdepth 1 -printf x)
-[ "\${#entries}" = 3 ]
-for name in runtime daemon.mjs manifest; do
-  path="$active/$name"
-  [ -f "$path" ]
-  [ ! -L "$path" ]
-  [ "$(stat -c %u "$path")" = "$expected_uid" ]
-done
-[ "$(stat -c %a "$active/runtime")" = 700 ]
-runtime_bytes=$(stat -c %s "$active/runtime")
-[ "$runtime_bytes" -gt 0 ]
-[ "$runtime_bytes" -le 268435456 ]
-[ "$(stat -c %a "$active/daemon.mjs")" = 600 ]
-bundle_bytes=$(stat -c %s "$active/daemon.mjs")
-[ "$bundle_bytes" -gt 0 ]
-[ "$bundle_bytes" -le 1048576 ]
-[ "$(stat -c %a "$active/manifest")" = 600 ]
-[ "$(stat -c %s "$active/manifest")" = 145 ]
-[ "$(stat -c %h "$active/manifest")" = 1 ]
-[ "$(wc -l < "$active/manifest")" = 2 ]
-runtime_digest=$(sed -n 's/^runtime \\([0-9a-f]\\{64\\}\\)$/\\1/p' "$active/manifest")
-bundle_digest=$(sed -n 's/^daemon \\([0-9a-f]\\{64\\}\\)$/\\1/p' "$active/manifest")
-[ -n "$runtime_digest" ]
-[ -n "$bundle_digest" ]
-actual=$(sha256sum "$active/runtime"); actual=\${actual%% *}
-[ "$actual" = "$runtime_digest" ]
-actual=$(sha256sum "$active/daemon.mjs"); actual=\${actual%% *}
-[ "$actual" = "$bundle_digest" ]
-[ "$(cat "$active/manifest")" = "runtime $runtime_digest\ndaemon $bundle_digest" ]
+${EXACT_GENERATION_IDENTITY}
+identity=$(generation_identity "$active")
+set -- $identity
 printf 'active-generation-v1\nruntime %s %s\ndaemon %s %s\n' \
-  "$runtime_digest" "$runtime_bytes" "$bundle_digest" "$bundle_bytes"
+  "$1" "$2" "$3" "$4"
 `
 
 export class ActiveGenerationIdentityFailure extends Error {
@@ -288,8 +309,8 @@ for bytes in "$previous_runtime_bytes" "$previous_bundle_bytes" "$candidate_runt
 done
 [ "$previous_runtime_bytes" -le 268435456 ]
 [ "$candidate_runtime_bytes" -le 268435456 ]
-[ "$previous_bundle_bytes" -le 1048576 ]
-[ "$candidate_bundle_bytes" -le 1048576 ]
+[ "$previous_bundle_bytes" -le ${LINUX_DAEMON_BUNDLE_MAX_BYTES} ]
+[ "$candidate_bundle_bytes" -le ${LINUX_DAEMON_BUNDLE_MAX_BYTES} ]
 [ -d "$root" ]
 [ ! -L "$root" ]
 [ "$(stat -c %u "$root")" = "$expected_uid" ]

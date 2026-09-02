@@ -3,7 +3,7 @@
  * what to say about it. Split from `install-context-types.ts` because that
  * module imports the TypeScript compiler to emit declarations, and the
  * daemon — whose boot asks only "should I?" — must not carry the compiler:
- * the Linux daemon bundle is bounded at 1 MiB (`scripts/sidecar-artifacts.ts`)
+ * the Linux daemon bundle is bounded at 2 MiB (`scripts/sidecar-artifacts.ts`)
  * and the ratchet refuses the build that forgets this. The emit itself runs
  * in a child process with the repo's own bun.
  */

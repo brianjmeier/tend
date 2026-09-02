@@ -66,6 +66,25 @@ describe("boardToSvg", () => {
     expect(image.svg).toMatch(/<rect x="0"[^>]*stroke="#000"/)
   })
 
+  test("a curved arrow renders a smooth route with its head on the final segment", () => {
+    const image = boardToSvg(
+      board([
+        {
+          id: "curve",
+          kind: "arrow",
+          from: { x: 0, y: 0 },
+          to: { x: 240, y: 0 },
+          points: [{ x: 60, y: -80 }, { x: 150, y: 70 }],
+        },
+      ]),
+    )
+    const route = /<polyline points="([^"]+)"[^>]*marker-end="url\(#head\)"/.exec(image.svg)?.[1]?.split(" ")
+    expect(route?.[0]).toBe("0,0")
+    expect(route?.at(-1)).toBe("240,0")
+    expect(route?.length).toBeGreaterThan(4)
+    expect(image.svg).not.toContain("<line")
+  })
+
   test("a named colour inks the stroke and the label; text size and bold reach the image", () => {
     const image = boardToSvg(
       board([

@@ -26,7 +26,7 @@ export type LinuxArtifactDescriptor = Readonly<{
 export const LINUX_ARTIFACT_DESCRIPTOR_MAX_BYTES = 1024
 export const LINUX_RUNTIME_ARCHIVE_MAX_BYTES = 64 * 1024 * 1024
 export const LINUX_RUNTIME_MAX_BYTES = 256 * 1024 * 1024
-export const LINUX_DAEMON_BUNDLE_MAX_BYTES = 1024 * 1024
+export const LINUX_DAEMON_BUNDLE_MAX_BYTES = 2 * 1024 * 1024
 
 const decodeArtifactFact = (
   value: unknown,

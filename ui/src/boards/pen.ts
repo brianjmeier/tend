@@ -12,8 +12,8 @@
  *
  * The tools and their keys are Excalidraw's, where they fit: select (V/1),
  * hand (H), rect (R/2), diamond (D/3), ellipse (O/4), arrow (A/5), line
- * (L/6), pencil (P/7), text (T/8), eraser (E). Shift constrains a box to a
- * square and a line to 45°.
+ * (L/6), pencil (P/7), text (T/8), smart pencil (S/9), eraser (E). Shift
+ * constrains a box to a square and a line to 45°.
  *
  * Everything is in board units (the camera is the canvas's business), so a
  * test drives a gesture with plain numbers and reads the op it produces.
@@ -23,6 +23,7 @@ import {
   BOARD_MAX_PATH_POINTS,
   isBoxKind,
   isLineKind,
+  smoothBoardPoints,
   type BoardAnchor,
   type BoardPoint,
   type BoardShape,
@@ -38,12 +39,14 @@ export type Tool =
   | "arrow"
   | "line"
   | "path"
+  | "smart"
   | "text"
   | "eraser"
 
 export const TOOLS: readonly Tool[] = [
   "select",
   "hand",
+  "smart",
   "rect",
   "diamond",
   "ellipse",
@@ -65,6 +68,7 @@ export const TOOL_KEYS: Record<Tool, readonly string[]> = {
   arrow: ["a", "5"],
   line: ["l", "6"],
   path: ["p", "7"],
+  smart: ["s", "9"],
   text: ["t", "8"],
   eraser: ["e"],
 }
@@ -179,7 +183,13 @@ export const hitShape = (
       case "arrow":
       case "line": {
         const line = ends(shape)
-        if (line !== undefined && distanceToSegment(point, line.from, line.to) <= reach) return shape
+        if (line === undefined) break
+        const route = shape.kind === "arrow" && shape.points !== undefined
+          ? smoothBoardPoints([line.from, ...shape.points, line.to])
+          : [line.from, line.to]
+        for (let at = 1; at < route.length; at += 1) {
+          if (distanceToSegment(point, route[at - 1]!, route[at]!) <= reach) return shape
+        }
         break
       }
       case "path":
@@ -205,6 +215,189 @@ export const simplifyPath = (points: readonly BoardPoint[]): BoardPoint[] => {
   if (kept.length <= BOARD_MAX_PATH_POINTS) return kept
   const step = (kept.length - 1) / (BOARD_MAX_PATH_POINTS - 1)
   return Array.from({ length: BOARD_MAX_PATH_POINTS }, (_, index) => kept[Math.round(index * step)]!)
+}
+
+/** A one-stroke arrow: a straight or curved shaft reaches the tip, then
+ *  the hand draws two short wings on opposite sides and returns through
+ *  the tip. A curved shaft keeps its intermediate route points. */
+const arrowStroke = (points: readonly BoardPoint[], id: string): LineShape | undefined => {
+  if (points.length < 5) return undefined
+  const from = points[0]!
+  for (let tipIndex = 1; tipIndex <= points.length - 4; tipIndex += 1) {
+    const to = points[tipIndex]!
+    const shaftPoints = points.slice(0, tipIndex + 1)
+    const traveled = shaftPoints.slice(1).reduce(
+      (total, point, index) => total + distance(shaftPoints[index]!, point),
+      0,
+    )
+    const direct = distance(from, to)
+    if (traveled < 30 || direct < 20) continue
+    const reach = Math.max(4, Math.min(12, traveled * 0.06))
+    const tangentSpan = Math.max(12, Math.min(40, traveled * 0.2))
+    let tangentIndex = tipIndex - 1
+    while (tangentIndex > 0 && distance(shaftPoints[tangentIndex]!, to) < tangentSpan) tangentIndex -= 1
+    const tangentFrom = shaftPoints[tangentIndex]!
+    const tangent = distance(tangentFrom, to)
+    if (tangent === 0) continue
+    const ux = (to.x - tangentFrom.x) / tangent
+    const uy = (to.y - tangentFrom.y) / tangent
+    const minWing = Math.max(8, Math.min(20, traveled * 0.08))
+    const maxWing = traveled * 0.45
+    let firstSide = 0
+    let returned = false
+    let oppositeWing = false
+    for (const point of points.slice(tipIndex + 1)) {
+      const dx = point.x - to.x
+      const dy = point.y - to.y
+      const length = Math.hypot(dx, dy)
+      if (length <= reach && firstSide !== 0) {
+        returned = true
+        continue
+      }
+      const behind = -(dx * ux + dy * uy)
+      const across = ux * dy - uy * dx
+      if (length < minWing || length > maxWing || behind <= reach || Math.abs(across) <= reach) continue
+      const side = Math.sign(across)
+      if (firstSide === 0) firstSide = side
+      else if (returned && side !== firstSide) oppositeWing = true
+    }
+    if (oppositeWing) {
+      const straightReach = Math.max(4, direct * 0.06)
+      const straight = traveled <= direct * 1.15
+        && shaftPoints.every((point) => distanceToSegment(point, from, to) <= straightReach)
+      return {
+        id,
+        kind: "arrow",
+        from,
+        to,
+        ...(straight ? {} : { points: shaftPoints.slice(1, -1) }),
+      }
+    }
+  }
+  return undefined
+}
+
+const bendCount = (points: readonly BoardPoint[]): number => {
+  let bends = 0
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const before = points[index - 1]!
+    const at = points[index]!
+    const after = points[index + 1]!
+    const into = { x: at.x - before.x, y: at.y - before.y }
+    const out = { x: after.x - at.x, y: after.y - at.y }
+    const scale = Math.hypot(into.x, into.y) * Math.hypot(out.x, out.y)
+    if (scale === 0) continue
+    const cosine = Math.max(-1, Math.min(1, (into.x * out.x + into.y * out.y) / scale))
+    if (Math.acos(cosine) >= Math.PI / 6) bends += 1
+  }
+  return bends
+}
+
+/** Round an intentional open multi-bend stroke, retaining the first and
+ *  last point and thinning only if the board's path bound requires it. */
+const smoothCurve = (points: readonly BoardPoint[]): BoardPoint[] | undefined => {
+  if (points.length < 6 || bendCount(points) < 3) return undefined
+  const traveled = points.slice(1).reduce((total, point, index) => total + distance(points[index]!, point), 0)
+  const from = points[0]!
+  const to = points[points.length - 1]!
+  if (traveled < 40 || distance(from, to) <= Math.max(12, traveled * 0.1)) return undefined
+  return smoothBoardPoints(points)
+}
+
+/** A confidently straight stroke, or nothing. Both a small maximum wobble
+ *  and little backtracking are required, so a loose sketch remains ink. */
+const straightStroke = (points: readonly BoardPoint[], id: string): LineShape | undefined => {
+  const from = points[0]
+  const to = points[points.length - 1]
+  if (from === undefined || to === undefined) return undefined
+  const direct = distance(from, to)
+  if (direct < 20) return undefined
+  const traveled = points.slice(1).reduce((total, point, index) => total + distance(points[index]!, point), 0)
+  const reach = Math.max(4, direct * 0.06)
+  if (traveled > direct * 1.12 || points.some((point) => distanceToSegment(point, from, to) > reach)) return undefined
+  return { id, kind: "line", from, to }
+}
+
+const closedStrokeBox = (points: readonly BoardPoint[]): Box | undefined => {
+  const from = points[0]
+  const to = points[points.length - 1]
+  if (from === undefined || to === undefined || points.length < 6) return undefined
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const point of points) {
+    minX = Math.min(minX, point.x)
+    minY = Math.min(minY, point.y)
+    maxX = Math.max(maxX, point.x)
+    maxY = Math.max(maxY, point.y)
+  }
+  const box = { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+  const diagonal = Math.hypot(box.w, box.h)
+  if (box.w < 20 || box.h < 20 || distance(from, to) > Math.max(12, diagonal * 0.2)) return undefined
+  return box
+}
+
+const ellipseError = (points: readonly BoardPoint[], box: Box): number => {
+  const rx = box.w / 2
+  const ry = box.h / 2
+  const cx = box.x + rx
+  const cy = box.y + ry
+  return (
+    points.reduce(
+      (sum, point) => sum + Math.abs(Math.hypot((point.x - cx) / rx, (point.y - cy) / ry) - 1),
+      0,
+    ) / points.length
+  )
+}
+
+const rectangleError = (points: readonly BoardPoint[], box: Box): number =>
+  points.reduce((sum, point) => {
+    const x = (point.x - box.x) / box.w
+    const y = (point.y - box.y) / box.h
+    return sum + Math.min(x, 1 - x, y, 1 - y)
+  }, 0) / points.length
+
+const diamondError = (points: readonly BoardPoint[], box: Box): number => {
+  const rx = box.w / 2
+  const ry = box.h / 2
+  const cx = box.x + rx
+  const cy = box.y + ry
+  return (
+    points.reduce(
+      (sum, point) =>
+        sum + Math.abs(Math.abs((point.x - cx) / rx) + Math.abs((point.y - cy) / ry) - 1),
+      0,
+    ) / points.length
+  )
+}
+
+const closedShape = (
+  points: readonly BoardPoint[],
+  box: Box,
+  id: string,
+): Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }> | undefined => {
+  const candidates = [
+    { kind: "rect" as const, error: rectangleError(points, box), limit: 0.12 },
+    { kind: "ellipse" as const, error: ellipseError(points, box), limit: 0.18 },
+    { kind: "diamond" as const, error: diamondError(points, box), limit: 0.18 },
+  ].filter((candidate) => candidate.error <= candidate.limit)
+  const best = candidates.sort((a, b) => a.error - b.error)[0]
+  return best === undefined ? undefined : { id, kind: best.kind, ...box }
+}
+
+/** What the smart pencil can say with confidence. An uncertain stroke is
+ *  still the freehand line the person drew. */
+export const recognizeSmartStroke = (points: readonly BoardPoint[], id: string): BoardShape => {
+  const arrow = arrowStroke(points, id)
+  if (arrow !== undefined) return arrow
+  const line = straightStroke(points, id)
+  if (line !== undefined) return line
+  const box = closedStrokeBox(points)
+  const shape = box === undefined ? undefined : closedShape(points, box, id)
+  if (shape !== undefined) return shape
+  const curve = smoothCurve(points)
+  return { id, kind: "path", points: curve ?? [...points] }
 }
 
 /** The corners of a box, for a single selected box shape's handles. */
@@ -241,7 +434,20 @@ export const moveOp = (shape: BoardShape, dx: number, dy: number): BoardOp | und
         id: shape.id,
         fields: { points: shape.points.map((point) => ({ x: point.x + dx, y: point.y + dy })) },
       }
-    case "arrow":
+    case "arrow": {
+      if (typeof shape.from === "string" && typeof shape.to === "string" && shape.points === undefined) return undefined
+      return {
+        op: "set",
+        id: shape.id,
+        fields: {
+          from: shift(shape.from),
+          to: shift(shape.to),
+          ...(shape.points === undefined
+            ? {}
+            : { points: shape.points.map((point) => ({ x: point.x + dx, y: point.y + dy })) }),
+        },
+      }
+    }
     case "line": {
       if (typeof shape.from === "string" && typeof shape.to === "string") return undefined
       return { op: "set", id: shape.id, fields: { from: shift(shape.from), to: shift(shape.to) } }
@@ -298,6 +504,21 @@ export const duplicateOps = (
         }
         break
       case "arrow":
+        made = {
+          ...bare,
+          id: copy,
+          from: anchor(bare.from),
+          to: anchor(bare.to),
+          ...(bare.points === undefined
+            ? {}
+            : {
+                points: bare.points.map((point) => ({
+                  x: point.x + DUPLICATE_OFFSET.x,
+                  y: point.y + DUPLICATE_OFFSET.y,
+                })),
+              }),
+        }
+        break
       case "line":
         made = { ...bare, id: copy, from: anchor(bare.from), to: anchor(bare.to) }
         break
@@ -340,8 +561,10 @@ export const extentOf = (world: PenWorld, ids: ReadonlySet<string>): Box | undef
       case "line": {
         const ends = world.ends(shape)
         if (ends === undefined) break
-        take(ends.from.x, ends.from.y)
-        take(ends.to.x, ends.to.y)
+        const route = shape.kind === "arrow" && shape.points !== undefined
+          ? smoothBoardPoints([ends.from, ...shape.points, ends.to])
+          : [ends.from, ends.to]
+        for (const point of route) take(point.x, point.y)
         break
       }
     }
@@ -386,6 +609,18 @@ export const scaleOps = (world: PenWorld, ids: ReadonlySet<string>, from: Box, t
       case "path":
         return [{ op: "set", id: shape.id, fields: { points: shape.points.map(map) } }]
       case "arrow":
+        if (typeof shape.from === "string" && typeof shape.to === "string" && shape.points === undefined) return []
+        return [
+          {
+            op: "set",
+            id: shape.id,
+            fields: {
+              from: anchor(shape.from),
+              to: anchor(shape.to),
+              ...(shape.points === undefined ? {} : { points: shape.points.map(map) }),
+            },
+          },
+        ]
       case "line":
         if (typeof shape.from === "string" && typeof shape.to === "string") return []
         return [{ op: "set", id: shape.id, fields: { from: anchor(shape.from), to: anchor(shape.to) } }]
@@ -474,6 +709,7 @@ export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
       }
     }
     case "path":
+    case "smart":
       return { kind: "stroke", points: [at] }
     case "eraser": {
       const under = hitShape(world.shapes, at, world.ends)
@@ -584,7 +820,11 @@ export const penUp = (
     case "stroke": {
       const points = simplifyPath([...gesture.points, at])
       if (points.length < 2) return { kind: "none" }
-      return { kind: "patch", ops: [{ op: "add", shape: { id: id(), kind: "path", points } }] }
+      const made = id()
+      return {
+        kind: "patch",
+        ops: [{ op: "add", shape: tool === "smart" ? recognizeSmartStroke(points, made) : { id: made, kind: "path", points } }],
+      }
     }
     case "erase": {
       const under = hitShape(world.shapes, at, world.ends)

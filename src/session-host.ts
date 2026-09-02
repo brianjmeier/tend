@@ -220,7 +220,7 @@ export type StartingAgentIdentity = AgentIdentity & {
 }
 
 export type AgentSessionVerbs = {
-  kill(): Promise<void>
+  archive(): Promise<void>
   draw(card: unknown): Promise<void>
 }
 
@@ -2002,8 +2002,15 @@ export const createSessionHost = (options: {
     id: string,
     withinContextId?: string,
     lease?: MutationLease,
+    credentialToken?: string,
   ) => {
     const found = requireSession(id)
+    if (
+      credentialToken !== undefined &&
+      found.session.token !== credentialToken
+    ) {
+      speakably("The Tend session credential is invalid.")
+    }
     requireOwnership(
       id,
       found.contextId,
@@ -2061,6 +2068,12 @@ export const createSessionHost = (options: {
             `The session "${id}" left the board mid-archive.`,
             isIncarnationOrItsDeath,
           )
+          if (
+            credentialToken !== undefined &&
+            current.session.token !== credentialToken
+          ) {
+            speakably("The Tend session credential is invalid.")
+          }
           if (
             withinContextId !== undefined &&
             current.contextId !== withinContextId
@@ -2544,8 +2557,8 @@ export const createSessionHost = (options: {
     resolveAgent,
     resolveStartingAgent: (token) => startingAgents.get(token)?.identity,
     agentVerbs: (sessionId, token): AgentSessionVerbs => ({
-      kill: () =>
-        killSession(
+      archive: () =>
+        archiveSession(
           sessionId,
           undefined,
           undefined,

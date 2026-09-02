@@ -354,10 +354,10 @@ export class RemoteUserServiceProofFailure extends Error {
   }
 }
 
-export const proveRemoteUserService = async (
+const readRemoteUserServiceProperties = async (
   plan: RemoteUserServicePlan,
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
-): Promise<Readonly<{ mainPid: string }>> => {
+): Promise<Map<string, string>> => {
   const result = await runRemote(plan.lifecycle.proof)
   if (result.exitCode !== 0 || !result.stdout.endsWith("\n")) {
     throw new RemoteUserServiceProofFailure()
@@ -371,14 +371,29 @@ export const proveRemoteUserService = async (
     if (properties.has(key)) throw new RemoteUserServiceProofFailure()
     properties.set(key, line.slice(separator + 1))
   }
+  return properties
+}
 
-  const mainPid = properties.get("MainPID")
-  const expected = new Map<string, string>([
+const exactRemoteUserServiceBase = (
+  plan: RemoteUserServicePlan,
+): ReadonlyMap<string, string> =>
+  new Map([
     ["UnitFileState", "enabled"],
     ["LoadState", "loaded"],
     ["FragmentPath", plan.service.unitPath],
     ["DropInPaths", ""],
     ["NeedDaemonReload", "no"],
+  ])
+
+export const proveRemoteUserService = async (
+  plan: RemoteUserServicePlan,
+  runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+): Promise<Readonly<{ mainPid: string }>> => {
+  const properties = await readRemoteUserServiceProperties(plan, runRemote)
+
+  const mainPid = properties.get("MainPID")
+  const expected = new Map<string, string>([
+    ...exactRemoteUserServiceBase(plan),
     ["ActiveState", "active"],
     ["SubState", "running"],
   ])
@@ -394,6 +409,46 @@ export const proveRemoteUserService = async (
 
   return { mainPid }
 }
+
+const proveRemoteUserServiceWithoutProcess = async (
+  plan: RemoteUserServicePlan,
+  runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+  acceptedStates: ReadonlySet<string>,
+): Promise<void> => {
+  const properties = await readRemoteUserServiceProperties(plan, runRemote)
+  const state = `${properties.get("ActiveState") ?? ""}/${properties.get("SubState") ?? ""}`
+  const expected = exactRemoteUserServiceBase(plan)
+  if (
+    properties.size !== expected.size + 3 ||
+    properties.get("MainPID") !== "0" ||
+    !acceptedStates.has(state) ||
+    [...expected].some(([key, value]) => properties.get(key) !== value)
+  ) {
+    throw new RemoteUserServiceProofFailure()
+  }
+}
+
+/** Prove the exact installed unit is not supervising or restarting a process. */
+export const proveRemoteUserServiceQuiescent = async (
+  plan: RemoteUserServicePlan,
+  runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+): Promise<void> =>
+  proveRemoteUserServiceWithoutProcess(
+    plan,
+    runRemote,
+    new Set(["inactive/dead"]),
+  )
+
+/** Prove systemd is between attempts for this exact restartable unit. */
+export const proveRemoteUserServiceRestartBackoff = async (
+  plan: RemoteUserServicePlan,
+  runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+): Promise<void> =>
+  proveRemoteUserServiceWithoutProcess(
+    plan,
+    runRemote,
+    new Set(["activating/auto-restart", "failed/failed"]),
+  )
 
 export const createRemoteUserServicePlan = (input: {
   readonly remoteUid: string

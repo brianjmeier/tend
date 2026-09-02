@@ -43,6 +43,31 @@ describe("decodeBoardShape", () => {
     }
   })
 
+  test("a curved arrow keeps its intermediate route points", () => {
+    const points = [{ x: 80, y: -40 }, { x: 160, y: 60 }]
+    expect(
+      decodeBoardShape(
+        { id: "curve", kind: "arrow", from: "a", to: { x: 240, y: 0 }, points },
+        "s",
+        refuse,
+      ),
+    ).toEqual({ id: "curve", kind: "arrow", from: "a", to: { x: 240, y: 0 }, points })
+  })
+
+  test("a board copy owns its curved arrow route", () => {
+    const original: BoardRecord = {
+      revision: 1,
+      shapes: [{ id: "curve", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 200, y: 0 }, points: [{ x: 100, y: 80 }] }],
+    }
+    const copy = cloneBoards({ plan: original }).plan!
+    expect(copy).toEqual(original)
+    const source = original.shapes[0]
+    const cloned = copy.shapes[0]
+    if (source?.kind !== "arrow" || cloned?.kind !== "arrow") throw new Error("unreachable")
+    expect(cloned.points).not.toBe(source.points)
+    expect(cloned.points?.[0]).not.toBe(source.points?.[0])
+  })
+
   test("a stray key, a wrong kind, and a non-finite number are refused by name", () => {
     expect(() =>
       decodeBoardShape({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1, fill: "red" }, "s", refuse),
@@ -64,6 +89,12 @@ describe("decodeBoardShape", () => {
     expect(() =>
       decodeBoardShape({ id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1, link: { session: "" } }, "s", refuse),
     ).toThrow(/link\.session must be a non-empty string/)
+    expect(() =>
+      decodeBoardShape({ id: "a", kind: "arrow", from: "x", to: "y", points: "curve" }, "s", refuse),
+    ).toThrow(/points must be an array/)
+    expect(() =>
+      decodeBoardShape({ id: "l", kind: "line", from: "x", to: "y", points: [] }, "s", refuse),
+    ).toThrow(/unknown key "points"/)
   })
 
   test("colour on any kind, size and bold on text, round-trip; a wrong value is refused by name", () => {
@@ -92,7 +123,7 @@ describe("decodeBoardShape", () => {
     ).toThrow(/unknown key "size"/)
   })
 
-  test("text and path lengths are bounded, not trimmed", () => {
+  test("text, path and curved-arrow lengths are bounded, not trimmed", () => {
     expect(() =>
       decodeBoardShape(
         { id: "t", kind: "text", x: 0, y: 0, text: "x".repeat(BOARD_MAX_TEXT_CHARS + 1) },
@@ -105,6 +136,19 @@ describe("decodeBoardShape", () => {
         {
           id: "p",
           kind: "path",
+          points: Array.from({ length: BOARD_MAX_PATH_POINTS + 1 }, () => ({ x: 0, y: 0 })),
+        },
+        "s",
+        refuse,
+      ),
+    ).toThrow(new RegExp(`at most ${BOARD_MAX_PATH_POINTS} points`))
+    expect(() =>
+      decodeBoardShape(
+        {
+          id: "curve",
+          kind: "arrow",
+          from: { x: 0, y: 0 },
+          to: { x: 10, y: 0 },
           points: Array.from({ length: BOARD_MAX_PATH_POINTS + 1 }, () => ({ x: 0, y: 0 })),
         },
         "s",

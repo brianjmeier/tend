@@ -12,9 +12,12 @@ import {
   type RemoteUserServicePlan,
 } from "./remote-user-service"
 import {
+  decodeActiveGenerationIdentity,
   proveActiveGenerationIdentity,
+  READ_ACTIVE_GENERATION_IDENTITY,
   type ActiveGenerationIdentity,
 } from "./provision-activation-filesystem"
+import { deriveArtifactGeneration } from "./artifact-generation"
 import type { ArtifactGeneration } from "./wire-vocabulary"
 
 export class PersistentRemoteDaemonAdoptionFailure extends Error {
@@ -22,6 +25,120 @@ export class PersistentRemoteDaemonAdoptionFailure extends Error {
 
   constructor() {
     super("The persistent remote daemon adoption was refused.")
+  }
+}
+
+export type PersistentRemoteDaemonObservation = Readonly<{
+  mainPid: string
+  activeIdentity: ActiveGenerationIdentity
+  health: Readonly<{
+    buildId: string
+    generation: ArtifactGeneration
+  }>
+}>
+
+const proveStandingService = async (
+  service: RemoteUserServicePlan,
+  runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+  expected?: Readonly<{
+    mainPid?: string
+    activeIdentity?: ActiveGenerationIdentity
+  }>,
+): Promise<Readonly<{ mainPid: string; activeIdentity: ActiveGenerationIdentity }>> => {
+  const standing = await proveRemoteUserService(service, runRemote)
+  if (
+    expected?.mainPid !== undefined &&
+    standing.mainPid !== expected.mainPid
+  ) {
+    throw new PersistentRemoteDaemonAdoptionFailure()
+  }
+  await proveRemoteDaemonProcessReceipt(
+    {
+      daemon: service.daemon,
+      ownerUid: service.owner.uid,
+      mainPid: standing.mainPid,
+    },
+    runRemote,
+  )
+  let activeIdentity: ActiveGenerationIdentity
+  if (expected?.activeIdentity === undefined) {
+    const result = await runRemote([
+      "/bin/sh",
+      "-c",
+      READ_ACTIVE_GENERATION_IDENTITY,
+      "tend-active-generation-proof",
+      service.daemon.active.directory,
+      service.owner.uid,
+    ])
+    const observed = decodeActiveGenerationIdentity(result)
+    if (observed === undefined) {
+      throw new PersistentRemoteDaemonAdoptionFailure()
+    }
+    activeIdentity = observed
+  } else {
+    activeIdentity = await proveActiveGenerationIdentity(
+      {
+        activeDirectory: service.daemon.active.directory,
+        ownerUid: service.owner.uid,
+        expected: expected.activeIdentity,
+      },
+      runRemote,
+    )
+  }
+  return { mainPid: standing.mainPid, activeIdentity }
+}
+
+/**
+ * Prove the exact persistent process and active bytes are stable without
+ * accepting its health response. Used only to retire an unhealthy desired
+ * candidate that still has exact predecessor custody.
+ */
+export const observePersistentRemoteDaemonStanding = async (
+  service: RemoteUserServicePlan,
+  runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+): Promise<Readonly<{
+  mainPid: string
+  activeIdentity: ActiveGenerationIdentity
+}>> => {
+  await proveRemoteUserServicePrerequisites(service, runRemote)
+  const first = await proveStandingService(service, runRemote)
+  await proveStandingService(service, runRemote, first)
+  return first
+}
+
+/**
+ * Admit one internally consistent persistent service without requiring it to
+ * already match the caller's desired build. This is the mutation boundary for
+ * a normal upgrade: malformed, changing, or unrelated services never reach it.
+ */
+export const observePersistentRemoteDaemon = async (
+  service: RemoteUserServicePlan,
+  runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+): Promise<PersistentRemoteDaemonObservation> => {
+  await proveRemoteUserServicePrerequisites(service, runRemote)
+  const first = await proveStandingService(service, runRemote)
+  const healthResult = await runRemote(
+    remoteDaemonHealthCommand(service.daemon.socket.path),
+  )
+  const health = decodeRemoteDaemonHealthIdentity(healthResult)
+  const activeGeneration = deriveArtifactGeneration(
+    first.activeIdentity.runtimeDigest,
+    first.activeIdentity.bundleDigest,
+  )
+  if (
+    health?.artifactGeneration === undefined ||
+    health.artifactGeneration !== activeGeneration
+  ) {
+    throw new PersistentRemoteDaemonAdoptionFailure()
+  }
+  await proveStandingService(service, runRemote, {
+    mainPid: first.mainPid,
+    activeIdentity: first.activeIdentity,
+  })
+  return {
+    mainPid: first.mainPid,
+    activeIdentity: first.activeIdentity,
+    health: { buildId: health.buildId, generation: health.artifactGeneration },
   }
 }
 
@@ -36,37 +153,10 @@ export const provePersistentRemoteDaemonAdoption = async (
   }>,
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
 ): Promise<Readonly<{ mainPid: string }>> => {
-  const proveStandingService = async (
-    expectedMainPid?: string,
-  ): Promise<Readonly<{ mainPid: string }>> => {
-    const service = await proveRemoteUserService(input.service, runRemote)
-    if (
-      expectedMainPid !== undefined &&
-      service.mainPid !== expectedMainPid
-    ) {
-      throw new PersistentRemoteDaemonAdoptionFailure()
-    }
-    await proveRemoteDaemonProcessReceipt(
-      {
-        daemon: input.service.daemon,
-        ownerUid: input.service.owner.uid,
-        mainPid: service.mainPid,
-      },
-      runRemote,
-    )
-    await proveActiveGenerationIdentity(
-      {
-        activeDirectory: input.service.daemon.active.directory,
-        ownerUid: input.service.owner.uid,
-        expected: input.expectedActiveIdentity,
-      },
-      runRemote,
-    )
-    return service
-  }
-
   await proveRemoteUserServicePrerequisites(input.service, runRemote)
-  const standing = await proveStandingService()
+  const standing = await proveStandingService(input.service, runRemote, {
+    activeIdentity: input.expectedActiveIdentity,
+  })
   const healthResult = await runRemote(
     remoteDaemonHealthCommand(input.service.daemon.socket.path),
   )
@@ -77,6 +167,9 @@ export const provePersistentRemoteDaemonAdoption = async (
   ) {
     throw new PersistentRemoteDaemonAdoptionFailure()
   }
-  await proveStandingService(standing.mainPid)
-  return standing
+  await proveStandingService(input.service, runRemote, {
+    mainPid: standing.mainPid,
+    activeIdentity: input.expectedActiveIdentity,
+  })
+  return { mainPid: standing.mainPid }
 }

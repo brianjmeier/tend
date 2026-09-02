@@ -9,6 +9,7 @@
 
 import { realpath, stat } from "node:fs/promises"
 import { extname, join, resolve, sep } from "node:path"
+import { gunzipSync } from "node:zlib"
 
 export type PhoneAppFile = {
   readonly body: Blob
@@ -59,7 +60,7 @@ export const normalizePhoneAppPath = (pathname: string): string | undefined => {
 }
 
 /** A served file: the body with the headers its path decides. */
-const fileAt = (path: string, body: Bun.BunFile): PhoneAppFile => ({
+const fileAt = (path: string, body: Blob): PhoneAppFile => ({
   body,
   contentType: contentTypeFor(path),
   cacheControl: cacheControlFor(path),
@@ -73,10 +74,10 @@ export const phoneAppFromEmbedded = (
     file: async (pathname) => {
       const path = normalizePhoneAppPath(pathname)
       if (path === undefined || !Object.hasOwn(entries, path)) return undefined
-      const file = Bun.file(entries[path]!)
-      /* The table is the build's own, but a build file can still be gone. */
-      if (!(await file.exists())) return undefined
-      return fileAt(path, file)
+      const bytes = Uint8Array.from(
+        gunzipSync(Buffer.from(entries[path]!, "base64")),
+      )
+      return fileAt(path, new Blob([bytes]))
     },
   }
 }

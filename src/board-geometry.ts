@@ -63,8 +63,16 @@ export type BoardShape =
       bold?: boolean
     })
   | (ShapeBase & {
-      /** A line is an arrow without a head; both carry the same anchors. */
-      kind: "arrow" | "line"
+      kind: "arrow"
+      from: BoardAnchor
+      to: BoardAnchor
+      /** Intermediate board points: absent is the original straight arrow. */
+      points?: BoardPoint[]
+      text?: string
+    })
+  | (ShapeBase & {
+      /** A line is an arrow without a head. */
+      kind: "line"
       from: BoardAnchor
       to: BoardAnchor
       text?: string
@@ -83,6 +91,30 @@ export type BoardShapeKind = BoardShape["kind"]
  *  can press — the renderer's unit, the same on every screen. */
 export const BOARD_PATH_WIDTH_DEFAULT = 1.25
 export const BOARD_PATH_WIDTH_MAX = 8
+
+/** Round a sampled route while retaining its exact endpoints. Two
+ *  corner-cutting passes are enough to read as a curve at board scale;
+ *  the shared path bound keeps the result safe to persist. */
+export const smoothBoardPoints = (points: readonly BoardPoint[]): BoardPoint[] => {
+  if (points.length < 3) return [...points]
+  let rounded = [...points]
+  for (let pass = 0; pass < 2; pass += 1) {
+    const next: BoardPoint[] = [rounded[0]!]
+    for (let index = 1; index < rounded.length; index += 1) {
+      const before = rounded[index - 1]!
+      const after = rounded[index]!
+      next.push(
+        { x: before.x * 0.75 + after.x * 0.25, y: before.y * 0.75 + after.y * 0.25 },
+        { x: before.x * 0.25 + after.x * 0.75, y: before.y * 0.25 + after.y * 0.75 },
+      )
+    }
+    next.push(rounded[rounded.length - 1]!)
+    rounded = next
+  }
+  if (rounded.length <= BOARD_MAX_PATH_POINTS) return rounded
+  const step = (rounded.length - 1) / (BOARD_MAX_PATH_POINTS - 1)
+  return Array.from({ length: BOARD_MAX_PATH_POINTS }, (_, index) => rounded[Math.round(index * step)]!)
+}
 
 export const BOARD_SHAPE_KINDS = Object.freeze([
   "rect",
@@ -308,12 +340,31 @@ export const decodeBoardShape = (
         ...(Object.hasOwn(value, "bold") ? { bold: value.bold as boolean } : {}),
       }
     }
-    case "arrow":
+    case "arrow": {
+      expectKeys(value, ["id", "kind", "from", "to"], ["text", "link", "color", "points"], where, refuse)
+      if (Object.hasOwn(value, "points") && !Array.isArray(value.points)) {
+        refuse(`${where}.points must be an array`)
+      }
+      const points = Object.hasOwn(value, "points") ? (value.points as unknown[]) : undefined
+      if (points !== undefined && points.length > BOARD_MAX_PATH_POINTS) {
+        refuse(`${where}.points must hold at most ${BOARD_MAX_PATH_POINTS} points`)
+      }
+      return {
+        ...base(),
+        kind: "arrow",
+        from: decodeAnchor(value.from, `${where}.from`, refuse),
+        to: decodeAnchor(value.to, `${where}.to`, refuse),
+        ...(points === undefined
+          ? {}
+          : { points: points.map((point, index) => decodeBoardPoint(point, `${where}.points[${index}]`, refuse)) }),
+        ...optionalText(),
+      }
+    }
     case "line": {
       expectKeys(value, ["id", "kind", "from", "to"], ["text", "link", "color"], where, refuse)
       return {
         ...base(),
-        kind: kind as "arrow" | "line",
+        kind: "line",
         from: decodeAnchor(value.from, `${where}.from`, refuse),
         to: decodeAnchor(value.to, `${where}.to`, refuse),
         ...optionalText(),
@@ -431,6 +482,13 @@ export const cloneBoardShape = (shape: BoardShape): BoardShape => {
     case "text":
       return { ...shape, ...link }
     case "arrow":
+      return {
+        ...shape,
+        ...link,
+        from: cloneAnchor(shape.from),
+        to: cloneAnchor(shape.to),
+        ...(shape.points === undefined ? {} : { points: shape.points.map(clonePoint) }),
+      }
     case "line":
       return {
         ...shape,

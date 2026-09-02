@@ -59,9 +59,14 @@ export const shapeLine = (shape: BoardShape): string => {
       return `${shape.id} ${shape.kind} ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${link}`
     case "text":
       return `${shape.id} text ${num(shape.x)},${num(shape.y)} ${quote(shape.text)}${link}`
-    case "arrow":
+    case "arrow": {
+      const via = shape.points === undefined || shape.points.length === 0
+        ? ""
+        : ` via ${shape.points.length} point${shape.points.length === 1 ? "" : "s"}`
+      return `${shape.id} arrow ${anchor(shape.from)} → ${anchor(shape.to)}${via}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${link}`
+    }
     case "line":
-      return `${shape.id} ${shape.kind} ${anchor(shape.from)} → ${anchor(shape.to)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${link}`
+      return `${shape.id} line ${anchor(shape.from)} → ${anchor(shape.to)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${link}`
     case "path": {
       const xs = shape.points.map((p) => p.x)
       const ys = shape.points.map((p) => p.y)

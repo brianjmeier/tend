@@ -91,6 +91,24 @@ describe("validateActionInput", () => {
     expect(() => validateActionInput(schema, { priority: 1 })).toThrow(/url/)
   })
 
+  test("a missing choice teaches its enum and declared meaning", () => {
+    expect(() =>
+      validateActionInput(
+        {
+          relationship: {
+            type: "string",
+            enum: ["child", "sibling"],
+            description:
+              "child stays under this worker; sibling becomes a top-level peer.",
+          },
+        },
+        {},
+      ),
+    ).toThrow(
+      'The input is missing "relationship". Choose one of "child" or "sibling". child stays under this worker; sibling becomes a top-level peer.',
+    )
+  })
+
   test("an unknown key is refused like the wire envelope's", () => {
     expect(() =>
       validateActionInput(schema, { url: "u", priority: 1, extra: true }),

@@ -212,20 +212,19 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       ])
       expect(synthesis.draft).toContain("--dry-run")
 
-      /* Dismiss is the user's, and it goes through the one archive path. */
-      const refusedForAgents = await rpc(
+      /* The direct supervisor may dismiss its returned child. This is direct
+         lifecycle authority because durable mail does not wake a resting
+         Worker; the one archive path still owns cleanup and evidence. */
+      const dismissedBySupervisor = await rpc(
         world,
         "actions.workers.dismiss",
         { sessionId: lane.sessionId },
         sessionById(world, coordinator.sessionId).token,
       )
-      expect(refusedForAgents.status).toBe(400)
-
-      expect(
-        await expectOk(world, "actions.workers.dismiss", {
-          sessionId: lane.sessionId,
-        }),
-      ).toEqual({ slot: lane.slot, sessionId: lane.sessionId, role: "background" })
+      expect(dismissedBySupervisor).toEqual({
+        status: 200,
+        body: { slot: lane.slot, sessionId: lane.sessionId, role: "background" },
+      })
 
       expect(
         liveSessions(world).map((session) => session.id),

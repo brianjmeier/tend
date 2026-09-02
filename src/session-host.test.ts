@@ -1217,7 +1217,7 @@ describe("the agent's direct self reach", () => {
     })
   })
 
-  test("a held self kill removes the same incarnation after it moves", async () => {
+  test("a held self archive preserves the same incarnation after it moves", async () => {
     const { writer, host, fake } = await movableWorld()
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "Moving process",
@@ -1243,19 +1243,21 @@ describe("the agent's direct self reach", () => {
       await originalKill(terminalId)
     }
 
-    const kill = host.agentVerbs(identity.sessionId, token).kill()
+    const archive = host.agentVerbs(identity.sessionId, token).archive()
     await started
     await host.userVerbs().move(id, "planner")
     release()
-    const [outcome] = await Promise.allSettled([kill])
+    const [outcome] = await Promise.allSettled([archive])
     const remaining = writer.current().contexts.flatMap(
       (context) => context.sessions,
     )
+    const archived = writer.current().archived
     await writer.close()
 
     expect(outcome!.status).toBe("fulfilled")
     expect(fake.kills).toEqual(["fake-1"])
     expect(remaining).toEqual([])
+    expect(archived[0]!.session.id).toBe(id)
   })
 
   test("another token and a superseded incarnation cannot borrow a self facade", async () => {
@@ -1285,7 +1287,7 @@ describe("the agent's direct self reach", () => {
       host.agentVerbs(identity.sessionId, original!.token).draw({ stale: true }),
     ).rejects.toThrow("credential is invalid")
     await expect(
-      host.agentVerbs(identity.sessionId, original!.token).kill(),
+      host.agentVerbs(identity.sessionId, original!.token).archive(),
     ).rejects.toThrow("credential is invalid")
 
     expect(revived.token).not.toBe(original!.token)

@@ -11,6 +11,7 @@ import { BOARD_MAX_PATH_POINTS, type BoardShape } from "../../../src/board-geome
 import {
   DEFAULT_BOX,
   duplicateOps,
+  extentOf,
   hitShape,
   IDLE,
   moveOp,
@@ -20,6 +21,7 @@ import {
   penUp,
   previewOf,
   resizeBox,
+  scaleOps,
   simplifyPath,
   snapAngle,
   squareBox,
@@ -152,6 +154,194 @@ describe("the pen", () => {
     expect(gesture("path", world(), [{ x: 400, y: 400 }])).toEqual({ kind: "none" })
   })
 
+  test("the smart pencil turns a straight stroke into one line", () => {
+    expect(
+      gesture("smart", world(), [
+        { x: 400, y: 400 },
+        { x: 425, y: 401 },
+        { x: 450, y: 399 },
+        { x: 475, y: 400 },
+        { x: 500, y: 401 },
+      ]),
+    ).toEqual({
+      kind: "patch",
+      ops: [
+        {
+          op: "add",
+          shape: {
+            id: "s-new001",
+            kind: "line",
+            from: { x: 400, y: 400 },
+            to: { x: 500, y: 401 },
+          },
+        },
+      ],
+    })
+  })
+
+  test("the smart pencil turns a shaft with two head wings into one arrow", () => {
+    expect(
+      gesture("smart", world(), [
+        { x: 400, y: 400 },
+        { x: 430, y: 401 },
+        { x: 460, y: 399 },
+        { x: 500, y: 400 },
+        { x: 480, y: 386 },
+        { x: 500, y: 400 },
+        { x: 480, y: 414 },
+      ]),
+    ).toEqual({
+      kind: "patch",
+      ops: [
+        {
+          op: "add",
+          shape: {
+            id: "s-new001",
+            kind: "arrow",
+            from: { x: 400, y: 400 },
+            to: { x: 500, y: 400 },
+          },
+        },
+      ],
+    })
+  })
+
+  test("the smart pencil keeps a curved shaft as a curved arrow", () => {
+    expect(
+      gesture("smart", world(), [
+        { x: 400, y: 400 },
+        { x: 430, y: 360 },
+        { x: 470, y: 340 },
+        { x: 510, y: 360 },
+        { x: 550, y: 400 },
+        { x: 590, y: 400 },
+        { x: 570, y: 385 },
+        { x: 590, y: 400 },
+        { x: 570, y: 415 },
+      ]),
+    ).toEqual({
+      kind: "patch",
+      ops: [
+        {
+          op: "add",
+          shape: {
+            id: "s-new001",
+            kind: "arrow",
+            from: { x: 400, y: 400 },
+            to: { x: 590, y: 400 },
+            points: [
+              { x: 430, y: 360 },
+              { x: 470, y: 340 },
+              { x: 510, y: 360 },
+              { x: 550, y: 400 },
+            ],
+          },
+        },
+      ],
+    })
+  })
+
+  test("the smart pencil turns a closed round stroke into one ellipse", () => {
+    expect(
+      gesture("smart", world(), [
+        { x: 500, y: 400 },
+        { x: 486, y: 366 },
+        { x: 451, y: 349 },
+        { x: 414, y: 364 },
+        { x: 399, y: 401 },
+        { x: 416, y: 436 },
+        { x: 449, y: 451 },
+        { x: 484, y: 437 },
+        { x: 502, y: 402 },
+      ]),
+    ).toEqual({
+      kind: "patch",
+      ops: [{ op: "add", shape: { id: "s-new001", kind: "ellipse", x: 399, y: 349, w: 103, h: 102 } }],
+    })
+  })
+
+  test("the smart pencil turns a closed four-sided stroke into one rectangle", () => {
+    expect(
+      gesture("smart", world(), [
+        { x: 400, y: 401 },
+        { x: 449, y: 398 },
+        { x: 501, y: 402 },
+        { x: 498, y: 425 },
+        { x: 502, y: 451 },
+        { x: 451, y: 448 },
+        { x: 398, y: 452 },
+        { x: 401, y: 425 },
+        { x: 399, y: 403 },
+      ]),
+    ).toEqual({
+      kind: "patch",
+      ops: [{ op: "add", shape: { id: "s-new001", kind: "rect", x: 398, y: 398, w: 104, h: 54 } }],
+    })
+  })
+
+  test("the smart pencil turns a closed tilted four-sided stroke into one diamond", () => {
+    expect(
+      gesture("smart", world(), [
+        { x: 450, y: 349 },
+        { x: 476, y: 376 },
+        { x: 501, y: 401 },
+        { x: 474, y: 426 },
+        { x: 449, y: 451 },
+        { x: 424, y: 424 },
+        { x: 399, y: 399 },
+        { x: 426, y: 374 },
+        { x: 451, y: 350 },
+      ]),
+    ).toEqual({
+      kind: "patch",
+      ops: [{ op: "add", shape: { id: "s-new001", kind: "diamond", x: 399, y: 349, w: 102, h: 102 } }],
+    })
+  })
+
+  test("the smart pencil keeps an uncertain stroke as freehand ink", () => {
+    const points = [
+      { x: 400, y: 400 },
+      { x: 430, y: 420 },
+      { x: 410, y: 450 },
+      { x: 450, y: 470 },
+    ]
+    expect(gesture("smart", world(), points)).toEqual({
+      kind: "patch",
+      ops: [{ op: "add", shape: { id: "s-new001", kind: "path", points } }],
+    })
+  })
+
+  test("the smart pencil rounds an open curve without losing its many turns", () => {
+    const points = [
+      { x: 400, y: 400 },
+      { x: 430, y: 370 },
+      { x: 460, y: 430 },
+      { x: 490, y: 360 },
+      { x: 520, y: 420 },
+      { x: 550, y: 380 },
+      { x: 580, y: 410 },
+    ]
+    const effect = gesture("smart", world(), points)
+    expect(effect.kind).toBe("patch")
+    if (effect.kind !== "patch" || effect.ops[0]?.op !== "add" || effect.ops[0].shape.kind !== "path") {
+      throw new Error("unreachable")
+    }
+    const curve = effect.ops[0].shape.points
+    expect(curve[0]).toEqual(points[0])
+    expect(curve[curve.length - 1]).toEqual(points[points.length - 1])
+    expect(curve.length).toBeGreaterThan(points.length)
+    expect(curve).not.toContainEqual(points[1])
+    const verticalTurns = curve.slice(2).reduce(
+      (turns, point, index) => {
+        const before = curve[index]!.y - curve[index + 1]!.y
+        const after = curve[index + 1]!.y - point.y
+        return turns + (Math.sign(before) !== Math.sign(after) ? 1 : 0)
+      },
+      0,
+    )
+    expect(verticalTurns).toBeGreaterThanOrEqual(4)
+  })
+
   test("the select tool: a press picks, shift toggles, empty space starts the rubber band", () => {
     expect(gesture("select", world(), [{ x: 10, y: 10 }])).toEqual({ kind: "select", ids: ["a"] })
     expect(gesture("select", world(["a"]), [{ x: 10, y: 10 }])).toEqual({ kind: "none" })
@@ -169,6 +359,38 @@ describe("the pen", () => {
     expect(hitShape(shapes, { x: 150, y: 20 }, world().ends)?.id).toBe("ab")
     expect(hitShape(shapes, { x: 20, y: 302 }, world().ends)?.id).toBe("p")
     expect(hitShape(shapes, { x: 20, y: 320 }, world().ends)).toBeUndefined()
+  })
+
+  test("a curved arrow is hit on its painted bend, not its straight chord", () => {
+    const curved: BoardShape = {
+      id: "curve",
+      kind: "arrow",
+      from: { x: 400, y: 300 },
+      to: { x: 600, y: 300 },
+      points: [{ x: 500, y: 200 }],
+    }
+    const ends: PenWorld["ends"] = (shape) => ({
+      from: typeof shape.from === "string" ? { x: 0, y: 0 } : shape.from,
+      to: typeof shape.to === "string" ? { x: 0, y: 0 } : shape.to,
+    })
+    expect(hitShape([curved], { x: 500, y: 225 }, ends)?.id).toBe("curve")
+    expect(hitShape([curved], { x: 500, y: 300 }, ends)).toBeUndefined()
+  })
+
+  test("a curved arrow's selection extent includes its bend", () => {
+    const curved: BoardShape = {
+      id: "curve",
+      kind: "arrow",
+      from: { x: 400, y: 300 },
+      to: { x: 600, y: 300 },
+      points: [{ x: 500, y: 200 }],
+    }
+    const curvedWorld: PenWorld = {
+      shapes: [curved],
+      selection: new Set(["curve"]),
+      ends: () => ({ from: { x: 400, y: 300 }, to: { x: 600, y: 300 } }),
+    }
+    expect(extentOf(curvedWorld, curvedWorld.selection)).toEqual({ x: 400, y: 225, w: 200, h: 75 })
   })
 
   test("dragging a shape moves it — and the whole selection when it is selected — as one patch", () => {
@@ -192,6 +414,25 @@ describe("the pen", () => {
     /* The preview moves with the hand. */
     const mid = penMove(penDown("select", world(), { at: { x: 10, y: 10 }, shift: false }), world(), { x: 30, y: 10 })
     expect(previewOf(mid, world())).toEqual([{ ...shapes[0]!, id: "preview-a", x: 20, y: 0 } as BoardShape])
+  })
+
+  test("moving a curved arrow carries its route with its free endpoints", () => {
+    const curved: BoardShape = {
+      id: "curve",
+      kind: "arrow",
+      from: { x: 0, y: 0 },
+      to: { x: 200, y: 0 },
+      points: [{ x: 100, y: 80 }],
+    }
+    expect(moveOp(curved, 10, 20)).toEqual({
+      op: "set",
+      id: "curve",
+      fields: {
+        from: { x: 10, y: 20 },
+        to: { x: 210, y: 20 },
+        points: [{ x: 110, y: 100 }],
+      },
+    })
   })
 
   test("the hand pans in any state; the eraser takes what it crossed, in one patch", () => {
@@ -226,6 +467,49 @@ describe("the pen", () => {
       /* The copied arrow joins the copies, not the originals. */
       { op: "add", shape: { id: "c3", kind: "arrow", from: "c1", to: "c2" } },
       { op: "add", shape: { id: "c4", kind: "rect", x: 10, y: 510, w: 10, h: 10 } },
+    ])
+  })
+
+  test("duplicating a curved arrow offsets its route and reconnects copied anchors", () => {
+    let n = 0
+    const made = duplicateOps(
+      [
+        shapes[0]!,
+        shapes[1]!,
+        { id: "curve", kind: "arrow", from: "a", to: "b", points: [{ x: 150, y: -60 }] },
+      ],
+      new Set(["a", "b", "curve"]),
+      () => `d${(n += 1)}`,
+    )
+    expect(made.ops[2]).toEqual({
+      op: "add",
+      shape: { id: "d3", kind: "arrow", from: "d1", to: "d2", points: [{ x: 160, y: -50 }] },
+    })
+  })
+
+  test("group scaling maps a curved arrow's endpoints and route together", () => {
+    const curved: BoardShape = {
+      id: "curve",
+      kind: "arrow",
+      from: { x: 0, y: 0 },
+      to: { x: 200, y: 0 },
+      points: [{ x: 100, y: 80 }],
+    }
+    const curvedWorld: PenWorld = {
+      shapes: [curved],
+      selection: new Set(["curve"]),
+      ends: () => ({ from: { x: 0, y: 0 }, to: { x: 200, y: 0 } }),
+    }
+    expect(scaleOps(curvedWorld, curvedWorld.selection, { x: 0, y: 0, w: 200, h: 100 }, { x: 10, y: 20, w: 400, h: 200 })).toEqual([
+      {
+        op: "set",
+        id: "curve",
+        fields: {
+          from: { x: 10, y: 20 },
+          to: { x: 410, y: 20 },
+          points: [{ x: 210, y: 180 }],
+        },
+      },
     ])
   })
 

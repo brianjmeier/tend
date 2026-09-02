@@ -1,3 +1,5 @@
+import { LINUX_DAEMON_BUNDLE_MAX_BYTES } from "./artifact-generation"
+
 /* Recover only names created by Tend's activation transaction. A generation
  * is usable only when its complete manifest agrees with both exact files.
  * A standing active retains valid predecessors until health commit. When
@@ -42,7 +44,7 @@ safe_generation() {
         daemon.mjs)
           [ "$(stat -c %a "$path")" = 600 ] || return 1
           [ "$(stat -c %s "$path")" -gt 0 ] || return 1
-          [ "$(stat -c %s "$path")" -le 1048576 ] || return 1 ;;
+          [ "$(stat -c %s "$path")" -le ${LINUX_DAEMON_BUNDLE_MAX_BYTES} ] || return 1 ;;
         manifest|manifest.incoming)
           [ "$(stat -c %a "$path")" = 600 ] || return 1
           [ "$(stat -c %s "$path")" -le 145 ] || return 1 ;;
@@ -71,7 +73,7 @@ manifest_is_valid() {
   actual=$(sha256sum "$generation_directory/runtime") || return 1
   actual=\${actual%% *}
   [ "$actual" = "$runtime_digest" ] || return 1
-  [ "$(stat -c %s "$generation_directory/daemon.mjs")" -le 1048576 ] || return 1
+  [ "$(stat -c %s "$generation_directory/daemon.mjs")" -le ${LINUX_DAEMON_BUNDLE_MAX_BYTES} ] || return 1
   actual=$(sha256sum "$generation_directory/daemon.mjs") || return 1
   actual=\${actual%% *}
   [ "$actual" = "$bundle_digest" ] || return 1
@@ -193,7 +195,7 @@ if [ -e "$artifacts" ] || [ -L "$artifacts" ]; then
           find "$dir" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort |
             while IFS= read -r entry; do
               case "$entry" in
-                daemon.mjs) validate_cache_file "$dir/$entry" 600 1048576 ;;
+                daemon.mjs) validate_cache_file "$dir/$entry" 600 ${LINUX_DAEMON_BUNDLE_MAX_BYTES} ;;
                 *) exit 1 ;;
               esac
             done
@@ -201,7 +203,7 @@ if [ -e "$artifacts" ] || [ -L "$artifacts" ]; then
           [ "\${#name}" -le 136 ]
           validate_cache_directory "$dir"
           [ "$(find "$dir" -mindepth 1 -maxdepth 1 -printf . | wc -c)" = 1 ]
-          validate_cache_file "$dir/daemon.mjs" 600 1048576
+          validate_cache_file "$dir/daemon.mjs" 600 ${LINUX_DAEMON_BUNDLE_MAX_BYTES}
           [ "$(stat -c %s "$dir/daemon.mjs")" -gt 0 ]
         else
           exit 1
@@ -240,7 +242,7 @@ if [ -e "$artifacts" ] || [ -L "$artifacts" ]; then
             [ "$(stat -c %s "$path")" -le 268435456 ] ;;
           daemon.mjs)
             [ "$(stat -c %a "$path")" = 600 ]
-            [ "$(stat -c %s "$path")" -le 1048576 ] ;;
+            [ "$(stat -c %s "$path")" -le ${LINUX_DAEMON_BUNDLE_MAX_BYTES} ] ;;
         esac
       done
     done
@@ -389,7 +391,7 @@ if [ -e "$artifacts" ] || [ -L "$artifacts" ]; then
           [ "$(stat -c %s "$path")" -le 268435456 ] ;;
         daemon.mjs)
           [ "$(stat -c %a "$path")" = 600 ]
-          [ "$(stat -c %s "$path")" -le 1048576 ] ;;
+          [ "$(stat -c %s "$path")" -le ${LINUX_DAEMON_BUNDLE_MAX_BYTES} ] ;;
       esac
     done
   done

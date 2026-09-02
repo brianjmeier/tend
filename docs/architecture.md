@@ -502,7 +502,8 @@ At spawn and revive the daemon mints a session-scoped token and injects
 into the recorded launch, so the durable document holds the current token
 but a revive always re-mints. The daemon stamps every write with the
 identity the token resolves to and scopes the served tool surface from it:
-the direct reach (draw own card slot, kill self), the owning context's
+the direct reach (draw own card slot, archive self, durable mail that does not
+wake a resting session), the owning context's
 context-accessible actions, and every running context's explicitly
 all-access actions. Context-local tools follow a moved session's new owner;
 exported tools remain available across moves.
@@ -577,7 +578,7 @@ and wire. The distinction is custody, not a daemon kind.
 **Carried artifacts and deployment identity.** The build emits three bounded
 Linux resources through
 [`scripts/sidecar-artifacts.ts`](../scripts/sidecar-artifacts.ts): a gzip Bun
-runtime archive (≤ 64 MiB), a minified daemon bundle (≤ 1 MiB), and a version-1
+runtime archive (≤ 64 MiB), a minified daemon bundle (≤ 2 MiB), and a version-1
 descriptor (≤ 1 KiB). The descriptor in
 [`src/artifact-generation.ts`](../src/artifact-generation.ts) pins SHA-256 and
 byte length for the archive, the expanded runtime (≤ 256 MiB), and the bundle;

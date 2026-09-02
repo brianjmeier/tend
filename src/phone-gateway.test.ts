@@ -13,6 +13,7 @@ import {
   DEFAULT_GATEWAY_PORT,
   decodeGatewayDocument,
   discoverGatewayAddresses,
+  encodeGatewayDocument,
   explicitBindAddress,
   type ArmListen,
   type ArmRoutes,
@@ -97,6 +98,34 @@ describe("the pairing desk", () => {
 })
 
 describe("the document", () => {
+  test("encodes the validated phone grants as one canonical private snapshot", () => {
+    const publicKey = {
+      kty: "EC",
+      crv: "P-256",
+      x: "f83OJ3D2xF4rHf4f4xQx8anQ2hQZrSG7Vg1wA1pM4uE",
+      y: "x_FEzRu9KQ4Tqj6lCfYFNqcQEFXqQ-PeYnDYdx5KkqA",
+    }
+    const decoded = decodeGatewayDocument({
+      enabled: true,
+      port: 7420,
+      devices: [{
+        id: "phone-key",
+        name: "Brian's phone",
+        credential: { kind: "publicKey", jwk: publicKey },
+        pairedAt: "2026-09-01T00:00:00.000Z",
+        privateKey: "must-not-cross",
+      }],
+      home: { id: "a".repeat(26), secret: "s".repeat(32) },
+      untrusted: "must-not-cross",
+    })
+
+    const encoded = encodeGatewayDocument(decoded)
+    expect(encoded.endsWith("\n")).toBe(true)
+    expect(JSON.parse(encoded)).toEqual(decoded)
+    expect(encoded).not.toContain("must-not-cross")
+    expect(encodeGatewayDocument(parseGatewayDocument(encoded))).toBe(encoded)
+  })
+
   test("decodes tolerantly: malformed is the default, a bad device is dropped", () => {
     expect(parseGatewayDocument("not json")).toEqual({
       enabled: false,
@@ -507,6 +536,7 @@ describe("the home link on the host", () => {
     await expect(
       createPhoneGateway({
         placement: "relay-only",
+        relay: { url: "wss://relay.test/hosts" },
         document: {
           load: async () => ({
             enabled: true,
@@ -522,6 +552,55 @@ describe("the home link on the host", () => {
       "A relay-only phone home needs its staged gateway identity.",
     )
     expect(saves).toBe(0)
+  })
+
+  test("a machine-carried phone door uses public grants without owning a home secret", async () => {
+    const keys = await crypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["sign", "verify"],
+    )
+    const publicKey = await crypto.subtle.exportKey("jwk", keys.publicKey)
+    let saves = 0
+    const gateway = await createPhoneGateway({
+      placement: "relay-only",
+      document: {
+        load: async () => ({
+          enabled: true,
+          port: DEFAULT_GATEWAY_PORT,
+          devices: [{
+            id: "phone-key",
+            name: "Brian's phone",
+            credential: { kind: "publicKey", jwk: publicKey },
+            pairedAt: "2026-09-01T00:00:00.000Z",
+          }],
+        }),
+        save: async () => {
+          saves += 1
+        },
+      },
+    })
+
+    expect(() => gateway.home()).toThrow(
+      "This phone gateway does not own a home identity.",
+    )
+    await gateway.open(fakeRoutes())
+    expect(
+      (
+        await gateway.answerFromAway(
+          new Request("http://home/v1/session/nonce", {
+            headers: {
+              "sec-fetch-site": "same-origin",
+              "x-forwarded-host": "relay.test",
+              "x-forwarded-proto": "https",
+              "x-tend-base": `/i/${"a".repeat(26)}/m/${"b".repeat(26)}`,
+            },
+          }),
+        )
+      ).status,
+    ).toBe(200)
+    expect(saves).toBe(0)
+    await gateway.stop()
   })
 
   test("an identity is minted at first read and kept; the QR carries the away link or nothing", async () => {

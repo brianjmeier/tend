@@ -125,14 +125,14 @@ test("the build refuses an oversized daemon bundle or ineffective runtime compre
     assertLinuxArtifactSizes({
       runtimeBytes: 100,
       runtimeArchiveBytes: 50,
-      daemonBundleBytes: 1024 * 1024 + 1,
+      daemonBundleBytes: 2 * 1024 * 1024 + 1,
     }),
   ).toThrow("daemon bundle")
   expect(() =>
     assertLinuxArtifactSizes({
       runtimeBytes: 100,
       runtimeArchiveBytes: 50,
-      daemonBundleBytes: 128 * 1024,
+      daemonBundleBytes: 1536 * 1024,
     }),
   ).not.toThrow()
 })

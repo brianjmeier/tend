@@ -73,8 +73,10 @@ you choose — short and meaningful (\`parse\`, \`rank\`, \`deliver\`):
 - \`rect\` / \`ellipse\` / \`diamond\`: \`{id, kind, x, y, w, h, text?}\`
 - \`text\`: \`{id, kind, x, y, text, size?, bold?}\` — \`size\` is \`s\` | \`m\` |
   \`l\` (12 / 16 / 24 px; absent is \`s\`), \`bold\` is true or false
-- \`arrow\` / \`line\`: \`{id, kind, from, to, text?}\` — \`from\`/\`to\` is a point
-  \`{x, y}\` or another shape's id; a line is an arrow without a head
+- \`arrow\`: \`{id, kind, from, to, points?, text?}\` — \`from\`/\`to\` is a point
+  \`{x, y}\` or another shape's id; optional \`points\` are intermediate board
+  points that bend it into a smooth curve while keeping its anchors
+- \`line\`: \`{id, kind, from, to, text?}\` — the same anchors, without a head
 - \`path\`: \`{id, kind, points: [{x, y}, ...]}\` — the user's freehand; you
   rarely need it
 

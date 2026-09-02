@@ -20,7 +20,9 @@ import { RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE } from "./provision-gate-sea
 
 import {
   createRemoteUserServicePlan,
+  proveRemoteUserServiceRestartBackoff,
   proveRemoteUserService,
+  proveRemoteUserServiceQuiescent,
   proveRemoteUserServicePrerequisites,
   remoteUserServiceInstallCommand,
 } from "./remote-user-service"
@@ -506,6 +508,74 @@ state /home/brian/.local/share/dev.michiadas.tend/state
       }),
     ).resolves.toEqual({ mainPid: "4242" })
     expect(calls).toEqual([plan.lifecycle.proof])
+  })
+
+  test("quiescent proof accepts only an exact inactive unit with no process", async () => {
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/srv/tend-user",
+      machineId: "brian@dev.internal",
+    })
+    const snapshot = serviceProofSnapshot(plan, {
+      ActiveState: "inactive",
+      SubState: "dead",
+      MainPID: "0",
+    })
+
+    await expect(
+      proveRemoteUserServiceQuiescent(plan, async () => ({
+        exitCode: 0,
+        stdout: snapshot,
+        stderr: "",
+      })),
+    ).resolves.toBeUndefined()
+  })
+
+  test("quiescent proof refuses a running process", async () => {
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/srv/tend-user",
+      machineId: "brian@dev.internal",
+    })
+
+    await expect(
+      proveRemoteUserServiceQuiescent(plan, async () => ({
+        exitCode: 0,
+        stdout: serviceProofSnapshot(plan),
+        stderr: "",
+      })),
+    ).rejects.toThrow("remote user service proof was refused")
+  })
+
+  test.each([
+    ["backoff", "activating", "auto-restart"],
+    ["failed transition", "failed", "failed"],
+  ] as const)("restart-backoff proof accepts an exact %s unit with no process", async (_label, active, sub) => {
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/srv/tend-user",
+      machineId: "brian@dev.internal",
+    })
+    const snapshot = serviceProofSnapshot(plan, {
+      ActiveState: active,
+      SubState: sub,
+      MainPID: "0",
+    })
+
+    await expect(
+      proveRemoteUserServiceRestartBackoff(plan, async () => ({
+        exitCode: 0,
+        stdout: snapshot,
+        stderr: "",
+      })),
+    ).resolves.toBeUndefined()
+    await expect(
+      proveRemoteUserServiceQuiescent(plan, async () => ({
+        exitCode: 0,
+        stdout: snapshot,
+        stderr: "",
+      })),
+    ).rejects.toThrow("remote user service proof was refused")
   })
 
   test("service proof accepts a complete snapshot independent of property order", async () => {

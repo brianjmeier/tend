@@ -135,6 +135,9 @@ const fakeConnection = (
     signal?: AbortSignal,
   ) => SshCommandResult | Promise<SshCommandResult> = () => result(0),
   forwardAnswer: () => void | Promise<void> = () => {},
+  authority: "legacy" | "persistent" = "legacy",
+  recoverAnswer: () => SshCommandResult = () => result(0, "valid\n"),
+  recoveryMutationAnswer: () => SshCommandResult = () => result(0),
 ) => {
   const calls: Array<{
     argv: string[]
@@ -162,21 +165,19 @@ const fakeConnection = (
         return result(0, passwdRecord)
       }
       if (command[3] === "tend-remote-state-authority") {
-        return result(0, "legacy-v1\n")
+        return result(0, `${authority}-v1\n`)
       }
       if (command[3] === "tend-root-inspect") return rootInspection
       if (command[3] === "tend-gate-inspect") return result(0)
       if (command[3] === "tend-lock-inspect") {
         return result(0, lockToken === command[7] ? "mine\n" : "missing\n")
       }
-      if (
-        command[3] === "tend-lock-recover" ||
-        command[3] === "tend-recovery-mutation-check"
-      ) {
-        return result(0)
+      if (command[3] === "tend-lock-recover") return result(0)
+      if (command[3] === "tend-recovery-mutation-check") {
+        return recoveryMutationAnswer()
       }
       if (command[3] === "tend-gc") return gcAnswer(options?.signal)
-      if (command[3] === "tend-recover") return result(0, "valid\n")
+      if (command[3] === "tend-recover") return recoverAnswer()
       const response = answer(command, options?.stdin)
       return command[3] === "tend-start" &&
         response.exitCode === 0 &&
@@ -313,6 +314,7 @@ test("persistent authority adopts the exact system service without legacy provis
       if (argv[3] === "tend-active-generation-proof") {
         return result(0, activeIdentity)
       }
+      if (argv[3] === "tend-recovery-mutation-check") return result(0)
       if (argv[0] === "curl") return result(0, health())
       return result(1)
     },
@@ -384,6 +386,539 @@ test("persistent authority adopts the exact system service without legacy provis
     "1000",
   ])
   expect(homeProbe?.[2]).not.toContain("$HOME")
+})
+
+const persistentUpgradeFixture = (
+  candidateHealth: "ready" | "failed",
+  retainedPrevious = false,
+) => {
+  const oldDaemonBundle = new TextEncoder().encode("older daemon bundle")
+  const oldDescriptor = describeLinuxArtifact({
+    runtime: defaultRuntime,
+    runtimeArchive: defaultRuntimeArchive,
+    daemonBundle: oldDaemonBundle,
+  })
+  const oldGeneration = deriveArtifactGeneration(
+    oldDescriptor.runtime.sha256,
+    oldDescriptor.daemonBundle.sha256,
+  )
+  const veryOldDaemonBundle = new TextEncoder().encode("oldest daemon bundle")
+  const veryOldDescriptor = describeLinuxArtifact({
+    runtime: defaultRuntime,
+    runtimeArchive: defaultRuntimeArchive,
+    daemonBundle: veryOldDaemonBundle,
+  })
+  const activeIdentity = (current: typeof oldDescriptor) =>
+    `active-generation-v1\n` +
+    `runtime ${current.runtime.sha256} ${current.runtime.bytes}\n` +
+    `daemon ${current.daemonBundle.sha256} ${current.daemonBundle.bytes}\n`
+  const serviceProof = (mainPid: string) =>
+    [
+      "UnitFileState=enabled",
+      "LoadState=loaded",
+      "FragmentPath=/home/brian/.config/systemd/user/dev.michiadas.tend.daemon.service",
+      "DropInPaths=",
+      "NeedDaemonReload=no",
+      "ActiveState=active",
+      "SubState=running",
+      `MainPID=${mainPid}`,
+    ]
+      .map((line) => `${line}\n`)
+      .join("")
+  let active: "old" | "candidate" = "old"
+  let service: "old" | "candidate" | "stopped" = "old"
+  let rolledBack = false
+  const lifecycle: string[] = []
+  const fake = fakeConnection(
+    (argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") {
+        return result(0, "x86_64\n")
+      }
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (
+        argv[3] === "tend-user-service-runtime" ||
+        argv[3] === "tend-user-service-retired-fence" ||
+        argv[3] === "tend-user-service-unit-proof" ||
+        argv.includes("show-environment") ||
+        argv[3] === "tend-daemon-process-receipt"
+      ) {
+        return result(0)
+      }
+      if (argv[0] === "loginctl") return result(0, "yes\n")
+      if (
+        argv.includes(
+          "--property=UnitFileState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,SubState,MainPID",
+        )
+      ) {
+        if (service === "stopped") return result(1)
+        return result(
+          0,
+          serviceProof(
+            service === "candidate" ? "4343" : rolledBack ? "5252" : "4242",
+          ),
+        )
+      }
+      if (argv[3] === "tend-active-generation-proof") {
+        return result(
+          0,
+          activeIdentity(active === "candidate" ? defaultDescriptor : oldDescriptor),
+        )
+      }
+      if (argv[3] === "tend-persistent-active-custody") {
+        const current = active === "candidate" ? defaultDescriptor : oldDescriptor
+        return result(
+          0,
+          `persistent-active-custody-v1\n` +
+            `active-runtime ${current.runtime.sha256} ${current.runtime.bytes}\n` +
+            `active-daemon ${current.daemonBundle.sha256} ${current.daemonBundle.bytes}\n` +
+            (retainedPrevious
+              ? `previous active.previous-0123456789abcdef\n` +
+                `previous-runtime ${veryOldDescriptor.runtime.sha256} ${veryOldDescriptor.runtime.bytes}\n` +
+                `previous-daemon ${veryOldDescriptor.daemonBundle.sha256} ${veryOldDescriptor.daemonBundle.bytes}\n`
+              : `previous none\n`),
+        )
+      }
+      if (argv[0] === "curl") {
+        if (service === "candidate" && candidateHealth === "failed") {
+          return result(7)
+        }
+        if (service === "candidate") lifecycle.push("prove")
+        if (service === "old" && rolledBack) lifecycle.push("rollback-proof")
+        return result(
+          0,
+          health(
+            service === "candidate" ? "0.1.8" : "0.1.7",
+            service === "candidate" ? defaultGeneration : oldGeneration,
+          ),
+        )
+      }
+      if (argv[3] === "tend-artifact-state") return result(2)
+      if (argv[3] === "tend-active-promote") {
+        active = "candidate"
+        lifecycle.push("publish")
+        return result(0)
+      }
+      if (
+        argv.includes("systemctl") &&
+        argv.includes("restart") &&
+        argv.includes("dev.michiadas.tend.daemon.service")
+      ) {
+        service = "candidate"
+        lifecycle.push("restart")
+        return result(0)
+      }
+      if (
+        argv.includes("systemctl") &&
+        argv.includes("stop") &&
+        argv.includes("dev.michiadas.tend.daemon.service")
+      ) {
+        service = "stopped"
+        lifecycle.push("stop")
+        return result(0)
+      }
+      if (argv[3] === "tend-active-restore") {
+        active = "old"
+        lifecycle.push("restore")
+        return result(0, "restored-v1\n")
+      }
+      if (
+        argv.includes("systemctl") &&
+        argv.includes("start") &&
+        argv.includes("dev.michiadas.tend.daemon.service")
+      ) {
+        service = active
+        if (active === "old") rolledBack = true
+        lifecycle.push("start")
+        return result(0)
+      }
+      if (argv[3] === "tend-active-clean-previous") {
+        retainedPrevious = false
+        lifecycle.push("clean")
+        return result(0)
+      }
+      if (argv[3] === "tend-start" || argv[3] === "tend-retire") {
+        throw new Error("persistent authority must stay owned by systemd")
+      }
+      return result(0)
+    },
+    result(0),
+    () => result(0),
+    () => {
+      lifecycle.push("forward")
+    },
+    "persistent",
+  )
+  const provisioner = createRemoteDaemonProvisioner({
+    ...options(fake.connection, async () => defaultRuntime),
+    readArtifactDescriptor: async () => defaultDescriptor,
+    readRuntimeArchive: async () => defaultRuntimeArchive,
+    readDaemonBundle: async () => defaultDaemonBundle,
+  })
+  return { fake, lifecycle, provisioner }
+}
+
+test("persistent authority upgrades an older exact service before forwarding its socket", async () => {
+  const { fake, lifecycle, provisioner } = persistentUpgradeFixture("ready")
+
+  await expect(provisioner.deploy()).resolves.toEqual({
+    machineId: "brian@dev.internal",
+    socketPath: "/tmp/tend-ssh-501/remote.sock",
+  })
+  expect(lifecycle).toEqual([
+    "stop",
+    "publish",
+    "start",
+    "prove",
+    "clean",
+    "forward",
+  ])
+  expect(
+    fake.calls
+      .filter((call) => call.stdin instanceof Uint8Array)
+      .map((call) => call.stdin),
+  ).toEqual([defaultRuntimeArchive, defaultDaemonBundle])
+  expect(
+    fake.calls.some((call) =>
+      ["tend-start", "tend-retire"].includes(call.argv[3] ?? ""),
+    ),
+  ).toBe(false)
+  expect(fake.forwards).toEqual([
+    ["/tmp/tend-ssh-501/remote.sock", "/tmp/tend-daemon-1000/tend.sock"],
+  ])
+})
+
+test("persistent candidate health failure restores and proves the predecessor without forwarding", async () => {
+  const { fake, lifecycle, provisioner } = persistentUpgradeFixture("failed")
+
+  await expect(provisioner.deploy()).rejects.toEqual(
+    new MachineUnavailable({ machineId: "brian@dev.internal" }),
+  )
+  expect(lifecycle).toEqual([
+    "stop",
+    "publish",
+    "start",
+    "stop",
+    "restore",
+    "start",
+    "rollback-proof",
+  ])
+  expect(
+    fake.calls.some((call) => call.argv[3] === "tend-active-clean-previous"),
+  ).toBe(false)
+  expect(fake.forwards).toEqual([])
+})
+
+test("a healthy older active commits retained custody before upgrading to the desired build", async () => {
+  const { lifecycle, provisioner } = persistentUpgradeFixture("ready", true)
+
+  await expect(provisioner.deploy()).resolves.toEqual({
+    machineId: "brian@dev.internal",
+    socketPath: "/tmp/tend-ssh-501/remote.sock",
+  })
+  expect(lifecycle).toEqual([
+    "clean",
+    "stop",
+    "publish",
+    "start",
+    "prove",
+    "clean",
+    "forward",
+  ])
+})
+
+const interruptedPersistentUpgradeFixture = (
+  boundary:
+    | "move"
+    | "promote"
+    | "start"
+    | "start-backoff"
+    | "start-failed",
+) => {
+  const oldDaemonBundle = new TextEncoder().encode("older daemon bundle")
+  const oldDescriptor = describeLinuxArtifact({
+    runtime: defaultRuntime,
+    runtimeArchive: defaultRuntimeArchive,
+    daemonBundle: oldDaemonBundle,
+  })
+  const oldGeneration = deriveArtifactGeneration(
+    oldDescriptor.runtime.sha256,
+    oldDescriptor.daemonBundle.sha256,
+  )
+  let active: "old" | "candidate" | "missing" = "old"
+  let previous = false
+  let incoming = false
+  let service: "old" | "candidate" | "stopped" | "backoff" | "failed" = "old"
+  let crashArmed = true
+  let offline = false
+  let exactUnit = true
+  const events: string[] = []
+  const descriptor = () =>
+    active === "candidate" ? defaultDescriptor : oldDescriptor
+  const activeIdentity = (current: typeof oldDescriptor) =>
+    `active-generation-v1\n` +
+    `runtime ${current.runtime.sha256} ${current.runtime.bytes}\n` +
+    `daemon ${current.daemonBundle.sha256} ${current.daemonBundle.bytes}\n`
+  const serviceProof = () =>
+    [
+      "UnitFileState=enabled",
+      "LoadState=loaded",
+      "FragmentPath=/home/brian/.config/systemd/user/dev.michiadas.tend.daemon.service",
+      "DropInPaths=",
+      "NeedDaemonReload=no",
+      ...(service === "stopped"
+        ? ["ActiveState=inactive", "SubState=dead", "MainPID=0"]
+        : service === "backoff"
+          ? [
+              "ActiveState=activating",
+              "SubState=auto-restart",
+              "MainPID=0",
+            ]
+          : service === "failed"
+            ? ["ActiveState=failed", "SubState=failed", "MainPID=0"]
+        : [
+            "ActiveState=active",
+            "SubState=running",
+            `MainPID=${service === "candidate" ? "4343" : "4242"}`,
+          ]),
+    ]
+      .map((line) => `${line}\n`)
+      .join("")
+  const custodyWire = () => {
+    if (active === "missing") return ""
+    const current = descriptor()
+    return (
+      `persistent-active-custody-v1\n` +
+      `active-runtime ${current.runtime.sha256} ${current.runtime.bytes}\n` +
+      `active-daemon ${current.daemonBundle.sha256} ${current.daemonBundle.bytes}\n` +
+      (previous
+        ? `previous active.previous-0123456789abcdef\n` +
+          `previous-runtime ${oldDescriptor.runtime.sha256} ${oldDescriptor.runtime.bytes}\n` +
+          `previous-daemon ${oldDescriptor.daemonBundle.sha256} ${oldDescriptor.daemonBundle.bytes}\n`
+        : "previous none\n")
+    )
+  }
+  const crashAfter = (current: typeof boundary) => {
+    if (!crashArmed || boundary !== current) return
+    crashArmed = false
+    offline = true
+    throw new Error(`connection lost after ${current}`)
+  }
+  const fake = fakeConnection(
+    (argv) => {
+      if (offline) throw new Error("ssh transport is offline")
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (
+        argv[3] === "tend-user-service-runtime" ||
+        argv[3] === "tend-user-service-retired-fence" ||
+        argv.includes("show-environment")
+      ) return result(0)
+      if (argv[3] === "tend-user-service-unit-proof") {
+        return result(exactUnit ? 0 : 1)
+      }
+      if (argv[0] === "loginctl") return result(0, "yes\n")
+      if (
+        argv.includes(
+          "--property=UnitFileState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,SubState,MainPID",
+        )
+      ) return result(0, serviceProof())
+      if (argv[3] === "tend-daemon-process-receipt") {
+        return service === "stopped" || service === "backoff" || service === "failed" || service !== active
+          ? result(1)
+          : result(0)
+      }
+      if (argv[3] === "tend-active-generation-proof") {
+        return active === "missing" ? result(1) : result(0, activeIdentity(descriptor()))
+      }
+      if (argv[3] === "tend-persistent-active-custody") {
+        return active === "missing" ? result(1) : result(0, custodyWire())
+      }
+      if (argv[0] === "curl") {
+        if (service === "stopped" || service === "backoff" || service === "failed") return result(7)
+        events.push(`prove:${service}`)
+        return result(
+          0,
+          health(
+            service === "candidate" ? "0.1.8" : "0.1.7",
+            service === "candidate" ? defaultGeneration : oldGeneration,
+          ),
+        )
+      }
+      if (argv[3] === "tend-artifact-state") return result(2)
+      if (argv[3] === "tend-active-prepare") {
+        incoming = true
+        return result(0)
+      }
+      if (argv[3] === "tend-active-move-previous") {
+        active = "missing"
+        previous = true
+        events.push("move")
+        crashAfter("move")
+        return result(0)
+      }
+      if (argv[3] === "tend-active-promote") {
+        active = "candidate"
+        incoming = false
+        events.push("promote")
+        crashAfter("promote")
+        return result(0)
+      }
+      if (argv[3] === "tend-active-clean-previous") {
+        previous = false
+        events.push("clean")
+        return result(0)
+      }
+      if (argv[3] === "tend-active-restore") {
+        active = "old"
+        previous = false
+        incoming = false
+        events.push("restore")
+        return result(0, "restored-v1\n")
+      }
+      if (argv.includes("systemctl") && argv.includes("stop")) {
+        service = "stopped"
+        events.push("stop")
+        return result(0)
+      }
+      if (argv.includes("systemctl") && argv.includes("start")) {
+        if (active === "missing") return result(1)
+        service = active
+        events.push(`start:${service}`)
+        if (
+          (boundary === "start-backoff" || boundary === "start-failed") &&
+          crashArmed
+        ) {
+          service = boundary === "start-backoff" ? "backoff" : "failed"
+          crashAfter(boundary)
+        } else {
+          crashAfter("start")
+        }
+        return result(0)
+      }
+      if (argv[3] === "tend-start" || argv[3] === "tend-retire") {
+        throw new Error("persistent authority must stay owned by systemd")
+      }
+      return result(0)
+    },
+    result(0),
+    () => result(0),
+    () => {
+      events.push("forward")
+    },
+    "persistent",
+    () => {
+      events.push("recover")
+      if (active === "missing" && previous) {
+        active = "old"
+        previous = false
+      }
+      incoming = false
+      return result(0, active === "missing" ? "missing\n" : "valid\n")
+    },
+    () => result(previous || incoming ? 2 : 0),
+  )
+  const createProvisioner = () =>
+    createRemoteDaemonProvisioner({
+      ...options(fake.connection, async () => defaultRuntime),
+      readArtifactDescriptor: async () => defaultDescriptor,
+      readRuntimeArchive: async () => defaultRuntimeArchive,
+      readDaemonBundle: async () => defaultDaemonBundle,
+    })
+  return {
+    createProvisioner,
+    events,
+    resumeConnection: () => {
+      offline = false
+    },
+    replaceUnit: () => {
+      exactUnit = false
+    },
+    state: () => ({ active, previous, incoming, service }),
+    fake,
+  }
+}
+
+test.each([
+  "move",
+  "promote",
+  "start",
+  "start-backoff",
+  "start-failed",
+] as const)(
+  "a fresh deploy resumes persistent upgrade after losing the client following %s",
+  async (boundary) => {
+    const fixture = interruptedPersistentUpgradeFixture(boundary)
+    await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
+    const interrupted = fixture.state()
+    expect(interrupted.service).toBe(
+      boundary === "start"
+        ? "candidate"
+        : boundary === "start-backoff"
+          ? "backoff"
+          : boundary === "start-failed"
+            ? "failed"
+          : "stopped",
+    )
+    expect(interrupted.previous).toBe(true)
+
+    fixture.resumeConnection()
+    const secondRunAt = fixture.events.length
+    await expect(fixture.createProvisioner().deploy()).resolves.toEqual({
+      machineId: "brian@dev.internal",
+      socketPath: "/tmp/tend-ssh-501/remote.sock",
+    })
+
+    expect(fixture.state()).toEqual({
+      active: "candidate",
+      previous: false,
+      incoming: false,
+      service: "candidate",
+    })
+    expect(fixture.events.slice(secondRunAt).at(-1)).toBe("forward")
+    expect(
+      fixture.fake.calls.some((call) =>
+        ["tend-start", "tend-retire"].includes(call.argv[3] ?? ""),
+      ),
+    ).toBe(false)
+  },
+)
+
+test("failed restart transition is stopped before predecessor restore", async () => {
+  const fixture = interruptedPersistentUpgradeFixture("start-failed")
+  await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
+  fixture.resumeConnection()
+  const secondRunAt = fixture.events.length
+
+  await expect(fixture.createProvisioner().deploy()).resolves.toBeDefined()
+
+  const resumed = fixture.events.slice(secondRunAt)
+  expect(resumed.indexOf("stop")).toBeGreaterThanOrEqual(0)
+  expect(resumed.indexOf("stop")).toBeLessThan(resumed.indexOf("restore"))
+})
+
+test("restart-backoff recovery stays inert when the persistent unit bytes changed", async () => {
+  const fixture = interruptedPersistentUpgradeFixture("start-backoff")
+  await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
+  fixture.resumeConnection()
+  fixture.replaceUnit()
+  const secondCallAt = fixture.fake.calls.length
+
+  await expect(fixture.createProvisioner().deploy()).rejects.toEqual(
+    new MachineUnavailable({ machineId: "brian@dev.internal" }),
+  )
+
+  const secondCalls = fixture.fake.calls.slice(secondCallAt)
+  expect(
+    secondCalls.some(
+      (call) =>
+        call.argv[3] === "tend-recover" ||
+        call.argv[3] === "tend-active-restore" ||
+        call.argv.includes("stop") ||
+        call.stdin instanceof Uint8Array,
+    ),
+  ).toBe(false)
 })
 
 test("conflicting authority stops before runtime or legacy mutation", async () => {

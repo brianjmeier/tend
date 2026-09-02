@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { gzipSync } from "node:zlib"
 
 import {
   contentTypeFor,
@@ -64,20 +65,27 @@ describe("a directory", () => {
 })
 
 describe("the embedded build", () => {
-  test("is nothing without an index, and serves its entries otherwise", async () => {
+  test("owns its bytes after build time instead of depending on source files", async () => {
+    const embedded = (value: string | Uint8Array): string =>
+      gzipSync(value).toString("base64")
     expect(phoneAppFromEmbedded({})).toBeUndefined()
-    expect(phoneAppFromEmbedded({ "/assets/a.js": "/nowhere" })).toBeUndefined()
-    const directory = await dist()
+    expect(
+      phoneAppFromEmbedded({
+        "/assets/a.js": embedded("console.log(1)"),
+      }),
+    ).toBeUndefined()
     const source = phoneAppFromEmbedded({
-      "/index.html": join(directory, "index.html"),
-      "/assets/app-abc.js": join(directory, "assets", "app-abc.js"),
-      "/gone.js": join(directory, "gone.js"),
+      "/index.html": embedded("<h1>Tend</h1>"),
+      "/assets/app-abc.js": embedded("console.log(1)"),
+      "/icons/tend.png": embedded(new Uint8Array([0, 1, 2, 255])),
     })!
     expect(await (await source.file("/"))?.body.text()).toBe("<h1>Tend</h1>")
     expect((await source.file("/assets/app-abc.js"))?.contentType).toBe(
       "text/javascript; charset=utf-8",
     )
-    expect(await source.file("/gone.js")).toBeUndefined()
+    expect(
+      new Uint8Array(await (await source.file("/icons/tend.png"))!.body.arrayBuffer()),
+    ).toEqual(new Uint8Array([0, 1, 2, 255]))
     expect(await source.file("/manifest.webmanifest")).toBeUndefined()
   })
 

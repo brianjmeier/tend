@@ -86,7 +86,7 @@ describe("the palette a finger presses", () => {
     const toolbar = view.getByRole("toolbar", { name: "Tools" })
     expect(toolbar.getAttribute("data-companion")).toBe("tablet")
     expect(toolNames(toolbar)).toEqual([
-      "Select", "Hand", "Rectangle", "Diamond", "Ellipse", "Arrow", "Line", "Pencil", "Text", "Eraser",
+      "Select", "Hand", "Smart draw", "Rectangle", "Diamond", "Ellipse", "Arrow", "Line", "Pencil", "Text", "Eraser",
       "Colour — ink", "Undo", "Redo",
     ])
     for (const button of toolbar.querySelectorAll("button")) {
@@ -107,12 +107,14 @@ describe("the palette a finger presses", () => {
     )
   })
 
-  test("the phone keeps Select, the pencil, the colour and undo", () => {
+  test("the phone keeps Select, both pencils, the colour and undo", () => {
     const it = world()
     const view = render(<BoardScreen viewer={TEST_HAND} client={it.client} session={session()} companion="phone" />)
-    expect(toolNames(view.getByRole("toolbar", { name: "Tools" }))).toEqual([
-      "Select", "Pencil", "Colour — ink", "Undo",
+    const toolbar = view.getByRole("toolbar", { name: "Tools" })
+    expect(toolNames(toolbar)).toEqual([
+      "Select", "Smart draw", "Pencil", "Colour — ink", "Undo",
     ])
+    expect(view.getByRole("button", { name: "Smart draw" }).getAttribute("aria-pressed")).toBe("true")
   })
 })
 

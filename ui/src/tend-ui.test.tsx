@@ -1757,6 +1757,62 @@ describe("the authored middle", () => {
     expect(view.getByText("idempotency worker").closest("[inert]")).toBeNull()
   })
 
+  test("a disclosure is one frame: the edge line counts, burns, and carries the tree's verb", () => {
+    const stops: string[] = []
+    const view = inRegion(
+      <Disclosure
+        label="the 2 workers inside checkout"
+        count={2}
+        live
+        summary={<p>checkout</p>}
+        verb={
+          <button type="button" onClick={() => stops.push("tree")}>
+            Stop the work inside
+          </button>
+        }
+      >
+        <p>idempotency worker</p>
+        <p>payment worker</p>
+      </Disclosure>,
+    )
+    const pressed = view.getByRole("button", {
+      name: "Unstack the 2 workers inside checkout",
+    })
+    expect(pressed.textContent).toContain("2 inside")
+    /* Something inside is running: the row's running dot, on the edge line. */
+    expect(pressed.querySelector(".tend-fire--live")).not.toBeNull()
+    /* The verb stands beside the press, never inside it — its click is its own. */
+    fireEvent.click(view.getByRole("button", { name: "Stop the work inside" }))
+    expect(stops).toEqual(["tree"])
+    expect(pressed.getAttribute("aria-expanded")).toBe("false")
+    /* The frame is the folder's; the summary is its first layer. */
+    const frame = view.container.querySelector(".disclosure")
+    expect(frame?.getAttribute("data-open")).toBe("false")
+    expect(frame?.firstElementChild?.textContent).toBe("checkout")
+  })
+
+  test("a disclosure prints the words it is handed on its edge", () => {
+    const view = inRegion(
+      <Disclosure
+        label="the 2 pull requests stacked on #3075"
+        count={2}
+        edge="2 stacked on it"
+        className="border-line"
+        summary={<p>#3075</p>}
+      >
+        <p>#3078</p>
+      </Disclosure>,
+    )
+    expect(
+      view.getByRole("button", {
+        name: "Unstack the 2 pull requests stacked on #3075",
+      }).textContent,
+    ).toContain("2 stacked on it")
+    expect(
+      view.container.querySelector(".disclosure")?.classList.contains("border-line"),
+    ).toBe(true)
+  })
+
   test("a section stacks flat, and the count keeps speaking", () => {
     const view = inRegion(
       <Section label="Board" count={2}>
@@ -1842,6 +1898,76 @@ describe("the authored middle", () => {
         .querySelector('[data-session-id="worker-17"]')
         ?.classList.contains("session-row--resting"),
     ).toBe(true)
+  })
+
+  test("a session row prints the name its holder knows, a fact, and its depth", () => {
+    const view = inRegion(
+      <SessionRow
+        session={aSession("worker-18", "worker:5c10955a · Implement THE-4605", false)}
+        name="Implement THE-4605"
+        fact="returned"
+        depth={2}
+      />,
+      aContext(),
+      "context-title-0",
+      someAffordances(),
+    )
+    /* The join key never prints; the goal is the name until the namer names it. */
+    expect(
+      view.getByRole("button", { name: "Open Implement THE-4605 — resting" }),
+    ).toBeDefined()
+    expect(view.queryByText(/5c10955a/)).toBeNull()
+    expect(view.getByText("returned").classList.contains("session-row__fact")).toBe(
+      true,
+    )
+    const row = view.container.querySelector<HTMLElement>(
+      '[data-session-id="worker-18"]',
+    )
+    expect(row?.style.getPropertyValue("--row-depth")).toBe("2")
+  })
+
+  test("a session row's quiet actions archive, and kill only while alive", () => {
+    const archived: string[] = []
+    const killed: string[] = []
+    const affordances = someAffordances({
+      archive: (session) => archived.push(session.id),
+      kill: (session) => killed.push(session.id),
+    })
+    const view = inRegion(
+      <SessionRow session={aSession("worker-19", "audit copy")} actions="quiet" />,
+      aContext(),
+      "context-title-0",
+      affordances,
+    )
+    fireEvent.click(view.getByRole("button", { name: "Kill audit copy" }))
+    fireEvent.click(view.getByRole("button", { name: "Archive audit copy" }))
+    expect(killed).toEqual(["worker-19"])
+    expect(archived).toEqual(["worker-19"])
+
+    /* At rest there is nothing to kill; Archive stays — it is the dismiss. */
+    view.rerender(
+      <TendViewProvider
+        runtime={{ context: aContext(), titleId: "context-title-0", affordances }}
+      >
+        <SessionRow
+          session={aSession("worker-20", "returned worker", false)}
+          actions="quiet"
+        />
+      </TendViewProvider>,
+    )
+    expect(view.queryByRole("button", { name: "Kill returned worker" })).toBeNull()
+    expect(
+      view.getByRole("button", { name: "Archive returned worker" }),
+    ).toBeDefined()
+    /* And a row that offered no actions draws none. */
+    view.rerender(
+      <TendViewProvider
+        runtime={{ context: aContext(), titleId: "context-title-0", affordances }}
+      >
+        <SessionRow session={aSession("worker-21", "plain row")} />
+      </TendViewProvider>,
+    )
+    expect(view.queryByRole("button", { name: "Archive plain row" })).toBeNull()
   })
 
   test("an external link leaves, marked as leaving", () => {

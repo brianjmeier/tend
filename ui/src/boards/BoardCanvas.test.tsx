@@ -84,8 +84,15 @@ const world = (answer: () => Promise<void> = () => Promise.resolve()) => {
 describe("the Board", () => {
   test("draws every kind as geometry with the author's text, and the selection as a highlight", () => {
     const it = world()
+    const illustrated: BoardRecord = {
+      ...board,
+      shapes: [
+        ...board.shapes,
+        { id: "curve", kind: "arrow", from: { x: 0, y: 350 }, to: { x: 200, y: 350 }, points: [{ x: 90, y: 290 }] },
+      ],
+    }
     const view = render(
-      <BoardCanvas client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} />,
+      <BoardCanvas client={it.client} session={session({ plan: illustrated })} resolveSession={it.resolveSession} />,
     )
     const svg = view.getByRole("img", { name: "rollout" })
     const shape = (id: string) => svg.querySelector(`[data-shape="${id}"]`)
@@ -103,6 +110,12 @@ describe("the Board", () => {
     expect(shape("a1")?.textContent).toBe("then")
     const free = shape("free")?.querySelector("line")
     expect([free?.getAttribute("x1"), free?.getAttribute("x2")]).toEqual(["0", "50"])
+    const curve = shape("curve")?.querySelector("polyline")
+    const route = curve?.getAttribute("points")?.split(" ")
+    expect(route?.[0]).toBe("0,350")
+    expect(route?.at(-1)).toBe("200,350")
+    expect(route?.length).toBeGreaterThan(3)
+    expect(curve?.getAttribute("marker-end")).toMatch(/^url\(#board-arrowhead-/)
     /* Nothing explains itself: no copy on the sheet but the author's. */
     expect(svg.textContent).not.toMatch(/click|drag|select|empty/i)
   })
@@ -136,6 +149,18 @@ describe("the Board", () => {
     expect(
       arrowEnds({ id: "self", kind: "arrow", from: "self", to: { x: 0, y: 0 } }, byId),
     ).toBeUndefined()
+    expect(
+      arrowEnds(
+        {
+          id: "around",
+          kind: "arrow",
+          from: "intake",
+          to: "deliver",
+          points: [{ x: 50, y: -100 }, { x: 240, y: -100 }],
+        },
+        byId,
+      ),
+    ).toEqual({ from: { x: 50, y: 0 }, to: { x: 240, y: 0 } })
   })
 
   test("a linked box is a card — the title, the dot and word; the name and the hand line when the box has room — and a press on it opens the session", () => {
@@ -300,6 +325,7 @@ describe("the Board", () => {
   test("a press on a shape selects it; a press on empty space clears; both through board.patch", async () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
+    fireEvent.click(view.getByRole("button", { name: "Select" }))
     const svg = view.getByRole("img", { name: "rollout" })
     /* The fitted camera (scale 520/540, offset 265.19/40) puts intake's
        center at (313, 59) on screen; (10, 10) is empty board. */
@@ -390,15 +416,17 @@ describe("the Board", () => {
     expect(view.container.textContent).not.toMatch(/add a board/i)
   })
 
-  test("the pen: a drag in the rectangle tool is one add; Escape returns to select", async () => {
+  test("Smart draw starts in hand; a rectangle is one add and Escape returns to select", async () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ scratch: { revision: 1, shapes: [] } })} />)
     const tools = view.getByRole("toolbar", { name: "Tools" })
-    /* Ten tools, the colour, then the undo/redo pair. */
-    expect(tools.querySelectorAll("button")).toHaveLength(13)
-    expect(view.getByRole("button", { name: "Select" }).getAttribute("aria-pressed")).toBe("true")
+    /* Eleven tools, the colour, then the undo/redo pair. */
+    expect(tools.querySelectorAll("button")).toHaveLength(14)
+    expect(view.getByRole("button", { name: "Smart draw" }).getAttribute("aria-pressed")).toBe("true")
+    expect(view.getByRole("button", { name: "Select" }).getAttribute("aria-pressed")).toBe("false")
     /* The tooltip is data — the name and the key — not a sentence. */
     expect(view.getByRole("button", { name: "Rectangle" }).getAttribute("title")).toBe("Rectangle — R / 2")
+    expect(view.getByRole("button", { name: "Smart draw" }).getAttribute("title")).toBe("Smart draw — S / 9")
     expect(toolTitle("eraser")).toBe("Eraser — E")
     fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
     expect(view.getByRole("button", { name: "Rectangle" }).getAttribute("aria-pressed")).toBe("true")
@@ -424,6 +452,23 @@ describe("the Board", () => {
     fireEvent.keyDown(window, { key: "3" })
     expect(view.getByRole("button", { name: "Diamond" }).getAttribute("aria-pressed")).toBe("true")
     expect(svg.textContent).not.toMatch(/rectangle|pencil|select|diamond/i)
+  })
+
+  test("smart draw maps a sketched line and stays in hand for the next stroke", async () => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ scratch: { revision: 1, shapes: [] } })} />)
+    fireEvent.click(view.getByRole("button", { name: "Smart draw" }))
+    const svg = view.getByRole("img", { name: "scratch" })
+    fireEvent.pointerDown(svg, { clientX: 100, clientY: 100, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 150, clientY: 101, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 200, clientY: 100, pointerId: 1 })
+    fireEvent.pointerUp(svg, { clientX: 200, clientY: 100, pointerId: 1 })
+    await Promise.resolve()
+    expect(it.patches[0]?.ops[0]).toMatchObject({
+      op: "add",
+      shape: { kind: "line", from: { x: 100, y: 100 }, to: { x: 200, y: 100 } },
+    })
+    expect(view.getByRole("button", { name: "Smart draw" }).getAttribute("aria-pressed")).toBe("true")
   })
 
   test("the first shape lands under the pointer and the camera stays put — the sheet never refits under the hand", async () => {
@@ -457,6 +502,7 @@ describe("the Board", () => {
   test("a dragged shape has one painted position while its preview stands", () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
+    fireEvent.click(view.getByRole("button", { name: "Select" }))
     const svg = view.getByRole("img", { name: "rollout" })
 
     /* Deliver starts selected. Its fitted centre is near (496, 59). */
@@ -479,6 +525,7 @@ describe("the Board", () => {
         }),
     )
     const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
+    fireEvent.click(view.getByRole("button", { name: "Select" }))
     const svg = view.getByRole("img", { name: "rollout" })
     /* A move: intake's center is (313, 59) on screen under the fitted camera. */
     fireEvent.pointerDown(svg, { clientX: 313, clientY: 59, button: 0, pointerId: 1 })
@@ -562,6 +609,7 @@ describe("the Board", () => {
   test("⌘Z undoes the hand's last stroke as one patch and ⌘⇧Z redoes it; the row's pair says the same", async () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
+    fireEvent.click(view.getByRole("button", { name: "Select" }))
     expect(view.getByRole("button", { name: "Undo" }).getAttribute("title")).toBe("Undo — ⌘Z")
     expect((view.getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(view.getByRole("button", { name: "Delete" }))
@@ -606,6 +654,7 @@ describe("the Board", () => {
   test("Delete removes the selection in one patch; double-click edits a shape's text as one set", async () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
+    fireEvent.click(view.getByRole("button", { name: "Select" }))
     fireEvent.keyDown(window, { key: "Delete" })
     await Promise.resolve()
     expect(it.patches).toEqual([{ session: "sess-plan", board: "plan", ops: [{ op: "remove", id: "deliver" }] }])
@@ -649,6 +698,7 @@ describe("the Board", () => {
       patchBoard: () => Promise.reject(new Error("The session \"sess-plan\" does not exist.")),
     })
     const view = render(<BoardCanvas client={client} session={session({ plan: board })} />)
+    fireEvent.click(view.getByRole("button", { name: "Select" }))
     press(view.getByRole("img", { name: "rollout" }), { x: 313, y: 59 })
     expect((await view.findByRole("alert")).textContent).toBe('The session "sess-plan" does not exist.')
   })
@@ -656,6 +706,7 @@ describe("the Board", () => {
   test("the rubber band: a drag on empty space with the select tool selects what it touches; a middle button pans", async () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
+    fireEvent.click(view.getByRole("button", { name: "Select" }))
     const svg = view.getByRole("img", { name: "rollout" })
     /* From the empty corner across intake (0,0 → 100,40 on the board; the
        fitted camera puts the origin at (253, 39) on screen — see the move test). */

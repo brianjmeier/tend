@@ -32,11 +32,11 @@ import { openStateWriter, type StateWriter } from "./state-writer"
  * the file and the pixels' input.
  */
 
-/** §5's direct reach, in catalogue order: draw and kill itself, speak to any
+/** §5's direct reach, in catalogue order: draw and archive itself, speak to any
  *  session, read its own inbox, and wait. */
 const AGENT_DIRECT_REACH = [
-  "sessions.kill",
   "sessions.draw",
+  "sessions.archive",
   "sessions.send",
   "board.patch",
   "board.read",
@@ -719,7 +719,9 @@ describe("an action over the wire — §7's complete integration", () => {
       ...AGENT_DIRECT_REACH,
       "actions.workers.work",
     ])
-    expect(before.tools[0]!.input).toEqual({
+    expect(
+      before.tools.find(({ name }) => name === "sessions.archive")!.input,
+    ).toEqual({
       type: "object",
       additionalProperties: false,
       required: [],
@@ -1140,14 +1142,14 @@ describe("an action over the wire — §7's complete integration", () => {
     ).not.toContain("token")
   })
 
-  test("an authenticated sessions.kill can remove only its own session", async () => {
+  test("an authenticated sessions.archive preserves only its own session off-board", async () => {
     const world = await openWorld()
     await installContext(world)
     const own = await spawnAgent(world, "Own")
     const other = await spawnAgent(world, "Other")
     const token = own.token
-    const callKill = (body: Record<string, unknown>) =>
-      fetch("http://tend.local/v1/rpc/sessions.kill", {
+    const callArchive = (body: Record<string, unknown>) =>
+      fetch("http://tend.local/v1/rpc/sessions.archive", {
         method: "POST",
         unix: world.socketPath,
         headers: {
@@ -1157,27 +1159,50 @@ describe("an action over the wire — §7's complete integration", () => {
         body: JSON.stringify(body),
       })
 
-    const stolen = await callKill({ id: other.id })
+    const obsoleteKill = await fetch(
+      "http://tend.local/v1/rpc/sessions.kill",
+      {
+        method: "POST",
+        unix: world.socketPath,
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ id: other.id }),
+      },
+    )
+    expect(obsoleteKill.status).toBe(400)
+
+    const stolen = await callArchive({ id: other.id })
     expect(stolen.status).toBe(400)
+    expect(await stolen.json()).toEqual({
+      error: {
+        message:
+          "sessions.archive archives this session and takes no input; call it with {}. Durable mail does not wake a resting session; lifecycle authority over another session must come from a context action in this session's catalogue.",
+      },
+    })
     expect(
       world.writer.current().contexts[0]!.sessions.map(({ id }) => id),
     ).toEqual([own.id, other.id])
-    expect((await callKill({})).status).toBe(200)
+    expect((await callArchive({})).status).toBe(200)
     expect(
       world.writer.current().contexts[0]!.sessions.map(({ id }) => id),
     ).toEqual([other.id])
+    expect(
+      world.writer.current().archived.map(({ session }) => session.id),
+    ).toEqual([own.id])
   })
 
-  test("a lost authenticated self-kill response replays exactly without reviving stale authority", async () => {
+  test("a lost authenticated self-archive response replays exactly without reviving stale authority", async () => {
     const world = await openWorld()
     await installContext(world)
     const { id, token } = await spawnAgent(world, "Ephemeral")
-    const invocationId = "lost-self-kill"
+    const invocationId = "lost-self-archive"
 
     await abandonRawRpc(
       world.socketPath,
       token,
-      "sessions.kill",
+      "sessions.archive",
       { invocationId },
     )
     const deadline = Date.now() + 2_000
@@ -1194,6 +1219,7 @@ describe("an action over the wire — §7's complete integration", () => {
         (session) => session.id === id,
       ),
     ).toBe(false)
+    expect(world.writer.current().archived[0]!.session.id).toBe(id)
     expect(Object.keys(world.writer.current().invocations)).toHaveLength(1)
 
     const callAs = (
@@ -1210,13 +1236,13 @@ describe("an action over the wire — §7's complete integration", () => {
         },
         body: JSON.stringify(body),
       })
-    const replay = await callAs(token, "sessions.kill", { invocationId })
+    const replay = await callAs(token, "sessions.archive", { invocationId })
     expect(replay.status).toBe(200)
     expect(await replay.json()).toEqual({})
 
     const beforeRefusals = world.writer.current()
-    const staleNew = await callAs(token, "sessions.kill", {
-      invocationId: "new-kill",
+    const staleNew = await callAs(token, "sessions.archive", {
+      invocationId: "new-archive",
     })
     const staleOtherProcedure = await callAs(token, "sessions.draw", {
       card: { title: "must not draw" },
@@ -1224,7 +1250,7 @@ describe("an action over the wire — §7's complete integration", () => {
     })
     const unknown = await callAs(
       "f".repeat(32),
-      "sessions.kill",
+      "sessions.archive",
       { invocationId },
     )
     expect([
@@ -1895,11 +1921,11 @@ export default defineContext({
         .sort(),
     ).toEqual(["Alpha", "Gamma"])
 
-    /* An agent killing itself takes the same one path, reason and all. */
-    expect(await post(world, "sessions.kill", {}, gamma.token)).toEqual({
+    /* An agent archiving itself takes the same one path, reason and all. */
+    expect(await post(world, "sessions.archive", {}, gamma.token)).toEqual({
       status: 200,
       body: {},
     })
-    expect((await logLines(log)).at(-1)).toBe("remove:kill:Gamma:keepers")
+    expect((await logLines(log)).at(-1)).toBe("remove:archive:Gamma:keepers")
   })
 })

@@ -858,7 +858,7 @@ describe("collectContextTransferFiles", () => {
     expect(localBuild.success).toBe(true)
 
     await expect(collectContextTransferFiles(directory)).rejects.toThrow(
-      "The context transfer layout is ambiguous.",
+      'The context "workers" cannot be transferred: "tend.context.ts" imports "../shared/helper", which resolves outside that context. Use an in-context path such as "./lib/...".',
     )
   })
 

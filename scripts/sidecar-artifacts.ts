@@ -97,7 +97,7 @@ export const assertLinuxArtifactSizes = (sizes: {
     sizes.daemonBundleBytes <= 0 ||
     sizes.daemonBundleBytes > LINUX_DAEMON_BUNDLE_MAX_BYTES
   ) {
-    throw new Error("The Tend Linux daemon bundle exceeds its 1 MiB bound.")
+    throw new Error("The Tend Linux daemon bundle exceeds its 2 MiB bound.")
   }
 }
 

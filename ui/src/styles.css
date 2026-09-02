@@ -820,7 +820,11 @@ select:focus-visible {
 .board-scroll--focus .context-board .session-card .chip-row,
 .board-scroll--focus .context-board .session-card__agent-status,
 .board-scroll--focus .context-board .session-card__context-status,
-.board-scroll--focus .context-board .session-card__liveness {
+.board-scroll--focus .context-board .session-card__liveness,
+.board-scroll--focus .context-board .session-row__hand,
+.board-scroll--focus .context-board .session-row__fact,
+.board-scroll--focus .context-board .session-row__actions,
+.board-scroll--focus .context-board .disclosure__verb {
   @apply hidden;
 }
 
@@ -3007,6 +3011,11 @@ select:focus-visible {
   @apply bg-danger;
 }
 
+/* Something inside is running: the row's running dot, on the edge line. */
+.tend-fire--live {
+  @apply bg-positive-dot;
+}
+
 /* The pressed edges under the plate: they fade in only after the cards
    have pressed into them, and give way first when the stack deals. */
 .card-stack__under {
@@ -3117,16 +3126,63 @@ select:focus-visible {
   @apply m-0 text-muted font-sans text-meta;
 }
 
-/* The folder: the holder's card sitting on its own pressed stack. */
+/* The folder: the holder's card with what it holds listed in its own foot.
+   The folder is the frame — the summary's own border gives way, so a holder
+   is one card, never a box in a box. */
 .disclosure {
-  @apply grid gap-1.5;
+  @apply grid rounded-card border border-card-border bg-card-bg;
+}
+
+.disclosure > :first-child {
+  border-color: transparent;
+}
+
+.disclosure__foot {
+  @apply grid min-w-0 px-2.5 pb-1.5;
+}
+
+/* The edge line: the fold, the count, a live dot while something inside
+   runs, and the tree's verb at its end. */
+.disclosure__edge {
+  @apply flex items-center gap-2 pt-1 border-t border-line/20;
+}
+
+.disclosure__press {
+  @apply flex flex-1 min-w-0 items-center gap-2 py-1 m-0 border-0 bg-transparent text-muted font-mono text-fact tracking-[0.04em] text-left cursor-pointer;
+  transition: color var(--motion-fast) var(--ease-out);
+}
+
+.disclosure__press:hover {
+  @apply text-ink;
+}
+
+.disclosure__chevron {
+  @apply flex-none;
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.disclosure[data-open="true"] .disclosure__chevron {
+  transform: rotate(90deg);
+}
+
+.disclosure__verb {
+  @apply flex flex-none items-center;
+}
+
+.disclosure__verb > .icon-action {
+  @apply w-[30px] h-[30px] m-0;
+}
+
+.disclosure__rows {
+  @apply grid min-w-0 gap-px pt-1;
 }
 
 /* The compact session row — a session in miniature for the inside of a
    folder: the liveness dot, the name, the agent's latest word in its own
    hand, and nothing else until hover. */
 .session-row {
-  @apply flex min-w-0 min-h-8 items-center gap-[9px] py-[3px] px-2.5 rounded-control font-mono;
+  @apply flex min-w-0 min-h-8 items-center gap-[9px] py-[3px] pr-2.5 rounded-control font-mono;
+  padding-left: calc(10px + var(--row-depth, 0) * 14px);
   transition: background-color var(--motion-fast) var(--ease-out);
 }
 
@@ -3166,12 +3222,31 @@ select:focus-visible {
   @apply text-accent;
 }
 
+/* The hand fills what the name leaves — basis 0, so a long word truncates
+   before it can crush the name beside it in a narrow tile. */
 .session-row__hand {
-  @apply min-w-0 flex-auto overflow-hidden text-muted font-hand text-body text-ellipsis whitespace-nowrap;
+  @apply min-w-0 flex-1 overflow-hidden text-muted font-hand text-body text-ellipsis whitespace-nowrap;
 }
 
-.session-row > .icon-action {
-  @apply w-[30px] h-[30px];
+.session-row__fact {
+  @apply flex-none text-muted font-mono text-fact tracking-[0.04em];
+}
+
+/* The row's quiet actions wait under the hand: they show on hover or when
+   one of them holds focus, and never at rest. */
+.session-row__actions {
+  @apply flex flex-none opacity-0;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+.session-row:hover .session-row__actions,
+.session-row:focus-within .session-row__actions {
+  @apply opacity-100;
+}
+
+.session-row > .icon-action,
+.session-row__actions > .icon-action {
+  @apply w-[30px] h-[30px] m-0;
 }
 
 .region-sections {

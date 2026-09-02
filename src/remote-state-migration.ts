@@ -42,6 +42,11 @@ const DURABLE_DIRECTORIES = [
   "hosted-staging",
 ] as const
 const DURABLE_FILES = ["gateway.json", "relay.url"] as const
+const LEGACY_STATE_ENTRIES = [
+  { path: STATE_DOCUMENT, kind: "file" },
+  ...DURABLE_DIRECTORIES.map((path) => ({ path, kind: "directory" as const })),
+  ...DURABLE_FILES.map((path) => ({ path, kind: "file" as const })),
+] as const
 export {
   REMOTE_STATE_MIGRATION_MANIFEST,
   remoteStateMigrationMarkerV1,
@@ -417,20 +422,29 @@ const validateConversationFiles = async (input: {
   numericUid: number
 }): Promise<void> => {
   const conversations = `${input.authoritativeState}/conversations`
-  const validate = async (session: SessionRecord): Promise<void> => {
+  const validate = async (
+    session: SessionRecord,
+    allowMissingExitedTranscript: boolean,
+  ): Promise<void> => {
     rewriteConversation(session, conversations, conversations)
     if (session.run?.kind !== "conversation") return
     const filename = session.run.sessionFile.slice(conversations.length + 1)
-    await validatePrivateFile(
-      join(input.directory, "conversations", filename),
-      input.numericUid,
-    )
+    const path = join(input.directory, "conversations", filename)
+    if (
+      allowMissingExitedTranscript &&
+      session.alive === false &&
+      session.run.summary.status === "exited" &&
+      await missing(path)
+    ) {
+      return
+    }
+    await validatePrivateFile(path, input.numericUid)
   }
   for (const context of input.document.contexts) {
-    for (const session of context.sessions) await validate(session)
+    for (const session of context.sessions) await validate(session, false)
   }
   for (const archived of input.document.archived) {
-    await validate(archived.session)
+    await validate(archived.session, true)
   }
 }
 
@@ -579,6 +593,87 @@ const sameIdentity = (
   right: Awaited<ReturnType<typeof lstat>>,
 ): boolean => left.dev === right.dev && left.ino === right.ino
 
+const unlinkIfIdentityMatches = async (
+  path: string,
+  identity: Awaited<ReturnType<typeof lstat>>,
+): Promise<void> => {
+  const standing = await lstat(path)
+  if (!sameIdentity(standing, identity)) refused()
+  await unlink(path)
+}
+
+const removeOwnedDirectoryIfIdentityMatches = async (input: {
+  path: string
+  identity: Awaited<ReturnType<typeof lstat>>
+  uid: number
+}): Promise<void> => {
+  const standing = await lstat(input.path)
+  if (
+    !sameIdentity(standing, input.identity) ||
+    !standing.isDirectory() ||
+    standing.isSymbolicLink() ||
+    standing.uid !== input.uid
+  ) {
+    refused()
+  }
+  await rm(input.path, { recursive: true })
+}
+
+/**
+ * Persistent state and its receipt are authoritative before this runs. The
+ * legacy root remains the runtime directory for its socket and retired
+ * provisioning fence, so retire only the exact state entries that were
+ * migrated rather than deleting the root.
+ */
+const retireLegacyState = async (input: {
+  legacyStateDirectory: string
+  numericUid: number
+  beforeEntryRetirement?: (
+    entry: (typeof LEGACY_STATE_ENTRIES)[number],
+  ) => void | Promise<void>
+}): Promise<void> => {
+  if (await missing(input.legacyStateDirectory)) return
+  const rootIdentity = await validatePrivateDirectory(
+    input.legacyStateDirectory,
+    input.numericUid,
+  )
+  for (const entry of LEGACY_STATE_ENTRIES) {
+    const rootBefore = await validatePrivateDirectory(
+      input.legacyStateDirectory,
+      input.numericUid,
+    )
+    if (!sameIdentity(rootBefore, rootIdentity)) refused()
+    const path = join(input.legacyStateDirectory, entry.path)
+    if (await missing(path)) continue
+    const standing = await lstat(path)
+    if (
+      standing.isSymbolicLink() ||
+      standing.uid !== input.numericUid ||
+      (entry.kind === "directory"
+        ? !standing.isDirectory()
+        : !standing.isFile() || standing.nlink !== 1)
+    ) {
+      refused()
+    }
+    await input.beforeEntryRetirement?.(entry)
+    if (entry.kind === "directory") {
+      await removeOwnedDirectoryIfIdentityMatches({
+        path,
+        identity: standing,
+        uid: input.numericUid,
+      })
+    } else {
+      await unlinkIfIdentityMatches(path, standing)
+    }
+    const rootAfter = await validatePrivateDirectory(
+      input.legacyStateDirectory,
+      input.numericUid,
+    )
+    if (!sameIdentity(rootAfter, rootIdentity)) refused()
+  }
+  await syncDirectory(input.legacyStateDirectory)
+}
+
 const cleanupOwnedGeneration = async (input: {
   path: string
   identity: Awaited<ReturnType<typeof lstat>>
@@ -710,15 +805,6 @@ const inspectDisposableReceiptTemporary = async (input: {
   } finally {
     await file.close()
   }
-}
-
-const unlinkIfIdentityMatches = async (
-  path: string,
-  identity: Awaited<ReturnType<typeof lstat>>,
-): Promise<void> => {
-  const standing = await lstat(path)
-  if (!sameIdentity(standing, identity)) refused()
-  await unlink(path)
 }
 
 const receiptCandidates = async (receiptPath: string): Promise<string[]> => {
@@ -886,6 +972,10 @@ export type MigrateRemoteStateV1Input = Readonly<{
   readonly afterStatePublication?: () => void | Promise<void>
   readonly beforeReceiptPublication?: () => void | Promise<void>
   readonly afterReceiptLink?: () => void | Promise<void>
+  /** Test seam after one legacy entry's identity capture. */
+  readonly beforeLegacyStateEntryRetirement?: (
+    entry: (typeof LEGACY_STATE_ENTRIES)[number],
+  ) => void | Promise<void>
 }>
 
 const migrateRemoteStateV1Transaction = async (
@@ -973,6 +1063,11 @@ const migrateRemoteStateV1Transaction = async (
         path: input.migrationReceipt.path,
         text: input.migrationReceipt.text,
         uid: numericUid,
+      })
+      await retireLegacyState({
+        legacyStateDirectory: input.legacyStateDirectory,
+        numericUid,
+        beforeEntryRetirement: input.beforeLegacyStateEntryRetirement,
       })
       return { kind: "adopted" }
     } catch (error) {
@@ -1115,6 +1210,11 @@ const migrateRemoteStateV1Transaction = async (
       path: input.migrationReceipt.path,
       text: input.migrationReceipt.text,
       uid: numericUid,
+    })
+    await retireLegacyState({
+      legacyStateDirectory: input.legacyStateDirectory,
+      numericUid,
+      beforeEntryRetirement: input.beforeLegacyStateEntryRetirement,
     })
     return { kind: "published" }
   } catch (error) {

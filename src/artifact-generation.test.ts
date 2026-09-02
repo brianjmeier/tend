@@ -102,7 +102,7 @@ test("descriptor decoding accepts only its exact versioned bounded shape", () =>
     version: 1 as const,
     runtimeArchive: { sha256: digest, bytes: 64 * 1024 * 1024 },
     runtime: { sha256: digest, bytes: 256 * 1024 * 1024 },
-    daemonBundle: { sha256: digest, bytes: 1024 * 1024 },
+    daemonBundle: { sha256: digest, bytes: 2 * 1024 * 1024 },
   }
   const bytes = (value: unknown, padding = "") =>
     new TextEncoder().encode(`${JSON.stringify(value)}${padding}\n`)
@@ -131,7 +131,7 @@ test("descriptor decoding accepts only its exact versioned bounded shape", () =>
       ...valid,
       daemonBundle: {
         ...valid.daemonBundle,
-        bytes: 1024 * 1024 + 1,
+        bytes: 2 * 1024 * 1024 + 1,
       },
     },
     { ...valid, runtime: { ...valid.runtime, bytes: 0 } },

@@ -118,6 +118,46 @@ describe("a chip is a glance token", () => {
     )
   })
 
+  /* A folder is one frame: the holder's card lists what it holds in its own
+     foot, and the summary's own border gives way to the folder's — never a
+     box in a box, never a spine or a sheet beside the card. */
+  test("a folder is one frame, and its rows step in by depth", () => {
+    expect(rule(".disclosure")).toContain("rounded-card border border-card-border bg-card-bg")
+    expect(declaration(".disclosure > :first-child", "border-color")).toBe("transparent")
+    expect(declaration(".disclosure[data-open=\"true\"] .disclosure__chevron", "transform")).toBe(
+      "rotate(90deg)",
+    )
+    expect(declaration(".session-row", "padding-left")).toBe(
+      "calc(10px + var(--row-depth, 0) * 14px)",
+    )
+    expect(rule(".session-row__actions")).toContain("opacity-0")
+    expect(
+      rule(".session-row:hover .session-row__actions,\n.session-row:focus-within .session-row__actions"),
+    ).toContain("opacity-100")
+  })
+
+  /* The rail keeps a row to its dot and name: the hand, the fact, the quiet
+     actions and the tree's verb wait on the stage like the rest of a card. */
+  test("the rail folds a row and a folder's verb away", () => {
+    const hidden = rule(
+      [
+        ".board-scroll--focus .context-board .session-card__side",
+        ".board-scroll--focus .context-board .session-card__trailing",
+        ".board-scroll--focus .context-board .session-card__chips",
+        ".board-scroll--focus .context-board .session-card .tend-chip",
+        ".board-scroll--focus .context-board .session-card .chip-row",
+        ".board-scroll--focus .context-board .session-card__agent-status",
+        ".board-scroll--focus .context-board .session-card__context-status",
+        ".board-scroll--focus .context-board .session-card__liveness",
+        ".board-scroll--focus .context-board .session-row__hand",
+        ".board-scroll--focus .context-board .session-row__fact",
+        ".board-scroll--focus .context-board .session-row__actions",
+        ".board-scroll--focus .context-board .disclosure__verb",
+      ].join(",\n"),
+    )
+    expect(hidden).toContain("hidden")
+  })
+
   /* A row of chips is one line: a second row would push every card under it
      down the column. What did not fit waits behind the row's +N. */
   test("a row of them never wraps to a second line", () => {

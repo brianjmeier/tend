@@ -63,6 +63,24 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   }
 
   describe("A4 — a frontline Worker starts, visibly, with its own clone", () => {
+    test("delegate requires an explicit child-or-sibling decision", async () => {
+      const world = await openWorld()
+      await installContext(world, "workers")
+
+      const refused = await rpc(world, "actions.workers.delegate", {
+        goal: "This must not silently become a sibling.",
+      })
+
+      expect(refused.status).toBe(400)
+      expect(refused.body).toEqual({
+        error: {
+          message:
+            'The input is missing "role". Choose one of "frontline" or "background". Choose explicitly: frontline creates a durable top-level sibling; background creates a bounded child grouped under the Worker that delegates it.',
+        },
+      })
+      expect(liveSessions(world)).toEqual([])
+    })
+
     test("the user's delegate answers a slot, clones it, and rosters it as a user-origin root", async () => {
       const world = await openWorld()
       await installContext(world, "workers")

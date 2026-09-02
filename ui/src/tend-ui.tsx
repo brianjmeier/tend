@@ -20,6 +20,7 @@ import {
   Archive,
   ArrowUpRight,
   Check,
+  ChevronRight,
   Leaf,
   Mail,
   Pencil,
@@ -39,6 +40,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -1201,40 +1203,91 @@ export function Section({
 }
 
 /**
- * A folder: the holder's card sitting on its own pressed stack. Closed by
- * default — a drawer, not a room; the same stacked-cards grammar as
- * `Section`, fed rows instead of cards. Open state is component state — a
- * snapshot tick never re-stacks a folder the user dealt out.
+ * A folder: the holder's card with what it holds listed in its own foot.
+ * One frame — the summary's own border gives way to the folder's, so a
+ * holder never reads as a box in a box. The foot is one edge line (the
+ * fold, the count, a live dot while something inside runs, and the tree's
+ * verb at its end) and, dealt out, the rows under it. Closed by default —
+ * a drawer, not a room. Open state is component state — a snapshot tick
+ * never re-folds a folder the user dealt out; the rows stay mounted and
+ * sealed (`inert`, hidden) so a dispatch in flight on one survives the fold.
  */
 export function Disclosure({
   label,
   count,
   tone,
+  live = false,
   defaultOpen = false,
   summary,
+  edge,
+  verb,
+  className,
   children,
 }: {
   /** What unstacking reveals, spoken whole: "Unstack <label>" / "Stack <label>". */
   readonly label: string
   readonly count?: number
-  /** The strongest state inside — only warning and critical mark the stack. */
+  /** The strongest state inside — only warning and critical mark the edge. */
   readonly tone?: DefaultCardDraw["tone"]
+  /** Something inside is running: a positive dot on the edge line. */
+  readonly live?: boolean
   readonly defaultOpen?: boolean
-  /** The always-visible layer — typically the holder's own card. */
+  /** The always-visible layer — the holder's own card. */
   readonly summary: ReactNode
+  /** What the edge line prints; "<count> inside" unless told. */
+  readonly edge?: string
+  /** The tree's verb, at the edge line's end — a stop for everything inside. */
+  readonly verb?: ReactNode
+  /** Extra classes on the frame — a context whose tiles wear a firmer line. */
+  readonly className?: string
+  /** Rows (`SessionRow` or row-shaped nodes), never cards. */
   readonly children: ReactNode
 }) {
+  const [open, setOpen] = useState(defaultOpen)
+  const rowsId = useId()
+  const fire = tone === "warning" || tone === "critical" ? tone : undefined
   return (
-    <div className="disclosure">
+    <div
+      className={`disclosure${className === undefined ? "" : ` ${className}`}`}
+      data-open={open ? "true" : "false"}
+    >
       {summary}
-      <CardStack
-        speech={label}
-        {...(count === undefined ? {} : { edge: String(count) })}
-        {...(tone === "warning" || tone === "critical" ? { fire: tone } : {})}
-        defaultOpen={defaultOpen}
-      >
-        {children}
-      </CardStack>
+      <div className="disclosure__foot">
+        <div className="disclosure__edge">
+          <button
+            className="disclosure__press"
+            type="button"
+            aria-expanded={open}
+            aria-controls={rowsId}
+            aria-label={`${open ? "Stack" : "Unstack"} ${label}`}
+            onClick={() => setOpen((wasOpen) => !wasOpen)}
+          >
+            <ChevronRight
+              size={14}
+              aria-hidden="true"
+              className="disclosure__chevron"
+            />
+            <span>{edge ?? `${count ?? Children.count(children)} inside`}</span>
+            {fire === undefined ? null : (
+              <span className={`tend-fire tend-fire--${fire}`} />
+            )}
+            {live ? <span className="tend-fire tend-fire--live" /> : null}
+          </button>
+          {verb === undefined ? null : (
+            <span className="disclosure__verb">{verb}</span>
+          )}
+        </div>
+        <div
+          id={rowsId}
+          className="disclosure__rows"
+          role="group"
+          inert={!open}
+          hidden={!open}
+          aria-hidden={!open || undefined}
+        >
+          {children}
+        </div>
+      </div>
     </div>
   )
 }
@@ -1494,20 +1547,35 @@ export const useSessionIndex = (
 
 /**
  * A session in miniature — the row a folder's interior is made of: the
- * liveness dot, the name (click takes the session over), and the agent's
- * latest word in its own hand, truncated to one line. The full card is one
- * layer up; this row is what lets a holder contain many without the region
- * growing by a card each.
+ * liveness dot, the name (click takes the session over), the agent's
+ * latest word in its own hand, a mono fact when the holder has one, and
+ * the quiet actions that show under the hand. The full card is one layer
+ * up; this row is what lets a holder contain many without the region
+ * growing by a card each. Depth is the holder's to say — one step per
+ * level, the stylesheet owns the step.
  */
 export function SessionRow({
   session,
+  name,
+  fact,
+  depth = 0,
+  actions,
   trailing,
 }: {
   readonly session: TendBoardSession
+  /** Prints instead of the session's display name — a holder that knows a
+   *  truer name (the goal, while the name is still a join key). */
+  readonly name?: string
+  /** A mono fact after the name: "returned", "launch lost". */
+  readonly fact?: string
+  /** How deep the row sits under its holder; 0 for a direct child. */
+  readonly depth?: number
+  /** Archive, and Kill while alive — shown under the hand, never at rest. */
+  readonly actions?: "quiet"
   readonly trailing?: ReactNode
 }) {
   const { affordances } = useRuntime()
-  const title = titleOf(session)
+  const title = name ?? titleOf(session)
   const agent = readCardSlot(session.card.agent)
   return (
     <div
@@ -1515,6 +1583,7 @@ export function SessionRow({
         session.alive ? "" : " session-row--resting"
       }`}
       data-session-id={session.id}
+      style={{ "--row-depth": depth } as CSSProperties}
     >
       <span
         className={`session-row__dot${
@@ -1535,7 +1604,30 @@ export function SessionRow({
       {agent.title === undefined ? null : (
         <span className="session-row__hand">{agent.title}</span>
       )}
+      {fact === undefined ? null : (
+        <span className="session-row__fact">{fact}</span>
+      )}
       {trailing}
+      {actions === undefined || affordances === undefined ? null : (
+        <span className="session-row__actions">
+          <IconActionButton
+            label={`Archive ${title}`}
+            title="Archive"
+            onClick={() => affordances.archive(session)}
+          >
+            <Archive size={15} aria-hidden="true" />
+          </IconActionButton>
+          {session.alive ? (
+            <IconActionButton
+              label={`Kill ${title}`}
+              title="Kill"
+              onClick={() => affordances.kill(session)}
+            >
+              <X size={15} aria-hidden="true" />
+            </IconActionButton>
+          ) : null}
+        </span>
+      )}
     </div>
   )
 }

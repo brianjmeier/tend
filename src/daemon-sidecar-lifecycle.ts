@@ -230,6 +230,7 @@ export const stopRemoteHostingStack = async (services: {
 export const stopDaemonLifecycle = async (services: {
   readonly server: AsyncStop
   readonly gateway?: AsyncStop
+  readonly machineEndpoint?: AsyncStop
   readonly remoteContexts?: AsyncStop
   readonly remoteHosting?: AsyncStop
   readonly hosting: AsyncStop
@@ -246,6 +247,10 @@ export const stopDaemonLifecycle = async (services: {
     services.gateway === undefined
       ? Promise.resolve<StopOutcome>({ status: "fulfilled" })
       : observe(() => services.gateway!.stop())
+  const machineEndpointStopping =
+    services.machineEndpoint === undefined
+      ? Promise.resolve<StopOutcome>({ status: "fulfilled" })
+      : observe(() => services.machineEndpoint!.stop())
   const conversationsStopping =
     services.conversations === undefined
       ? Promise.resolve<StopOutcome>({ status: "fulfilled" })
@@ -276,6 +281,7 @@ export const stopDaemonLifecycle = async (services: {
   const outcomes = [
     await serverStopping,
     await gatewayStopping,
+    await machineEndpointStopping,
     await conversationsStopping,
     ...(hostingStackStopping === undefined
       ? [await hostingStopping!, await sessionsStopping!]

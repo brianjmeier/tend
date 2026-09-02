@@ -7,6 +7,7 @@
     "build": "vite build --config ui/vite.config.ts",
     "build:mobile": "vite build --config ui/vite.mobile.config.ts",
     "build:sidecar": "bun run scripts/build-sidecar.ts",
+    "bootstrap:remote": "bun run scripts/bootstrap-remote.ts",
     "dev": "vite --config ui/vite.config.ts",
     "dev:mobile": "vite --config ui/vite.mobile.config.ts --open /mobile.html",
     "install-types": "bun run scripts/install-context-types.ts",

@@ -129,11 +129,13 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "Archive",
     "ArrowUpRight",
     "Check",
+    "ChevronRight",
     "Leaf",
     "Mail",
     "Pencil",
     "Play",
     "Send",
+    "Square",
     "X",
   ]),
   "tend/ui": Object.freeze([

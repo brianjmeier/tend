@@ -14,7 +14,11 @@ import {
   StoppedCancellation,
 } from "./machine-failures"
 import { startPollBackoff } from "./backoff-schedules"
-import { runActivePairTransaction } from "./provision-activation"
+import {
+  runActivePairTransaction,
+  runHealthCheckedActivePairActivation,
+  stageActivePairCandidate,
+} from "./provision-activation"
 import { RECOVER_TRANSACTION_STATE } from "./provision-transaction-recovery"
 import {
   CLEAN_ACTIVE_PREVIOUS,
@@ -22,10 +26,14 @@ import {
   PREPARE_ACTIVE_GENERATION,
   PROMOTE_ACTIVE_GENERATION,
   PUBLISH_ACTIVE_MANIFEST,
+  RESTORE_PREVIOUS_ACTIVE_GENERATION,
+  sameActiveGenerationIdentity,
+  type ActiveGenerationIdentity,
   WRITE_ACTIVE_MANIFEST_TEMP,
 } from "./provision-activation-filesystem"
 import {
   deriveArtifactGeneration,
+  LINUX_DAEMON_BUNDLE_MAX_BYTES,
   type LinuxArtifactDescriptor,
 } from "./artifact-generation"
 import {
@@ -47,7 +55,22 @@ import {
   remoteDaemonHealthCommand,
 } from "./remote-daemon-health"
 import { EXACT_ACTIVE_REMOTE_DAEMON_PROCESS } from "./remote-daemon-process-identity"
-import { provePersistentRemoteDaemonAdoption } from "./persistent-remote-daemon-adoption"
+import {
+  observePersistentRemoteDaemon,
+  observePersistentRemoteDaemonStanding,
+  provePersistentRemoteDaemonAdoption,
+  type PersistentRemoteDaemonObservation,
+} from "./persistent-remote-daemon-adoption"
+import {
+  proveRemoteUserServicePrerequisites,
+  proveRemoteUserServiceQuiescent,
+  proveRemoteUserServiceRestartBackoff,
+  type RemoteUserServicePlan,
+} from "./remote-user-service"
+import {
+  observePersistentActiveCustody,
+  type PersistentActiveCustody,
+} from "./persistent-active-custody"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
@@ -480,7 +503,7 @@ for name in $(find "$active" -mindepth 1 -maxdepth 1 -printf '%f\n'); do
       [ "$(stat -c %s "$active/$name")" -le 268435456 ] ;;
     daemon.mjs)
       [ "$(stat -c %a "$active/$name")" = 600 ]
-      [ "$(stat -c %s "$active/$name")" -le 1048576 ] ;;
+      [ "$(stat -c %s "$active/$name")" -le ${LINUX_DAEMON_BUNDLE_MAX_BYTES} ] ;;
     manifest|manifest.incoming)
       [ "$(stat -c %a "$active/$name")" = 600 ]
       [ "$(stat -c %s "$active/$name")" -le 145 ] ;;
@@ -503,7 +526,7 @@ manifest_valid() {
   [ "$(stat -c %s "$active/runtime")" -le 268435456 ]
   actual=$(sha256sum "$active/runtime"); actual=\${actual%% *}
   [ "$actual" = "$runtime_digest" ]
-  [ "$(stat -c %s "$active/daemon.mjs")" -le 1048576 ]
+  [ "$(stat -c %s "$active/daemon.mjs")" -le ${LINUX_DAEMON_BUNDLE_MAX_BYTES} ]
   actual=$(sha256sum "$active/daemon.mjs"); actual=\${actual%% *}
   [ "$actual" = "$bundle_digest" ]
 }
@@ -553,7 +576,7 @@ find "$artifacts" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort |
         [ "\${#base}" -le 136 ]
         filename=daemon.mjs
         file_mode=600
-        maximum=1048576 ;;
+        maximum=${LINUX_DAEMON_BUNDLE_MAX_BYTES} ;;
       *) continue ;;
     esac
     dir="$artifacts/$base"
@@ -581,7 +604,7 @@ prune() {
       maximum=268435456 ;;
     daemon)
       file_mode=600
-      maximum=1048576 ;;
+      maximum=${LINUX_DAEMON_BUNDLE_MAX_BYTES} ;;
     *) exit 1 ;;
   esac
   active_file="$active/$filename"
@@ -1211,6 +1234,81 @@ export const createRemoteDaemonProvisioner = (options: {
     throw unavailable(options.connection.id)
   }
 
+  const awaitPersistentAdoption = async (
+    service: RemoteUserServicePlan,
+    expected: Readonly<{
+      activeIdentity: PersistentRemoteDaemonObservation["activeIdentity"]
+      health: PersistentRemoteDaemonObservation["health"]
+    }>,
+  ): Promise<void> => {
+    const backoff = startPollBackoff()
+    let lastFailure: unknown
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      try {
+        await provePersistentRemoteDaemonAdoption(
+          {
+            service,
+            expectedActiveIdentity: expected.activeIdentity,
+            expectedHealth: {
+              buildId: expected.health.buildId,
+              generation: expected.health.generation,
+            },
+          },
+          runRemote,
+        )
+        return
+      } catch (error) {
+        if (isStoppedCancellation(error)) throw error
+        lastFailure = error
+      }
+      await sleep(backoff.next())
+    }
+    if (isStoppedCancellation(lastFailure)) throw lastFailure
+    throw unavailable(options.connection.id)
+  }
+
+  const restorePersistentGeneration = async <T>(input: Readonly<{
+    service: RemoteUserServicePlan
+    previousPath: string
+    rejectedPath: string
+    ownerUid: string
+    previousIdentity: ActiveGenerationIdentity
+    candidateIdentity: ActiveGenerationIdentity
+    serviceAlreadyStopped?: boolean
+    proveRestored(): Promise<T>
+  }>): Promise<T> => {
+    /* systemd stop waits for the service main process. Only then is it safe
+       to restore the byte-bound predecessor generation. */
+    if (input.serviceAlreadyStopped !== true) {
+      await requireSuccess(input.service.lifecycle.stop)
+    }
+    const daemon = input.service.daemon
+    const restored = await runRemote([
+      "sh",
+      "-c",
+      RESTORE_PREVIOUS_ACTIVE_GENERATION,
+      "tend-active-restore",
+      daemon.root,
+      daemon.active.directory,
+      input.previousPath,
+      input.rejectedPath,
+      input.ownerUid,
+      input.previousIdentity.runtimeDigest,
+      String(input.previousIdentity.runtimeBytes),
+      input.previousIdentity.bundleDigest,
+      String(input.previousIdentity.bundleBytes),
+      input.candidateIdentity.runtimeDigest,
+      String(input.candidateIdentity.runtimeBytes),
+      input.candidateIdentity.bundleDigest,
+      String(input.candidateIdentity.bundleBytes),
+    ])
+    if (restored.exitCode !== 0 || restored.stdout !== "restored-v1\n") {
+      throw unavailable(options.connection.id)
+    }
+    await requireSuccess(input.service.lifecycle.start)
+    return input.proveRestored()
+  }
+
   const digest = (bytes: Uint8Array<ArrayBuffer>): string =>
     new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
 
@@ -1692,6 +1790,7 @@ export const createRemoteDaemonProvisioner = (options: {
       throw unsupported(options.connection.id)
     }
 
+    let persistentService: RemoteUserServicePlan | undefined
     if (options.remoteRoot === undefined) {
       const homeAnswer = await directRunRemote(
         [
@@ -1719,17 +1818,19 @@ export const createRemoteDaemonProvisioner = (options: {
         throw unavailable(options.connection.id)
       }
       if (fence.authority === "persistent") {
+        const desired = await readDesiredArtifact()
+        const desiredIdentity: ActiveGenerationIdentity = {
+          runtimeDigest: desired.descriptor.runtime.sha256,
+          runtimeBytes: desired.descriptor.runtime.bytes,
+          bundleDigest: desired.descriptor.daemonBundle.sha256,
+          bundleBytes: desired.descriptor.daemonBundle.bytes,
+        }
+        let exactCurrent = false
         try {
-          const desired = await readDesiredArtifact()
           await provePersistentRemoteDaemonAdoption(
             {
               service: fence.service,
-              expectedActiveIdentity: {
-                runtimeDigest: desired.descriptor.runtime.sha256,
-                runtimeBytes: desired.descriptor.runtime.bytes,
-                bundleDigest: desired.descriptor.daemonBundle.sha256,
-                bundleBytes: desired.descriptor.daemonBundle.bytes,
-              },
+              expectedActiveIdentity: desiredIdentity,
               expectedHealth: {
                 buildId: options.buildId,
                 generation: desired.generation,
@@ -1737,23 +1838,115 @@ export const createRemoteDaemonProvisioner = (options: {
             },
             directRunRemote,
           )
+          exactCurrent = true
         } catch (error) {
           if (isStoppedCancellation(error)) throw error
-          throw unavailable(options.connection.id)
         }
-        return forwardDaemon(fence.service.daemon.socket.path)
+        if (exactCurrent) {
+          try {
+            if (
+              !(await recoveryWouldMutate(
+                fence.service.daemon,
+                remoteUid,
+              ))
+            ) {
+              return forwardDaemon(fence.service.daemon.socket.path)
+            }
+            persistentService = fence.service
+          } catch (error) {
+            if (isStoppedCancellation(error)) throw error
+            throw unavailable(options.connection.id)
+          }
+        }
+        if (persistentService === undefined) {
+          try {
+            /* Desired equality and standing safety are deliberately separate:
+               only one stable, internally consistent predecessor may upgrade. */
+            await observePersistentRemoteDaemon(fence.service, directRunRemote)
+            persistentService = fence.service
+          } catch (error) {
+            if (isStoppedCancellation(error)) throw error
+            try {
+              await proveRemoteUserServicePrerequisites(
+                fence.service,
+                directRunRemote,
+              )
+            } catch (prerequisiteError) {
+              if (isStoppedCancellation(prerequisiteError)) {
+                throw prerequisiteError
+              }
+              throw unavailable(options.connection.id)
+            }
+            try {
+              await proveRemoteUserServiceQuiescent(
+                fence.service,
+                directRunRemote,
+              )
+              persistentService = fence.service
+            } catch (quiescentError) {
+              if (isStoppedCancellation(quiescentError)) throw quiescentError
+              try {
+                await proveRemoteUserServiceRestartBackoff(
+                  fence.service,
+                  directRunRemote,
+                )
+                const custody = await observePersistentActiveCustody(
+                  fence.service.daemon,
+                  remoteUid,
+                  directRunRemote,
+                )
+                if (
+                  custody.previous === undefined ||
+                  !sameActiveGenerationIdentity(
+                    custody.activeIdentity,
+                    desiredIdentity,
+                  )
+                ) {
+                  throw unavailable(options.connection.id)
+                }
+                persistentService = fence.service
+              } catch (backoffError) {
+                if (isStoppedCancellation(backoffError)) throw backoffError
+                try {
+                  const standing = await observePersistentRemoteDaemonStanding(
+                    fence.service,
+                    directRunRemote,
+                  )
+                  if (
+                    !sameActiveGenerationIdentity(
+                      standing.activeIdentity,
+                      desiredIdentity,
+                    ) ||
+                    !(await recoveryWouldMutate(
+                      fence.service.daemon,
+                      remoteUid,
+                    ))
+                  ) {
+                    throw unavailable(options.connection.id)
+                  }
+                  persistentService = fence.service
+                } catch (standingError) {
+                  if (isStoppedCancellation(standingError)) throw standingError
+                  throw unavailable(options.connection.id)
+                }
+              }
+            }
+          }
+        }
       }
     }
 
     let daemonPlan: RemoteDaemonPlan
     try {
-      daemonPlan = createRemoteDaemonPlan({
-        remoteUid,
-        machineId: options.connection.id,
-        ...(options.remoteRoot === undefined
-          ? {}
-          : { remoteRoot: options.remoteRoot }),
-      })
+      daemonPlan =
+        persistentService?.daemon ??
+        createRemoteDaemonPlan({
+          remoteUid,
+          machineId: options.connection.id,
+          ...(options.remoteRoot === undefined
+            ? {}
+            : { remoteRoot: options.remoteRoot }),
+        })
     } catch {
       throw unavailable(options.connection.id)
     }
@@ -1790,16 +1983,266 @@ export const createRemoteDaemonProvisioner = (options: {
       const activeState = await recoverTransactionState(daemonPlan, remoteUid)
       /* Another reader may have completed the exact build while this one
          waited. Every shared-state decision begins again under the lock. */
-      let initial = await probe(
-        daemonPlan,
-        remoteUid,
-        lockToken,
-        async () => {
-          await validateLocalArtifacts()
-        },
-      )
+      let initial: "missing" | "matching" | "mismatch"
       const activePairDamaged = activeState !== "valid"
+      let persistentPredecessor:
+        | PersistentRemoteDaemonObservation
+        | undefined
+      if (persistentService !== undefined) {
+        if (activePairDamaged) throw unavailable(options.connection.id)
+        let custody: PersistentActiveCustody
+        try {
+          custody = await observePersistentActiveCustody(
+            daemonPlan,
+            remoteUid,
+            runRemote,
+          )
+        } catch (error) {
+          if (isStoppedCancellation(error)) throw error
+          throw unavailable(options.connection.id)
+        }
+        const desired = await readDesiredArtifact()
+        const desiredIdentity: ActiveGenerationIdentity = {
+          runtimeDigest: desired.descriptor.runtime.sha256,
+          runtimeBytes: desired.descriptor.runtime.bytes,
+          bundleDigest: desired.descriptor.daemonBundle.sha256,
+          bundleBytes: desired.descriptor.daemonBundle.bytes,
+        }
+        const restoreDesiredCandidate = async (
+          stopFirst = true,
+        ): Promise<PersistentRemoteDaemonObservation> => {
+          if (
+            custody.previous === undefined ||
+            !sameActiveGenerationIdentity(
+              custody.activeIdentity,
+              desiredIdentity,
+            )
+          ) {
+            throw unavailable(options.connection.id)
+          }
+          const rejected = `${root}/active.incoming-${generationSuffix()}`
+          return restorePersistentGeneration({
+            service: persistentService,
+            previousPath: custody.previous.path,
+            rejectedPath: rejected,
+            ownerUid: remoteUid,
+            previousIdentity: custody.previous.identity,
+            candidateIdentity: desiredIdentity,
+            serviceAlreadyStopped: !stopFirst,
+            proveRestored: async () => {
+              try {
+                return await observePersistentRemoteDaemon(
+                  persistentService,
+                  runRemote,
+                )
+              } catch (error) {
+                if (isStoppedCancellation(error)) throw error
+                throw unavailable(options.connection.id)
+              }
+            },
+          })
+        }
+        const provePersistentPrerequisites = async (): Promise<void> => {
+          try {
+            await proveRemoteUserServicePrerequisites(
+              persistentService,
+              runRemote,
+            )
+          } catch (error) {
+            if (isStoppedCancellation(error)) throw error
+            throw unavailable(options.connection.id)
+          }
+        }
+        await provePersistentPrerequisites()
+        let observed: PersistentRemoteDaemonObservation
+        try {
+          observed = await observePersistentRemoteDaemon(
+            persistentService,
+            runRemote,
+          )
+        } catch (healthError) {
+          if (isStoppedCancellation(healthError)) throw healthError
+          const quiescent = await proveRemoteUserServiceQuiescent(
+            persistentService,
+            runRemote,
+          ).then(
+            () => true,
+            (error: unknown) => {
+              if (isStoppedCancellation(error)) throw error
+              return false
+            },
+          )
+          if (quiescent) {
+            await provePersistentPrerequisites()
+            if (
+              custody.previous !== undefined &&
+              sameActiveGenerationIdentity(
+                custody.activeIdentity,
+                desiredIdentity,
+              )
+            ) {
+              observed = await restoreDesiredCandidate(false)
+              custody = await observePersistentActiveCustody(
+                daemonPlan,
+                remoteUid,
+                runRemote,
+              )
+            } else {
+              if (custody.previous !== undefined) {
+                throw unavailable(options.connection.id)
+              }
+              await requireSuccess(persistentService.lifecycle.start)
+              observed = await observePersistentRemoteDaemon(
+                persistentService,
+                runRemote,
+              )
+            }
+          } else {
+            const restarting = await proveRemoteUserServiceRestartBackoff(
+              persistentService,
+              runRemote,
+            ).then(
+              () => true,
+              (error: unknown) => {
+                if (isStoppedCancellation(error)) throw error
+                return false
+              },
+            )
+            if (restarting) {
+              await provePersistentPrerequisites()
+              if (
+                custody.previous === undefined ||
+                !sameActiveGenerationIdentity(
+                  custody.activeIdentity,
+                  desiredIdentity,
+                )
+              ) {
+                throw unavailable(options.connection.id)
+              }
+              await requireSuccess(persistentService.lifecycle.stop)
+              await proveRemoteUserServiceQuiescent(
+                persistentService,
+                runRemote,
+              )
+              custody = await observePersistentActiveCustody(
+                daemonPlan,
+                remoteUid,
+                runRemote,
+              )
+              observed = await restoreDesiredCandidate(false)
+              custody = await observePersistentActiveCustody(
+                daemonPlan,
+                remoteUid,
+                runRemote,
+              )
+            } else {
+              try {
+                const standing = await observePersistentRemoteDaemonStanding(
+                  persistentService,
+                  runRemote,
+                )
+                if (
+                  custody.previous === undefined ||
+                  !sameActiveGenerationIdentity(
+                    standing.activeIdentity,
+                    desiredIdentity,
+                  )
+                ) {
+                  throw unavailable(options.connection.id)
+                }
+                observed = await restoreDesiredCandidate()
+                custody = await observePersistentActiveCustody(
+                  daemonPlan,
+                  remoteUid,
+                  runRemote,
+                )
+              } catch (standingError) {
+                if (isStoppedCancellation(standingError)) throw standingError
+                throw unavailable(options.connection.id)
+              }
+            }
+          }
+        }
+
+        if (
+          sameActiveGenerationIdentity(
+            observed.activeIdentity,
+            desiredIdentity,
+          )
+        ) {
+          try {
+            await awaitPersistentAdoption(persistentService, {
+              activeIdentity: desiredIdentity,
+              health: {
+                buildId: options.buildId,
+                generation: desired.generation,
+              },
+            })
+          } catch (error) {
+            if (isStoppedCancellation(error)) throw error
+            if (custody.previous === undefined) {
+              throw unavailable(options.connection.id)
+            }
+            observed = await restoreDesiredCandidate()
+            custody = await observePersistentActiveCustody(
+              daemonPlan,
+              remoteUid,
+              runRemote,
+            )
+          }
+        }
+        if (
+          sameActiveGenerationIdentity(
+            observed.activeIdentity,
+            desiredIdentity,
+          )
+        ) {
+          if (custody.previous !== undefined) {
+            await requireSuccess([
+              "sh",
+              "-c",
+              CLEAN_ACTIVE_PREVIOUS,
+              "tend-active-clean-previous",
+              custody.previous.path,
+              remoteUid,
+            ])
+          }
+          initial = "matching"
+        } else {
+          if (custody.previous !== undefined) {
+            await requireSuccess([
+              "sh",
+              "-c",
+              CLEAN_ACTIVE_PREVIOUS,
+              "tend-active-clean-previous",
+              custody.previous.path,
+              remoteUid,
+            ])
+            custody = await observePersistentActiveCustody(
+              daemonPlan,
+              remoteUid,
+              runRemote,
+            )
+          }
+          persistentPredecessor = observed
+          initial = "mismatch"
+        }
+      } else {
+        initial = await probe(
+          daemonPlan,
+          remoteUid,
+          lockToken,
+          async () => {
+            await validateLocalArtifacts()
+          },
+        )
+      }
       if (activePairDamaged && initial !== "missing") {
+        /* Persistent authority is never repaired through direct PID
+           retirement: systemd is its sole process owner. */
+        if (persistentService !== undefined) {
+          throw unavailable(options.connection.id)
+        }
         await validateLocalArtifacts()
         await requireSuccess([
           "sh",
@@ -1984,22 +2427,9 @@ export const createRemoteDaemonProvisioner = (options: {
         const activeRuntimePath = daemonPlan.active.runtimePath
         const activeBundlePath = daemonPlan.active.bundlePath
         const activeManifestPath = daemonPlan.active.manifestPath
-        if (initial === "mismatch") {
-          await requireSuccess([
-            "sh",
-            "-c",
-            RETIRE_DAEMON,
-            "tend-retire",
-            daemonPlan.socket.lockPath,
-            remoteUid,
-            "/proc",
-            "kill",
-            ...daemonPlan.process.argv,
-          ])
-        }
         const activeStage = `${root}/active.incoming-${generationSuffix()}`
         const previousActive = `${root}/active.previous-${generationSuffix()}`
-        await runActivePairTransaction({
+        const activePair = {
           prepareGeneration: () =>
             requireSuccess([
               "sh",
@@ -2062,44 +2492,120 @@ export const createRemoteDaemonProvisioner = (options: {
               previousActive,
               remoteUid,
             ]),
-        })
-        const started = await runRemote([
-          "sh",
-          "-c",
-          START_DETACHED_PROVISION_COMMAND,
-          "tend-start",
-          ...daemonPlan.process.launcherArgv,
-        ])
-        const launcherPid =
-          started.exitCode === 0 && /^[1-9][0-9]{0,9}\n$/.test(started.stdout)
-            ? started.stdout.slice(0, -1)
-            : undefined
-        if (launcherPid === undefined) throw unavailable(options.connection.id)
-        try {
-          await awaitStarted(socketPath)
-        } catch (healthFailure) {
-          const failures: unknown[] = [healthFailure]
-          try {
+        }
+        if (
+          persistentService !== undefined &&
+          persistentPredecessor !== undefined
+        ) {
+          await stageActivePairCandidate(activePair)
+          /* Quiesce the sole process owner before changing the active path.
+             A lost client can then resume from filesystem custody without an
+             old process running from a renamed generation. */
+          await requireSuccess(persistentService.lifecycle.stop)
+          const desiredAdoption = {
+            activeIdentity: {
+              runtimeDigest,
+              runtimeBytes,
+              bundleDigest,
+              bundleBytes,
+            },
+            health: {
+              buildId: options.buildId,
+              generation: deriveArtifactGeneration(runtimeDigest, bundleDigest),
+            },
+          }
+          const activation = await runHealthCheckedActivePairActivation({
+            moveActiveToPrevious: activePair.moveActiveToPrevious,
+            promoteGeneration: activePair.promoteGeneration,
+            startCandidate: async () => {
+              await requireSuccess(persistentService.lifecycle.start)
+            },
+            proveCandidate: () =>
+              awaitPersistentAdoption(persistentService, desiredAdoption),
+            rollbackCandidate: async () => {
+              await restorePersistentGeneration({
+                service: persistentService,
+                previousPath: previousActive,
+                rejectedPath: activeStage,
+                ownerUid: remoteUid,
+                previousIdentity: persistentPredecessor.activeIdentity,
+                candidateIdentity: {
+                  runtimeDigest,
+                  runtimeBytes,
+                  bundleDigest,
+                  bundleBytes,
+                },
+                proveRestored: () =>
+                  awaitPersistentAdoption(
+                    persistentService,
+                    persistentPredecessor,
+                  ),
+              })
+            },
+            cleanPrevious: activePair.cleanPrevious,
+          })
+          if (activation.maintenanceFailure !== undefined) {
+            console.error(
+              `[tend] remote active-generation cleanup failed on "${options.connection.id}":`,
+              activation.maintenanceFailure,
+            )
+          }
+        } else {
+          if (initial === "mismatch") {
             await requireSuccess([
               "sh",
               "-c",
-              RETIRE_FAILED_DAEMON_START,
-              "tend-start-retire",
-              launcherPid,
+              RETIRE_DAEMON,
+              "tend-retire",
+              daemonPlan.socket.lockPath,
               remoteUid,
               "/proc",
               "kill",
-              String(daemonPlan.process.argv.length),
               ...daemonPlan.process.argv,
-              ...daemonPlan.process.launcherArgv,
             ])
-          } catch (error) {
-            failures.push(error)
           }
-          throwFailures(
-            failures,
-            "The remote Tend daemon did not become ready.",
-          )
+          await runActivePairTransaction(activePair)
+          const started = await runRemote([
+            "sh",
+            "-c",
+            START_DETACHED_PROVISION_COMMAND,
+            "tend-start",
+            ...daemonPlan.process.launcherArgv,
+          ])
+          const launcherPid =
+            started.exitCode === 0 &&
+            /^[1-9][0-9]{0,9}\n$/.test(started.stdout)
+              ? started.stdout.slice(0, -1)
+              : undefined
+          if (launcherPid === undefined) {
+            throw unavailable(options.connection.id)
+          }
+          try {
+            await awaitStarted(socketPath)
+          } catch (healthFailure) {
+            const failures: unknown[] = [healthFailure]
+            try {
+              await requireSuccess([
+                "sh",
+                "-c",
+                RETIRE_FAILED_DAEMON_START,
+                "tend-start-retire",
+                launcherPid,
+                remoteUid,
+                "/proc",
+                "kill",
+                String(daemonPlan.process.argv.length),
+                ...daemonPlan.process.argv,
+                ...daemonPlan.process.launcherArgv,
+              ])
+            } catch (error) {
+              failures.push(error)
+            }
+            throwFailures(
+              failures,
+              "The remote Tend daemon did not become ready.",
+            )
+          }
         }
       }
       try {
