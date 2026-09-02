@@ -20,6 +20,7 @@ import { RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE } from "./provision-gate-sea
 
 import {
   createRemoteUserServicePlan,
+  proveRemoteUserService,
   remoteUserServiceInstallCommand,
 } from "./remote-user-service"
 import { emptyStateDocument } from "./state-document"
@@ -78,6 +79,24 @@ const seedMigrationAuthority = async (
     { mode: 0o600 },
   )
 }
+
+const serviceProofSnapshot = (
+  plan: ReturnType<typeof createRemoteUserServicePlan>,
+  overrides: Readonly<Record<string, string>> = {},
+): string =>
+  Object.entries({
+    UnitFileState: "enabled",
+    LoadState: "loaded",
+    FragmentPath: plan.service.unitPath,
+    DropInPaths: "",
+    NeedDaemonReload: "no",
+    ActiveState: "active",
+    SubState: "running",
+    MainPID: "4242",
+    ...overrides,
+  })
+    .map(([key, value]) => `${key}=${value}\n`)
+    .join("")
 
 describe("remote systemd-user service plan", () => {
   test("one persistent daemon identity renders one exact restartable user unit", () => {
@@ -217,17 +236,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
         "enable",
         "/srv/tend-user/.config/systemd/user/dev.michiadas.tend.daemon.service",
       ],
-      isEnabled: [
-        "/bin/sh",
-        "-lc",
-        'exec "$@"',
-        "tend-user-command",
-        "systemctl",
-        "--user",
-        "is-enabled",
-        "dev.michiadas.tend.daemon.service",
-      ],
-      fragmentPath: [
+      proof: [
         "/bin/sh",
         "-lc",
         'exec "$@"',
@@ -236,44 +245,7 @@ state /home/brian/.local/share/dev.michiadas.tend/state
         "--user",
         "show",
         "dev.michiadas.tend.daemon.service",
-        "--property=FragmentPath",
-        "--value",
-      ],
-      dropInPaths: [
-        "/bin/sh",
-        "-lc",
-        'exec "$@"',
-        "tend-user-command",
-        "systemctl",
-        "--user",
-        "show",
-        "dev.michiadas.tend.daemon.service",
-        "--property=DropInPaths",
-        "--value",
-      ],
-      activeState: [
-        "/bin/sh",
-        "-lc",
-        'exec "$@"',
-        "tend-user-command",
-        "systemctl",
-        "--user",
-        "show",
-        "dev.michiadas.tend.daemon.service",
-        "--property=ActiveState",
-        "--value",
-      ],
-      mainPid: [
-        "/bin/sh",
-        "-lc",
-        'exec "$@"',
-        "tend-user-command",
-        "systemctl",
-        "--user",
-        "show",
-        "dev.michiadas.tend.daemon.service",
-        "--property=MainPID",
-        "--value",
+        "--property=UnitFileState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,SubState,MainPID",
       ],
       start: [
         "/bin/sh",
@@ -309,6 +281,143 @@ state /home/brian/.local/share/dev.michiadas.tend/state
         "dev.michiadas.tend.daemon.service",
       ],
     })
+  })
+
+  test("service proof accepts one coherent loaded running exact-unit snapshot", async () => {
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/srv/tend-user",
+      machineId: "brian@dev.internal",
+    })
+    const calls: Array<readonly string[]> = []
+    const snapshot = serviceProofSnapshot(plan)
+
+    await expect(
+      proveRemoteUserService(plan, async (argv) => {
+        calls.push([...argv])
+        return {
+          exitCode: 0,
+          stdout: snapshot,
+          stderr: "",
+        }
+      }),
+    ).resolves.toEqual({ mainPid: "4242" })
+    expect(calls).toEqual([plan.lifecycle.proof])
+  })
+
+  test("service proof accepts a complete snapshot independent of property order", async () => {
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/srv/tend-user",
+      machineId: "brian@dev.internal",
+    })
+    const stdout = `${serviceProofSnapshot(plan)
+      .trimEnd()
+      .split("\n")
+      .reverse()
+      .join("\n")}\n`
+
+    await expect(
+      proveRemoteUserService(plan, async () => ({
+        exitCode: 0,
+        stdout,
+        stderr: "",
+      })),
+    ).resolves.toEqual({ mainPid: "4242" })
+  })
+
+  test.each([
+    ["missing property", (snapshot: string) => snapshot.replace("LoadState=loaded\n", "")],
+    ["extra property", (snapshot: string) => `${snapshot}InvocationID=foreign\n`],
+    ["duplicate property", (snapshot: string) => `${snapshot}MainPID=4242\n`],
+    ["malformed property", (snapshot: string) => `${snapshot}malformed\n`],
+  ] as const)("service proof refuses a structurally %s snapshot", async (_label, mutate) => {
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/srv/tend-user",
+      machineId: "brian@dev.internal",
+    })
+
+    await expect(
+      proveRemoteUserService(plan, async () => ({
+        exitCode: 0,
+        stdout: mutate(serviceProofSnapshot(plan)),
+        stderr: "",
+      })),
+    ).rejects.toThrow("remote user service proof was refused")
+  })
+
+  test.each([
+    ["enablement", "UnitFileState", "disabled"],
+    ["load state", "LoadState", "not-found"],
+    ["fragment", "FragmentPath", "/tmp/other.service"],
+    ["drop-ins", "DropInPaths", "/tmp/override.conf"],
+    ["stale manager state", "NeedDaemonReload", "yes"],
+    ["active state", "ActiveState", "activating"],
+    ["running substate", "SubState", "exited"],
+    ["main pid", "MainPID", "0"],
+  ] as const)("service proof refuses foreign %s", async (_label, key, wrong) => {
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/srv/tend-user",
+      machineId: "brian@dev.internal",
+    })
+    const snapshot = serviceProofSnapshot(plan, { [key]: wrong })
+    let calls = 0
+
+    await expect(
+      proveRemoteUserService(plan, async () => {
+        calls += 1
+        return { exitCode: 0, stdout: snapshot, stderr: "" }
+      }),
+    ).rejects.toThrow("remote user service proof was refused")
+    expect(calls).toBe(1)
+  })
+
+  test.each([
+    ["overflow", "4294967296\n"],
+    ["exclusive Linux limit", "4194304\n"],
+    ["leading zero", "04242\n"],
+    ["carriage return", "4242\r\n"],
+    ["nul", "4242\0\n"],
+    ["missing newline", "4242"],
+    ["extra newline", "4242\n\n"],
+  ] as const)("service proof refuses malformed MainPID %s", async (_label, pid) => {
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/srv/tend-user",
+      machineId: "brian@dev.internal",
+    })
+    const stdout = serviceProofSnapshot(plan).replace(
+      "MainPID=4242\n",
+      `MainPID=${pid}`,
+    )
+
+    await expect(
+      proveRemoteUserService(plan, async () => ({
+        exitCode: 0,
+        stdout,
+        stderr: "",
+      })),
+    ).rejects.toThrow("remote user service proof was refused")
+  })
+
+  test("service proof never accepts an exact snapshot from a failed command", async () => {
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/srv/tend-user",
+      machineId: "brian@dev.internal",
+    })
+    let calls = 0
+    const stdout = serviceProofSnapshot(plan)
+
+    await expect(
+      proveRemoteUserService(plan, async () => {
+        calls += 1
+        return { exitCode: 1, stdout, stderr: "" }
+      }),
+    ).rejects.toThrow("remote user service proof was refused")
+    expect(calls).toBe(1)
   })
 
   test("service admission requires one exact persistent authority and durable enablement", () => {
@@ -350,15 +459,16 @@ state /home/brian/.local/share/dev.michiadas.tend/state
     )
     expect(plan.service.unitText).toContain('exec \\"$$@\\"')
     expect(plan.service.runtimePreparation[0]).toBe("/bin/sh")
-    expect(plan.lifecycle.isEnabled).toEqual([
+    expect(plan.lifecycle.proof).toEqual([
       "/bin/sh",
       "-lc",
       'exec "$@"',
       "tend-user-command",
       "systemctl",
       "--user",
-      "is-enabled",
+      "show",
       "dev.michiadas.tend.daemon.service",
+      "--property=UnitFileState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,SubState,MainPID",
     ])
   })
 

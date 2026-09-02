@@ -6,7 +6,7 @@ import {
   createRemoteDaemonPlan,
   type RemoteDaemonPlan,
 } from "./remote-daemon-plan"
-import { remoteUserCommand } from "./machine-ssh"
+import { remoteUserCommand, type SshCommandResult } from "./machine-ssh"
 import { RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE } from "./provision-gate-seal"
 import {
   remoteStateMigrationMarkerV1,
@@ -227,11 +227,7 @@ export type RemoteUserServicePlan = Readonly<{
   lifecycle: Readonly<{
     daemonReload: readonly string[]
     enable: readonly string[]
-    isEnabled: readonly string[]
-    fragmentPath: readonly string[]
-    dropInPaths: readonly string[]
-    activeState: readonly string[]
-    mainPid: readonly string[]
+    proof: readonly string[]
     start: readonly string[]
     restart: readonly string[]
     stop: readonly string[]
@@ -262,6 +258,55 @@ export const remoteUserServiceInstallCommand = (
     String(unitBytes),
     token,
   ]
+}
+
+export class RemoteUserServiceProofFailure extends Error {
+  readonly name = "RemoteUserServiceProofFailure"
+
+  constructor() {
+    super("The remote user service proof was refused.")
+  }
+}
+
+export const proveRemoteUserService = async (
+  plan: RemoteUserServicePlan,
+  runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+): Promise<Readonly<{ mainPid: string }>> => {
+  const result = await runRemote(plan.lifecycle.proof)
+  if (result.exitCode !== 0 || !result.stdout.endsWith("\n")) {
+    throw new RemoteUserServiceProofFailure()
+  }
+
+  const properties = new Map<string, string>()
+  for (const line of result.stdout.slice(0, -1).split("\n")) {
+    const separator = line.indexOf("=")
+    if (separator <= 0) throw new RemoteUserServiceProofFailure()
+    const key = line.slice(0, separator)
+    if (properties.has(key)) throw new RemoteUserServiceProofFailure()
+    properties.set(key, line.slice(separator + 1))
+  }
+
+  const mainPid = properties.get("MainPID")
+  const expected = new Map<string, string>([
+    ["UnitFileState", "enabled"],
+    ["LoadState", "loaded"],
+    ["FragmentPath", plan.service.unitPath],
+    ["DropInPaths", ""],
+    ["NeedDaemonReload", "no"],
+    ["ActiveState", "active"],
+    ["SubState", "running"],
+  ])
+  if (
+    properties.size !== expected.size + 1 ||
+    mainPid === undefined ||
+    !/^[1-9][0-9]{0,6}$/.test(mainPid) ||
+    Number(mainPid) >= 4_194_304 ||
+    [...expected].some(([key, value]) => properties.get(key) !== value)
+  ) {
+    throw new RemoteUserServiceProofFailure()
+  }
+
+  return { mainPid }
 }
 
 export const createRemoteUserServicePlan = (input: {
@@ -386,30 +431,10 @@ WantedBy=default.target
     lifecycle: {
       daemonReload: systemctl("--no-ask-password", "daemon-reload"),
       enable: systemctl("--no-ask-password", "enable", unitPath),
-      isEnabled: systemctl("is-enabled", UNIT_NAME),
-      fragmentPath: systemctl(
+      proof: systemctl(
         "show",
         UNIT_NAME,
-        "--property=FragmentPath",
-        "--value",
-      ),
-      dropInPaths: systemctl(
-        "show",
-        UNIT_NAME,
-        "--property=DropInPaths",
-        "--value",
-      ),
-      activeState: systemctl(
-        "show",
-        UNIT_NAME,
-        "--property=ActiveState",
-        "--value",
-      ),
-      mainPid: systemctl(
-        "show",
-        UNIT_NAME,
-        "--property=MainPID",
-        "--value",
+        "--property=UnitFileState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,SubState,MainPID",
       ),
       start: systemctl("--no-ask-password", "start", UNIT_NAME),
       restart: systemctl("--no-ask-password", "restart", UNIT_NAME),
