@@ -1,5 +1,7 @@
 /** Exact crash-visible filesystem operations for active artifact generations. */
 
+import type { SshCommandResult } from "./machine-ssh"
+
 export type ActiveGenerationIdentity = Readonly<{
   runtimeDigest: string
   runtimeBytes: number
@@ -83,6 +85,43 @@ actual=$(sha256sum "$active/daemon.mjs"); actual=\${actual%% *}
 printf 'active-generation-v1\nruntime %s %s\ndaemon %s %s\n' \
   "$runtime_digest" "$runtime_bytes" "$bundle_digest" "$bundle_bytes"
 `
+
+export class ActiveGenerationIdentityFailure extends Error {
+  readonly name = "ActiveGenerationIdentityFailure"
+
+  constructor() {
+    super("The remote active generation identity was refused.")
+  }
+}
+
+export const proveActiveGenerationIdentity = async (
+  input: Readonly<{
+    activeDirectory: string
+    ownerUid: string
+    expected: ActiveGenerationIdentity
+  }>,
+  runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+): Promise<ActiveGenerationIdentity> => {
+  const result = await runRemote([
+    "/bin/sh",
+    "-c",
+    READ_ACTIVE_GENERATION_IDENTITY,
+    "tend-active-generation-proof",
+    input.activeDirectory,
+    input.ownerUid,
+  ])
+  const identity = decodeActiveGenerationIdentity(result)
+  if (
+    identity === undefined ||
+    identity.runtimeDigest !== input.expected.runtimeDigest ||
+    identity.runtimeBytes !== input.expected.runtimeBytes ||
+    identity.bundleDigest !== input.expected.bundleDigest ||
+    identity.bundleBytes !== input.expected.bundleBytes
+  ) {
+    throw new ActiveGenerationIdentityFailure()
+  }
+  return identity
+}
 
 export const PREPARE_ACTIVE_GENERATION = `
 set -eu

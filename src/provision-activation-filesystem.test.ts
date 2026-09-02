@@ -21,6 +21,7 @@ import {
   PREPARE_ACTIVE_GENERATION,
   PROMOTE_ACTIVE_GENERATION,
   PUBLISH_ACTIVE_MANIFEST,
+  proveActiveGenerationIdentity,
   READ_ACTIVE_GENERATION_IDENTITY,
   RESTORE_PREVIOUS_ACTIVE_GENERATION,
   WRITE_ACTIVE_MANIFEST_TEMP,
@@ -51,8 +52,11 @@ const generation = (label: string): Generation => {
 const oldGeneration = generation("old")
 const newGeneration = generation("new")
 
+const activeIdentityWire = (value: Generation): string =>
+  `active-generation-v1\nruntime ${value.runtimeDigest} ${value.runtimeBytes}\ndaemon ${value.bundleDigest} ${value.bundleBytes}\n`
+
 test("active-generation identity decoding accepts only the exact bounded wire shape", () => {
-  const exact = `active-generation-v1\nruntime ${oldGeneration.runtimeDigest} ${oldGeneration.runtimeBytes}\ndaemon ${oldGeneration.bundleDigest} ${oldGeneration.bundleBytes}\n`
+  const exact = activeIdentityWire(oldGeneration)
   expect(
     decodeActiveGenerationIdentity({ exitCode: 0, stdout: exact }),
   ).toEqual({
@@ -90,6 +94,99 @@ test("active-generation identity decoding accepts only the exact bounded wire sh
     bundleDigest: oldGeneration.bundleDigest,
     bundleBytes: 1048576,
   })
+})
+
+test("active-generation proof returns only the exact desired byte identity", async () => {
+  const calls: Array<readonly string[]> = []
+  const expected = {
+    runtimeDigest: oldGeneration.runtimeDigest,
+    runtimeBytes: oldGeneration.runtimeBytes,
+    bundleDigest: oldGeneration.bundleDigest,
+    bundleBytes: oldGeneration.bundleBytes,
+  }
+
+  await expect(
+    proveActiveGenerationIdentity(
+      {
+        activeDirectory: "/srv/tend/active",
+        ownerUid: "1000",
+        expected,
+      },
+      async (argv) => {
+        calls.push(argv)
+        return {
+          exitCode: 0,
+          stdout: activeIdentityWire(oldGeneration),
+          stderr: "",
+        }
+      },
+    ),
+  ).resolves.toEqual(expected)
+  expect(calls).toEqual([
+    [
+      "/bin/sh",
+      "-c",
+      READ_ACTIVE_GENERATION_IDENTITY,
+      "tend-active-generation-proof",
+      "/srv/tend/active",
+      "1000",
+    ],
+  ])
+})
+
+test.each([
+  ["runtime digest", { runtimeDigest: newGeneration.runtimeDigest }],
+  ["runtime bytes", { runtimeBytes: oldGeneration.runtimeBytes + 1 }],
+  ["bundle digest", { bundleDigest: newGeneration.bundleDigest }],
+  ["bundle bytes", { bundleBytes: oldGeneration.bundleBytes + 1 }],
+] as const)("active-generation proof refuses mismatched %s", async (_label, change) => {
+  const expected = {
+    runtimeDigest: oldGeneration.runtimeDigest,
+    runtimeBytes: oldGeneration.runtimeBytes,
+    bundleDigest: oldGeneration.bundleDigest,
+    bundleBytes: oldGeneration.bundleBytes,
+  }
+  await expect(
+    proveActiveGenerationIdentity(
+      {
+        activeDirectory: "/srv/tend/active",
+        ownerUid: "1000",
+        expected,
+      },
+      async () => ({
+        exitCode: 0,
+        stdout: activeIdentityWire({ ...oldGeneration, ...change }),
+        stderr: "",
+      }),
+    ),
+  ).rejects.toThrow("active generation identity was refused")
+})
+
+test("active-generation proof fails closed and preserves cancellation identity", async () => {
+  const input = {
+    activeDirectory: "/srv/tend/active",
+    ownerUid: "1000",
+    expected: {
+      runtimeDigest: oldGeneration.runtimeDigest,
+      runtimeBytes: oldGeneration.runtimeBytes,
+      bundleDigest: oldGeneration.bundleDigest,
+      bundleBytes: oldGeneration.bundleBytes,
+    },
+  }
+  await expect(
+    proveActiveGenerationIdentity(input, async () => ({
+      exitCode: 0,
+      stdout: `${activeIdentityWire(oldGeneration)}extra\n`,
+      stderr: "",
+    })),
+  ).rejects.toThrow("active generation identity was refused")
+
+  const cancellation = new Error("cancelled")
+  await expect(
+    proveActiveGenerationIdentity(input, async () => {
+      throw cancellation
+    }),
+  ).rejects.toBe(cancellation)
 })
 
 const writeGeneration = async (
