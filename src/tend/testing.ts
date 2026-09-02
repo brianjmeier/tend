@@ -16,6 +16,7 @@
 import type {
   ConversationGlance,
   ConversationSpawnDetails,
+  UploadedFile,
 } from "./index"
 
 const speakably = (message: string): never => {
@@ -37,7 +38,11 @@ export type TestConversation = {
   details: ConversationSpawnDetails
   /** The glance the props answer — the test scripts it via settle/rest. */
   glance: ConversationGlance
-  prompts: { message: string; images?: unknown[]; mode?: "steer" | "followUp" }[]
+  prompts: {
+    message: string
+    attachments?: UploadedFile[]
+    mode?: "steer" | "followUp"
+  }[]
   configures: TestConversationConfigure[]
   responses: { requestId: string; response: unknown }[]
   forks: { entryId: string }[]
@@ -56,7 +61,7 @@ export type ConversationTestKit = {
     prompt(input: {
       id: string
       message: string
-      images?: unknown[]
+      attachments?: UploadedFile[]
       mode?: "steer" | "followUp"
     }): Promise<void>
     fork(input: { id: string; entryId: string }): Promise<{

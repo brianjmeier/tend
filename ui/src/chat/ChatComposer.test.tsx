@@ -52,6 +52,16 @@ const mount = ({
   chat = model(),
   defaultModel = null,
   withDefaults = false,
+  onPrompt = async () => {},
+  onUploadFile = async (file) => ({
+    type: "file" as const,
+    machine: "local",
+    id: `uploaded-${file.name}`,
+    name: file.name,
+    mimeType: file.mimeType,
+    sizeBytes: file.sizeBytes,
+  }),
+  onDiscardFile = async () => {},
 }: {
   alive?: boolean
   resting?: boolean
@@ -59,6 +69,9 @@ const mount = ({
   defaultModel?: { provider: string; modelId: string } | null
   /** Whether the stage knows the context — the default marks exist only then. */
   withDefaults?: boolean
+  onPrompt?: Parameters<typeof ChatComposer>[0]["onPrompt"]
+  onUploadFile?: Parameters<typeof ChatComposer>[0]["onUploadFile"]
+  onDiscardFile?: Parameters<typeof ChatComposer>[0]["onDiscardFile"]
 } = {}) => {
   const chosen: {
     models: ModelChoice[]
@@ -83,7 +96,9 @@ const mount = ({
       alive={alive}
       models={MODELS}
       levels={LEVELS}
-      onPrompt={async () => {}}
+      onPrompt={onPrompt}
+      onUploadFile={onUploadFile}
+      onDiscardFile={onDiscardFile}
       onFollowUp={async () => {}}
       onCompact={async () => {}}
       onReload={async () => {}}
@@ -160,16 +175,171 @@ describe("panel-local commands", () => {
   })
 })
 
-describe("compaction", () => {
-  test("locks the prompt and names the work until it finishes", () => {
-    const it = mount({ chat: model({ status: "compacting" }) })
-    const composer = it.getByRole("textbox") as HTMLTextAreaElement
+describe("file attachments", () => {
+  test("the picker snapshots a temporary file immediately and sends its host reference", async () => {
+    const uploads: Array<{ name: string; mimeType: string; sizeBytes: number; data: string }> = []
+    const prompts: Parameters<Parameters<typeof ChatComposer>[0]["onPrompt"]>[] = []
+    const it = mount({
+      onUploadFile: async (file) => {
+        uploads.push(file)
+        return {
+          type: "file",
+          machine: "local",
+          id: "hosted-brief.pdf",
+          name: file.name,
+          mimeType: file.mimeType,
+          sizeBytes: file.sizeBytes,
+        }
+      },
+      onPrompt: async (...args) => {
+        prompts.push(args)
+      },
+    })
+    const picker = it.container.querySelector<HTMLInputElement>('input[type="file"]')
+    expect(picker).not.toBeNull()
 
-    expect(composer.disabled).toBe(true)
-    expect(composer.placeholder).toBe("Compacting conversation…")
+    fireEvent.change(picker!, {
+      target: {
+        files: [new File(["temporary bytes"], "brief.pdf", { type: "application/pdf" })],
+      },
+    })
+
+    await waitFor(() => expect(it.getByText(/brief\.pdf/)).toBeDefined())
+    expect(uploads).toEqual([
+      {
+        name: "brief.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 15,
+        data: "dGVtcG9yYXJ5IGJ5dGVz",
+      },
+    ])
+
+    fireEvent.input(it.getByRole("textbox"), { target: { value: "Read this" } })
+    fireEvent.click(it.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(prompts).toHaveLength(1))
+    expect(prompts[0]?.[1]).toEqual([
+      {
+        type: "file",
+        machine: "local",
+        id: "hosted-brief.pdf",
+        name: "brief.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 15,
+      },
+    ])
+  })
+
+  test("an image uses the same machine upload handle and can be the whole prompt", async () => {
+    const uploads: Array<{ name: string; mimeType: string; sizeBytes: number; data: string }> = []
+    const prompts: Parameters<Parameters<typeof ChatComposer>[0]["onPrompt"]>[] = []
+    const uploaded = {
+      type: "file" as const,
+      machine: "dev@host",
+      id: "hosted-screen.png",
+      name: "screen.png",
+      mimeType: "image/png",
+      sizeBytes: 3,
+    }
+    const it = mount({
+      onUploadFile: async (file) => {
+        uploads.push(file)
+        return uploaded
+      },
+      onPrompt: async (...args) => {
+        prompts.push(args)
+      },
+    })
+    const picker = it.container.querySelector<HTMLInputElement>('input[type="file"]')!
+
+    fireEvent.change(picker, {
+      target: {
+        files: [new File([new Uint8Array([1, 2, 3])], "screen.png", { type: "image/png" })],
+      },
+    })
+    await waitFor(() => expect(it.getByText(/screen\.png/)).toBeDefined())
+    fireEvent.click(it.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(prompts).toHaveLength(1))
+
+    expect(uploads).toEqual([
+      {
+        name: "screen.png",
+        mimeType: "image/png",
+        sizeBytes: 3,
+        data: "AQID",
+      },
+    ])
+    expect(prompts).toEqual([["", [uploaded]]])
+  })
+
+  test("removing an unsent attachment discards its machine upload", async () => {
+    const discarded: string[] = []
+    const it = mount({
+      onDiscardFile: async (file) => {
+        discarded.push(file.id)
+      },
+    })
+    const picker = it.container.querySelector<HTMLInputElement>('input[type="file"]')!
+
+    fireEvent.change(picker, {
+      target: {
+        files: [new File(["temporary"], "unused.txt", { type: "text/plain" })],
+      },
+    })
+    await waitFor(() => expect(it.getByText(/unused\.txt/)).toBeDefined())
+    fireEvent.click(it.getByRole("button", { name: "Remove unused.txt" }))
+
+    await waitFor(() => expect(discarded).toEqual(["uploaded-unused.txt"]))
+  })
+
+  test("overlapping drops reserve capacity before their uploads finish", async () => {
+    const uploads: string[] = []
+    const it = mount({
+      onUploadFile: (file) => {
+        uploads.push(file.name)
+        return new Promise(() => {})
+      },
+    })
+    const picker = it.container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const files = (prefix: string) =>
+      Array.from(
+        { length: 8 },
+        (_, index) => new File(["x"], `${prefix}-${index}.txt`, { type: "text/plain" }),
+      )
+
+    fireEvent.change(picker, { target: { files: files("first") } })
+    fireEvent.change(picker, { target: { files: files("second") } })
+
+    await waitFor(() => expect(uploads).toHaveLength(8))
+  })
+})
+
+describe("compaction", () => {
+  test("keeps accepting messages for delivery after compaction", async () => {
+    const prompts: string[] = []
+    const it = mount({
+      chat: model({ status: "compacting" }),
+      onPrompt: async (message) => {
+        prompts.push(message)
+      },
+    })
+    const composer = it.getByRole("textbox") as HTMLTextAreaElement
+    const send = it.getByRole("button", {
+      name: "Queue after compaction",
+    }) as HTMLButtonElement
+
+    expect(composer.disabled).toBe(false)
+    expect(composer.placeholder).toBe("Queue after compaction…")
     expect(
-      (it.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled,
+      (it.getByRole("button", { name: "Attach files" }) as HTMLButtonElement)
+        .disabled,
     ).toBe(true)
+    fireEvent.input(composer, { target: { value: "first" } })
+    expect(send.disabled).toBe(false)
+    fireEvent.click(send)
+    fireEvent.input(composer, { target: { value: "second" } })
+    fireEvent.click(send)
+
+    await waitFor(() => expect(prompts).toEqual(["first", "second"]))
     expect(it.container.querySelector(".chat-composer__status")?.textContent).toBe(
       "compacting…",
     )

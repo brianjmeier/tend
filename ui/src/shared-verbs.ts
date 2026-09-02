@@ -15,6 +15,7 @@ import type {
   TendArchivedBoard,
   TendBoardPresencePort,
   TendChatPort,
+  TendUploadedFile,
   TendClientPort,
   TendGatewayPort,
   TendGatewayStatus,
@@ -138,6 +139,28 @@ const decodeMailboxPage = (value: unknown): TendMailboxPage => {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
+const decodeUploadedFile = (value: unknown): TendUploadedFile => {
+  if (
+    !isObject(value) ||
+    value.type !== "file" ||
+    typeof value.machine !== "string" ||
+    typeof value.id !== "string" ||
+    typeof value.name !== "string" ||
+    typeof value.mimeType !== "string" ||
+    typeof value.sizeBytes !== "number"
+  ) {
+    throw new Error("The daemon answered a malformed attachment reference.")
+  }
+  return {
+    type: "file",
+    machine: value.machine,
+    id: value.id,
+    name: value.name,
+    mimeType: value.mimeType,
+    sizeBytes: value.sizeBytes,
+  }
+}
+
 /** The chat verbs beside the stream: `subscribe` is the transport's own. */
 export type ChatVerbs = Omit<TendChatPort, "subscribe">
 
@@ -148,6 +171,7 @@ export interface ProcedurePorts {
   readonly boardArchive: TendClientPort["boardArchive"]
   readonly presence: TendBoardPresencePort
   readonly sessions: TendClientPort["sessions"]
+  readonly machineFiles: TendClientPort["machineFiles"]
   readonly chatVerbs: ChatVerbs
   readonly dispatchAction: TendClientPort["dispatchAction"]
   readonly gateway: TendGatewayPort
@@ -214,6 +238,15 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
         decodeMailboxPage(await call("sessions.messages", { id, afterRevision })),
       archived: async () =>
         decodeArchivedSessions(await call("sessions.archived", {})),
+    },
+    machineFiles: {
+      upload: async (machine, input) =>
+        decodeUploadedFile(
+          await call("machines.upload", { machine, ...input }),
+        ),
+      discard: async (file) => {
+        await call("machines.discard", file)
+      },
     },
     chatVerbs: {
       transcript: (sessionId) => call("sessions.transcript", { id: sessionId }),

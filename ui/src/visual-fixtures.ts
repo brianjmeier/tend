@@ -706,6 +706,16 @@ const mailSessionVerbs: TendSessionVerbsPort = {
   },
 }
 
+const fixtureMachineFiles: NonNullable<FakeTendClientOptions["machineFiles"]> = {
+  upload: async (machine, input) => ({
+    type: "file",
+    machine,
+    id: `fixture-${input.name}`,
+    ...input,
+  }),
+  discard: async () => {},
+}
+
 const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   archived: { sessions: archivedSessionVerbs },
   "archived-dark": { sessions: archivedSessionVerbs },
@@ -717,8 +727,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "pending-dark": { reloadContext: () => new Promise(() => {}) },
   /* The whiteboard's daemon: a patch lands on the snapshot the way the
      real one would, so the pen can be tried without a daemon. */
-  whiteboard: { chat: settledChat, patchBoard: applyWhiteboardPatch },
-  "whiteboard-dark": { chat: settledChat, patchBoard: applyWhiteboardPatch },
+  whiteboard: { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
+  "whiteboard-dark": { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
   "chat-queued": { chat: queuedChat },
   "chat-queued-dark": { chat: queuedChat },
   "chat-compacted": { chat: compactedChat },

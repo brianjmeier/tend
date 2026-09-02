@@ -58,6 +58,7 @@ import {
   materializeProgramAdapters,
 } from "./program-adapters/source"
 import { createConversationHost } from "./conversation/conversation-host"
+import { createMachineFileStore } from "./machine-files"
 import { createSessionHost } from "./session-host"
 import { startRemoteHostingController } from "./remote-hosting"
 import {
@@ -267,11 +268,28 @@ const boot = bootDaemonWithRollback({
        direct daemon children (chat-surface plan §5). A fresh daemon has no
        children, so every conversation record claiming alive is reconciled
        to resting before the wire opens. */
+    const machineFiles = createMachineFileStore({
+      machineId,
+      directory: join(stateDirectory, "files"),
+      sessionIds: () => {
+        const document = writer.current()
+        return new Set([
+          ...document.contexts.flatMap((context) =>
+            context.sessions.map((session) => session.id),
+          ),
+          ...document.archived.map(({ session }) => session.id),
+        ])
+      },
+    })
+    await machineFiles.start()
+    custody.addOwner(() => machineFiles.stop())
+    custody.checkpoint()
     const conversations = createConversationHost({
       writer,
       socketPath,
       machineId,
       conversationsDirectory: join(stateDirectory, "conversations"),
+      files: machineFiles,
       programAdapterBinDirectory: programAdapters.binDirectory,
     })
     custody.addOwner(() => conversations.stop())
@@ -386,6 +404,7 @@ const boot = bootDaemonWithRollback({
 
     const localProcedures = buildProcedures({
       sessions,
+      machineFiles,
       drawContext: (contextId, view) => hosting.drawContext(contextId, view),
       actionTools: (audience) => hosting.actionTools(audience),
       reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>

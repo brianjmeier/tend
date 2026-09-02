@@ -481,6 +481,7 @@ export const createPageTendClient = (
     boardArchive: ports.boardArchive,
     presence: ports.presence,
     sessions: ports.sessions,
+    machineFiles: ports.machineFiles,
     attachment: {
       attach: async ({ onEvent }) => {
         onEvent({

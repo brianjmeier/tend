@@ -140,6 +140,8 @@ const world = (options?: {
       "sessions.send",
       "sessions.messages",
       "sessions.await",
+      "machines.upload",
+      "machines.discard",
       "sessions.prompt",
       "sessions.fork",
       "sessions.abort",
@@ -1722,9 +1724,24 @@ test("a forwarded compaction outlives the agent work it starts", async () => {
   ).toEqual([undefined, 10 * 60_000 + 10_000])
 })
 
-test("the conversation calls follow the session to its hosting daemon (S10)", async () => {
+  test("machine file calls and conversations follow their owning machine", async () => {
   const { routed, remoteCalls, localCalls } = world()
 
+  await routed.procedures["machines.upload"]!({
+    machine: "brian@dev.internal",
+    name: "screen.png",
+    mimeType: "image/png",
+    sizeBytes: 3,
+    data: "cG5n",
+  })
+  await routed.procedures["machines.discard"]!({
+    type: "file",
+    machine: "brian@dev.internal",
+    id: "screen.png",
+    name: "screen.png",
+    mimeType: "image/png",
+    sizeBytes: 3,
+  })
   await routed.procedures["sessions.prompt"]!({
     id: "session-remote",
     message: "over the tunnel",
@@ -1746,6 +1763,21 @@ test("the conversation calls follow the session to its hosting daemon (S10)", as
   await routed.procedures["sessions.transcript"]!({ id: "session-remote" })
   await routed.procedures["sessions.agentInfo"]!({ id: "session-remote" })
   /* A local session's calls stay home. */
+  await routed.procedures["machines.upload"]!({
+    machine: "local",
+    name: "local.txt",
+    mimeType: "text/plain",
+    sizeBytes: 5,
+    data: "bG9jYWw=",
+  })
+  await routed.procedures["machines.discard"]!({
+    type: "file",
+    machine: "local",
+    id: "local.txt",
+    name: "local.txt",
+    mimeType: "text/plain",
+    sizeBytes: 5,
+  })
   await routed.procedures["sessions.prompt"]!({
     id: "session-local",
     message: "stays home",
@@ -1756,6 +1788,8 @@ test("the conversation calls follow the session to its hosting daemon (S10)", as
       .filter(({ name }) => name !== "sessions.archived")
       .map(({ name }) => name),
   ).toEqual([
+    "machines.upload",
+    "machines.discard",
     "sessions.prompt",
     "sessions.fork",
     "sessions.abort",
@@ -1764,7 +1798,29 @@ test("the conversation calls follow the session to its hosting daemon (S10)", as
     "sessions.transcript",
     "sessions.agentInfo",
   ])
-  expect(localCalls.map(({ name }) => name)).toContain("sessions.prompt")
+  expect(
+    remoteCalls.find(({ name }) => name === "machines.upload")?.input,
+  ).toEqual({
+    machine: "brian@dev.internal",
+    name: "screen.png",
+    mimeType: "image/png",
+    sizeBytes: 3,
+    data: "cG5n",
+  })
+  expect(
+    localCalls
+      .filter(({ name }) => name !== "sessions.archived")
+      .map(({ name }) => name),
+  ).toEqual(["machines.upload", "machines.discard", "sessions.prompt"])
+  expect(
+    localCalls.find(({ name }) => name === "machines.upload")?.input,
+  ).toEqual({
+    machine: "local",
+    name: "local.txt",
+    mimeType: "text/plain",
+    sizeBytes: 5,
+    data: "bG9jYWw=",
+  })
 })
 
 test("board.read follows the session it names, like the patch; an agent's own is local", async () => {

@@ -1,0 +1,349 @@
+import { afterEach, describe, expect, test } from "bun:test"
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { createMachineFileStore } from "./machine-files"
+import type { Timers } from "./loop-host"
+
+const directories: string[] = []
+
+afterEach(async () => {
+  await Promise.all(
+    directories.splice(0).map((directory) =>
+      rm(directory, { recursive: true, force: true }),
+    ),
+  )
+})
+
+const world = async (machine = "local") => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
+  directories.push(stateDirectory)
+  return {
+    stateDirectory,
+    files: createMachineFileStore({
+      machineId: machine,
+      directory: join(stateDirectory, "files"),
+    }),
+  }
+}
+
+describe("a machine's uploaded files", () => {
+  test("an upload becomes a private stable file and an opaque machine-bound handle", async () => {
+    const { stateDirectory, files } = await world("dev@host")
+    const uploaded = await files.upload({
+      machine: "dev@host",
+      name: "temporary.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+      data: "aGVsbG8=",
+    })
+
+    expect(uploaded).toEqual({
+      type: "file",
+      machine: "dev@host",
+      id: expect.stringMatching(
+        /^[0-9a-f-]{36}\.txt$/,
+      ),
+      name: "temporary.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+    })
+    const path = await files.resolve(uploaded)
+    expect(path.startsWith(join(stateDirectory, "files"))).toBe(true)
+    expect(await readFile(path, "utf8")).toBe("hello")
+    expect((await stat(path)).mode & 0o777).toBe(0o600)
+  })
+
+  test("a file uploaded to one machine cannot be resolved by another", async () => {
+    const { files } = await world("local")
+    await expect(
+      files.resolve({
+        type: "file",
+        machine: "dev@host",
+        id: "00000000-0000-4000-8000-000000000000.txt",
+        name: "elsewhere.txt",
+        mimeType: "text/plain",
+        sizeBytes: 5,
+      }),
+    ).rejects.toThrow("belongs to another machine")
+  })
+
+  test("an unattached upload expires after its temporary lease", async () => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
+    directories.push(stateDirectory)
+    let now = 1_000
+    const files = createMachineFileStore({
+      machineId: "local",
+      directory: join(stateDirectory, "files"),
+      now: () => now,
+      temporaryLeaseMs: 100,
+    })
+    const uploaded = await files.upload({
+      machine: "local",
+      name: "unused.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+      data: "aGVsbG8=",
+    })
+
+    now += 1_000
+    await files.collect()
+
+    await expect(files.resolve(uploaded)).rejects.toThrow("no longer available")
+  })
+
+  test("a session claim survives lease expiry and release removes the file", async () => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
+    directories.push(stateDirectory)
+    let now = 1_000
+    const files = createMachineFileStore({
+      machineId: "local",
+      directory: join(stateDirectory, "files"),
+      now: () => now,
+      temporaryLeaseMs: 100,
+    })
+    const uploaded = await files.upload({
+      machine: "local",
+      name: "claimed.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+      data: "aGVsbG8=",
+    })
+
+    await files.claim("session-1", uploaded)
+    now += 101
+    await files.collect()
+    await expect(files.resolve(uploaded)).resolves.toBeString()
+
+    await files.releaseSession("session-1")
+    await expect(files.resolve(uploaded)).rejects.toThrow("no longer available")
+  })
+
+  test("a file shared by two sessions remains until both claims are released", async () => {
+    const { files } = await world()
+    const uploaded = await files.upload({
+      machine: "local",
+      name: "shared.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+      data: "aGVsbG8=",
+    })
+    await files.claim("session-1", uploaded)
+    await files.claim("session-2", uploaded)
+
+    await files.releaseSession("session-1")
+    await expect(files.resolve(uploaded)).resolves.toBeString()
+
+    await files.releaseSession("session-2")
+    await expect(files.resolve(uploaded)).rejects.toThrow("no longer available")
+  })
+
+  test("discard removes an unsent upload immediately", async () => {
+    const { files } = await world()
+    const uploaded = await files.upload({
+      machine: "local",
+      name: "removed.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+      data: "aGVsbG8=",
+    })
+
+    await files.discard(uploaded)
+
+    await expect(files.resolve(uploaded)).rejects.toThrow("no longer available")
+  })
+
+  test("the machine refuses new bytes instead of evicting a claimed file", async () => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
+    directories.push(stateDirectory)
+    const files = createMachineFileStore({
+      machineId: "local",
+      directory: join(stateDirectory, "files"),
+      maximumStoredBytes: 5,
+      minimumFreeBytes: 0,
+      availableBytes: async () => 100,
+    })
+    const claimed = await files.upload({
+      machine: "local",
+      name: "claimed.txt",
+      mimeType: "text/plain",
+      sizeBytes: 4,
+      data: "dGVuZA==",
+    })
+    await files.claim("session-1", claimed)
+
+    await expect(
+      files.upload({
+        machine: "local",
+        name: "too-much.txt",
+        mimeType: "text/plain",
+        sizeBytes: 2,
+        data: "YWk=",
+      }),
+    ).rejects.toThrow("attachment storage allowance")
+    await expect(files.resolve(claimed)).resolves.toBeString()
+  })
+
+  test("concurrent uploads cannot race past the machine allowance", async () => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
+    directories.push(stateDirectory)
+    const files = createMachineFileStore({
+      machineId: "local",
+      directory: join(stateDirectory, "files"),
+      maximumStoredBytes: 5,
+      minimumFreeBytes: 0,
+      availableBytes: async () => 100,
+    })
+    const upload = (name: string) =>
+      files.upload({
+        machine: "local",
+        name,
+        mimeType: "text/plain",
+        sizeBytes: 4,
+        data: "dGVuZA==",
+      })
+
+    const answers = await Promise.allSettled([
+      upload("one.txt"),
+      upload("two.txt"),
+    ])
+
+    expect(answers.filter(({ status }) => status === "fulfilled")).toHaveLength(1)
+    expect(answers.filter(({ status }) => status === "rejected")).toHaveLength(1)
+  })
+
+  test("the machine preserves a free-space reserve", async () => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
+    directories.push(stateDirectory)
+    const files = createMachineFileStore({
+      machineId: "local",
+      directory: join(stateDirectory, "files"),
+      maximumStoredBytes: 100,
+      minimumFreeBytes: 10,
+      availableBytes: async () => 12,
+    })
+
+    await expect(
+      files.upload({
+        machine: "local",
+        name: "reserve.txt",
+        mimeType: "text/plain",
+        sizeBytes: 4,
+        data: "dGVuZA==",
+      }),
+    ).rejects.toThrow("too low on free storage")
+  })
+
+  test("the store collects on startup and on its machine-owned schedule", async () => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
+    directories.push(stateDirectory)
+    const pending: Array<() => void> = []
+    const timers: Timers = {
+      setTimeout: (callback) => {
+        pending.push(callback)
+        return callback
+      },
+      clearTimeout: () => {},
+    }
+    let now = 1_000
+    const files = createMachineFileStore({
+      machineId: "local",
+      directory: join(stateDirectory, "files"),
+      now: () => now,
+      temporaryLeaseMs: 100,
+      sweepMs: 50,
+      timers,
+    })
+    const uploaded = await files.upload({
+      machine: "local",
+      name: "forgotten.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+      data: "aGVsbG8=",
+    })
+
+    await files.start()
+    expect(pending).toHaveLength(1)
+    now += 101
+    pending.shift()!()
+    await files.collect()
+
+    await expect(files.resolve(uploaded)).rejects.toThrow("no longer available")
+    files.stop()
+  })
+
+  test("the sweep removes stale crash leftovers without metadata", async () => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
+    directories.push(stateDirectory)
+    const directory = join(stateDirectory, "files")
+    let now = Date.now()
+    const files = createMachineFileStore({
+      machineId: "local",
+      directory,
+      now: () => now,
+      temporaryLeaseMs: 100,
+      minimumFreeBytes: 0,
+      availableBytes: async () => 100,
+    })
+    await files.collect()
+    const orphan = join(directory, "00000000-0000-4000-8000-000000000000.bin")
+    const partial = `${orphan}.00000000-0000-4000-8000-000000000001.part`
+    await writeFile(orphan, "orphan")
+    await writeFile(partial, "partial")
+
+    now += 1_000
+    await files.collect()
+
+    expect(await Bun.file(orphan).exists()).toBe(false)
+    expect(await Bun.file(partial).exists()).toBe(false)
+  })
+
+  test("the sweep removes a stale file whose crash metadata is unreadable", async () => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
+    directories.push(stateDirectory)
+    const directory = join(stateDirectory, "files")
+    let now = Date.now()
+    const files = createMachineFileStore({
+      machineId: "local",
+      directory,
+      now: () => now,
+      temporaryLeaseMs: 100,
+    })
+    await files.collect()
+    const orphan = join(directory, "00000000-0000-4000-8000-000000000000.bin")
+    const metadata = `${orphan}.meta.json`
+    await writeFile(orphan, "orphan")
+    await writeFile(metadata, "not json")
+
+    now += 1_000
+    await files.collect()
+
+    expect(await Bun.file(orphan).exists()).toBe(false)
+    expect(await Bun.file(metadata).exists()).toBe(false)
+  })
+
+  test("startup reconciliation releases claims for sessions that no longer exist", async () => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
+    directories.push(stateDirectory)
+    const sessions = new Set(["session-1"])
+    const files = createMachineFileStore({
+      machineId: "local",
+      directory: join(stateDirectory, "files"),
+      sessionIds: () => sessions,
+    })
+    const uploaded = await files.upload({
+      machine: "local",
+      name: "claimed.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+      data: "aGVsbG8=",
+    })
+    await files.claim("session-1", uploaded)
+
+    sessions.clear()
+    await files.collect()
+
+    await expect(files.resolve(uploaded)).rejects.toThrow("no longer available")
+  })
+})

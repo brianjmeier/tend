@@ -20,8 +20,8 @@
  */
 
 import type {
+  TendUploadedFile,
   TendChatConfigure,
-  TendChatImage,
   TendChatPort,
 } from "../client"
 import type { ConversationStatus } from "../../../src/wire-vocabulary"
@@ -88,10 +88,10 @@ export type ChatStats = {
 
 export type ChatStatus = Exclude<ConversationStatus, "waiting"> | "starting"
 
-/** A message the agent has NOT read yet: sent mid-run, waiting in pi's
- *  steer queue (delivered after the current tool call) or follow-up queue
- *  (delivered once the turn settles). It leaves this list the moment pi
- *  folds it into the transcript as a user message. */
+/** A message the agent has NOT read yet: waiting locally for compaction, or
+ *  in pi's steer queue (after the current tool call) / follow-up queue (once
+ *  the turn settles). It leaves this list when pi folds it into the
+ *  transcript as a user message. */
 export type QueuedMessage = {
   key: string
   text: string
@@ -109,8 +109,8 @@ export type ChatModel = {
   /** User messages pi can branch before, in transcript order. */
   forkMessages: { entryId: string; text: string }[]
   live: LiveTail | null
-  /** Sent but unread — the snapshot's queue plus the copies still in
-   *  flight to it, steers before follow-ups (delivery order). */
+  /** Submitted but unread — the snapshot's queue, copies still in flight,
+   *  and compaction-held follow-ups; steers before follow-ups. */
   queued: QueuedMessage[]
   pendingRequests: PendingRequest[]
   statusLines: string[]
@@ -303,7 +303,10 @@ const forkMessagesOf = (value: unknown): ChatModel["forkMessages"] =>
 export type ChatController = {
   getModel: () => ChatModel
   subscribe: (listener: () => void) => () => void
-  prompt: (message: string, images?: TendChatImage[]) => Promise<void>
+  prompt: (
+    message: string,
+    attachments?: TendUploadedFile[],
+  ) => Promise<void>
   reload: () => Promise<void>
   fork: (entryId: string) => Promise<{ cancelled: boolean; text: string }>
   followUp: (message: string) => Promise<void>
@@ -367,6 +370,10 @@ export const createChatController = (
     followUp: [],
   }
   let localQueued: QueuedMessage[] = []
+  /* Compaction is a client-side admission boundary: words remain visible
+     here until the daemon can accept them as its ordinary follow-up queue. */
+  let afterCompaction: Array<{ key: string; message: string }> = []
+  let drainingAfterCompaction = false
   let live: LiveTail | null = null
   const liveTools = new Map<string, ToolCallView>()
   /* Identity stability: the previous snapshot's entries by index, with the
@@ -490,7 +497,8 @@ export const createChatController = (
     }
     if (status !== "running") {
       localUser = []
-      localQueued = []
+      const waiting = new Set(afterCompaction.map((queued) => queued.key))
+      localQueued = localQueued.filter((queued) => waiting.has(queued.key))
       live = null
       liveTools.clear()
     } else {
@@ -539,13 +547,15 @@ export const createChatController = (
       exit: state.exit ?? null,
     }
     publish()
+    if (status !== "compacting") drainAfterCompaction()
   }
 
   const resetForEpoch = (epoch: number): void => {
     confirmed = []
     folded = []
     localUser = []
-    localQueued = []
+    const waiting = new Set(afterCompaction.map((queued) => queued.key))
+    localQueued = localQueued.filter((queued) => waiting.has(queued.key))
     snapshotQueue = { steering: [], followUp: [] }
     live = null
     liveTools.clear()
@@ -654,13 +664,48 @@ export const createChatController = (
     publish()
   }
 
-  const requirePromptable = (): void => {
-    if (model.status !== "compacting") return
-    const error = new Error(
-      "Wait for compaction to finish before sending a message.",
-    )
-    notice("error", error.message)
-    throw error
+  const queueAfterCompaction = (message: string): void => {
+    const key = nextKey("u")
+    afterCompaction = [...afterCompaction, { key, message }]
+    localQueued = [...localQueued, { key, text: message, mode: "followUp" }]
+    publish()
+  }
+
+  const drainAfterCompaction = (): void => {
+    if (
+      stopped ||
+      drainingAfterCompaction ||
+      model.status === "compacting" ||
+      afterCompaction.length === 0
+    ) {
+      return
+    }
+    drainingAfterCompaction = true
+    void (async () => {
+      let started = model.status === "running"
+      while (!stopped && model.status !== "compacting") {
+        const queued = afterCompaction[0]
+        if (queued === undefined) break
+        try {
+          await port.prompt(sessionId, {
+            message: queued.message,
+            ...(started ? { mode: "followUp" as const } : {}),
+          })
+          started = true
+        } catch (error) {
+          localQueued = localQueued.filter((item) => item.key !== queued.key)
+          notice(
+            "error",
+            error instanceof Error ? error.message : "the follow-up was refused",
+          )
+        } finally {
+          afterCompaction = afterCompaction.filter((item) => item.key !== queued.key)
+        }
+      }
+    })().finally(() => {
+      drainingAfterCompaction = false
+      if (afterCompaction.length > 0) drainAfterCompaction()
+    })
   }
 
   const applyEvent = (event: Json): void => {
@@ -882,12 +927,25 @@ export const createChatController = (
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    prompt: async (message, images) => {
-      requirePromptable()
+    prompt: async (message, attachments) => {
+      if (model.status === "compacting") {
+        if (attachments !== undefined && attachments.length > 0) {
+          const error = new Error(
+            "Attachments cannot queue during compaction — send them after it finishes.",
+          )
+          notice("error", error.message)
+          throw error
+        }
+        queueAfterCompaction(message)
+        return
+      }
       const streaming = model.status === "running"
-      if (streaming && images !== undefined && images.length > 0) {
-        notice("error", "Images ride only an ordinary prompt — send them after the run settles.")
-        throw new Error("images wait for the settle")
+      if (
+        streaming &&
+        attachments !== undefined && attachments.length > 0
+      ) {
+        notice("error", "Attachments ride only an ordinary prompt — send them after the run settles.")
+        throw new Error("attachments wait for the settle")
       }
       /* Idle: the agent reads it now — it prints as the next turn. Mid-run:
          pi holds it until the current tool call ends — it waits BELOW the
@@ -902,7 +960,9 @@ export const createChatController = (
             kind: "user",
             key,
             text: message,
-            imageCount: images?.length ?? 0,
+            imageCount:
+              attachments?.filter((file) => file.mimeType.startsWith("image/"))
+                .length ?? 0,
             local: true,
             entryId: null,
           },
@@ -912,7 +972,9 @@ export const createChatController = (
       try {
         await port.prompt(sessionId, {
           message,
-          ...(images !== undefined && images.length > 0 ? { images } : {}),
+          ...(attachments !== undefined && attachments.length > 0
+            ? { attachments }
+            : {}),
           ...(streaming ? { mode: "steer" as const } : {}),
         })
       } catch (error) {
@@ -933,7 +995,13 @@ export const createChatController = (
         notice("error", error.message)
         throw error
       }
-      requirePromptable()
+      if (model.status === "compacting") {
+        const error = new Error(
+          "Wait for compaction to finish before reloading.",
+        )
+        notice("error", error.message)
+        throw error
+      }
       try {
         await port.prompt(sessionId, { message: "/reload" })
         notice("info", "Pi extensions and resources reloaded.")
@@ -957,7 +1025,10 @@ export const createChatController = (
       }
     },
     followUp: async (message) => {
-      requirePromptable()
+      if (model.status === "compacting") {
+        queueAfterCompaction(message)
+        return
+      }
       const key = nextKey("u")
       localQueued = [...localQueued, { key, text: message, mode: "followUp" }]
       publish()
@@ -1021,6 +1092,7 @@ export const createChatController = (
         if (compaction && model.status === "compacting") {
           model = { ...model, status: previousStatus }
           publish()
+          drainAfterCompaction()
         }
       }
     },

@@ -879,6 +879,7 @@ export const createTauriTendClient = (
     boardArchive: ports.boardArchive,
     presence: ports.presence,
     sessions: ports.sessions,
+    machineFiles: ports.machineFiles,
     /* The conversation surface (chat-surface S7): the stream rides its own
        native channel — same replace-and-cancel slot discipline as the
        board's — and the verbs ride the unary bridge like every other. */

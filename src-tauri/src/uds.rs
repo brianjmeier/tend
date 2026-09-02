@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 const BRIDGE_UNAVAILABLE_MESSAGE: &str = "The Tend daemon bridge is unavailable.";
 const INVALID_REQUEST_MESSAGE: &str = "The Tend daemon request is invalid.";
 const MAX_REQUEST_BYTES: usize = 64 * 1024;
+/* A 10 MiB machine file expands to roughly 13.4 MiB as base64 inside JSON.
+ * Keep every other opaque RPC at the established 64 KiB boundary. */
+const MAX_MACHINE_UPLOAD_REQUEST_BYTES: usize = 16 * 1024 * 1024;
 const MAX_RPC_PATH_BYTES: usize = 200;
 const MAX_RESPONSE_HEADER_BYTES: usize = 16 * 1024;
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
@@ -145,7 +148,12 @@ fn validate_request(request: &DaemonRequest) -> Result<(), BridgeIssue> {
         (DaemonMethod::Get, "/v1/health", None) => true,
         (DaemonMethod::Get, path, None) if is_view_path(path) => true,
         (DaemonMethod::Post, path, Some(body)) if is_rpc_path(path) => {
-            !body.is_empty() && body.len() <= MAX_REQUEST_BYTES
+            let limit = if path == "/v1/rpc/machines.upload" {
+                MAX_MACHINE_UPLOAD_REQUEST_BYTES
+            } else {
+                MAX_REQUEST_BYTES
+            };
+            !body.is_empty() && body.len() <= limit
         }
         _ => false,
     };
@@ -337,9 +345,9 @@ pub(crate) fn round_trip_classified(
 #[cfg(test)]
 mod tests {
     use super::{
-        BridgeIssue, DaemonMethod, DaemonRequest, DaemonResponse, MAX_REQUEST_BYTES,
-        MAX_RPC_PATH_BYTES, RoundTripFailure, encode_request, is_view_path, parse_response,
-        round_trip_classified, validate_request,
+        encode_request, is_view_path, parse_response, round_trip_classified, validate_request,
+        BridgeIssue, DaemonMethod, DaemonRequest, DaemonResponse, RoundTripFailure,
+        MAX_MACHINE_UPLOAD_REQUEST_BYTES, MAX_REQUEST_BYTES, MAX_RPC_PATH_BYTES,
     };
 
     const CONTEXT_VIEW_SURFACE_SOURCE: &str = include_str!("../../src/context-view-surface.ts");
@@ -527,6 +535,25 @@ mod tests {
         };
         assert_eq!(
             validate_request(&over_limit),
+            Err(BridgeIssue {
+                code: "bridge-invalid-request",
+                message: "The Tend daemon request is invalid.",
+            })
+        );
+
+        let upload_at_limit = DaemonRequest {
+            method: DaemonMethod::Post,
+            path: "/v1/rpc/machines.upload".into(),
+            body: Some(vec![b'x'; MAX_MACHINE_UPLOAD_REQUEST_BYTES]),
+        };
+        assert_eq!(validate_request(&upload_at_limit), Ok(()));
+
+        let upload_over_limit = DaemonRequest {
+            body: Some(vec![b'x'; MAX_MACHINE_UPLOAD_REQUEST_BYTES + 1]),
+            ..upload_at_limit
+        };
+        assert_eq!(
+            validate_request(&upload_over_limit),
             Err(BridgeIssue {
                 code: "bridge-invalid-request",
                 message: "The Tend daemon request is invalid.",

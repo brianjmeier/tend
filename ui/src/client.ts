@@ -346,10 +346,27 @@ export type TendChatStreamLine =
   /** The conversation left the board — the stream is over, not idle. */
   | { readonly kind: "end" }
 
-export type TendChatImage = {
-  readonly type: "image"
-  readonly data: string
+export type TendUploadedFile = {
+  readonly type: "file"
+  readonly machine: string
+  readonly id: string
+  readonly name: string
   readonly mimeType: string
+  readonly sizeBytes: number
+}
+
+export type TendMachineFileUpload = Omit<
+  TendUploadedFile,
+  "type" | "id" | "machine"
+> & { readonly data: string }
+
+/** Machine-owned file transfer, independent of any conversation. */
+export interface TendMachineFilesPort {
+  readonly upload: (
+    machine: string,
+    input: TendMachineFileUpload,
+  ) => Promise<TendUploadedFile>
+  readonly discard: (file: TendUploadedFile) => Promise<void>
 }
 
 /** The conversation surface (chat-surface §5): one stream in, the verbs
@@ -370,7 +387,7 @@ export interface TendChatPort {
     sessionId: string,
     input: {
       readonly message: string
-      readonly images?: readonly TendChatImage[]
+      readonly attachments?: readonly TendUploadedFile[]
       readonly mode?: "steer" | "followUp"
     },
   ) => Promise<void>
@@ -454,6 +471,8 @@ export interface TendClientPort {
   readonly releaseContext: (contextId: string) => Promise<void>
   readonly sessions: TendSessionVerbsPort
   readonly attachment: TendAttachmentPort
+  /** Files already copied into their destination machine's Tend store. */
+  readonly machineFiles: TendMachineFilesPort
   /** The conversation surface (chat-surface S7). */
   readonly chat: TendChatPort
   /** The §8 view pipeline's read: the built bundle behind a snapshot's
@@ -495,6 +514,7 @@ export interface FakeTendClientOptions {
   readonly presence?: TendBoardPresencePort
   readonly sessions?: TendSessionVerbsPort
   readonly attachment?: TendAttachmentPort
+  readonly machineFiles?: TendMachineFilesPort
   readonly chat?: TendChatPort
   readonly fetchViewBundle?: (href: string) => Promise<string>
   readonly dispatchAction?: (
@@ -588,6 +608,12 @@ const chatUnavailable: TendChatPort = {
   agentInfo: chatUnavailableRefusal,
 }
 
+const machineFilesUnavailable: TendMachineFilesPort = {
+  upload: () =>
+    Promise.reject(new Error("Machine file uploads are unavailable here.")),
+  discard: () => Promise.resolve(),
+}
+
 /* No daemon, nobody to tell: a heartbeat with no daemon is silence, not
    a refusal — presence is a courtesy, never a verb a screen waits on. */
 const presenceUnavailable: TendBoardPresencePort = {
@@ -661,6 +687,7 @@ export const createFakeTendClient = (
     presence: options.presence ?? presenceUnavailable,
     sessions: options.sessions ?? sessionVerbsUnavailable,
     attachment: options.attachment ?? attachmentUnavailable,
+    machineFiles: options.machineFiles ?? machineFilesUnavailable,
     chat: options.chat ?? chatUnavailable,
     fetchViewBundle: options.fetchViewBundle ?? noDaemon,
     dispatchAction: options.dispatchAction ?? noDaemon,

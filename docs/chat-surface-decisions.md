@@ -393,3 +393,55 @@ cannot honestly promise that durability.
 editing a previous message. This supersedes D7's temporary deferral of fork
 UI; the transcript-entry ids and fork candidates now come from pi's durable
 entry tree rather than being inferred from streamed message events.
+
+## D12 — machines own uploaded files; prompts attach them (2026-09-01, Brian)
+
+**Decision:** the composer accepts files from a paperclip picker, clipboard,
+or a drop anywhere on the chat panel. Source bytes are read immediately and
+every file is uploaded at attach time through the session-independent
+`machines.upload` infrastructure procedure (eight total items; four images
+at 8 MiB each, other files at 10 MiB each).
+The named machine writes each upload atomically, with a server-generated
+opaque id and private file permissions, beneath its Tend file directory. A
+native app bridge admits up to 16 MiB only on this upload route (enough for
+the 10 MiB file after base64 expansion); every other RPC keeps its 64 KiB
+body ceiling. A later `sessions.prompt` carries the returned machine-bound
+handle in its `attachments` parameter; the conversation host verifies and resolves it and
+gives pi images through its native image-prompt shape and other files as
+stable absolute host paths in a folded `[tend attachments]` transport block.
+An empty `message` with attachments is a valid user turn.
+
+An upload begins with a 24-hour temporary lease. Prompting claims it for that
+session; archive and restore keep the claim, while permanent session deletion
+releases it. Removing an unsent item from the composer calls the independent
+`machines.discard` infrastructure procedure and deletes it immediately. Each
+machine daemon reconciles claims against its active and archived sessions at
+startup and sweeps hourly, removing expired unclaimed uploads and stale crash
+leftovers. A future persisted draft must become another explicit durable owner;
+until then an abandoned in-memory draft is bounded by the temporary lease.
+
+Each machine admits at most 2 GiB of attachment contents and preserves at least
+1 GiB of free disk space. Reaching either boundary refuses the new upload; the
+collector never silently evicts a file claimed by a session. The local daemon
+and every SSH daemon enforce those limits over their own private store.
+
+Upload names its destination machine and never names a session. Prompt names
+its session and never carries file bytes. For both calls, a
+`MachineProcedureStrategy` adapter decides how the procedure reaches the
+selected machine: the local adapter invokes in process; the SSH adapter uses
+that machine's daemon channel. Conversation custody never branches on
+transport. For an SSH context, bytes therefore cross Tend's existing forward
+and are stored on the remote hosting daemon rather than on the Mac. The
+machine-bound handle can be retained by a future persisted draft or completed
+by a background upload without inventing a session upload action.
+Once the composer says the item is attached, deletion of the original — in
+particular macOS's short-lived screenshot files — cannot invalidate it.
+Steers and follow-ups remain text-only and refuse attachments rather than
+silently losing them.
+
+**Why:** a local path is meaningless to a remote agent, and retaining a
+browser `File` until Send leaves temporary sources in the custody of the OS.
+Eager snapshotting makes both cases one rule: the bytes live where pi will
+read them before the UI represents the attachment as ready. Keeping upload
+independent preserves the domain boundary: machines own files; prompts give
+those files meaning in a conversation.

@@ -23,6 +23,8 @@ import {
 } from "./client"
 
 beforeEach(() => {
+  window.localStorage.clear()
+  reloadBoardPreferences()
   document.documentElement.dataset.shell = "mobile"
 })
 afterEach(() => {
@@ -108,15 +110,17 @@ const attachment = {
 }
 
 describe("Home on the phone", () => {
-  test("lists every context as a row — no tabs, no tree, no search", () => {
+  test("lists every context as a row — no tabs, no tree, no search", async () => {
     const view = render(
       <TendApp client={createFakeTendClient(twoContexts())} />,
     )
-    const rows = view.getAllByRole("listitem")
-    expect(rows.map((row) => row.getAttribute("data-phone-context-id"))).toEqual([
-      "prs",
-      "workers",
-    ])
+    await waitFor(() =>
+      expect(
+        view
+          .getAllByRole("listitem")
+          .map((row) => row.getAttribute("data-phone-context-id")),
+      ).toEqual(["prs", "workers"]),
+    )
     expect(view.queryByRole("tablist")).toBeNull()
     expect(view.container.querySelector(".workspace-tree")).toBeNull()
     expect(view.queryByRole("searchbox")).toBeNull()

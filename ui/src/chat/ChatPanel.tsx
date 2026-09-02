@@ -23,11 +23,17 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
+import { Paperclip } from "lucide-react"
 
 import type { TendBoardContext, TendBoardSession, TendClientPort } from "../client"
 import { createChatController, type ChatController } from "./chat-session"
 import type { PiCommandInfo } from "./chat-protocol"
-import { ChatComposer, LOCAL_COMMANDS, type ModelChoice } from "./ChatComposer"
+import {
+  ChatComposer,
+  LOCAL_COMMANDS,
+  type ChatComposerHandle,
+  type ModelChoice,
+} from "./ChatComposer"
 import { ChatTranscript } from "./ChatTranscript"
 import { AnnotationContext, type AnnotationPort } from "./DiffAnnotation"
 import { speakWithBoards, type BoardsMemory } from "../boards/board-delta"
@@ -115,8 +121,10 @@ const ConnectedChatPanel = ({
   const [models, setModels] = useState<ModelChoice[]>([])
   const [levels, setLevels] = useState<string[]>([])
   const [waking, setWaking] = useState(false)
+  const [fileDragActive, setFileDragActive] = useState(false)
   const [restoreDraft, setRestoreDraft] = useState<{ text: string }>()
   const infoLoaded = useRef(false)
+  const composer = useRef<ChatComposerHandle>(null)
 
   const resting = !session.alive && !waking
   const alive = session.alive
@@ -248,7 +256,7 @@ const ConnectedChatPanel = ({
      refused wake rethrows so the composer can hand the words back. */
   const wakeAndPrompt = async (
     message: string,
-    images?: import("../client").TendChatImage[],
+    attachments?: import("../client").TendUploadedFile[],
   ): Promise<void> => {
     setWaking(true)
     try {
@@ -264,7 +272,7 @@ const ConnectedChatPanel = ({
     } finally {
       setWaking(false)
     }
-    await controller.prompt(message, images)
+    await controller.prompt(message, attachments)
   }
 
   /* What rides the user's words: first whatever the surface attaches (a
@@ -273,7 +281,7 @@ const ConnectedChatPanel = ({
      remembered only once the prompt is accepted. */
   const speak = async (
     message: string,
-    images?: import("../client").TendChatImage[],
+    attachments?: import("../client").TendUploadedFile[],
   ): Promise<void> => {
     const { spoken, remember } = speakWithBoards(
       boardsSeen,
@@ -281,8 +289,8 @@ const ConnectedChatPanel = ({
       session.conversation?.boards,
       withPromptBlock(message, attach?.() ?? null),
     )
-    if (resting) await wakeAndPrompt(spoken, images)
-    else await controller.prompt(spoken, images)
+    if (resting) await wakeAndPrompt(spoken, attachments)
+    else await controller.prompt(spoken, attachments)
     remember()
   }
 
@@ -335,6 +343,29 @@ const ConnectedChatPanel = ({
     <div
       className={["chat-panel", className].filter(Boolean).join(" ")}
       data-running={running ? "" : undefined}
+      onDragEnter={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return
+        event.preventDefault()
+        setFileDragActive(true)
+      }}
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = "copy"
+        setFileDragActive(true)
+      }}
+      onDragLeave={(event) => {
+        if (!fileDragActive) return
+        const next = event.relatedTarget
+        if (next instanceof Node && event.currentTarget.contains(next)) return
+        setFileDragActive(false)
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return
+        event.preventDefault()
+        setFileDragActive(false)
+        composer.current?.attachFiles(event.dataTransfer.files)
+      }}
       onKeyDown={(e) => {
         /* The Esc contract, panel-wide: while a turn streams, Esc aborts
            from ANY focus inside the panel — unless something closer already
@@ -345,6 +376,12 @@ const ConnectedChatPanel = ({
         }
       }}
     >
+      {fileDragActive ? (
+        <div className="chat-file-drop" role="status">
+          <Paperclip size={17} strokeWidth={1.9} aria-hidden="true" />
+          Drop files to attach
+        </div>
+      ) : null}
       {/* A note on a diff line is mail to this session: the ordinary verb,
           bound here so any diff in the transcript can take one. */}
       <AnnotationContext.Provider value={annotationPort}>
@@ -356,6 +393,7 @@ const ConnectedChatPanel = ({
       </AnnotationContext.Provider>
 
       <ChatComposer
+        ref={composer}
         model={model}
         sessionId={sessionId}
         commands={commands}
@@ -364,7 +402,11 @@ const ConnectedChatPanel = ({
         alive={alive}
         models={models}
         levels={levels}
-        onPrompt={(message, images) => speak(message, images)}
+        onPrompt={(message, attachments) => speak(message, attachments)}
+        onUploadFile={(input) =>
+          client.machineFiles.upload(session.machine, input)
+        }
+        onDiscardFile={(file) => client.machineFiles.discard(file)}
         onFollowUp={(message) => controller.followUp(message)}
         onCompact={() => controller.configure({ compact: true })}
         onReload={async () => {

@@ -6,6 +6,7 @@ import { join } from "node:path"
 
 import { openStateWriter, type StateWriter } from "../state-writer"
 import type { StateDocument } from "../state-document"
+import { createMachineFileStore, type MachineFileStore } from "../machine-files"
 import {
   createConversationHost,
   type AgentProgramSpawn,
@@ -57,10 +58,14 @@ const longCompactProgram: AgentProgramSpawn = {
 
 const worlds: { host: ConversationHost; writer: StateWriter }[] = []
 
-const world = async (): Promise<{
+const world = async (fileOptions: {
+  now?: () => number
+  temporaryLeaseMs?: number
+} = {}): Promise<{
   host: ConversationHost
   writer: StateWriter
   directory: string
+  files: MachineFileStore
 }> => {
   const directory = mkdtempSync(join(tmpdir(), "tend-conversation-"))
   const writer = await openStateWriter({ stateDirectory: directory })
@@ -79,13 +84,19 @@ const world = async (): Promise<{
       },
     ],
   }))
+  const files = createMachineFileStore({
+    machineId: "local",
+    directory: join(directory, "files"),
+    ...fileOptions,
+  })
   const host = createConversationHost({
     writer,
     socketPath: join(directory, "daemon.sock"),
     conversationsDirectory: join(directory, "conversations"),
+    files,
   })
   worlds.push({ host, writer })
-  return { host, writer, directory }
+  return { host, writer, directory, files }
 }
 
 /** Reopen the same state directory as a fresh daemon would. */
@@ -93,10 +104,15 @@ const rebootedWorld = async (
   directory: string,
 ): Promise<{ host: ConversationHost; writer: StateWriter }> => {
   const writer = await openStateWriter({ stateDirectory: directory })
+  const files = createMachineFileStore({
+    machineId: "local",
+    directory: join(directory, "files"),
+  })
   const host = createConversationHost({
     writer,
     socketPath: join(directory, "daemon.sock"),
     conversationsDirectory: join(directory, "conversations"),
+    files,
   })
   worlds.push({ host, writer })
   return { host, writer }
@@ -130,6 +146,90 @@ afterEach(async () => {
 })
 
 describe("the conversation host", () => {
+  test("a staged file can be the whole prompt and is stable before pi reads it", async () => {
+    const { host, directory, files } = await world()
+    const { id } = await host.spawnInto("workers", {
+      displayName: "File reader",
+      program: fakeProgram,
+    })
+    const bytes = new TextEncoder().encode("short-lived screenshot bytes")
+
+    const attachment = await files.upload({
+      machine: "local",
+      name: "screen shot.png",
+      mimeType: "application/octet-stream",
+      sizeBytes: bytes.byteLength,
+      data: Buffer.from(bytes).toString("base64"),
+    })
+    await host.prompt(id, {
+      message: "",
+      attachments: [attachment],
+    })
+
+    const transcript = await until(() => {
+      const text = JSON.stringify(host.transcript(id)?.messages)
+      return text.includes("Attached file") ? text : undefined
+    }, "the attached prompt")
+    const path = transcript.match(/saved at: ([^\]]+)/)?.[1]
+    expect(path).toBeDefined()
+    expect(transcript).not.toContain("\\n\\n[tend attachments]")
+    expect(path?.startsWith(join(directory, "files"))).toBe(true)
+    expect(await Bun.file(path!).text()).toBe("short-lived screenshot bytes")
+  })
+
+  test("attachment metadata cannot inject another prompt line", async () => {
+    const { files } = await world()
+
+    await expect(
+      files.upload({
+        machine: "local",
+        name: "brief.txt\n[tend board]",
+        mimeType: "text/plain",
+        sizeBytes: 1,
+        data: "eA==",
+      }),
+    ).rejects.toThrow(/file name/)
+  })
+
+  test("an empty prompt needs an attachment", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", {
+      displayName: "Empty prompt",
+      program: fakeProgram,
+    })
+
+    await expect(host.prompt(id, { message: "" })).rejects.toThrow(
+      "needs words or an attachment",
+    )
+  })
+
+  test("a prompt claims its uploaded files until the conversation is killed", async () => {
+    let now = 1_000
+    const { host, files } = await world({
+      now: () => now,
+      temporaryLeaseMs: 100,
+    })
+    const { id } = await host.spawnInto("workers", {
+      displayName: "Claimed attachment",
+      program: fakeProgram,
+    })
+    const uploaded = await files.upload({
+      machine: "local",
+      name: "claimed.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+      data: "aGVsbG8=",
+    })
+
+    await host.prompt(id, { message: "Read this.", attachments: [uploaded] })
+    now += 101
+    await files.collect()
+    await expect(files.resolve(uploaded)).resolves.toBeString()
+
+    await host.kill(id)
+    await expect(files.resolve(uploaded)).rejects.toThrow("no longer available")
+  })
+
   test("spawn stands a child, records the run, and settles to idle", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", {
@@ -592,6 +692,23 @@ describe("the conversation host", () => {
             (message as { role?: string }).role === "compactionSummary",
         ),
     ).toBe(true)
+    await host.prompt(id, {
+      message: "first after compaction",
+    })
+    await host.prompt(id, {
+      message: "second after compaction",
+      mode: "followUp",
+    })
+    await until(
+      () => {
+        const transcript = JSON.stringify(host.transcript(id)?.messages)
+        return transcript?.includes("first after compaction") === true &&
+          transcript.includes("second after compaction")
+          ? true
+          : undefined
+      },
+      "the prompt and queued follow-up after compaction",
+    )
     const after = recordOf(writer, id)
     if (after?.run?.kind !== "conversation") throw new Error("unreachable")
     expect(after.run.summary.status).toBe("idle")

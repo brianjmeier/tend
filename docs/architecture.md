@@ -103,6 +103,7 @@ reader-owned ledger.
 | `remote-context-ownership-v1.json` | the reading daemon's durable SSH declarations, including pending/unconfirmed ownership and confirmed activations (§6) |
 | `hosted-staging/` + promoted trees | context source this hosting daemon was handed |
 | `program-adapters-v1/` | the materialized pi shim + extension (§5) |
+| `files/` | private machine-local attachment snapshots, leases, and durable session claims |
 | `tend.sock` / `tend.sock.lock` | the wire and the pid lock the next daemon retires this one through |
 
 Settings are the shell's truth (`settings.rs`, `settings.json` in the app
@@ -124,6 +125,9 @@ the SDK: the ten verbs — `sessions.send` among them —
 `sessions.archived`, and the mail reads `sessions.messages` /
 `sessions.await`), and the daemon-to-daemon hosting procedures
 (`host.sync`, `host.activate`, `host.reload`).
+The user-only `machines.upload` and `machines.discard` infrastructure calls
+address a machine rather than a session. The machine strategy executes them
+in process for local contexts or forwards them to the owning SSH daemon.
 
 The stream and every read are open to socket holders — the socket is
 user-private — with mail the one deliberate exception: a call carrying a
@@ -920,6 +924,9 @@ src/                     the daemon and both SDKs
   loop-host.ts             loop scheduling/backoff; the Timers seam
   session-host.ts          session custody: spawn/revive/kill/move, poll, orphans,
                            the one lifecycle-hook dispatch
+  conversation/            pi RPC custody, transcript projection, and per-session
+                           resolution of machine-uploaded prompt attachments
+  machine-files.ts         private machine-owned uploads, claims, quotas, and collection
   session-mail.ts          mailboxes: the send verb, the two reads, the waiter registry
   condition-narration.ts   per-kind frame ownership
   machine-ssh.ts           canonical ControlMaster + forward endpoint custody
@@ -928,7 +935,8 @@ src/                     the daemon and both SDKs
   remote-machine-supervisor.ts   one deployment/stream lifecycle per machine
   remote-hosting.ts        the hosted side of host.sync / host.activate
   remote-contexts.ts       the reading-daemon coordinator + ssh gateway
-  remote-routing.ts        user-call forwarding + ambiguity refusal
+  remote-routing.ts        ownership routing + local/SSH machine procedure
+                           strategies + ambiguity refusal
   remote-ownership.ts      the durable ownership ledger
   context-transfer.ts      deterministic transfer digest
   context-view.ts / context-view-surface.ts   view bundling + seam interface

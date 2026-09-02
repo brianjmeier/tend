@@ -30,6 +30,22 @@
   min-height: 0;
   background: var(--color-paper);
 }
+.chat-file-drop {
+  position: absolute;
+  inset: 12px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px dashed var(--color-accent-line);
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--color-paper) 92%, transparent);
+  color: var(--color-accent);
+  font-family: var(--font-mono);
+  font-size: var(--text-note);
+  pointer-events: none;
+}
 
 /* The reading column: transcript and composer share one measure. */
 .chat-transcript__inner,
@@ -624,6 +640,30 @@
   align-items: center;
   gap: 6px;
   min-height: 30px;
+}
+.chat-composer__file-input {
+  display: none;
+}
+.chat-composer__attach {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+  transition: var(--transition-hover);
+}
+.chat-composer__attach:not(:disabled):hover {
+  background: var(--color-chip-bg);
+  color: var(--color-ink);
+}
+.chat-composer__attach:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .chat-composer__fact {
   color: var(--color-muted);

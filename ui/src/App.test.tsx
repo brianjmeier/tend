@@ -805,6 +805,15 @@ describe("a context's desk", () => {
       ]),
       {
         chat,
+        machineFiles: {
+          upload: async (machine, input) => ({
+            type: "file",
+            machine,
+            id: "fixture-file",
+            ...input,
+          }),
+          discard: async () => {},
+        },
         fetchViewBundle: async (href) =>
           href.includes("/reviews/") ? reviewsSource : plannerSource,
       },

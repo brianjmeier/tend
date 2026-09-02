@@ -1,55 +1,73 @@
 /**
  * The composer: Codex-parity keys (Brian's ruling 5) — Enter steers a
- * running turn and sends an idle one, Tab with a draft mid-run queues it
- * for when the run is done, Shift+Enter breaks the line, Esc aborts a
- * stream, ⌘/Ctrl+S parks the draft in the per-session stash. The slash
- * palette completes extension commands, prompts, and skills.
+ * running turn and sends an idle one; while compacting, Enter queues for
+ * the rewritten context. Tab with a draft mid-run queues it for when the
+ * run is done, Shift+Enter breaks the line, Esc aborts a stream, ⌘/Ctrl+S
+ * parks the draft in the per-session stash. The slash palette completes
+ * extension commands, prompts, and skills.
  *
  * On a resting session the same field wakes: the send button reads
  * "Wake & send", and the one gesture revives through the ordinary verb and
  * speaks the first prompt (lawful — prompt is a verb, unlike mail).
  */
 
-import { ChevronDown, Search, Square } from "lucide-react"
+import { ChevronDown, Paperclip, Search, Square } from "lucide-react"
 import {
+  forwardRef,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
+  type ForwardedRef,
 } from "react"
 
-import type { TendChatImage } from "../client"
+import type {
+  TendMachineFileUpload,
+  TendUploadedFile,
+} from "../client"
 import { FloatingMenu } from "../FloatingMenu"
 import type { ChatModel } from "./chat-session"
 import type { PiCommandInfo } from "./chat-protocol"
 import { splitPromptBlocks } from "./prompt-blocks"
 
-/* ————— attachments: paste or drop an image, it rides the next prompt ————— */
+/* ————— attachments: picker, paste, or drop snapshots source bytes now so
+   a temporary filesystem item can disappear before the prompt is sent. ————— */
 
 const MAX_ATTACHED_IMAGES = 4
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
+const MAX_ATTACHED_FILES = 8
+const MAX_FILE_BYTES = 10 * 1024 * 1024
 
-const imageFromFile = (file: File): Promise<TendChatImage | null> =>
-  new Promise((resolve) => {
-    if (!file.type.startsWith("image/") || file.size > MAX_IMAGE_BYTES) {
-      resolve(null)
-      return
+const fileData = async (file: File): Promise<string> => {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let binary = ""
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
+  }
+  return btoa(binary)
+}
+
+const uploadFromFile = async (
+  file: File,
+): Promise<TendMachineFileUpload | null> => {
+  const limit = file.type.startsWith("image/")
+    ? MAX_IMAGE_BYTES
+    : MAX_FILE_BYTES
+  if (file.size <= 0 || file.size > limit) return null
+  try {
+    return {
+      name: file.name || "file",
+      mimeType: file.type || "application/octet-stream",
+      sizeBytes: file.size,
+      data: await fileData(file),
     }
-    const reader = new FileReader()
-    reader.onload = () => {
-      const url = typeof reader.result === "string" ? reader.result : ""
-      const comma = url.indexOf(",")
-      if (comma === -1) {
-        resolve(null)
-        return
-      }
-      resolve({ type: "image", data: url.slice(comma + 1), mimeType: file.type })
-    }
-    reader.onerror = () => resolve(null)
-    reader.readAsDataURL(file)
-  })
+  } catch {
+    return null
+  }
+}
 
 /* ————— the send mark: a leaf paper plane. The blade bows, the fold line
    is the midrib, the tail notch grows a petiole — Tend's leaf, folded to
@@ -481,7 +499,11 @@ const paletteMatches = (
   return [...starts, ...contains].slice(0, 8)
 }
 
-export const ChatComposer = ({
+export type ChatComposerHandle = {
+  attachFiles(files: Iterable<File>): void
+}
+
+export const ChatComposer = forwardRef(function ChatComposer({
   model,
   sessionId,
   commands,
@@ -491,6 +513,8 @@ export const ChatComposer = ({
   models,
   levels,
   onPrompt,
+  onUploadFile,
+  onDiscardFile,
   onFollowUp,
   onCompact,
   onReload,
@@ -519,7 +543,12 @@ export const ChatComposer = ({
   /** The child's palette, once it has answered; empty until then. */
   models: ModelChoice[]
   levels: string[]
-  onPrompt: (message: string, images?: TendChatImage[]) => Promise<void>
+  onPrompt: (
+    message: string,
+    attachments?: TendUploadedFile[],
+  ) => Promise<void>
+  onUploadFile: (input: TendMachineFileUpload) => Promise<TendUploadedFile>
+  onDiscardFile: (file: TendUploadedFile) => Promise<void>
   onFollowUp: (message: string) => Promise<void>
   onCompact: () => Promise<void>
   onReload: () => Promise<void>
@@ -537,9 +566,9 @@ export const ChatComposer = ({
   onNotice: (message: string) => void
   /** A transcript edit forks first, then hands its original words here. */
   restoreDraft?: { text: string }
-}) => {
+}, forwardedRef: ForwardedRef<ChatComposerHandle>) {
   const [draft, setDraft] = useState("")
-  const [images, setImages] = useState<TendChatImage[]>([])
+  const [attachments, setAttachments] = useState<TendUploadedFile[]>([])
   const [encoding, setEncoding] = useState(0)
   const [stash, setStash] = useState<string[]>(() => loadStash(sessionId))
   const [paletteIndex, setPaletteIndex] = useState(0)
@@ -547,6 +576,9 @@ export const ChatComposer = ({
   const [forkOpen, setForkOpen] = useState(false)
   const [forkIndex, setForkIndex] = useState(0)
   const textarea = useRef<HTMLTextAreaElement>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const pendingAttachmentCount = useRef(0)
+  const pendingImageCount = useRef(0)
 
   useEffect(() => {
     if (restoreDraft === undefined) return
@@ -622,25 +654,77 @@ export const ChatComposer = ({
     setPaletteIndex(0)
   }
 
-  const attach = (files: Iterable<File>): void => {
+  const attach = useCallback((files: Iterable<File>): void => {
     /* Cap BEFORE encoding: a hundred-file drop must not base64 a hundred
-       files to keep four. */
-    const room = Math.max(0, MAX_ATTACHED_IMAGES - images.length)
-    const chosen = [...files].slice(0, room)
+       files to keep the admitted set. */
+    const room = Math.max(
+      0,
+      MAX_ATTACHED_FILES - attachments.length - pendingAttachmentCount.current,
+    )
+    let imageRoom = Math.max(
+      0,
+      MAX_ATTACHED_IMAGES -
+        attachments.filter((file) => file.mimeType.startsWith("image/")).length -
+        pendingImageCount.current,
+    )
+    const chosen: File[] = []
+    let chosenImageCount = 0
+    for (const file of files) {
+      if (chosen.length >= room) break
+      if (file.type.startsWith("image/")) {
+        if (imageRoom === 0) {
+          onNotice("A prompt can carry at most four images.")
+          continue
+        }
+        imageRoom -= 1
+        chosenImageCount += 1
+      }
+      chosen.push(file)
+    }
     if (chosen.length === 0) return
+    pendingAttachmentCount.current += chosen.length
+    pendingImageCount.current += chosenImageCount
     setEncoding((count) => count + 1)
-    void Promise.all(chosen.map(imageFromFile))
+    void Promise.all(
+      chosen.map(async (file) => {
+        const upload = await uploadFromFile(file)
+        if (upload === null) {
+          onNotice(
+            file.type.startsWith("image/")
+              ? `“${file.name}” must be a readable image under 8 MiB.`
+              : `“${file.name}” must be a readable file between 1 byte and 10 MiB.`,
+          )
+          return null
+        }
+        return onUploadFile(upload).catch((error: unknown) => {
+          onNotice(
+            error instanceof Error
+              ? error.message
+              : `Tend could not attach “${file.name}”.`,
+          )
+          return null
+        })
+      }),
+    )
       .then((loaded) => {
-        const accepted = loaded.filter(
-          (image): image is TendChatImage => image !== null,
+        const acceptedAttachments = loaded.filter(
+          (attachment): attachment is TendUploadedFile => attachment !== null,
         )
-        if (accepted.length === 0) return
-        setImages((current) =>
-          [...current, ...accepted].slice(0, MAX_ATTACHED_IMAGES),
-        )
+        if (acceptedAttachments.length > 0) {
+          setAttachments((current) => [
+            ...current,
+            ...acceptedAttachments,
+          ])
+        }
       })
-      .finally(() => setEncoding((count) => count - 1))
-  }
+      .finally(() => {
+        pendingAttachmentCount.current -= chosen.length
+        pendingImageCount.current -= chosenImageCount
+        setEncoding((count) => count - 1)
+      })
+  }, [attachments, onNotice, onUploadFile])
+
+  useImperativeHandle(forwardedRef, () => ({ attachFiles: attach }), [attach])
 
   const chooseFork = (entryId: string): void => {
     setForkOpen(false)
@@ -654,9 +738,9 @@ export const ChatComposer = ({
   }
 
   const send = (mode: "auto" | "followUp"): void => {
-    if (compacting) return
-    const message = draft.trim()
-    if (message === "") return
+    const written = draft.trim()
+    const message = written
+    if (message === "" && attachments.length === 0) return
     setDraft("")
     setPaletteIndex(0)
     /* Panel-local commands act on the session's controls, not the agent. */
@@ -699,32 +783,44 @@ export const ChatComposer = ({
     if (encoding > 0) {
       /* An attachment is still encoding: sending now would silently hand
          it to a LATER prompt. Keep the words; say why. */
-      setDraft(message)
-      onNotice("An image is still attaching — one moment.")
+      setDraft(written)
+      onNotice("A file is still attaching — one moment.")
       return
     }
-    if (mode === "followUp" && images.length > 0) {
+    if (mode === "followUp" && attachments.length > 0) {
       /* pi's follow_up carries text only (S4's law): refuse the whole
-         submission rather than quietly leaving the images behind. */
+         submission rather than quietly leaving the files behind. */
       setDraft(message)
-      onNotice("Images ride only an ordinary prompt — send them after the run settles.")
+      onNotice(
+        "Attachments ride only an ordinary prompt — send them after the run settles.",
+      )
       return
     }
-    const attached = images
-    if (mode !== "followUp") setImages([])
+    const attachedFiles = attachments
+    if (mode !== "followUp") {
+      setAttachments([])
+    }
     const spoken =
       mode === "followUp"
         ? onFollowUp(message)
-        : onPrompt(message, attached.length > 0 ? attached : undefined)
+        : onPrompt(
+            message,
+            attachedFiles.length > 0 ? attachedFiles : undefined,
+          )
     void spoken.catch(() => {
       /* A refusal hands the words back — into an empty composer only, so a
          newer draft is never clobbered. */
-      setDraft((current) => (current === "" ? message : current))
-      if (mode !== "followUp" && attached.length > 0) {
-        setImages((current) => (current.length === 0 ? attached : current))
+      setDraft((current) => (current === "" ? written : current))
+      if (mode !== "followUp" && attachedFiles.length > 0) {
+        setAttachments((current) =>
+          current.length === 0 ? attachedFiles : current,
+        )
       }
     })
   }
+
+  const hasAttachedFiles = attachments.length > 0
+  const stopControl = running && draft.trim() === "" && !hasAttachedFiles
 
   return (
     <footer className="chat-composer">
@@ -733,26 +829,42 @@ export const ChatComposer = ({
           {notice.message}
         </p>
       ))}
-      {images.length > 0 ? (
+      {attachments.length > 0 ? (
         <div className="chat-queue">
-          {images.map((image, i) => (
-            <span key={`img${i}`} className="chat-stash__chip">
+          {attachments.map((attachment) => (
+            <span key={attachment.id} className="chat-stash__chip">
               <span className="chat-stash__restore">
-                image · {image.mimeType.replace("image/", "")} ·{" "}
-                {Math.max(1, Math.round((image.data.length * 3) / 4 / 1024))}kb
+                {attachment.name} ·{" "}
+                {Math.max(1, Math.round(attachment.sizeBytes / 1024))}kb
               </span>
               <button
                 type="button"
                 className="chat-stash__drop"
-                aria-label="Remove attached image"
-                onClick={() =>
-                  setImages((current) => current.filter((_, j) => j !== i))
-                }
+                aria-label={`Remove ${attachment.name}`}
+                onClick={() => {
+                  setAttachments((current) =>
+                    current.filter((item) => item.id !== attachment.id),
+                  )
+                  void onDiscardFile(attachment).catch((error: unknown) =>
+                    onNotice(
+                      error instanceof Error
+                        ? error.message
+                        : `Tend could not discard “${attachment.name}”.`,
+                    ),
+                  )
+                }}
               >
                 ×
               </button>
             </span>
           ))}
+        </div>
+      ) : null}
+      {encoding > 0 ? (
+        <div className="chat-queue" role="status">
+          <span className="chat-stash__chip">
+            <span className="chat-stash__restore">attaching…</span>
+          </span>
         </div>
       ) : null}
       {stash.length > 0 ? (
@@ -833,7 +945,6 @@ export const ChatComposer = ({
           className="chat-composer__input"
           rows={Math.min(6, Math.max(1, draft.split("\n").length))}
           value={draft}
-          disabled={compacting}
           onPaste={(e) => {
             const files = [...e.clipboardData.items]
               .filter((item) => item.kind === "file")
@@ -844,16 +955,9 @@ export const ChatComposer = ({
               attach(files)
             }
           }}
-          onDrop={(e) => {
-            if (e.dataTransfer.files.length > 0) {
-              e.preventDefault()
-              attach(e.dataTransfer.files)
-            }
-          }}
-          onDragOver={(e) => e.preventDefault()}
           placeholder={
             compacting
-              ? "Compacting conversation…"
+              ? "Queue after compaction…"
               : resting
               ? "Wake this conversation…"
               : running
@@ -939,6 +1043,26 @@ export const ChatComposer = ({
           }}
         />
         <div className="chat-composer__foot">
+          <input
+            ref={fileInput}
+            type="file"
+            multiple
+            className="chat-composer__file-input"
+            onChange={(event) => {
+              attach(event.currentTarget.files ?? [])
+              event.currentTarget.value = ""
+            }}
+          />
+          <button
+            type="button"
+            className="chat-composer__attach"
+            aria-label="Attach files"
+            title="Attach files"
+            disabled={compacting}
+            onClick={() => fileInput.current?.click()}
+          >
+            <Paperclip size={15} strokeWidth={1.9} aria-hidden="true" />
+          </button>
           {alive && models.length > 0 ? (
             <ControlMenu
               name="Model"
@@ -978,23 +1102,27 @@ export const ChatComposer = ({
           )}
           <button
             type="button"
-            className={`chat-composer__send${running && draft.trim() === "" ? " chat-composer__send--stop" : ""}`}
+            className={`chat-composer__send${stopControl ? " chat-composer__send--stop" : ""}`}
             aria-label={
-              running && draft.trim() === ""
+              stopControl
                 ? "Stop the run"
+                : compacting
+                  ? "Queue after compaction"
                 : running
                   ? "Steer"
                   : resting
                     ? "Wake & send"
                     : "Send"
             }
-            disabled={compacting || (!running && draft.trim() === "")}
+            disabled={
+              !running && draft.trim() === "" && !hasAttachedFiles
+            }
             onClick={() => {
-              if (running && draft.trim() === "") onAbort()
+              if (stopControl) onAbort()
               else send("auto")
             }}
           >
-            {running && draft.trim() === "" ? (
+            {stopControl ? (
               <Square size={12} strokeWidth={0} fill="currentColor" aria-hidden="true" />
             ) : (
               <SendGlyph />
@@ -1037,4 +1165,4 @@ export const ChatComposer = ({
       </div>
     </footer>
   )
-}
+})

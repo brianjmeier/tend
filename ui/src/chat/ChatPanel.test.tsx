@@ -48,6 +48,7 @@ const world = (answers: (() => Promise<unknown>)[]) => {
   let emit: ((line: TendChatStreamLine) => void) | undefined
   let asks = 0
   const prompts: string[] = []
+  const uploads: string[] = []
   const chat: TendChatPort = {
     subscribe: (_id, handlers) => {
       emit = handlers.onLine
@@ -67,11 +68,29 @@ const world = (answers: (() => Promise<unknown>)[]) => {
       return answer()
     },
   }
-  const client = createFakeTendClient({ status: "ready" } as never, { chat })
+  const client = createFakeTendClient(
+    { status: "ready" } as never,
+    {
+      chat,
+      machineFiles: {
+        upload: async (machine, input) => {
+          uploads.push(input.name)
+          return {
+            type: "file",
+            machine,
+            id: `hosted-${input.name}`,
+            ...input,
+          }
+        },
+        discard: async () => {},
+      },
+    },
+  )
   return {
     client,
     prompts,
     asks: () => asks,
+    uploads,
     emit: (line: TendChatStreamLine) => emit!(line),
   }
 }
@@ -159,5 +178,25 @@ describe("the palette ask", () => {
     fireEvent.click(view.getByRole("button", { name: "Model" }))
     await waitFor(() => expect(document.body.textContent).toContain("GPT-5.6 Luna"))
     expect(document.body.textContent).not.toContain("Old Model")
+  })
+})
+
+describe("panel file drops", () => {
+  test("a file dropped anywhere over chat is copied into the composer", async () => {
+    const it = world([async () => PALETTE])
+    const view = render(<ChatPanel client={it.client} session={session} infoRetryMs={10} />)
+    it.emit({ kind: "hello", epoch: 1 })
+    it.emit(snapshot("idle"))
+    const panel = view.container.querySelector<HTMLElement>(".chat-panel")!
+    const file = new File(["notes"], "notes.txt", { type: "text/plain" })
+    const transfer = { types: ["Files"], files: [file], dropEffect: "none" }
+
+    fireEvent.dragEnter(panel, { dataTransfer: transfer })
+    expect(view.getByRole("status").textContent).toContain("Drop files to attach")
+    fireEvent.drop(panel, { dataTransfer: transfer })
+
+    await waitFor(() => expect(it.uploads).toEqual(["notes.txt"]))
+    expect(view.getByText(/notes\.txt/)).toBeDefined()
+    expect(view.queryByRole("status", { name: /Drop files/ })).toBeNull()
   })
 })

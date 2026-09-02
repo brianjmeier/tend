@@ -13,6 +13,7 @@ import { createDaemonChannelClient } from "../daemon-channel-client"
 import { startDaemonServer, type DaemonServer } from "../daemon-server"
 import { openStateWriter, type StateWriter } from "../state-writer"
 import type { StateDocument } from "../state-document"
+import { createMachineFileStore } from "../machine-files"
 import {
   createConversationHost,
   type ConversationHost,
@@ -62,6 +63,10 @@ const hostingWorld = async (): Promise<{
     writer,
     socketPath,
     conversationsDirectory: join(directory, "conversations"),
+    files: createMachineFileStore({
+      machineId: "local",
+      directory: join(directory, "files"),
+    }),
   })
   cleanups.push({ label: "hosting host", run: () => host.stop() })
   const server: DaemonServer = await startDaemonServer({

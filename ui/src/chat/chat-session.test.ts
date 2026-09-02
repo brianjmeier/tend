@@ -23,6 +23,7 @@ const world = (options?: {
   let subscribes = 0
   const calls: string[] = []
   const prompts: { message: string; mode?: "steer" | "followUp" }[] = []
+  const promptInputs: Parameters<TendChatPort["prompt"]>[1][] = []
   const scheduled: (() => void)[] = []
   const port: TendChatPort = {
     subscribe: (_sessionId, handlers) => {
@@ -43,6 +44,7 @@ const world = (options?: {
         message: input.message,
         ...(input.mode === undefined ? {} : { mode: input.mode }),
       })
+      promptInputs.push(input)
       if (refuseNext) throw new Error("the daemon said no")
     },
     fork: async (_id, entryId) => {
@@ -76,6 +78,7 @@ const world = (options?: {
     controller,
     calls,
     prompts,
+    promptInputs,
     emit: (line: TendChatStreamLine) => emit!(line),
     close: () => close!(),
     subscribes: () => subscribes,
@@ -349,7 +352,7 @@ describe("the chat controller", () => {
     ).toBe(2)
   })
 
-  test("a compacting snapshot remains distinct and refuses a new prompt locally", async () => {
+  test("messages written during compaction wait locally, then send in order", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
     w.emit({
@@ -359,10 +362,36 @@ describe("the chat controller", () => {
     w.flush()
 
     expect(w.controller.getModel().status).toBe("compacting")
-    await expect(w.controller.prompt("too soon")).rejects.toThrow(
-      /Wait for compaction/,
-    )
+    const first = w.controller.prompt("first after compaction")
+    const second = w.controller.prompt("second after compaction")
+    w.flush()
+
     expect(w.calls.some((call) => call.startsWith("prompt:"))).toBe(false)
+    expect(w.controller.getModel().queued.map((queued) => queued.text)).toEqual([
+      "first after compaction",
+      "second after compaction",
+    ])
+
+    w.emit({
+      kind: "snapshot",
+      state: { epoch: 1, revision: 2, status: "compacting", messages: [] },
+    })
+    w.flush()
+    expect(w.calls.some((call) => call.startsWith("prompt:"))).toBe(false)
+
+    w.emit(snapshotAt(3, []))
+    w.flush()
+    await Promise.all([first, second])
+    await Promise.resolve()
+
+    expect(w.promptInputs.map((input) => input.message)).toEqual([
+      "first after compaction",
+      "second after compaction",
+    ])
+    expect(w.promptInputs.map((input) => input.mode)).toEqual([
+      undefined,
+      "followUp",
+    ])
   })
 
   test("a completed compaction prints the context summary in the transcript", () => {
@@ -569,10 +598,17 @@ describe("the chat controller", () => {
     await w.controller.prompt("steer this")
     expect(w.calls).toContain("prompt:steer")
 
-    /* Mid-run images refuse — loudly, so the composer can restore them. */
+    /* Mid-run files refuse — loudly, so the composer can restore them. */
     await expect(
       w.controller.prompt("with a picture", [
-        { type: "image", data: "aGk=", mimeType: "image/png" },
+        {
+          type: "file",
+          machine: "local",
+          id: "picture.png",
+          name: "picture.png",
+          mimeType: "image/png",
+          sizeBytes: 2,
+        },
       ]),
     ).rejects.toThrow()
     expect(w.calls.filter((call) => call.startsWith("prompt:")).length).toBe(1)
@@ -580,7 +616,31 @@ describe("the chat controller", () => {
     expect(
       w.controller
         .getModel()
-        .notices.some((notice) => notice.message.includes("Images ride only")),
+        .notices.some((notice) => notice.message.includes("Attachments ride only")),
     ).toBe(true)
+  })
+
+  test("an ordinary prompt carries a staged host attachment reference", async () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({
+      kind: "snapshot",
+      state: { epoch: 1, revision: 1, status: "idle", messages: [] },
+    })
+    w.flush()
+    const attachment = {
+      type: "file" as const,
+      machine: "local",
+      id: "hosted-notes.txt",
+      name: "notes.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+    }
+
+    await w.controller.prompt("read this", [attachment])
+
+    expect(w.promptInputs).toEqual([
+      { message: "read this", attachments: [attachment] },
+    ])
   })
 })

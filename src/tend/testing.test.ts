@@ -63,6 +63,28 @@ describe("the conversation test kit", () => {
     expect(kit.get(id).revives).toBe(1)
   })
 
+  test("a prompt records an already-uploaded machine file", async () => {
+    const kit = conversationTestKit()
+    const { id } = await kit.sessions.spawn({
+      displayName: "lane",
+      conversation: {},
+    })
+    const attachment = {
+      type: "file" as const,
+      machine: "dev@host",
+      id: "file-1",
+      name: "brief.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 42,
+    }
+
+    await kit.sessions.prompt({ id, message: "", attachments: [attachment] })
+
+    expect(kit.get(id).prompts).toEqual([
+      { message: "", attachments: [attachment] },
+    ])
+  })
+
   test("configure is recorded and moves the glance's model", async () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({

@@ -29,6 +29,7 @@ import {
 } from "../src/conversation/conversation-host"
 import { startDaemonServer, type DaemonServer } from "../src/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../src/procedures"
+import { createMachineFileStore } from "../src/machine-files"
 import { createSessionHost, type SessionHost } from "../src/session-host"
 import { openStateWriter, type StateWriter } from "../src/state-writer"
 import type { Terminal } from "../src/tend/index"
@@ -213,10 +214,15 @@ const boot = async (world: {
 }> => {
   const writer = await openStateWriter({ stateDirectory: world.stateDirectory })
   const sessions = createSessionHost({ writer, socketPath: world.socketPath })
+  const machineFiles = createMachineFileStore({
+    machineId: "local",
+    directory: join(world.stateDirectory, "files"),
+  })
   const conversations = createConversationHost({
     writer,
     socketPath: world.socketPath,
     conversationsDirectory: join(world.stateDirectory, "conversations"),
+    files: machineFiles,
   })
   await conversations.bootReconcile()
   sessions.wireConversations(conversations)
@@ -233,6 +239,7 @@ const boot = async (world: {
     writer,
     procedures: buildProcedures({
       sessions,
+      machineFiles,
       drawContext: (contextId, view) => host.drawContext(contextId, view),
       actionTools: (audience) => host.actionTools(audience),
       releaseMachinePin: async () => {},

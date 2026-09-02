@@ -58,7 +58,6 @@ import type {
   ConversationConfigureInput,
   ConversationForkAnswer,
   ConversationForkInput,
-  ConversationImage,
   ConversationPromptInput,
   ConversationRespondInput,
   ConversationResponse,
@@ -66,6 +65,7 @@ import type {
   ConversationTranscriptAnswer,
   Launch,
   RetirableTerminalSpawn,
+  UploadedFile,
   SessionRemovalReason,
   Terminal,
 } from "./tend/index"
@@ -295,7 +295,7 @@ export type ConversationCustody = {
     id: string,
     input: {
       message: string
-      images?: ConversationImage[]
+      attachments?: UploadedFile[]
       mode?: "steer" | "followUp"
     },
   ): Promise<void>
@@ -705,7 +705,9 @@ export const createSessionHost = (options: {
     )
     await conversationsOr().prompt(input.id, {
       message: input.message,
-      ...(input.images === undefined ? {} : { images: input.images }),
+      ...(input.attachments === undefined
+        ? {}
+        : { attachments: input.attachments }),
       ...(input.mode === undefined ? {} : { mode: input.mode }),
     })
   }

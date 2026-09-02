@@ -126,8 +126,10 @@ under rpc **unchanged** (verified live).
 - **Framing**: strict LF-only JSONL; strip trailing `\r`; Node `readline` is
   non-compliant (splits U+2028/U+2029). Keep the M0 splitter; 1 MiB line
   bound (mirror pi-extension.ts's MAX_STREAM_LINE_BYTES).
-- **Commands** (all take optional `id` for correlation): `prompt {message,
-  images?, streamingBehavior?: "steer"|"followUp"}` (required when streaming,
+- **Pi commands** (all take optional `id` for correlation): `prompt {message,
+  images?, streamingBehavior?: "steer"|"followUp"}` (Tend resolves uploaded
+  machine-file handles and supplies native image payloads here internally;
+  `streamingBehavior` is required when streaming,
   else pi errors — surface pi's refusal speakably), `steer`, `follow_up`,
   `abort`, `get_state`, `get_messages`, `get_entries {since?}` → `{entries,
   leafId}` (durable cursor), `get_tree`, `get_session_stats` (tokens/cost/
@@ -217,7 +219,9 @@ GET  /v1/sessions/<id>/conversation/stream      (NDJSON, board-stream skeleton)
   snapshot. (Every snapshot must be WHOLE — a partial snapshot wipes the
   renderer, learned in M0.)
 
-POST /v1/rpc/sessions.prompt      {id, message, images?, mode?: "steer"|"followUp"}
+POST /v1/rpc/machines.upload      {machine, name, mimeType, sizeBytes, data} → uploaded file handle
+POST /v1/rpc/machines.discard     uploaded file handle
+POST /v1/rpc/sessions.prompt      {id, message, attachments?, mode?: "steer"|"followUp"}
 POST /v1/rpc/sessions.abort       {id}
 POST /v1/rpc/sessions.respond     {id, requestId, response}    // extension-UI answers
 POST /v1/rpc/sessions.configure   {id, model?|thinkingLevel?|compact?}
@@ -225,9 +229,11 @@ POST /v1/rpc/sessions.transcript  {id, epoch?, sinceRevision?} → {epoch, revis
 POST /v1/rpc/sessions.agentInfo   {id} → {commands, models, thinkingLevels, stats}   // reads
 ```
 
-All writes are verbs (join `TEND_TOOL_DEFINITIONS`; invocationId replay makes
-mobile retries safe). Scope: user + owning-context only; **the agent
-credential gets none**. Board snapshot gains a cheap `conversation` summary
+All chat writes are verbs in `TEND_TOOL_DEFINITIONS`; `machines.upload` and
+`machines.discard` are user infrastructure rather than context/agent tools.
+InvocationId replay makes mobile retries safe. Conversation scope is user +
+owning-context only;
+**the agent credential gets none**. Board snapshot gains a cheap `conversation` summary
 on WireSession: `{program, status: idle|running|waiting|exited, revision,
 epoch, pendingRequests, model?, contextPercent?}` — written on coarse
 transitions only; bodies never ride the board snapshot. Mail stays untouched
@@ -254,8 +260,10 @@ Vite proxy arm.
   only the live tail renders, rAF-coalesced), `ToolCallCard.tsx`,
   `ChatComposer.tsx`, `chat-session.ts` (the controller — optimistic deltas,
   snapshot-reconcile on gap keyed by revision/epoch), `chat-markdown.tsx`.
-- Port: `TendChatPort` on `TendClientPort` (transcript/subscribe/prompt/
-  steer/followUp/abort/respond/configure/agentInfo) implemented in
+- Ports: `TendChatPort` on `TendClientPort` (transcript/subscribe/prompt/
+  steer/followUp/abort/respond/configure/agentInfo), plus the independent
+  `machineFiles.upload(machine, file)` and `machineFiles.discard(file)`
+  utilities, implemented in
   tauri-client + live-client, refused politely by the fake
   (`chatUnavailable`, like attachmentUnavailable at client.ts:323). **Mount
   in live.html from day one — that IS the mobile-readiness proof.**
@@ -339,8 +347,9 @@ triaged → commit. Base every review diff on the previous slice's commit.
   local Tend quit leaves it running; revive after hosting-daemon bounce.
 - **S11 — migration + polish**: remaining contexts (planner, pr-reviewers,
   pr-babysitters — userland edits on brian-setup; shells unchanged; old
-  zellij pi sessions stay valid terminal sessions until killed), images in
-  the composer (paste/drop → prompt images; the drawing-board seam),
+  zellij pi sessions stay valid terminal sessions until killed), attachments
+  in the composer (picker/paste/whole-panel drop; images ride pi natively,
+  other files are snapshotted onto the owning host before the prompt),
   resting-transcript JSONL read (decide the pi-SessionManager library import
   then), `bash` affordance, mobile-listener check (should be zero new work),
   delete the proto page/bridge or demote to a fixture harness. Exit: all

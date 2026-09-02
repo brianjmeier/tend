@@ -104,16 +104,29 @@ export type SessionAwaitInput = {
 // none of these; contexts reach their own sessions, the user reaches all.
 // ---------------------------------------------------------------------------
 
-export type ConversationImage = {
-  type: "image"
-  data: string
+/** A file already snapshotted into one machine's Tend-owned store. The id
+ *  is opaque to callers; prompts may reference it only on that machine. */
+export type UploadedFile = {
+  type: "file"
+  machine: string
+  id: string
+  name: string
   mimeType: string
+  sizeBytes: number
+}
+
+export type MachineFileUploadInput = {
+  machine: string
+  name: string
+  mimeType: string
+  sizeBytes: number
+  data: string
 }
 
 export type ConversationPromptInput = {
   id: string
   message: string
-  images?: ConversationImage[]
+  attachments?: UploadedFile[]
   /** How to land while a turn is streaming: steer interrupts after the
    *  current tool call; followUp queues for when the run is done. Absent =
    *  an ordinary prompt (refused by pi mid-stream — surface its sentence). */
@@ -453,6 +466,10 @@ const messageBodyToolSchema = {
   minLength: 1,
 } as const satisfies ToolJsonSchema
 
+const promptMessageToolSchema = {
+  type: "string",
+} as const satisfies ToolJsonSchema
+
 const revisionToolSchema = {
   type: "number",
 } as const satisfies ToolJsonSchema
@@ -643,17 +660,20 @@ export const TEND_TOOL_DEFINITIONS = [
       required: ["id", "message"],
       properties: {
         id: nonEmptyStringToolSchema,
-        message: messageBodyToolSchema,
-        images: {
+        message: promptMessageToolSchema,
+        attachments: {
           type: "array",
           items: {
             type: "object",
             additionalProperties: false,
-            required: ["type", "data", "mimeType"],
+            required: ["type", "machine", "id", "name", "mimeType", "sizeBytes"],
             properties: {
-              type: { type: "string", enum: ["image"] },
-              data: nonEmptyStringToolSchema,
+              type: { type: "string", enum: ["file"] },
+              machine: nonEmptyStringToolSchema,
+              id: nonEmptyStringToolSchema,
+              name: nonEmptyStringToolSchema,
               mimeType: nonEmptyStringToolSchema,
+              sizeBytes: { type: "number" },
             },
           },
         },

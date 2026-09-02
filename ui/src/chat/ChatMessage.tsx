@@ -433,10 +433,10 @@ export const LiveTailView = ({ live, continues }: { live: LiveTail; continues: b
 /* ————— a message the agent has not read yet ————— */
 
 /** A queued row stands BELOW the agent's live work — where it is in the
- *  conversation: sent, not read. The outline (not the filled bubble) says
- *  unread; solid accent = after the current tool call, dashed = once the
- *  turn settles. When pi folds it in, the row leaves and the filled bubble
- *  prints above the answer it actually shaped. */
+ *  conversation: submitted, not read. The outline (not the filled bubble)
+ *  says unread; solid accent = after the current tool call, dashed = once
+ *  the turn or compaction settles. When pi folds it in, the row leaves and
+ *  the filled bubble prints above the answer it actually shaped. */
 export const QueuedTurn = ({ queued }: { queued: QueuedMessage }) => (
   <div
     className="chat-turn chat-turn--user chat-turn--queued"

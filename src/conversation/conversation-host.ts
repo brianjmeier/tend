@@ -37,11 +37,13 @@ import type {
   ConversationForkAnswer,
   ConversationForkMessage,
   SpawnLink,
+  UploadedFile,
 } from "../tend/index"
-import { mkdir, stat } from "node:fs/promises"
+import { mkdir, readFile, stat } from "node:fs/promises"
 import { createReadStream } from "node:fs"
 import { createInterface } from "node:readline"
 import { dirname, join, resolve } from "node:path"
+import type { MachineFileStore } from "../machine-files"
 
 import { createProgramAdapterPathPolicy } from "../program-adapters/source"
 import type {
@@ -71,12 +73,14 @@ import {
   type PiImage,
   type PiRpcClient,
 } from "./pi-rpc-client"
+import { CONVERSATION_COMPACTION_TIMEOUT_MS } from "./timeouts"
 
 const LOCAL_MACHINE_ID = "local"
+const MAX_ATTACHMENTS_PER_PROMPT = 8
+const MAX_IMAGES_PER_PROMPT = 4
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 
-/** Compaction is model work, not a control-plane acknowledgement. Keep its
- * pi request alive for the same bounded window the remote route grants it. */
-export const CONVERSATION_COMPACTION_TIMEOUT_MS = 10 * 60_000
+export { CONVERSATION_COMPACTION_TIMEOUT_MS } from "./timeouts"
 
 const speakably: (message: string) => never = (message) => {
   throw new Error(message)
@@ -388,7 +392,7 @@ export type ConversationHost = {
     id: string,
     input: {
       message: string
-      images?: PiImage[]
+      attachments?: UploadedFile[]
       mode?: "steer" | "followUp"
     },
   ): Promise<void>
@@ -468,11 +472,13 @@ export const createConversationHost = (options: {
   writer: StateWriter
   socketPath: string
   conversationsDirectory: string
+  files: Pick<MachineFileStore, "claim" | "releaseSession">
   machineId?: string
   programAdapterBinDirectory?: string
   inheritedPath?: string
 }): ConversationHost => {
   const { writer, socketPath, conversationsDirectory } = options
+  const machineFiles = options.files
   const machineId = options.machineId ?? LOCAL_MACHINE_ID
   const pathPolicy =
     options.programAdapterBinDirectory === undefined
@@ -1102,6 +1108,15 @@ export const createConversationHost = (options: {
           })),
         }
       })
+      await machineFiles.releaseSession(id).catch((error: unknown) => {
+        /* The record is already gone. Report the cleanup failure without
+           turning a successful kill into a retryable-looking refusal; the
+           machine store's next reconciliation will release the stale claim. */
+        console.error(
+          `[tend] attachment cleanup for deleted session "${id}" failed:`,
+          error,
+        )
+      })
     })
 
   const rest = async (id: string): Promise<void> =>
@@ -1241,26 +1256,71 @@ export const createConversationHost = (options: {
 
   const prompt = async (
     id: string,
-    input: { message: string; images?: PiImage[]; mode?: "steer" | "followUp" },
+    input: {
+      message: string
+      attachments?: UploadedFile[]
+      mode?: "steer" | "followUp"
+    },
   ): Promise<void> => {
     const entry = requireRunning(id)
     if (entry.state.status === "compacting") {
       speakably("Wait for compaction to finish before sending a message.")
     }
-    if (input.mode !== undefined && input.images !== undefined) {
+    if (input.message.trim() === "" && (input.attachments?.length ?? 0) === 0) {
+      speakably("A prompt needs words or an attachment.")
+    }
+    if (
+      input.mode !== undefined &&
+      input.attachments !== undefined
+    ) {
       /* pi's steer/follow_up carry text only — dropping the images and
          reporting success would be a lie. */
-      speakably("Images ride only an ordinary prompt, not a steer or follow-up.")
+      speakably("Attachments ride only an ordinary prompt, not a steer or follow-up.")
     }
+    const attachmentLines: string[] = []
+    const images: PiImage[] = []
+    if ((input.attachments?.length ?? 0) > MAX_ATTACHMENTS_PER_PROMPT) {
+      speakably(`A prompt can carry at most ${MAX_ATTACHMENTS_PER_PROMPT} attachments.`)
+    }
+    for (const attachment of input.attachments ?? []) {
+      const path = await machineFiles.claim(id, attachment)
+      if (attachment.mimeType.startsWith("image/")) {
+        if (
+          images.length >= MAX_IMAGES_PER_PROMPT ||
+          attachment.sizeBytes > MAX_IMAGE_BYTES
+        ) {
+          speakably("A prompt can carry at most four images of at most 8 MiB each.")
+        }
+        images.push({
+          type: "image",
+          data: (await readFile(path)).toString("base64"),
+          mimeType: attachment.mimeType,
+        })
+        continue
+      }
+      attachmentLines.push(
+        `[Attached file "${attachment.name}" (${attachment.mimeType}, ${attachment.sizeBytes} bytes) is saved at: ${path}]`,
+      )
+    }
+    const promptWords =
+      input.message === "" && images.length > 0
+        ? "Please inspect the attached files."
+        : input.message
+    const message =
+      attachmentLines.length === 0
+        ? promptWords
+        : [promptWords, `[tend attachments]\n${attachmentLines.join("\n")}`]
+            .filter((part) => part !== "")
+            .join("\n\n")
     const command: PiCommand =
       input.mode === "steer"
-        ? { type: "steer", message: input.message }
+        ? { type: "steer", message }
         : input.mode === "followUp"
-          ? { type: "follow_up", message: input.message }
+          ? { type: "follow_up", message }
           : {
               type: "prompt",
-              message: input.message,
-              ...(input.images === undefined ? {} : { images: input.images }),
+              message,
+              ...(images.length === 0 ? {} : { images }),
             }
     requireAnswer(await entry.client.request(command))
   }

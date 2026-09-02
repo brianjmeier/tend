@@ -13,7 +13,7 @@ import {
   duplicateContextMessage,
   duplicateSessionMessage,
 } from "./product-copy"
-import { CONVERSATION_COMPACTION_TIMEOUT_MS } from "./conversation/conversation-host"
+import { CONVERSATION_COMPACTION_TIMEOUT_MS } from "./conversation/timeouts"
 import { SESSION_LIFECYCLE_HOOK_TIMEOUT_MS } from "./session-host"
 import {
   isMachineUnavailable,
@@ -39,6 +39,40 @@ export type RemoteRoutingPort = {
   machineIds(): string[]
   wrapAttach(machineId: string, command: AttachCommand): AttachCommand
 }
+
+type MachineProcedureInvocation = {
+  readonly name: string
+  readonly local: Procedure
+  readonly input: unknown
+  readonly execution?: ProcedureExecutionContext
+  readonly deadlineMs?: number
+}
+
+/** The internal machine seam: routing decides which machine owns a session;
+ *  the selected adapter decides how a procedure reaches it. Keeping this
+ *  seam inside the already-deep routing module avoids leaking transport into
+ *  conversation custody or turning one conditional into a shallow module. */
+type MachineProcedureStrategy = {
+  invoke(invocation: MachineProcedureInvocation): Promise<unknown>
+}
+
+const localMachineProcedureStrategy = (): MachineProcedureStrategy => ({
+  invoke: ({ local, input, execution }) => local(input, execution),
+})
+
+const remoteMachineProcedureStrategy = (options: {
+  readonly invoke: (
+    invocation: Omit<MachineProcedureInvocation, "local">,
+  ) => Promise<unknown>
+}): MachineProcedureStrategy => ({
+  invoke: ({ name, input, execution, deadlineMs }) =>
+    options.invoke({
+      name,
+      input,
+      ...(execution === undefined ? {} : { execution }),
+      ...(deadlineMs === undefined ? {} : { deadlineMs }),
+    }),
+})
 
 const invocationIdOf = (
   execution?: ProcedureExecutionContext,
@@ -309,36 +343,85 @@ export const createRemoteProcedureRouter = (options: {
     }
   }
 
+  const localMachine = localMachineProcedureStrategy()
+  const machineForTarget = (
+    target:
+      | { machineId: string; client: DaemonChannelClient | undefined }
+      | undefined,
+  ): MachineProcedureStrategy =>
+    target === undefined
+      ? localMachine
+      : remoteMachineProcedureStrategy({
+          invoke: ({ name, input, execution, deadlineMs }) =>
+            callRemote(
+              target,
+              name,
+              input,
+              execution,
+              deadlineMs === undefined ? undefined : { deadlineMs },
+            ),
+        })
+
   const forwardContext = (name: string, local: Procedure): Procedure =>
     async (input, execution) => {
-      if (execution?.caller?.kind === "agent") return local(input, execution)
-      const target = remoteContext(input)
-      if (target === undefined) return local(input, execution)
-      return callRemote(target, name, input, execution)
+      const target =
+        execution?.caller?.kind === "agent" ? undefined : remoteContext(input)
+      return machineForTarget(target).invoke({
+        name,
+        local,
+        input,
+        execution,
+      })
     }
 
   const forwardSession = (name: string, local: Procedure): Procedure =>
     async (input, execution) => {
-      if (execution?.caller?.kind === "agent") return local(input, execution)
-      const target = await clientForSession(input)
-      return target === undefined
-        ? local(input, execution)
-        : callRemote(
-            target,
-            name,
-            input,
-            execution,
-            LIFECYCLE_VERBS.has(name)
-              ? { deadlineMs: LIFECYCLE_FORWARD_DEADLINE_MS }
-              : name === "sessions.configure" &&
-                  isRecord(input) &&
-                  input.compact === true
-                ? { deadlineMs: COMPACTION_FORWARD_DEADLINE_MS }
-                : undefined,
-          )
+      const target =
+        execution?.caller?.kind === "agent"
+          ? undefined
+          : await clientForSession(input)
+      const deadlineMs = LIFECYCLE_VERBS.has(name)
+        ? LIFECYCLE_FORWARD_DEADLINE_MS
+        : name === "sessions.configure" &&
+            isRecord(input) &&
+            input.compact === true
+          ? COMPACTION_FORWARD_DEADLINE_MS
+          : undefined
+      return machineForTarget(target).invoke({
+        name,
+        local,
+        input,
+        execution,
+        ...(deadlineMs === undefined ? {} : { deadlineMs }),
+      })
+    }
+
+  const forwardMachine = (name: string, local: Procedure): Procedure =>
+    async (input, execution) => {
+      const machineId =
+        isRecord(input) && typeof input.machine === "string"
+          ? input.machine
+          : "local"
+      const target =
+        execution?.caller?.kind === "agent" || machineId === "local"
+          ? undefined
+          : {
+              machineId,
+              client: options.remote.clientForMachine(machineId),
+            }
+      return machineForTarget(target).invoke({
+        name,
+        local,
+        input,
+        execution,
+      })
     }
 
   const procedures = { ...options.local }
+  for (const name of ["machines.upload", "machines.discard"] as const) {
+    const local = options.local[name]
+    if (local !== undefined) procedures[name] = forwardMachine(name, local)
+  }
   /* Context-addressed verbs go where the context is held: its draw, its
      spawns, and the user's defaults on it. */
   for (const name of ["draw", "sessions.spawn", "contexts.configure"] as const) {

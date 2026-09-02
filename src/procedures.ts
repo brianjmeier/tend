@@ -19,6 +19,7 @@ import type {
   ContextReloadReceipt,
 } from "./context-hosting"
 import type { SessionHost } from "./session-host"
+import type { MachineFileStore } from "./machine-files"
 import type {
   HostActivateInput,
   HostSyncInput,
@@ -39,6 +40,7 @@ import {
   type TendReadName,
   type TendToolName,
   type TendVerbName,
+  type UploadedFile,
 } from "./tend/index"
 
 const speakably: (message: string) => never = (message) => {
@@ -60,6 +62,13 @@ const expectString = (value: unknown, what: string): string => {
   return value
 }
 
+const expectSafeInteger = (value: unknown, what: string): number => {
+  if (!Number.isSafeInteger(value)) {
+    speakably(`${what} must be an integer.`)
+  }
+  return value as number
+}
+
 /** An arm's whole envelope: a JSON object carrying exactly these keys. */
 const expectOnly = (
   input: unknown,
@@ -73,6 +82,28 @@ const expectOnly = (
     }
   }
   return body
+}
+
+const expectUploadedFile = (input: unknown, procedure: string): UploadedFile => {
+  const body = expectOnly(input, procedure, [
+    "type",
+    "machine",
+    "id",
+    "name",
+    "mimeType",
+    "sizeBytes",
+  ])
+  if (body.type !== "file") {
+    speakably(`${procedure} type must be "file".`)
+  }
+  return {
+    type: "file",
+    machine: expectString(body.machine, `${procedure} machine`),
+    id: expectString(body.id, `${procedure} id`),
+    name: expectString(body.name, `${procedure} name`),
+    mimeType: expectString(body.mimeType, `${procedure} mimeType`),
+    sizeBytes: expectSafeInteger(body.sizeBytes, `${procedure} sizeBytes`),
+  }
 }
 
 /** Resolve the live action namespace without teaching wire callers how
@@ -142,6 +173,7 @@ const gatewayProcedures = (
 
 export const buildProcedures = (options: {
   sessions: SessionHost
+  machineFiles?: Pick<MachineFileStore, "upload" | "discard">
   drawContext(contextId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
   reloadContext(
@@ -325,6 +357,39 @@ export const buildProcedures = (options: {
         ),
         execution,
       )
+  }
+  /* File transfer is machine infrastructure, not a Tend context tool and
+     not a session action. The returned machine-bound handle may later ride
+     a prompt, survive in a draft, or be discarded without a session ever
+     knowing about the upload. */
+  procedures["machines.upload"] = async (input, execution) => {
+    requireUser(execution)
+    const body = expectOnly(input, "machines.upload", [
+      "machine",
+      "name",
+      "mimeType",
+      "sizeBytes",
+      "data",
+    ])
+    if (options.machineFiles === undefined) {
+      speakably("Machine file uploads are unavailable on this daemon.")
+    }
+    return options.machineFiles.upload({
+      machine: expectString(body.machine, "machines.upload machine"),
+      name: expectString(body.name, "machines.upload name"),
+      mimeType: expectString(body.mimeType, "machines.upload mimeType"),
+      sizeBytes: expectSafeInteger(body.sizeBytes, "machines.upload sizeBytes"),
+      data: expectString(body.data, "machines.upload data"),
+    })
+  }
+  procedures["machines.discard"] = async (input, execution) => {
+    requireUser(execution)
+    if (options.machineFiles === undefined) {
+      speakably("Machine file uploads are unavailable on this daemon.")
+    }
+    await options.machineFiles.discard(
+      expectUploadedFile(input, "machines.discard"),
+    )
   }
   procedures.tools = async (input, execution) => {
     const body = expectRecord(input, "tools")

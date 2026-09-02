@@ -9,7 +9,12 @@ import { createSessionHost } from "./session-host"
 import type { ContextRecord } from "./state-document"
 import { openStateWriter } from "./state-writer"
 import { fakeTerminalSpawn } from "./test-terminal"
-import { TEND_TOOL_DEFINITIONS, type Terminal } from "./tend/index"
+import {
+  TEND_TOOL_DEFINITIONS,
+  type MachineFileUploadInput,
+  type Terminal,
+  type UploadedFile,
+} from "./tend/index"
 
 const bareContext = (id: string): ContextRecord => ({
   id,
@@ -46,13 +51,26 @@ const openWorld = async () => {
   }> = []
   const hosted: Array<{ name: string; input: unknown }> = []
   const releases: string[] = []
+  const machineUploads: MachineFileUploadInput[] = []
+  const machineDiscards: UploadedFile[] = []
   return {
     writer,
     reloads,
     hosted,
     releases,
+    machineUploads,
+    machineDiscards,
     procedures: buildProcedures({
       sessions,
+      machineFiles: {
+        upload: async (input) => {
+          machineUploads.push(input)
+          return { type: "file", id: "uploaded-1.txt", ...input }
+        },
+        discard: async (file) => {
+          machineDiscards.push(file)
+        },
+      },
       drawContext: async (contextId, view) => {
         await writer.write((document) => ({
           ...document,
@@ -275,6 +293,44 @@ describe("the user's session procedures", () => {
       procedures["sessions.draw"]({ id: spawned.id, card: null }),
     ).resolves.toBeUndefined()
     expect(writer.current().contexts[0].sessions[0].card.context).toBeNull()
+    await writer.close()
+  })
+})
+
+describe("machine file procedures", () => {
+  test("upload names a machine without naming or requiring a session", async () => {
+    const { writer, procedures, machineUploads } = await openWorld()
+    const input = {
+      machine: "dev@host",
+      name: "notes.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+      data: "bm90ZXM=",
+    }
+
+    await expect(procedures["machines.upload"]!(input)).resolves.toEqual({
+      type: "file",
+      id: "uploaded-1.txt",
+      ...input,
+    })
+    expect(machineUploads).toEqual([input])
+    await writer.close()
+  })
+
+  test("discard releases an uploaded machine file without naming a session", async () => {
+    const { writer, procedures, machineDiscards } = await openWorld()
+    const uploaded = {
+      type: "file" as const,
+      machine: "dev@host",
+      id: "uploaded-1.txt",
+      name: "notes.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+    }
+
+    await procedures["machines.discard"]!(uploaded)
+
+    expect(machineDiscards).toEqual([uploaded])
     await writer.close()
   })
 })

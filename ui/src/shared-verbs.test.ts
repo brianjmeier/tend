@@ -52,3 +52,68 @@ describe("the closed-board archive port", () => {
     )
   })
 })
+
+describe("the machine file upload", () => {
+  test("uploads bytes to the named machine and decodes its opaque handle", async () => {
+    const calls: Array<{ name: string; body: object }> = []
+    const ports = wireVerbs(async (name, body) => {
+      calls.push({ name, body })
+      return {
+        type: "file",
+        machine: "dev@host",
+        id: "hosted-notes.txt",
+        name: "notes.txt",
+        mimeType: "text/plain",
+        sizeBytes: 5,
+      }
+    })
+
+    await expect(
+      ports.machineFiles.upload("dev@host", {
+        name: "notes.txt",
+        mimeType: "text/plain",
+        sizeBytes: 5,
+        data: "bm90ZXM=",
+      }),
+    ).resolves.toEqual({
+      type: "file",
+      machine: "dev@host",
+      id: "hosted-notes.txt",
+      name: "notes.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+    })
+    expect(calls).toEqual([
+      {
+        name: "machines.upload",
+        body: {
+          machine: "dev@host",
+          name: "notes.txt",
+          mimeType: "text/plain",
+          sizeBytes: 5,
+          data: "bm90ZXM=",
+        },
+      },
+    ])
+  })
+
+  test("discards an uploaded handle on its owning machine", async () => {
+    const calls: Array<{ name: string; body: object }> = []
+    const ports = wireVerbs(async (name, body) => {
+      calls.push({ name, body })
+      return null
+    })
+    const uploaded = {
+      type: "file" as const,
+      machine: "dev@host",
+      id: "hosted-notes.txt",
+      name: "notes.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+    }
+
+    await ports.machineFiles.discard(uploaded)
+
+    expect(calls).toEqual([{ name: "machines.discard", body: uploaded }])
+  })
+})
