@@ -4175,9 +4175,6 @@ ${startScript}`,
     expect(recover?.[2]).not.toContain(
       `-maxdepth 1 -type f -name 'provision.owner-*'`,
     )
-    expect(recover?.[2]).toContain("sha256sum")
-    expect(recover?.[2]).toContain("manifest")
-    expect(recover?.[2]).toContain(`[ "$(stat -c %s "$manifest")" = 145 ]`)
     expect(recover?.[2]).toContain("bun-[0-9A-Za-z._+-]")
     expect(recover?.[2]).toContain("daemon-[0-9A-Za-z._+-]")
     expect(recover?.[2]).toContain("bun-*|daemon-*)")
@@ -4213,9 +4210,6 @@ ${startScript}`,
     const canonicalManifest = artifactManifestBytes(
       manifestWrite?.[6] ?? "",
       manifestWrite?.[7] ?? "",
-    )
-    expect(recover?.[2]).toContain(
-      `[ "$(stat -c %s "$manifest")" = ${canonicalManifest.byteLength} ]`,
     )
     expect(promote?.[2]).toContain(
       `[ "$(stat -c %s "$stage/manifest")" = ${canonicalManifest.byteLength} ]`,

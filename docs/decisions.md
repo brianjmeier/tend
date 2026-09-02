@@ -1545,6 +1545,47 @@ runtime root while exact persistent authority stands causes service prestart
 and current-client entry to reconstruct the pair before daemon launch;
 local-only provisioning never constructs or interprets it.
 
+## D036 — Missing active refuses ambiguous generation custody
+
+**Status:** Accepted on 2026-09-01.
+
+**Decision:** Transaction recovery never treats a structurally valid active
+generation as proof that its predecessor is disposable. While active stands,
+every exact valid `active.previous-<token>` remains rollback custody until a
+later health commit; exact incoming and invalid safe residue may still be
+cleaned.
+
+When active is missing, recovery restores only an unambiguous authoritative
+class: exactly one valid previous generation wins, or, if no valid previous
+exists, exactly one valid incoming generation may be promoted. More than one
+valid generation in the winning class fails closed before any generation is
+moved or deleted. Tokens, directory iteration order, timestamps, and mtimes
+never select a winner. Recovery counts from one status-checked complete name
+inventory with a read-only exact-generation validator; only the unique winner
+may finalize a temporary manifest before promotion. The existing
+`valid | invalid | missing` success contract remains unchanged; ambiguity is a
+command failure. Local contexts do not construct or execute this remote
+recovery path.
+
+**Why:** Health-before-cleanup can legitimately retain custody across a crash,
+and a later interrupted promotion can therefore expose multiple valid
+generations while `active` is absent. Their names prove shape, not recency or
+service health. Choosing one heuristically can restore stale arbitrary code;
+temporary unavailability is safer than guessed rollback authority.
+
+**Tradeoff accepted:** Ambiguous owner-held custody requires a later
+transaction-aware repair instead of automatic recovery. The durable systemd
+cutover will normally clean custody immediately after health, so ambiguity is
+an exceptional crash state rather than a steady-state routing choice.
+
+**Behavioral proof required:** A valid active retains a byte-exact valid
+predecessor while discarding an unpromoted incoming generation. Missing active
+restores one valid predecessor ahead of incoming. Two valid previous or two
+valid incoming generations refuse without moving, deleting, or rewriting
+either candidate. A partial failing generation inventory and an asymmetric
+manifest digest both fail closed without selecting a winner. Existing local
+and legacy provisioner suites remain green.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings
