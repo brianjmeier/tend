@@ -117,6 +117,54 @@ test.skipIf(process.platform !== "linux")(
 )
 
 test.skipIf(process.platform !== "linux")(
+  "retaining a recoverable predecessor never normalizes its temporary manifest",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-live-recovery-readonly-"))
+    const uid = String(process.getuid?.() ?? 0)
+    const gate = join(root, "provision.gate")
+    const active = join(root, "active")
+    const previous = join(root, `active.previous-${"b".repeat(16)}`)
+
+    try {
+      await chmod(root, 0o700)
+      await writeFile(gate, "", { mode: 0o600 })
+      await Promise.all([
+        writeGeneration(active, "candidate"),
+        writeGeneration(previous, "predecessor"),
+      ])
+      await rename(
+        join(previous, "manifest"),
+        join(previous, "manifest.incoming"),
+      )
+      const previousBefore = await directorySnapshot(previous)
+
+      const executed = Bun.spawnSync(
+        [
+          "/bin/sh",
+          "-c",
+          RECOVER_TRANSACTION_STATE,
+          "tend-live-recovery-readonly",
+          root,
+          uid,
+          "unused-holder-script",
+          gate,
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      )
+
+      expect({
+        exitCode: executed.exitCode,
+        stdout: executed.stdout.toString(),
+        stderr: executed.stderr.toString(),
+      }).toEqual({ exitCode: 0, stdout: "valid\n", stderr: "" })
+      expect(await directorySnapshot(previous)).toEqual(previousBefore)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  },
+)
+
+test.skipIf(process.platform !== "linux")(
   "missing active restores its one valid predecessor ahead of incoming",
   async () => {
     const root = await mkdtemp(join(tmpdir(), "tend-live-recovery-restore-"))

@@ -348,7 +348,7 @@ if [ "$active_state" != invalid ]; then
     if [ "$active_was_valid" = true ]; then
       case "$generation_name" in
         active.previous-*)
-          if valid_generation "$root/$generation_name"; then continue; fi ;;
+          if generation_is_recoverable "$root/$generation_name"; then continue; fi ;;
       esac
     fi
     remove_generation "$root/$generation_name"
