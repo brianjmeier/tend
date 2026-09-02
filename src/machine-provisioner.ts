@@ -46,6 +46,7 @@ import {
   decodeRemoteDaemonHealthIdentity,
   remoteDaemonHealthCommand,
 } from "./remote-daemon-health"
+import { EXACT_ACTIVE_REMOTE_DAEMON_PROCESS } from "./remote-daemon-process-identity"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
@@ -821,13 +822,7 @@ shift 2
 [ -f "$bundle" ]
 [ ! -L "$bundle" ]
 [ "$(stat -c %u "$bundle")" = "$expected_uid" ]
-process_is_exact() {
-  candidate_runtime=$1
-  [ -r "$proc_root/$pid/status" ] || return 1
-  [ "$(awk '/^Uid:/{print $2}' "$proc_root/$pid/status")" = "$expected_uid" ] || return 1
-  [ "$(readlink "$proc_root/$pid/exe")" = "$candidate_runtime" ] || return 1
-  printf '%s\\0' "$@" | cmp -s - "$proc_root/$pid/cmdline"
-}
+${EXACT_ACTIVE_REMOTE_DAEMON_PROCESS}
 process_is_exact "$@"
 "$signal_command" -TERM "$pid"
 attempt=0
