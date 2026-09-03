@@ -134,11 +134,19 @@
   --shadow-dialog: var(--shadow-pop);
   --shadow-lift: var(--shadow-pop);
 
-  /* ——— motion: the one animated state dot ——— */
+  /* ——— motion: the one animated state dot, and the busy frame's clock ——— */
   --animate-working: tend-working 1.6s ease-in-out infinite;
   @keyframes tend-working {
     50% {
       opacity: 0.35;
+    }
+  }
+  /* A slow sweep on the token colour while a frame is busy (reconnecting,
+     provisioning); `motion-safe:` keeps it still under reduced motion. */
+  --animate-frame-busy: tend-frame-busy 4s linear infinite;
+  @keyframes tend-frame-busy {
+    to {
+      transform: rotate(360deg);
     }
   }
 }

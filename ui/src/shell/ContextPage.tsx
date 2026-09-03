@@ -64,15 +64,19 @@ export const restingSessionsOf = (context: TendBoardContext): readonly TendBoard
   })
 }
 
-/** The frame's word (h8), the same the sidebar's frame row prints. */
+/** The frame's word (h8), the same the sidebar's frame row prints — in
+ *  sentence case (Brian; the words themselves wait on ledger 32). */
 export const FRAME_WORD: Readonly<Record<string, string>> = {
-  provisioning: "provisioning",
-  reconnecting: "reconnecting",
-  "context-unavailable": "unreachable",
-  "duplicate-id": "duplicate",
-  "loop-failing": "failing",
-  "reload-failing": "build failed",
+  provisioning: "Provisioning",
+  reconnecting: "Reconnecting",
+  "context-unavailable": "Unreachable",
+  "duplicate-id": "Duplicate",
+  "loop-failing": "Failing",
+  "reload-failing": "Build failed",
 }
+
+/** A frame in motion: its clock sweeps, it offers no Retry. */
+export const frameBusy = (kind: string): boolean => kind === "provisioning" || kind === "reconnecting"
 
 /** What the prs board says its publication policy is, as the menu's word. */
 const POST_REVIEW_WORD: Readonly<Record<string, string>> = {
@@ -230,7 +234,8 @@ export function ContextPage({
           heading (ledger 49); the view's own frame block yields to it. */}
       {context.frame === null ? null : (
         <Banner
-          tone={context.frame.kind === "provisioning" || context.frame.kind === "reconnecting" ? "warn" : "lost"}
+          tone={frameBusy(context.frame.kind) ? "warn" : "lost"}
+          busy={frameBusy(context.frame.kind)}
           {...(onRetry === undefined ? {} : { onRetry })}
         >
           {/* The word and the machine, never the sentence (h1; the words are

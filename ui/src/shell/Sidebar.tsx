@@ -21,7 +21,7 @@ import {
   StateDot,
 } from "../kit"
 import type { TendBoardContext } from "../client"
-import { FRAME_WORD } from "./ContextPage"
+import { FRAME_WORD, frameBusy } from "./ContextPage"
 import type { SidebarRowModel, SidebarSectionModel } from "./sidebar-model"
 
 export type SidebarHandlers = {
@@ -53,18 +53,19 @@ function FrameRow({
   readonly frame: NonNullable<TendBoardContext["frame"]>
   readonly onRetry: () => void
 }) {
-  const busy = frame.kind === "provisioning" || frame.kind === "reconnecting"
+  const busy = frameBusy(frame.kind)
   return (
     <div
       className="flex h-7 items-center gap-2 rounded-press pl-[26px] pr-2 text-ui text-muted"
       title={frame.detail}
       role="status"
     >
+      {/* The same piece as the page's banner: a sweeping clock while busy,
+          the red dot when lost. */}
       {busy ? (
-        <span
-          aria-hidden="true"
-          className="inline-block size-[6px] flex-none animate-working rounded-full border-[1.5px] border-muted"
-        />
+        <span aria-hidden="true" className="inline-flex flex-none text-amber motion-safe:animate-frame-busy" data-busy="">
+          <Icon name="clock" size={12} />
+        </span>
       ) : (
         <StateDot state="broken" size={6} />
       )}

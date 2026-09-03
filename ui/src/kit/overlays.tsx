@@ -223,10 +223,13 @@ export function Banner({
   onRetry,
   detail,
   title,
+  busy,
 }: {
   readonly tone?: "warn" | "lost"
   readonly children: ReactNode
   readonly onRetry?: () => void
+  /** The state is in motion (reconnecting, provisioning): the clock sweeps. */
+  readonly busy?: boolean
   /** Folded detail — the compiler line, the two versions. */
   readonly detail?: ReactNode
   /** The sentence behind the word, as the row's tooltip (h1: the row
@@ -240,7 +243,7 @@ export function Banner({
       className="border-b border-line bg-paper-deep px-3 py-[6px] text-ui text-ink"
     >
       <div className="flex min-h-6 items-center gap-[10px]">
-        <span className={tone === "lost" ? "text-red" : "text-amber"}>
+        <span className={cx("inline-flex", tone === "lost" ? "text-red" : "text-amber", busy && "motion-safe:animate-frame-busy")} data-busy={busy ? "" : undefined}>
           <Icon name={tone === "lost" ? "x" : "clock"} size={14} />
         </span>
         <span className="flex-1">{children}</span>
