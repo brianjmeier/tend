@@ -56,6 +56,22 @@ export const EXIT_OK = 0
 export const EXIT_REFUSED = 1
 export const EXIT_UNREACHABLE = 2
 export const EXIT_USAGE = 64
+/** The daemon is still working on the call when the shell's patience ends. */
+export const EXIT_STILL_RUNNING = 3
+
+/** How long a bare call waits before saying so (--deadline overrides). */
+const CLI_PATIENCE_MS = 60_000
+/** The channel client's own bound, pushed past any shell's patience so the
+ *  shell's timer speaks first. */
+const CHANNEL_PATIENCE_MS = 2_000_000_000
+
+class StillRunning extends Error {
+  constructor(name: string, patienceMs: number, invocationId: string | undefined) {
+    super(
+      `still running — the daemon is working on ${name} after ${Math.round(patienceMs / 1000)}s; read the board for its answer${invocationId === undefined ? "" : ` (invocation ${invocationId})`}`,
+    )
+  }
+}
 
 export const USAGE = `tend — Tend's daemon from a shell
 
@@ -293,13 +309,27 @@ export const runTendCli = async (
   const catalogue = async (): Promise<CatalogueEntry[]> =>
     decodeCatalogue(await client.rpc("tools", {}))
 
-  /* One call, invocation-stamped when it acts. */
-  const invoke = (name: string, input: Record<string, unknown>) =>
-    client.rpc(
-      name,
-      kindOf(name) === "verb" ? { ...input, invocationId: mint() } : input,
-      deadlineMs === undefined ? undefined : { deadlineMs },
-    )
+  /* One call, invocation-stamped when it acts. The daemon keeps working
+     past the shell's patience (a spawn prepares a seat for a minute or
+     more), so running out of it is reported as exactly that — never as a
+     missing daemon (ledger 189): the channel client's own deadline would
+     collapse the abort into 'unreachable'. */
+  const invoke = async (name: string, input: Record<string, unknown>): Promise<unknown> => {
+    const stamped = kindOf(name) === "verb" ? { ...input, invocationId: mint() } : input
+    const patience = deadlineMs ?? CLI_PATIENCE_MS
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const overdue = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new StillRunning(name, patience, (stamped as { invocationId?: string }).invocationId)),
+        patience,
+      )
+    })
+    try {
+      return await Promise.race([client.rpc(name, stamped, { deadlineMs: CHANNEL_PATIENCE_MS }), overdue])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
 
   /* Reachability first, outside the channel client: the client logs the
      first transport fault of a streak (right for a daemon, noise for a
@@ -477,6 +507,9 @@ export const runTendCli = async (
     if (error instanceof UsageError) {
       io.stderr(`tend: ${error.message}\n${USAGE}`)
       return EXIT_USAGE
+    }
+    if (error instanceof StillRunning) {
+      return fail(error.message, EXIT_STILL_RUNNING)
     }
     if (isMachineUnavailable(error, "local")) {
       return fail(`no daemon at ${socketPath} — is Tend running?`, EXIT_UNREACHABLE)

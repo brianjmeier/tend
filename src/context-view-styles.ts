@@ -171,7 +171,7 @@ export const buildContextViewStyles = async (
 
   const input = [themeText, utilitiesText, designSystemText].join("\n")
   const compiler = await compileStyles(input, { base: "." })
-  const css = compiler.build([...tailwindCandidatesFrom(files)])
+  const css = withoutRootTokens(compiler.build([...tailwindCandidatesFrom(files)]))
 
   if (stylesheetCache.size >= MAXIMUM_CACHED_STYLESHEETS) {
     const oldest = stylesheetCache.keys().next().value
@@ -179,6 +179,57 @@ export const buildContextViewStyles = async (
   }
   stylesheetCache.set(hash, css)
   return { css, hash }
+}
+
+/**
+ * A view's sheet never redefines the app's tokens (ledger 188): the compile
+ * includes design-system.css for its utilities, but the `:root` / `:host`
+ * token blocks Tailwind emits from `@theme` would be ADOPTED document-wide
+ * and recolour the whole shell with whatever tend the context was compiled
+ * against. Every rule whose selector names `:root` or `:host` is dropped —
+ * the document's own design-system.css defines the tokens once.
+ */
+export const withoutRootTokens = (css: string): string => {
+  let out = ""
+  let index = 0
+  while (index < css.length) {
+    const open = css.indexOf("{", index)
+    if (open === -1) {
+      out += css.slice(index)
+      break
+    }
+    const selector = css.slice(index, open)
+    const close = matchingBrace(css, open)
+    /* The run may open with the closing braces of what came before; the
+       selector proper starts after the last of them. */
+    const head = selector.slice(selector.lastIndexOf("}") + 1)
+    if (/(^|[\s,])(:root|:host)\b/.test(head)) {
+      out += selector.slice(0, selector.lastIndexOf("}") + 1)
+      index = close + 1
+      continue
+    }
+    /* An at-rule block (@layer, @media) is walked inside, not skipped. */
+    if (/^\s*@(layer|media|supports|container)\b/.test(head)) {
+      out += css.slice(index, open + 1)
+      index = open + 1
+      continue
+    }
+    out += css.slice(index, close + 1)
+    index = close + 1
+  }
+  return out
+}
+
+const matchingBrace = (css: string, open: number): number => {
+  let depth = 0
+  for (let at = open; at < css.length; at += 1) {
+    if (css[at] === "{") depth += 1
+    else if (css[at] === "}") {
+      depth -= 1
+      if (depth === 0) return at
+    }
+  }
+  return css.length - 1
 }
 
 const javascriptString = (value: string): string =>

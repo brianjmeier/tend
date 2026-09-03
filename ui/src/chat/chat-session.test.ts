@@ -695,3 +695,54 @@ describe("the chat controller", () => {
     ])
   })
 })
+
+describe("queued rows (Brian's ruling)", () => {
+  const running = (messages: unknown[], queue: { steering: string[]; followUp: string[] }): TendChatStreamLine => {
+    const base = snapshotAt(2, messages)
+    if (base.kind !== "snapshot") throw new Error("a snapshot")
+    return { kind: "snapshot", state: { ...(base.state as Record<string, unknown>), status: "running", queue } }
+  }
+
+  test("a follow-up queued with Tab, then a normal send while the run is live: the send is a steer and prints ABOVE", async () => {
+    const w = world()
+    w.emit(running([], { steering: [], followUp: [] }))
+    w.flush()
+    await w.controller.followUp("later, also tidy the tests")
+    await w.controller.prompt("wait — use the other branch")
+    w.flush()
+    expect(w.prompts).toEqual([
+      { message: "later, also tidy the tests", mode: "followUp" },
+      { message: "wait — use the other branch", mode: "steer" },
+    ])
+    expect(w.controller.getModel().queued.map((row) => [row.mode, row.text])).toEqual([
+      ["steer", "wait — use the other branch"],
+      ["followUp", "later, also tidy the tests"],
+    ])
+    /* pi's own queue says the same, whatever order it lists them in. */
+    w.emit(running([], { steering: ["wait — use the other branch"], followUp: ["later, also tidy the tests"] }))
+    w.flush()
+    expect(w.controller.getModel().queued.map((row) => row.mode)).toEqual(["steer", "followUp"])
+  })
+
+  test("a consumed steer prints ONCE when the snapshot confirms it before pi's message_end arrives", async () => {
+    const w = world()
+    w.emit(running([], { steering: [], followUp: [] }))
+    w.flush()
+    await w.controller.prompt("use that same motivation")
+    w.flush()
+    expect(w.controller.getModel().queued).toHaveLength(1)
+    /* The daemon's coarse snapshot lands first: the steer is a message now. */
+    w.emit(running([{ role: "user", content: "use that same motivation" }], { steering: [], followUp: [] }))
+    w.flush()
+    expect(w.controller.getModel().queued).toHaveLength(0)
+    expect(userRows(w)).toHaveLength(1)
+    /* Then pi's own event for the same words — not a second turn. */
+    w.emit({ kind: "progress", revision: 3, event: { type: "message_end", message: { role: "user", content: "use that same motivation" } } })
+    w.flush()
+    expect(userRows(w)).toHaveLength(1)
+    /* A message the snapshot does not carry (another client's) still folds. */
+    w.emit({ kind: "progress", revision: 4, event: { type: "message_end", message: { role: "user", content: "from the phone" } } })
+    w.flush()
+    expect(userRows(w).map((row) => row.text)).toEqual(["use that same motivation", "from the phone"])
+  })
+})

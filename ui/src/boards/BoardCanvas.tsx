@@ -160,7 +160,6 @@ const ISLAND_GAP_PX = 16
 /* The tools that put something on the sheet. */
 const DRAWING_TOOLS: ReadonlySet<Tool> = new Set<Tool>(["rect", "diamond", "ellipse", "arrow", "line", "path", "smart", "text"])
 /** Under this sheet width the island wraps to more than one row. */
-const ISLAND_WRAP_BELOW_PX = 400
 /** The room a foot palette (44px presses, its own margins) takes at the sheet's bottom. */
 const ISLAND_PALETTE_RESERVE_PX = 72
 /** What the island measures before it has been measured. */
@@ -1205,6 +1204,8 @@ export function BoardCanvas({
   const sheet = useRef<HTMLDivElement>(null)
   const islandRef = useRef<HTMLDivElement>(null)
   const [islandSize, setIslandSize] = useState(ISLAND_GUESS)
+  const islandNatural = useRef(ISLAND_GUESS.width)
+  const islandWrapped = useRef(false)
   const pan = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null)
   /* Fingers on the sheet, by pointer id, in screen px. Two of them are a
      pinch: the stroke the first began is dropped and the camera follows
@@ -1865,6 +1866,7 @@ export function BoardCanvas({
     const element = islandRef.current
     if (element === null) return
     const rect = element.getBoundingClientRect()
+    if (!islandWrapped.current && rect.width > 0) islandNatural.current = rect.width
     if (rect.width > 0 && rect.height > 0 && (rect.width !== islandSize.width || rect.height !== islandSize.height)) {
       setIslandSize({ width: rect.width, height: rect.height })
     }
@@ -1890,8 +1892,10 @@ export function BoardCanvas({
     /* The tool strip keeps the sheet's foot; the island stops above it. */
     const floor = room.height - islandSize.height - ISLAND_MARGIN_PX - ISLAND_PALETTE_RESERVE_PX
     y = Math.max(ISLAND_MARGIN_PX, Math.min(floor, y))
-    /* A phone-narrow sheet has no row for the whole island: it wraps. */
-    return { left, top: y, narrow: room.width < ISLAND_WRAP_BELOW_PX }
+    /* The island wraps when its one row would not fit the sheet (ledger
+       180 a): the row's natural width is remembered while it stands
+       unwrapped, so the wrapped measure never argues it back. */
+    return { left, top: y, narrow: room.width < islandNatural.current + 2 * ISLAND_MARGIN_PX }
   })()
   const islandRaw = islandModelOf(selectedShapes, (id) => glanceOf(id, resolveSession?.(id), names.current.get(id)).gone)
   /* Delegate… only where an intake can answer it (never in a window of its own). */
@@ -2169,7 +2173,7 @@ export function BoardCanvas({
             link verbs by the box's state · Duplicate · Delete. */}
         {islandPlace === undefined || editor !== undefined ? null : (
           <div ref={islandRef} className="absolute z-[4]" style={{ left: islandPlace.left, top: islandPlace.top }} data-island="">
-            <Island className={islandPlace.narrow ? "h-auto max-w-[calc(100vw-16px)] flex-wrap justify-center gap-y-1 py-1" : undefined}>
+            <Island className={(islandWrapped.current = islandPlace.narrow) ? "h-auto max-w-[calc(100vw-16px)] flex-wrap justify-center gap-y-1 py-1" : undefined}>
               <span className="text-note text-muted">{islandModel.count} selected</span>
               <IslandRule />
               <span className="flex items-center gap-[7px]" role="group" aria-label="Colour">

@@ -51,7 +51,7 @@ describe("opening a linked session", () => {
         session("c-rank"),
       ]),
     ]
-    expect(linkChipOf("c-rank", contexts)).toEqual({ owner: "w-extract", boardId: "proof", board: "diagram-proof", shape: "s2", box: "rank by project" })
+    expect(linkChipOf("c-rank", contexts)).toEqual({ owner: "w-extract", boardId: "proof", board: "diagram-proof", shape: "s2", box: "rank by project", words: "rank by project" })
     expect(linkChipOf("c-spike", contexts)?.box).toBe("s3")
     expect(linkChipOf("w-extract", contexts)).toBeUndefined()
   })

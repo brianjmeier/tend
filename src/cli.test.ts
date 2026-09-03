@@ -9,6 +9,7 @@ import {
   parseArguments,
   runTendCli,
   type CliIo,
+  EXIT_STILL_RUNNING,
 } from "./cli"
 import { TEND_BUILD_ID } from "./wire-vocabulary"
 
@@ -344,5 +345,28 @@ describe("the commands", () => {
     expect(await runTendCli(["--bogus"], world().io)).toBe(EXIT_USAGE)
     expect(await runTendCli([], usage.io)).toBe(EXIT_USAGE)
     expect(await runTendCli(["help"], usage.io)).toBe(EXIT_OK)
+  })
+})
+
+describe("patience (ledger 189)", () => {
+  test("a call the daemon is still working on past the deadline says so — never 'no daemon'", async () => {
+    const err: string[] = []
+    const io: CliIo = {
+      stdout: () => {},
+      stderr: (text) => err.push(text),
+      env: { TEND_SOCKET: "/tmp/test-tend.sock" },
+      invocationId: () => "inv-slow",
+      fetch: async (input) => {
+        const url = new URL(String(input))
+        if (url.pathname === "/v1/health") return Response.json({ status: "ready", buildId: TEND_BUILD_ID })
+        if (url.pathname.endsWith("/tools")) return Response.json(CATALOGUE)
+        return new Promise<Response>(() => {})
+      },
+    }
+    const status = await runTendCli(["call", "sessions.kill", "id=sess-1", "--deadline", "30"], io)
+    expect(status).toBe(EXIT_STILL_RUNNING)
+    expect(err.join("")).toContain("still running")
+    expect(err.join("")).toContain("inv-slow")
+    expect(err.join("")).not.toContain("no daemon")
   })
 })

@@ -99,7 +99,9 @@ export function Trace({
 }
 
 /** A user turn: a paper-deep block, right-aligned; the fork pencil only on
- *  hover (h3). A queued turn is outlined, not filled, and wears its chip. */
+ *  hover (h3). A queued turn is an ordinary bubble with a muted caption
+ *  under it — 'Steering…' / 'Queued…' — that goes when pi reads it
+ *  (Brian's ruling, ledger 65 / the queued-rows ruling). */
 export function UserTurn({
   children,
   queued,
@@ -129,20 +131,18 @@ export function UserTurn({
           onClick={onFork}
         />
       )}
-      <div
-        className={cx(
-          "max-w-[88%] rounded-pane px-3 py-2 text-prose leading-[1.5] text-ink",
-          queued === undefined ? "bg-paper-deep" : "border border-line-strong bg-transparent",
-          queued === "follow-up" && "border-dashed",
-          pending && "opacity-60",
-        )}
-      >
-        {children}
+      <div className="flex max-w-[88%] flex-col items-end">
+        <div
+          className={cx(
+            "rounded-pane bg-paper-deep px-3 py-2 text-prose leading-[1.5] text-ink",
+            pending && "opacity-60",
+          )}
+        >
+          {children}
+        </div>
         {queued === undefined ? null : (
-          <span className="ml-2 inline-flex align-[-3px]">
-            <Chip tone="accent" mono={false}>
-              {queued}
-            </Chip>
+          <span className="mt-[3px] pr-1 text-meta text-faint" data-queued-caption="">
+            {queued === "steer" ? "Steering…" : "Queued…"}
           </span>
         )}
       </div>

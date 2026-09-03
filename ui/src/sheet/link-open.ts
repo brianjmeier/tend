@@ -23,9 +23,17 @@ export type LinkChip = {
   readonly boardId: string
   readonly board: string
   readonly shape: string
-  /** The box's own words — the card's title; the shape id when it has none. */
+  /** The box's own words, clipped for the crumb (ledger 183 a); the shape
+   *  id when it has none. */
   readonly box: string
+  /** The whole first line, for the chip's title. */
+  readonly words: string
 }
+
+const CHIP_WORDS = 24
+
+const clipWords = (words: string): string =>
+  words.length <= CHIP_WORDS ? words : `${words.slice(0, CHIP_WORDS - 1).trimEnd()}…`
 
 const wordsOf = (shape: BoardShape): string | undefined =>
   "text" in shape && typeof shape.text === "string" && shape.text.trim().length > 0
@@ -40,7 +48,8 @@ export const linkChipOf = (sessionId: string, contexts: readonly TendBoardContex
       for (const [boardId, board] of Object.entries(boards)) {
         const shape = board.shapes.find((candidate) => candidate.link?.session === sessionId)
         if (shape === undefined) continue
-        return { owner: session.id, boardId, board: board.name ?? boardId, shape: shape.id, box: wordsOf(shape) ?? shape.id }
+        const words = wordsOf(shape) ?? shape.id
+        return { owner: session.id, boardId, board: board.name ?? boardId, shape: shape.id, box: clipWords(words), words }
       }
     }
   }

@@ -459,6 +459,9 @@ export const createChatController = (
     return false
   }
 
+  const countUser = (entries: readonly ChatEntry[], text: string): number =>
+    entries.filter((entry) => entry.kind === "user" && entry.text === text).length
+
   const queueTexts = (items: unknown[]): string[] =>
     items.map((item) => {
       if (typeof item === "string") return item
@@ -813,8 +816,12 @@ export const createChatController = (
         if (message === undefined) break
         if (message.role === "user") {
           /* The agent read it: the transcript copy (or the queued one)
-             yields to the confirmed message. */
-          retireLocal(textOf(message.content))
+             yields to the confirmed message. When no copy is left to
+             retire and the snapshot ALREADY confirmed these words (a
+             mid-run snapshot beat the event), folding them again would
+             print the turn twice — so the fold is skipped. */
+          const text = textOf(message.content)
+          if (!retireLocal(text) && countUser(confirmed, text) > countUser(folded, text)) break
         }
         if (message.role === "assistant") {
           live = null

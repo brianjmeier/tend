@@ -10,6 +10,7 @@ import {
   buildContextViewStyles,
   contextViewStylesSnippet,
   scanStyleCandidates,
+  withoutRootTokens,
 } from "./context-view-styles"
 
 const writeStyleFixture = () => {
@@ -31,6 +32,32 @@ const writeStyleFixture = () => {
     viewPath: join(contextDirectory, "tend.view.tsx"),
   }
 }
+
+describe("a view's sheet never redefines the app's tokens (ledger 188)", () => {
+  test("every :root / :host rule is dropped, inside a layer too; the utilities stay", () => {
+    const css = [
+      "@layer theme{:root,:host{--color-paper:#fff;--color-red:#c2453a}}",
+      "@layer base{:root{color-scheme:light}*{box-sizing:border-box}}",
+      ":root[data-appearance=dark]{--color-paper:#000}",
+      "@font-face{font-family:Geist;src:url(a.woff2)}",
+      "@media (prefers-reduced-motion){.a{transition:none}}",
+      ".mt-7{margin-top:1.75rem}",
+    ].join("\n")
+    const kept = withoutRootTokens(css)
+    expect(kept).not.toMatch(/:root|:host/)
+    expect(kept).toContain("*{box-sizing:border-box}")
+    expect(kept).toContain("@font-face{font-family:Geist;src:url(a.woff2)}")
+    expect(kept).toContain("@media (prefers-reduced-motion){.a{transition:none}}")
+    expect(kept).toContain(".mt-7{margin-top:1.75rem}")
+  })
+
+  test("a compiled sheet carries the utilities and no token block", async () => {
+    const { contextDirectory } = writeStyleFixture()
+    const { css } = await buildContextViewStyles(contextDirectory)
+    expect(css).toContain("mt-7")
+    expect(css).not.toMatch(/:root|:host/)
+  })
+})
 
 describe("context-authored view styles", () => {
   test("scans source files in relative-path order while excluding hidden dependency trees", async () => {
@@ -242,7 +269,10 @@ describe("context-authored view styles", () => {
 
   test("applies the socket size limit after embedding the stylesheet", async () => {
     const { contextDirectory, viewPath } = writeStyleFixture()
-    const filler = "x".repeat(MAXIMUM_CONTEXT_VIEW_BYTES - 850)
+    /* Just under the limit as bare JavaScript; the embedded sheet — small
+       now that a view's sheet carries no token block (ledger 188) — tips
+       it over. */
+    const filler = "x".repeat(MAXIMUM_CONTEXT_VIEW_BYTES - 400)
     writeFileSync(
       viewPath,
       [
