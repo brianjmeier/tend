@@ -110,12 +110,19 @@ function NavRow({
   )
 }
 
+/** The strip the window's traffic lights ride (ledger 128): the drag
+ *  region, nothing drawn in it. */
+function WindowInset({ height }: { readonly height: number }) {
+  return height === 0 ? null : <div className="flex-none" style={{ height }} data-tauri-drag-region="" data-window-inset="" />
+}
+
 export function Sidebar({
   sections,
   inbox,
   activeTab,
   machines,
   openMenu,
+  inset = 0,
   handlers: h,
 }: {
   readonly sections: readonly SidebarSectionModel[]
@@ -123,6 +130,8 @@ export function Sidebar({
   readonly inbox?: number
   readonly activeTab: string | null
   readonly machines: number
+  /** The top inset the window's traffic lights ride, px (0 = none). */
+  readonly inset?: number
   /** The section whose ⋯ is open. */
   readonly openMenu: string | null
   readonly handlers: SidebarHandlers
@@ -141,7 +150,8 @@ export function Sidebar({
       aria-label="Sidebar"
       className="flex w-[244px] flex-none flex-col overflow-hidden border-r border-line bg-paper-deep px-2 pb-2"
     >
-      <div className="flex h-11 flex-none items-center gap-2 pl-[10px] pr-1">
+      <WindowInset height={inset} />
+      <div className="flex h-11 flex-none items-center gap-2 pl-[10px] pr-1" data-tauri-drag-region="">
         <span className="font-hand text-wordmark font-semibold text-ink">Tend</span>
         <span className="flex-1" />
         <IconButton name="panel_left" label="Collapse" size={15} onClick={h.onCollapse} />
@@ -252,11 +262,13 @@ export function SidebarRail({
   sections,
   inbox,
   activeTab,
+  inset = 0,
   handlers: h,
 }: {
   readonly sections: readonly SidebarSectionModel[]
   readonly inbox?: number
   readonly activeTab: string | null
+  readonly inset?: number
   readonly handlers: Pick<SidebarHandlers, "onCollapse" | "onJump" | "onInbox" | "onHome" | "onSettings" | "onOpenPage">
 }) {
   const cell = (name: Parameters<typeof IconButton>[0]["name"], label: string, onClick: () => void, active = false, size = 18) => (
@@ -267,7 +279,8 @@ export function SidebarRail({
       aria-label="Sidebar"
       className="flex w-14 flex-none flex-col items-center gap-1 overflow-hidden border-r border-line bg-paper-deep py-2"
     >
-      <span className="mb-[6px] font-hand text-[19px] font-semibold text-ink">T</span>
+      <WindowInset height={inset} />
+      <span className="mb-[6px] font-hand text-[19px] font-semibold text-ink" data-tauri-drag-region="">T</span>
       {cell("search", "Jump to…", h.onJump)}
       <span aria-hidden="true" className="my-1 h-px w-6 bg-line" />
       <span className="relative inline-flex">

@@ -66,7 +66,6 @@ export type ContextMenuFacts = {
   readonly adrift?: { readonly declared: string; readonly liveSessions: number }
   readonly pending: boolean
   readonly resting: number
-  readonly local: boolean
   readonly prs?: {
     readonly reviewing: boolean
     readonly fixing: boolean
@@ -79,8 +78,6 @@ export type ContextMenuVerbs = {
   readonly release: () => void
   readonly reload: () => void
   readonly archiveResting: () => void
-  readonly reveal: () => void
-  readonly copyPath: () => void
   readonly openPage: () => void
   readonly closeTab: () => void
   readonly prs?: {
@@ -99,7 +96,7 @@ export const contextMenuItems = (
   ...(facts.adrift === undefined
     ? facts.machine === undefined
       ? []
-      : [{ label: "Machine", fact: facts.machine, disabled: true, title: "Held where the definition declares" }]
+      : [{ label: "Machine", fact: facts.machine, inert: true }]
     : [
         {
           label: `Release from ${facts.machine ?? "here"}`,
@@ -128,9 +125,7 @@ export const contextMenuItems = (
     title: facts.resting === 0 ? "Nothing is resting" : undefined,
     onSelect: verbs.archiveResting,
   },
-  facts.local
-    ? { label: "Reveal in Finder", onSelect: verbs.reveal }
-    : { label: "Copy path", onSelect: verbs.copyPath },
+  /* Reveal in Finder / Copy path were dropped (ledger 106, Brian's ruling). */
   facts.from === "sidebar"
     ? { label: "Open page", onSelect: verbs.openPage }
     : { label: "Close tab", fact: "⌘W", onSelect: verbs.closeTab },

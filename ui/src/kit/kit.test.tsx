@@ -20,6 +20,7 @@ import {
   PaneTab,
   PaneTabs,
   Plate,
+  PrRow,
   Press,
   Row,
   StateDot,
@@ -304,5 +305,32 @@ describe("confirm", () => {
     expect(confirmed).toBe(0)
     fireEvent.click(view.getByRole("button", { name: "Kill" }))
     expect(confirmed).toBe(1)
+  })
+})
+
+describe("rows at the drawn pane width (slice 4 fixes)", () => {
+  test("a PR line's fold chip sits after the title, outside the facts line (ledger 144)", () => {
+    const view = render(
+      <PrRow
+        number={3075}
+        title="ADR Approval Gate"
+        age="28h"
+        facts={[{ text: "changes requested", tone: "amber" }, { text: "conflict", tone: "muted" }]}
+        chip={<button type="button">1 stacked</button>}
+        verb="Watch"
+      />,
+    )
+    const chip = view.getByRole("button", { name: "1 stacked" })
+    const title = view.getByText("ADR Approval Gate")
+    /* The chip shares the title's line, never the facts' truncating span. */
+    expect(chip.parentElement?.parentElement).toBe(title.parentElement)
+    expect(view.getByText("changes requested").closest("div")?.contains(chip)).toBe(false)
+  })
+
+  test("a row's grid keeps a minimum for the hand line (ledger 136)", () => {
+    const view = render(<Row name="Extract" state="working" word="working" age="2h" hand="ranking by project now" />)
+    const row = view.getByText("Extract").closest(".group")
+    expect(row?.className).toContain("minmax(80px,1fr)")
+    expect(row?.className).toContain("minmax(160px,1fr)")
   })
 })

@@ -11,7 +11,7 @@
 import { useCallback, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
-import { Icon, type IconName } from "./icons"
+import type { IconName } from "./icons"
 import { Menu, type MenuItem } from "./overlays"
 import { FOCUS_RING, Kbd, Press } from "./primitives"
 import { useDismiss } from "./use-dismiss"
@@ -106,22 +106,24 @@ export function IntakeText({
   value,
   placeholder,
   autoFocus,
-  rows = 3,
+  rows,
   onInput,
 }: {
   readonly value: string
   readonly placeholder?: string
   readonly autoFocus?: boolean
+  /** Absent: the drawn 72px box. */
   readonly rows?: number
   readonly onInput: (value: string) => void
 }) {
   return (
     <textarea
-      className="min-h-[72px] w-full resize-none rounded-card border border-line-strong bg-card px-[10px] py-2 font-sans text-prose leading-[1.5] text-ink outline-none placeholder:text-faint"
+      /* The drawn box is 72px tall: no rows, the minimum is the height. */
+      className="h-[72px] min-h-[72px] w-full resize-none rounded-card border border-line-strong bg-card px-[10px] py-2 font-sans text-prose leading-[1.5] text-ink outline-none placeholder:text-faint"
       value={value}
       placeholder={placeholder}
       autoFocus={autoFocus}
-      rows={rows}
+      {...(rows === undefined ? {} : { rows })}
       onInput={(event) => onInput((event.target as HTMLTextAreaElement).value)}
     />
   )
@@ -170,6 +172,7 @@ export function IntakeChoice({
 }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement | null>(null)
+  const pressRef = useRef<HTMLButtonElement | null>(null)
   const inside = useCallback((target: EventTarget | null) => target instanceof Node && root.current?.contains(target) === true, [])
   const close = useCallback(() => setOpen(false), [])
   useDismiss(open, inside, close)
@@ -181,16 +184,28 @@ export function IntakeChoice({
     },
   }))
   return (
-    <div ref={root} className="relative">
+    <div
+      ref={root}
+      className="relative"
+      /* Esc closes the menu first (h3); the intake hears the next one. */
+      onKeyDownCapture={(event) => {
+        if (!open || event.key !== "Escape") return
+        event.preventDefault()
+        event.stopPropagation()
+        setOpen(false)
+        pressRef.current?.focus()
+      }}
+    >
       <Press
+        ref={pressRef}
         kind="quiet"
         size="sm"
         {...(icon === undefined ? {} : { icon })}
-        className={cx("max-w-full", FOCUS_RING)}
+        /* Full column width, no chevron, as drawn (ledger 131). */
+        className={cx("w-full max-w-full", FOCUS_RING)}
         onClick={() => setOpen((held) => !held)}
       >
         <span className="truncate">{value}</span>
-        <Icon name="chevron_d" size={11} className="text-faint" />
       </Press>
       {open ? (
         <div className="absolute left-0 top-[28px] z-[30]">

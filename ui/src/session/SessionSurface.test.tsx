@@ -109,6 +109,25 @@ describe("the composer", () => {
     expect(box.value).toBe("")
   })
 
+  test("/model and /effort stay beside the chips (ledger 60): they open the model menu and the thinking popover, never a prompt", async () => {
+    const { view, spoken } = mount({ status: "idle", messages: [] })
+    await waitFor(() => expect(view.getByText("settled")).toBeDefined())
+    const box = field(view)
+    /* The '/' rows list them; the first Enter completes the row, the
+       second runs it. */
+    fireEvent.input(box, { target: { value: "/model" } })
+    expect(view.getByRole("option", { name: /^\/model/ })).toBeDefined()
+    fireEvent.keyDown(box, { key: "Enter" })
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(view.getByRole("menu", { name: "Model" })).toBeDefined())
+    fireEvent.keyDown(box, { key: "Escape" })
+    fireEvent.input(box, { target: { value: "/effort" } })
+    fireEvent.keyDown(box, { key: "Enter" })
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(view.getByRole("dialog", { name: "Thinking level" })).toBeDefined())
+    expect(spoken.prompts).toEqual([])
+  })
+
   test("Tab queues the draft as a follow-up only while a run is live; idle it does nothing", async () => {
     const live = mount({ status: "running", messages: [{ role: "user", content: "go" }] })
     await waitFor(() => expect(live.view.getByRole("button", { name: "Stop" })).toBeDefined())

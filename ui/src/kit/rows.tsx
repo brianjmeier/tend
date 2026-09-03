@@ -153,7 +153,10 @@ export function Row({
     <>
       <div
         className={cx(
-          "group relative grid h-[38px] grid-cols-[14px_minmax(200px,1.1fr)_110px_minmax(0,1fr)_auto_40px_auto] items-center gap-3 rounded-press border-b border-line pr-2 hover:bg-hover",
+          /* The name and the hand share the room: the hand keeps 80px at the
+             drawn 636px pane instead of collapsing under chips · age · verbs
+             (ledger 136 a). */
+          "group relative grid h-[38px] grid-cols-[14px_minmax(160px,1fr)_110px_minmax(80px,1fr)_auto_40px_auto] items-center gap-3 rounded-press border-b border-line pr-2 hover:bg-hover",
           child ? "pl-[34px]" : "pl-3",
           hovered && "bg-hover",
           onOpen !== undefined && editing === undefined && "cursor-pointer",
@@ -260,6 +263,7 @@ export function PrRow({
   title,
   age,
   facts,
+  chip,
   working,
   hovered,
   verb = "Watch",
@@ -271,6 +275,9 @@ export function PrRow({
   readonly title: string
   readonly age: string
   readonly facts: readonly PrFact[]
+  /** The fold chip ('1 stacked' · 'N inside'): after the title, never in
+   *  the truncating facts line, never under the hover verb (ledger 144 a). */
+  readonly chip?: ReactNode
   /** A live Tend lane on it: the 2px green left rail. */
   readonly working?: boolean
   readonly hovered?: boolean
@@ -291,7 +298,10 @@ export function PrRow({
     >
       <span className="w-[42px] font-mono text-fact text-faint">{`#${number}`}</span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-row-title font-medium text-ink">{title}</div>
+        <div className="flex min-w-0 items-center">
+          <span className="truncate text-row-title font-medium text-ink">{title}</span>
+          {chip === undefined ? null : <span className="flex-none">{chip}</span>}
+        </div>
         <div className="truncate text-meta">
           {facts.map((fact, index) => (
             <span key={index}>

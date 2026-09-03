@@ -1,0 +1,17 @@
+import { describe, expect, test } from "bun:test"
+
+import { RAIL_STRIP_INSET, stripInsetOf, TRAFFIC_LIGHT_INSET, windowInsetOf } from "./window-chrome"
+
+describe("the window inset", () => {
+  test("only the Tauri shell reserves the traffic lights' strip", () => {
+    expect(windowInsetOf("tauri")).toBe(TRAFFIC_LIGHT_INSET)
+    expect(windowInsetOf(undefined)).toBe(0)
+    expect(windowInsetOf("browser")).toBe(0)
+  })
+
+  test("the first strip clears the lights only while the rail is folded under the Tauri shell", () => {
+    expect(stripInsetOf("tauri", true)).toBe(RAIL_STRIP_INSET)
+    expect(stripInsetOf("tauri", false)).toBe(0)
+    expect(stripInsetOf(undefined, true)).toBe(0)
+  })
+})

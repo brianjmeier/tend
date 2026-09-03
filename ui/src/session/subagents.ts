@@ -141,47 +141,17 @@ export const delegationsOf = (entry: ChatEntry): readonly (string | null)[] => {
   })
 }
 
-/** Children by the entry they print under — after the agent's NEXT WORDS
- *  about the delegation (a tool call splits pi's messages, so the sentence
- *  that follows the call is its own entry; page 1 Subagents: 'Delegated
- *  both.' then every row). Every call before those words is claimed by
- *  the same sentence; a turn that ends without words prints them under the
- *  last call. Whatever no entry claims prints after the last turn. */
+/** Where child rows print: ALWAYS at the transcript's end, in roster order
+ *  (Brian's ruling on ledger 56 — (c); page 1 Subagents draws them after
+ *  'Delegated both.'). Nothing hangs under an entry any more; the shape
+ *  stays so the surface's rendering needs no change. */
 export const placeChildren = (
-  entries: readonly ChatEntry[],
+  _entries: readonly ChatEntry[],
   children: readonly SubagentFacts[],
-): { readonly under: ReadonlyMap<string, readonly SubagentFacts[]>; readonly rest: readonly SubagentFacts[] } => {
-  const unplaced = [...children]
-  const under = new Map<string, SubagentFacts[]>()
-  let held: SubagentFacts[] = []
-  let anchor: string | null = null
-  const settle = () => {
-    if (anchor !== null && held.length > 0) under.set(anchor, [...(under.get(anchor) ?? []), ...held])
-    held = []
-    anchor = null
-  }
-  for (const entry of entries) {
-    if (entry.kind === "user") {
-      settle()
-      continue
-    }
-    const slots = delegationsOf(entry)
-    if (slots.length > 0) {
-      anchor = entry.key
-      for (const slot of slots) {
-        const at = slot === null ? (unplaced.length > 0 ? 0 : -1) : unplaced.findIndex((child) => child.slot === slot)
-        if (at !== -1) held.push(unplaced.splice(at, 1)[0]!)
-      }
-      continue
-    }
-    if (held.length > 0 && entry.kind === "assistant" && entry.textParts.some((text) => text.trim() !== "")) {
-      anchor = entry.key
-      settle()
-    }
-  }
-  settle()
-  return { under, rest: unplaced }
-}
+): { readonly under: ReadonlyMap<string, readonly SubagentFacts[]>; readonly rest: readonly SubagentFacts[] } => ({
+  under: new Map(),
+  rest: [...children],
+})
 
 /** Every child session the roster names, with its parent and whether it is
  *  still at work (running or pending): the sidebar hangs LIVE children under

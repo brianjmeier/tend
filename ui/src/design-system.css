@@ -56,10 +56,10 @@
   --color-accent: #5b63c9;
   --color-accent-wash: rgb(91 99 201 / 9%);
   --color-accent-text: #4a52b8;
-  --color-green: #3d8b52;
+  --color-green: #387f4b;
   --color-amber: #a06b0d;
-  --color-red: #c2453a;
-  --color-red-wash: rgb(194 69 58 / 8%);
+  --color-red: #b94237;
+  --color-red-wash: rgb(185 66 55 / 8%);
   --color-hover: rgb(26 26 28 / 4%);
   --color-selected: rgb(26 26 28 / 6%);
   /* legacy colour names — aliases onto the roles above, old screens only */

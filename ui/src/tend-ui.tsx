@@ -66,7 +66,7 @@ import type {
   TendMessageAuthor,
   TendSessionMessage,
 } from "./client"
-import { Intake as KitIntake, Press as KitPress, useDismiss, type IconName as KitIconName } from "./kit"
+import { EmptyState as KitEmptyState, Intake as KitIntake, Press as KitPress, useDismiss, type IconName as KitIconName } from "./kit"
 import type { FrameKind } from "../../src/wire-vocabulary"
 
 /* The atoms and facts this library leans on are part of its surface: a copy
@@ -199,15 +199,27 @@ export type RegionProps<Region = unknown, Card = unknown> = {
  *  as a new tab there (⌘-click). */
 export type SessionOpening = "replace" | "beside" | "tab"
 
+/** What an intake opens with when the shell asks for it: the goal
+ *  prefilled from a shape's text, and the shape to link at spawn (h4
+ *  'delegate from a shape'; the daemon's SpawnLink). */
+export type IntakePrefill = {
+  readonly goal?: string
+  readonly link?: { readonly session: string; readonly board: string; readonly shape: string }
+}
+export type IntakeRequest = { readonly id: number; readonly prefill?: IntakePrefill }
+
 export type RegionStage = {
   /** The shell's hands on a session row (h5): open, and the same ⋯ menu the
    *  session header carries, anchored at the row's press. Absent in a
    *  harness or on the phone. */
   readonly openSession?: (sessionId: string, how: SessionOpening) => void
   readonly sessionMenu?: (sessionId: string, at: { readonly x: number; readonly y: number }) => void
-  /** Bumps when the shell asks the page to open its intake (⌘K 'New
-   *  worker…', ledger 33); the view's `RegionIntake` listens. */
-  readonly intakeRequest?: number
+  /** Standing while the shell asks the page to open its intake (⌘K 'New
+   *  worker…', ledger 33; Delegate… from a shape, h4): the view's
+   *  `RegionIntake` opens on it and consumes it, so a request present at
+   *  mount is never stale (ledger 142). */
+  readonly intakeRequest?: IntakeRequest
+  readonly consumeIntake?: () => void
   /** The key this region has on the stage, or null while nothing of its
    *  own is staged. */
   key: string | null
@@ -385,8 +397,10 @@ export interface TendViewRuntime {
   /** How `RegionTitle` reports its slot element to the shell. Must be
    *  referentially stable — it is passed straight through as a ref. */
   readonly onTitleActions?: (element: HTMLElement | null) => void
-  /** The shell's request to open the page's intake (a counter; ledger 33). */
-  readonly intakeRequest?: number
+  /** The shell's standing request to open the page's intake (ledger 33),
+   *  consumed by `RegionIntake` once it opens. */
+  readonly intakeRequest?: IntakeRequest
+  readonly consumeIntake?: () => void
 }
 
 const RuntimeContext = createContext<TendViewRuntime | undefined>(undefined)
@@ -2148,6 +2162,8 @@ export function RegionIntake({
   submitIcon,
   canSubmit = true,
   onSubmit,
+  onRequest,
+  openRequest,
   children,
 }: {
   /** The primary press's word: New worker · Open shell · Send a Toolwright · New plan. */
@@ -2160,22 +2176,39 @@ export function RegionIntake({
   readonly canSubmit?: boolean
   /** Resolves to close; rejects with the refusal, printed under the fields. */
   readonly onSubmit: () => Promise<unknown>
+  /** The shell opened the intake: what it asked the fields to start with
+   *  (a goal from a shape, the shape to link at spawn) — the view's fields
+   *  are the view's, so it fills them. */
+  readonly onRequest?: (prefill: IntakePrefill | undefined) => void
+  /** The view's own ask to open the intake (the empty state's + verb,
+   *  h8): bumps open it. */
+  readonly openRequest?: number
   /** The fields. */
   readonly children: ReactNode
 }) {
-  const { titleActions, addsSessions, intakeRequest } = useRuntime()
+  const { titleActions, addsSessions, intakeRequest, consumeIntake } = useRuntime()
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [refusal, setRefusal] = useState<string | undefined>()
   const card = useRef<HTMLDivElement | null>(null)
   const press = useRef<HTMLButtonElement | null>(null)
-  const answered = useRef(intakeRequest ?? 0)
+  /* A standing request opens the intake and is consumed — present at
+     mount or arriving later alike (ledger 142). */
+  const onRequestRef = useRef(onRequest)
+  onRequestRef.current = onRequest
   useEffect(() => {
-    if (intakeRequest !== undefined && intakeRequest > answered.current) {
-      answered.current = intakeRequest
+    if (intakeRequest === undefined) return
+    setOpen(true)
+    onRequestRef.current?.(intakeRequest.prefill)
+    consumeIntake?.()
+  }, [intakeRequest, consumeIntake])
+  const opened = useRef(openRequest ?? 0)
+  useEffect(() => {
+    if (openRequest !== undefined && openRequest > opened.current) {
+      opened.current = openRequest
       setOpen(true)
     }
-  }, [intakeRequest])
+  }, [openRequest])
   const close = useCallback(() => setOpen(false), [])
   const insideIntake = useCallback(
     (target: EventTarget | null) =>
@@ -2422,9 +2455,11 @@ export function RegionFrame() {
   )
 }
 
-/** What a region with nothing in it says. */
+/** What a region with nothing in it says: the kit's empty state (h8 —
+ *  icon · one line; a view with an intake adds its + verb through
+ *  `tend/kit`'s EmptyState). */
 export function EmptyState({ children }: { readonly children?: ReactNode }) {
-  return <p className="empty-context">{children ?? "No active sessions."}</p>
+  return <KitEmptyState icon="leaf">{children ?? "No sessions"}</KitEmptyState>
 }
 
 /* ————— sessions ————— */

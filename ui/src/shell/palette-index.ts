@@ -23,6 +23,8 @@ export type PaletteRun =
   | { readonly kind: "new-session"; readonly contextId: string }
   | { readonly kind: "add-context" }
   | { readonly kind: "reload" }
+  /** Keep the tree as it stands as Home (ledger 51 b). */
+  | { readonly kind: "save-home" }
 
 export type PaletteEntry = {
   readonly id: string
@@ -108,6 +110,7 @@ export const paletteSections = (
         sub: context.title,
         run: { kind: "new-session" as const, contextId: context.id },
       })),
+    { id: "save-home", icon: "home", label: "Save layout as Home", sub: "the panes as they stand", run: { kind: "save-home" } },
     { id: "add-context", icon: "plus", label: "Add a context", run: { kind: "add-context" } },
     ...(world.pending > 0
       ? [{ id: "reload", icon: "refresh" as const, label: "Reload contexts", sub: `${world.pending} outdated`, run: { kind: "reload" as const } }]

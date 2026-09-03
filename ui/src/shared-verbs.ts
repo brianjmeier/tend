@@ -12,6 +12,7 @@ import { decodeGatewayStatus } from "../../src/phone-gateway-wire"
 import { decodeInbox } from "./board-stream"
 import type {
   TendBoardViewerFace,
+  TendArchiveListing,
   TendArchivedSession,
   TendArchivedBoard,
   TendBoardPresencePort,
@@ -48,6 +49,20 @@ const decodeViewerFace = (
 }
 
 export type ProcedureCall = (name: string, body: object) => Promise<unknown>
+
+const decodeArchiveListing = (value: unknown): TendArchiveListing => ({
+  sessions: decodeArchivedSessions(value),
+  /* Older daemons answer no `unreachable`; a malformed entry is skipped,
+     never a refused listing. */
+  unreachable:
+    isObject(value) && Array.isArray(value.unreachable)
+      ? value.unreachable.flatMap((entry) =>
+          isObject(entry) && typeof entry.machineId === "string" && typeof entry.detail === "string"
+            ? [{ machineId: entry.machineId, detail: entry.detail }]
+            : [],
+        )
+      : [],
+})
 
 const decodeArchivedSessions = (
   value: unknown,
@@ -240,6 +255,8 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
         decodeMailboxPage(await call("sessions.messages", { id, afterRevision })),
       archived: async () =>
         decodeArchivedSessions(await call("sessions.archived", {})),
+      archiveListing: async () =>
+        decodeArchiveListing(await call("sessions.archived", {})),
     },
     inbox: {
       list: async () => {

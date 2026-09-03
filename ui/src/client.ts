@@ -339,6 +339,14 @@ export interface TendArchivedSession {
   readonly displayName: string
 }
 
+/** The archive as `sessions.archived` answers it: every archived session
+ *  the daemon could list, and the machines it could not reach — named,
+ *  never hidden (h8: an unreachable machine never empties the page). */
+export interface TendArchiveListing {
+  readonly sessions: readonly TendArchivedSession[]
+  readonly unreachable: readonly { readonly machineId: string; readonly detail: string }[]
+}
+
 /** One closed board as the Archive drawer reads it. */
 export interface TendArchivedBoard {
   readonly sessionId: string
@@ -379,6 +387,9 @@ export interface TendSessionVerbsPort {
   ) => Promise<TendMailboxPage>
   /** The document's archive, read whole — what the Session-history drawer lists. */
   readonly archived: () => Promise<readonly TendArchivedSession[]>
+  /** The same read with the unreachable machines named; absent on a port
+   *  that cannot name them (a fake, the phone's daemonless stand-in). */
+  readonly archiveListing?: () => Promise<TendArchiveListing>
 }
 
 // ---------------------------------------------------------------------------

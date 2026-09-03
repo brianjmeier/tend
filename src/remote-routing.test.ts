@@ -704,11 +704,12 @@ test("a live local session routes local while an archive-owning machine is unrea
   ).resolves.toEqual({ accepted: true })
   expect(localCalls).toEqual(["sessions.kill", "board.read", "sessions.prompt"])
 
-  /* The listing itself still refuses: an archive list missing a machine would
-     be a lie. */
-  await expect(routed.procedures["sessions.archived"]!({})).rejects.toThrow(
-    `The machine "${machineId}" is unreachable.`,
-  )
+  /* The listing answers what it can reach and names the machine it cannot
+     (h8): the local archive never goes dark because a remote is down. */
+  await expect(routed.procedures["sessions.archived"]!({})).resolves.toEqual({
+    sessions: [],
+    unreachable: [{ machineId, detail: `The machine "${machineId}" is unreachable.` }],
+  })
 })
 
 test("a session live only on an unreachable machine still refuses, never falling through", async () => {
@@ -1199,6 +1200,7 @@ test("remote archives merge into the global read and restore routes back to thei
     sessions: [
       { contextId: "workers", id: "archived-remote", displayName: "Old" },
     ],
+    unreachable: [],
   })
   await routed.procedures["sessions.restore"]!({ id: "archived-remote" })
   expect(remoteCalls.at(-1)).toEqual({
@@ -1284,6 +1286,7 @@ test("archive refresh starts every remote read together and collects in stable m
         displayName: "brian@two.internal",
       },
     ],
+    unreachable: [],
   })
   merger.stop()
 })
@@ -1507,10 +1510,12 @@ test("duplicate rows of one archive identity keep a stable drawer representative
 
   await expect(routed.procedures["sessions.archived"]!({})).resolves.toEqual({
     sessions: [representative],
+    unreachable: [],
   })
   remoteArchived.reverse()
   await expect(routed.procedures["sessions.archived"]!({})).resolves.toEqual({
     sessions: [representative],
+    unreachable: [],
   })
   await expect(
     routed.procedures["sessions.restore"]!({ id: "duplicate-archive" }),
@@ -1645,6 +1650,7 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
         displayName: "Archived locally",
       },
     ],
+    unreachable: [],
   })
   await expect(
     routed.procedures["sessions.restore"]!(
@@ -1870,4 +1876,20 @@ test("boards.archived follows the conversation it reads; an agent's own is local
     { name: "boards.archived", input: { session: "session-local" } },
     { name: "boards.archived", input: {} },
   ])
+})
+
+test("the archive lists what it can reach and names the machine it cannot (h8)", async () => {
+  const machineId = "brian@dev.internal"
+  const { routed } = world({
+    localArchived: [{ contextId: "local", id: "archived-local", displayName: "Kept" }],
+    remoteRpc: async (name) => {
+      if (name === "sessions.archived") throw new MachineUnavailable({ machineId })
+      return { remote: name }
+    },
+  })
+
+  await expect(routed.procedures["sessions.archived"]!({})).resolves.toEqual({
+    sessions: [{ contextId: "local", id: "archived-local", displayName: "Kept" }],
+    unreachable: [{ machineId, detail: `The machine "${machineId}" is unreachable.` }],
+  })
 })

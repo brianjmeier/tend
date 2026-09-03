@@ -66,6 +66,9 @@ const LOCAL_COMMANDS: readonly PiCommandInfo[] = [
   { name: "fork", description: "Branch from a previous message", source: "extension" },
   { name: "compact", description: "Compact the context", source: "extension" },
   { name: "reload", description: "Reload extensions and resources", source: "extension" },
+  /* The old rows stay beside the chips and ⌥↑/⌥↓ (ledger 60). */
+  { name: "model", description: "Choose the model", source: "extension" },
+  { name: "effort", description: "Set the thinking level", source: "extension" },
 ]
 
 /* What each conversation's agent last saw of its boards (Q20b): renderer
@@ -435,6 +438,14 @@ function Connected({
     }
     if (words === "/reload") {
       void controller.reload().then(refresh, () => {})
+      return true
+    }
+    if (words === "/model") {
+      setPopover("model")
+      return true
+    }
+    if (words === "/effort") {
+      setPopover("level")
       return true
     }
     return false

@@ -94,7 +94,7 @@ describe("where a delegation happened", () => {
     expect(delegationsOf(entry)).toEqual(["s-rank", null])
   })
 
-  test("children print after the agent's next words about the delegation; the rest after the last turn", () => {
+  test("children print at the transcript's end in roster order (ledger 56 c)", () => {
     const sessions = new Map<string, TendBoardSession>()
     const children = childrenOf(roster, "p", sessions, NOW)
     const entries: ChatEntry[] = [
@@ -104,33 +104,22 @@ describe("where a delegation happened", () => {
       { kind: "user", key: "u1", text: "go on", imageCount: 0, local: false, entryId: null },
       assistant("a4", []),
     ]
+    /* Ledger 56 (c): every child at the end, in roster order — nothing
+       hangs under a call or under the agent's words. */
     const placed = placeChildren(entries, children)
-    expect(placed.under.get("a1")).toBeUndefined()
-    expect(placed.under.get("a2")?.map((child) => child.slot)).toEqual(["s-deadline", "s-rank"])
-    expect(placed.under.get("a3")).toBeUndefined()
-    expect(placed.rest.map((child) => child.slot)).toEqual(["s-spike"])
+    expect(placed.under.size).toBe(0)
+    expect(placed.rest.map((child) => child.slot)).toEqual(children.map((child) => child.slot))
   })
 
-  test("two calls in separate entries both wait for the next words (page 1: 'Delegated both.' then every row)", () => {
-    const children = childrenOf(roster, "p", new Map(), NOW)
-    const entries: ChatEntry[] = [
-      assistant("a1", [{ command: "actions.workers.delegate", result: JSON.stringify({ slot: "s-rank" }) }]),
-      assistant("a2", [{ command: "actions.workers.delegate", result: JSON.stringify({ slot: "s-deadline" }) }]),
-      said("a3", "Delegated both."),
-    ]
-    const placed = placeChildren(entries, children)
-    expect(placed.under.get("a1")).toBeUndefined()
-    expect(placed.under.get("a2")).toBeUndefined()
-    expect(placed.under.get("a3")?.map((child) => child.slot)).toEqual(["s-rank", "s-deadline"])
-  })
-
-  test("a delegation the turn never speaks about prints under the call itself", () => {
+  test("a delegation the turn never speaks about prints at the end too", () => {
     const children = childrenOf(roster, "p", new Map(), NOW)
     const entries: ChatEntry[] = [
       assistant("a1", [{ command: "actions.workers.delegate", result: JSON.stringify({ slot: "s-rank" }) }]),
       { kind: "user", key: "u1", text: "go on", imageCount: 0, local: false, entryId: null },
     ]
-    expect(placeChildren(entries, children).under.get("a1")?.map((child) => child.slot)).toEqual(["s-rank"])
+    const placed = placeChildren(entries, children)
+    expect(placed.under.get("a1")).toBeUndefined()
+    expect(placed.rest.map((child) => child.slot)).toContain("s-rank")
   })
 
   test("the roster names every child's parent and whether it is still at work", () => {

@@ -220,6 +220,13 @@ const decodeList = (
 
 /** Start independent machine reads together, join every admitted read, then
  * preserve declaration order or report its first failure. */
+/** What `sessions.archived` answers: every archived session the daemon
+ *  could list, and the machines it could not reach — named, never hidden. */
+type ArchiveListing = {
+  sessions: unknown[]
+  unreachable: { machineId: string; detail: string }[]
+}
+
 const settleInOrder = async <Value>(
   operations: readonly Promise<Value>[],
 ): Promise<Value[]> => {
@@ -247,14 +254,16 @@ export const createRemoteProcedureRouter = (options: {
   const archivedOwners = new Map<string, readonly ArchiveOwner[]>()
   /* `tolerateUnavailable`: a routing lookup treats an unreachable machine's
      archived claims as unknown rather than as a veto — a session live here
-     still routes here while a remote is down. The user-facing listing keeps
-     the failure: an archive list missing a machine would be a lie. */
+     still routes here while a remote is down. The user-facing listing
+     tolerates too, and NAMES every machine it could not reach beside the
+     sessions it could list (`unreachable`): an archive that goes dark
+     whole because one machine is down would hide the local rows (h8). */
   let collectArchived:
     | ((
         input: unknown,
         execution?: ProcedureExecutionContext,
         tolerateUnavailable?: boolean,
-      ) => Promise<unknown[]>)
+      ) => Promise<ArchiveListing>)
     | undefined
 
   const remoteContext = (
@@ -619,8 +628,9 @@ export const createRemoteProcedureRouter = (options: {
           input: unknown,
           execution?: ProcedureExecutionContext,
           tolerateUnavailable = false,
-        ): Promise<unknown[]> => {
+        ): Promise<ArchiveListing> => {
           const representatives = new Map<string, unknown>()
+          const unreachable: ArchiveListing["unreachable"] = []
           const representativeIdentities = new Map<string, string>()
           const unidentified: unknown[] = []
           const owners = new Map<string, Map<string, ArchiveOwner>>()
@@ -681,6 +691,7 @@ export const createRemoteProcedureRouter = (options: {
               } catch (error) {
                 /* Unknown claims, not a veto (see `collectArchived`). */
                 if (tolerateUnavailable && isMachineUnavailable(error, machineId)) {
+                  unreachable.push({ machineId, detail: (error as MachineUnavailable).message })
                   return undefined
                 }
                 throw error
@@ -705,12 +716,11 @@ export const createRemoteProcedureRouter = (options: {
               ),
             )
           }
-          return [...representatives.values(), ...unidentified]
+          return { sessions: [...representatives.values(), ...unidentified], unreachable }
         }
   if (localArchived !== undefined) {
-    procedures["sessions.archived"] = async (input, execution) => {
-      return { sessions: await collectArchived!(input, execution) }
-    }
+    procedures["sessions.archived"] = async (input, execution) =>
+      collectArchived!(input, execution, true)
   }
 
   const localRestore = options.local["sessions.restore"]

@@ -64,6 +64,15 @@ export function ArchivePage({
             {surface.message}
           </Banner>
         ) : null}
+        {/* A machine the daemon could not reach: its rows are missing, the
+            reachable ones stand (h8). */}
+        {surface.phase === "ready"
+          ? surface.unreachable.map((machine) => (
+              <Banner key={machine.machineId} tone="lost" onRetry={onRetry}>
+                {machine.detail}
+              </Banner>
+            ))
+          : null}
         {surface.phase === "ready" && surface.rows.length === 0 ? (
           <div className="px-3 py-2 text-row-title text-muted">Nothing archived</div>
         ) : null}

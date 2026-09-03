@@ -58,6 +58,22 @@ describe("the intake", () => {
     expect(picked).toEqual(["spare"])
     expect(view.queryByRole("menu")).toBeNull()
   })
+
+  test("Esc with a choice menu open closes the menu first, the intake stays (ledger 132)", () => {
+    const spoken: string[] = []
+    const view = render(
+      <Intake title="New worker" submitLabel="Start worker" onSubmit={() => {}} onCancel={() => spoken.push("cancel")}>
+        <IntakeChoice value="main · fresh clone" options={[{ label: "main · fresh clone", value: "fresh" }, { label: "reuse spare", value: "spare" }]} onChoose={() => {}} />
+      </Intake>,
+    )
+    fireEvent.click(view.getByRole("button", { name: /fresh clone/ }))
+    expect(view.getByRole("menu")).toBeDefined()
+    fireEvent.keyDown(view.getByRole("menuitem", { name: "reuse spare" }), { key: "Escape" })
+    expect(view.queryByRole("menu")).toBeNull()
+    expect(spoken).toEqual([])
+    fireEvent.keyDown(view.getByRole("dialog"), { key: "Escape" })
+    expect(spoken).toEqual(["cancel"])
+  })
 })
 
 describe("a row's inline rename", () => {

@@ -1619,7 +1619,7 @@ describe("the session list", () => {
   test("says the region is empty when it holds no sessions", () => {
     const view = inRegion(<SessionList />, aContext({ sessions: [] }))
 
-    expect(view.getByText("No active sessions.")).toBeDefined()
+    expect(view.getByText("No sessions")).toBeDefined()
     expect(view.container.querySelector("[data-session-id]")).toBeNull()
   })
 

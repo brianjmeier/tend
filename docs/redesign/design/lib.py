@@ -37,7 +37,7 @@ S2_LIGHT = dict(
     ink="#1a1a1c", muted="#6e6e75", faint="#a3a3aa",
     line="rgb(26 26 28 / 8%)", line_strong="rgb(26 26 28 / 14%)",
     accent="#5b63c9", accent_wash="rgb(91 99 201 / 9%)", accent_text="#4a52b8",
-    green="#3d8b52", amber="#a06b0d", red="#c2453a", red_wash="rgb(194 69 58 / 8%)",
+    green="#387f4b", amber="#a06b0d", red="#b94237", red_wash="rgb(185 66 55 / 8%)",
     hover="rgb(26 26 28 / 4%)", selected="rgb(26 26 28 / 6%)",
     shadow="0 1px 2px rgb(26 26 28 / 5%)", pop="0 12px 32px rgb(26 26 28 / 14%), 0 0 0 1px rgb(26 26 28 / 6%)",
 )

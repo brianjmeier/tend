@@ -12,8 +12,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { Banner, IconButton, Menu } from "../kit"
-import type { TendBoardContext, TendBoardMachinePin, TendClientPort } from "../client"
+import type { TendBoardContext, TendBoardMachinePin, TendBoardSession, TendClientPort } from "../client"
 import { ModelMenu } from "../session/model-menu"
+import { shortMachine } from "../session/names"
 import { rosterChildrenOf } from "../session/subagents"
 import { paletteOf, type ModelChoice } from "../session/use-chat"
 import { closingVerbs, contextMenuItems, type ContextMenuVerbs } from "./menus"
@@ -48,6 +49,19 @@ export const subtitleOf = (context: TendBoardContext, machine: string | undefine
   return [machine, `${top.length} sessions`, inside === 0 ? undefined : `${inside} inside`, `${live} live`]
     .filter((part): part is string => part !== undefined)
     .join(" · ")
+}
+
+/** The sessions 'Archive all resting' takes (h5; ledger 134): top-level,
+ *  not alive — a roster child (live or returned) is its parent's, never
+ *  a resting row of the plate. */
+export const restingSessionsOf = (context: TendBoardContext): readonly TendBoardSession[] => {
+  const roster = rosterChildrenOf(context.draw)
+  const known = new Set(context.sessions.map((session) => session.id))
+  return context.sessions.filter((session) => {
+    const child = roster.get(session.id)
+    const isChild = child !== undefined && child.parent !== session.id && known.has(child.parent)
+    return !session.alive && !isChild
+  })
 }
 
 /** The frame's word (h8), the same the sidebar's frame row prints. */
@@ -129,7 +143,7 @@ export function ContextPage({
 
   const subtitle = useMemo(() => subtitleOf(context, pin?.pinned), [context, pin?.pinned])
   const adrift = pin !== undefined && pin.declared !== null && pin.declared !== pin.pinned
-  const resting = context.sessions.filter((session) => !session.alive).length
+  const resting = restingSessionsOf(context).length
   const board = prsBoardOf(context.draw)
   const policy = typeof board?.reviewPublication === "string" ? board.reviewPublication : undefined
   const act = (action: string, input: object) => void client.dispatchAction(context.id, action, input).catch(onRefuse)
@@ -143,7 +157,6 @@ export function ContextPage({
         : {}),
       pending: context.pendingVersion !== null,
       resting,
-      local: pin === undefined || pin.pinned === "local",
       ...(board?.switches === undefined
         ? {}
         : {
@@ -220,7 +233,11 @@ export function ContextPage({
           tone={context.frame.kind === "provisioning" || context.frame.kind === "reconnecting" ? "warn" : "lost"}
           {...(onRetry === undefined ? {} : { onRetry })}
         >
-          {FRAME_WORD[context.frame.kind] ?? context.frame.kind} · {context.frame.detail}
+          {/* The word and the machine, never the sentence (h1; the words are
+              ledger 32's pending ruling). */}
+          {[FRAME_WORD[context.frame.kind] ?? context.frame.kind, pin === undefined ? undefined : shortMachine(pin.pinned)]
+            .filter((part): part is string => part !== undefined && part.length > 0)
+            .join(" · ")}
         </Banner>
       )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto [&_.context-region\\_\\_frame-block]:hidden">

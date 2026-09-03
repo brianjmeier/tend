@@ -81,16 +81,10 @@ describe("appearance tokens", () => {
     [':root[data-appearance="dark"]', "dark"],
   ])("keeps %s text roles at WCAG AA contrast", (selector, appearance) => {
     const variables = themeVariables(selector)
-    const floor = (foreground: string, background: string) => {
-      /* Two S2_LIGHT pairs (RULED values) read under AA on white paper:
-         green #3d8b52 on surface at 4.19:1, red #c2453a on its 8% wash at
-         4.19:1. Pinned at their value so they cannot drift lower; the ask
-         is in docs/redesign/ledger.md. */
-      const ruledUnderAA =
-        appearance === "light" &&
-        (foreground === "--color-green" || background === "--color-red-wash")
-      return ruledUnderAA ? 4.18 : 4.5
-    }
+    /* Every pair at AA (ledger 7 b): light green #387f4b on surface 4.55:1,
+       red #b94237 on its 8% wash 4.51:1 — the smallest darkening of the
+       ruled values that passes; dark passes as ruled. */
+    const floor = (_foreground: string, _background: string) => 4.5
     for (const [foreground, background] of [
       ["--color-ink", "--color-paper"],
       ["--color-muted", "--color-paper"],

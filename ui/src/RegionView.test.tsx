@@ -266,7 +266,7 @@ describe("RegionView", () => {
     expect(
       view.container.querySelector("[data-view-failure]")?.textContent,
     ).toBe("This context’s view crashed — stacks is not iterable")
-    expect(view.container.querySelector(".empty-context")).not.toBeNull()
+    expect(view.getByText("No sessions")).toBeDefined()
   })
 
   test("a fetch the daemon refuses falls back the same way, sentence kept", async () => {
@@ -289,7 +289,7 @@ describe("RegionView", () => {
     ).toBe(
       "This context’s view failed — The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot.",
     )
-    expect(view.container.querySelector(".empty-context")).not.toBeNull()
+    expect(view.getByText("No sessions")).toBeDefined()
   })
 
   test("a failed bundle fetch retries once when a newer snapshot carries the same href", async () => {

@@ -772,8 +772,10 @@ fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
 /// Must run on the main thread (RunEvent callbacks are).
 #[cfg(target_os = "macos")]
 fn reapply_traffic_light_inset(app: &tauri::AppHandle) {
-    const INSET_X: f64 = 20.0;
-    const INSET_Y: f64 = 28.0;
+    /* Mirrors tauri.conf.json trafficLightPosition: inside the 38px
+    inset the sidebar / rail reserve (ui/src/shell/window-chrome.ts). */
+    const INSET_X: f64 = 14.0;
+    const INSET_Y: f64 = 21.0;
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
