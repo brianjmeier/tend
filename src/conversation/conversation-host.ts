@@ -939,7 +939,11 @@ export const createConversationHost = (options: {
                         : { lifecycleOwner: input.lifecycleOwner }),
                       createdAt: spawnedAt,
                       lastActiveAt: spawnedAt,
-                      ...(input.parent === undefined ? {} : { parentId: input.parent }),
+                      /* Judged again at the commit: a parent that left the
+                         context meanwhile tethers nothing. */
+                      ...(input.parent !== undefined && candidate.sessions.some((session) => session.id === input.parent)
+                        ? { parentId: input.parent }
+                        : {}),
                       run: {
                         kind: "conversation",
                         program: input.program.id,

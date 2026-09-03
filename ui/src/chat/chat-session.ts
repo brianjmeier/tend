@@ -380,6 +380,9 @@ export const createChatController = (
     followUp: [],
   }
   let localQueued: QueuedMessage[] = []
+  /** Texts a mid-run snapshot confirmed with no local copy to retire — pi's
+ *  message_end for them is still coming and must not fold them twice. */
+  const confirmedAhead = new Map<string, number>()
   /* Compaction is a client-side admission boundary: words remain visible
      here until the daemon can accept them as its ordinary follow-up queue. */
   let afterCompaction: Array<{ key: string; message: string }> = []
@@ -507,6 +510,7 @@ export const createChatController = (
     /* Snapshot authority is total: an absent message list is an empty one
        (the M0 lesson — a partial snapshot must wipe, not linger). */
     const previousConfirmed = confirmed
+    const previousFolded = folded
     confirmed = reduceConfirmed(
       Array.isArray(state.messages) ? state.messages : [],
       messageEntryIdsOf(state.messageEntryIds),
@@ -520,6 +524,7 @@ export const createChatController = (
       followUp: queueTexts(state.queue?.followUp ?? []),
     }
     if (status !== "running") {
+      confirmedAhead.clear()
       localUser = []
       const waiting = new Set(afterCompaction.map((queued) => queued.key))
       localQueued = localQueued.filter((queued) => waiting.has(queued.key))
@@ -547,9 +552,12 @@ export const createChatController = (
         if (grown > 0) newlyConfirmed.set(text, grown)
       }
       for (const [text, count] of newlyConfirmed) {
-        for (let n = 0; n < count; n += 1) {
-          if (!retireLocal(text)) break
-        }
+        for (let n = 0; n < count; n += 1) retireLocal(text)
+        /* A copy the snapshot confirmed whose message_end had NOT folded it
+           yet is pi's own coming event: remembered so that event does not
+           fold it a second time (and nothing else is mistaken for it). */
+        const ahead = count - countUser(previousFolded, text)
+        if (ahead > 0) confirmedAhead.set(text, (confirmedAhead.get(text) ?? 0) + ahead)
       }
       /* And the tools the daemon folded mid-run are still IN FLIGHT: hand
          their live state back so partials keep painting behind a dialog. */
@@ -821,7 +829,14 @@ export const createChatController = (
              mid-run snapshot beat the event), folding them again would
              print the turn twice — so the fold is skipped. */
           const text = textOf(message.content)
-          if (!retireLocal(text) && countUser(confirmed, text) > countUser(folded, text)) break
+          if (!retireLocal(text)) {
+            const ahead = confirmedAhead.get(text) ?? 0
+            if (ahead > 0) {
+              if (ahead === 1) confirmedAhead.delete(text)
+              else confirmedAhead.set(text, ahead - 1)
+              break
+            }
+          }
         }
         if (message.role === "assistant") {
           live = null

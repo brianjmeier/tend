@@ -1660,7 +1660,11 @@ export const createSessionHost = (options: {
                           : { lifecycleOwner }),
                         createdAt: spawnedAt,
                         lastActiveAt: spawnedAt,
-                        ...(parent === undefined ? {} : { parentId: parent }),
+                        /* Judged again at the commit: a parent that left the
+                           context while the seat was prepared tethers nothing. */
+                        ...(parent !== undefined && candidate.sessions.some((session) => session.id === parent)
+                          ? { parentId: parent }
+                          : {}),
                       },
                     ],
                   }
@@ -1912,6 +1916,12 @@ export const createSessionHost = (options: {
     }
   }
 
+  /** The record without its tether (a move breaks it). */
+  const withoutParent = (session: SessionRecord): SessionRecord => {
+    const { parentId: _parentId, ...rest } = session
+    return rest
+  }
+
   const moveSession = async (
     id: string,
     targetContextId: string,
@@ -1976,8 +1986,10 @@ export const createSessionHost = (options: {
                 sessions: [
                   ...context.sessions,
                   /* Ownership only: the new owner has not spoken, so the
-                     context slot clears; the agent's slot rides along. */
-                  { ...moving, card: { ...moving.card, context: null } },
+                     context slot clears; the agent's slot rides along. The
+                     tether is a fact of ONE context (193): a moved session
+                     is nobody's child there. */
+                  { ...withoutParent(moving), card: { ...moving.card, context: null } },
                 ],
               }
             : {

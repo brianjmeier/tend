@@ -740,9 +740,11 @@ describe("queued rows (Brian's ruling)", () => {
     w.emit({ kind: "progress", revision: 3, event: { type: "message_end", message: { role: "user", content: "use that same motivation" } } })
     w.flush()
     expect(userRows(w)).toHaveLength(1)
-    /* A message the snapshot does not carry (another client's) still folds. */
+    /* A message the snapshot does not carry (another client's) still folds —
+       even one repeating words an OLDER confirmed turn already said. */
     w.emit({ kind: "progress", revision: 4, event: { type: "message_end", message: { role: "user", content: "from the phone" } } })
+    w.emit({ kind: "progress", revision: 5, event: { type: "message_end", message: { role: "user", content: "use that same motivation" } } })
     w.flush()
-    expect(userRows(w).map((row) => row.text)).toEqual(["use that same motivation", "from the phone"])
+    expect(userRows(w).map((row) => row.text)).toEqual(["use that same motivation", "from the phone", "use that same motivation"])
   })
 })

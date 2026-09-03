@@ -650,9 +650,14 @@ export const startDaemonServer = async (options: {
       if (procedure === undefined) {
         return errorResponse(`The procedure "${name}" does not exist.`)
       }
-      return answerResponse(
-        await runProcedure(procedure, input, executionFor(caller, signal)),
-      )
+      const answer = await runProcedure(procedure, input, executionFor(caller, signal))
+      /* A refused action from a caller that stamps no invocation (the phone)
+         is a failed launch all the same (ledger 190): kept under a minted id
+         so the inbox lists it with its Retry. */
+      if (answer.outcome === "error" && ACTION_VERB.test(name)) {
+        await storeAnswer(crypto.randomUUID(), { ...answer, failed: { verb: name, input, at: new Date().toISOString() } }, false)
+      }
+      return answerResponse(answer)
     }
     if (typeof invocationId !== "string" || invocationId.length === 0) {
       return errorResponse("The invocationId must be a non-empty string.")

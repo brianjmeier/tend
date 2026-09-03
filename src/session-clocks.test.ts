@@ -38,4 +38,10 @@ describe("the session clocks (ledger 18 a)", () => {
     const next = backfillSessionClocks(documentOf([session("half", { createdAt: "2026-09-03T10:00:00Z" })]), 0)!
     expect(next.contexts[0]!.sessions[0]).toMatchObject({ createdAt: "2026-09-03T10:00:00Z", lastActiveAt: "2026-09-03T10:00:00Z" })
   })
+
+  test("the archive is stamped too, so a restored record prints an age", () => {
+    const document = { ...documentOf([]), archived: [{ contextId: "workers", session: session("shelved") }] }
+    const next = backfillSessionClocks(document, Date.parse("2026-09-03T12:00:00Z"))!
+    expect(next.archived[0]!.session).toMatchObject({ createdAt: "2026-09-03T12:00:00.000Z", lastActiveAt: "2026-09-03T12:00:00.000Z" })
+  })
 })

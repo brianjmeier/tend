@@ -51,6 +51,14 @@ describe("a view's sheet never redefines the app's tokens (ledger 188)", () => {
     expect(kept).toContain(".mt-7{margin-top:1.75rem}")
   })
 
+  test("a brace inside a string or a comment does not fool the walk", () => {
+    const css = '.a::before{content:"{"}/* } */:root{--color-paper:#fff}.b{color:red}'
+    const kept = withoutRootTokens(css)
+    expect(kept).toContain('.a::before{content:"{"}')
+    expect(kept).not.toContain(":root")
+    expect(kept).toContain(".b{color:red}")
+  })
+
   test("a compiled sheet carries the utilities and no token block", async () => {
     const { contextDirectory } = writeStyleFixture()
     const { css } = await buildContextViewStyles(contextDirectory)

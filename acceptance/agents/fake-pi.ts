@@ -183,12 +183,13 @@ const playTurn = (message: string): void => {
   }
 
   if (message.includes("narrate")) {
-    /* The extension's hand on its own card: a setStatus line. */
+    /* The agent's own hand on its card: a setStatus line on the `hand` key
+       (any other key is an extension's fact and never reaches the glance). */
     emit({
       type: "extension_ui_request",
       id: `fake-status-${(confirmCounter += 1)}`,
       method: "setStatus",
-      statusKey: "fake",
+      statusKey: "hand",
       statusText: "tending the garden",
     })
   }

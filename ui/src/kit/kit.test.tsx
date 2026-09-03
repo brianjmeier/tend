@@ -342,6 +342,6 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
 
 describe("the icon vocabulary (ledger 177)", () => {
   test("the kit's glyphs and the wire's names are the same list, both ways", () => {
-    expect([...ICON_NAMES].sort()).toEqual(Object.keys(ICONS).sort())
+    expect([...ICON_NAMES].map(String).sort()).toEqual(Object.keys(ICONS).sort())
   })
 })

@@ -16,17 +16,20 @@ export const backfillSessionClocks = (
 ): StateDocument | undefined => {
   const stamp = new Date(now).toISOString()
   let changed = false
+  const stamped = <Session extends { createdAt?: string; lastActiveAt?: string }>(session: Session): Session => {
+    if (session.createdAt !== undefined && session.lastActiveAt !== undefined) return session
+    changed = true
+    return {
+      ...session,
+      createdAt: session.createdAt ?? stamp,
+      lastActiveAt: session.lastActiveAt ?? session.createdAt ?? stamp,
+    }
+  }
   const contexts = document.contexts.map((context) => ({
     ...context,
-    sessions: context.sessions.map((session) => {
-      if (session.createdAt !== undefined && session.lastActiveAt !== undefined) return session
-      changed = true
-      return {
-        ...session,
-        createdAt: session.createdAt ?? stamp,
-        lastActiveAt: session.lastActiveAt ?? session.createdAt ?? stamp,
-      }
-    }),
+    sessions: context.sessions.map(stamped),
   }))
-  return changed ? { ...document, contexts } : undefined
+  /* The archive too: a restored record prints an age like any other. */
+  const archived = document.archived.map((entry) => ({ ...entry, session: stamped(entry.session) }))
+  return changed ? { ...document, contexts, archived } : undefined
 }

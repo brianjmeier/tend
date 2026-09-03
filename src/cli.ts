@@ -317,6 +317,9 @@ export const runTendCli = async (
   const invoke = async (name: string, input: Record<string, unknown>): Promise<unknown> => {
     const stamped = kindOf(name) === "verb" ? { ...input, invocationId: mint() } : input
     const patience = deadlineMs ?? CLI_PATIENCE_MS
+    /* The losing side is hung up: an abandoned request (and the client's
+       own timer) would otherwise keep the process alive after the verdict. */
+    const hangUp = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const overdue = new Promise<never>((_, reject) => {
       timer = setTimeout(
@@ -325,9 +328,16 @@ export const runTendCli = async (
       )
     })
     try {
-      return await Promise.race([client.rpc(name, stamped, { deadlineMs: CHANNEL_PATIENCE_MS }), overdue])
+      return await Promise.race([
+        client.rpc(name, stamped, { deadlineMs: CHANNEL_PATIENCE_MS, signal: hangUp.signal }).catch((error: unknown) => {
+          if (hangUp.signal.aborted) return new Promise<never>(() => {})
+          throw error
+        }),
+        overdue,
+      ])
     } finally {
       clearTimeout(timer)
+      hangUp.abort()
     }
   }
 

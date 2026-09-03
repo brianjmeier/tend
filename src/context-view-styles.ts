@@ -220,11 +220,24 @@ export const withoutRootTokens = (css: string): string => {
   return out
 }
 
+/** The closing brace of the block opening at `open`; braces inside quoted
+ *  strings (`content: "{"`) and comments do not count. */
 const matchingBrace = (css: string, open: number): number => {
   let depth = 0
   for (let at = open; at < css.length; at += 1) {
-    if (css[at] === "{") depth += 1
-    else if (css[at] === "}") {
+    const character = css[at]
+    if (character === '"' || character === "'") {
+      at += 1
+      while (at < css.length && css[at] !== character) at += css[at] === "\\" ? 2 : 1
+      continue
+    }
+    if (character === "/" && css[at + 1] === "*") {
+      const end = css.indexOf("*/", at + 2)
+      at = end === -1 ? css.length : end + 1
+      continue
+    }
+    if (character === "{") depth += 1
+    else if (character === "}") {
       depth -= 1
       if (depth === 0) return at
     }
