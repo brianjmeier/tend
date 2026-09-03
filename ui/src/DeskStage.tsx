@@ -21,7 +21,7 @@ import {
 
 import { BoardCanvas } from "./boards/BoardCanvas"
 import { DESKTOP_HAND } from "./boards/BoardHands"
-import type { TendBoardContext, TendClientPort, TendModelRef } from "./client"
+import type { TendBoardContext, TendBoardMachinePin, TendClientPort, TendModelRef } from "./client"
 import { useContextView, type DeskProps, type RegionStage } from "./kit"
 import { loadView, regionPropsOf, type ViewModule } from "./RegionView"
 import { SessionSurface } from "./session/SessionSurface"
@@ -70,6 +70,7 @@ const conversationFor = (
   contexts: () => readonly TendBoardContext[],
   stage: RegionStage,
   recents: () => readonly TendModelRef[] | undefined,
+  machinePins: () => ReadonlyMap<string, TendBoardMachinePin> | undefined,
 ): DeskProps["Conversation"] =>
   function Conversation({ sessionId, attach }) {
     const deskContext = useContextView()
@@ -83,12 +84,14 @@ const conversationFor = (
     const session = owner?.sessions.find((candidate) => candidate.id === sessionId)
     if (owner === undefined || session === undefined) return null
     const all = contexts()
+    const sshHost = machinePins()?.get(owner.id)?.declared ?? undefined
     return (
       <SessionSurface
         key={session.id}
         client={client}
         session={session}
         context={owner}
+        {...(sshHost === undefined ? {} : { sshHost })}
         sessions={new Map(all.flatMap((candidate) => candidate.sessions).map((candidate) => [candidate.id, candidate] as const))}
         {...(attach === undefined ? {} : { attach })}
         {...(stage.openSession === undefined ? {} : { onOpenSession: stage.openSession })}
@@ -136,6 +139,7 @@ export function DeskStage({
   client,
   context,
   contexts,
+  machinePins,
   staged,
   stage,
 }: {
@@ -145,6 +149,8 @@ export function DeskStage({
   /** Every context on the same board, so a desk may show an ordinary worker
    *  conversation without pretending that the desk owns the worker. */
   readonly contexts: readonly TendBoardContext[]
+  /** Where each context is held (the authored SSH alias rides a chat's file links). */
+  readonly machinePins?: ReadonlyMap<string, TendBoardMachinePin>
   /** The key on the stage. */
   readonly staged: string
   /** The region's hand on the stage, lent through to the desk. */
@@ -175,12 +181,14 @@ export function DeskStage({
   }, [href, client])
   const contextsRef = useRef(contexts)
   const recentsRef = useRef(recents)
+  const machinePinsRef = useRef(machinePins)
   recentsRef.current = recents
   contextsRef.current = contexts
+  machinePinsRef.current = machinePins
   /* Keep the component type stable across snapshots. Replacing it whenever
      the board updates would remount ChatPanel and break the live stream. */
   const Conversation = useMemo(
-    () => conversationFor(client, () => contextsRef.current, stage, () => recentsRef.current),
+    () => conversationFor(client, () => contextsRef.current, stage, () => recentsRef.current, () => machinePinsRef.current),
     [client],
   )
   const Boards = useMemo(

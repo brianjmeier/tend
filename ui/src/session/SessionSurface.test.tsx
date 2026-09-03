@@ -14,15 +14,19 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { createFakeTendClient, type TendBoardContext, type TendBoardSession, type TendChatPort } from "../client"
+import { installMachineFileLinkPort } from "../machine-file-links"
 import { SessionSurface } from "./SessionSurface"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  installMachineFileLinkPort()
+})
 
-const session = (id: string, alive = true): TendBoardSession => ({
+const session = (id: string, alive = true, machine = "dev-brian"): TendBoardSession => ({
   id,
   displayName: "Extract Sprint",
   alive,
-  machine: "dev-brian",
+  machine,
   terminal: "pi",
   mail: { revision: 0, count: 0 },
   card: { context: null, agent: null },
@@ -111,14 +115,14 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void } } = {}) => {
+const mount = (snapshot: Snapshot, options: { alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void }; machine?: string; sshHost?: string } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0 }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context(options.draw)] } },
     { chat: chatPort(snapshot, spoken, options.byId), sessions: { ...neverVerbs, revive: async () => {} } },
   )
   const view = render(
-    <SessionSurface client={client} session={session("s1", options.alive)} context={context(options.draw)} sessions={new Map([session("s1", options.alive), ...(options.also ?? [])].map((entry) => [entry.id, entry]))} now={() => Date.parse("2026-09-03T12:00:00Z")} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} />,
+    <SessionSurface client={client} session={session("s1", options.alive, options.machine)} context={context(options.draw)} sessions={new Map([session("s1", options.alive, options.machine), ...(options.also ?? [])].map((entry) => [entry.id, entry]))} now={() => Date.parse("2026-09-03T12:00:00Z")} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} />,
   )
   return { view, spoken, client }
 }
@@ -436,5 +440,44 @@ describe("the transcript's tail under a live run (ledger 273 follow-up)", () => 
     pushSnapshot("s1", { status: "idle", revision: 2, messages: [{ role: "user", content: "go" }, { role: "assistant", content: [{ type: "text", text: "done" }] }] })
     await waitFor(() => expect(view.container.querySelector("[data-tail-loader]")).toBeNull())
     expect((view.container.querySelector("[data-transcript]") as HTMLElement).textContent).not.toMatch(/\bworking\b/)
+  })
+})
+
+describe("links from the conversation's machine", () => {
+  test("keeps the declared SSH host with a remote agent's file link", async () => {
+    const opened: unknown[] = []
+    installMachineFileLinkPort({
+      open: async (target) => {
+        opened.push(target)
+      },
+    })
+    const { view } = mount(
+      {
+        status: "idle",
+        messages: [{ role: "assistant", content: [{ type: "text", text: "[worker](/home/brian/tend/src/worker.ts:42)" }] }],
+      },
+      { machine: "brian@10.0.0.7", sshHost: "dev-brian" },
+    )
+
+    await waitFor(() => expect(view.getByRole("link", { name: "worker" })).toBeDefined())
+    expect(fireEvent.click(view.getByRole("link", { name: "worker" }))).toBe(false)
+    expect(opened).toEqual([{ machine: "brian@10.0.0.7", sshHost: "dev-brian", path: "/home/brian/tend/src/worker.ts", line: 42 }])
+  })
+
+  test("a bare web link leaves the file port alone", async () => {
+    const opened: unknown[] = []
+    installMachineFileLinkPort({
+      open: async (target) => {
+        opened.push(target)
+      },
+    })
+    const { view } = mount({
+      status: "idle",
+      messages: [{ role: "assistant", content: [{ type: "text", text: "[docs](https://tend.dev/docs)" }] }],
+    })
+
+    await waitFor(() => expect(view.getByRole("link", { name: "docs" })).toBeDefined())
+    fireEvent.click(view.getByRole("link", { name: "docs" }))
+    expect(opened).toEqual([])
   })
 })

@@ -617,6 +617,12 @@ export function TendApp({
   const machinePins = new Map(
     (snapshot?.machinePins ?? []).map((pin) => [pin.contextId, pin]),
   )
+  /* The context's authored SSH alias, kept apart from the session's canonical
+     machine id: a file link in its chat opens through that route. */
+  const sshHostOf = (contextId: string): { readonly sshHost?: string } => {
+    const declared = machinePins.get(contextId)?.declared
+    return declared == null ? {} : { sshHost: declared }
+  }
   const reloadingContextIds = new Set(
     reloadBatch?.targets.map((target) => target.contextId) ?? [],
   )
@@ -1286,6 +1292,7 @@ export function TendApp({
                   client={client}
                   context={context}
                   contexts={snapshot?.contexts ?? []}
+                  machinePins={machinePins}
                   staged={key}
                   stage={stage}
                   {...(snapshot?.composer === undefined ? {} : { recents: snapshot.composer.recents })}
@@ -1318,6 +1325,7 @@ export function TendApp({
                     client={client}
                     session={session}
                     context={context}
+                    {...sshHostOf(context.id)}
                     sessions={sessionsById}
                     onOpenSession={facts.onOpenSession}
                     onDragSession={facts.onDragSession}

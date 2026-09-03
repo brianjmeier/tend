@@ -1,11 +1,176 @@
 import "../test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
+import { installExternalLinkPort } from "../external-links"
+import { installMachineFileLinkPort } from "../machine-file-links"
 import { Markdown } from "./chat-markdown"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  installExternalLinkPort()
+  installMachineFileLinkPort()
+})
+
+describe("markdown links", () => {
+  test("hands a web address to the desktop shell", () => {
+    const opened: string[] = []
+    installExternalLinkPort({
+      open: async (href) => {
+        opened.push(href)
+      },
+    })
+    const view = render(<Markdown text="[Tend](https://tend.dev/docs)" />)
+
+    expect(fireEvent.click(view.getByRole("link", { name: "Tend" }))).toBe(false)
+    expect(opened).toEqual(["https://tend.dev/docs"])
+  })
+
+  test("hands an uppercase scheme to the shell normalised", () => {
+    const opened: string[] = []
+    installExternalLinkPort({
+      open: async (href) => {
+        opened.push(href)
+      },
+    })
+    const view = render(<Markdown text="[Tend](HTTPS://tend.dev/docs)" />)
+
+    expect(fireEvent.click(view.getByRole("link", { name: "Tend" }))).toBe(false)
+    expect(opened).toEqual(["https://tend.dev/docs"])
+  })
+
+  test("opens an absolute file link on the SSH machine that authored it", () => {
+    const opened: unknown[] = []
+    installMachineFileLinkPort({
+      open: async (target) => {
+        opened.push(target)
+      },
+    })
+    const view = render(
+      <Markdown
+        text="[worker](/home/brian/tend/src/worker.ts:42:7)"
+        machine={{ id: "brian@10.0.0.7", sshHost: "dev-brian" }}
+      />,
+    )
+
+    expect(fireEvent.click(view.getByRole("link", { name: "worker" }))).toBe(false)
+    expect(opened).toEqual([
+      {
+        machine: "brian@10.0.0.7",
+        sshHost: "dev-brian",
+        path: "/home/brian/tend/src/worker.ts",
+        line: 42,
+        column: 7,
+      },
+    ])
+  })
+
+  test("decodes an angle-wrapped file URL and its line fragment", () => {
+    const opened: unknown[] = []
+    installMachineFileLinkPort({
+      open: async (target) => {
+        opened.push(target)
+      },
+    })
+    const view = render(
+      <Markdown
+        text="[report](<file:///Users/brian/My%20Report.pdf#L12C3>)"
+        machine={{ id: "local" }}
+      />,
+    )
+
+    expect(fireEvent.click(view.getByRole("link", { name: "report" }))).toBe(false)
+    expect(opened).toEqual([
+      {
+        machine: "local",
+        path: "/Users/brian/My Report.pdf",
+        line: 12,
+        column: 3,
+      },
+    ])
+  })
+
+  test("does not open an app route or an unsafe scheme as a machine file", () => {
+    const web: string[] = []
+    const files: unknown[] = []
+    installExternalLinkPort({ open: async (href) => void web.push(href) })
+    installMachineFileLinkPort({ open: async (target) => void files.push(target) })
+    const view = render(
+      <Markdown
+        text="[route](/chat/settings) [unsafe](javascript:alert(1))"
+        machine={{ id: "local" }}
+      />,
+    )
+
+    expect(fireEvent.click(view.getByRole("link", { name: "route" }))).toBe(true)
+    expect(view.getByRole("link", { name: "unsafe" }).getAttribute("href")).toBe("#")
+    expect(fireEvent.click(view.getByRole("link", { name: "unsafe" }))).toBe(true)
+    expect(web).toEqual([])
+    expect(files).toEqual([])
+  })
+})
+
+describe("markdown block characterization", () => {
+  test("renders headings, lists, quotes, and joined paragraph lines", () => {
+    const view = render(
+      <Markdown
+        text={[
+          "# Primary",
+          "## Secondary",
+          "",
+          "first paragraph line",
+          "second paragraph line",
+          "",
+          "- alpha",
+          "- beta",
+          "",
+          "1. one",
+          "2) two",
+          "",
+          "> quoted",
+          "> together",
+        ].join("\n")}
+      />,
+    )
+
+    expect(view.getByRole("heading", { level: 4, name: "Primary" })).toBeTruthy()
+    expect(view.getByRole("heading", { level: 4, name: "Secondary" })).toBeTruthy()
+    expect(view.getByText("first paragraph line second paragraph line")).toBeTruthy()
+    expect(view.container.querySelector("ul")?.textContent).toBe("alphabeta")
+    expect(view.container.querySelector("ol")?.textContent).toBe("onetwo")
+    expect(view.container.querySelector("blockquote")?.textContent).toBe(
+      "quoted together",
+    )
+  })
+
+  test("marks only an unterminated code fence as open", () => {
+    const closed = render(
+      <Markdown text={["```ts", "const answer = 42", "```"].join("\n")} />,
+    )
+    expect(closed.container.querySelector("pre")?.textContent).not.toContain("▌")
+    expect(closed.getByText("ts")).toBeTruthy()
+    expect(closed.container.querySelector("code")?.textContent).toBe(
+      "const answer = 42",
+    )
+    cleanup()
+
+    const open = render(<Markdown text={["```", "still arriving"].join("\n")} />)
+    expect(open.container.querySelector("pre")?.textContent).toContain("▌")
+    expect(open.container.querySelector("code")?.textContent).toBe("still arriving")
+  })
+
+  test("renders supported inline marks and leaves incomplete marks literal", () => {
+    const view = render(
+      <Markdown text="Use `code`, **strong**, *emphasis*, and **unfinished" />,
+    )
+
+    expect(view.container.querySelector("code")?.textContent).toBe("code")
+    expect(view.container.querySelector("strong")?.textContent).toBe("strong")
+    expect(view.container.querySelector("em")?.textContent).toBe("emphasis")
+    expect(view.getByText(/and \*\*unfinished/)).toBeTruthy()
+  })
+})
 
 describe("markdown pipe tables", () => {
   test("preserves the rows and columns of an agent-authored table", () => {

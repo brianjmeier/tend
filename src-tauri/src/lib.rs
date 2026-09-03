@@ -2,6 +2,7 @@ mod attachment;
 mod board_stream;
 mod daemon;
 mod launch_agent;
+mod machine_file_link;
 mod preferences;
 mod settings;
 mod uds;
@@ -34,6 +35,7 @@ use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 use uds::{BridgeIssue, DaemonRequest, DaemonResponse};
 
 use crate::attachment::{AttachmentIssue, AttachmentManager, NativeAttachmentEvent};
+use crate::machine_file_link::native_open_machine_file;
 
 const NATIVE_PROTOCOL_VERSION: u8 = 1;
 /// The window frame that comes back at the next launch: where it stood, how
@@ -845,6 +847,7 @@ pub fn run() {
             native_preferences_read,
             native_preferences_write,
             native_open_external,
+            native_open_machine_file,
             native_set_zoom,
             native_directory_suggestions,
             native_daemon_request,

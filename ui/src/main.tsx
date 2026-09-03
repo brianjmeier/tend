@@ -18,6 +18,10 @@ import {
   createTauriExternalLinkPort,
   installExternalLinkPort,
 } from "./external-links"
+import {
+  createTauriMachineFileLinkPort,
+  installMachineFileLinkPort,
+} from "./machine-file-links"
 import { createTauriMainWindowVisibilityPort } from "./main-window-visibility"
 import { createTauriTendClient } from "./tauri-client"
 import { installScreenMark } from "./screen"
@@ -62,6 +66,7 @@ installDetachedWindowPort(createTauriDetachedWindowPort())
 // every link that leaves Tend goes through the shell — installed once, here,
 // rather than lent to each region.
 installExternalLinkPort(createTauriExternalLinkPort())
+installMachineFileLinkPort(createTauriMachineFileLinkPort())
 
 // ⌘+ / ⌘− / ⌘0: the shell's own page zoom, installed the same way. The
 // browser harness installs nothing and keeps the browser's native zoom.

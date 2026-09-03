@@ -674,6 +674,8 @@ const s2Transcripts: Readonly<Record<string, { readonly status: string; readonly
           "**2. Missed — retention / cascading-deletion spike.** A research spike starting at the Org entity.",
           "",
           "**Net: Fireflies caught 3 of 5.** Telemetry cleanup, the retention spike, Linear project cleanup, the lifecycle breakdown, Jackson's first-run list.",
+          "",
+          "The full list is in [sprint-grooming.md](/home/brian/notes/sprint-grooming.md:12); the meeting page is on [Fireflies](https://app.fireflies.ai/view/sprint-grooming).",
         ].join("\n"),
       ),
     ],

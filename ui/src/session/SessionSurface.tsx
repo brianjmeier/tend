@@ -26,6 +26,7 @@ import {
 import { speakWithBoards, type BoardsMemory } from "../boards/board-delta"
 import type { PendingRequest } from "../chat/chat-protocol"
 import type { ChatController, ChatEntry } from "../chat/chat-session"
+import { ChatLinkMachineProvider, type ChatLinkMachine } from "../chat/chat-markdown"
 import { AnnotationContext, type AnnotationPort } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, withPromptBlock } from "../chat/prompt-blocks"
 import type { PiCommandInfo } from "../chat/chat-protocol"
@@ -222,6 +223,9 @@ export type SessionSurfaceProps = {
   readonly sessions: ReadonlyMap<string, TendBoardSession>
   /** A block to ride the words — a desk's selection. */
   readonly attach?: () => string | null
+  /** The context's authored SSH alias when the session's canonical machine
+   *  id is reached through one: a file link in the words opens by that route. */
+  readonly sshHost?: string
   /** A subagent card's click (the sidebar row's rule, G22b): here, as a
    *  tab with ⌘, beside from the hover verb. */
   readonly onOpenSession?: (id: string, how: SessionOpening) => void
@@ -253,6 +257,7 @@ function Connected({
   context,
   sessions,
   attach,
+  sshHost,
   onOpenSession,
   onDragSession,
   openSessionIds,
@@ -341,6 +346,9 @@ function Connected({
   }, [model.epoch])
   /* A note on a diff line is mail to this session (DiffAnnotation). */
   const annotationPort = useMemo<AnnotationPort>(() => ({ send: (body) => client.sessions.send(sessionId, body) }), [client, sessionId])
+  /* The machine the words' file links belong to: the session's own id, and
+     the alias it is reached by (ProxyJump and friends still apply). */
+  const linkMachine = useMemo<ChatLinkMachine>(() => ({ id: session.machine, ...(sshHost === undefined ? {} : { sshHost }) }), [session.machine, sshHost])
 
   /* Pinned to the tail while the reader has not scrolled up. */
   useEffect(() => {
@@ -817,6 +825,7 @@ function Connected({
   )
 
   return (
+    <ChatLinkMachineProvider value={linkMachine}>
     <div
       className={cx("flex min-h-0 min-w-0 flex-1 flex-col", className)}
       data-session-surface={sessionId}
@@ -1004,6 +1013,7 @@ function Connected({
         <Toast key={entry.id}>{entry.text}</Toast>
       ))}
     </div>
+    </ChatLinkMachineProvider>
   )
 }
 

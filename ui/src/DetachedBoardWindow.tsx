@@ -90,6 +90,7 @@ export function DetachedBoardWindow({
   const resolveSession = (id: string): TendBoardSession | undefined => sessionsById.get(id)
   const session = held === undefined ? undefined : resolveSession(held.sessionId)
   const home = contexts.find((context) => context.sessions.some((candidate) => candidate.id === held?.sessionId))
+  const sshHost = state.snapshot?.machinePins?.find((pin) => pin.contextId === home?.id)?.declared ?? undefined
   const name = session === undefined ? (held?.sessionId ?? "") : goalOfName(session.displayName) || session.id
   /* The held board, or — archived — another of the session's; none left
      and the window goes with it. */
@@ -203,6 +204,7 @@ export function DetachedBoardWindow({
                 client={client}
                 session={session}
                 context={home}
+                {...(sshHost === undefined ? {} : { sshHost })}
                 sessions={sessionsById}
                 {...(state.snapshot.composer === undefined ? {} : { recents: state.snapshot.composer.recents })}
                 onOpenSession={(id) => void detachedWindowPort()?.openSession(id, "replace")}
