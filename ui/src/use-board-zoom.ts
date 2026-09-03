@@ -75,7 +75,7 @@ export const useBoardZoom = (): void => {
       /* The terminal owns these chords for its own font. */
       if (
         event.target instanceof HTMLElement &&
-        event.target.closest(".terminal-panel") !== null
+        event.target.closest(".terminal-panel, [data-terminal]") !== null
       ) {
         return
       }

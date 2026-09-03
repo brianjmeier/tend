@@ -18,10 +18,12 @@ describe("live terminal rendering", () => {
     const terminal = createAttachmentTerminal("light")
 
     try {
+      /* The ground and the ink are the tokens (lib.py S2_LIGHT); the ramp
+         stays a terminal's. */
       expect(terminal.options.theme).toMatchObject({
-        background: "#fffaf2",
-        foreground: "#202022",
-        black: "#202022",
+        background: "#f7f7f5",
+        foreground: "#1a1a1c",
+        black: "#1a1a1c",
         red: "#8b2f2a",
         green: "#24643d",
         yellow: "#6f5500",
@@ -36,7 +38,7 @@ describe("live terminal rendering", () => {
         brightBlue: "#315fc8",
         brightMagenta: "#91458e",
         brightCyan: "#1d7480",
-        brightWhite: "#202022",
+        brightWhite: "#1a1a1c",
       })
       expect(terminal.options.minimumContrastRatio).toBe(4.5)
     } finally {
@@ -49,9 +51,9 @@ describe("live terminal rendering", () => {
 
     try {
       expect(terminal.options.theme).toMatchObject({
-        background: "#201e1a",
-        foreground: "#f4ead9",
-        black: "#201e1a",
+        background: "#151517",
+        foreground: "#ebebee",
+        black: "#151517",
         red: "#ef8b7d",
         green: "#9bcf8a",
         yellow: "#e3bd72",
@@ -60,7 +62,7 @@ describe("live terminal rendering", () => {
         cyan: "#77c4ce",
         white: "#d8cdbd",
         brightBlack: "#b9ad9c",
-        brightWhite: "#fff8ec",
+        brightWhite: "#ebebee",
       })
       expect(terminal.options.minimumContrastRatio).toBe(4.5)
     } finally {
@@ -73,7 +75,7 @@ describe("live terminal rendering", () => {
 
     try {
       applyTerminalAppearance(terminal, "dark")
-      expect(terminal.options.theme?.background).toBe("#201e1a")
+      expect(terminal.options.theme?.background).toBe("#151517")
       expect(terminal.options.minimumContrastRatio).toBe(4.5)
     } finally {
       terminal.dispose()

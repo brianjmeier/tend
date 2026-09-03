@@ -1,3 +1,12 @@
+/**
+ * A shell's terminal in its pane (page 5 G7/G8): xterm on the tokens —
+ * paper behind, ink in front, mono — and the attach's states as the kit
+ * says them: the leaf while it opens, ONE banner row (`attach failed ·
+ * <machine>` · Retry) when it cannot, the last scrollback kept in muted ink
+ * under it (h8: the last board dimmed, never emptied — g-q8 a). Retry
+ * re-attaches in place.
+ */
+
 import { FitAddon } from "@xterm/addon-fit"
 import { Terminal, type ITheme } from "@xterm/xterm"
 import "@xterm/xterm/css/xterm.css"
@@ -6,6 +15,9 @@ import { useEffect, useRef, useState } from "react"
 import type { TendClientPort } from "./client"
 import type { TendAppearance } from "./appearance"
 import { reducedMotionIsRequested } from "./a11y"
+import { Banner, cx, Loader } from "./kit"
+import { S2_DARK, S2_LIGHT } from "./kit/tokens"
+import { shortMachine } from "./session/names"
 import {
   createTerminalAttachmentController,
   type TerminalAttachmentState,
@@ -42,18 +54,11 @@ const supportsTerminalCanvas = () => {
   }
 }
 
-const stateMessage = (state: TerminalAttachmentState) => {
-  if (state.status === "connecting") return "Opening session…"
-  if (state.status === "closed") return "This attachment has closed."
-  if (state.status === "failed") return state.message
-  return undefined
-}
-
-const attachmentTerminalThemes: Record<TendAppearance, ITheme> = {
+/* The ANSI ramp stays a terminal's; the ground and the ink are the tokens
+   (lib.py S2_LIGHT / S2_DARK), so the pane reads as the drawing does. */
+const ANSI: Readonly<Record<TendAppearance, Omit<ITheme, "background" | "foreground" | "cursor" | "selectionBackground">>> = {
   light: {
-    background: "#fffaf2",
-    foreground: "#202022",
-    black: "#202022",
+    black: "#1a1a1c",
     red: "#8b2f2a",
     green: "#24643d",
     yellow: "#6f5500",
@@ -68,14 +73,10 @@ const attachmentTerminalThemes: Record<TendAppearance, ITheme> = {
     brightBlue: "#315fc8",
     brightMagenta: "#91458e",
     brightCyan: "#1d7480",
-    brightWhite: "#202022",
-    cursor: "#2653c5",
-    selectionBackground: "#2653c533",
+    brightWhite: "#1a1a1c",
   },
   dark: {
-    background: "#201e1a",
-    foreground: "#f4ead9",
-    black: "#201e1a",
+    black: "#151517",
     red: "#ef8b7d",
     green: "#9bcf8a",
     yellow: "#e3bd72",
@@ -90,14 +91,20 @@ const attachmentTerminalThemes: Record<TendAppearance, ITheme> = {
     brightBlue: "#a8c0ff",
     brightMagenta: "#eab9e5",
     brightCyan: "#98dce3",
-    brightWhite: "#fff8ec",
-    cursor: "#a8c0ff",
-    selectionBackground: "#86a8ff40",
+    brightWhite: "#ebebee",
   },
 }
 
-const attachmentTerminalTheme = (appearance: TendAppearance) =>
-  attachmentTerminalThemes[appearance]
+const attachmentTerminalTheme = (appearance: TendAppearance): ITheme => {
+  const tokens = appearance === "dark" ? S2_DARK : S2_LIGHT
+  return {
+    ...ANSI[appearance],
+    background: tokens.paper,
+    foreground: tokens.ink,
+    cursor: tokens.accent,
+    selectionBackground: `${tokens.accent}33`,
+  }
+}
 
 export const applyTerminalAppearance = (
   terminal: Terminal,
@@ -110,10 +117,10 @@ export const createAttachmentTerminal = (appearance: TendAppearance = "light") =
   new Terminal({
     cursorBlink: !reducedMotionIsRequested(),
     cursorStyle: "bar",
-    fontFamily:
-      'ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace',
-    fontSize: 14,
-    lineHeight: 1.25,
+    /* The tokens' mono (lib.py MONO), at the drawn 12.5px / 1.5. */
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
+    fontSize: 12.5,
+    lineHeight: 1.5,
     /* Zellij keeps mouse reporting on so the wheel scrolls the transcript, which
        hands plain drags to zellij instead of xterm. On macOS xterm only yields a
        local selection for Option+drag, and only when this is set — without it
@@ -128,12 +135,15 @@ export function TerminalAttachmentPanel({
   attachmentId,
   appearance,
   visible,
+  machine,
   onTerminated,
 }: {
   readonly client: TendClientPort
   readonly attachmentId: string
   readonly appearance: TendAppearance
   readonly visible: boolean
+  /** The machine the shell runs on — the banner names it. */
+  readonly machine?: string
   readonly onTerminated: () => void
 }) {
   const host = useRef<HTMLDivElement>(null)
@@ -146,6 +156,8 @@ export function TerminalAttachmentPanel({
   const [state, setState] = useState<TerminalAttachmentState>({
     status: "connecting",
   })
+  /* Retry: the attach starts over in place (the effect re-runs). */
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     const element = host.current
@@ -163,6 +175,7 @@ export function TerminalAttachmentPanel({
     terminalRef.current = terminal
     if (fitAddon !== null) terminal?.loadAddon(fitAddon)
     terminal?.open(element)
+    setState({ status: "connecting" })
     const measure = () => {
       if (terminal === null || fitAddon === null) return terminalSizeFor(element)
       fitAddon.fit()
@@ -230,9 +243,9 @@ export function TerminalAttachmentPanel({
       ) {
         return true
       }
-      const current = terminal.options.fontSize ?? 14
+      const current = terminal.options.fontSize ?? 12.5
       const next = event.key === "0"
-        ? 14
+        ? 12.5
         : Math.min(24, Math.max(10, current + (event.key === "-" ? -1 : 1)))
       if (next !== current) {
         terminal.options.fontSize = next
@@ -262,7 +275,7 @@ export function TerminalAttachmentPanel({
       terminalRef.current = null
       enqueue(() => nextController.detach())
     }
-  }, [attachmentId, client.attachment])
+  }, [attachmentId, client.attachment, attempt])
 
   useEffect(() => {
     if (terminalRef.current !== null) {
@@ -274,24 +287,32 @@ export function TerminalAttachmentPanel({
     requestActive.current(visible)
   }, [visible])
 
-  const message = stateMessage(state)
+  const lost = state.status === "failed" || state.status === "closed"
+  const where = machine === undefined ? "" : ` · ${shortMachine(machine)}`
   return (
-    <div className="terminal-panel">
+    <div className="flex min-h-0 flex-1 flex-col" data-terminal="" data-terminal-state={state.status}>
+      {state.status === "failed" ? (
+        <Banner tone="lost" title={state.message} onRetry={() => setAttempt((count) => count + 1)}>
+          {`attach failed${where}`}
+        </Banner>
+      ) : state.status === "closed" ? (
+        <Banner tone="warn" onRetry={() => setAttempt((count) => count + 1)}>
+          {`closed${where}`}
+        </Banner>
+      ) : null}
+      {state.status === "connecting" ? (
+        <div className="flex h-8 flex-none items-center gap-2 px-5 text-ui text-muted" role="status">
+          <Loader size="sm" quiet />
+          opening
+        </div>
+      ) : null}
       <div
         ref={host}
-        className="terminal-panel__screen"
+        className={cx("min-h-0 flex-1 px-5 py-3 [&_.xterm]:h-full", lost && "opacity-50")}
         role="log"
         aria-label="Live session terminal"
         aria-live="off"
       />
-      {message === undefined ? null : (
-        <p
-          className={`terminal-panel__state terminal-panel__state--${state.status}`}
-          role={state.status === "failed" ? "alert" : "status"}
-        >
-          {message}
-        </p>
-      )}
     </div>
   )
 }

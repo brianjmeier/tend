@@ -17,6 +17,7 @@ import {
   type ClipboardEvent,
   type Dispatch,
   type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
   type Ref,
   type SetStateAction,
@@ -40,11 +41,14 @@ import {
   Menu,
   PaletteRow,
   Press,
-  SubagentRow,
+  SubagentCard,
   Toast,
+  type LifeState,
   type MenuItem,
 } from "../kit"
+import { useScreen } from "../screen"
 import { useDismiss } from "../shell/use-dismiss"
+import type { SessionOpening } from "../tend-ui"
 import { admit, attachmentLabel, isImage, pastedFiles, uploadFromFile } from "./attachments"
 import { composerCommandOf, slashQueryOf } from "./composer-keys"
 import { shortModel } from "./names"
@@ -207,22 +211,6 @@ function useAttachments(
   return { attachments, setAttachments, encoding, attachFiles, discard }
 }
 
-/** Which children stand open. A child opens itself while it is live — its
- *  last turns and its asks are what the parent's reader is waiting on (h3);
- *  returned and resting children fold. A toggle by hand wins from then on. */
-function useOpenChildren(children: readonly SubagentFacts[]): {
-  readonly openChildren: ReadonlySet<string>
-  readonly toggleChild: (slot: string) => void
-} {
-  /* What a hand decided, per child; the rest follow the child's state, so a
-     child that returns folds (and drops its stream) on its own. */
-  const [manual, setManual] = useState<ReadonlyMap<string, boolean>>(new Map())
-  const isLive = (child: SubagentFacts) => child.state === "working" || child.state === "needs"
-  const openChildren = new Set(children.filter((child) => manual.get(child.slot) ?? isLive(child)).map((child) => child.slot))
-  const toggleChild = (slot: string) => setManual((held) => new Map(held).set(slot, !openChildren.has(slot)))
-  return { openChildren, toggleChild }
-}
-
 export type SessionSurfaceProps = {
   readonly client: TendClientPort
   readonly session: TendBoardSession
@@ -233,8 +221,17 @@ export type SessionSurfaceProps = {
   readonly sessions: ReadonlyMap<string, TendBoardSession>
   /** A block to ride the words — a desk's selection. */
   readonly attach?: () => string | null
-  /** Open beside: a subagent row's split. */
-  readonly onOpenSession?: (id: string) => void
+  /** A subagent card's click (the sidebar row's rule, G22b): here, as a
+   *  tab with ⌘, beside from the hover verb. */
+  readonly onOpenSession?: (id: string, how: SessionOpening) => void
+  /** A subagent card carried to a pane's edge: the shell's own drag. */
+  readonly onDragSession?: (id: string, event: PointerEvent<HTMLElement>, facts: { readonly label: string; readonly state: LifeState }) => void
+  /** Sessions open in a pane right now: their cards wear the ring. */
+  readonly openSessionIds?: ReadonlySet<string>
+  /** The phone's sheet (page 3 M5): the chat as a bottom DRAWER — the
+   *  handle, 'N new', the selection line and the composer show; pulled up,
+   *  the transcript. */
+  readonly drawer?: { readonly open: boolean; readonly onToggle: () => void }
   readonly className?: string
   /** The clock, for the children's ages. */
   readonly now?: () => number
@@ -256,11 +253,15 @@ function Connected({
   sessions,
   attach,
   onOpenSession,
+  onDragSession,
+  openSessionIds,
+  drawer,
   className,
   now = () => Date.now(),
   recents,
   controller,
 }: SessionSurfaceProps & { readonly controller: ChatController }) {
+  const phone = useScreen().kind === "phone"
   const sessionId = session.id
   const alive = session.alive
   const model = useChatModel(controller)
@@ -573,7 +574,6 @@ function Connected({
   /* ————— the children ————— */
   const children = useMemo(() => childrenOf(context.draw, sessionId, sessions, now()), [context.draw, sessionId, sessions, now])
   const placed = useMemo(() => placeChildren(model.entries, children), [model.entries, children])
-  const { openChildren, toggleChild } = useOpenChildren(children)
   /* Every verb behind a child's ⋯ closes the menu first, then speaks. */
   const childMenuItems = (child: SubagentFacts): readonly MenuItem[] => {
     const childId = child.sessionId
@@ -582,6 +582,14 @@ function Connected({
       if (childId !== null) void run(childId).catch((error: unknown) => toast(reasonOf(error, "Tend refused")))
     }
     return [
+      {
+        label: "Open beside",
+        disabled: childId === null || onOpenSession === undefined,
+        onSelect: () => {
+          closePopover()
+          if (childId !== null) onOpenSession?.(childId, "beside")
+        },
+      },
       {
         label: "Copy session id",
         disabled: childId === null,
@@ -610,21 +618,34 @@ function Connected({
       },
     ]
   }
-  const childRow = (child: SubagentFacts): ReactNode => {
+  /* The subagent CARD (page 5 G22b + G22c b): everything at rest, the click
+     is the sidebar row's click, the drag is a row's drag; no small view, no
+     steer line (Brian's ruling 3). The last line is sans: the child's own
+     words (its hand), the returned summary — never Caveat, never an
+     extension fact (the glance's statusLine is the `hand` key alone). */
+  const childCard = (child: SubagentFacts): ReactNode => {
     const childId = child.sessionId
-    const steerable = childId !== null && child.session?.alive === true
+    const modelName = child.session?.conversation?.model
+    const chips = modelName === undefined ? [] : [shortModel(modelName)]
     return (
-      <SubagentRow
+      <SubagentCard
         key={child.slot}
         name={child.name}
         state={child.state}
         word={child.word}
         age={child.age}
-        {...(child.hand === undefined ? {} : { hand: child.hand })}
-        {...(child.returned === undefined ? {} : { returned: child.returned })}
-        open={openChildren.has(child.slot)}
-        onToggle={() => toggleChild(child.slot)}
-        {...(childId !== null && onOpenSession !== undefined ? { onOpenBeside: () => onOpenSession(childId) } : {})}
+        chips={chips}
+        last={child.returned ?? child.hand}
+        ring={childId !== null && openSessionIds?.has(childId) === true}
+        {...(childId !== null && onOpenSession !== undefined
+          ? {
+              onOpen: (event) => onOpenSession(childId, event.metaKey || event.ctrlKey ? "tab" : "replace"),
+              onOpenBeside: () => onOpenSession(childId, "beside"),
+            }
+          : {})}
+        {...(childId !== null && onDragSession !== undefined
+          ? { onPointerDown: (event) => onDragSession(childId, event, { label: child.name, state: child.state }) }
+          : {})}
         onMore={() => setChildMenu((held) => (held === child.slot ? null : child.slot))}
         {...(childMenu === child.slot
           ? {
@@ -635,31 +656,7 @@ function Connected({
               ),
             }
           : {})}
-        {...(steerable
-          ? {
-              onSteer: (text: string) =>
-                client.chat.prompt(childId, { message: text }).catch((error: unknown) => {
-                  toast(reasonOf(error, "The steer was refused"))
-                  throw error
-                }),
-            }
-          : {})}
-      >
-        {childId === null ? (
-          <p className="my-1 font-mono text-fact text-faint">{child.word}</p>
-        ) : (
-          <ChildTurns
-            client={client}
-            sessionId={childId}
-            onAnswer={(requestId, response) =>
-              client.chat.respond(childId, requestId, response).catch((error: unknown) => {
-                toast(reasonOf(error, "The answer was refused"))
-                throw error
-              })
-            }
-          />
-        )}
-      </SubagentRow>
+      />
     )
   }
 
@@ -743,6 +740,11 @@ function Connected({
     if (alive) setWaking(false)
   }, [alive])
 
+  /* The drawer's 'N new' chip: entries that arrived while it stood closed. */
+  const seenEntries = useRef(model.entries.length)
+  /* What the stream brings first is the transcript, not news. */
+  if (drawer === undefined || drawer.open || seenEntries.current === 0) seenEntries.current = model.entries.length
+  const unseen = Math.max(0, model.entries.length - seenEntries.current)
   const lost = model.exit !== null || model.connection === "lost" || model.connection === "over"
   const loading = model.connection === "connecting" && model.entries.length === 0 && model.live === null
   const needsYou = pendingAsks.length > 0
@@ -790,10 +792,30 @@ function Connected({
               : "The connection dropped — reconnecting"}
         </Banner>
       ) : null}
+      {drawer === undefined ? null : (
+        <div className="flex flex-none flex-col gap-2 px-3 pt-[6px]" data-drawer-head="">
+          <button type="button" aria-label={drawer.open ? "Close the transcript" : "Open the transcript"} aria-expanded={drawer.open} className={cx("mx-auto block h-1 w-9 cursor-pointer rounded-[2px] border-0 bg-line-strong p-0", FOCUS_RING)} onClick={drawer.onToggle} />
+          <div className="flex h-5 items-center gap-2 text-row-title text-muted">
+            {selection === undefined ? null : (
+              <>
+                <Icon name="shapes" size={14} />
+                <span className="whitespace-nowrap font-medium text-ink">{selection[1].selection!.length} selected</span>
+                <span className="whitespace-nowrap">· rides along</span>
+              </>
+            )}
+            <span className="flex-1" />
+            {unseen === 0 ? null : (
+              <Chip tone="accent" mono={false}>
+                {unseen} new
+              </Chip>
+            )}
+          </div>
+        </div>
+      )}
       <AnnotationContext.Provider value={annotationPort}>
       <div
         ref={scroller}
-        className="min-h-0 flex-1 overflow-y-auto px-5 pt-[14px]"
+        className={cx("min-h-0 flex-1 overflow-y-auto pt-[14px]", phone ? "px-4" : "px-5", drawer !== undefined && !drawer.open && "hidden")}
         data-transcript=""
         tabIndex={-1}
         onScroll={(event) => {
@@ -816,9 +838,9 @@ function Connected({
           {[
             ...shown.flatMap((entry) => [
               <Entry key={entry.key} entry={entry} {...(busy || !alive ? {} : { onFork: (entryId: string) => void forkAt(entryId) })} />,
-              ...(placed.under.get(entry.key) ?? []).map(childRow),
+              ...(placed.under.get(entry.key) ?? []).map(childCard),
             ]),
-            ...placed.rest.map(childRow),
+            ...placed.rest.map(childCard),
           ]}
           {model.live !== null ? <LiveTailRows live={model.live} /> : null}
           {model.status === "compacting" || (running && model.live === null) ? <WorkingRow word={model.status === "compacting" ? "compacting" : "working"} /> : null}
@@ -856,11 +878,12 @@ function Connected({
             }}
           />
           {/* The composer card and the print line share the transcript's
-              edges (the same centred column). */}
-          <div className="px-5" data-composer-column="">
-          <div className="mx-auto w-full max-w-[800px]">
+              edges (the same centred column); the phone's pill spans. */}
+          <div className={phone ? "" : "px-5"} data-composer-column="">
+          <div className={phone ? "" : "mx-auto w-full max-w-[800px]"}>
           <Composer
             padding="pb-[6px] pt-2"
+            phone={phone}
             textareaRef={textarea}
             placeholder={placeholderOf({ needsYou })}
             value={draft}
@@ -874,7 +897,7 @@ function Connected({
             state={state}
             word={word}
             facts={facts}
-            above={selectionChip}
+            above={drawer === undefined ? selectionChip : null}
             chips={
               <ComposerChips
                 attachments={attachments}
@@ -970,53 +993,6 @@ function ComposerChips({
             <Icon name="x" size={10} />
           </button>
         </Chip>
-      ))}
-    </div>
-  )
-}
-
-/* ————— a subagent's open body: its last turns, its asks ————— */
-
-function ChildTurns({
-  client,
-  sessionId,
-  onAnswer,
-}: {
-  readonly client: TendClientPort
-  readonly sessionId: string
-  readonly onAnswer: (requestId: string, answer: object) => Promise<void>
-}) {
-  const controller = useChatController(client.chat, sessionId)
-  if (controller === null) return <SkeletonRows />
-  return <ChildTurnsOf controller={controller} onAnswer={onAnswer} />
-}
-
-function ChildTurnsOf({ controller, onAnswer }: { readonly controller: ChatController; readonly onAnswer: (requestId: string, answer: object) => Promise<void> }) {
-  const model = useChatModel(controller)
-  const [answered, setAnswered] = useState<Readonly<Record<string, { readonly request: PendingRequest; readonly letter: string }>>>({})
-  const asks = [...model.pendingRequests, ...Object.values(answered).map((receipt) => receipt.request).filter((request) => !model.pendingRequests.some((pending) => pending.id === request.id))]
-  /* The child's last turns are the agent's: the goal it was handed is the
-     parent's own words, already on the page. */
-  const last = model.entries.filter((entry) => entry.kind !== "user").slice(-2)
-  if (model.connection === "connecting" && last.length === 0) return <SkeletonRows />
-  return (
-    <div>
-      {last.map((entry) => (
-        <Entry key={entry.key} entry={entry} />
-      ))}
-      {model.live !== null ? <LiveTailRows live={model.live} /> : null}
-      {asks.map((request) => (
-        <Ask
-          key={request.id}
-          request={request}
-          {...(answered[request.id] === undefined ? {} : { answered: answered[request.id]!.letter })}
-          onAnswer={(requestId, response, letter) =>
-            void onAnswer(requestId, response).then(
-              () => setAnswered((held) => ({ ...held, [requestId]: { request, letter } })),
-              () => {},
-            )
-          }
-        />
       ))}
     </div>
   )

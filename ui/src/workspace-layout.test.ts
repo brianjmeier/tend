@@ -199,7 +199,7 @@ describe("splitting a tile by the edge the hand chose", () => {
             direction: "row",
             children: [
               { node: { kind: "tile", tabs: ["c"], active: "c" }, ratio: 1 },
-              { node: { kind: "tile", tabs: ["a"], active: "a" }, ratio: 1 },
+              { node: { kind: "tile", tabs: ["a"], active: "a", history: { entries: ["a"], at: 0 } }, ratio: 1 },
             ],
           },
           ratio: 1,
@@ -220,7 +220,7 @@ describe("splitting a tile by the edge the hand chose", () => {
       kind: "split",
       direction: "row",
       children: [
-        { node: { kind: "tile", tabs: ["a"], active: "a" }, ratio: 1 },
+        { node: { kind: "tile", tabs: ["a"], active: "a", history: { entries: ["a"], at: 0 } }, ratio: 1 },
         { node: { kind: "tile", tabs: ["b"], active: "b" }, ratio: 1 },
       ],
     })
@@ -236,7 +236,7 @@ describe("splitting a tile by the edge the hand chose", () => {
       direction: "column",
       children: [
         { node: { kind: "tile", tabs: ["a"], active: "a" }, ratio: 1 },
-        { node: { kind: "tile", tabs: ["b"], active: "b" }, ratio: 1 },
+        { node: { kind: "tile", tabs: ["b"], active: "b", history: { entries: ["b"], at: 0 } }, ratio: 1 },
       ],
     })
   })
@@ -248,7 +248,7 @@ describe("splitting a tile by the edge the hand chose", () => {
       kind: "split",
       direction: "row",
       children: [
-        { node: { kind: "tile", tabs: ["a"], active: "a" }, ratio: 1 },
+        { node: { kind: "tile", tabs: ["a"], active: "a", history: { entries: ["a"], at: 0 } }, ratio: 1 },
         { node: { kind: "tile", tabs: ["b"], active: "b" }, ratio: 1 },
       ],
     })
@@ -464,12 +464,13 @@ describe("the panes (slice 1)", () => {
 
   test("a split with something new puts it in the new half", () => {
     const right = splitTileWith(row("a"), [], "right", "s:x", size)
+    /* The new half starts its own trail (G21). */
     expect(right).toEqual({
       kind: "split",
       direction: "row",
       children: [
         { node: { kind: "tile", tabs: ["a"], active: "a" }, ratio: 1 },
-        { node: { kind: "tile", tabs: ["s:x"], active: "s:x" }, ratio: 1 },
+        { node: { kind: "tile", tabs: ["s:x"], active: "s:x", history: { entries: ["s:x"], at: 0 } }, ratio: 1 },
       ],
     })
     const down = splitTileWith(row("a"), [], "bottom", "s:x", size)

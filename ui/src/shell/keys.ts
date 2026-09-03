@@ -22,6 +22,8 @@ export type ShellCommand =
   | { readonly kind: "settings" }
   /** ⌘⇧R — Reload contexts (the ⌘K verb's key). */
   | { readonly kind: "reload" }
+  /** ⌘[ / ⌘] — the focused pane's trail (page 5 G21). */
+  | { readonly kind: "history"; readonly delta: -1 | 1 }
 
 export type KeyFacts = {
   readonly key: string
@@ -83,6 +85,8 @@ export const shellCommandOf = (
     if (key === "w") return { kind: "close-tab" }
     if (key === "e") return { kind: "archive" }
     if (key === ",") return { kind: "settings" }
+    if (key === "[") return { kind: "history", delta: -1 }
+    if (key === "]") return { kind: "history", delta: 1 }
     if (/^[1-9]$/.test(key)) return { kind: "focus-pane", index: Number(key) - 1 }
     return null
   }

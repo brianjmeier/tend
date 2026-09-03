@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
-import { Menu, SessionHeader, type MenuItem } from "../kit"
+import { Menu, SessionHeader, type MenuItem, type PaneNav } from "../kit"
 import type { TendBoardContext, TendBoardSession } from "../client"
 import { goalOfName, shortMachine, shortModel } from "../session/names"
 import { ageOf, childrenOf } from "../session/subagents"
@@ -50,6 +50,10 @@ export function SessionPane({
   detached,
   sheetOpen,
   link,
+  parent,
+  nav,
+  phone,
+  inset,
   renameRequest,
   verbs,
   children,
@@ -64,6 +68,13 @@ export function SessionPane({
   readonly sheetOpen?: boolean
   /** A board's box stands for this session (page 4): the header chip. */
   readonly link?: { readonly board: string; readonly box: string; readonly title?: string; readonly onJump?: () => void }
+  /** A child's parent (G22b): the jump-back chip in the crumb. */
+  readonly parent?: { readonly name: string; readonly onJump: () => void }
+  /** The phone's bar carries the pane's trail (G21). */
+  readonly nav?: PaneNav
+  readonly phone?: boolean
+  /** The slide-over's handle sits in the header's left inset (T3). */
+  readonly inset?: boolean
   /** Bumped by the R key: the name becomes a field. */
   readonly renameRequest: number
   readonly verbs: SessionVerbs
@@ -129,13 +140,20 @@ export function SessionPane({
         word={stateWord(state)}
         inside={childCount}
         detached={detached}
-        {...(sheetOpen === undefined ? {} : { sheetOpen })}
-        {...(link === undefined ? {} : { link })}
+        /* A shell has no board: no sheet toggle (page 5 G7). */
+        sheet={session.conversation !== undefined}
+        sheetOpen={sheetOpen}
+        link={link}
+        parent={parent}
+        nav={nav}
+        phone={phone}
+        inset={inset}
         editing={editing}
         menuOpen={menu !== "closed"}
         menu={
           <div ref={menuRef}>
             <Menu
+              title={{ label: name }}
               items={
                 menu === "move" && items.length === 0
                   ? [{ label: "No other context", disabled: true }]

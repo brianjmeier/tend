@@ -5,7 +5,7 @@
  * gen_s2kit.py pr_row, gen_inbox.py inbox_row, gen_links.py linked_card.
  */
 
-import { useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
+import { useRef, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
@@ -35,9 +35,11 @@ const keep = (event: { stopPropagation: () => void }) => event.stopPropagation()
 function Fold({
   open,
   onToggle,
+  size = 12,
 }: {
   readonly open?: boolean
   readonly onToggle?: () => void
+  readonly size?: number
 }) {
   return (
     <button
@@ -50,7 +52,7 @@ function Fold({
       )}
       onClick={onToggle}
     >
-      <Icon name={open ? "chevron_d" : "chevron_r"} size={12} />
+      <Icon name={open ? "chevron_d" : "chevron_r"} size={size} />
     </button>
   )
 }
@@ -79,6 +81,8 @@ export function Plate({
       aria-expanded={open}
       className={cx(
         "mt-2 flex h-7 w-full cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-[10px] text-left text-note font-medium text-muted hover:bg-hover",
+        /* At touch height (page 5 g-q1 lean): 36px, 16px sides, 6px above. */
+        "phone:mt-[6px] phone:h-9 phone:rounded-none phone:px-4",
         FOCUS_RING,
         className,
       )}
@@ -160,6 +164,9 @@ export function Row({
              value as its title). The name and the hand share the rest
              (ledger 136 a). */
           "group relative grid h-[38px] grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_150px_40px_74px] items-center gap-3 rounded-press border-b border-line pr-2 hover:bg-hover",
+          /* Touch (h7): 44px rows, the hand and the chips give way, the ⋯
+             stands in for the hover verbs. */
+          "phone:h-11 phone:grid-cols-[14px_minmax(0,1fr)_auto_0px_0px_40px_28px] phone:gap-2 phone:rounded-none phone:pr-3",
           child ? "pl-[34px]" : "pl-3",
           hovered && "bg-hover",
           onOpen !== undefined && editing === undefined && "cursor-pointer",
@@ -228,8 +235,8 @@ export function Row({
           ) : null}
           {word}
         </span>
-        <span className="truncate font-hand text-hand text-muted">{hand}</span>
-        <span className="flex min-w-0 gap-1">
+        <span className="truncate font-hand text-hand text-muted phone:hidden">{hand}</span>
+        <span className="flex min-w-0 gap-1 phone:hidden">
           {chips.map((chip) => (
             <Chip key={chip} className="min-w-0 max-w-full" title={chip}>
               {chip}
@@ -237,11 +244,13 @@ export function Row({
           ))}
         </span>
         <span className="text-right font-mono text-fact text-faint">{age}</span>
-        <span className={cx("flex justify-end gap-px", !hovered && HOVER_VERBS)} onClick={keep}>
-          {verbs}
-          <IconButton name="pencil" label="Rename" size={13} box={24} onClick={onRename} />
-          <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
-          <IconButton name="dots" label="More" size={13} box={24} onClick={onMore} />
+        <span className={cx("flex justify-end gap-px phone:opacity-100", !hovered && HOVER_VERBS)} onClick={keep}>
+          <span className="contents phone:hidden">
+            {verbs}
+            <IconButton name="pencil" label="Rename" size={13} box={24} onClick={onRename} />
+            <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
+          </span>
+          <IconButton name="dots" label="More" size={13} box={24} className="phone:size-7" onClick={onMore} />
         </span>
       </div>
       {open ? inside?.map((row) => <Row key={row.name} {...row} child />) : null}
@@ -296,15 +305,18 @@ export function PrRow({
     <div
       className={cx(
         "group flex h-[42px] items-center gap-[10px] rounded-press border-l-2 pl-[10px] pr-2 hover:bg-hover",
+        /* The phone's PR line (page 3 M3): 56px, the chevron says 'opens'. */
+        "phone:h-auto phone:min-h-14 phone:rounded-none phone:py-[6px] phone:pl-[14px] phone:pr-4",
         working ? "border-green" : "border-transparent",
         hovered && "bg-hover",
       )}
       onClick={onOpen}
     >
-      <span className="w-[42px] font-mono text-fact text-faint">{`#${number}`}</span>
+      <span className="w-[42px] font-mono text-fact text-faint phone:hidden">{`#${number}`}</span>
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center">
-          <span className="truncate text-row-title font-medium text-ink">{title}</span>
+        <div className="flex min-w-0 items-center phone:items-baseline phone:gap-2">
+          <span className="hidden font-mono text-fact text-faint phone:inline">{`#${number}`}</span>
+          <span className="truncate text-row-title font-medium text-ink phone:text-[14.5px]">{title}</span>
           {chip === undefined ? null : <span className="flex-none">{chip}</span>}
         </div>
         <div className="truncate text-meta">
@@ -320,7 +332,7 @@ export function PrRow({
       </div>
       <span
         className={cx(
-          "flex items-center gap-1",
+          "flex items-center gap-1 phone:hidden",
           hovered ? "" : "hidden group-hover:flex group-focus-within:flex",
         )}
         onClick={keep}
@@ -331,6 +343,9 @@ export function PrRow({
         </Press>
       </span>
       <span className="font-mono text-fact text-faint">{age}</span>
+      <span className="hidden text-faint phone:inline-flex">
+        <Icon name="chevron_r" size={14} />
+      </span>
     </div>
   )
 }
@@ -374,6 +389,7 @@ export function SidebarSection({
   onOpen,
   onMore,
   onContextMenu,
+  phone,
 }: {
   readonly label: string
   readonly icon: IconName
@@ -382,6 +398,8 @@ export function SidebarSection({
   readonly open?: boolean
   /** Pull requests has no +: PRs come from GitHub. */
   readonly add?: boolean
+  /** The phone's Home screen (page 3 M2): 44px, 15px, the + at 36px. */
+  readonly phone?: boolean
   /** A version waiting to load. */
   readonly pending?: boolean
   readonly menuOpen?: boolean
@@ -395,12 +413,15 @@ export function SidebarSection({
 }) {
   return (
     <div
-      className="group relative flex h-7 items-center gap-[7px] rounded-press px-2 text-ui font-semibold text-ink hover:bg-hover"
+      className={cx(
+        "group relative flex items-center rounded-press font-semibold text-ink hover:bg-hover",
+        phone ? "mt-[6px] h-11 gap-2 rounded-none pl-4 pr-3 text-[15px]" : "h-7 gap-[7px] px-2 text-ui",
+      )}
       onContextMenu={onContextMenu}
     >
-      <Fold open={open} onToggle={onToggle} />
+      <Fold open={open} onToggle={onToggle} size={phone ? 14 : 12} />
       <span className="text-muted">
-        <Icon name={icon} size={14} />
+        <Icon name={icon} size={phone ? 16 : 14} />
       </span>
       <button
         type="button"
@@ -419,9 +440,9 @@ export function SidebarSection({
       ) : null}
       {/* The machine yields to the outdated chip (h8); the ⋯ still names it. */}
       {machine === undefined || pending ? null : (
-        <span className="font-mono text-stamp text-faint">{machine}</span>
+        <span className={cx("font-mono text-faint", phone ? "text-fact" : "text-stamp")}>{machine}</span>
       )}
-      <span className="font-mono text-fact font-normal text-faint" data-count="">
+      <span className={cx("font-mono font-normal text-faint", phone ? "text-[12px]" : "text-fact")} data-count="">
         {count}
       </span>
       {add ? (
@@ -429,12 +450,13 @@ export function SidebarSection({
           type="button"
           aria-label={`Add to ${label}`}
           className={cx(
-            "flex cursor-pointer rounded-chip border-0 bg-transparent p-0 text-faint hover:bg-hover",
+            "flex cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-faint hover:bg-hover",
+            phone ? "size-9 rounded-card text-muted" : "rounded-chip",
             FOCUS_RING,
           )}
           onClick={onAdd}
         >
-          <Icon name="plus" size={12} />
+          <Icon name="plus" size={phone ? 16 : 12} />
         </button>
       ) : null}
       {onMore === undefined ? null : (
@@ -460,9 +482,54 @@ export function SidebarSection({
 }
 
 /** Child rows sit under the fold; the rest are indented unless flush. */
-const sidebarInset = (child: boolean | undefined, indent: boolean): string => {
+const sidebarInset = (child: boolean | undefined, indent: boolean, phone: boolean): string => {
+  if (phone) return child ? "pl-12 text-[14px]" : "pl-7 text-[15px]"
   if (child) return "pl-10 text-note"
   return indent ? "pl-[26px] text-ui" : "pl-[10px] text-ui"
+}
+
+/** A long press (h7: the row's ⋯ on touch) — 450ms still under the finger. */
+export const LONG_PRESS_MS = 450
+
+/**
+ * A row held under a finger opens its menu (h7). The click that follows a
+ * long press is the press's tail, not an open — `opens()` says so, and the
+ * caller guards its own onClick with it. `also` is the row's own pointer
+ * down (the drag's), which still runs first.
+ */
+function useLongPress(
+  onLongPress: ((event: PointerEvent<HTMLElement>) => void) | undefined,
+  also?: (event: PointerEvent<HTMLElement>) => void,
+) {
+  const held = useRef<{ readonly timer: number; fired: boolean } | null>(null)
+  const release = () => {
+    if (held.current !== null) window.clearTimeout(held.current.timer)
+    held.current = null
+  }
+  return {
+    opens: (): boolean => {
+      if (held.current?.fired !== true) return true
+      held.current = null
+      return false
+    },
+    handlers: {
+      onPointerDown: (event: PointerEvent<HTMLElement>) => {
+        also?.(event)
+        if (onLongPress === undefined) return
+        release()
+        const timer = window.setTimeout(() => {
+          if (held.current !== null) held.current.fired = true
+          onLongPress(event)
+        }, LONG_PRESS_MS)
+        held.current = { timer, fired: false }
+      },
+      onPointerUp: () => {
+        if (held.current !== null && !held.current.fired) release()
+      },
+      onPointerLeave: release,
+      onPointerCancel: release,
+    },
+  }
 }
 
 /** Sidebar row: dot · name · (sheet glyph) · (fold) · age. A press opens
@@ -483,6 +550,8 @@ export function SidebarRow({
   onOpen,
   onContextMenu,
   onPointerDown,
+  onLongPress,
+  phone,
 }: {
   readonly name: string
   readonly state: LifeState
@@ -492,6 +561,10 @@ export function SidebarRow({
   readonly selected?: boolean
   readonly indent?: boolean
   readonly child?: boolean
+  /** The phone's Home row (page 3 M2): 44px, a chevron, a long-press. */
+  readonly phone?: boolean
+  /** Held under a finger: the row's menu (h7). */
+  readonly onLongPress?: (event: PointerEvent<HTMLElement>) => void
   /** shapes when the session has a board; external while it is detached. */
   readonly glyph?: "shapes" | "external"
   /** The row folds children under it. */
@@ -502,20 +575,25 @@ export function SidebarRow({
   readonly onContextMenu?: (event: MouseEvent<HTMLElement>) => void
   readonly onPointerDown?: (event: PointerEvent<HTMLElement>) => void
 }) {
+  const press = useLongPress(onLongPress, onPointerDown)
   return (
     <div
       role="button"
       tabIndex={0}
+      {...press.handlers}
       className={cx(
-        "relative flex h-7 cursor-pointer select-none items-center gap-2 rounded-press pr-2",
-        sidebarInset(child, indent),
+        "relative flex cursor-pointer select-none items-center rounded-press",
+        phone ? "h-11 gap-[10px] rounded-none pr-4" : "h-7 gap-2 pr-2",
+        sidebarInset(child, indent, phone === true),
         selected ? "bg-selected" : "bg-transparent hover:bg-hover",
         isQuiet(state) ? "text-muted" : "text-ink",
         FOCUS_RING,
       )}
       aria-current={selected ? "true" : undefined}
       title={title}
-      onClick={onOpen}
+      onClick={(event) => {
+        if (press.opens()) onOpen?.(event)
+      }}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault()
@@ -523,20 +601,22 @@ export function SidebarRow({
         }
       }}
       onContextMenu={onContextMenu}
-      onPointerDown={onPointerDown}
     >
       {child ? (
         <span
           aria-hidden="true"
-          className="absolute left-[30px] -top-[2px] h-4 w-2 rounded-bl-[5px] border-b-[1.5px] border-l-[1.5px] border-line-strong"
+          className={cx(
+            "absolute rounded-bl-[5px] border-b-[1.5px] border-l-[1.5px] border-line-strong",
+            phone ? "left-[34px] -top-[2px] h-6 w-[10px] rounded-bl-[6px]" : "left-[30px] -top-[2px] h-4 w-2",
+          )}
         />
       ) : null}
-      <StateDot state={state} size={6} />
+      <StateDot state={state} size={phone ? 8 : 6} />
       <span className="flex-1 truncate">{name}</span>
       <span className="sr-only">{STATE_WORD[state]}</span>
       {glyph === undefined ? null : (
         <span className="text-faint">
-          <Icon name={glyph} size={11} />
+          <Icon name={glyph} size={phone ? 12 : 11} />
         </span>
       )}
       {folds ? (
@@ -551,137 +631,152 @@ export function SidebarRow({
           }}
           onPointerDown={keep}
         >
-          <Icon name={folded ? "chevron_r" : "chevron_d"} size={11} />
+          <Icon name={folded ? "chevron_r" : "chevron_d"} size={phone ? 13 : 11} />
         </button>
       ) : null}
       {age === undefined ? null : (
-        <span className="font-mono text-[10.5px] text-faint">{age}</span>
+        <span className={cx("font-mono text-faint", phone ? "text-[12px]" : "text-[10.5px]")}>{age}</span>
       )}
+      {phone ? (
+        <span className="text-faint">
+          <Icon name="chevron_r" size={14} />
+        </span>
+      ) : null}
     </div>
   )
 }
 
-/* ——— a background worker, printed where it was delegated ——— */
+/* ——— a background worker's card in the transcript (page 5 G22b + G22c b) ——— */
 
-export function SubagentRow({
+/** The word on its 10% wash at the card's left edge — the glance test:
+ *  green working · amber needs you · ✓ returned on the hover wash. */
+export function StateChip({ state, children }: { readonly state: LifeState; readonly children: ReactNode }) {
+  const look =
+    state === "needs"
+      ? "bg-[color-mix(in_srgb,var(--color-amber)_10%,transparent)] text-amber"
+      : state === "broken"
+        ? "bg-[color-mix(in_srgb,var(--color-red)_10%,transparent)] text-red"
+        : isQuiet(state) || state === "returned"
+          ? "bg-hover text-muted"
+          : "bg-[color-mix(in_srgb,var(--color-green)_10%,transparent)] text-green"
+  return (
+    <span data-state-chip={state} className={cx("inline-flex h-[18px] flex-none items-center gap-[3px] whitespace-nowrap rounded-chip px-[6px] text-fact font-medium", look)}>
+      {state === "returned" ? <Icon name="check" size={11} stroke={2.4} /> : null}
+      {children}
+    </span>
+  )
+}
+
+/** The drag grip that takes the icon's place under the pointer. */
+function Grip() {
+  return (
+    <span aria-hidden="true" className="inline-grid flex-none grid-cols-[3px_3px] gap-[2px] p-[2px]">
+      {Array.from({ length: 6 }, (_, index) => (
+        <span key={index} className="size-[3px] rounded-full bg-faint" />
+      ))}
+    </span>
+  )
+}
+
+/**
+ * The subagent card (Brian's ruling 3, G22b, G22c b): everything at rest —
+ * the state CHIP · the goal · model and effort as mono chips · age · the
+ * last line of what the child is doing (sans, never the hand, never an
+ * extension fact); on hover the icon becomes a drag grip and Open beside ·
+ * ⋯ appear. Nothing opens in place: the CLICK is the sidebar row's click
+ * (open in the focused pane; ⌘-click a tab), the DRAG is a row's drag
+ * (a pane edge splits with it). The accent ring while the child's pane is
+ * open, as a linked card's.
+ */
+export function SubagentCard({
   name,
   state,
   word,
   age,
-  hand,
-  open,
-  children,
-  returned,
-  onToggle,
+  chips = [],
+  last,
+  ring,
+  menu,
+  onOpen,
   onOpenBeside,
   onMore,
-  menu,
-  onSteer,
+  onPointerDown,
 }: {
   readonly name: string
   readonly state: LifeState
   readonly word: string
   readonly age: string
-  readonly hand?: string
-  readonly open?: boolean
-  /** The child's last turns, shown while open. */
-  readonly children?: ReactNode
-  /** The returned summary: 'returned · <summary>'. */
-  readonly returned?: string
-  readonly onToggle?: () => void
+  /** model · effort, mono. */
+  readonly chips?: readonly string[]
+  /** The last line: the child's own words, the question's first line, the
+   *  returned summary — one line, sans, muted. */
+  readonly last?: string
+  /** The child's pane is open. */
+  readonly ring?: boolean
+  /** The ⋯ menu, hung under the card's right end while open. */
+  readonly menu?: ReactNode
+  readonly onOpen?: (event: MouseEvent<HTMLElement>) => void
   readonly onOpenBeside?: () => void
   readonly onMore?: (anchor: HTMLElement) => void
-  /** The ⋯ menu, hung under the row's right end while open — folded or not. */
-  readonly menu?: ReactNode
-  /** The steer line's words, on Enter or the send mark; the line clears
-   *  once they went (a refusal keeps them). */
-  readonly onSteer?: (text: string) => Promise<void> | void
+  /** The pointer down that may become a carry. */
+  readonly onPointerDown?: (event: PointerEvent<HTMLElement>) => void
 }) {
-  const [steer, setSteer] = useState("")
-  const submit = () => {
-    const text = steer.trim()
-    if (text.length === 0) return
-    void Promise.resolve(onSteer?.(text)).then(
-      () => setSteer(""),
-      () => {},
-    )
-  }
   return (
-    <div className="my-[6px]" data-subagent={name}>
-      <div
-        className={cx(
-          /* A narrow column (a window's 280px chat, a phone): the name
-             truncates, the hand line goes under 320px, the verbs stay in
-             the row (ledger 182 a). */
-          "@container relative flex h-[30px] items-center gap-2 rounded-press px-2 text-ui",
-          open ? "bg-paper" : "bg-transparent",
-        )}
-      >
-        {menu === undefined ? null : <div className="absolute right-2 top-full z-[3]">{menu}</div>}
-        <Fold open={open} onToggle={onToggle} />
-        <span className="flex-none text-muted">
+    <div
+      role="button"
+      tabIndex={0}
+      data-subagent={name}
+      data-state={state}
+      className={cx(
+        "group relative my-[6px] w-full max-w-full cursor-pointer select-none rounded-card border bg-surface px-3 pb-[10px] pt-2 text-left hover:bg-hover",
+        ring ? "border-accent shadow-[0_0_0_3px_var(--color-accent-wash)]" : "border-line",
+        FOCUS_RING,
+      )}
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault()
+          onOpen?.(event as unknown as MouseEvent<HTMLElement>)
+        }
+      }}
+      onPointerDown={onPointerDown}
+    >
+      {menu === undefined ? null : <div className="absolute right-3 top-[34px] z-[3]" onClick={keep} onPointerDown={keep}>{menu}</div>}
+      <div className="flex h-6 items-center gap-2">
+        <span className="flex-none text-muted group-hover:hidden group-focus-within:hidden">
           <Icon name="users" size={13} />
         </span>
-        <span className="min-w-0 max-w-[45%] flex-none truncate font-semibold text-ink" title={name}>{name}</span>
-        {/* dot · word — separate cells, so the row's 8px gap stands between
-            them as drawn (gen_s2.py subagent). */}
-        <StateDot state={state} size={6} />
-        <span className="whitespace-nowrap text-muted">
-          {state === "returned" ? (
-            <Icon
-              name="check"
-              size={12}
-              stroke={2.2}
-              className="mr-1 inline-block align-[-2px] text-green"
-            />
-          ) : null}
-          {word} · {age}
+        <span className="hidden group-hover:inline-grid group-focus-within:inline-grid">
+          <Grip />
         </span>
-        <span className="min-w-0 flex-1 truncate font-hand text-hand text-muted @max-[320px]:hidden">{hand}</span>
-        <span className="flex flex-none gap-px">
+        <StateChip state={state}>{word}</StateChip>
+        <span className="min-w-0 truncate text-row-title font-semibold text-ink" title={name}>
+          {name}
+        </span>
+        {chips.length === 0 ? null : (
+          <span className="inline-flex flex-none gap-1">
+            {chips.map((chip) => (
+              <Chip key={chip}>{chip}</Chip>
+            ))}
+          </span>
+        )}
+        <span className="flex-1" />
+        <span className="font-mono text-fact text-faint">{age}</span>
+        <span className={cx("ml-1 hidden flex-none gap-px group-hover:flex group-focus-within:flex", menu !== undefined && "flex")} onClick={keep} onPointerDown={keep}>
           <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
           <IconButton
             name="dots"
             label="More"
             size={13}
             box={24}
+            active={menu !== undefined}
             onClick={onMore === undefined ? undefined : (event) => onMore(event.currentTarget)}
           />
         </span>
       </div>
-      {open && children !== undefined ? (
-        <div className="mb-[6px] ml-[14px] mt-[2px] border-l-2 border-line-strong pb-[6px] pl-3 pt-1">
-          {children}
-          {onSteer === undefined ? null : (
-            <div className="mt-[6px] flex h-[30px] w-full max-w-[420px] items-center gap-1 rounded-[15px] border border-line-strong bg-card pl-[10px] pr-1">
-              <input
-                aria-label={`Steer ${name}`}
-                className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-ui text-ink outline-none placeholder:text-faint"
-                placeholder={`Steer ${name}…`}
-                value={steer}
-                onInput={(event) => setSteer((event.target as HTMLInputElement).value)}
-                onKeyDownCapture={(event) => {
-                  if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return
-                  event.preventDefault()
-                  submit()
-                }}
-              />
-              <button
-                type="button"
-                aria-label={`Send to ${name}`}
-                className={cx("inline-grid size-[22px] cursor-pointer place-items-center rounded-full border-0 bg-ink text-paper", FOCUS_RING)}
-                onClick={submit}
-              >
-                <Icon name="send" size={11} />
-              </button>
-            </div>
-          )}
-        </div>
-      ) : null}
-      {returned === undefined ? null : (
-        <div className="mb-[6px] ml-[34px] flex items-center gap-[6px] text-ui text-muted">
-          <Icon name="check" size={12} stroke={2.2} className="text-green" />
-          returned · {returned}
+      {last === undefined || last.length === 0 ? null : (
+        <div className="mt-1 truncate pl-[21px] text-ui text-muted group-hover:pl-[26px]" data-last="">
+          {last}
         </div>
       )}
     </div>
@@ -713,6 +808,7 @@ export function InboxRow({
   onRead,
   onOpenBeside,
   onRetry,
+  onLongPress,
 }: {
   readonly kind: InboxKind
   readonly title: string
@@ -729,22 +825,33 @@ export function InboxRow({
   readonly onOpenBeside?: () => void
   /** A failed launch's verb: Retry · mark read (h6). */
   readonly onRetry?: () => void
+  /** Held under a finger (h7): the row's verbs as a menu, at the point. */
+  readonly onLongPress?: (at: { readonly x: number; readonly y: number }) => void
 }) {
   const [icon, tone] = INBOX_ICON[kind]
+  const press = useLongPress(
+    onLongPress === undefined ? undefined : (event) => onLongPress({ x: event.clientX, y: event.clientY }),
+  )
   return (
     <div
+      {...press.handlers}
       className={cx(
         "group flex h-12 items-center gap-3 rounded-press border-b border-line pl-3 pr-[10px] hover:bg-hover",
+        /* The phone (page 5 G1): 56px, 16px sides, the chevron says 'opens';
+           the verbs live on a long-press (g-q4 a). */
+        "phone:h-auto phone:min-h-14 phone:gap-[10px] phone:rounded-none phone:py-[6px] phone:pl-[14px] phone:pr-4",
         hovered && "bg-hover",
       )}
-      onClick={onOpen}
+      onClick={() => {
+        if (press.opens()) onOpen?.()
+      }}
     >
       <span
         aria-hidden="true"
-        className={cx("size-[6px] rounded-full", unread ? "bg-accent" : "bg-transparent")}
+        className={cx("size-[6px] flex-none rounded-full", unread ? "bg-accent" : "bg-transparent")}
       />
-      <span className={unread ? tone : "text-muted"}>
-        <Icon name={icon} size={15} />
+      <span className={cx("flex-none", unread ? tone : "text-muted")}>
+        <Icon name={icon} size={15} className="phone:size-[18px]" />
       </span>
       <div className="min-w-0 flex-1">
         <div
@@ -753,12 +860,12 @@ export function InboxRow({
             unread ? "text-ink" : "text-muted",
           )}
         >
-          <span className={unread ? "font-semibold" : "font-medium"}>{title}</span>
+          <span className={cx("whitespace-nowrap", unread ? "font-semibold" : "font-medium")}>{title}</span>
           <span className="truncate text-muted">{what}</span>
         </div>
         <div className="text-meta text-faint">{source}</div>
       </div>
-      <span className={cx("flex items-center gap-1", !hovered && HOVER_VERBS)} onClick={keep}>
+      <span className={cx("flex items-center gap-1 phone:hidden", !hovered && HOVER_VERBS)} onClick={keep}>
         {verbs}
         {kind === "failed" ? (
           <Press kind="quiet" size="sm" onClick={onRetry}>
@@ -770,7 +877,10 @@ export function InboxRow({
           <IconButton name="split" label="Open beside" size={14} box={26} onClick={onOpenBeside} />
         )}
       </span>
-      <span className="font-mono text-fact text-faint">{age}</span>
+      <span className="font-mono text-fact text-faint phone:text-[12px]">{age}</span>
+      <span className="hidden text-faint phone:inline-flex">
+        <Icon name="chevron_r" size={14} />
+      </span>
     </div>
   )
 }

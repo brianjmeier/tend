@@ -8,7 +8,7 @@
 
 import { useEffect, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
-import { cx, Menu, PaneTab, PaneTabs, type LifeState, type MenuItem, type TabKind } from "../kit"
+import { cx, Menu, PaneTab, PaneTabs, type LifeState, type MenuItem, type PaneNav, type TabKind } from "../kit"
 import {
   samePath,
   TILE_MIN_HEIGHT,
@@ -25,9 +25,15 @@ export type TabFacts = {
 
 export type PaneTreeHandlers = {
   readonly tabOf: (tabId: string) => TabFacts
-  readonly renderBody: (tabId: string, path: readonly number[], active: boolean) => ReactNode
+  readonly renderBody: (tabId: string, path: readonly number[], active: boolean, nav: PaneNav) => ReactNode
+  /** The pane's trail (G21): ‹ › in its strip, or in the phone's bar. */
+  readonly navOf: (path: readonly number[]) => PaneNav
   /** A window of its own holds one tab that cannot close. */
   readonly closable: boolean
+  /** One pane at a time (the phone, the tablet's slide-over): no split
+   *  press; on the phone no strip at all — the bar is the header's. */
+  readonly onePane?: boolean
+  readonly bare?: boolean
   readonly onFocus: (path: readonly number[]) => void
   readonly onSelectTab: (tabId: string) => void
   readonly onCloseTab: (tabId: string) => void
@@ -72,6 +78,7 @@ function Pane({
   readonly h: PaneTreeHandlers
 }) {
   const active = tile.tabs.includes(tile.active) ? tile.active : tile.tabs[0]!
+  const nav = h.navOf(path)
   /* The strip scrolls: the active tab is always in view (ledger 52). */
   useEffect(() => {
     document.getElementById(tabElementId(path, active))?.scrollIntoView?.({ inline: "nearest", block: "nearest" })
@@ -89,53 +96,56 @@ function Pane({
         if (!focused) h.onFocus(path)
       }}
     >
-      <PaneTabs
-        onAdd={() => h.onAdd(path)}
-        onSplit={() => h.onSplit(path)}
-        onMore={(anchor) => h.onMore(path, anchor)}
-        moreOpen={menuOpen}
-        {...(first && h.firstStripInset !== undefined && h.firstStripInset > 0 ? { insetLeft: h.firstStripInset } : {})}
-        /* ←/→ walk the strip, Home/End its ends (WAI-ARIA tabs). */
-        onKeyDown={(event) => {
-          const at = tile.tabs.indexOf(active)
-          const count = tile.tabs.length
-          const next =
-            event.key === "ArrowRight"
-              ? tile.tabs[(at + 1) % count]
-              : event.key === "ArrowLeft"
-                ? tile.tabs[(at - 1 + count) % count]
-                : event.key === "Home"
-                  ? tile.tabs[0]
-                  : event.key === "End"
-                    ? tile.tabs[count - 1]
-                    : undefined
-          if (next === undefined) return
-          event.preventDefault()
-          h.onSelectTab(next)
-          document.getElementById(tabElementId(path, next))?.focus()
-        }}
-      >
-        {tile.tabs.map((tabId) => {
-          const facts = h.tabOf(tabId)
-          return (
-            <PaneTab
-              key={tabId}
-              tabId={tabId}
-              label={facts.label}
-              kind={facts.kind}
-              {...(facts.state === undefined ? {} : { state: facts.state })}
-              active={tabId === active}
-              id={tabElementId(path, tabId)}
-              controls={panelId(path, tabId)}
-              closable={h.closable}
-              onSelect={() => h.onSelectTab(tabId)}
-              onClose={() => h.onCloseTab(tabId)}
-              onPointerDown={(event) => h.onTabPointerDown(tabId, event)}
-              onContextMenu={(event) => h.onTabContextMenu(tabId, event)}
-            />
-          )
-        })}
-      </PaneTabs>
+      {h.bare ? null : (
+        <PaneTabs
+          nav={nav}
+          onAdd={() => h.onAdd(path)}
+          onSplit={h.onePane ? undefined : () => h.onSplit(path)}
+          onMore={(anchor) => h.onMore(path, anchor)}
+          moreOpen={menuOpen}
+          {...(first && h.firstStripInset !== undefined && h.firstStripInset > 0 ? { insetLeft: h.firstStripInset } : {})}
+          /* ←/→ walk the strip, Home/End its ends (WAI-ARIA tabs). */
+          onKeyDown={(event) => {
+            const at = tile.tabs.indexOf(active)
+            const count = tile.tabs.length
+            const next =
+              event.key === "ArrowRight"
+                ? tile.tabs[(at + 1) % count]
+                : event.key === "ArrowLeft"
+                  ? tile.tabs[(at - 1 + count) % count]
+                  : event.key === "Home"
+                    ? tile.tabs[0]
+                    : event.key === "End"
+                      ? tile.tabs[count - 1]
+                      : undefined
+            if (next === undefined) return
+            event.preventDefault()
+            h.onSelectTab(next)
+            document.getElementById(tabElementId(path, next))?.focus()
+          }}
+        >
+          {tile.tabs.map((tabId) => {
+            const facts = h.tabOf(tabId)
+            return (
+              <PaneTab
+                key={tabId}
+                tabId={tabId}
+                label={facts.label}
+                kind={facts.kind}
+                {...(facts.state === undefined ? {} : { state: facts.state })}
+                active={tabId === active}
+                id={tabElementId(path, tabId)}
+                controls={panelId(path, tabId)}
+                closable={h.closable}
+                onSelect={() => h.onSelectTab(tabId)}
+                onClose={() => h.onCloseTab(tabId)}
+                onPointerDown={(event) => h.onTabPointerDown(tabId, event)}
+                onContextMenu={(event) => h.onTabContextMenu(tabId, event)}
+              />
+            )
+          })}
+        </PaneTabs>
+      )}
       {menuOpen ? (
         <div className="absolute right-2 top-10 z-[3]" data-pane-menu="">
           <Menu items={h.paneMenu(path)} width={220} />
@@ -150,7 +160,7 @@ function Pane({
           className={cx("flex min-h-0 min-w-0 flex-1 flex-col", tabId !== active && "hidden")}
           data-pane-body={tabId}
         >
-          {h.renderBody(tabId, path, tabId === active)}
+          {h.renderBody(tabId, path, tabId === active, nav)}
         </div>
       ))}
     </section>

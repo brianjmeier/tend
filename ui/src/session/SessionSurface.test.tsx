@@ -102,14 +102,14 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[] } = {}) => {
+const mount = (snapshot: Snapshot, options: { alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0 }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context(options.draw)] } },
     { chat: chatPort(snapshot, spoken, options.byId), sessions: { ...neverVerbs, revive: async () => {} } },
   )
   const view = render(
-    <SessionSurface client={client} session={session("s1", options.alive)} context={context(options.draw)} sessions={new Map([session("s1", options.alive), ...(options.also ?? [])].map((entry) => [entry.id, entry]))} now={() => Date.parse("2026-09-03T12:00:00Z")} />,
+    <SessionSurface client={client} session={session("s1", options.alive)} context={context(options.draw)} sessions={new Map([session("s1", options.alive), ...(options.also ?? [])].map((entry) => [entry.id, entry]))} now={() => Date.parse("2026-09-03T12:00:00Z")} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} />,
   )
   return { view, spoken, client }
 }
@@ -280,14 +280,15 @@ describe("the transcript", () => {
     await waitFor(() => expect(field(view).value).toBe("the original words"))
   })
 
-  test("a delegated child prints under the turn that delegated it, open while live, with its steer line", async () => {
+  test("a delegated child prints as a card at the transcript's end: state chip, goal, age, last line; the click opens it like a row", async () => {
     const draw = {
       workers: [
         { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
         { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: "2026-09-03T11:46:00Z" },
       ],
     }
-    const { view, spoken } = mount(
+    const opened: string[] = []
+    const { view } = mount(
       {
         status: "running",
         messages: [
@@ -299,21 +300,27 @@ describe("the transcript", () => {
       },
       {
         draw,
-        also: [{ ...session("c1"), displayName: "rank the boxes", conversation: { ...session("c1").conversation!, status: "running" } }],
-        byId: { c1: { status: "running", messages: [{ role: "user", content: "rank the boxes" }, { role: "assistant", content: [{ type: "text", text: "Ranking now." }] }] } },
+        also: [{ ...session("c1"), displayName: "rank the boxes", conversation: { ...session("c1").conversation!, status: "running", model: "moonshot/Kimi K3", statusLine: "ranking by project now" } }],
+        onOpenSession: (id, how) => opened.push(`${id}:${how}`),
       },
     )
-    const row = await waitFor(() => view.container.querySelector("[data-subagent='rank the boxes']") as HTMLElement)
-    expect(within(row).getByText("working · 14m")).toBeDefined()
-    /* The child's body: its agent turn, never the goal it was handed. */
-    await waitFor(() => expect(within(row).getByText("Ranking now.")).toBeDefined())
-    expect(within(row.querySelector(".border-l-2") as HTMLElement).queryByText("rank the boxes")).toBeNull()
-    const steer = within(row).getByRole("textbox", { name: "Steer rank the boxes" })
-    fireEvent.input(steer, { target: { value: "faster" } })
-    fireEvent.keyDown(steer, { key: "Enter" })
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "faster" }]))
-    /* The row stands after 'Delegated.', at the end of the delegating turn. */
-    const delegated = view.getByText("Delegated.")
-    expect(delegated.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const card = await waitFor(() => view.container.querySelector("[data-subagent='rank the boxes']") as HTMLElement)
+    /* At rest: the chip says the state, the goal, the model chip, the age,
+       the last line in sans — no steer line, no small view (G22b). */
+    expect(card.querySelector("[data-state-chip='working']")?.textContent).toBe("working")
+    expect(within(card).getByText("rank the boxes")).toBeDefined()
+    expect(within(card).getByText("Kimi K3")).toBeDefined()
+    expect(within(card).getByText("14m")).toBeDefined()
+    expect(card.querySelector("[data-last]")?.textContent).toBe("ranking by project now")
+    expect(card.querySelector("[data-last]")?.className).not.toContain("font-hand")
+    expect(within(card).queryByRole("textbox")).toBeNull()
+    /* The click is the sidebar row's click: here, or a tab with ⌘. */
+    fireEvent.click(card)
+    fireEvent.click(card, { metaKey: true })
+    fireEvent.click(within(card).getByRole("button", { name: "Open beside" }))
+    expect(opened).toEqual(["c1:replace", "c1:tab", "c1:beside"])
+    /* The card stands after 'Delegated.', at the transcript's end. */
+    const delegated = await view.findByText("Delegated.")
+    expect(delegated.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })

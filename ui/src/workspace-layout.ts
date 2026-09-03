@@ -21,12 +21,17 @@
  * a tile has no name of its own; its tabs are its identity, and they move.
  */
 
+import { EMPTY_HISTORY, parseHistory, visit, type TabHistory } from "./shell/history"
+
 export type WorkspaceTile = {
   readonly kind: "tile"
   /** The context ids this tile holds, bar order. Never empty. */
   readonly tabs: readonly string[]
   /** The tab standing in front. Always one of `tabs`. */
   readonly active: string
+  /** What this pane showed, in order (page 5 G21): ‹ › walk it. Absent
+   *  on a tree from before the arrows — the first visit starts it. */
+  readonly history?: TabHistory
 }
 
 export type WorkspaceSplitChild = {
@@ -43,6 +48,9 @@ export type WorkspaceSplit = {
 }
 
 export type WorkspaceTree = WorkspaceTile | WorkspaceSplit
+
+/** A pane's trail: `history.ts`, carried on the tile so it persists. */
+export type { TabHistory }
 
 /** The floor a split may never cross: a tile's honest working size. */
 export const TILE_MIN_WIDTH = 480
@@ -338,16 +346,18 @@ const isId = (value: unknown): value is string =>
 
 const parseTile = (value: unknown): WorkspaceTile | undefined => {
   if (typeof value !== "object" || value === null) return undefined
-  const { kind, tabs, active } = value as {
+  const { kind, tabs, active, history } = value as {
     readonly kind?: unknown
     readonly tabs?: unknown
     readonly active?: unknown
+    readonly history?: unknown
   }
   if (kind !== "tile" || !Array.isArray(tabs)) return undefined
   const ids = tabs.filter(isId)
   if (ids.length === 0 || ids.length !== tabs.length) return undefined
   if (!isId(active) || !ids.includes(active)) return undefined
-  return { kind: "tile", tabs: ids, active }
+  const trail = parseHistory(history)
+  return { kind: "tile", tabs: ids, active, ...(trail === undefined ? {} : { history: trail }) }
 }
 
 const parseNode = (value: unknown): WorkspaceTree | undefined => {
@@ -447,7 +457,9 @@ export const splitTileWith = (
   const across = direction === "row" ? targetSize.width : targetSize.height
   const floor = direction === "row" ? TILE_MIN_WIDTH : TILE_MIN_HEIGHT
   if (across < floor * 2) return null
-  const arrival = tile([tabId])
+  /* The new pane's trail starts with what it shows: a split never writes
+     into the pane it came from (G21). */
+  const arrival: WorkspaceTile = { ...tile([tabId]), history: visit(EMPTY_HISTORY, tabId) }
   const first = edge === "left" || edge === "top"
   return rebuild(tree, (tileNode, at) => {
     const stripped = withoutTab(tileNode, tabId)
@@ -523,3 +535,45 @@ export const neighbourTab = (tileNode: WorkspaceTile, delta: number): string => 
   const length = tileNode.tabs.length
   return tileNode.tabs[(at + delta + length * Math.abs(delta)) % length]!
 }
+
+/* ————— the panes' trails (page 5 G21) ————— */
+
+/** The pane holding `tabId` showed it: its trail records the visit. A tab
+ *  the tree does not hold writes nothing. */
+export const visitTab = (tree: WorkspaceTree, tabId: string): WorkspaceTree =>
+  rebuild(tree, (tileNode) => {
+    if (!tileNode.tabs.includes(tabId)) return tileNode
+    const history = visit(tileNode.history ?? EMPTY_HISTORY, tabId)
+    return history === tileNode.history ? tileNode : { ...tileNode, history }
+  }) ?? tree
+
+/**
+ * ‹ › land the pane at `path` on `tabId` without writing its trail: the tab
+ * comes to the front when the pane still holds it, and is opened in place
+ * otherwise (taken from any other pane it stands in — the trail is this
+ * pane's), the active tab giving way as a row click makes it (`keep` names
+ * the tabs that stay). The caller moves the cursor.
+ */
+export const revisitTab = (
+  tree: WorkspaceTree,
+  path: readonly number[],
+  tabId: string,
+  keep: (activeTabId: string) => boolean = () => false,
+): WorkspaceTree | null => {
+  const target = tileAtPath(tree, path)
+  if (target === null) return null
+  if (target.tabs.includes(tabId)) return activateTab(tree, tabId)
+  return rebuild(tree, (tileNode, at) => {
+    const stripped = withoutTab(tileNode, tabId)
+    if (!samePath(at, path)) return stripped
+    const base = stripped ?? tileNode
+    const tabs = base.tabs.flatMap((id) =>
+      id === base.active ? (keep(id) ? [tabId, id] : [tabId]) : [id],
+    )
+    return { ...base, tabs, active: tabId }
+  })
+}
+
+/** The trail's cursor moved: the tile at `path` carries the new trail. */
+export const withHistory = (tree: WorkspaceTree, path: readonly number[], history: TabHistory): WorkspaceTree =>
+  rebuild(tree, (tileNode, at) => (samePath(at, path) ? { ...tileNode, history } : tileNode)) ?? tree

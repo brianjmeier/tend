@@ -34,12 +34,13 @@ export {
   Row,
   SidebarRow,
   SidebarSection,
-  SubagentRow,
+  StateChip,
+  SubagentCard,
   type InboxKind,
   type PrFact,
   type RowProps,
 } from "./rows"
-export { PaneTab, PaneTabs, SessionHeader, type TabKind } from "./panes"
+export { NavArrows, PageHeader, PaneTab, PaneTabs, SessionHeader, type PaneNav, type TabKind } from "./panes"
 export { INTAKE_WIDTH, Intake, IntakeChoice, IntakeField, IntakeGrid, IntakeInput, IntakeText } from "./intake"
 export { useDismiss } from "./use-dismiss"
 export { Composer, OptionCard, Prose, Trace, UserTurn, type TraceKind } from "./chat"
@@ -51,6 +52,7 @@ export {
   PaletteRow,
   Toast,
   type MenuItem,
+  type MenuTitle,
   type PaletteRowProps,
   type PaletteSection,
 } from "./overlays"
@@ -62,6 +64,9 @@ export {
   IslandRule,
   IslandSwatch,
   IslandVerb,
+  PHONE_STRIP_BOTTOM,
+  PHONE_STRIP_MORE,
+  PHONE_STRIP_TOOLS,
   Presence,
   SWATCHES,
   TOOL_TITLE,

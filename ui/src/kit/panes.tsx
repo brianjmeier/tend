@@ -1,7 +1,11 @@
 /**
- * A pane's chrome: the tab strip (icon · name · state dot · ×; + adds a
- * tab; split and ⋯ at the end) and the session header (name · crumb line ·
- * state · board · ⋯). Values from gen_s2.py pane_tab / pane / session_head.
+ * A pane's chrome: the tab strip (‹ › · icon · name · state dot · ×; + adds
+ * a tab; split and ⋯ at the end), the session header (name · crumb line ·
+ * state · board · ⋯) and the page header every page tab wears (title ·
+ * subtitle · its verbs). Values from gen_s2.py pane_tab / pane /
+ * session_head and page 5 G21 (the arrows); on the phone the header IS the
+ * screen's bar (gen_mobile.py phone_bar: 48px, ‹ › at 44px, 15px title) —
+ * the same component, a width rule (h7).
  */
 
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react"
@@ -32,6 +36,44 @@ const TAB_ICON: Readonly<Record<TabKind, IconName>> = {
   archive: "archive",
   settings: "settings",
   empty: "search",
+}
+
+/** ‹ › — the pane's trail (page 5 G21 A): what each lands on, or nothing
+ *  at the trail's end (the press disables at 40%). */
+export type PaneNav = {
+  readonly back: string | null
+  readonly forward: string | null
+  readonly onBack: () => void
+  readonly onForward: () => void
+}
+
+/** The one primitive: two presses, disabled at the ends, the destination
+ *  as the tooltip; 24px in the strip, 44px in the phone's bar. */
+export function NavArrows({ nav, box = 24, size = 14 }: { readonly nav: PaneNav; readonly box?: number; readonly size?: number }) {
+  return (
+    <span className="inline-flex gap-px" data-nav="">
+      <IconButton
+        name="chevron_l"
+        label="Back"
+        size={size}
+        box={box}
+        disabled={nav.back === null}
+        reason="Back · ⌘["
+        title={nav.back === null ? "Back · ⌘[" : `${nav.back} · ⌘[`}
+        onClick={nav.onBack}
+      />
+      <IconButton
+        name="chevron_r"
+        label="Forward"
+        size={size}
+        box={box}
+        disabled={nav.forward === null}
+        reason="Forward · ⌘]"
+        title={nav.forward === null ? "Forward · ⌘]" : `${nav.forward} · ⌘]`}
+        onClick={nav.onForward}
+      />
+    </span>
+  )
 }
 
 export function PaneTab({
@@ -124,6 +166,7 @@ export function PaneTab({
 
 export function PaneTabs({
   children,
+  nav,
   onAdd,
   onSplit,
   onMore,
@@ -133,6 +176,8 @@ export function PaneTabs({
   className,
 }: {
   readonly children: ReactNode
+  /** ‹ › before the first tab (G21 A). */
+  readonly nav?: PaneNav
   readonly onAdd?: () => void
   readonly onSplit?: () => void
   readonly onMore?: (anchor: HTMLElement) => void
@@ -154,6 +199,11 @@ export function PaneTabs({
       )}
       style={insetLeft === undefined ? undefined : { paddingLeft: 8 + insetLeft }}
     >
+      {nav === undefined ? null : (
+        <span className="mb-[3px] mr-1 inline-flex flex-none">
+          <NavArrows nav={nav} />
+        </span>
+      )}
       {/* The tabs scroll sideways past the width (ledger 52); the 33px box
           with its 1px bottom padding keeps the active tab's -1px overlap of
           the strip's line inside the scroller. */}
@@ -169,7 +219,7 @@ export function PaneTabs({
         <IconButton name="plus" label="New tab" size={13} box={26} className="mb-[3px]" onClick={onAdd} />
       </div>
       <div className="mb-[3px] ml-[2px] flex flex-none gap-px">
-        <IconButton name="split" label="Split right" size={14} box={26} onClick={onSplit} />
+        {onSplit === undefined ? null : <IconButton name="split" label="Split right" size={14} box={26} onClick={onSplit} />}
         <IconButton
           name="dots"
           label="Pane menu"
@@ -183,6 +233,69 @@ export function PaneTabs({
   )
 }
 
+/** The bar's frame the session and page headers share: 50px on a pane, the
+ *  phone's 48px screen bar under the status bar (gen_mobile.py phone_bar),
+ *  ‹ › at its left when the phone carries the trail there. */
+function HeaderFrame({
+  phone,
+  nav,
+  inset,
+  children,
+}: {
+  readonly phone?: boolean
+  readonly nav?: PaneNav
+  /** The slide-over's handle sits in the left inset (T3). */
+  readonly inset?: boolean
+  readonly children: ReactNode
+}) {
+  return (
+    <div
+      className={cx(
+        "relative flex flex-none items-center border-b border-line",
+        phone
+          ? "h-[calc(48px+env(safe-area-inset-top))] gap-1 bg-paper pl-1 pr-2 pt-[env(safe-area-inset-top)]"
+          : cx("h-[50px] gap-[10px] pr-3", inset ? "pl-[52px]" : "pl-5"),
+      )}
+      data-tauri-drag-region=""
+      data-page-header=""
+    >
+      {phone && nav !== undefined ? <NavArrows nav={nav} box={44} size={20} /> : null}
+      {children}
+    </div>
+  )
+}
+
+/** A page tab's header (h5/h6): title · subtitle · the verbs at the right. */
+export function PageHeader({
+  title,
+  sub,
+  phone,
+  nav,
+  inset,
+  children,
+  className,
+}: {
+  readonly title: string
+  readonly sub?: string
+  readonly phone?: boolean
+  readonly nav?: PaneNav
+  readonly inset?: boolean
+  /** The verbs, at the right. */
+  readonly children?: ReactNode
+  readonly className?: string
+}) {
+  return (
+    <HeaderFrame phone={phone} nav={nav} inset={inset}>
+      <div className={cx("min-w-0", phone && "flex-1 px-1", className)}>
+        <div className={cx("truncate font-semibold text-ink", phone ? "text-[15px]" : "text-pane-title")}>{title}</div>
+        {sub === undefined || sub.length === 0 ? null : <div className="truncate text-meta text-muted">{sub}</div>}
+      </div>
+      {phone ? null : <span className="flex-1" data-tauri-drag-region="" />}
+      {children}
+    </HeaderFrame>
+  )
+}
+
 export function SessionHeader({
   name,
   meta,
@@ -190,8 +303,13 @@ export function SessionHeader({
   word,
   inside,
   detached,
+  sheet = true,
   sheetOpen,
   link,
+  parent,
+  phone,
+  nav,
+  inset,
   editing,
   menuOpen,
   menu,
@@ -211,11 +329,19 @@ export function SessionHeader({
   /** The sheet is out in its own window: the toggle wears the window glyph
    *  (gen_board.py view_switch 'window'). */
   readonly detached?: boolean
+  /** A shell has no board: no sheet toggle (page 5 G7, g-q9). */
+  readonly sheet?: boolean
   /** The sheet is open beside the chat: the toggle is pressed. */
   readonly sheetOpen?: boolean
   /** A board's box stands for this session (page 4): the chip in the crumb
    *  line — shapes glyph · board › box — jumps back to the shape. */
   readonly link?: { readonly board: string; readonly box: string; readonly title?: string; readonly onJump?: () => void }
+  /** A child's parent (G22b): the jump-back chip in the crumb line. */
+  readonly parent?: { readonly name: string; readonly onJump?: () => void }
+  /** The phone's bar (h7): ‹ › · name + crumb · state · sheet · ⋯ at 44px. */
+  readonly phone?: boolean
+  readonly nav?: PaneNav
+  readonly inset?: boolean
   /** The name is a field: Enter saves, Esc cancels (h3). */
   readonly editing?: boolean
   readonly menuOpen?: boolean
@@ -227,15 +353,19 @@ export function SessionHeader({
   readonly onBoard?: () => void
   readonly onMore?: (anchor: HTMLElement) => void
 }) {
+  const box = phone ? 44 : 28
   return (
-    <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-tauri-drag-region="">
-      <div className="min-w-0">
+    <HeaderFrame phone={phone} nav={nav} inset={inset}>
+      <div className={cx("min-w-0", phone && "flex-1 px-1")}>
         {editing ? (
           <input
             aria-label="Session name"
             autoFocus
             defaultValue={name}
-            className="block w-full min-w-[240px] border-0 bg-transparent p-0 font-sans text-pane-title font-semibold text-ink outline-none"
+            className={cx(
+              "block w-full border-0 bg-transparent p-0 font-sans font-semibold text-ink outline-none",
+              phone ? "text-[15px]" : "min-w-[240px] text-pane-title",
+            )}
             onKeyDownCapture={(event) => {
               if (event.key === "Enter") {
                 event.preventDefault()
@@ -253,7 +383,8 @@ export function SessionHeader({
             type="button"
             title="Rename · R"
             className={cx(
-              "block max-w-full cursor-text truncate rounded-chip border-0 bg-transparent p-0 text-left text-pane-title font-semibold text-ink",
+              "block max-w-full cursor-text truncate rounded-chip border-0 bg-transparent p-0 text-left font-semibold text-ink",
+              phone ? "text-[15px]" : "text-pane-title",
               FOCUS_RING,
             )}
             onClick={onRename}
@@ -263,6 +394,24 @@ export function SessionHeader({
         )}
         <div className="flex items-center gap-[6px] truncate text-meta text-muted">
           <span className="truncate">{meta}</span>
+          {parent === undefined ? null : (
+            <>
+              <span className="text-faint">·</span>
+              <button
+                type="button"
+                data-parent-chip=""
+                title={parent.name}
+                className={cx(
+                  "inline-flex min-w-0 max-w-[180px] flex-none cursor-pointer items-center gap-[5px] rounded-[5px] border-0 bg-accent-wash py-px pl-[5px] pr-[7px] text-[11px] leading-[1.4] text-accent-text hover:underline",
+                  FOCUS_RING,
+                )}
+                onClick={parent.onJump}
+              >
+                <Icon name="users" size={11} />
+                <span className="truncate">{parent.name}</span>
+              </button>
+            </>
+          )}
           {link === undefined ? null : (
             <>
               <span className="text-faint">·</span>
@@ -283,36 +432,39 @@ export function SessionHeader({
           )}
         </div>
       </div>
-      {inside === undefined || inside === 0 ? null : (
+      {inside === undefined || inside === 0 || phone ? null : (
         <span className="ml-2 inline-flex items-center gap-[6px] whitespace-nowrap font-mono text-fact text-muted">
           <Icon name="users" size={12} />
           {inside} inside
         </span>
       )}
-      <span className="flex-1" data-tauri-drag-region="" />
-      <StateWord state={state}>{word}</StateWord>
-      <span className="relative inline-flex">
-        <IconButton name="shapes" label="Board · B" size={16} active={sheetOpen === true || detached === true} onClick={onBoard} />
-        {detached ? (
-          <span
-            aria-hidden="true"
-            data-sheet-out=""
-            className="absolute bottom-[3px] right-[3px] inline-grid size-3 place-items-center rounded-[3px] bg-surface text-muted"
-          >
-            <Icon name="external" size={9} />
-          </span>
-        ) : null}
-      </span>
+      {phone ? null : <span className="flex-1" data-tauri-drag-region="" />}
+      <StateWord state={state} className={cx(phone && "px-1")}>{word}</StateWord>
+      {sheet ? (
+        <span className="relative inline-flex">
+          <IconButton name="shapes" label="Board · B" size={phone ? 20 : 16} box={box} active={sheetOpen === true || detached === true} onClick={onBoard} />
+          {detached ? (
+            <span
+              aria-hidden="true"
+              data-sheet-out=""
+              className="absolute bottom-[3px] right-[3px] inline-grid size-3 place-items-center rounded-[3px] bg-surface text-muted"
+            >
+              <Icon name="external" size={9} />
+            </span>
+          ) : null}
+        </span>
+      ) : null}
       <IconButton
         name="dots"
         label="More"
-        size={15}
+        size={phone ? 20 : 15}
+        box={box}
         active={menuOpen}
         onClick={onMore === undefined ? undefined : (event) => onMore(event.currentTarget)}
       />
       {menuOpen && menu !== undefined ? (
         <div className="absolute right-2 top-11 z-[3]">{menu}</div>
       ) : null}
-    </div>
+    </HeaderFrame>
   )
 }

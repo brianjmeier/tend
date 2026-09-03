@@ -56,6 +56,7 @@ import {
   Presence,
   SWATCHES,
   Toast,
+  PHONE_STRIP_BOTTOM,
   ToolStrip,
   ZoomPill,
   useDismiss,
@@ -991,7 +992,9 @@ const Shape = ({
 /* ————— the chrome ————— */
 
 /** The phone's three tools (slice 5 draws its own strip). */
-export const PHONE_TOOLS: readonly Tool[] = ["select", "smart", "path"]
+/** The phone's strip (page 3 M5): select · hand · smart · rect · arrow ·
+ *  pencil · text, the rest behind its ⋯ (kit PHONE_STRIP_MORE). */
+export const PHONE_TOOLS: readonly Tool[] = ["select", "hand", "smart", "rect", "arrow", "path", "text"]
 
 /** What the editor is over: a shape's text, a text being placed, or a tab. */
 type Editor =
@@ -1480,7 +1483,7 @@ export function BoardCanvas({
       const target = event.target
       const editable =
         target instanceof HTMLElement &&
-        target.closest("input, textarea, select, [contenteditable], [data-ask], .terminal-panel, [role='dialog'], [role='alertdialog']") !== null
+        target.closest("input, textarea, select, [contenteditable], [data-ask], .terminal-panel, [data-terminal], [role='dialog'], [role='alertdialog']") !== null
       if (event.key === "Escape" && editorRef.current !== undefined) {
         event.preventDefault()
         setEditor(undefined)
@@ -2259,7 +2262,7 @@ export function BoardCanvas({
         {board === undefined ? null : (
           <ToolStrip
             active={TOOL_GLYPH[tool]}
-            {...(companion === "phone" ? { tools: PHONE_TOOLS.map((candidate) => TOOL_GLYPH[candidate]) } : {})}
+            {...(companion === "phone" ? { tools: PHONE_TOOLS.map((candidate) => TOOL_GLYPH[candidate]), bottom: PHONE_STRIP_BOTTOM } : {})}
             touch={touchUi}
             keys={keys && !touchUi}
             redo={companion !== "phone"}

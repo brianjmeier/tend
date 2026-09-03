@@ -22,6 +22,7 @@ import {
   IslandVerb,
   Kbd,
   Menu,
+  NavArrows,
   OptionCard,
   Palette,
   PaneTab,
@@ -36,7 +37,9 @@ import {
   SessionHeader,
   SidebarRow,
   SidebarSection,
+  StateChip,
   StateWord,
+  SubagentCard,
   ToolStrip,
   Trace,
   UserTurn,
@@ -405,6 +408,29 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
                 { label: "Close tab", fact: "⌘W" },
               ]}
             />
+          </Line>
+        </Sec>
+
+        <Sec title="Subagent card (page 5 G22b + G22c b) — state chip · goal · model · age · the last line in sans; hover = grip + Open beside · ⋯; the click is the row's click">
+          <div className="w-[800px]">
+            <SubagentCard name="rank worker" state="working" word="working" age="14m" chips={["Kimi K3", "xhigh"]} last="reading src/daemon-supervisor.ts — three of the five boxes depend on the supervisor" />
+            <SubagentCard name="deadline worker" state="needs" word="needs you" age="41m" chips={["Kimi K3", "xhigh"]} last="two scopes for THE-4335 — which one?" />
+            <SubagentCard name="spike worker" state="returned" word="returned" age="3h" chips={["Kimi K3", "xhigh"]} last="the SIGTERM test went green · 2 files · report in the child" />
+          </div>
+          <Line gap={12}>
+            <StateChip state="working">working</StateChip>
+            <StateChip state="needs">needs you</StateChip>
+            <StateChip state="returned">returned</StateChip>
+            <StateChip state="resting">resting</StateChip>
+            <StateChip state="broken">failed</StateChip>
+          </Line>
+        </Sec>
+
+        <Sec title="Back / forward (page 5 G21 A) — ‹ › before the first tab, disabled at the ends, the destination as the tooltip; ⌘[ ⌘]">
+          <Line gap={24}>
+            <NavArrows nav={{ back: "Workers", forward: null, onBack: () => {}, onForward: () => {} }} />
+            <NavArrows nav={{ back: null, forward: null, onBack: () => {}, onForward: () => {} }} />
+            <NavArrows nav={{ back: "Workers", forward: "Assess Deadline…", onBack: () => {}, onForward: () => {} }} box={44} size={20} />
           </Line>
         </Sec>
 
