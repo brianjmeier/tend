@@ -31,7 +31,7 @@ function Page({ children, sessions = [] }: { readonly children: ReactNode; reado
   )
 }
 
-const stage = { key: null, open: () => {}, close: () => {} }
+const stage = { key: null, open: () => {}, close: () => {}, openSession: () => {} }
 
 describe("the Shells view", () => {
   test("one verb in the header — Open shell — dispatches, waits while pending, then is pressable again", async () => {

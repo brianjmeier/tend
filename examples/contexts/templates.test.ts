@@ -199,7 +199,7 @@ describe("the copied context templates", () => {
         }
         if (view !== null) {
           expect(view.length).toBeGreaterThan(0)
-          if (id === "pr-babysitters") expect(view).toContain(".gap-4")
+          if (id === "pr-babysitters") expect(view).toContain(".gap-1")
         }
         expect(testFiles.length).toBeGreaterThan(0)
         expect(tests.success).toBe(true)

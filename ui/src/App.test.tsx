@@ -2233,7 +2233,7 @@ describe("session affordances", () => {
     const view = renderBoard(
       createFakeTendClient(ready([aContext("workers", "Workers", [worker])])),
     )
-    fireEvent.click(view.getByRole("button", { name: /^Worker one/ }))
+    fireEvent.click(view.getAllByRole("button", { name: /^Worker one/ })[0]!)
 
     const toggle = await view.findByRole("button", { name: "Board · B" })
     expect(view.getByRole("region", { name: "Board" })).toBeDefined()
@@ -2267,7 +2267,7 @@ describe("session affordances", () => {
         },
       }),
     )
-    fireEvent.click(view.getByRole("button", { name: /^Worker one/ }))
+    fireEvent.click(view.getAllByRole("button", { name: /^Worker one/ })[0]!)
     const toggle = await view.findByRole("button", { name: "Board · B" })
 
     fireEvent.click(toggle)
@@ -2289,7 +2289,7 @@ describe("session affordances", () => {
       },
     )
     const view = renderBoard(client)
-    fireEvent.click(view.getByRole("button", { name: /^Worker one/ }))
+    fireEvent.click(view.getAllByRole("button", { name: /^Worker one/ })[0]!)
 
     fireEvent.keyDown(window, { key: "r" })
     const field = view.getByLabelText("Session name") as HTMLInputElement
@@ -2324,7 +2324,7 @@ describe("session affordances", () => {
       },
     )
     const view = renderBoard(client)
-    fireEvent.click(view.getByRole("button", { name: /^Worker one/ }))
+    fireEvent.click(view.getAllByRole("button", { name: /^Worker one/ })[0]!)
 
     fireEvent.click(headerMore(view))
     fireEvent.click(view.getByRole("menuitem", { name: "Kill" }))
@@ -2368,7 +2368,7 @@ describe("session affordances", () => {
     )
     const view = renderBoard(client)
     await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: /^Reviewer one/ }))
+      fireEvent.click(view.getAllByRole("button", { name: /^Reviewer one/ })[0]!)
     })
 
     /* Resting: no terminal, no apology — the one thing to do is Wake. */
@@ -2487,7 +2487,7 @@ describe("the Archive page", () => {
     const view = renderBoard(client)
 
     /* The verb lives on the session's header ⋯ (h3); the row opens it. */
-    fireEvent.click(view.getByRole("button", { name: /^Worker one/ }))
+    fireEvent.click(view.getAllByRole("button", { name: /^Worker one/ })[0]!)
     fireEvent.click(headerMore(view))
     await act(async () => {
       fireEvent.click(view.getByRole("menuitem", { name: /Archive/ }))
@@ -3015,6 +3015,6 @@ describe("the board as it was left", () => {
     })
     expect(tabIdsOf(view)).toEqual(["workers"])
     expect(view.container.querySelector(".stage")).toBeNull()
-    expect(view.getByRole("button", { name: /^Worker one/ })).toBeDefined()
+    expect(view.getAllByRole("button", { name: /^Worker one/ })[0]!).toBeDefined()
   })
 })

@@ -9,7 +9,8 @@
 
 import { useState } from "react"
 
-import { CiMark, cx, EmptyState, IconButton, PrRow, Refusal, useContextView, useControls, type LifeState, type PrFact } from "tend/kit"
+import { CiMark, cx, EmptyState, ExternalLink, IconButton, PrRow, Refusal, useContextView, useControls, type LifeState, type PrFact, type RegionStage } from "tend/kit"
+import { SessionRows } from "./session-rows"
 
 export type PullRequest = {
   readonly number: number
@@ -88,6 +89,7 @@ export function PullRequestStack({
   cta,
   empty,
   dispatch,
+  stage,
 }: {
   readonly pullRequests: readonly PullRequest[]
   /** The context's action the call to action dispatches, with `{ number }`. */
@@ -95,12 +97,18 @@ export function PullRequestStack({
   readonly cta: string
   readonly empty: string
   readonly dispatch: (action: string, input: object) => Promise<object>
+  /** The shell's hands on a session row (open / beside / the ⋯). */
+  readonly stage?: RegionStage
 }) {
   const [query, setQuery] = useState("")
   const controls = useControls(dispatch)
   const { sessions } = useContextView()
   const sessionFor = (number: number) => sessions.find((session) => numberOf(session) === number)
-  if (pullRequests.length === 0) return <EmptyState icon="git">{empty}</EmptyState>
+  /* Sessions whose pull request the draw does not carry (gone, or never
+     drawn) wash up as rows under the stack — never hidden. */
+  const drawn = new Set(pullRequests.map((pullRequest) => pullRequest.number))
+  const loose = sessions.filter((session) => { const number = numberOf(session); return number === undefined || !drawn.has(number) })
+  if (pullRequests.length === 0 && loose.length === 0) return <EmptyState icon="git">{empty}</EmptyState>
   const needle = query.trim().toLowerCase()
   const visible = needle === "" ? pullRequests : pullRequests.filter((pullRequest) => matches(pullRequest, needle))
   return (
@@ -133,12 +141,14 @@ export function PullRequestStack({
                 hovered={session === undefined}
                 verb={session === undefined ? (control.busy ? `${cta}…` : cta) : "Open"}
                 verbs={
-                  <a href={pullRequest.url} target="_blank" rel="noreferrer" aria-label={`#${pullRequest.number} on GitHub`} className="inline-flex" onClick={(event) => event.stopPropagation()}>
+                  <ExternalLink href={pullRequest.url} className="inline-flex" label={`#${pullRequest.number} on GitHub`}>
                     <IconButton name="external" label="GitHub" size={13} box={24} />
-                  </a>
+                  </ExternalLink>
                 }
+                {...(session === undefined || stage?.openSession === undefined ? {} : { onOpen: () => stage.openSession!(session.id, "replace") })}
                 onVerb={() => {
-                  if (session === undefined && control.busy !== true) controls.run(key, act, { number: pullRequest.number })
+                  if (session !== undefined) stage?.openSession?.(session.id, "replace")
+                  else if (control.busy !== true) controls.run(key, act, { number: pullRequest.number })
                 }}
               />
               {control.failure === undefined ? null : (
@@ -150,6 +160,7 @@ export function PullRequestStack({
           )
         })
       )}
+      {loose.length === 0 ? null : <SessionRows sessions={loose} {...(stage === undefined ? {} : { stage })} />}
     </div>
   )
 }

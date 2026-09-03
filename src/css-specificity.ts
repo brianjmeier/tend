@@ -106,7 +106,10 @@ const compound = (selector: string): Specificity => {
         } else if (name === "where") {
           /* weighs nothing */
         } else if (name === "nth-child" || name === "nth-last-child" || name === "nth-of-type" || name === "nth-last-of-type") {
-          total = add(total, [0, 1, 0])
+          /* `:nth-child(2n of .x)` weighs the pseudo-class plus its most
+             specific argument (codex #1). */
+          const of = / of (.+)$/.exec(inner)
+          total = add(add(total, [0, 1, 0]), of === null ? [0, 0, 0] : most(splitList(of[1]!).map(specificityOf)))
         } else {
           total = add(total, [0, 1, 0])
         }

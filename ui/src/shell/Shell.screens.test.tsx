@@ -67,7 +67,8 @@ const home = (view: RenderResult) => view.container.querySelector("[data-phone-h
 const header = (view: RenderResult) => view.container.querySelector("[data-page-header]") as HTMLElement
 const back = (view: RenderResult) => within(header(view)).getByRole("button", { name: "Back" })
 const forward = (view: RenderResult) => within(header(view)).getByRole("button", { name: "Forward" })
-const rowOf = (view: RenderResult, name: string) => view.getByRole("button", { name: new RegExp(`^${name}( |$)`) })
+/* The sidebar's row (the first in DOM order; a page's kit Row is a button too). */
+const rowOf = (view: RenderResult, name: string) => view.getAllByRole("button", { name: new RegExp(`^${name}( |$)`) })[0]!
 
 describe("the phone (390px)", () => {
   test("Home is the sidebar as a screen; a row opens the page under its bar with ‹ ›; ‹ walks back and lands on Home", () => {
@@ -137,7 +138,7 @@ describe("the compact desktop (1180px)", () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const view = mount()
     expect(view.getByRole("complementary", { name: "Sidebar" }).getAttribute("data-rail")).toBeNull()
-    fireEvent.click(view.getByRole("button", { name: /^Extract Sprint/ }))
+    fireEvent.click(view.getAllByRole("button", { name: /^Extract Sprint/ })[0]!)
     expect(view.getByRole("complementary", { name: "Sidebar" }).getAttribute("data-rail")).toBe("")
   })
 })
@@ -151,8 +152,8 @@ describe("the pane's trail (G21)", () => {
     const stripForward = () => within(strip()).getByRole("button", { name: "Forward" }) as HTMLButtonElement
     expect(stripBack().disabled).toBe(true)
 
-    fireEvent.click(view.getByRole("button", { name: /^Extract Sprint/ }))
-    fireEvent.click(view.getByRole("button", { name: /^Assess Deadline/ }))
+    fireEvent.click(view.getAllByRole("button", { name: /^Extract Sprint/ })[0]!)
+    fireEvent.click(view.getAllByRole("button", { name: /^Assess Deadline/ })[0]!)
     /* The trail: a session replaced the session before it — the trail keeps both. */
     expect(stripBack().disabled).toBe(false)
     expect(stripBack().getAttribute("title")).toBe("Extract Sprint · ⌘[")

@@ -11,6 +11,6 @@ import type { BabysitterCard, BabysitterRegion } from "./types"
  * is the shared `@ui/pull-request-stack` — source you own; this file keeps
  * only the context's words.
  */
-export default function PrBabysittersView({ draw, dispatch }: RegionProps<BabysitterRegion, BabysitterCard>) {
-  return <PullRequestStack pullRequests={draw?.pullRequests ?? []} act="babysit" cta="Babysit" empty="No open pull requests you authored" dispatch={dispatch} />
+export default function PrBabysittersView({ draw, dispatch, stage }: RegionProps<BabysitterRegion, BabysitterCard>) {
+  return <PullRequestStack pullRequests={draw?.pullRequests ?? []} act="babysit" cta="Babysit" empty="No open pull requests you authored" dispatch={dispatch} stage={stage} />
 }

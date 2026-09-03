@@ -10,6 +10,6 @@ import type { ReviewerCard, ReviewerRegion } from "./types"
  * instead. The whole policy is the shared `@ui/pull-request-stack` —
  * source you own; this file keeps only the context's words.
  */
-export default function PrReviewersView({ draw, dispatch }: RegionProps<ReviewerRegion, ReviewerCard>) {
-  return <PullRequestStack pullRequests={draw?.pullRequests ?? []} act="review" cta="Review" empty="No pull requests waiting for review" dispatch={dispatch} />
+export default function PrReviewersView({ draw, dispatch, stage }: RegionProps<ReviewerRegion, ReviewerCard>) {
+  return <PullRequestStack pullRequests={draw?.pullRequests ?? []} act="review" cta="Review" empty="No pull requests waiting for review" dispatch={dispatch} stage={stage} />
 }

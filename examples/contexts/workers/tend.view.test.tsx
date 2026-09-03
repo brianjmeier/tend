@@ -30,7 +30,7 @@ const aWorker = (id: string, displayName: string, card: WorkerCard) => ({
   card: { context: card, agent: null },
 })
 
-const stage = { key: null, open: () => {}, close: () => {} }
+const stage = { key: null, open: () => {}, close: () => {}, openSession: () => {} }
 const mount = (sessions: ReturnType<typeof aWorker>[]) =>
   render(
     <TendViewProvider runtime={{ context: boardContext(sessions), titleId: "workers-title" }}>

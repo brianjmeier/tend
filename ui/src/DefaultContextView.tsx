@@ -13,7 +13,7 @@
 import type { ReactNode } from "react"
 
 import type { TendBoardSession } from "./client"
-import { ageOf, Chip, EmptyState, ExternalLink, Plate, Press, Row, STATE_WORD, useDispatch, useRuntime } from "./kit"
+import { ageOf, Chip, EmptyState, ExternalLink, Plate, Press, Refusal, Row, STATE_WORD, useControls, useDispatch, useRuntime } from "./kit"
 import { sessionState } from "./shell/sidebar-model"
 
 /** The pinned shape a view-less context may draw (§9). */
@@ -131,7 +131,7 @@ function SessionRow({ session, now }: { readonly session: TendBoardSession; read
   const chips = [...agent.chips, ...context.chips, ...(session.conversation?.model === undefined ? [] : [session.conversation.model])]
   return (
     <Row
-      {...(stage?.openSession === undefined ? {} : { onOpen: () => stage.openSession!(session.id, "replace") })}
+      {...(stage?.openSession === undefined ? {} : { onOpen: () => stage.openSession!(session.id, "replace"), onOpenBeside: () => stage.openSession!(session.id, "beside") })}
       {...(stage?.sessionMenu === undefined ? {} : { onMore: (event) => stage.sessionMenu!(session.id, { x: event.clientX, y: event.clientY }) })}
       name={session.displayName.length > 0 ? session.displayName : session.id}
       state={state}
@@ -145,6 +145,9 @@ function SessionRow({ session, now }: { readonly session: TendBoardSession; read
 
 function ObjectRow({ item }: { readonly item: ItemReading }) {
   const dispatch = useDispatch()
+  /* The press waits on its dispatch and prints the refusal (codex #6). */
+  const controls = useControls(dispatch ?? (() => Promise.reject(new Error("This context takes no actions here."))))
+  const control = controls.state(item.key ?? item.title)
   return (
     <div className="flex h-[38px] items-center gap-3 rounded-press pl-[10px] pr-2 hover:bg-hover" data-item={item.key ?? item.title}>
       <span className={`min-w-0 flex-1 truncate text-row-title ${TONE_TEXT[item.tone ?? "neutral"]}`}>{item.title}</span>
@@ -152,10 +155,11 @@ function ObjectRow({ item }: { readonly item: ItemReading }) {
         <Chip key={chip}>{chip}</Chip>
       ))}
       {item.action === undefined || dispatch === undefined ? null : (
-        <Press kind="quiet" size="sm" onClick={() => void dispatch(item.action!.name, item.action!.input).catch(() => {})}>
+        <Press kind="quiet" size="sm" disabled={control.busy === true} onClick={() => controls.run(item.key ?? item.title, item.action!.name, item.action!.input)}>
           {item.action.label}
         </Press>
       )}
+      <Refusal text={control.failure} />
       {item.href === undefined ? null : (
         <ExternalLink href={item.href}>Open</ExternalLink>
       )}

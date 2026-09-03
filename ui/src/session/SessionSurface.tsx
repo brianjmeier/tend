@@ -58,7 +58,7 @@ import { moreFactsOf, printFactsOf, sessionWordOf } from "./print-line"
 import { LevelSlider, ModelMenu, modelKey } from "./model-menu"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
 import { childrenOf, placeChildren, type SubagentFacts } from "./subagents"
-import { Ask, DividerRow, Entry, isAsker, LiveTailRows, QueuedRow, SkeletonRows, WorkingRow } from "./Transcript"
+import { Ask, DividerRow, Entry, isAsker, LiveTailRows, QueuedRow, SkeletonRows, TailLoader } from "./Transcript"
 import { useAgentPalette, useChatController, useChatModel, type ModelChoice } from "./use-chat"
 
 /** The transcript's page: how many entries 'show earlier' reveals. */
@@ -899,7 +899,7 @@ function Connected({
             ...placed.rest.map(childCard),
           ]}
           {model.live !== null ? <LiveTailRows live={model.live} /> : null}
-          {model.status === "compacting" || (running && model.live === null) ? <WorkingRow word={model.status === "compacting" ? "compacting" : "working"} /> : null}
+          {model.status === "compacting" || (running && model.live === null) ? <TailLoader word={model.status === "compacting" ? "compacting" : "working"} /> : null}
           {asksLoose.map(askNode)}
           {/* Unread: after the live work and any ask that blocks it. */}
           {model.queued.map((queued) => (

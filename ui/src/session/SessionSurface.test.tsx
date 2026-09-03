@@ -425,3 +425,16 @@ describe("option cards, live (ledger 269)", () => {
     expect((view.container.querySelector("[data-ask='r2']") as HTMLElement).previousElementSibling?.getAttribute("data-turn")).toBe("agent")
   })
 })
+
+describe("the transcript's tail under a live run (ledger 273 follow-up)", () => {
+  test("never prints the state word — the leaf alone while nothing has streamed, nothing once the run ends; the word lives on the print line", async () => {
+    const { view } = mount({ status: "running", revision: 1, messages: [{ role: "user", content: "go" }] })
+    await waitFor(() => expect(view.container.querySelector("[data-tail-loader]")).not.toBeNull())
+    const transcript = view.container.querySelector("[data-transcript]") as HTMLElement
+    expect(transcript.textContent).not.toMatch(/\bworking\b/)
+    expect(view.container.querySelector("[data-print-line]")?.textContent).toContain("working")
+    pushSnapshot("s1", { status: "idle", revision: 2, messages: [{ role: "user", content: "go" }, { role: "assistant", content: [{ type: "text", text: "done" }] }] })
+    await waitFor(() => expect(view.container.querySelector("[data-tail-loader]")).toBeNull())
+    expect((view.container.querySelector("[data-transcript]") as HTMLElement).textContent).not.toMatch(/\bworking\b/)
+  })
+})

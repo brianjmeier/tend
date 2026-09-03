@@ -425,13 +425,14 @@ export function RegionActions({ children }: { readonly children: ReactNode }) {
 
 /** A link that leaves Tend: the shell's one door out (`openExternal`) when
  *  it lends one, the browser's own otherwise. */
-export function ExternalLink({ href, children, className }: { readonly href: string; readonly children: ReactNode; readonly className?: string }) {
+export function ExternalLink({ href, children, className, label }: { readonly href: string; readonly children: ReactNode; readonly className?: string; readonly label?: string }) {
   const { openExternal } = useRuntime()
   return (
     <a
       href={href}
       target="_blank"
       rel="noreferrer"
+      aria-label={label}
       className={className ?? "text-note text-muted underline-offset-2 hover:underline"}
       onClick={(event) => {
         if (openExternal?.(href) === true) event.preventDefault()

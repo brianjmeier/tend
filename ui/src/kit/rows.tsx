@@ -177,8 +177,19 @@ export function Row({
           child ? "pl-[34px]" : "pl-3",
           hovered && "bg-hover",
           onOpen !== undefined && editing === undefined && "cursor-pointer",
+          onOpen !== undefined && editing === undefined && FOCUS_RING,
         )}
+        /* A row that opens is a button for the keyboard too (codex #10):
+           Enter / Space open it; its own verbs keep their keys. */
+        {...(onOpen !== undefined && editing === undefined ? { role: "button", tabIndex: 0 } : {})}
         onClick={editing === undefined ? onOpen : undefined}
+        onKeyDown={(event) => {
+          if (onOpen === undefined || editing !== undefined || event.target !== event.currentTarget) return
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault()
+            onOpen()
+          }
+        }}
       >
         {child ? (
           <span

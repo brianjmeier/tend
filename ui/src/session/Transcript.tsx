@@ -420,12 +420,13 @@ export function SkeletonRows() {
   )
 }
 
-/** The working mark while the agent has printed nothing yet. */
-export function WorkingRow({ word }: { readonly word: string }) {
+/** The tail while the agent has streamed nothing yet: the leaf, no word —
+ *  the state word lives on the print line and the header alone (ledger
+ *  273); the label is for the screen reader. */
+export function TailLoader({ word }: { readonly word: string }) {
   return (
-    <div role="status" aria-label={word} className="flex h-6 items-center gap-2 font-mono text-fact text-faint">
-      <StateDot state="working" size={6} />
-      {word}
+    <div role="status" aria-label={word} className="flex h-6 items-center" data-tail-loader="">
+      <Loader size="sm" quiet />
     </div>
   )
 }

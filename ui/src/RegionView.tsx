@@ -398,6 +398,8 @@ export function RegionView({
            only how it gets to a kit that may not import it. */
         openExternal: openExternalHref,
         dispatch,
+        /* The crash fallback's rows open through the same stage (codex #8). */
+        stage,
       }}
     >
       <ViewErrorBoundary key={loaded.href} revision={compatible.revision}>

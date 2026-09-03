@@ -68,6 +68,7 @@ class DeskErrorBoundary extends Component<
 const conversationFor = (
   client: TendClientPort,
   contexts: () => readonly TendBoardContext[],
+  stage: RegionStage,
 ): DeskProps["Conversation"] =>
   function Conversation({ sessionId, attach }) {
     const deskContext = useContextView()
@@ -89,6 +90,7 @@ const conversationFor = (
         context={owner}
         sessions={new Map(all.flatMap((candidate) => candidate.sessions).map((candidate) => [candidate.id, candidate] as const))}
         {...(attach === undefined ? {} : { attach })}
+        {...(stage.openSession === undefined ? {} : { onOpenSession: stage.openSession })}
       />
     )
   }
@@ -171,7 +173,7 @@ export function DeskStage({
   /* Keep the component type stable across snapshots. Replacing it whenever
      the board updates would remount ChatPanel and break the live stream. */
   const Conversation = useMemo(
-    () => conversationFor(client, () => contextsRef.current),
+    () => conversationFor(client, () => contextsRef.current, stage),
     [client],
   )
   const Boards = useMemo(

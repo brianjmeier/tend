@@ -314,7 +314,7 @@ describe("the sheet in a window of its own (h4)", () => {
       ...extra,
     })
   const openSession = async (view: ReturnType<typeof render>) => {
-    fireEvent.click(await view.findByRole("button", { name: /the chat prints/ }))
+    fireEvent.click((await view.findAllByRole("button", { name: /the chat prints/ }))[0]!)
     await view.findByRole("region", { name: "Board" })
   }
   const detach = async (view: ReturnType<typeof render>) => {
