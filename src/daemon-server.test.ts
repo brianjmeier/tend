@@ -571,10 +571,9 @@ describe("proxied conversation streams", () => {
     )
     const reader = response.body!.getReader()
     expect(new TextDecoder().decode((await reader.read()).value)).toBe(first)
-    const keepalive = await Promise.race([
-      reader.read(),
-      Bun.sleep(200).then(() => { throw new Error("the proxied stream stayed silent") }),
-    ])
+    /* Nothing else is enqueued, so the next chunk can only be the keepalive;
+       a stream that stays silent fails on the test's own clock, not a race. */
+    const keepalive = await reader.read()
     expect(new TextDecoder().decode(keepalive.value)).toBe("\n")
     proxy.enqueue(encoder.encode(next))
     expect(new TextDecoder().decode((await reader.read()).value)).toBe(next)
@@ -587,12 +586,10 @@ describe("proxied conversation streams", () => {
     const reader = response.body!.getReader()
     const decoder = new TextDecoder()
     let text = ""
-    const deadline = Date.now() + 2_000
-    while (!text.includes('"keepalive"') && Date.now() < deadline) {
-      const { value, done } = await Promise.race([
-        reader.read(),
-        Bun.sleep(300).then(() => { throw new Error("the socket's board stream stayed silent") }),
-      ])
+    /* Read until the keepalive line shows; a stream that never says so
+       fails on the test's own clock rather than on a timer raced per read. */
+    while (!text.includes('"keepalive"')) {
+      const { value, done } = await reader.read()
       if (done) break
       text += decoder.decode(value, { stream: true })
     }

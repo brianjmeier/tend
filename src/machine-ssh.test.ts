@@ -20,6 +20,7 @@ import {
   createBunSshProcessRunner,
   createSshProcessRetirer,
   resolveSshIdentity,
+  SSH_LIVENESS_OPTIONS,
   type SshCommandResult,
   type SshCommandRunner,
   type SshProcess,
@@ -1025,6 +1026,88 @@ describe("one supervised SSH master per machine", () => {
       await pool.stop()
       await rmdir(runtimeDirectory)
     }
+  })
+
+  test("every ssh Tend spawns carries its own liveness, placed before the host", async () => {
+    let finishMaster!: (exitCode: number) => void
+    let finishRemote!: (exitCode: number) => void
+    const spawnArgv: string[][] = []
+    const transport: SshProcessRunner = {
+      run: async (argv) =>
+        argv[1] === "-G"
+          ? {
+              exitCode: 0,
+              stdout: "hostname dev.internal\nuser brian\n",
+              stderr: "",
+            }
+          : { exitCode: 0, stdout: "", stderr: "" },
+      spawn: (argv): SshProcess => {
+        spawnArgv.push([...argv])
+        if (argv.includes("-M")) {
+          return {
+            exited: new Promise((resolve) => {
+              finishMaster = resolve
+            }),
+            kill: () => finishMaster(0),
+          }
+        }
+        return {
+          exited: new Promise((resolve) => {
+            finishRemote = resolve
+          }),
+          releaseStdin: () => {},
+          kill: () => finishRemote(0),
+        }
+      },
+    }
+    const pool = createSshConnectionPool({ runner: transport, uid: 501 })
+    const connection = await pool.connection("dev-brian")
+    await connection.spawnRemote(["true"])
+    await pool.stop()
+
+    /* The autossh posture, spelled out: a probe every five seconds, three
+       misses is a dead line, a black-hole dial gives up in ten. Whatever
+       ~/.ssh/config says, Tend says this itself. */
+    const liveness = [
+      "-o",
+      "ServerAliveInterval=5",
+      "-o",
+      "ServerAliveCountMax=3",
+      "-o",
+      "ConnectTimeout=10",
+    ]
+    expect(spawnArgv).toHaveLength(2)
+    for (const argv of spawnArgv) {
+      expect(argv[0]).toBe("ssh")
+      const at = argv.indexOf("ServerAliveInterval=5") - 1
+      expect(argv.slice(at, at + liveness.length)).toEqual(liveness)
+      /* Options belong to ssh, not to the remote command: they sit before
+         the host and before any "--" that ends option parsing. */
+      const host = argv.indexOf("dev-brian")
+      expect(host).toBeGreaterThan(at + liveness.length - 1)
+      const dashes = argv.indexOf("--")
+      if (dashes !== -1) expect(dashes).toBeGreaterThan(at + liveness.length - 1)
+    }
+  })
+
+  test("the real ssh accepts Tend's liveness options where Tend places them, over whatever ssh_config says", async () => {
+    /* `ssh -G` prints the effective configuration without connecting: the
+       one way to prove the binary parses this argv shape, on this machine,
+       with no network. The host is a name no config is likely to pin. */
+    const printed = Bun.spawnSync(
+      ["ssh", "-G", ...SSH_LIVENESS_OPTIONS, "--", "tend-liveness-probe.invalid"],
+      { stdout: "pipe", stderr: "pipe" },
+    )
+    expect(printed.exitCode).toBe(0)
+    const effective = new Map(
+      printed.stdout
+        .toString()
+        .split("\n")
+        .map((line) => line.split(" ", 2) as [string, string]),
+    )
+    expect(effective.get("serveraliveinterval")).toBe("5")
+    expect(effective.get("serveralivecountmax")).toBe("3")
+    expect(effective.get("connecttimeout")).toBe("10")
   })
 
   test("shutdown terminates and joins every admitted long-lived remote channel", async () => {
