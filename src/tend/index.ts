@@ -21,7 +21,11 @@
  */
 
 import type { BoardShape, BoardSelector } from "../board-geometry"
-import type { ConversationStatus } from "../wire-vocabulary"
+import {
+  CONVERSATION_DRAFT_MAX_BYTES,
+  type ConversationStatus,
+} from "../wire-vocabulary"
+export { CONVERSATION_DRAFT_MAX_BYTES } from "../wire-vocabulary"
 import {
   decodeToolInput,
   validateInputSchema,
@@ -133,6 +137,14 @@ export type ConversationPromptInput = {
   mode?: "steer" | "followUp"
 }
 
+/** The unsent words in one conversation's composer. Kept deliberately
+ * text-only: uploaded files retain their existing temporary lease until a
+ * future persisted-composer owner is designed for them. */
+export type ConversationDraftInput = {
+  id: string
+  draft: string
+}
+
 export type ConversationForkInput = {
   id: string
   /** pi's durable session-entry id for the user message being revised. */
@@ -185,6 +197,7 @@ export type ConversationConfigureInput = {
 export type ConversationTranscriptAnswer = {
   epoch: number
   revision: number
+  draft: string
   status: ConversationStatus
   held: boolean
   /** pi's message shapes, carried whole and read tolerantly. */
@@ -285,6 +298,9 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: speak into a conversation session — a prompt, a steer, or a
      *  queued follow-up. Refused for terminal sessions and resting ones. */
     prompt(input: ConversationPromptInput): Promise<void>
+    /** Verb: replace the conversation's durable unsent composer text.
+     *  Empty text clears it. */
+    draft(input: ConversationDraftInput): Promise<void>
     /** Verb: fork before a previous user message and restore its text. */
     fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
     /** Verb: abort a conversation's streaming turn. */
@@ -690,6 +706,21 @@ export const TEND_TOOL_DEFINITIONS = [
     },
     /* No agent projection: the agent credential gets no conversation
        verbs — an agent prompting agents is a decision nobody made. */
+  },
+  {
+    name: "sessions.draft",
+    kind: "verb",
+    description:
+      "Replace a conversation's durable unsent composer text. Empty text clears it.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "draft"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        draft: { type: "string", maxLength: CONVERSATION_DRAFT_MAX_BYTES },
+      },
+    },
   },
   {
     name: "sessions.fork",

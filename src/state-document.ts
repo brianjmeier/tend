@@ -22,6 +22,7 @@
  */
 
 import {
+  CONVERSATION_DRAFT_MAX_BYTES,
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
   FRAME_KINDS,
@@ -124,6 +125,9 @@ export type RunRecord =
       /** The pi session JSONL path — the durable transcript, revive reaches. */
       sessionFile: string
       summary: ConversationSummary
+      /** The user's unsent composer words. Private record state: it rides
+       *  the conversation stream, never the board snapshot. Absent = empty. */
+      draft?: string
       configured?: ConversationConfigured
       /** The conversation's whiteboards, by id — geometry both hands draw
        *  (`board.patch`), never read by Tend. Only a conversation carries
@@ -697,7 +701,14 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
     expectKeys(
       record,
       ["kind", "program", "sessionFile", "summary"],
-      ["configured", "boards", "archivedBoards", "boardViewers", "restedByDaemon"],
+      [
+        "draft",
+        "configured",
+        "boards",
+        "archivedBoards",
+        "boardViewers",
+        "restedByDaemon",
+      ],
       where,
     )
     if (
@@ -706,11 +717,21 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
     ) {
       refuse(`${where}.restedByDaemon must be true when present`)
     }
+    const draft = Object.hasOwn(record, "draft")
+      ? expectString(record.draft, `${where}.draft`)
+      : undefined
+    if (
+      draft !== undefined &&
+      new TextEncoder().encode(draft).byteLength > CONVERSATION_DRAFT_MAX_BYTES
+    ) {
+      refuse(`${where}.draft must be at most ${CONVERSATION_DRAFT_MAX_BYTES} UTF-8 bytes`)
+    }
     return {
       kind: "conversation",
       program: expectString(record.program, `${where}.program`),
       sessionFile: expectString(record.sessionFile, `${where}.sessionFile`),
       summary: decodeConversationSummary(record.summary, `${where}.summary`),
+      ...(draft === undefined ? {} : { draft }),
       ...(record.restedByDaemon === true ? { restedByDaemon: true as const } : {}),
       ...(record.configured === undefined
         ? {}

@@ -57,6 +57,10 @@ export const isIsoStamp = (value: unknown): value is string =>
  *  `tend:<slot> · <goal>` — captures the goal; both ends print the goal. */
 export const JOIN_KEY_NAME = /^[a-z][a-z-]*:[^\s·]+ · (.+)$/
 
+/** A text draft stays comfortably beneath the ordinary 64 KiB RPC body
+ * ceiling after JSON framing, including multi-byte UTF-8. */
+export const CONVERSATION_DRAFT_MAX_BYTES = 16 * 1024
+
 /**
  * Exact-key checking, the reason Tend's decoders are hostile rather than
  * merely careful: an object carrying a field the wire never promised is a
@@ -131,7 +135,7 @@ export const isFrameKind = (value: unknown): value is FrameKind =>
  * the daemon binary and the renderer bundle from one place; until that exists,
  * bumping the version is what marks a build as a different one.
  */
-export const TEND_BUILD_ID = "0.1.78"
+export const TEND_BUILD_ID = "0.1.79"
 
 /**
  * A build identity that is *shaped* like one, whoever's build it is. The
