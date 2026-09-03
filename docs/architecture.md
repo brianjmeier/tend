@@ -959,7 +959,9 @@ src/                     the daemon and both SDKs
   phone-gateway.ts         the network arm: document, pairing, door, lines, home link
   phone-gateway-wire.ts    the shapes desktop and phone read; the arm's bounds
   device-sessions.ts       device credentials → sessions → cookies
-  home-link.ts             the outbound line to a relay; heartbeat; redial ladder
+  relay-link.ts            the outbound carrier to a relay, for a home or a
+                           machine endpoint: heartbeat, redial ladder, pipes
+  home-link.ts             the legacy home adapter over it (auth + code frames)
   answer-frames.ts         one request/answer loop for both relay doors
   seal.ts                  the seal: ECDHE + HKDF + AES-GCM, counted nonces
   sealed-door.ts           the home end of a sealed pipe (relay or the arm's own)
@@ -1063,7 +1065,7 @@ the daemon, proves who it is, and how nothing between them reads the bytes.
 │            │                 │                  │  ├─ routes: the daemon's own,    │
 │ launcher/ (Tauri, Rust)      │                  │  │  answered as a paired phone   │
 │   proxy.rs  local door :P    │                  │  ├─ /pipe → sealed-door.ts       │
-│   line.rs   LineKeeper       │                  │  └─ home-link.ts ───────────┐    │
+│   line.rs   LineKeeper       │                  │  └─ relay-link.ts ──────────┐    │
 │   seal.rs   the phone end    │                  └────────────────────────────┼────┘
 └──────────────┬───────────────┘                                               │
                │ sealed frames over one WebSocket                              │ dials out on
@@ -1159,10 +1161,12 @@ carries on. The page then fetches as it would on the LAN and knows nothing
 about relays. The launcher remembers `{lines, fingerprint}` and opens the
 door on its own next launch.
 
-**Liveness, both ends.** The home link pings its relay every 30 s and hangs
-up on 60 s of silence (`4408`), then redials on `HOME_LINK_LADDER_MS`
-(1 s doubling to 30 s) for as long as the gateway is on; the relay pings
-homes on the same cadence. The arm's own `/pipe` and both relay doors honour
+**Liveness, both ends.** The carrier (`relay-link.ts`, which also carries
+machine endpoints) pings its relay 30 s after the greeting and after every
+answered pong, hangs up when a pong is ten seconds late (`4408`), then
+redials on `RELAY_LINK_LADDER_MS` (1 s doubling to 30 s) for as long as the
+gateway is on; the relay pings homes on the same cadence and drops one silent
+for a minute. The arm's own `/pipe` and both relay doors honour
 buffered bytes: the answer loop pauses at a 4 MiB ceiling, and the sealed
 door counts the bytes it has accepted but not yet sealed, so the ceiling
 holds against the seal chain and no socket runs into a runtime's
