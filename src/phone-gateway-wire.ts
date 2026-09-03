@@ -21,9 +21,20 @@ export type GatewayDoor = "home" | "away"
 export const GATEWAY_DOORS: readonly GatewayDoor[] = ["home", "away"]
 
 export type GatewayAddress = {
-  readonly kind: "tailscale" | "lan"
+  readonly kind: "tailscale" | "lan" | "ipv6"
   readonly address: string
 }
+export const GATEWAY_ADDRESS_KINDS: readonly GatewayAddress["kind"][] = ["tailscale", "lan", "ipv6"]
+
+/** A LINE: one way a phone's sealed pipe reaches this Mac — its own door
+ *  on the LAN or a public IPv6 address, or the relay's pipe door. A phone
+ *  tries them nearest first; every one carries the same seal. */
+export type GatewayLine = {
+  readonly kind: "lan" | "ipv6" | "relay"
+  /** `ws://…/pipe` or `wss://…/pipe`. */
+  readonly url: string
+}
+export const GATEWAY_LINE_KINDS: readonly GatewayLine["kind"][] = ["lan", "ipv6", "relay"]
 
 export type PairingCode = {
   readonly code: string
@@ -68,8 +79,20 @@ export type GatewayStatus = {
   readonly away: HomeLinkStatus | null
   readonly devices: readonly PairedPhoneView[]
   /** `url` is what the QR carries: the away link while it is connected —
-   *  a phone is never handed a private address — else null. */
+   *  a phone is never handed a private address — else null. The fragment
+   *  carries the code and the seal's fingerprint (`#pair=…&key=…`). */
   readonly code: (PairingCode & { readonly url: string | null }) | null
+  /** The seal key's fingerprint — what a phone pins this Mac by. */
+  readonly fingerprint: string | null
+  /** Where a sealed pipe reaches this Mac right now, nearest first. */
+  readonly lines: readonly GatewayLine[]
+}
+
+/** `GET /v1/lines`: what a paired phone asks to learn today's doors. */
+export type LinesAnswer = {
+  /** Null on a door that owns no key: its pipes are refused unopened. */
+  readonly fingerprint: string | null
+  readonly lines: readonly GatewayLine[]
 }
 
 /** `POST /v1/pair`'s answer: `token` only for a secret-holding phone. */
@@ -114,8 +137,25 @@ const expectKeys = (value: Record<string, unknown>, known: readonly string[], wh
 const decodeAddress = (value: unknown, where: string): GatewayAddress => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   expectKeys(value, ["kind", "address"], where)
-  if (value.kind !== "tailscale" && value.kind !== "lan") refuse(`${where}.kind is unknown`)
-  return { kind: value.kind, address: expectText(value.address, `${where}.address`) }
+  if (!(GATEWAY_ADDRESS_KINDS as readonly unknown[]).includes(value.kind)) refuse(`${where}.kind is unknown`)
+  return { kind: value.kind as GatewayAddress["kind"], address: expectText(value.address, `${where}.address`) }
+}
+
+const decodeLine = (value: unknown, where: string): GatewayLine => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectKeys(value, ["kind", "url"], where)
+  if (!(GATEWAY_LINE_KINDS as readonly unknown[]).includes(value.kind)) refuse(`${where}.kind is unknown`)
+  return { kind: value.kind as GatewayLine["kind"], url: expectText(value.url, `${where}.url`) }
+}
+
+export const decodeLinesAnswer = (value: unknown): LinesAnswer => {
+  if (!isRecord(value)) refuse("the lines answer must be an object")
+  expectKeys(value, ["fingerprint", "lines"], "lines")
+  if (!Array.isArray(value.lines)) refuse("lines.lines must be a list")
+  return {
+    fingerprint: expectNullableText(value.fingerprint, "lines.fingerprint"),
+    lines: value.lines.map((entry, index) => decodeLine(entry, `lines[${index}]`)),
+  }
 }
 
 const decodePhoneView = (value: unknown, where: string): PairedPhoneView => {
@@ -155,12 +195,13 @@ export const decodeGatewayStatus = (value: unknown): GatewayStatus => {
   if (!isRecord(value)) refuse("it must be an object")
   expectKeys(
     value,
-    ["enabled", "listening", "port", "address", "url", "addresses", "away", "devices", "code"],
+    ["enabled", "listening", "port", "address", "url", "addresses", "away", "devices", "code", "fingerprint", "lines"],
     "status",
   )
   if (typeof value.port !== "number" || !Number.isInteger(value.port)) refuse("port must be an integer")
   if (!Array.isArray(value.addresses)) refuse("addresses must be a list")
   if (!Array.isArray(value.devices)) refuse("devices must be a list")
+  if (!Array.isArray(value.lines)) refuse("lines must be a list")
   let code: GatewayStatus["code"] = null
   if (value.code !== null) {
     if (!isRecord(value.code)) refuse("code must be an object or null")
@@ -181,6 +222,8 @@ export const decodeGatewayStatus = (value: unknown): GatewayStatus => {
     away: value.away === null ? null : decodeHomeLinkStatus(value.away),
     devices: value.devices.map((entry, index) => decodePhoneView(entry, `devices[${index}]`)),
     code,
+    fingerprint: expectNullableText(value.fingerprint, "fingerprint"),
+    lines: value.lines.map((entry, index) => decodeLine(entry, `lines[${index}]`)),
   }
 }
 

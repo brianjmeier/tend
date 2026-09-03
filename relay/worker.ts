@@ -6,8 +6,9 @@
  * nothing is in flight the object sleeps and pays nothing, the sockets stay
  * connected at Cloudflare's edge, and a phone's next request wakes it. The
  * home a socket belongs to rides the socket itself (`serializeAttachment`),
- * so a nap forgets no home. Pending answers never span a nap — an object
- * with a request in flight is awake by definition.
+ * so a nap forgets no home — and a phone's pipe rides its own socket the
+ * same way, so a nap forgets no pipe either. Pending answers never span a
+ * nap — an object with a request in flight is awake by definition.
  *
  * Not carried over from Bun: the relay-initiated protocol ping (the runtime
  * has no `ping()`); a dead home is learnt when its socket closes, and the
@@ -21,9 +22,10 @@ import {
   RELAY_LOOKUP_PATH,
   RELAY_MACHINE_ENROLL_PATH,
   type HomeSession,
+  type PipeSession,
   type RelayCore,
 } from "./relay-core"
-import { createWorkerDoorState } from "./worker-door-state"
+import { createWorkerDoorState, rememberWorkerPipe } from "./worker-door-state"
 
 type Env = {
   RELAY: DurableObjectNamespace
@@ -45,6 +47,9 @@ const HANG_UP_PATH = "/_hang-up"
 export class TendRelayDoor extends DurableObject<Env> {
   private readonly core: RelayCore
   private readonly sessions: Map<WebSocket, HomeSession>
+  /** The phones piped through this object, by their socket — restored
+   *  after a nap the same way the endpoints are. */
+  private readonly pipes: Map<WebSocket, PipeSession>
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -64,6 +69,7 @@ export class TendRelayDoor extends DurableObject<Env> {
     })
     this.core = state.core
     this.sessions = state.sessions
+    this.pipes = state.pipes
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -101,6 +107,22 @@ export class TendRelayDoor extends DurableObject<Env> {
     }
     const route = this.core.routeOf(request)
     if (route === undefined) return new Response(null, { status: 404 })
+    if (this.core.isPipeRoute(route)) {
+      if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+        return new Response("a phone opens a pipe with a WebSocket", { status: 426 })
+      }
+      const pair = new WebSocketPair()
+      const [client, server] = [pair[0], pair[1]]
+      this.ctx.acceptWebSocket(server)
+      const opened = this.core.pipeOpened(server, route)
+      if ("refused" in opened) {
+        server.close(opened.refused, opened.reason)
+      } else {
+        rememberWorkerPipe(server, opened)
+        this.pipes.set(server, opened)
+      }
+      return new Response(null, { status: 101, webSocket: client })
+    }
     const address =
       request.headers.get("cf-connecting-ip") ??
       "unknown"
@@ -109,24 +131,34 @@ export class TendRelayDoor extends DurableObject<Env> {
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    const session = this.sessions.get(ws)
-    if (session === undefined) {
+    const pipe = this.pipes.get(ws)
+    if (pipe !== undefined) {
+      if (typeof message === "string") ws.close(4400, "a pipe carries bytes")
+      else pipe.frame(new Uint8Array(message))
+      return
+    }
+    const held = this.sessions.get(ws)
+    if (held === undefined) {
       ws.close(4401, "auth first")
       return
     }
     if (typeof message === "string") {
-      await session.control(message)
+      await held.control(message)
       return
     }
-    session.chunk(new Uint8Array(message))
+    held.chunk(new Uint8Array(message))
   }
 
   override webSocketClose(ws: WebSocket): void {
+    this.pipes.get(ws)?.closed()
+    this.pipes.delete(ws)
     this.sessions.get(ws)?.closed()
     this.sessions.delete(ws)
   }
 
   override webSocketError(ws: WebSocket): void {
+    this.pipes.get(ws)?.closed()
+    this.pipes.delete(ws)
     this.sessions.get(ws)?.closed()
     this.sessions.delete(ws)
   }
@@ -138,10 +170,14 @@ export default {
     const url = new URL(request.url)
     if (url.pathname === HANG_UP_PATH) return new Response(null, { status: 404 })
     if (url.pathname === RELAY_MACHINE_ENROLL_PATH) return door.fetch(request)
-    if (!url.pathname.startsWith("/h/") && url.pathname !== RELAY_HOSTS_PATH) {
-      /* health, the domain door: nothing to hang up */
+    /* Sockets — an endpoint's, or a phone's pipe — go straight to the object. */
+    if (url.pathname === RELAY_HOSTS_PATH || request.headers.get("upgrade")?.toLowerCase() === "websocket") {
+      return door.fetch(request)
     }
-    if (url.pathname === RELAY_HOSTS_PATH) return door.fetch(request)
+    if (!url.pathname.startsWith("/h/") && !url.pathname.startsWith("/i/")) {
+      /* health, the domain door: nothing to hang up */
+      return door.fetch(request)
+    }
     const ticket = crypto.randomUUID()
     const named = new Request(request, { headers: new Headers(request.headers) })
     named.headers.set(TICKET_HEADER, ticket)

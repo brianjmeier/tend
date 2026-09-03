@@ -9,6 +9,7 @@
 import {
   decodeChunk,
   encodeBase64,
+  encodeChunk,
   HOME_ID_PATTERN,
   parseControl,
   sha256Hex,
@@ -32,6 +33,15 @@ export const RELAY_MACHINE_PATH_PREFIX = "/i/"
 export const RELAY_MACHINE_ENROLL_PATH = "/_tend/v1/machine-enroll"
 export const RELAY_MACHINE_ENROLL_BODY_BOUND = 4 * 1024
 export const RELAY_MACHINE_ENROLLMENTS_PER_MINUTE = 10
+/** Under an endpoint's prefix: a phone's PIPE — a WebSocket the relay
+ *  carries to the endpoint frame for frame and never reads (the seal is
+ *  inside). */
+export const RELAY_PIPE_PATH = "/pipe"
+/** Pipes one endpoint holds open at once; the rest are refused at the door. */
+export const RELAY_PIPES_PER_HOME = 32
+/** The close code a phone's pipe hears when its home is not there. */
+export const RELAY_PIPE_HOME_AWAY = 4502
+export const RELAY_PIPE_TOO_MANY = 4429
 /** A phone's request body beyond this is refused before it is read. */
 export const RELAY_REQUEST_BODY_BOUND = 1024 * 1024
 /** Bytes a slow phone may leave unread on one answer before the request is
@@ -67,6 +77,24 @@ type Pending = {
   ticket?: string
 }
 
+/** A phone's end of a pipe, whichever runtime holds it. */
+export type PipeSocket = {
+  send(data: Uint8Array): unknown
+  close(code?: number, reason?: string): void
+}
+
+/** One pipe as the relay hears the phone's side of it. */
+export type PipeSession = {
+  readonly id: number
+  /** The endpoint the pipe is on, as the relay keys it — what a runtime
+   *  remembers across a nap to find the same endpoint again. */
+  readonly key: string
+  readonly hostId: string
+  /** Bytes from the phone: down the home's socket, unread. */
+  frame(bytes: Uint8Array): void
+  closed(): void
+}
+
 export type Home = {
   readonly key: string
   readonly identity:
@@ -81,6 +109,8 @@ export type Home = {
   readonly secretDigest: string
   readonly socket: HomeSocket
   readonly pending: Map<number, Pending>
+  /** The phones piped to this home, by the id the relay gave each. */
+  readonly pipes: Map<number, PipeSocket>
   nextRequest: number
   lastHeard: number
   /** The home's live pairing code, as the digest it told — never the code. */
@@ -159,6 +189,16 @@ export type RelayCoreOptions = {
 
 export type RelayCore = {
   routeOf(request: Request): Route | undefined
+  /** Whether a route is a phone asking for a pipe rather than a page. */
+  isPipeRoute(route: Route): boolean
+  /** A phone's socket just opened on a home's pipe door: the home hears
+   *  `pipe-open`, and from then on the two exchange frames through the
+   *  relay unread. Refused — with the close code to say so — when the
+   *  home is away or full. */
+  pipeOpened(socket: PipeSocket, route: Route): PipeSession | { refused: number; reason: string }
+  /** A phone's socket the runtime kept across a nap, already piped;
+   *  undefined when its home did not survive the nap. */
+  adoptPipe(socket: PipeSocket, known: { key: string; id: number }): PipeSession | undefined
   /** A phone's request, carried down the home's socket and answered as a
    *  streamed Response. `ticket` names the answer for `hangUp` where the
    *  runtime cannot cancel the stream itself. */
@@ -364,6 +404,58 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   const dropHome = (home: Home, reason: string) => {
     if (endpoints.get(home.key) === home) endpoints.delete(home.key)
     failPending(home, reason)
+    for (const [, phone] of home.pipes) {
+      try {
+        phone.close(RELAY_PIPE_HOME_AWAY, "home-away")
+      } catch {
+        /* already gone */
+      }
+    }
+    home.pipes.clear()
+  }
+
+  const isPipeRoute = (route: Route): boolean => route.path === RELAY_PIPE_PATH
+
+  const pipeSession = (home: Home, id: number, socket: PipeSocket): PipeSession => ({
+    id,
+    key: home.key,
+    hostId: home.id,
+    frame: (bytes) => {
+      if (home.pipes.get(id) !== socket) return
+      try {
+        home.socket.send(encodeChunk(id, bytes))
+      } catch {
+        /* the home's socket is closing; its close drops the pipe */
+      }
+    },
+    closed: () => {
+      if (home.pipes.get(id) !== socket) return
+      home.pipes.delete(id)
+      try {
+        home.socket.send(JSON.stringify({ t: "pipe-close", id } satisfies RelayControl))
+      } catch {
+        /* closing */
+      }
+    },
+  })
+
+  const pipeOpened: RelayCore["pipeOpened"] = (socket, route) => {
+    const home = endpoints.get(route.key)
+    if (home === undefined) return { refused: RELAY_PIPE_HOME_AWAY, reason: "home-away" }
+    if (home.pipes.size >= RELAY_PIPES_PER_HOME) {
+      return { refused: RELAY_PIPE_TOO_MANY, reason: "too many pipes" }
+    }
+    const id = home.nextRequest++
+    home.pipes.set(id, socket)
+    home.socket.send(JSON.stringify({ t: "pipe-open", id } satisfies RelayControl))
+    return pipeSession(home, id, socket)
+  }
+
+  const adoptPipe: RelayCore["adoptPipe"] = (socket, known) => {
+    const home = endpoints.get(known.key)
+    if (home === undefined) return undefined
+    home.pipes.set(known.id, socket)
+    return pipeSession(home, known.id, socket)
   }
 
   const lookupAttempts = createRateWindow({
@@ -794,6 +886,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       secretDigest,
       socket,
       pending: new Map(),
+      pipes: new Map(),
       nextRequest: 1,
       lastHeard: now(),
     }
@@ -1346,6 +1439,27 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
           endStream(pending.controller, "the home aborted the answer")
           return
         }
+        case "pipe-close": {
+          if (typeof control.id !== "number") {
+            malformedHomeFrame()
+            return
+          }
+          const phone = home.pipes.get(control.id)
+          if (phone === undefined) return
+          home.pipes.delete(control.id)
+          const code =
+            typeof control.code === "number" && Number.isInteger(control.code) && control.code >= 1000 && control.code <= 4999
+              ? control.code
+              : 1000
+          const reason =
+            typeof control.reason === "string" && control.reason.length <= 123 ? control.reason : "the home closed the pipe"
+          try {
+            phone.close(code, reason)
+          } catch {
+            /* already gone */
+          }
+          return
+        }
         default:
           return
       }
@@ -1405,6 +1519,16 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         home.lastHeard = now()
         const chunk = decodeChunk(frame)
         if (chunk === undefined) return
+        const phone = home.pipes.get(chunk.id)
+        if (phone !== undefined) {
+          /* A pipe's frame: to the phone, unread. */
+          try {
+            phone.send(chunk.data)
+          } catch {
+            /* the phone's close drops the pipe */
+          }
+          return
+        }
         const pending = home.pending.get(chunk.id)
         if (pending === undefined || pending.done || pending.controller === undefined) return
         try {
@@ -1435,6 +1559,9 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
 
   return {
     routeOf,
+    isPipeRoute,
+    pipeOpened,
+    adoptPipe,
     carry,
     hangUp: (ticket) => {
       const hang = tickets.get(ticket)

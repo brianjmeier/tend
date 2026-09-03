@@ -32,6 +32,19 @@ export type StoredDevice = {
   readonly credential:
     | { readonly kind: "secret"; readonly token: string }
     | { readonly kind: "key" }
+  /** The home this device is paired to, as the seal knows it: the
+   *  fingerprint from the pairing QR (src/seal.ts). A device paired
+   *  before the seal existed remembers none. */
+  readonly home?: { readonly fingerprint: string }
+}
+
+const SEAL_FINGERPRINT = /^[a-z2-7]{32}$/
+
+const homeOf = (parsed: Record<string, unknown>): { home: { fingerprint: string } } | Record<never, never> => {
+  const home = parsed.home as Record<string, unknown> | undefined
+  return typeof home?.fingerprint === "string" && SEAL_FINGERPRINT.test(home.fingerprint)
+    ? { home: { fingerprint: home.fingerprint } }
+    : {}
 }
 
 export interface DeviceStore {
@@ -54,9 +67,9 @@ export const createStorageDeviceStore = (storage: Storage): DeviceStore => ({
         return { deviceId, credential: { kind: "secret", token: parsed.token } }
       }
       const credential = parsed.credential as Record<string, unknown> | undefined
-      if (credential?.kind === "key") return { deviceId, credential: { kind: "key" } }
+      if (credential?.kind === "key") return { deviceId, credential: { kind: "key" }, ...homeOf(parsed) }
       if (credential?.kind === "secret" && typeof credential.token === "string") {
-        return { deviceId, credential: { kind: "secret", token: credential.token } }
+        return { deviceId, credential: { kind: "secret", token: credential.token }, ...homeOf(parsed) }
       }
       return null
     } catch {
@@ -156,8 +169,13 @@ export interface Enrolment {
   /** The public half to send with the pairing code — absent on plain http,
    *  where the daemon mints a secret instead. */
   readonly publicKey: JsonWebKey | undefined
-  /** Remember the device the daemon answered with. */
-  readonly remember: (deviceId: string, token: string | undefined) => Promise<StoredDevice>
+  /** Remember the device the daemon answered with — and the home's
+   *  fingerprint when the QR carried one. */
+  readonly remember: (
+    deviceId: string,
+    token: string | undefined,
+    home?: { readonly fingerprint: string },
+  ) => Promise<StoredDevice>
 }
 
 export interface DeviceCredentialPort {
@@ -182,9 +200,13 @@ export const createDeviceCredentialPort = (ports: DeviceCredentialPorts): Device
       if (subtle === undefined) {
         return {
           publicKey: undefined,
-          remember: async (deviceId, token) => {
+          remember: async (deviceId, token, home) => {
             if (token === undefined) throw new Error("The daemon paired this phone without a secret.")
-            const device: StoredDevice = { deviceId, credential: { kind: "secret", token } }
+            const device: StoredDevice = {
+              deviceId,
+              credential: { kind: "secret", token },
+              ...(home === undefined ? {} : { home }),
+            }
             ports.store.write(device)
             return device
           },
@@ -197,9 +219,13 @@ export const createDeviceCredentialPort = (ports: DeviceCredentialPorts): Device
       const exported = await subtle.exportKey("jwk", pair.publicKey)
       return {
         publicKey: { kty: "EC", crv: "P-256", x: exported.x, y: exported.y },
-        remember: async (deviceId) => {
+        remember: async (deviceId, _token, home) => {
           await ports.vault.save(deviceId, pair)
-          const device: StoredDevice = { deviceId, credential: { kind: "key" } }
+          const device: StoredDevice = {
+            deviceId,
+            credential: { kind: "key" },
+            ...(home === undefined ? {} : { home }),
+          }
           ports.store.write(device)
           return device
         },

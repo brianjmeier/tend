@@ -43,6 +43,14 @@ export const pairingCodeFromHash = (hash: string): string | null => {
   return isCompletePairingCode(code) ? code : null
 }
 
+/** The QR's other half — `#pair=…&key=<fingerprint>` — the seal key's
+ *  fingerprint this Mac is pinned by from now on (src/seal.ts); null when
+ *  the fragment carries none or not a whole one. */
+export const sealFingerprintFromHash = (hash: string): string | null => {
+  const match = /[#&]key=([a-z2-7]{32})(?:&|$)/.exec(hash)
+  return match === null ? null : match[1]!
+}
+
 /** A short name for the device, from the only thing a page knows about it. */
 export const deviceNameGuess = (userAgent: string, maxTouchPoints = 0): string => {
   if (/android/i.test(userAgent)) return "Android phone"

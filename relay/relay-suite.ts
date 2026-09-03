@@ -7,7 +7,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { encodeChunk, parseControl, sha256Hex, type RelayControl } from "./frames"
+import { decodeChunk, encodeChunk, parseControl, sha256Hex, type RelayControl } from "./frames"
 
 /** A running relay as the suite sees it. */
 export type RelayUnderTest = {
@@ -728,6 +728,78 @@ export const runRelaySuite = (
         refused = (await lookup("aaaa-2222")).status
       }
       expect(refused).toBe(429)
+    })
+
+    /** A phone's pipe: opened, every frame heard as bytes, closed. */
+    const pipe = async (relay: RelayUnderTest, hostId: string) => {
+      const socket = new WebSocket(`${relay.wsUrl}/h/${hostId}/pipe`)
+      socket.binaryType = "arraybuffer"
+      const heard: Uint8Array[] = []
+      const closed = new Promise<{ code: number; reason: string }>((resolve) =>
+        socket.addEventListener("close", (event) => resolve({ code: event.code, reason: event.reason })),
+      )
+      socket.addEventListener("message", (event) => {
+        if (typeof event.data !== "string") heard.push(new Uint8Array(event.data as ArrayBuffer))
+      })
+      await new Promise<void>((resolve, reject) => {
+        socket.addEventListener("open", () => resolve())
+        socket.addEventListener("error", () => reject(new Error("the pipe did not open")))
+        void closed.then(() => resolve())
+      })
+      sockets.push(socket)
+      return { socket, heard, closed }
+    }
+
+    test("a pipe is carried to the home frame for frame, unread, and closes from either end", async () => {
+      const relay = await relayOn()
+      const it = await home(relay, HOME_A, "a-secret-long-enough", () => ({ status: 200 }))
+      /* The home hears the phone's frames as chunks under the pipe's id. */
+      const fromPhone: Array<{ id: number; data: Uint8Array }> = []
+      it.socket.addEventListener("message", (event) => {
+        if (typeof event.data !== "string") {
+          const chunk = decodeChunk(new Uint8Array(event.data as ArrayBuffer))
+          if (chunk !== undefined) fromPhone.push({ id: chunk.id, data: new Uint8Array(chunk.data) })
+        }
+      })
+      const phone = await pipe(relay, HOME_A)
+      await until(() => it.controls.some((control) => control.t === "pipe-open"))
+      const opened = it.controls.find((control) => control.t === "pipe-open") as { t: "pipe-open"; id: number }
+      /* Bytes that look like nothing the relay knows — sealed, in practice. */
+      const sealed = new Uint8Array([0x9f, 0x00, 0x7b, 0x22, 0x74, 0x22, 0xff])
+      phone.socket.send(sealed)
+      await until(() => fromPhone.length === 1)
+      expect(fromPhone[0]?.id).toBe(opened.id)
+      expect(fromPhone[0]?.data).toEqual(sealed)
+      /* And the home's frames under that id reach the phone as bytes. */
+      it.socket.send(encodeChunk(opened.id, new Uint8Array([1, 2, 3])))
+      it.socket.send(encodeChunk(opened.id, new Uint8Array([4])))
+      await until(() => phone.heard.length === 2)
+      expect(phone.heard).toEqual([new Uint8Array([1, 2, 3]), new Uint8Array([4])])
+      /* A text frame is not a pipe's. */
+      phone.socket.send("hello?")
+      expect((await phone.closed).code).toBe(4400)
+      await until(() => it.controls.some((control) => control.t === "pipe-close"))
+      expect(it.controls.filter((control) => control.t === "pipe-close")).toEqual([{ t: "pipe-close", id: opened.id }])
+      /* A second pipe, closed by the home. */
+      const again = await pipe(relay, HOME_A)
+      await until(() => it.controls.filter((control) => control.t === "pipe-open").length === 2)
+      const second = it.controls.filter((control) => control.t === "pipe-open").at(-1) as { id: number }
+      expect(second.id).not.toBe(opened.id)
+      it.socket.send(JSON.stringify({ t: "pipe-close", id: second.id, code: 4403, reason: "not you" } satisfies RelayControl))
+      expect(await again.closed).toEqual({ code: 4403, reason: "not you" })
+      /* A page request still works beside the pipes: the ids never collide. */
+      expect((await fetch(`${relay.url}/h/${HOME_A}/`)).status).toBe(200)
+    })
+
+    test("a pipe to an absent home closes as home-away; when the home leaves, its pipes close the same way", async () => {
+      const relay = await relayOn()
+      const absent = await pipe(relay, HOME_B)
+      expect(await absent.closed).toEqual({ code: 4502, reason: "home-away" })
+      const it = await home(relay, HOME_A, "a-secret-long-enough", () => ({ status: 200 }))
+      const phone = await pipe(relay, HOME_A)
+      await until(() => it.controls.some((control) => control.t === "pipe-open"))
+      it.socket.close()
+      expect((await phone.closed).code).toBe(4502)
     })
 
     test("the first frame must be auth", async () => {

@@ -6,7 +6,10 @@
  * bounded bodies, streamed answers, and socket backpressure.
  */
 
-import { decodeBase64, encodeChunk, parseControl, type RelayControl } from "../relay/frames"
+import { decodeBase64, decodeChunk, encodeChunk, parseControl, type RelayControl } from "../relay/frames"
+
+import type { SealKey } from "./seal"
+import { openSealedDoor, type SealedDoor } from "./sealed-door"
 
 export const DEFAULT_RELAY_URL = "wss://tend-relay.fly.dev/hosts"
 export const RELAY_LINK_LADDER_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const
@@ -46,6 +49,8 @@ export type RelayLink = {
   connect(): void
   /** Hang up and stay off. */
   disconnect(): void
+  /** Sealed pipes open through this link right now. */
+  readonly pipes: number
   stop(): Promise<void>
 }
 
@@ -64,6 +69,10 @@ const createRelayLink = (options: {
   timers?: RelayLinkTimers
   now?: () => number
   report?: (message: string) => void
+  /** This endpoint's seal key; without one, a phone's pipe is closed
+   *  unopened. A pipe rides the same socket as requests, under its own id. */
+  sealKey?: SealKey
+  subtle?: SubtleCrypto
   /** Authority-specific controls allowed only after a relay greeting. */
   afterHello?: (send: (control: PairingCodeControl) => boolean) => void
   onDisconnected?: () => void
@@ -97,6 +106,13 @@ const createRelayLink = (options: {
   let heartbeatNonce = 0
   /** The answers in flight, by request id — cancelled on abort or a drop. */
   const inFlight = new Map<number, { cancel: () => void }>()
+  /** The sealed pipes on the live socket, by the id the relay gave each. */
+  let pipes = new Map<number, SealedDoor>()
+
+  const closePipes = () => {
+    for (const [, door] of pipes) door.close()
+    pipes = new Map()
+  }
 
   const clearRedial = () => {
     if (redial !== undefined) timers.clearTimeout(redial)
@@ -123,6 +139,7 @@ const createRelayLink = (options: {
   const dropAll = () => {
     for (const [, flight] of inFlight) flight.cancel()
     inFlight.clear()
+    closePipes()
   }
 
   const send = (live: LinkSocket, frame: RelayControl | Uint8Array): boolean => {
@@ -178,6 +195,37 @@ const createRelayLink = (options: {
         lose(live, "the relay stopped acknowledging liveness", true)
       }, RELAY_LINK_HEARTBEAT_TIMEOUT_MS)
     }, RELAY_LINK_HEARTBEAT_INTERVAL_MS)
+  }
+
+  /** A phone opened a pipe on this endpoint: a sealed door answers it
+   *  through the same arm door, its frames riding the socket as chunks
+   *  under the pipe's id. Without a key the pipe is closed unopened. */
+  const openPipe = (live: LinkSocket, id: number) => {
+    if (options.sealKey === undefined) {
+      send(live, { t: "pipe-close", id })
+      return
+    }
+    const mine = new Map<number, SealedDoor>()
+    const door = openSealedDoor({
+      key: options.sealKey,
+      ...(options.subtle === undefined ? {} : { subtle: options.subtle }),
+      answer: options.answer,
+      send: (bytes) => send(live, encodeChunk(id, bytes)),
+      close: (code, reason) => {
+        if (pipes.get(id) === mine.get(id)) pipes.delete(id)
+        send(live, { t: "pipe-close", id, code, reason })
+      },
+      buffered: () => live.bufferedAmount,
+      headers: {
+        "x-forwarded-proto": "https",
+        ...(origin === undefined ? {} : { "x-forwarded-host": new URL(origin).host }),
+      },
+      timers,
+      now,
+      report,
+    })
+    mine.set(id, door)
+    pipes.set(id, door)
   }
 
   const serve = async (live: LinkSocket, control: Extract<RelayControl, { t: "req" }>) => {
@@ -330,6 +378,15 @@ const createRelayLink = (options: {
             inFlight.delete(control.id)
             return
           }
+          case "pipe-open":
+            if (typeof control.id === "number") openPipe(live, control.id)
+            return
+          case "pipe-close": {
+            const door = pipes.get(control.id)
+            pipes.delete(control.id)
+            door?.close()
+            return
+          }
           case "refused":
             detail = control.reason
             report(
@@ -340,6 +397,17 @@ const createRelayLink = (options: {
             return
         }
       }
+      /* A binary frame is a pipe's: the phone's sealed bytes. */
+      const bytes =
+        event.data instanceof ArrayBuffer
+          ? new Uint8Array(event.data)
+          : event.data instanceof Uint8Array
+            ? event.data
+            : undefined
+      if (bytes === undefined) return
+      const chunk = decodeChunk(bytes)
+      if (chunk === undefined) return
+      pipes.get(chunk.id)?.receive(chunk.data)
     })
     live.addEventListener("error", () => {
       /* close follows; nothing to say twice. */
@@ -354,6 +422,9 @@ const createRelayLink = (options: {
   }
 
   return {
+    get pipes() {
+      return pipes.size
+    },
     status: () => ({
       state,
       ...(since === undefined || state !== "connected" ? {} : { since: new Date(since).toISOString() }),
@@ -420,6 +491,8 @@ export const createLegacyHomeRelayLink = (options: {
   timers?: RelayLinkTimers
   now?: () => number
   report?: (message: string) => void
+  sealKey?: SealKey
+  subtle?: SubtleCrypto
 }): LegacyHomeRelayLink => {
   let codeDigest: string | null = null
   let codeExpiresAt: number | undefined
@@ -447,6 +520,8 @@ export const createLegacyHomeRelayLink = (options: {
     ...(options.timers === undefined ? {} : { timers: options.timers }),
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.report === undefined ? {} : { report: options.report }),
+    ...(options.sealKey === undefined ? {} : { sealKey: options.sealKey }),
+    ...(options.subtle === undefined ? {} : { subtle: options.subtle }),
     afterHello: (send) => {
       sendConnected = send
       tellCode()
@@ -457,6 +532,10 @@ export const createLegacyHomeRelayLink = (options: {
   })
   return {
     ...link,
+    /* A spread copies a getter's value, not the getter; the count is live. */
+    get pipes() {
+      return link.pipes
+    },
     setCode: (digest, expiresAt) => {
       codeDigest = digest
       codeExpiresAt = digest === null ? undefined : expiresAt

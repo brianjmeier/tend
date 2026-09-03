@@ -20,7 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { TendClientPort } from "./client"
 import type { DeviceCredentialPort, StoredDevice } from "./device-credential"
 import { DEVICE_UNPAIRED_CODE } from "./page-client"
-import { type FetchLike, deviceNameGuess, pairingCodeFromHash, pairWithCode } from "./pairing"
+import { type FetchLike, deviceNameGuess, pairingCodeFromHash, pairWithCode, sealFingerprintFromHash } from "./pairing"
 
 export type PairingState =
   /** The first frame: the store not yet read, or a URL code in flight. */
@@ -85,7 +85,7 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
   const portsRef = useRef(ports)
   portsRef.current = ports
 
-  const exchange = useCallback(async (code: string) => {
+  const exchange = useCallback(async (code: string, fingerprint: string | null = null) => {
     try {
       const { fetch: doFetch, credential, userAgent, maxTouchPoints, openClient } = portsRef.current
       const enrolment = await credential.enrol()
@@ -96,7 +96,11 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
         publicKey: enrolment.publicKey,
       })
       if (outcome.kind === "paired") {
-        const device = await enrolment.remember(outcome.device.deviceId, outcome.device.token)
+        const device = await enrolment.remember(
+          outcome.device.deviceId,
+          outcome.device.token,
+          fingerprint === null ? undefined : { fingerprint },
+        )
         setState({ phase: "paired", device, client: openClient(device) })
       } else {
         setState({ phase: "unpaired", refusal: outcome.message, pending: false })
@@ -114,8 +118,11 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
     const { hash, replaceHash, credential, openClient } = portsRef.current
     const code = pairingCodeFromHash(hash)
     if (code !== null) {
+      /* The QR's fingerprint rides with the code: the home this phone
+         will pin from now on. */
+      const fingerprint = sealFingerprintFromHash(hash)
       replaceHash()
-      void exchange(code)
+      void exchange(code, fingerprint)
       return
     }
     const remembered = credential.remembered()

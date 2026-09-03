@@ -746,6 +746,8 @@ const gatewayUnavailable: TendGatewayPort = {
       addresses: [],
       away: null,
       devices: [],
+      fingerprint: null,
+      lines: [],
       code: null,
     }),
   configure: noDaemon,

@@ -25,6 +25,8 @@ const off: TendGatewayStatus = {
   away: null,
   devices: [],
   code: null,
+  fingerprint: null,
+  lines: [],
 }
 
 const AWAY = "https://tend-relay.fly.dev/h/abcdefghijklmnopqrstuvwxyz"

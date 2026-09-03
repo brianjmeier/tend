@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import {
   decodeGatewayStatus,
+  decodeLinesAnswer,
   decodePairAnswer,
   decodeSessionAnswer,
   type GatewayStatus,
@@ -18,7 +19,13 @@ const status: GatewayStatus = {
   devices: [
     { id: "d1", name: "Brian's phone", pairedAt: "2026-08-29T00:00:00.000Z", lastSeenAt: "2026-08-30T10:00:00.000Z", lastSeenVia: "away", connected: true },
   ],
-  code: { code: "ABCD-EFGH", expiresAt: "2026-08-30T10:10:00.000Z", url: "https://r/h/abc/#pair=ABCD-EFGH" },
+  code: { code: "ABCD-EFGH", expiresAt: "2026-08-30T10:10:00.000Z", url: "https://r/h/abc/#pair=ABCD-EFGH&key=abcdefghijklmnopqrstuvwxyz234567" },
+  fingerprint: "abcdefghijklmnopqrstuvwxyz234567",
+  lines: [
+    { kind: "lan", url: "ws://192.168.0.217:7420/pipe" },
+    { kind: "ipv6", url: "ws://[2001:db8::1]:7420/pipe" },
+    { kind: "relay", url: "wss://r/h/abc/pipe" },
+  ],
 }
 
 describe("the gateway's wire shapes", () => {
@@ -26,13 +33,15 @@ describe("the gateway's wire shapes", () => {
     expect(decodeGatewayStatus(JSON.parse(JSON.stringify(status)))).toEqual(status)
     const quiet: GatewayStatus = {
       enabled: false, listening: false, port: 7420, address: null, url: null,
-      addresses: [], away: null, devices: [], code: null,
+      addresses: [], away: null, devices: [], code: null, fingerprint: null, lines: [],
     }
     expect(decodeGatewayStatus(quiet)).toEqual(quiet)
   })
 
   test("a drifted status refuses by name", () => {
     expect(() => decodeGatewayStatus({ ...status, extra: 1 })).toThrow('unknown key "extra"')
+    expect(() => decodeGatewayStatus({ ...status, lines: [{ kind: "carrier-pigeon", url: "x" }] })).toThrow("lines[0].kind")
+    expect(() => decodeGatewayStatus({ ...status, addresses: [{ kind: "ipv4", address: "x" }] })).toThrow("addresses[0].kind")
     expect(() => decodeGatewayStatus({ ...status, away: { ...status.away, state: "open" } })).toThrow("away.state")
     expect(() => decodeGatewayStatus({ ...status, devices: [{ id: "x" }] })).toThrow("devices[0].name")
     expect(() => decodeGatewayStatus({ ...status, devices: [{ ...status.devices[0], connected: "yes" }] })).toThrow("devices[0].connected")
@@ -48,5 +57,14 @@ describe("the gateway's wire shapes", () => {
       expiresAt: "2026-08-30T11:00:00.000Z",
     })
     expect(() => decodeSessionAnswer({ deviceId: "d1" })).toThrow("session.expiresAt")
+  })
+
+  test("the lines answer decodes exactly", () => {
+    const lines = { fingerprint: "abcdefghijklmnopqrstuvwxyz234567", lines: status.lines }
+    expect(decodeLinesAnswer(JSON.parse(JSON.stringify(lines)))).toEqual(lines)
+    /* A door that owns no key says so with null; anything else is refused. */
+    expect(decodeLinesAnswer({ fingerprint: null, lines: [] })).toEqual({ fingerprint: null, lines: [] })
+    expect(() => decodeLinesAnswer({ fingerprint: 7, lines: [] })).toThrow("lines.fingerprint")
+    expect(() => decodeLinesAnswer({ fingerprint: "f", lines: [{ kind: "lan" }] })).toThrow("lines[0].url")
   })
 })

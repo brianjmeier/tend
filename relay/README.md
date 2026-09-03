@@ -9,9 +9,17 @@ and the only thing a local phone URL carries. The relay durably stores only
 opaque ownership fences for explicitly enrolled remote machines—never context,
 conversation, procedure, or phone data.
 
-Trust: TLS ends at the relay, so the relay sees the bytes it carries — the
-same posture as Claude Code's and Codex's remote links. An end-to-end layer
-above this wire is the next arc; the relay carries ciphertext unchanged.
+Trust, on the page doors: TLS ends at the relay, so the relay sees the bytes
+it carries — the same posture as Claude Code's and Codex's remote links.
+
+Trust, on the pipe door (2026-09-03): none needed. A phone opens
+`wss://<relay>/h/<hostId>/pipe`, the relay tells the home `pipe-open` and
+from then on carries binary frames between the two unread; inside is the
+seal (`tend/src/seal.ts`) — P-256 ECDHE against the home's static key, which
+the phone pins by the fingerprint in the pairing QR, AES-256-GCM per
+direction. What the relay sees of a sealed line is that it exists. Anyone
+can run this relay for anyone — a friend's, a VPS, the Worker below — and
+the home decides who it talks to, not the relay.
 
 ## Doors
 
@@ -39,6 +47,14 @@ above this wire is the next arc; the relay carries ciphertext unchanged.
 - `https://<hostId>.<domain>/…` — a phone (subdomain mode), when
   `TEND_RELAY_DOMAIN` is set and a wildcard certificate sits in front. Each
   home gets its own origin — the stronger posture.
+- `wss://<relay>/h/<hostId>/pipe` — a phone's sealed pipe. The relay gives
+  it an id from the home's counter (so it never collides with a request),
+  tells the home `{"t":"pipe-open","id"}`, and forwards binary frames both
+  ways as chunks under that id, unread. Either end says
+  `{"t":"pipe-close","id"}` — the home may add `code` and `reason`, which
+  the phone hears as its close. A text frame on a pipe closes it (4400);
+  a home that is not there closes it at once (4502 `home-away`); the 33rd
+  pipe on one home is refused (4429).
 
 Answers: 502 `home-away` when the home is not connected; 429 on
 `/v1/pair` beyond 10 attempts a minute from one address; 413 beyond 1 MiB.

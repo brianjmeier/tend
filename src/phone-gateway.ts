@@ -52,6 +52,8 @@ import {
   type RandomSource,
   type RelayIdentity,
 } from "./relay-identity"
+import { decodeSealKey, mintSealKey, sealFingerprint, type SealKey } from "./seal"
+import { openSealedDoor, SEAL_REFUSED_CODE } from "./sealed-door"
 import {
   DEVICE_UNPAIRED_CODE,
   GATEWAY_REQUEST_BODY_BOUND,
@@ -62,7 +64,9 @@ import {
   SESSION_REFUSED_CODE,
   type GatewayAddress,
   type GatewayDoor,
+  type GatewayLine,
   type GatewayStatus,
+  type LinesAnswer,
   type PairingCode,
 } from "./phone-gateway-wire"
 import { isRecord, PAIRING_CODE_ALPHABET, normalizePairingCode,
@@ -106,6 +110,9 @@ export type GatewayDocument = {
   readonly port: number
   readonly devices: readonly GatewayDevice[]
   readonly home?: HomeIdentity
+  /** The seal key (seal.ts): what a phone pins this Mac by, minted at
+   *  first run beside the home identity and kept forever. */
+  readonly seal?: SealKey
 }
 
 export const DEFAULT_GATEWAY_DOCUMENT: GatewayDocument = {
@@ -280,7 +287,14 @@ export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
     value.home.secret.length >= 32
       ? { id: value.home.id, secret: value.home.secret }
       : undefined
-  return { enabled: value.enabled === true, port, devices, ...(home === undefined ? {} : { home }) }
+  const seal = decodeSealKey(value.seal)
+  return {
+    enabled: value.enabled === true,
+    port,
+    devices,
+    ...(home === undefined ? {} : { home }),
+    ...(seal === undefined ? {} : { seal }),
+  }
 }
 
 export const parseGatewayDocument = (text: string): GatewayDocument => {
@@ -341,25 +355,35 @@ const isCarrierGradeNat = (address: string): boolean => {
 
 const isLinkLocal = (address: string): boolean => address.startsWith("169.254.")
 
-/** The overlay address first, then LAN addresses in interface order —
- *  never a loopback, never 0.0.0.0. */
+/** Global unicast IPv6 (2000::/3): an address the whole internet can
+ *  route to — the one kind of public door a home has without a relay. */
+const isGlobalIpv6 = (address: string): boolean => /^[23][0-9a-f]{0,3}:/i.test(address)
+
+/** The overlay address first, then LAN addresses in interface order, then
+ *  global IPv6 — never a loopback, never 0.0.0.0. */
 export const discoverGatewayAddresses = (
   interfaces: InterfaceTable = networkInterfaces() as InterfaceTable,
 ): GatewayAddress[] => {
   const found: GatewayAddress[] = []
   for (const entries of Object.values(interfaces)) {
     for (const entry of entries ?? []) {
+      if (entry.internal) continue
       const ipv4 = entry.family === "IPv4" || entry.family === 4
-      if (!ipv4 || entry.internal || isLinkLocal(entry.address)) continue
-      found.push({
-        kind: isCarrierGradeNat(entry.address) ? "tailscale" : "lan",
-        address: entry.address,
-      })
+      const ipv6 = entry.family === "IPv6" || entry.family === 6
+      if (ipv4 && !isLinkLocal(entry.address)) {
+        found.push({
+          kind: isCarrierGradeNat(entry.address) ? "tailscale" : "lan",
+          address: entry.address,
+        })
+      } else if (ipv6 && isGlobalIpv6(entry.address)) {
+        found.push({ kind: "ipv6", address: entry.address })
+      }
     }
   }
   return [
     ...found.filter((entry) => entry.kind === "tailscale"),
     ...found.filter((entry) => entry.kind === "lan"),
+    ...found.filter((entry) => entry.kind === "ipv6"),
   ]
 }
 
@@ -397,25 +421,69 @@ export type ArmRoutes = {
 /** How the arm listens — one bound socket; Bun's by default, a fake under
  *  test. Port 0 asks for an ephemeral one; `port` answers what was bound. */
 export type ArmSocket = { readonly port: number; stop(): Promise<void> }
+/** A phone's sealed pipe on the arm's own `/pipe`: the listener hands the
+ *  socket's two verbs in, and gets the door's two back. */
+export type ArmPipe = (socket: {
+  send(bytes: Uint8Array): boolean
+  close(code: number, reason: string): void
+}) => { receive(bytes: Uint8Array): void; close(): void }
 export type ArmListen = (binding: {
   hostname: string
   port: number
   fetch: (request: Request) => Promise<Response>
+  /** Present when this arm opens sealed pipes at `/pipe`. */
+  pipe?: ArmPipe
 }) => ArmSocket
 
-const bunListen: ArmListen = ({ hostname, port, fetch }) => {
-  const server = Bun.serve({
+export const ARM_PIPE_PATH = "/pipe"
+
+const bunListen: ArmListen = ({ hostname, port, fetch, pipe }) => {
+  type Data = { door?: ReturnType<ArmPipe> }
+  const server = Bun.serve<Data>({
     hostname,
     port,
     development: false,
     idleTimeout: 0,
     maxRequestBodySize: GATEWAY_REQUEST_BODY_BOUND,
-    fetch,
+    fetch: (request, bunServer) => {
+      if (pipe !== undefined && new URL(request.url).pathname === ARM_PIPE_PATH) {
+        return bunServer.upgrade(request, { data: {} })
+          ? undefined
+          : new Response("a phone opens a pipe with a WebSocket", { status: 426 })
+      }
+      return fetch(request)
+    },
+    websocket: {
+      open(ws) {
+        ws.data.door = pipe?.({
+          send: (bytes) => {
+            if (ws.readyState !== 1) return false
+            ws.send(bytes)
+            return true
+          },
+          close: (code, reason) => ws.close(code, reason),
+        })
+      },
+      message(ws, message) {
+        if (typeof message === "string") {
+          ws.close(4400, "a pipe carries bytes")
+          return
+        }
+        ws.data.door?.receive(new Uint8Array(message))
+      },
+      close(ws) {
+        ws.data.door?.close()
+      },
+    },
   })
   return {
     port: server.port ?? port,
     stop: async () => {
-      await server.stop(true)
+      /* Bun 1.3's stop(true) does not settle while a WebSocket it just
+         closed is still winding down (the relay's own stop says the same);
+         the wait is bounded — a stopping arm owes nobody a long goodbye. */
+      await Bun.sleep(20)
+      await Promise.race([server.stop(true), Bun.sleep(1_000)])
     },
   }
 }
@@ -486,6 +554,20 @@ export const createPhoneGateway = async (options: {
       await options.document.save(document)
     }
   }
+  if (
+    document.seal === undefined &&
+    (placement !== "relay-only" || options.relay !== undefined)
+  ) {
+    /* First run: the key a phone pins this daemon by, kept with the
+       devices. A machine-carried door owns no key of its own, as it owns
+       no home secret: its carrier is the machine credential, and a pipe
+       to it is closed unopened. */
+    document = { ...document, seal: await mintSealKey(crypto.subtle) }
+    await options.document.save(document)
+  }
+  const sealKey = document.seal
+  const fingerprint =
+    sealKey === undefined ? null : await sealFingerprint(crypto.subtle, sealKey.publicJwk)
   let routes: ArmRoutes | undefined
   let link: HomeLink | undefined
   /** The relay is told the live code as a digest, so a phone can find this
@@ -504,6 +586,9 @@ export const createPhoneGateway = async (options: {
      speaks to, so a Wi-Fi change never moves it. */
   let door: ArmSocket | undefined
   let loopbackDoor: ArmSocket | undefined
+  /** The same arm on a global IPv6 address, when the Mac has one: the
+   *  one public door a home has without a relay. */
+  let ipv6Door: { socket: ArmSocket; address: string } | undefined
   let liveAddress: string | undefined
   let lastSeenWritten = new Map<string, number>()
   /* Saves are serialized: two procedures racing must not interleave the
@@ -567,8 +652,13 @@ export const createPhoneGateway = async (options: {
     const live = code.current()
     const away = link?.status() ?? null
     /* The QR carries the away link or nothing: a phone is never handed the
-       private address (that door is the daemon's, for scripts). */
-    const codeUrl = away?.url === undefined || away.url === null ? null : `${away.url}/#pair=${live?.code ?? ""}`
+       private address (that door is the daemon's, for scripts). Beside the
+       code rides the fingerprint — the phone pins this Mac by it from then
+       on, whichever line it comes in on. */
+    const codeUrl =
+      away?.url === undefined || away.url === null
+        ? null
+        : `${away.url}/#pair=${live?.code ?? ""}${fingerprint === null ? "" : `&key=${fingerprint}`}`
     const reachableCode = url !== null || codeUrl !== null
     return {
       enabled: document.enabled,
@@ -584,7 +674,43 @@ export const createPhoneGateway = async (options: {
       })),
       code:
         live === null || !reachableCode ? null : { ...live, url: codeUrl },
+      fingerprint,
+      lines: lines(),
     }
+  }
+
+  /** Where a sealed pipe reaches this Mac right now, nearest first: the
+   *  arm's own door on the LAN, on a global IPv6 address, then the relay. */
+  const lines = (): GatewayLine[] => {
+    const found: GatewayLine[] = []
+    if (door !== undefined && liveAddress !== undefined) {
+      found.push({ kind: "lan", url: `ws://${liveAddress}:${door.port}${ARM_PIPE_PATH}` })
+    }
+    if (ipv6Door !== undefined) {
+      found.push({ kind: "ipv6", url: `ws://[${ipv6Door.address}]:${ipv6Door.socket.port}${ARM_PIPE_PATH}` })
+    }
+    const away = link?.status()
+    if (away?.url !== undefined && away.url !== null) {
+      found.push({ kind: "relay", url: `${away.url.replace(/^http/, "ws")}${ARM_PIPE_PATH}` })
+    }
+    return found
+  }
+
+  /** The arm's own sealed door: a phone on the LAN or on the IPv6 door
+   *  opens a pipe here, and nothing between them reads a byte. */
+  const armPipe: ArmPipe = (socket) => {
+    if (sealKey === undefined) {
+      /* A door with no key of its own: the pipe is refused unopened. */
+      socket.close(SEAL_REFUSED_CODE, "this door has no key")
+      return { receive: () => {}, close: () => {}, sealed: false }
+    }
+    return openSealedDoor({
+      key: sealKey,
+      answer,
+      send: socket.send,
+      close: socket.close,
+      now,
+    })
   }
 
   // --- the door and the routes -------------------------------------------
@@ -876,6 +1002,12 @@ export const createPhoneGateway = async (options: {
     if (request.method === "POST" && pathname === "/v1/session/heartbeat") {
       return new Response(null, { status: 204 })
     }
+    if (request.method === "GET" && pathname === "/v1/lines") {
+      /* Today's doors, for the phone to try nearest first next time. */
+      return Response.json({ fingerprint, lines: lines() } satisfies LinesAnswer, {
+        headers: { "cache-control": "no-store" },
+      })
+    }
     return endedWhenUnpaired(
       await bounded(await daemon.wire(request, pathname, { deviceId: device.id, name: device.name })),
       () => stillPaired() !== undefined,
@@ -893,10 +1025,10 @@ export const createPhoneGateway = async (options: {
       return
     }
     const hostname = bindAddress()
-    const opened = listen({ hostname, port: document.port, fetch: answer })
+    const opened = listen({ hostname, port: document.port, fetch: answer, pipe: armPipe })
     if (hostname !== "127.0.0.1" && hostname !== "localhost") {
       try {
-        loopbackDoor = listen({ hostname: "127.0.0.1", port: opened.port, fetch: answer })
+        loopbackDoor = listen({ hostname: "127.0.0.1", port: opened.port, fetch: answer, pipe: armPipe })
       } catch (error) {
         await opened.stop()
         throw new Error(
@@ -908,12 +1040,26 @@ export const createPhoneGateway = async (options: {
     }
     door = opened
     liveAddress = hostname
+    /* A global IPv6 address is a door the internet can reach without a
+       relay; one that refuses is no door, never a failed gateway. */
+    const ipv6 = addresses().find((entry) => entry.kind === "ipv6")
+    if (ipv6 !== undefined && options.bind === undefined) {
+      try {
+        ipv6Door = {
+          socket: listen({ hostname: ipv6.address, port: opened.port, fetch: answer, pipe: armPipe }),
+          address: ipv6.address,
+        }
+      } catch (error) {
+        report(`[tend] The phone gateway has no IPv6 door on [${ipv6.address}]:${opened.port}:`, error)
+      }
+    }
   }
 
   const stopListening = async (): Promise<void> => {
-    const closing = [door, loopbackDoor]
+    const closing = [door, loopbackDoor, ipv6Door?.socket]
     door = undefined
     loopbackDoor = undefined
+    ipv6Door = undefined
     liveAddress = undefined
     await Promise.all(closing.map((socket) => socket?.stop()))
   }
@@ -996,6 +1142,7 @@ export const createPhoneGateway = async (options: {
         link = createHomeLink({
           relayUrl: options.relay.url,
           identity: document.home!,
+          ...(sealKey === undefined ? {} : { sealKey }),
           answer,
           ...(options.relay.dial === undefined ? {} : { dial: options.relay.dial }),
           ...(options.relay.timers === undefined ? {} : { timers: options.relay.timers }),

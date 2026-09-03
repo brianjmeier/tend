@@ -3,17 +3,21 @@
  *
  * A home (a Mac's reading daemon) dials OUT and stays on one socket; a phone
  * speaks plain HTTPS to the relay, which hands each request down that socket
- * and streams the answer back. The relay remembers nothing: a home is known
- * only while it is connected, and its id is the routing key. It reads the
- * bytes it carries (TLS ends here) — the vendors' posture; an end-to-end
- * layer above this wire is the named next arc, and nothing here would
- * change for it.
+ * and streams the answer back — or opens a PIPE, a WebSocket the relay
+ * carries to the home frame for frame and never reads: the seal
+ * (src/seal.ts) is inside, and what the relay sees of a sealed line is
+ * nothing. The relay remembers nothing: a home is known only while it is
+ * connected, and its id is the routing key. On the page doors it reads the
+ * bytes it carries (TLS ends here) — the vendors' posture; the pipe is the
+ * end-to-end layer above that wire.
  *
- * Two doors:
+ * Three doors:
  *   `wss://<relay>/hosts`                  — homes
  *   `https://<relay>/h/<hostId>/…`         — phones (path mode)
  *   `https://<hostId>.<domain>/…`          — phones (subdomain mode, when
  *                                            the deployment has a wildcard)
+ *   `wss://<relay>/h/<hostId>/pipe`        — a phone's sealed line to its
+ *                                            home, carried unread
  *
  * The mind — routing, frames, bounds, refusals — is `relay-core.ts`, shared
  * with the Cloudflare Worker in `worker.ts`.
@@ -28,10 +32,15 @@ import {
   RELAY_PING_INTERVAL_MS,
   RELAY_REQUEST_BODY_BOUND,
   type HomeSession,
+  type PipeSession,
   type RelayCoreOptions,
+  type Route,
 } from "./relay-core"
 
-type SocketData = { session?: HomeSession; request?: Request; authTimer?: ReturnType<typeof setTimeout> }
+/** A socket on the hosts door (a home) or on a home's pipe door (a phone). */
+type SocketData =
+  | { kind: "home"; session?: HomeSession; request?: Request; authTimer?: ReturnType<typeof setTimeout> }
+  | { kind: "pipe"; route: Route; session?: PipeSession }
 
 export type RelayOptions = RelayCoreOptions & {
   hostname?: string
@@ -64,7 +73,7 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
     fetch(request, bunServer) {
       const url = new URL(request.url)
       if (url.pathname === RELAY_HOSTS_PATH) {
-        return bunServer.upgrade(request, { data: { request } satisfies SocketData })
+        return bunServer.upgrade(request, { data: { kind: "home", request } satisfies SocketData })
           ? undefined
           : new Response("a home dials this door with a WebSocket", { status: 426 })
       }
@@ -84,27 +93,54 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
       }
       const route = core.routeOf(request)
       if (route === undefined) return new Response(null, { status: 404 })
+      if (core.isPipeRoute(route)) {
+        return bunServer.upgrade(request, { data: { kind: "pipe", route } satisfies SocketData })
+          ? undefined
+          : new Response("a phone opens a pipe with a WebSocket", { status: 426 })
+      }
       return core.carry(request, route, address)
     },
     websocket: {
       open(ws) {
-        ws.data.session = core.homeOpened(ws, ws.data.request)
-        ws.data.authTimer = setTimeout(() => {
-          ws.data.session?.expireAuthentication()
+        const data = ws.data
+        if (data.kind === "pipe") {
+          const opened = core.pipeOpened(ws, data.route)
+          if ("refused" in opened) {
+            ws.close(opened.refused, opened.reason)
+            return
+          }
+          data.session = opened
+          return
+        }
+        data.session = core.homeOpened(ws, data.request)
+        data.authTimer = setTimeout(() => {
+          data.session?.expireAuthentication()
         }, authenticationGrace)
       },
       message(ws, message) {
-        const session = ws.data.session
+        const data = ws.data
+        if (data.kind === "pipe") {
+          /* A pipe carries binary only; a text frame is not the seal's. */
+          if (typeof message === "string") ws.close(4400, "a pipe carries bytes")
+          else data.session?.frame(new Uint8Array(message))
+          return
+        }
+        const session = data.session
         if (session === undefined) return
         if (typeof message === "string") void session.control(message)
         else session.chunk(new Uint8Array(message))
       },
       pong(ws) {
-        ws.data.session?.heard()
+        if (ws.data.kind === "home") ws.data.session?.heard()
       },
       close(ws) {
-        if (ws.data.authTimer !== undefined) clearTimeout(ws.data.authTimer)
-        ws.data.session?.closed()
+        const data = ws.data
+        if (data.kind === "pipe") {
+          data.session?.closed()
+          return
+        }
+        if (data.authTimer !== undefined) clearTimeout(data.authTimer)
+        data.session?.closed()
       },
     },
   })

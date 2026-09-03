@@ -4,6 +4,7 @@ import {
   createRelayCore,
   RELAY_MACHINE_ENROLLMENTS_PER_MINUTE,
   type HomeSession,
+  type PipeSession,
   type RelayCore,
 } from "./relay-core"
 import {
@@ -37,6 +38,24 @@ export type WorkerDoorOptions = {
 export type WorkerDoorState<Socket extends WorkerHomeSocket> = {
   readonly core: RelayCore
   readonly sessions: Map<Socket, HomeSession>
+  /** The phones piped through the object, restored after a nap once the
+   *  endpoints are, so each finds the one it was on. */
+  readonly pipes: Map<Socket, PipeSession>
+}
+
+/** What a phone's pipe socket remembers for a nap: the endpoint's key and
+ *  the id the relay gave the pipe on that endpoint's socket. */
+type RememberedPipe = { readonly kind: "pipe"; readonly key: string; readonly id: number }
+
+const claimsWorkerPipeAttachment = (value: unknown): value is RememberedPipe =>
+  typeof value === "object" &&
+  value !== null &&
+  (value as { kind?: unknown }).kind === "pipe" &&
+  typeof (value as { key?: unknown }).key === "string" &&
+  typeof (value as { id?: unknown }).id === "number"
+
+export const rememberWorkerPipe = (socket: WorkerHomeSocket, pipe: PipeSession): void => {
+  socket.serializeAttachment({ kind: "pipe", key: pipe.key, id: pipe.id } satisfies RememberedPipe)
 }
 
 export const createWorkerDoorState = <Socket extends WorkerHomeSocket>(
@@ -72,7 +91,10 @@ export const createWorkerDoorState = <Socket extends WorkerHomeSocket>(
     onCode: (home) => rememberWorkerHome(home, homeFenceConfiguration),
   })
   const sessions = new Map<Socket, HomeSession>()
+  const pipes = new Map<Socket, PipeSession>()
 
+  /* Endpoints first, so every pipe finds the endpoint it was on. */
+  const pipeSockets: Array<{ socket: Socket; known: RememberedPipe }> = []
   for (const socket of context.getWebSockets()) {
     let attachment: unknown
     try {
@@ -81,11 +103,23 @@ export const createWorkerDoorState = <Socket extends WorkerHomeSocket>(
       socket.close(4401, "invalid endpoint attachment")
       continue
     }
+    if (claimsWorkerPipeAttachment(attachment)) {
+      pipeSockets.push({ socket, known: attachment })
+      continue
+    }
     const session = claimsWorkerMachineAttachment(attachment)
       ? restoreWorkerMachine(core, socket, machineFences, attachment)
       : restoreWorkerHome(core, socket, homeFenceConfiguration, attachment)
     if (session !== undefined) sessions.set(socket, session)
   }
+  for (const { socket, known } of pipeSockets) {
+    const pipe = core.adoptPipe(socket, known)
+    if (pipe === undefined) {
+      socket.close(4502, "home-away")
+      continue
+    }
+    pipes.set(socket, pipe)
+  }
 
-  return { core, sessions }
+  return { core, sessions, pipes }
 }

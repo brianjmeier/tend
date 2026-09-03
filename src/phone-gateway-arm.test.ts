@@ -20,6 +20,9 @@ import {
 } from "./phone-gateway"
 import { proofMessage } from "./device-sessions"
 import { phoneAppFromDirectory } from "./phone-app"
+import { LineClosed, openSealedLine, type SealSocket } from "./seal-client"
+import { mintSealKey, sealFingerprint } from "./seal"
+import { SEAL_REFUSED_CODE } from "./sealed-door"
 import { buildProcedures } from "./procedures"
 import type { RemoteHostingController } from "./remote-hosting"
 import { createSessionHost, type SessionHost } from "./session-host"
@@ -667,5 +670,57 @@ describe("the gateway arm", () => {
     /* A base that is not the relay's shape is ignored, never trusted. */
     const odd = await arm(base, "/", { headers: { "x-tend-base": "/../etc" } })
     expect(await odd.text()).not.toContain("<base")
+  })
+
+  test("the arm's own /pipe: a sealed line to the fingerprint the status names, the same door behind it", async () => {
+    const it = await world({ phoneApp: true })
+    const base = await it.enable()
+    const status = it.gateway.status()
+    expect(status.fingerprint).toMatch(/^[a-z2-7]{32}$/)
+    expect(status.lines).toEqual([{ kind: "lan", url: `${base.replace(/^http/, "ws")}/pipe` }])
+    /* The pipe is a WebSocket; a plain GET is told so. */
+    expect((await arm(base, "/pipe")).status).toBe(426)
+
+    const socket = new WebSocket(`${base.replace(/^http/, "ws")}/pipe`) as unknown as SealSocket
+    const line = await openSealedLine({ socket, fingerprint: status.fingerprint! })
+    /* The door is the arm's: no device, no answer — then the front door pairs. */
+    const stranger = await line.fetch("/v1/rpc/tools", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
+    expect(stranger.status).toBe(401)
+    const { body: minted } = await it.socketRpc("devices.pair")
+    const paired = await line.fetch("/v1/pair", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: (minted.code as { code: string }).code, name: "Sealed phone" }),
+    })
+    expect(paired.status).toBe(200)
+    const { token } = (await paired.json()) as { token: string }
+    const tools = await line.fetch("/v1/rpc/tools", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: "{}",
+    })
+    expect(tools.status).toBe(200)
+    /* Today's doors, for next time. */
+    const lines = await line.fetch("/v1/lines", { headers: { authorization: `Bearer ${token}` } })
+    expect(lines.status).toBe(200)
+    expect(await lines.json()).toEqual({ fingerprint: status.fingerprint, lines: status.lines })
+    /* The phone came through the home door — nothing forwarded it. */
+    expect(it.gateway.status().devices[0]?.lastSeenVia).toBe("home")
+    /* The board stream rides the seal like any other answer. */
+    const stream = await line.fetch("/v1/board/stream", { headers: { authorization: `Bearer ${token}` } })
+    expect(stream.headers.get("content-type")).toContain("application/x-ndjson")
+    const reader = stream.body!.getReader()
+    const first = new TextDecoder().decode((await reader.read()).value)
+    expect(first).toContain("hello")
+    await reader.cancel()
+    line.close()
+
+    /* Another home's fingerprint is refused at the door with the seal's code. */
+    const other = await mintSealKey(crypto.subtle)
+    const wrong = new WebSocket(`${base.replace(/^http/, "ws")}/pipe`) as unknown as SealSocket
+    const refused = await openSealedLine({ socket: wrong, fingerprint: await sealFingerprint(crypto.subtle, other.publicJwk) }).catch(
+      (error: unknown) => error,
+    )
+    expect((refused as LineClosed).code).toBe(SEAL_REFUSED_CODE)
   })
 })

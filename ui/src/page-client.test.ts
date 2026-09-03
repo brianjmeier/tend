@@ -126,6 +126,8 @@ const gatewayStatus: TendGatewayStatus = {
   away: null,
   devices: [],
   code: null,
+  fingerprint: null,
+  lines: [],
 }
 
 const answerEverything = (call: Call): Response => {

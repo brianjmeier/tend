@@ -3,7 +3,9 @@
  * control, binary frames for body bytes. A body chunk is a 4-byte big-endian
  * request id followed by the bytes — no base64 (a third more bytes and a
  * JSON parse per NDJSON line on a stream that carries thousands), no
- * ambiguity about what is text.
+ * ambiguity about what is text. The relay allocates every id on a home's
+ * socket — requests and pipes from one counter — so a chunk's id says
+ * which it belongs to.
  */
 
 export const HOME_ID_PATTERN = /^[a-z2-7]{26}$/
@@ -47,6 +49,14 @@ export type RelayControl =
   /** Either side: the request is over before its end. */
   | { t: "abort"; id: number }
   | { t: "refused"; reason: string }
+  /** The relay to the home: a phone opened a PIPE — a line the relay only
+   *  carries. From here every chunk frame with this id is the phone's
+   *  bytes, and every chunk frame the home sends with it goes to that
+   *  phone, unread. What rides inside is the seal's (src/seal.ts). */
+  | { t: "pipe-open"; id: number }
+  /** Either side: that pipe is over. From the home, a close code and
+   *  reason the phone should hear (the seal's refusal, say). */
+  | { t: "pipe-close"; id: number; code?: number; reason?: string }
 
 export const encodeChunk = (id: number, data: Uint8Array): Uint8Array => {
   const frame = new Uint8Array(4 + data.byteLength)

@@ -10,6 +10,7 @@ import {
   DEVICE_STORE_KEY,
   deviceNameGuess,
   formatPairingCode,
+  sealFingerprintFromHash,
   isCompletePairingCode,
   pairingCodeFromHash,
   pairWithCode,
@@ -49,6 +50,16 @@ describe("the fragment", () => {
     expect(pairingCodeFromHash("")).toBeNull()
     expect(pairingCodeFromHash("#other")).toBeNull()
     expect(pairingCodeFromHash("#pair=7KQ4")).toBeNull()
+  })
+
+  test("carries the seal's fingerprint beside the code, and only a whole one", () => {
+    const key = "abcdefghijklmnopqrstuvwxyz234567"
+    expect(pairingCodeFromHash(`#pair=7KQ4-M2XD&key=${key}`)).toBe("7KQ4-M2XD")
+    expect(sealFingerprintFromHash(`#pair=7KQ4-M2XD&key=${key}`)).toBe(key)
+    expect(sealFingerprintFromHash(`#key=${key}`)).toBe(key)
+    expect(sealFingerprintFromHash("#pair=7KQ4-M2XD")).toBeNull()
+    expect(sealFingerprintFromHash("#pair=7KQ4-M2XD&key=short")).toBeNull()
+    expect(sealFingerprintFromHash(`#pair=7KQ4-M2XD&key=${key}0`)).toBeNull()
   })
 })
 

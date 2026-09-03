@@ -1,5 +1,51 @@
 # Tend Mobile — plan
 
+> **2026-09-03 — the sealed line (supersedes the relay's trust posture below).**
+> Built on `claude/sealed-line`; the critique that led here is the canvas
+> "Tend's relay, critiqued" (see the session notes). What changed:
+>
+> - **The relay is blind.** A phone opens a PIPE (`wss://<relay>/h/<id>/pipe`) and the
+>   relay carries binary frames between phone and home unread. Inside is the SEAL
+>   (`src/seal.ts`): the home's static P-256 key, minted at first run and kept in
+>   `gateway.json`; its 32-letter FINGERPRINT rides the pairing QR beside the code
+>   (`#pair=<CODE>&key=<fingerprint>`) and the phone pins the home by it. One round
+>   trip (Noise XK in spirit — ephemeral against static, ephemeral against ephemeral,
+>   HKDF over the transcript) yields one AES-256-GCM key per direction; frames are
+>   counted, so a replayed or reordered frame breaks the line. The device session
+>   (cookie or bearer) rides inside unchanged: the seal is transport, the session is
+>   identity. The wire inside is the relay's own request vocabulary
+>   (`req`/`res`/chunk/`end`/`abort`), so the arm answers a sealed request through the
+>   very same door (`answer-frames.ts` is the one loop; `sealed-door.ts` the home's
+>   end; `seal-client.ts` the phone's).
+> - **The relay is anyone's.** With nothing to read, the relay is a commodity: the
+>   Bun program on any box, the Cloudflare Worker, Fly, a friend's. `ALLOWED_HOMES`
+>   still pins one, but privacy no longer depends on who runs it. The relay's
+>   remaining powers are availability (it can refuse to carry) and metadata (which
+>   home ids are connected, when).
+> - **Direct lines first.** The arm opens the same `/pipe` on its own doors — the
+>   LAN address, and a global IPv6 address when the Mac has one (a public door with
+>   no relay in it; the router's firewall decides whether it is reachable). A paired
+>   phone asks `GET /v1/lines` for today's doors (`{fingerprint, lines}`) and tries
+>   them nearest first: `lan`, `ipv6`, then `relay`. NAT-PMP/PCP/UPnP port mapping was
+>   probed on the reference router and refused on all three, so IPv4 port mapping is
+>   not built. The status carries `fingerprint` and `lines`; `tend gateway` prints them.
+> - **What the seal does not do.** It does not make the relay-served *page* private:
+>   a page loaded through the relay's https door runs code the relay served, so the
+>   browser/PWA path is still "trust the relay's code" — the vendors' posture. The seal
+>   pays off on the launcher path: the APK's next step is a local proxy (Rust, in the
+>   Tauri process) that opens the sealed line and serves the daemon's page to the
+>   webview at `http://127.0.0.1:<port>/` — a secure context, so the P-256 device key
+>   works there too, and no code and no byte ever comes from the relay.
+>   `seal-client.ts` is that proxy's reference. A service-worker bootstrap could do
+>   the same for the PWA later; neither is built yet.
+> - **Isolation on the shared relay origin (found, not fixed here).** In path mode
+>   every home shares the relay's origin, and the phone's device record and key
+>   vault are origin-scoped, not per-home: a phone paired to two homes on one relay
+>   overwrites its own record, and a page of one home can use another home's key
+>   material once it knows that home's id. Subdomain mode (a wildcard domain) is the
+>   fix on the page path; the sealed line sidesteps it entirely (one origin per
+>   pipe, at the phone).
+>
 > **2026-08-29 — the build arc, on `main`.** The plan below (2026-08-16) stands; four
 > things changed when it was built:
 >

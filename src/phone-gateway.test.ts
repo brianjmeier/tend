@@ -5,6 +5,7 @@ import { join } from "node:path"
 
 import type { LinkSocket } from "./home-link"
 import { digestSecret } from "./device-sessions"
+import { mintSealKey } from "./seal"
 
 import {
   createPhoneGateway,
@@ -29,6 +30,9 @@ import {
 
 const fixedRandom = (fill: number) => (bytes: number) =>
   new Uint8Array(bytes).fill(fill)
+
+/** A document that already holds its keys never saves at first read. */
+const TEST_SEAL = await mintSealKey(crypto.subtle)
 
 describe("codes and tokens", () => {
   test("a pairing code is XXXX-XXXX over the unambiguous alphabet", () => {
@@ -263,6 +267,8 @@ describe("the host", () => {
       away: null,
       devices: [],
       code: null,
+      fingerprint: expect.stringMatching(/^[a-z2-7]{32}$/),
+      lines: [],
     })
     expect(() => gateway.mintCode()).toThrow("Turn the phone gateway on first.")
   })
@@ -340,6 +346,7 @@ describe("the host", () => {
           port: DEFAULT_GATEWAY_PORT,
           devices: [],
           home: { id: "abcdefghijklmnopqrstuvwxyz", secret: "0".repeat(64) },
+          seal: TEST_SEAL,
         }),
         save: async () => {},
       },
@@ -375,6 +382,7 @@ describe("the host", () => {
           port: DEFAULT_GATEWAY_PORT,
           devices: [],
           home: { id: "abcdefghijklmnopqrstuvwxyz", secret: "0".repeat(64) },
+          seal: TEST_SEAL,
         }),
         save: async () => {
           saveStarted()
@@ -630,7 +638,12 @@ describe("the home link on the host", () => {
     expect(calls).toEqual(["dial wss://relay.test/hosts", "auth"])
     expect(again.status().away?.state).toBe("connected")
     expect(on.code?.code).toBe("DDDD-DDDD")
-    expect(again.status().code?.url).toBe(`https://relay.test/h/${identity.id}/#pair=DDDD-DDDD`)
+    /* The QR names the home and carries the code and the seal's fingerprint. */
+    const fingerprint = again.status().fingerprint
+    expect(fingerprint).toMatch(/^[a-z2-7]{32}$/)
+    expect(again.status().code?.url).toBe(`https://relay.test/h/${identity.id}/#pair=DDDD-DDDD&key=${fingerprint}`)
+    /* The relay's pipe is a line while the link stands. */
+    expect(again.status().lines).toContainEqual({ kind: "relay", url: `wss://relay.test/h/${identity.id}/pipe` })
     /* The relay hears the live code as a digest — never the code itself. */
     expect(codes.at(-1)).toBe(digestSecret(normalizePairingCode("DDDD-DDDD")))
     expect(codes.at(-1)).not.toContain("DDDD")
@@ -702,7 +715,11 @@ describe("the home link on the host", () => {
       away: { state: "connected" },
       code: {
         code: "DDDD-DDDD",
-        url: `https://relay.test/h/${identity.id}/#pair=DDDD-DDDD`,
+        /* A relay-only home with a staged identity mints its own seal key,
+           so its QR carries the fingerprint like the Mac's. */
+        url: expect.stringMatching(
+          new RegExp(`^https://relay\\.test/h/${identity.id}/#pair=DDDD-DDDD&key=[a-z2-7]{32}$`),
+        ),
       },
     })
     const health = await gateway.answerFromAway(

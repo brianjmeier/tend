@@ -5,6 +5,17 @@ and Tend.app open. The phone reaches the Mac from anywhere through the Tend rela
 the Mac dials out, nothing is open inbound, and there is nothing to configure: turn
 the Phone switch on, scan the QR.
 
+## The seal (2026-09-03)
+The QR now carries `#pair=<CODE>&key=<fingerprint>`: the fingerprint of the Mac's
+seal key (`gateway.json` › `seal`, minted at first run). A phone that pins it can open
+a sealed pipe on any line — the relay's `wss://…/h/<id>/pipe`, the arm's own
+`ws://<lan>:7420/pipe`, or `ws://[<ipv6>]:7420/pipe` — and nothing in between reads a
+byte. `tend gateway` and Settings › Phone show the fingerprint and today's lines; a
+paired phone learns them from `GET /v1/lines`. The relay-served *page* still comes from
+the relay in the clear; the sealed line is what the launcher's local proxy (next step)
+and any native client speak. Regenerating the key (delete `seal` from `gateway.json`)
+unpairs every phone that pinned it — re-scan.
+
 ## The relay, deployed once (a developer's step, not a user's)
 `tend/relay/` is a small Bun program. `cd tend/relay && fly launch --copy-config --yes`
 (first time) then `fly deploy` — Fly gives TLS and the stable name `tend-relay.fly.dev`,

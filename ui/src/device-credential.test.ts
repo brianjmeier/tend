@@ -10,6 +10,7 @@ import {
   createMemoryKeyVault,
   createSessionPort,
   createStorageDeviceStore,
+  DEVICE_STORE_KEY,
   proofMessage,
   type StoredDevice,
 } from "./device-credential"
@@ -52,6 +53,22 @@ const fakeSubtle = () => {
 }
 
 describe("the device credential", () => {
+  test("the home's fingerprint is remembered beside the device, and read back only whole", async () => {
+    const storage = memoryStorage()
+    const store = createStorageDeviceStore(storage)
+    const port = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store })
+    const fingerprint = "abcdefghijklmnopqrstuvwxyz234567"
+    const device = await (await port.enrol()).remember("dev-9", "s".repeat(48), { fingerprint })
+    expect(device.home).toEqual({ fingerprint })
+    expect(port.remembered()).toEqual(device)
+    /* A device remembered before the seal existed has no home to name. */
+    storage.setItem(DEVICE_STORE_KEY, JSON.stringify({ deviceId: "old", credential: { kind: "key" } }))
+    expect(port.remembered()).toEqual({ deviceId: "old", credential: { kind: "key" } })
+    /* A mangled fingerprint is no home at all. */
+    storage.setItem(DEVICE_STORE_KEY, JSON.stringify({ deviceId: "odd", credential: { kind: "key" }, home: { fingerprint: "nope" } }))
+    expect(port.remembered()).toEqual({ deviceId: "odd", credential: { kind: "key" } })
+  })
+
   test("plain http: no key, the secret the daemon minted is what is kept and proven", async () => {
     const store = createStorageDeviceStore(memoryStorage())
     const port = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store })
