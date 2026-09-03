@@ -1413,6 +1413,13 @@ export function BoardCanvas({
     setHistory(activeId, next.history)
     if (next.ops !== undefined && next.entry !== undefined) patch(next.ops, activeId, next.entry)
   }
+  /* One selection at a time across a session's boards: leaving a board
+     lets its selection go, so the chip and the prompt name the board on
+     the sheet (codex). */
+  const switchBoard = (id: string) => {
+    if (id !== activeId && activeId !== undefined && selection.size > 0) patch([{ op: "select", ids: [] }], activeId)
+    setChosen(id)
+  }
   const addBoard = () => {
     setRefusal(undefined)
     const started = startBoard(client, address, nextBoardName(ids.map((id) => boards[id]?.name)))
@@ -1511,7 +1518,7 @@ export function BoardCanvas({
              card's press does. */
           if (selection.size !== 1) return
           const only = shapes.find((shape) => selection.has(shape.id))
-          if (only?.link === undefined) return
+          if (only?.link === undefined || glanceFor(only)?.gone === true) return
           event.preventDefault()
           openLinked(only, "beside")
           return
@@ -1886,7 +1893,9 @@ export function BoardCanvas({
     /* A phone-narrow sheet has no row for the whole island: it wraps. */
     return { left, top: y, narrow: room.width < ISLAND_WRAP_BELOW_PX }
   })()
-  const islandModel = islandModelOf(selectedShapes, (id) => glanceOf(id, resolveSession?.(id), names.current.get(id)).gone)
+  const islandRaw = islandModelOf(selectedShapes, (id) => glanceOf(id, resolveSession?.(id), names.current.get(id)).gone)
+  /* Delegate… only where an intake can answer it (never in a window of its own). */
+  const islandModel = onDelegate === undefined ? { ...islandRaw, verbs: islandRaw.verbs.filter((verb) => verb !== "delegate") } : islandRaw
   const textShapes = selectedShapes.filter((shape): shape is Extract<BoardShape, { kind: "text" }> => shape.kind === "text")
   const selectionColor = (() => {
     const colors = new Set(selectedShapes.map(colorOf))
@@ -2125,7 +2134,7 @@ export function BoardCanvas({
               }
             : {})}
           onSelect={(id) => {
-            if (!edgeDrag.current.consumed) setChosen(id)
+            if (!edgeDrag.current.consumed) switchBoard(id)
             edgeDrag.current.consumed = false
           }}
           onAdd={addBoard}

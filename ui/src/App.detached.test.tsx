@@ -94,7 +94,7 @@ const aWindowShell = () => {
   const closedListeners = new Set<(label: string) => void>()
   const boardsListeners = new Set<(boards: readonly BoardRef[]) => void>()
   const carryOutListeners = new Set<(intent: CarryOutIntent) => void>()
-  const openSessionListeners = new Set<(sessionId: string) => void>()
+  const openSessionListeners = new Set<(sessionId: string, how: "replace" | "tab") => void>()
   const monitorListeners = new Set<(report: { readonly label: string; readonly name: string | undefined }) => void>()
   const told: { label: string; boards: readonly BoardRef[] }[] = []
   const asked: CarryOutIntent[] = []
@@ -130,8 +130,8 @@ const aWindowShell = () => {
       carryOutListeners.add(listener)
       return () => carryOutListeners.delete(listener)
     },
-    openSession: async (sessionId) => {
-      for (const listener of openSessionListeners) listener(sessionId)
+    openSession: async (sessionId, how) => {
+      for (const listener of openSessionListeners) listener(sessionId, how)
     },
     onOpenSession: async (listener) => {
       openSessionListeners.add(listener)
@@ -400,7 +400,7 @@ describe("the sheet in a window of its own (h4)", () => {
     expect(shell.opened[0]!.subject).toEqual({ kind: "boards", id: "w1", boards: [b1] })
     await waitFor(() => expect(readBoardPreferences().closedBoardSessionIds.has("ses_1")).toBe(true))
     /* The window asks for a session in the main window's focused pane. */
-    await shell.port.openSession("ses_2")
+    await shell.port.openSession("ses_2", "replace")
     await waitFor(() => expect(tabIds(view.container)).toContain("s:ses_2"))
   })
 

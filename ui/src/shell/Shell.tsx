@@ -303,9 +303,23 @@ export function Shell({
   const focusedPathRef = useRef(focusedPath)
   focusedPathRef.current = focusedPath
 
+  /* Every road that removes a session's tab — close, replace, close
+     others, close pane — brings a detached sheet back (h4; codex). */
+  const detachedRef = useRef(detachedSessionIds)
+  detachedRef.current = detachedSessionIds
+  const bringBackRef = useRef(onBringBack)
+  bringBackRef.current = onBringBack
   const writeTree = useCallback(
     (next: WorkspaceTree | null) => {
-      if (fixed === undefined) setWorkspaceTree(next)
+      if (fixed !== undefined) return
+      const before = treeRef.current === null ? [] : treeTabs(treeRef.current)
+      const after = new Set(next === null ? [] : treeTabs(next))
+      for (const tabId of before) {
+        if (after.has(tabId)) continue
+        const gone = decodeTab(tabId)
+        if (gone.kind === "session" && detachedRef.current.has(gone.sessionId)) bringBackRef.current?.(gone.sessionId)
+      }
+      setWorkspaceTree(next)
     },
     [fixed],
   )
@@ -360,9 +374,11 @@ export function Shell({
   const requestIntake = useCallback((contextId: string, prefill?: IntakePrefill) => {
     setIntakeRequests((current) => ({ ...current, [contextId]: { id: (current[contextId]?.id ?? 0) + 1, ...(prefill === undefined ? {} : { prefill }) } }))
   }, [])
-  const consumeIntake = useCallback((contextId: string) => {
+  /* Consumed by id: a request that arrived after the one the view saw
+     stands (codex). */
+  const consumeIntake = useCallback((contextId: string, id: number) => {
     setIntakeRequests((current) => {
-      if (current[contextId] === undefined) return current
+      if (current[contextId]?.id !== id) return current
       const { [contextId]: _consumed, ...rest } = current
       return rest
     })
@@ -426,7 +442,7 @@ export function Shell({
   type OpenHow = "replace" | "tab" | "beside"
   const openTab = useCallback(
     (tabId: string, how: OpenHow = "replace", at?: readonly number[]) => {
-      const standing = treeRef.current
+      let standing = treeRef.current
       const path = at ?? focusedPathRef.current
       if (standing === null || path === null) {
         writeTree({ kind: "tile", tabs: [tabId], active: tabId })
@@ -434,6 +450,12 @@ export function Shell({
         return
       }
       let next: WorkspaceTree | null = null
+      /* 'Beside' for a tab waiting behind this very pane's front: it leaves
+         the pane and opens beside it, never over the sheet (codex). */
+      const home = tilePathContaining(standing, tabId)
+      if (how === "beside" && home !== null && samePath(home, path) && tileAtPath(standing, path)?.active !== tabId) {
+        standing = closeTreeTab(standing, tabId) ?? standing
+      }
       if (treeTabs(standing).includes(tabId)) {
         /* 'Beside' on the tab already in front here is the split press
            (ledger 146): the pane splits, the tab stays. */
@@ -479,9 +501,6 @@ export function Shell({
     (tabId: string) => {
       const standing = treeRef.current
       if (standing === null) return
-      /* Closing a session's tab closes its sheet's window (h4). */
-      const closing = decodeTab(tabId)
-      if (closing.kind === "session" && detachedSessionIds.has(closing.sessionId)) onBringBack?.(closing.sessionId)
       const path = tilePathContaining(standing, tabId)
       const next = closeTreeTab(standing, tabId)
       writeTree(next)
@@ -492,8 +511,7 @@ export function Shell({
       const nextActive = (path === null ? null : (tileAtPath(next, path)?.active ?? null)) ?? firstActive(next)
       focusTab(nextActive)
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [writeTree, focusTab, detachedSessionIds, onBringBack],
+    [writeTree, focusTab],
   )
   const focusPane = (index: number) => {
     const standing = treeRef.current
@@ -599,7 +617,9 @@ export function Shell({
     const owner = sessionsById.get(chip.owner)?.session
     if (owner === undefined) return
     openTab(sessionTab(chip.owner), "beside")
-    if (!sheetOpen(owner) && !detachedSessionIds.has(chip.owner)) toggleSheet(chip.owner)
+    /* A sheet out in a window comes back first, so the shape is on screen. */
+    if (detachedSessionIds.has(chip.owner)) onBringBack?.(chip.owner)
+    else if (!sheetOpen(owner)) toggleSheet(chip.owner)
     void client.patchBoard({ session: chip.owner, board: chip.boardId, ops: [{ op: "select", ids: [chip.shape] }] }).catch(refuse)
   }
   const contextVerbs = (context: TendBoardContext) => ({
@@ -642,7 +662,10 @@ export function Shell({
         })
       },
       ...(intakeRequests[contextId] === undefined ? {} : { intakeRequest: intakeRequests[contextId] }),
-      consumeIntake: () => consumeIntake(contextId),
+      consumeIntake: () => {
+        const standing = intakeRequests[contextId]
+        if (standing !== undefined) consumeIntake(contextId, standing.id)
+      },
     }
   }
 

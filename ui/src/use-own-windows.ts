@@ -32,12 +32,8 @@ import {
   detachedSubjectFromLabel,
   detachedWindowLabel,
   detachedWindowPort,
-  dropTargetFor,
   frameForDrop,
-  joinBoard,
-  leaveBoard,
   newBoardWindowId,
-  windowHolding,
   type BoardRef,
   type BoardWindowSubject,
   type DetachedSubject,
@@ -79,8 +75,9 @@ export const useOwnWindows = ({
   readonly closeTab: (contextId: string) => void
   /** The tab returns where it stood when its window closes. */
   readonly returnTab: (contextId: string, held: boolean) => void
-  /** A board window asked for a session in this window's focused pane. */
-  readonly openSession?: (sessionId: string) => void
+  /** A board window asked for a session in this window's focused pane (a
+   *  tab with ⌘). */
+  readonly openSession?: (sessionId: string, how: "replace" | "tab") => void
 }): OwnWindows => {
   /* Where each board window stands, as it reports (label → display name). */
   const [monitors, setMonitors] = useState<ReadonlyMap<string, string | undefined>>(new Map())
@@ -116,6 +113,9 @@ export const useOwnWindows = ({
     )
   }
 
+  /* A window belongs to ONE session (h4): a board carried out lands in the
+     window that session already has, or in a new one; never in another
+     session's window. */
   const carryBoard = async (ref: BoardRef, screen: ScreenPoint, from?: string) => {
     const port = detachedWindowPort()
     if (port === null) return
@@ -123,36 +123,11 @@ export const useOwnWindows = ({
       void port.carryOut({ from: from ?? "", ref, screen })
       return
     }
-    const memories = readBoardPreferences().detached ?? []
-    const windows = memories.flatMap((memory) =>
-      memory.subject.kind === "boards" ? [memory.subject] : [],
-    )
-    const live = await port.frames().catch(() => [])
-    const frames =
-      live.length > 0
-        ? live
-        : memories.map((memory) => ({
-            label: detachedWindowLabel(memory.subject),
-            frame: memory.frame,
-          }))
-    const targetLabel = dropTargetFor(screen, frames, from)
-    const target = windows.find((window) => detachedWindowLabel(window) === targetLabel)
-    const holder = windowHolding(windows, ref)
-    if (holder !== undefined && holder !== target) {
-      const left = leaveBoard(holder, ref)
-      if (left === undefined) {
-        forgetDetachedWindow(holder)
-        void port.tellBoards(detachedWindowLabel(holder), [])
-      } else {
-        updateDetachedBoards(holder.id, left.boards)
-        void port.tellBoards(detachedWindowLabel(holder), left.boards)
-      }
-    }
-    if (target !== undefined) {
-      const joined = joinBoard(target, ref)
-      updateDetachedBoards(target.id, joined.boards)
+    const holder = windowOf(ref.sessionId)
+    if (holder !== undefined) {
+      updateDetachedBoards(holder.id, [ref])
       closeBoardWorkspace(ref.sessionId)
-      void port.tellBoards(detachedWindowLabel(target), joined.boards)
+      void port.tellBoards(detachedWindowLabel(holder), [ref])
       return
     }
     const subject: BoardWindowSubject = { kind: "boards", id: newBoardWindowId(), boards: [ref] }
@@ -195,7 +170,7 @@ export const useOwnWindows = ({
     if (port === null || !active) return
     const stops: (() => void)[] = []
     let cancelled = false
-    void port.onOpenSession((sessionId) => openSessionRef.current?.(sessionId)).then((stop) => {
+    void port.onOpenSession((sessionId, how) => openSessionRef.current?.(sessionId, how)).then((stop) => {
       if (cancelled) stop()
       else stops.push(stop)
     })

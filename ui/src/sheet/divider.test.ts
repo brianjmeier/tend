@@ -40,8 +40,9 @@ describe("the divider", () => {
     expect(splitPx(clampShare(0.1, across), across).chat).toBe(CHAT_MIN_PX)
   })
 
-  test("a share that is not a number falls back to the drawing", () => {
+  test("a share that is not a number falls back to the drawing, then clamps like any other", () => {
     expect(clampShare(Number.NaN, 1000)).toBe(DRAWN_SHEET_SHARE)
+    expect(splitPx(clampShare(Number.NaN, 500), 500).chat).toBe(CHAT_MIN_PX)
     expect(clampShare(0.5, 0)).toBe(0.5)
   })
 })

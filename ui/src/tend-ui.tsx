@@ -2196,12 +2196,14 @@ export function RegionIntake({
      mount or arriving later alike (ledger 142). */
   const onRequestRef = useRef(onRequest)
   onRequestRef.current = onRequest
+  const consumeRef = useRef(consumeIntake)
+  consumeRef.current = consumeIntake
   useEffect(() => {
     if (intakeRequest === undefined) return
     setOpen(true)
     onRequestRef.current?.(intakeRequest.prefill)
-    consumeIntake?.()
-  }, [intakeRequest, consumeIntake])
+    consumeRef.current?.()
+  }, [intakeRequest])
   const opened = useRef(openRequest ?? 0)
   useEffect(() => {
     if (openRequest !== undefined && openRequest > opened.current) {

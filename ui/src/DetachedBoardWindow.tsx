@@ -91,8 +91,12 @@ export function DetachedBoardWindow({
   const session = held === undefined ? undefined : resolveSession(held.sessionId)
   const home = contexts.find((context) => context.sessions.some((candidate) => candidate.id === held?.sessionId))
   const name = session === undefined ? (held?.sessionId ?? "") : goalOfName(session.displayName) || session.id
-  const board = held === undefined ? undefined : session?.conversation?.boards?.[held.boardId]
-  const sheetName = board?.name ?? held?.boardId ?? "Board"
+  /* The held board, or — archived — another of the session's; none left
+     and the window goes with it. */
+  const boards = session?.conversation?.boards ?? {}
+  const shownId = held !== undefined && boards[held.boardId] !== undefined ? held.boardId : Object.keys(boards)[0]
+  const board = shownId === undefined ? undefined : boards[shownId]
+  const sheetName = board?.name ?? shownId ?? "Board"
 
   /* The window is named after what it shows. */
   useEffect(() => {
@@ -100,8 +104,9 @@ export function DetachedBoardWindow({
     void detachedWindowPort()?.setTitle(`${name} · ${sheetName} — Tend`)
   }, [held, sheetName, name])
 
-  /* The session left the board (archived, killed): the window goes with it. */
-  const gone = state.snapshot !== undefined && held !== undefined && session === undefined
+  /* The session left the board (archived, killed), or its last board did:
+     the window goes with it. */
+  const gone = state.snapshot !== undefined && held !== undefined && (session === undefined || (session.conversation !== undefined && shownId === undefined))
   useEffect(() => {
     if (gone) void detachedWindowPort()?.closeThis()
   }, [gone])
@@ -157,8 +162,8 @@ export function DetachedBoardWindow({
         </div>
       ) : held === undefined || session === undefined || home === undefined ? (
         <Banner tone="lost">This session left the board</Banner>
-      ) : session.conversation?.boards === undefined || board === undefined ? (
-        <Banner tone="lost">{`${name} has no board named ${sheetName}`}</Banner>
+      ) : session.conversation?.boards === undefined || board === undefined || shownId === undefined ? (
+        <Banner tone="lost">{`${name} · no board`}</Banner>
       ) : (
         <TendViewProvider
           runtime={{
@@ -174,18 +179,19 @@ export function DetachedBoardWindow({
             onShare={setShare}
             sheet={
               <BoardCanvas
-                key={`board-${held.sessionId}-${held.boardId}`}
+                key={`board-${held.sessionId}-${shownId}`}
                 client={client}
                 session={session}
                 resolveSession={resolveSession}
                 contexts={contexts}
-                initialBoardId={held.boardId}
+                initialBoardId={shownId}
                 {...(pinnedCamera === undefined ? {} : { initialCamera: pinnedCamera })}
                 viewer={DESKTOP_HAND}
                 chips={false}
                 {...(session.conversation.statusLine === undefined ? {} : { agentHand: session.conversation.statusLine })}
-                /* A linked card's click opens in the MAIN window (h4). */
-                onOpenSession={(id) => void detachedWindowPort()?.openSession(id)}
+                /* A linked card's click opens in the MAIN window (h4); no
+                   Delegate… here — the intake is the main window's. */
+                onOpenSession={(id, how) => void detachedWindowPort()?.openSession(id, how === "tab" ? "tab" : "replace")}
               />
             }
             chat={
@@ -195,7 +201,7 @@ export function DetachedBoardWindow({
                 session={session}
                 context={home}
                 sessions={sessionsById}
-                onOpenSession={(id) => void detachedWindowPort()?.openSession(id)}
+                onOpenSession={(id) => void detachedWindowPort()?.openSession(id, "replace")}
               />
             }
           />

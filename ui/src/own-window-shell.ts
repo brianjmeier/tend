@@ -21,6 +21,7 @@ import {
   detachedWindowUrl,
   MAIN_LABEL,
   monitorReportIn,
+  openSessionIn,
   type DetachedWindowPort,
 } from "./own-window"
 
@@ -48,8 +49,12 @@ export const createTauriDetachedWindowPort = (
     currentLabel: () => getCurrentWindow().label,
     currentMonitorName: async () => (await currentMonitor())?.name ?? undefined,
     focusMain: async () => {
+      /* A hidden or minimised main window comes back before the session opens. */
       const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow")
-      await (await WebviewWindow.getByLabel(MAIN_LABEL))?.setFocus()
+      const main = await WebviewWindow.getByLabel(MAIN_LABEL)
+      await main?.show()
+      await main?.unminimize()
+      await main?.setFocus()
     },
   },
 ): DetachedWindowPort => ({
@@ -110,14 +115,14 @@ export const createTauriDetachedWindowPort = (
       const intent = carryOutIn(event.payload)
       if (intent !== undefined) listener(intent)
     }),
-  openSession: async (sessionId) => {
-    await dependencies.emitTo(MAIN_LABEL, DETACHED_OPEN_SESSION_EVENT, { sessionId })
+  openSession: async (sessionId, how) => {
+    await dependencies.emitTo(MAIN_LABEL, DETACHED_OPEN_SESSION_EVENT, { sessionId, how })
     await dependencies.focusMain().catch(() => {})
   },
   onOpenSession: (listener) =>
     dependencies.listen(DETACHED_OPEN_SESSION_EVENT, (event) => {
-      const sessionId = (event.payload as { sessionId?: unknown } | null)?.sessionId
-      if (typeof sessionId === "string") listener(sessionId)
+      const asked = openSessionIn(event.payload)
+      if (asked !== undefined) listener(asked.sessionId, asked.how)
     }),
   monitorName: () => dependencies.currentMonitorName().catch(() => undefined),
   tellMonitor: (name) =>

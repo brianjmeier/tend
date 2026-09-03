@@ -1711,7 +1711,7 @@ export function TendApp({
     snapshot,
     allContextIds,
     /* A board window's linked card opens here, in the focused pane (h4). */
-    openSession: (sessionId) => shell.current?.openTab(sessionTab(sessionId)),
+    openSession: (sessionId, how) => shell.current?.openTab(sessionTab(sessionId), how),
     tabsOf: () => {
       const tree = readBoardPreferences().workspace?.tree
       return tree === undefined ? null : treeTabs(tree)

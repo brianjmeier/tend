@@ -37,11 +37,11 @@ export const orientationOf = (paneWidth: number): DividerOrientation =>
  *  CHAT_MIN, the sheet SHEET_MIN; too little room for both and the chat
  *  wins its minimum. */
 export const clampShare = (share: number, across: number): number => {
-  if (!Number.isFinite(share)) return DRAWN_SHEET_SHARE
-  if (!Number.isFinite(across) || across <= 0) return Math.min(1, Math.max(0, share))
+  const held = Number.isFinite(share) ? share : DRAWN_SHEET_SHARE
+  if (!Number.isFinite(across) || across <= 0) return Math.min(1, Math.max(0, held))
   const most = Math.max(0, (across - CHAT_MIN_PX) / across)
   const least = Math.min(most, SHEET_MIN_PX / across)
-  return Math.min(most, Math.max(least, share))
+  return Math.min(most, Math.max(least, held))
 }
 
 /** The share after the pointer moved `deltaPx` along the axis from where

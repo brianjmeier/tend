@@ -276,9 +276,9 @@ export interface DetachedWindowPort {
   ) => Promise<() => void>
   /** A board window asking the main window to open a session in its
    *  focused pane (a linked card's click, h4) — and to come to the front. */
-  readonly openSession: (sessionId: string) => Promise<void>
+  readonly openSession: (sessionId: string, how: "replace" | "tab") => Promise<void>
   /** The main window hearing such requests. */
-  readonly onOpenSession: (listener: (sessionId: string) => void) => Promise<() => void>
+  readonly onOpenSession: (listener: (sessionId: string, how: "replace" | "tab") => void) => Promise<() => void>
   /** The display this renderer's window stands on, by its name — undefined
    *  when the shell cannot say (the dock then says 'in its own window'). */
   readonly monitorName: () => Promise<string | undefined>
@@ -295,6 +295,13 @@ export const DETACHED_BOARDS_EVENT = "tend://detached-boards"
 export const DETACHED_CARRY_OUT_EVENT = "tend://detached-carry-out"
 export const DETACHED_OPEN_SESSION_EVENT = "tend://detached-open-session"
 export const DETACHED_MONITOR_EVENT = "tend://detached-monitor"
+
+export const openSessionIn = (value: unknown): { readonly sessionId: string; readonly how: "replace" | "tab" } | undefined => {
+  if (typeof value !== "object" || value === null) return undefined
+  const { sessionId, how } = value as Record<string, unknown>
+  if (typeof sessionId !== "string" || sessionId.length === 0) return undefined
+  return { sessionId, how: how === "tab" ? "tab" : "replace" }
+}
 
 export const monitorReportIn = (value: unknown): { readonly label: string; readonly name: string | undefined } | undefined => {
   if (typeof value !== "object" || value === null) return undefined

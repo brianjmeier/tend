@@ -267,12 +267,16 @@ describe("the Board", () => {
       { id: "workers", title: "Workers", sessions: [worker, idle] },
     ] as unknown as readonly TendBoardContext[]
     const view = render(
-      <BoardCanvas client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} contexts={contexts} />,
+      <BoardCanvas client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} contexts={contexts} onDelegate={() => {}} />,
     )
     const island = () => view.getByRole("toolbar", { name: "Selection" })
     const verbs = () => [...island().querySelectorAll("button")].map((button) => button.textContent).filter((word) => /[A-Z]/.test(word?.[0] ?? "") && word !== "S" && word !== "M" && word !== "L" && word !== "B")
-    /* `deliver` is the one selected box, unlinked and wordy: Delegate… · Link… · Duplicate · Delete. */
+    /* `deliver` is the one selected box, unlinked and wordy: Delegate… · Link… · Duplicate · Delete —
+       Delegate… only where a hand can take it (a window of its own offers none). */
     expect(verbs()).toEqual(["Delegate…", "Link…", "Duplicate", "Delete"])
+    view.rerender(<BoardCanvas client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} contexts={contexts} />)
+    expect(verbs()).toEqual(["Link…", "Duplicate", "Delete"])
+    view.rerender(<BoardCanvas client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} contexts={contexts} onDelegate={() => {}} />)
     fireEvent.click(view.getByRole("button", { name: "Link…" }))
     const menu = view.getByRole("menu", { name: "Link a session" })
     expect(within(menu).queryByRole("group", { name: "Planner" })).toBeNull()

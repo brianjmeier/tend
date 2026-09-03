@@ -218,7 +218,7 @@ describe("the main window's hands on a board window (h4)", () => {
   test("brings a sheet back — the window told it holds nothing, forgotten, the pane's sheet open again — hears the display it stands on, and opens a session it asks for", async () => {
     const told: { label: string; boards: readonly BoardRef[] }[] = []
     let monitor: ((report: { readonly label: string; readonly name: string | undefined }) => void) | undefined
-    let ask: ((sessionId: string) => void) | undefined
+    let ask: ((sessionId: string, how: "replace" | "tab") => void) | undefined
     const port: DetachedWindowPort = {
       open: async () => {},
       onClosed: async () => () => {},
@@ -271,7 +271,7 @@ describe("the main window's hands on a board window (h4)", () => {
       expect(hook.result.current.monitorOf("ses_1")).toBeUndefined()
       monitor!({ label: "detached-boards-w1", name: "Display 2" })
       await waitFor(() => expect(hook.result.current.monitorOf("ses_1")).toBe("Display 2"))
-      ask!("ses_9")
+      ask!("ses_9", "replace")
       expect(opened).toEqual(["ses_9"])
       hook.result.current.bringBack("ses_1")
       expect(told).toEqual([{ label: "detached-boards-w1", boards: [] }])
@@ -381,7 +381,7 @@ describe("the Tauri port", () => {
 
   test("asks the main window for a session and raises it; reports its display under its own label", async () => {
     const { port, heard, emitted } = aShell()
-    await port.openSession("ses_2")
+    await port.openSession("ses_2", "tab")
     expect(await port.monitorName()).toBe("Display 2")
     await port.tellMonitor("Display 2")
     const asked: string[] = []
@@ -394,7 +394,7 @@ describe("the Tauri port", () => {
     heard.get(DETACHED_MONITOR_EVENT)?.({ payload: { label: "detached-boards-w1" } })
     heard.get(DETACHED_MONITOR_EVENT)?.({ payload: { name: "x" } })
     expect(emitted).toEqual([
-      { label: "main", event: DETACHED_OPEN_SESSION_EVENT, payload: { sessionId: "ses_2" } },
+      { label: "main", event: DETACHED_OPEN_SESSION_EVENT, payload: { sessionId: "ses_2", how: "tab" } },
       { label: "main", event: DETACHED_MONITOR_EVENT, payload: { label: "detached-boards-w9", name: "Display 2" } },
     ])
     expect(asked).toEqual(["ses_3"])

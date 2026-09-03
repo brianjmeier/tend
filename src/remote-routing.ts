@@ -204,6 +204,27 @@ const decodeAttach = (value: unknown): AttachCommand => {
   }
 }
 
+/** A remote `sessions.archived` answer: `{ sessions }` from an older daemon,
+ *  `{ sessions, unreachable }` from one of this build — its own outage
+ *  list rides along and is merged, never refused. */
+const decodeArchived = (
+  value: unknown,
+): { readonly sessions: unknown[]; readonly unreachable: { machineId: string; detail: string }[] } => {
+  if (!isRecord(value) || !Array.isArray(value.sessions)) {
+    throw new Error("The remote sessions response was refused.")
+  }
+  const extra = Object.keys(value).filter((key) => key !== "sessions" && key !== "unreachable")
+  if (extra.length > 0) throw new Error("The remote sessions response was refused.")
+  const unreachable = Array.isArray(value.unreachable)
+    ? value.unreachable.flatMap((entry) =>
+        isRecord(entry) && typeof entry.machineId === "string" && typeof entry.detail === "string"
+          ? [{ machineId: entry.machineId, detail: entry.detail }]
+          : [],
+      )
+    : []
+  return { sessions: value.sessions, unreachable }
+}
+
 const decodeList = (
   value: unknown,
   key: "sessions" | "tools",
@@ -679,15 +700,16 @@ export const createRemoteProcedureRouter = (options: {
                 if (client === undefined) {
                   throw new MachineUnavailable({ machineId })
                 }
-                return decodeList(
+                const listing = decodeArchived(
                   await callRemote(
                     { machineId, client },
                     "sessions.archived",
                     input,
                     execution,
                   ),
-                  "sessions",
                 )
+                unreachable.push(...listing.unreachable)
+                return listing.sessions
               } catch (error) {
                 /* Unknown claims, not a veto (see `collectArchived`). */
                 if (tolerateUnavailable && isMachineUnavailable(error, machineId)) {

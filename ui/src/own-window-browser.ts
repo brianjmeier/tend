@@ -13,6 +13,7 @@ import {
   detachedWindowLabel,
   detachedWindowUrl,
   monitorReportIn,
+  openSessionIn,
   type DetachedWindowPort,
 } from "./own-window"
 
@@ -164,14 +165,14 @@ export const createBrowserDetachedWindowPort = (
         const intent = carryOutIn(payload)
         if (intent !== undefined) listener(intent)
       }),
-    openSession: async (sessionId) => {
-      dependencies.self?.opener?.postMessage?.({ kind: "open-session", payload: { sessionId } }, window.location.origin)
+    openSession: async (sessionId, how) => {
+      dependencies.self?.opener?.postMessage?.({ kind: "open-session", payload: { sessionId, how } }, window.location.origin)
       dependencies.self?.opener?.focus()
     },
     onOpenSession: (listener) =>
       messages("open-session", (payload) => {
-        const sessionId = (payload as { sessionId?: unknown } | null)?.sessionId
-        if (typeof sessionId === "string") listener(sessionId)
+        const asked = openSessionIn(payload)
+        if (asked !== undefined) listener(asked.sessionId, asked.how)
       }),
     /* A browser names no display: the dock says 'in its own window'. */
     monitorName: async () => undefined,
