@@ -311,6 +311,21 @@ implementation, two renderers) rather than as a mobile special.
   earns its keep with whatever the PWA can't reach (richer notification
   actions, share targets, OS-level quick tiles). Sequenced after M3 so
   the shell wraps a feature-complete app.
+- **M6 — one shell (backlog, ruled 2026-09-03; after the sealed line
+  ships and the APK is built).** Today there are two Tauri crates that
+  share nothing: the desktop shell (`src-tauri`, daemon supervision, the
+  Unix-socket bridge, board streaming, attachments) and the phone launcher
+  (`launcher/src-tauri`, seal, line keeper, local proxy). Fold them into one
+  crate that builds for macOS, Android and iOS, with the line keeper and
+  local door inside it, so the away story is the same on every device: a
+  laptop at a café reaches the home Mac through the same sealed line the
+  phone uses. Daemon supervision stays a desktop-only feature. First slice:
+  move the launcher's three files into the desktop crate behind a feature,
+  keep both apps building, only then merge the shells. This deliberately
+  reverses the earlier "retire Rust from the desktop" direction — mobile
+  forced Rust back in, so the one shell may as well be it. What does NOT
+  move: the home end of the seal stays TypeScript in the daemon, where the
+  key and the arm live; the interop tests are its contract.
 
 Gates per milestone, as mainline: `bun test`, `bun run check-types`,
 `cargo test` in `src-tauri/`, zero failures. The walking-skeleton
