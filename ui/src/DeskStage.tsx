@@ -21,7 +21,7 @@ import {
 
 import { BoardCanvas } from "./boards/BoardCanvas"
 import { DESKTOP_HAND } from "./boards/BoardHands"
-import type { TendBoardContext, TendClientPort } from "./client"
+import type { TendBoardContext, TendClientPort, TendModelRef } from "./client"
 import { useContextView, type DeskProps, type RegionStage } from "./kit"
 import { loadView, regionPropsOf, type ViewModule } from "./RegionView"
 import { SessionSurface } from "./session/SessionSurface"
@@ -69,6 +69,7 @@ const conversationFor = (
   client: TendClientPort,
   contexts: () => readonly TendBoardContext[],
   stage: RegionStage,
+  recents: () => readonly TendModelRef[] | undefined,
 ): DeskProps["Conversation"] =>
   function Conversation({ sessionId, attach }) {
     const deskContext = useContextView()
@@ -91,6 +92,7 @@ const conversationFor = (
         sessions={new Map(all.flatMap((candidate) => candidate.sessions).map((candidate) => [candidate.id, candidate] as const))}
         {...(attach === undefined ? {} : { attach })}
         {...(stage.openSession === undefined ? {} : { onOpenSession: stage.openSession })}
+        {...(recents() === undefined ? {} : { recents: recents()! })}
       />
     )
   }
@@ -130,6 +132,7 @@ export const boardsFor = (
   }
 
 export function DeskStage({
+  recents,
   client,
   context,
   contexts,
@@ -146,6 +149,8 @@ export function DeskStage({
   readonly staged: string
   /** The region's hand on the stage, lent through to the desk. */
   readonly stage: RegionStage
+  /** The composer's model recents off the snapshot (ledger 59). */
+  readonly recents?: readonly TendModelRef[]
 }) {
   const href = context.view?.href ?? null
   const [module, setModule] = useState<{
@@ -169,11 +174,13 @@ export function DeskStage({
     }
   }, [href, client])
   const contextsRef = useRef(contexts)
+  const recentsRef = useRef(recents)
+  recentsRef.current = recents
   contextsRef.current = contexts
   /* Keep the component type stable across snapshots. Replacing it whenever
      the board updates would remount ChatPanel and break the live stream. */
   const Conversation = useMemo(
-    () => conversationFor(client, () => contextsRef.current, stage),
+    () => conversationFor(client, () => contextsRef.current, stage, () => recentsRef.current),
     [client],
   )
   const Boards = useMemo(

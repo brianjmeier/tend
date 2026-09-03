@@ -106,6 +106,7 @@ export function SessionPane({
     resting: !session.alive,
     hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
     detached,
+    ...(phone === true ? { phone: true } : {}),
   }
   /** Picking a verb closes the menu it was picked from, then runs it. */
   const closing = (run: () => void) => () => {

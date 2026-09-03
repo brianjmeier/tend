@@ -360,12 +360,16 @@ export function Composer({
         </div>
         {bare ? <div className="h-2" /> : (
         <div className="relative flex h-[34px] items-center gap-[6px] px-1 text-note text-faint" data-print-line="">
-          <Press kind="ghost" size="sm" onClick={onModel} className={cx(modelOpen && "bg-selected")} title="Model">
-            {model}
-          </Press>
-          <Press kind="ghost" size="sm" onClick={onLevel} className={cx(levelOpen && "bg-selected")} title="Thinking">
-            {level}
-          </Press>
+          {model === "" ? null : (
+            <Press kind="ghost" size="sm" onClick={onModel} className={cx(modelOpen && "bg-selected")} title="Model">
+              {model}
+            </Press>
+          )}
+          {level === "" ? null : (
+            <Press kind="ghost" size="sm" onClick={onLevel} className={cx(levelOpen && "bg-selected")} title="Thinking">
+              {level}
+            </Press>
+          )}
           <span className="flex-1" />
           <span className="inline-flex items-center gap-[8px] font-mono text-[10.5px]">
             <StateDot state={state} size={6} />
@@ -413,12 +417,16 @@ export function Composer({
         />
         <div className="flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
           <IconButton name="paperclip" label="Attach" size={14} onClick={onAttach} disabled={disabled} />
-          <Press kind="ghost" size="sm" onClick={onModel} className={cx(modelOpen && "bg-selected")} title="Model">
-            {model}
-          </Press>
-          <Press kind="ghost" size="sm" onClick={onLevel} className={cx(levelOpen && "bg-selected")} title="Thinking · ⌥↑ ⌥↓">
-            {level}
-          </Press>
+          {model === "" ? null : (
+            <Press kind="ghost" size="sm" onClick={onModel} className={cx(modelOpen && "bg-selected")} title="Model">
+              {model}
+            </Press>
+          )}
+          {level === "" ? null : (
+            <Press kind="ghost" size="sm" onClick={onLevel} className={cx(levelOpen && "bg-selected")} title="Thinking · ⌥↑ ⌥↓">
+              {level}
+            </Press>
+          )}
           <span className="flex-1" />
           {primary === undefined ? (
             <button

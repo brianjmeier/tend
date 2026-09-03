@@ -371,8 +371,11 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
         ]}
       />,
     )
-    expect(view.container.querySelector("[data-menu-sheet]")).not.toBeNull()
-    expect(view.container.querySelector("kbd")).toBeNull()
+    /* The sheet portals to the body (ledger 283): it must not sit inside a
+       transformed ancestor. */
+    expect(view.container.querySelector("[data-menu-sheet]")).toBeNull()
+    expect(document.querySelector("[data-menu-sheet]")).not.toBeNull()
+    expect(document.querySelector("[data-menu-sheet] kbd")).toBeNull()
     fireEvent.click(view.getByRole("menuitem", { name: /Post review/ }))
     fireEvent.click(view.getByRole("menuitemradio", { name: "Publish" }))
     expect(chosen).toEqual(["publish"])

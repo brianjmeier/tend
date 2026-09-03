@@ -112,7 +112,7 @@ describe("the phone (390px)", () => {
     expect(tree?.kind).toBe("tile")
     expect(view.queryByRole("button", { name: "Split right" })).toBeNull()
     fireEvent.click(within(header(view)).getByRole("button", { name: "More" }))
-    expect(view.container.querySelector("[data-menu-sheet]")).not.toBeNull()
+    expect(document.querySelector("[data-menu-sheet]")).not.toBeNull()
   })
 })
 

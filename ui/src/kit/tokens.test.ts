@@ -107,3 +107,53 @@ describe("radii and type", () => {
     expect(declared(light, "--spacing")).toBe("4px")
   })
 })
+
+/* ——— the AA pin (ruling 7 b, ledger 275): green and red read at 4.5:1 on the
+   paper, the surface and the red wash, in both appearances ——— */
+const channel = (hex: string, at: number): number => Number.parseInt(hex.slice(1 + at * 2, 3 + at * 2), 16)
+const rgbOf = (value: string): readonly [number, number, number] => {
+  const hex = /^#[0-9a-f]{6}$/i.test(value) ? value : null
+  if (hex !== null) return [channel(hex, 0), channel(hex, 1), channel(hex, 2)]
+  const parts = value.match(/^rgb\((\d+) (\d+) (\d+)/)
+  if (parts === null) throw new Error(`not a colour: ${value}`)
+  return [Number(parts[1]), Number(parts[2]), Number(parts[3])]
+}
+const alphaOf = (value: string): number => {
+  const wash = value.match(/\/ (\d+)%\)$/)
+  return wash === null ? 1 : Number(wash[1]) / 100
+}
+const over = (top: string, under: readonly [number, number, number]): readonly [number, number, number] => {
+  const alpha = alphaOf(top)
+  const rgb = rgbOf(top)
+  return [0, 1, 2].map((i) => Math.round(rgb[i]! * alpha + under[i]! * (1 - alpha))) as unknown as readonly [number, number, number]
+}
+const luminance = ([r, g, b]: readonly [number, number, number]): number => {
+  const lin = (c: number) => {
+    const s = c / 255
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+const contrast = (ink: readonly [number, number, number], ground: readonly [number, number, number]): number => {
+  const [a, b] = [luminance(ink), luminance(ground)]
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
+
+describe("the AA pin (ruling 7 b)", () => {
+  for (const [name, palette] of [["light", S2_LIGHT], ["dark", S2_DARK]] as const) {
+    test(`${name}: green and red read at 4.5:1 on the paper, the surface and the red wash`, () => {
+      const paper = rgbOf(palette.paper)
+      const surface = rgbOf(palette.surface)
+      const wash = over(palette.red_wash, paper)
+      /* Green and red on the paper and the surface; red on its own wash (the
+         failed row's ground) — the pairings the screens draw. */
+      for (const word of ["green", "red"] as const) {
+        const ink = rgbOf(palette[word])
+        for (const [groundName, ground] of [["paper", paper], ["surface", surface]] as const) {
+          expect(contrast(ink, ground), `${name} ${word} on ${groundName}`).toBeGreaterThanOrEqual(4.5)
+        }
+      }
+      expect(contrast(rgbOf(palette.red), wash), `${name} red on the red wash`).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+})

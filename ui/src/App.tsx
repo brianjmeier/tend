@@ -1288,6 +1288,7 @@ export function TendApp({
                   contexts={snapshot?.contexts ?? []}
                   staged={key}
                   stage={stage}
+                  {...(snapshot?.composer === undefined ? {} : { recents: snapshot.composer.recents })}
                 />
               </TendViewProvider>
             )

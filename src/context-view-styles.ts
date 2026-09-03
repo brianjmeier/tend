@@ -10,6 +10,7 @@ import utilitiesCss from "tailwindcss/utilities.css" with { type: "text" }
 import designSystemCss from "../ui/src/design-system.css" with { type: "text" }
 
 import { sharedUiProbeRootsFor } from "./context-view"
+import { compareSpecificity, rulesOf, specificityOf, type Specificity } from "./css-specificity"
 
 const themeText = themeCss as unknown as string
 const utilitiesText = utilitiesCss as unknown as string
@@ -187,6 +188,12 @@ export const buildContextViewStyles = async (
     },
   })
   const css = withoutRootTokens(compiler.build([...tailwindCandidatesFrom(files)]))
+  /* The contract is kept by the compiler, not only by a fixture test
+     (ledger 273): a sheet that would outrank or recolour the shell never
+     ships — the build fails with the reason, the way an unresolved import
+     does. */
+  const fault = viewSheetFault(css)
+  if (fault !== null) throw new Error(`context view build failed: the view's sheet ${fault}`)
 
   if (stylesheetCache.size >= MAXIMUM_CACHED_STYLESHEETS) {
     const oldest = stylesheetCache.keys().next().value
@@ -194,6 +201,28 @@ export const buildContextViewStyles = async (
   }
   stylesheetCache.set(hash, css)
   return { css, hash }
+}
+
+/** The mark the width variants wear; a marked rule may weigh (0,3,0). */
+const WIDTH_MARK = /\[data-(phone|tablet)\]/
+const VARIANT_WEIGHT: Specificity = [0, 3, 0]
+
+/**
+ * What a compiled view sheet may not carry (the ratchet's reader, run on
+ * every build): `!important`, an unlayered rule, a rule outranking the
+ * shell's width variants without their mark, a `:root` / `:host` block.
+ * Null when the sheet keeps the contract.
+ */
+export const viewSheetFault = (css: string): string | null => {
+  if (/!important/.test(css)) return "carries !important (a `!` utility is refused: it would outrank the shell)"
+  for (const rule of rulesOf(css)) {
+    if (rule.layer === null) return `carries an unlayered rule \`${rule.selector}\` (it would outrank every layered rule of the shell)`
+    if (namesRoot(rule.selector)) return `carries a \`${rule.selector}\` token block (the shell's tokens are the shell's)`
+    if (!WIDTH_MARK.test(rule.selector) && compareSpecificity(specificityOf(rule.selector), VARIANT_WEIGHT) >= 0) {
+      return `carries \`${rule.selector}\` at specificity (${specificityOf(rule.selector).join(",")}) — at or above the shell's width variants (0,3,0)`
+    }
+  }
+  return null
 }
 
 /**
@@ -260,6 +289,10 @@ const namesRoot = (selectorList: string): boolean => {
   let start = 0
   for (let at = 0; at < selectorList.length; at += 1) {
     const character = selectorList[at]
+    if (character === "\\") {
+      at += 1
+      continue
+    }
     if (character === "(" || character === "[") depth += 1
     else if (character === ")" || character === "]") depth -= 1
     else if (character === "," && depth === 0) {
@@ -288,6 +321,12 @@ const namesRoot = (selectorList: string): boolean => {
 const nextBrace = (css: string, from: number): number => {
   for (let at = from; at < css.length; at += 1) {
     const character = css[at]
+    /* A backslash escapes the next character anywhere — `\{` and `\"` in
+       an escaped class name are letters (ledger 273). */
+    if (character === "\\") {
+      at += 1
+      continue
+    }
     if (character === '"' || character === "'") {
       at += 1
       while (at < css.length && css[at] !== character) at += css[at] === "\\" ? 2 : 1
@@ -310,6 +349,10 @@ const matchingBrace = (css: string, open: number): number => {
   let depth = 0
   for (let at = open; at < css.length; at += 1) {
     const character = css[at]
+    if (character === "\\") {
+      at += 1
+      continue
+    }
     if (character === '"' || character === "'") {
       at += 1
       while (at < css.length && css[at] !== character) at += css[at] === "\\" ? 2 : 1

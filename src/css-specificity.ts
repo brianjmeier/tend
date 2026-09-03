@@ -199,6 +199,12 @@ export const rulesOf = (css: string): readonly StyleRule[] => {
 const nextBrace = (css: string, from: number, to: number): number => {
   for (let at = from; at < to; at += 1) {
     const character = css[at]
+    /* A backslash escapes the next character anywhere — a `\{` in an
+       escaped class name is a letter, not a brace (ledger 273). */
+    if (character === "\\") {
+      at += 1
+      continue
+    }
     if (character === '"' || character === "'") {
       at += 1
       while (at < to && css[at] !== character) at += css[at] === "\\" ? 2 : 1
@@ -213,6 +219,10 @@ const matchingBrace = (css: string, open: number): number => {
   let depth = 0
   for (let at = open; at < css.length; at += 1) {
     const character = css[at]
+    if (character === "\\") {
+      at += 1
+      continue
+    }
     if (character === '"' || character === "'") {
       at += 1
       while (at < css.length && css[at] !== character) at += css[at] === "\\" ? 2 : 1

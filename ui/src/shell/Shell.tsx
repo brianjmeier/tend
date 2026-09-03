@@ -1337,7 +1337,7 @@ export function Shell({
     },
     onMachines: () => {
       setSettingsSection("machines")
-      openTab(SETTINGS_TAB)
+      openTab(phone ? settingsTab("machines") : SETTINGS_TAB)
     },
     onRow: openRow,
     onRowMenu: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => {

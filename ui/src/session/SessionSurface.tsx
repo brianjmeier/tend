@@ -55,6 +55,7 @@ import { shortModel } from "./names"
 import { askOf, FREEFORM_SENTINEL } from "./option-cards"
 import { placeholderOf } from "./placeholder"
 import { moreFactsOf, printFactsOf, sessionWordOf } from "./print-line"
+import { sessionState } from "../shell/sidebar-model"
 import { LevelSlider, ModelMenu, modelKey } from "./model-menu"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
 import { childrenOf, placeChildren, type SubagentFacts } from "./subagents"
@@ -268,7 +269,7 @@ function Connected({
   const { palette, refresh } = useAgentPalette(controller, model, alive)
   const running = model.status === "running" && alive
   const busy = (model.status === "running" || model.status === "compacting") && alive
-  const { state, word } = sessionWordOf(model, alive)
+  const { state, word } = sessionWordOf(model, alive, sessionState(session))
   const { toasts, toast } = useToasts(model.notices)
   /* Esc / the stop square abort the live turn only: pi keeps its steer and
      follow-up queue and runs it at once (no wire verb drops it — ledger 75),
@@ -376,15 +377,18 @@ function Connected({
      269): the composer's words answer it — the select takes the sentinel,
      and the follow-up `input` pi asks next takes the held words. */
   const freeformAsk = pendingAsks.map(askOf).find((candidate) => candidate.freeform)
-  const heldWords = useRef<string | null>(null)
+  const heldWords = useRef<{ readonly forId: string; readonly words: string } | null>(null)
   useEffect(() => {
-    const words = heldWords.current
-    if (words === null || ask === undefined) return
+    const held = heldWords.current
+    if (held === null || ask === undefined) return
+    /* Only the input that FOLLOWS the select the words were held for — an
+       unrelated ask arriving while the select still stands keeps them. */
+    if (model.pendingRequests.some((candidate) => candidate.id === held.forId)) return
     heldWords.current = null
     const request = model.pendingRequests.find((candidate) => candidate.id === ask.id)
-    if (request !== undefined) void answer(request, { value: words }, "").catch(() => setDraft((held) => (held === "" ? words : held)))
+    if (request !== undefined) void answer(request, { value: held.words }, "").catch(() => setDraft((draft) => (draft === "" ? held.words : draft)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ask?.id])
+  }, [ask?.id, model.pendingRequests])
   const speak = async (message: string, files: readonly TendUploadedFile[]) => {
     const { spoken, remember } = speakWithBoards(boardsSeen, sessionId, session.conversation?.boards, withPromptBlock(message, attach?.() ?? null))
     /* Words beside a card ask (select / confirm) steer: the agent is waiting
@@ -414,7 +418,7 @@ function Connected({
     if (freeformAsk !== undefined) {
       const request = model.pendingRequests.find((candidate) => candidate.id === freeformAsk.id)!
       setDraft("")
-      heldWords.current = words
+      heldWords.current = { forId: request.id, words }
       void answer(request, { value: FREEFORM_SENTINEL }, "").catch(() => {
         heldWords.current = null
         setDraft((held) => (held === "" ? words : held))
@@ -941,8 +945,10 @@ function Connected({
               setDraft(next)
               setSlashIndex(0)
             }}
-            model={model.modelName === null ? "model" : shortModel(model.modelName)}
-            level={model.thinkingLevel ?? "—"}
+            /* Facts, never placeholders (ledger 278): the wire's model until
+                the stream says, no level until it does. */
+            model={shortModel(model.modelName ?? session.conversation?.model ?? "")}
+            level={model.thinkingLevel ?? ""}
             running={running}
             state={state}
             word={word}

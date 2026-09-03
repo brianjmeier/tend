@@ -11,6 +11,7 @@ import {
   buildContextViewStyles,
   contextViewStylesSnippet,
   scanStyleCandidates,
+  viewSheetFault,
   withoutRootTokens,
 } from "./context-view-styles"
 
@@ -374,5 +375,37 @@ describe("the view-sheet contract (ledger 241): a view's sheet cannot beat the s
     expect(specificityOf(".board-scroll--focus .x")).toEqual([0, 2, 0])
     expect(selectorsOf("@layer utilities{.a{color:red}@media (min-width:1px){.b:hover{x:y}}}@keyframes k{from{a:b}}/* .c{} */ .d{}")).toEqual([".a", ".b:hover", ".d"])
     expect(rulesOf("@layer utilities{.a{color:red}@media (min-width:1px){.b:hover{x:y}}}.d{}").map((rule) => rule.layer)).toEqual(["utilities", "utilities", null])
+  })
+})
+
+describe("the compiler keeps the contract (ledger 273): a faulty sheet never ships", () => {
+  const viewWith = (className: string) => {
+    const root = mkdtempSync(join(tmpdir(), "tend-view-fault-"))
+    const contextDirectory = join(root, "contexts", "demo")
+    mkdirSync(contextDirectory, { recursive: true })
+    writeFileSync(join(contextDirectory, "tend.view.tsx"), `export default () => <section className="${className}">Demo</section>`)
+    return contextDirectory
+  }
+
+  test("`!hidden` (an !important utility) is refused with the reason", async () => {
+    await expect(buildContextViewStyles(viewWith("!hidden"))).rejects.toThrow(/context view build failed: the view's sheet carries !important/)
+  })
+
+  test("a rule at or above (0,3,0) without the width mark is refused", async () => {
+    await expect(buildContextViewStyles(viewWith("[&.a.b.c]:flex"))).rejects.toThrow(/at or above the shell's width variants/)
+  })
+
+  test("an escaped quote in a class name does not defeat the token strip: the :root block leaves, the rule stays", async () => {
+    const { css } = await buildContextViewStyles(viewWith('[&_[data-x=\\"a\\"]]:hidden mt-7'))
+    expect(css).not.toMatch(/(^|[\s,{])(:root|:host)\b(?![^{]*\*)/)
+    expect(viewSheetFault(css)).toBeNull()
+    expect(css).toContain("data-x")
+    expect(css).toContain(".mt-7")
+  })
+
+  test("the reader names an unlayered rule and a token block", () => {
+    expect(viewSheetFault("@layer utilities{.a{color:red}}.b{color:blue}")).toMatch(/unlayered rule `\.b`/)
+    expect(viewSheetFault("@layer utilities{.a{color:red}:root{--x:1}}")).toMatch(/token block/)
+    expect(viewSheetFault("@layer utilities{.a{color:red}.x:is(:root[data-phone] *){display:none}}")).toBeNull()
   })
 })

@@ -67,6 +67,7 @@ export function CommandPalette({
         ...(entry.sub === undefined ? {} : { sub: entry.sub }),
         ...(entry.kbd === undefined ? {} : { kbd: entry.kbd }),
         ...(entry.state === undefined ? {} : { state: entry.state }),
+        ...(entry.disabled === true ? { disabled: true } : {}),
         selected: index === selected,
         onSelect: () => onRun(entry, false),
         onHover: () => setCursor(index),

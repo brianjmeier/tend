@@ -5,6 +5,7 @@
  * gen_s2kit.py menu / pal and gen_s2.py palette.
  */
 
+import { createPortal } from "react-dom"
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
@@ -276,7 +277,10 @@ export function Menu({
     if (x !== shift.x || y !== shift.y) setShift({ x, y })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items.length])
-  if (phone) return <MenuSheet items={items} title={title} />
+  /* A bottom sheet is `fixed`; inside a transformed ancestor (the strip's
+     centred toolbar) `fixed` resolves against that box and the sheet paints
+     under the strip — so the sheet leaves for the body (ledger 283). */
+  if (phone) return typeof document === "undefined" ? <MenuSheet items={items} title={title} /> : createPortal(<MenuSheet items={items} title={title} />, document.body)
   return (
     <div
       ref={root}
@@ -480,7 +484,7 @@ export function Palette({
                   <div className={cx("px-4 pb-[2px] text-eyebrow uppercase tracking-[.04em] text-faint", index === 0 ? "pt-2" : "pt-3")}>{section.label}</div>
                 )}
                 {section.rows.map((row) => (
-                  <PaletteRow key={`${row.label} ${row.sub ?? ""}`} {...row} size="phone" />
+                  <PaletteRow key={row.id ?? `${row.label} ${row.sub ?? ""}`} {...row} size="phone" />
                 ))}
               </div>
             ))
@@ -536,7 +540,7 @@ export function Palette({
                 </div>
               )}
               {section.rows.map((row) => (
-                <PaletteRow key={`${row.label} ${row.sub ?? ""}`} size={size} {...row} />
+                <PaletteRow key={row.id ?? `${row.label} ${row.sub ?? ""}`} size={size} {...row} />
               ))}
             </div>
           ))
