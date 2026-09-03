@@ -734,6 +734,8 @@ export function SubagentCard({
       )}
       onClick={onOpen}
       onKeyDown={(event) => {
+        /* The card's own key, never a nested verb's (codex #9). */
+        if (event.target !== event.currentTarget) return
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault()
           onOpen?.(event as unknown as MouseEvent<HTMLElement>)

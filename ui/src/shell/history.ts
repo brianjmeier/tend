@@ -71,5 +71,7 @@ export const parseHistory = (value: unknown): TabHistory | undefined => {
   const { entries, at } = value as { readonly entries?: unknown; readonly at?: unknown }
   if (!Array.isArray(entries) || !entries.every((entry) => typeof entry === "string" && entry.length > 0)) return undefined
   if (typeof at !== "number" || !Number.isInteger(at) || at < -1 || at >= entries.length) return undefined
-  return { entries: entries.slice(-HISTORY_CAP), at: Math.min(at, HISTORY_CAP - 1) }
+  /* An oversized trail keeps its newest entries; the cursor moves with them. */
+  const dropped = Math.max(0, entries.length - HISTORY_CAP)
+  return { entries: entries.slice(dropped), at: Math.max(-1, at - dropped) }
 }

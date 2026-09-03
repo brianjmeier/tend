@@ -370,6 +370,8 @@ export function Shell({
   /* The phone mirrors every step into the browser's history, so the
      hardware back lands where ‹ would: a visit pushes, a pop walks back. */
   const pushed = useRef(0)
+  /* This shell's own entries: one from before its life reads as index 0. */
+  const stamp = useRef(nonce())
   const leaveHome = useCallback(() => {
     setAtHome(false)
     setSidebarOpen(false)
@@ -382,7 +384,10 @@ export function Shell({
       const standing = treeRef.current
       const path = tilePathContaining(next, tabId)
       const tile = path === null ? null : tileAtPath(next, path)
-      const was = standing === null || path === null ? undefined : tileAtPath(standing, path)?.active
+      /* The old tree's pane at the same path — only while no pane came or
+         went between the two trees (codex #2: a dissolved pane shifts paths). */
+      const same = standing !== null && tilePaths(standing).length === tilePaths(next).length
+      const was = !same || path === null ? undefined : tileAtPath(standing!, path)?.active
       const seeded =
         /* The phone's Home is the stack's base (h7): a page opened from
            Home starts the pane's trail afresh, so ‹ lands on Home. */
@@ -395,8 +400,8 @@ export function Shell({
       focusTab(tabId)
       leaveHome()
       if (phone && typeof window !== "undefined") {
-        window.history.pushState({ tend: pushed.current + 1 }, "")
         pushed.current += 1
+        window.history.pushState({ tend: pushed.current, shell: stamp.current }, "")
       }
     },
     [writeTree, focusTab, leaveHome, phone, atHome],
@@ -587,12 +592,14 @@ export function Shell({
       writeTree(next)
       if (next === null) {
         focusTab(null)
+        /* Nothing left on the phone: Home (codex #6). */
+        if (phone) setAtHome(true)
         return
       }
       const nextActive = (path === null ? null : (tileAtPath(next, path)?.active ?? null)) ?? firstActive(next)
       focusTab(nextActive)
     },
-    [writeTree, focusTab],
+    [writeTree, focusTab, phone],
   )
   const focusPane = (index: number) => {
     const standing = treeRef.current
@@ -624,7 +631,10 @@ export function Shell({
     }
     const next = revisitTab(standing, path, target, keepsPlace)
     if (next === null) return
-    writeTree(withHistory(next, path, delta < 0 ? historyBack(held, standingTab) : historyForward(held, standingTab)))
+    /* The pane the target landed in — a pane taken whole may have
+       dissolved and shifted the paths (codex #1). */
+    const landed = tilePathContaining(next, target) ?? path
+    writeTree(withHistory(next, landed, delta < 0 ? historyBack(held, standingTab) : historyForward(held, standingTab)))
     focusTab(target)
   }
   const navOf = (path: readonly number[]): PaneNav => {
@@ -650,10 +660,13 @@ export function Shell({
   }
   useEffect(() => {
     if (!phone || typeof window === "undefined") return
-    const onPop = () => {
-      if (pushed.current === 0) return
-      pushed.current -= 1
-      walkRef.current(-1)
+    const onPop = (event: PopStateEvent) => {
+      /* The entry's index says which way the browser went (codex #7). */
+      const state = event.state as { readonly tend?: unknown; readonly shell?: unknown } | null
+      const to = state?.shell === stamp.current && typeof state.tend === "number" ? state.tend : 0
+      const delta = to - pushed.current
+      pushed.current = to
+      for (let step = 0; step < Math.abs(delta); step += 1) walkRef.current(delta < 0 ? -1 : 1)
     }
     window.addEventListener("popstate", onPop)
     return () => window.removeEventListener("popstate", onPop)
@@ -1161,6 +1174,7 @@ export function Shell({
       case "settings":
         return (
           <SettingsPage
+            key={settingsSection ?? "settings"}
             client={client}
             settings={state.settings}
             pins={snapshot?.machinePins ?? []}

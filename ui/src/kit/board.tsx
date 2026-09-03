@@ -233,6 +233,7 @@ export function ToolStrip({
   const [more, setMore] = useState(false)
   const [alt, setAlt] = useState<ToolName | null>(null)
   const hold = useRef<number | null>(null)
+  const fired = useRef(false)
   const pressTool = (tool: ToolName) => {
     onPick?.(tool)
     setAlt(null)
@@ -279,6 +280,7 @@ export function ToolStrip({
                   if (behind === undefined) return
                   hold.current = window.setTimeout(() => {
                     hold.current = null
+                    fired.current = true
                     if (behind.length === 1) pressTool(behind[0]!)
                     else setAlt(tool)
                   }, LONG_PRESS_MS)
@@ -286,6 +288,11 @@ export function ToolStrip({
                 onPointerUp={releaseHold}
                 onPointerLeave={releaseHold}
                 onClick={() => {
+                  /* The click after a long press is the press's tail (codex #8). */
+                  if (fired.current) {
+                    fired.current = false
+                    return
+                  }
                   if (alt !== null) return
                   pressTool(tool)
                 }}

@@ -156,8 +156,11 @@ export function TerminalAttachmentPanel({
   const [state, setState] = useState<TerminalAttachmentState>({
     status: "connecting",
   })
-  /* Retry: the attach starts over in place (the effect re-runs). */
+  /* Retry: the attach starts over in place (the effect re-runs) — after
+     the last controller's detach has settled, so a late detach of the same
+     id never ends the new attachment (codex #3). */
   const [attempt, setAttempt] = useState(0)
+  const parting = useRef<Promise<void>>(Promise.resolve())
 
   useEffect(() => {
     const element = host.current
@@ -167,7 +170,7 @@ export function TerminalAttachmentPanel({
     let attachmentStarted = false
     let detachScheduled = false
     let terminationSuppressed = false
-    let lifecycle: Promise<void> | undefined
+    let lifecycle: Promise<void> | undefined = parting.current
     const terminal = supportsTerminalCanvas()
       ? createAttachmentTerminal(appearance)
       : null
@@ -274,6 +277,7 @@ export function TerminalAttachmentPanel({
       terminal?.dispose()
       terminalRef.current = null
       enqueue(() => nextController.detach())
+      parting.current = (lifecycle ?? Promise.resolve()).catch(() => {})
     }
   }, [attachmentId, client.attachment, attempt])
 
