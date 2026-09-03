@@ -427,6 +427,59 @@ def mark_sheet(t):
     return head(t) + f'<div style="display:flex; flex-direction:column; gap:8px; padding:28px; width:1100px;">{eyebrow("The mark — the leaf and the wordmark (ledger 173), ink only")}{head_row}{body}</div>' + FOOT
 
 
+# ——— the mark as Home (ledger 176): what clicking the mark does — drawn with G14's lean (A: leaf + wordmark) ———
+def mark_home_sidebar(t, variant):
+    """The 244px sidebar top: inset · brand row · Jump to · the nav rows the variant keeps."""
+    chip5 = chip(t, "5", "accent")
+    active = variant == "A"  # A: the brand row IS the Inbox row — it wears the row's wash while the Inbox is open
+    brand = (f'<div style="display:flex; align-items:center; gap:8px; height:44px; margin:0 8px; padding:0 4px 0 10px; border-radius:6px; background:{t["selected"] if active else "transparent"};">'
+             f'<span style="color:{t["ink"]};">{icon("leaf", 18, 1.75)}</span>{wordmark(t)}<span style="flex:1;"></span>' + (chip5 if variant in ("A", "B") else '') + f'{ibtn(t, "panel_left", 15, "Collapse")}</div>')
+    if variant == "C":  # the mark opens the Inbox but stays a wordmark: unread = a dot on the leaf
+        brand = brand.replace(icon("leaf", 18, 1.75), f'<span style="position:relative; display:inline-flex;">{icon("leaf", 18, 1.75)}<span style="position:absolute; top:-2px; right:-3px; width:7px; height:7px; border-radius:50%; background:{t["accent"]}; box-shadow:0 0 0 2px {t["paper_deep"]};"></span></span>', 1)
+    nav_row = lambda ic, label, extra="": f'<div style="display:flex; align-items:center; gap:8px; height:28px; padding:0 10px; border-radius:6px; font-size:12.5px; color:{t["ink"]};"><span style="color:{t["muted"]};">{icon(ic, 14)}</span><span style="flex:1;">{label}</span>{extra}</div>'
+    rows = {"A": nav_row("map", "Home"), "B": '', "C": nav_row("map", "Home"), "D": nav_row("inbox", "Inbox", chip5) + nav_row("map", "Home")}[variant]
+    search = f'<div style="display:flex; align-items:center; gap:8px; height:30px; margin:0 0 6px; padding:0 10px; border-radius:7px; border:1px solid {t["line"]}; background:{t["surface"]}; color:{t["faint"]}; font-size:12.5px;">{icon("search", 14)}<span style="flex:1;">Jump to…</span>{kbd(t, "⌘K")}</div>'
+    section = f'<div style="display:flex; align-items:center; gap:7px; height:28px; margin-top:6px; padding:0 8px; font-size:12.5px; font-weight:600; color:{t["ink"]};"><span style="color:{t["faint"]};">{icon("chevron_d", 12)}</span><span style="color:{t["muted"]};">{icon("users", 14)}</span><span style="flex:1;">Workers</span><span style="font-family:{MONO}; font-size:10px; color:{t["faint"]};">dev-brian</span><span style="font-family:{MONO}; font-size:11px; font-weight:400; color:{t["faint"]};">6</span><span style="color:{t["faint"]};">{icon("plus", 12)}</span></div>'
+    return (f'<div style="width:244px; background:{t["paper_deep"]}; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden;">'
+            f'<div style="position:relative; height:{INSET}px;">{lights(t)}</div>{brand}<div style="padding:0 8px 8px;">{search}{rows}{section}</div></div>')
+
+
+def mark_home_rail(t, variant):
+    mark = f'<span style="display:inline-flex; align-items:center; gap:2px; color:{t["ink"]};">{icon("leaf", 16, 1.75)}<span style="font-family:{HAND}; font-size:19px; font-weight:600; line-height:1;">T</span></span>'
+    unread = f'<span style="position:absolute; top:4px; right:6px; width:7px; height:7px; border-radius:50%; background:{t["accent"]};"></span>' if variant != "D" else ''
+    active = f'background:{t["selected"]};' if variant == "A" else ''
+    cell = lambda ic, dot_=False, on=False: f'<span style="position:relative; display:inline-flex;">{ibtn(t, ic, 18, active=on, extra="width:40px; height:40px;")}' + (f'<span style="position:absolute; top:6px; right:6px; width:7px; height:7px; border-radius:50%; background:{t["accent"]};"></span>' if dot_ else '') + '</span>'
+    rows = {"A": cell("map"), "B": '', "C": cell("map"), "D": cell("inbox", dot_=True) + cell("map")}[variant]
+    return (f'<div style="display:flex; width:132px; height:{INSET + 176}px; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden; background:{t["paper"]};">'
+            f'<div style="position:relative; display:flex; flex-direction:column; align-items:center; gap:4px; width:56px; flex:none; padding-top:{INSET + 4}px; background:{t["paper_deep"]}; border-right:1px solid {t["line"]};">'
+            f'<span style="position:relative; display:inline-grid; place-items:center; width:40px; height:32px; border-radius:6px; {active}">{mark}{unread}</span>{ibtn(t, "search", 18, extra="width:40px; height:40px;")}<span style="width:24px; height:1px; margin:4px 0; background:{t["line"]};"></span>{rows}</div>'
+            f'<div style="position:relative; flex:1;"><div style="position:absolute; left:-56px; top:0; width:132px; height:{INSET}px;">{lights(t)}</div>'
+            f'<div style="position:absolute; left:0; right:0; top:{INSET}px; height:40px; border-bottom:1px solid {t["line"]};"></div></div></div>')
+
+
+def mark_home_phone(t, variant):
+    chip5 = chip(t, "5", "accent")
+    mark = f'<span style="display:inline-flex; align-items:center; gap:6px; padding-left:16px; color:{t["ink"]};">{icon("leaf", 20, 1.75)}{wordmark(t)}' + (chip5 if variant != "D" else '') + '</span>'
+    bar = (f'<div style="padding-top:54px; background:{t["paper"]}; border-bottom:1px solid {t["line"]};"><div style="display:flex; align-items:center; gap:4px; height:48px; padding:0 8px 0 4px;">{mark}<span style="flex:1;"></span>{tbtn(t, "archive")}{tbtn(t, "settings")}</div></div>')
+    search = f'<div style="margin:10px 16px 4px; display:flex; align-items:center; gap:8px; height:40px; padding:0 12px; border-radius:10px; border:1px solid {t["line"]}; background:{t["surface"]}; color:{t["faint"]}; font-size:15px;">{icon("search", 16)}<span style="flex:1;">Jump to…</span></div>'
+    inbox = (f'<div style="display:flex; align-items:center; gap:10px; height:44px; padding:0 16px; font-size:15px; color:{t["ink"]};"><span style="color:{t["muted"]};">{icon("inbox", 18)}</span><span style="flex:1;">Inbox</span>{chip5}<span style="color:{t["faint"]};">{icon("chevron_r", 14)}</span></div>' if variant == "D" else '')
+    return (f'<div style="width:390px; background:{t["paper"]}; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden;">{bar}{search}{inbox}'
+            + psection(t, "Workers", 6, "dev-brian", "users") + '</div>')
+
+
+def mark_home_sheet(t):
+    eyebrow = lambda s: f'<div style="font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:{t["muted"]};">{s}</div>'
+    rows = [("A", "the mark IS the Inbox entry", "the brand row behaves as the Inbox row: unread chip at its end, the row's wash while the Inbox is open; the Inbox row goes, Home stays; rail = unread dot on the mark; phone = chip beside the wordmark, no Inbox row"),
+            ("B", "the mark = Home, and Home = the Inbox", "one entry: the mark opens the Inbox page; the Home row goes too — the saved layout lives in ⌘K only ('Home layout'); rail = mark + search, nothing else above the contexts"),
+            ("C", "the mark opens the Inbox, Home stays", "the mark stays a wordmark (no row wash); unread = a 7px accent dot on the leaf; no Inbox row; the Home row keeps the saved layout"),
+            ("D", "as today — the mark is inert", "Inbox row (chip) and Home row under Jump to; rail = Inbox icon with the dot + Home; phone = the Inbox row")]
+    body = ''.join(f'<div style="display:grid; grid-template-columns:200px 244px 132px 390px; gap:24px; align-items:start; padding:14px 0; border-top:1px solid {t["line"]};">'
+                   f'<div><div style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:{t["ink"]};"><span style="font-family:{MONO}; font-size:11px; font-weight:400; color:{t["faint"]};">{k}</span>{title}</div><div style="margin-top:4px; font-size:11.5px; color:{t["muted"]};">{note}</div></div>'
+                   f'{mark_home_sidebar(t, k)}{mark_home_rail(t, k)}{mark_home_phone(t, k)}</div>' for k, title, note in rows)
+    head_row = f'<div style="display:grid; grid-template-columns:200px 244px 132px 390px; gap:24px; padding-bottom:8px;">{eyebrow("variant (drawn with G14 A: leaf + wordmark)")}{eyebrow("sidebar 244")}{eyebrow("rail 56")}{eyebrow("phone top bar + the list under it")}</div>'
+    return head(t) + f'<div style="display:flex; flex-direction:column; gap:8px; padding:28px; width:1100px;">{eyebrow("The mark as Home — what clicking Tend does (ledger 176)")}{head_row}{body}</div>' + FOOT
+
+
 # ——— Settings navigation (ledger 174): A nav column + panel · B grouped pages · C one page with a sticky rail ———
 SECTIONS = ["Appearance", "Contexts", "Phone", "Machines", "Keyboard"]
 
@@ -547,6 +600,8 @@ if __name__ == "__main__":
     write("G13Desk.dc.html", desk(S2_LIGHT))
     write("G14Mark.dc.html", mark_sheet(S2_LIGHT))
     write("G14MarkDark.dc.html", mark_sheet(S2_DARK))
+    write("G17MarkHome.dc.html", mark_home_sheet(S2_LIGHT))
+    write("G17MarkHomeDark.dc.html", mark_home_sheet(S2_DARK))
     write("G15SettingsNavA.dc.html", settings_nav_a(S2_LIGHT))
     write("G15SettingsPagesB.dc.html", settings_pages_b(S2_LIGHT))
     write("G15SettingsRailC.dc.html", settings_rail_c(S2_LIGHT))
