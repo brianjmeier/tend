@@ -14,7 +14,9 @@ export const useDismiss = (
   useEffect(() => {
     if (!open) return
     const onPointerDown = (event: PointerEvent) => {
-      if (!inside(event.target)) onDismiss()
+      /* A sheet's scrim (the phone's menus) is outside whatever it wraps. */
+      const scrim = event.target instanceof HTMLElement && event.target.closest("[data-scrim]") !== null
+      if (scrim || !inside(event.target)) onDismiss()
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return

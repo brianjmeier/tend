@@ -194,8 +194,8 @@ export function Press({
   className,
 }: {
   readonly kind?: PressKind
-  /** md = 28px, sm = 24px. */
-  readonly size?: "md" | "sm"
+  /** md = 28px, sm = 24px; touch = the phone's 36px (page 5 ppress). */
+  readonly size?: "md" | "sm" | "touch"
   readonly icon?: IconName
   readonly children: ReactNode
   readonly onClick?: () => void
@@ -213,8 +213,9 @@ export function Press({
       type="button"
       aria-label={label}
       className={cx(
-        "inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap rounded-press border text-ui font-medium",
-        size === "md" ? "h-7 px-[10px]" : "h-6 px-2",
+        "inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border font-medium",
+        size === "touch" ? "h-9 rounded-card px-[14px] text-[14px]" : "rounded-press text-ui",
+        size === "md" ? "h-7 px-[10px]" : size === "sm" ? "h-6 px-2" : "",
         PRESS_LOOK[kind],
         DISABLED,
         FOCUS_RING,
@@ -239,11 +240,14 @@ export function IconButton({
   onClick,
   disabled,
   reason,
+  title,
   className,
 }: {
   readonly name: IconName
   /** The spoken name — aria-label and tooltip. */
   readonly label: string
+  /** A tooltip richer than the name (‹'s destination · its key). */
+  readonly title?: string
   readonly size?: number
   /** The square the button occupies, px. */
   readonly box?: number
@@ -258,7 +262,7 @@ export function IconButton({
     <button
       type="button"
       aria-label={label}
-      title={disabled && reason !== undefined ? reason : label}
+      title={disabled && reason !== undefined ? reason : (title ?? label)}
       aria-pressed={active}
       className={cx(
         "inline-flex flex-none cursor-pointer items-center justify-center rounded-press border-0 p-0 text-muted",

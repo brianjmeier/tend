@@ -8,28 +8,18 @@
  * is why the chrome and the interior are separate elements here rather
  * than one component's children.
  *
- * Two screens meet here. The desktop is the Stage 2 shell (`shell/`): the
- * sidebar, the pane tree and every page tab are its own, and this file
- * lends it the regions, the desks and the session bodies to draw. The
- * phone (and the tablet) still walk today's column — its app bar carries
- * the connection truth, its fold opens a session, its drawer reads the
- * archive — until slice 5 ports them.
+ * One screen for every device (h7, ledger 178): the Stage 2 shell
+ * (`shell/`) — the sidebar, the pane tree and every page tab are its own,
+ * and this file lends it the regions, the desks and the session bodies to
+ * draw; the phone and the tablet are the same tree under width rules.
  *
- * The gesture the cards cannot run alone lives here for both: the drag
+ * The gesture the cards cannot run alone lives here: the drag
  * that moves a session between regions, heard from the window because the
  * pointer leaves the card at once.
  */
 
-import { cx, Loader } from "./kit"
-import {
-  Archive,
-  ChevronDown,
-  Leaf,
-  RotateCcw,
-  Settings,
-  X,
-} from "lucide-react"
-import { AppWindow } from "lucide-react"
+import { cx } from "./kit"
+import { AppWindow, ChevronDown, Leaf } from "lucide-react"
 import {
   useCallback,
   useMemo,
@@ -42,7 +32,7 @@ import {
   type ReactNode,
 } from "react"
 
-import { reducedMotionIsRequested, trapTabKey, useRestoreFocus } from "./a11y"
+import { reducedMotionIsRequested } from "./a11y"
 import type { NativeAppearancePort } from "./appearance"
 import {
   applyCardOrder,
@@ -50,9 +40,7 @@ import {
   reorderedKeys,
 } from "./card-order"
 import {
-  DEFAULT_WORKSPACE,
   pruneBoardPreferences,
-  setBoardFocus,
   readBoardPreferences,
   rememberAppearance,
   setContextCardOrder,
@@ -70,7 +58,7 @@ import {
   type WorkspaceTree,
 } from "./workspace-layout"
 import { Shell, type ShellHandle, type ShellProps } from "./shell/Shell"
-import { decodeTab, pageTab, sessionTab } from "./shell/tab-id"
+import { pageTab, sessionTab } from "./shell/tab-id"
 import {
   columnWidthOf,
   isUnreachable,
@@ -85,10 +73,8 @@ import type {
   TendBoardContext,
   TendBoardMachinePin,
   TendBoardSession,
-  TendBoardViewerFace,
   TendClientPort,
   TendReloadReceipt,
-  TendSettings,
 } from "./client"
 import type { DirectorySuggestionsPort } from "./directory-suggestions"
 import { openExternalHref } from "./external-links"
@@ -98,14 +84,9 @@ import {
   TAB_DRAG_SLOP_PX,
   type DetachedSubject,
 } from "./own-window"
-import { PathField } from "./PathField"
 import { selectionBlockOf, sheetSelectionOf } from "./sheet/selection-block"
 import { useOwnWindows } from "./use-own-windows"
-import { LinkMark, PhoneAppBar, PhoneColumn } from "./PhoneChrome"
-import { useScreen } from "./screen"
-import { usePhoneWalk } from "./use-phone-walk"
 import { DeskStage } from "./DeskStage"
-import { handFor } from "./boards/hand"
 import { RegionView } from "./RegionView"
 import { SessionSurface } from "./session/SessionSurface"
 import { Stage } from "./Stage"
@@ -210,25 +191,12 @@ type DragVisual = {
   readonly width: number
 }
 
-/* Session ids are the daemon's own tokens, but a selector must survive
-   anything; the test DOM has no CSS.escape, so quotes are enough there. */
-const escapeSelector = (value: string): string =>
-  typeof CSS !== "undefined" && typeof CSS.escape === "function"
-    ? CSS.escape(value)
-    : value.replace(/["\\]/g, "\\$&")
-
 /* The containers the kit deals cards into: a region's plain list of cards,
    and the pressed stack a drawn section keeps its own in. A card's
    neighbours for the purpose of sorting are the ones under the nearest of
    these — the shell reads the kit's drawn shapes here the same way the
    morph and the staged mark read its cards. */
 const SESSION_GROUP_SELECTOR = ".session-grid, .card-stack__items"
-
-/* A session's card as the phone's column draws it. The morph flies from
-   it, lands on it, and the staged mark is painted on it, so all three ask
-   for it the same way. */
-const boardCardSelector = (sessionId: string): string =>
-  `.context-board [data-session-id="${escapeSelector(sessionId)}"]`
 
 /* A reload receipt and the merged board use independent revision clocks.
  * For a default view, publication is observable when this exact fingerprint
@@ -240,28 +208,6 @@ const reloadTargetIsNoLongerPending = (
 ): boolean =>
   context === undefined ||
   context.pendingVersion?.fingerprint !== target.fingerprint
-
-/* The archive drawer, as it stands: reading, read, or refused — plus the
-   one board or session a Restore is in flight for. */
-type ArchiveSurface = {
-  readonly phase: "loading" | "ready" | "failed"
-  readonly boards: readonly {
-    readonly sessionId: string
-    readonly boardId: string
-    readonly title: string
-    readonly owner: string
-  }[]
-  readonly sessions: readonly {
-    readonly id: string
-    readonly title: string
-  }[]
-  readonly restoringBoardKey?: string
-  readonly restoringSessionId?: string
-  readonly message?: string
-}
-
-const archivedBoardKey = (sessionId: string, boardId: string): string =>
-  `${sessionId}\u0000${boardId}`
 
 /**
  * Where a context is held, on the one line a closed region keeps. One
@@ -656,27 +602,6 @@ function ContextRegion({
   )
 }
 
-/* The one thing on the stage: a session, or a context's own key on its desk
-   (§8) — the region's module renders its `Desk` export there. Both name the
-   context; only one names a session, so the rail's card marking and the
-   morph read `sessionId` and stand aside for a desk. */
-type Focus =
-  | {
-      readonly contextId: string
-      readonly sessionId: string
-      readonly desk?: undefined
-    }
-  | {
-      readonly contextId: string
-      readonly desk: string
-      readonly sessionId?: undefined
-    }
-
-type SettingsSaveState =
-  | { readonly phase: "idle" }
-  | { readonly phase: "pending" }
-  | { readonly phase: "failed"; readonly message: string }
-
 type ReloadBatch = {
   readonly targets: readonly {
     readonly contextId: string
@@ -706,7 +631,6 @@ export function TendApp({
     readBoardPreferences,
   )
   const snapshot = state.snapshot
-  const staleSnapshot = state.status !== "ready" && snapshot !== undefined
   const availableSettings = state.settings
   /* Dark is Tend's default face; light is the choice. Until the shell has
      answered with the settings document — the source of truth — the board
@@ -714,14 +638,6 @@ export function TendApp({
      person's own ramp instead of flashing dark on the way to it. */
   const appearance =
     availableSettings?.appearance ?? preferences.appearance ?? "dark"
-  /* The phone draws the same board as one column, three depths (mobile
-     §2): Home's rows, a context, the stage. Nothing here is a fork of the
-     tree — it is which of the same elements stands, read off the same
-     focus and workspace memory the desktop writes. */
-  const screen = useScreen()
-  const phone = screen.phone
-  /* The tablet: the phone's shell with room for two columns. */
-  const tablet = screen.tablet
   /* A preference is about something this person is looking at. When the
      board the daemon serves no longer holds a context, whatever was
      remembered about how it was drawn goes with it — keyed on the id set
@@ -815,131 +731,7 @@ export function TendApp({
   const draggedSessionMoves = useRef(new Set<string>())
   const [dragVisual, setDragVisual] = useState<DragVisual | null>(null)
   const [dragTargetId, setDragTargetId] = useState<string | null>(null)
-  /* Focus: the one thing opened onto the stage, or null for the Board whole.
-     Renderer state only — the daemon never hears about views (views.md). The
-     session id is the selection; the context id is where it was opened, kept
-     so a session that leaves the snapshot still names a place to stand. */
-  const [focus, setFocus] = useState<Focus | null>(null)
-  /* The phone's hand, as this screen announces it on a board, and its face
-     once the daemon has answered with the name it wears. */
-  const phoneHand = useMemo(() => handFor(screen), [screen.kind])
-  const [phoneFace, setPhoneFace] = useState<TendBoardViewerFace>()
-  /* The stage as it was left comes back once, after the first snapshot says
-     the place still exists: a context that departed, or a session no longer
-     on it, drops the memory instead. From then on the stage writes itself
-     through at every opening and closing. */
-  const focusRestored = useRef(false)
-  useEffect(() => {
-    if (snapshot === undefined || focusRestored.current) return
-    focusRestored.current = true
-    /* The desktop's panes remember their own tabs; a stage is the phone's. */
-    if (!phone) return
-    const remembered = readBoardPreferences().focus
-    if (remembered === undefined) return
-    const context = snapshot.contexts.find(
-      (candidate) => candidate.id === remembered.contextId,
-    )
-    const stands =
-      context !== undefined &&
-      (remembered.sessionId === undefined ||
-        context.sessions.some((session) => session.id === remembered.sessionId))
-    if (stands) setFocus(remembered)
-    else setBoardFocus(null)
-  }, [snapshot])
-  const placeFocus = (next: Focus | null) => {
-    setFocus(next)
-    setBoardFocus(next)
-    /* On the phone a stage stands inside its context: closing it lands on
-       the context, not on Home, so the opening writes the context current. */
-    if (phone && next !== null) setWorkspaceActiveContext(next.contextId)
-  }
-  const [archivedSessionsSurface, setArchivedSessionsSurface] =
-    useState<ArchiveSurface | null>(null)
-  const archivedSessionsRequest = useRef(0)
-  const boardArchiveOwners = (() => {
-    const owners = new Map<
-      string,
-      {
-        readonly id: string
-        readonly title: string
-        readonly activeBoards: readonly string[]
-      }
-    >()
-    for (const context of snapshot?.contexts ?? []) {
-      for (const session of context.sessions) {
-        if (session.conversation === undefined || owners.has(session.id)) continue
-        owners.set(session.id, {
-          id: session.id,
-          title:
-            session.displayName.length > 0 ? session.displayName : session.id,
-          activeBoards: Object.keys(session.conversation.boards ?? {}).sort(),
-        })
-      }
-    }
-    return [...owners.values()]
-  })()
-  const archiveSourceKey = JSON.stringify({
-    owners: boardArchiveOwners,
-    liveSessions:
-      snapshot?.contexts.flatMap((context) =>
-        context.sessions.map((session) => session.id),
-      ) ?? [],
-  })
-  const readArchive = useCallback(
-    async () => {
-      const [sessions, boardGroups] = await Promise.all([
-        client.sessions.archived(),
-        Promise.all(
-          boardArchiveOwners.map((owner) =>
-            client.boardArchive.archived(owner.id),
-          ),
-        ),
-      ])
-      const ownersById = new Map(
-        boardArchiveOwners.map((owner) => [owner.id, owner.title]),
-      )
-      return {
-        sessions,
-        boards: boardGroups.flatMap((boards) =>
-          boards.map((board) => ({
-            sessionId: board.sessionId,
-            boardId: board.boardId,
-            title:
-              board.name !== undefined && board.name.length > 0
-                ? board.name
-                : board.boardId,
-            owner: ownersById.get(board.sessionId) ?? board.sessionId,
-          })),
-        ),
-      }
-    },
-    /* The owners array is rebuilt with each immutable snapshot; its value
-       key keeps ordinary board strokes from re-reading the Archive. */
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [archiveSourceKey, client],
-  )
-  /* The archive's badge counts both closed boards and archived sessions.
-     Snapshot changes refresh it because closing and restoring a board also
-     change the live conversation's board identities. */
-  const [archivedCount, setArchivedCount] = useState(0)
-  useEffect(() => {
-    if (state.status !== "ready" || !phone) return
-    let current = true
-    void readArchive().then(
-      ({ boards, sessions }) => {
-        if (current) setArchivedCount(boards.length + sessions.length)
-      },
-      () => {},
-    )
-    return () => {
-      current = false
-    }
-  }, [state.status, readArchive, phone])
   useBoardZoom()
-  const archivedSessionsRef = useRef<HTMLElement | null>(null)
-  const [settingsDraft, setSettingsDraft] = useState<TendSettings | null>(null)
-  const [settingsSaveState, setSettingsSaveState] =
-    useState<SettingsSaveState>({ phase: "idle" })
   const [reloadBatch, setReloadBatch] = useState<ReloadBatch | null>(null)
   const [reloadTargets, setReloadTargets] = useState<
     ReadonlyMap<string, TendReloadReceipt>
@@ -951,25 +743,6 @@ export function TendApp({
       { readonly receipt: TendReloadReceipt; readonly resolve: () => void }
     >(),
   )
-  const settingsDialogRef = useRef<HTMLElement | null>(null)
-  const settingsFormRef = useRef<HTMLFormElement | null>(null)
-  const settingsCancelling = useRef(false)
-  const settingsBaseline = useRef<TendSettings | null>(null)
-  /* Whether any autosave landed since the dialog opened: Cancel only has
-     something to undo when one did. */
-  const settingsTouched = useRef(false)
-
-  /* The dialog takes focus while it is open and hands it back on close; the
-     drawer does the same. */
-  useRestoreFocus(settingsDraft !== null)
-  useEffect(() => {
-    if (settingsDraft !== null) settingsDialogRef.current?.focus()
-  }, [settingsDraft])
-  const archivedSessionsOpen = archivedSessionsSurface !== null
-  useRestoreFocus(archivedSessionsOpen)
-  useEffect(() => {
-    if (archivedSessionsOpen) archivedSessionsRef.current?.focus()
-  }, [archivedSessionsOpen])
 
   useEffect(() => {
     void client.start()
@@ -1072,27 +845,6 @@ export function TendApp({
      same preferences slice as before. The app keeps what the phone and the
      windows still read: which context stands current, and which page tabs
      the tree holds. */
-  const workspace = preferences.workspace ?? DEFAULT_WORKSPACE
-  /* The desktop remembers the focused TAB in `workspace.active`; the phone
-     walks contexts, so a typed tab resolves to the context it belongs to. */
-  const phoneContextOf = (active: string | null): string | null => {
-    if (active === null) return null
-    const tabRef = decodeTab(active)
-    switch (tabRef.kind) {
-      case "page":
-      case "desk":
-        return tabRef.contextId
-      case "session":
-      case "terminal":
-        return (
-          snapshot?.contexts.find((context) =>
-            context.sessions.some((session) => session.id === tabRef.sessionId),
-          )?.id ?? null
-        )
-      default:
-        return null
-    }
-  }
   const allContextIds = orderedContexts.map((context) => context.id)
   const contextsById = new Map(
     orderedContexts.map((context) => [context.id, context]),
@@ -1117,20 +869,6 @@ export function TendApp({
   /* The board's machine pins, by context, so a region asks only for its own. */
   const machinePins = new Map(
     (snapshot?.machinePins ?? []).map((pin) => [pin.contextId, pin]),
-  )
-  /* The focused session is found by its id first — a move mid-focus follows
-     the session to its new context — and only then by the remembered
-     context, so a session that left entirely still leaves a stage standing
-     where it stood. The card-ordered copy is used, the same object the
-     phone's column renders. */
-  const focusedContext =
-    focus === null
-      ? undefined
-      : [...contextsInCardOrder.values()].find((context) =>
-          context.sessions.some((session) => session.id === focus.sessionId),
-        ) ?? contextsInCardOrder.get(focus.contextId)
-  const focusedSession = focusedContext?.sessions.find(
-    (session) => session.id === focus?.sessionId,
   )
   const reloadingContextIds = new Set(
     reloadBatch?.targets.map((target) => target.contextId) ?? [],
@@ -1596,97 +1334,6 @@ export function TendApp({
     }
   })
 
-  const openFocus = (contextId: string, sessionId: string) => {
-    /* One attachment key has one owner: a floating window still holding this
-       session hands it back before the stage mounts its own panel — the
-       window's detach is issued on unmount, ahead of the stage's attach. */
-    attachmentWindows.current?.handBack(sessionId)
-    placeFocus({ contextId, sessionId })
-  }
-
-  /* A region's hand on the stage (§8): its own key opened there — no card
-     to fly from, so no morph — and the same fold back everything else uses. */
-  const stageFor = (contextId: string): RegionStage => ({
-    key:
-      focus?.contextId === contextId && focus.desk !== undefined
-        ? focus.desk
-        : null,
-    open: (key) => placeFocus({ contextId, desk: key }),
-    close: closeFocus,
-  })
-
-  const closeFocus = () => {
-    placeFocus(null)
-  }
-  const closeFocusRef = useRef(closeFocus)
-  closeFocusRef.current = closeFocus
-
-  /* The phone's walk: where it stands, how back lands one depth up, the
-     browser's history mirrored so the hardware back button agrees. */
-  const walk = usePhoneWalk({
-    phone,
-    focusContextId: focus?.contextId ?? null,
-    focusSessionId: focus?.sessionId ?? null,
-    workspaceActive: phoneContextOf(workspace.active),
-    contextsById,
-    focusedContext,
-    focusedSession,
-    closeFocus,
-    openContext: setWorkspaceActiveContext,
-  })
-  const phoneRoute = walk.route
-  const focusedSessionName =
-    focusedSession === undefined ? undefined : titleOf(focusedSession)
-  /* The staged session's whiteboards, for the bar's press and the screen. */
-  const focusedBoards = focusedSession?.conversation?.boards
-  const focusedBoardIds = focusedBoards === undefined ? [] : Object.keys(focusedBoards)
-  const focusOpen = focus !== null
-  /* Esc closes the fold — from anywhere except the places Esc already
-     belongs: the terminal (a TUI's own key), a dialog or drawer (their own
-     close), and the rename form and mail drawer. Those two stop the React
-     synthetic event, but React delegates at the root, so the native key
-     still reaches this window listener — they are excluded by place, not by
-     propagation. */
-  useEffect(() => {
-    if (!focusOpen) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return
-      if (
-        event.target instanceof HTMLElement &&
-        event.target.closest(
-          ".terminal-panel, .dialog-layer, .archived-sessions, " +
-            ".session-window, .session-card--editing, " +
-            ".session-card__rename-form, .session-card__mail, " +
-            /* A streaming chat owns its Esc (abort); at rest the key falls
-               through and folds — one press never does both. */
-            ".chat-panel[data-running]",
-        ) !== null
-      ) {
-        return
-      }
-      closeFocusRef.current()
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [focusOpen])
-
-  /* The phone's copy of the staged session wears the selection. The class
-     is painted from here because the card is the kit's — the shell knows
-     which one is on stage, the kit does not, and a prop for it would put
-     view state on the kit's surface. Re-applied every render, before paint,
-     so a snapshot redraw rewriting className never flashes the mark off. */
-  useLayoutEffect(() => {
-    const board = boardElement.current
-    if (board === null || !phone) return
-    for (const marked of board.querySelectorAll(".session-card--staged")) {
-      marked.classList.remove("session-card--staged")
-    }
-    if (focus?.sessionId === undefined) return
-    board
-      .querySelector(boardCardSelector(focus.sessionId))
-      ?.classList.add("session-card--staged")
-  })
-
   /* ————— windows of their own —————
      A tab carried past the window's edge (or asked to, from its menu)
      opens as a window showing that context alone; a worker's board the
@@ -1743,8 +1390,7 @@ export function TendApp({
     takeOver: (session) => {
       if (suppressedSessionOpen.current.delete(session.id)) return
       clearFailure(session.id)
-      if (phone) openFocus(context.id, session.id)
-      else shell.current?.openTab(sessionTab(session.id))
+      shell.current?.openTab(sessionTab(session.id))
     },
     kill: (session) => {
       clearFailure(session.id)
@@ -1786,192 +1432,13 @@ export function TendApp({
       dragVisual?.sessionId === session.id &&
       dragVisual.sourceContextId === context.id,
     failureFor: (session) => sessionFailures[session.id],
-    /* The board companion's way in: the card's boards mark. The desktop
-       keeps its boards on the stage beside the chat, so it lends nothing. */
-    ...(phone
-      ? {
-          openBoard: (session: TendBoardSession, boardId: string) => {
-            openFocus(context.id, session.id)
-            walk.openBoard(boardId, 1)
-          },
-        }
-      : {}),
   })
-
-  const openArchivedSessions = () => {
-    const request = ++archivedSessionsRequest.current
-    setArchivedSessionsSurface({ phase: "loading", boards: [], sessions: [] })
-    void readArchive().then(
-      ({ boards, sessions }) => {
-        if (archivedSessionsRequest.current !== request) return
-        setArchivedCount(boards.length + sessions.length)
-        setArchivedSessionsSurface({
-          phase: "ready",
-          boards,
-          sessions: sessions.map((session) => ({
-            id: session.id,
-            title:
-              session.displayName.length > 0
-                ? session.displayName
-                : session.id,
-          })),
-        })
-      },
-      (error) => {
-        if (archivedSessionsRequest.current !== request) return
-        setArchivedSessionsSurface({
-          phase: "failed",
-          boards: [],
-          sessions: [],
-          message:
-            error instanceof Error && error.message.length > 0
-              ? error.message
-              : "Tend could not read the archive. Retry to try again.",
-        })
-      },
-    )
-  }
-
-  const restoreArchivedSession = (sessionId: string) => {
-    const surface = archivedSessionsSurface
-    if (
-      surface === null ||
-      surface.restoringSessionId !== undefined ||
-      surface.restoringBoardKey !== undefined
-    ) {
-      return
-    }
-    const request = ++archivedSessionsRequest.current
-    setArchivedSessionsSurface({
-      ...surface,
-      restoringSessionId: sessionId,
-    })
-    void client.sessions.restore(sessionId).then(
-      () => {
-        /* The board gains the session only from its later snapshot. This
-           drawer is refreshed from the archive, never patched. */
-        if (archivedSessionsRequest.current === request) {
-          openArchivedSessions()
-        }
-      },
-      (error) => {
-        if (archivedSessionsRequest.current !== request) return
-        setArchivedSessionsSurface({
-          ...surface,
-          phase: "failed",
-          message:
-            error instanceof Error && error.message.length > 0
-              ? error.message
-              : "Tend could not restore this session. Retry to try again.",
-        })
-      },
-    )
-  }
-
-  const restoreArchivedBoard = (sessionId: string, boardId: string) => {
-    const surface = archivedSessionsSurface
-    if (
-      surface === null ||
-      surface.restoringSessionId !== undefined ||
-      surface.restoringBoardKey !== undefined
-    ) {
-      return
-    }
-    const request = ++archivedSessionsRequest.current
-    const restoringBoardKey = archivedBoardKey(sessionId, boardId)
-    setArchivedSessionsSurface({
-      ...surface,
-      restoringBoardKey,
-    })
-    void client.boardArchive.restore(sessionId, boardId).then(
-      () => {
-        if (archivedSessionsRequest.current === request) {
-          openArchivedSessions()
-        }
-      },
-      (error) => {
-        if (archivedSessionsRequest.current !== request) return
-        setArchivedSessionsSurface({
-          ...surface,
-          phase: "failed",
-          message:
-            error instanceof Error && error.message.length > 0
-              ? error.message
-              : "Tend could not restore this board. Retry to try again.",
-        })
-      },
-    )
-  }
-
-  const settingsFromForm = (): TendSettings | null => {
-    const form = settingsFormRef.current
-    if (form === null || settingsDraft === null) return null
-    const data = new FormData(form)
-    const appearanceValue = data.get("appearance")
-    return {
-      appearance: appearanceValue === "dark" ? "dark" : "light",
-      contextsDirectory: String(
-        data.get("contextsDirectory") ?? settingsDraft.contextsDirectory,
-      ),
-    }
-  }
-
-  const commitSettings = async () => {
-    const next = settingsFromForm()
-    if (next === null) return
-    settingsTouched.current = true
-    setSettingsSaveState({ phase: "pending" })
-    try {
-      await client.updateSettings(next)
-      setSettingsSaveState({ phase: "idle" })
-    } catch (error) {
-      setSettingsSaveState({
-        phase: "failed",
-        message:
-          error instanceof Error
-            ? error.message
-            : "Tend could not save these settings.",
-      })
-    }
-  }
-
-  const openSettings = () => {
-    if (availableSettings === undefined) return
-    settingsBaseline.current = availableSettings
-    settingsTouched.current = false
-    setSettingsSaveState({ phase: "idle" })
-    setSettingsDraft(availableSettings)
-  }
-
-  const closeSettings = () => {
-    settingsBaseline.current = null
-    setSettingsSaveState({ phase: "idle" })
-    setSettingsDraft(null)
-  }
-
-  const cancelSettings = () => {
-    const baseline = settingsBaseline.current
-    /* Cancel only has something to undo when an autosave landed — an
-       untouched dialog closes without a save going out. */
-    if (baseline !== null && settingsTouched.current) {
-      void client.updateSettings(baseline).finally(() => {
-        settingsBaseline.current = null
-        setSettingsSaveState({ phase: "idle" })
-        setSettingsDraft(null)
-      })
-      return
-    }
-    closeSettings()
-  }
 
   const renderWorkspaceContext = (
     contextId: string,
-    titleActionsHost?: HTMLElement | null,
-    /** The phone at depth 1 has no tab row: the region prints its own
-     *  title bar, the way it does in the rail. */
-    ownHeader?: boolean,
-    /** The shell's stage for this page; the phone lends its own. */
-    stage?: RegionStage,
+    titleActionsHost: HTMLElement | null,
+    /** The shell's stage for this page. */
+    stage: RegionStage,
   ): ReactNode => {
     const wholeContext = contextsInCardOrder.get(contextId)
     if (wholeContext === undefined) return null
@@ -1988,7 +1455,7 @@ export function TendApp({
       <ContextRegion
         key={context.id}
         context={context}
-        addsSessions={!phone}
+        addsSessions
         wholeContext={wholeContext}
         revision={snapshot?.revision ?? 0}
         index={Math.max(
@@ -1999,13 +1466,9 @@ export function TendApp({
         client={client}
         affordances={affordancesFor(context)}
         cardOrder={cardOrders.get(context.id)}
-        /* Only the rail folds: a tab holds its region open, whatever the
-           person once stacked on the old board. */
-        collapsed={
-          phone &&
-          focus !== null &&
-          (width === "stub" || preferences.collapsedContextIds.has(context.id))
-        }
+        /* A tab holds its region open, whatever the person once stacked
+           on the old board. */
+        collapsed={false}
         onCollapsedChange={changeContextCollapsed}
         dragVisual={dragVisual}
         dragTargetId={dragTargetId}
@@ -2021,82 +1484,12 @@ export function TendApp({
           ? {}
           : { releaseRefusal: releaseRefusals[context.id] })}
         onRelease={releaseContext}
-        stage={stage ?? stageFor(context.id)}
-        rail={ownHeader ?? false}
-        {...(titleActionsHost === undefined ? {} : { titleActionsHost })}
+        stage={stage}
+        rail={false}
+        titleActionsHost={titleActionsHost}
       />
     )
   }
-
-  /* The opened thing at working size, when something is open. One element
-     for both readings of a selection — the session still on the snapshot,
-     and the one that left it — because the stage prints its own empty
-     state. */
-  const stage =
-    focus === null ? null : focus.desk !== undefined ? (
-      focusedContext === undefined ? (
-        <section className="stage" aria-label="Stage">
-          <p className="stage__empty" role="status">
-            This context left Home with its desk. The rail beside is
-            still live; Esc returns to Home.
-          </p>
-        </section>
-      ) : (
-        <DeskStage
-          key={`${focusedContext.id}:${focus.desk}`}
-          client={client}
-          context={focusedContext}
-          contexts={snapshot?.contexts ?? []}
-          staged={focus.desk}
-          stage={stageFor(focusedContext.id)}
-        />
-      )
-    ) : (
-      <Stage
-        {...(focusedContext === undefined ? {} : { context: focusedContext })}
-        client={client}
-        appearance={appearance}
-        /* The phone draws a board on a screen of its own; its stage is the
-           chat alone. */
-        boards={false}
-        session={focusedSession}
-        resolveSession={(id) =>
-          snapshot?.contexts
-            .flatMap((context) => context.sessions)
-            .find((session) => session.id === id)
-        }
-        contexts={snapshot?.contexts ?? []}
-        {...(detachedWindowPort() === null ? {} : { onCarryOutBoard: detachBoard })}
-        /* A linked shape's glance opens its session the way the rail does:
-           the session's own context is found on the snapshot. */
-        onOpenSession={(id) => {
-          const home = snapshot?.contexts.find((context) => context.sessions.some((session) => session.id === id))
-          if (home !== undefined) openFocus(home.id, id)
-        }}
-        visible={appVisible}
-      />
-    )
-  /* The stage speaks the same affordances the rail speaks, lent the same
-     way a region's interior is lent them. A selection whose context left
-     the board keeps the bare stage — there is no region left to lend it
-     anything. */
-  const stageOnBoard =
-    stage === null || focusedContext === undefined ? (
-      stage
-    ) : (
-      <TendViewProvider
-        runtime={{
-          context: focusedContext,
-          titleId: "stage-title",
-          affordances: affordancesFor(focusedContext),
-          openExternal: openExternalHref,
-          dispatch: (action, input) =>
-            client.dispatchAction(focusedContext.id, action, input),
-        }}
-      >
-        {stage}
-      </TendViewProvider>
-    )
 
   /* The runtime the stage and a desk are lent: the session verbs the
      cards speak, the context's own dispatcher. */
@@ -2108,300 +1501,119 @@ export function TendApp({
     dispatch: (action, input) => client.dispatchAction(context.id, action, input),
   })
 
-  /* ————— desktop: the Stage 2 shell ————— */
-  if (!phone) {
-    return (
-      <div className={`tend-app flex${windowsOpen ? " tend-app--windows-open" : ""}`}>
-        {detached === undefined ? null : (
-          <div className="flex h-11 flex-none items-center gap-2 border-b border-line bg-paper-deep pl-[10px] pr-1" data-tauri-drag-region>
-            <Leaf className="brand__mark" aria-hidden="true" />
-            <span className="text-ui font-semibold text-ink" data-tauri-drag-region>
-              {contextsById.get(detached.contextId)?.title ?? detached.contextId}
-            </span>
-            <span className="flex-1" />
-            <button
-              className="app-bar__back"
-              type="button"
-              aria-label="Return to the board"
-              title="Return to the board"
-              onClick={() => void detachedWindowPort()?.closeThis()}
-            >
-              <AppWindow size={14} aria-hidden="true" />
-              <span>Return</span>
-            </button>
-          </div>
-        )}
-        <div className="flex min-h-0 min-w-0 flex-1" inert={fullScreenTakeOver ? true : undefined}>
-          <Shell
-            ref={shell}
-            rootRef={boardElement}
-            client={client}
-            state={state}
-            contexts={orderedContexts}
-            machinePins={machinePins}
-            {...(directorySuggestions === undefined ? {} : { directorySuggestions })}
-            reloading={reloadingContextIds}
-            onReload={(contextIds) => {
-              if (reloadBatch !== null || state.status !== "ready") return
-              setReloadFailure(null)
-              setReloadBatch({
-                targets: contextIds.flatMap((contextId) => {
-                  const context = snapshot?.contexts.find((candidate) => candidate.id === contextId)
-                  return context?.pendingVersion == null
-                    ? []
-                    : [{ contextId, expectedFingerprint: context.pendingVersion.fingerprint }]
-                }),
-              })
-            }}
-            releasing={releasingContextIds}
-            onRelease={releaseContext}
-            renderPage={(contextId, host, stage) => renderWorkspaceContext(contextId, host, false, stage)}
-            renderDesk={(contextId, key, stage) => {
-              const context = contextsInCardOrder.get(contextId)
-              return context === undefined ? null : (
-                <TendViewProvider runtime={runtimeFor(context)}>
-                  <DeskStage
-                    key={`${contextId}:${key}`}
-                    client={client}
-                    context={context}
-                    contexts={snapshot?.contexts ?? []}
-                    staged={key}
-                    stage={stage}
-                  />
-                </TendViewProvider>
-              )
-            }}
-            renderSession={(session, context, facts) => (
+  return (
+    <div className={`tend-app flex${windowsOpen ? " tend-app--windows-open" : ""}`}>
+      {detached === undefined ? null : (
+        <div className="flex h-11 flex-none items-center gap-2 border-b border-line bg-paper-deep pl-[10px] pr-1" data-tauri-drag-region>
+          <Leaf className="brand__mark" aria-hidden="true" />
+          <span className="text-ui font-semibold text-ink" data-tauri-drag-region>
+            {contextsById.get(detached.contextId)?.title ?? detached.contextId}
+          </span>
+          <span className="flex-1" />
+          <button
+            className="app-bar__back"
+            type="button"
+            aria-label="Return to the board"
+            title="Return to the board"
+            onClick={() => void detachedWindowPort()?.closeThis()}
+          >
+            <AppWindow size={14} aria-hidden="true" />
+            <span>Return</span>
+          </button>
+        </div>
+      )}
+      <div className="flex min-h-0 min-w-0 flex-1" inert={fullScreenTakeOver ? true : undefined}>
+        <Shell
+          ref={shell}
+          rootRef={boardElement}
+          client={client}
+          state={state}
+          contexts={orderedContexts}
+          machinePins={machinePins}
+          {...(directorySuggestions === undefined ? {} : { directorySuggestions })}
+          reloading={reloadingContextIds}
+          onReload={(contextIds) => {
+            if (reloadBatch !== null || state.status !== "ready") return
+            setReloadFailure(null)
+            setReloadBatch({
+              targets: contextIds.flatMap((contextId) => {
+                const context = snapshot?.contexts.find((candidate) => candidate.id === contextId)
+                return context?.pendingVersion == null
+                  ? []
+                  : [{ contextId, expectedFingerprint: context.pendingVersion.fingerprint }]
+              }),
+            })
+          }}
+          releasing={releasingContextIds}
+          onRelease={releaseContext}
+          renderPage={renderWorkspaceContext}
+          renderDesk={(contextId, key, stage) => {
+            const context = contextsInCardOrder.get(contextId)
+            return context === undefined ? null : (
               <TendViewProvider runtime={runtimeFor(context)}>
-                <Stage
+                <DeskStage
+                  key={`${contextId}:${key}`}
                   client={client}
-                  appearance={appearance}
-                  session={session}
                   context={context}
-                  boards={facts.boards}
-                  sheet={facts.sheet}
-                  resolveSession={(id) =>
-                    snapshot?.contexts
-                      .flatMap((candidate) => candidate.sessions)
-                      .find((candidate) => candidate.id === id)
-                  }
                   contexts={snapshot?.contexts ?? []}
-                  onOpenSession={facts.onOpenSession}
-                  {...(detachedWindowPort() === null ? {} : { onCarryOutBoard: detachBoard })}
-                  visible={appVisible}
-                  renderChat={(chatClassName) => (
-                    <SessionSurface
-                      key={session.id}
-                      client={client}
-                      session={session}
-                      context={context}
-                      sessions={sessionsById}
-                      onOpenSession={(id) => facts.onOpenSession(id, "beside")}
-                      /* The sheet's selection rides the words (h3, ledger 67). */
-                      attach={() => selectionBlockOf(sheetSelectionOf(session.conversation?.boards))}
-                      {...(snapshot?.composer === undefined ? {} : { recents: snapshot.composer.recents })}
-                      {...(chatClassName === undefined ? {} : { className: chatClassName })}
-                    />
-                  )}
+                  staged={key}
+                  stage={stage}
                 />
               </TendViewProvider>
-            )}
-            {...(detached === undefined && detachedWindowPort() !== null ? { onDetachContext: detachContext } : {})}
-            {...(detachedWindowPort() === null ? {} : { onCarryOutBoard: detachBoard })}
-            detachedSessionIds={detachedSessionIds}
-            onBringBack={bringBack}
-            monitorOf={monitorOf}
-            {...(detachedTile === null ? {} : { fixed: { tree: detachedTile } })}
-            {...(shellInitial === undefined ? {} : { initial: shellInitial })}
-          />
-        </div>
-        {reloadFailure === null ? null : (
-          <span className="sr-only" role="alert">
-            {reloadFailure}
-          </span>
-        )}
-        <SessionMoveTransitionLayer
-          snapshot={snapshot}
-          board={boardElement}
-          skipSessionIds={draggedSessionMoves}
+            )
+          }}
+          renderSession={(session, context, facts) => (
+            <TendViewProvider runtime={runtimeFor(context)}>
+              <Stage
+                client={client}
+                appearance={appearance}
+                session={session}
+                context={context}
+                boards={facts.boards}
+                sheet={facts.sheet}
+                resolveSession={(id) =>
+                  snapshot?.contexts
+                    .flatMap((candidate) => candidate.sessions)
+                    .find((candidate) => candidate.id === id)
+                }
+                contexts={snapshot?.contexts ?? []}
+                onOpenSession={facts.onOpenSession}
+                {...(detachedWindowPort() === null ? {} : { onCarryOutBoard: detachBoard })}
+                visible={appVisible}
+                renderChat={(chatClassName, drawer) => (
+                  <SessionSurface
+                    key={session.id}
+                    client={client}
+                    session={session}
+                    context={context}
+                    sessions={sessionsById}
+                    onOpenSession={facts.onOpenSession}
+                    onDragSession={facts.onDragSession}
+                    {...(facts.sheet.openSessionIds === undefined ? {} : { openSessionIds: facts.sheet.openSessionIds })}
+                    {...(drawer === undefined ? {} : { drawer })}
+                    /* The sheet's selection rides the words (h3, ledger 67). */
+                    attach={() => selectionBlockOf(sheetSelectionOf(session.conversation?.boards))}
+                    {...(snapshot?.composer === undefined ? {} : { recents: snapshot.composer.recents })}
+                    {...(chatClassName === undefined ? {} : { className: chatClassName })}
+                  />
+                )}
+              />
+            </TendViewProvider>
+          )}
+          {...(detached === undefined && detachedWindowPort() !== null ? { onDetachContext: detachContext } : {})}
+          {...(detachedWindowPort() === null ? {} : { onCarryOutBoard: detachBoard })}
+          detachedSessionIds={detachedSessionIds}
+          onBringBack={bringBack}
+          monitorOf={monitorOf}
+          {...(detachedTile === null ? {} : { fixed: { tree: detachedTile } })}
+          {...(shellInitial === undefined ? {} : { initial: shellInitial })}
         />
-        <AttachmentWindowManager
-          ref={attachmentWindows}
-          client={client}
-          appearance={appearance}
-          appVisible={appVisible}
-          snapshot={snapshot}
-          onClosed={() => {}}
-          onWindowCountChange={(count) => setWindowsOpen(count > 0)}
-          onFullScreenChange={setFullScreenTakeOver}
-        />
-        {dragVisual === null ? null : (
-          <div
-            className="session-drag-preview"
-            role="status"
-            aria-label={`Moving ${dragVisual.title}`}
-            style={{
-              left: dragVisual.x + 14,
-              top: dragVisual.y + 14,
-              width: dragVisual.width,
-            }}
-          >
-            {dragVisual.title}
-          </div>
-        )}
       </div>
-    )
-  }
-
-  /* ————— the phone: today's column, until slice 5 ————— */
-  return (
-    <div className={`tend-app${windowsOpen ? " tend-app--windows-open" : ""}`}>
-      <header
-        className="app-bar"
-        data-tauri-drag-region
-        inert={fullScreenTakeOver ? true : undefined}
-      >
-        {phoneRoute.depth > 0 ? (
-          <Leaf className="brand__mark" aria-hidden="true" />
-        ) : (
-          <div className="brand" aria-label="Tend" data-tauri-drag-region>
-            <Leaf className="brand__mark" aria-hidden="true" />
-            <span className="brand__name">Tend</span>
-          </div>
-        )}
-        <PhoneAppBar
-          route={phoneRoute}
-          backLabel={walk.backLabel}
-          onBack={walk.back}
-          machine={
-            phoneRoute.depth === 1 ? machinePins.get(phoneRoute.contextId)?.pinned : undefined
-          }
-          session={focusedSession}
-          sessionName={focusedSessionName}
-          desk={focus?.desk}
-          boardIds={focusedBoardIds}
-          boardName={
-            phoneRoute.depth === 3 ? focusedBoards?.[phoneRoute.boardId]?.name : undefined
-          }
-          hand={phoneFace ?? phoneHand}
-          onOpenBoard={(id) => walk.openBoard(id, 2)}
-        />
-        {state.status === "unavailable" ? (
-          <div className="connection-issue" role="alert">
-            <span className="connection-issue__dot" aria-hidden="true" />
-            <span>{state.issue.message}</span>
-            {state.issue.code === "daemon-build-skew" ? null : (
-              <button
-                className="quiet-icon-button"
-                type="button"
-                aria-label="Retry connection"
-                title="Retry connection"
-                onClick={() => void client.retry()}
-              >
-                <RotateCcw size={17} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        ) : null}
-        {phoneRoute.depth > 0 ? null : (
-        <div className="app-bar__actions">
-          <LinkMark />
-          <button
-            className="icon-button app-bar__action app-bar__action--badged"
-            type="button"
-            aria-label="Archive"
-            title="Archive"
-            disabled={
-              state.status !== "ready" ||
-              archivedSessionsSurface?.restoringSessionId !== undefined ||
-              archivedSessionsSurface?.restoringBoardKey !== undefined
-            }
-            onClick={openArchivedSessions}
-          >
-            <Archive size={15} strokeWidth={1.8} aria-hidden="true" />
-            {archivedCount === 0 ? null : (
-              <span className="app-bar__badge">{archivedCount}</span>
-            )}
-          </button>
-          <button
-            className="icon-button app-bar__action"
-            type="button"
-            aria-label="Settings"
-            title="Settings"
-            disabled={availableSettings === undefined || settingsDraft !== null}
-            onClick={openSettings}
-          >
-            <Settings size={15} strokeWidth={1.8} aria-hidden="true" />
-          </button>
-        </div>
-        )}
-      </header>
-      <main
-        ref={boardElement}
-        className={`board-scroll${focus === null ? "" : " board-scroll--focus"}`}
-        aria-label="Home"
-        data-phone-depth={phoneRoute.depth}
-        inert={fullScreenTakeOver || staleSnapshot ? true : undefined}
-        aria-disabled={staleSnapshot || undefined}
-        onClickCapture={
-          staleSnapshot
-            ? (event) => {
-                event.preventDefault()
-                event.stopPropagation()
-              }
-            : undefined
-        }
-        onPointerDownCapture={
-          staleSnapshot
-            ? (event) => {
-                event.preventDefault()
-                event.stopPropagation()
-              }
-            : undefined
-        }
-      >
-        {snapshot === undefined ? (
-          <div
-            className="board-empty"
-            role={state.status === "connecting" ? "status" : undefined}
-          >
-            {state.status === "connecting" ? (
-              <Loader size="lg" quiet />
-            ) : (
-              <Leaf className="brand__mark board-empty__mark" aria-hidden="true" />
-            )}
-            <h2 className="board-empty__title">
-              {state.status === "connecting"
-                ? "Opening Tend…"
-                : "The board could not be loaded."}
-            </h2>
-          </div>
-        ) : focus === null && snapshot.contexts.length === 0 ? (
-          <div className="board-empty">
-            <h2 className="board-empty__title">No contexts yet.</h2>
-            <p className="board-empty__hint">
-              A context is a directory in your contexts folder holding a
-              tend.context.ts. Write one and it appears here.
-            </p>
-          </div>
-        ) : (
-          <PhoneColumn
-            route={phoneRoute}
-            tablet={tablet}
-            client={client}
-            session={focusedSession}
-            hand={phoneHand}
-            onOwnFace={setPhoneFace}
-            contexts={snapshot.contexts}
-            orderedContexts={orderedContexts}
-            machinePins={machinePins}
-            onOpenContext={setWorkspaceActiveContext}
-            onOpenSession={openFocus}
-            renderContext={(id) => renderWorkspaceContext(id, undefined, true)}
-            stage={stageOnBoard}
-          />
-        )}
-      </main>
+      {reloadFailure === null ? null : (
+        <span className="sr-only" role="alert">
+          {reloadFailure}
+        </span>
+      )}
       <SessionMoveTransitionLayer
         snapshot={snapshot}
         board={boardElement}
@@ -2417,140 +1629,6 @@ export function TendApp({
         onWindowCountChange={(count) => setWindowsOpen(count > 0)}
         onFullScreenChange={setFullScreenTakeOver}
       />
-      {archivedSessionsSurface === null ? null : (
-        <section
-          ref={archivedSessionsRef}
-          tabIndex={-1}
-          className="archived-sessions"
-          role="dialog"
-          aria-modal="false"
-          aria-label="Archive"
-          inert={fullScreenTakeOver ? true : undefined}
-        >
-          <header className="archived-sessions__header">
-            <div>
-              <span>History</span>
-              <h2>Archive</h2>
-            </div>
-            <button
-              className="quiet-icon-button"
-              type="button"
-              aria-label="Close archive"
-              title="Close archive"
-              onClick={() => {
-                archivedSessionsRequest.current += 1
-                setArchivedSessionsSurface(null)
-              }}
-            >
-              <X size={18} aria-hidden="true" />
-            </button>
-          </header>
-          <div className="archived-sessions__body">
-            {archivedSessionsSurface.phase === "loading" ? (
-              <p>Reading archive…</p>
-            ) : archivedSessionsSurface.phase === "failed" ? (
-              <div role="alert">
-                <p>{archivedSessionsSurface.message}</p>
-                <button
-                  className="compact-action"
-                  type="button"
-                  onClick={openArchivedSessions}
-                >
-                  <RotateCcw size={14} aria-hidden="true" />
-                  Retry
-                </button>
-              </div>
-            ) : archivedSessionsSurface.sessions.length === 0 &&
-              archivedSessionsSurface.boards.length === 0 ? (
-              <p>Nothing archived.</p>
-            ) : (
-              <>
-                {archivedSessionsSurface.boards.length === 0 ? null : (
-                  <div className="archived-sessions__group">
-                    <h3>Closed boards</h3>
-                    <ul>
-                      {archivedSessionsSurface.boards.map((board) => {
-                        const boardKey = archivedBoardKey(
-                          board.sessionId,
-                          board.boardId,
-                        )
-                        return (
-                          <li key={boardKey}>
-                            <div>
-                              <strong>{board.title}</strong>
-                              <small>{board.owner}</small>
-                            </div>
-                            <button
-                              className="compact-action"
-                              type="button"
-                              aria-label={`Restore board ${board.title}`}
-                              disabled={
-                                archivedSessionsSurface.restoringSessionId !==
-                                  undefined ||
-                                archivedSessionsSurface.restoringBoardKey !==
-                                  undefined
-                              }
-                              onClick={() =>
-                                restoreArchivedBoard(
-                                  board.sessionId,
-                                  board.boardId,
-                                )
-                              }
-                            >
-                              <RotateCcw size={14} aria-hidden="true" />
-                              {archivedSessionsSurface.restoringBoardKey ===
-                              boardKey
-                                ? "Restoring…"
-                                : "Restore"}
-                            </button>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  </div>
-                )}
-                {archivedSessionsSurface.sessions.length === 0 ? null : (
-                  <div className="archived-sessions__group">
-                    <h3>Archived sessions</h3>
-                    <ul>
-                      {archivedSessionsSurface.sessions.map((session) => (
-                        <li key={session.id}>
-                          <div>
-                            <strong>{session.title}</strong>
-                            {session.title === session.id ? null : (
-                              <small>{session.id}</small>
-                            )}
-                          </div>
-                          <button
-                            className="compact-action"
-                            type="button"
-                            aria-label={`Restore ${session.title}`}
-                            disabled={
-                              archivedSessionsSurface.restoringSessionId !==
-                                undefined ||
-                              archivedSessionsSurface.restoringBoardKey !==
-                                undefined
-                            }
-                            onClick={() =>
-                              restoreArchivedSession(session.id)
-                            }
-                          >
-                            <RotateCcw size={14} aria-hidden="true" />
-                            {archivedSessionsSurface.restoringSessionId ===
-                            session.id
-                              ? "Restoring…"
-                              : "Restore"}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </section>
-      )}
       {dragVisual === null ? null : (
         <div
           className="session-drag-preview"
@@ -2563,137 +1641,6 @@ export function TendApp({
           }}
         >
           {dragVisual.title}
-        </div>
-      )}
-      {settingsDraft === null ? null : (
-        <div
-          className="dialog-layer dialog-layer--settings"
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              if (settingsSaveState.phase !== "pending") closeSettings()
-              return
-            }
-            if (settingsDialogRef.current !== null) {
-              trapTabKey(event, settingsDialogRef.current)
-            }
-          }}
-        >
-          <section
-            ref={settingsDialogRef}
-            tabIndex={-1}
-            className="paper-dialog paper-dialog--settings"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="settings-title"
-          >
-            <header className="paper-dialog__header">
-              <h2 id="settings-title">Settings</h2>
-              <button
-                className="quiet-icon-button"
-                type="button"
-                aria-label="Close Settings"
-                title="Close Settings"
-                disabled={settingsSaveState.phase === "pending"}
-                onClick={closeSettings}
-              >
-                <X size={20} aria-hidden="true" />
-              </button>
-            </header>
-            {/* Autosave: text fields commit when focus leaves them, everything
-                else commits as it is chosen. Nothing here submits. */}
-            <form
-              ref={settingsFormRef}
-              className="settings-form"
-              aria-busy={settingsSaveState.phase === "pending"}
-              onSubmit={(event) => {
-                event.preventDefault()
-                void commitSettings()
-              }}
-              onBlur={() => {
-                // One-shot: it only ever suppresses the single blur that
-                // Cancel's own pointerdown causes.
-                if (settingsCancelling.current) {
-                  settingsCancelling.current = false
-                  return
-                }
-                void commitSettings()
-              }}
-            >
-              <div
-                className="path-field"
-                role="radiogroup"
-                aria-label="Appearance"
-              >
-                <span>Appearance</span>
-                <div className="segmented">
-                  <label className="segmented__option">
-                    <input
-                      type="radio"
-                      name="appearance"
-                      value="light"
-                      defaultChecked={settingsDraft.appearance === "light"}
-                      onChange={() => void commitSettings()}
-                    />
-                    <span>Light</span>
-                  </label>
-                  <label className="segmented__option">
-                    <input
-                      type="radio"
-                      name="appearance"
-                      value="dark"
-                      defaultChecked={settingsDraft.appearance === "dark"}
-                      onChange={() => void commitSettings()}
-                    />
-                    <span>Dark</span>
-                  </label>
-                </div>
-              </div>
-              <div className="settings-column">
-                <PathField
-                  label="Contexts directory"
-                  name="contextsDirectory"
-                  defaultValue={settingsDraft.contextsDirectory}
-                  disabled={false}
-                  suggest={directorySuggestions}
-                />
-              </div>
-              {settingsSaveState.phase === "failed" ? (
-                <p className="settings-form__error" role="alert">
-                  {settingsSaveState.message}
-                </p>
-              ) : null}
-            </form>
-            {/* Pinned footer, a sibling of the scrollable form so a tall
-                settings body can never push it outside the dialog. */}
-            <footer className="paper-dialog__actions">
-              <span className="paper-dialog__actions-note" role="status">
-                {settingsSaveState.phase === "pending" ? "Saving…" : ""}
-              </span>
-              <button
-                className="paper-button"
-                type="button"
-                onPointerDown={() => {
-                  // Suppress the field blur's autosave: Cancel is about to
-                  // restore the values the dialog opened with.
-                  settingsCancelling.current = true
-                }}
-                onClick={() => {
-                  settingsCancelling.current = false
-                  cancelSettings()
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                className="paper-button paper-button--accent"
-                type="button"
-                disabled={settingsSaveState.phase === "pending"}
-                onClick={closeSettings}
-              >
-                Done
-              </button>
-            </footer>
-          </section>
         </div>
       )}
     </div>

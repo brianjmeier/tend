@@ -1,42 +1,42 @@
 /**
  * The screen this renderer draws on — one read, one answer, spelled once.
  *
- * `phone`: the board is drawn as the phone draws it — one column, three
- * depths — under the phone's shell (main-mobile.tsx marks the document) and,
- * for any renderer, under a phone-narrow viewport, so the vite harness at
- * 390px proves the same layout the daemon-served page shows. `tablet`: the
- * phone's shell with the room for two columns — Home's rows beside the
- * chosen context. `companionOf`: which palette a whiteboard wears on a touch
- * screen, from a frame's own size (a phone under 720px, a rail when the
- * tablet stands taller than wide, the foot palette otherwise).
+ * ONE code path (h7, ledger 178): desktop, tablet, phone, iOS and Android
+ * render the same component tree; what differs is a WIDTH rule read here.
+ * `kind`: phone under 700px (one screen at a time, stack navigation, the
+ * sheet full screen), tablet 700–1099 (the sidebar as a slide-over, one
+ * pane), desktop from 1100 (the sidebar beside N panes). `compact`: under
+ * 1280 the sidebar folds to the rail while a session pane is open (T1: the
+ * tablet landscape at 1180) — a desktop window that narrow does the same.
  *
- * JS owns the read; `installScreenMark` stamps `data-phone` on <html> so
- * the stylesheet keys on the same answer and never spells the predicate a
- * second time.
+ * JS owns the read; `installScreenMark` stamps `data-phone` / `data-tablet`
+ * on <html> so the stylesheet's `phone:` / `tablet:` / `touch:` variants
+ * (design-system.css) key on the same answer and never spell the predicate
+ * a second time.
  */
 
 import { useSyncExternalStore } from "react"
 
-export const PHONE_VIEWPORT_QUERY = "(max-width: 719px)"
-export const TABLET_VIEWPORT_QUERY = "(min-width: 720px)"
+export const PHONE_MAX_WIDTH_PX = 699
+export const TABLET_MAX_WIDTH_PX = 1099
+export const COMPACT_MAX_WIDTH_PX = 1279
 
-/** The one breakpoint every phone/tablet decision shares. */
-export const PHONE_MAX_WIDTH_PX = 719
+const PHONE_QUERY = `(max-width: ${PHONE_MAX_WIDTH_PX}px)`
+const TABLET_QUERY = `(max-width: ${TABLET_MAX_WIDTH_PX}px)`
+const COMPACT_QUERY = `(max-width: ${COMPACT_MAX_WIDTH_PX}px)`
 
 export type ScreenKind = "desktop" | "phone" | "tablet"
 
 export interface Screen {
   readonly kind: ScreenKind
-  /** The phone's composition stands (the tablet included). */
-  readonly phone: boolean
-  /** Two columns' worth of the phone's shell. */
-  readonly tablet: boolean
+  /** Under 1280: the sidebar folds while a session pane is open. */
+  readonly compact: boolean
 }
 
 /** The board companion (the whiteboard on a tablet or a phone): which
  *  palette the sheet wears. Absent is the desktop's — every tool, 33px
- *  presses, key hints. A touch hand gets 44px presses and no hints; the
- *  phone keeps only Select and the pencil. */
+ *  presses, key hints. A touch hand gets 40px presses and no hints; the
+ *  phone 44px cells, seven tools and a ⋯ sheet. */
 export type BoardCompanion = "tablet" | "tablet-portrait" | "phone"
 
 /** The companion a frame calls for. */
@@ -49,9 +49,9 @@ export const companionOf = ({
 }): BoardCompanion =>
   width <= PHONE_MAX_WIDTH_PX ? "phone" : height > width ? "tablet-portrait" : "tablet"
 
-const phoneShell = (): boolean =>
-  typeof document !== "undefined" &&
-  document.documentElement.dataset.shell === "mobile"
+/** The kind a width falls in (pure, for tests and the harness). */
+export const screenKindOf = (width: number): ScreenKind =>
+  width <= PHONE_MAX_WIDTH_PX ? "phone" : width <= TABLET_MAX_WIDTH_PX ? "tablet" : "desktop"
 
 /* One MediaQueryList per query, made once — every consumer reads `.matches`
    off the same object and subscribes to it. A test that swaps
@@ -79,38 +79,42 @@ const subscribeTo =
     return () => list.removeEventListener("change", listener)
   }
 
-const subscribePhone = subscribeTo(PHONE_VIEWPORT_QUERY)
-const subscribeTablet = subscribeTo(TABLET_VIEWPORT_QUERY)
-
 const subscribeScreen = (listener: () => void): (() => void) => {
-  const stopPhone = subscribePhone(listener)
-  const stopTablet = subscribeTablet(listener)
+  const stops = [PHONE_QUERY, TABLET_QUERY, COMPACT_QUERY].map((query) => subscribeTo(query)(listener))
   return () => {
-    stopPhone()
-    stopTablet()
+    for (const stop of stops) stop()
   }
 }
 
-const DESKTOP: Screen = { kind: "desktop", phone: false, tablet: false }
-const PHONE: Screen = { kind: "phone", phone: true, tablet: false }
-const TABLET: Screen = { kind: "tablet", phone: true, tablet: true }
+/* One object per answer, made once: `useSyncExternalStore` compares the
+   snapshot by identity and would loop on a fresh object every read. A
+   phone or a tablet is always compact; only a desktop window narrows. */
+const PHONE: Screen = { kind: "phone", compact: true }
+const TABLET: Screen = { kind: "tablet", compact: true }
+const DESKTOP: Screen = { kind: "desktop", compact: false }
+const DESKTOP_COMPACT: Screen = { kind: "desktop", compact: true }
 
 export const readScreen = (): Screen => {
-  const shell = phoneShell()
-  if (shell && mediaQuery(TABLET_VIEWPORT_QUERY)?.matches === true) return TABLET
-  if (shell || mediaQuery(PHONE_VIEWPORT_QUERY)?.matches === true) return PHONE
-  return DESKTOP
+  const matches = (query: string): boolean => mediaQuery(query)?.matches === true
+  if (matches(PHONE_QUERY)) return PHONE
+  if (matches(TABLET_QUERY)) return TABLET
+  return matches(COMPACT_QUERY) ? DESKTOP_COMPACT : DESKTOP
 }
 
 export const useScreen = (): Screen =>
   useSyncExternalStore(subscribeScreen, readScreen, () => DESKTOP)
 
-/** Stamps `data-phone` on the document root from the same read, now and on
- *  every change — the stylesheet's only phone key. Returns the uninstall. */
+/** Stamps `data-phone` / `data-tablet` on the document root from the same
+ *  read, now and on every change — the stylesheet's only screen keys.
+ *  Returns the uninstall. */
 export const installScreenMark = (): (() => void) => {
   const stamp = (): void => {
-    if (readScreen().phone) document.documentElement.dataset.phone = ""
-    else delete document.documentElement.dataset.phone
+    const { kind } = readScreen()
+    const root = document.documentElement
+    if (kind === "phone") root.dataset.phone = ""
+    else delete root.dataset.phone
+    if (kind === "tablet") root.dataset.tablet = ""
+    else delete root.dataset.tablet
   }
   stamp()
   return subscribeScreen(stamp)

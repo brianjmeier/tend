@@ -21,6 +21,7 @@ import {
   useState,
   useSyncExternalStore,
   type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -44,23 +45,29 @@ import type {
   TendBoardSession,
   TendClientPort,
   TendClientState,
+  TendInboxItem,
   TendInboxTarget,
 } from "../client"
 import type { DirectorySuggestionsPort } from "../directory-suggestions"
+import type { LifeState } from "../kit"
 import { openExternalHref } from "../external-links"
 import {
   Banner,
   Confirm,
   cx,
   FOCUS_RING,
+  IconButton,
   Kbd,
   Menu,
+  PageHeader,
   Press,
   StateDot,
   Toast,
   type MenuItem,
+  type PaneNav,
   Loader,
 } from "../kit"
+import { useScreen } from "../screen"
 import type { BoardShape } from "../../../src/board-geometry"
 import { linkChipOf } from "../sheet/link-open"
 import type { SheetFacts } from "../Stage"
@@ -77,12 +84,15 @@ import {
   placeTab,
   pruneDeparted,
   replaceActiveTab,
+  revisitTab,
   samePath,
   splitTileWith,
   tileAtPath,
   tilePathContaining,
   tilePaths,
   treeTabs,
+  visitTab,
+  withHistory,
   type SplitEdge,
   type WorkspaceTree,
 } from "../workspace-layout"
@@ -95,7 +105,9 @@ import { escapesOwnedSurface, ownsLetters, shellCommandOf, type ShellCommand } f
 import { closingVerbs, contextMenuItems, sessionMenuItems } from "./menus"
 import { paletteSections, type PaletteEntry } from "./palette-index"
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
-import { goalOfName } from "../session/names"
+import { goalOfName, shortMachine } from "../session/names"
+import { childrenIndexOf } from "../session/subagents"
+import { back as historyBack, backTarget, EMPTY_HISTORY, forward as historyForward, forwardTarget, visit as historyVisit } from "./history"
 import { SessionPane } from "./SessionPane"
 import { SettingsPage } from "./SettingsPage"
 import { Sidebar } from "./Sidebar"
@@ -153,6 +165,8 @@ export type ShellProps = {
     facts: {
       readonly boards: boolean
       readonly onOpenSession: (id: string, how: SessionOpening) => void
+      /** A subagent card carried to a pane's edge (G22b): the shell's drag. */
+      readonly onDragSession: (id: string, event: { readonly button: number; readonly pointerId: number; readonly clientX: number; readonly clientY: number; preventDefault: () => void }, card: { readonly label: string; readonly state: LifeState }) => void
       readonly sheet: SheetFacts
     },
   ) => ReactNode
@@ -168,9 +182,11 @@ export type ShellProps = {
   readonly monitorOf?: (sessionId: string) => string | undefined
   /** A window of its own: one fixed pane, no sidebar, nothing written. */
   readonly fixed?: { readonly tree: WorkspaceTree }
-  /** The harness: open ⌘K with a query, or paint a drop target. */
+  /** The harness: open ⌘K with a query, paint a drop target, or land the
+   *  phone past its Home screen. */
   readonly initial?: {
     readonly palette?: string
+    readonly home?: boolean
     readonly drop?: { readonly ghost: { readonly label: string; readonly x: number; readonly y: number }; readonly target: DropTarget }
   }
   readonly rootRef?: RefObject<HTMLDivElement | null>
@@ -207,10 +223,12 @@ function ArchiveTab({
   client,
   state,
   contexts,
+  bar,
 }: {
   readonly client: TendClientPort
   readonly state: TendClientState
   readonly contexts: readonly TendBoardContext[]
+  readonly bar: { readonly phone?: boolean; readonly nav?: PaneNav; readonly inset?: boolean }
 }) {
   const archive = useArchive(client, state.snapshot)
   return (
@@ -219,6 +237,7 @@ function ArchiveTab({
       contexts={contexts}
       onRestore={archive.restore}
       onRetry={() => void archive.read()}
+      {...bar}
     />
   )
 }
@@ -261,6 +280,16 @@ export function Shell({
   /* The lights overflow a folded rail: the first strip and the stage's
      banner open with a gutter (ledger 128). */
   const stripInset = fixed === undefined ? stripInsetOf(typeof document === "undefined" ? undefined : document.documentElement.dataset.shell, preferences.railFolded === true) : 0
+  /* ONE code path (h7, ledger 178): the phone shows one screen at a time —
+     the sidebar IS Home, a pane's header IS the bar with ‹ ›; the tablet's
+     portrait shows one pane with the sidebar as a slide-over; a compact
+     desktop folds the sidebar to the rail while a session pane is open. */
+  const screen = useScreen()
+  const phone = screen.kind === "phone"
+  const slideOver = screen.kind === "tablet" && fixed === undefined
+  const onePane = phone || slideOver
+  const [atHome, setAtHome] = useState(initial?.home ?? phone)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
 
   /* ————— the world ————— */
   const contextsById = useMemo(() => new Map(contexts.map((context) => [context.id, context])), [contexts])
@@ -299,6 +328,11 @@ export function Shell({
   const focusedPath =
     tree === null ? null : ((active === null ? null : tilePathContaining(tree, active)) ?? firstTilePath(tree))
   const focusedTile = tree === null || focusedPath === null ? null : tileAtPath(tree, focusedPath)
+  /* A session pane stands open somewhere: the compact screen folds the rail (T1). */
+  const sessionPaneOpen = tree !== null && tilePaths(tree).some((path) => {
+    const kind = decodeTab(tileAtPath(tree, path)?.active ?? "").kind
+    return kind === "session" || kind === "terminal" || kind === "desk"
+  })
   const treeRef = useRef(tree)
   treeRef.current = tree
   const focusedPathRef = useRef(focusedPath)
@@ -330,6 +364,36 @@ export function Shell({
       else setFixedActive(tabId)
     },
     [fixed],
+  )
+  /* The phone mirrors every step into the browser's history, so the
+     hardware back lands where ‹ would: a visit pushes, a pop walks back. */
+  const pushed = useRef(0)
+  const leaveHome = useCallback(() => {
+    setAtHome(false)
+    setSidebarOpen(false)
+  }, [])
+  /** A pane showed `tabId`: its trail records the visit (G21). */
+  const show = useCallback(
+    (next: WorkspaceTree, tabId: string) => {
+      /* A pane from before the trails (or a remembered tree without one)
+         starts its trail with what it was showing, so ‹ has somewhere to go. */
+      const standing = treeRef.current
+      const path = tilePathContaining(next, tabId)
+      const tile = path === null ? null : tileAtPath(next, path)
+      const was = standing === null || path === null ? undefined : tileAtPath(standing, path)?.active
+      const seeded =
+        path !== null && tile !== null && tile.history === undefined && was !== undefined && was !== tabId
+          ? withHistory(next, path, historyVisit(EMPTY_HISTORY, was))
+          : next
+      writeTree(visitTab(seeded, tabId))
+      focusTab(tabId)
+      leaveHome()
+      if (phone && typeof window !== "undefined") {
+        window.history.pushState({ tend: pushed.current + 1 }, "")
+        pushed.current += 1
+      }
+    },
+    [writeTree, focusTab, leaveHome, phone],
   )
 
   /* ————— toasts, confirms, menus ————— */
@@ -366,6 +430,10 @@ export function Shell({
     readonly at: { readonly x: number; readonly y: number }
   } | null>(null)
   const [addMenu, setAddMenu] = useState(false)
+  /* An inbox row held under a finger (g-q4 a): its verbs as a sheet. */
+  const [inboxMenu, setInboxMenu] = useState<{ readonly item: TendInboxItem; readonly at: { readonly x: number; readonly y: number } } | null>(null)
+  /* The section Settings opens on (the sidebar's machines press). */
+  const [settingsSection, setSettingsSection] = useState<"machines" | null>(null)
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const [renameRequests, setRenameRequests] = useState<Readonly<Record<string, number>>>({})
   /* ⌘K 'New worker…' and Delegate… from a shape open the page's intake
@@ -401,9 +469,10 @@ export function Shell({
     setPaneMenuPath(null)
     setTabMenu(null)
     setAddMenu(false)
+    setInboxMenu(null)
   }, [])
   useDismiss(
-    sectionMenu !== null || rowMenu !== null || paneMenuPath !== null || tabMenu !== null || addMenu,
+    sectionMenu !== null || rowMenu !== null || paneMenuPath !== null || tabMenu !== null || addMenu || inboxMenu !== null,
     insideFloating,
     closeMenus,
   )
@@ -427,6 +496,11 @@ export function Shell({
       const standing = treeRef.current
       const path = at ?? focusedPathRef.current
       if (standing === null || path === null) return
+      /* One pane on this screen (h7): no splits, no detach. */
+      if (onePane) {
+        toast("One pane on this screen")
+        return
+      }
       const fresh = emptyTab(nonce())
       const next = splitTileWith(standing, path, edge, fresh, paneSize(path))
       if (next === null) {
@@ -437,17 +511,18 @@ export function Shell({
       focusTab(fresh)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [writeTree, focusTab, toast],
+    [writeTree, focusTab, toast, onePane],
   )
 
   type OpenHow = "replace" | "tab" | "beside"
   const openTab = useCallback(
-    (tabId: string, how: OpenHow = "replace", at?: readonly number[]) => {
+    (tabId: string, wanted: OpenHow = "replace", at?: readonly number[]) => {
+      /* One pane: every open is an open in place (h7). */
+      const how: OpenHow = onePane ? "replace" : wanted
       let standing = treeRef.current
       const path = at ?? focusedPathRef.current
       if (standing === null || path === null) {
-        writeTree({ kind: "tile", tabs: [tabId], active: tabId })
-        focusTab(tabId)
+        show({ kind: "tile", tabs: [tabId], active: tabId }, tabId)
         return
       }
       let next: WorkspaceTree | null = null
@@ -491,11 +566,10 @@ export function Shell({
         next = replaceActiveTab(standing, path, tabId, keepsPlace)
       }
       if (next === null) return
-      if (next !== standing) writeTree(next)
-      focusTab(tabId)
+      show(next, tabId)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [writeTree, focusTab, split],
+    [writeTree, focusTab, split, show, onePane],
   )
   useImperativeHandle(ref, () => ({ openTab }), [openTab])
   const closeTab = useCallback(
@@ -525,10 +599,59 @@ export function Shell({
     const standing = treeRef.current
     if (standing === null || focusedTile === null) return
     const nextId = neighbourTab(focusedTile, delta)
-    const next = activateTab(standing, nextId)
-    if (next !== standing) writeTree(next)
-    focusTab(nextId)
+    show(activateTab(standing, nextId), nextId)
   }
+  /* ————— ‹ › (page 5 G21 A): each pane walks its own trail; ⌘[ ⌘] act on
+     the focused one; the phone's bar chevron is the same walk, and at the
+     trail's start it lands on Home. ————— */
+  const standingTab = (tabId: string): boolean => tabIsLive(tabId, live)
+  /* The one walk behind every ‹ ›: the strip's arrows, ⌘[ ⌘], and the
+     phone's popstate. The cursor moves; the trail is never written. */
+  const walkPane = (path: readonly number[], delta: -1 | 1): void => {
+    const standing = treeRef.current
+    const held = standing === null ? EMPTY_HISTORY : (tileAtPath(standing, path)?.history ?? EMPTY_HISTORY)
+    const target = delta < 0 ? backTarget(held, standingTab) : forwardTarget(held, standingTab)
+    if (standing === null || target === null) {
+      /* Past the trail's start the phone lands on Home. */
+      if (delta < 0 && phone) setAtHome(true)
+      return
+    }
+    const next = revisitTab(standing, path, target, keepsPlace)
+    if (next === null) return
+    writeTree(withHistory(next, path, delta < 0 ? historyBack(held, standingTab) : historyForward(held, standingTab)))
+    focusTab(target)
+  }
+  const navOf = (path: readonly number[]): PaneNav => {
+    const history = (tree === null ? null : tileAtPath(tree, path))?.history ?? EMPTY_HISTORY
+    const backId = backTarget(history, standingTab)
+    const forwardId = forwardTarget(history, standingTab)
+    return {
+      back: backId === null ? (phone && !atHome ? "Home" : null) : tabFacts(backId).label,
+      forward: forwardId === null ? null : tabFacts(forwardId).label,
+      onBack: () => {
+        /* The phone's own step goes through the browser (popstate walks). */
+        if (phone && pushed.current > 0 && typeof window !== "undefined") window.history.back()
+        else walkPane(path, -1)
+      },
+      onForward: () => walkPane(path, 1),
+    }
+  }
+  /* ⌘[ ⌘] and the popstate act on the focused pane, whatever it is now. */
+  const walkRef = useRef<(delta: -1 | 1) => void>(() => {})
+  walkRef.current = (delta) => {
+    const path = focusedPathRef.current
+    if (path !== null) walkPane(path, delta)
+  }
+  useEffect(() => {
+    if (!phone || typeof window === "undefined") return
+    const onPop = () => {
+      if (pushed.current === 0) return
+      pushed.current -= 1
+      walkRef.current(-1)
+    }
+    window.addEventListener("popstate", onPop)
+    return () => window.removeEventListener("popstate", onPop)
+  }, [phone])
   /* Home restores the SAVED layout (ledger 25 c / 51 b: never derived from
      the contexts' order); with none saved, one empty pane. */
   const goHome = () => {
@@ -689,8 +812,7 @@ export function Shell({
         const activeId = standing === null || at === null ? undefined : tileAtPath(standing, at)?.active
         if (standing === null || activeId === undefined) return
         const next = placeTab(standing, activeId, entry.run.path)
-        if (next !== null && next !== standing) writeTree(next)
-        focusTab(activeId)
+        if (next !== null) show(next, activeId)
         return
       }
       case "open":
@@ -779,6 +901,9 @@ export function Shell({
       case "settings":
         openTab(SETTINGS_TAB)
         return
+      case "history":
+        walkRef.current(command.delta)
+        return
       case "reload":
         if (pendingIds.length > 0) onReload(pendingIds)
         else toast("Every context is current")
@@ -791,7 +916,7 @@ export function Shell({
       const target = event.target instanceof HTMLElement ? event.target : null
       /* Surfaces that own their keys keep them: the terminal, a dialog. */
       const owned =
-        target !== null && target.closest(".terminal-panel, [role='dialog'], [role='alertdialog']") !== null
+        target !== null && target.closest(".terminal-panel, [data-terminal], [role='dialog'], [role='alertdialog']") !== null
       const command = shellCommandOf(event, ownsLetters(event.target), sheetOpenRef.current)
       if (command === null) return
       if (owned && !escapesOwnedSurface(event)) return
@@ -805,6 +930,7 @@ export function Shell({
   /* ————— the drag ————— */
   const drag = usePaneDrag(root, ({ tabId, target, outside }) => {
     const standing = treeRef.current
+    if (onePane) return
     if (outside !== null) {
       const tabRef = decodeTab(tabId)
       if (tabRef.kind === "page" && onDetachContext !== undefined) onDetachContext(tabRef.contextId, outside)
@@ -824,8 +950,7 @@ export function Shell({
       if (target.kind === "edge") toast("Too narrow to split")
       return
     }
-    if (next !== standing) writeTree(next)
-    focusTab(tabId)
+    show(next, tabId)
   })
   const dropTarget = initial?.drop?.target ?? drag.target
   const ghost = initial?.drop === undefined ? drag.ghost : { ...initial.drop.ghost, tabId: "", state: "needs" as const }
@@ -842,7 +967,8 @@ export function Shell({
         return {
           /* The goal, never the join key (h6, h11). */
           label: session.displayName.length > 0 ? goalOfName(session.displayName) : session.id,
-          kind: tabRef.kind === "terminal" ? "term" : "session",
+          /* A shell (no conversation) is a terminal tab (page 5 G7). */
+          kind: tabRef.kind === "terminal" || session.conversation === undefined ? "term" : "session",
           state: sessionState(session),
         }
       }
@@ -882,7 +1008,10 @@ export function Shell({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tabs.join("\u0000")],
   )
-  const renderBody = (tabId: string, path: readonly number[]): ReactNode => {
+  /* The bar's facts every page tab takes on the phone (h7) and the tablet's
+     slide-over (T3: the handle's inset). */
+  const barOf = (nav: PaneNav) => ({ phone, nav: phone ? nav : undefined, inset: slideOver })
+  const renderBody = (tabId: string, path: readonly number[], _active: boolean, nav: PaneNav): ReactNode => {
     const tabRef = decodeTab(tabId)
     switch (tabRef.kind) {
       case "session":
@@ -894,6 +1023,10 @@ export function Shell({
         const { session, context } = found
         const detached = detachedSessionIds.has(session.id)
         const chip = linkChipOf(session.id, contexts)
+        /* A child's parent (G22b): the jump-back chip — the wire's tether,
+           the roster for older sessions. */
+        const parentId = childrenIndexOf(context.draw, context.sessions).get(session.id)?.parent
+        const parent = parentId === undefined || parentId === session.id ? undefined : sessionsById.get(parentId)?.session
         return (
           <SessionPane
             key={session.id}
@@ -903,6 +1036,8 @@ export function Shell({
             detached={detached}
             sheetOpen={sheetOpen(session)}
             {...(chip === undefined ? {} : { link: { board: chip.board, box: chip.box, title: `${chip.board} › ${chip.words}`, onJump: () => jumpToShape(chip) } })}
+            {...(parent === undefined ? {} : { parent: { name: parent.displayName.length > 0 ? goalOfName(parent.displayName) : parent.id, onJump: () => openTab(sessionTab(parent.id), "replace", path) } })}
+            {...barOf(nav)}
             renameRequest={renameRequests[session.id] ?? 0}
             verbs={{
               rename: (name) => void client.sessions.rename(session.id, name).catch(refuse),
@@ -920,6 +1055,10 @@ export function Shell({
               {renderSession(session, context, {
                 boards: sheetOpen(session) && !detached,
                 onOpenSession: (id, how) => openTab(sessionTab(id), how, path),
+                onDragSession: (id, event, card) => {
+                  if (fixed !== undefined || onePane) return
+                  drag.begin(event, { tabId: sessionTab(id), label: card.label, state: card.state })
+                },
                 sheet: {
                   ...(detached
                     ? {
@@ -951,18 +1090,28 @@ export function Shell({
             onRefuse={refuse}
             onRetry={() => sidebarHandlers.onRetryFrame(context.id)}
             renderBody={(host) => renderPage(context.id, host, stageFor(context.id))}
+            {...barOf(nav)}
           />
         )
       }
       case "desk":
-        return contextsById.has(tabRef.contextId) ? (
-          renderDesk(tabRef.contextId, tabRef.key, stageFor(tabRef.contextId))
-        ) : (
-          <Banner tone="lost">This context left the board</Banner>
+        if (!contextsById.has(tabRef.contextId)) return <Banner tone="lost">This context left the board</Banner>
+        /* The desk's header is the view's own (the prs context); the phone's
+           bar with ‹ › stands above it (page 5 G4 draws one bar — ledger). */
+        return (
+          <>
+            {phone ? <PageHeader title={tabFacts(tabId).label} sub={contextsById.get(tabRef.contextId)?.title} {...barOf(nav)} /> : null}
+            {renderDesk(tabRef.contextId, tabRef.key, stageFor(tabRef.contextId))}
+          </>
         )
       case "inbox":
         return (
           <InboxPage
+            {...barOf(nav)}
+            onMenu={(item, at) => {
+              closeMenus()
+              setInboxMenu({ item, at })
+            }}
             items={snapshot?.inbox?.items ?? []}
             onOpen={(item, how) => {
               openTab(inboxTargetTab(item.target), how)
@@ -984,7 +1133,7 @@ export function Shell({
           />
         )
       case "archive":
-        return <ArchiveTab client={client} state={state} contexts={contexts} />
+        return <ArchiveTab client={client} state={state} contexts={contexts} bar={barOf(nav)} />
       case "settings":
         return (
           <SettingsPage
@@ -994,6 +1143,8 @@ export function Shell({
             releasing={releasing}
             onRelease={(contextId) => void onRelease(contextId).catch(refuse)}
             {...(directorySuggestions === undefined ? {} : { directorySuggestions })}
+            {...barOf(nav)}
+            {...(settingsSection === null ? {} : { initialSection: settingsSection })}
           />
         )
       case "empty":
@@ -1019,10 +1170,11 @@ export function Shell({
     onSelectTab: (tabId) => {
       const standing = treeRef.current
       if (standing === null) return
-      const next = activateTab(standing, tabId)
-      if (next !== standing) writeTree(next)
-      focusTab(tabId)
+      show(activateTab(standing, tabId), tabId)
     },
+    navOf,
+    onePane,
+    bare: phone,
     onCloseTab: closeTab,
     onAdd: (path) => setPalette({ query: "", here: path }),
     onSplit: (path) => split("right", path),
@@ -1073,7 +1225,7 @@ export function Shell({
       ]
     },
     onTabPointerDown: (tabId, event) => {
-      if (fixed !== undefined) return
+      if (fixed !== undefined || onePane) return
       const facts = tabFacts(tabId)
       drag.begin(event, { tabId, label: facts.label, ...(facts.state === undefined ? {} : { state: facts.state }) })
     },
@@ -1118,10 +1270,13 @@ export function Shell({
     onInbox: () => openTab(INBOX_TAB),
     onHome: goHome,
     onArchive: () => openTab(ARCHIVE_TAB),
-    onSettings: () => openTab(SETTINGS_TAB),
-    onMachines: () => {
+    onSettings: () => {
+      setSettingsSection(null)
       openTab(SETTINGS_TAB)
-      window.setTimeout(() => root.current?.querySelector("#machines")?.scrollIntoView({ block: "start" }), 0)
+    },
+    onMachines: () => {
+      setSettingsSection("machines")
+      openTab(SETTINGS_TAB)
     },
     onRow: openRow,
     onRowMenu: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => {
@@ -1129,8 +1284,13 @@ export function Shell({
       closeMenus()
       setRowMenu({ row, at: { x: event.clientX, y: event.clientY } })
     },
-    onRowPointerDown: (row: SidebarRowModel, event: Parameters<typeof drag.begin>[0]) =>
-      drag.begin(event, { tabId: row.tab, label: row.name, state: row.state }),
+    onRowPointerDown: (row: SidebarRowModel, event: Parameters<typeof drag.begin>[0]) => {
+      if (!onePane) drag.begin(event, { tabId: row.tab, label: row.name, state: row.state })
+    },
+    onRowLongPress: (row: SidebarRowModel, event: { readonly clientX: number; readonly clientY: number }) => {
+      closeMenus()
+      setRowMenu({ row, at: { x: event.clientX, y: event.clientY } })
+    },
     onToggleSection: (contextId: string) =>
       setContextCollapsed(contextId, !preferences.collapsedContextIds.has(contextId)),
     onExpandSection: (contextId: string, open: boolean) =>
@@ -1276,7 +1436,17 @@ export function Shell({
   /* One menu floats at a time: a section's ⋯, a sidebar row's, a tab's.
      A PR row has no session behind it, so it offers Open alone. */
   function floatingMenuOf(): ReactNode {
-    if (sectionMenu !== null) return <Menu items={sectionMenuItems(sectionMenu.contextId)} width={236} />
+    if (sectionMenu !== null) {
+      const context = contextsById.get(sectionMenu.contextId)
+      const pin = machinePins.get(sectionMenu.contextId)
+      return (
+        <Menu
+          items={sectionMenuItems(sectionMenu.contextId)}
+          width={236}
+          {...(context === undefined ? {} : { title: { icon: sidebarSections({ contexts: [context], machinePins, folded: new Set(), expanded: new Set() })[0]!.icon, label: context.title, ...(pin === undefined ? {} : { fact: shortMachine(pin.pinned) }) } })}
+        />
+      )
+    }
     if (rowMenu !== null) {
       const { row, move } = rowMenu
       const sessionId = row.sessionId ?? ""
@@ -1286,13 +1456,55 @@ export function Shell({
           : move
             ? moveMenuItems(sessionId)
             : sessionRowMenuItems(sessionId)
-      return <Menu items={items} />
+      return <Menu items={items} title={{ label: row.name }} />
     }
-    if (tabMenu !== null) return <Menu items={tabMenuItems(tabMenu.tabId)} width={236} />
+    if (tabMenu !== null) return <Menu items={tabMenuItems(tabMenu.tabId)} width={236} title={{ label: tabFacts(tabMenu.tabId).label }} />
+    if (inboxMenu !== null) {
+      const { item } = inboxMenu
+      const read = () => void client.inbox.read(item.id).catch(refuse)
+      return (
+        <Menu
+          title={{ label: item.title }}
+          items={[
+            { label: "Mark read", onSelect: closing(read) },
+            ...(item.kind === "failed"
+              ? [{ label: "Retry", onSelect: closing(() => {
+                  if (item.retry !== undefined) void client.dispatchAction(item.contextId, item.retry.action, (item.retry.input ?? {}) as object).catch(refuse)
+                  else openTab(pageTab(item.contextId))
+                  read()
+                }) }]
+              : [{ label: "Open beside", onSelect: closing(() => { openTab(inboxTargetTab(item.target), "beside"); read() }) }]),
+          ]}
+        />
+      )
+    }
     return null
   }
+  /* The slide-over's edge swipe (T3): a finger down in the left 16px that
+     travels 24px to the right opens the sidebar; the mouse has the handle. */
+  const onStageEdgeSwipe = !slideOver
+    ? undefined
+    : (event: ReactPointerEvent<HTMLElement>) => {
+        if (event.clientX > 16 || event.pointerType === "mouse") return
+        const start = event.clientX
+        const pointerId = event.pointerId
+        const finish = () => {
+          window.removeEventListener("pointermove", move)
+          window.removeEventListener("pointerup", finish)
+          window.removeEventListener("pointercancel", finish)
+        }
+        const move = (moveEvent: globalThis.PointerEvent) => {
+          if (moveEvent.pointerId !== pointerId || moveEvent.clientX - start <= 24) return
+          setSidebarOpen(true)
+          finish()
+        }
+        window.addEventListener("pointermove", move)
+        window.addEventListener("pointerup", finish)
+        window.addEventListener("pointercancel", finish)
+      }
+
   const floatingMenu = floatingMenuOf()
-  const floatingAt = sectionMenu?.at ?? rowMenu?.at ?? tabMenu?.at ?? null
+  const floatingAt = sectionMenu?.at ?? rowMenu?.at ?? tabMenu?.at ?? inboxMenu?.at ?? null
 
   return (
     <div
@@ -1302,23 +1514,38 @@ export function Shell({
       data-shell=""
       data-reloading={reloading.size > 0 ? "" : undefined}
     >
-      {fixed !== undefined ? null : (
+      {fixed !== undefined || (phone && !atHome) || (slideOver && !sidebarOpen) ? null : (
         <Sidebar
           sections={sections}
           activeTab={active}
           inset={inset}
-          folded={preferences.railFolded === true}
+          /* ⌘B, or a compact screen with a session pane open (T1). */
+          folded={!onePane && (preferences.railFolded === true || (screen.compact && sessionPaneOpen))}
+          phone={phone}
+          slideOver={slideOver}
           machines={machines}
           {...(unread === 0 ? {} : { inbox: unread })}
           openMenu={sectionMenu?.contextId ?? null}
           handlers={sidebarHandlers}
         />
       )}
+      {slideOver && sidebarOpen ? (
+        <div data-scrim="" aria-hidden="true" className="fixed inset-0 z-[calc(var(--z-menu)-1)] bg-dialog-overlay" onPointerDown={() => setSidebarOpen(false)} />
+      ) : null}
+      {slideOver && !sidebarOpen ? (
+        /* The slide-over's handle (T3): top-left, over the header's inset;
+           an edge swipe opens it too. */
+        <div className="absolute left-2 top-[54px] z-[9]">
+          <IconButton name="panel_left" label="Sidebar" size={18} box={36} className="bg-surface shadow-pop" onClick={() => setSidebarOpen(true)} />
+        </div>
+      ) : null}
+      {phone && atHome ? null : (
       <main
         data-stage=""
         aria-label="Stage"
         className={cx("relative flex min-h-0 min-w-0 flex-1 flex-col bg-paper", lost && "opacity-60")}
         aria-disabled={lost || undefined}
+        onPointerDown={onStageEdgeSwipe}
       >
         {banner === null ? null : <div style={stripInset > 0 ? { paddingLeft: stripInset } : undefined}>{banner}</div>}
         <div
@@ -1370,11 +1597,18 @@ export function Shell({
           </div>
         ) : (
           <div className="flex min-h-0 min-w-0 flex-1">
-            <PaneTree tree={tree} focusedPath={focusedPath} menuPath={paneMenuPath} handlers={paneHandlers} />
+            {/* One pane at a time (h7): the focused tile alone, at its own
+                path, so every verb still addresses the tree. */}
+            {onePane && focusedPath !== null && focusedTile !== null ? (
+              <PaneTree tree={focusedTile} path={focusedPath} focusedPath={focusedPath} menuPath={paneMenuPath} handlers={paneHandlers} />
+            ) : (
+              <PaneTree tree={tree} focusedPath={focusedPath} menuPath={paneMenuPath} handlers={paneHandlers} />
+            )}
           </div>
         )}
         </div>
       </main>
+      )}
       {/* The drop wash and its one-verb label (h2; gen_s2.py drag). */}
       {dropTarget?.kind === "edge" ? (
         <>

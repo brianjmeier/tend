@@ -18,6 +18,7 @@ import type {
   TendBoardContext,
   TendBoardMachinePin,
   TendChatPort,
+  TendAttachmentPort,
   TendClientState,
   TendSessionMessage,
   TendSessionVerbsPort,
@@ -844,6 +845,45 @@ const s2SubagentContexts: readonly TendBoardContext[] = s2Contexts.map((entry) =
       },
 )
 
+/* Page 5 G7/G8: a shell in the Shells context — no conversation, so its
+   pane is the terminal. `shell-terminal` attaches and prints the drawn
+   scrollback; `shell-terminal-lost` meets the refusing transport. */
+const s2TerminalContexts: readonly TendBoardContext[] = s2Contexts.map((entry) =>
+  entry.id !== "shells"
+    ? entry
+    : {
+        ...entry,
+        sessions: [
+          { ...session("sh-zsh", "zsh · ~/dev/michiadas"), machine: "brian_theoai@dev-brian", ...since(12) },
+        ],
+      },
+)
+const SCROLLBACK = [
+  "brian@dev-brian ~/dev/michiadas % git status -sb",
+  "## claude/stage2-redesign...origin/claude/stage2-redesign [ahead 3]",
+  " M tend/ui/src/shell/Shell.tsx",
+  " M tend/ui/src/kit/rows.tsx",
+  "?? tend/ui/src/sheet/",
+  "brian@dev-brian ~/dev/michiadas % bun test ui/",
+  "bun test v1.3.0 (a1b2c3d)",
+  "",
+  " 412 pass",
+  " 0 fail",
+  " Ran 412 tests across 61 files. [4.21s]",
+  "brian@dev-brian ~/dev/michiadas % ",
+]
+const scrollbackAttachment: TendAttachmentPort = {
+  attach: async ({ onEvent }) => {
+    queueMicrotask(() => {
+      const bytes = [...new TextEncoder().encode(SCROLLBACK.join("\r\n"))]
+      onEvent({ kind: "chunk", bytes })
+    })
+  },
+  write: async () => {},
+  resize: async () => {},
+  detach: async () => {},
+}
+
 const s2Pins: readonly TendBoardMachinePin[] = [
   { contextId: "workers", pinned: "dev-brian", declared: "dev-brian" },
   { contextId: "prs", pinned: "dev-brian", declared: "dev-brian" },
@@ -1015,6 +1055,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   /* Page 1 Subagents: `layout=s2subagents`. */
   "shell-subagents": ready(s2SubagentContexts, "light", s2Pins),
   "shell-subagents-dark": ready(s2SubagentContexts, "dark", s2Pins),
+  /* Page 5 G7 / G8: `layout=s2term`. */
+  "shell-terminal": ready(s2TerminalContexts, "light", s2Pins, s2Inbox),
+  "shell-terminal-dark": ready(s2TerminalContexts, "dark", s2Pins, s2Inbox),
+  "shell-terminal-lost": ready(s2TerminalContexts, "light", s2Pins, s2Inbox),
   "shell-empty": ready([]),
   "shell-empty-dark": ready([], "dark"),
   /* Page 1 Board with the agent's hand on the diamond (h4 presence). */
@@ -1146,6 +1190,9 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "shell-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   "shell-subagents": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
   "shell-subagents-dark": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
+  "shell-terminal": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, attachment: scrollbackAttachment },
+  "shell-terminal-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, attachment: scrollbackAttachment },
+  "shell-terminal-lost": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   "shell-presence": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   "shell-presence-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
 }

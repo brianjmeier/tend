@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
-import { Banner, IconButton, Menu } from "../kit"
+import { Banner, IconButton, Menu, PageHeader, type PaneNav } from "../kit"
 import type { TendBoardContext, TendBoardMachinePin, TendBoardSession, TendClientPort } from "../client"
 import { ModelMenu } from "../session/model-menu"
 import { shortMachine } from "../session/names"
@@ -94,9 +94,16 @@ export function ContextPage({
   onRefuse,
   onRetry,
   renderBody,
+  nav,
+  phone,
+  inset,
 }: {
   readonly context: TendBoardContext
   readonly pin: TendBoardMachinePin | undefined
+  /** The phone's bar carries the pane's trail (G21). */
+  readonly nav?: PaneNav
+  readonly phone?: boolean
+  readonly inset?: boolean
   /** The daemon's hands the ⋯ speaks through: the model list (off a live
    *  session's agent), the context default, the context's actions. */
   readonly client: Pick<TendClientPort, "chat" | "configureContext" | "dispatchAction">
@@ -220,23 +227,20 @@ export function ContextPage({
   const defaultKey = context.defaults?.model === undefined ? null : `${context.defaults.model.provider}/${context.defaults.model.modelId}`
   return (
     <>
-      <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-tauri-drag-region="">
-        <div className="min-w-0">
-          <div className="truncate text-pane-title font-semibold text-ink">{context.title}</div>
-          <div className="truncate text-meta text-muted">{subtitle}</div>
-        </div>
-        <span className="flex-1" data-tauri-drag-region="" />
-        <span
-          ref={setHost}
-          data-look="worded"
-          data-title-actions-for={context.id}
-          className="inline-flex items-center gap-[10px] empty:hidden"
-        />
-        <IconButton name="dots" label="Context menu" size={15} active={menu !== "closed"} onClick={() => setMenu((held) => (held === "closed" ? "open" : "closed"))} />
+      <PageHeader title={context.title} sub={subtitle} nav={nav} phone={phone} inset={inset}>
+        {phone ? null : (
+          <span
+            ref={setHost}
+            data-look="worded"
+            data-title-actions-for={context.id}
+            className="inline-flex items-center gap-[10px] empty:hidden"
+          />
+        )}
+        <IconButton name="dots" label="Context menu" size={phone ? 20 : 15} box={phone ? 44 : 28} active={menu !== "closed"} onClick={() => setMenu((held) => (held === "closed" ? "open" : "closed"))} />
         {menu === "closed" ? null : (
           <div ref={menuRef} className="absolute right-2 top-11 z-[3]">
             {menu === "open" ? (
-              <Menu items={items} width={236} />
+              <Menu items={items} width={236} title={{ icon: "git", label: context.title, ...(pin === undefined ? {} : { fact: shortMachine(pin.pinned) }) }} />
             ) : (
               <ModelMenu
                 rows={models}
@@ -256,7 +260,18 @@ export function ContextPage({
             )}
           </div>
         )}
-      </div>
+      </PageHeader>
+      {/* The phone's bar has no room for the view's verbs (the + and a
+          Filter): they take a row of their own under it (page 3 M3 draws
+          the Filter there — ledger). */}
+      {phone ? (
+        <span
+          ref={setHost}
+          data-look="worded"
+          data-title-actions-for={context.id}
+          className="flex h-[52px] flex-none items-center gap-2 border-b border-line px-4 empty:hidden [&_input]:h-9 [&_input]:text-[14px]"
+        />
+      ) : null}
       {/* h8: the frame is ONE banner row under the header, never a red
           heading (ledger 49); the view's own frame block yields to it. */}
       {context.frame === null ? null : (

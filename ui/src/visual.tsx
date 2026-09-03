@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client"
 import { TendApp } from "./App"
 import { DetachedBoardWindow } from "./DetachedBoardWindow"
 import { KitSheet } from "./kit/KitSheet"
+import { PairingScreen } from "./PairingScreen"
 import {
   closeBoardWorkspace,
   rememberDetachedWindow,
@@ -25,6 +26,10 @@ const stateName = params.get("state") ?? "populated"
 const rootElement = document.querySelector("#root")
 if (rootElement === null) throw new Error("Tend visual root is missing")
 
+/* Page 3 M1: the phone's pairing screen, on its own. */
+if (stateName === "pairing") {
+  createRoot(rootElement).render(<PairingScreen pending={false} refusal={null} onPair={() => {}} />)
+} else
 /* The design-system sheet stands on its own: no board, no client. */
 if (stateName === "kit" || stateName === "kit-dark") {
   const appearance = stateName === "kit" ? "light" : "dark"
@@ -93,7 +98,7 @@ if (layoutParam === "s2main" || layoutParam === "s2contexts" || layoutParam === 
    300px chat; stack = Main with the sheet open (a 595px pane stacks);
    detached = the sheet out on 'Display 2' with the dock; window = the
    detached window alone at 1000×680; links = the rank worker open beside. */
-const boardLayout = layoutParam !== null && /^s2(board|boardwide|boardstack|boarddetached|links|window)$/.test(layoutParam)
+const boardLayout = layoutParam !== null && /^(s2(board|boardwide|boardstack|boarddetached|links|window)|m5sheet|t1session|t3portrait)$/.test(layoutParam)
 if (boardLayout) document.documentElement.dataset.boardCamera = "0,0,1"
 const sheetWindow = { subject: { kind: "boards" as const, id: "win", boards: [{ sessionId: "w-extract", boardId: "proof" }] }, frame: { x: 1500, y: 120, width: 1000, height: 680 } }
 if (layoutParam === "s2boarddetached" || layoutParam === "s2window") {
@@ -144,6 +149,40 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
     ],
   })
   setWorkspaceActiveContext("s:c-rank")
+} else if (layoutParam === "s2term") {
+  /* Page 5 G7/G8: the shell's terminal pane (state=shell-terminal / -lost). */
+  setWorkspaceTree(s2Tile(["s:sh-zsh", "shells"]))
+  setWorkspaceActiveContext("s:sh-zsh")
+} else if (layoutParam === "m2home") {
+  /* Page 3 M2: the phone's Home (the sidebar as a screen) — nothing open. */
+  setWorkspaceTree(null)
+  setWorkspaceActiveContext(null)
+} else if (layoutParam === "m3prs" || layoutParam === "g5menu") {
+  /* Page 3 M3 / page 5 G5: the Pull requests page on the phone (+ its ⋯). */
+  setWorkspaceTree({ ...s2Tile(["prs"]), history: { entries: ["prs"], at: 0 } })
+  setWorkspaceActiveContext("prs")
+} else if (layoutParam === "m4session" || layoutParam === "m5sheet" || layoutParam === "t1session" || layoutParam === "t3portrait") {
+  /* Page 3 M4 (session) / M5 (the sheet open, the chat a drawer) / T1 (the
+     tablet's session pane: the rail, sheet + 340 chat) / T3 (portrait: the
+     sheet above the chat, the sidebar a slide-over). */
+  setWorkspaceTree({ ...s2Tile(["s:w-extract", "workers"]), history: { entries: ["workers", "s:w-extract"], at: 1 } })
+  setWorkspaceActiveContext("s:w-extract")
+  if (layoutParam === "m4session") closeBoardWorkspace("w-extract")
+} else if (layoutParam === "g1inbox") {
+  setWorkspaceTree({ ...s2Tile(["p:inbox"]), history: { entries: ["p:inbox"], at: 0 } })
+  setWorkspaceActiveContext("p:inbox")
+} else if (layoutParam === "g2archive") {
+  setWorkspaceTree({ ...s2Tile(["p:archive"]), history: { entries: ["p:archive"], at: 0 } })
+  setWorkspaceActiveContext("p:archive")
+} else if (layoutParam === "g3settings") {
+  setWorkspaceTree({ ...s2Tile(["p:settings"]), history: { entries: ["p:settings"], at: 0 } })
+  setWorkspaceActiveContext("p:settings")
+} else if (layoutParam === "g4desk") {
+  setWorkspaceTree({ ...s2Tile(["d:prs/3075"]), history: { entries: ["prs", "d:prs/3075"], at: 1 } })
+  setWorkspaceActiveContext("d:prs/3075")
+} else if (layoutParam === "g6intake") {
+  setWorkspaceTree({ ...s2Tile(["workers"]), history: { entries: ["workers"], at: 0 } })
+  setWorkspaceActiveContext("workers")
 } else if (layoutParam === "s2inbox") {
   setWorkspaceTree(s2Tile(["p:inbox", "workers"]))
   setWorkspaceActiveContext("p:inbox")
@@ -225,8 +264,12 @@ if (ui === "context-menu" || ui === "intake") {
   }
   window.setTimeout(() => press(0), 100)
 }
+/* The phone's page layouts stand past its Home screen. */
+const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g1inbox|g2archive|g3settings|g4desk|g5menu|g6intake)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
-  ? { palette: ui.slice("palette".length + 1) }
+  ? { palette: ui.slice("palette".length + 1), ...(pastHome ? { home: false } : {}) }
+  : pastHome
+    ? { home: false }
   : ui === "drag"
     ? {
         drop: {

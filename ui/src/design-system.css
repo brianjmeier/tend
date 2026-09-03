@@ -312,3 +312,11 @@
   font-weight: 600;
   letter-spacing: 0.01em;
 }
+
+/* ——— the screen's width rules (screen.ts, ledger 178): one component tree
+   for desktop, tablet and phone — a utility keyed `phone:` / `tablet:` /
+   `touch:` reads the mark `installScreenMark` stamps on <html>, so a row's
+   44px on the phone is the same row's class list, never a second file. ——— */
+@custom-variant phone (&:where(:root[data-phone] *));
+@custom-variant tablet (&:where(:root[data-tablet] *));
+@custom-variant touch (&:where(:root[data-phone] *, :root[data-tablet] *));

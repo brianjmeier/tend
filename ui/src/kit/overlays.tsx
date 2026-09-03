@@ -11,6 +11,7 @@ import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
 import { ClockBusy } from "./loader"
 import { FOCUS_RING, Kbd, Press, StateDot, type DotState } from "./primitives"
+import { useScreen } from "../screen"
 
 /* ——— menu ——— */
 
@@ -137,20 +138,129 @@ function MenuSwitch({ on }: { readonly on: boolean }) {
   )
 }
 
+/** The phone's switch (page 5 G5): 40×24, the same tokens. */
+function SheetSwitch({ on }: { readonly on: boolean }) {
+  return (
+    <span aria-hidden="true" data-switch={on ? "on" : "off"} className={cx("relative inline-block h-6 w-10 flex-none rounded-[12px]", on ? "bg-accent" : "bg-line-strong")}>
+      <span className={cx("absolute top-[2px] size-5 rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/20%)]", on ? "left-[18px]" : "left-[2px]")} />
+    </span>
+  )
+}
+
+const SHEET_ROW = "flex h-12 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-5 text-left text-[15px] enabled:active:bg-hover disabled:cursor-default disabled:opacity-40"
+
+/** The same menu as a bottom SHEET on the phone (page 5 G5; h7 'the
+ *  context ⋯ becomes a sheet-style menu'): a scrim, the handle, an optional
+ *  header (icon · title · fact), 48px rows; a choice row opens its options
+ *  in place. The scrim is outside whatever hangs it (use-dismiss). */
+function MenuSheet({ items, title }: { readonly items: readonly MenuItem[]; readonly title?: MenuTitle }) {
+  const [choosing, setChoosing] = useState<MenuItem | null>(null)
+  /* The one row whose options stand open, narrowed off the state so the
+     options branch below never has to assert them back. */
+  const chooser = choosing === null || choosing.choice === undefined ? null : { label: choosing.label, choice: choosing.choice }
+  return (
+    <>
+      <div data-scrim="" aria-hidden="true" className="fixed inset-0 z-[var(--z-menu)] bg-dialog-overlay" />
+      <div
+        role="menu"
+        data-menu-sheet=""
+        className="fixed inset-x-0 bottom-0 z-[calc(var(--z-menu)+1)] rounded-t-[16px] bg-surface pb-[calc(24px+env(safe-area-inset-bottom))] pt-[6px] shadow-pop"
+      >
+        <span aria-hidden="true" className="mx-auto mb-[6px] block h-1 w-9 rounded-[2px] bg-line-strong" />
+        {chooser !== null ? (
+          <>
+            <div className="flex h-10 items-center gap-2 px-5 text-[13px] text-muted">
+              <span className="font-semibold text-ink">{chooser.label}</span>
+            </div>
+            {chooser.choice.options.map((option) => {
+              const chosen = option.value === chooser.choice.value
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={chosen}
+                  className={cx(SHEET_ROW, "text-ink", chosen && "bg-hover")}
+                  onClick={() => {
+                    chooser.choice.onChoose(option.value)
+                    setChoosing(null)
+                  }}
+                >
+                  <span className="flex-1">{option.label}</span>
+                  {chosen ? <Icon name="check" size={16} stroke={2.2} /> : null}
+                </button>
+              )
+            })}
+          </>
+        ) : (
+          <>
+            {title === undefined ? null : (
+              <div className="flex h-10 items-center gap-2 px-5 text-[13px] text-muted">
+                {title.icon === undefined ? null : <Icon name={title.icon} size={15} />}
+                <span className="font-semibold text-ink">{title.label}</span>
+                {title.fact === undefined ? null : <span>· {title.fact}</span>}
+              </div>
+            )}
+            {items.map((item) => {
+              if (item.switch !== undefined) {
+                return (
+                  <button key={item.label} type="button" role="menuitemcheckbox" aria-checked={item.switch.on} disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, "text-ink")} onClick={item.switch.onToggle}>
+                    <span className="flex-1">{item.label}</span>
+                    <SheetSwitch on={item.switch.on} />
+                  </button>
+                )
+              }
+              const choice = item.choice
+              if (choice !== undefined) {
+                const current = choice.options.find((option) => option.value === choice.value)
+                return (
+                  <button key={item.label} type="button" role="menuitem" aria-haspopup="menu" disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, "text-ink")} onClick={() => setChoosing(item)}>
+                    <span className="flex-1">{item.label}</span>
+                    <span className="font-mono text-[12px] text-faint">{current?.label ?? choice.value}</span>
+                    <span className="text-faint">
+                      <Icon name="chevron_r" size={14} />
+                    </span>
+                  </button>
+                )
+              }
+              return (
+                <button key={item.label} type="button" role="menuitem" disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, item.danger ? "text-red" : "text-ink")} onClick={item.onSelect}>
+                  <span className="flex-1">{item.label}</span>
+                  {item.kbd === undefined ? null : <Kbd>{item.kbd}</Kbd>}
+                  {item.fact === undefined ? null : <span className="font-mono text-[12px] text-faint">{item.fact}</span>}
+                </button>
+              )
+            })}
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+
+/** The sheet's header on the phone: what the menu is about. */
+export type MenuTitle = { readonly icon?: IconName; readonly label: string; readonly fact?: string }
+
 export function Menu({
   items,
   active,
   width = 200,
+  title,
   className,
 }: {
   readonly items: readonly MenuItem[]
   /** The highlighted row (keyboard or pointer). */
   readonly active?: number
   readonly width?: number
+  /** The phone's sheet header (icon · name · machine). */
+  readonly title?: MenuTitle
   readonly className?: string
 }) {
   /* The one open submenu, by its row's label. */
   const [openChoice, setOpenChoice] = useState<string | null>(null)
+  /* On the phone every menu is a bottom sheet (h7) — the same rows. */
+  const phone = useScreen().kind === "phone"
+  if (phone) return <MenuSheet items={items} title={title} />
   return (
     <div
       role="menu"
@@ -220,13 +330,34 @@ export type PaletteRowProps = {
   readonly state?: DotState
   readonly selected?: boolean
   /** The shell's ⌘K rows are 36px with a 15px icon (page 1); the page-2
-   *  sheet's 34px with 14. */
-  readonly size?: "sheet" | "shell"
+   *  sheet's 34px with 14; the phone's 52px with 18 and the sub under the
+   *  label (page 3 M6). */
+  readonly size?: "sheet" | "shell" | "phone"
   readonly onSelect?: () => void
   readonly onHover?: () => void
 }
 
 export function PaletteRow({ id, icon, label, sub, kbd, state, selected, size = "sheet", onSelect, onHover }: PaletteRowProps) {
+  if (size === "phone") {
+    return (
+      <div
+        role="option"
+        id={id}
+        aria-selected={selected === true}
+        className={cx("flex h-[52px] cursor-pointer items-center gap-3 px-4", selected ? "bg-selected" : "bg-transparent")}
+        onClick={onSelect}
+      >
+        <span className="text-muted">
+          <Icon name={icon} size={18} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] text-ink">{label}</span>
+          {sub === undefined ? null : <span className="block truncate text-note text-faint">{sub}</span>}
+        </span>
+        {state === undefined ? null : <StateDot state={state} size={8} />}
+      </div>
+    )
+  }
   return (
     <div
       role="option"
@@ -267,6 +398,7 @@ export function Palette({
   foot,
   width = 520,
   size = "sheet",
+  onCancel,
   className,
 }: {
   readonly query: string
@@ -277,14 +409,63 @@ export function Palette({
   /** The key hints line under the rows. */
   readonly foot?: ReactNode
   readonly width?: number
-  /** shell = the ⌘K geometry on page 1 (48px head, 15px, 36px rows). */
-  readonly size?: "sheet" | "shell"
+  /** shell = the ⌘K geometry on page 1 (48px head, 15px, 36px rows);
+   *  phone = the full-screen search with Cancel (page 3 M6). */
+  readonly size?: "sheet" | "shell" | "phone"
+  /** The phone's Cancel. */
+  readonly onCancel?: () => void
   readonly className?: string
 }) {
   const filled = sections.filter((section) => section.rows.length > 0)
   const shell = size === "shell"
   const listId = useId()
   const activeId = filled.flatMap((section) => section.rows).find((row) => row.selected)?.id
+  if (size === "phone") {
+    return (
+      <div role="dialog" aria-label="Jump to" className={cx("flex h-full flex-col bg-paper", className)}>
+        <div className="flex h-[calc(56px+env(safe-area-inset-top))] flex-none items-center gap-2 pl-4 pr-3 pt-[env(safe-area-inset-top)]">
+          <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-[10px] border border-line-strong bg-surface px-3 text-[15px] text-ink">
+            <span className="text-muted">
+              <Icon name="search" size={16} />
+            </span>
+            <input
+              aria-label="Jump to"
+              role="combobox"
+              aria-expanded="true"
+              aria-controls={listId}
+              aria-autocomplete="list"
+              aria-activedescendant={activeId}
+              autoFocus
+              className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-[15px] text-ink outline-none placeholder:text-faint"
+              value={query}
+              placeholder="Jump to…"
+              onInput={(event) => onQuery?.((event.target as HTMLInputElement).value)}
+              onKeyDownCapture={onKeyDown}
+            />
+          </label>
+          <button type="button" className={cx("h-10 cursor-pointer border-0 bg-transparent px-[6px] text-[15px] text-muted", FOCUS_RING)} onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+        <div role="listbox" id={listId} className="min-h-0 flex-1 overflow-y-auto">
+          {filled.length === 0 ? (
+            <div className="px-4 py-3 text-[15px] text-muted">No matches</div>
+          ) : (
+            filled.map((section, index) => (
+              <div key={section.label ?? index}>
+                {section.label === undefined ? null : (
+                  <div className={cx("px-4 pb-[2px] text-eyebrow uppercase tracking-[.04em] text-faint", index === 0 ? "pt-2" : "pt-3")}>{section.label}</div>
+                )}
+                {section.rows.map((row) => (
+                  <PaletteRow key={`${row.label} ${row.sub ?? ""}`} {...row} size="phone" />
+                ))}
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    )
+  }
   return (
     <div
       role="dialog"
@@ -398,7 +579,7 @@ export function Toast({ children }: { readonly children: ReactNode }) {
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-1/2 z-[var(--z-drag)] inline-flex h-8 -translate-x-1/2 items-center gap-[10px] whitespace-nowrap rounded-card bg-surface px-3 text-ui text-ink shadow-pop"
+      className="fixed bottom-4 left-1/2 z-[var(--z-drag)] inline-flex h-8 -translate-x-1/2 items-center gap-[10px] whitespace-nowrap rounded-card bg-surface px-3 text-ui text-ink shadow-pop phone:bottom-[calc(16px+env(safe-area-inset-bottom))]"
     >
       <span className="text-red">
         <Icon name="x" size={14} />

@@ -260,6 +260,7 @@ export function Composer({
   onKeyDown,
   onPaste,
   padding = "px-4 pb-[6px] pt-2",
+  phone,
 }: {
   /** 'Message…' everywhere; 'Answer, or steer…' while the session needs
    *  you; 'Steer <child>…' on a subagent's own line (h3). */
@@ -301,6 +302,10 @@ export function Composer({
   readonly onPaste?: (event: ClipboardEvent<HTMLTextAreaElement>) => void
   /** The room around the card; the pane's default is 16px sides. */
   readonly padding?: string
+  /** The phone's composer (page 3 M4): a 48px pill — words · attach ·
+   *  send — with the model and thinking chips under it; the OS keyboard
+   *  pushes it up (the root reads dvh). */
+  readonly phone?: boolean
 }) {
   const [draft, setDraft] = useState("")
   const text = value ?? draft
@@ -309,6 +314,71 @@ export function Composer({
     event.preventDefault()
     if (event.metaKey && running) (onFollowUp ?? onSend)?.()
     else onSend?.()
+  }
+  if (phone) {
+    return (
+      <div className="relative mt-auto border-t border-line bg-paper px-3 pt-2" data-composer="" data-phone-composer="">
+        {above}
+        {float === undefined ? null : <div className="absolute bottom-full left-3 right-3 z-[3] mb-1">{float}</div>}
+        <div className={cx("flex min-h-12 items-center gap-1 rounded-[24px] border border-line-strong bg-card py-1 pl-[14px] pr-[6px]", disabled && "opacity-40")}>
+          {chips}
+          <textarea
+            ref={textareaRef}
+            aria-label="Message"
+            rows={1}
+            disabled={disabled}
+            placeholder={placeholder}
+            value={text}
+            onInput={(event) => {
+              const next = (event.target as HTMLTextAreaElement).value
+              setDraft(next)
+              onChange?.(next)
+            }}
+            onKeyDownCapture={onKeyDown ?? defaultKeys}
+            onPaste={onPaste}
+            className="block max-h-[40vh] min-w-0 flex-1 resize-none border-0 bg-transparent p-0 py-[10px] font-sans text-[15px] leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint"
+          />
+          <IconButton name="paperclip" label="Attach" size={18} box={40} onClick={onAttach} disabled={disabled} />
+          {primary === undefined ? (
+            <button
+              type="button"
+              aria-label={running ? "Stop" : "Send"}
+              disabled={disabled}
+              className={cx("inline-flex size-10 flex-none cursor-pointer items-center justify-center rounded-full border-0 text-paper", running ? "bg-red" : "bg-ink", FOCUS_RING)}
+              onClick={running ? onStop : onSend}
+            >
+              <Icon name={running ? "square" : "send"} size={16} />
+            </button>
+          ) : (
+            <Press kind="primary" size="touch" icon="bolt" className="rounded-[18px]" onClick={onSend}>
+              {primary}
+            </Press>
+          )}
+        </div>
+        <div className="relative flex h-[34px] items-center gap-[6px] px-1 text-note text-faint" data-print-line="">
+          <Press kind="ghost" size="sm" onClick={onModel} className={cx(modelOpen && "bg-selected")} title="Model">
+            {model}
+          </Press>
+          <Press kind="ghost" size="sm" onClick={onLevel} className={cx(levelOpen && "bg-selected")} title="Thinking">
+            {level}
+          </Press>
+          <span className="flex-1" />
+          <span className="inline-flex items-center gap-[8px] font-mono text-[10.5px]">
+            <StateDot state={state} size={6} />
+            {word}
+            {facts.map((fact) => (
+              <span key={fact}>{fact}</span>
+            ))}
+          </span>
+          {onMore === undefined ? null : (
+            <>
+              <IconButton name="dots" label="Print line" size={12} box={20} active={more !== undefined} onClick={onMore} />
+              {more === undefined ? null : <div className="absolute bottom-full right-0 z-[3] mb-1">{more}</div>}
+            </>
+          )}
+        </div>
+      </div>
+    )
   }
   return (
     <div className={cx("relative mt-auto", padding)} data-composer="">

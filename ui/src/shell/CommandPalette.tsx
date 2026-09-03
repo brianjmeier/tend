@@ -7,6 +7,7 @@
 import { useEffect, useState, type KeyboardEvent } from "react"
 
 import { Kbd, Palette } from "../kit"
+import { useScreen } from "../screen"
 import type { PaletteEntry, PaletteSectionModel } from "./palette-index"
 
 export function CommandPalette({
@@ -23,6 +24,7 @@ export function CommandPalette({
   readonly onClose: () => void
 }) {
   const [cursor, setCursor] = useState(0)
+  const phone = useScreen().kind === "phone"
   const flat = sections.flatMap((section) => section.rows)
   const selected = flat.length === 0 ? -1 : Math.min(cursor, flat.length - 1)
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -71,6 +73,24 @@ export function CommandPalette({
       }
     }),
   }))
+  /* The phone (page 3 M6): the search fills the screen, Cancel in the bar. */
+  if (phone) {
+    return (
+      <div className="absolute inset-0 z-[var(--z-dialog)]" data-palette="">
+        <Palette
+          size="phone"
+          query={query}
+          onQuery={(next) => {
+            setCursor(0)
+            onQuery(next)
+          }}
+          onKeyDown={onKeyDown}
+          sections={rendered}
+          onCancel={onClose}
+        />
+      </div>
+    )
+  }
   return (
     <div
       className="absolute inset-0 z-[var(--z-dialog)] bg-dialog-overlay"

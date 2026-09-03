@@ -479,10 +479,12 @@ describe("the workspace tree", () => {
     fireEvent.click(view.getByRole("menuitem", { name: /Reviewers/ }))
 
     expect(view.container.querySelectorAll("[data-pane-path]")).toHaveLength(1)
+    /* The pane's trail records what it showed (G21). */
     expect(readBoardPreferences().workspace?.tree).toEqual({
       kind: "tile",
       tabs: ["reviewers"],
       active: "reviewers",
+      history: { entries: ["reviewers"], at: 0 },
     })
   })
 
@@ -513,6 +515,8 @@ describe("the workspace tree", () => {
       kind: "tile",
       tabs: ["reviewers", "workers"],
       active: "reviewers",
+      /* The pane's trail: what it showed before the palette, then the newcomer. */
+      history: { entries: ["workers", "reviewers"], at: 1 },
     })
     expect(view.queryByRole("dialog", { name: "Jump to" })).toBeNull()
   })
@@ -2151,13 +2155,15 @@ describe("settings", () => {
     expect(view.queryByRole("tab", { name: /Settings/ })).toBeNull()
     openSettings(view)
 
+    /* One section at a time (page 5 G15 A): Appearance opens first. */
+    const [light, dark] = view.getAllByRole("radio") as HTMLInputElement[]
+    expect(light?.checked).toBe(true)
+    expect(dark?.checked).toBe(false)
+    fireEvent.click(view.getByRole("button", { name: "Contexts" }))
     expect(
       (view.getByLabelText("Contexts directory") as HTMLInputElement).value,
     ).toBe("/Users/sample/.config/tend/contexts")
     expect(view.queryByLabelText("Repository path")).toBeNull()
-    const [light, dark] = view.getAllByRole("radio") as HTMLInputElement[]
-    expect(light?.checked).toBe(true)
-    expect(dark?.checked).toBe(false)
   })
 
   test("closes like any tab, with ⌘W", () => {
@@ -2197,6 +2203,7 @@ describe("settings", () => {
     })
     const view = renderBoard(client)
     openSettings(view)
+    fireEvent.click(view.getByRole("button", { name: "Contexts" }))
 
     const field = view.getByLabelText("Contexts directory")
     fireEvent.input(field, { target: { value: "/Users/sample/contexts" } })
@@ -2396,10 +2403,11 @@ describe("session affordances", () => {
     /* The page stays beside the session it opened (h2). */
     expect(tabIdsOf(view)).toEqual(["s:sess-w1", "workers"])
     expect(view.getByRole("tab", { name: /Worker one/ }).getAttribute("aria-selected")).toBe("true")
-    const stage = view.container.querySelector(".stage")
+    const stage = view.container.querySelector("[data-terminal-stage]")
     expect(stage).not.toBeNull()
-    expect(stage?.querySelector(".terminal-panel")).not.toBeNull()
-    expect(view.getByRole("button", { name: "Board · B" })).toBeDefined()
+    expect(stage?.querySelector("[data-terminal]")).not.toBeNull()
+    /* A shell has no board: no sheet toggle (page 5 G7, g-q9). */
+    expect(view.queryByRole("button", { name: "Board · B" })).toBeNull()
     expect(view.getByRole("button", { name: "More" })).toBeDefined()
     /* The sidebar's row wears the selection. */
     expect(
@@ -2587,7 +2595,7 @@ describe("session affordances", () => {
       )
     })
     expect(
-      view.container.querySelector(".stage .terminal-panel"),
+      view.container.querySelector("[data-terminal-stage] [data-terminal]"),
     ).not.toBeNull()
     expect(view.queryByRole("button", { name: "Wake" })).toBeNull()
   })
@@ -3990,7 +3998,7 @@ describe("the board as it was left", () => {
     )
     const view = render(<TendApp client={client} />)
     await waitFor(() => {
-      expect(view.container.querySelector(".stage")).not.toBeNull()
+      expect(view.container.querySelector("[data-terminal-stage]")).not.toBeNull()
     })
     expect(tabIdsOf(view)).toEqual(["s:sess-w1", "workers"])
     expect(view.getByRole("tab", { name: /Worker one/ }).getAttribute("aria-selected")).toBe("true")

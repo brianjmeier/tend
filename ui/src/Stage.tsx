@@ -35,8 +35,9 @@ import {
 } from "./board-preferences"
 import type { BoardShape } from "../../src/board-geometry"
 import { BoardCanvas } from "./boards/BoardCanvas"
-import { DESKTOP_HAND } from "./boards/BoardHands"
+import { DESKTOP_HAND, handFor } from "./boards/hand"
 import { ChatPanel } from "./chat/ChatPanel"
+import { companionOf, useScreen, type BoardCompanion } from "./screen"
 import { dockTooltip } from "./sheet/detach"
 import { SheetSplit } from "./sheet/SheetSplit"
 import { TendLoader, type SessionOpening } from "./tend-ui"
@@ -72,9 +73,9 @@ export function Stage({
   sheet: sheetFacts,
 }: {
   /** The Stage 2 session surface (slice 2), handed the chat column's
-   *  utilities beside a board; absent, today's ChatPanel draws (the phone
-   *  until slice 5). */
-  readonly renderChat?: (className: string | undefined) => ReactNode
+   *  utilities beside a board and, on the phone's sheet, the drawer it
+   *  stands in (page 3 M5); absent, today's ChatPanel draws (the desk). */
+  readonly renderChat?: (className: string | undefined, drawer?: { readonly open: boolean; readonly onToggle: () => void }) => ReactNode
   readonly client: TendClientPort
   readonly appearance: TendAppearance
   /** Whether a conversation's whiteboards split the stage. The phone draws
@@ -109,6 +110,23 @@ export function Stage({
 }) {
   const [waking, setWaking] = useState(false)
   const [refusal, setRefusal] = useState<string>()
+  /* The screen decides the sheet's companion (h7): the phone's 44px strip
+     and drawer, the tablet's 40px cells, the desktop's every tool with key
+     hints; and the hand it announces on the board (the daemon names it). */
+  const screen = useScreen()
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  /* A finger (a coarse pointer — the iPad in landscape is a compact
+     desktop by width, T1) takes the touch strip too. */
+  const coarse = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches
+  /* No window in a test DOM: the desktop's frame stands in. */
+  const frame = typeof window === "undefined" ? { width: 1024, height: 768 } : { width: window.innerWidth, height: window.innerHeight }
+  const companion: BoardCompanion | undefined =
+    screen.kind === "phone"
+      ? "phone"
+      : screen.kind === "tablet" || coarse
+        ? companionOf(frame)
+        : undefined
+  const viewer = screen.kind === "desktop" ? DESKTOP_HAND : handFor(screen)
   /* The split between Board and chat: where the hand left the
      separator, remembered beside the rail's fold. */
   const preferences = useSyncExternalStore(subscribeBoardPreferences, readBoardPreferences, readBoardPreferences)
@@ -172,10 +190,11 @@ export function Stage({
           key={`board-${session.id}`}
           client={client}
           session={session}
-          viewer={DESKTOP_HAND}
+          viewer={viewer}
+          {...(companion === undefined ? {} : { companion })}
           {...(initialCamera === undefined ? {} : { initialCamera })}
           active={sheetFacts?.focused !== false}
-          keys={sheetFacts?.keys !== false}
+          keys={sheetFacts?.keys !== false && companion === undefined}
           {...(session.conversation.statusLine === undefined ? {} : { agentHand: session.conversation.statusLine })}
           {...(sheetFacts?.openSessionIds === undefined ? {} : { openSessionIds: sheetFacts.openSessionIds })}
           {...(sheetFacts?.onDelegate === undefined ? {} : { onDelegate: sheetFacts.onDelegate })}
@@ -200,8 +219,12 @@ export function Stage({
         >
           <SheetSplit
             sheet={canvas}
-            chat={renderChat(undefined)}
+            chat={renderChat(undefined, companion === "phone" && canvas !== null ? { open: drawerOpen, onToggle: () => setDrawerOpen((open) => !open) } : undefined)}
+            {...(companion === "phone" ? { drawer: { open: drawerOpen } } : {})}
             {...(preferences.sheetShare === undefined ? {} : { share: preferences.sheetShare })}
+            /* The tablet's session pane = the sheet + a 340px chat column
+               (T1): the drawn share until the divider is dragged. */
+            {...(preferences.sheetShare === undefined && screen.compact && screen.kind !== "phone" ? { chatPx: { row: 340, column: 300 } } : {})}
             onShare={setSheetShare}
             {...(detached === undefined
               ? {}
@@ -321,21 +344,21 @@ export function Stage({
       </section>
     )
   }
+  /* A shell's pane (page 5 G7): the terminal on the tokens, whole. */
   return (
-    <section className="stage" aria-label={`${name} on stage`}>
-      <div className="stage__terminal">
-        {/* Keyed on the session so switching focus in the rail opens the
-            new session's attachment instead of writing into the old one. */}
-        <TerminalAttachmentPanel
-          key={session.id}
-          client={client}
-          attachmentId={session.id}
-          appearance={appearance}
-          visible={visible}
-          /* The panel prints its own closed state; the stage holds. */
-          onTerminated={() => {}}
-        />
-      </div>
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-paper" aria-label={`${name} on stage`} data-terminal-stage="">
+      {/* Keyed on the session so switching focus in the rail opens the
+          new session's attachment instead of writing into the old one. */}
+      <TerminalAttachmentPanel
+        key={session.id}
+        client={client}
+        attachmentId={session.id}
+        appearance={appearance}
+        visible={visible}
+        machine={session.machine}
+        /* The panel prints its own closed state; the stage holds. */
+        onTerminated={() => {}}
+      />
     </section>
   )
 }

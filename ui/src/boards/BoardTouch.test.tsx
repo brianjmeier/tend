@@ -14,7 +14,6 @@ import { cleanup, fireEvent, render } from "@testing-library/react"
 import type { BoardPatchInput } from "../../../src/tend/index"
 import { createFakeTendClient, type TendBoardSession } from "../client"
 import { BoardCanvas, pathWidthOf } from "./BoardCanvas"
-import { BoardScreen } from "./BoardScreen"
 
 const TEST_HAND = { kind: "tablet", name: "iPad" } as const
 
@@ -62,7 +61,7 @@ const finger = (pointerId: number) => ({ pointerId, pointerType: "touch", button
  *  camera fits the one rect (40..200 × 60..116) into the fallback
  *  viewport: board (x, y) sits at screen (x + 280, y + 212). */
 const open = (it: ReturnType<typeof world>) => {
-  const view = render(<BoardScreen viewer={TEST_HAND} client={it.client} session={session()} companion="tablet" />)
+  const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={session()} companion="tablet" />)
   fireEvent.click(view.getByRole("button", { name: "Pencil" }))
   return { view, svg: view.getByRole("img", { name: "rollout" }) }
 }
@@ -99,7 +98,7 @@ describe("before any pen has been seen", () => {
 
   test("smart draw is in the phone palette and a finger can sketch a shape", () => {
     const it = world()
-    const view = render(<BoardScreen viewer={TEST_HAND} client={it.client} session={session()} companion="phone" />)
+    const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={session()} companion="phone" />)
     fireEvent.click(view.getByRole("button", { name: "Smart draw" }))
     const svg = view.getByRole("img", { name: "rollout" })
     fireEvent.pointerDown(svg, { ...finger(1), clientX: 300, clientY: 300 })
@@ -219,20 +218,20 @@ describe("picking a drawing tool lets the selection go", () => {
 
   test("the pencil clears a standing selection, once", () => {
     const it = world()
-    const view = render(<BoardScreen viewer={TEST_HAND} client={it.client} session={selected()} companion="tablet" />)
+    const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={selected()} companion="tablet" />)
     fireEvent.click(view.getByRole("button", { name: "Pencil" }))
     expect(opsOf(it.patches)).toEqual([[{ op: "select", ids: [] }]])
   })
 
   test("select and hand keep it; a pencil over nothing sends nothing", () => {
     const it = world()
-    const view = render(<BoardScreen viewer={TEST_HAND} client={it.client} session={selected()} companion="tablet" />)
+    const view = render(<BoardCanvas viewer={TEST_HAND} client={it.client} session={selected()} companion="tablet" />)
     fireEvent.click(view.getByRole("button", { name: "Hand" }))
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     expect(it.patches).toHaveLength(0)
     cleanup()
     const bare = world()
-    const again = render(<BoardScreen viewer={TEST_HAND} client={bare.client} session={session()} companion="tablet" />)
+    const again = render(<BoardCanvas viewer={TEST_HAND} client={bare.client} session={session()} companion="tablet" />)
     fireEvent.click(again.getByRole("button", { name: "Pencil" }))
     expect(bare.patches).toHaveLength(0)
   })

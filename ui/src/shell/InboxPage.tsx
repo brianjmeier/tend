@@ -10,7 +10,7 @@
 import { useMemo, useState } from "react"
 
 import type { TendInboxItem } from "../client"
-import { InboxRow, Plate, Press } from "../kit"
+import { IconButton, InboxRow, PageHeader, Plate, Press, type PaneNav } from "../kit"
 import { inboxAge, inboxBuckets, inboxEmptyLine, inboxFiltered, inboxSubtitle, type InboxFilter } from "./inbox-model"
 
 export function InboxPage({
@@ -20,9 +20,18 @@ export function InboxPage({
   onRead,
   onReadAll,
   onRetry,
+  onMenu,
+  nav,
+  phone,
+  inset,
 }: {
   readonly items: readonly TendInboxItem[]
   readonly now?: number
+  /** The row's menu on a long press (g-q4 a): mark read · open beside · Retry. */
+  readonly onMenu?: (item: TendInboxItem, at: { readonly x: number; readonly y: number }) => void
+  readonly nav?: PaneNav
+  readonly phone?: boolean
+  readonly inset?: boolean
   /** Open the item's target: in the focused pane, or beside it. */
   readonly onOpen: (item: TendInboxItem, how: "replace" | "beside") => void
   readonly onRead: (item: TendInboxItem) => void
@@ -33,31 +42,37 @@ export function InboxPage({
   const [filter, setFilter] = useState<InboxFilter>("all")
   const buckets = useMemo(() => inboxBuckets(inboxFiltered(items, filter), now), [items, filter, now])
   const allRead = useMemo(() => items.every((item) => item.read), [items])
+  const filters = (
+    <div role="radiogroup" aria-label="Filter" className={phone ? "flex h-[52px] flex-none items-center gap-[6px] px-4" : "flex items-center gap-[10px]"}>
+      {(["needs", "all"] as const).map((each) => (
+        <Press
+          key={each}
+          kind={filter === each ? "quiet" : "ghost"}
+          size={phone ? "touch" : "sm"}
+          onClick={() => setFilter(each)}
+        >
+          {each === "needs" ? "Needs you" : "All"}
+        </Press>
+      ))}
+    </div>
+  )
   return (
     <>
-      <div className="flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-tauri-drag-region="">
-        <div className="min-w-0">
-          <div className="text-pane-title font-semibold text-ink">Inbox</div>
-          <div className="text-meta text-muted">{inboxSubtitle(items)}</div>
-        </div>
-        <span className="flex-1" data-tauri-drag-region="" />
-        <div role="radiogroup" aria-label="Filter" className="flex items-center gap-[10px]">
-          {(["needs", "all"] as const).map((each) => (
-            <Press
-              key={each}
-              kind={filter === each ? "quiet" : "ghost"}
-              size="sm"
-              onClick={() => setFilter(each)}
-            >
-              {each === "needs" ? "Needs you" : "All"}
+      <PageHeader title="Inbox" sub={inboxSubtitle(items)} nav={nav} phone={phone} inset={inset}>
+        {phone ? (
+          /* The bar's ✓ = Mark all read (page 5 G1). */
+          <IconButton name="check" label="Mark all read" size={20} box={44} className="rounded-card" disabled={allRead} reason="Nothing unread" onClick={onReadAll} />
+        ) : (
+          <>
+            {filters}
+            <Press kind="ghost" size="sm" icon="check" disabled={allRead} onClick={onReadAll}>
+              Mark all read
             </Press>
-          ))}
-        </div>
-        <Press kind="ghost" size="sm" icon="check" disabled={allRead} onClick={onReadAll}>
-          Mark all read
-        </Press>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-1">
+          </>
+        )}
+      </PageHeader>
+      {phone ? filters : null}
+      <div className={phone ? "min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]" : "min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-1"}>
         {buckets.length === 0 ? <div className="px-3 py-2 text-row-title text-muted">{inboxEmptyLine(filter)}</div> : null}
         {buckets.map((bucket) => (
           <div key={bucket.label}>
@@ -75,6 +90,7 @@ export function InboxPage({
                 onRead={() => onRead(item)}
                 onOpenBeside={() => onOpen(item, "beside")}
                 onRetry={() => onRetry(item)}
+                onLongPress={onMenu === undefined ? undefined : (at) => onMenu(item, at)}
               />
             ))}
           </div>

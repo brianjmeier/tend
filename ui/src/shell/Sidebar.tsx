@@ -2,8 +2,12 @@
  * The sidebar (h2; gen_s2.py sidebar) — 244px, paper-deep: wordmark +
  * collapse, Jump to… (⌘K), Inbox · Home, one section per context with its
  * rows, '+ N more', the foot (archive · settings · machines). Collapsed
- * (⌘B) it is the 56px icon rail the tablet uses (gen_mobile.py rail).
- * Presentational over `sidebar-model.ts`; every press is the shell's.
+ * (⌘B, or a session pane on a compact screen) it is the 84px icon rail
+ * (page 5 G18-A). ONE component for every screen (h7, ledger 178): on the
+ * tablet's portrait it slides over the one pane (T3); on the phone it IS
+ * the Home screen (M2) — 44px rows with chevrons, the bar's archive and
+ * settings, the search as a field. Presentational over `sidebar-model.ts`;
+ * every press is the shell's.
  */
 
 import { useState, type MouseEvent, type PointerEvent } from "react"
@@ -36,6 +40,8 @@ export type SidebarHandlers = {
   readonly onRow: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => void
   readonly onRowMenu: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => void
   readonly onRowPointerDown: (row: SidebarRowModel, event: PointerEvent<HTMLElement>) => void
+  /** Held under a finger: the same menu the right-click opens (h7). */
+  readonly onRowLongPress: (row: SidebarRowModel, event: PointerEvent<HTMLElement>) => void
   readonly onToggleSection: (contextId: string) => void
   readonly onExpandSection: (contextId: string, expanded: boolean) => void
   readonly onAdd: (contextId: string) => void
@@ -49,15 +55,17 @@ export type SidebarHandlers = {
  *  the section header — spinner or red dot · word · Retry. */
 function FrameRow({
   frame,
+  phone,
   onRetry,
 }: {
   readonly frame: NonNullable<TendBoardContext["frame"]>
+  readonly phone?: boolean
   readonly onRetry: () => void
 }) {
   const busy = frameBusy(frame.kind)
   return (
     <div
-      className="flex h-7 items-center gap-2 rounded-press pl-[26px] pr-2 text-ui text-muted"
+      className={cx("flex items-center gap-2 rounded-press text-muted", phone ? "h-11 pl-7 pr-4 text-[15px]" : "h-7 pl-[26px] pr-2 text-ui")}
       title={frame.detail}
       role="status"
     >
@@ -72,7 +80,7 @@ function FrameRow({
       )}
       <span className="flex-1 truncate">{FRAME_WORD[frame.kind] ?? frame.kind}</span>
       {busy ? null : (
-        <Press kind="ghost" size="sm" onClick={onRetry}>
+        <Press kind="ghost" size={phone ? "touch" : "sm"} onClick={onRetry}>
           Retry
         </Press>
       )}
@@ -86,28 +94,36 @@ function NavRow({
   chip,
   onPress,
   bold,
+  phone,
 }: {
   readonly icon: "inbox" | "map"
   readonly label: string
   readonly chip?: number
   readonly onPress: () => void
   readonly bold?: boolean
+  readonly phone?: boolean
 }) {
   return (
     <button
       type="button"
       className={cx(
-        "flex h-7 w-full cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-[10px] text-left text-ui text-ink hover:bg-hover",
+        "flex w-full cursor-pointer items-center rounded-press border-0 bg-transparent text-left text-ink hover:bg-hover",
+        phone ? "h-11 gap-[10px] rounded-none px-4 text-[15px]" : "h-7 gap-2 px-[10px] text-ui",
         bold && "font-semibold",
         FOCUS_RING,
       )}
       onClick={onPress}
     >
       <span className="text-muted">
-        <Icon name={icon} size={14} />
+        <Icon name={icon} size={phone ? 18 : 14} />
       </span>
       <span className="flex-1">{label}</span>
       {chip === undefined || chip === 0 ? null : <Chip tone="accent">{chip}</Chip>}
+      {phone ? (
+        <span className="text-faint">
+          <Icon name="chevron_r" size={14} />
+        </span>
+      ) : null}
     </button>
   )
 }
@@ -132,6 +148,8 @@ export function Sidebar({
   openMenu,
   inset = 0,
   folded: rail = false,
+  phone = false,
+  slideOver = false,
   handlers: h,
 }: {
   readonly sections: readonly SidebarSectionModel[]
@@ -147,6 +165,10 @@ export function Sidebar({
    *  the width animates (motion-safe, 160ms) and the icon column stays at
    *  x 42, so only the labels go (ledger 175). */
   readonly folded?: boolean
+  /** The phone: the sidebar as the Home SCREEN (page 3 M2). */
+  readonly phone?: boolean
+  /** The tablet's portrait: the sidebar slid over the one pane (T3). */
+  readonly slideOver?: boolean
   readonly handlers: SidebarHandlers
 }) {
   /* Parents folded by hand (h2: a session with children folds them). */
@@ -170,10 +192,113 @@ export function Sidebar({
       </aside>
     )
   }
+  /* One row, parent or child: only the fold and the indent differ, and a
+     child never carries children of its own. */
+  const rowOf = (row: SidebarRowModel, child?: boolean) => (
+    <SidebarRow
+      key={row.tab}
+      name={row.name}
+      state={row.state}
+      selected={row.tab === activeTab}
+      child={child}
+      phone={phone}
+      age={row.age}
+      title={row.title}
+      glyph={row.glyph}
+      folds={row.children !== undefined}
+      folded={folded.has(row.tab)}
+      onFold={() => toggleFold(row.tab)}
+      onOpen={(event) => h.onRow(row, event)}
+      onContextMenu={(event) => h.onRowMenu(row, event)}
+      onPointerDown={(event) => h.onRowPointerDown(row, event)}
+      onLongPress={(event) => h.onRowLongPress(row, event)}
+    />
+  )
+  const rows = (
+    <div className={cx("min-h-0 flex-1 overflow-y-auto", phone && "pb-[env(safe-area-inset-bottom)]")}>
+      {sections.map((section) => (
+        <div key={section.contextId} className={phone ? "" : "mt-[6px]"} data-sidebar-section={section.contextId}>
+          <SidebarSection
+            label={section.title}
+            icon={section.icon}
+            count={section.count}
+            machine={section.machine}
+            open={section.open}
+            add={section.add}
+            pending={section.pending}
+            menuOpen={openMenu === section.contextId}
+            phone={phone}
+            onToggle={() => h.onToggleSection(section.contextId)}
+            onAdd={() => h.onAdd(section.contextId)}
+            onOpen={() => h.onOpenPage(section.contextId)}
+            onMore={(anchor) => h.onSectionMore(section.contextId, anchor)}
+            onContextMenu={(event) => h.onSectionMenu(section.contextId, event)}
+          />
+          {section.frame === null ? null : (
+            <FrameRow frame={section.frame} phone={phone} onRetry={() => h.onRetryFrame(section.contextId)} />
+          )}
+          {section.open
+            ? section.rows.map((row) => (
+                <div key={row.tab}>
+                  {rowOf(row)}
+                  {folded.has(row.tab)
+                    ? null
+                    : row.children?.map((child) => rowOf(child, true))}
+                </div>
+              ))
+            : null}
+          {section.open && (section.hidden > 0 || section.expanded) ? (
+            <button
+              type="button"
+              className={cx(
+                "block cursor-pointer rounded-chip border-0 bg-transparent text-left text-faint hover:text-muted",
+                phone ? "pb-1 pl-11 text-[13px]" : "pl-[26px] pt-[2px] text-meta",
+                FOCUS_RING,
+              )}
+              onClick={() => h.onExpandSection(section.contextId, !section.expanded)}
+            >
+              {section.expanded ? "show less" : `+ ${section.hidden} more`}
+            </button>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  )
+  if (phone) {
+    /* Home on the phone (page 3 M2): the bar (wordmark · archive · settings),
+       the search as a field, the Inbox row, then the sections as the
+       sidebar lists them — 44px rows, chevrons, children folded under. */
+    return (
+      <section aria-label="Home" data-phone-home="" className="flex h-full min-h-0 min-w-0 flex-1 basis-0 flex-col bg-paper">
+        <div className="flex h-[calc(48px+env(safe-area-inset-top))] flex-none items-center gap-1 border-b border-line pl-1 pr-2 pt-[env(safe-area-inset-top)]">
+          <span className="pl-3 font-hand text-wordmark font-semibold leading-none text-ink">Tend</span>
+          <span className="flex-1" />
+          <IconButton name="archive" label="Archive" size={20} box={44} className="rounded-card" onClick={h.onArchive} />
+          <IconButton name="settings" label="Settings" size={20} box={44} className="rounded-card" onClick={h.onSettings} />
+        </div>
+        <button
+          type="button"
+          className={cx("mx-4 mb-1 mt-[10px] flex h-10 flex-none cursor-pointer items-center gap-2 rounded-[10px] border border-line bg-surface px-3 text-left text-[15px] text-faint", FOCUS_RING)}
+          onClick={h.onJump}
+        >
+          <Icon name="search" size={16} />
+          <span className="flex-1">Jump to…</span>
+        </button>
+        <div className="flex-none">
+          <NavRow icon="inbox" label="Inbox" chip={inbox} onPress={h.onInbox} phone />
+        </div>
+        {rows}
+      </section>
+    )
+  }
   return (
     <aside
       aria-label="Sidebar"
-      className="flex flex-none flex-col overflow-hidden border-r border-line bg-paper-deep px-2 pb-2 transition-[width] duration-[160ms] ease-out motion-reduce:transition-none"
+      data-slide-over={slideOver ? "" : undefined}
+      className={cx(
+        "flex flex-none flex-col overflow-hidden border-r border-line bg-paper-deep px-2 pb-2 transition-[width] duration-[160ms] ease-out motion-reduce:transition-none",
+        slideOver && "fixed inset-y-0 left-0 z-[var(--z-menu)] shadow-pop",
+      )}
       style={{ width: SIDEBAR_WIDTH }}
     >
       <WindowInset height={inset} />
@@ -196,77 +321,7 @@ export function Sidebar({
       </button>
       <NavRow icon="inbox" label="Inbox" chip={inbox} onPress={h.onInbox} bold={activeTab === "p:inbox"} />
       <NavRow icon="map" label="Home" onPress={h.onHome} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {sections.map((section) => (
-          <div key={section.contextId} className="mt-[6px]" data-sidebar-section={section.contextId}>
-            <SidebarSection
-              label={section.title}
-              icon={section.icon}
-              count={section.count}
-              {...(section.machine === undefined ? {} : { machine: section.machine })}
-              open={section.open}
-              add={section.add}
-              pending={section.pending}
-              menuOpen={openMenu === section.contextId}
-              onToggle={() => h.onToggleSection(section.contextId)}
-              onAdd={() => h.onAdd(section.contextId)}
-              onOpen={() => h.onOpenPage(section.contextId)}
-              onMore={(anchor) => h.onSectionMore(section.contextId, anchor)}
-              onContextMenu={(event) => h.onSectionMenu(section.contextId, event)}
-            />
-            {section.frame === null ? null : (
-              <FrameRow frame={section.frame} onRetry={() => h.onRetryFrame(section.contextId)} />
-            )}
-            {section.open
-              ? section.rows.map((row) => (
-                  <div key={row.tab}>
-                    <SidebarRow
-                      name={row.name}
-                      state={row.state}
-                      selected={row.tab === activeTab}
-                      {...(row.age === undefined ? {} : { age: row.age })}
-                      {...(row.title === undefined ? {} : { title: row.title })}
-                      {...(row.glyph === undefined ? {} : { glyph: row.glyph })}
-                      folds={row.children !== undefined}
-                      folded={folded.has(row.tab)}
-                      onFold={() => toggleFold(row.tab)}
-                      onOpen={(event) => h.onRow(row, event)}
-                      onContextMenu={(event) => h.onRowMenu(row, event)}
-                      onPointerDown={(event) => h.onRowPointerDown(row, event)}
-                    />
-                    {folded.has(row.tab) ? null : row.children?.map((child) => (
-                      <SidebarRow
-                        key={child.tab}
-                        name={child.name}
-                        state={child.state}
-                        selected={child.tab === activeTab}
-                        child
-                        {...(child.age === undefined ? {} : { age: child.age })}
-                        {...(child.title === undefined ? {} : { title: child.title })}
-                        {...(child.glyph === undefined ? {} : { glyph: child.glyph })}
-                        onOpen={(event) => h.onRow(child, event)}
-                        onContextMenu={(event) => h.onRowMenu(child, event)}
-                        onPointerDown={(event) => h.onRowPointerDown(child, event)}
-                      />
-                    ))}
-                  </div>
-                ))
-              : null}
-            {section.open && (section.hidden > 0 || section.expanded) ? (
-              <button
-                type="button"
-                className={cx(
-                  "block cursor-pointer rounded-chip border-0 bg-transparent pl-[26px] pt-[2px] text-left text-meta text-faint hover:text-muted",
-                  FOCUS_RING,
-                )}
-                onClick={() => h.onExpandSection(section.contextId, !section.expanded)}
-              >
-                {section.expanded ? "show less" : `+ ${section.hidden} more`}
-              </button>
-            ) : null}
-          </div>
-        ))}
-      </div>
+      {rows}
       <div className="mt-auto flex flex-none items-center gap-1 border-t border-line px-1 pt-[6px]">
         <IconButton name="archive" label="Archive" size={15} onClick={h.onArchive} />
         <IconButton name="settings" label="Settings" size={15} onClick={h.onSettings} />

@@ -5,10 +5,11 @@
  * press does is the sheet's (ui/src/boards/BoardCanvas.tsx).
  */
 
-import { useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react"
+import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
 import { Icon, ToolGlyph, type ToolName } from "./icons"
+import { Menu, type MenuItem } from "./overlays"
 import { FOCUS_RING, IconButton, StateDot } from "./primitives"
 
 /* ——— the selection island and its parts ——— */
@@ -173,6 +174,16 @@ export const TOOL_TITLE: Readonly<Record<ToolName, string>> = {
   eraser: "Eraser",
 }
 
+/** The phone's strip (page 3 M5): seven tools and a ⋯; the ⋯ sheet holds
+ *  the rest (diamond · ellipse · line · eraser · colour · undo · redo). */
+export const PHONE_STRIP_TOOLS: readonly ToolName[] = ["select", "hand", "smart", "rect", "arrow", "pencil", "text"]
+export const PHONE_STRIP_MORE: readonly ToolName[] = ["diamond", "ellipse", "line", "eraser"]
+/** Long-press on the phone's rect / arrow: the shapes behind them (h7). */
+const LONG_PRESS_ALT: Partial<Record<ToolName, readonly ToolName[]>> = { rect: ["diamond", "ellipse"], arrow: ["line"] }
+const LONG_PRESS_MS = 450
+/** Where the phone's strip stands: above the chat drawer (M5). */
+export const PHONE_STRIP_BOTTOM = 150
+
 export function ToolStrip({
   active,
   tools,
@@ -216,8 +227,90 @@ export function ToolStrip({
   /** Its distance from the sheet's bottom edge, px. */
   readonly bottom?: number
 }) {
-  const cell = touch ? "w-10 h-10 pt-0" : "w-[34px] h-9 pt-1"
+  const phone = companion === "phone"
+  const cell = phone ? "w-11 h-11 pt-0" : touch ? "w-10 h-10 pt-0" : "w-[34px] h-9 pt-1"
   const shown = tools === undefined ? TOOLS : TOOLS.filter(([tool]) => tools.includes(tool))
+  const [more, setMore] = useState(false)
+  const [alt, setAlt] = useState<ToolName | null>(null)
+  const hold = useRef<number | null>(null)
+  const pressTool = (tool: ToolName) => {
+    onPick?.(tool)
+    setAlt(null)
+    setMore(false)
+  }
+  if (phone) {
+    const moreItems: readonly MenuItem[] = [
+      ...PHONE_STRIP_MORE.map((tool) => ({ label: TOOL_TITLE[tool], onSelect: () => pressTool(tool), ...(tool === active ? { fact: "on" } : {}) })),
+      { label: `Colour · ${colour}`, choice: { value: colour, options: SWATCHES.map((name) => ({ value: name, label: name })), onChoose: (value: string) => { onPickColour?.(value as SwatchName); setMore(false) } } },
+      { label: "Undo", disabled: !canUndo, onSelect: () => { onUndo?.(); setMore(false) } },
+      { label: "Redo", disabled: !canRedo, onSelect: () => { onRedo?.(); setMore(false) } },
+    ]
+    const releaseHold = () => {
+      if (hold.current !== null) window.clearTimeout(hold.current)
+      hold.current = null
+    }
+    return (
+      <div
+        role="toolbar"
+        aria-label="Tools"
+        className="absolute left-1/2 z-[5] flex -translate-x-1/2 items-center gap-[2px] rounded-[12px] bg-surface p-1 shadow-pop"
+        style={{ bottom }}
+        data-companion={companion}
+      >
+        {shown.map(([tool]) => {
+          /* The shapes behind this cell, and whether one of them stands in
+             for it: the cell then wears that shape's glyph, pressed. */
+          const behind = LONG_PRESS_ALT[tool]
+          const standing = behind?.includes(active) ?? false
+          return (
+            <span key={tool} className="relative inline-flex">
+              <button
+                type="button"
+                aria-label={TOOL_TITLE[tool]}
+                title={TOOL_TITLE[tool]}
+                aria-pressed={tool === active || standing}
+                className={cx(
+                  "flex cursor-pointer items-center justify-center rounded-card border-0",
+                  cell,
+                  tool === active || standing ? "bg-selected text-ink" : "bg-transparent text-muted",
+                  FOCUS_RING,
+                )}
+                onPointerDown={() => {
+                  if (behind === undefined) return
+                  hold.current = window.setTimeout(() => {
+                    hold.current = null
+                    if (behind.length === 1) pressTool(behind[0]!)
+                    else setAlt(tool)
+                  }, LONG_PRESS_MS)
+                }}
+                onPointerUp={releaseHold}
+                onPointerLeave={releaseHold}
+                onClick={() => {
+                  if (alt !== null) return
+                  pressTool(tool)
+                }}
+              >
+                <ToolGlyph name={standing ? active : tool} size={20} />
+              </button>
+              {alt === tool && behind !== undefined ? (
+                <span role="group" aria-label={`${TOOL_TITLE[tool]} shapes`} className="absolute bottom-[calc(100%+8px)] left-1/2 flex -translate-x-1/2 gap-[2px] rounded-[12px] bg-surface p-1 shadow-pop">
+                  {behind.map((choice) => (
+                    <button key={choice} type="button" aria-label={TOOL_TITLE[choice]} className={cx("flex size-11 cursor-pointer items-center justify-center rounded-card border-0 bg-transparent text-muted", FOCUS_RING)} onClick={() => pressTool(choice)}>
+                      <ToolGlyph name={choice} size={20} />
+                    </button>
+                  ))}
+                </span>
+              ) : null}
+            </span>
+          )
+        })}
+        <span className="relative inline-flex">
+          <IconButton name="dots" label="More tools" size={20} box={44} className="rounded-card" active={more} onClick={() => setMore((open) => !open)} />
+          {more ? <Menu items={moreItems} title={{ label: "Tools" }} /> : null}
+        </span>
+      </div>
+    )
+  }
   return (
     <div
       role="toolbar"

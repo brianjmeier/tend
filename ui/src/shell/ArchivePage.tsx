@@ -6,7 +6,7 @@
 
 import { useState } from "react"
 
-import { Banner, cx, FOCUS_RING, Icon, Plate, Press } from "../kit"
+import { Banner, cx, FOCUS_RING, Icon, PageHeader, Plate, Press, type PaneNav } from "../kit"
 import type { TendBoardContext } from "../client"
 import { goalOfName } from "../session/names"
 import type { ArchiveRow, ArchiveSurface } from "./use-archive"
@@ -16,8 +16,14 @@ export function ArchivePage({
   contexts,
   onRestore,
   onRetry,
+  nav,
+  phone,
+  inset,
 }: {
   readonly surface: ArchiveSurface
+  readonly nav?: PaneNav
+  readonly phone?: boolean
+  readonly inset?: boolean
   readonly contexts: readonly TendBoardContext[]
   readonly onRestore: (row: ArchiveRow) => void
   readonly onRetry: () => void
@@ -37,28 +43,32 @@ export function ArchivePage({
             map.set(label, [...(map.get(label) ?? []), row])
             return map
           }, new Map())
+  const search = (
+    /* The search: the header's 180px field, or the phone's 40px field
+       under the bar (page 5 G2). */
+    <label
+      className={cx(
+        "flex items-center rounded-press border border-line text-faint",
+        phone ? "mx-4 mb-1 mt-[10px] h-10 flex-none gap-2 rounded-[10px] bg-surface px-3 text-[15px]" : "h-7 w-[180px] gap-[6px] px-2 text-note",
+      )}
+    >
+      <Icon name="search" size={phone ? 16 : 13} />
+      <input
+        aria-label="Search the archive"
+        className={cx("min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-ink outline-none placeholder:text-faint", phone ? "text-[15px]" : "text-note")}
+        placeholder="Search"
+        value={query}
+        onInput={(event) => setQuery((event.target as HTMLInputElement).value)}
+      />
+    </label>
+  )
   return (
     <>
-      <div className="flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-tauri-drag-region="">
-        <div className="min-w-0">
-          <div className="text-pane-title font-semibold text-ink">Archive</div>
-          <div className="text-meta text-muted">
-            {surface.phase === "ready" ? `${surface.rows.length} archived` : ""}
-          </div>
-        </div>
-        <span className="flex-1" data-tauri-drag-region="" />
-        <label className="flex h-7 w-[180px] items-center gap-[6px] rounded-press border border-line px-2 text-note text-faint">
-          <Icon name="search" size={13} />
-          <input
-            aria-label="Search the archive"
-            className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-note text-ink outline-none placeholder:text-faint"
-            placeholder="Search"
-            value={query}
-            onInput={(event) => setQuery((event.target as HTMLInputElement).value)}
-          />
-        </label>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      <PageHeader title="Archive" sub={surface.phase === "ready" ? `${surface.rows.length} archived` : ""} nav={nav} phone={phone} inset={inset}>
+        {phone ? null : search}
+      </PageHeader>
+      {phone ? search : null}
+      <div className={phone ? "min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]" : "min-h-0 flex-1 overflow-y-auto px-2 pb-2"}>
         {surface.phase === "failed" ? (
           <Banner tone="lost" onRetry={onRetry}>
             {surface.message}
@@ -84,16 +94,18 @@ export function ArchivePage({
                 key={row.key}
                 className={cx(
                   "group flex h-[38px] items-center gap-3 rounded-press border-b border-line pl-3 pr-2 hover:bg-hover",
+                  /* The phone's row (G2, g-q2 a): 44px, Restore always in view. */
+                  "phone:h-11 phone:gap-[10px] phone:rounded-none phone:border-0 phone:px-4",
                   FOCUS_RING,
                 )}
               >
-                <span className="text-muted">
-                  <Icon name={row.kind === "session" ? "leaf" : "shapes"} size={13} />
+                <span className="text-muted phone:text-faint">
+                  <Icon name={row.kind === "session" ? "leaf" : "shapes"} size={phone ? 14 : 13} />
                 </span>
-                <span className="min-w-0 flex-1 truncate text-row-title font-medium text-ink" title={row.kind === "session" ? row.id : row.boardId}>
+                <span className="min-w-0 flex-1 truncate text-row-title font-medium text-ink phone:text-[15px] phone:font-normal" title={row.kind === "session" ? row.id : row.boardId}>
                   {goalOfName(row.title)}
                 </span>
-                <span className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+                <span className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 phone:opacity-100">
                   <Press kind="quiet" size="sm" disabled={restoring !== null} onClick={() => onRestore(row)}>
                     {restoring === row.key ? "Restoring…" : "Restore"}
                   </Press>

@@ -26,15 +26,21 @@ import {
 export function SheetSplit({
   sheet,
   chat,
-  share = DRAWN_SHEET_SHARE,
+  share: givenShare = DRAWN_SHEET_SHARE,
   onShare,
   dock,
   fixedWidth,
   className,
+  drawer,
+  chatPx,
 }: {
   /** The sheet, or null while it is closed or out in a window. */
   readonly sheet: ReactNode | null
   readonly chat: ReactNode
+  /** The phone (page 3 M5): the sheet fills the pane and the chat is a
+   *  bottom DRAWER — folded, the handle line and the composer; pulled up,
+   *  the transcript takes 70% of the pane. */
+  readonly drawer?: { readonly open: boolean }
   /** The sheet's share of the pane along the divider's axis. */
   readonly share?: number
   readonly onShare?: (share: number) => void
@@ -42,6 +48,9 @@ export function SheetSplit({
   readonly dock?: { readonly name: string; readonly tooltip: string; readonly onBringBack?: () => void }
   /** The harness pins the pane's width (no layout in a test DOM). */
   readonly fixedWidth?: number
+  /** A fixed chat length while no share is remembered: the tablet's 340px
+   *  column beside the sheet (T1), its 300px under it (T3). */
+  readonly chatPx?: { readonly row: number; readonly column: number }
   readonly className?: string
 }) {
   const root = useRef<HTMLDivElement | null>(null)
@@ -62,8 +71,29 @@ export function SheetSplit({
   const orientation: DividerOrientation = orientationOf(size.width)
   const row = orientation === "row"
   const across = Math.max(0, (row ? size.width : size.height) - DIVIDER_PX)
+  const fixedChat = chatPx === undefined ? undefined : row ? chatPx.row : chatPx.column
+  const share = fixedChat !== undefined && across > fixedChat ? 1 - fixedChat / across : givenShare
   const px = across > 0 ? splitPx(share, across) : undefined
   const dragging = useRef<{ readonly start: number; readonly share: number } | null>(null)
+  if (sheet !== null && drawer !== undefined) {
+    return (
+      <div ref={root} data-sheet-split="" data-orientation="drawer" className={cx("relative flex min-h-0 min-w-0 flex-1", className)}>
+        <div data-sheet-side="" className="absolute inset-0 flex min-h-0 min-w-0 flex-col">
+          {sheet}
+        </div>
+        <div
+          data-chat-side=""
+          data-drawer={drawer.open ? "open" : "closed"}
+          className={cx(
+            "absolute inset-x-0 bottom-0 z-[7] flex flex-col rounded-t-[16px] bg-paper shadow-pop transition-[height] duration-[200ms] ease-out motion-reduce:transition-none",
+            drawer.open ? "h-[70%]" : "h-auto",
+          )}
+        >
+          {chat}
+        </div>
+      </div>
+    )
+  }
   return (
     <div
       ref={root}
