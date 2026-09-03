@@ -25,6 +25,7 @@ export {
 export {
   InboxRow,
   LinkedCard,
+  Plate,
   PrRow,
   Row,
   SidebarRow,

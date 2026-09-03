@@ -238,7 +238,7 @@ export function Confirm({
 }) {
   return (
     <div
-      className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-[rgb(0_0_0/22%)]"
+      className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-dialog-overlay"
       onClick={onCancel}
     >
       <div

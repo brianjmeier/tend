@@ -8,7 +8,7 @@ import type { ReactNode } from "react"
 
 import { cx } from "./cx"
 import { ToolGlyph, type ToolName } from "./icons"
-import { IconButton, StateDot } from "./primitives"
+import { FOCUS_RING, IconButton, StateDot } from "./primitives"
 
 /* ——— the selection island and its parts ——— */
 
@@ -64,7 +64,10 @@ export function IslandSwatch({
       className={cx(
         "size-[14px] cursor-pointer rounded-full border-0 p-0",
         SWATCH_BG[colour],
-        on && "shadow-[0_0_0_2px_var(--color-surface),0_0_0_3px_var(--color-ink)]",
+        on
+          ? "shadow-[0_0_0_2px_var(--color-surface),0_0_0_3px_var(--color-ink)]"
+          : "hover:shadow-[0_0_0_3px_var(--color-hover)]",
+        FOCUS_RING,
       )}
       onClick={onPick}
     />
@@ -89,8 +92,9 @@ export function IslandKey({
       aria-pressed={on}
       className={cx(
         "cursor-pointer rounded-chip border-0 px-[5px] py-[2px] font-mono text-fact",
-        on ? "bg-selected text-ink" : "bg-transparent text-muted",
+        on ? "bg-selected text-ink" : "bg-transparent text-muted hover:bg-hover",
         bold && "font-bold",
+        FOCUS_RING,
       )}
       onClick={onPick}
     >
@@ -112,8 +116,9 @@ export function IslandVerb({
     <button
       type="button"
       className={cx(
-        "cursor-pointer border-0 bg-transparent p-0 text-ui",
+        "cursor-pointer rounded-chip border-0 bg-transparent px-1 py-[2px] text-ui hover:bg-hover",
         danger ? "text-red" : "text-ink",
+        FOCUS_RING,
       )}
       onClick={onPress}
     >
@@ -180,7 +185,8 @@ export function ToolStrip({
           className={cx(
             "flex cursor-pointer flex-col items-center justify-center gap-px rounded-tab border-0",
             cell,
-            tool === active ? "bg-selected text-ink" : "bg-transparent text-muted",
+            tool === active ? "bg-selected text-ink" : "bg-transparent text-muted hover:bg-hover",
+            FOCUS_RING,
           )}
           onClick={() => onPick?.(tool)}
         >
@@ -194,7 +200,10 @@ export function ToolStrip({
       <button
         type="button"
         aria-label="Colour"
-        className="flex h-9 w-[34px] cursor-pointer flex-col items-center gap-px border-0 bg-transparent pt-[5px]"
+        className={cx(
+          "flex h-9 w-[34px] cursor-pointer flex-col items-center gap-px rounded-tab border-0 bg-transparent pt-[5px] hover:bg-hover",
+          FOCUS_RING,
+        )}
         onClick={onColour}
       >
         <span className="size-[14px] rounded-full bg-ink shadow-[0_0_0_2px_var(--color-surface),0_0_0_3px_var(--color-line-strong)]" />
@@ -240,7 +249,10 @@ export function ZoomPill({
     <div className="absolute right-[10px] top-[10px] z-[5] flex items-center gap-[2px] rounded-card bg-surface p-[3px] shadow-pop">
       <button
         type="button"
-        className="inline-flex h-6 cursor-pointer items-center border-0 bg-transparent px-2 text-note text-muted"
+        className={cx(
+          "inline-flex h-6 cursor-pointer items-center rounded-press border-0 bg-transparent px-2 text-note text-muted hover:bg-hover",
+          FOCUS_RING,
+        )}
         onClick={onFit}
       >
         fit
@@ -276,7 +288,8 @@ export function BoardTabs({
           aria-selected={board.active === true}
           className={cx(
             "inline-flex h-6 cursor-pointer items-center rounded-press border-0 px-[9px] text-note",
-            board.active ? "bg-selected font-medium text-ink" : "bg-transparent text-muted",
+            board.active ? "bg-selected font-medium text-ink" : "bg-transparent text-muted hover:bg-hover",
+            FOCUS_RING,
           )}
           onClick={() => onSelect?.(board.name)}
         >

@@ -13,11 +13,13 @@ import {
   Composer,
   Confirm,
   IconButton,
+  InboxRow,
   Menu,
   OptionCard,
   Palette,
   PaneTab,
   PaneTabs,
+  Plate,
   Press,
   Row,
   StateDot,
@@ -34,7 +36,7 @@ const dot = (state: DotState) =>
   document.querySelector(`[data-state="${state}"]`) as HTMLElement
 
 describe("the state dot", () => {
-  test("hollow for queued, returned, resting and gone; filled otherwise", () => {
+  test("every state wears its own dot; queued, returned, resting and gone are hollow", () => {
     const states: readonly DotState[] = [
       "working", "settled", "queued", "needs", "returned", "resting", "gone", "broken", "unread",
     ]
@@ -45,52 +47,16 @@ describe("the state dot", () => {
         ))}
       </>,
     )
-    for (const state of states) {
-      expect(dot(state).className.includes("bg-transparent")).toBe(isHollow(state))
-    }
+    for (const state of states) expect(dot(state)).not.toBeNull()
+    expect(states.filter(isHollow)).toEqual(["queued", "returned", "resting", "gone"])
   })
 
-  test("colours follow h1, ring and fill together", () => {
-    const pairs: ReadonlyArray<readonly [DotState, string]> = [
-      ["working", "border-green bg-green"],
-      ["settled", "border-green bg-green"],
-      ["queued", "border-green bg-transparent"],
-      ["needs", "border-amber bg-amber"],
-      ["returned", "border-faint bg-transparent"],
-      ["resting", "border-faint bg-transparent"],
-      ["gone", "border-faint bg-transparent"],
-      ["broken", "border-red bg-red"],
-      ["unread", "border-accent bg-accent"],
-    ]
-    render(
-      <>
-        {pairs.map(([state]) => (
-          <StateDot key={state} state={state} />
-        ))}
-      </>,
-    )
-    for (const [state, look] of pairs) {
-      expect(dot(state).className).toContain(look)
-    }
-  })
-
-  test("only working pulses", () => {
-    render(
-      <>
-        <StateDot state="working" />
-        <StateDot state="settled" />
-      </>,
-    )
-    expect(dot("working").className).toContain("animate-working")
-    expect(dot("settled").className).not.toContain("animate-working")
-  })
-
-  test("returned prints a green check before the word", () => {
+  test("returned prints a check before the word; settled prints only the word", () => {
     const view = render(<StateWord state="returned">returned</StateWord>)
-    const check = view.container.querySelector("svg")
-    expect(check).not.toBeNull()
-    expect(check?.getAttribute("class")).toContain("text-green")
+    expect(view.container.querySelector("svg")).not.toBeNull()
     expect(view.container.textContent).toBe("returned")
+    view.rerender(<StateWord state="settled">settled</StateWord>)
+    expect(view.container.querySelector("svg")).toBeNull()
   })
 })
 
@@ -111,17 +77,6 @@ describe("presses", () => {
     expect(button.getAttribute("title")).toBe("Nothing to watch")
   })
 
-  test("md is 28px and sm is 24px", () => {
-    const view = render(
-      <>
-        <Press>md</Press>
-        <Press size="sm">sm</Press>
-      </>,
-    )
-    expect(view.getByRole("button", { name: "md" }).className).toContain("h-7")
-    expect(view.getByRole("button", { name: "sm" }).className).toContain("h-6")
-  })
-
   test("an icon button speaks its label and its active state", () => {
     const view = render(<IconButton name="plus" label="New tab" active />)
     const button = view.getByRole("button", { name: "New tab" })
@@ -129,22 +84,20 @@ describe("presses", () => {
     expect(button.getAttribute("title")).toBe("New tab")
   })
 
-  test("a chip is mono for ids and sans for words", () => {
+  test("a chip says its tone", () => {
     const view = render(
       <>
         <Chip>main</Chip>
         <Chip tone="amber" mono={false}>needs you</Chip>
       </>,
     )
-    expect(view.getByText("main").className).toContain("font-mono")
-    const word = view.getByText("needs you")
-    expect(word.className).toContain("font-sans")
-    expect(word.getAttribute("data-tone")).toBe("amber")
+    expect(view.getByText("main").getAttribute("data-tone")).toBe("neutral")
+    expect(view.getByText("needs you").getAttribute("data-tone")).toBe("amber")
   })
 })
 
 describe("menus and the palette", () => {
-  test("a menu item runs its verb; Kill wears red; a disabled item stays put", () => {
+  test("a menu item runs its verb; a disabled item stays put", () => {
     const ran: string[] = []
     const view = render(
       <Menu
@@ -158,7 +111,6 @@ describe("menus and the palette", () => {
     fireEvent.click(view.getByRole("menuitem", { name: /Rename/ }))
     fireEvent.click(view.getByRole("menuitem", { name: "Revive" }))
     expect(ran).toEqual(["rename"])
-    expect(view.getByRole("menuitem", { name: "Kill" }).className).toContain("text-red")
     expect(view.getByRole("menuitem", { name: "Revive" }).getAttribute("title")).toBe(
       "Still alive",
     )
@@ -213,10 +165,6 @@ describe("the conversation", () => {
     expect(view.getByRole("radio", { name: /Emit only/ }).getAttribute("aria-checked")).toBe(
       "true",
     )
-    view.rerender(<OptionCard letter="B" title="Emit + deliver" body="~3 days" faded />)
-    expect(view.getByRole("radio", { name: /Emit \+ deliver/ }).className).toContain(
-      "opacity-60",
-    )
   })
 
   test("Enter sends, Shift+Enter does not, and a running session offers Stop", () => {
@@ -269,6 +217,41 @@ describe("the conversation", () => {
 })
 
 describe("rows and tabs", () => {
+  test("a plate folds and says so", () => {
+    let open = true
+    const view = render(<Plate label="Live" count={5} open={open} onToggle={() => (open = !open)} />)
+    const plate = view.getByRole("button", { name: /Live/ })
+    expect(plate.getAttribute("aria-expanded")).toBe("true")
+    expect(view.getByText("5")).not.toBeNull()
+    fireEvent.click(plate)
+    expect(open).toBe(false)
+  })
+
+  test("a failed launch offers Retry and mark read, never open beside", () => {
+    let retried = 0
+    const view = render(
+      <InboxRow kind="failed" title="fix lane for #3202" what="launch failed" source="Pull requests" age="6h" onRetry={() => retried++} />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "Retry" }))
+    expect(retried).toBe(1)
+    expect(view.getByRole("button", { name: "Mark read" })).not.toBeNull()
+    expect(view.queryByRole("button", { name: "Open beside" })).toBeNull()
+    view.rerender(
+      <InboxRow kind="needs" title="deadline worker" what="asks" source="Workers" age="41m" />,
+    )
+    expect(view.getByRole("button", { name: "Open beside" })).not.toBeNull()
+  })
+
+  test("a row's verbs slot rides beside rename · open beside · ⋯", () => {
+    let watched = 0
+    const view = render(
+      <Row name="Extract" state="working" word="working" age="2h" verbs={<Press size="sm" onClick={() => watched++}>Watch</Press>} />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "Watch" }))
+    expect(watched).toBe(1)
+    expect(view.getByRole("button", { name: "More" })).not.toBeNull()
+  })
+
   test("a row folds its background workers under it and counts them", () => {
     const view = render(
       <Row

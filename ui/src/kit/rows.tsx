@@ -11,20 +11,21 @@ import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
 import {
   Chip,
+  FOCUS_RING,
   IconButton,
   Press,
   StateDot,
-  StateWord,
   type LifeState,
 } from "./primitives"
 
 const isQuiet = (state: LifeState): boolean =>
   state === "resting" || state === "gone"
 
-/** Hover verbs: absent until the row is under the pointer or holds focus. */
-/* Verbs wait for the pointer; a coarse pointer (touch) has none, so they stay. */
+/** Hover verbs: absent until the row is under the pointer or holds focus.
+ *  On touch nothing hides behind hover — the same verbs live in the row's
+ *  ⋯ menu (h1, h7), so they never print always-on. */
 const HOVER_VERBS =
-  "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100"
+  "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
 
 /** The trailing verbs never open the row they sit on. */
 const keep = (event: { stopPropagation: () => void }) => event.stopPropagation()
@@ -42,10 +43,53 @@ function Fold({
       type="button"
       aria-label={open ? "Fold" : "Unfold"}
       aria-expanded={open}
-      className="flex cursor-pointer border-0 bg-transparent p-0 text-faint"
+      className={cx(
+        "flex cursor-pointer rounded-chip border-0 bg-transparent p-0 text-faint",
+        FOCUS_RING,
+      )}
       onClick={onToggle}
     >
       <Icon name={open ? "chevron_d" : "chevron_r"} size={12} />
+    </button>
+  )
+}
+
+/* ——— plates ——— */
+
+/** A group header in a list (Live · Resting · Needs you · Today): chevron ·
+ *  12px/500 sentence case · mono count; 28px; folds (h1, gen_s2.py plate,
+ *  gen_inbox.py). */
+export function Plate({
+  label,
+  count,
+  open = true,
+  onToggle,
+  className,
+}: {
+  readonly label: string
+  readonly count?: number
+  readonly open?: boolean
+  readonly onToggle?: () => void
+  readonly className?: string
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      className={cx(
+        "mt-2 flex h-7 w-full cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-[10px] text-left text-note font-medium text-muted hover:bg-hover",
+        FOCUS_RING,
+        className,
+      )}
+      onClick={onToggle}
+    >
+      <span className="text-faint">
+        <Icon name={open ? "chevron_d" : "chevron_r"} size={12} />
+      </span>
+      {label}
+      {count === undefined ? null : (
+        <span className="font-mono text-fact font-normal text-faint">{count}</span>
+      )}
     </button>
   )
 }
@@ -67,6 +111,9 @@ export type RowProps = {
   readonly open?: boolean
   readonly onToggle?: () => void
   readonly child?: boolean
+  /** More verbs for the hover slot, before ⋯ — the same verbs the ⋯ menu
+   *  offers, so touch (no hover) loses nothing. */
+  readonly verbs?: ReactNode
   readonly onOpen?: () => void
   readonly onRename?: () => void
   readonly onOpenBeside?: () => void
@@ -86,6 +133,7 @@ export function Row({
   open = true,
   onToggle,
   child,
+  verbs,
   onOpen,
   onRename,
   onOpenBeside,
@@ -120,7 +168,10 @@ export function Row({
             <button
               type="button"
               aria-expanded={open}
-              className="ml-2 inline-flex flex-none cursor-pointer items-center gap-1 whitespace-nowrap border-0 bg-transparent p-0 font-mono text-fact font-normal text-muted"
+              className={cx(
+                "ml-2 inline-flex flex-none cursor-pointer items-center gap-1 whitespace-nowrap rounded-chip border-0 bg-transparent p-0 font-mono text-fact font-normal text-muted hover:bg-hover",
+                FOCUS_RING,
+              )}
               onClick={(event) => {
                 keep(event)
                 onToggle?.()
@@ -145,6 +196,7 @@ export function Row({
         </span>
         <span className="text-right font-mono text-fact text-faint">{age}</span>
         <span className={cx("flex gap-px", !hovered && HOVER_VERBS)} onClick={keep}>
+          {verbs}
           <IconButton name="pencil" label="Rename" size={13} box={24} onClick={onRename} />
           <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
           <IconButton name="dots" label="More" size={13} box={24} onClick={onMore} />
@@ -177,6 +229,7 @@ export function PrRow({
   working,
   hovered,
   verb = "Watch",
+  verbs,
   onOpen,
   onVerb,
 }: {
@@ -188,6 +241,8 @@ export function PrRow({
   readonly working?: boolean
   readonly hovered?: boolean
   readonly verb?: string
+  /** More verbs for the hover slot (the ⋯ menu carries the same). */
+  readonly verbs?: ReactNode
   readonly onOpen?: () => void
   readonly onVerb?: () => void
 }) {
@@ -215,9 +270,13 @@ export function PrRow({
         </div>
       </div>
       <span
-        className={cx(hovered ? "contents" : "hidden group-hover:contents pointer-coarse:contents")}
+        className={cx(
+          "flex items-center gap-1",
+          hovered ? "" : "hidden group-hover:flex group-focus-within:flex",
+        )}
         onClick={keep}
       >
+        {verbs}
         <Press kind="quiet" size="sm" onClick={onVerb}>
           {verb}
         </Press>
@@ -251,7 +310,7 @@ export function SidebarSection({
   readonly onAdd?: () => void
 }) {
   return (
-    <div className="flex h-7 items-center gap-[7px] rounded-press px-2 text-ui font-semibold text-ink">
+    <div className="flex h-7 items-center gap-[7px] rounded-press px-2 text-ui font-semibold text-ink hover:bg-hover">
       <Fold open={open} onToggle={onToggle} />
       <span className="text-muted">
         <Icon name={icon} size={14} />
@@ -265,7 +324,10 @@ export function SidebarSection({
         <button
           type="button"
           aria-label={`Add to ${label}`}
-          className="flex cursor-pointer border-0 bg-transparent p-0 text-faint"
+          className={cx(
+            "flex cursor-pointer rounded-chip border-0 bg-transparent p-0 text-faint hover:bg-hover",
+            FOCUS_RING,
+          )}
           onClick={onAdd}
         >
           <Icon name="plus" size={12} />
@@ -383,9 +445,20 @@ export function SubagentRow({
           <Icon name="users" size={13} />
         </span>
         <span className="font-semibold text-ink">{name}</span>
-        <StateWord state={state} size={6} className="text-ui">
+        {/* dot · word — separate cells, so the row's 8px gap stands between
+            them as drawn (gen_s2.py subagent). */}
+        <StateDot state={state} size={6} />
+        <span className="whitespace-nowrap text-muted">
+          {state === "returned" ? (
+            <Icon
+              name="check"
+              size={12}
+              stroke={2.2}
+              className="mr-1 inline-block align-[-2px] text-green"
+            />
+          ) : null}
           {word} · {age}
-        </StateWord>
+        </span>
         <span className="min-w-0 flex-1 truncate font-hand text-hand text-muted">{hand}</span>
         <span className="flex gap-px">
           <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
@@ -397,7 +470,10 @@ export function SubagentRow({
           {children}
           <button
             type="button"
-            className="mt-[6px] flex h-[30px] w-full max-w-[420px] cursor-pointer items-center gap-1 rounded-[15px] border border-line-strong bg-card pl-[10px] pr-1 text-left"
+            className={cx(
+              "mt-[6px] flex h-[30px] w-full max-w-[420px] cursor-pointer items-center gap-1 rounded-[15px] border border-line-strong bg-card pl-[10px] pr-1 text-left hover:bg-hover",
+              FOCUS_RING,
+            )}
             onClick={onSteer}
           >
             <span className="flex-1 text-ui text-faint">Steer {name}…</span>
@@ -437,9 +513,11 @@ export function InboxRow({
   age,
   unread = true,
   hovered,
+  verbs,
   onOpen,
   onRead,
   onOpenBeside,
+  onRetry,
 }: {
   readonly kind: InboxKind
   readonly title: string
@@ -449,9 +527,13 @@ export function InboxRow({
   readonly age: string
   readonly unread?: boolean
   readonly hovered?: boolean
+  /** More verbs for the hover slot (the ⋯ menu carries the same). */
+  readonly verbs?: ReactNode
   readonly onOpen?: () => void
   readonly onRead?: () => void
   readonly onOpenBeside?: () => void
+  /** A failed launch's verb: Retry · mark read (h6). */
+  readonly onRetry?: () => void
 }) {
   const [icon, tone] = INBOX_ICON[kind]
   return (
@@ -481,9 +563,17 @@ export function InboxRow({
         </div>
         <div className="text-meta text-faint">{source}</div>
       </div>
-      <span className={cx("flex", !hovered && HOVER_VERBS)} onClick={keep}>
+      <span className={cx("flex items-center gap-1", !hovered && HOVER_VERBS)} onClick={keep}>
+        {verbs}
+        {kind === "failed" ? (
+          <Press kind="quiet" size="sm" onClick={onRetry}>
+            Retry
+          </Press>
+        ) : null}
         <IconButton name="check" label="Mark read" size={14} box={26} onClick={onRead} />
-        <IconButton name="split" label="Open beside" size={14} box={26} onClick={onOpenBeside} />
+        {kind === "failed" ? null : (
+          <IconButton name="split" label="Open beside" size={14} box={26} onClick={onOpenBeside} />
+        )}
       </span>
       <span className="font-mono text-fact text-faint">{age}</span>
     </div>

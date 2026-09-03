@@ -55,7 +55,7 @@ export function PaneTab({
         "-mb-px flex h-8 max-w-[260px] cursor-pointer items-center gap-[7px] whitespace-nowrap rounded-t-tab border px-[10px] text-ui font-medium",
         active
           ? "border-line border-b-surface bg-surface text-ink"
-          : "border-transparent bg-transparent text-muted",
+          : "border-transparent bg-transparent text-muted hover:bg-hover",
         FOCUS_RING,
       )}
       onClick={onSelect}
