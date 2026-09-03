@@ -14,6 +14,8 @@ import type {
   TendBoardMachinePin,
   TendBoardSession,
 } from "../client"
+import { goalOfName } from "../session/names"
+import { parentsOf } from "../session/subagents"
 import { deskTab, sessionTab } from "./tab-id"
 
 export const SIDEBAR_ROW_BUDGET = 6
@@ -27,6 +29,8 @@ export type SidebarRowModel = {
   readonly sessionId?: string
   /** shapes while the session has a board; external while it is detached. */
   readonly glyph?: "shapes" | "external"
+  /** Background workers under this session, folded as indented rows (h2). */
+  readonly children?: readonly SidebarRowModel[]
 }
 
 export type SidebarSectionModel = {
@@ -181,18 +185,31 @@ export const sidebarSections = ({
 }): readonly SidebarSectionModel[] =>
   contexts.map((context) => {
     const prs = prRowsOf(context.draw)
+    /* The roster names each child's parent: children ride under it and
+       do not count (h2). */
+    const parents = parentsOf(context.draw)
+    const known = new Set(context.sessions.map((session) => session.id))
+    const rowOf = (session: TendBoardSession): SidebarRowModel => ({
+      tab: sessionTab(session.id),
+      name: session.displayName.length > 0 ? goalOfName(session.displayName) : session.id,
+      state: sessionState(session),
+      sessionId: session.id,
+      ...(session.conversation?.boards !== undefined && Object.keys(session.conversation.boards).length > 0
+        ? { glyph: detachedSessionIds.has(session.id) ? "external" : "shapes" }
+        : {}),
+    })
+    const isChild = (session: TendBoardSession): boolean => {
+      const parent = parents.get(session.id)
+      return parent !== undefined && parent !== session.id && known.has(parent)
+    }
     const rows: SidebarRowModel[] =
       prs === null
-        ? context.sessions.map((session) => ({
-            tab: sessionTab(session.id),
-            name: session.displayName.length > 0 ? session.displayName : session.id,
-            state: sessionState(session),
-            sessionId: session.id,
-            ...(session.conversation?.boards !== undefined &&
-            Object.keys(session.conversation.boards).length > 0
-              ? { glyph: detachedSessionIds.has(session.id) ? "external" : "shapes" }
-              : {}),
-          }))
+        ? context.sessions
+            .filter((session) => !isChild(session))
+            .map((session) => {
+              const children = context.sessions.filter((child) => isChild(child) && parents.get(child.id) === session.id).map(rowOf)
+              return children.length === 0 ? rowOf(session) : { ...rowOf(session), children }
+            })
         : prs.map((row) => ({
             tab: deskTab(context.id, String(row.number)),
             name: prName(row),

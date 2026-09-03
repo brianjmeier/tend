@@ -1,0 +1,238 @@
+/**
+ * The session surface, driven the way a hand drives it (h12 flow 4): Enter
+ * sends, ⇧Enter breaks the line, Tab queues only while a run is live, an
+ * ask is answered by pressing its card (or ↓ ↵), the placeholder follows
+ * the rule, a resting session shows Revive where the composer was, the
+ * fork pencil hands the words back, and a delegated child prints where it
+ * happened.
+ */
+
+import "../test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { createFakeTendClient, type TendBoardContext, type TendBoardSession, type TendChatPort } from "../client"
+import { SessionSurface } from "./SessionSurface"
+
+afterEach(cleanup)
+
+const session = (id: string, alive = true): TendBoardSession => ({
+  id,
+  displayName: "Extract Sprint",
+  alive,
+  machine: "dev-brian",
+  terminal: "pi",
+  mail: { revision: 0, count: 0 },
+  card: { context: null, agent: null },
+  conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
+})
+
+const context = (draw: unknown = null): TendBoardContext => ({
+  id: "workers",
+  title: "Workers",
+  updatedRevision: 0,
+  draw,
+  view: null,
+  pendingVersion: null,
+  sessions: [session("s1")],
+  frame: null,
+})
+
+type Snapshot = Record<string, unknown>
+
+/** A stream that says hello and snapshots once; the verbs are recorded. */
+const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: unknown[]; forks: string[]; aborts: number }, byId: Readonly<Record<string, Snapshot>> = {}): TendChatPort => ({
+  subscribe: (id, handlers) => {
+    queueMicrotask(() => {
+      handlers.onLine({ kind: "hello", epoch: 1 })
+      handlers.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, model: { name: "Kimi K3" }, thinkingLevel: "high", ...(byId[id] ?? snapshot) } })
+    })
+    return () => {}
+  },
+  transcript: async () => ({}),
+  prompt: async (_id, input) => {
+    spoken.prompts.push(input)
+  },
+  fork: async (_id, entryId) => {
+    spoken.forks.push(entryId)
+    return { cancelled: false, text: "the original words\n\n[tend board]\nrect a" }
+  },
+  abort: async () => {
+    spoken.aborts += 1
+  },
+  respond: async (_id, requestId, response) => {
+    if (response !== null && typeof response === "object" && "value" in response && response.value === "refuse me") throw new Error("the daemon said no")
+    spoken.responses.push({ requestId, response })
+  },
+  configure: async () => {},
+  agentInfo: async () => ({ commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: ["low", "high"] } }),
+})
+
+const mount = (snapshot: Snapshot, options: { alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[] } = {}) => {
+  const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0 }
+  const client = createFakeTendClient(
+    { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context(options.draw)] } },
+    { chat: chatPort(snapshot, spoken, options.byId), sessions: { ...neverVerbs, revive: async () => {} } },
+  )
+  const view = render(
+    <SessionSurface client={client} session={session("s1", options.alive)} context={context(options.draw)} sessions={new Map([session("s1", options.alive), ...(options.also ?? [])].map((entry) => [entry.id, entry]))} now={() => Date.parse("2026-09-03T12:00:00Z")} />,
+  )
+  return { view, spoken }
+}
+
+const neverVerbs = {
+  kill: async () => {},
+  revive: async () => {},
+  move: async () => {},
+  archive: async () => {},
+  restore: async () => {},
+  rename: async () => {},
+  send: async () => {},
+  messages: async (_id: string, afterRevision: number) => ({ messages: [], nextRevision: afterRevision }),
+  archived: async () => [],
+}
+
+const field = (view: ReturnType<typeof render>) => view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
+
+describe("the composer", () => {
+  test("Enter sends; ⇧Enter does not; the placeholder is Message…", async () => {
+    const { view, spoken } = mount({ status: "idle", messages: [] })
+    await waitFor(() => expect(view.getByText("settled")).toBeDefined())
+    const box = field(view)
+    expect(box.placeholder).toBe("Message…")
+    fireEvent.input(box, { target: { value: "hello" } })
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true })
+    expect(spoken.prompts).toEqual([])
+    fireEvent.keyDown(box, { key: "Enter" })
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "hello" }]))
+    expect(box.value).toBe("")
+  })
+
+  test("Tab queues the draft as a follow-up only while a run is live; idle it does nothing", async () => {
+    const live = mount({ status: "running", messages: [{ role: "user", content: "go" }] })
+    await waitFor(() => expect(live.view.getByRole("button", { name: "Stop" })).toBeDefined())
+    fireEvent.input(field(live.view), { target: { value: "later" } })
+    fireEvent.keyDown(field(live.view), { key: "Tab" })
+    await waitFor(() => expect(live.spoken.prompts).toEqual([{ message: "later", mode: "followUp" }]))
+    /* The queued row prints under the live work with its chip. */
+    await waitFor(() => expect(live.view.getByText("follow-up")).toBeDefined())
+    cleanup()
+
+    const idle = mount({ status: "idle", messages: [] })
+    await waitFor(() => expect(idle.view.getByText("settled")).toBeDefined())
+    fireEvent.input(field(idle.view), { target: { value: "now" } })
+    fireEvent.keyDown(field(idle.view), { key: "Tab" })
+    expect(idle.spoken.prompts).toEqual([])
+    expect(field(idle.view).value).toBe("now")
+  })
+
+  test("Esc aborts a live run from the composer; the stop mark stands in for send", async () => {
+    const { view, spoken } = mount({ status: "running", messages: [] })
+    await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeDefined())
+    expect(view.queryByRole("button", { name: "Send" })).toBeNull()
+    fireEvent.keyDown(field(view), { key: "Escape" })
+    await waitFor(() => expect(spoken.aborts).toBe(1))
+  })
+})
+
+describe("an ask as option cards", () => {
+  const ask = {
+    status: "idle",
+    messages: [{ role: "assistant", content: [{ type: "text", text: "Pick one." }] }],
+    pendingRequests: [{ id: "r1", method: "select", options: ["Emit only — ~1 day", "Emit + deliver — ~3 days"], default: "Emit only — ~1 day" }],
+  }
+
+  test("the card is the answer; the chosen card keeps its ring and the other fades; the placeholder says so", async () => {
+    const { view, spoken } = mount(ask)
+    await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
+    expect(field(view).placeholder).toBe("Answer, or steer…")
+    expect(view.getByText("lean")).toBeDefined()
+    fireEvent.click(view.getAllByRole("radio")[1]!)
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r1", response: { value: "Emit + deliver — ~3 days" } }]))
+    await waitFor(() => expect(view.getAllByRole("radio")[1]!.getAttribute("aria-checked")).toBe("true"))
+    expect(view.getAllByRole("radio")[0]!.className).toContain("opacity-60")
+    expect(field(view).placeholder).toBe("Message…")
+  })
+
+  test("a refused answer leaves the ask open and toasts", async () => {
+    const { view, spoken } = mount({ ...ask, pendingRequests: [{ id: "r2", method: "select", options: ["refuse me", "other"] }] })
+    await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
+    fireEvent.click(view.getAllByRole("radio")[0]!)
+    await waitFor(() => expect(view.getByRole("status").textContent).toContain("the daemon said no"))
+    expect(spoken.responses).toEqual([])
+    expect(view.getAllByRole("radio")[0]!.getAttribute("aria-checked")).toBe("false")
+  })
+
+  test("↓ walks the cards and a letter jumps; ↵ answers the focused card", async () => {
+    const { view, spoken } = mount(ask)
+    await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
+    const group = view.getByRole("radiogroup")
+    fireEvent.keyDown(group, { key: "ArrowDown" })
+    fireEvent.keyDown(group, { key: "ArrowDown" })
+    await waitFor(() => expect(document.activeElement).toBe(view.getAllByRole("radio")[1]))
+    fireEvent.keyDown(group, { key: "a" })
+    await waitFor(() => expect(document.activeElement).toBe(view.getAllByRole("radio")[0]))
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" })
+    fireEvent.click(document.activeElement as HTMLElement)
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r1", response: { value: "Emit only — ~1 day" } }]))
+  })
+})
+
+describe("the transcript", () => {
+  test("a resting session is read-only under a Revive press", async () => {
+    const { view } = mount({ status: "idle", messages: [{ role: "user", content: "earlier words" }] }, { alive: false })
+    await waitFor(() => expect(view.getByRole("button", { name: /Revive/ })).toBeDefined())
+    expect(view.queryByRole("textbox", { name: "Message" })).toBeNull()
+  })
+
+  test("the fork pencil on a user turn hands the original words back to the composer", async () => {
+    const { view, spoken } = mount({
+      status: "idle",
+      messages: [{ role: "user", content: "the original words" }, { role: "assistant", content: [{ type: "text", text: "ok" }] }],
+      messageEntryIds: ["e1", null],
+      forkMessages: [{ entryId: "e1", text: "the original words" }],
+    })
+    await waitFor(() => expect(view.getByRole("button", { name: "Fork from here" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Fork from here" }))
+    await waitFor(() => expect(spoken.forks).toEqual(["e1"]))
+    await waitFor(() => expect(field(view).value).toBe("the original words"))
+  })
+
+  test("a delegated child prints under the turn that delegated it, open while live, with its steer line", async () => {
+    const draw = {
+      workers: [
+        { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
+        { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: "2026-09-03T11:46:00Z" },
+      ],
+    }
+    const { view, spoken } = mount(
+      {
+        status: "running",
+        messages: [
+          { role: "user", content: "split the work" },
+          { role: "assistant", content: [{ type: "toolCall", id: "t1", name: "tend", arguments: { command: "actions.workers.delegate", input: { goal: "rank the boxes" } } }], stopReason: "toolUse" },
+          { role: "toolResult", toolCallId: "t1", toolName: "tend", content: [{ type: "text", text: JSON.stringify({ slot: "c" }) }] },
+          { role: "assistant", content: [{ type: "text", text: "Delegated." }] },
+        ],
+      },
+      {
+        draw,
+        also: [{ ...session("c1"), displayName: "rank the boxes", conversation: { ...session("c1").conversation!, status: "running" } }],
+        byId: { c1: { status: "running", messages: [{ role: "user", content: "rank the boxes" }, { role: "assistant", content: [{ type: "text", text: "Ranking now." }] }] } },
+      },
+    )
+    const row = await waitFor(() => view.container.querySelector("[data-subagent='rank the boxes']") as HTMLElement)
+    expect(within(row).getByText("working · 14m")).toBeDefined()
+    /* The child's body: its agent turn, never the goal it was handed. */
+    await waitFor(() => expect(within(row).getByText("Ranking now.")).toBeDefined())
+    expect(within(row.querySelector(".border-l-2") as HTMLElement).queryByText("rank the boxes")).toBeNull()
+    const steer = within(row).getByRole("textbox", { name: "Steer rank the boxes" })
+    fireEvent.input(steer, { target: { value: "faster" } })
+    fireEvent.keyDown(steer, { key: "Enter" })
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "faster" }]))
+    /* The row stands after 'Delegated.', at the end of the delegating turn. */
+    const delegated = view.getByText("Delegated.")
+    expect(delegated.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})

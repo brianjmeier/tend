@@ -372,7 +372,7 @@ const ConnectedChatPanel = ({
            claimed the key (the palette's dismiss preventDefaults first). */
         if (e.key === "Escape" && running && !e.defaultPrevented) {
           e.preventDefault()
-          void controller.abort()
+          void controller.abort().catch(() => {})
         }
       }}
     >
@@ -387,7 +387,7 @@ const ConnectedChatPanel = ({
       <AnnotationContext.Provider value={annotationPort}>
         <ChatTranscript
           model={model}
-          respond={(requestId, response) => void controller.respond(requestId, response)}
+          respond={(requestId, response) => void controller.respond(requestId, response).catch(() => {})}
           {...(busy ? {} : { onEdit: editAt })}
         />
       </AnnotationContext.Provider>
@@ -417,7 +417,7 @@ const ConnectedChatPanel = ({
           setInfoAttempt((attempt) => attempt + 1)
         }}
         onFork={forkAt}
-        onAbort={() => void controller.abort()}
+        onAbort={() => void controller.abort().catch(() => {})}
         onCycleModel={cycleModel}
         onCycleThinking={cycleThinking}
         onChooseModel={chooseModel}

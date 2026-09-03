@@ -145,14 +145,21 @@ export function PaneTabs({
       data-pane-strip=""
       onKeyDown={onKeyDown}
       className={cx(
-        "flex h-10 flex-none items-end gap-[2px] border-b border-line bg-paper px-2 pt-2",
+        "flex h-10 flex-none items-end border-b border-line bg-paper px-2 pt-2",
         className,
       )}
     >
-      {children}
-      <IconButton name="plus" label="New tab" size={13} box={26} className="mb-[3px]" onClick={onAdd} />
-      <span className="flex-1" />
-      <div className="mb-[3px] flex gap-px">
+      {/* The tabs scroll sideways past the width (ledger 52); the 33px box
+          with its 1px bottom padding keeps the active tab's -1px overlap of
+          the strip's line inside the scroller. */}
+      <div
+        data-pane-tabs=""
+        className="-mb-px flex h-[33px] min-w-0 flex-1 items-end gap-[2px] overflow-x-auto overflow-y-hidden pb-px [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {children}
+        <IconButton name="plus" label="New tab" size={13} box={26} className="mb-[3px]" onClick={onAdd} />
+      </div>
+      <div className="mb-[3px] ml-[2px] flex flex-none gap-px">
         <IconButton name="split" label="Split right" size={14} box={26} onClick={onSplit} />
         <IconButton
           name="dots"

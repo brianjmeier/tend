@@ -476,7 +476,12 @@ export function Shell({
     !preferences.closedBoardSessionIds.has(session.id)
   const toggleSheet = (sessionId: string) => {
     const found = sessionsById.get(sessionId)
-    if (found?.session.conversation === undefined) return
+    if (found === undefined) return
+    if (found.session.conversation === undefined) {
+      /* h8: a refusal is a toast, never silence. */
+      toast(found.session.alive ? "This session has no conversation to draw on" : "Revive the session to open its board")
+      return
+    }
     if (sheetOpen(found.session)) {
       closeBoardWorkspace(sessionId)
       return
@@ -666,7 +671,10 @@ export function Shell({
       target.kind === "edge"
         ? splitTileWith(standing, target.path, target.edge, tabId, target.rect)
         : placeTab(standing, tabId, target.path, target.beforeTabId)
-    if (next === null) return
+    if (next === null) {
+      if (target.kind === "edge") toast("Too narrow to split")
+      return
+    }
     if (next !== standing) writeTree(next)
     focusTab(tabId)
   })

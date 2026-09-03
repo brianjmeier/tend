@@ -5,7 +5,7 @@
  * geometry — the shell measures, this decides.
  */
 
-import { TILE_MIN_HEIGHT, TILE_MIN_WIDTH, type SplitEdge } from "../workspace-layout"
+import type { SplitEdge } from "../workspace-layout"
 
 export type Rect = {
   readonly left: number
@@ -63,11 +63,11 @@ export const dropTargetAt = (
     { edge: "bottom" as SplitEdge, distance: rect.top + rect.height - point.y },
   ].sort((a, b) => a.distance - b.distance)[0]!
   const onlyTab = pane.tabIds.length === 1 && pane.tabIds[0] === draggedId
+  /* The edge band paints whatever the pane's width: a split the floor
+     refuses is refused at the drop with a toast, like ⌘\ — the gesture is
+     never quietly turned into another verb (ledger 44). */
   if (nearest.distance <= edgeThreshold(rect) && !onlyTab) {
-    const row = nearest.edge === "left" || nearest.edge === "right"
-    const across = row ? rect.width : rect.height
-    const floor = row ? TILE_MIN_WIDTH : TILE_MIN_HEIGHT
-    if (across >= floor * 2) return { kind: "edge", path: pane.path, edge: nearest.edge, rect }
+    return { kind: "edge", path: pane.path, edge: nearest.edge, rect }
   }
   return { kind: "strip", path: pane.path, rect }
 }

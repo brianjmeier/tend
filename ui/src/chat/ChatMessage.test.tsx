@@ -101,7 +101,7 @@ describe("annotating from the tool card", () => {
   test("without a port the diff is the plain diff — nothing to click", () => {
     const view = render(<ToolCallCard tool={edit()} />)
     fireEvent.click(view.container.querySelector(".chat-tool__head")!)
-    expect(view.container.querySelectorAll(".chat-diff__line")).toHaveLength(8)
+    expect(view.container.querySelectorAll("[data-diff-line]")).toHaveLength(8)
     expect(view.queryByRole("button", { name: /Annotate line/ })).toBeNull()
   })
 

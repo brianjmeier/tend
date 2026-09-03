@@ -4,7 +4,13 @@
  * user / trace / para / composer and lib.py option_card.
  */
 
-import { useState, type KeyboardEvent, type ReactNode } from "react"
+import {
+  useState,
+  type ClipboardEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+} from "react"
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
@@ -17,13 +23,16 @@ import {
   type DotState,
 } from "./primitives"
 
-export type TraceKind = "think" | "bash" | "read" | "mcp"
+export type TraceKind = "think" | "bash" | "read" | "mcp" | "edit" | "web" | "board"
 
 const TRACE_ICON: Readonly<Record<TraceKind, IconName>> = {
   think: "brain",
   bash: "terminal",
   read: "file",
   mcp: "wrench",
+  edit: "pencil",
+  web: "external",
+  board: "shapes",
 }
 
 /** A 24px trace row: chevron · icon · verb · mono arg; folds open with a
@@ -32,6 +41,8 @@ export function Trace({
   kind,
   label,
   arg,
+  word,
+  tone,
   open,
   children,
   onToggle,
@@ -39,18 +50,32 @@ export function Trace({
   readonly kind: TraceKind
   readonly label: string
   readonly arg?: string
+  /** A last word on the row — 'running', 'failed', '+12 −3'. */
+  readonly word?: ReactNode
+  /** failed = the word and the rule in red. */
+  readonly tone?: "error"
   readonly open?: boolean
   readonly children?: ReactNode
   readonly onToggle?: () => void
 }) {
   const foldable = onToggle !== undefined
   return (
-    <div>
+    <div data-trace={kind}>
       <div
         role={foldable ? "button" : undefined}
         aria-expanded={foldable ? open === true : undefined}
-        className="flex h-6 cursor-pointer items-center gap-2 text-note text-muted"
+        tabIndex={foldable ? 0 : undefined}
+        className={cx(
+          "flex h-6 items-center gap-2 rounded-chip text-note text-muted",
+          foldable && "cursor-pointer",
+          FOCUS_RING,
+        )}
         onClick={onToggle}
+        onKeyDown={(event) => {
+          if (!foldable || (event.key !== "Enter" && event.key !== " ")) return
+          event.preventDefault()
+          onToggle()
+        }}
       >
         <span className="text-faint">
           <Icon name={open ? "chevron_d" : "chevron_r"} size={11} />
@@ -58,19 +83,68 @@ export function Trace({
         <Icon name={TRACE_ICON[kind]} size={12} />
         <span className="font-medium">{label}</span>
         <span className="truncate font-mono text-fact text-faint">{arg}</span>
+        {word === undefined ? null : (
+          <span className={cx("flex-none font-mono text-fact", tone === "error" ? "text-red" : "text-faint")}>
+            {word}
+          </span>
+        )}
       </div>
       {open && children !== undefined ? (
-        <div className="ml-[5px] border-l-2 border-line-strong pl-3">{children}</div>
+        <div className={cx("ml-[5px] border-l-2 pl-3", tone === "error" ? "border-red" : "border-line-strong")}>
+          {children}
+        </div>
       ) : null}
     </div>
   )
 }
 
-export function UserTurn({ children }: { readonly children: ReactNode }) {
+/** A user turn: a paper-deep block, right-aligned; the fork pencil only on
+ *  hover (h3). A queued turn is outlined, not filled, and wears its chip. */
+export function UserTurn({
+  children,
+  queued,
+  pending,
+  onFork,
+}: {
+  readonly children: ReactNode
+  /** Submitted, not read: steer = after the current tool call; follow-up =
+   *  once the turn settles. */
+  readonly queued?: "steer" | "follow-up"
+  /** Sent, not yet echoed by the daemon. */
+  readonly pending?: boolean
+  readonly onFork?: () => void
+}) {
   return (
-    <div className="mb-[10px] mt-[6px] flex justify-end">
-      <div className="max-w-[88%] rounded-pane bg-paper-deep px-3 py-2 text-prose leading-[1.5] text-ink">
+    <div
+      className="group mb-[10px] mt-[6px] flex items-start justify-end gap-1"
+      data-queued={queued}
+    >
+      {onFork === undefined ? null : (
+        <IconButton
+          name="pencil"
+          label="Fork from here"
+          size={13}
+          box={24}
+          className="mt-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+          onClick={onFork}
+        />
+      )}
+      <div
+        className={cx(
+          "max-w-[88%] rounded-pane px-3 py-2 text-prose leading-[1.5] text-ink",
+          queued === undefined ? "bg-paper-deep" : "border border-line-strong bg-transparent",
+          queued === "follow-up" && "border-dashed",
+          pending && "opacity-60",
+        )}
+      >
         {children}
+        {queued === undefined ? null : (
+          <span className="ml-2 inline-flex align-[-3px]">
+            <Chip tone="accent" mono={false}>
+              {queued}
+            </Chip>
+          </span>
+        )}
       </div>
     </div>
   )
@@ -90,23 +164,32 @@ export function OptionCard({
   lean,
   chosen,
   faded,
+  focused,
+  id,
   onAnswer,
+  onFocus,
 }: {
   readonly letter: string
   readonly title: string
-  readonly body: string
+  readonly body?: string
   /** The agent's lean wears a chip. */
   readonly lean?: boolean
   readonly chosen?: boolean
   /** Another card was chosen. */
   readonly faded?: boolean
+  /** The keyboard's card among its siblings (↑↓, a letter). */
+  readonly focused?: boolean
+  readonly id?: string
   readonly onAnswer?: () => void
+  readonly onFocus?: () => void
 }) {
   return (
     <button
       type="button"
       role="radio"
+      id={id}
       aria-checked={chosen === true}
+      tabIndex={focused === false ? -1 : 0}
       className={cx(
         "my-[6px] flex w-full cursor-pointer items-start gap-[10px] rounded-card border bg-card px-3 py-[9px] text-left",
         chosen
@@ -116,6 +199,7 @@ export function OptionCard({
         FOCUS_RING,
       )}
       onClick={onAnswer}
+      onFocus={onFocus}
     >
       <span className="pt-[2px]">
         <span
@@ -139,7 +223,9 @@ export function OptionCard({
             </span>
           ) : null}
         </span>
-        <span className="mt-[2px] block text-ui leading-[1.45] text-muted">{body}</span>
+        {body === undefined ? null : (
+          <span className="mt-[2px] block text-ui leading-[1.45] text-muted">{body}</span>
+        )}
       </span>
     </button>
   )
@@ -153,15 +239,26 @@ export function Composer({
   level,
   primary,
   running,
+  disabled,
   state,
   word,
   facts = [],
+  above,
+  chips,
+  float,
+  more,
+  textareaRef,
+  modelOpen,
+  levelOpen,
   onSend,
   onFollowUp,
   onStop,
   onAttach,
   onModel,
   onLevel,
+  onMore,
+  onKeyDown,
+  onPaste,
   padding = "px-4 pb-[6px] pt-2",
 }: {
   /** 'Message…' everywhere; 'Answer, or steer…' while the session needs
@@ -174,10 +271,23 @@ export function Composer({
   /** A verb in place of the send circle (the desk's Fix). */
   readonly primary?: string
   readonly running?: boolean
+  readonly disabled?: boolean
   readonly state: DotState
   readonly word: string
-  /** The print line's facts after the state: MCP n · LSP on/off · ctx/cost. */
+  /** The print line's facts after the state: ctx/cost … */
   readonly facts?: readonly string[]
+  /** Above the card: the sheet's selection chip. */
+  readonly above?: ReactNode
+  /** Inside the card, above the words: attachment and stash chips. */
+  readonly chips?: ReactNode
+  /** What floats over the card's top edge: a menu, the slider, the slash
+   *  rows, the fork picker. */
+  readonly float?: ReactNode
+  /** The print line's ⋯ (extension facts), while open. */
+  readonly more?: ReactNode
+  readonly textareaRef?: Ref<HTMLTextAreaElement>
+  readonly modelOpen?: boolean
+  readonly levelOpen?: boolean
   readonly onSend?: () => void
   /** ⌘↵ while a run is live: queue the draft for after the turn (h3). */
   readonly onFollowUp?: () => void
@@ -185,23 +295,34 @@ export function Composer({
   readonly onAttach?: () => void
   readonly onModel?: () => void
   readonly onLevel?: () => void
+  readonly onMore?: () => void
+  /** The field's keys, when the caller owns them (the session surface). */
+  readonly onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void
+  readonly onPaste?: (event: ClipboardEvent<HTMLTextAreaElement>) => void
   /** The room around the card; the pane's default is 16px sides. */
   readonly padding?: string
 }) {
   const [draft, setDraft] = useState("")
   const text = value ?? draft
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+  const defaultKeys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return
     event.preventDefault()
     if (event.metaKey && running) (onFollowUp ?? onSend)?.()
     else onSend?.()
   }
   return (
-    <div className={cx("mt-auto", padding)}>
-      <div className="rounded-pane border border-line-strong bg-card shadow-card">
+    <div className={cx("relative mt-auto", padding)} data-composer="">
+      {above}
+      {float === undefined ? null : (
+        <div className="absolute bottom-full left-4 right-4 z-[3] mb-1">{float}</div>
+      )}
+      <div className={cx("rounded-pane border border-line-strong bg-card shadow-card", disabled && "opacity-40")}>
+        {chips}
         <textarea
+          ref={textareaRef}
           aria-label="Message"
           rows={1}
+          disabled={disabled}
           placeholder={placeholder}
           value={text}
           /* onInput and the capture phase: both fire where React's
@@ -211,15 +332,16 @@ export function Composer({
             setDraft(next)
             onChange?.(next)
           }}
-          onKeyDownCapture={onKeyDown}
-          className="block w-full resize-none border-0 bg-transparent px-3 pb-[2px] pt-[10px] font-sans text-prose leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint"
+          onKeyDownCapture={onKeyDown ?? defaultKeys}
+          onPaste={onPaste}
+          className="block max-h-[40vh] w-full resize-none border-0 bg-transparent px-3 pb-[2px] pt-[10px] font-sans text-prose leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint"
         />
         <div className="flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
-          <IconButton name="paperclip" label="Attach" size={14} onClick={onAttach} />
-          <Press kind="ghost" size="sm" onClick={onModel}>
+          <IconButton name="paperclip" label="Attach" size={14} onClick={onAttach} disabled={disabled} />
+          <Press kind="ghost" size="sm" onClick={onModel} className={cx(modelOpen && "bg-selected")} title="Model">
             {model}
           </Press>
-          <Press kind="ghost" size="sm" onClick={onLevel}>
+          <Press kind="ghost" size="sm" onClick={onLevel} className={cx(levelOpen && "bg-selected")} title="Thinking · ⌥↑ ⌥↓">
             {level}
           </Press>
           <span className="flex-1" />
@@ -227,6 +349,7 @@ export function Composer({
             <button
               type="button"
               aria-label={running ? "Stop" : "Send"}
+              disabled={disabled}
               className={cx(
                 "inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-0 text-paper",
                 running ? "bg-red" : "bg-ink",
@@ -243,12 +366,20 @@ export function Composer({
           )}
         </div>
       </div>
-      <div className="flex items-center gap-[10px] px-[6px] pt-[5px] font-mono text-[10.5px] text-faint">
+      <div className="relative flex items-center gap-[10px] px-[6px] pt-[5px] font-mono text-[10.5px] text-faint" data-print-line="">
         <StateDot state={state} size={6} />
         {word}
         {facts.map((fact) => (
           <span key={fact}>{fact}</span>
         ))}
+        {onMore === undefined ? null : (
+          <>
+            <span className="flex-1" />
+            {/* Inside the line's 14.7px: the drawing's print line has no ⋯. */}
+            <IconButton name="dots" label="Print line" size={12} box={14} active={more !== undefined} onClick={onMore} />
+            {more === undefined ? null : <div className="absolute bottom-full right-0 z-[3] mb-1">{more}</div>}
+          </>
+        )}
       </div>
     </div>
   )

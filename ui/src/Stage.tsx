@@ -22,7 +22,7 @@
  * second look without losing the first.
  */
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import type { TendAppearance } from "./appearance"
 import type { TendBoardSession, TendClientPort, TendBoardContext } from "./client"
@@ -49,7 +49,12 @@ export function Stage({
   onCarryOutBoard,
   boards: boardsWanted = true,
   visible,
+  renderChat,
 }: {
+  /** The Stage 2 session surface (slice 2), handed the chat column's
+   *  utilities beside a board; absent, today's ChatPanel draws (the phone
+   *  until slice 5). */
+  readonly renderChat?: (className: string | undefined) => ReactNode
   readonly client: TendClientPort
   readonly appearance: TendAppearance
   /** Whether a conversation's whiteboards split the stage. The phone draws
@@ -194,13 +199,17 @@ export function Stage({
         ) : null}
         {/* Keyed on the session so switching focus opens the new session's
             stream instead of writing into the old one. */}
-        <ChatPanel
-          key={session.id}
-          client={client}
-          session={session}
-          {...(context === undefined ? {} : { context })}
-          {...(boards ? { className: "min-w-[360px] flex-none basis-[var(--chat-column,min(800px,46%))]" } : {})}
-        />
+        {renderChat !== undefined ? (
+          renderChat(boards ? "chat-panel min-w-[360px] flex-none basis-[var(--chat-column,min(800px,46%))]" : undefined)
+        ) : (
+          <ChatPanel
+            key={session.id}
+            client={client}
+            session={session}
+            {...(context === undefined ? {} : { context })}
+            {...(boards ? { className: "min-w-[360px] flex-none basis-[var(--chat-column,min(800px,46%))]" } : {})}
+          />
+        )}
       </section>
     )
   }

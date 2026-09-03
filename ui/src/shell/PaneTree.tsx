@@ -6,7 +6,7 @@
  * each tab is comes from the shell through `tabOf`.
  */
 
-import type { MouseEvent, PointerEvent, ReactNode } from "react"
+import { useEffect, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
 import { cx, Menu, PaneTab, PaneTabs, type LifeState, type MenuItem, type TabKind } from "../kit"
 import {
@@ -66,6 +66,10 @@ function Pane({
   readonly h: PaneTreeHandlers
 }) {
   const active = tile.tabs.includes(tile.active) ? tile.active : tile.tabs[0]!
+  /* The strip scrolls: the active tab is always in view (ledger 52). */
+  useEffect(() => {
+    document.getElementById(tabElementId(path, active))?.scrollIntoView?.({ inline: "nearest", block: "nearest" })
+  }, [path, active])
   return (
     <section
       data-pane-path={path.join(".")}

@@ -105,6 +105,7 @@ import { usePhoneWalk } from "./use-phone-walk"
 import { DeskStage } from "./DeskStage"
 import { handFor } from "./boards/hand"
 import { RegionView } from "./RegionView"
+import { SessionSurface } from "./session/SessionSurface"
 import { Stage } from "./Stage"
 import { SessionMoveTransitionLayer } from "./SessionMoveTransitionLayer"
 import {
@@ -1050,6 +1051,11 @@ export function TendApp({
   /* The card order each region stands in, mirrored for the window's session
      drag handlers. */
   sessionOrders.current = cardOrders
+  /* Every session by id: a session surface reads its children's facts here. */
+  const sessionsById = useMemo(
+    () => new Map((snapshot?.contexts ?? []).flatMap((context) => context.sessions.map((session) => [session.id, session] as const))),
+    [snapshot],
+  )
   const orderedContexts =
     snapshot === undefined
       ? []
@@ -2177,6 +2183,17 @@ export function TendApp({
                   onOpenSession={facts.onOpenSession}
                   {...(detachedWindowPort() === null ? {} : { onCarryOutBoard: detachBoard })}
                   visible={appVisible}
+                  renderChat={(chatClassName) => (
+                    <SessionSurface
+                      key={session.id}
+                      client={client}
+                      session={session}
+                      context={context}
+                      sessions={sessionsById}
+                      onOpenSession={facts.onOpenSession}
+                      {...(chatClassName === undefined ? {} : { className: chatClassName })}
+                    />
+                  )}
                 />
               </TendViewProvider>
             )}

@@ -18,6 +18,8 @@
 
 import { createContext, useContext, useRef, useState, type ReactNode } from "react"
 
+import { cx, Press } from "../kit"
+
 /** What the surface needs from wherever the diff is shown: the mail verb,
  *  already bound to the session the diff came from. */
 export type AnnotationPort = {
@@ -96,6 +98,13 @@ export const annotationMail = ({
     note.trim(),
   ].join("\n")
 
+const LINE_TONE: Readonly<Record<DiffLineTone, string>> = {
+  added: "bg-accent-wash text-green",
+  removed: "bg-red-wash text-red",
+  hunk: "text-muted",
+  context: "text-muted",
+}
+
 /**
  * A diff whose lines take notes. Without a port in scope it is the plain
  * diff — the same markup, nothing clickable — so a transcript shown where
@@ -111,15 +120,19 @@ export function AnnotatableDiff({
   const port = useContext(AnnotationContext)
   const [open, setOpen] = useState<number | null>(null)
   return (
-    <div className="chat-diff">
+    <div className="overflow-x-auto font-mono text-fact leading-[1.5]" data-diff="">
       {lines.map((line, index) => {
         const annotatable = port !== null && line.tone !== "hunk"
         const row = (
           <div
             key={index}
-            className={`chat-diff__line chat-diff__line--${line.tone}${
-              annotatable ? " chat-diff__line--annotatable" : ""
-            }${open === index ? " chat-diff__line--annotating" : ""}`}
+            data-diff-line={line.tone}
+            className={cx(
+              "whitespace-pre px-[6px]",
+              LINE_TONE[line.tone],
+              annotatable && "cursor-pointer hover:shadow-[inset_2px_0_0_var(--color-accent)]",
+              open === index && "shadow-[inset_2px_0_0_var(--color-accent)]",
+            )}
             {...(annotatable
               ? {
                   role: "button",
@@ -140,7 +153,7 @@ export function AnnotatableDiff({
         )
         if (open !== index || port === null) return row
         return (
-          <div key={index} className="chat-diff__annotated">
+          <div key={index}>
             {row}
             <AnnotationNote
               onCancel={() => setOpen(null)}
@@ -184,44 +197,44 @@ function AnnotationNote({
   }
   return (
     <form
-      className="chat-annotation"
+      className="mx-[6px] mb-2 mt-1 grid gap-[6px] whitespace-normal rounded-tab border border-line bg-surface p-2 font-sans"
       onSubmit={(event) => {
         event.preventDefault()
         void send()
       }}
     >
       <textarea
-        className="chat-annotation__note"
+        className="w-full resize-y border-0 bg-transparent p-0 font-sans text-fact text-ink outline-none placeholder:text-faint"
         aria-label="Annotation"
         autoFocus
         rows={2}
         ref={noteRef}
         defaultValue=""
-        placeholder="A note on this line — it reaches the agent as mail"
+        placeholder="Note…"
         onInput={(event) => setHasText(event.currentTarget.value.trim().length > 0)}
         onKeyDown={(event) => {
-          if (event.key === "Escape") onCancel()
+          if (event.key === "Escape") {
+            /* Esc follows focus: the note closes, the run above it stays. */
+            event.preventDefault()
+            event.stopPropagation()
+            onCancel()
+          }
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
             event.preventDefault()
             void send()
           }
         }}
       />
-      <div className="chat-annotation__row">
+      <div className="flex items-center justify-end gap-2">
         {state === "failed" ? (
-          <span className="chat-annotation__failed">the mail did not send</span>
+          <span className="mr-auto text-fact text-red">the mail did not send</span>
         ) : null}
-        <button type="button" className="quiet-link" onClick={onCancel}>
+        <Press kind="ghost" size="sm" onClick={onCancel}>
           Cancel
-        </button>
-        <button
-          type="button"
-          className="action-button"
-          disabled={!ready}
-          onClick={() => void send()}
-        >
+        </Press>
+        <Press kind="primary" size="sm" disabled={!ready} onClick={() => void send()}>
           {state === "sending" ? "Sending…" : "Send"}
-        </button>
+        </Press>
       </div>
     </form>
   )

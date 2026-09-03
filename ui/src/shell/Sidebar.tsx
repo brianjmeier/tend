@@ -6,7 +6,7 @@
  * Presentational over `sidebar-model.ts`; every press is the shell's.
  */
 
-import type { MouseEvent, PointerEvent } from "react"
+import { useState, type MouseEvent, type PointerEvent } from "react"
 
 import {
   Chip,
@@ -127,6 +127,15 @@ export function Sidebar({
   readonly openMenu: string | null
   readonly handlers: SidebarHandlers
 }) {
+  /* Parents folded by hand (h2: a session with children folds them). */
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
+  const toggleFold = (tab: string) =>
+    setFolded((held) => {
+      const next = new Set(held)
+      if (next.has(tab)) next.delete(tab)
+      else next.add(tab)
+      return next
+    })
   return (
     <aside
       aria-label="Sidebar"
@@ -174,16 +183,33 @@ export function Sidebar({
             )}
             {section.open
               ? section.rows.map((row) => (
-                  <SidebarRow
-                    key={row.tab}
-                    name={row.name}
-                    state={row.state}
-                    selected={row.tab === activeTab}
-                    {...(row.glyph === undefined ? {} : { glyph: row.glyph })}
-                    onOpen={(event) => h.onRow(row, event)}
-                    onContextMenu={(event) => h.onRowMenu(row, event)}
-                    onPointerDown={(event) => h.onRowPointerDown(row, event)}
-                  />
+                  <div key={row.tab}>
+                    <SidebarRow
+                      name={row.name}
+                      state={row.state}
+                      selected={row.tab === activeTab}
+                      {...(row.glyph === undefined ? {} : { glyph: row.glyph })}
+                      folds={row.children !== undefined}
+                      folded={folded.has(row.tab)}
+                      onFold={() => toggleFold(row.tab)}
+                      onOpen={(event) => h.onRow(row, event)}
+                      onContextMenu={(event) => h.onRowMenu(row, event)}
+                      onPointerDown={(event) => h.onRowPointerDown(row, event)}
+                    />
+                    {folded.has(row.tab) ? null : row.children?.map((child) => (
+                      <SidebarRow
+                        key={child.tab}
+                        name={child.name}
+                        state={child.state}
+                        selected={child.tab === activeTab}
+                        child
+                        {...(child.glyph === undefined ? {} : { glyph: child.glyph })}
+                        onOpen={(event) => h.onRow(child, event)}
+                        onContextMenu={(event) => h.onRowMenu(child, event)}
+                        onPointerDown={(event) => h.onRowPointerDown(child, event)}
+                      />
+                    ))}
+                  </div>
                 ))
               : null}
             {section.open && (section.hidden > 0 || section.expanded) ? (

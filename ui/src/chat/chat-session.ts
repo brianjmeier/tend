@@ -306,6 +306,9 @@ export type ChatController = {
   prompt: (
     message: string,
     attachments?: TendUploadedFile[],
+    /** steer: hold the words for the agent's next tool call even while it
+     *  waits on a dialog (the status reads idle then). */
+    options?: { readonly steer?: boolean },
   ) => Promise<void>
   reload: () => Promise<void>
   fork: (entryId: string) => Promise<{ cancelled: boolean; text: string }>
@@ -927,7 +930,7 @@ export const createChatController = (
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    prompt: async (message, attachments) => {
+    prompt: async (message, attachments, options) => {
       if (model.status === "compacting") {
         if (attachments !== undefined && attachments.length > 0) {
           const error = new Error(
@@ -939,7 +942,7 @@ export const createChatController = (
         queueAfterCompaction(message)
         return
       }
-      const streaming = model.status === "running"
+      const streaming = model.status === "running" || options?.steer === true
       if (
         streaming &&
         attachments !== undefined && attachments.length > 0
@@ -1045,7 +1048,12 @@ export const createChatController = (
       }
     },
     abort: async () => {
-      await port.abort(sessionId).catch(() => {})
+      try {
+        await port.abort(sessionId)
+      } catch (error) {
+        notice("error", error instanceof Error ? error.message : "the abort was refused")
+        throw error
+      }
     },
     respond: async (requestId, response) => {
       const askedEpoch = model.epoch
@@ -1056,7 +1064,7 @@ export const createChatController = (
           "error",
           error instanceof Error ? error.message : "the answer was refused",
         )
-        return
+        throw error
       }
       /* A successful response is the daemon's acknowledgement that this
          request is no longer pending. Clear the card immediately so a
@@ -1098,7 +1106,10 @@ export const createChatController = (
     },
     agentInfo: () => port.agentInfo(sessionId),
     seed: async () => {
-      const answer = await port.transcript(sessionId).catch(() => undefined)
+      const answer = await port.transcript(sessionId).catch((error: unknown) => {
+        notice("error", error instanceof Error ? error.message : "the transcript could not be read")
+        return undefined
+      })
       if (stopped || answer === undefined) return
       /* A live snapshot outranks a seed that resolved late. */
       if (confirmed.length > 0 || lastRevision !== -1) return

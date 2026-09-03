@@ -28,10 +28,10 @@ describe("where a carried row lands", () => {
     expect((dropTargetAt({ x: 700, y: 20 }, geometry, "s:x") as { beforeTabId?: string }).beforeTabId).toBeUndefined()
   })
 
-  test("the body's middle joins as a tab; a pane too narrow to split does too", () => {
+  test("the body's middle joins as a tab; a pane too narrow to split still paints its edge (the drop refuses)", () => {
     expect(dropTargetAt({ x: 600, y: 450 }, [pane([], 0)], "s:x")).toMatchObject({ kind: "strip", path: [] })
     const narrow: PaneGeometry = { ...pane([], 0), rect: { left: 0, top: 0, width: 900, height: 900 } }
-    expect(dropTargetAt({ x: 890, y: 450 }, [narrow], "s:x")).toMatchObject({ kind: "strip" })
+    expect(dropTargetAt({ x: 890, y: 450 }, [narrow], "s:x")).toMatchObject({ kind: "edge", edge: "right" })
   })
 
   test("a pane cannot split its own only tab out; the pointer outside every pane lands nowhere", () => {

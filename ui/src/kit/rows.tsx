@@ -5,7 +5,7 @@
  * gen_s2kit.py pr_row, gen_inbox.py inbox_row, gen_links.py linked_card.
  */
 
-import type { MouseEvent, PointerEvent, ReactNode } from "react"
+import { useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
@@ -408,6 +408,8 @@ export function SidebarRow({
   child,
   glyph,
   folds,
+  folded,
+  onFold,
   onOpen,
   onContextMenu,
   onPointerDown,
@@ -422,6 +424,8 @@ export function SidebarRow({
   readonly glyph?: "shapes" | "external"
   /** The row folds children under it. */
   readonly folds?: boolean
+  readonly folded?: boolean
+  readonly onFold?: () => void
   readonly onOpen?: (event: MouseEvent<HTMLElement>) => void
   readonly onContextMenu?: (event: MouseEvent<HTMLElement>) => void
   readonly onPointerDown?: (event: PointerEvent<HTMLElement>) => void
@@ -463,9 +467,19 @@ export function SidebarRow({
         </span>
       )}
       {folds ? (
-        <span className="-ml-1 text-faint">
-          <Icon name="chevron_d" size={11} />
-        </span>
+        <button
+          type="button"
+          aria-label={folded ? "Unfold" : "Fold"}
+          aria-expanded={!folded}
+          className={cx("-ml-1 flex cursor-pointer rounded-chip border-0 bg-transparent p-0 text-faint hover:bg-hover", FOCUS_RING)}
+          onClick={(event) => {
+            keep(event)
+            onFold?.()
+          }}
+          onPointerDown={keep}
+        >
+          <Icon name={folded ? "chevron_r" : "chevron_d"} size={11} />
+        </button>
       ) : null}
       {age === undefined ? null : (
         <span className="font-mono text-[10.5px] text-faint">{age}</span>
@@ -488,6 +502,7 @@ export function SubagentRow({
   onToggle,
   onOpenBeside,
   onMore,
+  menu,
   onSteer,
 }: {
   readonly name: string
@@ -502,17 +517,31 @@ export function SubagentRow({
   readonly returned?: string
   readonly onToggle?: () => void
   readonly onOpenBeside?: () => void
-  readonly onMore?: () => void
-  readonly onSteer?: () => void
+  readonly onMore?: (anchor: HTMLElement) => void
+  /** The ⋯ menu, hung under the row's right end while open — folded or not. */
+  readonly menu?: ReactNode
+  /** The steer line's words, on Enter or the send mark; the line clears
+   *  once they went (a refusal keeps them). */
+  readonly onSteer?: (text: string) => Promise<void> | void
 }) {
+  const [steer, setSteer] = useState("")
+  const submit = () => {
+    const text = steer.trim()
+    if (text.length === 0) return
+    void Promise.resolve(onSteer?.(text)).then(
+      () => setSteer(""),
+      () => {},
+    )
+  }
   return (
-    <div className="my-[6px]">
+    <div className="my-[6px]" data-subagent={name}>
       <div
         className={cx(
-          "flex h-[30px] items-center gap-2 rounded-press px-2 text-ui",
+          "relative flex h-[30px] items-center gap-2 rounded-press px-2 text-ui",
           open ? "bg-paper" : "bg-transparent",
         )}
       >
+        {menu === undefined ? null : <div className="absolute right-2 top-full z-[3]">{menu}</div>}
         <Fold open={open} onToggle={onToggle} />
         <span className="text-muted">
           <Icon name="users" size={13} />
@@ -535,25 +564,42 @@ export function SubagentRow({
         <span className="min-w-0 flex-1 truncate font-hand text-hand text-muted">{hand}</span>
         <span className="flex gap-px">
           <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
-          <IconButton name="dots" label="More" size={13} box={24} onClick={onMore} />
+          <IconButton
+            name="dots"
+            label="More"
+            size={13}
+            box={24}
+            onClick={onMore === undefined ? undefined : (event) => onMore(event.currentTarget)}
+          />
         </span>
       </div>
       {open && children !== undefined ? (
         <div className="mb-[6px] ml-[14px] mt-[2px] border-l-2 border-line-strong pb-[6px] pl-3 pt-1">
           {children}
-          <button
-            type="button"
-            className={cx(
-              "mt-[6px] flex h-[30px] w-full max-w-[420px] cursor-pointer items-center gap-1 rounded-[15px] border border-line-strong bg-card pl-[10px] pr-1 text-left hover:bg-hover",
-              FOCUS_RING,
-            )}
-            onClick={onSteer}
-          >
-            <span className="flex-1 text-ui text-faint">Steer {name}…</span>
-            <span className="inline-grid size-[22px] place-items-center rounded-full bg-ink text-paper">
-              <Icon name="send" size={11} />
-            </span>
-          </button>
+          {onSteer === undefined ? null : (
+            <div className="mt-[6px] flex h-[30px] w-full max-w-[420px] items-center gap-1 rounded-[15px] border border-line-strong bg-card pl-[10px] pr-1">
+              <input
+                aria-label={`Steer ${name}`}
+                className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-ui text-ink outline-none placeholder:text-faint"
+                placeholder={`Steer ${name}…`}
+                value={steer}
+                onInput={(event) => setSteer((event.target as HTMLInputElement).value)}
+                onKeyDownCapture={(event) => {
+                  if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return
+                  event.preventDefault()
+                  submit()
+                }}
+              />
+              <button
+                type="button"
+                aria-label={`Send to ${name}`}
+                className={cx("inline-grid size-[22px] cursor-pointer place-items-center rounded-full border-0 bg-ink text-paper", FOCUS_RING)}
+                onClick={submit}
+              >
+                <Icon name="send" size={11} />
+              </button>
+            </div>
+          )}
         </div>
       ) : null}
       {returned === undefined ? null : (

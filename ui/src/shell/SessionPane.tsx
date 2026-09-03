@@ -11,9 +11,12 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Menu, SessionHeader, type MenuItem } from "../kit"
 import type { TendBoardContext, TendBoardSession } from "../client"
 import { shortMachine, shortModel } from "../session/names"
+import { childrenOf } from "../session/subagents"
 import { sessionMenuItems, type SessionMenuFacts } from "./menus"
 import { sessionState, stateWord } from "./sidebar-model"
 import { useDismiss } from "./use-dismiss"
+
+const NO_SESSIONS: ReadonlyMap<string, TendBoardSession> = new Map()
 
 export type SessionVerbs = {
   readonly rename: (name: string) => void
@@ -75,6 +78,8 @@ export function SessionPane({
 
   const state = sessionState(session)
   const name = session.displayName.length > 0 ? session.displayName : session.id
+  /* 'N inside': the children the context's roster hangs under this session. */
+  const childCount = childrenOf(context?.draw, session.id, NO_SESSIONS, 0).length
   const facts: SessionMenuFacts = {
     resting: !session.alive,
     hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
@@ -114,6 +119,7 @@ export function SessionPane({
         meta={crumbOf(session, context)}
         state={state}
         word={stateWord(state)}
+        inside={childCount}
         detached={detached}
         editing={editing}
         menuOpen={menu !== "closed"}

@@ -60,7 +60,7 @@ describe("markdown pipe tables", () => {
 
     const cells = view.getAllByRole("cell")
     expect(cells.map((cell) => cell.textContent)).toEqual(["left | right", "A | B"])
-    expect(cells[1]?.className).toBe("chat-markdown__cell--right")
+    expect(cells[1]?.className).toContain("text-right")
   })
 
   test("starts a table after prose without flattening its rows", () => {

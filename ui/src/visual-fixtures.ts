@@ -567,6 +567,187 @@ const s2Contexts: readonly TendBoardContext[] = [
   context("toolwrights", "Toolwrights", []),
 ]
 
+/* The drawn conversations (page 1 Main and Subagents), one stream per
+   session: what each transcript holds, and the ask the needs-you session
+   waits on. A tool call ends an assistant message, so the prose · trace ·
+   prose rhythm of the drawing is several assistant messages. */
+type Turn = Record<string, unknown>
+const say = (text: string, thinking?: string): Turn => ({
+  role: "assistant",
+  content: [...(thinking === undefined ? [] : [{ type: "thinking", thinking }]), { type: "text", text }],
+  stopReason: "stop",
+})
+const call = (id: string, name: string, args: Record<string, unknown>, text = "", thinking?: string): Turn[] => [
+  {
+    role: "assistant",
+    content: [
+      ...(thinking === undefined ? [] : [{ type: "thinking", thinking }]),
+      ...(text === "" ? [] : [{ type: "text", text }]),
+      { type: "toolCall", id, name, arguments: args },
+    ],
+    stopReason: "toolUse",
+  },
+  { role: "toolResult", toolCallId: id, toolName: name, content: [{ type: "text", text: "ok" }] },
+]
+const s2Transcripts: Readonly<Record<string, { readonly status: string; readonly messages: Turn[]; readonly pendingRequests?: unknown[]; readonly queue?: unknown }>> = {
+  "w-extract": {
+    status: "idle",
+    messages: [
+      { role: "user", content: "Check today's sprint grooming on Fireflies and pull the action points that were on my plate." },
+      ...call("t1", "read", { path: "~/.pi/agent/skills/fireflies/SKILL.md" }, "I'll load the Fireflies skill to get your meeting data.", "Which skill covers Fireflies?"),
+      ...call("t2", "mcp", { server: "fireflies", tool: "get_transcripts" }),
+      say(
+        [
+          "Connected — today's **Sprint Grooming** (71 min, Tiago).",
+          "",
+          "#### 3 confirmed, 2 Fireflies missed",
+          "",
+          "**1. Clean up notification telemetry.** Tiago (10:09): *“clean up the telemetry stuff…”*",
+          "",
+          "**2. Missed — retention / cascading-deletion spike.** A research spike starting at the Org entity.",
+          "",
+          "**Net: Fireflies caught 3 of 5.** Telemetry cleanup, the retention spike, Linear project cleanup, the lifecycle breakdown, Jackson's first-run list.",
+        ].join("\n"),
+      ),
+    ],
+  },
+  "w-assess": {
+    status: "idle",
+    messages: [
+      { role: "user", content: "Scope THE-4335 — accept net-new Deadline notifications. Keep it small." },
+      ...call("t1", "read", { path: "apps/dashboard/lib/notification-center/focus.ts" }, "", "Where do deadlines enter the dashboard?"),
+      ...call("t2", "bash", { command: "rg -n 'deadline' apps/pred-eng/src | head -40" }),
+      say("Two honest scopes for THE-4335 — pick one. I lean A: B is the lifecycle project Tiago wants broken out separately."),
+    ],
+    pendingRequests: [
+      {
+        id: "ask-1",
+        method: "select",
+        options: [
+          "Emit only — pred-eng emits idempotent source events; the dashboard ignores them until THE-4398 lands. ~1 day.",
+          "Emit + deliver — also the per-case subscription table and the first delivery path. ~3 days, touches RLS.",
+        ],
+        default: "Emit only — pred-eng emits idempotent source events; the dashboard ignores them until THE-4398 lands. ~1 day.",
+      },
+    ],
+  },
+  "w-extract-delegating": {
+    status: "running",
+    messages: [
+      { role: "user", content: "Split the supervisor work: one worker ranks the boxes, one scopes THE-4335. Keep going yourself on the summary." },
+      ...call("t1", "tend", { command: "actions.workers.delegate", input: { role: "background", goal: "rank the boxes" } }, "", "Two background workers, then the summary here."),
+      ...call("t2", "tend", { command: "actions.workers.delegate", input: { role: "background", goal: "scope THE-4335" } }),
+      say("Delegated both. I'll keep the summary here and fold their results in when they return."),
+      say("Meanwhile the summary: Fireflies caught 3 of 5 action items; the two it missed are the retention spike and Jackson's first-run list."),
+    ],
+  },
+  "c-rank": {
+    status: "running",
+    messages: [
+      { role: "user", content: "rank the boxes" },
+      ...call("t1", "read", { path: "src/daemon-supervisor.ts" }),
+      say("Ranking by project now. Notifications is the biggest risk: three of the five boxes depend on the supervisor swallowing the signal."),
+    ],
+  },
+  "c-deadline": {
+    status: "idle",
+    messages: [{ role: "user", content: "scope THE-4335" }, say("Two honest scopes — pick one. I lean A.")],
+    pendingRequests: [{ id: "ask-2", method: "select", options: ["Emit only — ~1 day", "Emit + deliver — ~3 days, touches RLS"], default: "Emit only — ~1 day" }],
+  },
+  "c-spike": {
+    status: "exited",
+    messages: [{ role: "user", content: "the SIGTERM spike" }, say("The SIGTERM test went green; two files changed. Report above.")],
+  },
+}
+/* The drawn subagents page uses Extract's delegating transcript. */
+const s2Chat = (extractTranscript: string): TendChatPort => ({
+  subscribe: (id, handlers) => {
+    const transcript = s2Transcripts[id === "w-extract" ? extractTranscript : id]
+    queueMicrotask(() => {
+      handlers.onLine({ kind: "hello", epoch: 1 })
+      handlers.onLine({
+        kind: "snapshot",
+        state: {
+          epoch: 1,
+          revision: 1,
+          status: transcript?.status ?? "idle",
+          messages: transcript?.messages ?? [],
+          pendingRequests: transcript?.pendingRequests ?? [],
+          model: { id: "kimi-k3", name: "Kimi K3", provider: "moonshot" },
+          thinkingLevel: "xhigh",
+          stats: { contextUsage: { tokens: 41_000, percent: 4 }, cost: 0.12 },
+        },
+      })
+    })
+    return () => {}
+  },
+  transcript: () => Promise.resolve({}),
+  prompt: () => Promise.resolve(),
+  fork: () => Promise.resolve({ cancelled: false, text: "" }),
+  abort: () => Promise.resolve(),
+  respond: () => Promise.resolve(),
+  configure: () => Promise.resolve(),
+  agentInfo: () =>
+    Promise.resolve({
+      commands: { commands: [{ name: "model", description: "Pick a model", source: "extension" }] },
+      models: {
+        models: [
+          { id: "kimi-k3", name: "Kimi K3", provider: "moonshot" },
+          { id: "gpt-5.6-sol", name: "GPT-5.6 Sol", provider: "litellm" },
+          { id: "claude-fable-5.1", name: "Claude Fable 5.1", provider: "anthropic" },
+        ],
+      },
+      thinkingLevels: { levels: ["off", "low", "medium", "high", "xhigh"] },
+      stats: {},
+    }),
+})
+
+/* The Subagents drawing: Extract runs with three background workers on
+   the Workers roster (the context draw), each a session of its own. */
+const s2SubagentContexts: readonly TendBoardContext[] = s2Contexts.map((entry) =>
+  entry.id !== "workers"
+    ? entry
+    : {
+        ...entry,
+        sessions: [
+          ...entry.sessions.map((session) =>
+            session.id === "w-extract" ? s2Session("w-extract", "Extract Sprint Grooming Action Items", "running") : session,
+          ),
+          s2Session("c-rank", "rank worker", "running", {
+            conversation: { ...conversationGlance("running"), model: "moonshot/Kimi K3", statusLine: "ranking by project now" },
+          }),
+          s2Session("c-deadline", "deadline worker", "waiting", {
+            conversation: { ...conversationGlance("waiting"), model: "moonshot/Kimi K3", statusLine: "two scopes for THE-4335 — which one?" },
+          }),
+          s2Session("c-spike", "spike worker", "exited"),
+        ],
+        draw: {
+          summary: { live: 2, resting: 0, returned: 1, pending: 0, failed: 0, departed: 0, archived: 0, migratedConversations: 0 },
+          groups: [],
+          ungrouped: [],
+          cleanupFailures: [],
+          workers: [
+            { slot: "slot-extract", sessionId: "w-extract", role: "frontline", origin: "user", supervisor: null, root: "slot-extract", depth: 0, goal: "Extract Sprint Grooming Action Items", state: "running" },
+            { slot: "slot-rank", sessionId: "c-rank", role: "background", origin: "agent", supervisor: "w-extract", root: "slot-extract", depth: 1, goal: "rank the boxes", state: "running", createdAt: new Date(Date.now() - 14 * 60_000).toISOString() },
+            { slot: "slot-deadline", sessionId: "c-deadline", role: "background", origin: "agent", supervisor: "w-extract", root: "slot-extract", depth: 1, goal: "scope THE-4335", state: "running", createdAt: new Date(Date.now() - 41 * 60_000).toISOString() },
+            {
+              slot: "slot-spike",
+              sessionId: "c-spike",
+              role: "background",
+              origin: "agent",
+              supervisor: "w-extract",
+              root: "slot-extract",
+              depth: 1,
+              goal: "the SIGTERM spike",
+              state: "returned",
+              createdAt: new Date(Date.now() - 4 * 3_600_000).toISOString(),
+              outcome: { at: new Date(Date.now() - 3 * 3_600_000).toISOString(), summary: "the SIGTERM test went green · 2 files · report folded above" },
+            },
+          ],
+        },
+      },
+)
+
 const s2Pins: readonly TendBoardMachinePin[] = [
   { contextId: "workers", pinned: "dev-brian", declared: "dev-brian" },
   { contextId: "prs", pinned: "dev-brian", declared: "dev-brian" },
@@ -693,6 +874,9 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   /* The Stage 2 shell (page 1): `layout=s2main` / `s2contexts`, `ui=…`. */
   shell: ready(s2Contexts, "light", s2Pins),
   "shell-dark": ready(s2Contexts, "dark", s2Pins),
+  /* Page 1 Subagents: `layout=s2subagents`. */
+  "shell-subagents": ready(s2SubagentContexts, "light", s2Pins),
+  "shell-subagents-dark": ready(s2SubagentContexts, "dark", s2Pins),
   "shell-empty": ready([]),
   "shell-empty-dark": ready([], "dark"),
 }
@@ -817,8 +1001,10 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "chat-queued-dark": { chat: queuedChat },
   "chat-compacted": { chat: compactedChat },
   "chat-compacted-dark": { chat: compactedChat },
-  shell: { chat: settledChat },
-  "shell-dark": { chat: settledChat },
+  shell: { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles },
+  "shell-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles },
+  "shell-subagents": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
+  "shell-subagents-dark": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
 }
 
 /* The harness's stand-in for the daemon's board update: the ops the pen

@@ -11,6 +11,8 @@
 
 import type { ReactNode } from "react"
 
+import { cx } from "../kit/cx"
+
 /* ————— inline ————— */
 
 const INLINE_PATTERN =
@@ -33,7 +35,11 @@ const renderInline = (text: string, keyPrefix: string): ReactNode[] => {
     const token = match[0]
     const key = `${keyPrefix}-i${(count += 1)}`
     if (token.startsWith("`")) {
-      nodes.push(<code key={key}>{token.slice(1, -1)}</code>)
+      nodes.push(
+        <code key={key} className="rounded-chip bg-hover px-1 py-px font-mono text-[0.9em]">
+          {token.slice(1, -1)}
+        </code>,
+      )
     } else if (token.startsWith("**")) {
       nodes.push(<strong key={key}>{renderInline(token.slice(2, -2), key)}</strong>)
     } else if (token.startsWith("*")) {
@@ -45,7 +51,7 @@ const renderInline = (text: string, keyPrefix: string): ReactNode[] => {
          may become live links — javascript:/data:/vbscript: fall to "#". */
       const href = safeHref(token.slice(split + 2, -1))
       nodes.push(
-        <a key={key} href={href} target="_blank" rel="noreferrer noopener">
+        <a key={key} href={href} target="_blank" rel="noreferrer noopener" className="text-accent-text hover:underline">
           {label}
         </a>,
       )
@@ -134,8 +140,9 @@ const tableStart = (
   return alignments === null ? null : { header, alignments }
 }
 
+/* The cells' alignment as utilities (an aligned column is the writer's). */
 const tableCellClass = (alignment: TableAlignment): string | undefined =>
-  alignment === null ? undefined : `chat-markdown__cell--${alignment}`
+  alignment === "center" ? "text-center" : alignment === "right" ? "text-right" : undefined
 
 const parseBlocks = (markdown: string): Block[] => {
   const blocks: Block[] = []
@@ -235,53 +242,65 @@ const parseBlocks = (markdown: string): Block[] => {
   return blocks
 }
 
+/* The print voice on the S2 tokens (gen_s2.py para / h4): prose 13.5px at
+   1.55, headings 13px/600 with the drawing's 12px above and 4px below, the
+   blocks spaced by margins so they collapse the way the drawing's do. */
+const CELL = "border-b border-r border-line px-[10px] py-[7px] text-left align-top last:border-r-0"
+
 export const Markdown = ({ text }: { text: string }): ReactNode => {
   const blocks = parseBlocks(text)
   return (
-    <div className="chat-markdown">
+    <div className="text-prose leading-[1.55] text-ink [overflow-wrap:anywhere]">
       {blocks.map((block, index) => {
         const key = `b${index}`
         switch (block.kind) {
           case "code":
             return (
-              <pre key={key} data-open={block.open ? "" : undefined}>
+              <pre
+                key={key}
+                className="relative my-2 overflow-x-auto rounded-card border border-line bg-paper-deep px-3 py-[10px] font-mono text-note leading-[1.5] text-ink"
+              >
                 {block.language !== "" ? (
-                  <span className="chat-markdown__lang">{block.language}</span>
+                  <span className="absolute right-2 top-1 font-mono text-stamp text-muted">{block.language}</span>
                 ) : null}
-                <code>{block.lines.join("\n")}</code>
+                <code className="whitespace-pre">{block.lines.join("\n")}</code>
+                {/* the fence hasn't closed yet — the stream is still writing */}
+                {block.open ? <span className="text-accent">▌</span> : null}
               </pre>
             )
           case "heading":
-            return block.level === 1 ? (
-              <h3 key={key}>{renderInline(block.text, key)}</h3>
-            ) : (
-              <h4 key={key}>{renderInline(block.text, key)}</h4>
+            return (
+              <h4 key={key} className="mb-1 mt-3 text-row-title font-semibold leading-[1.4] text-ink">
+                {renderInline(block.text, key)}
+              </h4>
             )
-          case "list":
-            return block.ordered ? (
-              <ol key={key}>
+          case "list": {
+            const Tag = block.ordered ? "ol" : "ul"
+            return (
+              <Tag key={key} className={cx("my-2 pl-[22px]", block.ordered ? "list-decimal" : "list-disc")}>
                 {block.items.map((item, i) => (
-                  <li key={`${key}-${i}`}>{renderInline(item, `${key}-${i}`)}</li>
+                  <li key={`${key}-${i}`} className="mt-[3px] first:mt-0">
+                    {renderInline(item, `${key}-${i}`)}
+                  </li>
                 ))}
-              </ol>
-            ) : (
-              <ul key={key}>
-                {block.items.map((item, i) => (
-                  <li key={`${key}-${i}`}>{renderInline(item, `${key}-${i}`)}</li>
-                ))}
-              </ul>
+              </Tag>
             )
+          }
           case "quote":
-            return <blockquote key={key}>{renderInline(block.lines.join(" "), key)}</blockquote>
+            return (
+              <blockquote key={key} className="my-2 border-l-2 border-line pl-[10px] text-muted">
+                {renderInline(block.lines.join(" "), key)}
+              </blockquote>
+            )
           case "table":
             return (
-              <div className="chat-markdown__table-scroll" key={key}>
-                <table>
+              <div className="my-2 max-w-full overflow-x-auto rounded-card border border-line" key={key}>
+                <table className="w-full min-w-[36rem] border-collapse text-note leading-[1.45]">
                   <thead>
                     <tr>
                       {(block.rows[0] ?? []).map((cell, cellIndex) => (
                         <th
-                          className={tableCellClass(block.alignments[cellIndex] ?? null)}
+                          className={cx(CELL, "bg-paper-deep font-semibold", tableCellClass(block.alignments[cellIndex] ?? null))}
                           key={`${key}-head-${cellIndex}`}
                           scope="col"
                         >
@@ -290,12 +309,12 @@ export const Markdown = ({ text }: { text: string }): ReactNode => {
                       ))}
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="[&>tr:last-child>td]:border-b-0">
                     {block.rows.slice(1).map((row, rowIndex) => (
                       <tr key={`${key}-row-${rowIndex}`}>
                         {row.map((cell, cellIndex) => (
                           <td
-                            className={tableCellClass(block.alignments[cellIndex] ?? null)}
+                            className={cx(CELL, tableCellClass(block.alignments[cellIndex] ?? null))}
                             key={`${key}-row-${rowIndex}-${cellIndex}`}
                           >
                             {renderInline(cell, `${key}-row-${rowIndex}-${cellIndex}`)}
@@ -308,7 +327,11 @@ export const Markdown = ({ text }: { text: string }): ReactNode => {
               </div>
             )
           case "paragraph":
-            return <p key={key}>{renderInline(block.lines.join(" "), key)}</p>
+            return (
+              <p key={key} className="my-2">
+                {renderInline(block.lines.join(" "), key)}
+              </p>
+            )
           default:
             return null
         }

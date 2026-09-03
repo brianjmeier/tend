@@ -83,8 +83,11 @@ const nestedTree = (ids: readonly string[]): WorkspaceTree | null => {
    Contexts = Workers | Pull requests. */
 const s2Tile = (tabs: readonly string[]) => ({ kind: "tile" as const, tabs: [...tabs], active: tabs[0]! })
 /* Extract has a board (the sidebar glyph) but its sheet is closed, as drawn. */
-if (layoutParam === "s2main" || layoutParam === "s2contexts") closeBoardWorkspace("w-extract")
-if (layoutParam === "s2main") {
+if (layoutParam === "s2main" || layoutParam === "s2contexts" || layoutParam === "s2subagents") closeBoardWorkspace("w-extract")
+if (layoutParam === "s2subagents") {
+  setWorkspaceTree(s2Tile(["s:w-extract", "workers"]))
+  setWorkspaceActiveContext("s:w-extract")
+} else if (layoutParam === "s2main") {
   setWorkspaceTree({
     kind: "split",
     direction: "row",
