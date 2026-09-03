@@ -1,114 +1,193 @@
-/* Tend's design system: tokens (@theme) and named text voices (@utility type-*),
-   shared by ui/src/styles.css and the daemon when it compiles context-authored
-   view stylesheets. Keep importable by Vite and plain Tailwind compile(). */
+/* Tend's design system: Stage 2 tokens (@theme) and named text voices
+   (@utility type-*), shared by ui/src/styles.css and the daemon when it
+   compiles context-authored view stylesheets. Keep importable by Vite and
+   plain Tailwind compile().
+
+   The values are docs/redesign/design/lib.py (S2_LIGHT / S2_DARK, SANS /
+   MONO / HAND) and the page-2 sheet (gen_s2kit.py) — never rounded here.
+   Names map 1:1: paper → --color-paper, paper_deep → --color-paper-deep,
+   line_strong → --color-line-strong, shadow → --shadow-card, pop →
+   --shadow-pop. Dark is a token swap under [data-appearance="dark"], never
+   a second design. The legacy names the un-ported screens still speak are
+   aliases onto these tokens; they leave with styles.css (slice 6). */
 
 @theme {
   /* ——— spacing: one step is 4px, pinned in px so a root font-size change
-     can never stretch the layout (the --space-* ramp, mechanized). ——— */
+     can never stretch the layout. ——— */
   --spacing: 4px;
 
-  /* ——— the type ramp, named by role ———
-     stamp/meta/fact are the glance tier; note/card/label the working tier;
-     body is the chrome's print. Hand sizes are reserved for agent-authored
-     ink and the wordmark (design-qa.md: two voices, dynamic vs static). */
-  --text-stamp: 10px;         /* rubber stamps, chips, section labels */
-  --text-meta: 10px;          /* counts, unread badges, micro receipts */
-  --text-fact: 11px;          /* mono facts; smallest quiet print */
-  --text-note: 12px;          /* quiet print, mono body, rail titles */
-  --text-card: 13px;          /* session card titles */
-  --text-label: 13px;         /* CTAs, mono states, strong labels */
-  --text-region: 14px;        /* region title on the board; stage empty */
-  --text-compact: 14px;       /* compact action */
-  --text-body: 15px;          /* chrome base */
-  --text-hand: 16px;          /* agent status, in the hand */
-  --text-hand-body: 17px;     /* agent mail body, in the hand */
-  --text-window-title: 20px;  /* session window bar */
-  --text-headline: 24px;      /* board-empty and artifact heads */
-  --text-panel-title: 25px;   /* dialog and panel heads */
-  --text-wordmark: 27px;      /* the one handwritten identity accent */
+  /* ——— the type ramp, by role (page 2 "Type"); sizes only — weight is the
+     call site's, except the eyebrow and prose, which are one voice ——— */
+  --text-pane-title: 14.5px;     /* pane / session header name, 600 */
+  --text-prose: 13.5px;          /* assistant text in a pane */
+  --text-prose--line-height: 1.55;
+  --text-row-title: 13px;        /* session or PR name in a list, 500 */
+  --text-ui: 12.5px;             /* presses, tabs, menu rows, sidebar rows */
+  --text-meta: 11.5px;           /* crumb lines: context · machine · repo · age */
+  --text-eyebrow: 11px;          /* palette section headers, kit captions */
+  --text-eyebrow--font-weight: 600;
+  --text-eyebrow--letter-spacing: 0.05em;
+  --text-fact: 11px;             /* mono: ids, branches, machines, ages */
+  --text-hand: 15px;             /* the agent's own line, in the hand */
+  --text-wordmark: 22px;         /* the sidebar wordmark, in the hand */
+  /* legacy ramp — old screens only; they port onto the roles above */
+  --text-stamp: 10px;
+  --text-note: 12px;
+  --text-card: var(--text-row-title);
+  --text-label: 13px;
+  --text-region: 14px;
+  --text-compact: 14px;
+  --text-body: 15px;
+  --text-hand-body: 17px;
+  --text-window-title: 20px;
+  --text-headline: 24px;
+  --text-panel-title: 25px;
 
-  /* ——— color, by role (light appearance; dark overrides below) ——— */
-  --color-paper: #faf7f0;
-  --color-paper-deep: #f2ede3;
-  --color-surface: #fffaf2;
-  --color-surface-strong: #fffdf8;
-  --color-ink: #202022;
-  --color-muted: #5d5955;
-  --color-line: #5d5a56;
-  --color-accent: #2653c5;
-  --color-accent-hover: #1647b8;
-  --color-accent-wash: rgb(38 83 197 / 10%);
-  --color-accent-line: rgb(38 83 197 / 60%);
-  --color-accent-soft: rgb(38 83 197 / 6%);
-  --color-danger: #c95f54;
-  --color-danger-line: rgb(201 95 84 / 40%);
-  --color-shadow: rgb(39 35 29 / 16%);
-  --color-button-shadow: rgb(32 32 34 / 18%);
-  --color-app-bar-bg: rgb(250 247 240 / 96%);
-  --color-region-bg: #fffdf8;
-  --color-card-bg: #ffffff;
-  --color-error-bg: #fff0ed;
-  --color-error-text: #66342f;
-  --color-positive-text: #386b34;
-  --color-warning-text: #75541e;
-  --color-critical-text: #7a302a;
-  --color-presentation-text: #4d4a46;
-  --color-positive-dot: #91c67a;
-  --color-warning-dot: #e4bb61;
-  --color-terminal-state-bg: rgb(255 250 242 / 95%);
-  --color-dialog-overlay: rgb(32 32 34 / 12%);
-  --color-hairline: rgb(93 90 86 / 62%);
-  --color-drop-outline: rgb(38 83 197 / 42%);
-  --color-drop-bg: rgb(38 83 197 / 9%);
-  --color-drop-eligible-outline: rgb(38 83 197 / 25%);
-  --color-grain-dot: rgb(93 90 86 / 3%);
-  --color-selection: rgb(38 83 197 / 18%);
-  --color-chip-bg: rgb(32 32 34 / 5%);
-  /* Layering: light separates with ink lines on close paper values; dark
-     separates with paper values and drops the lines (the landing's ramp). */
+  /* ——— colour, by role (S2_LIGHT; S2_DARK swaps them below) ——— */
+  --color-paper: #f7f7f5;
+  --color-paper-deep: #f0f0ee;
+  --color-surface: #ffffff;
+  --color-card: #ffffff;
+  --color-ink: #1a1a1c;
+  --color-muted: #6e6e75;
+  --color-faint: #a3a3aa;
+  --color-line: rgb(26 26 28 / 8%);
+  --color-line-strong: rgb(26 26 28 / 14%);
+  --color-accent: #5b63c9;
+  --color-accent-wash: rgb(91 99 201 / 9%);
+  --color-accent-text: #4a52b8;
+  --color-green: #3d8b52;
+  --color-amber: #a06b0d;
+  --color-red: #c2453a;
+  --color-red-wash: rgb(194 69 58 / 8%);
+  --color-hover: rgb(26 26 28 / 4%);
+  --color-selected: rgb(26 26 28 / 6%);
+  /* legacy colour names — aliases onto the roles above, old screens only */
+  --color-surface-strong: var(--color-surface);
+  --color-accent-hover: var(--color-accent-text);
+  --color-accent-line: color-mix(in srgb, var(--color-accent) 60%, transparent);
+  --color-accent-soft: var(--color-accent-wash);
+  --color-danger: var(--color-red);
+  --color-danger-line: color-mix(in srgb, var(--color-red) 40%, transparent);
+  --color-shadow: color-mix(in srgb, var(--color-ink) 14%, transparent);
+  --color-button-shadow: color-mix(in srgb, var(--color-ink) 5%, transparent);
+  --color-app-bar-bg: color-mix(in srgb, var(--color-paper) 96%, transparent);
+  --color-region-bg: var(--color-surface);
+  --color-card-bg: var(--color-card);
+  --color-error-bg: var(--color-red-wash);
+  --color-error-text: var(--color-red);
+  --color-positive-text: var(--color-green);
+  --color-warning-text: var(--color-amber);
+  --color-critical-text: var(--color-red);
+  --color-presentation-text: var(--color-muted);
+  --color-positive-dot: var(--color-green);
+  --color-warning-dot: var(--color-amber);
+  --color-terminal-state-bg: color-mix(in srgb, var(--color-surface) 95%, transparent);
+  --color-dialog-overlay: rgb(0 0 0 / 22%);
+  --color-hairline: var(--color-line-strong);
+  --color-drop-outline: color-mix(in srgb, var(--color-accent) 42%, transparent);
+  --color-drop-bg: var(--color-accent-wash);
+  --color-drop-eligible-outline: color-mix(in srgb, var(--color-accent) 25%, transparent);
+  --color-grain-dot: transparent;
+  --color-selection: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  --color-chip-bg: var(--color-hover);
   --color-region-border: var(--color-line);
   --color-card-border: var(--color-line);
-  /* Hand-ink accents, reserved for agent-authored strokes (the landing's
-     vignette palette), and the board bitmap's paper. Never chrome. */
-  --color-green: #386b34;
   --color-brick: #a2543f;
-  --color-board-paper: #fffdf8;
-  --color-board-grid: rgb(93 90 86 / 14%);
+  --color-board-paper: var(--color-surface);
+  --color-board-grid: var(--color-line-strong);
 
-  /* ——— the two voices + the machine's mono ——— */
+  /* ——— the two voices + the machine's mono (lib.py SANS / MONO / HAND) ——— */
+  --font-sans: "Geist", -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-hand: "Caveat", "Bradley Hand", "Chalkboard SE", cursive;
-  --font-sans: -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-  --font-mono:
-    ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
 
-  /* ——— symmetric radii, one per component role; the firm frame never
-     wobbles (sketch personality lives only in agent-authored content) ——— */
-  --radius-region: 10px;
+  /* ——— radii, one per component role (page 2 "Radii") ——— */
+  --radius-chip: 4px;
+  --radius-row: 5px;
+  --radius-press: 6px;
+  --radius-tab: 7px;
   --radius-card: 8px;
-  --radius-panel: 10px;
-  --radius-window: 10px;
-  --radius-drawer: 10px;
-  --radius-dialog: 12px;
-  --radius-control: 7px;
-  --radius-field: 6px;
-  --radius-bar: 4px;
+  --radius-menu: 8px;
+  --radius-pane: 10px;
+  --radius-palette: 12px;
+  /* legacy radius names — aliases, old screens only */
+  --radius-region: var(--radius-pane);
+  --radius-panel: var(--radius-pane);
+  --radius-window: var(--radius-pane);
+  --radius-drawer: var(--radius-pane);
+  --radius-dialog: var(--radius-palette);
+  --radius-control: var(--radius-tab);
+  --radius-field: var(--radius-press);
+  --radius-bar: var(--radius-chip);
 
-  /* ——— elevation, by role ——— */
-  --shadow-control: 0 1px 2px var(--color-button-shadow);
-  --shadow-raise: 0 4px 12px var(--color-shadow);
-  --shadow-popover: 0 2px 10px color-mix(in srgb, var(--color-ink) 10%, transparent);
-  --shadow-menu: 0 2px 8px color-mix(in srgb, var(--color-ink) 14%, transparent);
-  --shadow-float: 0 8px 20px var(--color-shadow);
-  --shadow-window: 0 10px 28px var(--color-shadow);
-  --shadow-dialog: 0 12px 32px var(--color-shadow);
-  --shadow-lift: 0 18px 44px var(--color-shadow);
+  /* ——— elevation: a card's rest shadow and the popover lift ——— */
+  --shadow-card: 0 1px 2px rgb(26 26 28 / 5%);
+  --shadow-pop: 0 12px 32px rgb(26 26 28 / 14%), 0 0 0 1px rgb(26 26 28 / 6%);
+  /* legacy elevation names — aliases, old screens only */
+  --shadow-control: var(--shadow-card);
+  --shadow-raise: var(--shadow-pop);
+  --shadow-popover: var(--shadow-pop);
+  --shadow-menu: var(--shadow-pop);
+  --shadow-float: var(--shadow-pop);
+  --shadow-window: var(--shadow-pop);
+  --shadow-dialog: var(--shadow-pop);
+  --shadow-lift: var(--shadow-pop);
+
+  /* ——— motion: the one animated state dot ——— */
+  --animate-working: tend-working 1.6s ease-in-out infinite;
+  @keyframes tend-working {
+    50% {
+      opacity: 0.35;
+    }
+  }
+}
+
+/* Dark: the same roles, S2_DARK's values. A plain rule (not @theme) so the
+   swap rides into the daemon-compiled view sheets as well. */
+:root[data-appearance="dark"] {
+  --color-paper: #151517;
+  --color-paper-deep: #111113;
+  --color-surface: #1c1c1f;
+  --color-card: #202024;
+  --color-ink: #ebebee;
+  --color-muted: #8f8f98;
+  --color-faint: #5c5c64;
+  --color-line: rgb(255 255 255 / 7%);
+  --color-line-strong: rgb(255 255 255 / 12%);
+  --color-accent: #d9b477;
+  --color-accent-wash: rgb(217 180 119 / 14%);
+  --color-accent-text: #e3c58a;
+  --color-green: #7fca8f;
+  --color-amber: #e0bb66;
+  --color-red: #f08a7e;
+  --color-red-wash: rgb(240 138 126 / 12%);
+  --color-hover: rgb(255 255 255 / 5%);
+  --color-selected: rgb(255 255 255 / 8%);
+  --shadow-card: none;
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / 50%), 0 0 0 1px rgb(255 255 255 / 8%);
+  /* legacy roles the old screens still read: a lift is black in the dark */
+  --color-shadow: rgb(0 0 0 / 45%);
+  --color-button-shadow: rgb(0 0 0 / 42%);
+  --color-dialog-overlay: rgb(0 0 0 / 42%);
+  --color-brick: #d99a7c;
+}
+
+/* Elevation utilities read the token at paint time. Tailwind's generated
+   shadow-* bakes the light value into --tw-shadow, which would make dark's
+   `none` unreachable; these static utilities carry the same names and win
+   by order. */
+@utility shadow-card {
+  box-shadow: var(--shadow-card);
+}
+@utility shadow-pop {
+  box-shadow: var(--shadow-pop);
 }
 
 /* ——— named text styles: one name per recurring voice ———
    Component rules @apply these instead of restating size/weight/tracking/
    transform; the sizes themselves live on the type-ramp tokens so tuning
-   moves a token, not a call site. Values below mirror the stylesheet's
-   measured states exactly; consolidation happens in the QoL pass. */
+   moves a token, not a call site. */
 @utility type-stamp {
   /* Living states, rubber-stamped: RUNNING, NEEDS YOU, ERROR. */
   font-size: var(--text-stamp);

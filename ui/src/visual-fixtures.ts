@@ -611,6 +611,11 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   /* The board survives an outage: the last snapshot stands behind the
      banner. */
   stale: unavailable("light", { revision: 7, contexts: populatedContexts }),
+  /* The Stage 2 design-system sheet (kit/KitSheet.tsx): visual.tsx renders
+     the sheet itself for these two names — the empty world is only so the
+     harness lists them and their twin holds. */
+  kit: ready([]),
+  "kit-dark": ready([], "dark"),
 }
 
 export const visualStateNames: readonly string[] = Object.keys(visualStates)

@@ -119,7 +119,7 @@
 }
 .chat-attachment-note {
   font-family: var(--font-mono);
-  font-size: var(--text-meta);
+  font-size: var(--text-stamp);
   color: var(--color-muted);
 }
 
@@ -141,7 +141,7 @@
 }
 .chat-queued-note {
   font-family: var(--font-mono);
-  font-size: var(--text-meta);
+  font-size: var(--text-stamp);
   color: var(--color-muted);
 }
 
@@ -291,7 +291,7 @@
   top: 4px;
   right: 8px;
   font-family: var(--font-mono);
-  font-size: var(--text-meta);
+  font-size: var(--text-stamp);
   color: var(--color-muted);
 }
 .chat-markdown a {
@@ -435,7 +435,7 @@
   color: var(--color-critical-text);
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  font-size: var(--text-meta);
+  font-size: var(--text-stamp);
   flex: none;
 }
 .chat-tool__output {
@@ -585,7 +585,7 @@
 }
 .chat-request__deadline {
   font-family: var(--font-mono);
-  font-size: var(--text-meta);
+  font-size: var(--text-stamp);
   color: var(--color-warning-text);
 }
 
@@ -799,7 +799,7 @@
   justify-content: space-between;
   padding: 0 2px;
   font-family: var(--font-mono);
-  font-size: var(--text-meta);
+  font-size: var(--text-stamp);
   color: var(--color-muted);
 }
 .chat-effort__levels [data-current] {
@@ -936,7 +936,7 @@
 .chat-menu__heading {
   padding: 4px 10px 2px;
   font-family: var(--font-mono);
-  font-size: var(--text-meta);
+  font-size: var(--text-stamp);
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: var(--color-muted);
@@ -1027,7 +1027,7 @@
 }
 .chat-palette__source {
   font-family: var(--font-mono);
-  font-size: var(--text-meta);
+  font-size: var(--text-stamp);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--color-muted);
@@ -1092,7 +1092,7 @@
 }
 .chat-stash__restore {
   font-family: var(--font-mono);
-  font-size: var(--text-meta);
+  font-size: var(--text-stamp);
   border: none;
   background: none;
   color: inherit;

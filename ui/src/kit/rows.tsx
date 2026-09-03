@@ -1,0 +1,555 @@
+/**
+ * One row grammar — dot · name · word · hand line · chips · age · hover
+ * verbs — for lists, the sidebar, children, subagents, inbox rows and board
+ * cards (h1). Values from gen_s2.py worker_row / sidebar / subagent,
+ * gen_s2kit.py pr_row, gen_inbox.py inbox_row, gen_links.py linked_card.
+ */
+
+import type { ReactNode } from "react"
+
+import { cx } from "./cx"
+import { Icon, type IconName } from "./icons"
+import {
+  Chip,
+  IconButton,
+  Press,
+  StateDot,
+  StateWord,
+  type LifeState,
+} from "./primitives"
+
+const isQuiet = (state: LifeState): boolean =>
+  state === "resting" || state === "gone"
+
+/** Hover verbs: absent until the row is under the pointer or holds focus. */
+/* Verbs wait for the pointer; a coarse pointer (touch) has none, so they stay. */
+const HOVER_VERBS =
+  "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100"
+
+/** The trailing verbs never open the row they sit on. */
+const keep = (event: { stopPropagation: () => void }) => event.stopPropagation()
+
+/** The chevron a section or a subagent folds by. */
+function Fold({
+  open,
+  onToggle,
+}: {
+  readonly open?: boolean
+  readonly onToggle?: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={open ? "Fold" : "Unfold"}
+      aria-expanded={open}
+      className="flex cursor-pointer border-0 bg-transparent p-0 text-faint"
+      onClick={onToggle}
+    >
+      <Icon name={open ? "chevron_d" : "chevron_r"} size={12} />
+    </button>
+  )
+}
+
+/* ——— list rows ——— */
+
+export type RowProps = {
+  readonly name: string
+  readonly state: LifeState
+  readonly word: string
+  readonly age: string
+  readonly chips?: readonly string[]
+  readonly hand?: string
+  /** Draws the hover state (the verbs shown) without a pointer. */
+  readonly hovered?: boolean
+  /** Background workers under this one, folded as indented child rows. */
+  readonly inside?: readonly RowProps[]
+  /** Whether the children show; the 'N inside' chip toggles it. */
+  readonly open?: boolean
+  readonly onToggle?: () => void
+  readonly child?: boolean
+  readonly onOpen?: () => void
+  readonly onRename?: () => void
+  readonly onOpenBeside?: () => void
+  readonly onMore?: () => void
+}
+
+/** A worker row: dot · name · word · hand line · chips · age · hover verbs. */
+export function Row({
+  name,
+  state,
+  word,
+  age,
+  chips = [],
+  hand,
+  hovered,
+  inside,
+  open = true,
+  onToggle,
+  child,
+  onOpen,
+  onRename,
+  onOpenBeside,
+  onMore,
+}: RowProps) {
+  return (
+    <>
+      <div
+        className={cx(
+          "group relative grid h-[38px] grid-cols-[14px_minmax(200px,1.1fr)_110px_minmax(0,1fr)_auto_40px_auto] items-center gap-3 rounded-press border-b border-line pr-2 hover:bg-hover",
+          child ? "pl-[34px]" : "pl-3",
+          hovered && "bg-hover",
+        )}
+        onClick={onOpen}
+      >
+        {child ? (
+          <span
+            aria-hidden="true"
+            className="absolute left-4 -top-[6px] h-6 w-[10px] rounded-bl-[6px] border-b-[1.5px] border-l-[1.5px] border-line-strong"
+          />
+        ) : null}
+        <StateDot state={state} />
+        <span
+          className={cx(
+            "flex min-w-0 items-center text-row-title",
+            child ? "font-normal" : "font-medium",
+            isQuiet(state) ? "text-muted" : "text-ink",
+          )}
+        >
+          <span className="truncate">{name}</span>
+          {inside !== undefined && inside.length > 0 ? (
+            <button
+              type="button"
+              aria-expanded={open}
+              className="ml-2 inline-flex flex-none cursor-pointer items-center gap-1 whitespace-nowrap border-0 bg-transparent p-0 font-mono text-fact font-normal text-muted"
+              onClick={(event) => {
+                keep(event)
+                onToggle?.()
+              }}
+            >
+              <Icon name={open ? "chevron_d" : "chevron_r"} size={11} />
+              {inside.length} inside
+            </button>
+          ) : null}
+        </span>
+        <span className="flex items-center gap-[6px] text-note text-muted">
+          {state === "returned" ? (
+            <Icon name="check" size={12} stroke={2.2} className="text-green" />
+          ) : null}
+          {word}
+        </span>
+        <span className="truncate font-hand text-hand text-muted">{hand}</span>
+        <span className="flex gap-1">
+          {chips.map((chip) => (
+            <Chip key={chip}>{chip}</Chip>
+          ))}
+        </span>
+        <span className="text-right font-mono text-fact text-faint">{age}</span>
+        <span className={cx("flex gap-px", !hovered && HOVER_VERBS)} onClick={keep}>
+          <IconButton name="pencil" label="Rename" size={13} box={24} onClick={onRename} />
+          <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
+          <IconButton name="dots" label="More" size={13} box={24} onClick={onMore} />
+        </span>
+      </div>
+      {open ? inside?.map((row) => <Row key={row.name} {...row} child />) : null}
+    </>
+  )
+}
+
+export type PrFact = {
+  readonly text: ReactNode
+  /** Amber only when it is why the PR sits in Needs you; green for a live
+   *  Tend verb; muted otherwise (h5). */
+  readonly tone?: "green" | "amber" | "muted"
+}
+
+const FACT_TONE: Readonly<Record<NonNullable<PrFact["tone"]>, string>> = {
+  green: "text-green",
+  amber: "text-amber",
+  muted: "text-muted",
+}
+
+/** A PR line: #id · title · ≤3 facts · verb on hover · age. */
+export function PrRow({
+  number,
+  title,
+  age,
+  facts,
+  working,
+  hovered,
+  verb = "Watch",
+  onOpen,
+  onVerb,
+}: {
+  readonly number: number
+  readonly title: string
+  readonly age: string
+  readonly facts: readonly PrFact[]
+  /** A live Tend lane on it: the 2px green left rail. */
+  readonly working?: boolean
+  readonly hovered?: boolean
+  readonly verb?: string
+  readonly onOpen?: () => void
+  readonly onVerb?: () => void
+}) {
+  return (
+    <div
+      className={cx(
+        "group flex h-[42px] items-center gap-[10px] rounded-press border-l-2 pl-[10px] pr-2 hover:bg-hover",
+        working ? "border-green" : "border-transparent",
+        hovered && "bg-hover",
+      )}
+      onClick={onOpen}
+    >
+      <span className="w-[42px] font-mono text-fact text-faint">{`#${number}`}</span>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-row-title font-medium text-ink">{title}</div>
+        <div className="truncate text-meta">
+          {facts.map((fact, index) => (
+            <span key={index}>
+              {index > 0 ? <span className="text-faint"> · </span> : null}
+              <span className={fact.tone === undefined ? undefined : FACT_TONE[fact.tone]}>
+                {fact.text}
+              </span>
+            </span>
+          ))}
+        </div>
+      </div>
+      <span
+        className={cx(hovered ? "contents" : "hidden group-hover:contents pointer-coarse:contents")}
+        onClick={keep}
+      >
+        <Press kind="quiet" size="sm" onClick={onVerb}>
+          {verb}
+        </Press>
+      </span>
+      <span className="font-mono text-fact text-faint">{age}</span>
+    </div>
+  )
+}
+
+/* ——— the sidebar ——— */
+
+/** Section header: chevron · icon · name · machine · count · +. */
+export function SidebarSection({
+  label,
+  icon,
+  count,
+  machine,
+  open = true,
+  add = true,
+  onToggle,
+  onAdd,
+}: {
+  readonly label: string
+  readonly icon: IconName
+  readonly count: number
+  readonly machine?: string
+  readonly open?: boolean
+  /** Pull requests has no +: PRs come from GitHub. */
+  readonly add?: boolean
+  readonly onToggle?: () => void
+  readonly onAdd?: () => void
+}) {
+  return (
+    <div className="flex h-7 items-center gap-[7px] rounded-press px-2 text-ui font-semibold text-ink">
+      <Fold open={open} onToggle={onToggle} />
+      <span className="text-muted">
+        <Icon name={icon} size={14} />
+      </span>
+      <span className="flex-1">{label}</span>
+      {machine === undefined ? null : (
+        <span className="font-mono text-stamp text-faint">{machine}</span>
+      )}
+      <span className="font-mono text-fact font-normal text-faint">{count}</span>
+      {add ? (
+        <button
+          type="button"
+          aria-label={`Add to ${label}`}
+          className="flex cursor-pointer border-0 bg-transparent p-0 text-faint"
+          onClick={onAdd}
+        >
+          <Icon name="plus" size={12} />
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+/** Child rows sit under the fold; the rest are indented unless flush. */
+const sidebarInset = (child: boolean | undefined, indent: boolean): string => {
+  if (child) return "pl-10 text-note"
+  return indent ? "pl-[26px] text-ui" : "pl-[10px] text-ui"
+}
+
+/** Sidebar row: dot · name · (sheet glyph) · (fold) · age. */
+export function SidebarRow({
+  name,
+  state,
+  age,
+  selected,
+  indent = true,
+  child,
+  glyph,
+  folds,
+  onOpen,
+}: {
+  readonly name: string
+  readonly state: LifeState
+  readonly age: string
+  readonly selected?: boolean
+  readonly indent?: boolean
+  readonly child?: boolean
+  /** shapes when the session has a board; external while it is detached. */
+  readonly glyph?: "shapes" | "external"
+  /** The row folds children under it. */
+  readonly folds?: boolean
+  readonly onOpen?: () => void
+}) {
+  return (
+    <div
+      className={cx(
+        "relative flex h-7 items-center gap-2 rounded-press pr-2",
+        sidebarInset(child, indent),
+        selected ? "bg-selected" : "bg-transparent hover:bg-hover",
+        isQuiet(state) ? "text-muted" : "text-ink",
+      )}
+      aria-current={selected ? "true" : undefined}
+      onClick={onOpen}
+    >
+      {child ? (
+        <span
+          aria-hidden="true"
+          className="absolute left-[30px] -top-[2px] h-4 w-2 rounded-bl-[5px] border-b-[1.5px] border-l-[1.5px] border-line-strong"
+        />
+      ) : null}
+      <StateDot state={state} size={6} />
+      <span className="flex-1 truncate">{name}</span>
+      {glyph === undefined ? null : (
+        <span className="text-faint">
+          <Icon name={glyph} size={11} />
+        </span>
+      )}
+      {folds ? (
+        <span className="-ml-1 text-faint">
+          <Icon name="chevron_d" size={11} />
+        </span>
+      ) : null}
+      <span className="font-mono text-[10.5px] text-faint">{age}</span>
+    </div>
+  )
+}
+
+/* ——— a background worker, printed where it was delegated ——— */
+
+export function SubagentRow({
+  name,
+  state,
+  word,
+  age,
+  hand,
+  open,
+  children,
+  returned,
+  onToggle,
+  onOpenBeside,
+  onMore,
+  onSteer,
+}: {
+  readonly name: string
+  readonly state: LifeState
+  readonly word: string
+  readonly age: string
+  readonly hand?: string
+  readonly open?: boolean
+  /** The child's last turns, shown while open. */
+  readonly children?: ReactNode
+  /** The returned summary: 'returned · <summary>'. */
+  readonly returned?: string
+  readonly onToggle?: () => void
+  readonly onOpenBeside?: () => void
+  readonly onMore?: () => void
+  readonly onSteer?: () => void
+}) {
+  return (
+    <div className="my-[6px]">
+      <div
+        className={cx(
+          "flex h-[30px] items-center gap-2 rounded-press px-2 text-ui",
+          open ? "bg-paper" : "bg-transparent",
+        )}
+      >
+        <Fold open={open} onToggle={onToggle} />
+        <span className="text-muted">
+          <Icon name="users" size={13} />
+        </span>
+        <span className="font-semibold text-ink">{name}</span>
+        <StateWord state={state} size={6} className="text-ui">
+          {word} · {age}
+        </StateWord>
+        <span className="min-w-0 flex-1 truncate font-hand text-hand text-muted">{hand}</span>
+        <span className="flex gap-px">
+          <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
+          <IconButton name="dots" label="More" size={13} box={24} onClick={onMore} />
+        </span>
+      </div>
+      {open && children !== undefined ? (
+        <div className="mb-[6px] ml-[14px] mt-[2px] border-l-2 border-line-strong pb-[6px] pl-3 pt-1">
+          {children}
+          <button
+            type="button"
+            className="mt-[6px] flex h-[30px] w-full max-w-[420px] cursor-pointer items-center gap-1 rounded-[15px] border border-line-strong bg-card pl-[10px] pr-1 text-left"
+            onClick={onSteer}
+          >
+            <span className="flex-1 text-ui text-faint">Steer {name}…</span>
+            <span className="inline-grid size-[22px] place-items-center rounded-full bg-ink text-paper">
+              <Icon name="send" size={11} />
+            </span>
+          </button>
+        </div>
+      ) : null}
+      {returned === undefined ? null : (
+        <div className="mb-[6px] ml-[34px] flex items-center gap-[6px] text-ui text-muted">
+          <Icon name="check" size={12} stroke={2.2} className="text-green" />
+          returned · {returned}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ——— the inbox ——— */
+
+export type InboxKind = "needs" | "pr" | "returned" | "mail" | "failed"
+
+const INBOX_ICON: Readonly<Record<InboxKind, readonly [IconName, string]>> = {
+  needs: ["users", "text-amber"],
+  pr: ["git", "text-amber"],
+  returned: ["check", "text-green"],
+  mail: ["inbox", "text-accent"],
+  failed: ["x", "text-red"],
+}
+
+export function InboxRow({
+  kind,
+  title,
+  what,
+  source,
+  age,
+  unread = true,
+  hovered,
+  onOpen,
+  onRead,
+  onOpenBeside,
+}: {
+  readonly kind: InboxKind
+  readonly title: string
+  readonly what: string
+  readonly source: string
+  /** The item's age — when it arrived. */
+  readonly age: string
+  readonly unread?: boolean
+  readonly hovered?: boolean
+  readonly onOpen?: () => void
+  readonly onRead?: () => void
+  readonly onOpenBeside?: () => void
+}) {
+  const [icon, tone] = INBOX_ICON[kind]
+  return (
+    <div
+      className={cx(
+        "group flex h-12 items-center gap-3 rounded-press border-b border-line pl-3 pr-[10px] hover:bg-hover",
+        hovered && "bg-hover",
+      )}
+      onClick={onOpen}
+    >
+      <span
+        aria-hidden="true"
+        className={cx("size-[6px] rounded-full", unread ? "bg-accent" : "bg-transparent")}
+      />
+      <span className={tone}>
+        <Icon name={icon} size={15} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div
+          className={cx(
+            "flex items-baseline gap-2 text-row-title",
+            unread ? "text-ink" : "text-muted",
+          )}
+        >
+          <span className={unread ? "font-semibold" : "font-medium"}>{title}</span>
+          <span className="truncate text-muted">{what}</span>
+        </div>
+        <div className="text-meta text-faint">{source}</div>
+      </div>
+      <span className={cx("flex", !hovered && HOVER_VERBS)} onClick={keep}>
+        <IconButton name="check" label="Mark read" size={14} box={26} onClick={onRead} />
+        <IconButton name="split" label="Open beside" size={14} box={26} onClick={onOpenBeside} />
+      </span>
+      <span className="font-mono text-fact text-faint">{age}</span>
+    </div>
+  )
+}
+
+/* ——— a linked session on the sheet ——— */
+
+export function LinkedCard({
+  title,
+  name,
+  state,
+  word,
+  age,
+  hand,
+  ring,
+  presence,
+  width = 200,
+  className,
+  onOpen,
+}: {
+  readonly title: string
+  readonly name?: string
+  /** `gone` = no longer on the snapshot: greyed until unlinked. */
+  readonly state: LifeState
+  readonly word: string
+  readonly age: string
+  readonly hand?: string
+  /** The linked session is open in the pane beside: an accent ring. */
+  readonly ring?: boolean
+  /** The agent's hand label riding on the card. */
+  readonly presence?: ReactNode
+  readonly width?: number
+  readonly className?: string
+  readonly onOpen?: () => void
+}) {
+  return (
+    <div
+      className={cx(
+        "relative rounded-card border-[1.5px] bg-surface px-[10px] py-2",
+        ring
+          ? "border-accent shadow-[0_0_0_3px_var(--color-accent-wash)]"
+          : "border-ink",
+        state === "gone" && "opacity-55",
+        className,
+      )}
+      style={{ width }}
+      onClick={onOpen}
+    >
+      {presence === undefined ? null : (
+        <span className="absolute -right-[6px] -top-[14px]">{presence}</span>
+      )}
+      <div className="text-ui font-semibold text-ink">{title}</div>
+      {name === undefined ? null : <div className="text-meta text-muted">{name}</div>}
+      <div className="mt-[3px] flex items-center gap-[6px] text-meta text-muted">
+        <StateDot state={state} size={6} />
+        {word} · {age}
+        <span className="flex-1" />
+        <span className="text-faint">
+          <Icon name="external" size={11} />
+        </span>
+      </div>
+      {hand === undefined ? null : (
+        <div className="mt-1 truncate font-hand text-[14px] text-muted">{hand}</div>
+      )}
+    </div>
+  )
+}
+

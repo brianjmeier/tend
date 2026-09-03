@@ -6,6 +6,9 @@
    the legacy custom properties as aliases — `tokens.*` in tend-ui.tsx and
    context-authored views read those, so the old names never die. Appearance
    switching overrides only the --color-* tokens (plus --region-shadow). */
+/* Layer order first: element resets sit in base so a utility on a kit
+   press (text-paper on bg-ink) beats `button { color: inherit }`. */
+@layer theme, base, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "./design-system.css";
@@ -20,9 +23,24 @@
   src: url("/fonts/caveat-latin.woff2") format("woff2");
 }
 
+/* The chrome's face (RULED: Geist). Vendored (SIL OFL) so the packaged app
+   never depends on a CDN; the system stack behind it in --font-sans is the
+   fallback. This is the exact build the drawings were set in
+   (docs/redesign/design/fonts/faces.py, latin, 400–600 variable): the
+   vercel/geist-font 1.5.1 file advances ~1% wider and moved every
+   truncation on the sheet, so it stays out until the ledger rules. */
+@font-face {
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/geist-latin.woff2") format("woff2");
+}
+
 :root {
   color-scheme: light;
-  font-synthesis: none;
+  /* Geist ships 400–600; bold (the island's B) synthesises as the drawings do. */
+  font-synthesis: weight;
   /* Legacy aliases — the public token surface (`tokens.*` in tend-ui.tsx and
      the views context authors write against it). The values live on the
      --color-*, --font-*, --shadow-* tokens in @theme; these names follow. */
@@ -117,54 +135,9 @@
 
 :root[data-appearance="dark"] {
   color-scheme: dark;
-  --color-paper: #191712;
-  --color-paper-deep: #221f19;
-  --color-surface: #262218;
-  --color-surface-strong: #2e2a21;
-  --color-ink: #f4ead9;
-  --color-muted: #c6bba8;
-  --color-line: #9c9181;
-  /* Dark interaction accent is warm brass — cool cobalt reads alien on the
-     warm obsidian ramp. Light keeps fountain-ink cobalt. */
-  --color-accent: #d8ab66;
-  --color-accent-hover: #e6c079;
-  --color-accent-wash: rgb(216 171 102 / 15%);
-  --color-danger: #ef8b7d;
-  --color-shadow: rgb(0 0 0 / 45%);
-  --color-app-bar-bg: rgb(25 23 18 / 96%);
-  --color-region-bg: #211e18;
-  --color-card-bg: #2b2720;
-  --color-error-bg: #3a2522;
-  --color-error-text: #ffb0a5;
-  --color-positive-text: #b5dfa8;
-  --color-warning-text: #f0cd83;
-  --color-critical-text: #ffb0a5;
-  --color-presentation-text: #d8cdbd;
-  --color-positive-dot: #9bcf8a;
-  --color-warning-dot: #e3bd72;
-  --color-terminal-state-bg: rgb(41 38 32 / 96%);
-  --color-dialog-overlay: rgb(0 0 0 / 42%);
-  --color-hairline: rgb(196 185 168 / 58%);
-  --color-danger-line: rgb(239 139 125 / 48%);
-  --color-button-shadow: rgb(0 0 0 / 42%);
-  --color-drop-outline: rgb(216 171 102 / 55%);
-  --color-drop-bg: rgb(216 171 102 / 10%);
-  --color-accent-line: rgb(216 171 102 / 65%);
-  --color-accent-soft: rgb(216 171 102 / 10%);
-  --color-drop-eligible-outline: rgb(216 171 102 / 36%);
-  --color-grain-dot: rgb(244 234 217 / 7%);
-  --color-selection: rgb(216 171 102 / 26%);
-  /* Dark layers by value, not by line: regions and cards are lighter steps
-     of the same warm ground, borders fade to a whisper, and depth comes
-     from one soft shadow — the landing's ramp. */
-  --color-region-border: rgb(244 234 217 / 6%);
-  --color-card-border: rgb(244 234 217 / 7%);
+  /* The colour swap lives with the tokens (design-system.css, S2_DARK);
+     this keeps only the one shadow the old screens read beside them. */
   --region-shadow: 0 22px 44px -30px rgb(0 0 0 / 62%);
-  --color-chip-bg: rgb(244 234 217 / 8%);
-  --color-green: #9cc184;
-  --color-brick: #d99a7c;
-  --color-board-paper: #2b2822;
-  --color-board-grid: rgb(117 110 97 / 22%);
 }
 
 * {
@@ -198,21 +171,24 @@ body {
   @apply bg-selection;
 }
 
-button,
-input,
-select {
-  color: inherit;
-  font: inherit;
-}
+@layer base {
+  button,
+  input,
+  select,
+  textarea {
+    color: inherit;
+    font: inherit;
+  }
 
-button {
-  @apply touch-manipulation;
-}
+  button {
+    @apply touch-manipulation;
+  }
 
-button:focus-visible,
-input:focus-visible,
-select:focus-visible {
-  @apply outline-2 outline-solid outline-accent outline-offset-2;
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    @apply outline-2 outline-solid outline-accent outline-offset-2;
+  }
 }
 
 .tend-app {
@@ -1854,7 +1830,7 @@ select:focus-visible {
 }
 
 .session-card__mail-unread {
-  @apply py-[1px] px-[5px] rounded-[999px] bg-accent-soft text-meta font-bold;
+  @apply py-[1px] px-[5px] rounded-[999px] bg-accent-soft text-stamp font-bold;
 }
 
 .session-card__mail-drawer {
@@ -1874,7 +1850,7 @@ select:focus-visible {
 }
 
 .session-card__message-author {
-  @apply text-muted font-mono text-meta tracking-[0.04em] uppercase;
+  @apply text-muted font-mono text-stamp tracking-[0.04em] uppercase;
 }
 
 /* Print for the user and for context code; the hand only where the wire says
@@ -1960,7 +1936,7 @@ select:focus-visible {
 }
 
 .session-move-flight small {
-  @apply text-muted text-meta tracking-[0.06em] uppercase;
+  @apply text-muted text-stamp tracking-[0.06em] uppercase;
 }
 
 @keyframes session-move-flight {
@@ -1993,7 +1969,7 @@ select:focus-visible {
 
 /* Tend's print: whose door this is, and that the question is about arriving. */
 .intake-panel__eyebrow {
-  @apply overflow-hidden text-muted font-mono text-meta tracking-[0.06em] text-ellipsis uppercase whitespace-nowrap;
+  @apply overflow-hidden text-muted font-mono text-stamp tracking-[0.06em] text-ellipsis uppercase whitespace-nowrap;
 }
 
 /* The context's own voice, at the same scale its region strip speaks in. */
@@ -2038,7 +2014,7 @@ select:focus-visible {
 
 .artifact-panel__header span,
 .artifact-panel__header small {
-  @apply overflow-hidden text-muted font-mono text-meta tracking-[0.06em] text-ellipsis uppercase whitespace-nowrap;
+  @apply overflow-hidden text-muted font-mono text-stamp tracking-[0.06em] text-ellipsis uppercase whitespace-nowrap;
 }
 
 .artifact-panel__header h2 {
@@ -2989,7 +2965,7 @@ select:focus-visible {
 
 /* The count (and fire) ride the plate's line while pressed. */
 .card-stack__edge {
-  @apply inline-flex items-center gap-1 ml-auto text-muted font-mono text-meta leading-[1.4] opacity-100;
+  @apply inline-flex items-center gap-1 ml-auto text-muted font-mono text-stamp leading-[1.4] opacity-100;
   transition: opacity 140ms var(--ease-out) 280ms;
 }
 
@@ -3128,7 +3104,7 @@ select:focus-visible {
 
 /* What a card in a tree says about the one it grows on. */
 .tree-stack__crumb {
-  @apply m-0 text-muted font-sans text-meta;
+  @apply m-0 text-muted font-sans text-stamp;
 }
 
 /* The folder: the holder's card with what it holds listed in its own foot.

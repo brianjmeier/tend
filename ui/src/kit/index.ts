@@ -1,0 +1,71 @@
+/**
+ * The Stage 2 kit — the ~25 pieces every Stage 2 screen is composed from
+ * (page 2 of the handoff canvas). Utilities only; presentational; logic
+ * lives in hooks and ports. Sizes and colours come from lib.py through
+ * design-system.css and are never restated here.
+ */
+
+export { cx } from "./cx"
+export { Icon, ICONS, ToolGlyph, type IconName, type ToolName } from "./icons"
+export {
+  Chip,
+  CiMark,
+  FOCUS_RING,
+  IconButton,
+  isHollow,
+  Kbd,
+  Press,
+  StateDot,
+  StateWord,
+  type ChipTone,
+  type DotState,
+  type LifeState,
+  type PressKind,
+} from "./primitives"
+export {
+  InboxRow,
+  LinkedCard,
+  PrRow,
+  Row,
+  SidebarRow,
+  SidebarSection,
+  SubagentRow,
+  type InboxKind,
+  type PrFact,
+  type RowProps,
+} from "./rows"
+export { PaneTab, PaneTabs, SessionHeader, type TabKind } from "./panes"
+export { Composer, OptionCard, Prose, Trace, UserTurn, type TraceKind } from "./chat"
+export {
+  Banner,
+  Confirm,
+  Menu,
+  Palette,
+  PaletteRow,
+  Toast,
+  type MenuItem,
+  type PaletteRowProps,
+  type PaletteSection,
+} from "./overlays"
+export {
+  BoardTabs,
+  Island,
+  IslandKey,
+  IslandRule,
+  IslandSwatch,
+  IslandVerb,
+  Presence,
+  TOOLS,
+  ToolStrip,
+  ZoomPill,
+  type SwatchName,
+} from "./board"
+export {
+  S2_DARK,
+  S2_FONTS,
+  S2_LIGHT,
+  S2_RADII,
+  S2_TYPE,
+  tokenNameOf,
+  type S2ColourName,
+} from "./tokens"

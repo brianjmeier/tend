@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client"
 
 import { TendApp } from "./App"
+import { KitSheet } from "./kit/KitSheet"
 import {
   setWorkspaceActiveContext,
   setWorkspaceTree,
@@ -14,10 +15,23 @@ installScreenMark()
 
 const params = new URLSearchParams(window.location.search)
 const stateName = params.get("state") ?? "populated"
+const rootElement = document.querySelector("#root")
+if (rootElement === null) throw new Error("Tend visual root is missing")
+
+/* The design-system sheet stands on its own: no board, no client. */
+if (stateName === "kit" || stateName === "kit-dark") {
+  const appearance = stateName === "kit" ? "light" : "dark"
+  document.documentElement.dataset.appearance = appearance
+  document.documentElement.dataset.sheet = "kit"
+  createRoot(rootElement).render(<KitSheet appearance={appearance} />)
+} else {
+  renderApp()
+}
+
+function renderApp() {
 const state = getVisualState(stateName)
 const client = createVisualTendClient(state, getVisualClientOptions(stateName))
 wireVisualWhiteboard(client)
-const rootElement = document.querySelector("#root")
 
 /* Deterministic workspace screenshots: single gathers everything into one
    tile's tabs; nested is a stable hand-authored split with the remaining
@@ -74,8 +88,6 @@ if (layoutParam === "single") {
   setWorkspaceActiveContext(contextIds[0] ?? null)
 }
 
-if (rootElement === null) throw new Error("Tend visual root is missing")
-
 const visualDirectories = [
   "/Users/brian/.config/tend/contexts",
   "/Users/brian/Documents",
@@ -84,7 +96,7 @@ const visualDirectories = [
   "/Users/brian/dev/tend-work",
 ]
 
-createRoot(rootElement).render(
+createRoot(rootElement!).render(
   <TendApp
     client={client}
     directorySuggestions={{
@@ -93,3 +105,4 @@ createRoot(rootElement).render(
     }}
   />,
 )
+}
