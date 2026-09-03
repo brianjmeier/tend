@@ -55,20 +55,16 @@ describe("the session's ⋯", () => {
 })
 
 describe("the context's ⋯", () => {
-  test("generic from the page: Default model · Machine · Archive all resting · Reveal/Copy path · Close tab", () => {
+  test("generic from the page: Default model · Archive all resting · Close tab — never a Machine fact row (verbs only)", () => {
     const items = contextMenuItems(
       { from: "page", defaultModel: "Kimi K3 · xhigh", machine: "dev-brian", pending: false, resting: 1 },
       contextVerbs(),
     )
     expect(items.map((item) => item.label)).toEqual([
-      "Default model", "Machine", "Archive all resting", "Close tab",
+      "Default model", "Archive all resting", "Close tab",
     ])
     expect(items[0]?.fact).toBe("Kimi K3 · xhigh")
-    /* Machine is a fact row, at full ink (ledger 133). */
-    expect(items[1]?.fact).toBe("dev-brian")
-    expect(items[1]?.inert).toBe(true)
-    expect(items[1]?.disabled).toBeUndefined()
-    expect(items[2]?.fact).toBe("1")
+    expect(items[1]?.fact).toBe("1")
   })
 
   test("from the sidebar the last slot is Open page; pending adds Reload; no path verbs (ledger 106)", () => {
@@ -97,13 +93,18 @@ describe("the context's ⋯", () => {
     expect(open[1]?.disabled).toBe(false)
   })
 
-  test("Pull requests inserts its own after Machine", () => {
+  test("Pull requests inserts its own after Default model; an adrift pin is the only Machine row", () => {
     const items = contextMenuItems(
       { from: "page", machine: "dev-brian", pending: false, resting: 0, prs: { reviewing: true, fixing: false, postReview: "Ask me" } },
       { ...contextVerbs(), prs: { reviewing: () => {}, fixing: () => {}, postReview: () => {}, refresh: () => {} } },
     )
-    expect(items.slice(1, 6).map((item) => `${item.label} ${item.fact ?? ""}`.trim())).toEqual([
-      "Machine dev-brian", "Reviewing on", "Fixing off", "Post review Ask me", "Refresh",
+    expect(items.slice(1, 5).map((item) => `${item.label} ${item.fact ?? ""}`.trim())).toEqual([
+      "Reviewing on", "Fixing off", "Post review Ask me", "Refresh",
     ])
+    const adrift = contextMenuItems(
+      { from: "page", machine: "dev-brian", adrift: { declared: "local", liveSessions: 0 }, pending: false, resting: 0 },
+      contextVerbs(),
+    )
+    expect(adrift[1]?.label).toBe("Release from dev-brian")
   })
 })

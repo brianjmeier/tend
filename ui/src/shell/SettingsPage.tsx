@@ -52,7 +52,7 @@ export function SettingsPage({
   const machines = [...new Set(pins.map((pin) => pin.pinned))]
   return (
     <>
-      <div className="flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
+      <div className="flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-tauri-drag-region="">
         <div className="text-pane-title font-semibold text-ink">Settings</div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">

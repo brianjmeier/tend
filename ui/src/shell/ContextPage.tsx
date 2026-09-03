@@ -178,27 +178,30 @@ export function ContextPage({
       ...(board?.switches === undefined
         ? {}
         : {
-            prs: closingVerbs(
-              {
-                reviewing: () => act("reviewing", { on: !board.switches!.reviewing }),
-                fixing: () => act("fixing", { on: !board.switches!.fixing }),
-                postReview: () => act("review-publication", { policy: POST_REVIEW_NEXT[policy ?? "agent-choice"] ?? "agent-choice" }),
-                refresh: () => act("refresh", {}),
+            /* Reviewing / Fixing / Post review toggle IN PLACE and keep the
+               menu open (Brian, notes 3; the drawn switch and choice rows
+               wait on G20); Refresh closes it. */
+            prs: {
+              reviewing: () => act("reviewing", { on: !board.switches!.reviewing }),
+              fixing: () => act("fixing", { on: !board.switches!.fixing }),
+              postReview: () => act("review-publication", { policy: POST_REVIEW_NEXT[policy ?? "agent-choice"] ?? "agent-choice" }),
+              refresh: () => {
+                close()
+                act("refresh", {})
               },
-              close,
-            ),
+            },
           }),
     },
   )
   const defaultKey = context.defaults?.model === undefined ? null : `${context.defaults.model.provider}/${context.defaults.model.modelId}`
   return (
     <>
-      <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
+      <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-tauri-drag-region="">
         <div className="min-w-0">
           <div className="truncate text-pane-title font-semibold text-ink">{context.title}</div>
           <div className="truncate text-meta text-muted">{subtitle}</div>
         </div>
-        <span className="flex-1" />
+        <span className="flex-1" data-tauri-drag-region="" />
         <span
           ref={setHost}
           data-look="worded"

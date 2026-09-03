@@ -36,7 +36,7 @@ describe("an extension's status line", () => {
     expect(plainStatusText("tending the garden")).toBe("tending the garden")
   })
 
-  test("lands on the state — and on the glance — as plain text", () => {
+  test("lands on the state as plain text; only the agent's own hand reaches the glance", () => {
     const { state } = reduceConversationEvent(initialConversationState(1), {
       type: "extension_ui_request",
       method: "setStatus",
@@ -44,7 +44,15 @@ describe("an extension's status line", () => {
       statusText: "\x1b[38;5;241mLSP Inactive\x1b[39m",
     } as unknown as Event)
     expect(state.statusLines).toEqual({ "pi-lens-lsp": "LSP Inactive" })
-    expect(summarizeConversation(state).statusLine).toBe("LSP Inactive")
+    /* An extension's fact is the print line's, never the Caveat hand. */
+    expect(summarizeConversation(state).statusLine).toBeUndefined()
+    const { state: narrated } = reduceConversationEvent(state, {
+      type: "extension_ui_request",
+      method: "setStatus",
+      statusKey: "hand",
+      statusText: "ranking by project now",
+    } as unknown as Event)
+    expect(summarizeConversation(narrated).statusLine).toBe("ranking by project now")
   })
 })
 

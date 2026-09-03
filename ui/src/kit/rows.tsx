@@ -153,10 +153,13 @@ export function Row({
     <>
       <div
         className={cx(
-          /* The name and the hand share the room: the hand keeps 80px at the
-             drawn 636px pane instead of collapsing under chips · age · verbs
+          /* FIXED columns (Brian, notes 3): dot · name · word · hand · chips
+             · age · verbs never move between rows — the chips column and
+             the verbs column are fixed widths whatever the row carries, and
+             a long branch chip truncates inside its own width (the full
+             value as its title). The name and the hand share the rest
              (ledger 136 a). */
-          "group relative grid h-[38px] grid-cols-[14px_minmax(160px,1fr)_110px_minmax(80px,1fr)_auto_40px_auto] items-center gap-3 rounded-press border-b border-line pr-2 hover:bg-hover",
+          "group relative grid h-[38px] grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_150px_40px_74px] items-center gap-3 rounded-press border-b border-line pr-2 hover:bg-hover",
           child ? "pl-[34px]" : "pl-3",
           hovered && "bg-hover",
           onOpen !== undefined && editing === undefined && "cursor-pointer",
@@ -226,13 +229,15 @@ export function Row({
           {word}
         </span>
         <span className="truncate font-hand text-hand text-muted">{hand}</span>
-        <span className="flex gap-1">
+        <span className="flex min-w-0 gap-1">
           {chips.map((chip) => (
-            <Chip key={chip}>{chip}</Chip>
+            <Chip key={chip} className="min-w-0 max-w-full" title={chip}>
+              {chip}
+            </Chip>
           ))}
         </span>
         <span className="text-right font-mono text-fact text-faint">{age}</span>
-        <span className={cx("flex gap-px", !hovered && HOVER_VERBS)} onClick={keep}>
+        <span className={cx("flex justify-end gap-px", !hovered && HOVER_VERBS)} onClick={keep}>
           {verbs}
           <IconButton name="pencil" label="Rename" size={13} box={24} onClick={onRename} />
           <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
@@ -467,6 +472,7 @@ export function SidebarRow({
   name,
   state,
   age,
+  title,
   selected,
   indent = true,
   child,
@@ -481,6 +487,8 @@ export function SidebarRow({
   readonly name: string
   readonly state: LifeState
   readonly age?: string
+  /** The row's tooltip (the clocks). */
+  readonly title?: string
   readonly selected?: boolean
   readonly indent?: boolean
   readonly child?: boolean
@@ -506,6 +514,7 @@ export function SidebarRow({
         FOCUS_RING,
       )}
       aria-current={selected ? "true" : undefined}
+      title={title}
       onClick={onOpen}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -601,16 +610,19 @@ export function SubagentRow({
     <div className="my-[6px]" data-subagent={name}>
       <div
         className={cx(
-          "relative flex h-[30px] items-center gap-2 rounded-press px-2 text-ui",
+          /* A narrow column (a window's 280px chat, a phone): the name
+             truncates, the hand line goes under 320px, the verbs stay in
+             the row (ledger 182 a). */
+          "@container relative flex h-[30px] items-center gap-2 rounded-press px-2 text-ui",
           open ? "bg-paper" : "bg-transparent",
         )}
       >
         {menu === undefined ? null : <div className="absolute right-2 top-full z-[3]">{menu}</div>}
         <Fold open={open} onToggle={onToggle} />
-        <span className="text-muted">
+        <span className="flex-none text-muted">
           <Icon name="users" size={13} />
         </span>
-        <span className="font-semibold text-ink">{name}</span>
+        <span className="min-w-0 max-w-[45%] flex-none truncate font-semibold text-ink" title={name}>{name}</span>
         {/* dot · word — separate cells, so the row's 8px gap stands between
             them as drawn (gen_s2.py subagent). */}
         <StateDot state={state} size={6} />
@@ -625,8 +637,8 @@ export function SubagentRow({
           ) : null}
           {word} · {age}
         </span>
-        <span className="min-w-0 flex-1 truncate font-hand text-hand text-muted">{hand}</span>
-        <span className="flex gap-px">
+        <span className="min-w-0 flex-1 truncate font-hand text-hand text-muted @max-[320px]:hidden">{hand}</span>
+        <span className="flex flex-none gap-px">
           <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
           <IconButton
             name="dots"

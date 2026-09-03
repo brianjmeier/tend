@@ -171,11 +171,12 @@ function Divider({
     <div
       role="separator"
       aria-orientation={row ? "vertical" : "horizontal"}
+      /* Bare paper (page 1 Main draws the panes abutting): the divider's own
+         lines doubled the focused pane's ring at its edge (Brian, notes 3);
+         the ring is the only line a pane wears. */
       className={cx(
         "flex-none bg-paper",
-        row
-          ? "w-[6px] cursor-col-resize border-l border-r border-line"
-          : "h-[6px] cursor-row-resize border-b border-t border-line",
+        row ? "w-[6px] cursor-col-resize" : "h-[6px] cursor-row-resize",
       )}
       onDoubleClick={onEqualize}
       onPointerDown={(event) => {

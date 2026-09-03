@@ -157,8 +157,12 @@ export function PaneTabs({
       {/* The tabs scroll sideways past the width (ledger 52); the 33px box
           with its 1px bottom padding keeps the active tab's -1px overlap of
           the strip's line inside the scroller. */}
+      {/* The strip's empty room is the window's drag region (double-click
+          zooms, Tauri's own rule); the tabs, +, split and ⋯ are children
+          without the attribute, so they stay presses (Brian, notes 3). */}
       <div
         data-pane-tabs=""
+        data-tauri-drag-region=""
         className="-mb-px flex h-[33px] min-w-0 flex-1 items-end gap-[2px] overflow-x-auto overflow-y-hidden pb-px [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {children}
@@ -211,7 +215,7 @@ export function SessionHeader({
   readonly sheetOpen?: boolean
   /** A board's box stands for this session (page 4): the chip in the crumb
    *  line — shapes glyph · board › box — jumps back to the shape. */
-  readonly link?: { readonly board: string; readonly box: string; readonly onJump?: () => void }
+  readonly link?: { readonly board: string; readonly box: string; readonly title?: string; readonly onJump?: () => void }
   /** The name is a field: Enter saves, Esc cancels (h3). */
   readonly editing?: boolean
   readonly menuOpen?: boolean
@@ -224,7 +228,7 @@ export function SessionHeader({
   readonly onMore?: (anchor: HTMLElement) => void
 }) {
   return (
-    <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
+    <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-tauri-drag-region="">
       <div className="min-w-0">
         {editing ? (
           <input
@@ -265,7 +269,7 @@ export function SessionHeader({
               <button
                 type="button"
                 data-link-chip=""
-                title={`${link.board} › ${link.box}`}
+                title={link.title ?? `${link.board} › ${link.box}`}
                 className={cx(
                   "inline-flex flex-none cursor-pointer items-center gap-1 rounded-[4px] border-0 bg-accent-wash px-[6px] text-[11px] leading-[1.4] text-accent-text hover:underline",
                   FOCUS_RING,
@@ -285,7 +289,7 @@ export function SessionHeader({
           {inside} inside
         </span>
       )}
-      <span className="flex-1" />
+      <span className="flex-1" data-tauri-drag-region="" />
       <StateWord state={state}>{word}</StateWord>
       <span className="relative inline-flex">
         <IconButton name="shapes" label="Board · B" size={16} active={sheetOpen === true || detached === true} onClick={onBoard} />

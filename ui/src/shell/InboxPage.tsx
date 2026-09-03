@@ -35,12 +35,12 @@ export function InboxPage({
   const allRead = useMemo(() => items.every((item) => item.read), [items])
   return (
     <>
-      <div className="flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
+      <div className="flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-tauri-drag-region="">
         <div className="min-w-0">
           <div className="text-pane-title font-semibold text-ink">Inbox</div>
           <div className="text-meta text-muted">{inboxSubtitle(items)}</div>
         </div>
-        <span className="flex-1" />
+        <span className="flex-1" data-tauri-drag-region="" />
         <div role="radiogroup" aria-label="Filter" className="flex items-center gap-[10px]">
           {(["needs", "all"] as const).map((each) => (
             <Press

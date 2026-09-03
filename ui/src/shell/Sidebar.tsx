@@ -117,6 +117,9 @@ function WindowInset({ height }: { readonly height: number }) {
   return height === 0 ? null : <div className="flex-none" style={{ height }} data-tauri-drag-region="" data-window-inset="" />
 }
 
+export const SIDEBAR_WIDTH = 244
+export const RAIL_WIDTH = 56
+
 export function Sidebar({
   sections,
   inbox,
@@ -124,6 +127,7 @@ export function Sidebar({
   machines,
   openMenu,
   inset = 0,
+  folded: rail = false,
   handlers: h,
 }: {
   readonly sections: readonly SidebarSectionModel[]
@@ -135,6 +139,10 @@ export function Sidebar({
   readonly inset?: number
   /** The section whose ⋯ is open. */
   readonly openMenu: string | null
+  /** Folded to the 56px icon rail (⌘B). ONE element in both states: the
+   *  width animates (motion-safe, 160ms) and every row keeps its height,
+   *  so the icons stay on their rows and only the labels go (ledger 175). */
+  readonly folded?: boolean
   readonly handlers: SidebarHandlers
 }) {
   /* Parents folded by hand (h2: a session with children folds them). */
@@ -146,10 +154,23 @@ export function Sidebar({
       else next.add(tab)
       return next
     })
+  if (rail) {
+    return (
+      <aside
+        aria-label="Sidebar"
+        data-rail=""
+        className="flex flex-none flex-col items-center overflow-hidden border-r border-line bg-paper-deep pb-2 transition-[width] duration-[160ms] ease-out motion-reduce:transition-none"
+        style={{ width: RAIL_WIDTH }}
+      >
+        <RailBody sections={sections} inbox={inbox} activeTab={activeTab} inset={inset} handlers={h} />
+      </aside>
+    )
+  }
   return (
     <aside
       aria-label="Sidebar"
-      className="flex w-[244px] flex-none flex-col overflow-hidden border-r border-line bg-paper-deep px-2 pb-2"
+      className="flex flex-none flex-col overflow-hidden border-r border-line bg-paper-deep px-2 pb-2 transition-[width] duration-[160ms] ease-out motion-reduce:transition-none"
+      style={{ width: SIDEBAR_WIDTH }}
     >
       <WindowInset height={inset} />
       <div className="flex h-11 flex-none items-center gap-2 pl-[10px] pr-1" data-tauri-drag-region="">
@@ -199,6 +220,8 @@ export function Sidebar({
                       name={row.name}
                       state={row.state}
                       selected={row.tab === activeTab}
+                      {...(row.age === undefined ? {} : { age: row.age })}
+                      {...(row.title === undefined ? {} : { title: row.title })}
                       {...(row.glyph === undefined ? {} : { glyph: row.glyph })}
                       folds={row.children !== undefined}
                       folded={folded.has(row.tab)}
@@ -214,6 +237,8 @@ export function Sidebar({
                         state={child.state}
                         selected={child.tab === activeTab}
                         child
+                        {...(child.age === undefined ? {} : { age: child.age })}
+                        {...(child.title === undefined ? {} : { title: child.title })}
                         {...(child.glyph === undefined ? {} : { glyph: child.glyph })}
                         onOpen={(event) => h.onRow(child, event)}
                         onContextMenu={(event) => h.onRowMenu(child, event)}
@@ -258,8 +283,10 @@ export function Sidebar({
   )
 }
 
-/** The 56px icon rail (⌘B; the tablet's, page 3 T1). */
-export function SidebarRail({
+/** The rail's rows (⌘B; the tablet's, page 3 T1) on the open sidebar's
+ *  rhythm — wordmark 44 · jump 36 · Inbox 28 · Home 28 · a section 6 + 28 —
+ *  so a fold moves nothing up or down (ledger 175). */
+function RailBody({
   sections,
   inbox,
   activeTab,
@@ -272,33 +299,34 @@ export function SidebarRail({
   readonly inset?: number
   readonly handlers: Pick<SidebarHandlers, "onCollapse" | "onJump" | "onInbox" | "onHome" | "onSettings" | "onOpenPage">
 }) {
-  const cell = (name: Parameters<typeof IconButton>[0]["name"], label: string, onClick: () => void, active = false, size = 18) => (
-    <IconButton name={name} label={label} size={size} box={40} active={active} onClick={onClick} />
+  const cell = (name: Parameters<typeof IconButton>[0]["name"], label: string, onClick: () => void, active = false, size = 16) => (
+    <IconButton name={name} label={label} size={size} box={28} active={active} onClick={onClick} />
   )
   return (
-    <aside
-      aria-label="Sidebar"
-      className="flex w-14 flex-none flex-col items-center gap-1 overflow-hidden border-r border-line bg-paper-deep py-2"
-    >
+    <>
       <WindowInset height={inset} />
-      <span className="mb-[6px] font-hand text-[19px] font-semibold text-ink" data-tauri-drag-region="">T</span>
-      {cell("search", "Jump to…", h.onJump)}
-      <span aria-hidden="true" className="my-1 h-px w-6 bg-line" />
-      <span className="relative inline-flex">
+      <div className="flex h-11 flex-none items-center" data-tauri-drag-region="">
+        <span className="font-hand text-[19px] font-semibold text-ink" data-tauri-drag-region="">T</span>
+      </div>
+      <div className="mb-[6px] flex h-[30px] flex-none items-center">{cell("search", "Jump to…", h.onJump)}</div>
+      <div className="relative flex h-7 flex-none items-center">
         {cell("inbox", "Inbox", h.onInbox, activeTab === "p:inbox")}
         {inbox === undefined || inbox === 0 ? null : (
-          <span aria-hidden="true" className="absolute right-[6px] top-[6px] size-[7px] rounded-full bg-accent" />
+          <span aria-hidden="true" className="absolute right-0 top-[2px] size-[7px] rounded-full bg-accent" />
         )}
-      </span>
-      {cell("map", "Home", h.onHome)}
-      {sections.map((section) =>
-        <span key={section.contextId}>
-          {cell(section.icon, section.title, () => h.onOpenPage(section.contextId), activeTab === section.contextId)}
-        </span>,
-      )}
-      <span className="flex-1" />
-      {cell("settings", "Settings", h.onSettings, false, 16)}
-      {cell("panel_left", "Expand", h.onCollapse, false, 16)}
-    </aside>
+      </div>
+      <div className="flex h-7 flex-none items-center">{cell("map", "Home", h.onHome)}</div>
+      <div className="flex min-h-0 flex-1 flex-col items-center overflow-hidden">
+        {sections.map((section) => (
+          <div key={section.contextId} className="mt-[6px] flex h-7 flex-none items-center" data-sidebar-section={section.contextId}>
+            {cell(section.icon, section.title, () => h.onOpenPage(section.contextId), activeTab === section.contextId, 14)}
+          </div>
+        ))}
+      </div>
+      <div className="mt-auto flex flex-none flex-col items-center gap-1 border-t border-line pt-[6px]">
+        {cell("settings", "Settings", h.onSettings, false, 15)}
+        {cell("panel_left", "Expand", h.onCollapse, false, 15)}
+      </div>
+    </>
   )
 }

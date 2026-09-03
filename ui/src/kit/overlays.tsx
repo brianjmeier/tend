@@ -23,9 +23,6 @@ export type MenuItem = {
   readonly disabled?: boolean
   /** The reason, when disabled. */
   readonly title?: string
-  /** A fact row: ink label, faint value, no hover, no verb (the context
-   *  menu's Machine when the pin is where it should be). */
-  readonly inert?: boolean
   readonly onSelect?: () => void
 }
 
@@ -54,14 +51,12 @@ export function Menu({
           role="menuitem"
           disabled={item.disabled}
           title={item.title}
-          data-inert={item.inert ? "" : undefined}
-          tabIndex={item.inert ? -1 : undefined}
           className={cx(
             "flex h-7 w-full items-center justify-between rounded-row border-0 px-[10px] text-left text-ui",
-            item.inert ? "cursor-default" : "cursor-pointer",
+            "cursor-pointer",
             item.danger ? "text-red" : "text-ink",
-            index === active && !item.inert ? "bg-hover" : "bg-transparent",
-            item.inert ? "" : "enabled:hover:bg-hover",
+            index === active ? "bg-hover" : "bg-transparent",
+            "enabled:hover:bg-hover",
             "disabled:cursor-default disabled:opacity-40",
             FOCUS_RING,
           )}

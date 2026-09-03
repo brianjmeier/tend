@@ -39,14 +39,14 @@ export function ArchivePage({
           }, new Map())
   return (
     <>
-      <div className="flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
+      <div className="flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3" data-tauri-drag-region="">
         <div className="min-w-0">
           <div className="text-pane-title font-semibold text-ink">Archive</div>
           <div className="text-meta text-muted">
             {surface.phase === "ready" ? `${surface.rows.length} archived` : ""}
           </div>
         </div>
-        <span className="flex-1" />
+        <span className="flex-1" data-tauri-drag-region="" />
         <label className="flex h-7 w-[180px] items-center gap-[6px] rounded-press border border-line px-2 text-note text-faint">
           <Icon name="search" size={13} />
           <input

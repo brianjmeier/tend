@@ -135,18 +135,22 @@ export function Chip({
   mono = true,
   children,
   className,
+  title,
 }: {
   readonly tone?: ChipTone
   /** Ids, branches, machines and counts are mono; words are sans. */
   readonly mono?: boolean
   readonly children: ReactNode
   readonly className?: string
+  /** The whole value, for a chip that truncates (a long branch). */
+  readonly title?: string
 }) {
   return (
     <span
       data-tone={tone}
+      title={title}
       className={cx(
-        "inline-flex h-[18px] items-center whitespace-nowrap rounded-chip px-[6px] text-fact",
+        "inline-flex h-[18px] items-center overflow-hidden text-ellipsis whitespace-nowrap rounded-chip px-[6px] text-fact",
         mono ? "font-mono" : "font-sans",
         CHIP_LOOK[tone],
         className,

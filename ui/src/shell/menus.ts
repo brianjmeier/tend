@@ -93,10 +93,11 @@ export const contextMenuItems = (
   verbs: ContextMenuVerbs,
 ): readonly MenuItem[] => [
   { label: "Default model", ...(facts.defaultModel === undefined ? {} : { fact: facts.defaultModel }), onSelect: verbs.defaultModel },
+  /* A menu row is a VERB (Brian, notes 3): the machine sits in the header
+     crumb and returns here only as 'Release from <machine>' when the pin
+     is adrift — never as a fact row. */
   ...(facts.adrift === undefined
-    ? facts.machine === undefined
-      ? []
-      : [{ label: "Machine", fact: facts.machine, inert: true }]
+    ? []
     : [
         {
           label: `Release from ${facts.machine ?? "here"}`,

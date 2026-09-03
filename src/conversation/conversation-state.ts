@@ -18,7 +18,7 @@
  * pi's side of the boundary is somebody else's protocol.
  */
 
-import type { ConversationStatus } from "../wire-vocabulary"
+import { HAND_STATUS_KEY, type ConversationStatus } from "../wire-vocabulary"
 import type { ConversationSummary } from "../state-document"
 import type { ConversationForkMessage } from "../tend/index"
 import type { PiEvent } from "./pi-rpc-client"
@@ -330,12 +330,14 @@ export const summarizeConversation = (
      own `setStatus` hand-line, first line standing, clamped — and silent
      once the agent is gone: a dead hand narrates nothing. */
   const status = wireStatus(state)
+  /* Only the agent's own key is the hand: an extension's status ('LSP
+     Active: …', 'MCP: 0/3 servers') is a fact for the print line's ⋯ and
+     never the Caveat line (Brian, notes 3). */
+  const hand = state.statusLines[HAND_STATUS_KEY]
   const statusLine =
-    status === "exited"
+    status === "exited" || hand === undefined || hand.trim() === ""
       ? undefined
-      : Object.values(state.statusLines)
-          .find((line) => line.trim() !== "")
-          ?.slice(0, 140)
+      : hand.slice(0, 140)
   return {
     status,
     revision: state.revision,
