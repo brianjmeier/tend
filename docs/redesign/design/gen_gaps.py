@@ -602,8 +602,8 @@ def mrow(t, label, right="", hover=False, focus=False, disabled=False, danger=Fa
     return (f'<div style="display:flex; align-items:center; justify-content:space-between; gap:16px; height:28px; padding:0 10px; border-radius:5px; font-size:12.5px; color:{t["red"] if danger else t["ink"]}; background:{t["hover"] if hover else "transparent"}; {ring} {"opacity:.4;" if disabled else ""}"><span>{label}</span>{right}</div>')
 
 
-def menu_box(t, rows, w=236):
-    return f'<div style="width:{w}px; padding:4px; border-radius:8px; background:{t["surface"]}; box-shadow:{t["pop"]};">{rows}</div>'
+def menu_box(t, rows, w=236, bg=None):
+    return f'<div style="width:{w}px; padding:4px; border-radius:8px; background:{bg or t["surface"]}; box-shadow:{t["pop"]};">{rows}</div>'
 
 
 def menu_sheet(t):
@@ -614,9 +614,9 @@ def menu_sheet(t):
     states = f'<div style="display:flex; gap:16px; flex-wrap:wrap;">' + ''.join(cap(menu_box(t, mrow(t, "Fixing", mswitch(t, on, dis), hover=h, focus=f, disabled=dis)), n) for on, h, f, dis, n in [(False, False, False, False, "off"), (True, False, False, False, "on"), (True, True, False, False, "hover · click toggles, the menu stays"), (False, False, True, False, "focus ring (:focus-visible)"), (True, False, False, True, "disabled 40% · reason as tooltip")]) + '</div>'
     radio = lambda l, on: f'<div style="display:flex; align-items:center; gap:8px; height:26px; padding:0 10px 0 22px; border-radius:5px; font-size:12.5px; color:{t["ink"]};">{dot(t["accent"] if on else t["line_strong"], 12, hollow=not on)}<span>{l}</span></div>'
     check_row = lambda l, on: f'<div style="display:flex; align-items:center; justify-content:space-between; height:28px; padding:0 10px; border-radius:5px; font-size:12.5px; color:{t["ink"]}; {"background:" + t["hover"] + ";" if on else ""}"><span>{l}</span>' + (f'<span style="color:{t["ink"]};">{icon("check", 13, 2.2)}</span>' if on else '') + '</div>'
-    submenu = menu_box(t, check_row("Agent decides", False) + check_row("Auto post", False) + check_row("Ask me", True), 180)
+    submenu = menu_box(t, check_row("Agent decides", False) + check_row("Auto post", False) + check_row("Ask me", True), 180, bg=t["card"])  # RULED: 180 · 4px · r8 · card · pop; rows 28 · 0 10px · r5 · 12.5 ink; current = 4% wash + 13px check 2.2
     choice = f'<div style="display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start;">' + cap(menu_box(t, mrow(t, "Post review", choice_right("Ask me"))), "choice row · label · value · chevron") \
-        + cap(f'<div style="display:flex; gap:4px; align-items:flex-start;">{menu_box(t, mrow(t, "Post review", choice_right("Ask me"), hover=True))}{submenu}</div>', "(a) submenu · check on the current option · the menu stays open") \
+        + cap(f'<div style="display:flex; gap:4px; align-items:flex-start;">{menu_box(t, mrow(t, "Post review", choice_right("Ask me"), hover=True))}{submenu}</div>', "RULED (a): submenu 180 · padding 4 · radius 8 · card · pop shadow; rows 28 · 0 10px · radius 5 · 12.5 ink; current = 4% wash + check 13/2.2") \
         + cap(menu_box(t, mrow(t, "Post review", f'<span style="color:{t["faint"]};">{icon("chevron_d", 12)}</span>') + radio("Agent decides", False) + radio("Auto post", False) + radio("Ask me", True)), "(b) inline radio group · opens in place") + '</div>'
     full = menu_box(t, mrow(t, "Default model", val("Kimi K3 · xhigh")) + mrow(t, "Reviewing", mswitch(t, False)) + mrow(t, "Fixing", mswitch(t, True)) + mrow(t, "Post review", choice_right("Ask me")) + mrow(t, "Refresh") + mrow(t, "Archive all resting", val("6")) + mrow(t, "Close tab", kbd(t, "⌘W")))
     adrift = menu_box(t, mrow(t, "Default model", val("Kimi K3 · xhigh")) + mrow(t, "Release from dev-brian", val("→ local")) + mrow(t, "Reviewing", mswitch(t, False)) + mrow(t, "Fixing", mswitch(t, True)) + mrow(t, "Post review", choice_right("Ask me")) + mrow(t, "Refresh") + mrow(t, "Archive all resting", val("6")) + mrow(t, "Close tab", kbd(t, "⌘W")))
@@ -681,50 +681,77 @@ def nav_sheet(t):
     return head(t) + f'<div style="display:flex; flex-direction:column; gap:8px; padding:28px; width:1100px;">{eyebrow("Back / forward — a per-pane history of what the active tab showed (Linear / Cursor style)")}{keys}{body}</div>' + FOOT
 
 
-# ——— G22 the subagent card (Brian's backlog; supersedes h3 SUBAGENTS): more at rest, interaction on click ———
-def sub_card(t, name, state, word, age, last, expanded=False, body=None, returned=None, hand=False):
+# ——— G22b the subagent card (Brian's ruling 3): info at rest, click = the child full screen, drag = split; no Caveat, no steer line ———
+def grip(t):
+    d = f'<span style="width:3px; height:3px; border-radius:50%; background:{t["faint"]};"></span>'
+    return f'<span style="display:inline-grid; grid-template-columns:3px 3px; gap:2px; padding:2px; flex:none;">{d * 6}</span>'
+
+
+def sub_card(t, name, state, word, age, last, hover=False, w=800, ring=False):
     col = {"live": t['green'], "needs": t['amber'], "rest": t['faint']}[state]
     chips = chip(t, "Kimi K3") + chip(t, "xhigh")
     state_html = (f'<span style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:500; color:{t["amber"] if state == "needs" else t["muted"]};">'
                   + (icon("check", 12, 2.2, "color:" + t["green"]) if word == "returned" else dot(col, 7, hollow=(state == "rest"))) + f' {word}</span>')
-    head_row = (f'<div style="display:flex; align-items:center; gap:8px; height:24px;"><span style="color:{t["faint"]};">{icon("chevron_d" if expanded else "chevron_r", 12)}</span><span style="color:{t["muted"]};">{icon("users", 13)}</span>'
+    lead = grip(t) if hover else f'<span style="color:{t["muted"]};">{icon("users", 13)}</span>'
+    head_row = (f'<div style="display:flex; align-items:center; gap:8px; height:24px;">{lead}'
                 f'<span style="font-size:13px; font-weight:600; color:{t["ink"]}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{name}</span><span style="display:inline-flex; gap:4px;">{chips}</span><span style="flex:1;"></span>{state_html}<span style="font-family:{MONO}; font-size:11px; color:{t["faint"]};">{age}</span>'
-                + (f'<span style="display:inline-flex; gap:1px; margin-left:4px;">{ibtn(t, "split", 13, "Open beside", extra="width:24px; height:24px;")}{ibtn(t, "dots", 13, extra="width:24px; height:24px;")}</span>' if expanded else '') + '</div>')
-    last_html = f'<div style="margin:4px 0 0 41px; font-family:{HAND if hand else SANS}; font-size:{15 if hand else 12.5}px; color:{t["muted"]}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{last}</div>' if last else ''
-    inner = ''
-    if expanded and body:
-        inner = (f'<div style="margin:8px 0 0 41px; padding-top:8px; border-top:1px solid {t["line"]};">{body}'
-                 f'<div style="display:flex; align-items:center; gap:4px; height:30px; margin-top:8px; padding:0 4px 0 10px; border-radius:15px; border:1px solid {t["line_strong"]}; background:{t["card"]}; max-width:420px;"><span style="flex:1; font-size:12.5px; color:{t["faint"]};">Steer {name}…</span>'
-                 f'<span style="display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:{t["ink"]}; color:{t["paper"]};">{icon("send", 11)}</span></div></div>')
-    if returned:
-        inner += f'<div style="display:flex; align-items:center; gap:8px; margin:6px 0 0 41px; height:24px; font-size:12px; color:{t["muted"]};"><span style="color:{t["faint"]};">{icon("chevron_r", 11)}</span>{icon("file", 12)}<span style="font-weight:500;">report</span><span style="font-family:{MONO}; font-size:11px; color:{t["faint"]};">{returned}</span></div>'
-    return f'<div style="width:800px; margin:6px 0; padding:8px 12px 10px; border-radius:8px; border:1px solid {t["line"]}; background:{t["card"] if expanded else t["surface"]}; box-shadow:{t["shadow"] if expanded else "none"};">{head_row}{last_html}{inner}</div>'
+                + (f'<span style="display:inline-flex; gap:1px; margin-left:4px;">{ibtn(t, "split", 13, "Open beside", extra="width:24px; height:24px;")}{ibtn(t, "dots", 13, extra="width:24px; height:24px;")}</span>' if hover else '') + '</div>')
+    last_html = f'<div style="margin:4px 0 0 {26 if hover else 21}px; font-size:12.5px; color:{t["muted"]}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{last}</div>'
+    ringcss = f'border-color:{t["accent"]}; box-shadow:0 0 0 3px {t["accent_wash"]};' if ring else ''
+    return f'<div style="width:{w}px; max-width:100%; margin:6px 0; padding:8px 12px 10px; border-radius:8px; border:1px solid {t["line"]}; background:{t["hover"] if hover else t["surface"]}; cursor:pointer; {ringcss}">{head_row}{last_html}</div>'
+
+
+def sub_frames(t):
+    """The sequence: the card at rest in the parent's pane → dragged to the right edge → the split with the child full screen."""
+    from gen_s2 import trace, para, composer
+    FW, FH = 1044, 400
+    lines_parent = lambda ring=False: (para(t, "Delegated both. I'll keep the summary here and fold their results in when they return.")
+                                       + sub_card(t, "rank worker", "live", "working", "14m", "reading src/daemon-supervisor.ts — three of the five boxes depend on the supervisor", w=9999, ring=ring)
+                                       + sub_card(t, "deadline worker", "needs", "needs you", "41m", "two scopes for THE-4335 — which one?", w=9999))
+    parent = lambda ring=False, single=True: pane(t, [("Extract Sprint Grooming Action Items", "session", True, "live"), ("Workers", "context", False)],
+                                                  session_head(t, "Extract Sprint Grooming Action Items", "Workers · dev-brian · monorepo/main · Kimi K3 · 2h", "working", "live")
+                                                  + f'<div style="flex:1; min-height:0; overflow:hidden; padding:10px 20px 0;">{lines_parent(ring)}</div>', focused=single)
+    back_chip = f'<span style="display:inline-flex; align-items:center; gap:5px; padding:1px 7px 1px 5px; border-radius:5px; background:{t["accent_wash"]}; color:{t["accent_text"]};">{icon("users", 11)} Extract Sprint Grooming…</span>'
+    child = pane(t, [("rank worker", "session", True, "live")],
+                 session_head(t, "rank worker", f'Workers · 14m · {back_chip}', "working", "live")
+                 + f'<div style="flex:1; min-height:0; overflow:hidden; padding:10px 20px 0;">{trace(t, "read", "read", "src/daemon-supervisor.ts")}{para(t, "Ranking by project now. Notifications is the biggest risk: three of the five boxes depend on the supervisor swallowing the signal.")}</div>'
+                 + composer(t, "Message…", state=("working", "live")), focused=True)
+    frame = lambda inner: f'<div style="position:relative; display:flex; width:{FW}px; height:{FH}px; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden; background:{t["paper"]};">{inner}</div>'
+    f1 = frame(f'<main style="display:grid; grid-template-columns:1fr; flex:1; min-width:0;">{parent()}</main>')
+    ghost = (f'<div style="position:absolute; top:150px; left:640px; width:300px; padding:8px 12px; border-radius:8px; background:{t["surface"]}; box-shadow:{t["pop"]}; transform:rotate(-2deg); z-index:30;">'
+             f'<div style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:{t["ink"]};">{grip(t)}rank worker<span style="flex:1;"></span><span style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:500; color:{t["muted"]};">{dot(t["green"], 7)} working</span></div></div>')
+    wash = (f'<div style="position:absolute; top:40px; right:0; bottom:0; width:{FW * 0.4:.0f}px; background:rgb(91 99 201 / 18%); box-shadow:inset 3px 0 0 {t["accent"]}; z-index:25;"></div>'
+            f'<div style="position:absolute; top:200px; right:{FW * 0.2 - 36:.0f}px; padding:4px 8px; border-radius:6px; background:{t["ink"]}; color:{t["paper"]}; font-size:11.5px; z-index:31;">Split right</div>')
+    f2 = frame(f'<main style="display:grid; grid-template-columns:1fr; flex:1; min-width:0;">{parent()}</main>{wash}{ghost}')
+    f3 = frame(f'<main style="display:grid; grid-template-columns:1fr 6px 1fr; flex:1; min-width:0;">{parent(ring=True, single=False)}<div style="border-left:1px solid {t["line"]}; border-right:1px solid {t["line"]};"></div>{child}</main>')
+    return f1, f2, f3
 
 
 def subagent_sheet(t):
-    from gen_s2 import trace, para, worker_row
+    from gen_s2 import worker_row
     eyebrow = lambda s: f'<div style="font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:{t["muted"]};">{s}</div>'
     row = lambda title, note, drawing: (f'<div style="display:grid; grid-template-columns:220px 800px; gap:24px; align-items:start; padding:12px 0; border-top:1px solid {t["line"]};">'
                                         f'<div><div style="font-size:13px; font-weight:600; color:{t["ink"]};">{title}</div><div style="margin-top:4px; font-size:11.5px; color:{t["muted"]};">{note}</div></div>{drawing}</div>')
+    wide = lambda title, note, drawing: (f'<div style="display:flex; flex-direction:column; gap:8px; padding:12px 0; border-top:1px solid {t["line"]};"><div style="display:flex; gap:12px; align-items:baseline;"><span style="font-size:13px; font-weight:600; color:{t["ink"]};">{title}</span><span style="font-size:11.5px; color:{t["muted"]};">{note}</span></div>{drawing}</div>')
     rest = sub_card(t, "rank worker", "live", "working", "14m", "reading src/daemon-supervisor.ts — three of the five boxes depend on the supervisor")
-    expanded = sub_card(t, "rank worker", "live", "working", "14m", "", expanded=True,
-                        body=trace(t, "read", "read", "src/daemon-supervisor.ts") + para(t, "Ranking by project now. Notifications is the biggest risk: three of the five boxes depend on the supervisor swallowing the signal.") + trace(t, "bash", "bash", "rg -n 'SIGTERM' src | head"))
-    needs = sub_card(t, "deadline worker", "needs", "needs you", "41m", "two scopes for THE-4335 — which one?", hand=True)
-    needs_open = sub_card(t, "deadline worker", "needs", "needs you", "41m", "", expanded=True,
-                          body=para(t, "Two honest scopes — pick one. I lean A.") + option_card(t, "A", "Emit only", "~1 day", lean=True) + option_card(t, "B", "Emit + deliver", "~3 days, touches RLS"))
-    ret = sub_card(t, "spike worker", "rest", "returned", "3h", "the SIGTERM test went green · 2 files", returned="3 files · 41 lines")
+    hov = sub_card(t, "rank worker", "live", "working", "14m", "reading src/daemon-supervisor.ts — three of the five boxes depend on the supervisor", hover=True)
+    needs = sub_card(t, "deadline worker", "needs", "needs you", "41m", "two scopes for THE-4335 — which one?")
+    ret = sub_card(t, "spike worker", "rest", "returned", "3h", "the SIGTERM test went green · 2 files · report in the child")
     lists = (f'<div style="width:800px; padding:4px 8px; background:{t["surface"]}; border:1px solid {t["line"]}; border-radius:8px;">'
              + worker_row(t, "Extract Sprint Grooming Action Items", "live", "settled", "2h", ["monorepo", "main"], "3 of 5 action items were Fireflies' own", inside=[("rank worker", "live", "working", "14m", ["monorepo", "main"], "ranking by project now")])
              + f'<div style="height:8px;"></div><div style="width:244px; padding:4px 8px; background:{t["paper_deep"]}; border-radius:8px;">'
              + f'<div style="position:relative; display:flex; align-items:center; gap:8px; height:28px; padding:0 8px 0 26px; border-radius:6px; font-size:12.5px; color:{t["ink"]};">{dot(t["green"], 6)}<span style="flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Extract Sprint Grooming…</span><span style="color:{t["faint"]}; margin-left:-4px;">{icon("chevron_d", 11)}</span><span style="font-family:{MONO}; font-size:10.5px; color:{t["faint"]};">2h</span></div>'
              + f'<div style="position:relative; display:flex; align-items:center; gap:8px; height:28px; padding:0 8px 0 40px; border-radius:6px; font-size:12px; color:{t["ink"]};"><span style="position:absolute; left:30px; top:-2px; width:8px; height:16px; border-left:1.5px solid {t["line_strong"]}; border-bottom:1.5px solid {t["line_strong"]}; border-radius:0 0 0 5px;"></span>{dot(t["green"], 6)}<span style="flex:1;">rank worker</span><span style="font-family:{MONO}; font-size:10.5px; color:{t["faint"]};">14m</span></div></div></div>')
-    body = (row("At rest", "one card, nothing to press but the card: users icon · goal (one line) · model · effort (mono chips) · the state as a WORD with its dot · age · the last line of what it is doing (12.5px sans, muted, one line — never an extension fact)", rest)
-            + row("Click → expanded", "in place: the last 2–3 turns, the steer line ('Steer rank worker…', only here), Open beside · ⋯ at the header's right; click the header again to fold", expanded)
-            + row("Needs you, at rest", "the word is amber; the last line is the child's own question, so it may wear the hand", needs)
-            + row("Needs you, expanded", "the option cards fold out; the card IS the answer (h3)", needs_open)
-            + row("Returned", "✓ returned · the summary as the last line · the report folded as a trace-style row (files · lines)", ret)
-            + row("Elsewhere: rows stay rows", "the Workers page child (38px: dot · name · word · hand · chips · age) and the sidebar child (28px: dot · name · age) keep the row grammar — the card is the transcript's view of a child; lists already carry the word", lists))
-    return head(t) + f'<div style="display:flex; flex-direction:column; gap:8px; padding:28px; width:1100px;">{eyebrow("The subagent card — more at rest, interaction on click (supersedes h3 SUBAGENTS); width = the transcript column, 800px")}{body}</div>' + FOOT
+    f1, f2, f3 = sub_frames(t)
+    body = (row("At rest", "users icon · goal (one line) · model · effort (mono chips) · the state as a WORD with its dot · age · the last line of what it is doing (12.5px sans, muted, one line — never an extension fact, never Caveat). Nothing to press but the card.", rest)
+            + row("Hover", "the hover token + a drag grip where the icon was; Open beside · ⋯ at the right. CLICK = the child opens full screen in this pane (its tab replaces the active one); ⌘-click = a tab; DRAG to a pane edge = split with it.", hov)
+            + row("Needs you, at rest", "the word amber; the last line = the question's first line, in sans. Answering happens full screen.", needs)
+            + row("Returned, at rest", "✓ returned · the summary as the last line; the report lives in the child (full screen).", ret)
+            + row("Elsewhere: rows stay rows", "the Workers page child (38px) and the sidebar child (28px) keep the row grammar with the word — the card is the transcript's view.", lists)
+            + wide("1 · rest", "the parent's pane; two cards in the transcript", f1)
+            + wide("2 · drag", "the card carried to the pane's right edge: the same wash + 'Split right' as a sidebar row drag", f2)
+            + wide("3 · split", "the child FULL SCREEN beside its parent — its header crumb wears a jump-back chip (parent name) like the link chip; the card wears the accent ring while that pane is open", f3))
+    return head(t) + f'<div style="display:flex; flex-direction:column; gap:8px; padding:28px; width:1100px;">{eyebrow("The subagent card (G22b, Brian’s ruling 3): info at rest; click = the child full screen; drag = split; ⌘-click = a tab; no small view, no steer line, no Caveat")}{body}</div>' + FOOT
 
 
 # ——— Settings navigation (ledger 174): A nav column + panel · B grouped pages · C one page with a sticky rail ———
