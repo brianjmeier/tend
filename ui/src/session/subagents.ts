@@ -141,11 +141,12 @@ export const delegationsOf = (entry: ChatEntry): readonly (string | null)[] => {
   })
 }
 
-/** Children by the entry they print under — after the agent's next words
+/** Children by the entry they print under — after the agent's NEXT WORDS
  *  about the delegation (a tool call splits pi's messages, so the sentence
- *  that follows the call is its own entry; page 1 Subagents), else the
- *  delegating entry itself when the turn ends without words — plus the
- *  ones no entry claims, which print after the last turn. */
+ *  that follows the call is its own entry; page 1 Subagents: 'Delegated
+ *  both.' then every row). Every call before those words is claimed by
+ *  the same sentence; a turn that ends without words prints them under the
+ *  last call. Whatever no entry claims prints after the last turn. */
 export const placeChildren = (
   entries: readonly ChatEntry[],
   children: readonly SubagentFacts[],
@@ -166,7 +167,6 @@ export const placeChildren = (
     }
     const slots = delegationsOf(entry)
     if (slots.length > 0) {
-      settle()
       anchor = entry.key
       for (const slot of slots) {
         const at = slot === null ? (unplaced.length > 0 ? 0 : -1) : unplaced.findIndex((child) => child.slot === slot)
@@ -183,15 +183,17 @@ export const placeChildren = (
   return { under, rest: unplaced }
 }
 
-/** The roster's parent of every child session: `sessionId → supervisor`
- *  (the sidebar hangs children under their parent, h2). */
-export const parentsOf = (draw: unknown): ReadonlyMap<string, string> => {
+/** Every child session the roster names, with its parent and whether it is
+ *  still at work (running or pending): the sidebar hangs LIVE children under
+ *  their parent and drops the rest from its tree (page 1 lists only the live
+ *  ones; a returned child keeps its transcript row and its Workers-page row). */
+export const rosterChildrenOf = (draw: unknown): ReadonlyMap<string, { readonly parent: string; readonly live: boolean }> => {
   const workers = (draw as { readonly workers?: unknown } | null)?.workers
   if (!Array.isArray(workers)) return new Map()
   return new Map(
     workers.flatMap((worker) =>
       isWorker(worker) && worker.sessionId !== null && worker.supervisor !== null && worker.state !== "archived"
-        ? [[worker.sessionId, worker.supervisor] as const]
+        ? [[worker.sessionId, { parent: worker.supervisor, live: worker.state === "running" || worker.state === "pending" }] as const]
         : [],
     ),
   )

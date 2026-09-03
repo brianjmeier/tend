@@ -15,7 +15,7 @@ import type {
   TendBoardSession,
 } from "../client"
 import { goalOfName } from "../session/names"
-import { parentsOf } from "../session/subagents"
+import { rosterChildrenOf } from "../session/subagents"
 import { deskTab, sessionTab } from "./tab-id"
 
 export const SIDEBAR_ROW_BUDGET = 6
@@ -185,9 +185,9 @@ export const sidebarSections = ({
 }): readonly SidebarSectionModel[] =>
   contexts.map((context) => {
     const prs = prRowsOf(context.draw)
-    /* The roster names each child's parent: children ride under it and
-       do not count (h2). */
-    const parents = parentsOf(context.draw)
+    /* The roster names each child's parent: a live child rides under it
+       and does not count (h2); a returned one leaves the tree (page 1). */
+    const roster = rosterChildrenOf(context.draw)
     const known = new Set(context.sessions.map((session) => session.id))
     const rowOf = (session: TendBoardSession): SidebarRowModel => ({
       tab: sessionTab(session.id),
@@ -199,7 +199,7 @@ export const sidebarSections = ({
         : {}),
     })
     const isChild = (session: TendBoardSession): boolean => {
-      const parent = parents.get(session.id)
+      const parent = roster.get(session.id)?.parent
       return parent !== undefined && parent !== session.id && known.has(parent)
     }
     const rows: SidebarRowModel[] =
@@ -207,7 +207,9 @@ export const sidebarSections = ({
         ? context.sessions
             .filter((session) => !isChild(session))
             .map((session) => {
-              const children = context.sessions.filter((child) => isChild(child) && parents.get(child.id) === session.id).map(rowOf)
+              const children = context.sessions
+                .filter((child) => isChild(child) && roster.get(child.id)?.parent === session.id && roster.get(child.id)?.live === true)
+                .map(rowOf)
               return children.length === 0 ? rowOf(session) : { ...rowOf(session), children }
             })
         : prs.map((row) => ({

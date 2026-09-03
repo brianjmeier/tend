@@ -25,10 +25,15 @@ export const sessionWordOf = (model: ChatModel, alive: boolean): SessionWord => 
 const tokens = (count: number): string => (count >= 1000 ? `${Math.round(count / 1000)}k` : String(count))
 const cost = (amount: number): string => (amount >= 10 ? `$${amount.toFixed(0)}` : `$${amount.toFixed(2)}`)
 
-/** '41k · $0.12' — the context and the cost as one fact, as drawn. */
-export const printFactsOf = (model: ChatModel): readonly string[] => {
+/** '41k · $0.12' — the context and the cost as one fact, as drawn. The wire
+ *  reports zeros after a compaction or an abort while the session lives on;
+ *  the line keeps `previous` (the last facts it printed) through them
+ *  (ledger 76) rather than print '0 · $0.00' under a session that cost. */
+export const printFactsOf = (model: ChatModel, previous: readonly string[] = []): readonly string[] => {
   const stats = model.stats
   if (stats === null) return []
+  const zeroed = (stats.contextTokens ?? 0) === 0 && (stats.cost ?? 0) === 0
+  if (zeroed && previous.length > 0 && model.status !== "exited") return previous
   const parts = [
     stats.contextTokens === null ? undefined : tokens(stats.contextTokens),
     stats.cost === null ? undefined : cost(stats.cost),

@@ -34,6 +34,12 @@ export const isEditable = (target: EventTarget | null): boolean => {
   return target.closest("input, textarea, select, [contenteditable]") !== null
 }
 
+/** Whether a bare letter belongs to this element: an editable field, or a
+ *  pi ask's option cards (their letters are ordinals; while one has focus no
+ *  letter reaches the shell's R / B — ledger 74). ⌘ chords still pass. */
+export const ownsLetters = (target: EventTarget | null): boolean =>
+  isEditable(target) || (target instanceof HTMLElement && target.closest("[data-ask]") !== null)
+
 /** ⌘K and ⌘⇧B reach the shell from any surface, even one that owns its
  *  keys (h3); read off the raw event, not the command a bare B also maps to. */
 export const escapesOwnedSurface = (event: KeyFacts): boolean => {

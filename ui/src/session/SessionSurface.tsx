@@ -279,6 +279,20 @@ function Connected({
   const busy = (model.status === "running" || model.status === "compacting") && alive
   const { state, word } = sessionWordOf(model, alive)
   const { toasts, toast } = useToasts(model.notices)
+  /* Esc / the stop square abort the live turn only: pi keeps its steer and
+     follow-up queue and runs it at once (no wire verb drops it — ledger 75),
+     so the toast names what still runs. */
+  const abortRun = () => {
+    const queued = model.queued.length
+    void controller
+      .abort()
+      .then(() => {
+        if (queued > 0) toast(`Aborted · ${queued} queued ${queued === 1 ? "message runs" : "messages run"} next`)
+      })
+      .catch(() => {})
+  }
+  /* The last facts the print line showed, kept through the wire's zeros. */
+  const lastFacts = useRef<readonly string[]>([])
 
   /* ————— the composer's state ————— */
   const [draft, setDraft] = useState("")
@@ -517,7 +531,7 @@ function Connected({
       }
       case "abort":
         event.stopPropagation()
-        void controller.abort().catch(() => {})
+        abortRun()
         return
       case "thinking":
         stepThinking(command.delta)
@@ -692,6 +706,8 @@ function Connected({
     )
   }
   const moreFacts = moreFactsOf(model)
+  const facts = printFactsOf(model, lastFacts.current)
+  lastFacts.current = facts
   const moreItems: readonly MenuItem[] = moreFacts.length === 0 ? [{ label: "Nothing more", disabled: true }] : moreFacts.map((line) => ({ label: line, disabled: true }))
 
   const revive = () => {
@@ -739,7 +755,7 @@ function Connected({
         /* Esc follows focus: with nothing closer claiming it, a live run aborts. */
         if (event.key === "Escape" && running && !event.defaultPrevented) {
           event.preventDefault()
-          void controller.abort().catch(() => {})
+          abortRun()
         }
       }}
     >
@@ -828,7 +844,7 @@ function Connected({
             running={running}
             state={state}
             word={word}
-            facts={printFactsOf(model)}
+            facts={facts}
             above={selectionChip}
             chips={
               <ComposerChips
@@ -850,7 +866,7 @@ function Connected({
             levelOpen={popover === "level"}
             onSend={() => send("send")}
             onFollowUp={() => send("follow-up")}
-            onStop={() => void controller.abort().catch(() => {})}
+            onStop={abortRun}
             onAttach={() => fileInput.current?.click()}
             onModel={() => setPopover((held) => (held === "model" ? null : "model"))}
             onLevel={() => setPopover((held) => (held === "level" ? null : "level"))}

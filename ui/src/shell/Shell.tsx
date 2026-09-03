@@ -85,7 +85,7 @@ import { CommandPalette } from "./CommandPalette"
 import { ContextPage } from "./ContextPage"
 import { splitWord, washRectOf, type DropTarget } from "./drag-target"
 import { homeLayout } from "./home-layout"
-import { escapesOwnedSurface, isEditable, shellCommandOf, type ShellCommand } from "./keys"
+import { escapesOwnedSurface, ownsLetters, shellCommandOf, type ShellCommand } from "./keys"
 import { closingVerbs, contextMenuItems, sessionMenuItems } from "./menus"
 import { paletteSections, type PaletteEntry } from "./palette-index"
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
@@ -644,7 +644,7 @@ export function Shell({
       /* Surfaces that own their keys keep them: the terminal, a dialog. */
       const owned =
         target !== null && target.closest(".terminal-panel, [role='dialog'], [role='alertdialog']") !== null
-      const command = shellCommandOf(event, isEditable(event.target))
+      const command = shellCommandOf(event, ownsLetters(event.target))
       if (command === null) return
       if (owned && !escapesOwnedSurface(event)) return
       event.preventDefault()

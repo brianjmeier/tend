@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { ChatEntry } from "../chat/chat-session"
 import type { TendBoardSession } from "../client"
-import { ageOf, childrenOf, delegationsOf, parentsOf, placeChildren } from "./subagents"
+import { ageOf, childrenOf, delegationsOf, placeChildren, rosterChildrenOf } from "./subagents"
 
 const NOW = Date.parse("2026-09-03T12:00:00Z")
 
@@ -111,6 +111,19 @@ describe("where a delegation happened", () => {
     expect(placed.rest.map((child) => child.slot)).toEqual(["s-spike"])
   })
 
+  test("two calls in separate entries both wait for the next words (page 1: 'Delegated both.' then every row)", () => {
+    const children = childrenOf(roster, "p", new Map(), NOW)
+    const entries: ChatEntry[] = [
+      assistant("a1", [{ command: "actions.workers.delegate", result: JSON.stringify({ slot: "s-rank" }) }]),
+      assistant("a2", [{ command: "actions.workers.delegate", result: JSON.stringify({ slot: "s-deadline" }) }]),
+      said("a3", "Delegated both."),
+    ]
+    const placed = placeChildren(entries, children)
+    expect(placed.under.get("a1")).toBeUndefined()
+    expect(placed.under.get("a2")).toBeUndefined()
+    expect(placed.under.get("a3")?.map((child) => child.slot)).toEqual(["s-rank", "s-deadline"])
+  })
+
   test("a delegation the turn never speaks about prints under the call itself", () => {
     const children = childrenOf(roster, "p", new Map(), NOW)
     const entries: ChatEntry[] = [
@@ -120,13 +133,13 @@ describe("where a delegation happened", () => {
     expect(placeChildren(entries, children).under.get("a1")?.map((child) => child.slot)).toEqual(["s-rank"])
   })
 
-  test("the roster names every child's parent", () => {
-    expect([...parentsOf(roster)]).toEqual([
-      ["c1", "p"],
-      ["c2", "p"],
-      ["c3", "p"],
-      ["x", "q"],
+  test("the roster names every child's parent and whether it is still at work", () => {
+    expect([...rosterChildrenOf(roster)]).toEqual([
+      ["c1", { parent: "p", live: true }],
+      ["c2", { parent: "p", live: true }],
+      ["c3", { parent: "p", live: false }],
+      ["x", { parent: "q", live: true }],
     ])
-    expect(parentsOf(null).size).toBe(0)
+    expect(rosterChildrenOf(null).size).toBe(0)
   })
 })

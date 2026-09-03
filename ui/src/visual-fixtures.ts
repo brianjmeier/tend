@@ -631,6 +631,20 @@ const s2Transcripts: Readonly<Record<string, { readonly status: string; readonly
       },
     ],
   },
+  "w-simplify": {
+    status: "idle",
+    messages: [
+      { role: "user", content: "Simplify the deep-linked comment selection — keep the behaviour." },
+      say("Read the selection hook and the two callers; the fold state can move into the hook."),
+      {
+        role: "compactionSummary",
+        summary: "Selection lives in one hook; both callers read it. Twelve files touched, tests green, nothing pushed yet.",
+        tokensBefore: 38_000,
+      },
+      { role: "user", content: "Push it." },
+      say("Pushed the simplification, 12 files."),
+    ],
+  },
   "w-extract-delegating": {
     status: "running",
     messages: [

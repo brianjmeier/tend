@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { escapesOwnedSurface, shellCommandOf, type KeyFacts } from "./keys"
+import { escapesOwnedSurface, shellCommandOf, type KeyFacts, ownsLetters } from "./keys"
 
 const press = (key: string, mods: Partial<KeyFacts> = {}): KeyFacts => ({
   key,
@@ -39,6 +39,21 @@ describe("the shell's keys", () => {
     expect(shellCommandOf(press("r"), true)).toBeNull()
     expect(shellCommandOf(press("b"), true)).toBeNull()
     expect(shellCommandOf(press("R", { shiftKey: true }), false)).toBeNull()
+  })
+
+  test("a pi ask's cards own the bare letters like a field does", () => {
+    const ask = document.createElement("div")
+    ask.dataset.ask = "r1"
+    const card = document.createElement("button")
+    ask.append(card)
+    document.body.append(ask)
+    const plain = document.createElement("button")
+    document.body.append(plain)
+    expect(ownsLetters(card)).toBe(true)
+    expect(ownsLetters(plain)).toBe(false)
+    expect(ownsLetters(null)).toBe(false)
+    ask.remove()
+    plain.remove()
   })
 
   test("only ⌘K and exact ⌘⇧B escape a surface that owns its keys", () => {

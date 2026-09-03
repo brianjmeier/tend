@@ -53,6 +53,30 @@ const context = (
   ...extra,
 })
 
+describe("children off the roster", () => {
+  test("a live child hangs under its parent; a returned one leaves the tree (page 1)", () => {
+    const parent = session("p", "Extract", { conversation: glance("running") })
+    const live = session("c1", "rank worker", { conversation: glance("running") })
+    const returned = session("c3", "spike worker", { alive: false, conversation: glance("exited") })
+    const draw = {
+      workers: [
+        { slot: "s-p", sessionId: "p", supervisor: null, goal: "Extract", state: "running" },
+        { slot: "s-rank", sessionId: "c1", supervisor: "p", goal: "rank", state: "running" },
+        { slot: "s-spike", sessionId: "c3", supervisor: "p", goal: "spike", state: "returned" },
+      ],
+    }
+    const [section] = sidebarSections({
+      contexts: [context("workers", "Workers", [parent, live, returned], { draw })],
+      machinePins: new Map(),
+      folded: new Set(),
+      expanded: new Set(),
+    })
+    expect(section?.rows.map((row) => row.name)).toEqual(["Extract"])
+    expect(section?.rows[0]?.children?.map((row) => row.name)).toEqual(["rank worker"])
+    expect(section?.count).toBe(1)
+  })
+})
+
 describe("the state language off the snapshot", () => {
   test("alive without a conversation is settled; resting when not alive", () => {
     expect(sessionState(session("a", "A"))).toBe("settled")

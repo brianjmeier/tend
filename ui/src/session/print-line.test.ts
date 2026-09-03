@@ -43,6 +43,14 @@ describe("the print line", () => {
     ])
   })
 
+  test("the line keeps its last facts while a live session's stats read zero (after /compact or an abort)", () => {
+    const zero = { contextTokens: 0, contextWindow: null, contextPercent: null, cost: 0, cacheHitPercent: null }
+    expect(printFactsOf(model({ stats: zero }), ["41k · $0.12"])).toEqual(["41k · $0.12"])
+    expect(printFactsOf(model({ stats: zero }), [])).toEqual(["0 · $0.00"])
+    expect(printFactsOf(model({ stats: zero, status: "exited" }), ["41k · $0.12"])).toEqual(["0 · $0.00"])
+    expect(printFactsOf(model({ stats: { ...zero, contextTokens: 900 } }), ["41k · $0.12"])).toEqual(["900 · $0.00"])
+  })
+
   test("the ⋯ holds the window share, the cache rate and the extension lines", () => {
     expect(
       moreFactsOf(model({ stats: { contextTokens: 41_200, contextWindow: 1_000_000, contextPercent: 4, cost: 0.12, cacheHitPercent: 40 }, statusLines: ["lsp: 2 servers"] })),
