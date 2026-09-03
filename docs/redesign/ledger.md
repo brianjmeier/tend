@@ -169,3 +169,22 @@ line, a changed answer becomes a fix on the next slice.
 146. Desk · the header's split press ('Open beside', prs/tend.view.tsx:924) is a no-op: `openTab` re-activates a tab that already exists (Shell.tsx:385) and the desk IS that tab — S1Desk draws 'Split right' (⌘\) beside ⋯, like the session header · options: (a) the press = Split right (the pane splits, the desk stays) (b) as built · decide: (a)?
 147. Toolwrights · the 'Benches' plate prints a pulsing skeleton bar forever when the draw carries no benches (`benches.length === 0` reads as loading, toolwrights/tend.view.tsx:98) — the harness fixture shows 'Benches 0' over a skeleton · options: (a) skeleton only while `draw === null`, 'No benches' otherwise (b) as built · decide: (a)?
 148. Archive page · LIVE with dev-brian unreachable the page shows ONLY the banner 'The machine "brian_theoai_ai@dev-brian" is unreachable · Retry' and no rows — `sessions.archived` refuses as a whole when one machine is down, so the local Toolwrights archive (the reviewer's throwaway, archived a minute earlier) cannot be found or restored; h8 keeps an unreachable machine's sessions as muted rows, it never empties the page · options: (a) the daemon answers the machines it can reach and the banner names the one it cannot (b) as built · decide: (a)?
+
+## Brian's rulings — 2026-09-03 ~11:30 (from the triage page; lines not listed: the builder's lean stands, revisit in use; ask again only for hard-to-reverse contracts)
+- 7 → (b) darken green/red to AA and re-seed the canvas.
+- 8 → NONE of the options: no legacy markers and no mixed design languages. A screen the design never covered is REPORTED to Brian and drawn by a designer agent before it is built; screens/components already built without a drawing stay and get the design reviewer's look.
+- 18 → (a) createdAt/lastActiveAt/parentId on the session wire.
+- 25 → (c) the tree stays exactly as left, across app restarts. 'First two contexts' was read as arbitrary and wrong — never derive Home from config order.
+- 32 → the frame words are implementation-specific and unclear; propose better words (design round).
+- 38 → fine as built.
+- 51 → (b) a saved Home (⌘K 'Save layout as Home'); with 25 c: launch restores the last tree, Home click restores the saved layout.
+- 53 → keep the cap, left; but responsive for phone, iPad and different monitor sizes.
+- 56 → (c) child rows always at the transcript's end.
+- 59 → the daemon's recents.
+- 60 → keep the old slash commands too (/model, /effort) beside the chips and ⌥↑/⌥↓.
+- 78 → (a) Kill removes, Archive is the reversible verb.
+- 82 → (a) the draw field, with a NOTE TO REVISIT the inbox contract.
+- 106 → drop Reveal in Finder / Copy path.
+- 116 → keep tend/kit; tend/ui is 100% legacy, to be deleted safely with contexts on tend/kit — if that does not happen it is because designs are pending migration.
+- 128 → (a) inset on the sidebar/rail.
+- 129 → (a) one checkpoint commit of the contexts working tree.
