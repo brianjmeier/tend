@@ -86,6 +86,9 @@ export type GatewayStatus = {
   readonly fingerprint: string | null
   /** Where a sealed pipe reaches this Mac right now, nearest first. */
   readonly lines: readonly GatewayLine[]
+  /** The relay the person chose, or null for the app's default — the
+   *  effective one is `away.relay`. */
+  readonly relayUrl: string | null
 }
 
 /** `GET /v1/lines`: what a paired phone asks to learn today's doors. */
@@ -195,7 +198,7 @@ export const decodeGatewayStatus = (value: unknown): GatewayStatus => {
   if (!isRecord(value)) refuse("it must be an object")
   expectKeys(
     value,
-    ["enabled", "listening", "port", "address", "url", "addresses", "away", "devices", "code", "fingerprint", "lines"],
+    ["enabled", "listening", "port", "address", "url", "addresses", "away", "devices", "code", "fingerprint", "lines", "relayUrl"],
     "status",
   )
   if (typeof value.port !== "number" || !Number.isInteger(value.port)) refuse("port must be an integer")
@@ -224,6 +227,7 @@ export const decodeGatewayStatus = (value: unknown): GatewayStatus => {
     code,
     fingerprint: expectNullableText(value.fingerprint, "fingerprint"),
     lines: value.lines.map((entry, index) => decodeLine(entry, `lines[${index}]`)),
+    relayUrl: expectNullableText(value.relayUrl, "relayUrl"),
   }
 }
 

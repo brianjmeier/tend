@@ -580,6 +580,27 @@ describe("proxied conversation streams", () => {
     expect(new TextDecoder().decode((await reader.read()).value)).toBe(next)
     await reader.cancel()
   })
+
+  test("a quiet board stream on the socket says it is still there too — a tunneled reader must never time it out", async () => {
+    const { socketPath } = await startTestDaemon({}, undefined, {}, undefined, { keepaliveMs: 20 })
+    const response = await call(socketPath, "/v1/board/stream")
+    const reader = response.body!.getReader()
+    const decoder = new TextDecoder()
+    let text = ""
+    const deadline = Date.now() + 2_000
+    while (!text.includes('"keepalive"') && Date.now() < deadline) {
+      const { value, done } = await Promise.race([
+        reader.read(),
+        Bun.sleep(300).then(() => { throw new Error("the socket's board stream stayed silent") }),
+      ])
+      if (done) break
+      text += decoder.decode(value, { stream: true })
+    }
+    const lines = text.split("\n").filter((line) => line.length > 0).map((line) => JSON.parse(line) as { type: string })
+    expect(lines[0]?.type).toBe("hello")
+    expect(lines.some((line) => line.type === "keepalive")).toBe(true)
+    await reader.cancel()
+  })
 })
 
 /** Like readStreamLines but keeps the reader for later lines. */

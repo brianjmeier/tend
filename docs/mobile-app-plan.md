@@ -38,13 +38,24 @@
 >   works there too, and no code and no byte ever comes from the relay.
 >   `seal-client.ts` is that proxy's reference. A service-worker bootstrap could do
 >   the same for the PWA later; neither is built yet.
-> - **Isolation on the shared relay origin (found, not fixed here).** In path mode
->   every home shares the relay's origin, and the phone's device record and key
->   vault are origin-scoped, not per-home: a phone paired to two homes on one relay
->   overwrites its own record, and a page of one home can use another home's key
->   material once it knows that home's id. Subdomain mode (a wildcard domain) is the
->   fix on the page path; the sealed line sidesteps it entirely (one origin per
->   pipe, at the phone).
+> - **Path mode is one home per phone (ruled 2026-09-03).** In path mode every home
+>   shares the relay's origin, and the phone's device record and key vault are
+>   origin-scoped, not per-home: a phone paired to two homes on one relay overwrites
+>   its own record, and a page of one home can use another home's key material once
+>   it knows that home's id. This is documented as the rule rather than engineered
+>   around: one home per phone on the page path. A phone that needs several homes
+>   uses subdomain mode (a wildcard domain) or the launcher's sealed line, which has
+>   one origin per pipe on the phone itself.
+> - **The relay is one field (2026-09-03).** Settings › Phone shows the relay the
+>   home dials — the app's Worker by default (`DEFAULT_RELAY_URL`,
+>   `wss://tend-relay.tend-relay.workers.dev/hosts`) — as a plain editable URL kept
+>   in `gateway.json` (`relayUrl`; `gateway.relay {url}` on the socket). Changing it
+>   redials at once; clearing it brings the default back. `TEND_RELAY_URL` and
+>   `<state>/relay.url` remain a developer's override of the default.
+> - **New key (2026-09-03).** `gateway.rekey` mints a fresh seal key, drops every
+>   paired device (their pin is dead), ends their sessions, mints a fresh code and
+>   redials so the QR carries the new fingerprint. Settings › Phone asks before it
+>   does it: every phone must scan again.
 >
 > **2026-08-29 — the build arc, on `main`.** The plan below (2026-08-16) stands; four
 > things changed when it was built:

@@ -98,11 +98,17 @@ export function LinkLine({
   )
 }
 
+/** Every paired phone pinned the key: the sentence asked before a new one. */
+export const NEW_KEY_SENTENCE = "Every paired phone will need to scan again."
+
 export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }) {
   const [status, setStatus] = useState<TendGatewayStatus | null>(null)
   const [issue, setIssue] = useState<string | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
   const [revoking, setRevoking] = useState<TendGatewayDevice | null>(null)
+  /** The relay field as typed; null follows the status. */
+  const [relayTyped, setRelayTyped] = useState<string | null>(null)
+  const [askingNewKey, setAskingNewKey] = useState(false)
   const statusTicket = useRef(0)
 
   /* The one read: answers the status, and its refusal only when asked to
@@ -156,6 +162,20 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
         setIssue(error instanceof Error ? error.message : String(error)),
       )
       .finally(() => setBusy(null))
+  }
+
+  /* The relay as the daemon dials it: the person's choice, else the app's. */
+  const relayShown = relayTyped ?? status?.relayUrl ?? status?.away?.relay ?? ""
+  /* The field commits what it holds; reading it off the element keeps the
+     commit honest whether it comes from a blur or the Enter key. */
+  const submitRelay = (typedRaw: string) => {
+    if (status === null) return
+    setRelayTyped(null)
+    const typed = typedRaw.trim()
+    const current = status.relayUrl ?? status.away?.relay ?? ""
+    if (typed === current) return
+    /* Empty is the app's own; anything else is the person's. */
+    run("other", () => gateway.relay(typed.length === 0 ? null : typed))
   }
 
   return (
@@ -213,6 +233,59 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
           ))}
         </ul>
       ) : null}
+      {status === null || status.away === null ? null : (
+        <label className="grid gap-1">
+          <span className="font-mono text-fact text-muted">Relay</span>
+          <input
+            type="text"
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="Relay"
+            className="h-7 w-full rounded-press border border-line-strong bg-card px-[10px] font-mono text-fact text-ink outline-none disabled:opacity-40"
+            value={relayShown}
+            placeholder="wss://…/hosts"
+            disabled={busy !== null}
+            onChange={(event) => setRelayTyped(event.target.value)}
+            onBlur={(event) => submitRelay(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault()
+                submitRelay(event.currentTarget.value)
+              }
+            }}
+          />
+          <span className="font-mono text-fact text-muted">
+            {status.relayUrl === null ? "the app's own · reads nothing on a sealed line" : "yours · clear the field for the app's own"}
+          </span>
+        </label>
+      )}
+      {status === null || status.fingerprint === null ? null : askingNewKey ? (
+        <div className="flex flex-wrap items-center gap-3 font-mono text-fact text-ink" role="group" aria-label="New key">
+          <span>{NEW_KEY_SENTENCE}</span>
+          <Press
+            kind="quiet"
+            size="sm"
+            disabled={busy !== null}
+            onClick={() => {
+              setAskingNewKey(false)
+              run("other", () => gateway.rekey())
+            }}
+          >
+            New key
+          </Press>
+          <Press kind="quiet" size="sm" onClick={() => setAskingNewKey(false)}>
+            Keep it
+          </Press>
+        </div>
+      ) : (
+        <div className="flex items-center gap-3 font-mono text-fact text-muted">
+          <span data-fingerprint>key {status.fingerprint.slice(0, 8)}…</span>
+          <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => setAskingNewKey(true)}>
+            New key…
+          </Press>
+        </div>
+      )}
       {issue === null ? null : <Banner tone="lost">{issue}</Banner>}
       {revoking === null ? null : (
         <Confirm

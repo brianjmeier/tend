@@ -1,0 +1,287 @@
+//! The seal, the phone's half (the native port of `tend/src/seal.ts`; that
+//! file is the reference and its comments the design).
+//!
+//!   phone → home   hello    = [1][phone's ephemeral point][fingerprint the phone expects]
+//!   home  → phone  welcome  = [1][home's static point][home's ephemeral point][a sealed empty frame]
+//!
+//! Two P-256 agreements — the phone's ephemeral against the home's static
+//! key, then against the home's ephemeral — feed HKDF-SHA256 salted with
+//! SHA-256 of the transcript (hello ‖ static point ‖ ephemeral point); out
+//! come one AES-256-GCM key per direction. Each direction counts its frames
+//! from zero into the nonce's last eight bytes, so a replayed, dropped, or
+//! reordered frame breaks the seal instead of passing.
+
+use aes_gcm::aead::{Aead, KeyInit};
+use aes_gcm::{Aes256Gcm, Nonce};
+use hkdf::Hkdf;
+use p256::ecdh::EphemeralSecret;
+use p256::elliptic_curve::sec1::ToEncodedPoint;
+use p256::PublicKey;
+use rand_core::OsRng;
+use sha2::{Digest, Sha256};
+
+pub const SEAL_VERSION: u8 = 1;
+pub const FINGERPRINT_BYTES: usize = 20;
+const POINT_BYTES: usize = 65;
+const TAG_BYTES: usize = 16;
+const HELLO_BYTES: usize = 1 + POINT_BYTES + FINGERPRINT_BYTES;
+const WELCOME_BYTES: usize = 1 + POINT_BYTES + POINT_BYTES + TAG_BYTES;
+const HKDF_INFO: &[u8] = b"tend seal v1";
+/// A frame through the seal is one AEAD message (seal.ts's bound).
+pub const SEAL_FRAME_BOUND: usize = 4 * 1024 * 1024 + 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SealBroken(pub String);
+
+impl std::fmt::Display for SealBroken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "The seal is broken: {}.", self.0)
+    }
+}
+
+impl std::error::Error for SealBroken {}
+
+const BASE32: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
+
+pub fn base32_encode(bytes: &[u8]) -> String {
+    let mut bits = 0u32;
+    let mut value = 0u32;
+    let mut out = String::new();
+    for &byte in bytes {
+        value = (value << 8) | byte as u32;
+        bits += 8;
+        while bits >= 5 {
+            out.push(BASE32[((value >> (bits - 5)) & 31) as usize] as char);
+            bits -= 5;
+        }
+    }
+    if bits > 0 {
+        out.push(BASE32[((value << (5 - bits)) & 31) as usize] as char);
+    }
+    out
+}
+
+pub fn base32_decode(text: &str) -> Option<Vec<u8>> {
+    let mut bits = 0u32;
+    let mut value = 0u32;
+    let mut out = Vec::new();
+    for letter in text.bytes() {
+        let index = BASE32.iter().position(|&b| b == letter)? as u32;
+        value = ((value << 5) | index) & 0xffff_ffff;
+        bits += 5;
+        if bits >= 8 {
+            out.push(((value >> (bits - 8)) & 255) as u8);
+            bits -= 8;
+        }
+    }
+    Some(out)
+}
+
+fn fingerprint_bytes(point: &[u8]) -> [u8; FINGERPRINT_BYTES] {
+    let digest = Sha256::digest(point);
+    let mut out = [0u8; FINGERPRINT_BYTES];
+    out.copy_from_slice(&digest[..FINGERPRINT_BYTES]);
+    out
+}
+
+/// The fingerprint as a QR carries it, for a raw uncompressed point.
+pub fn fingerprint_of(point: &[u8]) -> String {
+    base32_encode(&fingerprint_bytes(point))
+}
+
+fn nonce_for(counter: u64) -> [u8; 12] {
+    let mut nonce = [0u8; 12];
+    nonce[4..].copy_from_slice(&counter.to_be_bytes());
+    nonce
+}
+
+/// One direction's key and count — split so the reader and the writer of
+/// a line each own theirs without a lock between them.
+pub struct Sealer {
+    key: Aes256Gcm,
+    sent: u64,
+}
+
+pub struct Opener {
+    key: Aes256Gcm,
+    heard: u64,
+}
+
+impl Sealer {
+    pub fn seal(&mut self, plain: &[u8]) -> Result<Vec<u8>, SealBroken> {
+        if plain.len() > SEAL_FRAME_BOUND {
+            return Err(SealBroken("a frame larger than the seal carries".into()));
+        }
+        let nonce = nonce_for(self.sent);
+        self.sent += 1;
+        self.key
+            .encrypt(Nonce::from_slice(&nonce), plain)
+            .map_err(|_| SealBroken("a frame could not be sealed".into()))
+    }
+}
+
+impl Opener {
+    pub fn open(&mut self, sealed: &[u8]) -> Result<Vec<u8>, SealBroken> {
+        if sealed.len() < TAG_BYTES {
+            return Err(SealBroken("a frame too short to be sealed".into()));
+        }
+        if sealed.len() > SEAL_FRAME_BOUND + TAG_BYTES {
+            return Err(SealBroken("a frame larger than the seal carries".into()));
+        }
+        let nonce = nonce_for(self.heard);
+        let plain = self
+            .key
+            .decrypt(Nonce::from_slice(&nonce), sealed)
+            .map_err(|_| SealBroken("a frame that is not the next one from the other end".into()))?;
+        self.heard += 1;
+        Ok(plain)
+    }
+}
+
+/// The phone's hello, waiting for its welcome.
+pub struct PhoneHello {
+    ephemeral: EphemeralSecret,
+    hello: Vec<u8>,
+    expected: [u8; FINGERPRINT_BYTES],
+}
+
+impl PhoneHello {
+    pub fn new(fingerprint: &str) -> Result<Self, SealBroken> {
+        let expected = base32_decode(fingerprint)
+            .filter(|_| fingerprint.len() == 32)
+            .filter(|bytes| bytes.len() == FINGERPRINT_BYTES)
+            .ok_or_else(|| SealBroken("that is not a home's fingerprint".into()))?;
+        let ephemeral = EphemeralSecret::random(&mut OsRng);
+        let point = ephemeral.public_key().to_encoded_point(false);
+        let mut hello = Vec::with_capacity(HELLO_BYTES);
+        hello.push(SEAL_VERSION);
+        hello.extend_from_slice(point.as_bytes());
+        hello.extend_from_slice(&expected);
+        let mut fixed = [0u8; FINGERPRINT_BYTES];
+        fixed.copy_from_slice(&expected);
+        Ok(Self { ephemeral, hello, expected: fixed })
+    }
+
+    pub fn hello(&self) -> &[u8] {
+        &self.hello
+    }
+
+    /// The home's welcome: refused unless it came from the fingerprint's holder.
+    pub fn finish(self, welcome: &[u8]) -> Result<(Sealer, Opener), SealBroken> {
+        if welcome.len() != WELCOME_BYTES || welcome[0] != SEAL_VERSION {
+            return Err(SealBroken("not a welcome this seal knows".into()));
+        }
+        let static_point = &welcome[1..1 + POINT_BYTES];
+        let ephemeral_point = &welcome[1 + POINT_BYTES..1 + 2 * POINT_BYTES];
+        let proof = &welcome[1 + 2 * POINT_BYTES..];
+        if fingerprint_bytes(static_point) != self.expected {
+            return Err(SealBroken("the welcome is another home's".into()));
+        }
+        let home_static = PublicKey::from_sec1_bytes(static_point)
+            .map_err(|_| SealBroken("the welcome's points are not on the curve".into()))?;
+        let home_ephemeral = PublicKey::from_sec1_bytes(ephemeral_point)
+            .map_err(|_| SealBroken("the welcome's points are not on the curve".into()))?;
+        let es = self.ephemeral.diffie_hellman(&home_static);
+        let ee = self.ephemeral.diffie_hellman(&home_ephemeral);
+        let mut ikm = Vec::with_capacity(64);
+        ikm.extend_from_slice(es.raw_secret_bytes());
+        ikm.extend_from_slice(ee.raw_secret_bytes());
+        let mut transcript = Vec::with_capacity(HELLO_BYTES + 2 * POINT_BYTES);
+        transcript.extend_from_slice(&self.hello);
+        transcript.extend_from_slice(static_point);
+        transcript.extend_from_slice(ephemeral_point);
+        let salt = Sha256::digest(&transcript);
+        let hkdf = Hkdf::<Sha256>::new(Some(&salt), &ikm);
+        let mut bits = [0u8; 64];
+        hkdf.expand(HKDF_INFO, &mut bits)
+            .map_err(|_| SealBroken("the keys could not be derived".into()))?;
+        let phone_to_home = Aes256Gcm::new_from_slice(&bits[..32])
+            .map_err(|_| SealBroken("the keys could not be derived".into()))?;
+        let home_to_phone = Aes256Gcm::new_from_slice(&bits[32..])
+            .map_err(|_| SealBroken("the keys could not be derived".into()))?;
+        let sealer = Sealer { key: phone_to_home, sent: 0 };
+        let mut opener = Opener { key: home_to_phone, heard: 0 };
+        let opened = opener.open(proof)?;
+        if !opened.is_empty() {
+            return Err(SealBroken("the welcome's proof is not empty".into()));
+        }
+        Ok((sealer, opener))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// What rides inside: the relay's frames, kinded.
+// ---------------------------------------------------------------------------
+
+const KIND_CONTROL: u8 = 0;
+const KIND_CHUNK: u8 = 1;
+
+pub enum Plain<'a> {
+    Control(&'a str),
+    Chunk { id: u32, data: &'a [u8] },
+}
+
+pub fn encode_control(text: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(1 + text.len());
+    out.push(KIND_CONTROL);
+    out.extend_from_slice(text.as_bytes());
+    out
+}
+
+pub fn decode_plain(frame: &[u8]) -> Option<Plain<'_>> {
+    match frame.first()? {
+        &KIND_CONTROL => std::str::from_utf8(&frame[1..]).ok().map(Plain::Control),
+        &KIND_CHUNK if frame.len() >= 5 => {
+            let id = u32::from_be_bytes([frame[1], frame[2], frame[3], frame[4]]);
+            Some(Plain::Chunk { id, data: &frame[5..] })
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base32_round_trips_and_refuses_strangers() {
+        let bytes = [0u8, 1, 2, 250, 251, 252, 253, 254, 255, 42];
+        assert_eq!(base32_decode(&base32_encode(&bytes)).unwrap(), bytes);
+        assert!(base32_decode("not-base32!").is_none());
+    }
+
+    #[test]
+    fn a_fingerprint_is_32_letters() {
+        let hello = PhoneHello::new("abcdefghijklmnopqrstuvwxyz234567").unwrap();
+        assert_eq!(hello.hello().len(), HELLO_BYTES);
+        assert_eq!(hello.hello()[0], SEAL_VERSION);
+        assert!(PhoneHello::new("short").is_err());
+    }
+
+    #[test]
+    fn a_welcome_of_the_wrong_shape_is_refused() {
+        let hello = PhoneHello::new("abcdefghijklmnopqrstuvwxyz234567").unwrap();
+        assert_eq!(
+            hello.finish(&[2u8; 10]).err().unwrap(),
+            SealBroken("not a welcome this seal knows".into())
+        );
+    }
+
+    #[test]
+    fn plain_frames_are_kinded() {
+        match decode_plain(&encode_control("{\"t\":\"req\"}")).unwrap() {
+            Plain::Control(text) => assert_eq!(text, "{\"t\":\"req\"}"),
+            _ => panic!("a control"),
+        }
+        let chunk = [1u8, 0, 0, 0, 7, b'h', b'i'];
+        match decode_plain(&chunk).unwrap() {
+            Plain::Chunk { id, data } => {
+                assert_eq!(id, 7);
+                assert_eq!(data, b"hi");
+            }
+            _ => panic!("a chunk"),
+        }
+        assert!(decode_plain(&[]).is_none());
+        assert!(decode_plain(&[9, 1]).is_none());
+    }
+}

@@ -171,6 +171,21 @@ const gatewayProcedures = (
     const body = expectOnly(input, "devices.revoke", ["id"])
     return gateway.revoke(expectString(body.id, "id"))
   },
+  "gateway.relay": async (input, execution) => {
+    requireDesktop(execution)
+    const body = expectOnly(input, "gateway.relay", ["url"])
+    if (body.url !== null && typeof body.url !== "string") {
+      speakably("gateway.relay takes url: a WebSocket URL, or null for the app's relay.")
+    }
+    return gateway.setRelayUrl(body.url as string | null)
+  },
+  "gateway.rekey": async (input, execution) => {
+    requireDesktop(execution)
+    if (Object.keys(expectRecord(input, "gateway.rekey")).length > 0) {
+      speakably("gateway.rekey takes no input.")
+    }
+    return gateway.rekey()
+  },
 })
 
 export const buildProcedures = (options: {

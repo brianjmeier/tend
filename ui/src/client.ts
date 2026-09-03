@@ -538,6 +538,10 @@ export interface TendGatewayPort {
   /** Mint (or replace) the pairing code. Refuses while the gateway is off. */
   readonly pair: () => Promise<TendGatewayStatus>
   readonly revoke: (deviceId: string) => Promise<TendGatewayStatus>
+  /** Dial another relay (null: the app's own). Redials at once. */
+  readonly relay: (url: string | null) => Promise<TendGatewayStatus>
+  /** A new seal key: every paired phone must scan again. */
+  readonly rekey: () => Promise<TendGatewayStatus>
 }
 
 export interface TendClientPort {
@@ -748,11 +752,14 @@ const gatewayUnavailable: TendGatewayPort = {
       devices: [],
       fingerprint: null,
       lines: [],
+      relayUrl: null,
       code: null,
     }),
   configure: noDaemon,
   pair: noDaemon,
   revoke: noDaemon,
+  relay: noDaemon,
+  rekey: noDaemon,
 }
 
 export interface FakeTendClient extends TendClientPort {

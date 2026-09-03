@@ -327,7 +327,10 @@ export const startDaemonServer = async (options: {
   const keepaliveMs = options.keepaliveMs ?? 60_000
   /** A stream that says "still here" whenever it has been quiet for `ms`:
    *  the line rides the stream's own envelope, so sequence discipline holds.
-   *  Undefined ms leaves the stream as it is (the socket needs none). */
+   *  Every arm gets one — the socket too: a reading daemon reads a remote
+   *  daemon's socket through an SSH tunnel and drops a stream that stays
+   *  silent for five minutes (daemon-channel-client.ts), so a quiet board
+   *  must say so or the link is torn down on a healthy line. */
   const keptAlive = (
     stream: ReadableStream<Uint8Array>,
     keepalive: () => Uint8Array,
@@ -883,8 +886,11 @@ export const startDaemonServer = async (options: {
       }
       if (pathname === "/v1/board/stream") {
         const source = arm === "gateway" ? gatewaySnapshots : snapshots
+        /* Every arm keeps its stream alive, the socket too: a reading daemon
+           reads a remote daemon through an SSH tunnel and drops a stream
+           silent for five minutes (daemon-channel-client.ts). */
         return new Response(
-          boardStream(source, arm === "gateway" ? keepaliveMs : undefined),
+          boardStream(source, keepaliveMs),
           {
             headers: {
               "cache-control": "no-store",
@@ -905,7 +911,7 @@ export const startDaemonServer = async (options: {
         }
         const local = conversationStream(
           sessionId,
-          arm === "gateway" ? keepaliveMs : undefined,
+          keepaliveMs,
         )
         const proxied = local === undefined
           ? await options.conversationStreamProxy?.(sessionId).catch(() => undefined)
@@ -919,7 +925,7 @@ export const startDaemonServer = async (options: {
             : keptAlive(
                 proxied,
                 () => new Uint8Array([0x0a]),
-                arm === "gateway" ? keepaliveMs : undefined,
+                keepaliveMs,
               )
         )
         if (stream === undefined) return new Response(null, { status: 404 })

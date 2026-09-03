@@ -117,3 +117,26 @@ export const isCompletePairingCode = (typed) =>
  *  riding the fragment once. */
 export const homePageUrl = (relayOrigin, home, code) =>
   `${relayOrigin.replace(/\/$/, "")}/h/${home}/#pair=${formatPairingCode(code)}`;
+
+/** The seal's fingerprint the QR carries beside the code (`&key=…`, 32
+ *  base32 letters), or null — a QR from before the seal. */
+export const sealFingerprintOf = (fragment) => {
+  const match = /[#&]key=([a-z2-7]{32})(?:&|$)/.exec(String(fragment ?? ""));
+  return match === null ? null : match[1];
+};
+
+/** The pipe door for a base the QR named: the relay's page
+ *  `https://relay/h/<id>/` becomes `wss://relay/h/<id>/pipe`, the LAN's
+ *  `http://host:7420/` becomes `ws://host:7420/pipe`. */
+export const pipeUrlOf = (base) =>
+  `${String(base).replace(/^http/, "ws").replace(/\/$/, "")}/pipe`;
+
+/** The fragment with the pairing code kept and the key dropped — what the
+ *  daemon's page reads; the key is the shell's to keep. */
+export const fragmentWithoutKey = (fragment) => {
+  const kept = String(fragment ?? "")
+    .replace(/^#/, "")
+    .split("&")
+    .filter((part) => part.length > 0 && !part.startsWith("key="));
+  return kept.length === 0 ? "" : `#${kept.join("&")}`;
+};

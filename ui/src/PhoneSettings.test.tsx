@@ -11,7 +11,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
 import type { TendGatewayPort, TendGatewayStatus } from "./client"
-import { heldFor, LinkLine, PHONE_STATUS_REFRESH_MS, PhoneSettings } from "./PhoneSettings"
+import { heldFor, LinkLine, NEW_KEY_SENTENCE, PHONE_STATUS_REFRESH_MS, PhoneSettings } from "./PhoneSettings"
 
 afterEach(cleanup)
 
@@ -27,6 +27,7 @@ const off: TendGatewayStatus = {
   code: null,
   fingerprint: null,
   lines: [],
+  relayUrl: null,
 }
 
 const AWAY = "https://tend-relay.fly.dev/h/abcdefghijklmnopqrstuvwxyz"
@@ -77,6 +78,20 @@ const fakeGateway = (
     revoke: async (id) => {
       spoken.push(`revoke:${id}`)
       current = { ...current, devices: current.devices.filter((d) => d.id !== id) }
+      return current
+    },
+    relay: async (url) => {
+      spoken.push(`relay:${url}`)
+      current = {
+        ...current,
+        relayUrl: url,
+        away: current.away === null ? null : { ...current.away, relay: url ?? "wss://tend-relay.fly.dev/hosts" },
+      }
+      return current
+    },
+    rekey: async () => {
+      spoken.push("rekey")
+      current = { ...current, devices: [], fingerprint: "newkeynewkeynewkeynewkeynewkey22", code: { ...on.code!, code: "NEWK-EYCD" } }
       return current
     },
   }
@@ -155,6 +170,8 @@ describe("Settings → Phone", () => {
       configure: async () => on,
       pair: async () => fresh,
       revoke: async () => on,
+      relay: async () => on,
+      rekey: async () => on,
     }
     const realSetInterval = globalThis.setInterval
     const realClearInterval = globalThis.clearInterval
@@ -192,6 +209,41 @@ describe("Settings → Phone", () => {
     }
   })
 
+  test("the relay is one field: typed and left, it speaks relay; cleared, it speaks null", async () => {
+    const gateway = fakeGateway(on)
+    const view = render(<PhoneSettings gateway={gateway} />)
+    const field = (await view.findByRole("textbox", { name: "Relay" })) as HTMLInputElement
+    expect(field.value).toBe("wss://tend-relay.fly.dev/hosts")
+    expect(view.getByText("the app's own · reads nothing on a sealed line")).toBeDefined()
+    fireEvent.input(field, { target: { value: "wss://mine.example/hosts" } })
+    fireEvent.blur(field)
+    await waitFor(() => expect(gateway.spoken).toEqual(["status", "relay:wss://mine.example/hosts"]))
+    await waitFor(() => expect(view.getByText("yours · clear the field for the app's own")).toBeDefined())
+    /* Leaving it as it is speaks nothing. */
+    fireEvent.input(field, { target: { value: "wss://mine.example/hosts" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(gateway.spoken).toHaveLength(2)
+    fireEvent.input(field, { target: { value: "" } })
+    fireEvent.blur(field)
+    await waitFor(() => expect(gateway.spoken.at(-1)).toBe("relay:null"))
+  })
+
+  test("New key asks first; the answer speaks rekey and the phones leave", async () => {
+    const gateway = fakeGateway({ ...on, fingerprint: "abcdefghijklmnopqrstuvwxyz234567" })
+    const view = render(<PhoneSettings gateway={gateway} />)
+    fireEvent.click(await view.findByRole("button", { name: "New key…" }))
+    expect(view.getByText(NEW_KEY_SENTENCE)).toBeDefined()
+    expect(gateway.spoken).toEqual(["status"])
+    fireEvent.click(view.getByRole("button", { name: "Keep it" }))
+    expect(view.queryByText(NEW_KEY_SENTENCE)).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "New key…" }))
+    fireEvent.click(view.getByRole("button", { name: "New key" }))
+    await view.findByText("NEWK-EYCD")
+    expect(gateway.spoken).toEqual(["status", "rekey"])
+    expect(view.queryByText("Android phone · paired 28 Aug · away")).toBeNull()
+    expect(view.container.querySelector("[data-fingerprint]")?.textContent).toBe("key newkeyne…")
+  })
+
   test("Revoke speaks revoke for that device and the row leaves", async () => {
     const gateway = fakeGateway(on)
     const view = render(<PhoneSettings gateway={gateway} />)
@@ -210,6 +262,8 @@ describe("Settings → Phone", () => {
       configure: () => Promise.reject(new Error("no")),
       pair: () => Promise.reject(new Error("no")),
       revoke: () => Promise.reject(new Error("no")),
+      relay: () => Promise.reject(new Error("no")),
+      rekey: () => Promise.reject(new Error("no")),
     }
     const view = render(<PhoneSettings gateway={gateway} />)
     await view.findByRole("alert")

@@ -11,7 +11,10 @@ import { decodeBase64, decodeChunk, encodeChunk, parseControl, type RelayControl
 import type { SealKey } from "./seal"
 import { openSealedDoor, type SealedDoor } from "./sealed-door"
 
-export const DEFAULT_RELAY_URL = "wss://tend-relay.fly.dev/hosts"
+/** The app's relay: the Cloudflare Worker (relay/worker.ts), free to run
+ *  and blind to what it carries. Settings › Phone lets a person dial
+ *  another; TEND_RELAY_URL and <state>/relay.url are a developer's. */
+export const DEFAULT_RELAY_URL = "wss://tend-relay.tend-relay.workers.dev/hosts"
 export const RELAY_LINK_LADDER_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const
 export const RELAY_LINK_SEND_CEILING_BYTES = 4 * 1024 * 1024
 export const RELAY_LINK_SEND_STALL_MS = 30_000

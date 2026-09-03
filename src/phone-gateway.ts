@@ -111,8 +111,24 @@ export type GatewayDocument = {
   readonly devices: readonly GatewayDevice[]
   readonly home?: HomeIdentity
   /** The seal key (seal.ts): what a phone pins this Mac by, minted at
-   *  first run beside the home identity and kept forever. */
+   *  first run beside the home identity — kept until `rekey` replaces it. */
   readonly seal?: SealKey
+  /** The relay this home dials, when the person chose one; absent means
+   *  the app's default. "Bring your own relay" is this one field. */
+  readonly relayUrl?: string
+}
+
+/** A relay URL a person may set: a WebSocket URL, nothing else. */
+export const decodeRelayUrl = (value: unknown): string | undefined => {
+  if (typeof value !== "string") return undefined
+  const trimmed = value.trim()
+  try {
+    const url = new URL(trimmed)
+    if (url.protocol !== "ws:" && url.protocol !== "wss:") return undefined
+    return trimmed
+  } catch {
+    return undefined
+  }
 }
 
 export const DEFAULT_GATEWAY_DOCUMENT: GatewayDocument = {
@@ -288,12 +304,14 @@ export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
       ? { id: value.home.id, secret: value.home.secret }
       : undefined
   const seal = decodeSealKey(value.seal)
+  const relayUrl = decodeRelayUrl(value.relayUrl)
   return {
     enabled: value.enabled === true,
     port,
     devices,
     ...(home === undefined ? {} : { home }),
     ...(seal === undefined ? {} : { seal }),
+    ...(relayUrl === undefined ? {} : { relayUrl }),
   }
 }
 
@@ -493,6 +511,13 @@ export type PhoneGateway = {
   setEnabled(enabled: boolean): Promise<GatewayStatus>
   mintCode(): GatewayStatus
   revoke(deviceId: string): Promise<GatewayStatus>
+  /** Dial another relay from now on (null: the app's default). The link
+   *  is redialed at once; a URL that is not a WebSocket's is refused. */
+  setRelayUrl(url: string | null): Promise<GatewayStatus>
+  /** A new seal key: every phone that pinned the old one is unpaired and
+   *  must scan again, so every device leaves with it and a fresh code is
+   *  minted while the gateway is on. */
+  rekey(): Promise<GatewayStatus>
   /** Who this home daemon is to the relay — minted once, kept forever. */
   home(): HomeIdentity
   /** The device this bearer names, or undefined — never throws. */
@@ -565,11 +590,26 @@ export const createPhoneGateway = async (options: {
     document = { ...document, seal: await mintSealKey(crypto.subtle) }
     await options.document.save(document)
   }
-  const sealKey = document.seal
-  const fingerprint =
+  let sealKey = document.seal
+  let fingerprint =
     sealKey === undefined ? null : await sealFingerprint(crypto.subtle, sealKey.publicJwk)
   let routes: ArmRoutes | undefined
   let link: HomeLink | undefined
+  /** The relay the link dials: the person's, else the app's default. */
+  const relayUrl = (): string | undefined => document.relayUrl ?? options.relay?.url
+  const buildLink = (): HomeLink | undefined => {
+    const url = relayUrl()
+    if (options.relay === undefined || url === undefined) return undefined
+    return createHomeLink({
+      relayUrl: url,
+      identity: document.home!,
+      ...(sealKey === undefined ? {} : { sealKey }),
+      answer: (request) => answer(request),
+      ...(options.relay.dial === undefined ? {} : { dial: options.relay.dial }),
+      ...(options.relay.timers === undefined ? {} : { timers: options.relay.timers }),
+      now,
+    })
+  }
   /** The relay is told the live code as a digest, so a phone can find this
    *  home from the code alone — never the code itself. */
   const tellRelayCode = () => {
@@ -676,6 +716,21 @@ export const createPhoneGateway = async (options: {
         live === null || !reachableCode ? null : { ...live, url: codeUrl },
       fingerprint,
       lines: lines(),
+      relayUrl: document.relayUrl ?? null,
+    }
+  }
+
+  /** Hang up the link and dial again with what the document says now —
+   *  another relay, or another key behind the same relay. */
+  const restartLink = async (): Promise<void> => {
+    const old = link
+    link = undefined
+    await old?.stop()
+    if (routes === undefined) return
+    link = buildLink()
+    if (link !== undefined && document.enabled) {
+      link.connect()
+      tellRelayCode()
     }
   }
 
@@ -1131,6 +1186,34 @@ export const createPhoneGateway = async (options: {
       }
       return document.home
     },
+    setRelayUrl: (url) =>
+      serialized(async () => {
+        const chosen = url === null || url.trim().length === 0 ? undefined : decodeRelayUrl(url)
+        if (url !== null && url.trim().length > 0 && chosen === undefined) {
+          throw new Error("A relay is a WebSocket URL — wss://host/hosts.")
+        }
+        if (chosen === document.relayUrl) return status()
+        await persist(({ relayUrl: _old, ...current }) => ({
+          ...current,
+          ...(chosen === undefined ? {} : { relayUrl: chosen }),
+        }))
+        await restartLink()
+        return status()
+      }),
+    rekey: () =>
+      serialized(async () => {
+        const fresh = await mintSealKey(crypto.subtle)
+        for (const device of document.devices) {
+          sessions.endAllOf(device.id)
+          lastSeenWritten.delete(device.id)
+        }
+        await persist((current) => ({ ...current, seal: fresh, devices: [] }))
+        sealKey = fresh
+        fingerprint = await sealFingerprint(crypto.subtle, fresh.publicJwk)
+        if (document.enabled) code.mint()
+        await restartLink()
+        return status()
+      }),
     authorizeDevice: (token) =>
       DEVICE_TOKEN_PATTERN.test(token) ? authorizeDigest(digestSecret(token)) : undefined,
     touch,
@@ -1138,16 +1221,10 @@ export const createPhoneGateway = async (options: {
     answerFromAway: answer,
     open: async (daemon) => {
       routes = daemon
-      if (options.relay !== undefined && link === undefined) {
-        link = createHomeLink({
-          relayUrl: options.relay.url,
-          identity: document.home!,
-          ...(sealKey === undefined ? {} : { sealKey }),
-          answer,
-          ...(options.relay.dial === undefined ? {} : { dial: options.relay.dial }),
-          ...(options.relay.timers === undefined ? {} : { timers: options.relay.timers }),
-          now,
-        })
+      if (link === undefined) {
+        /* buildLink answers undefined without a relay option — a
+           machine-carried door has no home link of its own. */
+        link = buildLink()
         tellRelayCode()
       }
       if (!document.enabled) return

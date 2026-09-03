@@ -26,6 +26,7 @@ const status: GatewayStatus = {
     { kind: "ipv6", url: "ws://[2001:db8::1]:7420/pipe" },
     { kind: "relay", url: "wss://r/h/abc/pipe" },
   ],
+  relayUrl: "wss://r/hosts",
 }
 
 describe("the gateway's wire shapes", () => {
@@ -33,7 +34,7 @@ describe("the gateway's wire shapes", () => {
     expect(decodeGatewayStatus(JSON.parse(JSON.stringify(status)))).toEqual(status)
     const quiet: GatewayStatus = {
       enabled: false, listening: false, port: 7420, address: null, url: null,
-      addresses: [], away: null, devices: [], code: null, fingerprint: null, lines: [],
+      addresses: [], away: null, devices: [], code: null, fingerprint: null, lines: [], relayUrl: null,
     }
     expect(decodeGatewayStatus(quiet)).toEqual(quiet)
   })

@@ -42,8 +42,15 @@ the home decides who it talks to, not the relay.
   served base-relative. In path mode all homes share one origin, so
   `/v1/*` requests require same-origin proof from that home's own page:
   `Sec-Fetch-Site: same-origin` or a `Referer` path under `/h/<hostId>/`.
-  Registrations can be pinned with `ALLOWED_HOMES`, a comma-separated list
-  of host ids; an empty or absent value accepts any home.
+  **Path mode is one home per phone.** The phone's device record and key
+  vault are the browser's, scoped to the origin and not to the home: a
+  phone paired to two homes on one relay in path mode overwrites its own
+  pairing, and a page of one home can reach for another's key material
+  once it knows that home's id. A phone that must reach several homes
+  uses subdomain mode below, or the launcher's sealed line (one origin per
+  pipe, on the phone itself). Registrations can be pinned with
+  `ALLOWED_HOMES`, a comma-separated list of host ids; an empty or absent
+  value accepts any home.
 - `https://<hostId>.<domain>/…` — a phone (subdomain mode), when
   `TEND_RELAY_DOMAIN` is set and a wildcard certificate sits in front. Each
   home gets its own origin — the stronger posture.

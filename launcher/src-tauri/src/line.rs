@@ -1,0 +1,373 @@
+//! A sealed line: one WebSocket to a pipe door — the relay's
+//! `wss://…/h/<id>/pipe`, or the Mac's own `ws://…/pipe` — with the seal on
+//! it, and on the seal `request`: the relay's request vocabulary
+//! (`req` / `res` / chunk / `end` / `abort`), answered as a head and a
+//! stream of body chunks. The native port of `tend/src/seal-client.ts`.
+//!
+//! One task reads the socket and opens frames in order; one task seals
+//! and writes in order — the seal counts, so neither side may reorder.
+//! When the socket ends, every answer in flight fails and the line is dead:
+//! a phone opens a new one (the launcher does, on its ladder).
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+
+use base64::Engine;
+use bytes::Bytes;
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{json, Value};
+use tokio::sync::{mpsc, oneshot};
+use tokio_tungstenite::tungstenite::Message;
+
+use crate::seal::{decode_plain, encode_control, Opener, PhoneHello, Plain, SealBroken, Sealer};
+
+#[derive(Debug)]
+pub enum LineError {
+    /// The socket would not open, or the handshake failed.
+    Dial(String),
+    Seal(SealBroken),
+    /// The line ended — with the close code and reason where known.
+    Closed { code: u16, reason: String },
+    /// The home aborted this one answer.
+    Aborted,
+}
+
+impl std::fmt::Display for LineError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LineError::Dial(why) => write!(f, "The line could not open: {why}."),
+            LineError::Seal(broken) => write!(f, "{broken}"),
+            LineError::Closed { code, reason } => write!(f, "The sealed line closed ({code} {reason})."),
+            LineError::Aborted => write!(f, "The home aborted the answer."),
+        }
+    }
+}
+
+impl std::error::Error for LineError {}
+
+/// An answer's head; the body follows on `body` until it closes.
+pub struct LineResponse {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: mpsc::Receiver<Result<Bytes, LineError>>,
+}
+
+struct Pending {
+    head: Option<oneshot::Sender<Result<LineResponse, LineError>>>,
+    body: Option<mpsc::Sender<Result<Bytes, LineError>>>,
+}
+
+struct Shared {
+    pending: Mutex<HashMap<u32, Pending>>,
+    dead: AtomicBool,
+    end: Mutex<Option<(u16, String)>>,
+}
+
+impl Shared {
+    fn fail_all(&self, error: &dyn Fn() -> LineError) {
+        let flights: Vec<Pending> = self.pending.lock().unwrap().drain().map(|(_, p)| p).collect();
+        for flight in flights {
+            if let Some(head) = flight.head {
+                let _ = head.send(Err(error()));
+            }
+            if let Some(body) = flight.body {
+                let _ = body.try_send(Err(error()));
+            }
+        }
+    }
+}
+
+pub struct SealedLine {
+    shared: Arc<Shared>,
+    out: mpsc::Sender<Vec<u8>>,
+    next_id: AtomicU32,
+    reader: tokio::task::JoinHandle<()>,
+    writer: tokio::task::JoinHandle<()>,
+}
+
+pub const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+impl SealedLine {
+    /// Dial `url`, say hello to the home behind `fingerprint`, hold the line.
+    pub async fn connect(url: &str, fingerprint: &str) -> Result<SealedLine, LineError> {
+        let hello = PhoneHello::new(fingerprint).map_err(LineError::Seal)?;
+        let (socket, _) = tokio::time::timeout(HANDSHAKE_TIMEOUT, tokio_tungstenite::connect_async(url))
+            .await
+            .map_err(|_| LineError::Dial("the door did not answer in time".into()))?
+            .map_err(|error| LineError::Dial(error.to_string()))?;
+        let (mut sink, mut stream) = socket.split();
+        sink.send(Message::Binary(Bytes::from(hello.hello().to_vec())))
+            .await
+            .map_err(|error| LineError::Dial(error.to_string()))?;
+        let welcome = loop {
+            let next = tokio::time::timeout(HANDSHAKE_TIMEOUT, stream.next())
+                .await
+                .map_err(|_| LineError::Dial("the home did not answer the hello in time".into()))?;
+            match next {
+                Some(Ok(Message::Binary(bytes))) => break bytes,
+                Some(Ok(Message::Close(frame))) => {
+                    let (code, reason) = frame
+                        .map(|f| (u16::from(f.code), f.reason.to_string()))
+                        .unwrap_or((1005, String::new()));
+                    return Err(LineError::Closed { code, reason });
+                }
+                Some(Ok(Message::Ping(_))) | Some(Ok(Message::Pong(_))) => continue,
+                Some(Ok(_)) => return Err(LineError::Dial("a text frame is not a welcome".into())),
+                Some(Err(error)) => return Err(LineError::Dial(error.to_string())),
+                None => return Err(LineError::Closed { code: 1006, reason: "the door closed".into() }),
+            }
+        };
+        let (mut sealer, mut opener) = hello.finish(&welcome).map_err(LineError::Seal)?;
+
+        let shared = Arc::new(Shared {
+            pending: Mutex::new(HashMap::new()),
+            dead: AtomicBool::new(false),
+            end: Mutex::new(None),
+        });
+        let (out, mut outgoing) = mpsc::channel::<Vec<u8>>(64);
+
+        let writer = {
+            let shared = shared.clone();
+            tokio::spawn(async move {
+                while let Some(plain) = outgoing.recv().await {
+                    let sealed = match sealer.seal(&plain) {
+                        Ok(sealed) => sealed,
+                        Err(_) => break,
+                    };
+                    if sink.send(Message::Binary(Bytes::from(sealed))).await.is_err() {
+                        break;
+                    }
+                }
+                let _ = sink.close().await;
+                shared.dead.store(true, Ordering::SeqCst);
+            })
+        };
+
+        let reader = {
+            let shared = shared.clone();
+            let out = out.clone();
+            tokio::spawn(async move {
+                let mut end = (1006u16, String::from("the line ended"));
+                while let Some(next) = stream.next().await {
+                    match next {
+                        Ok(Message::Binary(bytes)) => {
+                            let plain = match opener.open(&bytes) {
+                                Ok(plain) => plain,
+                                Err(broken) => {
+                                    end = (4400, broken.0);
+                                    break;
+                                }
+                            };
+                            match decode_plain(&plain) {
+                                Some(Plain::Control(text)) => hear(&shared, &out, text),
+                                Some(Plain::Chunk { id, data }) => {
+                                    let sender = shared
+                                        .pending
+                                        .lock()
+                                        .unwrap()
+                                        .get(&id)
+                                        .and_then(|p| p.body.clone());
+                                    if let Some(sender) = sender {
+                                        let _ = sender.send(Ok(Bytes::copy_from_slice(data))).await;
+                                    }
+                                }
+                                None => {
+                                    end = (4400, "a frame that is not one".into());
+                                    break;
+                                }
+                            }
+                        }
+                        Ok(Message::Close(frame)) => {
+                            end = frame
+                                .map(|f| (u16::from(f.code), f.reason.to_string()))
+                                .unwrap_or((1005, String::new()));
+                            break;
+                        }
+                        Ok(_) => continue,
+                        Err(error) => {
+                            end = (1006, error.to_string());
+                            break;
+                        }
+                    }
+                }
+                shared.dead.store(true, Ordering::SeqCst);
+                *shared.end.lock().unwrap() = Some(end.clone());
+                let (code, reason) = end;
+                shared.fail_all(&|| LineError::Closed { code, reason: reason.clone() });
+            })
+        };
+
+        Ok(SealedLine { shared, out, next_id: AtomicU32::new(1), reader, writer })
+    }
+
+    pub fn is_dead(&self) -> bool {
+        self.shared.dead.load(Ordering::SeqCst)
+    }
+
+    fn closed_error(&self) -> LineError {
+        match self.shared.end.lock().unwrap().clone() {
+            Some((code, reason)) => LineError::Closed { code, reason },
+            None => LineError::Closed { code: 1006, reason: "the line ended".into() },
+        }
+    }
+
+    /// One request through the seal, answered as a head and a body stream.
+    pub async fn request(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(String, String)],
+        body: Option<&[u8]>,
+    ) -> Result<LineResponse, LineError> {
+        if self.is_dead() {
+            return Err(self.closed_error());
+        }
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let (head_tx, head_rx) = oneshot::channel();
+        self.shared
+            .pending
+            .lock()
+            .unwrap()
+            .insert(id, Pending { head: Some(head_tx), body: None });
+        let mut header_map = serde_json::Map::new();
+        for (key, value) in headers {
+            header_map.insert(key.to_ascii_lowercase(), Value::String(value.clone()));
+        }
+        let mut frame = json!({ "t": "req", "id": id, "method": method, "path": path, "headers": header_map });
+        if let Some(bytes) = body {
+            frame["body"] = Value::String(base64::engine::general_purpose::STANDARD.encode(bytes));
+        }
+        if self.out.send(encode_control(&frame.to_string())).await.is_err() {
+            self.shared.pending.lock().unwrap().remove(&id);
+            return Err(self.closed_error());
+        }
+        match head_rx.await {
+            Ok(answer) => answer,
+            Err(_) => Err(self.closed_error()),
+        }
+    }
+
+    /// The other end of an answer's body went away: the home stops.
+    pub async fn abort(&self, id: u32) {
+        self.shared.pending.lock().unwrap().remove(&id);
+        let _ = self.out.send(encode_control(&json!({ "t": "abort", "id": id }).to_string())).await;
+    }
+
+    pub fn close(&self) {
+        self.reader.abort();
+        self.writer.abort();
+        self.shared.dead.store(true, Ordering::SeqCst);
+        self.shared.fail_all(&|| LineError::Closed { code: 1000, reason: "the phone hung up".into() });
+    }
+}
+
+impl Drop for SealedLine {
+    fn drop(&mut self) {
+        self.reader.abort();
+        self.writer.abort();
+    }
+}
+
+/// Body chunks a slow reader may leave unread before the home is told to stop.
+const BODY_BUFFER: usize = 64;
+
+/// The keeper of a line: which doors to try and which home to expect, and
+/// the line itself, redialed whenever a request finds it dead. This is the
+/// autossh in the shell — the door in front never changes, the line behind
+/// it comes back on the next request, and the page's own retry ladder
+/// paces the attempts.
+pub struct LineKeeper {
+    lines: Vec<String>,
+    fingerprint: String,
+    current: tokio::sync::Mutex<Option<Arc<SealedLine>>>,
+}
+
+impl LineKeeper {
+    pub fn new(lines: Vec<String>, fingerprint: String) -> Self {
+        Self { lines, fingerprint, current: tokio::sync::Mutex::new(None) }
+    }
+
+    /// The live line, dialing the doors nearest first when there is none.
+    pub async fn line(&self) -> Result<Arc<SealedLine>, LineError> {
+        let mut slot = self.current.lock().await;
+        if let Some(line) = slot.as_ref() {
+            if !line.is_dead() {
+                return Ok(line.clone());
+            }
+        }
+        let mut last = LineError::Dial("no line to try".into());
+        for url in &self.lines {
+            match SealedLine::connect(url, &self.fingerprint).await {
+                Ok(opened) => {
+                    let line = Arc::new(opened);
+                    *slot = Some(line.clone());
+                    return Ok(line);
+                }
+                Err(error) => last = error,
+            }
+        }
+        Err(last)
+    }
+
+    pub async fn alive(&self) -> bool {
+        self.current.lock().await.as_ref().is_some_and(|line| !line.is_dead())
+    }
+
+    pub async fn close(&self) {
+        if let Some(line) = self.current.lock().await.take() {
+            line.close();
+        }
+    }
+}
+
+fn hear(shared: &Arc<Shared>, _out: &mpsc::Sender<Vec<u8>>, text: &str) {
+    let control: Value = match serde_json::from_str(text) {
+        Ok(value) => value,
+        Err(_) => return,
+    };
+    let id = match control.get("id").and_then(Value::as_u64) {
+        Some(id) => id as u32,
+        None => return,
+    };
+    let kind = control.get("t").and_then(Value::as_str).unwrap_or("");
+    let mut pending = shared.pending.lock().unwrap();
+    match kind {
+        "res" => {
+            let Some(flight) = pending.get_mut(&id) else { return };
+            let Some(head) = flight.head.take() else { return };
+            let status = control.get("status").and_then(Value::as_u64).unwrap_or(502) as u16;
+            let headers = control
+                .get("headers")
+                .and_then(Value::as_object)
+                .map(|map| {
+                    map.iter()
+                        .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            let (body_tx, body_rx) = mpsc::channel(BODY_BUFFER);
+            flight.body = Some(body_tx);
+            let _ = head.send(Ok(LineResponse { status, headers, body: body_rx }));
+        }
+        "end" => {
+            if let Some(flight) = pending.remove(&id) {
+                if let Some(head) = flight.head {
+                    let _ = head.send(Err(LineError::Closed { code: 1006, reason: "the answer ended before its head".into() }));
+                }
+                /* Dropping the body sender closes the stream cleanly. */
+            }
+        }
+        "abort" => {
+            if let Some(flight) = pending.remove(&id) {
+                if let Some(head) = flight.head {
+                    let _ = head.send(Err(LineError::Aborted));
+                }
+                if let Some(body) = flight.body {
+                    let _ = body.try_send(Err(LineError::Aborted));
+                }
+            }
+        }
+        _ => {}
+    }
+}

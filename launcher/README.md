@@ -97,12 +97,40 @@ Then, on the desktop: Settings → Phone → turn the gateway on, read the addre
 and the pairing code; on the phone: open Tend, type the address, Open, type
 the code.
 
+## The sealed line (2026-09-03)
+
+The shell's second native ability, beside the camera: a local door. When the
+QR carries the Mac's seal fingerprint (`#pair=…&key=…`, every Tend since the
+seal), the launcher hands the shell the pipe door the QR named
+(`wss://<relay>/h/<id>/pipe`) and the fingerprint (`open_line`); the shell
+dials it, proves the home by the fingerprint (`src/seal.rs`, the native port
+of `tend/src/seal.ts`), and serves the daemon's page to the webview from
+`http://127.0.0.1:<port>/` (`src/proxy.rs`, a hyper server; `src/line.rs`,
+the sealed request line). Nothing between the phone and the Mac reads a
+byte, and the page is a secure context, so the P-256 device key works as it
+does behind https. The launcher remembers `{lines, fingerprint}`
+(`localStorage` `tend.line`) and opens the door on its own next launch; the
+page's own device record does the rest. A QR without a key takes the plain
+way to the relay's page as before.
+
+The line is kept the way autossh keeps a tunnel: the door on 127.0.0.1 never
+moves, and a dropped line is dialed again behind it on the next request
+(`LineKeeper`), the doors tried nearest first. While the home is away the
+door answers 502 and the page's own retry ladder paces the redials.
+
+Tests: `cargo test` in `src-tauri/` — the seal's unit tests and
+`tests/interop.rs`, which runs `bun tests/home.ts` (the daemon's real
+`sealed-door.ts` on a WebSocket) and speaks HTTP to the local door as the
+webview would: a head, a body, a stream, a 204, a wrong fingerprint refused
+with 4403, a dropped line redialed. `bun` must be on PATH.
+
 ## Kept out of the shell
 
-The shell owns only QR scanning and a one-shot iOS launch-URL handoff. The
-selected route remains in the webview's storage. Push notifications, product
-state, deployment authority, and a native terminal remain outside the shell
-(`tend/docs/mobile-app-plan.md`).
+The shell owns QR scanning, a one-shot iOS launch-URL handoff, and the
+sealed line's local door. No state beyond the webview's own storage and the
+remembered line; the selected route remains the webview's. Push
+notifications, product state, deployment authority, and a native terminal
+remain outside the shell (`tend/docs/mobile-app-plan.md`).
 
 ## Scan (the launcher reads the desktop's QR)
 

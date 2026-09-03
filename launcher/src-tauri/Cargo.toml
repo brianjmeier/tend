@@ -16,6 +16,27 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 
+# The sealed line (src/seal.ts's native port): the shell opens a pipe to the
+# Mac — the relay's, or the Mac's own door — proves the home by the
+# fingerprint from the pairing QR, and serves the daemon's page to the webview
+# from 127.0.0.1 so nothing between phone and Mac reads a byte. Pure Rust
+# throughout, so the same crate builds for Android and iOS.
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "macros", "time"] }
+tokio-tungstenite = { version = "0.26", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+bytes = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+p256 = { version = "0.13", default-features = false, features = ["ecdh", "std"] }
+hkdf = "0.12"
+sha2 = "0.10"
+aes-gcm = "0.10"
+rand_core = { version = "0.6", features = ["getrandom"] }
+base64 = "0.22"
+
 # The launcher's one native ability: reading the desktop's pairing QR through
 # the phone's camera. Mobile-only — the desktop has no camera to lend.
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]

@@ -269,6 +269,7 @@ describe("the host", () => {
       code: null,
       fingerprint: expect.stringMatching(/^[a-z2-7]{32}$/),
       lines: [],
+      relayUrl: null,
     })
     expect(() => gateway.mintCode()).toThrow("Turn the phone gateway on first.")
   })
@@ -731,6 +732,81 @@ describe("the home link on the host", () => {
     })
     await gateway.stop()
     expect(relayCalls.at(-1)).toBe("close 1001")
+  })
+
+  test("another relay is one field: dialed at once, kept in the document, null brings the default back", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-relay-"))
+    const calls: string[] = []
+    const gateway = await createPhoneGateway({
+      document: gatewayDocumentAt(directory),
+      addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
+      listen: fakeSockets().listen,
+      relay: { url: "wss://relay.test/hosts", dial: fakeRelay(calls).dial },
+    })
+    await gateway.open(fakeRoutes())
+    await gateway.setEnabled(true)
+    await settled()
+    expect(calls).toEqual(["dial wss://relay.test/hosts", "auth"])
+    expect(gateway.status().relayUrl).toBeNull()
+    await expect(gateway.setRelayUrl("https://not-a-socket.example")).rejects.toThrow("WebSocket URL")
+    const mine = await gateway.setRelayUrl("wss://mine.example/hosts ")
+    await settled()
+    expect(mine.relayUrl).toBe("wss://mine.example/hosts")
+    expect(mine.away?.relay).toBe("wss://mine.example/hosts")
+    expect(calls.slice(2)).toEqual(["close 1001", "dial wss://mine.example/hosts", "auth"])
+    expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).relayUrl).toBe("wss://mine.example/hosts")
+    /* The choice outlives the daemon. */
+    await gateway.stop()
+    const again = await createPhoneGateway({
+      document: gatewayDocumentAt(directory),
+      addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
+      listen: fakeSockets().listen,
+      relay: { url: "wss://relay.test/hosts", dial: fakeRelay(calls).dial },
+    })
+    await again.open(fakeRoutes())
+    await settled()
+    expect(calls.at(-2)).toBe("dial wss://mine.example/hosts")
+    const back = await again.setRelayUrl(null)
+    await settled()
+    expect(back.relayUrl).toBeNull()
+    expect(back.away?.relay).toBe("wss://relay.test/hosts")
+    expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).relayUrl).toBeUndefined()
+    await again.stop()
+  })
+
+  test("a new key unpairs every phone, mints a fresh code, and redials with the new fingerprint", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-rekey-"))
+    const calls: string[] = []
+    const gateway = await createPhoneGateway({
+      document: gatewayDocumentAt(directory),
+      addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
+      listen: fakeSockets().listen,
+      relay: { url: "wss://relay.test/hosts", dial: fakeRelay(calls).dial },
+    })
+    await gateway.open(fakeRoutes())
+    const on = await gateway.setEnabled(true)
+    await settled()
+    const paired = await gateway.pair(on.code!.code, "Brian's phone")
+    expect(paired.kind).toBe("paired")
+    expect(gateway.status().devices).toHaveLength(1)
+    const before = gateway.status()
+    const answered = await gateway.rekey()
+    expect(answered.devices).toEqual([])
+    /* The link redials; once greeted, the QR carries the new fingerprint. */
+    await settled()
+    const after = gateway.status()
+    expect(after.fingerprint).toMatch(/^[a-z2-7]{32}$/)
+    expect(after.fingerprint).not.toBe(before.fingerprint)
+    expect(after.devices).toEqual([])
+    expect(after.code?.code).not.toBe(before.code?.code)
+    expect(after.code?.url ?? "").toContain(`&key=${after.fingerprint}`)
+    expect(calls.slice(-3)).toEqual(["close 1001", "dial wss://relay.test/hosts", "auth"])
+    const saved = JSON.parse(await readFile(join(directory, "gateway.json"), "utf8"))
+    expect(saved.devices).toEqual([])
+    expect(saved.seal.publicJwk).not.toEqual(JSON.parse(JSON.stringify(TEST_SEAL.publicJwk)))
+    /* The old token is a stranger now. */
+    if (paired.kind === "paired") expect(gateway.authorizeDevice(paired.token!)).toBeUndefined()
+    await gateway.stop()
   })
 })
 

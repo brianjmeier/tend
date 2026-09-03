@@ -12,9 +12,18 @@ a sealed pipe on any line — the relay's `wss://…/h/<id>/pipe`, the arm's own
 `ws://<lan>:7420/pipe`, or `ws://[<ipv6>]:7420/pipe` — and nothing in between reads a
 byte. `tend gateway` and Settings › Phone show the fingerprint and today's lines; a
 paired phone learns them from `GET /v1/lines`. The relay-served *page* still comes from
-the relay in the clear; the sealed line is what the launcher's local proxy (next step)
-and any native client speak. Regenerating the key (delete `seal` from `gateway.json`)
-unpairs every phone that pinned it — re-scan.
+the relay in the clear; the sealed line is what the launcher's local proxy and any
+native client speak. Settings › Phone › "New key" mints a fresh key: every paired phone
+is dropped and must scan again. On the relay's page path a phone can hold one home at
+a time (its record and key vault are the origin's, not the home's); the launcher has
+no such limit.
+
+## The relay is one field
+Settings › Phone shows the relay this Mac dials — the app's Cloudflare Worker by
+default (`wss://tend-relay.tend-relay.workers.dev/hosts`). Paste another (`wss://…/hosts`,
+Fly, a VPS running `relay/relay-entry.ts`, a friend's) and the link redials at once;
+clear it to go back to the default. The relay reads nothing on a sealed line, so the
+choice is about availability and cost, not privacy.
 
 ## The relay, deployed once (a developer's step, not a user's)
 `tend/relay/` is a small Bun program. `cd tend/relay && fly launch --copy-config --yes`

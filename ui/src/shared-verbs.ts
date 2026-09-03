@@ -328,6 +328,8 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       configure: (enabled) => gatewayStatus("gateway.configure", { enabled }),
       pair: () => gatewayStatus("devices.pair", {}),
       revoke: (id) => gatewayStatus("devices.revoke", { id }),
+      relay: (url) => gatewayStatus("gateway.relay", { url }),
+      rekey: () => gatewayStatus("gateway.rekey", {}),
     },
   }
 }

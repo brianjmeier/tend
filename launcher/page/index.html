@@ -218,12 +218,15 @@
 <script type="module">
   import {
     formatPairingCode,
+    fragmentWithoutKey,
     homePageUrl,
     isCompletePairingCode,
     parseIncomingMachineAddress,
     parseTendAddress,
     parseRememberedTendAddress,
     parseTendScan,
+    pipeUrlOf,
+    sealFingerprintOf,
   } from "./pair-url.js";
   import { probeTendPage, REOPEN_LADDER_MS, reopenDelay } from "./reconnect.js";
 
@@ -232,6 +235,11 @@
   const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";
 
   const KEY = "tend.address";
+  /* The sealed line the shell keeps: the doors to try and the home's
+     fingerprint, from the QR. With one remembered, the shell opens its
+     local door and the webview lives at 127.0.0.1 — nothing between the
+     phone and the Mac reads a byte, and the page is a secure context. */
+  const LINE_KEY = "tend.line";
   const body = document.body;
   const codeField = document.getElementById("code");
   const mainStatus = document.getElementById("main-status");
@@ -247,7 +255,21 @@
   const invoke = globalThis.__TAURI__?.core?.invoke;
   const listen = globalThis.__TAURI__?.event?.listen;
   const canScan = typeof invoke === "function";
+  /* The sealed line is the shell's too: a plain browser tab has no proxy
+     and goes to the relay's page as before. */
+  const canSeal = canScan;
   if (canScan) body.dataset.canScan = "";
+
+  const rememberedLine = () => {
+    try {
+      const raw = localStorage.getItem(LINE_KEY);
+      if (raw === null) return null;
+      const line = JSON.parse(raw);
+      return Array.isArray(line?.lines) && typeof line?.fingerprint === "string" ? line : null;
+    } catch {
+      return null;
+    }
+  };
 
   const show = (screen) => {
     body.dataset.screen = screen;
@@ -265,6 +287,15 @@
     show("error");
   };
 
+  /* What to open again: the target the QR named, or the line the shell
+     remembers from an earlier pairing. */
+  const reopen = () => {
+    if (lastTarget !== null) return open(lastTarget, lastRemember);
+    const line = lastLine ?? rememberedLine();
+    if (line !== null) return openLine(line);
+    return undefined;
+  };
+
   const scheduleReopen = () => {
     clearTimeout(reopenTimer);
     const wait = reopenDelay(reopenRung);
@@ -272,20 +303,52 @@
     reopenTimer = setTimeout(() => {
       reopenTimer = undefined;
       opening = false;
-      if (lastTarget !== null) void open(lastTarget, lastRemember);
+      void reopen();
     }, wait);
   };
 
   const reopenNow = () => {
-    if (lastTarget === null || document.hidden || opening) return;
+    if ((lastTarget === null && lastLine === null) || document.hidden || opening) return;
     clearTimeout(reopenTimer);
     reopenTimer = undefined;
     opening = false;
-    void open(lastTarget, lastRemember);
+    void reopen();
+  };
+
+  let lastLine = null;
+  /* A remembered line, on launch: no QR, no fragment — the page's own
+     device record does the rest. */
+  const openLine = async (line) => {
+    if (opening) return;
+    lastLine = line;
+    opening = true;
+    show("loading");
+    await openSealed(line, "", false);
   };
 
   /* One departure at a time. */
   let opening = false;
+
+  /* The sealed way in: the shell dials the door, proves the home by its
+     fingerprint, and answers the webview from 127.0.0.1. A QR without a
+     key (a Tend from before the seal) takes the plain way below. */
+  const openSealed = async (line, fragment, remember) => {
+    let local;
+    try {
+      local = await invoke("open_line", { lines: line.lines, fingerprint: line.fingerprint });
+    } catch (error) {
+      fail(`Tend could not be reached. Reconnecting… (${String(error).slice(0, 120)})`);
+      scheduleReopen();
+      return;
+    }
+    clearTimeout(reopenTimer);
+    reopenRung = 0;
+    if (remember) {
+      localStorage.setItem(LINE_KEY, JSON.stringify(line));
+      localStorage.removeItem(KEY);
+    }
+    location.replace(`${local}${fragmentWithoutKey(fragment)}`);
+  };
 
   const open = async (target, remember) => {
     if (opening) return;
@@ -294,6 +357,11 @@
     lastRemember = remember;
     opening = true;
     show("loading");
+    const fingerprint = canSeal ? sealFingerprintOf(target.fragment) : null;
+    if (fingerprint !== null) {
+      await openSealed({ lines: [pipeUrlOf(target.base)], fingerprint }, target.fragment, remember);
+      return;
+    }
     if (await probeTendPage(target.base)) {
       clearTimeout(reopenTimer);
       reopenRung = 0;
@@ -368,7 +436,7 @@
   document.getElementById("try-again").addEventListener("click", () => {
     say(mainStatus, "");
     say(typeStatus, "");
-    if (lastTarget !== null) reopenNow();
+    if (lastTarget !== null || lastLine !== null) reopenNow();
     else show(canScan ? "main" : "type");
   });
 
@@ -429,7 +497,7 @@
       scanning = false;
       show("main");
     }
-    if (!document.hidden && body.dataset.screen === "error" && lastTarget !== null) reopenNow();
+    if (!document.hidden && body.dataset.screen === "error" && (lastTarget !== null || lastLine !== null)) reopenNow();
   });
   window.addEventListener("pageshow", reopenNow);
   window.addEventListener("online", reopenNow);
@@ -463,7 +531,13 @@
     }
 
     /* The app is entered with location.replace, so the launcher never sits in
-       the history behind it: a relaunch comes here and opens this target. */
+       the history behind it: a relaunch comes here and opens this target —
+       the remembered sealed line first, else the remembered address. */
+    const line = canSeal ? rememberedLine() : null;
+    if (line !== null) {
+      void openLine(line);
+      return;
+    }
     const stored = localStorage.getItem(KEY);
     if (stored !== null) {
       const target = parseRememberedTendAddress(stored, RELAY_ORIGIN);

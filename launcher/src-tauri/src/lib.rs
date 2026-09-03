@@ -1,10 +1,17 @@
 //! The Tend mobile shell: one webview that opens the launcher page bundled
 //! here, which then navigates itself to the Mac daemon's phone app. The shell
-//! owns two native abilities: the camera reads the desktop's pairing QR, and
-//! iOS launch URLs select an already-enrolled machine route. The latter is a
-//! one-shot handoff; durable route state remains in the webview.
+//! owns three native abilities: the camera reads the desktop's pairing QR;
+//! iOS launch URLs select an already-enrolled machine route (a one-shot
+//! handoff — durable route state remains in the webview); and the sealed
+//! line (`line`, `proxy`): a local door on 127.0.0.1 that answers the
+//! webview from an end-to-end sealed pipe to the Mac, so nothing between
+//! the phone and the Mac reads a byte.
 
-use std::sync::Mutex;
+pub mod line;
+pub mod proxy;
+pub mod seal;
+
+use std::sync::Arc;
 
 use tauri::State;
 
@@ -15,7 +22,7 @@ use tauri::{Emitter, Manager};
 const OPENED_URL_EVENT: &str = "tend-opened-url";
 
 #[derive(Default)]
-struct OpenedUrl(Mutex<Option<String>>);
+struct OpenedUrl(std::sync::Mutex<Option<String>>);
 
 impl OpenedUrl {
     #[cfg(any(target_os = "ios", test))]
@@ -35,14 +42,61 @@ fn take_opened_url(opened: State<'_, OpenedUrl>) -> Option<String> {
     opened.take()
 }
 
+/// The keeper the shell holds, and the door in front of it.
+#[derive(Default)]
+pub struct Held(tokio::sync::Mutex<Option<(Arc<line::LineKeeper>, proxy::LocalDoor)>>);
+
+/// Keep a sealed line to the first of `lines` that answers under
+/// `fingerprint`, behind a local door. Answers the door's URL —
+/// `http://127.0.0.1:<port>/` — for the webview to navigate to. The first
+/// dial happens here, so a home that is not there is refused now, with
+/// its reason; later drops are redialed behind the door on demand.
+#[tauri::command]
+async fn open_line(held: State<'_, Held>, lines: Vec<String>, fingerprint: String) -> Result<String, String> {
+    let keeper = Arc::new(line::LineKeeper::new(lines, fingerprint));
+    keeper.line().await.map_err(|error| error.to_string())?;
+    let door = proxy::open(keeper.clone()).await.map_err(|error| error.to_string())?;
+    let answer = door.url();
+    let mut slot = held.0.lock().await;
+    if let Some((old_keeper, old_door)) = slot.take() {
+        old_door.close();
+        old_keeper.close().await;
+    }
+    *slot = Some((keeper, door));
+    Ok(answer)
+}
+
+/// Whether the kept line is up right now; false between a drop and the
+/// next request's redial.
+#[tauri::command]
+async fn line_alive(held: State<'_, Held>) -> Result<bool, String> {
+    let slot = held.0.lock().await;
+    match slot.as_ref() {
+        Some((keeper, _)) => Ok(keeper.alive().await),
+        None => Ok(false),
+    }
+}
+
+#[tauri::command]
+async fn close_line(held: State<'_, Held>) -> Result<(), String> {
+    if let Some((keeper, door)) = held.0.lock().await.take() {
+        door.close();
+        keeper.close().await;
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default();
+    /* One handler carries every command: a second `invoke_handler` would
+       replace the first, not add to it. */
+    let builder = tauri::Builder::default()
+        .manage(Held::default())
+        .manage(OpenedUrl::default())
+        .invoke_handler(tauri::generate_handler![open_line, line_alive, close_line, take_opened_url]);
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
     let app = builder
-        .manage(OpenedUrl::default())
-        .invoke_handler(tauri::generate_handler![take_opened_url])
         .build(tauri::generate_context!())
         .expect("the Tend mobile shell could not start");
     #[cfg(target_os = "ios")]
