@@ -224,3 +224,34 @@ async fn an_answer_nobody_reads_is_dropped_and_the_line_carries_on() {
     assert_eq!(status, 200);
     drop(flood);
 }
+
+/// A big answer must cross the seal whole: the line carried ~18 MB before it
+/// broke, so this drives well past that and counts what arrived.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_large_answer_crosses_the_seal_whole() {
+    let home = Home::start();
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
+    let door = proxy::open(keeper.clone()).await.unwrap();
+    let address = door.address.to_string();
+
+    let megabytes = 64;
+    let mut stream = TcpStream::connect(&address).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+    stream
+        .write_all(
+            format!("GET /v1/bulk?mb={megabytes} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n").as_bytes(),
+        )
+        .unwrap();
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).unwrap();
+    let head_end = raw.windows(4).position(|w| w == b"\r\n\r\n").expect("a head") + 4;
+    let head = String::from_utf8_lossy(&raw[..head_end]).to_string();
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    /* Chunked framing costs a little; the body must still be all of it. */
+    let body = raw.len() - head_end;
+    let want = megabytes * 1024 * 1024;
+    assert!(body >= want, "only {body} of {want} bytes crossed the seal");
+
+    let (status, _, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 200, "the line did not survive the bulk answer");
+}

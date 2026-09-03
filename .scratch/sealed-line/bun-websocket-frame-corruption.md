@@ -1,10 +1,30 @@
 # Bun's WebSocket corrupts a frame after ~18 MB, breaking the seal
 
-Status: needs-triage
+Status: resolved
 
 Found 2026-09-03 while proving the launcher's full-buffer abort path
-(`tend/launcher/src-tauri`). Nothing in the shell is at fault, and nothing under
-`tend/src` was changed.
+(`tend/launcher/src-tauri`). Nothing in the shell was at fault.
+
+## Cause and fix (2026-09-03)
+
+The door's backpressure ceiling was blind to its own backlog. `answer-frames.ts`
+waits before every chunk while `out.buffered()` is over `ANSWER_SEND_CEILING_BYTES`
+(4 MiB), but `sealed-door.ts` wired that straight to the transport's
+`getBufferedAmount()` — and `enqueue` takes a frame into an asynchronous
+seal-and-send chain and returns `true` at once, so everything accepted but not
+yet sealed was invisible to the ceiling. A fast answer therefore never paused:
+the socket's buffered bytes climbed past the ceiling (9.4 MB measured against a
+4 MiB limit) and on past Bun's `backpressureLimit`, whose default is 16 MB, and
+at that boundary a frame is delivered with the right length and the wrong bytes,
+so the seal's counter refuses it with 4400. Confirmed by dose-response: at the
+default limit a 32 MB answer failed 2/2, at `backpressureLimit: 8 MB` it failed
+sooner, and at 64 MB it passed 2/2 — the threshold tracks the option, so the
+corruption is Bun's, but reaching it was ours. The fix is one change in
+`sealed-door.ts`: count the bytes the chain still owes and add them to what the
+transport reports, so the existing 4 MiB ceiling actually holds and no socket
+ever nears the limit. `a_large_answer_crosses_the_seal_whole` in
+`launcher/src-tauri/tests/interop.rs` streams 64 MiB and asserts it arrives
+whole and the line survives; revert the `buffered()` change and it fails.
 
 ## What fails
 

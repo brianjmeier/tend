@@ -67,6 +67,22 @@ const answer = async (request: Request): Promise<Response> => {
       { headers: { "content-type": "application/octet-stream" } },
     )
   }
+  if (url.pathname === "/v1/bulk") {
+    /* An exact volume, read in full by the client: what survives the line. */
+    const total = Number(url.searchParams.get("mb") ?? 64)
+    let sent = 0
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          if (sent >= total * 16) return controller.close()
+          sent += 1
+          controller.enqueue(new Uint8Array(64 * 1024).fill(sent % 251))
+          if (sent % 16 === 0) await Bun.sleep(0)
+        },
+      }),
+      { headers: { "content-type": "application/octet-stream" } },
+    )
+  }
   if (url.pathname === "/v1/aborted") return Response.json({ aborted })
   if (url.pathname === "/v1/nothing") return new Response(null, { status: 204 })
   if (url.pathname === "/") return new Response("<html><body>Tend on a phone</body></html>", { headers: { "content-type": "text/html" } })

@@ -78,20 +78,31 @@ export const openSealedDoor = (options: {
     }
   }
 
+  /* Frames taken in but not yet sealed and handed on. Sealing is a chain, so
+     the transport's own count cannot see them — and a ceiling that cannot see
+     them never slows an answer down, which lets the socket run past whatever
+     backpressure limit it keeps. */
+  let owed = 0
+
   const enqueue = (plain: Uint8Array): boolean => {
     if (gone || seal === undefined) return false
     const line = seal
+    owed += plain.byteLength
     sending = sending.then(async () => {
-      if (gone) return
-      let sealed: Uint8Array
       try {
-        sealed = await line.seal(plain)
-      } catch (error) {
-        report(`[tend seal] a frame could not be sealed: ${error instanceof Error ? error.message : String(error)}`)
-        finish(SEAL_BROKEN_CODE, "the seal is broken")
-        return
+        if (gone) return
+        let sealed: Uint8Array
+        try {
+          sealed = await line.seal(plain)
+        } catch (error) {
+          report(`[tend seal] a frame could not be sealed: ${error instanceof Error ? error.message : String(error)}`)
+          finish(SEAL_BROKEN_CODE, "the seal is broken")
+          return
+        }
+        if (!options.send(sealed)) gone = true
+      } finally {
+        owed -= plain.byteLength
       }
-      if (!options.send(sealed)) gone = true
     })
     return true
   }
@@ -99,7 +110,14 @@ export const openSealedDoor = (options: {
   const out: FrameOut = {
     control: (frame) => enqueue(encodePlainControl(JSON.stringify(frame))),
     chunk: (id, bytes) => enqueue(encodePlainChunk(id, bytes)),
-    ...(options.buffered === undefined ? {} : { buffered: options.buffered }),
+    ...(options.buffered === undefined
+      ? {}
+      : {
+          buffered: () => {
+            const held = options.buffered?.()
+            return held === undefined ? undefined : held + owed
+          },
+        }),
   }
 
   const hear = (control: RelayControl) => {

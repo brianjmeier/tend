@@ -213,6 +213,103 @@ describe("a sealed line over a pair of sockets", () => {
   })
 })
 
+describe("the door's ceiling sees its own seal chain", () => {
+  test("an answer pauses on frames taken in but not yet sealed, not only on the socket's own count", async () => {
+    const key = await mintSealKey(subtle)
+    const pair = socketPair()
+    /* Sealing is held after the handshake: every chunk the answerer hands
+       over sits in the chain, invisible to the transport's count. */
+    let release: (() => void) | undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let holding = false
+    const bound = subtle as unknown as Record<string, (...args: unknown[]) => unknown>
+    const slowSubtle = Object.assign(
+      Object.fromEntries(
+        ["deriveBits", "digest", "exportKey", "generateKey", "importKey", "decrypt"].map((name) => [
+          name,
+          (...args: unknown[]) => bound[name]!.apply(subtle, args),
+        ]),
+      ),
+      {
+        encrypt: async (...args: Parameters<SubtleCrypto["encrypt"]>) => {
+          if (holding) await held
+          return subtle.encrypt(...args)
+        },
+      },
+    ) as unknown as SubtleCrypto
+    const chunk = new Uint8Array(1024 * 1024).fill(7)
+    let pulled = 0
+    /* The answerer's only timer is its capacity poll: the first one it
+       schedules is the proof it paused, and none fires until the seal is let go. */
+    let paused: (() => void) | undefined
+    const firstPause = new Promise<void>((resolve) => {
+      paused = resolve
+    })
+    let released = false
+    const polls: Array<() => void> = []
+    const timers = {
+      setTimeout: (callback: () => void) => {
+        if (released) setTimeout(callback, 0)
+        else {
+          polls.push(callback)
+          paused?.()
+        }
+        return callback
+      },
+      clearTimeout: (handle: unknown) => {
+        const at = polls.indexOf(handle as () => void)
+        if (at !== -1) polls.splice(at, 1)
+      },
+    }
+    const door = openSealedDoor({
+      key,
+      subtle: slowSubtle,
+      timers,
+      answer: async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            pull(controller) {
+              if (pulled === 16) return controller.close()
+              pulled += 1
+              controller.enqueue(chunk)
+            },
+          }),
+        ),
+      send: (bytes) => {
+        pair.home.socket.send(bytes)
+        return true
+      },
+      close: (code, reason) => pair.home.socket.close(code, reason),
+      /* A transport that never holds anything: only the chain can slow this down. */
+      buffered: () => 0,
+    })
+    pair.home.socket.addEventListener("message", (event) => door.receive(new Uint8Array(event.data as ArrayBuffer)))
+    const line = await openSealedLine({
+      socket: pair.phone.socket,
+      fingerprint: await sealFingerprint(subtle, key.publicJwk),
+    })
+    expect(door.sealed).toBe(true)
+    holding = true
+
+    const answer = line.fetch("/v1/bulk")
+    await firstPause
+    /* The 4 MiB ceiling admits five chunks into the chain plus the one read ahead;
+       a blind ceiling would never pause and would pull all sixteen. */
+    expect(pulled).toBeLessThanOrEqual(6)
+
+    holding = false
+    released = true
+    release?.()
+    for (const poll of polls.splice(0)) poll()
+    const body = new Uint8Array(await (await answer).arrayBuffer())
+    expect(pulled).toBe(16)
+    expect(body.byteLength).toBe(16 * chunk.byteLength)
+    line.close()
+  })
+})
+
 describe("a sealed line through the relay", () => {
   const relayOn = () => {
     const relay: Relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test" })
