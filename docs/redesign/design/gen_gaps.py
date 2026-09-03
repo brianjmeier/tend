@@ -687,18 +687,37 @@ def grip(t):
     return f'<span style="display:inline-grid; grid-template-columns:3px 3px; gap:2px; padding:2px; flex:none;">{d * 6}</span>'
 
 
-def sub_card(t, name, state, word, age, last, hover=False, w=800, ring=False):
+def wash(hex_, pct=10):
+    h = hex_.lstrip("#"); r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return f"rgb({r} {g} {b} / {pct}%)"
+
+
+def sub_card(t, name, state, word, age, last, hover=False, w=800, ring=False, emph=None):
+    """emph (G22c): None · 'rail' (2px left rail) · 'chip' (the word on its wash, first) · 'ground' (amber wash for needs you) · 'wordfirst' (13/600 word in the colour, first)."""
     col = {"live": t['green'], "needs": t['amber'], "rest": t['faint']}[state]
     chips = chip(t, "Kimi K3") + chip(t, "xhigh")
     state_html = (f'<span style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:500; color:{t["amber"] if state == "needs" else t["muted"]};">'
                   + (icon("check", 12, 2.2, "color:" + t["green"]) if word == "returned" else dot(col, 7, hollow=(state == "rest"))) + f' {word}</span>')
     lead = grip(t) if hover else f'<span style="color:{t["muted"]};">{icon("users", 13)}</span>'
-    head_row = (f'<div style="display:flex; align-items:center; gap:8px; height:24px;">{lead}'
+    first = ''
+    if emph == "chip":
+        mark = icon("check", 11, 2.4, "display:inline; vertical-align:-1px; margin-right:3px;") if word == "returned" else ''
+        first = f'<span style="display:inline-flex; align-items:center; height:18px; padding:0 6px; border-radius:4px; font-size:11px; font-weight:500; color:{col if state != "rest" else t["muted"]}; background:{wash(col) if state != "rest" else t["hover"]}; white-space:nowrap;">{mark}{word}</span>'
+        state_html = ''
+    elif emph == "wordfirst":
+        first = f'<span style="font-size:13px; font-weight:600; color:{col if state != "rest" else t["muted"]}; white-space:nowrap;">{word}</span><span style="color:{t["faint"]};">·</span>'
+        state_html = ''
+    head_row = (f'<div style="display:flex; align-items:center; gap:8px; height:24px;">{lead}{first}'
                 f'<span style="font-size:13px; font-weight:600; color:{t["ink"]}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{name}</span><span style="display:inline-flex; gap:4px;">{chips}</span><span style="flex:1;"></span>{state_html}<span style="font-family:{MONO}; font-size:11px; color:{t["faint"]};">{age}</span>'
                 + (f'<span style="display:inline-flex; gap:1px; margin-left:4px;">{ibtn(t, "split", 13, "Open beside", extra="width:24px; height:24px;")}{ibtn(t, "dots", 13, extra="width:24px; height:24px;")}</span>' if hover else '') + '</div>')
     last_html = f'<div style="margin:4px 0 0 {26 if hover else 21}px; font-size:12.5px; color:{t["muted"]}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{last}</div>'
     ringcss = f'border-color:{t["accent"]}; box-shadow:0 0 0 3px {t["accent_wash"]};' if ring else ''
-    return f'<div style="width:{w}px; max-width:100%; margin:6px 0; padding:8px 12px 10px; border-radius:8px; border:1px solid {t["line"]}; background:{t["hover"] if hover else t["surface"]}; cursor:pointer; {ringcss}">{head_row}{last_html}</div>'
+    extra = ''
+    if emph == "rail":
+        extra = f'border-left:2px solid {col};'
+    elif emph == "ground" and state == "needs":
+        extra = f'background:{wash(t["amber"], 8)};'
+    return f'<div style="width:{w}px; max-width:100%; margin:6px 0; padding:8px 12px 10px; border-radius:8px; border:1px solid {t["line"]}; background:{t["hover"] if hover else t["surface"]}; cursor:pointer; {ringcss} {extra}">{head_row}{last_html}</div>'
 
 
 def sub_frames(t):
@@ -752,6 +771,29 @@ def subagent_sheet(t):
             + wide("2 · drag", "the card carried to the pane's right edge: the same wash + 'Split right' as a sidebar row drag", f2)
             + wide("3 · split", "the child FULL SCREEN beside its parent — its header crumb wears a jump-back chip (parent name) like the link chip; the card wears the accent ring while that pane is open", f3))
     return head(t) + f'<div style="display:flex; flex-direction:column; gap:8px; padding:28px; width:1100px;">{eyebrow("The subagent card (G22b, Brian’s ruling 3): info at rest; click = the child full screen; drag = split; ⌘-click = a tab; no small view, no steer line, no Caveat")}{body}</div>' + FOOT
+
+
+# ——— G22c state emphasis on the subagent card (Brian: working / needs you / returned are not visible enough at a glance) ———
+def emph_frame(t, emph):
+    from gen_s2 import para
+    FW, FH = 1044, 384
+    cards = (sub_card(t, "rank worker", "live", "working", "14m", "reading src/daemon-supervisor.ts — three of the five boxes depend on the supervisor", w=9999, emph=emph)
+             + sub_card(t, "deadline worker", "needs", "needs you", "41m", "two scopes for THE-4335 — which one?", w=9999, emph=emph)
+             + sub_card(t, "spike worker", "rest", "returned", "3h", "the SIGTERM test went green · 2 files", w=9999, emph=emph))
+    body = (session_head(t, "Extract Sprint Grooming Action Items", "Workers · dev-brian · monorepo/main · Kimi K3 · 2h", "working", "live")
+            + f'<div style="flex:1; min-height:0; overflow:hidden; padding:10px 20px 0;">{para(t, "Delegated all three. I will keep the summary here and fold their results in when they return.")}{cards}</div>')
+    one = pane(t, [("Extract Sprint Grooming Action Items", "session", True, "live"), ("Workers", "context", False)], body, focused=True)
+    return f'<div style="position:relative; display:flex; width:{FW}px; height:{FH}px; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden; background:{t["paper"]};"><main style="display:grid; grid-template-columns:1fr; flex:1; min-width:0;">{one}</main></div>'
+
+
+def emphasis_sheet(t):
+    eyebrow = lambda s: f'<div style="font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:{t["muted"]};">{s}</div>'
+    rows = [("a", "rail", "a 2px left rail in the state colour", "green · amber · faint, like the PR Working rows; the rest of the card as G22b"),
+            ("b", "chip", "a state chip at the card's left edge, before the goal", "the word on its 10% wash (green · amber; returned = ✓ on the hover wash); the right-hand dot + word go"),
+            ("c", "ground", "a tinted ground for needs you only", "the amber wash (8%) under the whole card; working and returned stay plain"),
+            ("d", "wordfirst", "the state word FIRST, 13px/600 in the colour", "then the goal; the dot is dropped; returned in muted")]
+    body = ''.join(f'<div style="display:flex; flex-direction:column; gap:8px; padding:12px 0; border-top:1px solid {t["line"]};"><div style="display:flex; gap:12px; align-items:baseline;"><span style="font-family:{MONO}; font-size:11px; color:{t["faint"]};">{k}</span><span style="font-size:13px; font-weight:600; color:{t["ink"]};">{title}</span><span style="font-size:11.5px; color:{t["muted"]};">{note}</span></div>{emph_frame(t, e)}</div>' for k, e, title, note in rows)
+    return head(t) + f'<div style="display:flex; flex-direction:column; gap:8px; padding:28px; width:1100px;">{eyebrow("State emphasis on the subagent card (G22c) — three cards at rest in one transcript: working · needs you · returned")}{body}</div>' + FOOT
 
 
 # ——— Settings navigation (ledger 174): A nav column + panel · B grouped pages · C one page with a sticky rail ———
@@ -874,6 +916,8 @@ if __name__ == "__main__":
     write("G13Desk.dc.html", desk(S2_LIGHT))
     write("G14Mark.dc.html", mark_sheet(S2_LIGHT))
     write("G14MarkDark.dc.html", mark_sheet(S2_DARK))
+    write("G22cStateEmphasis.dc.html", emphasis_sheet(S2_LIGHT))
+    write("G22cStateEmphasisDark.dc.html", emphasis_sheet(S2_DARK))
     write("G21NavArrows.dc.html", nav_sheet(S2_LIGHT))
     write("G21NavArrowsDark.dc.html", nav_sheet(S2_DARK))
     write("G22SubagentCard.dc.html", subagent_sheet(S2_LIGHT))

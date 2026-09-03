@@ -341,6 +341,8 @@ GAPS = [
     ("G21NavArrowsDark.dc.html", "Back / forward — dark", 1180, 20640, 1100, 960),
     ("G22SubagentCard.dc.html", "The subagent card G22b — rest · hover · needs you · returned · rows · rest → drag → split (ruling 3)", 0, 21720, 1100, 2180),
     ("G22SubagentCardDark.dc.html", "The subagent card G22b — dark", 1180, 21720, 1100, 2180),
+    ("G22cStateEmphasis.dc.html", "State emphasis — a rail · b chip · c tinted ground · d word first (G22c)", 0, 24020, 1100, 1860),
+    ("G22cStateEmphasisDark.dc.html", "State emphasis — dark", 1180, 24020, 1100, 1860),
     ("G15SettingsNavA.dc.html", "Settings A — section column + one panel (ledger 174)", 0, 13100, 1440, 900),
     ("G15SettingsPagesB.dc.html", "Settings B — an index of rows, each section a page tab (Settings › Phone beside it)", 1520, 13100, 1440, 900),
     ("G15SettingsRailC.dc.html", "Settings C — one long page, a sticky section rail", 3040, 13100, 1440, 900),
