@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { Menu, SessionHeader, type MenuItem } from "../kit"
 import type { TendBoardContext, TendBoardSession } from "../client"
+import { shortMachine, shortModel } from "../session/names"
 import { sessionMenuItems, type SessionMenuFacts } from "./menus"
 import { sessionState, stateWord } from "./sidebar-model"
 import { useDismiss } from "./use-dismiss"
@@ -26,13 +27,15 @@ export type SessionVerbs = {
   readonly openInWindow: () => void
 }
 
-const shortModel = (model: string | undefined): string | undefined =>
-  model === undefined ? undefined : model.slice(model.lastIndexOf("/") + 1)
-
 /** context · machine · model — what the wire carries of h3's crumb line
- *  (repo/branch and age are not on the snapshot: ledger). */
+ *  (repo/branch and age are not on the snapshot: ledger 23), in the
+ *  drawing's spellings (ledger 46). */
 export const crumbOf = (session: TendBoardSession, context: TendBoardContext | undefined): string =>
-  [context?.title, session.machine, shortModel(session.conversation?.model)]
+  [
+    context?.title,
+    shortMachine(session.machine),
+    session.conversation?.model === undefined ? undefined : shortModel(session.conversation.model),
+  ]
     .filter((part): part is string => part !== undefined && part.length > 0)
     .join(" · ")
 

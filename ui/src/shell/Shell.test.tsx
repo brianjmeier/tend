@@ -207,6 +207,72 @@ describe("the sidebar and the panes", () => {
     expect(view.queryByRole("tab", { name: /New tab/ })).toBeNull()
   })
 
+  test("the pane's ⋯ menu takes a click: Close others, then Close pane", async () => {
+    leftAs({
+      active: "workers",
+      tree: {
+        kind: "split",
+        direction: "row",
+        children: [
+          { node: { kind: "tile", tabs: ["workers", "planner"], active: "workers" }, ratio: 1 },
+          { node: { kind: "tile", tabs: ["s:w1"], active: "s:w1" }, ratio: 1 },
+        ],
+      },
+    })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    const more = view.getAllByRole("button", { name: "Pane menu" })[0]!
+    fireEvent.pointerDown(more)
+    fireEvent.click(more)
+    const closeOthers = view.getByRole("menuitem", { name: "Close others" })
+    /* The press lands inside the pane's menu: the pointerdown must not
+       dismiss it before the click arrives. */
+    fireEvent.pointerDown(closeOthers)
+    fireEvent.click(closeOthers)
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "s:w1"]))
+    expect(view.queryByRole("menuitem", { name: "Close others" })).toBeNull()
+
+    fireEvent.click(view.getAllByRole("button", { name: "Pane menu" })[0]!)
+    const closePane = view.getByRole("menuitem", { name: "Close pane" })
+    fireEvent.pointerDown(closePane)
+    fireEvent.click(closePane)
+    await waitFor(() => expect(panes(view)).toBe(1))
+    expect(tabIds(view)).toEqual(["s:w1"])
+  })
+
+  test("open beside from a pane too narrow to split lands in the neighbour pane, not a toast", async () => {
+    leftAs({
+      active: "workers",
+      tree: {
+        kind: "split",
+        direction: "row",
+        children: [
+          { node: { kind: "tile", tabs: ["workers"], active: "workers" }, ratio: 1 },
+          { node: { kind: "tile", tabs: ["prs"], active: "prs" }, ratio: 1 },
+        ],
+      },
+    })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    /* Home at 1440: two 595px panes under the 480 floor (ledger 44). */
+    for (const pane of view.container.querySelectorAll<HTMLElement>("[data-pane-path]")) {
+      pane.getBoundingClientRect = () => box(244, 0, 595, 900)
+    }
+    fireEvent.keyDown(window, { key: "k", metaKey: true })
+    const field = view.getByRole("combobox", { name: "Jump to" })
+    fireEvent.input(field, { target: { value: "assess" } })
+    fireEvent.keyDown(field, { key: "Enter", metaKey: true })
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "s:w2", "prs"]))
+    expect(panes(view)).toBe(2)
+    expect(view.queryByText("Too narrow to open beside")).toBeNull()
+    expect(readBoardPreferences().workspace?.active).toBe("s:w2")
+  })
+
+  test("a desk tab wears the PR's state dot", () => {
+    leftAs({ active: "d:prs/3075", tree: { kind: "tile", tabs: ["d:prs/3075"], active: "d:prs/3075" } })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    const tab = view.getByRole("tab", { name: /#3075/ })
+    expect(tab.querySelector("[data-state]")?.getAttribute("data-state")).toBe("needs")
+  })
+
   test("Home replaces the tree with the pages side by side; the sessions stay in the sidebar", () => {
     leftAs({
       active: "s:w1",

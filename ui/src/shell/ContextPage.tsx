@@ -8,7 +8,7 @@
 
 import { useCallback, useRef, useState, type ReactNode } from "react"
 
-import { IconButton, Menu } from "../kit"
+import { Banner, IconButton, Menu } from "../kit"
 import type { TendBoardContext, TendBoardMachinePin } from "../client"
 import { closingVerbs, contextMenuItems, type ContextMenuVerbs } from "./menus"
 import { prOpenCount, prsBoardOf, sessionState } from "./sidebar-model"
@@ -35,15 +35,28 @@ export const subtitleOf = (context: TendBoardContext, machine: string | undefine
     .join(" · ")
 }
 
+/** The frame's word (h8), the same the sidebar's frame row prints. */
+export const FRAME_WORD: Readonly<Record<string, string>> = {
+  provisioning: "provisioning",
+  reconnecting: "reconnecting",
+  "context-unavailable": "unreachable",
+  "duplicate-id": "duplicate",
+  "loop-failing": "failing",
+  "reload-failing": "build failed",
+}
+
 export function ContextPage({
   context,
   pin,
   verbs,
+  onRetry,
   renderBody,
 }: {
   readonly context: TendBoardContext
   readonly pin: TendBoardMachinePin | undefined
   readonly verbs: ContextMenuVerbs
+  /** The frame banner's Retry. */
+  readonly onRetry?: () => void
   /** The body, handed the header's action slot for the view's + and verbs. */
   readonly renderBody: (host: HTMLElement | null) => ReactNode
 }) {
@@ -94,7 +107,19 @@ export function ContextPage({
           </div>
         ) : null}
       </div>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">{renderBody(host)}</div>
+      {/* h8: the frame is ONE banner row under the header, never a red
+          heading (ledger 49); the view's own frame block yields to it. */}
+      {context.frame === null ? null : (
+        <Banner
+          tone={context.frame.kind === "provisioning" || context.frame.kind === "reconnecting" ? "warn" : "lost"}
+          {...(onRetry === undefined ? {} : { onRetry })}
+        >
+          {FRAME_WORD[context.frame.kind] ?? context.frame.kind} · {context.frame.detail}
+        </Banner>
+      )}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto [&_.context-region\\_\\_frame-block]:hidden">
+        {renderBody(host)}
+      </div>
     </>
   )
 }

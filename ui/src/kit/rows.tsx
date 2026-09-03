@@ -326,7 +326,7 @@ export function SidebarSection({
 }) {
   return (
     <div
-      className="group flex h-7 items-center gap-[7px] rounded-press px-2 text-ui font-semibold text-ink hover:bg-hover"
+      className="group relative flex h-7 items-center gap-[7px] rounded-press px-2 text-ui font-semibold text-ink hover:bg-hover"
       onContextMenu={onContextMenu}
     >
       <Fold open={open} onToggle={onToggle} />
@@ -374,10 +374,11 @@ export function SidebarSection({
           aria-label={`${label} menu`}
           aria-expanded={menuOpen}
           className={cx(
-            /* Zero width until the row is hovered or holds focus: it costs the
-               name no room at rest, yet stays in the tab order. */
-            "flex cursor-pointer overflow-hidden rounded-chip border-0 bg-transparent p-0 text-faint hover:bg-hover",
-            menuOpen ? "w-auto" : "w-0 group-hover:w-auto group-focus-within:w-auto",
+            /* Not drawn at rest: it floats over the row's right padding
+               (after the +) while the row is hovered, focused or its menu
+               is open, so machine · count · + never shift (ledger 43). */
+            "absolute -right-2 top-2 cursor-pointer rounded-chip border-0 bg-transparent p-0 text-faint hover:bg-hover",
+            menuOpen ? "flex" : "hidden group-hover:flex group-focus-within:flex",
             FOCUS_RING,
           )}
           onClick={(event) => onMore(event.currentTarget)}

@@ -162,6 +162,13 @@ const speakable = (error: unknown): string =>
 
 const nonce = (): string => Math.random().toString(36).slice(2, 8)
 
+/** A page stays beside what opens from it; a session, desk or empty pane
+ *  gives its place up (h2, ledger 26). */
+const keepsPlace = (activeId: string): boolean => {
+  const kind = decodeTab(activeId).kind
+  return kind === "page" || kind === "inbox" || kind === "archive" || kind === "settings"
+}
+
 /** The tab in front of the first pane — where focus lands with nothing else
  *  to go on. */
 const firstActive = (tree: WorkspaceTree | null): string | null =>
@@ -323,8 +330,13 @@ export function Shell({
   const [renameRequests, setRenameRequests] = useState<Readonly<Record<string, number>>>({})
   const [startingBoardFor, setStartingBoardFor] = useState<string>()
   const floating = useRef<HTMLDivElement | null>(null)
+  /* What a press may land on without closing the menus: the floating menu
+     itself, or a pane's ⋯ menu, which PaneTree renders inside its pane. */
   const insideFloating = useCallback(
-    (target: EventTarget | null) => target instanceof Node && (floating.current?.contains(target) ?? false),
+    (target: EventTarget | null) =>
+      target instanceof Node &&
+      ((floating.current?.contains(target) ?? false) ||
+        (target instanceof Element && target.closest("[data-pane-menu]") !== null)),
     [],
   )
   const closeMenus = useCallback(() => {
@@ -370,19 +382,28 @@ export function Shell({
         next = activateTab(standing, tabId)
       } else if (how === "beside") {
         const beside = splitTileWith(standing, path, "right", tabId, paneSize(path))
-        /* Under the floor the pane cannot split: the tab joins the pane
-           instead, and the toast says why (ledger 41). */
-        if (beside === null) toast("Too narrow to open beside")
-        next = beside ?? placeTab(standing, tabId, path)
+        if (beside !== null) {
+          next = beside
+        } else {
+          /* Under the floor the pane cannot split (two 595px panes at
+             1440): 'beside' means the next pane in reading order when one
+             exists — the drawn Main stays reachable — and only with no
+             neighbour does the tab join this pane, the toast saying why
+             (ledger 41, 44). */
+          const paths = tilePaths(standing)
+          const here = paths.findIndex((candidate) => samePath(candidate, path))
+          const neighbour = paths[(here + 1) % paths.length]
+          if (neighbour !== undefined && !samePath(neighbour, path)) {
+            next = replaceActiveTab(standing, neighbour, tabId, keepsPlace)
+          } else {
+            toast("Too narrow to open beside")
+            next = placeTab(standing, tabId, path)
+          }
+        }
       } else if (how === "tab") {
         next = placeTab(standing, tabId, path)
       } else {
-        /* A page stays beside what opens from it; a session, desk or empty
-           pane gives its place up (h2). */
-        next = replaceActiveTab(standing, path, tabId, (activeId) => {
-          const kind = decodeTab(activeId).kind
-          return kind === "page" || kind === "inbox" || kind === "archive" || kind === "settings"
-        })
+        next = replaceActiveTab(standing, path, tabId, keepsPlace)
       }
       if (next === null) return
       if (next !== standing) writeTree(next)
@@ -675,8 +696,17 @@ export function Shell({
           kind: context !== undefined && prRowsOf(context.draw) !== null ? "prs" : "context",
         }
       }
-      case "desk":
-        return { label: /^\d+$/.test(tabRef.key) ? `#${tabRef.key}` : tabRef.key, kind: "desk" }
+      case "desk": {
+        /* The PR's state rides the prs draw (ledger 47): the tab wears it. */
+        const state = prRowsOf(contextsById.get(tabRef.contextId)?.draw)?.find(
+          (row) => String(row.number) === tabRef.key,
+        )?.state
+        return {
+          label: /^\d+$/.test(tabRef.key) ? `#${tabRef.key}` : tabRef.key,
+          kind: "desk",
+          ...(state === undefined ? {} : { state }),
+        }
+      }
       case "inbox":
         return { label: "Inbox", kind: "inbox" }
       case "archive":
@@ -735,6 +765,7 @@ export function Shell({
             context={context}
             pin={machinePins.get(context.id)}
             verbs={contextVerbs(context)}
+            onRetry={() => sidebarHandlers.onRetryFrame(context.id)}
             renderBody={(host) => renderPage(context.id, host, stageFor(context.id))}
           />
         )
@@ -1006,20 +1037,12 @@ export function Shell({
     if (tabRef.kind === "page") {
       const context = contextsById.get(tabRef.contextId)
       if (context === undefined) return []
-      /* The sidebar's last slot is Open page; a tab's is Close tab. */
+      /* The sidebar's last slot is Open page; a tab's is Close tab — the
+         drawn menu (S2ContextsMenu); 'Move to new window' is the pane's ⋯
+         alone (ledger 50). */
       return [
         ...sectionMenuItems(tabRef.contextId).slice(0, -1),
         { label: "Close tab", kbd: "⌘W", onSelect: closing(() => closeTab(tabId)) },
-        ...(onDetachContext === undefined
-          ? []
-          : [
-              {
-                label: "Move to new window",
-                onSelect: closing(() =>
-                  onDetachContext(tabRef.contextId, { x: window.screenX + 80, y: window.screenY + 80 }),
-                ),
-              },
-            ]),
       ]
     }
     return []
@@ -1111,7 +1134,7 @@ export function Shell({
                 <Menu
                   items={
                     contexts.length === 0
-                      ? [{ label: "No contexts yet", disabled: true, title: "A context is a directory holding a tend.context.ts" }]
+                      ? [{ label: "No contexts yet", disabled: true }]
                       : contexts.map((context) => ({
                           label: context.title,
                           kbd: String(context.sessions.length),

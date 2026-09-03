@@ -8,6 +8,7 @@ import { useState } from "react"
 
 import { Banner, cx, FOCUS_RING, Icon, Plate, Press } from "../kit"
 import type { TendBoardContext } from "../client"
+import { goalOfName } from "../session/names"
 import type { ArchiveRow, ArchiveSurface } from "./use-archive"
 
 export function ArchivePage({
@@ -81,7 +82,7 @@ export function ArchivePage({
                   <Icon name={row.kind === "session" ? "leaf" : "shapes"} size={13} />
                 </span>
                 <span className="min-w-0 flex-1 truncate text-row-title font-medium text-ink" title={row.kind === "session" ? row.id : row.boardId}>
-                  {row.title}
+                  {goalOfName(row.title)}
                 </span>
                 <span className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                   <Press kind="quiet" size="sm" disabled={restoring !== null} onClick={() => onRestore(row)}>

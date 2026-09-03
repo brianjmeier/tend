@@ -21,6 +21,7 @@ import {
   StateDot,
 } from "../kit"
 import type { TendBoardContext } from "../client"
+import { FRAME_WORD } from "./ContextPage"
 import type { SidebarRowModel, SidebarSectionModel } from "./sidebar-model"
 
 export type SidebarHandlers = {
@@ -41,15 +42,6 @@ export type SidebarHandlers = {
   readonly onSectionMore: (contextId: string, anchor: HTMLElement) => void
   readonly onSectionMenu: (contextId: string, event: MouseEvent<HTMLElement>) => void
   readonly onRetryFrame: (contextId: string) => void
-}
-
-const FRAME_WORD: Readonly<Record<string, string>> = {
-  provisioning: "provisioning",
-  reconnecting: "reconnecting",
-  "context-unavailable": "unreachable",
-  "duplicate-id": "duplicate",
-  "loop-failing": "failing",
-  "reload-failing": "build failed",
 }
 
 /** h8: provisioning / reconnecting / unreachable print as ONE row under
