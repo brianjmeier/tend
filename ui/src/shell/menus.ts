@@ -69,7 +69,11 @@ export type ContextMenuFacts = {
   readonly prs?: {
     readonly reviewing: boolean
     readonly fixing: boolean
-    readonly postReview: string
+    /** The publication policy and the three it may be (G20's choice row). */
+    readonly postReview: {
+      readonly policy: string
+      readonly options: readonly { readonly policy: string; readonly word: string }[]
+    }
   }
 }
 
@@ -81,9 +85,9 @@ export type ContextMenuVerbs = {
   readonly openPage: () => void
   readonly closeTab: () => void
   readonly prs?: {
-    readonly reviewing: () => void
-    readonly fixing: () => void
-    readonly postReview: () => void
+    readonly reviewing: (on: boolean) => void
+    readonly fixing: (on: boolean) => void
+    readonly postReview: (policy: string) => void
     readonly refresh: () => void
   }
 }
@@ -113,9 +117,18 @@ export const contextMenuItems = (
   ...(facts.prs === undefined || verbs.prs === undefined
     ? []
     : [
-        { label: "Reviewing", fact: facts.prs.reviewing ? "on" : "off", onSelect: verbs.prs.reviewing },
-        { label: "Fixing", fact: facts.prs.fixing ? "on" : "off", onSelect: verbs.prs.fixing },
-        { label: "Post review", fact: facts.prs.postReview, onSelect: verbs.prs.postReview },
+        /* G20 (Brian's rulings 3): switch rows toggle in place and keep the
+           menu open; Post review is a choice row with a submenu. */
+        { label: "Reviewing", switch: { on: facts.prs.reviewing, onToggle: () => verbs.prs!.reviewing(!facts.prs!.reviewing) } },
+        { label: "Fixing", switch: { on: facts.prs.fixing, onToggle: () => verbs.prs!.fixing(!facts.prs!.fixing) } },
+        {
+          label: "Post review",
+          choice: {
+            value: facts.prs.postReview.policy,
+            options: facts.prs.postReview.options.map((option) => ({ value: option.policy, label: option.word })),
+            onChoose: verbs.prs.postReview,
+          },
+        },
         { label: "Refresh", onSelect: verbs.prs.refresh },
       ]),
   ...(facts.pending ? [{ label: "Reload context", fact: "outdated", onSelect: verbs.reload }] : []),

@@ -59,6 +59,7 @@ import {
   StateDot,
   Toast,
   type MenuItem,
+  Loader,
 } from "../kit"
 import type { BoardShape } from "../../../src/board-geometry"
 import { linkChipOf } from "../sheet/link-open"
@@ -775,6 +776,13 @@ export function Shell({
         }
         return
       }
+      case "settings":
+        openTab(SETTINGS_TAB)
+        return
+      case "reload":
+        if (pendingIds.length > 0) onReload(pendingIds)
+        else toast("Every context is current")
+        return
     }
   }
   useEffect(() => {
@@ -1322,8 +1330,13 @@ export function Shell({
         {snapshot === undefined ? (
           /* No board yet: a status word while connecting; the banner alone
              once the daemon is lost (h8 — never a centred sentence). */
-          <div className="flex flex-1 items-center justify-center text-row-title text-muted" role={state.status === "connecting" ? "status" : undefined}>
-            {state.status === "connecting" ? "Opening Tend…" : null}
+          <div className="flex flex-1 items-center justify-center gap-3 text-row-title text-muted" role={state.status === "connecting" ? "status" : undefined}>
+            {state.status === "connecting" ? (
+              <>
+                <Loader size="lg" label="Opening Tend…" />
+                Opening Tend…
+              </>
+            ) : null}
           </div>
         ) : tree === null ? (
           <div className="relative flex flex-1 flex-col items-center justify-center gap-3">

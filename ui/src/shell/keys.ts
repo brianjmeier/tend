@@ -18,6 +18,10 @@ export type ShellCommand =
   | { readonly kind: "sheet" }
   | { readonly kind: "archive" }
   | { readonly kind: "rename" }
+  /** ⌘, — the Settings page (macOS's convention; Brian, ledger 5d8c85d5). */
+  | { readonly kind: "settings" }
+  /** ⌘⇧R — Reload contexts (the ⌘K verb's key). */
+  | { readonly kind: "reload" }
 
 export type KeyFacts = {
   readonly key: string
@@ -65,6 +69,7 @@ export const shellCommandOf = (
       if (key === "b") return { kind: "sheet" }
       if (key === "]" || key === "}") return { kind: "tab", delta: 1 }
       if (key === "[" || key === "{") return { kind: "tab", delta: -1 }
+      if (key === "r") return { kind: "reload" }
       return null
     }
     if (key === "k") return { kind: "palette" }
@@ -72,6 +77,7 @@ export const shellCommandOf = (
     if (key === "\\") return { kind: "split", edge: "right" }
     if (key === "w") return { kind: "close-tab" }
     if (key === "e") return { kind: "archive" }
+    if (key === ",") return { kind: "settings" }
     if (/^[1-9]$/.test(key)) return { kind: "focus-pane", index: Number(key) - 1 }
     return null
   }

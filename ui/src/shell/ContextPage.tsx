@@ -85,11 +85,6 @@ const POST_REVIEW_WORD: Readonly<Record<string, string>> = {
   "approval-required": "Ask me",
 }
 /* The item cycles the three policies the prs context takes (h5). */
-const POST_REVIEW_NEXT: Readonly<Record<string, string>> = {
-  "agent-choice": "auto-post",
-  "auto-post": "approval-required",
-  "approval-required": "agent-choice",
-}
 
 export function ContextPage({
   context,
@@ -167,7 +162,10 @@ export function ContextPage({
             prs: {
               reviewing: board.switches.reviewing,
               fixing: board.switches.fixing,
-              postReview: policy === undefined ? "—" : (POST_REVIEW_WORD[policy] ?? policy),
+              postReview: {
+                policy: policy ?? "agent-choice",
+                options: Object.entries(POST_REVIEW_WORD).map(([id, word]) => ({ policy: id, word })),
+              },
             },
           }),
     },
@@ -182,9 +180,9 @@ export function ContextPage({
                menu open (Brian, notes 3; the drawn switch and choice rows
                wait on G20); Refresh closes it. */
             prs: {
-              reviewing: () => act("reviewing", { on: !board.switches!.reviewing }),
-              fixing: () => act("fixing", { on: !board.switches!.fixing }),
-              postReview: () => act("review-publication", { policy: POST_REVIEW_NEXT[policy ?? "agent-choice"] ?? "agent-choice" }),
+              reviewing: (on) => act("reviewing", { on }),
+              fixing: (on) => act("fixing", { on }),
+              postReview: (next) => act("review-publication", { policy: next }),
               refresh: () => {
                 close()
                 act("refresh", {})

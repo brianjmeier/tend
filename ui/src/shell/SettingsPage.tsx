@@ -23,6 +23,8 @@ const SHORTCUTS: ReadonlyArray<readonly [string, string]> = [
   ["⌘⇧] / ⌘⇧[", "Next / previous tab"],
   ["⌘⇧B", "Board"],
   ["⌘E", "Archive the session"],
+  ["⌘,", "Settings"],
+  ["⌘⇧R", "Reload contexts"],
   ["R", "Rename the session"],
   ["B", "Board"],
 ]

@@ -5,10 +5,11 @@
  * gen_s2kit.py menu / pal and gen_s2.py palette.
  */
 
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
+import { ClockBusy } from "./loader"
 import { FOCUS_RING, Kbd, Press, StateDot, type DotState } from "./primitives"
 
 /* ——— menu ——— */
@@ -24,6 +25,38 @@ export type MenuItem = {
   /** The reason, when disabled. */
   readonly title?: string
   readonly onSelect?: () => void
+  /** A switch row (page 5 G20): label · a 26×16 switch at the right; the
+   *  click toggles in place and the menu STAYS OPEN. */
+  readonly switch?: { readonly on: boolean; readonly onToggle: () => void }
+  /** A choice row (G20): label · the current value · chevron → a submenu
+   *  beside it (180px, card, the current option washed with a check);
+   *  choosing keeps the menu open. */
+  readonly choice?: {
+    readonly value: string
+    readonly options: readonly { readonly value: string; readonly label: string }[]
+    readonly onChoose: (value: string) => void
+  }
+}
+
+const MENU_ROW =
+  "flex h-7 w-full items-center justify-between gap-4 rounded-row border-0 px-[10px] text-left text-ui cursor-pointer enabled:hover:bg-hover disabled:cursor-default disabled:opacity-40"
+
+/** G20's switch: accent track on, line-strong off, a 12px knob. */
+function MenuSwitch({ on }: { readonly on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-switch={on ? "on" : "off"}
+      className={cx("relative inline-block h-4 w-[26px] flex-none rounded-[8px]", on ? "bg-accent" : "bg-line-strong")}
+    >
+      <span
+        className={cx(
+          "absolute top-[2px] size-3 rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/20%)] transition-[left] duration-[120ms] motion-reduce:transition-none",
+          on ? "left-3" : "left-[2px]",
+        )}
+      />
+    </span>
+  )
 }
 
 export function Menu({
@@ -38,35 +71,101 @@ export function Menu({
   readonly width?: number
   readonly className?: string
 }) {
+  /* The one open submenu, by its row's label. */
+  const [openChoice, setOpenChoice] = useState<string | null>(null)
   return (
     <div
       role="menu"
       className={cx("rounded-menu bg-surface p-1 shadow-pop", className)}
       style={{ width }}
     >
-      {items.map((item, index) => (
-        <button
-          key={item.label}
-          type="button"
-          role="menuitem"
-          disabled={item.disabled}
-          title={item.title}
-          className={cx(
-            "flex h-7 w-full items-center justify-between rounded-row border-0 px-[10px] text-left text-ui",
-            "cursor-pointer",
-            item.danger ? "text-red" : "text-ink",
-            index === active ? "bg-hover" : "bg-transparent",
-            "enabled:hover:bg-hover",
-            "disabled:cursor-default disabled:opacity-40",
-            FOCUS_RING,
-          )}
-          onClick={item.onSelect}
-        >
-          <span>{item.label}</span>
-          {item.kbd === undefined ? null : <Kbd>{item.kbd}</Kbd>}
-          {item.fact === undefined ? null : <span className="font-mono text-fact text-faint">{item.fact}</span>}
-        </button>
-      ))}
+      {items.map((item, index) => {
+        if (item.switch !== undefined) {
+          const { on, onToggle } = item.switch
+          return (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={on}
+              disabled={item.disabled}
+              title={item.title}
+              className={cx(MENU_ROW, "text-ink", index === active ? "bg-hover" : "bg-transparent", FOCUS_RING)}
+              onClick={onToggle}
+            >
+              <span>{item.label}</span>
+              <MenuSwitch on={on} />
+            </button>
+          )
+        }
+        if (item.choice !== undefined) {
+          const { value, options, onChoose } = item.choice
+          const open = openChoice === item.label
+          const current = options.find((option) => option.value === value)
+          return (
+            <div key={item.label} className="relative">
+              <button
+                type="button"
+                role="menuitem"
+                aria-haspopup="menu"
+                aria-expanded={open}
+                disabled={item.disabled}
+                title={item.title}
+                className={cx(MENU_ROW, "text-ink", index === active || open ? "bg-hover" : "bg-transparent", FOCUS_RING)}
+                onClick={() => setOpenChoice(open ? null : item.label)}
+              >
+                <span>{item.label}</span>
+                <span className="inline-flex items-center gap-[6px]">
+                  <span className="font-mono text-fact text-faint">{current?.label ?? value}</span>
+                  <span className="text-faint">
+                    <Icon name="chevron_r" size={12} />
+                  </span>
+                </span>
+              </button>
+              {open ? (
+                <div
+                  role="menu"
+                  aria-label={item.label}
+                  data-submenu=""
+                  className="absolute left-full top-0 z-[4] ml-1 w-[180px] rounded-menu bg-card p-1 shadow-pop"
+                >
+                  {options.map((option) => {
+                    const chosen = option.value === value
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={chosen}
+                        className={cx(MENU_ROW, "text-ink", chosen ? "bg-hover" : "bg-transparent", FOCUS_RING)}
+                        onClick={() => onChoose(option.value)}
+                      >
+                        <span>{option.label}</span>
+                        {chosen ? <Icon name="check" size={13} stroke={2.2} /> : null}
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : null}
+            </div>
+          )
+        }
+        return (
+          <button
+            key={item.label}
+            type="button"
+            role="menuitem"
+            disabled={item.disabled}
+            title={item.title}
+            className={cx(MENU_ROW, item.danger ? "text-red" : "text-ink", index === active ? "bg-hover" : "bg-transparent", FOCUS_RING)}
+            onClick={item.onSelect}
+          >
+            <span>{item.label}</span>
+            {item.kbd === undefined ? null : <Kbd>{item.kbd}</Kbd>}
+            {item.fact === undefined ? null : <span className="font-mono text-fact text-faint">{item.fact}</span>}
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -238,8 +337,8 @@ export function Banner({
       className="border-b border-line bg-paper-deep px-3 py-[6px] text-ui text-ink"
     >
       <div className="flex min-h-6 items-center gap-[10px]">
-        <span className={cx("inline-flex", tone === "lost" ? "text-red" : "text-amber", busy && "motion-safe:animate-frame-busy")} data-busy={busy ? "" : undefined}>
-          <Icon name={tone === "lost" ? "x" : "clock"} size={14} />
+        <span className={cx("inline-flex", tone === "lost" ? "text-red" : "text-amber")} data-busy={busy ? "" : undefined}>
+          {tone === "lost" ? <Icon name="x" size={14} /> : <ClockBusy busy={busy === true} size={14} />}
         </span>
         <span className="flex-1">{children}</span>
         {onRetry === undefined ? null : (

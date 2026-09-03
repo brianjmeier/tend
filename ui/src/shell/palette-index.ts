@@ -118,10 +118,10 @@ export const paletteSections = (
     { id: "save-home", icon: "home", label: "Save layout as Home", sub: "the panes as they stand", run: { kind: "save-home" } },
     { id: "add-context", icon: "plus", label: "Add a context", run: { kind: "add-context" } },
     ...(world.pending > 0
-      ? [{ id: "reload", icon: "refresh" as const, label: "Reload contexts", sub: `${world.pending} outdated`, run: { kind: "reload" as const } }]
+      ? [{ id: "reload", icon: "refresh" as const, label: "Reload contexts", sub: `${world.pending} outdated`, kbd: "⌘⇧R", run: { kind: "reload" as const } }]
       : []),
     { id: "archive", icon: "archive", label: "Restore from archive", run: { kind: "open", tab: ARCHIVE_TAB } },
-    { id: "settings", icon: "settings", label: "Settings", run: { kind: "open", tab: SETTINGS_TAB } },
+    { id: "settings", icon: "settings", label: "Settings", kbd: "⌘,", run: { kind: "open", tab: SETTINGS_TAB } },
   ]
   const sessions: PaletteEntry[] = worlds.flatMap(({ context, prs }) =>
     prs === null

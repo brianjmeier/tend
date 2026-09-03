@@ -9,8 +9,9 @@ describe("the window inset", () => {
     expect(windowInsetOf("browser")).toBe(0)
   })
 
-  test("the first strip clears the lights only while the rail is folded under the Tauri shell", () => {
-    expect(stripInsetOf("tauri", true)).toBe(RAIL_STRIP_INSET)
+  test("the strips start clean beside the 84px rail — no lights gutter (G18-A)", () => {
+    expect(RAIL_STRIP_INSET).toBe(0)
+    expect(stripInsetOf("tauri", true)).toBe(0)
     expect(stripInsetOf("tauri", false)).toBe(0)
     expect(stripInsetOf(undefined, true)).toBe(0)
   })

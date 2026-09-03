@@ -10,6 +10,7 @@ import { useState, type MouseEvent, type PointerEvent } from "react"
 
 import {
   Chip,
+  ClockBusy,
   cx,
   FOCUS_RING,
   Icon,
@@ -63,8 +64,8 @@ function FrameRow({
       {/* The same piece as the page's banner: a sweeping clock while busy,
           the red dot when lost. */}
       {busy ? (
-        <span aria-hidden="true" className="inline-flex flex-none text-amber motion-safe:animate-frame-busy" data-busy="">
-          <Icon name="clock" size={12} />
+        <span aria-hidden="true" className="inline-flex flex-none text-amber" data-busy="">
+          <ClockBusy busy size={12} />
         </span>
       ) : (
         <StateDot state="broken" size={6} />
@@ -118,7 +119,10 @@ function WindowInset({ height }: { readonly height: number }) {
 }
 
 export const SIDEBAR_WIDTH = 244
-export const RAIL_WIDTH = 56
+/** 84 while collapsed (Brian's rulings 3, page 5 G18-A): the traffic lights
+ *  (x 14–74) sit inside it with air, and 40px cells centred in 84 keep the
+ *  icon column at x 42 — the open sidebar's column — in both states. */
+export const RAIL_WIDTH = 84
 
 export function Sidebar({
   sections,
@@ -139,9 +143,9 @@ export function Sidebar({
   readonly inset?: number
   /** The section whose ⋯ is open. */
   readonly openMenu: string | null
-  /** Folded to the 56px icon rail (⌘B). ONE element in both states: the
-   *  width animates (motion-safe, 160ms) and every row keeps its height,
-   *  so the icons stay on their rows and only the labels go (ledger 175). */
+  /** Folded to the 84px icon rail (⌘B, G18-A). ONE element in both states:
+   *  the width animates (motion-safe, 160ms) and the icon column stays at
+   *  x 42, so only the labels go (ledger 175). */
   readonly folded?: boolean
   readonly handlers: SidebarHandlers
 }) {
@@ -283,9 +287,10 @@ export function Sidebar({
   )
 }
 
-/** The rail's rows (⌘B; the tablet's, page 3 T1) on the open sidebar's
- *  rhythm — wordmark 44 · jump 36 · Inbox 28 · Home 28 · a section 6 + 28 —
- *  so a fold moves nothing up or down (ledger 175). */
+/** The rail (⌘B; page 5 G18-A): the leaf alone at the top under the lights'
+ *  inset, then 40px cells centred in the 84px column — search · Inbox (its
+ *  unread dot) · Home · one per context · settings · expand — so every icon
+ *  sits on the open sidebar's column, x 42. */
 function RailBody({
   sections,
   inbox,
@@ -299,33 +304,36 @@ function RailBody({
   readonly inset?: number
   readonly handlers: Pick<SidebarHandlers, "onCollapse" | "onJump" | "onInbox" | "onHome" | "onSettings" | "onOpenPage">
 }) {
-  const cell = (name: Parameters<typeof IconButton>[0]["name"], label: string, onClick: () => void, active = false, size = 16) => (
-    <IconButton name={name} label={label} size={size} box={28} active={active} onClick={onClick} />
+  const cell = (name: Parameters<typeof IconButton>[0]["name"], label: string, onClick: () => void, active = false, size = 18) => (
+    <IconButton name={name} label={label} size={size} box={40} active={active} onClick={onClick} />
   )
   return (
     <>
       <WindowInset height={inset} />
-      <div className="flex h-11 flex-none items-center" data-tauri-drag-region="">
-        <span className="font-hand text-[19px] font-semibold text-ink" data-tauri-drag-region="">T</span>
+      <span className="mt-1 inline-grid h-7 w-10 place-items-center text-ink" aria-label="Tend" data-tauri-drag-region="">
+        <Icon name="leaf" size={20} />
+      </span>
+      <div className="mt-1 flex flex-none flex-col items-center gap-1">
+        {cell("search", "Jump to…", h.onJump)}
+        <span aria-hidden="true" className="my-1 h-px w-6 bg-line" />
+        <span className="relative inline-flex">
+          {cell("inbox", "Inbox", h.onInbox, activeTab === "p:inbox")}
+          {inbox === undefined || inbox === 0 ? null : (
+            <span aria-hidden="true" className="absolute right-[6px] top-[6px] size-[7px] rounded-full bg-accent" />
+          )}
+        </span>
+        {cell("map", "Home", h.onHome)}
       </div>
-      <div className="mb-[6px] flex h-[30px] flex-none items-center">{cell("search", "Jump to…", h.onJump)}</div>
-      <div className="relative flex h-7 flex-none items-center">
-        {cell("inbox", "Inbox", h.onInbox, activeTab === "p:inbox")}
-        {inbox === undefined || inbox === 0 ? null : (
-          <span aria-hidden="true" className="absolute right-0 top-[2px] size-[7px] rounded-full bg-accent" />
-        )}
-      </div>
-      <div className="flex h-7 flex-none items-center">{cell("map", "Home", h.onHome)}</div>
-      <div className="flex min-h-0 flex-1 flex-col items-center overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-hidden pt-1">
         {sections.map((section) => (
-          <div key={section.contextId} className="mt-[6px] flex h-7 flex-none items-center" data-sidebar-section={section.contextId}>
-            {cell(section.icon, section.title, () => h.onOpenPage(section.contextId), activeTab === section.contextId, 14)}
-          </div>
+          <span key={section.contextId} data-sidebar-section={section.contextId}>
+            {cell(section.icon, section.title, () => h.onOpenPage(section.contextId), activeTab === section.contextId)}
+          </span>
         ))}
       </div>
-      <div className="mt-auto flex flex-none flex-col items-center gap-1 border-t border-line pt-[6px]">
-        {cell("settings", "Settings", h.onSettings, false, 15)}
-        {cell("panel_left", "Expand", h.onCollapse, false, 15)}
+      <div className="mt-auto flex flex-none flex-col items-center gap-1 pt-1">
+        {cell("settings", "Settings", h.onSettings, false, 16)}
+        {cell("panel_left", "Expand", h.onCollapse, false, 16)}
       </div>
     </>
   )

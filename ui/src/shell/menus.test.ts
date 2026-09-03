@@ -94,13 +94,27 @@ describe("the context's ⋯", () => {
   })
 
   test("Pull requests inserts its own after Default model; an adrift pin is the only Machine row", () => {
+    const toggled: string[] = []
     const items = contextMenuItems(
-      { from: "page", machine: "dev-brian", pending: false, resting: 0, prs: { reviewing: true, fixing: false, postReview: "Ask me" } },
-      { ...contextVerbs(), prs: { reviewing: () => {}, fixing: () => {}, postReview: () => {}, refresh: () => {} } },
+      {
+        from: "page",
+        machine: "dev-brian",
+        pending: false,
+        resting: 0,
+        prs: { reviewing: true, fixing: false, postReview: { policy: "approval-required", options: [{ policy: "agent-choice", word: "Agent decides" }, { policy: "approval-required", word: "Ask me" }] } },
+      },
+      { ...contextVerbs(), prs: { reviewing: (on) => toggled.push(`reviewing:${on}`), fixing: (on) => toggled.push(`fixing:${on}`), postReview: (policy) => toggled.push(`post:${policy}`), refresh: () => {} } },
     )
-    expect(items.slice(1, 5).map((item) => `${item.label} ${item.fact ?? ""}`.trim())).toEqual([
-      "Reviewing on", "Fixing off", "Post review Ask me", "Refresh",
-    ])
+    expect(items.slice(1, 5).map((item) => item.label)).toEqual(["Reviewing", "Fixing", "Post review", "Refresh"])
+    /* G20: switch rows carry the state and toggle it; the choice row carries
+       the policy and its options. */
+    expect(items[1]?.switch?.on).toBe(true)
+    expect(items[2]?.switch?.on).toBe(false)
+    items[1]?.switch?.onToggle()
+    items[2]?.switch?.onToggle()
+    expect(items[3]?.choice?.value).toBe("approval-required")
+    items[3]?.choice?.onChoose("agent-choice")
+    expect(toggled).toEqual(["reviewing:false", "fixing:true", "post:agent-choice"])
     const adrift = contextMenuItems(
       { from: "page", machine: "dev-brian", adrift: { declared: "local", liveSessions: 0 }, pending: false, resting: 0 },
       contextVerbs(),
