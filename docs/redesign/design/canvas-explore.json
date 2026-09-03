@@ -1,0 +1,1088 @@
+{
+ "pages": [
+  {
+   "id": "page-1",
+   "name": "1 \u00b7 Audit \u2014 the app today"
+  },
+  {
+   "id": "page-2",
+   "name": "2 \u00b7 Stage 1 \u2014 clean-up (not built)"
+  },
+  {
+   "id": "page-3",
+   "name": "3 \u00b7 Explore \u2014 files, editor, browser (design only)"
+  },
+  {
+   "id": "page-4",
+   "name": "4 \u00b7 Board links \u2014 A, B, C (B/C not built)"
+  }
+ ],
+ "artboards": [
+  {
+   "file": "AHome.dc.html",
+   "title": "Home \u00b7 light",
+   "x": 0,
+   "y": 0,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AHomeDark.dc.html",
+   "title": "Home \u00b7 dark",
+   "x": 1040,
+   "y": 0,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AMachines.dc.html",
+   "title": "Machines",
+   "x": 2080,
+   "y": 0,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AFrames.dc.html",
+   "title": "Frames & errors",
+   "x": 3120,
+   "y": 0,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AEmpty.dc.html",
+   "title": "Empty Home",
+   "x": 4160,
+   "y": 0,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AError.dc.html",
+   "title": "Daemon lost",
+   "x": 5200,
+   "y": 0,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "ASettings.dc.html",
+   "title": "Settings",
+   "x": 0,
+   "y": 984,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AArchive.dc.html",
+   "title": "Archive drawer",
+   "x": 1040,
+   "y": 984,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "ARename.dc.html",
+   "title": "Rename",
+   "x": 2080,
+   "y": 984,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AKill.dc.html",
+   "title": "Kill refusal",
+   "x": 3120,
+   "y": 984,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AAddPicker.dc.html",
+   "title": "Add a context",
+   "x": 4160,
+   "y": 984,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AArchivedLive.dc.html",
+   "title": "Archive \u00b7 live",
+   "x": 5200,
+   "y": 984,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AWorkerChat.dc.html",
+   "title": "Worker on stage \u00b7 board + chat",
+   "x": 0,
+   "y": 1968,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AChatOnly.dc.html",
+   "title": "Chat only",
+   "x": 1040,
+   "y": 1968,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AChatTop.dc.html",
+   "title": "Chat \u00b7 top of transcript",
+   "x": 2080,
+   "y": 1968,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AToolOpen.dc.html",
+   "title": "Tool call open",
+   "x": 3120,
+   "y": 1968,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AChatDark.dc.html",
+   "title": "Chat \u00b7 dark",
+   "x": 4160,
+   "y": 1968,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "ASlash.dc.html",
+   "title": "Slash menu",
+   "x": 5200,
+   "y": 1968,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AModelMenu.dc.html",
+   "title": "Model menu",
+   "x": 0,
+   "y": 2952,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AThinking.dc.html",
+   "title": "Thinking slider",
+   "x": 1040,
+   "y": 2952,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "ABoard.dc.html",
+   "title": "Board \u00b7 fixture",
+   "x": 2080,
+   "y": 2952,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "ABoardDark.dc.html",
+   "title": "Board \u00b7 dark",
+   "x": 3120,
+   "y": 2952,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AQueued.dc.html",
+   "title": "Queued steering",
+   "x": 4160,
+   "y": 2952,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "ACompacted.dc.html",
+   "title": "Compacted context",
+   "x": 5200,
+   "y": 2952,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AWorkers.dc.html",
+   "title": "Workers \u00b7 live",
+   "x": 0,
+   "y": 3936,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "APrs.dc.html",
+   "title": "Pull requests \u00b7 live",
+   "x": 1040,
+   "y": 3936,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "APrsDark.dc.html",
+   "title": "Pull requests \u00b7 dark",
+   "x": 2080,
+   "y": 3936,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "ADesk3268.dc.html",
+   "title": "Desk \u00b7 working PR",
+   "x": 3120,
+   "y": 3936,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "ADesk3075.dc.html",
+   "title": "Desk \u00b7 yours (overflow)",
+   "x": 4160,
+   "y": 3936,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "ADeskMarket.dc.html",
+   "title": "Desk \u00b7 market PR",
+   "x": 5200,
+   "y": 3936,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "APlanner.dc.html",
+   "title": "Planner",
+   "x": 0,
+   "y": 4920,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AToolwrights.dc.html",
+   "title": "Toolwrights",
+   "x": 1040,
+   "y": 4920,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AShells.dc.html",
+   "title": "Shells",
+   "x": 2080,
+   "y": 4920,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AWorkers1000.dc.html",
+   "title": "Workers at 1000px",
+   "x": 3120,
+   "y": 4920,
+   "w": 960,
+   "h": 730,
+   "page": "page-1"
+  },
+  {
+   "file": "APrs1000.dc.html",
+   "title": "Pull requests at 1000px",
+   "x": 4160,
+   "y": 4920,
+   "w": 960,
+   "h": 730,
+   "page": "page-1"
+  },
+  {
+   "file": "AWorkersDark.dc.html",
+   "title": "Workers \u00b7 dark",
+   "x": 5200,
+   "y": 4920,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "ADragPreview.dc.html",
+   "title": "Multiplexer \u00b7 drag preview",
+   "x": 0,
+   "y": 6034,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "ASplit3.dc.html",
+   "title": "Multiplexer \u00b7 three tiles",
+   "x": 1040,
+   "y": 6034,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "ASplit3Dark.dc.html",
+   "title": "Multiplexer \u00b7 dark",
+   "x": 2080,
+   "y": 6034,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AStagedTerminal.dc.html",
+   "title": "Terminal attachment",
+   "x": 3120,
+   "y": 6034,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "AMail.dc.html",
+   "title": "Cards with mail (fixture)",
+   "x": 4160,
+   "y": 6034,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "ARect.dc.html",
+   "title": "Board \u00b7 drawing (fixture)",
+   "x": 5200,
+   "y": 6034,
+   "w": 960,
+   "h": 600,
+   "page": "page-1"
+  },
+  {
+   "file": "S1Home.dc.html",
+   "title": "S1 \u00b7 Home",
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "page-2"
+  },
+  {
+   "file": "S1HomeDark.dc.html",
+   "title": "S1 \u00b7 Home dark",
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "page-2"
+  },
+  {
+   "file": "S1Session.dc.html",
+   "title": "S1 \u00b7 Session on stage",
+   "x": 0,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "page-2"
+  },
+  {
+   "file": "S1SessionDark.dc.html",
+   "title": "S1 \u00b7 Session dark",
+   "x": 1520,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "page-2"
+  },
+  {
+   "file": "S1Desk.dc.html",
+   "title": "S1 \u00b7 PR desk",
+   "x": 0,
+   "y": 2040,
+   "w": 1440,
+   "h": 900,
+   "page": "page-2"
+  },
+  {
+   "file": "S1Kit.dc.html",
+   "title": "S1 \u00b7 Kit",
+   "x": 1520,
+   "y": 2040,
+   "w": 1100,
+   "h": 1400,
+   "page": "page-2"
+  },
+  {
+   "file": "S1KitDark.dc.html",
+   "title": "S1 \u00b7 Kit dark",
+   "x": 2700,
+   "y": 2040,
+   "w": 1100,
+   "h": 1400,
+   "page": "page-2"
+  },
+  {
+   "file": "X1Files.dc.html",
+   "title": "X \u00b7 Files \u2014 the agent shows a file",
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "page-3"
+  },
+  {
+   "file": "X1FilesDark.dc.html",
+   "title": "X \u00b7 Files dark",
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "page-3"
+  },
+  {
+   "file": "X2Diff.dc.html",
+   "title": "X \u00b7 Editor \u2014 a diff to accept or reject",
+   "x": 0,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "page-3"
+  },
+  {
+   "file": "X4BoardCards.dc.html",
+   "title": "X \u00b7 Board with file + page cards",
+   "x": 1520,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "page-3"
+  },
+  {
+   "file": "X3Browser.dc.html",
+   "title": "X \u00b7 Browser \u2014 a page from the devbox",
+   "x": 0,
+   "y": 2040,
+   "w": 1440,
+   "h": 900,
+   "page": "page-3"
+  },
+  {
+   "file": "X3BrowserDark.dc.html",
+   "title": "X \u00b7 Browser dark",
+   "x": 1520,
+   "y": 2040,
+   "w": 1440,
+   "h": 900,
+   "page": "page-3"
+  },
+  {
+   "file": "L1Anatomy.dc.html",
+   "title": "Links \u00b7 anatomy (states, verbs, both directions)",
+   "x": 0,
+   "y": 0,
+   "w": 1080,
+   "h": 740,
+   "page": "page-4"
+  },
+  {
+   "file": "L2OpenBeside.dc.html",
+   "title": "Links \u00b7 A \u2014 click opens the worker beside the sheet",
+   "x": 0,
+   "y": 880,
+   "w": 1440,
+   "h": 900,
+   "page": "page-4"
+  },
+  {
+   "file": "L2OpenBesideDark.dc.html",
+   "title": "Links \u00b7 A dark",
+   "x": 1520,
+   "y": 880,
+   "w": 1440,
+   "h": 900,
+   "page": "page-4"
+  },
+  {
+   "file": "L3Peek.dc.html",
+   "title": "Links \u00b7 B \u2014 click peeks in place",
+   "x": 0,
+   "y": 1900,
+   "w": 1440,
+   "h": 900,
+   "page": "page-4"
+  },
+  {
+   "file": "L4LiveTiles.dc.html",
+   "title": "Links \u00b7 C \u2014 live tiles, the board as a desk",
+   "x": 1520,
+   "y": 1900,
+   "w": 1440,
+   "h": 900,
+   "page": "page-4"
+  }
+ ],
+ "annotations": [
+  {
+   "id": "brief",
+   "x": 0,
+   "y": -260,
+   "w": 1200,
+   "page": "page-1",
+   "text": "TEND REDESIGN AUDIT \u2014 2026-09-02\nEvery screen below is the real app: the fixture harness (visual.html, mock data) for shell states and the live harness against your running daemon (dev-brian contexts: workers, prs, planner, shells, toolwrights). Both appearances. Under each screen: findings, numbered H (home/shell) \u00b7 D (dialogs) \u00b7 S (session) \u00b7 B (board) \u00b7 W (workers) \u00b7 P (prs) \u00b7 PL/T/SH (other contexts) \u00b7 R (responsive) \u00b7 M (multiplexer).\nThis canvas holds what is NOT being built: the audit (this page), Stage 1 clean-up (page 2), the files/editor/browser exploration (page 3) and board-link alternatives B/C (page 4). The build \u2014 Stage 2 shell, design system, phone & tablet, board links A \u2014 is the HANDOFF canvas: https://claude.ai/code/artifact/e1caaf39-8158-4ae3-a651-0896836fc5f5"
+  },
+  {
+   "id": "verbs",
+   "x": 1280,
+   "y": -260,
+   "w": 1200,
+   "page": "page-1",
+   "text": "WHERE THE VERBS LIVE TODAY (from the a11y tree)\n\u2022 Home card: Open \u00b7 Rename \u00b7 Archive \u00b7 Kill (+ Revive when resting) \u2014 always visible.\n\u2022 Rail row: Open only.\n\u2022 App bar on stage: Back to Home \u00b7 Hide the rail \u00b7 Close/Open board. No Rename, Archive, Kill, Revive, no split, no 'copy id'.\n\u2022 Tab: Close. Tile: + (New worker / Open shell / Send a Toolwright / New plan \u2014 most spawn instantly).\n\u2022 prs tile: Refresh \u00b7 Reviewing \u00b7 Post review \u00b7 Fixing; tile rows: Watch / Review / Open; desk: GitHub \u00b7 Stop fixing / Watch / Review \u00b7 Auto merge.\n\u2022 App bar: Search contexts (5 items) \u00b7 Workspace overview \u00b7 Reload all contexts \u00b7 Archive (badge) \u00b7 Settings.\n\u2022 Keyboard: Esc = leave the stage. No \u2318K, no \u2318\\, no \u23181..9, no j/k.\nMISSING: any verb on the staged session; split for sessions; goal intake for New worker; confirm on Kill; a global jump (sessions + PRs + verbs)."
+  },
+  {
+   "id": "verbs2",
+   "x": 2560,
+   "y": -260,
+   "w": 1200,
+   "page": "page-1",
+   "text": "DAEMON VERBS vs THE UI (from ui/src/shared-verbs.ts + procedures.ts)\n\u2022 One hidden path only: sessions.rename = the card pencil (tend-ui.tsx:2556 \u2192 RenameForm); sessions.archive / .kill = card icons (:2564/:2572) or the rail row's quiet hover (:1694/:1702 \u2014 no rename, no revive there); sessions.revive = card play + the resting terminal's 'Wake' (Stage.tsx:219); sessions.move = drag a card between regions only (App.tsx:2630) \u2014 no menu, no keyboard; sessions.messages/.send (mail) = the card's drawer only, unreachable while staged; host.reload = a bar button that appears only once a version is pending (App.tsx:3600); host.release = a <select> shown only when the machine pin is adrift; contexts.configure = the \u2605 in the model menu.\n\u2022 No UI at all: sessions.spawn (a user cannot start a bare session \u2014 only a context's + can), host.activate, host.sync.\n\u2022 On the staged session the bar has four controls: \u2190 Home (Esc), rail fold \u2318\\, the name as PLAIN TEXT (App.tsx:3455), board pen. The composer is the real verb surface: Enter \u00b7 \u21e7Enter \u00b7 \u2318Enter follow-up \u00b7 Tab queue/cycle thinking \u00b7 \u2318S stash \u00b7 Esc abort \u00b7 / palette \u00b7 attach \u00b7 model \u2605 \u00b7 thinking \u00b7 send/stop.\n\u2022 Home: the tab's right-click menu has exactly ONE item, Close tab (App.tsx:3098). There is no add-a-context dialog \u2014 contexts are directories on disk; the picker only places existing ones. Search jumps to contexts by name, never to sessions or PRs.\nStage 1 puts rename/archive/kill/revive/move/split on the session header \u22ef; Stage 2 adds \u2318K for every verb and a per-tab menu."
+  },
+  {
+   "id": "n-AHome",
+   "x": 0,
+   "y": 624,
+   "w": 960,
+   "text": "H1 EVERYTHING IS OUTLINED \u2014 tile 1px #5d5a56 line, tab chip line, card line, control line: three nested frames before any content. Linear/Cursor separate by surface value and 6\u20139% hairlines; the only hard line is the focused thing.\nH2 MONO EVERYWHERE \u2014 session titles, tabs, counts, search, the app bar. It reads as a terminal, not a desk. One sans; mono only for ids (#3119, sha, branch).\nH3 FOUR ICONS ON EVERY CARD \u2014 rename \u00b7 archive \u00b7 kill always visible, Kill 8px from Archive, no confirm. 6 cards = 24 icons. Actions belong on hover + a \u22ef menu; Kill behind a confirm.\nH4 NO LIFE ON THE CARD \u2014 the fixture shows the design intent (state word, hand line, unread) but live cards print 'frontline worker \u00b7 LSP Inactive'. The one thing a card must say \u2014 what the agent is doing, since when \u2014 is missing.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AHomeDark",
+   "x": 1040,
+   "y": 624,
+   "w": 960,
+   "text": "H5 DARK is the better appearance: the tile line disappears and surfaces separate by value \u2014 proof that the light mode could drop its lines too. But cards keep the same hard 1px, the dot-grid still runs under the whole app, and the brass accent lands on every icon.\nH6 The dot grid belongs to the drawing sheet only; under tiles and chat it is texture noise (and it smeared in WKWebView once already).",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AMachines",
+   "x": 2080,
+   "y": 624,
+   "w": 960,
+   "text": "H7 MACHINE PIN \u2014 'DEV-BRIAN' uppercase mono chip on the right of the tile, sometimes outlined, sometimes plain; nothing says it is a machine or that it opens a menu. A muted mono label 'dev-brian' beside the tab row, menu on click.\nH8 TAB DOTS \u2014 an amber dot before an unreachable context's tab name; the same dot shape means 'live' on a card and 'unread' elsewhere. One dot language: green live \u00b7 amber needs you \u00b7 red broken \u00b7 hollow resting.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AFrames",
+   "x": 3120,
+   "y": 624,
+   "w": 960,
+   "text": "H9 ERROR VOICE \u2014 a red bold sentence heading the tile ('poll: gh timeout after 20s') and then 'No active sessions.' in mono. An error is a banner row with an icon and a retry, not a headline.\nH10 'The context could not be built: No matching export\u2026' is a build log line shown to the user in the tile.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AEmpty",
+   "x": 4160,
+   "y": 624,
+   "w": 960,
+   "text": "H11 'A context is a directory in your contexts folder holding a tend.context.ts. Write one and it appears here.' \u2014 copy explaining the system (your own law). Empty Home should offer the thing to do: 'Add a context' + the picker, and a link to docs.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AError",
+   "x": 5200,
+   "y": 624,
+   "w": 960,
+   "text": "H12 The whole board vanishes behind 'The board could not be loaded.' while the app bar prints the real reason in red mono. Keep the last board dimmed (the 'stale' fixture already does) and put one banner with Retry at the top.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-ASettings",
+   "x": 0,
+   "y": 1608,
+   "w": 960,
+   "text": "D1 A modal for two settings; an inverted black segmented control for Light/Dark; a path field; 'Phone' switch with '\u25cf off' printed beside it (the switch already says off); Cancel/Done for choices that apply instantly. Settings should be a page (or a popover) with sections, and appearance a three-way System/Light/Dark.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AArchive",
+   "x": 1040,
+   "y": 1608,
+   "w": 960,
+   "text": "D2 A floating card top-right with a double title 'History / Archive' and 'Nothing archived.' in mono. Restore is a large outlined danger-toned button on every row (see the live one: uuid titles 'worker:14405972-\u2026'). Archive wants to be a list page with search, grouped by context, restore on hover.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-ARename",
+   "x": 2080,
+   "y": 1608,
+   "w": 960,
+   "text": "D3 Rename swaps the whole card for a labelled form ('Session display name' + Save/Cancel). Rename should be inline: the title becomes editable in place, Enter saves, Esc cancels \u2014 on the card AND on the stage header.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AKill",
+   "x": 3120,
+   "y": 1608,
+   "w": 960,
+   "text": "D4 Pressing \u00d7 prints the refusal as a red sentence inside the card and leaves the \u00d7 highlighted in accent. Kill needs a confirm (it is destructive); refusals are toasts, not card content.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AAddPicker",
+   "x": 4160,
+   "y": 1608,
+   "w": 960,
+   "text": "D5 The picker is a plain menu with counts \u2014 fine. But the same verb lives in three places: the empty-Home button, the ghost + tab with a '3' badge (a badge on a plus reads as notifications), and the search. One + on the tab row, one palette entry.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AArchivedLive",
+   "x": 5200,
+   "y": 1608,
+   "w": 960,
+   "text": "D6 Live archive: 'worker:14405972-45ae-4609-\u2026' titles (the crash-safe slot printed as a name), sess-ids underneath, six identical Restore presses. Titles must be the goal; ids on hover/copy.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AWorkerChat",
+   "x": 0,
+   "y": 2592,
+   "w": 960,
+   "text": "S1 THE APP BAR HAS NO VERBS FOR THE STAGED SESSION. Title is static text; the only presses are Home, hide rail, close board. Rename / Archive / Kill / Revive exist only on the Home card \u2014 your complaint, confirmed in the a11y tree (button list = Back to Home, Hide the rail, Close board).\nS2 THE RAIL IS HOME SQUEEZED TO 370px \u2014 prs switches (Reviewing, Post review radios, Fixing) render inside it; headers truncate to 'PULL REQUEST\u2026 9\u2026 DEV-BRI\u2026'. A rail is a navigator: rows only.\nS3 A session with a board opens WITH the board every time, taking 60% of the stage; the chat is crushed to ~700px with no way to size except the separator.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AChatOnly",
+   "x": 1040,
+   "y": 2592,
+   "w": 960,
+   "text": "S4 The chat bones are good (800px column, prose at 17px, folded traces). But there is NO SESSION HEADER: name, machine, branch, model, age, cost live nowhere on the stage. The name sits in the app bar in mono beside a lonely board icon.\nS5 Print line: 'settled  LSP Inactive  \ud83d\udd0c MCP: 4 servers enabled' \u2014 pi's footer with an emoji leaking through. Keep state + age; fold extension facts into the \u22ef.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AChatTop",
+   "x": 2080,
+   "y": 2592,
+   "w": 960,
+   "text": "S6 User turn = grey pill right-aligned (chat-app pattern). Trace rows use three icon families (brain, terminal, file) + mono args at 15px \u2014 heavier than the prose they annotate. Traces should be 12px, one muted colour, args truncated to one line; the fork pencil only on hover.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AToolOpen",
+   "x": 3120,
+   "y": 2592,
+   "w": 960,
+   "text": "S7 Opened thinking/tool rows get a left rule and a grey wash \u2014 good \u2014 but the open row keeps the accent-tinted chevron and the wash is the same as hover, so 'open' and 'hovered' look alike.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AChatDark",
+   "x": 4160,
+   "y": 2592,
+   "w": 960,
+   "text": "S8 Dark chat holds up; brass links inside prose (timestamps) compete with bold. Links in prose should be ink + underline; accent reserved for the one primary press.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-ASlash",
+   "x": 5200,
+   "y": 2592,
+   "w": 960,
+   "text": "S9 Every row wears a 'CMD' chip \u2014 all of them are commands. Mono names + sans descriptions at two sizes. Drop the chip, one voice, \u2191\u2193 hint at the foot.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AModelMenu",
+   "x": 0,
+   "y": 3576,
+   "w": 960,
+   "text": "S10 The composer chip prints 'Kimi K3 US Modal (litellm)'. The menu is a long mono list under uppercase provider headers with no recents, no default star visible until hover. Chip = short model name; menu = recents first, provider as muted suffix.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AThinking",
+   "x": 1040,
+   "y": 3576,
+   "w": 960,
+   "text": "S11 The slider popover is nice; 'xhigh' as a chip label is pi's word. Show the level as dots (\u25cf\u25cf\u25cf\u25cb) on the chip so it reads at a glance.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-ABoard",
+   "x": 2080,
+   "y": 3576,
+   "w": 960,
+   "text": "B1 The sheet is the same paper as the app; tabs, zoom pill, island and tool strip all float on the same dot grid, so there is no sense of a sheet on a desk. Excalidraw: the canvas IS the page, chrome is small and pinned.\nB2 Esc leaves the stage instead of clearing the selection (fixture) \u2014 dangerous while drawing.\nB3 The tab strip ('rollout' archive-icon 'scratch' +) sits inside the sheet at top-left; the archive icon beside the active tab is easy to hit by accident.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-ABoardDark",
+   "x": 3120,
+   "y": 3576,
+   "w": 960,
+   "text": "B4 Dark sheet: strokes in cream, selection in brass \u2014 fine. The island's colour dots read well. The tool strip's key letters (V H S R D O A L P T E C) are 8px and unreadable at this density.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AQueued",
+   "x": 4160,
+   "y": 3576,
+   "w": 960,
+   "text": "S12 Queued rows (solid = steer, dashed = follow-up) with mono captions 'next tool call' / 'when done' \u2014 the captions explain the border style. Put the word IN the row ('steer \u00b7 next tool call') as a small chip and drop the border grammar.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-ACompacted",
+   "x": 5200,
+   "y": 3576,
+   "w": 960,
+   "text": "S13 'show 2 earlier \u00b7 2 above' pill + 'compacted context' mono label: two different affordances for one idea. One divider row: '\u2014 context compacted \u00b7 2 earlier turns \u2014' that opens on click.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AWorkers",
+   "x": 0,
+   "y": 4560,
+   "w": 960,
+   "text": "W1 The card prints role ('frontline worker'), two GREEN outlined uppercase chips MONOREPO / MAIN (look like statuses, are facts), and 'LSP Inactive'. It does not print what the worker is doing, its last word, or how long ago. The hand line the fixture designed for is empty live.\nW2 Card heights differ (the 3rd card's action row wrapped) so the grid staggers.\nW3 'New worker' spawns instantly with goal='interactive' \u2014 then the card is named 'worker:<uuid>' until the namer runs. Ask for the goal first (a popover), name it from the goal.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-APrs",
+   "x": 1040,
+   "y": 4560,
+   "w": 960,
+   "text": "P1 The tile header is a settings bar: DEV-BRIAN \u00b7 Refresh \u00b7 [Reviewing \u25ef Post review Agent decides Auto post Ask me] \u00b7 Fixing \u25c9 \u2014 it overflows at half width. Switches belong in a \u22ef popover; the foot line already says 'fixing on'.\nP2 Every tile wears 'NO PROJECT' (same value everywhere = noise) and a status line of 6\u20139 facts mixing GitHub (ADR gate, changes requested) with Tend's own worker states (watched, failed, returned without reporting after one relaunch, dropped from the queue, DIRTY). \u22643 facts on the line; the rest on the desk.\nP3 Twenty blue bold verbs (Watch/Review/Open) in tile corners. Verbs on hover; blue for the one primary.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-APrsDark",
+   "x": 2080,
+   "y": 4560,
+   "w": 960,
+   "text": "P4 Dark ledger: red \u2715 + red facts on every Yours tile \u2014 the page reads as 'everything is broken'. Red is for what needs YOU; a failing gate you can't fix is amber or muted.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-ADesk3268",
+   "x": 3120,
+   "y": 4560,
+   "w": 960,
+   "text": "P5 The desk is the strongest screen: RUNNING stamp, GitHub \u2197, Stop fixing, step ledger CI/Review/Rebase/Land, the lane's conversation, composer. Keep it.\nP6 The first message of the lane is the whole brief (a system-prompt paragraph); fold it as 'brief' the way thinking folds.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-ADesk3075",
+   "x": 4160,
+   "y": 4560,
+   "w": 960,
+   "text": "P7 BUG \u2014 the header fact line runs off the right edge and the GitHub / Watch presses are clipped ('Wat'). Facts must wrap or truncate; presses pin to the header row.\nP8 'Say what you want done on #3075' + a send icon: sending starts a hand (a new session) \u2014 nothing says so. Placeholder should say it, and the primary press should be the verb ('Fix').",
+   "page": "page-1"
+  },
+  {
+   "id": "n-ADeskMarket",
+   "x": 5200,
+   "y": 4560,
+   "w": 960,
+   "text": "P9 A market PR's ledger is four empty hollow steps; only 'Review' applies. Show what is known (author, age, CI) and one verb; hide steps that cannot happen from here.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-APlanner",
+   "x": 0,
+   "y": 5544,
+   "w": 960,
+   "text": "PL1 'Executable not found in $PATH: \"linear\"' as a red heading above the cards; OUTDATED chip in the header (a pending context version \u2014 a dev fact).\nPL2 Every card carries two outlined presses (Plan \u00b7 Linear \u2197) = 2\u00d7N buttons; titles in mono wrap to three lines. Rows with the ticket id as a mono prefix, verbs on hover.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AToolwrights",
+   "x": 1040,
+   "y": 5544,
+   "w": 960,
+   "text": "T1 'each Toolwright gets its own worktree' / 'worked in place \u2014 this is what ~/.config/tend loads' \u2014 sentences explaining the system on the bench cards. Chips '47 UNCOMMITTED' '129 AHEAD' in uppercase read as alarms.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AShells",
+   "x": 2080,
+   "y": 5544,
+   "w": 960,
+   "text": "SH1 'No shell sessions.' \u2014 an empty tile with one primary press. Fine, but every empty context prints a different sentence; one empty-state pattern (icon, one line, the + verb).",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AWorkers1000",
+   "x": 3120,
+   "y": 5674,
+   "w": 960,
+   "text": "R1 At 1000px the grid goes to two columns and the ghost + tab wears its '3' badge over the strip. Cards still spend a row on chips + LSP. At this width rows would beat tiles.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-APrs1000",
+   "x": 4160,
+   "y": 5674,
+   "w": 960,
+   "text": "R2 The prs header controls wrap under the tabs; the ledger keeps three columns of truncated titles ('docs(arch): ADR-053 \u2014 notification system user-o\u2026'). Container query \u2192 rows below ~1100px.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AWorkersDark",
+   "x": 5200,
+   "y": 5544,
+   "w": 960,
+   "text": "W4 Dark workers: green outlined chips glow on every card; the resting card's wash is invisible against the tile. The states should carry the colour, not the facts.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-ADragPreview",
+   "x": 0,
+   "y": 6658,
+   "w": 960,
+   "text": "M1 Dragging a tab to a tile edge shows a blue wash on the half that will split \u2014 the gesture works and feels right. But the carried tab is clipped at the window edge, no drop zones show until you are over one, and there is no other way to split (no button, no \u2318\\, no menu).",
+   "page": "page-1"
+  },
+  {
+   "id": "n-ASplit3",
+   "x": 1040,
+   "y": 6658,
+   "w": 960,
+   "text": "M2 After two drops: three tiles, each with its own tab strip, machine pin, + press and (for prs) the settings bar \u2014 which now overflows at half width. Tile chrome should shrink with the tile: tabs + one \u22ef.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-ASplit3Dark",
+   "x": 2080,
+   "y": 6658,
+   "w": 960,
+   "text": "M3 SESSIONS CANNOT SPLIT AT ALL \u2014 the stage holds one focus; two workers side by side is impossible, and a worker beside its PR desk too. Stage 2 makes sessions and contexts the same kind of pane content.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AStagedTerminal",
+   "x": 3120,
+   "y": 6658,
+   "w": 960,
+   "text": "S14 A staged shell (fixture): an empty framed box with 'Tend could not attach this session. Close the window and try again.' at the bottom. Attachment failures need a state in the middle of the pane with Retry.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-AMail",
+   "x": 4160,
+   "y": 6658,
+   "w": 960,
+   "text": "W5 The fixture's intended card: title \u00b7 'review requested' \u00b7 '4 MESSAGES' chip \u00b7 hand line 'waiting on your call about the ring offset'. This is the card the live view should print \u2014 the pieces exist in the kit; the workers view never fills them.",
+   "page": "page-1"
+  },
+  {
+   "id": "n-ARect",
+   "x": 5200,
+   "y": 6658,
+   "w": 960,
+   "text": "B5 Drawing a rectangle then typing does nothing \u2014 a fresh shape has no label until you double-click it (Excalidraw labels on type immediately). The ellipse tool ended selected after 'o' while 'r' was pressed: key hints and tools disagree.",
+   "page": "page-1"
+  },
+  {
+   "id": "s1-what",
+   "x": 3900,
+   "y": 0,
+   "w": 460,
+   "text": "STAGE 1 \u2014 CLEAN-UP, SAME LAYOUT\nWhat changed and why:\n\u2022 Lines \u2192 9% hairlines; tiles/cards separate by surface value; the accent stops outlining things (H1, H5).\n\u2022 One sans (system) at 13\u201315px; mono only for #ids, machine, branch (H2).\n\u2022 Card = title \u00b7 state dot + word + age \u00b7 neutral chips \u00b7 the agent's hand line. Actions on hover: rename \u00b7 archive \u00b7 \u22ef (Split right, Move to, Kill) (H3, W1).\n\u2022 Tabs = text + underline, counts muted, one + ; machine = muted mono label; context controls behind \u22ef and the foot line (H7, P1).\n\u2022 PR ledger = lines: #id \u00b7 title \u00b7 \u22643 facts \u00b7 verb on hover \u00b7 age. 'No project' gone (P2, P3).\n\u2022 App bar: wordmark \u00b7 one search that jumps (\u2318K) \u00b7 inbox \u00b7 archive \u00b7 settings. 'Reload all contexts' moves into \u2318K (H5).",
+   "page": "page-2"
+  },
+  {
+   "id": "s1-session",
+   "x": 3900,
+   "y": 1020,
+   "w": 460,
+   "text": "STAGE 1 \u2014 THE STAGE\n\u2022 SESSION HEADER on the stage: name (click to rename) \u00b7 Workers \u00b7 machine \u00b7 branch \u00b7 model \u00b7 age \u00b7 state \u00b7 board \u00b7 split \u00b7 \u22ef with Rename / Split / Open board / Move / Copy id / Archive / Kill. Your complaint (S1) closes here: every card verb is also a stage verb.\n\u2022 RAIL = navigator: context headers + rows (dot \u00b7 name \u00b7 age). No prs switches, no + presses (S2).\n\u2022 Traces 12px one colour; user turn a soft block; composer chips 'Kimi K3' + 'xhigh'; print line = state \u00b7 MCP \u00b7 LSP (S5, S6, S10).\n\u2022 Board opens on request (B in the \u22ef), not on every staging (S3).",
+   "page": "page-2"
+  },
+  {
+   "id": "s1-desk",
+   "x": 3900,
+   "y": 2040,
+   "w": 460,
+   "text": "STAGE 1 \u2014 THE DESK\n\u2022 Header row never overflows: crumb 'Pull requests \u203a #3075', state, GitHub, Watch, split, \u22ef (P7).\n\u2022 Facts as chips under the crumb (yours \u00b7 changes requested \u00b7 conflict \u00b7 1 stacked); the ledger carries the long ones.\n\u2022 Composer says what it does ('this starts a hand on the PR') and its primary press is the verb: Fix (P8).",
+   "page": "page-2"
+  },
+  {
+   "id": "s1-q1",
+   "x": 3900,
+   "y": 2400,
+   "w": 460,
+   "text": "q1 ACCENT \u2014 keep the royal blue #2653c5 (toned to #3f5fbf here) as Tend's one accent, or go neutral (ink presses, blue only for focus/links)?\nLean: ink primary presses (as drawn), accent only for focus rings, the inbox dot and links. It kills the 'poppy' feel without losing identity; dark keeps brass for the same roles.",
+   "page": "page-2"
+  },
+  {
+   "id": "s1-q2",
+   "x": 3900,
+   "y": 2620,
+   "w": 460,
+   "text": "q2 MONO \u2014 where does mono survive? (a) ids/branches/machines only (drawn); (b) also session titles (today); (c) nowhere in chrome.\nLean (a).",
+   "page": "page-2"
+  },
+  {
+   "id": "s1-q3",
+   "x": 3900,
+   "y": 2800,
+   "w": 460,
+   "text": "q3 HAND LINE \u2014 keep the Caveat 'agent's last word' on cards (drawn) or drop the handwriting entirely for a calmer, Linear-flat look?\nLean keep, one per card, muted; it is the only line that says what the agent is doing.",
+   "page": "page-2"
+  },
+  {
+   "id": "s1-q4",
+   "x": 3900,
+   "y": 2980,
+   "w": 460,
+   "text": "q4 KILL \u2014 confirm dialog, hold-to-kill, or undo toast? Lean: menu item + one confirm ('Kill Previews V2? The clone is kept.').",
+   "page": "page-2"
+  },
+  {
+   "id": "s1-q5",
+   "x": 3900,
+   "y": 3160,
+   "w": 460,
+   "text": "q5 PR TILES vs LINES \u2014 the ledger as lines (drawn) loses the packed-tile grid you ruled in round 4. Lines win at half width and in the rail; tiles win at 1800px+. Both from one row component? Lean lines below ~1100px (container query), tiles above.",
+   "page": "page-2"
+  },
+  {
+   "id": "x-what",
+   "x": 3040,
+   "y": 0,
+   "w": 460,
+   "text": "EXPLORATION \u2014 FILES, AN EDITOR, A BROWSER (design only)\nThe overlap you named is real: 'show me the file' and 'draw me the diagram' are the same act \u2014 the agent putting something in front of you, next to the chat. So the board is not special: a session's sheet area holds SHEETS of four kinds \u2014 board \u00b7 file \u00b7 diff \u00b7 page \u2014 all tethered to the session the way the board is (one sheet toggle in the header, the divider, the dock when detached), all opened by one agent verb (show), all with a selection that rides with the next message (shapes \u00b7 lines \u00b7 hunks \u00b7 a picked element), all pin-able onto a board as a card.\nThe sheet-tabs island (top-left) lists what the session is showing; the + is 'Show\u2026' for you (a file from the worktree, a URL).",
+   "page": "page-3"
+  },
+  {
+   "id": "x-files",
+   "x": 3040,
+   "y": 340,
+   "w": 460,
+   "text": "FILES (X1)\n\u2022 A file sheet: worktree tree on the left (collapsible), the file read-only with line numbers, the agent's highlight in the amber voice with a hand label ('pi \u00b7 this is the race'), your selection in the accent wash with a word island: Ask \u00b7 Edit \u00b7 Pin to board \u00b7 Copy link.\n\u2022 The agent's verb is a trace row: show \u00b7 focus.ts:118-148 \u00b7 highlight 127-130. The file comes through the daemon from the session's machine (dev-brian), like machines.upload in reverse.\n\u2022 The chat chip says what rides along: 'lines 132\u2013140 selected'.",
+   "page": "page-3"
+  },
+  {
+   "id": "x-editor",
+   "x": 3040,
+   "y": 640,
+   "w": 460,
+   "text": "EDITOR (X2) \u2014 the honest scope\nNot a code editor. Tend's editing surface is the agent's DIFF: hunks on the sheet with Accept \u00b7 Reject \u00b7 Ask, the session wearing 'needs you' until every hunk settles, nothing committed before. Typing edits yourself happens by 'Edit' on a selection (a small inline field that becomes an instruction to the agent) or 'Open in editor' (Cursor/VS Code via a deep link). This keeps Tend the desk, not the workbench.",
+   "page": "page-3"
+  },
+  {
+   "id": "x-browser",
+   "x": 3040,
+   "y": 900,
+   "w": 460,
+   "text": "BROWSER (X3)\n\u2022 A page sheet: address island with back \u00b7 forward \u00b7 reload, the machine the page lives on (dev-brian:3000 through the daemon's tunnel \u2014 the same door the phone gateway uses), a pick-element tool, pin, open outside.\n\u2022 The agent drives it (presence label: 'pi \u00b7 clicking the deep link now'); you pick an element and it rides with the message as a selector \u2014 the same primitive as board shapes and file lines.\n\u2022 Use cases: previews of the dashboard on the devbox, the PR on GitHub, docs the agent cites. Not a general browser; no tabs of its own \u2014 pages are sheets of the session.",
+   "page": "page-3"
+  },
+  {
+   "id": "x-board",
+   "x": 3040,
+   "y": 1180,
+   "w": 460,
+   "text": "BOARD CARDS (X4)\nA file range or a page snapshot pinned on the board is a CARD (like the linked-session card): path + range with the code, or a thumbnail + URL, with dashed links to the shapes it explains. The file card follows the range as the file changes; the page card is a frozen snapshot. Click a card \u2192 that sheet opens in the sheet-tabs island. So a diagram can carry its evidence.",
+   "page": "page-3"
+  },
+  {
+   "id": "x-q",
+   "x": 3040,
+   "y": 1460,
+   "w": 460,
+   "text": "QUESTIONS\nq-x1 One 'Sheet' primitive with four kinds (drawn) \u2014 or keep the board apart and make files/pages a separate 'Show' panel? Lean one primitive: one island, one tether, one selection.\nq-x2 Editor scope: diff-only + Edit-as-instruction (drawn), or real in-place editing (Monaco/CodeMirror) with the agent watching? Lean diff-only first; real editing is a product decision (Tend as an IDE?).\nq-x3 Browser tech: a Tauri webview inside the pane (real DOM, element picking works, localhost via tunnel) vs a screenshot stream from a headless browser on the devbox (works everywhere, no picking). Lean webview + daemon tunnel; screenshots as the fallback for remote-only pages.\nq-x4 Should the agent be able to open sheets without asking (as drawn), or does a 'show' need your press first? Lean: it opens, the sheet-tab flashes, and Esc puts it away.\nq-x5 Where do files live: only the session's worktree (drawn) or any path on the machine? Lean worktree + the paths the agent touched.",
+   "page": "page-3"
+  },
+  {
+   "id": "l-facts",
+   "x": 1160,
+   "y": 0,
+   "w": 460,
+   "text": "BOARD LINKS \u2014 what the code says (tend/src, ui/src/boards)\n\u2022 A link is exactly one thing: BoardLink = { session } on every shape kind (board-geometry.ts:26). No card, worker-slot or URL targets.\n\u2022 Made three ways: the island's Link picker (ui/src/boards/LinkPicker.tsx; the island's Open button is BoardCanvas.tsx:2292), the agent's board.patch link/unlink op (session-boards.ts:557), or at spawn \u2014 sessions.spawn { link: {board, shape} } validated before launch and written in the same state-document commit as the session (session-host.ts:1505, :1600). No 'future worker' marker: a shape is linked only once a session exists.\n\u2022 The canvas draws a linked box as a CARD (title \u00b7 session name \u00b7 dot+word \u00b7 hand line) from the live snapshot; text/arrows get a glance mark; a session gone from the snapshot greys to 'gone' until a hand unlinks.\n\u2022 A link grants authority: a linked session may read and draw on that board (session-boards.ts:200, :225).\n\u2022 CLICK ALREADY NAVIGATES: the card is role=link, click \u2192 openFocus(home context, session) (BoardCanvas.tsx:1694 \u2192 App.tsx:2101). Enter opens the single selected linked shape. BUT it replaces the stage \u2014 the board disappears behind the session, which is the 'another flow' you feel. And in a detached board window the click is DEAD: ui/src/DetachedBoardWindow.tsx:225 never passes onOpenSession (bug). Line numbers on this page are approximate pointers.",
+   "page": "page-4"
+  },
+  {
+   "id": "l-a",
+   "x": 1160,
+   "y": 560,
+   "w": 460,
+   "text": "A \u00b7 OPEN BESIDE (lean)\nClick a linked card \u2192 the worker's pane opens to the right of the sheet (split), the card wears an accent ring while that pane is open, the opened pane's header wears the link chip (shapes glyph \u00b7 board \u203a box) that jumps back to the shape. The board never leaves. Enter does the same; \u2318-click opens it as a tab instead. In a detached window the click opens the session in the MAIN window's focused pane (the window keeps belonging to one session).",
+   "page": "page-4"
+  },
+  {
+   "id": "l-b",
+   "x": 1160,
+   "y": 780,
+   "w": 460,
+   "text": "B \u00b7 PEEK IN PLACE\nClick \u2192 a popover on the sheet: the worker's last turns + a one-line composer, 'Open beside' inside. You steer without leaving the drawing. Cheapest to build (ChatPanel in a popover), but a popover over a sheet fights the selection island and the tool strip, and two peeks at once is a mess.",
+   "page": "page-4"
+  },
+  {
+   "id": "l-c",
+   "x": 1160,
+   "y": 960,
+   "w": 460,
+   "text": "C \u00b7 LIVE TILES\nA linked box IS a window on its worker: the transcript runs inside the shape, a steer line at its foot, resize to taste. The board becomes a spatial multiplexer of workers (and the 'desk' metaphor Tend started from). Wildest; expensive (N ChatPanels on a canvas); shapes stop being drawings.",
+   "page": "page-4"
+  },
+  {
+   "id": "l-both",
+   "x": 1160,
+   "y": 1140,
+   "w": 460,
+   "text": "BOTH DIRECTIONS + DELEGATE FROM A SHAPE (anatomy sheet)\n\u2022 The session header wears a chip 'diagram-proof \u203a rank by project' when the session is linked on a board; clicking it opens the board sheet and selects the shape. The link reads both ways.\n\u2022 A NOT-linked shape's island offers Delegate\u2026 \u2192 the New-worker popover with the goal prefilled from the shape's text; the spawn links at spawn (SpawnLink already exists). Link\u2026 keeps today's picker for an existing session.\n\u2022 States drawn: working \u00b7 needs you \u00b7 resting \u00b7 gone; hover; selected; ring while open beside; presence label when the agent is editing it.",
+   "page": "page-4"
+  },
+  {
+   "id": "l-q",
+   "x": 1160,
+   "y": 1400,
+   "w": 460,
+   "text": "QUESTIONS\nq-l1 Which click? A open beside (lean), B peek, C live tiles \u2014 or A with B on long-press/hover?\nq-l2 Both directions: the header chip (drawn) \u2014 yes/no?\nq-l3 Delegate from a shape with the goal prefilled (drawn) \u2014 yes/no? It makes 'draw the plan, then staff it' one gesture.\nq-l4 Link targets beyond sessions \u2014 a PR desk, a file range, a page (page 3's cards)? Lean: keep BoardLink = session; files/pages are CARDS of their own kind, not links.\nq-l5 Fix now regardless: the dead click in the detached window (one prop).",
+   "page": "page-4"
+  }
+ ],
+ "launch": {
+  "view": "canvas",
+  "page": "page-1"
+ }
+}

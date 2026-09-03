@@ -1,0 +1,718 @@
+{
+ "pages": [
+  {
+   "id": "page-0",
+   "name": "0 \u00b7 Handoff \u2014 read me first"
+  },
+  {
+   "id": "page-1",
+   "name": "1 \u00b7 Stage 2 \u2014 shell"
+  },
+  {
+   "id": "page-2",
+   "name": "2 \u00b7 Stage 2 \u2014 design system"
+  },
+  {
+   "id": "page-3",
+   "name": "3 \u00b7 Phone & tablet"
+  },
+  {
+   "id": "page-4",
+   "name": "4 \u00b7 Board links \u2014 A"
+  }
+ ],
+ "artboards": [
+  {
+   "file": "Main.dc.html",
+   "title": "S2 \u00b7 Shell \u2014 two sessions side by side",
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "page-1"
+  },
+  {
+   "file": "S2ShellDark.dc.html",
+   "title": "S2 \u00b7 Shell dark",
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "page-1"
+  },
+  {
+   "file": "S2Contexts.dc.html",
+   "title": "S2 \u00b7 Contexts as panes",
+   "x": 0,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "page-1"
+  },
+  {
+   "file": "S2ContextsDark.dc.html",
+   "title": "S2 \u00b7 Contexts dark",
+   "x": 1520,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "page-1"
+  },
+  {
+   "file": "S2Palette.dc.html",
+   "title": "S2 \u00b7 \u2318K palette",
+   "x": 0,
+   "y": 2040,
+   "w": 1440,
+   "h": 900,
+   "page": "page-1"
+  },
+  {
+   "file": "S2NewWorker.dc.html",
+   "title": "S2 \u00b7 New worker intake",
+   "x": 1520,
+   "y": 2040,
+   "w": 1440,
+   "h": 900,
+   "page": "page-1"
+  },
+  {
+   "file": "S2Drag.dc.html",
+   "title": "S2 \u00b7 Drag a row \u2192 split",
+   "x": 0,
+   "y": 3060,
+   "w": 1440,
+   "h": 900,
+   "page": "page-1"
+  },
+  {
+   "file": "S2ContextsMenu.dc.html",
+   "title": "S2 \u00b7 A context page's \u22ef menu",
+   "x": 0,
+   "y": 7140,
+   "w": 1440,
+   "h": 900,
+   "page": "page-1"
+  },
+  {
+   "file": "S2Inbox.dc.html",
+   "title": "S2 \u00b7 Inbox",
+   "x": 1520,
+   "y": 7140,
+   "w": 1440,
+   "h": 900,
+   "page": "page-1"
+  },
+  {
+   "file": "S2InboxDark.dc.html",
+   "title": "S2 \u00b7 Inbox dark",
+   "x": 0,
+   "y": 8160,
+   "w": 1440,
+   "h": 900,
+   "page": "page-1"
+  },
+  {
+   "file": "S2Subagents.dc.html",
+   "title": "S2 \u00b7 Background workers as subagents in the frontline chat",
+   "x": 0,
+   "y": 6120,
+   "w": 1440,
+   "h": 900,
+   "page": "page-1"
+  },
+  {
+   "file": "S2SubagentsDark.dc.html",
+   "title": "S2 \u00b7 Subagents dark",
+   "x": 1520,
+   "y": 6120,
+   "w": 1440,
+   "h": 900,
+   "page": "page-1"
+  },
+  {
+   "file": "S2Board.dc.html",
+   "title": "S2 \u00b7 Sheet open beside the chat, one session pane",
+   "x": 0,
+   "y": 4080,
+   "w": 1440,
+   "h": 900,
+   "page": "page-1"
+  },
+  {
+   "file": "S2BoardDark.dc.html",
+   "title": "S2 \u00b7 Board dark",
+   "x": 1520,
+   "y": 4080,
+   "w": 1440,
+   "h": 900,
+   "page": "page-1"
+  },
+  {
+   "file": "S2BoardWide.dc.html",
+   "title": "S2 \u00b7 Divider dragged \u2014 sheet wide, chat narrow",
+   "x": 0,
+   "y": 5100,
+   "w": 1440,
+   "h": 900,
+   "page": "page-1"
+  },
+  {
+   "file": "S2BoardDetached.dc.html",
+   "title": "S2 \u00b7 Sheet out on another monitor \u2014 the dock keeps the tether",
+   "x": 1520,
+   "y": 5100,
+   "w": 1440,
+   "h": 900,
+   "page": "page-1"
+  },
+  {
+   "file": "S2BoardWindow.dc.html",
+   "title": "S2 \u00b7 The detached window",
+   "x": 1520,
+   "y": 8160,
+   "w": 1000,
+   "h": 680,
+   "page": "page-1"
+  },
+  {
+   "file": "S2Kit.dc.html",
+   "title": "S2 \u00b7 Design system",
+   "x": 0,
+   "y": 0,
+   "w": 1240,
+   "h": 2560,
+   "page": "page-2"
+  },
+  {
+   "file": "S2KitDark.dc.html",
+   "title": "S2 \u00b7 Design system dark",
+   "x": 1320,
+   "y": 0,
+   "w": 1240,
+   "h": 2560,
+   "page": "page-2"
+  },
+  {
+   "file": "OptionsAccent.dc.html",
+   "title": "Ruling \u00b7 accent \u2014 RULED B: indigo light, champagne dark",
+   "x": 0,
+   "y": 2700,
+   "w": 1800,
+   "h": 700,
+   "page": "page-2"
+  },
+  {
+   "file": "OptionsFont.dc.html",
+   "title": "Ruling \u00b7 font \u2014 RULED B: Geist",
+   "x": 0,
+   "y": 3540,
+   "w": 2230,
+   "h": 560,
+   "page": "page-2"
+  },
+  {
+   "file": "OptionsBrass.dc.html",
+   "title": "Ruling \u00b7 brass \u2014 RULED champagne #d9b477",
+   "x": 0,
+   "y": 4220,
+   "w": 1800,
+   "h": 820,
+   "page": "page-2"
+  },
+  {
+   "file": "M1Pair.dc.html",
+   "title": "Phone \u00b7 Pair",
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "page-3"
+  },
+  {
+   "file": "M2Home.dc.html",
+   "title": "Phone \u00b7 Home (the sidebar, as a screen)",
+   "x": 480,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "page-3"
+  },
+  {
+   "file": "M3Prs.dc.html",
+   "title": "Phone \u00b7 Pull requests",
+   "x": 960,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "page-3"
+  },
+  {
+   "file": "M4Session.dc.html",
+   "title": "Phone \u00b7 Session",
+   "x": 1440,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "page-3"
+  },
+  {
+   "file": "M5Sheet.dc.html",
+   "title": "Phone \u00b7 Sheet open, chat as a drawer",
+   "x": 1920,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "page-3"
+  },
+  {
+   "file": "M6Palette.dc.html",
+   "title": "Phone \u00b7 Jump to",
+   "x": 2400,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "page-3"
+  },
+  {
+   "file": "M2HomeDark.dc.html",
+   "title": "Phone \u00b7 Home dark",
+   "x": 0,
+   "y": 980,
+   "w": 390,
+   "h": 844,
+   "page": "page-3"
+  },
+  {
+   "file": "M4SessionDark.dc.html",
+   "title": "Phone \u00b7 Session dark",
+   "x": 480,
+   "y": 980,
+   "w": 390,
+   "h": 844,
+   "page": "page-3"
+  },
+  {
+   "file": "M5SheetDark.dc.html",
+   "title": "Phone \u00b7 Sheet dark",
+   "x": 960,
+   "y": 980,
+   "w": 390,
+   "h": 844,
+   "page": "page-3"
+  },
+  {
+   "file": "T2LandscapeHome.dc.html",
+   "title": "Tablet landscape \u00b7 two context panes",
+   "x": 0,
+   "y": 1960,
+   "w": 1180,
+   "h": 820,
+   "page": "page-3"
+  },
+  {
+   "file": "T1Landscape.dc.html",
+   "title": "Tablet landscape \u00b7 session, sidebar as a rail",
+   "x": 1280,
+   "y": 1960,
+   "w": 1180,
+   "h": 820,
+   "page": "page-3"
+  },
+  {
+   "file": "T3Portrait.dc.html",
+   "title": "Tablet portrait \u00b7 sheet above the chat",
+   "x": 0,
+   "y": 2920,
+   "w": 820,
+   "h": 1180,
+   "page": "page-3"
+  },
+  {
+   "file": "T1LandscapeDark.dc.html",
+   "title": "Tablet landscape dark",
+   "x": 940,
+   "y": 2920,
+   "w": 1180,
+   "h": 820,
+   "page": "page-3"
+  },
+  {
+   "file": "L1Anatomy.dc.html",
+   "title": "Links \u00b7 anatomy (states, verbs, both directions)",
+   "x": 0,
+   "y": 0,
+   "w": 1080,
+   "h": 740,
+   "page": "page-4"
+  },
+  {
+   "file": "L2OpenBeside.dc.html",
+   "title": "Links \u00b7 A \u2014 click opens the worker beside the sheet",
+   "x": 0,
+   "y": 880,
+   "w": 1440,
+   "h": 900,
+   "page": "page-4"
+  },
+  {
+   "file": "L2OpenBesideDark.dc.html",
+   "title": "Links \u00b7 A dark",
+   "x": 1520,
+   "y": 880,
+   "w": 1440,
+   "h": 900,
+   "page": "page-4"
+  }
+ ],
+ "annotations": [
+  {
+   "id": "h0-start",
+   "x": 0,
+   "y": 0,
+   "w": 520,
+   "text": "0 \u00b7 START HERE \u2014 this canvas is the handoff\nWhat: the Stage 2 redesign of Tend (desktop, tablet, phone). THIS canvas: page 0 = this spec; 1 = Stage 2 shell, sessions, contexts, sheet, subagents, inbox; 2 = Stage 2 design system; 3 = phone & tablet; 4 = board links A (the build default). The AUDIT canvas (link below): 1 = the app today with findings; 2 = Stage 1 (superseded, keep as the findings checklist); 3 = explorations (NOT in scope); 4 = board links A/B/C (B and C design-only until q-l1 is ruled).\nDecision: build STAGE 2. Decision (mine, open to critique): DESIGN SYSTEM FIRST \u2014 tokens + kit as Tailwind utilities, then migrate every screen onto it, deleting styles.css/chat.css rules as each screen ports. Reasons: every Stage 2 screen is composed from ~25 kit pieces (page 2); the Tailwind migration Brian wants is the same work; a kit sheet rendered in the harness is the pixel-perfect check.\nFidelity: PIXEL-PERFECT to the artboards. Values come from docs/redesign/design/lib.py (S2_LIGHT / S2_DARK) and the gen_*.py files \u2014 never round. When a screen cannot match, or a feature the app has today is not drawn, write it in the LEDGER (h9) and it goes back to a designer round with the /design skill. Never invent a design silently.\nSources: THIS canvas = the build (pages 0\u20134: this spec, the shell, the design system, phone & tablet, board links A) https://claude.ai/code/artifact/e1caaf39-8158-4ae3-a651-0896836fc5f5 \u00b7 the AUDIT canvas = what is NOT built (the app today with findings, Stage 1, the files/editor/browser exploration, board links B/C) https://claude.ai/code/artifact/d4b7f42e-a83f-40cd-a354-b28707a8ff73 \u2014 read it for context, never build from it \u00b7 generators tend/docs/redesign/design (python3 gen_*.py; re-seed with the /design skill's helper: --artboard *.dc.html --image img/*.jpg --canvas canvas.json, title 'Tend Redesign Audit', favicon \ud83c\udf3f, contract 0.1.31) \u00b7 app repo ~/dev/michiadas/tend (ui/src) \u00b7 contexts repo ~/dev/ai-sharing/brian-setup/tend/contexts (workers, prs, planner, shells, toolwrights; main is far behind origin \u2014 never push blind).",
+   "page": "page-0"
+  },
+  {
+   "id": "h1-principles",
+   "x": 600,
+   "y": 0,
+   "w": 520,
+   "text": "1 \u00b7 PRINCIPLES (laws the build is judged by)\n\u2022 Data, never sentences: no UI text that explains the UI. Labels name things; dots, chips, indents, rings carry distinctions.\n\u2022 One idea, one primitive: one selection model; one state-word \u2194 dot language: working = green pulsing \u00b7 settled = green still (alive, idle, nothing pending) \u00b7 queued = green hollow \u00b7 needs you = amber \u00b7 returned = faint hollow dot (the child has stopped) + a green \u2713 before the word 'returned' on its row \u00b7 resting = faint hollow \u00b7 gone (linked session no longer on the snapshot) = faint hollow, card greyed \u00b7 broken / failed / lost = red \u00b7 unread = accent, Inbox rows only (never on sidebar rows or tabs); one row grammar (dot \u00b7 name \u00b7 word \u00b7 hand line \u00b7 chips \u00b7 age \u00b7 hover verbs) for sidebar, lists, children, subagents, board cards.\n\u2022 No three-option toggles. A mode switch is a patch; prefer one toggle + a divider, or a menu.\n\u2022 Tethered: a sheet belongs to one session; a detached window belongs to one session; a child worker belongs to one parent. Every view shows the tether.\n\u2022 Verbs live where the thing is: every card verb is also a header verb (rename, archive, kill, revive, move, split, copy id); actions on hover + \u22ef; destructive behind one confirm; refusals are toasts.\n\u2022 Lines are hairlines (8% / 14%); surfaces separate by value; accent only for focus, links, the inbox count, board selection; red only for what needs you or is lost.\n\u2022 Type: Geist 11\u201315px (RULED; the latin woff2 ships in tend/ui as --font-sans with the system stack as fallback); mono only for ids, branches, machines, ages; Caveat only for the agent's own words (hand line 15px/400, presence, text shapes the agent draws on a board) plus the one exception: the Tend wordmark (22px sidebar \u00b7 19px rail/window strip \u00b7 34px phone). Text you type with the T tool is sans.\n\u2022 Plates: every group header in a list (Workers Live/Resting, PR plates, Inbox Today/Earlier) = chevron \u00b7 12px/500 sentence case \u00b7 mono count, 28px, folds; the 11px uppercase eyebrow is only for palette section headers and kit captions.\n\u2022 Focus, hover, disabled (every control): hover = the hover token behind the row/press; keyboard focus = 2px accent ring outside the control (:focus-visible only); the FOCUSED PANE is the one exception \u2014 an inset 1px line_strong ring, never accent, so it does not shout; disabled = 40% opacity, no hover, reason as a tooltip.\n\u2022 Words (used everywhere as here): SHEET = the region beside the chat that a session shows (a board today; file/diff/page later) \u2014 the UI word is still Board; HAND = any session a context runs on your behalf (a worker, a lane); LANE = a Pull requests hand (fix lane, review lane); ROUND = a lane's iteration ('round 3'); CHILD / INSIDE = a background worker under its parent; PLATE = a group header in a list (Needs you \u00b7 Working \u2026), folds; ISLAND = a small floating control on the sheet; DOCK = the 40px strip at a pane's edge that stands for a detached sheet; THE NAMER = the daemon step that names a session from its first turns; SMART DRAW (S) = the pen that turns a stroke into the nearest shape.\n\u2022 Touch: 44px rows/targets on phone; islands stay small; nothing hides behind hover on touch (verbs appear on the row's \u22ef / long-press).\n\u2022 Dark is a token swap (S2_DARK), never a second design.\n\u2022 Kit-first: no per-context CSS; contexts compose kit pieces; new UI = utilities inline, never a class in styles.css.",
+   "page": "page-0"
+  },
+  {
+   "id": "h2-shell",
+   "x": 1200,
+   "y": 0,
+   "w": 520,
+   "text": "2 \u00b7 SHELL \u2014 sidebar, panes, tabs, split, palette (page 1 Main, Contexts, Drag, Palette)\nSIDEBAR 244px, paper-deep. Top: Tend wordmark + collapse (\u2318B \u2192 the 56px icon rail \u2014 the same component as the tablet rail on page 3 T1: wordmark T \u00b7 search \u00b7 Inbox dot \u00b7 Home \u00b7 one icon per context \u00b7 settings \u00b7 expand). Jump to\u2026 (\u2318K). Inbox (unread count chip) \u00b7 Home. Then one SECTION per context: chevron (fold) \u00b7 icon \u00b7 name \u00b7 machine (mono, faint) \u00b7 count \u00b7 + (the context's add verb: New worker / Open shell / Send a Toolwright / New plan; a + that spawns instantly opens the intake popover first, h5; Pull requests has NO + \u2014 PRs come from GitHub and lanes start from the desk). Rows = sessions (dot \u00b7 name \u00b7 age); a session with children folds them as indented rows with a tree line; a row wears an 11px faint sheet glyph (shapes) after the name when the session has a board, and the window glyph (external) instead while its sheet is detached (drawn: Extract row on page 1). PULL REQUESTS rows are PRs, not sessions: the PRs of the Needs you \u00b7 Working \u00b7 Yours plates in page order (#id + title; dot = amber needs you \u00b7 green working \u00b7 faint hollow otherwise; lanes fold under the PR as children); the section count = those PRs. Click row = open in the focused pane (replaces its active tab); \u2318-click = new tab; drag row to a pane edge = split there (wash + a label with only the verb: 'Split right' / 'Split left' / 'Split up' / 'Split down'); drag onto a tab strip = add as tab. Right-click row = the same \u22ef menu as the session header. Foot: archive \u00b7 settings \u00b7 machines dot.\nPANES: the stage is a tree of panes (workspace-layout.ts already models tiles/splits for contexts \u2014 extend the tab kinds). A pane has a tab strip: tabs of kind session | desk | terminal | page (a page is a context page, the Inbox, the Archive or Settings) (icon \u00b7 name \u00b7 state dot \u00b7 \u00d7 on the active tab), + (opens \u2318K scoped to 'open here'), split (\u2318\\ right, \u2318\u21e7\\ down), \u22ef (close others, close pane, move to new window). Drag a tab to another pane's edge/strip like a row. Focused pane = inset 1px line_strong ring; panes are numbered in reading order (left\u2192right, top\u2192bottom) for \u23181\u20269 and the palette, and the palette names a pane by its active tab ('Move to pane 2 \u00b7 Extract Sprint\u2026') since no number is printed; \u2318W close tab; \u2318\u21e7] / [ next/prev tab. Dividers drag; double-click = equalize. Home = the remembered default layout (Workers | Pull requests) restored on launch; clicking Home replaces the pane tree with it (open sessions stay in the sidebar, nothing is killed); layouts persist through ui/src/board-preferences.ts (the board store port) like today's tree. Sidebar rows: a section shows up to 6 top-level rows on desktop, 4 on phone (page order: needs you, then live, then resting); children ride under their parent and do not count; '+ N more' (N = the hidden top-level rows) expands in place ('show less' folds). A section header gains a \u22ef on hover at its right end (after +) and on right-click: the SAME generic context menu as the page's \u22ef (h5) with 'Open page' in place of 'Close tab': Open page \u00b7 Default model \u00b7 Machine \u00b7 Reload context (when pending) \u00b7 Archive all resting \u00b7 Reveal in Finder (+ the prs items). Foot: '\u25cf N machines' opens Settings \u203a Machines.\nPALETTE \u2318K: input + sections Actions / Sessions / Pull requests / Plans / Contexts; sections appear only when they have matches (a typed verb shows Actions alone; the phone shows the same sections); no matches = one muted line 'No matches'; \u2191\u2193 move, \u21b5 run/open here, \u2318\u21b5 open beside; verbs include Split, Move to pane, New worker\u2026, Add a context, Reload contexts, Restore from archive, Settings. Replaces the app-bar search and 'Reload all contexts'.",
+   "page": "page-0"
+  },
+  {
+   "id": "h3-session",
+   "x": 1800,
+   "y": 0,
+   "w": 520,
+   "text": "3 \u00b7 SESSION PANE \u2014 header, transcript, composer, subagents (page 1 Main, Subagents; page 2 kit)\nHEADER 50px: name (click or R = inline rename; Enter saves, Esc cancels \u2014 sessions.rename) \u00b7 crumb line: context \u00b7 machine \u00b7 repo/branch \u00b7 model \u00b7 age \u00b7 'N inside' when it has children \u00b7 state (dot + word) \u00b7 sheet toggle (the shapes icon, tooltip 'Board \u00b7 B', \u2318\u21e7B from anywhere; wears a window glyph when detached; the old pen 'board' icon is retired) \u00b7 \u22ef menu: Rename R \u00b7 Split right \u2318\\ \u00b7 Split down \u2318\u21e7\\ \u00b7 Open board B \u00b7 Move to\u2026 (sessions.move) \u00b7 Copy session id \u00b7 Archive \u2318E (sessions.archive) \u00b7 Kill (confirm dialog; sessions.kill) \u00b7 Revive (only when resting; sessions.revive; the same verb the resting stage's press uses \u2014 'Wake' is retired) \u00b7 Open in a window (only when the session has a sheet). The drawn 8-item menu is the common case; the two conditional items appear in those states. KEY SCOPE: a bare letter (R, B, the tool letters) fires only while focus is outside an editable field (composer, rename, palette, filter); \u2318\u21e7B toggles the sheet from anywhere; menus print the bare letter; nothing else has a \u2318 alias.\nTRANSCRIPT 800px max column: user turn = paper-deep block right-aligned; prose 13.5\u201314.5px/1.55; traces = 24px rows (chevron \u00b7 icon \u00b7 verb \u00b7 mono arg, one muted colour), click folds open with a 2px left rule; thinking = the same row; 'show N earlier' = one divider row; compacted context = one divider row that opens; queued steering = a row under the live work with a chip steer/follow-up; RequestCard (pi asks) = OPTION CARDS: the card IS the answer (press \u2192 sessions.respond), the agent's lean wears a chip, the A/B letters are ordinals (with the transcript focused \u2191\u2193 move between cards, \u21b5 answers, a letter jumps to its card; no Cancel \u2014 the agent waits); the 16px circle is the card's radio mark, not a separate control (the whole card is the press); after answering, the chosen card keeps the accent ring + filled mark and the others fade to 60% (drawn on page 2), free text goes through the composer, whose placeholder turns to 'Answer, or steer\u2026'; fork pencil only on hover of a user turn (sessions.fork).\nSUBAGENTS: a delegated background worker prints where it happened as a row: chevron \u00b7 users icon \u00b7 name \u00b7 dot+word \u00b7 age \u00b7 hand line \u00b7 Open beside \u00b7 \u22ef. Open = the child's last turns + its own steer line (sessions.prompt on the child); a needs-you child folds out its option cards; a returned child prints 'returned \u00b7 summary' and its report folds. Children are sessions of their own (rows in the sidebar/lists under the parent).\nCOMPOSER card: textarea; placeholder = 'Message\u2026' (the one default on every surface), 'Answer, or steer\u2026' while the session needs you, 'Steer <child>\u2026' on a subagent's own line \u2014 the selection never changes the placeholder, it prints as the chip; foot = attach (paperclip; paste/drop \u2192 machines.upload, chips with \u00d7) \u00b7 model chip = short model name, menu = recents first, provider as suffix, \u2605 sets the context default (contexts.configure) \u00b7 thinking chip = level word, popover slider \u00b7 send (ink circle) / stop (red square) while running. Keys (composer focused): Enter send \u00b7 \u21e7Enter newline \u00b7 \u2318Enter follow-up \u00b7 Tab = queue the draft while a run is live (as today); when nothing runs Tab is normal focus traversal \u2014 today's 'Tab cycles the thinking level while idle' is retired; the thinking chip's popover and \u2325\u2191 / \u2325\u2193 cycle it \u00b7 \u2318S stash \u00b7 Esc = abort the live run (Esc follows focus: on the sheet it clears the selection; with a menu/popover open it closes that first; it never leaves the pane) \u00b7 / commands palette (no CMD chips). Print line under it: dot + state \u00b7 MCP n \u00b7 LSP on/off \u00b7 ctx/cost \u2014 extension facts go to \u22ef. Selection from the sheet rides as a chip above the composer \u2014 shapes glyph \u00b7 board name \u00b7 'N selected', nothing else \u2014 and as a [tend selection] block in the prompt. The print line (dot + state \u00b7 MCP n \u00b7 LSP on/off \u00b7 ctx \u00b7 cost) is drawn under every composer on page 1.",
+   "page": "page-0"
+  },
+  {
+   "id": "h4-sheet",
+   "x": 2400,
+   "y": 0,
+   "w": 520,
+   "text": "4 \u00b7 THE SHEET \u2014 board, divider, dock, detach, links (page 1 Board rows; page 4)\nThe board is the session's SHEET, never a tab. Header sheet toggle opens it beside the chat in the same pane (vertical divider, draggable, double-click = sheet 60 / chat 40; the divider is a CONTAINER query on the pane: below 900px pane width it goes horizontal, sheet above, chat below \u2014 so two session panes at 1440px and a tablet in portrait both stack; window breakpoints only decide sidebar and pane count). Dragging the divider to the end leaves a narrow chat column \u2014 there is no 'board only' mode.\nThe sheet IS the pane: dot grid inside only. First open: the toggle creates 'Board 1' (empty grid, tool strip + zoom + the boards island; the selection island appears with a selection); + in the boards island adds 'Board N', renamed by double-click. Text shapes: yours in sans; the agent's in Caveat (its own words). Islands: boards tabs (top-left: name pills \u00b7 +; rename by double-click; archive in the pill's \u22ef) \u00b7 zoom (top-right: fit \u00b7 % \u00b7 menu) \u00b7 tool strip (bottom-centre: V select \u00b7 H hand \u00b7 S smart draw \u00b7 R rectangle \u00b7 D diamond \u00b7 O ellipse \u00b7 A arrow \u00b7 L line \u00b7 P pencil \u00b7 T text \u00b7 E eraser \u00b7 C colour well \u00b7 undo/redo; key hints print under the icons only when a hardware keyboard is present \u2014 never on touch) \u00b7 selection island above the selection in words. Base (any selection): N selected \u00b7 swatches (ink \u00b7 accent \u00b7 green \u00b7 amber \u00b7 red \u00b7 faint) \u00b7 S M L = text size (today's BoardTextSize s/m/l) \u00b7 B = bold (both apply to the selection's text, on boxes and text shapes) \u00b7 Duplicate \u00b7 Delete. A box (rect/diamond/ellipse) adds Link\u2026 when unlinked, and Open beside \u00b7 Relink \u00b7 Unlink when linked; an unlinked box with text adds Delegate\u2026; a 'gone' card offers Unlink \u00b7 Duplicate \u00b7 Delete and its click only selects. Arrows/lines/text/paths never link. (L1's island omits the base group for width \u2014 this spec wins.) Keys: Esc clears selection (never leaves the pane), \u2318A all, Delete, \u2318D duplicate, \u2318Z/\u2318\u21e7Z, wheel pan, \u2318wheel zoom, space+drag hand.\nPRESENCE: the agent's edits wear a dashed amber outline + hand label 'pi \u00b7 <what>' on the shape; the chat prints the same board.patch as a trace row.\nDETACH: \u22ef \u2192 Open in a window (ui/src/DetachedBoardWindow.tsx + own-window.ts exist), or drag the boards-tabs island to the app's window edge, where a 'new window' drop zone appears (the drag stays inside the app; the window opens under the cursor on release \u2014 an HTML drag cannot leave the Tauri window). The window owns ONE session: title strip = Tend \u00b7 session name \u00b7 machine \u00b7 \u203a sheet name \u00b7 state \u00b7 Bring back \u00b7 \u00d7; it carries the same narrow chat column. Main pane: the toggle wears a window glyph and a 40px DOCK at the pane's right edge holds the sheet icon (hover tooltip 'name \u00b7 <display name from Tauri's currentMonitor(), or just 'in its own window' when unknown> \u00b7 click to bring back'); sidebar row wears the glyph. Clicking a linked card INSIDE the detached window opens that session in the MAIN window's focused pane and raises it \u2014 the window keeps belonging to one session. Closing the window = bring back; closing the tab closes the window; rename/archive/kill follow the session. Not on tablet/phone.\nLINKS: BoardLink = { session } (one target kind); in Stage 2 only boxes link (today's glance mark on text/arrows goes; l-facts describes today). Card = title (the box's text) \u00b7 session name \u00b7 dot+word+age \u00b7 hand line (drawn on page 1 Board); 'gone' greyed until unlinked. Click today = openFocus (replaces the stage). DECIDED for the build: click (and Enter) = open the linked session in the pane BESIDE the sheet's pane (split right if none; \u2318-click = a tab in the focused pane instead); the card wears an accent ring while that pane is open; the opened pane's header wears the link chip in its crumb line (shapes glyph \u00b7 board \u203a box, drawn on L1 and L2) that jumps back; the board never moves \u2014 in Stage 2 'open' means that, no new plumbing beyond the pane model. The audit canvas page 4's B (peek) and C (live tiles) stay design-only until q-l1 is ruled. Fix now: pass onOpenSession to DetachedBoardWindow. Delegate from a shape = intake popover with the goal prefilled, link at spawn (SpawnLink). Header chip on a linked session jumps to its shape.",
+   "page": "page-0"
+  },
+  {
+   "id": "h5-contexts",
+   "x": 0,
+   "y": 1400,
+   "w": 520,
+   "text": "5 \u00b7 CONTEXT PAGES \u2014 Workers, Pull requests, desk, the others (page 1 Contexts, NewWorker; the desk is not drawn on Stage 2 \u2014 take its structure from S1Desk on the audit canvas page 2 and ledger it)\nA context page is a tab of kind 'context'. Header 50px: name \u00b7 subtitle facts \u00b7 page verbs \u00b7 primary + \u00b7 \u22ef. The \u22ef (drawn on S2ContextsMenu) is GENERIC: Default model (contexts.configure; the value prints model \u00b7 thinking level; its submenu is the composer's model menu with \u2605 and the thinking slider) \u00b7 Machine (release/move when adrift; host.release) \u00b7 Reload context (only when pending; host.reload) \u00b7 Archive all resting (a loop of sessions.archive; confirms with the count) \u00b7 Reveal in Finder when the context's machine is local, Copy path when it is remote (drawn: dev-brian \u2192 Copy path) \u00b7 Close tab. Pull requests inserts its own after Machine: Reviewing \u00b7 Fixing \u00b7 Post review (Agent decides / Auto post / Ask me) \u00b7 Refresh. COUNTS: a sidebar section count = top-level sessions (children excluded); the page subtitle = 'N sessions \u00b7 M inside \u00b7 K live' where live = top-level sessions not resting (working, settled, queued, needs you \u2014 the Live plate's count); group counts = top-level rows. For Pull requests the section count = the PRs listed in the sidebar (h2), the subtitle = 'repo \u00b7 N open \u00b7 fixing on/off \u00b7 reviewing on/off' (N = the plates' sum, Drafts included; the two words are the context switches) on desktop AND phone \u2014 the phone shows the same plates, Drafts folded. Context pages SCROLL (plate headers stick to the top); no '+ N more' on pages \u2014 that rule is the sidebar's only.\nWORKERS: grouping control 'By state \u25be' (menu: state (default: Live / Resting) \u00b7 branch \u00b7 machine \u00b7 none). Rows: dot \u00b7 name \u00b7 state word \u00b7 hand line \u00b7 chips (repo \u00b7 branch, neutral mono) \u00b7 age \u00b7 hover verbs (rename \u00b7 open beside \u00b7 \u22ef). A parent folds its background workers as indented child rows ('N inside', tree line). Resting rows muted. 'New worker' opens the INTAKE popover: Goal (becomes the name until the namer speaks) \u00b7 Repository \u00b7 Branch (fresh clone / reuse spare) \u00b7 Model \u00b7 Where; \u2318\u21b5 = actions.workers.delegate {role frontline, goal, workspace\u2026}; foot = '\u2318\u21b5 start' hint \u00b7 Cancel (also Esc or click-away; the draft is kept for the pane until the app closes) \u00b7 the primary press, labelled with the context's verb (Start worker / Open shell / Send / New plan). No instant spawn, no 'worker:<uuid>' titles. EVERY context + opens an intake whose fields come from the action's input schema (the kit's RegionAdd panel flow): Shells = Machine \u00b7 Directory; Toolwrights = Goal \u00b7 Bench (tend / setup) \u00b7 Model; Planner = Title \u00b7 Linear project. Delegate-from-a-shape uses the same intake with Goal prefilled and Branch/Where inherited from the parent session (folded under 'more'; L1 omits them for space).\nPULL REQUESTS: Filter box \u00b7 Refresh \u00b7 \u22ef. Plates (a PR sits in exactly one; first match wins): Needs you = a decision of YOURS is pending (changes requested on your PR, a lane's question, a merge you must unblock) \u00b7 Working = a live Tend lane or hand on it \u00b7 Yours = your open PRs \u00b7 Market = others' open PRs awaiting review that you could pick up (the prs feed's 'market') \u00b7 Drafts = draft PRs, folded by default; every plate header wears a chevron (down open, right folded) and its fold state is remembered per context with the workspace preferences. Line: #id (mono; the number is a GitHub link) \u00b7 title (click = open the desk tab in the focused pane; \u2318-click = new tab) \u00b7 \u22643 facts (CI mark \u2713/\u2715 as icons, review word, one Tend word; the rest on the desk; a fact is AMBER only when it is the reason the PR sits in Needs you, GREEN for a live Tend verb, muted otherwise) \u00b7 verb on hover (Watch / Review / Open / Fix) \u00b7 age. A PR with a stack folds its stacked PRs as children ('N stacked'); a PR with lanes/hands folds them as children ('N inside': fix lane \u00b7 review lane \u00b7 hand). Working rows wear a 2px green left rail.\nDESK (a PR as a tab of kind 'desk'): crumb Pull requests \u203a #id \u00b7 state \u00b7 GitHub \u2197 \u00b7 Watch/Review/Stop fixing \u00b7 split \u00b7 \u22ef ; body = fact chips (yours \u00b7 changes requested \u00b7 conflict \u00b7 N stacked) \u00b7 title \u00b7 author \u00b7 age \u00b7 branch \u2192 base \u00b7 step ledger CI / Review / Rebase / Land (dot hollow/half/full) with Auto merge switch on Land \u00b7 findings with the one-selection primitive (select rows \u2192 island Drop \u00b7 Edit; Dropped fold; Post) \u00b7 the lane's conversation or the composer whose primary press is the verb (Fix) \u2014 placeholder says what you write, the press says what happens.\nPLANNER / SHELLS / TOOLWRIGHTS: the same rows (ticket id as mono prefix; Plan / Linear \u2197 on hover), the same empty-state pattern (icon \u00b7 one line \u00b7 the + verb), no explanatory sentences on bench cards (facts as chips: main \u00b7 47 uncommitted \u00b7 129 ahead in neutral mono, not uppercase alarms).",
+   "page": "page-0"
+  },
+  {
+   "id": "h6-inbox",
+   "x": 600,
+   "y": 1400,
+   "w": 520,
+   "text": "6 \u00b7 INBOX, ARCHIVE, SETTINGS (page 1 Inbox)\nINBOX = a DAEMON FEED (new verbs: inbox.list / inbox.read {id} / inbox.readAll; unread state lives in the daemon per user, items ride the board stream) assembled from: session status (a question / RequestCard \u2192 needs you), context-provided items (a context's view-model may publish inbox rows, e.g. prs 'needs you'), run.returned on background workers, sessions.messages mail, delegation launch failures. One list of everything that needs you or came back, across contexts and machines: a session that NEEDS YOU (a question / RequestCard) \u00b7 a PR in Needs you (changes requested, conflict, failing gate you can fix) \u00b7 a background worker that RETURNED with a report \u00b7 MAIL a session sent you (sessions.send / the old card drawer) \u00b7 a FAILED launch. Row: unread dot \u00b7 kind icon (amber needs, green returned, accent mail, red failed) \u00b7 title \u00b7 what \u00b7 source crumb \u00b7 age (the ITEM's age \u2014 when it arrived \u2014 not the session's) \u00b7 hover: mark read \u00b7 open beside (a failed launch: Retry \u00b7 mark read). Click = open the item's target in the focused pane and mark read: the session, the PR desk, or for a failed launch the context page with its banner. Buckets: Today (since local midnight) / Earlier. Read items stay in All, muted, for 7 days, and leave Needs you at once. Header subtitle = 'N unread \u00b7 M need you' (M = unread items of kind needs-you or PR). Filters: Needs you / All (default All; the active filter is the quiet press, the other ghost); Mark all read. Empty: one muted line 'Nothing needs you' (Needs you) / 'Nothing yet' (All). No \u22ef on the Inbox header. The sidebar count = UNREAD (all kinds); the app-bar archive badge and per-card mail drawer go away. New plumbing \u2192 slice 3.\nARCHIVE = a context-page tab (from the sidebar foot or \u2318K 'Restore from archive'): rows grouped by context, search, Restore on hover (sessions.restore), titles are the goal (never the slot id; ids on hover/copy).\nSETTINGS = a page tab: Appearance System/Light/Dark \u00b7 Contexts directory (PathField) \u00b7 Phone (gateway on/off, pair code + QR, devices with revoke) \u00b7 Machines (pins, release) \u00b7 Keyboard shortcuts list. Changes apply instantly, no Cancel/Done.",
+   "page": "page-0"
+  },
+  {
+   "id": "h7-mobile",
+   "x": 1200,
+   "y": 1400,
+   "w": 520,
+   "text": "7 \u00b7 PHONE & TABLET (page 3)\nBreakpoints: \u22651100 desktop (sidebar + N panes) \u00b7 700\u20131100 tablet \u00b7 <700 phone. The phone app is the same React app served by the daemon (main-mobile.tsx) \u2014 one codebase, width rules.\nTABLET landscape: the full sidebar stays while only context pages are open (two fit); it folds to a 56px icon rail as soon as a session pane opens (drawn: T2 vs T1): wordmark T \u00b7 search (\u2318K) \u00b7 Inbox (unread dot) \u00b7 Home \u00b7 one icon per context (tap = open its page; counts, + and the \u22ef live on the page) \u00b7 foot: settings \u00b7 expand. A session pane = sheet + 340px chat column; the tool strip is the desktop strip in 40px cells with no key letters (drawn T1, T3). Portrait: sidebar is a slide-over (handle top-left, swipe from the edge); one pane (~820px wide, so the pane's <900px container rule stacks the sheet above the chat on a horizontal divider; drag; double-click 60/40).\nPHONE: Home = the sidebar as a screen (Jump to \u00b7 Inbox \u00b7 every section incl. Toolwrights \u00b7 rows 44px with chevrons; children fold under their parent exactly as in the sidebar); stack navigation Home \u2192 context page / Inbox / Archive / Settings / desk \u2192 session (back chevron; the context \u22ef becomes a sheet-style menu); those phone pages are NOT drawn \u2014 ledger; no splits, no detach, no drag-to-split. Session bar: back \u00b7 name + crumb \u00b7 state \u00b7 sheet toggle \u00b7 \u22ef (same verbs; long-press a row for the same menu). Sheet = full screen (pinch zoom, two-finger pan), touch tool strip 44px: select \u00b7 hand \u00b7 smart \u00b7 rect \u00b7 arrow \u00b7 pencil \u00b7 text \u00b7 \u22ef (the \u22ef sheet holds diamond, ellipse, line, eraser, colour, undo, redo; long-press rect = diamond/ellipse, long-press arrow = line), chat = bottom DRAWER (handle \u00b7 'N new' chip \u00b7 selection line \u00b7 one-line composer; pull up for the transcript). Jump to = full-screen search with Cancel. Pairing = code field + Pair, 'Scan the code instead'. Composer = pill (attach \u00b7 send), model/thinking chips under it; the OS keyboard pushes it up (dvh).\nTouch rules: rows/targets \u226544px; hover verbs move to the row's \u22ef; option cards \u226548px; islands \u226540px.",
+   "page": "page-0"
+  },
+  {
+   "id": "h8-states",
+   "x": 1800,
+   "y": 1400,
+   "w": 520,
+   "text": "8 \u00b7 STATES the build must cover (most are NOT drawn \u2014 build them from the kit and put them in the ledger for a designer round)\n\u2022 Empty context: icon \u00b7 one line ('No workers yet') \u00b7 the + verb. Empty Home: 'Add a context' press + the picker menu; a link to docs, no paragraph.\n\u2022 Loading: skeleton rows (kit SkeletonCard \u2192 SkeletonRow) where the new session lands while a spawn is in flight; the intake popover closes on success, a refusal prints under its fields.\n\u2022 Errors: one banner row (icon \u00b7 sentence \u00b7 Retry) at the top of the pane; never a red heading. Refusals from verbs = toast (4s) with the reason. Kill = confirm dialog naming the session ('The clone is kept').\n\u2022 Daemon lost: keep the last board dimmed + one banner with Retry (the 'stale' fixture); build skew = the same banner with the two versions.\n\u2022 Frames: provisioning / reconnecting / unreachable print as ONE row under the context's section header in the sidebar (spinner or red dot \u00b7 word \u00b7 Retry) and as the page's banner; sessions on an unreachable machine keep their rows, muted.\n\u2022 Pending context version: a small 'outdated' chip on the section header + 'Reload' in the section's \u22ef and in \u2318K (host.reload). Build failure: the banner with the compiler line folded.\n\u2022 Machine pin adrift: the section's \u22ef gains 'Release from <machine>' (host.release), disabled while sessions are alive, with the reason as a tooltip.\n\u2022 Resting session: hollow dot, muted row; Revive in \u22ef and as the stage's press: the pane shows the last transcript read-only and the composer is replaced by a Revive press (sessions.revive).\n\u2022 Unread: lives in the Inbox only (row dots + the sidebar chip count); sidebar rows and tabs wear state dots, never unread; an item is read on click or Mark read.\n\u2022 Terminal (shells): a pane tab of kind 'terminal' with the same header; attach failure = the banner + Retry inside the pane.\n\u2022 Detached window lost/closed by the OS = bring back silently.\n\u2022 CONFIRMS: Kill, Archive all resting (with the count), revoke a device. Nothing else confirms; Archive is reversible from the Archive page, shape deletes via \u2318Z on the sheet.",
+   "page": "page-0"
+  },
+  {
+   "id": "h9-plan",
+   "x": 2400,
+   "y": 1400,
+   "w": 520,
+   "text": "9 \u00b7 BUILD PLAN, GATES, LEDGER\nORDER (each slice: implement \u2192 gates \u2192 pixel check \u2192 simplify \u2192 codex review \u2192 commit \u2192 install/reload \u2192 prove live):\n0 Design system: tokens into ui/src/design-system.css @theme (S2_LIGHT as :root, S2_DARK under [data-appearance=dark]) \u2014 lib.py is the source of truth (the page-2 sheet is generated from it); --font-sans = Geist (fonts/faces.py holds the latin woff2 used by the drawings; ship the full Geist woff2 from vercel/geist-font in tend/ui/assets and @font-face it in design-system.css); names map 1:1: paper\u2192--color-paper, paper_deep\u2192--color-paper-deep, surface, card, ink, muted, faint, line\u2192--color-line, line_strong\u2192--color-line-strong, accent, accent_wash, accent_text, green, amber, red, red_wash, hover, selected, shadow\u2192--shadow-card, pop\u2192--shadow-pop; type utilities; kit pieces as utilities-only components in tend/ui (StateDot \u00b7 Chip (neutral \u00b7 amber \u00b7 red \u00b7 accent) \u00b7 Press (primary \u00b7 quiet \u00b7 ghost \u00b7 danger; md 28 / sm 24, labelled on page 2) \u00b7 IconButton \u00b7 Kbd \u00b7 Row \u00b7 SidebarSection/Row \u00b7 PaneTabs \u00b7 SessionHeader \u00b7 Trace \u00b7 UserTurn \u00b7 OptionCard \u00b7 SubagentRow \u00b7 Composer \u00b7 Menu \u00b7 Palette \u00b7 Island \u00b7 ToolStrip \u00b7 ZoomPill \u00b7 BoardTabs \u00b7 Presence \u00b7 LinkedCard \u00b7 InboxRow \u00b7 Banner \u00b7 Toast \u00b7 Confirm). A visual.html state 'kit' renders the page-2 sheet for the pixel check.\n1 Shell: sidebar + pane tree (extend workspace-layout.ts tab kinds), session header with every verb, \u2318K palette, drag/keys; Home = default layout. Rail/stage/app-bar search retired.\n2 Session surface: transcript, traces, option cards (RequestCard), subagent rows, composer, print line, queued/compacted, attachments.\n3 Contexts: workers rows + intake, prs lines/plates/children, desk on S2, planner/shells/toolwrights, inbox, archive, settings pages.\n4 Sheet: toggle + divider + dock + detached window; islands; presence; linked cards (click = open beside); delegate from shape; the detached dead-click fix first.\n5 Phone & tablet: width rules, rail, slide-over, drawer, touch strip.\n6 Delete styles.css and chat/chat.css; a ratchet test asserts no .css besides design-system.css; contexts' view sheets compile from utilities only.\nGATES: tend `bun test ui` + `bun run check-types` (root bun test hangs \u2014 known); brian-setup contexts typecheck + tests; no act() in tests; no new styles.css classes; logic in hooks/ports.\nPIXEL CHECK: slice 0 adds `playwright` as a devDependency and `scripts/shot.mjs` (`bun run shot <url> <out.png> [WxH]`, headless Chromium) so the check is one repo command; render the screen in the harness (visual.html fixtures for shell states, live.html for contexts) at the artboard's size, put the screenshot beside the artboard PNG, and compare by eye AND by measuring (getComputedStyle for sizes/colours). Match values exactly. Every mismatch or undesigned state goes in the LEDGER.\nREVIEWER (every slice, before it is called done): a separate reviewer agent \u2014 not the builder \u2014 opens the canvas AND the running app, walks every flow in h12 plus every control drawn on the slice's artboards, and compares the implementation with the drawings and the notes: is each flow reachable end to end, does every control do what h2\u2013h8 say, do the pixels match. It reports mismatches, not opinions. When a difference exists because the real app has something the artboards never considered (a state, a verb, a data shape, a constraint), the reviewer does two things at once: it takes the most honest decision it can \u2014 the one that honours the best possible UI/UX and keeps the user's flow whole \u2014 so the slice ships, and it brings the question to Brian in the ledger as an option list (what the app has \u00b7 what the drawing shows \u00b7 what was chosen and why \u00b7 the alternatives), never hidden inside the code. Brian's answer closes the ledger line; a changed answer becomes a fix on the next slice.\nLEDGER (tend/docs/redesign/ledger.md): one line per item \u2014 screen \u00b7 what differs or is missing \u00b7 why (not designed / impossible because \u2026 / conflicts with \u2026) \u00b7 what the designer needs to decide. When the ledger has entries, run a /design round on THIS canvas (extract \u2192 edit gen files \u2192 re-seed) before building further.\nLIVE: app = bun run tauri:build \u2192 quit \u2192 park old bundle \u2192 ditto \u2192 open; contexts = host.reload with the pending fingerprint (tend board \u2192 tend call host.reload). Branches: tend feature branch off main; brian-setup contexts on a branch, never push to origin main blind.",
+   "page": "page-0"
+  },
+  {
+   "id": "h10-decisions",
+   "x": 0,
+   "y": 2900,
+   "w": 520,
+   "text": "10 \u00b7 DECISIONS \u2014 all four of Brian's are ruled; the builder may take the lean on the rest and record it\nBRIAN RULED 2026-09-03: (1) skin = NEUTRAL \u2014 near-white paper (#f7f7f5) and near-black (#151517) as drawn; (4) board links click = A, open beside (page 4). (2) accent = indigo #5b63c9 in light, CHAMPAGNE #d9b477 in dark (accent_text #e3c58a, wash 14%) \u2014 lib.py S2_DARK carries it and every dark drawing now wears it; (3) font = GEIST \u2014 every drawing is set in it. The option sheets stay on page 2 as the record. Nothing on this list is open.\nBUILDER (lean in parentheses; the gap-check resolutions in h14 are also decided): keep Home as the remembered default layout (yes) \u00b7 sidebar collapses to icons \u2318B (yes) \u00b7 tab kinds = session \u00b7 desk \u00b7 terminal \u00b7 page (context / Inbox / Archive / Settings); boards never tabs (yes) \u00b7 one density, no compact switch (yes) \u00b7 kill = menu item + confirm (yes) \u00b7 PR lines everywhere, no tile mode (yes) \u00b7 tool-strip key hints only with a hardware keyboard, never on touch (yes) \u00b7 window's chat column by default (yes) \u00b7 two panes with sheets open side by side allowed, no auto-collapse (allow) \u00b7 children only under their parent in the sidebar, flat in \u2318K (yes) \u00b7 subagent row shows last turns + report, full transcript one Open beside away (yes) \u00b7 phone home = the sidebar list (yes) \u00b7 phone sheet = drawer (yes) \u00b7 top-bar icons on phone, no tab bar (yes) \u00b7 tablet portrait = horizontal divider (yes) \u00b7 pairing code first (yes) \u00b7 hand line (Caveat) kept, one per row (yes) \u00b7 'By state' grouping menu with state/branch/machine/none (yes) \u00b7 inbox filters Needs you / All (yes).\nOUT OF SCOPE: the audit canvas page 1 (files, editor, browser) \u2014 design only; the audit canvas page 2 versions B/C.",
+   "page": "page-0"
+  },
+  {
+   "id": "h11-gaps",
+   "x": 600,
+   "y": 2900,
+   "w": 520,
+   "text": "11 \u00b7 KNOWN GAPS \u2014 exists today, not drawn on Stage 2 (initial ledger; builder ports from the kit + h8 rules and flags each for a designer round)\n\u2022 The PR desk on Stage 2 tokens (structure = S1Desk on the audit canvas; slice 3) \u00b7 Phone: inbox, archive, settings, desk and the context \u22ef as full screens \u00b7 the thinking-level cycle moving from Tab to \u2325\u2191/\u2193 (composer) \u00b7 Settings page contents (only the phone dialog exists today: PhoneSettings pair/revoke/QR) \u00b7 Archive page (drawer today) \u00b7 frames/provisioning/unreachable rows \u00b7 pending-version chip + reload \u00b7 build-error banner \u00b7 machine pin adrift menu \u00b7 terminal attachment pane (shells) \u00b7 request cards with free text / Cancel \u00b7 queued steering rows \u00b7 compacted-context divider \u00b7 fork picker \u00b7 stash chips \u00b7 attachment chips \u00b7 diff annotations (DiffAnnotation.tsx: a note on a diff line \u2192 sessions.send) \u00b7 model menu with \u2605 default and thinking slider \u00b7 slash palette rows \u00b7 overview wall (F9) \u2014 retired in Stage 2, confirm \u00b7 detached-window title strip on macOS (native frame vs drawn strip) \u00b7 prs review-draft findings with one-selection (Drop/Edit/Dropped fold/Post) on S2 tokens \u00b7 prs Reviewing/Fixing/Post-review switches inside \u22ef (drawn only as a summary) \u00b7 planner/shells/toolwrights pages (only described) \u00b7 the Home-of-tiles/workspace overview persistence UI (layouts menu?) \u00b7 resting session read-only pane + Revive press \u00b7 dark variants for every S2 screen not drawn (derive from S2_DARK) \u00b7 narrow desktop (1000\u20131100px) between tablet and desktop rules \u00b7 keyboard-shortcut reference page \u00b7 empty states per context \u00b7 toasts/confirm dialogs \u00b7 the `worker:<uuid>` naming until the namer speaks (fix at the source: goal is the name) \u00b7 Linear \u2197 / GitHub \u2197 external-link presses on S2.\nRule: build these on the kit, keep them minimal, list them in the ledger with a one-line reason, and stop for a designer round before polishing.",
+   "page": "page-0"
+  },
+  {
+   "id": "h12-flows",
+   "x": 1200,
+   "y": 2900,
+   "w": 520,
+   "text": "12 \u00b7 USER FLOWS to prove live before calling a slice done\n1. Launch \u2192 Home restores the last layout; sidebar shows every context with counts; frames render as rows.\n2. Sidebar row click \u2192 session opens in the focused pane; \u2318-click \u2192 new tab; drag to right edge \u2192 split; drag onto a strip \u2192 tab; \u2318W closes; \u23181/2 focuses panes.\n3. Header: rename inline (Enter/Esc), \u22ef archive (row leaves, appears in Archive page), kill (confirm), revive a resting one, move to another context, copy id.\n4. Chat: send; \u21e7Enter; Esc aborts; Tab queues while running; option cards answer a pi question; fork from a user turn; attach by paste; model \u2605 default; thinking slider; print line facts.\n5. Delegate a background worker from the chat \u2192 subagent row appears; open it; steer it; it returns \u2192 row shows returned + the inbox gets a row; the sidebar shows it under the parent.\n6. Sheet: toggle; draw; select \u2192 island; Esc clears; divider drag; drag the sheet out \u2192 window; dock; bring back; link a shape (island) \u2192 card; click card \u2192 opens beside; delegate from a box \u2192 intake prefilled \u2192 linked at spawn.\n7. Workers page: By state groups; New worker intake \u2192 delegate; row hover verbs; children fold.\n8. Pull requests: plates; Filter; Watch/Review/Open on hover; stack + lanes fold; open a desk tab; Fix from the desk; Auto merge switch; findings selection \u2192 Drop/Edit/Post.\n9. Inbox: needs-you and returned rows; open beside; mark read; count matches the sidebar.\n10. \u2318K: jump to a session/PR, run Split right, New worker\u2026, Reload contexts, Restore from archive.\n11. Tablet (1180\u00d7820, 820\u00d71180) and phone (390\u00d7844) in the harness: rail, slide-over, drawer, touch strip, pairing.\n12. Dark appearance for all of the above; light/dark swap is tokens only.",
+   "page": "page-0"
+  },
+  {
+   "id": "h14-gapcheck",
+   "x": 2400,
+   "y": 3100,
+   "w": 520,
+   "text": "14 \u00b7 GAP-CHECK RESOLUTIONS (a fresh reader's 36 findings, each decided and folded into the notes above)\nTab kinds = session \u00b7 desk \u00b7 terminal \u00b7 page (context / Inbox / Archive / Settings); boards never (h2, h10). A detached window belongs to one session; a linked-card click inside it opens in the MAIN window (h4). Open-beside for linked cards is DECIDED for the build; B/C wait for q-l1 (h4). Sidebar inbox chip = unread, all kinds (h6; drawings fixed to 5). Counts: section = top-level sessions, subtitle = 'N sessions \u00b7 M inside \u00b7 K live', PR subtitle = open PRs incl. Drafts (h5; drawings fixed). Two sheet panes side by side: allowed, no auto-collapse (h10). Island verbs per selection kind (h4). Delegate-from-shape = the same intake, Branch/Where inherited (h5). Context \u22ef generic vs prs items (h5). Key hints only with a hardware keyboard (h4). Conditional menu items Revive / Open in a window (h3). Tool letters mapped (h4). Detach gesture = verb or drag to the window edge (h4). Display name from Tauri, fallback wording (h4). Inbox = daemon feed + inbox.list/read/readAll (h6). '+ N more' = 6 rows then expand in place (h2). Home click replaces the tree (h2). Machines foot \u2192 Settings \u203a Machines (h2). PR title click = desk tab, \u2318-click new tab (h5). Plates defined, one PR one plate (h5). State words \u2194 dots (h1). Esc follows focus, never leaves the pane (h3). Tab queues only in the composer while a run is live (h3). Section \u22ef on hover/right-click (h2). Every + = an intake from the action's schema (h5). Archive all resting = loop + confirm (h5, h8). Sheet orientation = pane container query (h4). Phone home folds children and lists every section (h7; drawing fixed). Phone inbox/archive/settings/desk/\u22ef = full screens, in the ledger (h7, h11). Wake = Revive; resting = read-only + Revive press (h8). Gone card verbs (h4). Confirms: kill, archive-all, revoke device; undo = sheet \u2318Z only (h8). Pixel check = `bun run shot` added in slice 0 (h9). Token names 1:1 from lib.py, lib.py wins (h9).\nSecond pass closed: key hints (h10), tab-kind spelling (h8/h10), sheet orientation <900px pane (h4/h7), section \u22ef = page \u22ef with Open page (h2), Wake wording (h11), detached caption (page 4), Tab idle behaviour + thinking cycle \u2192 \u2325\u2191/\u2193 (h3, ledger), island caption (page 1), '+ N more' excludes children (h2), plate fold state remembered (h5).\nThird pass closed (30): kit tab of kind board \u2192 terminal; PR sidebar rows = PRs with their own rule + count 12 (h2); row budget 6/4 top-level (h2); 'K live' defined + subtitle fixed (h5); phone PRs 25 open + Drafts (h5); queued/gone dots drawn, returned = dot + \u2713 (kit, h1); unread = Inbox only (h1, h8); UI word Board, spec word sheet, one binding + bare-letter scope (h1, h3); S M L B defined (h4); glossary (h1); sheet/window glyph drawn on desktop rows (h2); Inbox default All, buckets, read items, empty, failed-launch verbs, item age (h6); plate chevrons everywhere (h5); fact colours (h5); focus/hover/disabled + pane ring exception (h1); prs has no + (h2); pane numbering + palette names + no-matches (h2); palette sections on phone (drawn); touch strip \u22ef (h7); tablet rail rule (h7); one placeholder rule (h3); option-card letters (h3); open-beside details in h4 + L2 header fixed; Caveat exceptions (h1); drop label = verb only (h2); \u2318\\ printed once; Default model value + Copy path on remote + tab icons per kind + first sheet + 60/40 + island count (h4, h5).\nFourth pass closed (25): h0 page map rewritten for the split; placeholder 'Message\u2026' now in every drawing (board, kit, L2); L2 link chip moved into the header crumb, order board \u203a box, no words (h4); returned dot rule + kit swatch (h1); plate style unified (chevron \u00b7 12px/500) on Workers, PRs, Inbox (h1); phone PR section 12 + 4 rows (drawn); tablet tool strip = 40px cells, no letters (h7); sheet toggle = shapes icon 'Board \u00b7 B' everywhere, pen icon retired (h3); text/arrows do not link in Stage 2 (h4, L1 panel removed); one kit inventory (h9 = page 2); island on a box with text shows Delegate\u2026 \u00b7 Link\u2026 (drawn); linked card carries the title (drawn); print line drawn + specified (h3); phone palette order Actions first (drawn); real tool icons on the touch strip (drawn); option-card radio + answered state (h3, page 2); Inbox row kinds obey h6 (drawn); subtitles defined (h5, h6); selection chip = 'N selected' (h3); pages scroll, plates stick (h5); \u2318B rail = tablet rail (h2); intake foot (h5); desk pointer + ledger (h5, h11); read rows muted (drawn).\nCorrections: DetachedBoardWindow is ui/src/DetachedBoardWindow.tsx; the link picker is ui/src/boards/LinkPicker.tsx (page-4 line numbers are approximate pointers); the workspace tree persists through ui/src/board-preferences.ts.",
+   "page": "page-0"
+  },
+  {
+   "id": "h13-harness",
+   "x": 1800,
+   "y": 2900,
+   "w": 520,
+   "text": "13 \u00b7 HARNESS RECIPES (verified 2026-09-02)\n\u2022 `bun run dev --port 5199` from tend/ serves ui/: visual.html?state=<name>&layout=nested (fixture states in ui/src/visual-fixtures.ts; without layout= Home is empty), live.html (real daemon over the socket; needs TEND_BUILD_ID == the running daemon's build or it refuses), mobile.html?unpaired (phone app on the socket, dev only).\n\u2022 Build skew workaround without touching the tree: a vite config outside the repo whose 'pre' transform rewrites TEND_BUILD_ID in src/wire-vocabulary.ts; run it with `bun run dev --config <path> --port 5198` (the repo's vite; node_modules must resolve beside the config).\n\u2022 Headless screenshots: node + playwright (the Playwright MCP may be busy with another session's Chrome). Each browser context starts with an empty workspace: add contexts via the 'Add a context' menu items first. Live titles change; click with {force:true} when the list re-renders.\n\u2022 THE ARTBOARDS LOCALLY (the pixel reference): `cd tend/docs/redesign/design && for g in gen_s1 gen_s2 gen_inbox gen_board gen_explore gen_mobile gen_links gen_s2kit gen_options gen_brass gen; do python3 $g.py; done` writes every *.dc.html beside the generators (they are not checked in). Each renders standalone: `python3 -m http.server 8765` in that folder, then `bun run shot http://localhost:8765/Main.dc.html Main.png 1440x900` (frame size per artboard = w\u00d7h in canvas.json; support.js 404 is harmless; the hand font Caveat loads from Google Fonts, so allow network). Measure the artboard PNG against the app screenshot, and read the numbers from lib.py + the gen file when a PNG is ambiguous.\n\u2022 Dark without changing settings: document.documentElement.dataset.appearance = 'dark'.\n\u2022 Contexts go live via host.reload, not daemon bounces; after an install, contexts sit in 'pending' until reloaded.\n\u2022 Auto-mode classifier blocks kill/lsof, heredoc scripts and bare node_modules/.bin runs \u2014 write files with the Write tool and use `bun run` scripts.",
+   "page": "page-0"
+  },
+  {
+   "id": "s2-what",
+   "x": 3040,
+   "y": 0,
+   "w": 460,
+   "text": "STAGE 2 \u2014 REIMAGINE: ONE MULTIPLEXER\nThe model today: Home (tiles of contexts) \u2192 stage (one session) + rail. Two multiplexers that don't meet: contexts split, sessions cannot.\nThe model here: SIDEBAR (navigator: contexts as sections, sessions as rows, Inbox, Home) + STAGE OF PANES. A pane holds TABS; a tab is a session (chat/board/desk) OR a context page (Workers, Pull requests). So a worker beside its PR desk, two workers side by side, Workers list beside a chat \u2014 all the same gesture.\nSplit: drag a sidebar row or a tab to a pane edge \u00b7 \u2318\\ \u00b7 the \u22ef menu \u00b7 the palette. Home is just the default pane layout (Workers | Pull requests), remembered per workspace.",
+   "page": "page-1"
+  },
+  {
+   "id": "s2-header",
+   "x": 3040,
+   "y": 480,
+   "w": 460,
+   "text": "PANE + SESSION HEADER\n\u2022 Pane tab strip: icon \u00b7 name \u00b7 state dot \u00b7 \u00d7 ; + adds a tab; split and \u22ef at the strip's end.\n\u2022 Session header inside the pane: name (inline rename) \u00b7 crumb line (Workers \u00b7 dev-brian \u00b7 monorepo/main \u00b7 Kimi K3 \u00b7 2h) \u00b7 state \u00b7 board \u00b7 \u22ef (Rename, Split right/down, Open board, Move to\u2026, Copy id, Archive, Kill). Every verb, everywhere the session is.\n\u2022 The right pane shows a worker that NEEDS YOU: the agent's options are CARDS you press \u2014 the card is the answer (no repeated button row; ruled 2026-09-02). The agent's lean wears a small chip.",
+   "page": "page-1"
+  },
+  {
+   "id": "s2-contexts",
+   "x": 3040,
+   "y": 1020,
+   "w": 460,
+   "text": "CONTEXTS AS PANES (page's second row)\n\u2022 Workers = a list: dot \u00b7 name \u00b7 state word \u00b7 hand line \u00b7 chips \u00b7 age \u00b7 hover verbs (rename, open beside, \u22ef). Grouped Live / Resting. 'Group' switches to by-branch or by-machine.\n\u2022 Pull requests = the same line grammar with plates; a Filter box in the pane header; Reviewing/Fixing summarised in the subtitle, switched in \u22ef. STACKED PRs stay: a parent row folds its stack (chevron \u00b7 N stacked) and the children print as indented rows with a tree line \u2014 the roster grammar you ruled for nested cards.\n\u2022 The prs settings bar, NO PROJECT, and the 20 blue verbs are gone; the desk (#3075) is a tab in the same pane.",
+   "page": "page-1"
+  },
+  {
+   "id": "s2-palette",
+   "x": 3040,
+   "y": 2040,
+   "w": 460,
+   "text": "\u2318K PALETTE\nOne jump for sessions, PRs, plans and verbs. Typed 'split' \u2192 Split right / Split down / Move to pane / Open beside <session>. \u2318\u21b5 = open beside. This is where 'Reload all contexts', 'Add a context', 'Restore from archive' live instead of the app bar.",
+   "page": "page-1"
+  },
+  {
+   "id": "s2-intake",
+   "x": 3040,
+   "y": 2260,
+   "w": 460,
+   "text": "NEW WORKER INTAKE\n'+ New worker' opens a popover: Goal (becomes the name until the namer speaks) \u00b7 Repository \u00b7 Branch (fresh clone / reuse spare) \u00b7 Model \u00b7 Where (machine). \u2318\u21b5 starts. No more 'worker:<uuid> \u00b7 interactive' cards (W3).",
+   "page": "page-1"
+  },
+  {
+   "id": "s2-drag",
+   "x": 3040,
+   "y": 3060,
+   "w": 460,
+   "text": "DRAG TO SPLIT\nA sidebar row carried over a pane edge washes the half it will take and names the drop ('Split right'); over a tab strip it adds a tab. Same gesture for tabs between panes. Keyboard: \u2318\\ split right, \u2318\u21e7\\ split down, \u2318W close tab, \u23181\u20269 focus pane.",
+   "page": "page-1"
+  },
+  {
+   "id": "s2-q1",
+   "x": 3040,
+   "y": 3340,
+   "w": 460,
+   "text": "q1 SIDEBAR vs TILES \u2014 Stage 2 replaces the Home-of-tiles with a sidebar navigator + panes. Is Home-as-tiles something you want to keep as the default pane layout (drawn: Workers | Pull requests) \u2014 or does the sidebar make Home unnecessary?\nLean: keep 'Home' as a remembered pane layout, not a separate mode.",
+   "page": "page-1"
+  },
+  {
+   "id": "s2-q2",
+   "x": 3040,
+   "y": 3560,
+   "w": 460,
+   "text": "q2 WARM or NEUTRAL \u2014 Stage 2 is drawn on a neutral paper (#f7f7f5 / #151517) with a muted indigo accent, closer to Linear/Cursor. Stage 1 keeps Tend's warm paper + brass dark. Which skin? Lean: neutral light, warm-dark brass is fine \u2014 decide by living in both for a day.",
+   "page": "page-1"
+  },
+  {
+   "id": "s2-q3",
+   "x": 3040,
+   "y": 3760,
+   "w": 460,
+   "text": "q3 RESOLVED (h2/h10): tab kinds = session \u00b7 desk \u00b7 terminal \u00b7 page (context / Inbox / Archive / Settings). Boards are NOT tabs: a board lives inside its session's pane behind one sheet toggle.",
+   "page": "page-1"
+  },
+  {
+   "id": "s2-q4",
+   "x": 3040,
+   "y": 3960,
+   "w": 460,
+   "text": "q4 THE RAIL \u2014 gone in Stage 2 (the sidebar is the rail, always). Do you want the sidebar to collapse to icons (\u2318B) for a full-width two-pane stage? Lean yes.",
+   "page": "page-1"
+  },
+  {
+   "id": "s2-board",
+   "x": 3540,
+   "y": 4080,
+   "w": 460,
+   "text": "THE BOARD IN STAGE 2 \u2014 RULED 2026-09-02: board and chat stay together, and no wordy switch\n\u2022 The board is the session's SHEET, never a tab of its own. ONE toggle in the session header (the sheet icon, \u2318\u21e7B) opens it beside the chat inside the same pane; a draggable divider sets how much of each you see (all the way = the chat is a narrow column, drawn). One header, one tab, one name: close the tab and both go; move the tab and both move; nothing to drag into another pane, so the sheet can never drift from its session.\n\u2022 The sheet IS the pane: the dot grid lives only inside it; boards tabs, zoom, tool strip and the selection island float as islands and stay small (B1, B3).\n\u2022 Selection island in words: count \u00b7 colour swatches \u00b7 S M L B \u00b7 Duplicate \u00b7 Delete, plus Link\u2026 on an unlinked box (Open beside \u00b7 Relink \u00b7 Unlink when linked; Delegate\u2026 on an unlinked box with text) \u2014 the full rule is h4 on page 0. Esc clears the selection, never the pane (B2).\n\u2022 Agent presence: a dashed amber outline + a hand label 'pi \u00b7 rewording the question' on the shape it is editing; the chat prints the same board.patch as a trace row.\n\u2022 A linked session is a CARD on the sheet (name \u00b7 dot+word+age \u00b7 hand line) \u2014 the board-1 primitive.\n\u2022 The selection rides with the next message (chip in the chat column); in Board view alone a small composer floats on the sheet.",
+   "page": "page-1"
+  },
+  {
+   "id": "s2-detached",
+   "x": 3540,
+   "y": 5100,
+   "w": 460,
+   "text": "DETACHED \u2014 the sheet on another monitor (your standing use case)\nKept, with the tether drawn, not written:\n\u2022 Drag the sheet out of the app (or \u22ef \u2192 Open in a window). The window belongs to exactly ONE session: its title strip wears the session name, machine, state dot and the sheet name; it can never hold another session's sheets. It carries the same narrow chat column, so the second monitor is self-sufficient.\n\u2022 In the main window the sheet toggle wears a window glyph and a DOCK at the pane's edge holds the sheet icon; hover says where it is, click brings it back. The sidebar row wears the same glyph. No sentence strip.\n\u2022 Closing the window = bring back. Closing the session tab closes its window. Rename/archive/kill flow through \u2014 the window follows the session.\nq-b4 Should the window's chat column be there by default (drawn) or collapsed to the dock until you pull it? Lean drawn.",
+   "page": "page-1"
+  },
+  {
+   "id": "s2-menus-inbox",
+   "x": 3040,
+   "y": 7140,
+   "w": 460,
+   "text": "CONTEXT \u22ef MENU + INBOX\n\u2022 The \u22ef on a context page (and the same menu on its sidebar section, with 'Open page' in place of 'Close tab') holds the context's settings and rare verbs, never row verbs: Workers = Default model (contexts.configure, shown with the current value) \u00b7 Machine (pin: release / move when adrift) \u00b7 Reload context (only when a version is pending; wears 'outdated') \u00b7 Archive all resting \u00b7 Reveal in Finder (Copy path on a remote machine) \u00b7 Close tab. Pull requests adds Reviewing \u00b7 Fixing \u00b7 Post review (Agent decides / Auto post / Ask me) \u00b7 Refresh. Values print beside the label in mono.\n\u2022 'By state \u25be' on Workers = the grouping menu: state (Live / Resting, default) \u00b7 branch \u00b7 machine \u00b7 none.\n\u2022 INBOX (own artboards): everything that needs you or came back \u2014 a session's question, a PR needing you, a returned background worker's report, mail a session sent, a failed launch. Unread dot \u00b7 kind icon \u00b7 title \u00b7 what \u00b7 source crumb \u00b7 age; hover: mark read \u00b7 open beside; filters Needs you / All; Mark all read. The sidebar count is the unread count; it replaces the archive badge and the per-card mail drawer.",
+   "page": "page-1"
+  },
+  {
+   "id": "s2-subagents",
+   "x": 3040,
+   "y": 6120,
+   "w": 460,
+   "text": "BACKGROUND WORKERS \u2014 subagents in the chat, children everywhere else\n\u2022 In the frontline chat a delegation prints as a SUBAGENT ROW where it happened: chevron \u00b7 name \u00b7 dot+word \u00b7 age \u00b7 the child's hand line \u00b7 Open beside \u00b7 \u22ef. Open it and the child's last turns fold out with their own steer line; a NEEDS-YOU child folds out its option cards so you answer in place; a returned child prints 'returned \u00b7 summary' and its report folds above. The header wears '3 inside'.\n\u2022 In the SIDEBAR and the CONTEXT LISTS a parent folds its children as indented rows with a tree line (chevron \u00b7 'N inside'), exactly the stacked-PR grammar: Extract Sprint \u203a rank worker \u00b7 deadline worker; #3268 \u203a fix lane. Same rows, same dots, same verbs on hover.\n\u2022 A child is still a session of its own: its row opens it in a pane like any other; the subagent row is the parent's view of it.\nq-s1 Where does a child live in the sidebar \u2014 under its parent only (drawn) or also flat in the section with a '\u21b3 parent' hint? Lean under the parent, flat only in Jump to.\nq-s2 Does the child's whole transcript stream into the parent chat when opened (drawn: last turns), or only its report? Lean last turns + report; the full transcript is one 'Open beside' away.",
+   "page": "page-1"
+  },
+  {
+   "id": "s2-board-q",
+   "x": 3540,
+   "y": 4620,
+   "w": 460,
+   "text": "q-b1 RULED: one session pane, one sheet toggle + a divider \u2014 a board is never a free tab, and no Chat/Board/Both switch (you: three-option toggles are a patch).\nq-b2 Dropped: with the divider there is no 'board alone' mode, so no floating composer; the chat column just gets narrow.\nq-b3 RESOLVED (h4): key hints print only when a hardware keyboard is present, never on touch.\nq-b5 RESOLVED (h10): two session panes with their sheets open side by side are allowed; nothing auto-collapses \u2014 you drag dividers or close a sheet yourself.",
+   "page": "page-1"
+  },
+  {
+   "id": "s2-q5",
+   "x": 3040,
+   "y": 4140,
+   "w": 460,
+   "text": "q5 ORDER OF WORK \u2014 (a) Stage 1 first, then Stage 2 on top; (b) straight to Stage 2 (the pane model is an app-shell change; the kit changes ride along); (c) Stage 1 kit + Stage 2 shell in one arc.\nLean (b): most Stage 1 fixes are the same components Stage 2 needs, and the pane model is the thing you actually asked for.",
+   "page": "page-1"
+  },
+  {
+   "id": "kit-what",
+   "x": 2640,
+   "y": 0,
+   "w": 460,
+   "text": "STAGE 2 \u2014 DESIGN SYSTEM\nOne sheet, both appearances, every piece the shell is built from. Values are the ones the drawings use (lib.py S2_LIGHT / S2_DARK), meant to become the @theme tokens of design-system.css and the utilities of tend/ui.\n\u2022 Colour by ROLE: paper \u00b7 paper-deep \u00b7 surface \u00b7 card \u00b7 ink \u00b7 muted \u00b7 faint \u00b7 line 8% \u00b7 line-strong 14% \u00b7 accent \u00b7 green \u00b7 amber \u00b7 red (+ washes). Nothing else. Chrome never uses accent for outlines; accent = focus, links, the inbox count, the selection on the sheet.\n\u2022 Type: system sans 11\u201315px; mono 11px for ids/branches/machines/ages; Caveat 15px only for the agent's own words. Eyebrows 11/600 tracked.\n\u2022 Radius ladder 4\u219212 by role; 4px spacing step.\n\u2022 One state-dot language across sidebar, tabs, rows, headers and board cards.",
+   "page": "page-2"
+  },
+  {
+   "id": "kit-kit",
+   "x": 2640,
+   "y": 420,
+   "w": 460,
+   "text": "WHAT THE KIT EXPORTS (tend/ui, utilities only) \u2014 the same list as h9 on page 0\nStateDot \u00b7 Chip (neutral \u00b7 amber \u00b7 red \u00b7 accent) \u00b7 Press (primary \u00b7 quiet \u00b7 ghost \u00b7 danger; md 28px \u00b7 sm 24px) \u00b7 IconButton \u00b7 Kbd \u00b7 Row \u00b7 SidebarSection \u00b7 SidebarRow \u00b7 PaneTabs \u00b7 SessionHeader \u00b7 Trace \u00b7 UserTurn \u00b7 OptionCard \u00b7 SubagentRow \u00b7 Composer (with the print line) \u00b7 Menu \u00b7 Palette \u00b7 Island \u00b7 ToolStrip \u00b7 ZoomPill \u00b7 BoardTabs \u00b7 Presence \u00b7 LinkedCard \u00b7 InboxRow \u00b7 Banner \u00b7 Toast \u00b7 Confirm. Every piece is utilities inline on top of the @theme tokens; contexts import them from tend/ui.",
+   "page": "page-2"
+  },
+  {
+   "id": "kit-q1",
+   "x": 2640,
+   "y": 700,
+   "w": 460,
+   "text": "q-k1 FONT \u2014 RULED 2026-09-03: Geist (B), embedded as a latin woff2 in every drawing; options below: A system sans \u00b7 B Geist \u00b7 C Inter \u00b7 D IBM Plex Sans. Original question: system sans (SF on Mac) as drawn, or a chosen face (Geist/S\u00f6hne-like) for a more Linear feel? Lean system: it is what Cursor and Linear ship on macOS anyway and it costs nothing.",
+   "page": "page-2"
+  },
+  {
+   "id": "kit-q2",
+   "x": 2640,
+   "y": 860,
+   "w": 460,
+   "text": "q-k2 ACCENT \u2014 RULED 2026-09-03: indigo #5b63c9 light \u00b7 champagne #d9b477 dark (B, with the brass sheet's champagne); options below: A indigo both \u00b7 B indigo light / brass dark \u00b7 C Tend blue light / brass dark \u00b7 D ink, no hue. Original question: the muted indigo #5b63c9 / #8087e6 drawn here, or carry Tend's blue #2653c5 (light) and brass (dark) into the neutral skin? Lean: keep brass in dark (it is Tend), swap light to the indigo.",
+   "page": "page-2"
+  },
+  {
+   "id": "kit-q3",
+   "x": 2640,
+   "y": 1020,
+   "w": 460,
+   "text": "q-k3 DENSITY \u2014 rows are 38\u201342px and presses 28px (Linear-ish). Cursor is denser (32px rows). One density, or a compact switch? Lean one density, no switch.",
+   "page": "page-2"
+  },
+  {
+   "id": "m-what",
+   "x": 2900,
+   "y": 0,
+   "w": 460,
+   "text": "PHONE & TABLET \u2014 the same shell, folded by width\n\u22651100px desktop: sidebar + N panes, sheet beside the chat (vertical divider).\n700\u20131100px tablet: landscape = sidebar folds to a 56px icon rail, 1\u20132 panes, sheet beside the chat; portrait = sidebar is a slide-over (handle top-left), one pane, the sheet stacks ABOVE the chat on a horizontal divider.\n<700px phone: one pane, stack navigation (Home \u2192 session), no splits, no detach. The sidebar IS the home screen; the sheet fills the screen and the chat becomes a bottom drawer; Jump to is a full-screen search.\nSame tokens, same pieces (rows, dots, chips, header, composer). Touch: rows 44px, islands 44px, composer 48px.",
+   "page": "page-3"
+  },
+  {
+   "id": "m-phone",
+   "x": 2900,
+   "y": 400,
+   "w": 460,
+   "text": "PHONE\n\u2022 Pair: code field + Pair, or scan; nothing else on the screen.\n\u2022 Home = the sidebar as a list: Jump to \u00b7 Inbox \u00b7 sections (icon \u00b7 name \u00b7 machine \u00b7 count \u00b7 +) \u00b7 rows (dot \u00b7 name \u00b7 sheet glyph if it has one \u00b7 age \u00b7 chevron). Today's context cards, uppercase chips and 'Reload all contexts' go.\n\u2022 Context page (Pull requests): plates + lines, filter, refresh and \u22ef in the bar.\n\u2022 Session: bar = back \u00b7 name + crumb \u00b7 state \u00b7 sheet toggle \u00b7 \u22ef (the same verbs as the desktop); composer is a pill with attach + send, model/thinking chips under it.\n\u2022 Sheet: the toggle fills the screen with the sheet (scaled, pinch to zoom); the chat is a drawer at the bottom \u2014 handle, 'N new' chip, selection line, a one-line composer; pull it up for the transcript. A touch tool strip (44px) sits above the drawer. Same tether: the bar is still the session's.\n\u2022 Jump to: full-screen search, sections Sessions / Actions, Cancel.",
+   "page": "page-3"
+  },
+  {
+   "id": "m-tablet",
+   "x": 2900,
+   "y": 900,
+   "w": 460,
+   "text": "TABLET\n\u2022 Landscape: two context panes fit (Workers | Pull requests) with the sidebar open; with a session open the sidebar folds to an icon rail (inbox dot, contexts, \u2318K) and the pane holds sheet + a 340px chat column.\n\u2022 Portrait: the sidebar slides over (handle top-left of the pane); the sheet stacks above a 300px chat with a horizontal divider you can drag; the tool strip stays at the sheet's bottom edge.\n\u2022 Detach to a window does not exist on tablet or phone \u2014 the dock/glyph never appears there.",
+   "page": "page-3"
+  },
+  {
+   "id": "m-q",
+   "x": 2900,
+   "y": 1260,
+   "w": 460,
+   "text": "QUESTIONS\nq-m1 Phone Home = the sidebar list (drawn) \u2014 or keep a context-cards home and make the list a second level? Lean list: one navigation model on every width.\nq-m2 Phone sheet = full screen + chat drawer (drawn) \u2014 or two swipeable pages (chat \u21c4 sheet)? Lean drawer: the tether stays visible.\nq-m3 Bottom tab bar (Home \u00b7 Inbox \u00b7 Search) vs top-bar icons (drawn)? Lean top icons on phone since Home is one screen deep; revisit if the phone grows more roots.\nq-m4 Tablet portrait: horizontal divider (drawn) vs the phone drawer? Lean divider \u2014 the portrait tablet has the height.\nq-m5 Pairing: keep code entry first (drawn) or QR first? Lean code first; QR needs the camera permission dance.",
+   "page": "page-3"
+  },
+  {
+   "id": "l-facts",
+   "x": 1160,
+   "y": 0,
+   "w": 460,
+   "text": "BOARD LINKS \u2014 what the code says (tend/src, ui/src/boards)\n\u2022 A link is exactly one thing: BoardLink = { session } on every shape kind (board-geometry.ts:26). No card, worker-slot or URL targets.\n\u2022 Made three ways: the island's Link picker (ui/src/boards/LinkPicker.tsx; the island's Open button is BoardCanvas.tsx:2292), the agent's board.patch link/unlink op (session-boards.ts:557), or at spawn \u2014 sessions.spawn { link: {board, shape} } validated before launch and written in the same state-document commit as the session (session-host.ts:1505, :1600). No 'future worker' marker: a shape is linked only once a session exists.\n\u2022 The canvas draws a linked box as a CARD (title \u00b7 session name \u00b7 dot+word \u00b7 hand line) from the live snapshot; text/arrows get a glance mark; a session gone from the snapshot greys to 'gone' until a hand unlinks.\n\u2022 A link grants authority: a linked session may read and draw on that board (session-boards.ts:200, :225).\n\u2022 CLICK ALREADY NAVIGATES: the card is role=link, click \u2192 openFocus(home context, session) (BoardCanvas.tsx:1694 \u2192 App.tsx:2101). Enter opens the single selected linked shape. BUT it replaces the stage \u2014 the board disappears behind the session, which is the 'another flow' you feel. And in a detached board window the click is DEAD: ui/src/DetachedBoardWindow.tsx:225 never passes onOpenSession (bug). Line numbers on this page are approximate pointers.",
+   "page": "page-4"
+  },
+  {
+   "id": "l-a",
+   "x": 1160,
+   "y": 560,
+   "w": 460,
+   "text": "A \u00b7 OPEN BESIDE (lean)\nClick a linked card \u2192 the worker's pane opens to the right of the sheet (split), the card wears an accent ring while that pane is open, the opened pane's header wears the link chip (shapes glyph \u00b7 board \u203a box) that jumps back to the shape. The board never leaves. Enter does the same; \u2318-click opens it as a tab instead. In a detached window the click opens the session in the MAIN window's focused pane (the window keeps belonging to one session).",
+   "page": "page-4"
+  },
+  {
+   "id": "l-both",
+   "x": 1160,
+   "y": 1140,
+   "w": 460,
+   "text": "BOTH DIRECTIONS + DELEGATE FROM A SHAPE (anatomy sheet)\n\u2022 The session header wears a chip 'diagram-proof \u203a rank by project' when the session is linked on a board; clicking it opens the board sheet and selects the shape. The link reads both ways.\n\u2022 A NOT-linked shape's island offers Delegate\u2026 \u2192 the New-worker popover with the goal prefilled from the shape's text; the spawn links at spawn (SpawnLink already exists). Link\u2026 keeps today's picker for an existing session.\n\u2022 States drawn: working \u00b7 needs you \u00b7 resting \u00b7 gone; hover; selected; ring while open beside; presence label when the agent is editing it.",
+   "page": "page-4"
+  }
+ ],
+ "launch": {
+  "view": "canvas",
+  "page": "page-0"
+ }
+}

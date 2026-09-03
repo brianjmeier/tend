@@ -199,7 +199,11 @@ const decodeContext = (value: unknown): WireContext => {
   if (!isRecord(value)) refuse()
   const record = value
   for (const key of Object.keys(record)) {
-    if (!(CONTEXT_REQUIRED_KEYS as readonly string[]).includes(key) && key !== "defaults") {
+    if (
+      !(CONTEXT_REQUIRED_KEYS as readonly string[]).includes(key) &&
+      key !== "defaults" &&
+      key !== "boards"
+    ) {
       refuse()
     }
   }
@@ -232,6 +236,9 @@ const decodeContext = (value: unknown): WireContext => {
   return {
     ...(Object.hasOwn(record, "defaults")
       ? { defaults: decodeDefaults(record.defaults) }
+      : {}),
+    ...(Object.hasOwn(record, "boards")
+      ? { boards: decodeBoards(record.boards, "context.boards", () => refuse()) }
       : {}),
     id: expectString(record.id),
     title: expectString(record.title),

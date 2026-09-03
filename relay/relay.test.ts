@@ -91,6 +91,15 @@ const carriedRequest = (core: RelayCore, ticket?: string): Promise<Response> => 
   return core.carry(request, route, "192.0.2.1", ticket)
 }
 
+describe("relay liveness", () => {
+  test("an authenticated endpoint receives an acknowledgement for its exact probe", async () => {
+    const world = await relayCoreWorld()
+    await world.session.control(JSON.stringify({ t: "ping", nonce: 17 } satisfies RelayControl))
+    expect(world.sent.at(-1)).toEqual({ t: "pong", nonce: 17 })
+    world.core.stop()
+  })
+})
+
 describe("relay core refusals", () => {
   test("a non-empty allowed-homes pin refuses strangers while included, empty, and absent pins accept", async () => {
     const refused = await relayCoreWorld({ allowedHomes: [HOME_B] })

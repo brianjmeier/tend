@@ -725,3 +725,47 @@ test("caller abort does not hide failure to cancel an accepted response body", a
   ).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
   expect(cancelCalls).toBe(1)
 })
+
+test("a context's own boards ride the wire exactly, and a stray key inside them refuses the stream", async () => {
+  const context = (extra: Record<string, unknown>) => ({
+    id: "prs",
+    title: "Pull requests",
+    updatedRevision: 1,
+    draw: null,
+    view: null,
+    pendingVersion: null,
+    sessions: [],
+    frame: null,
+    ...extra,
+  })
+  const board = {
+    revision: 3,
+    shapes: [{ id: "registry", kind: "rect", x: 0, y: 0, w: 160, h: 56, text: "registry" }],
+    selection: ["registry"],
+    selectedBy: { context: "prs" },
+  }
+  const read = async (extra: Record<string, unknown>) => {
+    const seen: unknown[] = []
+    const client = createDaemonChannelClient({
+      socketPath: "/tmp/remote.sock",
+      machineId: "brian@dev.internal",
+      fetch: async () =>
+        ndjson([
+          envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
+          envelope(1, { type: "status", status: "ready" }),
+          envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context(extra)] } }),
+        ]),
+    })
+    await client.readSnapshots({
+      onOpen: () => {},
+      onSnapshot: (snapshot) => {
+        seen.push(snapshot.contexts[0]?.boards)
+      },
+      onClosed: () => {},
+    })
+    return seen
+  }
+  expect(await read({ boards: { "pr:3075": board } })).toEqual([{ "pr:3075": board }])
+  expect(await read({})).toEqual([undefined])
+  await expect(read({ boards: { "pr:3075": { ...board, extra: 1 } } })).rejects.toThrow(/unreachable/)
+})

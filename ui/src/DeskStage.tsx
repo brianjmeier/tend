@@ -19,6 +19,8 @@ import {
   type ReactNode,
 } from "react"
 
+import { BoardCanvas } from "./boards/BoardCanvas"
+import { DESKTOP_HAND } from "./boards/BoardHands"
 import { ChatPanel } from "./chat/ChatPanel"
 import type { TendBoardContext, TendClientPort } from "./client"
 import { loadView, regionPropsOf, type ViewModule } from "./RegionView"
@@ -89,6 +91,40 @@ const conversationFor = (
     )
   }
 
+/** The board surface a desk may place: the same canvas the stage splits
+ *  beside a chat, addressed to a conversation's boards or a context's own.
+ *  A context board reads from the snapshot's contexts and links through the
+ *  same picker; a session board finds its session the way Conversation does. */
+export const boardsFor = (
+  client: TendClientPort,
+  contexts: () => readonly TendBoardContext[],
+): DeskProps["Boards"] =>
+  function Boards({ address, boardId }) {
+    const all = contexts()
+    const session =
+      "session" in address
+        ? all.flatMap((candidate) => candidate.sessions).find((candidate) => candidate.id === address.session)
+        : undefined
+    if ("session" in address && session === undefined) return null
+    const resolveSession = (id: string) =>
+      all.flatMap((candidate) => candidate.sessions).find((candidate) => candidate.id === id)
+    const key = "session" in address ? `session-${address.session}` : `context-${address.context}`
+    return (
+      <div className="relative flex min-h-0 min-w-0 flex-1" data-desk-boards={key}>
+        <BoardCanvas
+          key={`${key}-${boardId ?? ""}`}
+          client={client}
+          address={address}
+          contexts={all}
+          viewer={DESKTOP_HAND}
+          resolveSession={resolveSession}
+          {...(session === undefined ? {} : { session })}
+          {...(boardId === undefined ? {} : { initialBoardId: boardId })}
+        />
+      </div>
+    )
+  }
+
 export function DeskStage({
   client,
   context,
@@ -136,6 +172,10 @@ export function DeskStage({
     () => conversationFor(client, () => contextsRef.current),
     [client],
   )
+  const Boards = useMemo(
+    () => boardsFor(client, () => contextsRef.current),
+    [client],
+  )
 
   const label = `${context.title} · ${staged} on stage`
   const body = (() => {
@@ -158,7 +198,7 @@ export function DeskStage({
     )
     return (
       <DeskErrorBoundary key={`${href}:${staged}`}>
-        <Desk {...props} staged={staged} Conversation={Conversation} />
+        <Desk {...props} staged={staged} Conversation={Conversation} Boards={Boards} />
       </DeskErrorBoundary>
     )
   })()

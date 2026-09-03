@@ -43,6 +43,10 @@ export type BoardColor = (typeof BOARD_COLORS)[number]
 export const BOARD_TEXT_SIZES = Object.freeze(["s", "m", "l"] as const)
 export type BoardTextSize = (typeof BOARD_TEXT_SIZES)[number]
 
+/** Who routes an arrow: the daemon, or the hand that drew it. */
+export const BOARD_ARROW_ROUTES = Object.freeze(["auto", "hand"] as const)
+export type BoardArrowRoute = (typeof BOARD_ARROW_ROUTES)[number]
+
 type ShapeBase = { id: string; link?: BoardLink; color?: BoardColor }
 
 export type BoardShape =
@@ -68,6 +72,11 @@ export type BoardShape =
       to: BoardAnchor
       /** Intermediate board points: absent is the original straight arrow. */
       points?: BoardPoint[]
+      /** Whose route the points are. "auto" hands them to the daemon, which
+       *  recomputes them around the other shapes on every patch that moves
+       *  anything; "hand" (and absent, which every board drawn before routing
+       *  existed means) says the points are the author's own. */
+      route?: BoardArrowRoute
       text?: string
     })
   | (ShapeBase & {
@@ -116,6 +125,113 @@ export const smoothBoardPoints = (points: readonly BoardPoint[]): BoardPoint[] =
   return Array.from({ length: BOARD_MAX_PATH_POINTS }, (_, index) => rounded[Math.round(index * step)]!)
 }
 
+/** How wide a routed arrow's corner arc is. A right angle at board scale
+ *  reads as a bend, not a kink, once the corner is rounded this far. */
+export const BOARD_ROUTE_CORNER_PX = 12
+
+/** How many points sample each rounded corner. Four is enough to read as an
+ *  arc and cheap enough that a long route stays well inside the path bound. */
+const ROUTE_CORNER_SAMPLES = 4
+
+const pathWithin = (points: BoardPoint[]): BoardPoint[] => {
+  if (points.length <= BOARD_MAX_PATH_POINTS) return points
+  const step = (points.length - 1) / (BOARD_MAX_PATH_POINTS - 1)
+  return Array.from({ length: BOARD_MAX_PATH_POINTS }, (_, index) => points[Math.round(index * step)]!)
+}
+
+/** Round a polyline's interior corners without ever leaving the corridor the
+ *  polyline runs in: each corner becomes a short arc whose radius is clamped
+ *  to half of the shorter adjacent segment, so the curve stays inside the two
+ *  legs it joins. (Chaikin smoothing cuts a quarter off every segment and
+ *  would swing a route back into the box it was found around — which is why
+ *  `smoothBoardPoints` is for hand-drawn curves and this is for routes.)
+ *  The endpoints come back exact. */
+export const roundCorners = (
+  points: readonly BoardPoint[],
+  radius = BOARD_ROUTE_CORNER_PX,
+): BoardPoint[] => {
+  if (points.length < 3) return [...points]
+  const rounded: BoardPoint[] = [{ x: points[0]!.x, y: points[0]!.y }]
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const before = points[index - 1]!
+    const corner = points[index]!
+    const after = points[index + 1]!
+    const inLength = Math.hypot(corner.x - before.x, corner.y - before.y)
+    const outLength = Math.hypot(after.x - corner.x, after.y - corner.y)
+    const arc = Math.min(radius, inLength / 2, outLength / 2)
+    if (!(arc > 0)) {
+      rounded.push({ x: corner.x, y: corner.y })
+      continue
+    }
+    const start = {
+      x: corner.x + ((before.x - corner.x) * arc) / inLength,
+      y: corner.y + ((before.y - corner.y) * arc) / inLength,
+    }
+    const end = {
+      x: corner.x + ((after.x - corner.x) * arc) / outLength,
+      y: corner.y + ((after.y - corner.y) * arc) / outLength,
+    }
+    for (let sample = 0; sample <= ROUTE_CORNER_SAMPLES; sample += 1) {
+      const t = sample / ROUTE_CORNER_SAMPLES
+      const u = 1 - t
+      rounded.push({
+        x: u * u * start.x + 2 * u * t * corner.x + t * t * end.x,
+        y: u * u * start.y + 2 * u * t * corner.y + t * t * end.y,
+      })
+    }
+  }
+  const last = points[points.length - 1]!
+  rounded.push({ x: last.x, y: last.y })
+  return pathWithin(rounded)
+}
+
+/** THE polyline an arrow or a line is drawn, hit-tested and measured along —
+ *  the canvas, the image and the pen all ask this one function, so what the
+ *  eye sees is what the finger grabs.
+ *
+ *  A line, or an arrow with no points, runs straight. An arrow the daemon
+ *  routed (`route: "auto"`) runs orthogonally with rounded corners. An
+ *  arrow whose points are the author's own runs as the smooth curve boards
+ *  have always drawn. */
+export const renderedArrowRoute = (
+  shape: Extract<BoardShape, { kind: "arrow" | "line" }>,
+  from: BoardPoint,
+  to: BoardPoint,
+): BoardPoint[] => {
+  const points = shape.kind === "arrow" ? shape.points : undefined
+  if (points === undefined || points.length === 0) return [from, to]
+  const whole = [from, ...points, to]
+  return shape.kind === "arrow" && shape.route === "auto"
+    ? roundCorners(whole)
+    : smoothBoardPoints(whole)
+}
+
+/** The point half-way ALONG a polyline — where an arrow's label sits. By
+ *  length, not by index: a straight arrow is two points and its label
+ *  belongs between them, not on its head; a routed one puts the label on
+ *  its middle leg. */
+export const routeMidpoint = (route: readonly BoardPoint[]): BoardPoint => {
+  if (route.length === 0) return { x: 0, y: 0 }
+  if (route.length === 1) return { x: route[0]!.x, y: route[0]!.y }
+  let total = 0
+  for (let index = 1; index < route.length; index += 1) {
+    total += Math.hypot(route[index]!.x - route[index - 1]!.x, route[index]!.y - route[index - 1]!.y)
+  }
+  let remaining = total / 2
+  for (let index = 1; index < route.length; index += 1) {
+    const before = route[index - 1]!
+    const after = route[index]!
+    const leg = Math.hypot(after.x - before.x, after.y - before.y)
+    if (leg >= remaining) {
+      const t = leg === 0 ? 0 : remaining / leg
+      return { x: before.x + (after.x - before.x) * t, y: before.y + (after.y - before.y) * t }
+    }
+    remaining -= leg
+  }
+  const last = route[route.length - 1]!
+  return { x: last.x, y: last.y }
+}
+
 export const BOARD_SHAPE_KINDS = Object.freeze([
   "rect",
   "ellipse",
@@ -147,13 +263,18 @@ export type BoardRecord = {
 }
 
 /** The hand behind a selection. Context code selects as the user. */
-export type BoardSelector = "user" | { session: string }
+/** Whose hand: the user's, a conversation's, or a context's — the same
+ *  three owners a board can have. */
+export type BoardSelector = "user" | { session: string } | { context: string }
 
 export type BoardsRecord = Record<string, BoardRecord>
 
 /* The bounds. A board is a drawing someone reads, not a log: over any of
    these the patch refuses speakably rather than dropping a stroke. */
 export const BOARDS_MAX_PER_SESSION = 8
+/** A context's boards are keyed by what the context draws about (prs: one
+ *  per PR), so the shelf is wider than a conversation's. */
+export const BOARDS_MAX_PER_CONTEXT = 64
 export const BOARD_MAX_SHAPES = 500
 export const BOARD_MAX_PATH_POINTS = 2_000
 export const BOARD_MAX_TEXT_CHARS = 2_000
@@ -256,7 +377,11 @@ export const expectOneOf = <T extends string>(
 
 const decodeSelector = (value: unknown, where: string, refuse: Refuse): BoardSelector => {
   if (value === "user") return "user"
-  if (!isRecord(value)) refuse(`${where} must be "user" or {session}`)
+  if (!isRecord(value)) refuse(`${where} must be "user", {session} or {context}`)
+  if (Object.hasOwn(value, "context")) {
+    expectKeys(value, ["context"], [], where, refuse)
+    return { context: expectId(value.context, `${where}.context`, refuse) }
+  }
   expectKeys(value, ["session"], [], where, refuse)
   return { session: expectId(value.session, `${where}.session`, refuse) }
 }
@@ -341,7 +466,7 @@ export const decodeBoardShape = (
       }
     }
     case "arrow": {
-      expectKeys(value, ["id", "kind", "from", "to"], ["text", "link", "color", "points"], where, refuse)
+      expectKeys(value, ["id", "kind", "from", "to"], ["text", "link", "color", "points", "route"], where, refuse)
       if (Object.hasOwn(value, "points") && !Array.isArray(value.points)) {
         refuse(`${where}.points must be an array`)
       }
@@ -357,6 +482,9 @@ export const decodeBoardShape = (
         ...(points === undefined
           ? {}
           : { points: points.map((point, index) => decodeBoardPoint(point, `${where}.points[${index}]`, refuse)) }),
+        ...(Object.hasOwn(value, "route")
+          ? { route: expectOneOf(value.route, BOARD_ARROW_ROUTES, `${where}.route`, refuse) }
+          : {}),
         ...optionalText(),
       }
     }
@@ -510,7 +638,11 @@ export const cloneBoard = (board: BoardRecord): BoardRecord => ({
     ? {}
     : {
         selectedBy:
-          board.selectedBy === "user" ? "user" : { session: board.selectedBy.session },
+          board.selectedBy === "user"
+            ? "user"
+            : "context" in board.selectedBy
+              ? { context: board.selectedBy.context }
+              : { session: board.selectedBy.session },
       }),
 })
 

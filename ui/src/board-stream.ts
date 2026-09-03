@@ -19,6 +19,7 @@ import { decodeBoardViewers } from "../../src/board-hands"
 import {
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
+  decodeArtifactGeneration,
   isBuildIdentity,
   isConversationStatus,
   isFrameKind,
@@ -224,7 +225,7 @@ const decodeContext = (value: unknown, where: string): TendBoardContext => {
       "sessions",
       "frame",
     ],
-    ["defaults"],
+    ["defaults", "boards"],
     where,
   )
   let defaults: TendBoardContext["defaults"]
@@ -296,6 +297,9 @@ const decodeContext = (value: unknown, where: string): TendBoardContext => {
   }
   return {
     ...(defaults === undefined ? {} : { defaults }),
+    ...(Object.hasOwn(record, "boards")
+      ? { boards: decodeBoards(record.boards, `${where}.boards`, refuse) }
+      : {}),
     id: expectString(record.id, `${where}.id`),
     title: expectString(record.title, `${where}.title`),
     updatedRevision: expectRevision(
@@ -408,13 +412,20 @@ export const createBoardStreamConsumer = (
       return
     }
     if (type === "hello") {
-      expectExactKeys(
+      expectKeys(
         record,
         ["protocolVersion", "daemonInstanceId", "streamId", "sequence", "type", "buildId"],
+        ["artifactGeneration"],
         "hello",
       )
       const buildId = record.buildId
       if (!isBuildIdentity(buildId)) refuse("hello carries a malformed buildId")
+      if (
+        Object.hasOwn(record, "artifactGeneration") &&
+        decodeArtifactGeneration(record.artifactGeneration) === undefined
+      ) {
+        refuse("hello carries a malformed artifactGeneration")
+      }
       if (buildId !== TEND_BUILD_ID) {
         handlers.onBuildSkew(buildId)
       }

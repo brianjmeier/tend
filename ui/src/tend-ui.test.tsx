@@ -8,7 +8,7 @@
 import "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import { useState, type ReactNode } from "react"
 
 import type {
@@ -33,6 +33,11 @@ import {
   GroupedSections,
   RegionActions,
   RegionAdd,
+  refusalOf,
+  controlKey,
+  useControls,
+  Row,
+  Refusal,
   RegionFrame,
   Switch,
   RegionTitle,
@@ -379,6 +384,130 @@ describe("the region's +", () => {
     expect((button as HTMLButtonElement).disabled).toBe(true)
     const loader = view.getByRole("status", { name: "Working…" })
     expect(loader.querySelector(".tend-loader__leaf")).not.toBeNull()
+  })
+})
+
+describe("the +'s submit flow", () => {
+  test("a panel form submits, closes on success, and prints the refusal on failure", async () => {
+    let answers: Array<() => Promise<unknown>> = []
+    const view = render(
+      <RegionWithAdd
+        add={
+          <RegionAdd
+            label="New plan"
+            submitLabel="Plan"
+            skeleton="Opening…"
+            onSubmit={() => answers.shift()!()}
+          >
+            {() => <input aria-label="Ticket" />}
+          </RegionAdd>
+        }
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "New plan" }))
+    expect(view.getByRole("dialog", { name: "New plan" })).toBeDefined()
+
+    answers = [() => Promise.reject(new Error("No such ticket."))]
+    fireEvent.click(view.getByRole("button", { name: "Plan" }))
+    await view.findByRole("alert")
+    expect(view.getByRole("alert").textContent).toBe("No such ticket.")
+    expect(view.getByRole("dialog", { name: "New plan" })).toBeDefined()
+
+    answers = [() => Promise.resolve({})]
+    fireEvent.click(view.getByRole("button", { name: "Plan" }))
+    await waitFor(() =>
+      expect(view.queryByRole("dialog", { name: "New plan" })).toBeNull(),
+    )
+    expect(view.queryByRole("alert")).toBeNull()
+  })
+
+  test("an instant + owns its dispatch: skeleton while pending, refusal under the row", async () => {
+    let settle: (value: unknown) => void = () => {}
+    const view = render(
+      <RegionWithAdd
+        add={
+          <RegionAdd
+            label="Open shell"
+            skeleton="Opening a shell…"
+            onSubmit={() =>
+              new Promise((resolve) => {
+                settle = resolve
+              })
+            }
+          />
+        }
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "Open shell" }))
+    expect(view.getByRole("status", { name: "Opening a shell…" })).toBeDefined()
+    settle({})
+    await waitFor(() =>
+      expect(view.queryByRole("status", { name: "Opening a shell…" })).toBeNull(),
+    )
+  })
+})
+
+describe("a view's keyed hand", () => {
+  test("useControls keeps busy, note and refusal per key, by the kit's refusal rule", async () => {
+    const seen: string[] = []
+    function Hand() {
+      const controls = useControls((action) =>
+        action === "ok"
+          ? Promise.resolve({ stopped: 2 })
+          : Promise.reject(new Error("")),
+      )
+      const ok = controls.state(controlKey("ok", 1))
+      const bad = controls.state(controlKey("bad", 1))
+      seen.push(`${ok.busy ?? false}/${ok.note ?? "-"}/${bad.failure ?? "-"}`)
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() =>
+              controls.run(controlKey("ok", 1), "ok", {}, (answer) =>
+                `stopped ${(answer as { stopped: number }).stopped}`,
+              )
+            }
+          >
+            ok
+          </button>
+          <button type="button" onClick={() => controls.run(controlKey("bad", 1), "bad", {})}>
+            bad
+          </button>
+          <Refusal text={bad.failure} />
+        </>
+      )
+    }
+    const view = render(<Hand />)
+    fireEvent.click(view.getByRole("button", { name: "ok" }))
+    expect(seen.at(-1)).toBe("true/-/-")
+    await waitFor(() => expect(seen.at(-1)).toBe("false/stopped 2/-"))
+    fireEvent.click(view.getByRole("button", { name: "bad" }))
+    await view.findByRole("alert")
+    expect(view.getByRole("alert").textContent).toBe("Tend refused, and did not say why.")
+    expect(controlKey("fix", 3075)).toBe("fix:3075")
+    expect(refusalOf(new Error("Nope."))).toBe("Nope.")
+    expect(refusalOf("string")).toBe("Tend refused, and did not say why.")
+  })
+
+  test("Refusal prints nothing for nothing", () => {
+    const view = render(<Refusal />)
+    expect(view.queryByRole("alert")).toBeNull()
+  })
+})
+
+describe("a row with nothing behind it", () => {
+  test("keeps the place, steps by depth, and opens on press", () => {
+    let opened = 0
+    const view = render(
+      <Row dot="kept" name="Backfill fixtures" fact="launch lost" depth={2} id="slot-1" onOpen={() => (opened += 1)} trailing={<button type="button">Discard</button>} />,
+    )
+    const row = view.container.querySelector("[data-row=\"slot-1\"]") as HTMLElement
+    expect(row.style.paddingLeft).toBe("calc(10px + 2 * 14px)")
+    expect(view.getByText("launch lost")).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Open Backfill fixtures" }))
+    expect(opened).toBe(1)
+    expect(view.getByRole("button", { name: "Discard" })).toBeDefined()
   })
 })
 

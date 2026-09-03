@@ -595,8 +595,8 @@ async fn native_open_detached_window(
         return Ok(());
     }
     /* The renderer names an app-relative page (`index.html?detached=…`);
-       anything absolute is refused — a detached window shows Tend, nothing
-       else. */
+    anything absolute is refused — a detached window shows Tend, nothing
+    else. */
     if !url.starts_with("index.html?detached=")
         || !url
             .chars()
@@ -604,14 +604,11 @@ async fn native_open_detached_window(
     {
         return Err("The detached window's address is malformed.".to_owned());
     }
-    let mut builder = tauri::WebviewWindowBuilder::new(
-        &app,
-        &label,
-        tauri::WebviewUrl::App(url.into()),
-    )
-    .title(title)
-    .position(x, y)
-    .inner_size(width.max(480.0), height.max(360.0));
+    let mut builder =
+        tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(url.into()))
+            .title(title)
+            .position(x, y)
+            .inner_size(width.max(480.0), height.max(360.0));
     #[cfg(target_os = "macos")]
     {
         builder = builder
@@ -634,9 +631,11 @@ fn native_detached_window_frames(app: tauri::AppHandle) -> Vec<DetachedWindowFra
         if !label.starts_with(DETACHED_LABEL_PREFIX) {
             continue;
         }
-        let (Ok(position), Ok(size), Ok(scale)) =
-            (window.outer_position(), window.outer_size(), window.scale_factor())
-        else {
+        let (Ok(position), Ok(size), Ok(scale)) = (
+            window.outer_position(),
+            window.outer_size(),
+            window.scale_factor(),
+        ) else {
             continue;
         };
         let position = position.to_logical::<f64>(scale);
@@ -813,18 +812,20 @@ fn reapply_traffic_light_inset(app: &tauri::AppHandle) {
 pub fn run() {
     let builder = tauri::Builder::default();
     /* A second Tend beside the installed one is a development-only door:
-       debug builds skip the single-instance hand-off when asked, so a build
-       under test can run against its own scratch home. Release builds never
-       read the flag. */
+    debug builds skip the single-instance hand-off when asked, so a build
+    under test can run against its own scratch home. Release builds never
+    read the flag. */
     let allow_second_instance =
         cfg!(debug_assertions) && std::env::var_os("TEND_ALLOW_SECOND_INSTANCE").is_some();
     let builder = if allow_second_instance {
         builder
     } else {
         // Tauri requires single-instance to be the first registered plugin.
-        builder.plugin(tauri_plugin_single_instance::init(|app, _arguments, _cwd| {
-            show_main_window(app);
-        }))
+        builder.plugin(tauri_plugin_single_instance::init(
+            |app, _arguments, _cwd| {
+                show_main_window(app);
+            },
+        ))
     };
     let app = builder
         /* The frame comes back before the window is shown: the plugin

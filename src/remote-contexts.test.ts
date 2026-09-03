@@ -244,6 +244,12 @@ test("SSH gateway preserves provision release and pool custody failures in phase
       if (command.includes("tend-user-environment-probe")) {
         return sshAnswer(0, "tend-user-environment-ready\n")
       }
+      if (command.includes("tend-user-home-probe")) {
+        return sshAnswer(0, "brian:x:1000:1000:Brian:/home/brian:/bin/bash\n")
+      }
+      if (command.includes("tend-remote-state-authority")) {
+        return sshAnswer(0, "legacy-v1\n")
+      }
       if (command.includes("tend-root-inspect")) return sshAnswer(0)
       if (command.includes("tend-gate-inspect")) return sshAnswer(0)
       if (command.includes("tend-lock-inspect")) {
@@ -374,6 +380,12 @@ test("SSH gateway advances to pool shutdown to release an admitted forward", asy
       if (command.includes("tend-user-environment-probe")) {
         return sshAnswer(0, "tend-user-environment-ready\n")
       }
+      if (command.includes("tend-user-home-probe")) {
+        return sshAnswer(0, "brian:x:1000:1000:Brian:/home/brian:/bin/bash\n")
+      }
+      if (command.includes("tend-remote-state-authority")) {
+        return sshAnswer(0, "legacy-v1\n")
+      }
       if (command.includes("tend-root-inspect")) return sshAnswer(0)
       if (command.includes("tend-gate-inspect")) return sshAnswer(0)
       if (command.includes("tend-lock-inspect")) {
@@ -386,13 +398,13 @@ test("SSH gateway advances to pool shutdown to release an admitted forward", asy
       if (command.includes("'curl'")) {
         return sshAnswer(
           0,
-          JSON.stringify({
+          `${JSON.stringify({
             protocolVersion: 1,
             daemonInstanceId: "remote",
             buildId: TEND_BUILD_ID,
             artifactGeneration,
             status: "ready",
-          }),
+          })}\n200\n`,
         )
       }
       if (command.includes("tend-gc")) return sshAnswer(0)

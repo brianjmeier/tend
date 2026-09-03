@@ -130,6 +130,13 @@ describe("a chip is a glance token", () => {
     expect(declaration(".session-row", "padding-left")).toBe(
       "calc(10px + var(--row-depth, 0) * 14px)",
     )
+    /* Folded, the rows really go: the grid rule would otherwise outrank the
+       `hidden` attribute (an author display beats the UA's [hidden]). */
+    expect(declaration(".disclosure__rows[hidden]", "display")).toBe("none")
+    /* A tile stretches to its grid row; its lines pack at the top so a short
+       card beside a tall holder never spreads apart (live, 2026-09-02). */
+    expect(rule(".session-card")).toContain("content-start")
+    expect(rule(".session-grid, .card-stack__items")).toContain("items-start")
     expect(rule(".session-row__actions")).toContain("opacity-0")
     expect(
       rule(".session-row:hover .session-row__actions,\n.session-row:focus-within .session-row__actions"),

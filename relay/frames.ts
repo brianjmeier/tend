@@ -25,6 +25,10 @@ export type RelayControl =
   | { t: "rotated"; generation: number }
   /** The relay's answer: where the phone reaches this home. */
   | { t: "hello"; origin: string; base: string }
+  /** Application-level liveness for runtimes that cannot send WebSocket
+   * protocol pings (notably a hibernating Cloudflare Durable Object). */
+  | { t: "ping"; nonce: number }
+  | { t: "pong"; nonce: number }
   | {
       t: "req"
       id: number

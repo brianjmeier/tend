@@ -220,11 +220,12 @@
     formatPairingCode,
     homePageUrl,
     isCompletePairingCode,
-    needsProbe,
+    parseIncomingMachineAddress,
     parseTendAddress,
+    parseRememberedTendAddress,
     parseTendScan,
   } from "./pair-url.js";
-  import { REOPEN_LADDER_MS, reopenDelay } from "./reconnect.js";
+  import { probeTendPage, REOPEN_LADDER_MS, reopenDelay } from "./reconnect.js";
 
   /* Where this launcher's relay lives — the deployment's one edit. The
      phone never sees it: codes and QR frames are the whole vocabulary. */
@@ -244,6 +245,7 @@
   /* The shell lends the scanner over Tauri's IPC (withGlobalTauri); a plain
      browser tab has none, so scanning only exists inside the shell. */
   const invoke = globalThis.__TAURI__?.core?.invoke;
+  const listen = globalThis.__TAURI__?.event?.listen;
   const canScan = typeof invoke === "function";
   if (canScan) body.dataset.canScan = "";
 
@@ -282,21 +284,6 @@
     void open(lastTarget, lastRemember);
   };
 
-  /* A reachability probe, not a read: no-cors keeps the launcher independent
-     of the daemon's CORS stance; only the LAN's bare http addresses get one. */
-  const answering = async (base) => {
-    const control = new AbortController();
-    const timer = setTimeout(() => control.abort(), 3000);
-    try {
-      await fetch(`${base}v1/health`, { mode: "no-cors", cache: "no-store", signal: control.signal });
-      return true;
-    } catch {
-      return false;
-    } finally {
-      clearTimeout(timer);
-    }
-  };
-
   /* One departure at a time. */
   let opening = false;
 
@@ -307,7 +294,7 @@
     lastRemember = remember;
     opening = true;
     show("loading");
-    if (!needsProbe(target) || (await answering(target.base))) {
+    if (await probeTendPage(target.base)) {
       clearTimeout(reopenTimer);
       reopenRung = 0;
       if (remember) localStorage.setItem(KEY, target.address);
@@ -450,14 +437,43 @@
   /* No scanner (a plain browser): typing is the one door. */
   if (!canScan) show("type");
 
-  /* The app is entered with location.replace, so the launcher never sits in
-     the history behind it: the Android back button leaves the app, and a
-     relaunch comes here — opening the remembered address on its own. */
-  const stored = localStorage.getItem(KEY);
-  if (stored !== null) {
-    const target = parseTendAddress(stored);
-    if (target !== null) void open(target, false);
-  }
+  const acceptIncomingMachineAddress = (incoming) => {
+    const target = parseIncomingMachineAddress(incoming, RELAY_ORIGIN);
+    if (target === null) return false;
+    localStorage.setItem(KEY, target.address);
+    if (!opening) void open(target, false);
+    return true;
+  };
+
+  /* The native event covers a running launch; the one-shot command covers a
+     cold launch whose iOS Opened event arrived before this module loaded. */
+  const start = async () => {
+    if (typeof invoke === "function" && typeof listen === "function") {
+      try {
+        await listen("tend-opened-url", ({ payload }) => {
+          if (acceptIncomingMachineAddress(payload)) {
+            void invoke("take_opened_url").catch(() => {});
+          }
+        });
+        const incoming = await invoke("take_opened_url");
+        if (acceptIncomingMachineAddress(incoming)) return;
+      } catch {
+        /* An older shell has no incoming-URL command; remembered routes still work. */
+      }
+    }
+
+    /* The app is entered with location.replace, so the launcher never sits in
+       the history behind it: a relaunch comes here and opens this target. */
+    const stored = localStorage.getItem(KEY);
+    if (stored !== null) {
+      const target = parseRememberedTendAddress(stored, RELAY_ORIGIN);
+      if (target !== null) {
+        if (stored !== target.address) localStorage.setItem(KEY, target.address);
+        void open(target, false);
+      }
+    }
+  };
+  void start();
 </script>
 </body>
 </html>

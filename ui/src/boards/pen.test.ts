@@ -377,6 +377,63 @@ describe("the pen", () => {
     expect(hitShape([curved], { x: 500, y: 300 }, ends)).toBeUndefined()
   })
 
+  test("an auto-routed arrow is hit along its orthogonal route, where the hand's own curve never runs", () => {
+    const routed: BoardShape = {
+      id: "routed",
+      kind: "arrow",
+      from: { x: 0, y: 0 },
+      to: { x: 200, y: 200 },
+      points: [{ x: 200, y: 0 }],
+      route: "auto",
+    }
+    const ends: PenWorld["ends"] = (shape) => ({
+      from: typeof shape.from === "string" ? { x: 0, y: 0 } : shape.from,
+      to: typeof shape.to === "string" ? { x: 0, y: 0 } : shape.to,
+    })
+    /* The corner leg is where the route actually runs. */
+    expect(hitShape([routed], { x: 180, y: 0 }, ends)?.id).toBe("routed")
+    expect(hitShape([routed], { x: 100, y: 100 }, ends)).toBeUndefined()
+    /* The same points as the hand's own arrow are a curve that cuts the
+       corner: the leg is no longer under the pointer. */
+    const { route: _auto, ...byHand } = routed
+    expect(hitShape([byHand as BoardShape], { x: 180, y: 0 }, ends)).toBeUndefined()
+  })
+
+  test("a waypoint of a routed arrow is dragged by hand: one set of the points, and the route becomes the person's", () => {
+    const routed: BoardShape = {
+      id: "routed",
+      kind: "arrow",
+      from: { x: 0, y: 0 },
+      to: { x: 200, y: 200 },
+      points: [{ x: 200, y: 0 }, { x: 200, y: 100 }],
+      route: "auto",
+    }
+    const routedWorld: PenWorld = {
+      shapes: [routed],
+      selection: new Set(["routed"]),
+      ends: () => ({ from: { x: 0, y: 0 }, to: { x: 200, y: 200 } }),
+    }
+    const press = { at: { x: 200, y: 0 }, shift: false, waypoint: { id: "routed", index: 0 } }
+    const down = penDown("select", routedWorld, press)
+    expect(down).toMatchObject({ kind: "waypoint", id: "routed", index: 0 })
+    const moved = penMove(down, routedWorld, { x: 260, y: -40 })
+    expect(previewOf(moved, routedWorld)).toEqual([
+      { ...routed, id: "preview", route: "hand", points: [{ x: 260, y: -40 }, { x: 200, y: 100 }] } as BoardShape,
+    ])
+    expect(penUp("select", moved, routedWorld, { x: 260, y: -40 }, id)).toEqual({
+      kind: "patch",
+      ops: [
+        {
+          op: "set",
+          id: "routed",
+          fields: { points: [{ x: 260, y: -40 }, { x: 200, y: 100 }], route: "hand" },
+        },
+      ],
+    })
+    /* No handle under the pointer: the press is the ordinary pick. */
+    expect(penDown("select", routedWorld, { at: { x: 200, y: 0 }, shift: false }).kind).not.toBe("waypoint")
+  })
+
   test("a curved arrow's selection extent includes its bend", () => {
     const curved: BoardShape = {
       id: "curve",
@@ -433,6 +490,29 @@ describe("the pen", () => {
         points: [{ x: 110, y: 100 }],
       },
     })
+  })
+
+  test("an auto-routed arrow has nothing of its own to move: the daemon re-routes it around what moved", () => {
+    const auto: BoardShape = {
+      id: "auto",
+      kind: "arrow",
+      from: "a",
+      to: "b",
+      points: [{ x: 150, y: -40 }],
+      route: "auto",
+    }
+    expect(moveOp(auto, 10, 20)).toBeUndefined()
+    expect(nudgeOps([...shapes, auto], new Set(["a", "auto"]), 10, 0)).toEqual([
+      { op: "set", id: "a", fields: { x: 10, y: 0 } },
+    ])
+    expect(
+      scaleOps(
+        { shapes: [auto], selection: new Set(["auto"]), ends: () => ({ from: { x: 0, y: 0 }, to: { x: 200, y: 0 } }) },
+        new Set(["auto"]),
+        { x: 0, y: 0, w: 100, h: 100 },
+        { x: 0, y: 0, w: 200, h: 200 },
+      ),
+    ).toEqual([])
   })
 
   test("the hand pans in any state; the eraser takes what it crossed, in one patch", () => {

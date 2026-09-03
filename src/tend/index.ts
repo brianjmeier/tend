@@ -326,9 +326,15 @@ export type BoardOp =
 export type BoardPatchInput = {
   /** The conversation whose board this is. Implied for a session credential. */
   session?: string
+  /** The context whose own board this is — a drawing that outlives any one
+   *  conversation (prs keys one per PR). Never together with `session`. */
+  context?: string
   board: string
   ops: BoardOp[]
 }
+
+/** Who holds a board: a conversation, or a context. */
+export type BoardOwnerRef = { session: string } | { context: string }
 
 /** One closed board as the Archive read answers it. Geometry stays in the
  *  durable document and is returned to the live snapshot only on restore. */
@@ -345,6 +351,8 @@ export type ArchivedBoardsAnswer = {
 export type BoardReadInput = {
   /** The conversation whose boards to read. Implied for a session credential. */
   session?: string
+  /** The context whose own boards to read. Never together with `session`. */
+  context?: string
   /** One board by id; absent reads them all. Required with `as: "image"`. */
   board?: string
   /** A board at or below this revision comes back `unchanged`, without shapes. */
@@ -368,7 +376,7 @@ export type BoardReadBoard =
   | { revision: number; unchanged: true }
 
 export type BoardReadAnswer =
-  | { boards: Record<string, BoardReadBoard> }
+  | { boards: Record<string, BoardReadBoard>; owner: BoardOwnerRef }
   | { board: string; revision: number; width: number; height: number; svg: string }
 
 /** A spawn's link (Q13): the shape on a board that will stand for the new
@@ -755,13 +763,14 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.patch",
     kind: "verb",
     description:
-      "Draw on a conversation's board: shapes at positions, applied in order. Each shape carries kind: rect|ellipse|diamond|text|arrow|line|path (the key is `kind`, not `type`) and a unique `id`. Shapes: rect/ellipse/diamond {id, kind, x, y, w, h, text?}; text {id, kind, x, y, text, size?, bold?}; arrow {id, kind, from, to, points?, text?}, where optional points are intermediate {x, y} route points for a smooth curved arrow; line {id, kind, from, to, text?}; from/to is a point {x, y} or another shape's id (a line is an arrow without a head); path {id, kind, points: [{x, y}, …]}. Every shape may carry color: ink|accent|green|amber|brick|muted (a name, never a hex; absent is ink). Text size is s|m|l (12/16/24 px; absent is s) and bold is true|false. Ops: add {shape, at?} (at = index in the stack, default on top), set {id, fields} (color, size, bold included), replace {shape} (rewrite a shape whole under its id; its link must ride through unchanged), remove {id}, select {ids} (the board records whose hand selected — yours, when you send it), link {id, session}, unlink {id}, clear, rename {name}, drop (close into history), restore (bring the named board back; it must be the only op). An unknown board id creates it unless that id is in history. Example: {\"board\": \"plan\", \"ops\": [{\"op\": \"add\", \"shape\": {\"id\": \"parse\", \"kind\": \"rect\", \"x\": 40, \"y\": 40, \"w\": 160, \"h\": 56, \"text\": \"parse the feed\"}}]}.",
+      "Draw on a conversation's board: shapes at positions, applied in order. Each shape carries kind: rect|ellipse|diamond|text|arrow|line|path (the key is `kind`, not `type`) and a unique `id`. Shapes: rect/ellipse/diamond {id, kind, x, y, w, h, text?}; text {id, kind, x, y, text, size?, bold?}; arrow {id, kind, from, to, points?, route?, text?}, where optional points are intermediate {x, y} route points for a smooth curved arrow; line {id, kind, from, to, text?}; from/to is a point {x, y} or another shape's id (a line is an arrow without a head); path {id, kind, points: [{x, y}, …]}. Every shape may carry color: ink|accent|green|amber|brick|muted (a name, never a hex; absent is ink). Text size is s|m|l (12/16/24 px; absent is s) and bold is true|false. A box grows to fit its text, so write what you mean and let the box size itself. An arrow between two shapes with no points is routed around the other shapes for you and re-routed whenever they move — give `points` (or `route: \"hand\"`) to route it yourself, `route: \"auto\"` to hand it back. Ops: add {shape, at?} (at = index in the stack, default on top), set {id, fields} (color, size, bold included), replace {shape} (rewrite a shape whole under its id; its link must ride through unchanged), remove {id}, select {ids} (the board records whose hand selected — yours, when you send it), link {id, session}, unlink {id}, clear, rename {name}, drop (close into history), restore (bring the named board back; it must be the only op). An unknown board id creates it unless that id is in history. Example: {\"board\": \"plan\", \"ops\": [{\"op\": \"add\", \"shape\": {\"id\": \"parse\", \"kind\": \"rect\", \"x\": 40, \"y\": 40, \"w\": 160, \"h\": 56, \"text\": \"parse the feed\"}}]}. A board may belong to a context instead of a conversation: {\"context\": \"prs\", \"board\": \"pr:3075\"} draws the prs context's own board for PR #3075 — any session hosted in that context may draw there, and a context board keeps no history (drop deletes it; restore is refused).",
     input: {
       type: "object",
       additionalProperties: false,
       required: ["board", "ops"],
       properties: {
         session: nonEmptyStringToolSchema,
+        context: nonEmptyStringToolSchema,
         board: nonEmptyStringToolSchema,
         ops: {
           type: "array",
@@ -809,13 +818,14 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.read",
     kind: "read",
     description:
-      "Read a conversation's boards as geometry: {boards: {<id>: {name?, revision, selection?, selectedBy?, shapes}}} — selectedBy is \"user\" or {session}, the hand that made the selection. `board` names one; `since` (a revision) answers a board that has not moved as {revision, unchanged: true} without shapes — the daemon keeps no history, so a moved board comes back whole. `as: \"image\"` with `board` answers {board, revision, width, height, svg}: the drawing as SVG source, for when the geometry alone is not clear enough. A session credential reads its own boards and the boards it is linked on.",
+      "Read a conversation's boards as geometry: {boards: {<id>: {name?, revision, selection?, selectedBy?, shapes}}} — selectedBy is \"user\" or {session}, the hand that made the selection. `board` names one; `since` (a revision) answers a board that has not moved as {revision, unchanged: true} without shapes — the daemon keeps no history, so a moved board comes back whole. `as: \"image\"` with `board` answers {board, revision, width, height, svg}: the drawing as SVG source, for when the geometry alone is not clear enough. A session credential reads its own boards and the boards it is linked on. `context` instead of `session` reads a context's own boards ({\"context\": \"prs\", \"board\": \"pr:3075\"}); a session hosted in that context reads them all. The answer names its owner: {session} or {context}.",
     input: {
       type: "object",
       additionalProperties: false,
       required: [],
       properties: {
         session: nonEmptyStringToolSchema,
+        context: nonEmptyStringToolSchema,
         board: nonEmptyStringToolSchema,
         since: revisionToolSchema,
         as: { type: "string", enum: ["image"] },

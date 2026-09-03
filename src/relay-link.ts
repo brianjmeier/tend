@@ -12,6 +12,8 @@ export const DEFAULT_RELAY_URL = "wss://tend-relay.fly.dev/hosts"
 export const RELAY_LINK_LADDER_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const
 export const RELAY_LINK_SEND_CEILING_BYTES = 4 * 1024 * 1024
 export const RELAY_LINK_SEND_STALL_MS = 30_000
+export const RELAY_LINK_HEARTBEAT_INTERVAL_MS = 30_000
+export const RELAY_LINK_HEARTBEAT_TIMEOUT_MS = 10_000
 const RELAY_LINK_SEND_POLL_MS = 25
 
 import {
@@ -90,12 +92,22 @@ const createRelayLink = (options: {
   let detail: string | undefined
   let failures = 0
   let redial: unknown
+  let heartbeat: unknown
+  let heartbeatDeadline: unknown
+  let heartbeatNonce = 0
   /** The answers in flight, by request id — cancelled on abort or a drop. */
   const inFlight = new Map<number, { cancel: () => void }>()
 
   const clearRedial = () => {
     if (redial !== undefined) timers.clearTimeout(redial)
     redial = undefined
+  }
+
+  const clearHeartbeat = () => {
+    if (heartbeat !== undefined) timers.clearTimeout(heartbeat)
+    if (heartbeatDeadline !== undefined) timers.clearTimeout(heartbeatDeadline)
+    heartbeat = undefined
+    heartbeatDeadline = undefined
   }
 
   const scheduleRedial = () => {
@@ -121,6 +133,51 @@ const createRelayLink = (options: {
     } catch {
       return false
     }
+  }
+
+  const lose = (live: LinkSocket, failureDetail: string, close: boolean) => {
+    if (socket !== live) return
+    socket = undefined
+    clearHeartbeat()
+    dropAll()
+    origin = undefined
+    since = undefined
+    options.onDisconnected?.()
+    if (!wanted) {
+      state = "off"
+      return
+    }
+    failures += 1
+    state = "failed"
+    detail = failureDetail
+    scheduleRedial()
+    if (close) {
+      try {
+        live.close(4408, "relay liveness timed out")
+      } catch {
+        /* already gone */
+      }
+    }
+  }
+
+  const scheduleHeartbeat = (live: LinkSocket) => {
+    if (socket !== live || state !== "connected") return
+    if (heartbeat !== undefined) timers.clearTimeout(heartbeat)
+    heartbeat = timers.setTimeout(() => {
+      heartbeat = undefined
+      if (socket !== live || state !== "connected") return
+      heartbeatNonce = heartbeatNonce === Number.MAX_SAFE_INTEGER ? 0 : heartbeatNonce + 1
+      const nonce = heartbeatNonce
+      if (!send(live, { t: "ping", nonce })) {
+        lose(live, "the relay stopped accepting liveness probes", true)
+        return
+      }
+      heartbeatDeadline = timers.setTimeout(() => {
+        heartbeatDeadline = undefined
+        if (socket !== live || state !== "connected" || heartbeatNonce !== nonce) return
+        lose(live, "the relay stopped acknowledging liveness", true)
+      }, RELAY_LINK_HEARTBEAT_TIMEOUT_MS)
+    }, RELAY_LINK_HEARTBEAT_INTERVAL_MS)
   }
 
   const serve = async (live: LinkSocket, control: Extract<RelayControl, { t: "req" }>) => {
@@ -253,6 +310,17 @@ const createRelayLink = (options: {
             failures = 0
             detail = undefined
             options.afterHello?.((next) => send(live, next))
+            scheduleHeartbeat(live)
+            return
+          case "pong":
+            if (
+              heartbeatDeadline === undefined ||
+              !Number.isSafeInteger(control.nonce) ||
+              control.nonce !== heartbeatNonce
+            ) return
+            timers.clearTimeout(heartbeatDeadline)
+            heartbeatDeadline = undefined
+            scheduleHeartbeat(live)
             return
           case "req":
             void serve(live, control)
@@ -277,19 +345,11 @@ const createRelayLink = (options: {
       /* close follows; nothing to say twice. */
     })
     live.addEventListener("close", (event) => {
-      if (socket !== live) return
-      socket = undefined
-      dropAll()
-      origin = undefined
-      options.onDisconnected?.()
-      if (!wanted) {
-        state = "off"
-        return
-      }
-      failures += 1
-      state = "failed"
-      detail = detail ?? (event.reason.length > 0 ? event.reason : `the relay closed (${event.code})`)
-      scheduleRedial()
+      lose(
+        live,
+        detail ?? (event.reason.length > 0 ? event.reason : `the relay closed (${event.code})`),
+        false,
+      )
     })
   }
 
@@ -310,6 +370,7 @@ const createRelayLink = (options: {
     disconnect: () => {
       wanted = false
       clearRedial()
+      clearHeartbeat()
       const live = socket
       socket = undefined
       dropAll()
@@ -326,6 +387,7 @@ const createRelayLink = (options: {
     stop: async () => {
       wanted = false
       clearRedial()
+      clearHeartbeat()
       const live = socket
       socket = undefined
       dropAll()

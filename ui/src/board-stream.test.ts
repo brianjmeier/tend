@@ -238,6 +238,34 @@ describe("createBoardStreamConsumer", () => {
     expect(receive({ ...summary, boards: {} }).failures[0]).toMatch(/at least one board/)
   })
 
+  test("a context's own boards ride the context whole; a stray key inside refuses the frame, named", () => {
+    const receive = (context: Record<string, unknown>) => {
+      const world = collect()
+      const consumer = createBoardStreamConsumer(world.handlers)
+      opening(consumer)
+      consumer.receive(snapshotLine({ revision: 1, contexts: [wireContext(context)] }, 2))
+      return world
+    }
+    const board = {
+      revision: 2,
+      shapes: [
+        { id: "reg", kind: "rect" as const, x: 0, y: 0, w: 160, h: 60, text: "registry" },
+        { id: "rls", kind: "rect" as const, x: 260, y: 0, w: 160, h: 60, text: "RLS" },
+        { id: "flow", kind: "arrow" as const, from: "reg", to: "rls" },
+      ],
+    }
+    const drawn = receive({ boards: { "pr:3075": board } })
+    expect(drawn.failures).toEqual([])
+    expect(drawn.snapshots[0].contexts[0].boards).toEqual({ "pr:3075": board })
+    expect(Object.hasOwn(receive({}).snapshots[0].contexts[0], "boards")).toBe(false)
+
+    const stray = receive({
+      boards: { "pr:3075": { ...board, shapes: [{ ...board.shapes[0], fill: "red" }] } },
+    })
+    expect(stray.snapshots).toEqual([])
+    expect(stray.failures[0]).toMatch(/contexts\[0\]\.boards\.pr:3075\.shapes\[0\] carries an unknown key "fill"/)
+  })
+
   test("a conversation glance outside the vocabulary is refused, named", () => {
     const receiveConversation = (conversation: unknown) => {
       const world = collect()
@@ -384,6 +412,39 @@ describe("createBoardStreamConsumer", () => {
     })
     expect(world.skews).toEqual(["9.9.9"])
     expect(world.failures).toEqual([])
+  })
+
+  test("a hello accepts the remote artifact generation", () => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    consumer.receive({
+      protocolVersion: 1,
+      daemonInstanceId: "d-1",
+      streamId: "s-1",
+      sequence: 0,
+      type: "hello",
+      buildId: TEND_BUILD_ID,
+      artifactGeneration: "a".repeat(64),
+    })
+    expect(world.skews).toEqual([])
+    expect(world.failures).toEqual([])
+  })
+
+  test("a hello refuses a malformed artifact generation", () => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    consumer.receive({
+      protocolVersion: 1,
+      daemonInstanceId: "d-1",
+      streamId: "s-1",
+      sequence: 0,
+      type: "hello",
+      buildId: TEND_BUILD_ID,
+      artifactGeneration: "not-a-generation",
+    })
+    expect(world.failures).toEqual([
+      "hello carries a malformed artifactGeneration",
+    ])
   })
 
   test("an unknown key on a context is a labeled protocol failure, never a silent skip", () => {

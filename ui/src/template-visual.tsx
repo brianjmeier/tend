@@ -5,7 +5,9 @@ import type { ComponentType } from "react"
 import PrBabysittersView from "../../examples/contexts/pr-babysitters/tend.view"
 import PrReviewersView from "../../examples/contexts/pr-reviewers/tend.view"
 import ShellsView from "../../examples/contexts/shells/tend.view"
-import type { TendBoardContext } from "./client"
+import type { BoardRecord } from "../../src/board-geometry"
+import { createFakeTendClient, type TendBoardContext } from "./client"
+import { boardsFor } from "./DeskStage"
 import { noStage } from "./RegionView"
 import {
   DefaultContextView,
@@ -379,6 +381,64 @@ function TemplateRegion({
   )
 }
 
+/* A desk's board: a context's own drawing (a PR's), addressed by
+   `{ context }` and a board id — what `DeskProps.Boards` lends a view. */
+const prBoard: BoardRecord = {
+  name: "what #3075 is about",
+  revision: 3,
+  shapes: [
+    { id: "registry", kind: "rect", x: 0, y: 0, w: 180, h: 56, text: "workspace document registry" },
+    { id: "rls", kind: "rect", x: 260, y: 0, w: 140, h: 56, text: "RLS policies" },
+    { id: "gc", kind: "rect", x: 260, y: 120, w: 140, h: 56, text: "GC importer" },
+    { id: "a1", kind: "arrow", from: "registry", to: "rls", text: "guards" },
+    { id: "a2", kind: "arrow", from: "gc", to: "registry", text: "writes" },
+    { id: "q", kind: "text", x: 0, y: 140, text: "open: backfill of old GC rows?" },
+  ],
+}
+/* The routing, drawn: an arrow between two boxes that goes AROUND the one
+   standing between them, and a box grown to hold the prose it was given
+   — both the daemon's own doing, here as the screenshot sees them. */
+const routedBoard: BoardRecord = {
+  name: "routed",
+  revision: 4,
+  shapes: [
+    { id: "intake", kind: "rect", x: 0, y: 0, w: 120, h: 56, text: "intake" },
+    { id: "gate", kind: "rect", x: 200, y: 0, w: 120, h: 56, text: "gate" },
+    { id: "ship", kind: "rect", x: 400, y: 0, w: 120, h: 56, text: "ship" },
+    {
+      id: "around",
+      kind: "arrow",
+      from: "intake",
+      to: "ship",
+      route: "auto",
+      points: [{ x: 160, y: -36 }, { x: 360, y: -36 }],
+      text: "skips",
+    },
+    {
+      id: "grown",
+      kind: "rect",
+      x: 0,
+      y: 140,
+      w: 240,
+      h: 96,
+      text: "a box grows to fit the words it was given, so a long note never crosses its stroke",
+    },
+  ],
+}
+
+const prsContext: TendBoardContext = {
+  id: "prs",
+  title: "Pull requests",
+  updatedRevision: 1,
+  draw: null,
+  view: null,
+  pendingVersion: null,
+  sessions: [],
+  frame: null,
+  boards: { "pr:3075": prBoard, routing: routedBoard },
+}
+const Boards = boardsFor(createFakeTendClient({ status: "ready" } as never), () => [prsContext])
+
 const root = document.querySelector("#root")
 if (root === null) throw new Error("Tend template visual root is missing")
 
@@ -396,6 +456,20 @@ createRoot(root).render(
           <TemplateRegion key={entry.context.id} {...entry} index={index} />
         ))}
       </div>
+      <section
+        className="stage stage--desk mx-2.5 mb-4 flex h-[420px] flex-col"
+        aria-label="Pull requests · #3075 on stage — board"
+        data-template="desk-board"
+      >
+        <Boards address={{ context: "prs" }} boardId="pr:3075" />
+      </section>
+      <section
+        className="stage stage--desk mx-2.5 mb-4 flex h-[420px] flex-col"
+        aria-label="A routed arrow and a box grown to its text — board"
+        data-template="desk-board-routed"
+      >
+        <Boards address={{ context: "prs" }} boardId="routing" />
+      </section>
     </main>
   </div>,
 )

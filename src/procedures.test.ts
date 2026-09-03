@@ -592,9 +592,9 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["board.patch"]!({ session: "sess-plan", board: "plan", ops: [{ op: "clear", loud: true }] }),
     ).rejects.toThrow(/does not know the key "loud"/)
-    await expect(procedures["board.patch"]!({ board: "plan", ops: [] })).rejects.toThrow(
-      /needs the session/,
-    )
+    await expect(
+      procedures["board.patch"]!({ board: "plan", ops: [{ op: "clear" }] }),
+    ).rejects.toThrow(/needs the session/)
     await writer.close()
   })
 
@@ -731,13 +731,19 @@ describe("the board read", () => {
       { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: rect }] },
       { caller: { kind: "user" } },
     )
+    const owner = { session: "sess-plan" }
     expect(await procedures["board.read"]!({ session: "sess-plan" }, { caller: { kind: "user" } })).toEqual({
       boards: { plan: { revision: 1, shapes: [rect] } },
+      owner,
     })
     expect(await procedures["board.read"]!({ since: 1 }, agent("sess-plan"))).toEqual({
       boards: { plan: { revision: 1, unchanged: true } },
+      owner,
     })
-    expect(await procedures["board.read"]!({ session: "sess-plan" }, agent("sess-worker"))).toEqual({ boards: {} })
+    expect(await procedures["board.read"]!({ session: "sess-plan" }, agent("sess-worker"))).toEqual({
+      boards: {},
+      owner,
+    })
     await expect(procedures["board.read"]!({}, { caller: { kind: "user" } })).rejects.toThrow(/needs the session/)
     await procedures["board.patch"]!(
       { session: "sess-plan", board: "plan", ops: [{ op: "drop" }] },

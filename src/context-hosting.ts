@@ -1692,7 +1692,6 @@ export const startContextHosting = (options: {
         state.remote === true &&
         options.remoteContexts !== undefined
       ) {
-        options.remoteContexts.setReloadFailure(evaluatedConfig.id, null)
         if (collisions.has(evaluatedConfig.id)) {
           state.ready = undefined
           continue
@@ -1705,16 +1704,30 @@ export const startContextHosting = (options: {
           state.ready = undefined
           continue
         }
-        await options.remoteContexts.syncContext({
-          directoryName: state.name,
-          directory: state.directory,
-          contextId: evaluatedConfig.id,
-          title: evaluatedConfig.title,
-          host: evaluatedConfig.machine.host,
-          terminalId: evaluatedConfig.machine.terminal.id,
-          fingerprint: fingerprint.whole,
-        })
+        try {
+          await options.remoteContexts.syncContext({
+            directoryName: state.name,
+            directory: state.directory,
+            contextId: evaluatedConfig.id,
+            title: evaluatedConfig.title,
+            host: evaluatedConfig.machine.host,
+            terminalId: evaluatedConfig.machine.terminal.id,
+            fingerprint: fingerprint.whole,
+          })
+        } catch (error) {
+          if (!stopped) {
+            options.remoteContexts.setReloadFailure(
+              evaluatedConfig.id,
+              clampDetail(
+                error instanceof Error ? error.message : String(error),
+                "The remote context could not be synchronized.",
+              ),
+            )
+          }
+          throw error
+        }
         if (stopped) return
+        options.remoteContexts.setReloadFailure(evaluatedConfig.id, null)
         state.delegatedContextId = evaluatedConfig.id
         state.ready = undefined
         continue

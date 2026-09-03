@@ -23,6 +23,7 @@ import {
   BOARD_MAX_PATH_POINTS,
   isBoxKind,
   isLineKind,
+  renderedArrowRoute,
   smoothBoardPoints,
   type BoardAnchor,
   type BoardPoint,
@@ -184,9 +185,7 @@ export const hitShape = (
       case "line": {
         const line = ends(shape)
         if (line === undefined) break
-        const route = shape.kind === "arrow" && shape.points !== undefined
-          ? smoothBoardPoints([line.from, ...shape.points, line.to])
-          : [line.from, line.to]
+        const route = renderedArrowRoute(shape, line.from, line.to)
         for (let at = 1; at < route.length; at += 1) {
           if (distanceToSegment(point, route[at - 1]!, route[at]!) <= reach) return shape
         }
@@ -415,6 +414,13 @@ export const resizeBox = (box: Box, corner: Corner, to: BoardPoint): Box => {
   return normalizeBox(corners[opposite[corner]], to)
 }
 
+/** The points on an arrow that are the hand's own. An auto-routed arrow's
+ *  are the daemon's, recomputed around the shapes on every patch that moves
+ *  one, so a move or a scale carries nothing of them. */
+const ownPoints = (
+  shape: Extract<BoardShape, { kind: "arrow" }>,
+): readonly BoardPoint[] | undefined => (shape.route === "auto" ? undefined : shape.points)
+
 /** What moving a shape by (dx, dy) sets: boxes and text move by their
  *  origin; a path by every point; an arrow or line by its point anchors —
  *  one held at both ends by shapes has nothing of its own to move. */
@@ -435,7 +441,7 @@ export const moveOp = (shape: BoardShape, dx: number, dy: number): BoardOp | und
         fields: { points: shape.points.map((point) => ({ x: point.x + dx, y: point.y + dy })) },
       }
     case "arrow": {
-      if (typeof shape.from === "string" && typeof shape.to === "string" && shape.points === undefined) return undefined
+      if (typeof shape.from === "string" && typeof shape.to === "string" && ownPoints(shape) === undefined) return undefined
       return {
         op: "set",
         id: shape.id,
@@ -561,10 +567,7 @@ export const extentOf = (world: PenWorld, ids: ReadonlySet<string>): Box | undef
       case "line": {
         const ends = world.ends(shape)
         if (ends === undefined) break
-        const route = shape.kind === "arrow" && shape.points !== undefined
-          ? smoothBoardPoints([ends.from, ...shape.points, ends.to])
-          : [ends.from, ends.to]
-        for (const point of route) take(point.x, point.y)
+        for (const point of renderedArrowRoute(shape, ends.from, ends.to)) take(point.x, point.y)
         break
       }
     }
@@ -609,7 +612,7 @@ export const scaleOps = (world: PenWorld, ids: ReadonlySet<string>, from: Box, t
       case "path":
         return [{ op: "set", id: shape.id, fields: { points: shape.points.map(map) } }]
       case "arrow":
-        if (typeof shape.from === "string" && typeof shape.to === "string" && shape.points === undefined) return []
+        if (typeof shape.from === "string" && typeof shape.to === "string" && ownPoints(shape) === undefined) return []
         return [
           {
             op: "set",
@@ -647,6 +650,9 @@ export type Gesture =
   | { kind: "erase"; ids: string[] }
   | { kind: "move"; ids: readonly string[]; pressed: string; from: BoardPoint; to: BoardPoint; additive: boolean }
   | { kind: "resize"; id: string; corner: Corner; box: Box; to: BoardPoint; shift: boolean }
+  /** One waypoint of a routed arrow dragged: from here the route is the
+   *  hand's own, and the daemon stops re-routing it. */
+  | { kind: "waypoint"; id: string; index: number; points: readonly BoardPoint[]; to: BoardPoint }
   /** A drag on empty space with the select tool: the rubber band. */
   | { kind: "marquee"; from: BoardPoint; to: BoardPoint }
   /** A corner of a multi-selection's box dragged: the group scales. */
@@ -676,7 +682,28 @@ export type Press = {
   readonly handle?: { id: string; corner: Corner }
   /** A corner of the multi-selection's box under the pointer. */
   readonly group?: Corner
+  /** A waypoint handle of the one selected arrow under the pointer. */
+  readonly waypoint?: { id: string; index: number }
 }
+
+/** The arrow whose waypoints wear handles: the one selected shape, when it
+ *  is an arrow that carries a route of its own. Both an auto-routed arrow
+ *  and one already the hand's own are grabbable. */
+export const waypointArrowOf = (
+  shapes: readonly BoardShape[],
+  selection: ReadonlySet<string>,
+): Extract<BoardShape, { kind: "arrow" }> | undefined => {
+  if (selection.size !== 1) return undefined
+  const only = shapes.find((shape) => selection.has(shape.id))
+  return only?.kind === "arrow" && only.points !== undefined && only.points.length > 0 ? only : undefined
+}
+
+/** The arrow's points with one of them moved — what the drag paints and,
+ *  at the up, what the `set` carries. */
+const movedWaypoints = (
+  gesture: Extract<Gesture, { kind: "waypoint" }>,
+  to: BoardPoint,
+): BoardPoint[] => gesture.points.map((point, index) => (index === gesture.index ? to : point))
 
 const traveled = (from: BoardPoint, to: BoardPoint): boolean => distance(from, to) >= CLICK_SLOP
 
@@ -722,6 +749,13 @@ export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
         const box = extentOf(world, world.selection)
         if (box !== undefined) {
           return { kind: "group", ids: [...world.selection], corner: press.group, box, to: at, shift: press.shift }
+        }
+      }
+      if (press.waypoint !== undefined) {
+        const arrow = waypointArrowOf(world.shapes, world.selection)
+        const points = arrow?.points
+        if (arrow !== undefined && points !== undefined && press.waypoint.index < points.length) {
+          return { kind: "waypoint", id: arrow.id, index: press.waypoint.index, points, to: at }
         }
       }
       if (press.handle !== undefined) {
@@ -776,6 +810,7 @@ export const penMove = (gesture: Gesture, world: PenWorld, at: BoardPoint, shift
         : { ...gesture, ids: [...gesture.ids, under.id] }
     }
     case "move":
+    case "waypoint":
       return { ...gesture, to: at }
     case "resize":
     case "group":
@@ -855,6 +890,14 @@ export const penUp = (
       const fields = gesture.shift ? squareResize(gesture, at) : box
       return { kind: "patch", ops: [{ op: "set", id: gesture.id, fields }] }
     }
+    case "waypoint": {
+      /* A grabbed waypoint hands the route to the person: the points are
+         theirs from here, and the daemon leaves the arrow alone. */
+      return {
+        kind: "patch",
+        ops: [{ op: "set", id: gesture.id, fields: { points: movedWaypoints(gesture, at), route: "hand" } }],
+      }
+    }
     case "marquee": {
       /* A still press on empty space clears the selection; a band takes
          what it touches. */
@@ -910,6 +953,13 @@ export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
         if (shape === undefined || moveOp(shape, dx, dy) === undefined) return []
         return [{ ...movedShape(shape, dx, dy), id: `preview-${shape.id}` }]
       })
+    }
+    case "waypoint": {
+      const shape = world.shapes.find((candidate) => candidate.id === gesture.id)
+      if (shape === undefined || shape.kind !== "arrow") return []
+      /* Drawn as the hand's own already: what the drag shows is what the
+         `set` at the up will make it. */
+      return [{ ...shape, points: movedWaypoints(gesture, gesture.to), route: "hand", id: "preview" }]
     }
     case "resize": {
       const shape = world.shapes.find((candidate) => candidate.id === gesture.id)

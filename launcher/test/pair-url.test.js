@@ -3,8 +3,9 @@ import {
   formatPairingCode,
   homePageUrl,
   isCompletePairingCode,
-  needsProbe,
+  parseIncomingMachineAddress,
   parseTendAddress,
+  parseRememberedTendAddress,
   parseTendScan,
 } from "../page/pair-url.js";
 
@@ -21,10 +22,16 @@ describe("parseTendAddress", () => {
   });
   test("an https URL keeps its path — the relay's /h/<host>/ base", () => {
     expect(parseTendAddress("https://tend-relay.fly.dev/h/abc123")).toEqual({
-      address: "tend-relay.fly.dev/h/abc123/",
+      address: "https://tend-relay.fly.dev/h/abc123/",
       base: "https://tend-relay.fly.dev/h/abc123/",
       fragment: "",
     });
+  });
+  test("an https relay survives the remembered-address round trip", () => {
+    const firstOpen = parseTendAddress("https://tend-relay.fly.dev/h/abc123");
+    expect(parseTendAddress(firstOpen?.address)?.base).toBe(
+      "https://tend-relay.fly.dev/h/abc123/",
+    );
   });
   test("a whole pairing URL carries its fragment once", () => {
     expect(parseTendAddress("http://192.168.0.217:7420/#pair=7KQ4-M2XD")?.fragment).toBe("#pair=7KQ4-M2XD");
@@ -39,7 +46,7 @@ describe("parseTendAddress", () => {
 describe("parseTendScan", () => {
   test("a Tend QR is a URL with a pairing code in its fragment", () => {
     expect(parseTendScan("https://tend-relay.fly.dev/h/abc123/#pair=7KQ4-M2XD")).toEqual({
-      address: "tend-relay.fly.dev/h/abc123/",
+      address: "https://tend-relay.fly.dev/h/abc123/",
       base: "https://tend-relay.fly.dev/h/abc123/",
       fragment: "#pair=7KQ4-M2XD",
     });
@@ -54,12 +61,65 @@ describe("parseTendScan", () => {
   });
 });
 
-describe("needsProbe", () => {
-  test("a LAN http address is probed before leaving", () => {
-    expect(needsProbe(parseTendAddress("192.168.0.217:7420"))).toBe(true);
+describe("parseRememberedTendAddress", () => {
+  test("migrates a legacy scheme-less relay address", () => {
+    expect(
+      parseRememberedTendAddress(
+        "tend-relay.tend-relay.workers.dev/h/abc123/",
+        "https://tend-relay.tend-relay.workers.dev",
+      )?.base,
+    ).toBe("https://tend-relay.tend-relay.workers.dev/h/abc123/");
   });
-  test("an https target (the relay) is navigated directly", () => {
-    expect(needsProbe(parseTendAddress("https://tend-relay.fly.dev/h/abc123/#pair=7KQ4-M2XD"))).toBe(false);
+
+  test("keeps a legacy LAN address on the phone gateway", () => {
+    expect(
+      parseRememberedTendAddress(
+        "192.168.0.217:7420",
+        "https://tend-relay.tend-relay.workers.dev",
+      )?.base,
+    ).toBe("http://192.168.0.217:7420/");
+  });
+});
+
+describe("parseIncomingMachineAddress", () => {
+  test("accepts this relay's exact direct machine route", () => {
+    expect(
+      parseIncomingMachineAddress(
+        "https://tend-relay.tend-relay.workers.dev/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/",
+        "https://tend-relay.tend-relay.workers.dev",
+      ),
+    ).toEqual({
+      address:
+        "https://tend-relay.tend-relay.workers.dev/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/",
+      base:
+        "https://tend-relay.tend-relay.workers.dev/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/",
+      fragment: "",
+    });
+  });
+
+  test("refuses other origins, legacy homes, malformed route ids, queries, and fragments", () => {
+    const relay = "https://tend-relay.tend-relay.workers.dev";
+    for (const address of [
+      "https://example.com/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/",
+      `${relay}/h/s4bxaw6gfqo3joeiuby64khe4b/`,
+      `${relay}/i/too-short/m/o6v7jaozchxo4ft6w3hvjg4g43/`,
+      `${relay}/i/s4bxaw6gfqo3joeiuby64khe4b/m/too-short/`,
+      `${relay}/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/?next=elsewhere`,
+      `${relay}/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/#pair=ABCD-EFGH`,
+    ]) {
+      expect(parseIncomingMachineAddress(address, relay)).toBeNull();
+    }
+  });
+
+  test("unwraps the simulator's registered Tend launch URL", () => {
+    const direct =
+      "https://tend-relay.tend-relay.workers.dev/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/";
+    expect(
+      parseIncomingMachineAddress(
+        `tend://open?url=${encodeURIComponent(direct)}`,
+        "https://tend-relay.tend-relay.workers.dev",
+      )?.base,
+    ).toBe(direct);
   });
 });
 

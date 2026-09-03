@@ -1251,6 +1251,18 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       if (home === undefined) return
       home.lastHeard = now()
       switch (control.t) {
+        case "ping": {
+          if (!Number.isSafeInteger(control.nonce) || control.nonce < 0) {
+            malformedHomeFrame()
+            return
+          }
+          try {
+            home.socket.send(JSON.stringify({ t: "pong", nonce: control.nonce } satisfies RelayControl))
+          } catch {
+            /* The socket's close callback owns removal and request cleanup. */
+          }
+          return
+        }
         case "code": {
           if (home.identity.kind === "machine") {
             removeHome("machine pairing authority refused")

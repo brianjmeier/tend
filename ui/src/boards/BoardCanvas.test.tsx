@@ -10,7 +10,7 @@ import "../test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import type { BoardRecord } from "../../../src/board-geometry"
+import { renderedArrowRoute, type BoardRecord } from "../../../src/board-geometry"
 import type { BoardPatchInput } from "../../../src/tend/index"
 import { createFakeTendClient, type TendBoardContext, type TendBoardSession } from "../client"
 import { arrowEnds, BoardCanvas, fitCamera, sessionStateWord, toolTitle, wheelCamera } from "./BoardCanvas"
@@ -414,6 +414,50 @@ describe("the Board", () => {
     expect(it.patches[0]?.board).not.toBe("plan")
     /* No words about it: the control is the whole affordance. */
     expect(view.container.textContent).not.toMatch(/add a board/i)
+  })
+
+  /* A context's own board — a PR's drawing — reads from the snapshot's
+     context and patches with the context as owner, never a session. */
+  const prs: TendBoardContext = {
+    id: "prs",
+    title: "Pull requests",
+    updatedRevision: 1,
+    draw: null,
+    view: null,
+    pendingVersion: null,
+    sessions: [worker],
+    frame: null,
+    boards: { "pr:3075": board },
+  }
+
+  test("a context address draws the context's board and patches with the context as owner", async () => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[prs]} initialBoardId="pr:3075" />)
+    const svg = view.getByRole("img", { name: "rollout" })
+    expect(svg.querySelector('[data-shape="intake"]')?.textContent).toBe("intake")
+    fireEvent.click(view.getByRole("button", { name: "Add a board" }))
+    await Promise.resolve()
+    expect(it.patches[0]).toMatchObject({ context: "prs", ops: [{ op: "clear" }] })
+    expect(it.patches[0]).not.toHaveProperty("session")
+  })
+
+  test("a board asked for by id before it exists stands empty until the first stroke creates it", async () => {
+    const it = world()
+    const empty: TendBoardContext = { ...prs, boards: {} }
+    const view = render(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[empty]} initialBoardId="pr:3075" />)
+    /* The strip shows the wanted board, the sheet stands under its id. */
+    expect(view.getByRole("tab", { name: "pr:3075" }).getAttribute("aria-selected")).toBe("true")
+    const svg = view.getByRole("img", { name: "pr:3075" })
+    fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
+    fireEvent.pointerDown(svg, { clientX: 120, clientY: 80, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(svg, { clientX: 60, clientY: 30, pointerId: 1 })
+    fireEvent.pointerUp(svg, { clientX: 20, clientY: 10, pointerId: 1 })
+    await Promise.resolve()
+    expect(it.patches).toHaveLength(1)
+    expect(it.patches[0]).toMatchObject({ context: "prs", board: "pr:3075" })
+    expect(it.patches[0]?.ops[0]).toMatchObject({ op: "add", shape: { kind: "rect" } })
+    /* The stroke rides ahead of the snapshot on the empty sheet. */
+    expect(svg.querySelector('[data-shape]')).not.toBeNull()
   })
 
   test("Smart draw starts in hand; a rectangle is one add and Escape returns to select", async () => {
@@ -823,4 +867,86 @@ describe("the Board", () => {
     expect(view.getByLabelText("Board")).toBeTruthy()
   })
 
+  describe("a routed arrow", () => {
+    const waypoints = [{ x: 150, y: -60 }, { x: 350, y: -60 }]
+    const routedBoard: BoardRecord = {
+      name: "routed",
+      revision: 2,
+      shapes: [
+        { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 60 },
+        { id: "mid", kind: "rect", x: 200, y: 0, w: 100, h: 60 },
+        { id: "b", kind: "rect", x: 400, y: 0, w: 100, h: 60 },
+        { id: "a1", kind: "arrow", from: "a", to: "b", points: waypoints, route: "auto" },
+      ],
+      selection: ["a1"],
+    }
+    const arrow = routedBoard.shapes[3] as Extract<BoardRecord["shapes"][number], { kind: "arrow" }>
+    /* The canvas fits the drawing to the unmeasured viewport on its first
+       paint; the same camera maps a board point to the pointer's. */
+    const camera = fitCamera(routedBoard.shapes, { width: 800, height: 600 })
+    const onScreen = (point: { x: number; y: number }) => ({
+      x: point.x * camera.scale + camera.x,
+      y: point.y * camera.scale + camera.y,
+    })
+
+    test("is drawn as the route every renderer draws, with one handle per waypoint", () => {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: routedBoard })} />)
+      const svg = view.getByRole("img", { name: "routed" })
+
+      const ends = arrowEnds(arrow, new Map(routedBoard.shapes.map((shape) => [shape.id, shape])))!
+      const drawn = renderedArrowRoute(arrow, ends.from, ends.to)
+      expect(svg.querySelector('[data-shape="a1"] polyline')?.getAttribute("points")).toBe(
+        drawn.map((point) => `${point.x},${point.y}`).join(" "),
+      )
+
+      const handles = Array.from(svg.querySelectorAll("[data-waypoint]"))
+      expect(handles.map((handle) => handle.getAttribute("data-waypoint"))).toEqual(["0", "1"])
+      const half = Number(handles[0]!.getAttribute("width")) / 2
+      expect(Number(handles[0]!.getAttribute("x")) + half).toBeCloseTo(waypoints[0]!.x, 6)
+      expect(Number(handles[1]!.getAttribute("y")) + half).toBeCloseTo(waypoints[1]!.y, 6)
+    })
+
+    test("hands its route to the person when a waypoint is dragged, and wears no handles mid-gesture", async () => {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: routedBoard })} />)
+      fireEvent.click(view.getByRole("button", { name: "Select" }))
+      const svg = view.getByRole("img", { name: "routed" })
+      const handle = svg.querySelector('[data-waypoint="0"]')!
+
+      const from = onScreen(waypoints[0]!)
+      const to = onScreen({ x: 150, y: -140 })
+      fireEvent.pointerDown(handle, { clientX: from.x, clientY: from.y, button: 0, pointerId: 1 })
+      fireEvent.pointerMove(svg, { clientX: to.x, clientY: to.y, pointerId: 1 })
+      /* The handles stand down while the hand is drawing; the arrow is its
+         own preview until the up. */
+      expect(svg.querySelector("[data-waypoint]")).toBeNull()
+      expect(svg.querySelector('[data-preview="arrow"]')).not.toBeNull()
+      fireEvent.pointerUp(svg, { clientX: to.x, clientY: to.y, pointerId: 1 })
+      await Promise.resolve()
+
+      expect(it.patches).toHaveLength(1)
+      const op = it.patches[0]!.ops[0] as unknown as {
+        op: string
+        id: string
+        fields: { points: { x: number; y: number }[]; route: string }
+      }
+      expect(op.op).toBe("set")
+      expect(op.id).toBe("a1")
+      expect(op.fields.route).toBe("hand")
+      expect(op.fields.points[0]!.x).toBeCloseTo(150, 6)
+      expect(op.fields.points[0]!.y).toBeCloseTo(-140, 6)
+      expect(op.fields.points[1]).toEqual(waypoints[1]!)
+    })
+
+    test("wears no waypoint handles when it is not the only shape selected", () => {
+      const it = world()
+      const view = render(
+        <BoardCanvas client={it.client} session={session({ plan: { ...routedBoard, selection: ["a1", "mid"] } })} />,
+      )
+      expect(view.container.querySelector("[data-waypoint]")).toBeNull()
+      /* The group's own four corners still stand. */
+      expect(view.container.querySelectorAll("[data-handle]")).toHaveLength(4)
+    })
+  })
 })

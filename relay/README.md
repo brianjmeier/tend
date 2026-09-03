@@ -18,7 +18,10 @@ above this wire is the next arc; the relay carries ciphertext unchanged.
 - `wss://<relay>/hosts` — a home. First frame `{"t":"auth","hostId","secret"}`;
   the relay answers `{"t":"hello","origin","base"}`. Then `req` / `res` /
   binary chunks (`[4-byte id][bytes]`) / `end` / `abort`; pings every 30 s,
-  a home silent for 60 s is dropped.
+  a home silent for 60 s is dropped. Independently, every daemon link sends an
+  application `ping` 30 seconds after `hello`; the relay returns the exact
+  `pong`, and a missing acknowledgement for 10 seconds retires and redials the
+  apparently-open carrier.
 - The same outbound socket door accepts `machine-auth` only for an already
   enrolled installation/machine tuple. Its phone route is
   `/i/<installationId>/m/<machineRouteId>/…`; it carries daemon APIs but not
@@ -97,9 +100,10 @@ users still pair by scanning the same QR.
 The Cloudflare Worker relay is experimental until its unauthenticated-socket
 and oversized-frame ceilings are hardened; the Bun relay already has them.
 
-What the Worker does not carry over from Bun: the relay-initiated protocol
-ping (the runtime has no `ping()`); a dead home is learnt when its socket
-closes, and the home redials on its own ladder either way. A phone that
+What the Worker does not carry over from Bun: the relay-initiated WebSocket
+protocol ping (the runtime has no `ping()`). The shared application `ping` /
+`pong` control frames instead give Bun and Worker links the same bounded
+half-open detection and redial behavior. A phone that
 hangs up reaches the home as an abort through `enable_request_signal` +
 `request_signal_passthrough` (set in `wrangler.toml`) and the Worker's own
 pipe of the answer; `wrangler dev`'s local proxy never passes a disconnect

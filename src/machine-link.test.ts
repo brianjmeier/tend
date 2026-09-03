@@ -28,6 +28,31 @@ const until = async (condition: () => boolean, ms = 3_000): Promise<void> => {
   expect(condition()).toBe(true)
 }
 
+const manualTimers = () => {
+  let time = 0
+  const pending: Array<{ callback: () => void; ms: number; due: number }> = []
+  return {
+    timers: {
+      setTimeout: (callback: () => void, ms: number) => {
+        const entry = { callback, ms, due: time + ms }
+        pending.push(entry)
+        return entry
+      },
+      clearTimeout: (handle: unknown) => {
+        const index = pending.indexOf(handle as (typeof pending)[number])
+        if (index !== -1) pending.splice(index, 1)
+      },
+    },
+    waits: () => pending.map((entry) => entry.ms),
+    fire: () => {
+      const entry = pending.shift()
+      if (entry === undefined) return
+      time = entry.due
+      entry.callback()
+    },
+  }
+}
+
 const relaySocket = () => {
   const listeners: Record<string, Array<(event?: unknown) => void>> = {}
   const sent: Array<string | Uint8Array> = []
@@ -88,6 +113,88 @@ test("a machine emits only its exact authentication frame after opening", async 
   })
   expect(relay.sent).toHaveLength(1)
   await link.stop()
+})
+
+test("a machine redials when an open relay socket stops acknowledging liveness", () => {
+  const clock = manualTimers()
+  const relays = [relaySocket(), relaySocket()]
+  let dialed = 0
+  const link = createMachineLink({
+    identity: {
+      installationId: INSTALLATION,
+      machineRouteId: MACHINE_ROUTE,
+      generation: 7,
+      secret: SECRET,
+    },
+    answer: async () => new Response(null, { status: 404 }),
+    dial: () => relays[dialed++]!.socket,
+    timers: clock.timers,
+  })
+
+  link.connect()
+  relays[0]!.emit("open")
+  relays[0]!.emit("message", {
+    data: JSON.stringify({
+      t: "hello",
+      origin: `https://relay.test/i/${INSTALLATION}/m/${MACHINE_ROUTE}`,
+      base: `/i/${INSTALLATION}/m/${MACHINE_ROUTE}`,
+    }),
+  })
+  expect(link.status().state).toBe("connected")
+
+  expect(clock.waits()).toHaveLength(1)
+  clock.fire()
+  expect(JSON.parse(String(relays[0]!.sent.at(-1)))).toMatchObject({ t: "ping" })
+
+  clock.fire()
+  expect(link.status().state).toBe("failed")
+  expect(relays[0]!.socket.readyState).toBe(1)
+
+  clock.fire()
+  expect(dialed).toBe(2)
+  void link.stop()
+})
+
+test("a machine keeps its relay route when liveness is acknowledged", () => {
+  const clock = manualTimers()
+  const relay = relaySocket()
+  let dialed = 0
+  const link = createMachineLink({
+    identity: {
+      installationId: INSTALLATION,
+      machineRouteId: MACHINE_ROUTE,
+      generation: 7,
+      secret: SECRET,
+    },
+    answer: async () => new Response(null, { status: 404 }),
+    dial: () => {
+      dialed += 1
+      return relay.socket
+    },
+    timers: clock.timers,
+  })
+
+  link.connect()
+  relay.emit("open")
+  relay.emit("message", {
+    data: JSON.stringify({
+      t: "hello",
+      origin: `https://relay.test/i/${INSTALLATION}/m/${MACHINE_ROUTE}`,
+      base: `/i/${INSTALLATION}/m/${MACHINE_ROUTE}`,
+    }),
+  })
+
+  clock.fire()
+  const ping = JSON.parse(String(relay.sent.at(-1)))
+  expect(ping).toMatchObject({ t: "ping", nonce: expect.any(Number) })
+  relay.emit("message", { data: JSON.stringify({ t: "pong", nonce: ping.nonce }) })
+
+  expect(link.status().state).toBe("connected")
+  expect(clock.waits()).toHaveLength(1)
+  clock.fire()
+  expect(JSON.parse(String(relay.sent.at(-1)))).toMatchObject({ t: "ping" })
+  expect(dialed).toBe(1)
+  void link.stop()
 })
 
 test("a pre-enrolled machine streams its daemon route straight through the relay", async () => {

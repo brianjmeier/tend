@@ -1,14 +1,15 @@
 # Tend launcher
 
-The Android app is a webview aimed at the Mac. It carries one page — the
-launcher — which asks for the Mac's Tend address, checks that the daemon's
-phone gateway answers, and then navigates itself to the app the daemon serves
-(`http://<address>/`). Everything after that — pairing, the board, the chat —
-is the daemon's own build, so the APK never goes stale against the Mac and
-never needs rebuilding for a Tend release.
+The mobile app is a webview that carries one launcher page. A new device finds
+the Mac home by scanning or typing its pairing code; an already-enrolled iPad
+can instead receive an exact direct-machine relay URL from iOS. The launcher
+checks the selected page and then navigates itself to the app that daemon
+serves. Everything after that — pairing, the board, the chat — is the daemon's
+own build, so the shell does not carry a second copy of Tend's product logic.
 
-Architecture: **Tend Mobile → Tend Desktop (the daemon's phone gateway) → SSH → devbox.**
-The desktop daemon must be running and its phone gateway turned on.
+The legacy architecture remains **Tend Mobile → Tend Desktop → SSH → devbox**.
+The explicit direct route is **Tend Mobile → Relay → devbox** and does not
+require the Mac to be awake.
 
 ## What the launcher does
 
@@ -39,11 +40,18 @@ The desktop daemon must be running and its phone gateway turned on.
 ## Build
 
 ```bash
-tend/launcher/build-apk.sh          # release arm64 APK, signed with the debug keystore
-# → tend/launcher/dist/Tend-mobile-<date>.apk
+tend/launcher/build-mobile.sh       # paired device release: Android APK + signed iOS IPA
+# → tend/launcher/dist/Tend-mobile-<timestamp>/{Tend-mobile.apk,Tend-mobile.ipa,SHA256SUMS}
 tend/launcher/build-ios-sim.sh      # debug build for the iPad/iPhone simulator (needs Xcode.app)
 # → tend/launcher/src-tauri/gen/apple/build/arm64-sim/Tend.app
 ```
+
+`bun run build:mobile-artifacts` is the release entry point. The obvious
+platform names, `build-apk.sh` and `build-ipa.sh`, redirect to the same paired
+workflow; their individual halves are available only to that orchestrator.
+Both products are staged out of sight, and the timestamped release directory
+is published only after the APK and IPA have both built and passed their
+packaging checks.
 
 `src-tauri/gen/android` and `src-tauri/gen/apple` are Tauri's generated
 projects and are **not committed** (`.gitignore`). Each build script
@@ -89,15 +97,21 @@ Then, on the desktop: Settings → Phone → turn the gateway on, read the addre
 and the pairing code; on the phone: open Tend, type the address, Open, type
 the code.
 
-## Not in the shell
+## Kept out of the shell
 
-No plugins, no commands, no state beyond the webview's own storage. QR
-scanning, push notifications, and a native terminal are later milestones
+The shell owns only QR scanning and a one-shot iOS launch-URL handoff. The
+selected route remains in the webview's storage. Push notifications, product
+state, deployment authority, and a native terminal remain outside the shell
 (`tend/docs/mobile-app-plan.md`).
 
 ## Scan (the launcher reads the desktop's QR)
 
-An `https` address (the relay's URL) is opened directly — TLS and the relay answer for reachability; the pre-flight health probe runs only for bare `http` LAN addresses, where a wrong port deserves a sentence instead of a blank error page. If a scan's camera closes without an answer (seen on emulators without Google's ML Kit decoder), the form re-arms itself when the launcher returns to view.
+Every address gets a bounded pre-flight request for the exact page the launcher
+will open. The hard three-second race is independent of fetch cancellation, so
+a stalled HTTPS relay request cannot leave the shell on “Opening…” forever. An
+answered offline relay page still opens and performs its own same-address retry.
+If a scan's camera closes without an answer (seen on emulators without Google's
+ML Kit decoder), the form re-arms itself when the launcher returns to view.
 
 The launcher's first press is **Scan**: the camera reads the pairing QR the
 desktop shows (a URL whose fragment carries `#pair=XXXX-XXXX`), remembers the
@@ -129,6 +143,15 @@ The same crate and the same launcher page target iOS. `build-ios-sim.sh`
 regenerates `gen/apple` on demand and builds for the arm64 simulator; the
 Xcode project it produces is what a device build uses too.
 
+iOS `RunEvent::Opened` supplies an incoming URL to the page through the
+one-shot `take_opened_url` command. Only this launcher's relay origin and exact
+`/i/<installation>/m/<machine>/` grammar are accepted. The validated route is
+remembered before its first bounded probe, so a force-quit or an outage does
+not send the next launch back to the legacy Mac route. The registered
+`tend://open?url=<encoded direct URL>` wrapper exercises the same native event
+in Simulator; a physical install can receive the direct HTTPS value through
+`devicectl --payload-url`.
+
 Needs **Xcode.app** (the Command Line Tools alone cannot run `xcrun simctl` /
 `xcodebuild`). `env.sh` points `DEVELOPER_DIR` at `/Applications/Xcode.app`
 so nothing needs `xcode-select` or sudo; the licence must have been accepted
@@ -151,15 +174,19 @@ In place:
   `APPLE_DEVELOPMENT_TEAM` environment variable (see `env.sh`), so nothing
   personal lives in the repo.
 
-A real iPad:
+A real iPad development run:
 
 ```bash
 cd tend/launcher/src-tauri
 source ../env.sh
 export APPLE_DEVELOPMENT_TEAM=…                     # from Xcode › Settings › Accounts
 ../../node_modules/.bin/tauri ios dev                # a plugged-in iPad
-../../node_modules/.bin/tauri ios build --debug      # an .ipa under gen/apple/build
+../../node_modules/.bin/tauri ios dev                # pick the connected iPad
 ```
+
+For a distributable development-signed IPA, use the paired
+`bun run build:mobile-artifacts` command above; it always emits the matching
+APK from the same launcher sources.
 
 Or open `gen/apple/tend-mobile.xcodeproj` in Xcode, pick your team under
 Signing & Capabilities, choose the iPad, Run. A free personal team installs to

@@ -1873,6 +1873,55 @@ remains below `/tmp/tend-daemon-<uid>`, the systemd service reads the persistent
 paths, and the machine relay route continues serving the same daemon after a
 restart.
 
+## D044 — Every relay carrier proves application-level liveness
+
+**Status:** Accepted on 2026-09-02.
+
+**Decision:** D030's shared carrier sends an application `ping` thirty seconds
+after the authenticated `hello` and requires the relay to return the exact
+nonce in a `pong` within ten seconds. A missed acknowledgement cancels carried
+work, retires the apparently-open socket, and enters the existing reconnect
+ladder. A valid acknowledgement schedules the next probe without changing
+ownership generation. The rule applies equally to legacy home and direct
+machine adapters; it does not merge their authentication or capabilities.
+
+**Why:** TCP and WebSocket state can remain locally open after the Cloudflare
+edge has lost the Durable Object route. Waiting only for `close` or `error`
+therefore leaves a healthy daemon unreachable indefinitely. Cloudflare's
+hibernation API cannot originate protocol pings, while an authenticated control
+frame works in both Worker and Bun runtimes.
+
+**Behavioral proof required:** An open fake socket whose peer stops answering
+is closed and redialed; an exact pong keeps one connection; the relay answers
+only a valid authenticated nonce; existing home and machine routing suites
+remain unchanged.
+
+## D045 — iOS may select only an exact direct-machine route
+
+**Status:** Accepted on 2026-09-02 for D037's pre-product install.
+
+**Decision:** The mobile shell consumes one native iOS opened URL and hands it
+to the launcher. It accepts only this deployment's relay origin and the exact
+`/i/<installation>/m/<machine>/` base with canonical 26-character identifiers,
+no credentials, query, or fragment. A validated route replaces the remembered
+target before reachability probing. Existing legacy `/h` storage remains
+readable but is never inferred or migrated into a machine route. A registered
+`tend://open?url=…` wrapper exists only to drive the same opened-event boundary
+in Simulator; its nested URL passes the identical validator.
+
+**Why:** A physical payload launch previously had no native-to-page contract,
+so the shell silently reopened its remembered Mac route. Persisting only after
+a successful probe would also lose the user's explicit selection during the
+very outage that reconnect is meant to survive. Broad arbitrary-URL intake
+would turn the shell into an open redirect and could expose device credentials
+to another origin.
+
+**Behavioral proof required:** Parser tests accept the canonical direct route
+and reject foreign origins, legacy homes, malformed identifiers, queries, and
+fragments. The packaged iPad Simulator app accepts the wrapper, reaches that
+route's reconnect document during an outage, and returns to the same route on
+a cold launch without another URL.
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings

@@ -9,6 +9,12 @@
  * the conversation that owns it, and by any session currently linked on
  * it (so a worker can draw where it was drawn). Anyone else is refused.
  *
+ * A board has one of two owners. A conversation's boards live on its run
+ * and follow it into the archive; a context's own boards (prs draws one
+ * per PR) live on the context record, outlive every lane that drew on
+ * them, and keep no history — a context patches its own, and so does any
+ * session hosted in that context.
+ *
  * The bounds live in the pure update so the writer's serialized queue is
  * what makes a board's revision monotonic. Over any bound the patch refuses
  * whole — a board is a drawing someone reads, never a log to rotate.
@@ -19,6 +25,7 @@ import {
   BOARD_MAX_NAME_CHARS,
   BOARD_MAX_OPS_PER_PATCH,
   BOARD_MAX_SHAPES,
+  BOARDS_MAX_PER_CONTEXT,
   BOARDS_MAX_PER_SESSION,
   cloneBoard,
   decodeBoardShape,
@@ -27,8 +34,11 @@ import {
   type BoardsRecord,
   type Refuse,
 } from "./board-geometry"
+import { fitBoxToText } from "./board-text"
+import { routeBoard } from "./board-route"
 import type { MailCaller } from "./session-mail"
 import type {
+  ContextRecord,
   RunRecord,
   SessionRecord,
   StateDocument,
@@ -38,6 +48,7 @@ import {
   decodeTendToolInput,
   type ArchivedBoardsAnswer,
   type BoardOp,
+  type BoardOwnerRef,
   type BoardReadAnswer,
   type BoardReadBoard,
   type SpawnLink,
@@ -229,6 +240,67 @@ export const assertMayDraw = (
   }
 }
 
+/** The context a session is hosted in right now, or undefined when it is
+ *  not on the board — a session's reach onto its context's boards follows
+ *  the document, never the input. */
+const hostingContextOf = (document: StateDocument, sessionId: string): string | undefined =>
+  document.contexts.find((context) =>
+    context.sessions.some((session) => session.id === sessionId),
+  )?.id
+
+/** The scope rule for a context's own boards: the user and the owning
+ *  context draw; a session draws when it is hosted in that context or
+ *  linked on the board. Any other context or session is refused. */
+export const assertMayDrawContextBoard = (
+  document: StateDocument,
+  context: ContextRecord,
+  boardId: string,
+  caller: BoardCaller,
+): void => {
+  if (caller.kind === "user") return
+  if (caller.kind === "context") {
+    if (caller.contextId === context.id) return
+    speakably(
+      `A context draws on its own boards; "${caller.contextId}" does not hold "${context.id}/${boardId}".`,
+    )
+  }
+  /* A paired phone is the user's own hand, like the socket. */
+  if (caller.kind !== "agent") return
+  if (hostingContextOf(document, caller.sessionId) === context.id) return
+  if (linkedOn(context.boards?.[boardId], caller.sessionId)) return
+  speakably(
+    `A session draws on its own boards, on a board it is linked on, or on its context's boards; "${caller.sessionId}" is none of those for "${context.id}/${boardId}".`,
+  )
+}
+
+/** The holder a patch or read names: a conversation (the caller's own for
+ *  a session credential) or a context. Never both. */
+type BoardHolder =
+  | { kind: "session"; sessionId: string; run: Extract<RunRecord, { kind: "conversation" }> }
+  | { kind: "context"; context: ContextRecord }
+
+const resolveHolder = (
+  document: StateDocument,
+  asked: { session?: string; context?: string },
+  caller: BoardCaller,
+  missing: string,
+): BoardHolder => {
+  if (asked.session !== undefined && asked.context !== undefined) {
+    speakably("A board belongs to a session or to a context — name one, not both.")
+  }
+  if (asked.context !== undefined) {
+    const context = document.contexts.find((candidate) => candidate.id === asked.context)
+    if (context === undefined) speakably(`The context "${asked.context}" is not on the board.`)
+    return { kind: "context", context }
+  }
+  let sessionId: string
+  if (asked.session !== undefined) sessionId = asked.session
+  else if (caller.kind === "agent") sessionId = caller.sessionId
+  else speakably(missing)
+  const { run } = resolveBoardOwner(document, sessionId)
+  return { kind: "session", sessionId, run }
+}
+
 /** A spawn-time link, checked before anything is launched: the board and
  *  the shape exist, the caller may draw there, and the shape is free — a
  *  shape already standing for a session is unlinked first, never
@@ -376,16 +448,24 @@ export const applyBoardPatch = (
   sessionExists: (id: string) => boolean,
   selector: BoardSelector = "user",
   onDrop?: (board: BoardRecord) => void,
+  shelf: { limit: number; holder: string } = {
+    limit: BOARDS_MAX_PER_SESSION,
+    holder: "This conversation",
+  },
 ): BoardsRecord | undefined => {
   const boards: BoardsRecord = { ...(standing ?? {}) }
   const existing = boards[boardId]
-  if (existing === undefined && Object.keys(boards).length >= BOARDS_MAX_PER_SESSION) {
+  if (existing === undefined && Object.keys(boards).length >= shelf.limit) {
     speakably(
-      `This conversation already holds ${BOARDS_MAX_PER_SESSION} boards; drop one before drawing a new one.`,
+      `${shelf.holder} already holds ${shelf.limit} boards; drop one before drawing a new one.`,
     )
   }
   let board: BoardRecord = existing ?? { revision: 0, shapes: [] }
   let dropped = false
+  /* The shapes this patch wrote, and whether it moved the drawing at all —
+     the two questions the fit and the routing ask once the ops are in. */
+  const touched = new Set<string>()
+  let moved = false
   const refuse: Refuse = (detail) => speakably(`${detail}.`)
   const shapeAt = (id: string, where: string) => {
     const index = board.shapes.findIndex((shape) => shape.id === id)
@@ -418,6 +498,8 @@ export const applyBoardPatch = (
            was removed may no longer exist on a board that moved on. */
         const at = op.at === undefined ? board.shapes.length : Math.min(op.at, board.shapes.length)
         board = { ...board, shapes: [...board.shapes.slice(0, at), op.shape, ...board.shapes.slice(at)] }
+        touched.add(op.shape.id)
+        moved = true
         return
       }
       case "replace": {
@@ -430,6 +512,8 @@ export const applyBoardPatch = (
           speakably(`${where}: a replace carries the shape's link through unchanged — use link/unlink to change it.`)
         }
         replace(index, op.shape)
+        touched.add(op.shape.id)
+        moved = true
         return
       }
       case "set": {
@@ -440,6 +524,8 @@ export const applyBoardPatch = (
           refuse,
         )
         replace(index, merged)
+        touched.add(op.id)
+        moved = true
         return
       }
       case "remove": {
@@ -454,6 +540,7 @@ export const applyBoardPatch = (
             : { selection, selectedBy }),
           ...(selection.length === 0 || selectedBy !== undefined ? {} : { selection }),
         }
+        moved = true
         return
       }
       case "select": {
@@ -473,17 +560,20 @@ export const applyBoardPatch = (
           speakably(`${where}: no session "${op.session}" is on the board to link.`)
         }
         replace(index, { ...board.shapes[index]!, link: { session: op.session } })
+        moved = true
         return
       }
       case "unlink": {
         const index = shapeAt(op.id, where)
         const { link: _link, ...rest } = board.shapes[index]!
         replace(index, rest)
+        moved = true
         return
       }
       case "clear": {
         const { selection: _old, selectedBy: _hand, ...rest } = board
         board = { ...rest, shapes: [] }
+        moved = true
         return
       }
       case "rename": {
@@ -506,6 +596,34 @@ export const applyBoardPatch = (
     delete boards[boardId]
     return Object.keys(boards).length === 0 ? undefined : boards
   }
+  /* The drawing settles before the revision is stamped, so the canvas, the
+     image and the agent's read-back all see one truth.
+
+     A box the patch wrote GROWS to hold its words — never shrinks, so a box
+     someone sized last week keeps that size until it is edited again. An
+     arrow the patch wrote between two shapes, with no points and no say
+     about who routes it, is handed to the daemon. Then every auto arrow on
+     the board is re-routed, because a box the user just dragged moves the
+     corridors every one of them runs in. */
+  if (touched.size > 0) {
+    board = {
+      ...board,
+      shapes: board.shapes.map((shape) => {
+        if (!touched.has(shape.id)) return shape
+        if (shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond") {
+          return fitBoxToText(shape)
+        }
+        return shape.kind === "arrow" &&
+          typeof shape.from === "string" &&
+          typeof shape.to === "string" &&
+          shape.points === undefined &&
+          shape.route === undefined
+          ? { ...shape, route: "auto" as const }
+          : shape
+      }),
+    }
+  }
+  if (moved) board = routeBoard(board)
   const next: BoardRecord = { ...board, revision: (existing?.revision ?? 0) + 1 }
   const bytes = encoder.encode(JSON.stringify(next)).length
   if (bytes > BOARD_MAX_BYTES) {
@@ -525,18 +643,52 @@ export const createSessionBoards = (options: {
   const patch: SessionBoards["patch"] = async (input, caller, callOptions) => {
     const decoded = decodeTendToolInput("board.patch", input)
     const boardId = decoded.board as string
-    const asked = decoded.session as string | undefined
+    const asked = {
+      session: decoded.session as string | undefined,
+      context: decoded.context as string | undefined,
+    }
     /* A session credential implies its own conversation; the user and
-       context code hold the socket, not a conversation, so they name one. */
-    let sessionId: string
-    if (asked !== undefined) sessionId = asked
-    else if (caller.kind === "agent") sessionId = caller.sessionId
-    else speakably("board.patch needs the session whose board to draw on.")
+       context code hold the socket, not a conversation, so they name one —
+       or a context — before the ops are even read. */
+    if (asked.session === undefined && asked.context === undefined && caller.kind !== "agent") {
+      speakably("board.patch needs the session whose board to draw on.")
+    }
     const ops = decodeOps(decoded.ops as unknown[])
 
     await writer.write((document: StateDocument) => {
       callOptions?.assertLive?.()
-      const { run } = resolveBoardOwner(document, sessionId)
+      const holder = resolveHolder(
+        document,
+        asked,
+        caller,
+        "board.patch needs the session whose board to draw on.",
+      )
+      if (holder.kind === "context") {
+        const { context } = holder
+        assertMayDrawContextBoard(document, context, boardId, caller)
+        if (ops.some((op) => op.op === "restore")) {
+          speakably("A context's boards keep no history; there is nothing to restore.")
+        }
+        const boards = applyBoardPatch(
+          context.boards,
+          boardId,
+          ops,
+          (id) => findLive(document, id) !== undefined,
+          selectorOf(caller),
+          undefined,
+          { limit: BOARDS_MAX_PER_CONTEXT, holder: `The context "${context.id}"` },
+        )
+        const { boards: _old, ...rest } = context
+        return {
+          ...document,
+          contexts: document.contexts.map((candidate) =>
+            candidate.id === context.id
+              ? { ...rest, ...(boards === undefined ? {} : { boards }) }
+              : candidate,
+          ),
+        }
+      }
+      const { sessionId, run } = holder
       assertMayDraw(run, sessionId, boardId, caller)
       const restore = ops.some((op) => op.op === "restore")
       if (restore && (ops.length !== 1 || ops[0]?.op !== "restore")) {
@@ -623,27 +775,48 @@ export const createSessionBoards = (options: {
 
   const read: SessionBoards["read"] = async (input, caller) => {
     const decoded = decodeTendToolInput("board.read", input ?? {})
-    const asked = decoded.session as string | undefined
     const boardId = decoded.board as string | undefined
     const since = decoded.since as number | undefined
     const asImage = decoded.as === "image"
-    let sessionId: string
-    if (asked !== undefined) sessionId = asked
-    else if (caller.kind === "agent") sessionId = caller.sessionId
-    else speakably("board.read needs the session whose boards to read.")
     if (asImage && boardId === undefined) {
       speakably('board.read as "image" needs the board to draw.')
     }
     const document = writer.current()
-    const { run } = resolveBoardOwner(document, sessionId)
-    const held = run.boards ?? {}
+    const holder = resolveHolder(
+      document,
+      {
+        session: decoded.session as string | undefined,
+        context: decoded.context as string | undefined,
+      },
+      caller,
+      "board.read needs the session whose boards to read.",
+    )
+    /* The two holders read alike; only who may look, and how the holder is
+       named, differ. */
+    const held: BoardsRecord =
+      holder.kind === "context" ? (holder.context.boards ?? {}) : (holder.run.boards ?? {})
+    const owner: BoardOwnerRef =
+      holder.kind === "context"
+        ? { context: holder.context.id }
+        : { session: holder.sessionId }
+    const holderName =
+      holder.kind === "context"
+        ? `The context "${holder.context.id}"`
+        : `The session "${holder.sessionId}"`
+    const assertMayLook = (id: string): void => {
+      if (holder.kind === "context") {
+        assertMayDrawContextBoard(document, holder.context, id, caller)
+      } else {
+        assertMayDraw(holder.run, holder.sessionId, id, caller)
+      }
+    }
     /* Reading is as wide as drawing: the owner and the user see every board,
        a linked session sees the boards it is linked on — a foreign board is
        simply absent from the page rather than a refusal, unless it was
        named. */
     const visible = (id: string): boolean => {
       try {
-        assertMayDraw(run, sessionId, id, caller)
+        assertMayLook(id)
         return true
       } catch {
         return false
@@ -652,25 +825,26 @@ export const createSessionBoards = (options: {
     if (boardId !== undefined) {
       const board = held[boardId]
       if (board === undefined) {
-        speakably(`The session "${sessionId}" holds no board "${boardId}".`)
+        speakably(`${holderName} holds no board "${boardId}".`)
       }
-      assertMayDraw(run, sessionId, boardId, caller)
+      assertMayLook(boardId)
       if (asImage) {
         const image = boardToSvg(board)
         return { board: boardId, revision: board.revision, ...image }
       }
-      return { boards: { [boardId]: pageOf(board, since) } }
+      return { boards: { [boardId]: pageOf(board, since) }, owner }
     }
     const boards: Record<string, BoardReadBoard> = {}
     for (const [id, board] of Object.entries(held)) {
       if (visible(id)) boards[id] = pageOf(board, since)
     }
-    return { boards }
+    return { boards, owner }
   }
 
   const archived: SessionBoards["archived"] = async (input, caller) => {
     if (!isRecord(input)) speakably("boards.archived input must be an object.")
     for (const key of Object.keys(input)) {
+      if (key === "context") speakably("A context's boards keep no history.")
       if (key !== "session") speakably(`boards.archived does not know the key "${key}".`)
     }
     const asked = input.session

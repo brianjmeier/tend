@@ -150,7 +150,21 @@ export interface TendBoardContext {
   readonly pendingVersion: { readonly fingerprint: string } | null
   readonly sessions: readonly TendBoardSession[]
   readonly frame: TendBoardFrame | null
+  /** The context's own whiteboards, by id — a drawing that outlives any one
+   *  of its conversations (a PR's board), exactly as a conversation carries
+   *  its own. Absent when the context holds none. */
+  readonly boards?: Readonly<Record<string, BoardRecord>>
 }
+
+/** Where a board lives: on a conversation, or on a context — the two owners
+ *  `board.patch` knows. The canvas and the desk address boards by this. */
+export type BoardAddress =
+  | { readonly session: string }
+  | { readonly context: string }
+
+/** `board.patch` as the renderer sends it: the session form the daemon has
+ *  always taken, or a context owner beside it. */
+export type BoardPatchRequest = BoardPatchInput & { readonly context?: string }
 
 /** Where a context is held, beside the machine its definition declares.
  *  Absent for a context two machines claim — the frame carries that. */
@@ -462,7 +476,7 @@ export interface TendClientPort {
   ) => Promise<void>
   /** Draw on a conversation's whiteboard — `board.patch`, the user's hand.
    *  Lands on the record and rides the next snapshot; rejects speakably. */
-  readonly patchBoard: (input: BoardPatchInput) => Promise<void>
+  readonly patchBoard: (input: BoardPatchRequest) => Promise<void>
   /** Closed-board history: summaries in, the ordinary board patch on restore. */
   readonly boardArchive: TendBoardArchivePort
   readonly presence: TendBoardPresencePort
@@ -509,7 +523,7 @@ export interface FakeTendClientOptions {
     contextId: string,
     change: { readonly model: TendModelRef | null },
   ) => Promise<void>
-  readonly patchBoard?: (input: BoardPatchInput) => Promise<void>
+  readonly patchBoard?: (input: BoardPatchRequest) => Promise<void>
   readonly boardArchive?: TendBoardArchivePort
   readonly presence?: TendBoardPresencePort
   readonly sessions?: TendSessionVerbsPort

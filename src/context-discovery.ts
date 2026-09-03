@@ -36,6 +36,7 @@ import {
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import {
+  basename,
   dirname,
   extname,
   isAbsolute,
@@ -550,6 +551,14 @@ export const collectContextTransferSnapshotInProcess = async (
         !outsideContext(edge.importer) &&
         outsideContext(resolve(edge.resolveDir, edge.specifier))
       ) {
+        if (edge.specifier.startsWith("../")) {
+          const importer = stablePath(
+            relative(canonicalDirectory, edge.importerPath),
+          )
+          throw new Error(
+            `The context ${JSON.stringify(basename(directory))} cannot be transferred: ${JSON.stringify(importer)} imports ${JSON.stringify(edge.specifier)}, which resolves outside that context. Use an in-context path such as "./lib/...".`,
+          )
+        }
         throw new Error("The context transfer layout is ambiguous.")
       }
     }

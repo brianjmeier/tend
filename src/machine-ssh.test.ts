@@ -923,6 +923,16 @@ describe("one supervised SSH master per machine", () => {
             stderr: "",
           }
         }
+        if (remote.includes("'tend-user-home-probe'")) {
+          return {
+            exitCode: 0,
+            stdout: "brian:x:1000:1000:Brian:/home/brian:/bin/bash\n",
+            stderr: "",
+          }
+        }
+        if (remote.includes("'tend-remote-state-authority'")) {
+          return { exitCode: 0, stdout: "legacy-v1\n", stderr: "" }
+        }
         if (
           remote.includes("'tend-preflight'") ||
           remote.includes("'tend-prepare'") ||

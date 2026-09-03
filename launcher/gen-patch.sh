@@ -96,7 +96,47 @@ block = "        NSCameraUsageDescription: Tend reads the pairing code your Mac 
 open(path, "w").write(text[:end] + block + text[end:])
 print(f"gen-patch: apple ok, camera sentence added ({path})")
 PY2
-  # 4. Regenerate the xcodeproj from the patched spec.
+  # 4. Register the simulator-testable wrapper for the same iOS Opened event
+  #    that devicectl's direct https payload uses on a physical device.
+  /usr/bin/env python3 - "$yml" <<'PY3'
+import sys
+path = sys.argv[1]
+text = open(path).read()
+if "CFBundleURLTypes:" in text:
+    print(f"gen-patch: apple ok, incoming URL scheme already present ({path})")
+else:
+    anchor = "        CFBundleVersion:"
+    at = text.find(anchor)
+    if at == -1:
+        sys.exit(f"gen-patch: {path} has no info.properties CFBundleVersion line — the tauri template moved; update gen-patch.sh")
+    end = text.index("\n", at) + 1
+    block = (
+        "        CFBundleURLTypes:\n"
+        "          - CFBundleURLName: dev.michiadas.tend.mobile\n"
+        "            CFBundleURLSchemes: [tend]\n"
+    )
+    open(path, "w").write(text[:end] + block + text[end:])
+    print(f"gen-patch: apple ok, incoming URL scheme added ({path})")
+PY3
+  # 5. Externals holds one Rust archive per build configuration. XcodeGen must
+  #    show that directory without copying every archive into the app bundle;
+  #    otherwise a device build followed by a simulator build produces two
+  #    resources with the same libapp.a output path.
+  /usr/bin/env python3 - "$yml" <<'PY4'
+import sys
+path = sys.argv[1]
+text = open(path).read()
+patched = "      - path: Externals\n        buildPhase: none\n"
+if patched in text:
+    print(f"gen-patch: apple ok, Rust externals excluded from copy phases ({path})")
+    sys.exit(0)
+anchor = "      - path: Externals\n"
+if text.count(anchor) != 1:
+    sys.exit(f"gen-patch: {path} no longer has one Externals source entry — the tauri template moved; update gen-patch.sh")
+open(path, "w").write(text.replace(anchor, patched, 1))
+print(f"gen-patch: apple ok, Rust externals excluded from copy phases ({path})")
+PY4
+  # 6. Regenerate the xcodeproj from the patched spec.
   # Signing survives regeneration: bake the personal team into the project
   # whenever the environment carries it (env.sh does).
   if [ -n "${APPLE_DEVELOPMENT_TEAM:-}" ] && ! grep -q "DEVELOPMENT_TEAM" "$yml"; then

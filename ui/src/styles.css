@@ -1441,8 +1441,11 @@ select:focus-visible {
    column or the rail, two or three on a wide stage — measured against the
    list itself, never the window. A list of rows stretched across a wide
    stage reads as a list of empty space. */
+/* Tiles keep their own height: a holder with its roster open must not
+   stretch the plain tile beside it into a card with a hole at the bottom
+   (live, 2026-09-02). */
 .session-grid, .card-stack__items {
-  @apply grid grid-cols-[repeat(auto-fill,minmax(min(440px,100%),1fr))];
+  @apply grid items-start grid-cols-[repeat(auto-fill,minmax(min(440px,100%),1fr))];
 }
 
 /* A list dealt inside a stack (a plate of sessions under a section
@@ -1460,7 +1463,9 @@ select:focus-visible {
 
 .session-card {
   position: relative;
-  @apply flex min-w-0 flex-wrap items-center justify-between gap-y-2 gap-x-2.5 py-2 px-2.5 border border-card-border rounded-card bg-card-bg cursor-grab font-mono select-none;
+  /* A tile stretches to its grid row; the lines inside pack at the top so a
+     short card beside a tall holder never spreads its rows apart. */
+  @apply flex min-w-0 flex-wrap content-start items-center justify-between gap-y-2 gap-x-2.5 py-2 px-2.5 border border-card-border rounded-card bg-card-bg cursor-grab font-mono select-none;
   transition: background-color var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
 }
 
@@ -3175,6 +3180,12 @@ select:focus-visible {
 
 .disclosure__rows {
   @apply grid min-w-0 gap-px pt-1;
+}
+
+/* Folded: the `hidden` attribute must beat the grid above — an author
+   display rule outranks the UA's [hidden], so the fold is spelled here. */
+.disclosure__rows[hidden] {
+  display: none;
 }
 
 /* The compact session row — a session in miniature for the inside of a

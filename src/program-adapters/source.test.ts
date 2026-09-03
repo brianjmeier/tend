@@ -293,6 +293,14 @@ describe("the tend-board skill", () => {
       "since",
       "`kind`, never `type`",
       "link",
+      /* The diagramming contract: the rule, the mechanics Tend owns, and
+         the field an agent uses to hand a route back. */
+      "Diagram, don't write",
+      "One idea per box",
+      "Text fits",
+      "Arrows route themselves",
+      'route: "auto"',
+      'route: "hand"',
     ]) {
       expect(written).toContain(named)
     }

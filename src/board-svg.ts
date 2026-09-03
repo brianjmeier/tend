@@ -11,23 +11,30 @@
 
 import {
   BOARD_PATH_WIDTH_DEFAULT,
-  smoothBoardPoints,
+  renderedArrowRoute,
   type BoardAnchor,
   type BoardColor,
   type BoardRecord,
   type BoardShape,
+  routeMidpoint,
 } from "./board-geometry"
-import { BOARD_BOX_TEXT_INSET_PX, wrapBoardText } from "./board-text"
+import {
+  BOARD_LABEL_CHAR_PX,
+  BOARD_TEXT_LINE_OF,
+  BOARD_TEXT_SIZE_PX,
+  boxTextLines,
+  textShapeLines,
+} from "./board-text"
 
 type Point = { x: number; y: number }
 type Box = { x: number; y: number; w: number; h: number }
 
 const MARGIN = 24
-const TEXT_LINE = 14
-const TEXT_CHAR = 7
+const TEXT_SIZE_PX = BOARD_TEXT_SIZE_PX
+const TEXT_LINE = BOARD_TEXT_LINE_OF(TEXT_SIZE_PX.s)
+const TEXT_CHAR = BOARD_LABEL_CHAR_PX
 const FONT = "font-family=\"Helvetica, Arial, sans-serif\" font-size=\"12\""
 const FONT_FAMILY = "font-family=\"Helvetica, Arial, sans-serif\""
-const TEXT_SIZE_PX = { s: 12, m: 16, l: 24 } as const
 /* The named colours, in ink for a reader that is a model, not an eye: the
    light palette's hues so the drawing's groups still tell apart. */
 const COLOR_HEX: Record<BoardColor, string> = {
@@ -70,10 +77,8 @@ const centerOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>, dept
       if (depth > 0) return undefined
       const ends = endsOf(shape, byId, depth + 1)
       if (ends === undefined) return undefined
-      const route = shape.kind === "arrow" && shape.points !== undefined
-        ? smoothBoardPoints([ends.from, ...shape.points, ends.to])
-        : [ends.from, ends.to]
-      return route[Math.floor(route.length / 2)]
+      const route = renderedArrowRoute(shape, ends.from, ends.to)
+      return routeMidpoint(route)
     }
   }
 }
@@ -136,7 +141,7 @@ const textBlock = (
   style: { fill?: string; size?: keyof typeof TEXT_SIZE_PX; bold?: boolean } = {},
 ): string => {
   const px = TEXT_SIZE_PX[style.size ?? "s"]
-  const lineHeight = (TEXT_LINE * px) / TEXT_SIZE_PX.s
+  const lineHeight = BOARD_TEXT_LINE_OF(px)
   const top = y - ((lines.length - 1) * lineHeight) / 2
   const weight = style.bold === true ? ' font-weight="600"' : ""
   return lines
@@ -190,10 +195,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
             textBlock(
               cx,
               cy,
-              wrapBoardText(
-                shape.text,
-                Math.max(0, box.w - BOARD_BOX_TEXT_INSET_PX * 2),
-              ),
+              boxTextLines(shape),
               "middle",
               { fill: inkOf(shape) },
             ),
@@ -208,10 +210,12 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         break
       }
       case "text": {
-        const lines = textLines(shape.text)
-        const widest = Math.max(...lines.map((line) => line.length)) * TEXT_CHAR
-        take(shape.x, shape.y - (lines.length * TEXT_LINE) / 2)
-        take(shape.x + widest, shape.y + (lines.length * TEXT_LINE) / 2)
+        const lines = textShapeLines(shape)
+        const px = TEXT_SIZE_PX[shape.size ?? "s"]
+        const lineHeight = BOARD_TEXT_LINE_OF(px)
+        const widest = Math.max(0, ...lines.map((line) => line.length)) * ((TEXT_CHAR * px) / TEXT_SIZE_PX.s)
+        take(shape.x, shape.y - (lines.length * lineHeight) / 2)
+        take(shape.x + widest, shape.y + (lines.length * lineHeight) / 2)
         bodies.push(
           textBlock(shape.x, shape.y, lines, "start", {
             fill: inkOf(shape),
@@ -234,9 +238,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
       case "line": {
         const ends = endsOf(shape, byId)
         if (ends === undefined) break
-        const route = shape.kind === "arrow" && shape.points !== undefined
-          ? smoothBoardPoints([ends.from, ...shape.points, ends.to])
-          : [ends.from, ends.to]
+        const route = renderedArrowRoute(shape, ends.from, ends.to)
         for (const point of route) take(point.x, point.y)
         bodies.push(
           route.length > 2
@@ -244,7 +246,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
             : `<line x1="${round(ends.from.x)}" y1="${round(ends.from.y)}" x2="${round(ends.to.x)}" y2="${round(ends.to.y)}" ${stroke(shape)}${shape.kind === "arrow" ? ' marker-end="url(#head)"' : ""}/>`,
         )
         if (shape.text !== undefined && shape.text !== "") {
-          const mid = route[Math.floor(route.length / 2)]!
+          const mid = routeMidpoint(route)
           bodies.push(
             textBlock(mid.x, mid.y - TEXT_LINE / 2, textLines(shape.text), "middle", {
               fill: inkOf(shape),

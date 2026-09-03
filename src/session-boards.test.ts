@@ -6,7 +6,9 @@ import { join } from "node:path"
 import {
   BOARD_MAX_BYTES,
   BOARD_MAX_SHAPES,
+  BOARDS_MAX_PER_CONTEXT,
   BOARDS_MAX_PER_SESSION,
+  type BoardShape,
   type BoardsRecord,
 } from "./board-geometry"
 import {
@@ -120,7 +122,7 @@ describe("board.patch", () => {
         shapes: [
           { id: "a", kind: "rect", x: 0, y: 0, w: 140, h: 40, text: "parser" },
           rect("b", 200),
-          { id: "ab", kind: "arrow", from: "a", to: "b" },
+          { id: "ab", kind: "arrow", from: "a", to: "b", route: "auto" },
         ],
         selection: ["a"],
         selectedBy: "user",
@@ -629,15 +631,18 @@ describe("board.read", () => {
       selection: ["a"],
       selectedBy: "user" as const,
     }
+    const owner = { session: "sess-plan" }
     expect(await boards.read({ session: "sess-plan" }, user)).toEqual({
       boards: { plan, notes: { revision: 1, shapes: [] } },
+      owner,
     })
-    /* The agent's own conversation is implied. */
-    expect(await boards.read({}, own)).toEqual({ boards: { plan, notes: { revision: 1, shapes: [] } } })
-    expect(await boards.read({ board: "plan" }, own)).toEqual({ boards: { plan } })
+    /* The agent's own conversation is implied; the answer names it anyway. */
+    expect(await boards.read({}, own)).toEqual({ boards: { plan, notes: { revision: 1, shapes: [] } }, owner })
+    expect(await boards.read({ board: "plan" }, own)).toEqual({ boards: { plan }, owner })
     /* `since` is whole-or-nothing per board: at or below, the revision alone. */
     expect(await boards.read({ since: 1 }, own)).toEqual({
       boards: { plan: { revision: 1, unchanged: true }, notes: { revision: 1, unchanged: true } },
+      owner,
     })
     await boards.patch({ board: "plan", ops: [{ op: "add", shape: rect("b", 200) }] }, own)
     expect(await boards.read({ since: 1 }, own)).toEqual({
@@ -651,6 +656,7 @@ describe("board.read", () => {
         },
         notes: { revision: 1, unchanged: true },
       },
+      owner,
     })
     /* The answer is a copy, never the document's own value. */
     const answer = await boards.read({ board: "plan" }, own)
@@ -709,6 +715,310 @@ describe("board.read", () => {
       expect(image.height).toBeGreaterThan(40)
     }
     await expect(boards.read({ as: "image" }, own)).rejects.toThrow(/needs the board/)
+    await writer.close()
+  })
+})
+
+/* A context's own boards: the second owner. prs keys one per PR, so the
+   drawing outlives every lane that drew on it; the scope follows hosting. */
+describe("context boards", () => {
+  const twoContexts = async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-context-boards-"))
+    const writer = await openStateWriter({ stateDirectory: directory })
+    const context = (id: string, sessions: SessionRecord[]): ContextRecord => ({
+      id,
+      title: id,
+      updatedRevision: 0,
+      draw: null,
+      view: null,
+      pendingVersion: null,
+      conditions: [],
+      sessions,
+    })
+    await writer.write((document: StateDocument) => ({
+      ...document,
+      contexts: [
+        context("prs", [conversation("sess-review"), conversation("sess-fix")]),
+        context("workers", [conversation("sess-worker-1")]),
+      ],
+    }))
+    const held = () => writer.current().contexts.find((c) => c.id === "prs")?.boards
+    return { writer, boards: createSessionBoards({ writer }), held }
+  }
+  const review = { kind: "agent", sessionId: "sess-review" } as const
+  const fixer = { kind: "agent", sessionId: "sess-fix" } as const
+  const foreign = { kind: "agent", sessionId: "sess-worker-1" } as const
+  const prsCode = { kind: "context", contextId: "prs" } as const
+  const workersCode = { kind: "context", contextId: "workers" } as const
+  const pr = { context: "prs", board: "pr:3075" }
+
+  test("the user, the owning context, and any session hosted in it draw; a foreign context or session is refused by name", async () => {
+    const { writer, boards, held } = await twoContexts()
+    await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("registry") }] }, user)
+    await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("rls", 200) }] }, prsCode)
+    await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("importer", 400) }] }, review)
+    await boards.patch({ ...pr, ops: [{ op: "select", ids: ["importer"] }] }, fixer)
+    expect(held()?.["pr:3075"]).toEqual({
+      revision: 4,
+      shapes: [rect("registry"), rect("rls", 200), rect("importer", 400)],
+      selection: ["importer"],
+      selectedBy: { session: "sess-fix" },
+    })
+    await expect(
+      boards.patch({ ...pr, ops: [{ op: "add", shape: rect("x") }] }, foreign),
+    ).rejects.toThrow(/on its context's boards; "sess-worker-1" is none of those for "prs\/pr:3075"/)
+    await expect(
+      boards.patch({ ...pr, ops: [{ op: "add", shape: rect("x") }] }, workersCode),
+    ).rejects.toThrow(/"workers" does not hold "prs\/pr:3075"/)
+    /* Linked on the board, a foreign session may draw where it was drawn. */
+    await boards.patch({ ...pr, ops: [{ op: "link", id: "importer", session: "sess-worker-1" }] }, user)
+    await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("backfill", 600) }] }, foreign)
+    expect(held()?.["pr:3075"]?.shapes.map((shape) => shape.id)).toEqual([
+      "registry",
+      "rls",
+      "importer",
+      "backfill",
+    ])
+    /* The context's boards never touch a conversation's. */
+    for (const context of writer.current().contexts) {
+      for (const session of context.sessions) {
+        expect(session.run?.kind === "conversation" ? session.run.boards : undefined).toBeUndefined()
+      }
+    }
+    await writer.close()
+  })
+
+  test("a holder is a session or a context, never both, and a context must be on the board", async () => {
+    const { writer, boards } = await twoContexts()
+    await expect(
+      boards.patch({ session: "sess-review", context: "prs", board: "x", ops: [{ op: "clear" }] }, user),
+    ).rejects.toThrow(/name one, not both/)
+    await expect(
+      boards.patch({ context: "nope", board: "x", ops: [{ op: "clear" }] }, user),
+    ).rejects.toThrow(/The context "nope" is not on the board/)
+    await writer.close()
+  })
+
+  test("reads name the owner; a hosted session sees every board, a foreign one only what it is linked on", async () => {
+    const { writer, boards } = await twoContexts()
+    await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("a") }] }, user)
+    await boards.patch({ context: "prs", board: "pr:3078", ops: [{ op: "add", shape: rect("b") }] }, user)
+    const owner = { context: "prs" }
+    expect(await boards.read({ context: "prs" }, review)).toEqual({
+      boards: {
+        "pr:3075": { revision: 1, shapes: [rect("a")] },
+        "pr:3078": { revision: 1, shapes: [rect("b")] },
+      },
+      owner,
+    })
+    expect(await boards.read({ context: "prs", board: "pr:3078", since: 1 }, prsCode)).toEqual({
+      boards: { "pr:3078": { revision: 1, unchanged: true } },
+      owner,
+    })
+    expect(await boards.read({ context: "prs" }, foreign)).toEqual({ boards: {}, owner })
+    await expect(boards.read({ context: "prs", board: "pr:3075" }, foreign)).rejects.toThrow(
+      /none of those for "prs\/pr:3075"/,
+    )
+    await expect(boards.read({ context: "prs", board: "pr:9" }, user)).rejects.toThrow(
+      /The context "prs" holds no board "pr:9"/,
+    )
+    const image = await boards.read({ context: "prs", board: "pr:3075", as: "image" }, fixer)
+    expect("svg" in image && image.board).toBe("pr:3075")
+    await writer.close()
+  })
+
+  test("a context board keeps no history: drop deletes it, restore and the archive read refuse", async () => {
+    const { writer, boards, held } = await twoContexts()
+    await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("a") }] }, user)
+    await boards.patch({ ...pr, ops: [{ op: "drop" }] }, prsCode)
+    expect(held()).toBeUndefined()
+    expect(Object.hasOwn(writer.current().contexts[0]!, "boards")).toBe(false)
+    await expect(boards.patch({ ...pr, ops: [{ op: "restore" }] }, user)).rejects.toThrow(
+      /keep no history; there is nothing to restore/,
+    )
+    await expect(boards.archived({ context: "prs" }, user)).rejects.toThrow(/keep no history/)
+    /* The id is free again: a new board, from revision one. */
+    await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("b") }] }, review)
+    expect(held()?.["pr:3075"]?.revision).toBe(1)
+    await writer.close()
+  })
+
+  test("the shelf is wider than a conversation's, and refuses whole past it", async () => {
+    const { writer, boards } = await twoContexts()
+    for (let index = 0; index < BOARDS_MAX_PER_CONTEXT; index += 1) {
+      await boards.patch({ context: "prs", board: `pr:${index}`, ops: [{ op: "clear" }] }, user)
+    }
+    await expect(
+      boards.patch({ context: "prs", board: "pr:one-more", ops: [{ op: "clear" }] }, user),
+    ).rejects.toThrow(new RegExp(`The context "prs" already holds ${BOARDS_MAX_PER_CONTEXT} boards`))
+    await writer.close()
+  })
+
+  test("context boards ride the snapshot whole, beside the context's sessions", async () => {
+    const { writer, boards } = await twoContexts()
+    await boards.patch({ ...pr, ops: [{ op: "add", shape: rect("a") }] }, user)
+    const snapshot = projectSnapshot(writer.current())
+    const prs = snapshot.contexts.find((context) => context.id === "prs")
+    expect(prs?.boards).toEqual({ "pr:3075": { revision: 1, shapes: [rect("a")] } })
+    expect(prs?.boards).not.toBe(writer.current().contexts[0]!.boards)
+    expect(snapshot.contexts.find((context) => context.id === "workers")?.boards).toBeUndefined()
+    await writer.close()
+  })
+})
+
+/* The patch-time law: a box grows to hold its words, an arrow between two
+   shapes is handed to the daemon, and the whole board is re-routed whenever
+   anything on it moves — once, in the daemon, so the canvas, the image and
+   the agent's read-back never disagree. */
+describe("fit and routing at patch time", () => {
+  const box = (id: string, x: number, y: number, text?: string) => ({
+    id,
+    kind: "rect" as const,
+    x,
+    y,
+    w: 160,
+    h: 60,
+    ...(text === undefined ? {} : { text }),
+  })
+  const prose =
+    "the daemon fits the box to the words the author wrote so a long label is never a refusal"
+
+  /* The read answers geometry or an image; these tests ask for one at a
+     time and say which. */
+  const readBoard = async (boards: SessionBoards, board = "plan") => {
+    const answer = await boards.read({ session: "sess-plan", board }, user)
+    if (!("boards" in answer)) throw new Error("expected the geometry answer")
+    return answer.boards[board]!
+  }
+  const shapesOf = async (boards: SessionBoards, board = "plan"): Promise<BoardShape[]> => {
+    const held = await readBoard(boards, board)
+    if (!("shapes" in held)) throw new Error("expected a board that moved")
+    return held.shapes
+  }
+
+  test("a box added with prose lands already tall enough, and a longer text grows it again", async () => {
+    const { writer, boards } = await world()
+    await boards.patch(
+      { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: box("why", 0, 0, prose) }] },
+      user,
+    )
+    const added = (await shapesOf(boards))[0]!
+    expect(added.kind === "rect" && added.h).toBe(86)
+    expect(added.kind === "rect" && added.w).toBe(160)
+
+    await boards.patch(
+      { session: "sess-plan", board: "plan", ops: [{ op: "set", id: "why", fields: { text: `${prose} and then some more of it` } }] },
+      user,
+    )
+    const grown = (await shapesOf(boards))[0]!
+    expect(grown.kind === "rect" && grown.h).toBeGreaterThan(86)
+
+    /* A box nobody touched keeps the size it was given. */
+    await boards.patch(
+      { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: box("small", 400, 0, "go") }] },
+      user,
+    )
+    const untouched = (await shapesOf(boards))[0]!
+    expect(untouched.kind === "rect" && untouched.h).toBe(grown.kind === "rect" ? grown.h : 0)
+    await writer.close()
+  })
+
+  test("an arrow between two shapes is routed around what stands between them, and re-routed when it moves", async () => {
+    const { writer, boards } = await world()
+    await boards.patch(
+      {
+        session: "sess-plan",
+        board: "plan",
+        ops: [
+          { op: "add", shape: box("a", 0, 0) },
+          { op: "add", shape: box("b", 500, 0) },
+          { op: "add", shape: box("c", 240, -20) },
+          { op: "add", shape: { id: "ab", kind: "arrow", from: "a", to: "b" } },
+        ],
+      },
+      user,
+    )
+    const drawn = async () => {
+      const shape = (await shapesOf(boards)).find((held: BoardShape) => held.id === "ab")!
+      if (shape.kind !== "arrow") throw new Error("not an arrow")
+      return shape
+    }
+    const routed = await drawn()
+    expect(routed.route).toBe("auto")
+    expect(routed.points?.length).toBeGreaterThan(0)
+    /* No waypoint sits inside c, margin included. */
+    for (const point of routed.points ?? []) {
+      expect(point.x > 224 && point.x < 416 && point.y > -36 && point.y < 96).toBe(false)
+    }
+
+    /* The user nudges c down: the arrow finds its new way in that patch,
+       at that revision — no second patch, no stale drawing. */
+    await boards.patch(
+      { session: "sess-plan", board: "plan", ops: [{ op: "set", id: "c", fields: { y: 10 } }] },
+      user,
+    )
+    const nudged = await drawn()
+    expect(nudged.route).toBe("auto")
+    expect(nudged.points).not.toEqual(routed.points!)
+    expect(nudged.points?.length).toBeGreaterThan(0)
+    expect((await readBoard(boards)).revision).toBe(2)
+
+    /* Dragged out of the way entirely, the arrow goes straight again. */
+    await boards.patch(
+      { session: "sess-plan", board: "plan", ops: [{ op: "set", id: "c", fields: { y: 400 } }] },
+      user,
+    )
+    const clear = await drawn()
+    expect(clear.points).toBeUndefined()
+    expect(clear.route).toBe("auto")
+    await writer.close()
+  })
+
+  test("points, a hand, and a free point are all the author's own", async () => {
+    const { writer, boards } = await world()
+    await boards.patch(
+      {
+        session: "sess-plan",
+        board: "plan",
+        ops: [
+          { op: "add", shape: box("a", 0, 0) },
+          { op: "add", shape: box("b", 500, 0) },
+          { op: "add", shape: box("c", 240, -20) },
+          { op: "add", shape: { id: "own", kind: "arrow", from: "a", to: "b", points: [{ x: 250, y: 300 }] } },
+          { op: "add", shape: { id: "held", kind: "arrow", from: "a", to: "b", route: "hand" } },
+          { op: "add", shape: { id: "loose", kind: "arrow", from: "a", to: { x: 700, y: 300 } } },
+        ],
+      },
+      user,
+    )
+    const shapes = await shapesOf(boards)
+    const held = (id: string) => shapes.find((shape: BoardShape) => shape.id === id)!
+    expect(held("own")).toEqual({ id: "own", kind: "arrow", from: "a", to: "b", points: [{ x: 250, y: 300 }] })
+    expect(held("held")).toEqual({ id: "held", kind: "arrow", from: "a", to: "b", route: "hand" })
+    expect(held("loose")).toEqual({ id: "loose", kind: "arrow", from: "a", to: { x: 700, y: 300 } })
+    await writer.close()
+  })
+
+  test("the image draws the routed polyline the read answers", async () => {
+    const { writer, boards } = await world()
+    await boards.patch(
+      {
+        session: "sess-plan",
+        board: "plan",
+        ops: [
+          { op: "add", shape: box("a", 0, 0) },
+          { op: "add", shape: box("b", 500, 0) },
+          { op: "add", shape: box("c", 240, -20) },
+          { op: "add", shape: { id: "ab", kind: "arrow", from: "a", to: "b" } },
+        ],
+      },
+      user,
+    )
+    const image = await boards.read({ session: "sess-plan", board: "plan", as: "image" }, user)
+    if (!("svg" in image)) throw new Error("expected the image answer")
+    /* Routed, so a polyline with a head — never the straight shaft through c. */
+    expect(image.svg).toMatch(/<polyline[^>]*marker-end="url\(#head\)"/)
+    expect(image.svg).not.toMatch(/<line[^>]*marker-end/)
     await writer.close()
   })
 })

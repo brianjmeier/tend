@@ -59,6 +59,7 @@ import {
 } from "./selection"
 
 import type {
+  BoardAddress,
   TendBoardContext,
   TendBoardSession,
   TendMailboxPage,
@@ -72,6 +73,7 @@ import type { FrameKind } from "../../src/wire-vocabulary"
    into the app's private layout. */
 export { IconActionButton } from "./controls"
 export type {
+  BoardAddress,
   TendBoardContext,
   TendBoardSession,
   TendMailboxPage,
@@ -223,6 +225,14 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<
   Conversation: ComponentType<{
     readonly sessionId: string
     readonly attach?: () => string | null
+  }>
+  /** The shell's whiteboard for any board on the board: a conversation's
+   *  by session, or a context's own by `{ context }` — a PR's drawing that
+   *  outlives its lanes. `boardId` opens that board, empty until the first
+   *  stroke when it does not exist yet. Fills its flex parent. */
+  Boards: ComponentType<{
+    readonly address: BoardAddress
+    readonly boardId?: string
   }>
 }
 
@@ -400,9 +410,16 @@ export const useDispatch = ():
 export const titleOf = (session: TendBoardSession) =>
   session.displayName.length > 0 ? session.displayName : session.id
 
-/* A refusal is printed in the daemon's own words wherever there are any;
-   the fallback exists only for a failure that said nothing. */
-const speakableRefusal = (failure: unknown, fallback: string): string =>
+/** The one sentence a refusal falls back to when the daemon said nothing. */
+export const REFUSED_SILENTLY = "Tend refused, and did not say why."
+
+/** A refusal is printed in the daemon's own words wherever there are any;
+ *  the fallback exists only for a failure that said nothing. Exported so a
+ *  context prints refusals by the kit's rule instead of its own. */
+export const refusalOf = (
+  failure: unknown,
+  fallback: string = REFUSED_SILENTLY,
+): string =>
   failure instanceof Error && failure.message.length > 0
     ? failure.message
     : fallback
@@ -895,7 +912,7 @@ export function ActionButton({
             (failure) => {
               setPending(false)
               setRefusal(
-                speakableRefusal(
+                refusalOf(
                   failure,
                   "Tend could not run this action. Try again.",
                 ),
@@ -913,6 +930,68 @@ export function ActionButton({
         </span>
       )}
     </>
+  )
+}
+
+/* ————— a view's hand on the daemon, keyed ————— */
+
+/** One control's life: in flight, refused in the daemon's words, or answered. */
+export type ControlState = {
+  readonly busy?: boolean
+  readonly failure?: string
+  readonly note?: string
+}
+
+export type Controls = {
+  readonly state: (key: string) => ControlState
+  readonly run: (
+    key: string,
+    action: string,
+    input: object,
+    answered?: (answer: object) => string,
+  ) => void
+}
+
+/** One control's identity, shared by the press and the line that prints its
+ *  refusal underneath: `controlKey("fix", 3075)` → `"fix:3075"`. */
+export const controlKey = (kind: string, id: string | number): string =>
+  `${kind}:${id}`
+
+/**
+ * Every authored view with more than one call to action needs the same
+ * three facts per press — is it in flight, what did Tend refuse with, what
+ * did it answer — and each view used to keep them for itself, with its own
+ * fallback sentence and its own refusal markup. This is that record, keyed,
+ * once: `run` marks the key busy, then either clears it (keeping the answer
+ * `answered` turns into a note) or prints the refusal, which stays until
+ * the key's next press so a snapshot tick cannot erase it unread.
+ */
+export const useControls = (
+  dispatch: (action: string, input: object) => Promise<object>,
+): Controls => {
+  const [states, setStates] = useState<Record<string, ControlState>>({})
+  const patch = (key: string, state: ControlState) =>
+    setStates((current) => ({ ...current, [key]: state }))
+  return {
+    state: (key) => states[key] ?? {},
+    run: (key, action, input, answered) => {
+      patch(key, { busy: true })
+      void dispatch(action, input).then(
+        (answer) =>
+          patch(key, answered === undefined ? {} : { note: answered(answer) }),
+        (failure: unknown) => patch(key, { failure: refusalOf(failure) }),
+      )
+    },
+  }
+}
+
+/** The daemon's refusal, printed under the control that earned it. Nothing
+ *  when there is none, so a caller passes the state through unguarded. */
+export function Refusal({ text }: { readonly text?: string | undefined }) {
+  return text === undefined ? null : (
+    <div className="type-mono-copy text-critical-text" role="alert">
+      {text}
+    </div>
   )
 }
 
@@ -1632,6 +1711,81 @@ export function SessionRow({
   )
 }
 
+/**
+ * A row with nothing behind it — the `SessionRow` geometry for a thing that
+ * is not a session: a delegation whose launch was lost, a place kept for a
+ * session that never came. The dot says what stands there (`running`,
+ * `resting`, or `kept` — hollow and dashed); `onOpen` makes the name a
+ * press; `trailing` waits under the hand and shows on hover; depth steps
+ * 14px per level like the session row. Utilities only, no stylesheet: this
+ * is the shape the kit's rows migrate to.
+ */
+export function Row({
+  dot,
+  name,
+  fact,
+  depth = 0,
+  trailing,
+  onOpen,
+  id,
+}: {
+  readonly dot: "running" | "resting" | "kept"
+  readonly name: string
+  /** A mono fact after the name: "launch lost". */
+  readonly fact?: string
+  readonly depth?: number
+  /** Quiet controls, shown on hover or while one of them holds focus. */
+  readonly trailing?: ReactNode
+  readonly onOpen?: () => void
+  /** A correlation handle for the row's element (`data-row`), never drawn. */
+  readonly id?: string
+}) {
+  const dotLook =
+    dot === "running"
+      ? "border-positive-dot bg-positive-dot"
+      : dot === "kept"
+        ? "border-dashed border-hairline"
+        : "border-hairline"
+  const nameLook = "block min-w-0 truncate text-card text-ink"
+  return (
+    <div
+      className={`group flex min-w-0 min-h-8 items-center gap-[9px] rounded-control py-[3px] pr-2.5 font-mono transition-colors hover:bg-paper-deep${
+        dot === "running" ? "" : " opacity-[0.66]"
+      }`}
+      style={{ paddingLeft: `calc(10px + ${depth} * 14px)` }}
+      {...(id === undefined ? {} : { "data-row": id })}
+    >
+      <span
+        aria-hidden="true"
+        className={`size-[7px] flex-none rounded-full border-[1.5px] ${dotLook}`}
+      />
+      {onOpen === undefined ? (
+        <span className={nameLook}>{name}</span>
+      ) : (
+        <button
+          type="button"
+          className={`${nameLook} cursor-pointer border-0 bg-transparent p-0 text-left hover:text-accent`}
+          aria-label={`Open ${name}`}
+          title={`Open ${name}`}
+          onClick={onOpen}
+        >
+          {name}
+        </button>
+      )}
+      {fact === undefined ? null : (
+        <span className="flex-none text-fact tracking-[0.04em] text-muted [.board-scroll--focus_&]:hidden">
+          {fact}
+        </span>
+      )}
+      {trailing === undefined ? null : (
+        <span className="flex flex-none opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [.board-scroll--focus_&]:hidden">
+          {trailing}
+        </span>
+      )}
+    </div>
+  )
+}
+
 /* ————— region furniture ————— */
 
 /**
@@ -1738,8 +1892,13 @@ const REGION_ADD_PANEL_WIDTH = 320
 export function RegionAdd({
   label,
   title,
-  busy,
+  busy: busyProp,
   onPress,
+  onSubmit,
+  canSubmit = true,
+  submitLabel = "Send",
+  busyLabel,
+  skeleton,
   children,
 }: {
   readonly label: string
@@ -1749,6 +1908,18 @@ export function RegionAdd({
   /** The instant flow — one press, one action. Ignored when `children`
    *  makes the + open a panel instead. */
   readonly onPress?: () => void
+  /** The submit flow: the + owns the dispatch's life. With `children` the
+   *  panel becomes a form ending in a submit press; the resolved promise
+   *  closes it, a rejection prints the refusal under the fields. Without
+   *  `children` the + itself is the press. Either way the region shows a
+   *  skeleton card where the new session will land while it is in flight,
+   *  and the refusal under the +'s own row. */
+  readonly onSubmit?: () => Promise<unknown>
+  readonly canSubmit?: boolean
+  readonly submitLabel?: string
+  readonly busyLabel?: string
+  /** The skeleton's caption while `onSubmit` is in flight. */
+  readonly skeleton?: string
   /** The panel flow: rendered under the button until `close` is called. */
   readonly children?: (close: () => void) => ReactNode
 }) {
@@ -1758,8 +1929,28 @@ export function RegionAdd({
   const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(
     null,
   )
+  const [pending, setPending] = useState(false)
+  const [refusal, setRefusal] = useState<string | undefined>()
+  const busy = busyProp === true || pending
   const open = anchor !== null
   const close = useCallback(() => setAnchor(null), [])
+  /* The one submit: busy while Tend answers; success closes the panel and
+     clears the last refusal, a rejection prints it where the press was. */
+  const submit = useCallback(() => {
+    if (onSubmit === undefined || pending || !canSubmit) return
+    setPending(true)
+    setRefusal(undefined)
+    void onSubmit().then(
+      () => {
+        setPending(false)
+        close()
+      },
+      (failure: unknown) => {
+        setPending(false)
+        setRefusal(refusalOf(failure))
+      },
+    )
+  }, [onSubmit, pending, canSubmit, close])
 
   useEffect(() => {
     if (!open) return
@@ -1809,7 +2000,8 @@ export function RegionAdd({
 
   const press = () => {
     if (children === undefined) {
-      onPress?.()
+      if (onSubmit === undefined) onPress?.()
+      else submit()
       return
     }
     if (open) {
@@ -1834,7 +2026,7 @@ export function RegionAdd({
       +
     </span>
   )
-  return createPortal(
+  const portal = createPortal(
     <>
       {worded ? (
         <button
@@ -1875,11 +2067,48 @@ export function RegionAdd({
           aria-label={label}
           style={{ top: anchor.top, left: anchor.left }}
         >
-          {children(close)}
+          {onSubmit === undefined ? (
+            children(close)
+          ) : (
+            <form
+              className="grid gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                submit()
+              }}
+            >
+              {children(close)}
+              <Refusal text={refusal} />
+              <button
+                className="compact-action"
+                type="submit"
+                disabled={busy || !canSubmit}
+                aria-busy={busy || undefined}
+              >
+                {busy ? (busyLabel ?? `${submitLabel}…`) : submitLabel}
+              </button>
+            </form>
+          )}
         </div>
       ) : null}
     </>,
     titleActions,
+  )
+  /* The body's share of the submit flow lands where the view placed the +:
+     the skeleton standing in for the session, and — for the instant press,
+     which has no panel — the refusal. */
+  const body =
+    onSubmit === undefined ? null : (
+      <>
+        {pending && skeleton !== undefined ? <SkeletonCard label={skeleton} /> : null}
+        {children === undefined ? <Refusal text={refusal} /> : null}
+      </>
+    )
+  return (
+    <>
+      {portal}
+      {body}
+    </>
   )
 }
 
@@ -2221,7 +2450,7 @@ function RenameForm({
           (failure) => {
             setPending(false)
             setError(
-              speakableRefusal(
+              refusalOf(
                 failure,
                 "Tend could not rename this session. Retry to try again.",
               ),
@@ -2466,7 +2695,7 @@ export function SessionMail({
         if (!standing()) return
         setDrawer({
           status: "failed",
-          message: speakableRefusal(
+          message: refusalOf(
             failure,
             "Tend could not read this mailbox. Open it again to retry.",
           ),
@@ -2569,7 +2798,7 @@ export function SessionMail({
                 (failure) => {
                   setSending(false)
                   setSendFailure(
-                    speakableRefusal(
+                    refusalOf(
                       failure,
                       "Tend could not send this message. Try again.",
                     ),

@@ -6,6 +6,7 @@
   "scripts": {
     "build": "vite build --config ui/vite.config.ts",
     "build:mobile": "vite build --config ui/vite.mobile.config.ts",
+    "build:mobile-artifacts": "bash launcher/build-mobile.sh",
     "build:sidecar": "bun run scripts/build-sidecar.ts",
     "bootstrap:remote": "bun run scripts/bootstrap-remote.ts",
     "dev": "vite --config ui/vite.config.ts",

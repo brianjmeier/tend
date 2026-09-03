@@ -35,4 +35,6 @@ app="$apple/build/arm64-sim/Tend.app"
   || { echo "the built Info.plist lacks NSAllowsArbitraryLoads — the ATS patch did not land" >&2; exit 1; }
 /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$app/Info.plist" >/dev/null \
   || { echo "the built Info.plist lacks NSCameraUsageDescription — the camera patch did not land" >&2; exit 1; }
+/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$app/Info.plist" | grep -qx tend \
+  || { echo "the built Info.plist lacks the Tend incoming-URL scheme — the URL patch did not land" >&2; exit 1; }
 echo "$app"

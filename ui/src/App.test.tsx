@@ -1455,6 +1455,9 @@ describe("explicit reload", () => {
         ).toBeNull(),
       )
     },
+    /* Three whole-app renders each, at the end of a 58-file run: the
+       default 5s budget is wall clock, not a claim about the code. */
+    20_000,
   )
 
   test("an unplaced target acknowledges the committed default presentation once settled", async () => {

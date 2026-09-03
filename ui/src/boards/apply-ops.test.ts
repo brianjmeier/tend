@@ -1,0 +1,113 @@
+/**
+ * The optimistic overlay agrees with the daemon: a box the hand drew grows
+ * to fit its prose, an arrow it drew between two shapes is routed around
+ * what stands between them, and moving a box re-routes the arrows — all
+ * before the snapshot answers, so nothing on the sheet jumps when it does.
+ */
+
+import { describe, expect, test } from "bun:test"
+
+import type { BoardPoint, BoardRecord, BoardShape } from "../../../src/board-geometry"
+import { BOARD_ROUTE_MARGIN_PX } from "../../../src/board-route"
+import { applyOpsLocally } from "./apply-ops"
+
+const box = (id: string, x: number, y: number, text?: string): BoardShape => ({
+  id,
+  kind: "rect",
+  x,
+  y,
+  w: 100,
+  h: 60,
+  ...(text === undefined ? {} : { text }),
+})
+
+const shapeOf = (board: BoardRecord | undefined, id: string): BoardShape => {
+  const shape = board?.shapes.find((candidate) => candidate.id === id)
+  if (shape === undefined) throw new Error(`the board holds no shape "${id}"`)
+  return shape
+}
+
+const arrowOf = (board: BoardRecord | undefined, id: string): Extract<BoardShape, { kind: "arrow" }> => {
+  const shape = shapeOf(board, id)
+  if (shape.kind !== "arrow") throw new Error(`"${id}" is a ${shape.kind}, not an arrow`)
+  return shape
+}
+
+/** Whether a point sits inside a box grown by the router's own margin —
+ *  the corridor a route is not allowed to enter. */
+const insideMargin = (shape: BoardShape, point: BoardPoint): boolean => {
+  if (shape.kind !== "rect" && shape.kind !== "ellipse" && shape.kind !== "diamond") return false
+  const margin = BOARD_ROUTE_MARGIN_PX
+  return (
+    point.x > shape.x - margin &&
+    point.x < shape.x + shape.w + margin &&
+    point.y > shape.y - margin &&
+    point.y < shape.y + shape.h + margin
+  )
+}
+
+describe("the board's ops, applied locally", () => {
+  test("a box the patch added grows to fit its prose", () => {
+    const prose = "why this changed and what happens next, at length"
+    const next = applyOpsLocally({ revision: 1, shapes: [] }, [
+      { op: "add", shape: box("why", 0, 0, prose) },
+    ])
+
+    const grown = shapeOf(next, "why")
+    if (grown.kind !== "rect") throw new Error("the box came back a different kind")
+    expect(grown.h).toBeGreaterThan(60)
+    expect(grown.w).toBeGreaterThanOrEqual(100)
+    expect(next?.revision).toBe(2)
+  })
+
+  test("a box without text, and one the patch never touched, are left exactly as they are", () => {
+    const tall = { ...box("kept", 0, 0, "hi"), h: 400 }
+    const standing: BoardRecord = { revision: 1, shapes: [tall, box("bare", 300, 0)] }
+    const next = applyOpsLocally(standing, [{ op: "select", ids: ["bare"] }])
+
+    expect(shapeOf(next, "kept")).toEqual(tall)
+    expect(shapeOf(next, "bare")).toEqual(box("bare", 300, 0))
+  })
+
+  test("an arrow between two shapes is stamped auto and routed around what stands between them", () => {
+    const between = box("between", 200, 0)
+    const standing: BoardRecord = { revision: 1, shapes: [box("a", 0, 0), between, box("b", 400, 0)] }
+    const next = applyOpsLocally(standing, [
+      { op: "add", shape: { id: "a1", kind: "arrow", from: "a", to: "b" } },
+    ])
+
+    const arrow = arrowOf(next, "a1")
+    expect(arrow.route).toBe("auto")
+    expect(arrow.points?.length ?? 0).toBeGreaterThan(0)
+    for (const point of arrow.points ?? []) expect(insideMargin(between, point)).toBe(false)
+  })
+
+  test("the box in the way moved re-routes the auto arrow in the same patch", () => {
+    const standing: BoardRecord = { revision: 1, shapes: [box("a", 0, 0), box("between", 200, 0), box("b", 400, 0)] }
+    const routed = applyOpsLocally(standing, [{ op: "add", shape: { id: "a1", kind: "arrow", from: "a", to: "b" } }])
+    const before = arrowOf(routed, "a1").points ?? []
+
+    const moved = applyOpsLocally(routed, [{ op: "set", id: "between", fields: { y: 600 } }])
+    const after = arrowOf(moved, "a1")
+
+    expect(after.route).toBe("auto")
+    expect(after.points ?? []).not.toEqual(before)
+    for (const point of after.points ?? []) expect(insideMargin(shapeOf(moved, "between"), point)).toBe(false)
+  })
+
+  test("an arrow the author gave points, or handed back to itself, is the author's own", () => {
+    const mine: BoardPoint[] = [{ x: 200, y: 200 }]
+    const standing: BoardRecord = { revision: 1, shapes: [box("a", 0, 0), box("between", 200, 0), box("b", 400, 0)] }
+    const next = applyOpsLocally(standing, [
+      { op: "add", shape: { id: "own", kind: "arrow", from: "a", to: "b", points: mine } },
+      { op: "add", shape: { id: "held", kind: "arrow", from: "a", to: "b", route: "hand" } },
+      { op: "add", shape: { id: "loose", kind: "arrow", from: "a", to: { x: 400, y: 400 } } },
+    ])
+
+    expect(arrowOf(next, "own").points).toEqual(mine)
+    expect(arrowOf(next, "own").route).toBeUndefined()
+    expect(arrowOf(next, "held").route).toBe("hand")
+    expect(arrowOf(next, "held").points).toBeUndefined()
+    expect(arrowOf(next, "loose").route).toBeUndefined()
+  })
+})

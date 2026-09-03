@@ -769,8 +769,8 @@ describe("starting agent authorization", () => {
     await verbs.revive(id)
 
     const directReach = [
-      expect.objectContaining({ name: "sessions.kill" }),
       expect.objectContaining({ name: "sessions.draw" }),
+      expect.objectContaining({ name: "sessions.archive" }),
       expect.objectContaining({ name: "sessions.send" }),
       expect.objectContaining({ name: "board.patch" }),
       expect.objectContaining({ name: "board.read" }),
@@ -1086,9 +1086,9 @@ describe("invocation ids", () => {
     const writer = await openStateWriter({ stateDirectory: directory })
     const token = "0123456789abcdef0123456789abcdef"
     const invocationId = "pi-call"
-    const oldAgentKey = `agent:${createHash("sha256").update(token).digest("hex")}:sessions.kill:${invocationId}`
+    const oldAgentKey = `agent:${createHash("sha256").update(token).digest("hex")}:sessions.archive:${invocationId}`
     let reloads = 0
-    let kills = 0
+    let archives = 0
     const server = await startDaemonServer({
       socketPath,
       writer,
@@ -1097,7 +1097,7 @@ describe("invocation ids", () => {
           fingerprint: "ready",
           revision: ++reloads,
         }),
-        "sessions.kill": async () => ({ killed: ++kills }),
+        "sessions.archive": async () => ({ archived: ++archives }),
       },
       resolveAgent: (candidate) =>
         candidate === token
@@ -1106,7 +1106,7 @@ describe("invocation ids", () => {
     })
     running.push({ server, writer })
     const agentRpc = (body: Record<string, unknown>) =>
-      call(socketPath, "/v1/rpc/sessions.kill", {
+      call(socketPath, "/v1/rpc/sessions.archive", {
         method: "POST",
         headers: {
           authorization: `Bearer ${token}`,
@@ -1134,19 +1134,19 @@ describe("invocation ids", () => {
       revision: 1,
     })
     expect(await acknowledged.json()).toEqual({})
-    expect(await called.json()).toEqual({ killed: 1 })
+    expect(await called.json()).toEqual({ archived: 1 })
     expect(await userReplay.json()).toEqual({
       fingerprint: "ready",
       revision: 1,
     })
     expect(reloads).toBe(1)
-    expect(kills).toBe(1)
+    expect(archives).toBe(1)
     expect(writer.current().retainedInvocations).toEqual([
       userInvocationKey(oldAgentKey),
     ])
     expect(Object.keys(writer.current().invocations)).toEqual([
       userInvocationKey(oldAgentKey),
-      agentInvocationKey(token, "sessions.kill", invocationId),
+      agentInvocationKey(token, "sessions.archive", invocationId),
     ])
     expect(Object.keys(writer.current().invocations).join("\n")).not.toContain(token)
   })
@@ -1482,7 +1482,7 @@ describe("invocation ids", () => {
         socketPath,
         writer,
         procedures: {
-          "sessions.kill": async () => ({ run: ++runs }),
+          "sessions.archive": async () => ({ run: ++runs }),
         },
         resolveAgent: (candidate) =>
           candidate === token
@@ -1491,7 +1491,7 @@ describe("invocation ids", () => {
       })
       running.push({ server, writer })
       const asAgent = () =>
-        call(socketPath, "/v1/rpc/sessions.kill", {
+        call(socketPath, "/v1/rpc/sessions.archive", {
           method: "POST",
           headers: {
             authorization: `Bearer ${token}`,
@@ -1500,13 +1500,13 @@ describe("invocation ids", () => {
           body: JSON.stringify({ invocationId }),
         })
 
-      expect(await (await rpc(socketPath, "sessions.kill", { invocationId })).json()).toEqual({ run: 1 })
+      expect(await (await rpc(socketPath, "sessions.archive", { invocationId })).json()).toEqual({ run: 1 })
       expect(await (await asAgent()).json()).toEqual({ run: 2 })
       expect(await (await asAgent()).json()).toEqual({ run: 2 })
       expect(runs).toBe(2)
       expect(Object.keys(writer.current().invocations)).toEqual([
         userInvocationKey(invocationId),
-        agentInvocationKey(token, "sessions.kill", invocationId),
+        agentInvocationKey(token, "sessions.archive", invocationId),
       ])
       expect(Object.getPrototypeOf(writer.current().invocations)).toBeNull()
     },

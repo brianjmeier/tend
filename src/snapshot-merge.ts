@@ -104,6 +104,7 @@ const cloneContext = (context: WireContext): WireContext => ({
   view: context.view === null ? null : { ...context.view },
   pendingVersion:
     context.pendingVersion === null ? null : { ...context.pendingVersion },
+  ...(context.boards === undefined ? {} : { boards: cloneBoards(context.boards) }),
   sessions: context.sessions.map((session) => ({
     ...session,
     mail: { ...session.mail },

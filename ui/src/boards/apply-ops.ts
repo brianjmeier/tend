@@ -4,10 +4,37 @@
  * the sheet before the snapshot brings it back) and by the visual harness
  * as its stand-in daemon. The daemon's applier (`src/session-boards.ts`)
  * is the law; this one only has to agree with it for the ops the pen sends.
+ *
+ * The law after the ops is the daemon's own, run through the same pure
+ * helpers: a box the patch touched GROWS to fit its text, an arrow the
+ * patch touched between two shapes with no points of its own is stamped
+ * `route: "auto"`, and every auto arrow is then routed around the boxes.
+ * Without it the shape the hand just drew would jump when the snapshot
+ * returns it fitted and routed.
  */
 
-import type { BoardRecord, BoardShape } from "../../../src/board-geometry"
+import { isBoxKind, type BoardRecord, type BoardShape } from "../../../src/board-geometry"
+import { routeBoard } from "../../../src/board-route"
+import { fitBoxToText } from "../../../src/board-text"
 import type { BoardOp } from "../../../src/tend/index"
+
+type BoxShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>
+
+/** The shape as the daemon will hold it once this patch touched it: a box
+ *  grown to its text, an id-anchored arrow without points made auto. */
+const settled = (shape: BoardShape): BoardShape => {
+  if (isBoxKind(shape.kind)) return fitBoxToText(shape as BoxShape)
+  if (
+    shape.kind === "arrow" &&
+    typeof shape.from === "string" &&
+    typeof shape.to === "string" &&
+    shape.points === undefined &&
+    shape.route === undefined
+  ) {
+    return { ...shape, route: "auto" }
+  }
+  return shape
+}
 
 /** A board with the ops applied in order; undefined when the board was
  *  dropped. The revision is bumped once, as the daemon does per patch. */
@@ -16,18 +43,29 @@ export const applyOpsLocally = (
   ops: readonly BoardOp[],
 ): BoardRecord | undefined => {
   let held: BoardRecord = board ?? { revision: 0, shapes: [] }
+  /* Which shapes the patch added, replaced or set — the ones the fit and
+     the stamp are allowed to touch — and whether it touched the geometry
+     at all, which is what re-routes the auto arrows. */
+  const touched = new Set<string>()
+  let geometry = false
   for (const op of ops) {
     switch (op.op) {
       case "add": {
+        touched.add(op.shape.id)
+        geometry = true
         const shapes = held.shapes.filter((shape) => shape.id !== op.shape.id)
         const at = op.at === undefined ? shapes.length : Math.min(op.at, shapes.length)
         held = { ...held, shapes: [...shapes.slice(0, at), op.shape, ...shapes.slice(at)] }
         break
       }
       case "replace":
+        touched.add(op.shape.id)
+        geometry = true
         held = { ...held, shapes: held.shapes.map((shape) => (shape.id === op.shape.id ? op.shape : shape)) }
         break
       case "set":
+        touched.add(op.id)
+        geometry = true
         held = {
           ...held,
           shapes: held.shapes.map((shape) =>
@@ -36,6 +74,7 @@ export const applyOpsLocally = (
         }
         break
       case "remove": {
+        geometry = true
         const { selection, ...rest } = held
         const kept = selection?.filter((id) => id !== op.id) ?? []
         held = {
@@ -72,6 +111,7 @@ export const applyOpsLocally = (
         held = { ...held, name: op.name }
         break
       case "clear": {
+        geometry = true
         const { selection: _old, ...rest } = held
         held = { ...rest, shapes: [] }
         break
@@ -80,5 +120,10 @@ export const applyOpsLocally = (
         return undefined
     }
   }
-  return { ...held, revision: held.revision + 1 }
+  const fitted =
+    touched.size === 0
+      ? held
+      : { ...held, shapes: held.shapes.map((shape) => (touched.has(shape.id) ? settled(shape) : shape)) }
+  const routed = geometry ? routeBoard(fitted) : fitted
+  return { ...routed, revision: held.revision + 1 }
 }

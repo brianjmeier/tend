@@ -19,12 +19,69 @@ export const parseTendAddress = (typed) => {
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
   const port = url.port === "" ? (url.protocol === "https:" ? "" : ":7420") : `:${url.port}`;
   const path = url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`;
-  const address = `${url.hostname}${port}${path === "/" ? "" : path}`;
+  const bareAddress = `${url.hostname}${port}${path === "/" ? "" : path}`;
+  const address = url.protocol === "https:" ? `${url.protocol}//${bareAddress}` : bareAddress;
   return {
     address,
     base: `${url.protocol}//${url.hostname}${port}${path}`,
     fragment: url.hash,
   };
+};
+
+/** Older launchers remembered relay URLs without their https scheme. Restore
+ *  those values using this deployment's relay origin, while leaving LAN
+ *  addresses and already-complete URLs alone. */
+export const parseRememberedTendAddress = (remembered, relayOrigin) => {
+  const stored = String(remembered ?? "").trim();
+  if (/^[a-z]+:\/\//i.test(stored)) return parseTendAddress(stored);
+
+  try {
+    const relay = new URL(relayOrigin);
+    if (stored.toLowerCase().startsWith(`${relay.host.toLowerCase()}/h/`)) {
+      return parseTendAddress(`${relay.protocol}//${stored}`);
+    }
+  } catch {
+    // Let the normal parser judge the remembered value below.
+  }
+
+  return parseTendAddress(stored);
+};
+
+/** A native launch payload may select only a direct machine route on this
+ * launcher's own relay deployment. */
+export const parseIncomingMachineAddress = (incoming, relayOrigin) => {
+  let url;
+  let relay;
+  try {
+    url = new URL(String(incoming ?? "").trim());
+    relay = new URL(relayOrigin);
+    if (url.protocol === "tend:") {
+      const wrapped = url.searchParams.getAll("url");
+      if (
+        url.hostname !== "open" ||
+        (url.pathname !== "" && url.pathname !== "/") ||
+        url.username !== "" ||
+        url.password !== "" ||
+        url.port !== "" ||
+        url.hash !== "" ||
+        wrapped.length !== 1 ||
+        [...url.searchParams.keys()].some((key) => key !== "url")
+      ) return null;
+      url = new URL(wrapped[0]);
+    }
+  } catch {
+    return null;
+  }
+  if (
+    url.origin !== relay.origin ||
+    url.username !== "" ||
+    url.password !== "" ||
+    url.search !== "" ||
+    url.hash !== ""
+  ) return null;
+  const match = url.pathname.match(/^\/i\/([a-z2-7]{26})\/m\/([a-z2-7]{26})\/?$/);
+  if (match === null) return null;
+  return parseTendAddress(`${relay.origin}/i/${match[1]}/m/${match[2]}/`);
 };
 
 /** The QR the desktop shows is a URL whose fragment carries the pairing code.
@@ -34,13 +91,6 @@ export const parseTendScan = (content) => {
   if (target === null || !PAIRING_CODE.test(target.fragment)) return null;
   return target;
 };
-
-/** The reachability probe exists for the LAN's bare http addresses, where a
- *  wrong port deserves a sentence before a blank error page. An https target
- *  (the relay) is navigated directly: TLS answers, and holding the launcher
- *  hostage to a probe that can wedge inside the shell's webview is worse than
- *  the browser's own error page. */
-export const needsProbe = (target) => target.base.startsWith("http:");
 
 /** The pairing-code alphabet the desktop mints from (no 0/O, 1/I/L) —
  *  mirrored from the daemon's wire vocabulary; the launcher only formats

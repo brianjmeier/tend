@@ -297,7 +297,7 @@ describe("the home link", () => {
     relay.emit("message", {
       data: JSON.stringify({ t: "req", id: 8, method: "GET", path: "/v1/health", headers: {} }),
     })
-    await until(() => clock.waits().length > 0)
+    await until(() => clock.waits().some((wait) => wait < HOME_LINK_SEND_STALL_MS))
     clock.advance(HOME_LINK_SEND_STALL_MS)
     await until(() => relay.sent.some((frame) => typeof frame === "string" && frame.includes('"t":"abort"')))
 

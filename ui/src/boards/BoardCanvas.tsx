@@ -69,17 +69,24 @@ import {
   BOARD_PATH_WIDTH_DEFAULT,
   BOARD_PATH_WIDTH_MAX,
   isLineKind,
-  smoothBoardPoints,
+  renderedArrowRoute,
   type BoardAnchor,
   type BoardColor,
   type BoardPoint,
   type BoardRecord,
   type BoardShape,
   type BoardTextSize,
+  routeMidpoint,
 } from "../../../src/board-geometry"
-import { BOARD_BOX_TEXT_INSET_PX, wrapBoardText } from "../../../src/board-text"
+import {
+  BOARD_TEXT_LINE_OF,
+  BOARD_TEXT_SIZE_PX,
+  boxTextLines,
+  textShapeLines,
+} from "../../../src/board-text"
 import type { BoardOp } from "../../../src/tend/index"
 import type {
+  BoardAddress,
   TendBoardContext,
   TendBoardSession,
   TendBoardViewerFace,
@@ -118,6 +125,7 @@ import {
   previewOf,
   TOOL_KEYS,
   TOOLS,
+  waypointArrowOf,
   type Corner,
   type Ends,
   type Gesture,
@@ -154,9 +162,11 @@ const ISLAND_PALETTE_RESERVE_PX = 72
 const ISLAND_GUESS = { width: 320, height: 34 }
 
 /** Text: the sizes a text shape may wear, in board px; the line height
- *  follows the smallest one's 12/14. Absent is `s` — today's 12px. */
-export const TEXT_SIZE_PX: Record<BoardTextSize, number> = { s: 12, m: 16, l: 24 }
-const LINE_OF = (px: number): number => Math.round((px * 14) / 12)
+ *  follows the smallest one's 12/14. Absent is `s` — today's 12px. Both
+ *  are the board's own, shared with the image so the same words land in
+ *  the same places on the canvas and in `board.read({ as: "image" })`. */
+export const TEXT_SIZE_PX: Record<BoardTextSize, number> = BOARD_TEXT_SIZE_PX
+const LINE_OF = BOARD_TEXT_LINE_OF
 const LABEL_LINE_PX = LINE_OF(TEXT_SIZE_PX.s)
 /** A text shape's extent, unmeasured: enough room for a line to fit. */
 const TEXT_EXTENT = { w: 120, h: LABEL_LINE_PX }
@@ -210,14 +220,29 @@ export const newBoardId = (): string =>
  *  shows the id until the tab is renamed. */
 export const startBoard = (
   client: TendClientPort,
-  sessionId: string,
+  address: BoardAddress | string,
 ): { id: string; done: Promise<void> } => {
   const id = newBoardId()
   return {
     id,
-    done: client.patchBoard({ session: sessionId, board: id, ops: [{ op: "clear" }] }),
+    done: client.patchBoard({ ...selectorOf(address), board: id, ops: [{ op: "clear" }] }),
   }
 }
+
+/** The owner field `board.patch` takes for an address — a bare id is a
+ *  session's, the way every caller before the desk spoke. */
+export const selectorOf = (
+  address: BoardAddress | string,
+): { session: string } | { context: string } =>
+  typeof address === "string"
+    ? { session: address }
+    : "session" in address
+      ? { session: address.session }
+      : { context: address.context }
+
+/** A board asked for by id before its first stroke: empty, revision 0, so
+ *  the sheet draws and the first patch creates it. */
+const EMPTY_BOARD: BoardRecord = { revision: 0, shapes: [] }
 
 /* The state word lives with the glance now; the canvas still exports it. */
 export { sessionStateWord }
@@ -267,10 +292,8 @@ const placeOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): Plac
       const from = pointOf(shape.from, byId, shape.id)
       const to = pointOf(shape.to, byId, shape.id)
       if (from === undefined || to === undefined) return undefined
-      const route = shape.kind === "arrow" && shape.points !== undefined
-        ? smoothBoardPoints([from, ...shape.points, to])
-        : [from, to]
-      return { center: route[Math.floor(route.length / 2)]! }
+      const route = renderedArrowRoute(shape, from, to)
+      return { center: routeMidpoint(route) }
     }
   }
 }
@@ -344,9 +367,7 @@ export const arrowRoute = (
 ): BoardPoint[] | undefined => {
   const ends = arrowEnds(shape, byId)
   if (ends === undefined) return undefined
-  return shape.kind === "arrow" && shape.points !== undefined
-    ? smoothBoardPoints([ends.from, ...shape.points, ends.to])
-    : [ends.from, ends.to]
+  return renderedArrowRoute(shape, ends.from, ends.to)
 }
 
 /** The drawing's extent: every shape's box, lines by their resolved ends,
@@ -512,7 +533,7 @@ const textAnchorOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>):
     case "line": {
       const route = arrowRoute(shape, byId)
       if (route === undefined) return undefined
-      return { at: route[Math.floor(route.length / 2)]! }
+      return { at: routeMidpoint(route) }
     }
     case "path":
       return undefined
@@ -778,13 +799,7 @@ const Shape = ({
     case "diamond": {
       const cx = shape.x + shape.w / 2
       const cy = shape.y + shape.h / 2
-      const label =
-        shape.text === undefined
-          ? []
-          : wrapBoardText(
-              shape.text,
-              Math.max(0, Math.abs(shape.w) - BOARD_BOX_TEXT_INSET_PX * 2),
-            )
+      const label = boxTextLines(shape)
       return (
         <g {...common}>
           {shape.kind === "rect" ? (
@@ -806,14 +821,15 @@ const Shape = ({
         </g>
       )
     }
-    case "text":
+    case "text": {
+      const lines = textShapeLines(shape)
       return (
         <g {...common}>
           {extent === undefined ? null : <SelectionRing box={extent} pad={pad} presence={presence} />}
           <Label
             x={shape.x}
             y={shape.y}
-            lines={shape.text.split("\n")}
+            lines={lines}
             anchor="start"
             fill={fill}
             px={TEXT_SIZE_PX[shape.size ?? "s"]}
@@ -825,20 +841,21 @@ const Shape = ({
               glance={glance}
               text={glance.beneath}
               x={shape.x}
-              y={shape.y + (shape.text.split("\n").length + 1) * LINE_OF(TEXT_SIZE_PX[shape.size ?? "s"]) - LABEL_LINE_PX / 2}
+              y={shape.y + (lines.length + 1) * LINE_OF(TEXT_SIZE_PX[shape.size ?? "s"]) - LABEL_LINE_PX / 2}
               anchor="start"
               {...(onOpen === undefined ? {} : { onOpen })}
             />
           )}
         </g>
       )
+    }
     case "arrow":
     case "line": {
       const route = arrowRoute(shape, byId)
       if (route === undefined) return null
       const from = route[0]!
       const to = route[route.length - 1]!
-      const mid = route[Math.floor(route.length / 2)]!
+      const mid = routeMidpoint(route)
       const head = selected && !presence ? "accent" : preview ? "ink" : color
       return (
         <g {...common}>
@@ -1167,6 +1184,7 @@ const shortName = (name: string): string => name.split(/[\s—·]+/)[0] ?? name
 export function BoardCanvas({
   client,
   session,
+  address: addressed,
   resolveSession,
   contexts = [],
   onOpenSession,
@@ -1207,8 +1225,13 @@ export function BoardCanvas({
   /** The strip of the session's boards above the sheet; a window that
    *  draws its own strip turns this one off. */
   readonly tabs?: boolean
-  /** The staged conversation; its `conversation.boards` is the drawing. */
-  readonly session: TendBoardSession
+  /** The staged conversation; its `conversation.boards` is the drawing.
+   *  Absent when the canvas is addressed to a context's board instead. */
+  readonly session?: TendBoardSession
+  /** Whose boards these are when not the session's: a context's own
+   *  (`{ context }`, read from `contexts`), or a session named by id. Absent
+   *  is the session prop's. */
+  readonly address?: BoardAddress
   /** A linked shape's session, live from the snapshot — undefined when it
    *  has left the board. */
   readonly resolveSession?: (id: string) => TendBoardSession | undefined
@@ -1222,22 +1245,35 @@ export function BoardCanvas({
   /** The whiteboard on a tablet or a phone: a touch palette, a pinch. */
   readonly companion?: BoardCompanion
 }) {
-  const boards: Readonly<Record<string, BoardRecord>> = session.conversation?.boards ?? {}
-  const ids = Object.keys(boards)
+  /* The holder: a conversation's boards, or a context's. Both read from the
+     same snapshot; the patch carries the matching owner. */
+  const address: BoardAddress =
+    addressed ?? (session === undefined ? { session: "" } : { session: session.id })
+  const selector = selectorOf(address)
+  const holder =
+    "session" in address ? session?.conversation : contexts.find((candidate) => candidate.id === address.context)
+  const boards: Readonly<Record<string, BoardRecord>> = holder?.boards ?? {}
+  /* A board the caller asked for by id that is not drawn yet (a desk's own
+     `pr:3075`) stands in the strip and on the sheet, empty, until the first
+     stroke creates it. */
+  const wanted = initialBoardId !== undefined && boards[initialBoardId] === undefined ? initialBoardId : undefined
+  const ids = wanted === undefined ? Object.keys(boards) : [wanted, ...Object.keys(boards)]
   const [chosen, setChosen] = useState<string | undefined>(initialBoardId)
-  const activeId = chosen !== undefined && boards[chosen] !== undefined ? chosen : ids[0]
-  const stored = activeId === undefined ? undefined : boards[activeId]
+  const activeId = chosen !== undefined && (boards[chosen] !== undefined || chosen === wanted) ? chosen : ids[0]
+  const stored = activeId === undefined ? undefined : (boards[activeId] ?? (activeId === wanted ? EMPTY_BOARD : undefined))
+  /* Presence is a conversation's: a context board announces no hand yet. */
   const ownFace = useBoardPresence({
     presence: client.presence,
-    session: session.id,
-    board: activeId,
+    session: "session" in address ? address.session : "",
+    board: "session" in address ? activeId : undefined,
     viewer,
     ...(presenceTimers === undefined ? {} : { timers: presenceTimers }),
   })
   useEffect(() => {
     onOwnFace?.(ownFace)
   }, [ownFace, onOwnFace])
-  const otherHands = activeId === undefined ? undefined : session.conversation?.boardViewers?.[activeId]
+  const otherHands =
+    activeId === undefined || !("session" in address) ? undefined : session?.conversation?.boardViewers?.[activeId]
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, scale: 1 })
   const [refusal, setRefusal] = useState<string>()
   const [tool, setTool] = useState<Tool>("smart")
@@ -1323,7 +1359,8 @@ export function BoardCanvas({
   const world: PenWorld = { shapes, selection, ends: (line) => arrowEnds(line, byId) }
   /* Whose selection this is: the agent's wears its own outline and hand. */
   const selectedBy = board?.selectedBy
-  const agentSelection = selectedBy !== undefined && selectedBy !== "user" ? selectedBy.session : undefined
+  const agentSelection =
+    selectedBy !== undefined && selectedBy !== "user" && "session" in selectedBy ? selectedBy.session : undefined
 
   /* The camera per board, for as long as the session is on stage. A board
      seen for the first time with shapes is fitted; a board the hand has
@@ -1441,7 +1478,7 @@ export function BoardCanvas({
     const entry: Pending = { board: onBoard, revision, ops: sent }
     setPending((held) => [...held, entry])
     client
-      .patchBoard({ session: session.id, board: onBoard, ops: sent })
+      .patchBoard({ ...selector, board: onBoard, ops: sent })
       .then(() => {
         if (ops.some((op) => op.op === "drop")) {
           onDropped?.(onBoard)
@@ -1484,7 +1521,7 @@ export function BoardCanvas({
   }
   const addBoard = () => {
     setRefusal(undefined)
-    const started = startBoard(client, session.id)
+    const started = startBoard(client, address)
     started.done
       .then(() => setChosen(started.id))
       .catch((error: unknown) => {
@@ -1668,6 +1705,9 @@ export function BoardCanvas({
   const handled = selection.size === 1 ? shapes.find((shape) => selection.has(shape.id) && isBox(shape)) : undefined
   const handleBox = handled === undefined || !isBox(handled) ? undefined : { x: handled.x, y: handled.y, w: handled.w, h: handled.h }
   const groupBox = selection.size > 1 ? extentOf(world, selection) : undefined
+  /* One selected arrow with a route of its own wears a handle per
+     waypoint: grabbing one hands the route to the person. */
+  const waypointArrow = waypointArrowOf(shapes, selection)
 
   const openEditorOn = (shape: BoardShape) => {
     if (shape.kind === "path") return
@@ -1813,11 +1853,18 @@ export function BoardCanvas({
     const handle =
       handleTarget !== null && corner !== null && handled !== undefined ? { id: handled.id, corner } : undefined
     const group = handleTarget !== null && corner !== null && groupBox !== undefined ? corner : undefined
+    const waypointTarget = (event.target as Element | null)?.closest?.("[data-waypoint]") ?? null
+    const waypointIndex = Number(waypointTarget?.getAttribute("data-waypoint") ?? Number.NaN)
+    const waypoint =
+      waypointArrow !== undefined && Number.isInteger(waypointIndex)
+        ? { id: waypointArrow.id, index: waypointIndex }
+        : undefined
     const next = penDown(tool, world, {
       at,
       shift: event.shiftKey,
       ...(handle === undefined ? {} : { handle }),
       ...(group === undefined ? {} : { group }),
+      ...(waypoint === undefined ? {} : { waypoint }),
     })
     if (next.kind === "pan") {
       startPan(event)
@@ -1909,7 +1956,7 @@ export function BoardCanvas({
   const previewed = new Set(
     gesture.kind === "move" || gesture.kind === "group"
       ? preview.map((shape) => shape.id.replace(/^preview-/, ""))
-      : gesture.kind === "resize" && preview.length > 0
+      : (gesture.kind === "resize" || gesture.kind === "waypoint") && preview.length > 0
         ? [gesture.id]
         : [],
   )
@@ -2156,6 +2203,21 @@ export function BoardCanvas({
                     height={handleSize * 2}
                   />
                 ))}
+            {/* A routed arrow's waypoints: grab one and the route is the
+                person's own from then on. */}
+            {waypointArrow === undefined || gesture.kind !== "idle" || agentSelection !== undefined
+              ? null
+              : (waypointArrow.points ?? []).map((point, index) => (
+                  <rect
+                    key={index}
+                    data-waypoint={index}
+                    className="cursor-move fill-paper stroke-accent stroke-1"
+                    x={point.x - handleSize}
+                    y={point.y - handleSize}
+                    width={handleSize * 2}
+                    height={handleSize * 2}
+                  />
+                ))}
           </svg>
           <span
             ref={penDot}
@@ -2240,7 +2302,7 @@ export function BoardCanvas({
                 className={ISLAND_VERB}
                 label={only.link === undefined ? "Link" : "Relink"}
                 contexts={contexts}
-                owner={session.id}
+                owner={"session" in address ? address.session : ""}
                 {...(only.link === undefined ? {} : { current: only.link.session, onUnlink: () => patch([{ op: "unlink", id: only.id }]) })}
                 onChoose={(picked) => {
                   patch(

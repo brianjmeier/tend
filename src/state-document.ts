@@ -203,6 +203,11 @@ export type ContextRecord = {
   /** The hosting conditions currently active; the frame derives from these. */
   conditions: FrameCondition[]
   sessions: SessionRecord[]
+  /** The context's own whiteboards, by an id the context chooses (prs keys
+   *  one per PR) — drawings that outlive any one conversation. The same
+   *  record as a conversation's; no history: a dropped context board is
+   *  gone. Absent = none, so older documents restore unchanged. */
+  boards?: BoardsRecord
 }
 
 export type StoredInvocationAnswer =
@@ -299,6 +304,8 @@ export type WireContext = {
   pendingVersion: { fingerprint: string } | null
   sessions: WireSession[]
   frame: FrameCondition | null
+  /** The context's boards ride the snapshot whole, like a conversation's. */
+  boards?: BoardsRecord
 }
 
 /** Where a context is held, beside the machine its definition declares —
@@ -341,6 +348,7 @@ export const projectContext = (context: ContextRecord): WireContext => ({
   view: context.view === null ? null : { ...context.view },
   pendingVersion:
     context.pendingVersion === null ? null : { ...context.pendingVersion },
+  ...(context.boards === undefined ? {} : { boards: cloneBoards(context.boards) }),
   sessions: context.sessions.map((session) => ({
     id: session.id,
     displayName: session.displayName,
@@ -847,7 +855,7 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
       "conditions",
       "sessions",
     ],
-    ["updatedRevision", "defaults"],
+    ["updatedRevision", "defaults", "boards"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -864,6 +872,9 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
       : 0,
     ...(Object.hasOwn(record, "defaults")
       ? { defaults: decodeContextDefaults(record.defaults, `${where}.defaults`) }
+      : {}),
+    ...(Object.hasOwn(record, "boards")
+      ? { boards: decodeBoards(record.boards, `${where}.boards`, refuse) }
       : {}),
     draw: record.draw,
     view: decodeView(record.view, `${where}.view`),

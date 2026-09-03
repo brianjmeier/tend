@@ -5,13 +5,19 @@ import {
   BOARD_MAX_SHAPES,
   BOARD_MAX_TEXT_CHARS,
   BOARD_PATH_WIDTH_MAX,
+  BOARD_ROUTE_CORNER_PX,
   BOARDS_MAX_PER_SESSION,
   cloneBoards,
+  cloneBoardShape,
+  renderedArrowRoute,
+  roundCorners,
+  smoothBoardPoints,
   decodeBoard,
   decodeBoards,
   decodeBoardShape,
   type BoardRecord,
   type BoardShape,
+  routeMidpoint,
 } from "./board-geometry"
 
 /**
@@ -233,7 +239,13 @@ describe("decodeBoard and decodeBoards", () => {
       selection: ["a"],
       selectedBy: { session: "sess-w1" },
     }
-    for (const record of [byUser, bySession]) {
+    const byContext: BoardRecord = {
+      revision: 1,
+      shapes: [shapes[0]!],
+      selection: ["a"],
+      selectedBy: { context: "prs" },
+    }
+    for (const record of [byUser, bySession, byContext]) {
       const decoded = decodeBoard(JSON.parse(JSON.stringify(record)), "b", refuse)
       expect(decoded).toEqual(record)
       expect(cloneBoards({ b: decoded }).b).toEqual(record)
@@ -247,7 +259,7 @@ describe("decodeBoard and decodeBoards", () => {
     ).toThrow(/b\.selectedBy names a hand while nothing is selected/)
     expect(() =>
       decodeBoard({ revision: 1, shapes: [shapes[0]], selection: ["a"], selectedBy: "agent" }, "b", refuse),
-    ).toThrow(/b\.selectedBy must be "user" or \{session\}/)
+    ).toThrow(/b\.selectedBy must be "user", \{session\} or \{context\}/)
     expect(() =>
       decodeBoard(
         { revision: 1, shapes: [shapes[0]], selection: ["a"], selectedBy: { session: "s", by: "x" } },
@@ -272,5 +284,107 @@ describe("decodeBoard and decodeBoards", () => {
     expect(() => decodeBoards({ plan: { revision: 0 } }, "boards", refuse)).toThrow(
       /boards\.plan is missing "shapes"/,
     )
+  })
+})
+
+/* Who routes an arrow, and the polyline that comes out of the answer. */
+describe("arrow routes", () => {
+  const refuse = (detail: string): never => {
+    throw new Error(detail)
+  }
+  const arrow = (over: Record<string, unknown> = {}) => ({
+    id: "ab",
+    kind: "arrow",
+    from: "a",
+    to: "b",
+    ...over,
+  })
+
+  test("route decodes, clones, and is refused when it names nobody", () => {
+    for (const route of ["auto", "hand"] as const) {
+      const decoded = decodeBoardShape(arrow({ route }), "s", refuse)
+      expect(decoded).toEqual({ id: "ab", kind: "arrow", from: "a", to: "b", route })
+      expect(cloneBoardShape(decoded)).toEqual(decoded)
+    }
+    /* Absent is what every board drawn before routing existed means: the
+       points, if any, are the author's own. */
+    expect(decodeBoardShape(arrow(), "s", refuse)).toEqual({ id: "ab", kind: "arrow", from: "a", to: "b" })
+    expect(() => decodeBoardShape(arrow({ route: "wobbly" }), "s", refuse)).toThrow(
+      /s\.route must be one of auto, hand/,
+    )
+  })
+
+  test("roundCorners keeps its endpoints and never leaves the corridor", () => {
+    const square = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+    ]
+    const rounded = roundCorners(square)
+    expect(rounded[0]).toEqual({ x: 0, y: 0 })
+    expect(rounded.at(-1)).toEqual({ x: 100, y: 100 })
+    expect(rounded.length).toBeGreaterThan(square.length)
+    for (const point of rounded) {
+      expect(point.x).toBeGreaterThanOrEqual(-1e-9)
+      expect(point.x).toBeLessThanOrEqual(100 + 1e-9)
+      expect(point.y).toBeGreaterThanOrEqual(-1e-9)
+      expect(point.y).toBeLessThanOrEqual(100 + 1e-9)
+    }
+    /* Two short legs: the arc is clamped to half of the shorter one, so a
+       route rounded this way stays inside the corridor it was found in. */
+    const tight = roundCorners([
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+    ])
+    expect(tight[1]).toEqual({ x: 5, y: 0 })
+    for (const point of tight) {
+      expect(point.x).toBeLessThanOrEqual(10 + 1e-9)
+      expect(point.y).toBeLessThanOrEqual(10 + 1e-9)
+    }
+    expect(BOARD_ROUTE_CORNER_PX).toBe(12)
+    expect(roundCorners([{ x: 0, y: 0 }, { x: 4, y: 4 }])).toEqual([
+      { x: 0, y: 0 },
+      { x: 4, y: 4 },
+    ])
+  })
+
+  test("renderedArrowRoute is the one polyline: straight, rounded, or curved", () => {
+    const from = { x: 0, y: 0 }
+    const to = { x: 200, y: 0 }
+    const points = [{ x: 60, y: 80 }, { x: 140, y: 80 }]
+    /* A line, and an arrow that named no route points, run straight. */
+    expect(renderedArrowRoute({ id: "l", kind: "line", from: "a", to: "b" }, from, to)).toEqual([from, to])
+    expect(renderedArrowRoute({ id: "a", kind: "arrow", from: "a", to: "b" }, from, to)).toEqual([from, to])
+    /* The daemon's route is rounded at the corners; the author's own is the
+       smooth curve boards have always drawn. */
+    const auto = renderedArrowRoute(
+      { id: "a", kind: "arrow", from: "a", to: "b", points, route: "auto" },
+      from,
+      to,
+    )
+    expect(auto).toEqual(roundCorners([from, ...points, to]))
+    for (const route of [undefined, "hand"] as const) {
+      const hand = renderedArrowRoute(
+        { id: "a", kind: "arrow", from: "a", to: "b", points, ...(route === undefined ? {} : { route }) },
+        from,
+        to,
+      )
+      expect(hand).toEqual(smoothBoardPoints([from, ...points, to]))
+    }
+    expect(auto).not.toEqual(smoothBoardPoints([from, ...points, to]))
+    expect(auto.length).toBeLessThanOrEqual(BOARD_MAX_PATH_POINTS)
+  })
+})
+
+describe("routeMidpoint", () => {
+  test("sits half-way along the polyline by length, never on an endpoint", () => {
+    expect(routeMidpoint([{ x: 0, y: 0 }, { x: 100, y: 0 }])).toEqual({ x: 50, y: 0 })
+    /* An L: 100 right then 100 down — the middle is the corner. */
+    expect(routeMidpoint([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }])).toEqual({ x: 100, y: 0 })
+    /* Uneven legs: 20 across, 200 down — the label lands on the long leg. */
+    expect(routeMidpoint([{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 200 }])).toEqual({ x: 20, y: 90 })
+    expect(routeMidpoint([{ x: 3, y: 4 }])).toEqual({ x: 3, y: 4 })
+    expect(routeMidpoint([])).toEqual({ x: 0, y: 0 })
   })
 })

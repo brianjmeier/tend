@@ -345,9 +345,9 @@ pub(crate) fn round_trip_classified(
 #[cfg(test)]
 mod tests {
     use super::{
-        encode_request, is_view_path, parse_response, round_trip_classified, validate_request,
-        BridgeIssue, DaemonMethod, DaemonRequest, DaemonResponse, RoundTripFailure,
-        MAX_MACHINE_UPLOAD_REQUEST_BYTES, MAX_REQUEST_BYTES, MAX_RPC_PATH_BYTES,
+        BridgeIssue, DaemonMethod, DaemonRequest, DaemonResponse, MAX_MACHINE_UPLOAD_REQUEST_BYTES,
+        MAX_REQUEST_BYTES, MAX_RPC_PATH_BYTES, RoundTripFailure, encode_request, is_view_path,
+        parse_response, round_trip_classified, validate_request,
     };
 
     const CONTEXT_VIEW_SURFACE_SOURCE: &str = include_str!("../../src/context-view-surface.ts");
