@@ -480,6 +480,155 @@ def mark_home_sheet(t):
     return head(t) + f'<div style="display:flex; flex-direction:column; gap:8px; padding:28px; width:1100px;">{eyebrow("The mark as Home — what clicking Tend does (ledger 176)")}{head_row}{body}</div>' + FOOT
 
 
+# ——— G18 the rail and the traffic lights (Brian's ruling on g-q14: the rail = the leaf alone; the lights must not overflow it) ———
+OPEN_ICON_X = 42  # the open sidebar's icon column centre: 8 (aside) + 8 (row) + 12 (chevron) + 7 (gap) + 7
+
+
+def rail_cells(t, w, leaf_top, guide=True, extra_top=0):
+    """A rail column w px wide: the leaf, search, Inbox (dot), Home, two contexts; a dashed guide at the open sidebar's icon column."""
+    cell = lambda ic, dot_=False, active=False: f'<span style="position:relative; display:inline-flex;">{ibtn(t, ic, 18, active=active, extra="width:40px; height:40px;")}' + (f'<span style="position:absolute; top:6px; right:6px; width:7px; height:7px; border-radius:50%; background:{t["accent"]};"></span>' if dot_ else '') + '</span>'
+    g = f'<span style="position:absolute; top:0; bottom:0; left:{OPEN_ICON_X}px; border-left:1px dashed {t["accent"]}; opacity:.6;"></span>' if guide else ''
+    return (f'<div style="position:relative; display:flex; flex-direction:column; align-items:center; gap:4px; width:{w}px; flex:none; padding-top:{leaf_top}px; background:{t["paper_deep"]}; border-right:1px solid {t["line"]};">{g}'
+            f'<span style="display:inline-grid; place-items:center; width:40px; height:28px; color:{t["ink"]};">{icon("leaf", 20, 1.75)}</span>{cell("search")}<span style="width:24px; height:1px; margin:4px 0; background:{t["line"]};"></span>{cell("inbox", dot_=True)}{cell("map")}{cell("users", active=True)}{cell("git")}</div>')
+
+
+def rail_lights_row(t, option):
+    """Rail top + the first pane's tab strip beside it, at real size; 420×230."""
+    tab = pane_tab(t, "Extract Sprint Grooming…", "session", True, "live")
+    strip = lambda left, top=0: (f'<div style="position:absolute; left:{left}px; right:0; top:{top}px; display:flex; align-items:flex-end; gap:2px; height:40px; padding:8px 8px 0 8px; background:{t["paper"]}; border-bottom:1px solid {t["line"]};">{tab}{ibtn(t, "plus", 13, extra="height:26px; width:26px; margin-bottom:3px;")}</div>'
+                                 f'<div style="position:absolute; left:{left}px; right:0; top:{top + 40}px; height:50px; border-bottom:1px solid {t["line"]}; background:{t["surface"]};"></div>')
+    if option == "A":   # the rail widens to 84 = the lights (74) + 10px air; cells centred → the icon column lands on 42
+        body = rail_cells(t, 84, INSET + 4) + f'<div style="position:relative; flex:1;">{strip(0)}</div>' + f'<div style="position:absolute; left:0; top:0; width:84px; height:{INSET}px;">{lights(t)}</div>'
+    elif option == "B":  # a 38px lights strip across rail + stage; everything starts under it
+        body = (f'<div style="position:absolute; left:0; right:0; top:0; height:{INSET}px; background:{t["paper_deep"]}; border-bottom:1px solid {t["line"]};">{lights(t)}</div>'
+                + f'<div style="display:flex; flex:1; padding-top:{INSET}px;">{rail_cells(t, 56, 4)}<div style="position:relative; flex:1;">{strip(0)}</div></div>')
+    elif option == "C":  # as built: rail 56, the leaf under the lights, the lights overlap the strip's start (28px gutter)
+        body = rail_cells(t, 56, INSET + 4) + f'<div style="position:relative; flex:1;">{strip(28)}</div>' + f'<div style="position:absolute; left:0; top:0; width:132px; height:{INSET}px;">{lights(t)}</div>'
+    else:               # D: a wider top cell holds lights + leaf side by side; the rail is 56 below it
+        body = (rail_cells(t, 56, INSET + 4).replace(f'<span style="display:inline-grid; place-items:center; width:40px; height:28px; color:{t["ink"]};">{icon("leaf", 20, 1.75)}</span>', '<span style="height:0;"></span>', 1)
+                + f'<div style="position:relative; flex:1;">{strip(56)}</div>'
+                + f'<div style="position:absolute; left:0; top:0; width:112px; height:{INSET}px; background:{t["paper_deep"]}; border-right:1px solid {t["line"]}; border-bottom:1px solid {t["line"]};">{lights(t)}<span style="position:absolute; left:82px; top:9px; color:{t["ink"]};">{icon("leaf", 20, 1.75)}</span></div>')
+    return f'<div style="position:relative; display:flex; width:420px; height:230px; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden; background:{t["paper"]};">{body}</div>'
+
+
+def rail_lights_sheet(t):
+    eyebrow = lambda s: f'<div style="font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:{t["muted"]};">{s}</div>'
+    rows = [("A", "the rail widens to 84 while collapsed", "84 = the lights' 74 + 10px air; 40px cells centred → the icon column stays at x 42, the open sidebar's column (ledger 175: icons never move on collapse) ✓; the stage loses 28px in the rail state", True),
+            ("B", "a 38px lights strip across rail + stage", "the lights own a band over the whole window; tab strips and the leaf start under it; rail 56 → the icon column moves 42 → 28 on collapse ✗; 38px of every pane's height goes to the band", False),
+            ("C", "as built — 56px rail, 28px strip gutter", "the leaf under the lights, the lights overlap the first strip's start (the rejected baseline); icon column 28 ✗", False),
+            ("D", "a wider top cell only", "a 112px cell holds lights + leaf side by side; the rail is 56 below it and the first strip starts at 112; icon column 28 ✗; the cell's step looks like a second toolbar", False)]
+    open_ref = (f'<div style="position:relative; width:244px; background:{t["paper_deep"]}; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden;"><span style="position:absolute; top:0; bottom:0; left:{OPEN_ICON_X}px; border-left:1px dashed {t["accent"]}; opacity:.6;"></span>'
+                f'<div style="position:relative; height:{INSET}px;">{lights(t)}</div><div style="display:flex; align-items:center; gap:8px; height:44px; padding:0 12px 0 18px;"><span style="color:{t["ink"]};">{icon("leaf", 18, 1.75)}</span>{wordmark(t)}<span style="flex:1;"></span>{ibtn(t, "panel_left", 15)}</div>'
+                f'<div style="padding:0 8px 8px;"><div style="display:flex; align-items:center; gap:7px; height:28px; margin-top:6px; padding:0 8px; font-size:12.5px; font-weight:600; color:{t["ink"]};"><span style="color:{t["faint"]};">{icon("chevron_d", 12)}</span><span style="color:{t["muted"]};">{icon("users", 14)}</span><span style="flex:1;">Workers</span><span style="font-family:{MONO}; font-size:11px; font-weight:400; color:{t["faint"]};">6</span></div>'
+                f'<div style="display:flex; align-items:center; gap:7px; height:28px; padding:0 8px; font-size:12.5px; font-weight:600; color:{t["ink"]};"><span style="color:{t["faint"]};">{icon("chevron_r", 12)}</span><span style="color:{t["muted"]};">{icon("git", 14)}</span><span style="flex:1;">Pull requests</span><span style="font-family:{MONO}; font-size:11px; font-weight:400; color:{t["faint"]};">12</span></div></div></div>')
+    body = ''.join(f'<div style="display:grid; grid-template-columns:200px 420px 1fr; gap:24px; align-items:start; padding:14px 0; border-top:1px solid {t["line"]};">'
+                   f'<div><div style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:{t["ink"]};"><span style="font-family:{MONO}; font-size:11px; font-weight:400; color:{t["faint"]};">{k}</span>{title}</div><div style="margin-top:4px; font-size:11.5px; color:{t["muted"]};">{note}</div></div>'
+                   f'{rail_lights_row(t, k)}<div style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:{t["green"] if ok else t["red"]};">{icon("check" if ok else "x", 12, 2.2)} icon column {"stays at 42" if ok else "moves to 28"}</div></div>' for k, title, note, ok in rows)
+    head_row = f'<div style="display:grid; grid-template-columns:200px 420px 1fr; gap:24px; align-items:start; padding-bottom:8px;">{eyebrow("option")}{eyebrow("rail top + the first pane’s tab strip, real size (dashed = the open sidebar’s icon column, x 42)")}{eyebrow("ledger 175")}</div>'
+    ref = f'<div style="display:grid; grid-template-columns:200px 420px 1fr; gap:24px; align-items:start; padding:14px 0;"><div style="font-size:12px; color:{t["muted"]};">the open sidebar, for the column</div>{open_ref}</div>'
+    return head(t) + f'<div style="display:flex; flex-direction:column; gap:8px; padding:28px; width:1100px;">{eyebrow("The rail and the traffic lights (g-q14 ruled: leaf alone in the rail; ledger 175)")}{head_row}{ref}{body}</div>' + FOOT
+
+
+# ——— G19 Home = Jump to (Brian: too many ways to reach 'Jump to…'; unify Home, the mark and the palette) ———
+def home_sidebar(t, variant):
+    chip5 = chip(t, "5", "accent")
+    brand = f'<div style="display:flex; align-items:center; gap:8px; height:44px; padding:0 12px 0 18px;"><span style="color:{t["ink"]};">{icon("leaf", 18, 1.75)}</span>{wordmark(t)}<span style="flex:1;"></span>{ibtn(t, "panel_left", 15, "Collapse")}</div>'
+    search = f'<div style="display:flex; align-items:center; gap:8px; height:30px; margin:0 0 6px; padding:0 10px; border-radius:7px; border:1px solid {t["line"]}; background:{t["surface"]}; color:{t["faint"]}; font-size:12.5px;">{icon("search", 14)}<span style="flex:1;">Jump to…</span>{kbd(t, "⌘K")}</div>'
+    nav_row = lambda ic, label, extra="": f'<div style="display:flex; align-items:center; gap:8px; height:28px; padding:0 10px; border-radius:6px; font-size:12.5px; color:{t["ink"]};"><span style="color:{t["muted"]};">{icon(ic, 14)}</span><span style="flex:1;">{label}</span>{extra}</div>'
+    inbox = nav_row("inbox", "Inbox", chip5)
+    rows = {"A": inbox, "B": inbox, "C": inbox, "D": search + inbox + nav_row("map", "Home")}[variant]
+    section = f'<div style="display:flex; align-items:center; gap:7px; height:28px; margin-top:6px; padding:0 8px; font-size:12.5px; font-weight:600; color:{t["ink"]};"><span style="color:{t["faint"]};">{icon("chevron_d", 12)}</span><span style="color:{t["muted"]};">{icon("users", 14)}</span><span style="flex:1;">Workers</span><span style="font-family:{MONO}; font-size:10px; color:{t["faint"]};">dev-brian</span><span style="font-family:{MONO}; font-size:11px; font-weight:400; color:{t["faint"]};">6</span><span style="color:{t["faint"]};">{icon("plus", 12)}</span></div>'
+    return f'<div style="width:244px; background:{t["paper_deep"]}; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden;"><div style="position:relative; height:{INSET}px;">{lights(t)}</div>{brand}<div style="padding:0 8px 8px;">{rows}{section}</div></div>'
+
+
+def home_rail(t, variant):
+    cell = lambda ic, dot_=False: f'<span style="position:relative; display:inline-flex;">{ibtn(t, ic, 18, extra="width:40px; height:40px;")}' + (f'<span style="position:absolute; top:6px; right:6px; width:7px; height:7px; border-radius:50%; background:{t["accent"]};"></span>' if dot_ else '') + '</span>'
+    rows = {"A": cell("inbox", True), "B": cell("inbox", True), "C": cell("inbox", True), "D": cell("search") + cell("inbox", True) + cell("map")}[variant]
+    return (f'<div style="display:flex; width:132px; height:{INSET + 180}px; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden; background:{t["paper"]};">'
+            f'<div style="position:relative; display:flex; flex-direction:column; align-items:center; gap:4px; width:56px; flex:none; padding-top:{INSET + 4}px; background:{t["paper_deep"]}; border-right:1px solid {t["line"]};">'
+            f'<span style="display:inline-grid; place-items:center; width:40px; height:28px; color:{t["ink"]};">{icon("leaf", 20, 1.75)}</span>{rows}<span style="width:24px; height:1px; margin:4px 0; background:{t["line"]};"></span>{cell("users")}{cell("git")}</div>'
+            f'<div style="position:relative; flex:1;"><div style="position:absolute; left:-56px; top:0; width:132px; height:{INSET}px;">{lights(t)}</div><div style="position:absolute; left:0; right:0; top:{INSET}px; height:40px; border-bottom:1px solid {t["line"]};"></div></div></div>')
+
+
+def home_phone(t, variant):
+    chip5 = chip(t, "5", "accent")
+    bar = (f'<div style="padding-top:54px; background:{t["paper"]}; border-bottom:1px solid {t["line"]};"><div style="display:flex; align-items:center; gap:4px; height:48px; padding:0 8px 0 4px;"><span style="display:inline-flex; align-items:center; gap:6px; padding-left:16px; color:{t["ink"]};">{icon("leaf", 20, 1.75)}{wordmark(t)}</span><span style="flex:1;"></span>'
+           + (tbtn(t, "search") if variant in ("B",) else '') + f'{tbtn(t, "archive")}{tbtn(t, "settings")}</div></div>')
+    search = f'<div style="margin:10px 16px 4px; display:flex; align-items:center; gap:8px; height:40px; padding:0 12px; border-radius:10px; border:1px solid {t["line"]}; background:{t["surface"]}; color:{t["faint"]}; font-size:15px;">{icon("search", 16)}<span style="flex:1;">Jump to…</span></div>' if variant == "D" else ''
+    inbox = f'<div style="display:flex; align-items:center; gap:10px; height:44px; padding:0 16px; font-size:15px; color:{t["ink"]};"><span style="color:{t["muted"]};">{icon("inbox", 18)}</span><span style="flex:1;">Inbox</span>{chip5}<span style="color:{t["faint"]};">{icon("chevron_r", 14)}</span></div>'
+    return f'<div style="width:390px; background:{t["paper"]}; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden;">{bar}{search}{inbox}{psection(t, "Workers", 6, "dev-brian", "users")}</div>'
+
+
+def home_result(t, variant):
+    """What the mark's click shows, as a 300px pane sketch."""
+    tabrow = lambda label, ic: f'<div style="display:flex; align-items:flex-end; gap:2px; height:32px; padding:6px 6px 0; background:{t["paper"]}; border-bottom:1px solid {t["line"]};"><div style="display:flex; align-items:center; gap:6px; height:26px; padding:0 8px; border-radius:6px 6px 0 0; border:1px solid {t["line"]}; border-bottom-color:{t["surface"]}; background:{t["surface"]}; font-size:11.5px; font-weight:500; color:{t["ink"]};"><span style="color:{t["muted"]};">{icon(ic, 12)}</span>{label}</div></div>'
+    prow_ = lambda ic, l, s="": f'<div style="display:flex; align-items:center; gap:8px; height:26px; padding:0 8px; font-size:11.5px; color:{t["ink"]};"><span style="color:{t["muted"]};">{icon(ic, 12)}</span><span>{l}</span><span style="color:{t["faint"]}; font-size:10.5px;">{s}</span></div>'
+    eyebrow = lambda s: f'<div style="padding:6px 8px 2px; font-size:9.5px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:{t["faint"]};">{s}</div>'
+    field = f'<div style="display:flex; align-items:center; gap:8px; height:34px; margin:8px; padding:0 10px; border-radius:8px; border:1px solid {t["line_strong"]}; background:{t["surface"]}; font-size:12.5px; color:{t["faint"]};">{icon("search", 13)} Jump to…</div>'
+    if variant == "A":
+        inner = tabrow("Jump to", "search") + field + eyebrow("Actions") + prow_("plus", "New worker…", "Workers") + eyebrow("Sessions") + prow_("leaf", "Assess Deadline…", "needs you") + eyebrow("Pull requests") + prow_("git", "#3075 workspace…", "yours")
+    elif variant == "B":
+        inner = (f'<div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; height:100%; padding:4px; background:{t["paper"]};">'
+                 + ''.join(f'<div style="display:flex; flex-direction:column; border:1px solid {t["line"]}; border-radius:6px; background:{t["surface"]}; overflow:hidden;">{tabrow(l, ic)}<div style="padding:6px 8px; font-size:11.5px; font-weight:600; color:{t["ink"]};">{l}</div></div>' for l, ic in [("Workers", "users"), ("Pull requests", "git")]) + '</div>')
+    elif variant == "C":
+        inner = (tabrow("Home", "leaf") + field + f'<div style="display:grid; grid-template-columns:1fr 1fr; padding:0 4px;"><div>{eyebrow("Actions")}{prow_("plus", "New worker…")}{prow_("terminal", "Open shell…")}</div><div>{eyebrow("Sessions")}{prow_("leaf", "Assess Deadline…")}{prow_("leaf", "Extract Sprint…")}</div>'
+                 f'<div>{eyebrow("Pull requests")}{prow_("git", "#3075 workspace…")}</div><div>{eyebrow("Contexts")}{prow_("users", "Workers", "6")}</div></div>')
+    else:
+        inner = f'<div style="display:grid; place-items:center; height:100%; font-size:11.5px; color:{t["faint"]};">nothing — the mark is inert</div>'
+    return f'<div style="width:300px; height:{INSET + 180}px; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden; background:{t["surface"]};">{inner}</div>'
+
+
+def home_sheet(t):
+    eyebrow = lambda s: f'<div style="font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:{t["muted"]};">{s}</div>'
+    rows = [("A", "the mark = Jump to, as a page", "click the mark → the palette opens as a PAGE tab in the focused pane (input + sections); ⌘K opens the same thing as the overlay; the sidebar's Jump to row and the Home row go; the saved layout = ⌘K 'Home layout'"),
+            ("B", "the mark = Home (the saved layout); the palette is ⌘K only", "no search row in the sidebar or the rail; the Home row goes (the mark is Home); the phone keeps a search press in the bar (no ⌘K there)"),
+            ("C", "Home = the palette's sections as a page", "one 'Jump to' surface: a Home page with the input at the top and Actions · Sessions · Pull requests · Plans · Contexts laid out in columns; reached by the mark (and ⌘K as the overlay); the Home row goes; the saved layout = ⌘K 'Home layout'"),
+            ("D", "as today", "Jump to row · Inbox · Home rows; rail = search · Inbox · Home; the phone list starts with the search field; the mark is inert")]
+    body = ''.join(f'<div style="display:grid; grid-template-columns:180px 244px 132px 300px 390px; gap:20px; align-items:start; padding:14px 0; border-top:1px solid {t["line"]};">'
+                   f'<div><div style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:{t["ink"]};"><span style="font-family:{MONO}; font-size:11px; font-weight:400; color:{t["faint"]};">{k}</span>{title}</div><div style="margin-top:4px; font-size:11.5px; color:{t["muted"]};">{note}</div></div>'
+                   f'{home_sidebar(t, k)}{home_rail(t, k)}{home_result(t, k)}{home_phone(t, k)}</div>' for k, title, note in rows)
+    head_row = f'<div style="display:grid; grid-template-columns:180px 244px 132px 300px 390px; gap:20px; padding-bottom:8px;">{eyebrow("variant")}{eyebrow("sidebar 244")}{eyebrow("rail 56")}{eyebrow("what the mark’s click shows")}{eyebrow("phone top bar + the list")}</div>'
+    return head(t) + f'<div style="display:flex; flex-direction:column; gap:8px; padding:28px; width:1380px;">{eyebrow("Home = Jump to — one way to jump (g-q16 ruled: the Inbox stays; the mark = leaf + wordmark)")}{head_row}{body}</div>' + FOOT
+
+
+# ——— G20 menu switch + choice rows (Brian's notes 3): a menu row is a verb; facts without a verb never sit in a menu ———
+def mswitch(t, on, disabled=False):
+    return (f'<span style="position:relative; display:inline-block; width:26px; height:16px; border-radius:8px; background:{t["accent"] if on else t["line_strong"]}; {"opacity:.4;" if disabled else ""}">'
+            f'<span style="position:absolute; top:2px; left:{12 if on else 2}px; width:12px; height:12px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgb(0 0 0 / 20%);"></span></span>')
+
+
+def mrow(t, label, right="", hover=False, focus=False, disabled=False, danger=False):
+    ring = f'box-shadow:0 0 0 2px {t["accent"]};' if focus else ''
+    return (f'<div style="display:flex; align-items:center; justify-content:space-between; gap:16px; height:28px; padding:0 10px; border-radius:5px; font-size:12.5px; color:{t["red"] if danger else t["ink"]}; background:{t["hover"] if hover else "transparent"}; {ring} {"opacity:.4;" if disabled else ""}"><span>{label}</span>{right}</div>')
+
+
+def menu_box(t, rows, w=236):
+    return f'<div style="width:{w}px; padding:4px; border-radius:8px; background:{t["surface"]}; box-shadow:{t["pop"]};">{rows}</div>'
+
+
+def menu_sheet(t):
+    eyebrow = lambda s: f'<div style="font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:{t["muted"]};">{s}</div>'
+    cap = lambda html, name: f'<div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">{html}<span style="font-family:{MONO}; font-size:10px; color:{t["faint"]};">{name}</span></div>'
+    val = lambda s: f'<span style="font-family:{MONO}; font-size:11px; color:{t["faint"]};">{s}</span>'
+    choice_right = lambda s: f'<span style="display:inline-flex; align-items:center; gap:6px;">{val(s)}<span style="color:{t["faint"]};">{icon("chevron_r", 12)}</span></span>'
+    states = f'<div style="display:flex; gap:16px; flex-wrap:wrap;">' + ''.join(cap(menu_box(t, mrow(t, "Fixing", mswitch(t, on, dis), hover=h, focus=f, disabled=dis)), n) for on, h, f, dis, n in [(False, False, False, False, "off"), (True, False, False, False, "on"), (True, True, False, False, "hover · click toggles, the menu stays"), (False, False, True, False, "focus ring (:focus-visible)"), (True, False, False, True, "disabled 40% · reason as tooltip")]) + '</div>'
+    radio = lambda l, on: f'<div style="display:flex; align-items:center; gap:8px; height:26px; padding:0 10px 0 22px; border-radius:5px; font-size:12.5px; color:{t["ink"]};">{dot(t["accent"] if on else t["line_strong"], 12, hollow=not on)}<span>{l}</span></div>'
+    check_row = lambda l, on: f'<div style="display:flex; align-items:center; justify-content:space-between; height:28px; padding:0 10px; border-radius:5px; font-size:12.5px; color:{t["ink"]}; {"background:" + t["hover"] + ";" if on else ""}"><span>{l}</span>' + (f'<span style="color:{t["ink"]};">{icon("check", 13, 2.2)}</span>' if on else '') + '</div>'
+    submenu = menu_box(t, check_row("Agent decides", False) + check_row("Auto post", False) + check_row("Ask me", True), 180)
+    choice = f'<div style="display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start;">' + cap(menu_box(t, mrow(t, "Post review", choice_right("Ask me"))), "choice row · label · value · chevron") \
+        + cap(f'<div style="display:flex; gap:4px; align-items:flex-start;">{menu_box(t, mrow(t, "Post review", choice_right("Ask me"), hover=True))}{submenu}</div>', "(a) submenu · check on the current option · the menu stays open") \
+        + cap(menu_box(t, mrow(t, "Post review", f'<span style="color:{t["faint"]};">{icon("chevron_d", 12)}</span>') + radio("Agent decides", False) + radio("Auto post", False) + radio("Ask me", True)), "(b) inline radio group · opens in place") + '</div>'
+    full = menu_box(t, mrow(t, "Default model", val("Kimi K3 · xhigh")) + mrow(t, "Reviewing", mswitch(t, False)) + mrow(t, "Fixing", mswitch(t, True)) + mrow(t, "Post review", choice_right("Ask me")) + mrow(t, "Refresh") + mrow(t, "Archive all resting", val("6")) + mrow(t, "Close tab", kbd(t, "⌘W")))
+    adrift = menu_box(t, mrow(t, "Default model", val("Kimi K3 · xhigh")) + mrow(t, "Release from dev-brian", val("→ local")) + mrow(t, "Reviewing", mswitch(t, False)) + mrow(t, "Fixing", mswitch(t, True)) + mrow(t, "Post review", choice_right("Ask me")) + mrow(t, "Refresh") + mrow(t, "Archive all resting", val("6")) + mrow(t, "Close tab", kbd(t, "⌘W")))
+    old = menu_box(t, mrow(t, "Default model", val("Kimi K3 · xhigh")) + mrow(t, "Machine", val("dev-brian"), disabled=True) + mrow(t, "Reviewing", val("off")) + mrow(t, "Fixing", val("on")) + mrow(t, "Post review", val("agent-choice")) + mrow(t, "Refresh") + mrow(t, "Archive all resting", val("6")) + mrow(t, "Close tab", kbd(t, "⌘W")))
+    menus = f'<div style="display:flex; gap:24px; flex-wrap:wrap; align-items:flex-start;">' + cap(full, "the prs ⋯ as it reads (236px): verbs only — the machine lives in the header subtitle") + cap(adrift, "adrift: the machine returns as a verb row") + cap(old, "as built (for contrast): a mono fact, an inert row") + '</div>'
+    body = (f'<div style="display:flex; flex-direction:column; gap:22px; padding:28px; width:1100px;">{eyebrow("Menu switch + choice rows (ledger notes 3): a menu row is a verb; a fact without a verb never sits in a menu")}'
+            f'{eyebrow("1 · switch row — label · 26×16 switch (accent track on, line-strong off, 12px knob); click toggles in place, the menu stays open")}{states}'
+            f'{eyebrow("2 · choice row — Post review: Agent decides · Auto post · Ask me; choosing keeps the menu open")}{choice}'
+            f'{eyebrow("3 · the Pull requests ⋯")}{menus}</div>')
+    return head(t) + body + FOOT
+
+
 # ——— Settings navigation (ledger 174): A nav column + panel · B grouped pages · C one page with a sticky rail ———
 SECTIONS = ["Appearance", "Contexts", "Phone", "Machines", "Keyboard"]
 
@@ -600,6 +749,12 @@ if __name__ == "__main__":
     write("G13Desk.dc.html", desk(S2_LIGHT))
     write("G14Mark.dc.html", mark_sheet(S2_LIGHT))
     write("G14MarkDark.dc.html", mark_sheet(S2_DARK))
+    write("G18RailLights.dc.html", rail_lights_sheet(S2_LIGHT))
+    write("G18RailLightsDark.dc.html", rail_lights_sheet(S2_DARK))
+    write("G19HomeJump.dc.html", home_sheet(S2_LIGHT))
+    write("G19HomeJumpDark.dc.html", home_sheet(S2_DARK))
+    write("G20MenuRows.dc.html", menu_sheet(S2_LIGHT))
+    write("G20MenuRowsDark.dc.html", menu_sheet(S2_DARK))
     write("G17MarkHome.dc.html", mark_home_sheet(S2_LIGHT))
     write("G17MarkHomeDark.dc.html", mark_home_sheet(S2_DARK))
     write("G15SettingsNavA.dc.html", settings_nav_a(S2_LIGHT))
