@@ -376,6 +376,153 @@ def frame_words(t):
     return head(t) + body + FOOT
 
 
+# ——— the mark (ledger 173): the leaf (src-tauri/icons/icon-source.svg = lib's leaf path) with the wordmark ———
+INSET = 38  # window-chrome.ts TRAFFIC_LIGHT_INSET; the lights are 14px at a 23px pitch from x 14
+
+
+def lights(t):
+    return ''.join(f'<span style="position:absolute; top:12px; left:{x}px; width:14px; height:14px; border-radius:50%; border:1px solid {t["line_strong"]};"></span>' for x in (14, 37, 60))
+
+
+def wordmark(t, size=22):
+    return f'<span style="font-family:{HAND}; font-size:{size}px; font-weight:600; line-height:1; color:{t["ink"]};">Tend</span>'
+
+
+def leaf_as_t(t, size=22):
+    """B: the leaf stands where the T stands — the stem is the T's stroke."""
+    return (f'<span style="display:inline-flex; align-items:flex-end; gap:0; color:{t["ink"]};">{icon("leaf", round(size * 1.05), 1.9, "margin-bottom:-2px; margin-right:-3px;")}'
+            f'<span style="font-family:{HAND}; font-size:{size}px; font-weight:600; line-height:1;">end</span></span>')
+
+
+def mark_sidebar(t, option):
+    marks = {"A": f'<span style="color:{t["ink"]};">{icon("leaf", 18, 1.75)}</span>{wordmark(t)}', "B": leaf_as_t(t), "C": wordmark(t), "D": wordmark(t)}
+    return (f'<div style="width:244px; background:{t["paper_deep"]}; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden;">'
+            f'<div style="position:relative; height:{INSET}px;">{lights(t)}</div>'
+            f'<div style="display:flex; align-items:center; gap:8px; height:44px; padding:0 12px 0 18px;">{marks[option]}<span style="flex:1;"></span>{ibtn(t, "panel_left", 15, "Collapse")}</div>'
+            f'<div style="margin:0 8px 8px; display:flex; align-items:center; gap:8px; height:30px; padding:0 10px; border-radius:7px; border:1px solid {t["line"]}; background:{t["surface"]}; color:{t["faint"]}; font-size:12.5px;">{icon("search", 14)}<span style="flex:1;">Jump to…</span>{kbd(t, "⌘K")}</div></div>')
+
+
+def mark_rail(t, option):
+    marks = {"A": f'<span style="display:inline-flex; align-items:center; gap:2px; color:{t["ink"]};">{icon("leaf", 16, 1.75)}<span style="font-family:{HAND}; font-size:19px; font-weight:600; line-height:1;">T</span></span>',
+             "B": f'<span style="color:{t["ink"]};">{icon("leaf", 22, 1.9)}</span>', "C": f'<span style="color:{t["ink"]};">{icon("leaf", 20, 1.75)}</span>',
+             "D": f'<span style="font-family:{HAND}; font-size:19px; font-weight:600; line-height:1; color:{t["ink"]};">T</span>'}
+    return (f'<div style="display:flex; width:132px; height:{INSET + 96}px; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden; background:{t["paper"]};">'
+            f'<div style="position:relative; display:flex; flex-direction:column; align-items:center; gap:4px; width:56px; flex:none; padding-top:{INSET + 4}px; background:{t["paper_deep"]}; border-right:1px solid {t["line"]};">'
+            f'<span style="display:inline-grid; place-items:center; height:28px;">{marks[option]}</span>{ibtn(t, "search", 18, extra="width:40px; height:40px;")}</div>'
+            f'<div style="position:relative; flex:1;"><div style="position:absolute; left:-56px; top:0; width:132px; height:{INSET}px;">{lights(t)}</div>'
+            f'<div style="position:absolute; left:0; right:0; top:{INSET}px; height:40px; border-bottom:1px solid {t["line"]};"></div></div></div>')
+
+
+def mark_sheet(t):
+    eyebrow = lambda s: f'<div style="font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:{t["muted"]};">{s}</div>'
+    rows = [("A", "leaf + wordmark", "the app icon's leaf (18px, ink, 1.75 stroke) before the Caveat wordmark; rail = leaf + T"),
+            ("B", "the T is the leaf", "the leaf stands in the T's place, its stem the T's stroke; rail = the leaf alone (it is the T)"),
+            ("C", "leaf in the rail, wordmark in the sidebar", "the sidebar keeps the drawn wordmark; the rail's T becomes the leaf"),
+            ("D", "wordmark alone", "page 1 as drawn: Caveat 'Tend' 22px in the sidebar, T 19px in the rail; the leaf lives only in the app icon and the loader")]
+    body = ''.join(f'<div style="display:grid; grid-template-columns:200px 244px 132px 1fr; gap:24px; align-items:start; padding:14px 0; border-top:1px solid {t["line"]};">'
+                   f'<div><div style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:{t["ink"]};"><span style="font-family:{MONO}; font-size:11px; font-weight:400; color:{t["faint"]};">{k}</span>{title}</div><div style="margin-top:4px; font-size:11.5px; color:{t["muted"]};">{note}</div></div>'
+                   f'{mark_sidebar(t, k)}{mark_rail(t, k)}<div style="display:flex; align-items:center; gap:14px; height:44px;"><span style="display:inline-grid; place-items:center; width:44px; height:44px; border-radius:10px; background:{t["paper"]}; border:1px solid {t["line"]}; color:{t["ink"]};">{icon("leaf", 26, 1.7)}</span><span style="font-size:11.5px; color:{t["faint"]};">the app icon (icon-source.svg)</span></div></div>'
+                   for k, title, note in rows)
+    head_row = f'<div style="display:grid; grid-template-columns:200px 244px 132px 1fr; gap:24px; padding-bottom:8px;">{eyebrow("option")}{eyebrow("sidebar 244 — under the 38px traffic-light inset")}{eyebrow("rail 56 — the lights overflow it")}{eyebrow("")}</div>'
+    return head(t) + f'<div style="display:flex; flex-direction:column; gap:8px; padding:28px; width:1100px;">{eyebrow("The mark — the leaf and the wordmark (ledger 173), ink only")}{head_row}{body}</div>' + FOOT
+
+
+# ——— Settings navigation (ledger 174): A nav column + panel · B grouped pages · C one page with a sticky rail ———
+SECTIONS = ["Appearance", "Contexts", "Phone", "Machines", "Keyboard"]
+
+
+def section_panel(t, name):
+    if name == "Appearance":
+        return f'<div style="display:flex; gap:4px; padding:4px 10px;">{press(t, "Light", "quiet")}{press(t, "Dark", "ghost")}{press(t, "System", "ghost")}</div>'
+    if name == "Contexts":
+        return f'<div style="padding:4px 10px;"><div style="display:flex; align-items:center; width:520px; height:28px; padding:0 10px; border-radius:6px; border:1px solid {t["line_strong"]}; background:{t["card"]}; font-family:{MONO}; font-size:11.5px; color:{t["ink"]};">/Users/brian/.config/tend/contexts</div></div>'
+    if name == "Phone":
+        return (fact_row(t, "Gateway", "tend.local:7420", dswitch(t, True))
+                + f'<div style="display:flex; align-items:center; gap:12px; padding:8px 10px; border-bottom:1px solid {t["line"]};"><span style="flex:1; font-size:12.5px; color:{t["ink"]};">Pairing code</span><span style="font-family:{MONO}; font-size:15px; letter-spacing:.12em; color:{t["ink"]};">4F2K-9QW1</span>{press(t, "New code", "quiet", None, "sm")}{qr(t)}</div>'
+                + fact_row(t, f'<span style="display:inline-flex; align-items:center; gap:8px;">Brian’s iPhone {chip(t, "connected", "green", False)}</span>', "paired 3d", press(t, "Revoke", "ghost", None, "sm"))
+                + fact_row(t, f'<span style="color:{t["muted"]};">Brian’s iPad</span>', "paired 12d", press(t, "Revoke", "ghost", None, "sm")))
+    if name == "Machines":
+        return (fact_row(t, "workers", "dev-brian") + fact_row(t, "prs", "dev-brian") + fact_row(t, "planner", "dev-brian", press(t, "Release", "quiet", None, "sm"))
+                + fact_row(t, "shells", "dev-brian") + fact_row(t, "toolwrights", "local"))
+    return keyboard_body(t)
+
+
+def settings_nav_a(t):
+    """A: a 200px section column at the pane's left, one panel at the right."""
+    nav = ''.join(f'<div style="display:flex; align-items:center; height:28px; padding:0 10px; border-radius:6px; font-size:12.5px; background:{t["selected"] if s == "Phone" else "transparent"}; color:{t["ink"] if s == "Phone" else t["muted"]};">{s}</div>' for s in SECTIONS)
+    body = (page_head(t, "Settings", "Phone")
+            + f'<div style="display:grid; grid-template-columns:200px 1fr; flex:1; min-height:0;">'
+            f'<div style="padding:8px; border-right:1px solid {t["line"]}; background:{t["paper"]};">{nav}</div>'
+            f'<div style="padding:12px 8px; overflow:hidden;">{section_panel(t, "Phone")}</div></div>')
+    one = pane(t, [("Settings", "settings", True), ("Workers", "context", False)], body, focused=True)
+    stage = f'<main style="display:grid; grid-template-columns:1fr; flex:1; min-width:0; background:{t["paper"]};">{one}</main>'
+    return head(t) + f'<div style="display:flex; height:{H}px;">{sidebar(t, active="")}{stage}</div>' + FOOT
+
+
+def settings_pages_b(t):
+    """B: a Settings index of rows; each section is a page tab of its own (Settings › Phone beside it)."""
+    facts = {"Appearance": "Light", "Contexts": "~/.config/tend/contexts", "Phone": "on · 2 devices", "Machines": "2", "Keyboard": "44"}
+    icons_ = {"Appearance": "settings", "Contexts": "file", "Phone": "kbd", "Machines": "bolt", "Keyboard": "command"}
+    rows = ''.join(f'<div style="display:flex; align-items:center; gap:12px; height:38px; padding:0 8px 0 12px; border-radius:6px; border-bottom:1px solid {t["line"]}; background:{t["hover"] if s == "Phone" else "transparent"};">'
+                   f'<span style="color:{t["muted"]};">{icon(icons_[s], 13)}</span><span style="flex:1; font-size:13px; font-weight:500; color:{t["ink"]};">{s}</span><span style="font-family:{MONO}; font-size:11px; color:{t["faint"]};">{facts[s]}</span><span style="color:{t["faint"]};">{icon("chevron_r", 12)}</span></div>' for s in SECTIONS)
+    index = pane(t, [("Settings", "settings", True), ("Workers", "context", False)], page_head(t, "Settings") + f'<div style="padding:4px 8px;">{rows}</div>', focused=False)
+    crumb = f'<div style="display:flex; align-items:center; gap:8px; font-size:12px; color:{t["muted"]};"><span style="font-weight:600; color:{t["ink"]};">Settings</span><span style="color:{t["faint"]};">›</span><span style="font-size:14.5px; font-weight:600; color:{t["ink"]};">Phone</span></div>'
+    phead = f'<div style="display:flex; align-items:center; gap:10px; height:50px; padding:0 12px 0 20px; border-bottom:1px solid {t["line"]};">{crumb}<span style="flex:1;"></span>{ibtn(t, "dots", 15, "More")}</div>'
+    page = pane(t, [("Phone", "settings", True), ("Settings", "settings", False)], phead + f'<div style="padding:12px 8px;">{section_panel(t, "Phone")}</div>', focused=True)
+    stage = (f'<main style="display:grid; grid-template-columns:1fr 6px 1.3fr; flex:1; min-width:0; background:{t["paper"]};">{index}'
+             f'<div style="border-left:1px solid {t["line"]}; border-right:1px solid {t["line"]};"></div>{page}</main>')
+    return head(t) + f'<div style="display:flex; height:{H}px;">{sidebar(t, active="")}{stage}</div>' + FOOT
+
+
+def settings_rail_c(t):
+    """C: one long page; a sticky rail of section names at the left follows the scroll (Phone in view)."""
+    rail_ = ''.join(f'<div style="display:flex; align-items:center; gap:8px; height:24px; font-size:12px; color:{t["ink"] if s == "Phone" else t["muted"]};"><span style="width:2px; height:14px; border-radius:1px; background:{t["accent"] if s == "Phone" else "transparent"};"></span>{s}</div>' for s in SECTIONS)
+    sections = ''.join(plate(t, s, "" if s not in ("Machines", "Keyboard") else (2 if s == "Machines" else 44)) + section_panel(t, s) for s in ["Phone", "Machines", "Keyboard"])
+    body = (page_head(t, "Settings")
+            + f'<div style="display:grid; grid-template-columns:160px 1fr; flex:1; min-height:0;">'
+            f'<div style="padding:12px 8px 0 20px;">{rail_}</div>'
+            f'<div style="padding:0 8px 4px; overflow:hidden;">{sections}</div></div>')
+    one = pane(t, [("Settings", "settings", True), ("Workers", "context", False)], body, focused=True)
+    stage = f'<main style="display:grid; grid-template-columns:1fr; flex:1; min-width:0; background:{t["paper"]};">{one}</main>'
+    return head(t) + f'<div style="display:flex; height:{H}px;">{sidebar(t, active="")}{stage}</div>' + FOOT
+
+
+def phone_settings_index(t):
+    """A/B on the phone: the section list, one screen deep to each section."""
+    facts = {"Appearance": "Light", "Contexts": "~/.config/tend/contexts", "Phone": "on · 2 devices", "Machines": "2", "Keyboard": "44"}
+    bar = phone_bar(t, title="Settings", back="Home")
+    rows = ''.join(prow_plain(t, s, f'<span style="font-family:{MONO}; font-size:12px; color:{t["faint"]}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:170px;">{facts[s]}</span>') for s in SECTIONS)
+    return phone_frame(t, bar + f'<div style="flex:1; overflow:hidden; padding-top:6px;">{rows}</div>')
+
+
+def phone_settings_section(t):
+    bar = phone_bar(t, title="Phone", sub="Settings", back="Settings")
+    val = lambda s: f'<span style="font-family:{MONO}; font-size:12px; color:{t["faint"]};">{s}</span>'
+    body = (prow_plain(t, "Gateway", pswitch(t, True), chevron=False)
+            + f'<div style="display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid {t["line"]};"><span style="flex:1; font-size:15px; color:{t["ink"]};">Pairing code</span><span style="font-family:{MONO}; font-size:17px; letter-spacing:.12em; color:{t["ink"]};">4F2K-9QW1</span>{qr(t, 56)}</div>'
+            + prow_plain(t, f'<span style="display:inline-flex; align-items:center; gap:8px;">This phone {chip(t, "connected", "green", False)}</span>', val("paired 3d"), chevron=False)
+            + prow_plain(t, f'<span style="color:{t["muted"]};">Brian’s iPad</span>', val("paired 12d"), chevron=False)
+            + f'<div style="padding:16px 16px 0;">{ppress(t, "New code", "quiet")}</div>')
+    return phone_frame(t, bar + f'<div style="flex:1; overflow:hidden; padding-top:6px;">{body}</div>')
+
+
+def phone_settings_rail(t):
+    """C on the phone: one long page, a sticky strip of section chips under the bar."""
+    bar = phone_bar(t, title="Settings", back="Home")
+    strip = (f'<div style="display:flex; gap:4px; padding:8px 16px; border-bottom:1px solid {t["line"]}; background:{t["paper"]}; overflow:hidden; white-space:nowrap;">'
+             + ''.join(f'<span style="display:inline-flex; align-items:center; height:32px; padding:0 12px; border-radius:16px; font-size:13px; font-weight:500; background:{t["selected"] if s == "Phone" else "transparent"}; color:{t["ink"] if s == "Phone" else t["muted"]};">{s}</span>' for s in SECTIONS) + '</div>')
+    val = lambda s: f'<span style="font-family:{MONO}; font-size:12px; color:{t["faint"]};">{s}</span>'
+    body = (pplate(t, "Phone", "")
+            + prow_plain(t, "Gateway", pswitch(t, True), chevron=False)
+            + prow_plain(t, f'<span style="display:inline-flex; align-items:center; gap:8px;">This phone {chip(t, "connected", "green", False)}</span>', val("paired 3d"), chevron=False)
+            + prow_plain(t, f'<span style="color:{t["muted"]};">Brian’s iPad</span>', val("paired 12d"), chevron=False)
+            + pplate(t, "Machines", 2)
+            + prow_plain(t, "workers", val("dev-brian"), chevron=False) + prow_plain(t, "prs", val("dev-brian"), chevron=False)
+            + prow_plain(t, "planner", val("dev-brian"), chevron=False) + prow_plain(t, "shells", val("dev-brian"), chevron=False)
+            + prow_plain(t, "toolwrights", val("local"), chevron=False))
+    return phone_frame(t, bar + strip + f'<div style="flex:1; overflow:hidden;">{body}</div>')
+
+
 def write(p, s):
     from pathlib import Path
     Path(p).write_text(s)
@@ -398,3 +545,11 @@ if __name__ == "__main__":
     write("G11FrameWords.dc.html", frame_words(S2_LIGHT))
     write("G12Archive.dc.html", archive(S2_LIGHT))
     write("G13Desk.dc.html", desk(S2_LIGHT))
+    write("G14Mark.dc.html", mark_sheet(S2_LIGHT))
+    write("G14MarkDark.dc.html", mark_sheet(S2_DARK))
+    write("G15SettingsNavA.dc.html", settings_nav_a(S2_LIGHT))
+    write("G15SettingsPagesB.dc.html", settings_pages_b(S2_LIGHT))
+    write("G15SettingsRailC.dc.html", settings_rail_c(S2_LIGHT))
+    write("G16PhoneSettingsIndex.dc.html", phone_settings_index(S2_LIGHT))
+    write("G16PhoneSettingsSection.dc.html", phone_settings_section(S2_LIGHT))
+    write("G16PhoneSettingsRail.dc.html", phone_settings_rail(S2_LIGHT))

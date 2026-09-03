@@ -326,6 +326,15 @@ GAPS = [
     ("G10Keyboard.dc.html", "Settings › Keyboard shortcuts — plates Shell · Session · Sheet · Composer", 0, 4140, 1440, 900),
     ("G12Archive.dc.html", "Archive — rows grouped by context, Restore on hover (the reference)", 1520, 4140, 1440, 900),
     ("G13Desk.dc.html", "PR desk on Stage 2 — S1Desk's structure on the tokens (the reference)", 0, 5160, 1440, 900),
+    # ledger 173 · 174 (Brian's slice 4 notes): the mark, and a navigable Settings
+    ("G14Mark.dc.html", "The mark — A leaf + wordmark · B the T is the leaf · C leaf in the rail · D wordmark alone (ledger 173)", 0, 12200, 1100, 820),
+    ("G14MarkDark.dc.html", "The mark — dark", 1180, 12200, 1100, 820),
+    ("G15SettingsNavA.dc.html", "Settings A — section column + one panel (ledger 174)", 0, 13100, 1440, 900),
+    ("G15SettingsPagesB.dc.html", "Settings B — an index of rows, each section a page tab (Settings › Phone beside it)", 1520, 13100, 1440, 900),
+    ("G15SettingsRailC.dc.html", "Settings C — one long page, a sticky section rail", 3040, 13100, 1440, 900),
+    ("G16PhoneSettingsIndex.dc.html", "Phone Settings A/B — the section list", 0, 14120, 390, 844),
+    ("G16PhoneSettingsSection.dc.html", "Phone Settings A/B — one section deep", 480, 14120, 390, 844),
+    ("G16PhoneSettingsRail.dc.html", "Phone Settings C — one page, sticky section chips", 960, 14120, 390, 844),
 ]
 GAPS_NOTES = [
     ("g-what", 0, -300, 1400,

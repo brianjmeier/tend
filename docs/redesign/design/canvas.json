@@ -513,6 +513,78 @@
    "page": "page-5"
   },
   {
+   "file": "G14Mark.dc.html",
+   "title": "The mark \u2014 A leaf + wordmark \u00b7 B the T is the leaf \u00b7 C leaf in the rail \u00b7 D wordmark alone (ledger 173)",
+   "x": 0,
+   "y": 12200,
+   "w": 1100,
+   "h": 820,
+   "page": "page-5"
+  },
+  {
+   "file": "G14MarkDark.dc.html",
+   "title": "The mark \u2014 dark",
+   "x": 1180,
+   "y": 12200,
+   "w": 1100,
+   "h": 820,
+   "page": "page-5"
+  },
+  {
+   "file": "G15SettingsNavA.dc.html",
+   "title": "Settings A \u2014 section column + one panel (ledger 174)",
+   "x": 0,
+   "y": 13100,
+   "w": 1440,
+   "h": 900,
+   "page": "page-5"
+  },
+  {
+   "file": "G15SettingsPagesB.dc.html",
+   "title": "Settings B \u2014 an index of rows, each section a page tab (Settings \u203a Phone beside it)",
+   "x": 1520,
+   "y": 13100,
+   "w": 1440,
+   "h": 900,
+   "page": "page-5"
+  },
+  {
+   "file": "G15SettingsRailC.dc.html",
+   "title": "Settings C \u2014 one long page, a sticky section rail",
+   "x": 3040,
+   "y": 13100,
+   "w": 1440,
+   "h": 900,
+   "page": "page-5"
+  },
+  {
+   "file": "G16PhoneSettingsIndex.dc.html",
+   "title": "Phone Settings A/B \u2014 the section list",
+   "x": 0,
+   "y": 14120,
+   "w": 390,
+   "h": 844,
+   "page": "page-5"
+  },
+  {
+   "file": "G16PhoneSettingsSection.dc.html",
+   "title": "Phone Settings A/B \u2014 one section deep",
+   "x": 480,
+   "y": 14120,
+   "w": 390,
+   "h": 844,
+   "page": "page-5"
+  },
+  {
+   "file": "G16PhoneSettingsRail.dc.html",
+   "title": "Phone Settings C \u2014 one page, sticky section chips",
+   "x": 960,
+   "y": 14120,
+   "w": 390,
+   "h": 844,
+   "page": "page-5"
+  },
+  {
    "file": "RArchive.dc.html",
    "title": "Built \u00b7 Archive (harness: state=shell, sidebar foot)",
    "x": 0,
@@ -746,7 +818,7 @@
    "x": 1200,
    "y": 4300,
    "w": 1100,
-   "text": "15b \u00b7 GAP ROUND \u2014 frame words, review verdicts, re-seed (continues h15)\nFRAME WORDS (G11, ledger 32; Brian: today's words are implementation-specific and unclear) \u2014 one row per wire kind, each drawn as the sidebar row (dot \u00b7 word \u00b7 Retry) and the page banner (icon \u00b7 word \u00b7 detail \u00b7 Retry); pick a column per row, or mix: g-w1 provisioning: A provisioning \u00b7 B setting up \u00b7 C first start. g-w2 reconnecting: A reconnecting \u00b7 B reconnecting \u00b7 C reaching <machine>. g-w3 context-unavailable: A unreachable \u00b7 B offline \u00b7 C can't reach <machine>. g-w4 duplicate-id: A duplicate \u00b7 B declared twice \u00b7 C two folders, one name. g-w5 loop-failing: A failing \u00b7 B poll failing \u00b7 C stale \u00b7 <age> (a fact that ages instead of a verdict). g-w6 reload-failing: A build failed \u00b7 B won't build \u00b7 C code error. g-w7 name the machine inside the word (the C column) or leave it to the section header's mono machine (A/B)? Rules drawn: busy kinds (provisioning \u00b7 reconnecting) = hollow muted pulsing dot, no Retry; lost kinds = red dot + Retry (host.retry); with a pending version the section header wears 'outdated' and the press reads Reload (host.reload); the banner's detail is the wire's detail line (the compiler line folded under build failed); sessions under a lost frame stay, muted (h8).\nREVIEW VERDICTS (page 5 rows 7\u201312): r1 Archive holds (empty; rows unseen \u2192 G12 is the reference; ledger 148 open) \u00b7 r2 Settings strays (doubled 'Contexts directory' label, '\u25cb off' beside the switch, flat keyboard list, no System) \u2192 G9/G10 \u00b7 r3 desk mostly holds; strays: all step dots hollow, red facts, the sentence placeholder, 'Auto merge' at 40%, no print line \u2192 G13 \u00b7 r4 the three intakes hold in shape; words stray: 'the context's machine', 'THE-123, or a few words of the title', Model 'default', the Benches skeleton (ledger 147) \u00b7 r5 empty states hold \u00b7 r6 Confirm holds \u00b7 r7 Toast holds (position = g-q13) \u00b7 r8 Banner holds in shape, strays in words ('Retry to reconnect.' explains the press).\nRE-SEED: gen_gaps.py writes G*.dc.html; the review screenshots live in design/img-gaps/*.jpg (gitignored; re-shoot with the harness \u2014 visual.html states shell / shell-empty / stale, 1440\u00d7900, then sips to 960 wide); gen.py skips a review board whose jpg is missing. Seed with --artboard *.dc.html --image img-gaps/*.jpg --canvas canvas.json.",
+   "text": "15b \u00b7 GAP ROUND \u2014 frame words, review verdicts, re-seed (continues h15)\nFRAME WORDS (G11, ledger 32; Brian: today's words are implementation-specific and unclear) \u2014 one row per wire kind, each drawn as the sidebar row (dot \u00b7 word \u00b7 Retry) and the page banner (icon \u00b7 word \u00b7 detail \u00b7 Retry); pick a column per row, or mix: g-w1 provisioning: A provisioning \u00b7 B setting up \u00b7 C first start. g-w2 reconnecting: A reconnecting \u00b7 B reconnecting \u00b7 C reaching <machine>. g-w3 context-unavailable: A unreachable \u00b7 B offline \u00b7 C can't reach <machine>. g-w4 duplicate-id: A duplicate \u00b7 B declared twice \u00b7 C two folders, one name. g-w5 loop-failing: A failing \u00b7 B poll failing \u00b7 C stale \u00b7 <age> (a fact that ages instead of a verdict). g-w6 reload-failing: A build failed \u00b7 B won't build \u00b7 C code error. g-w7 name the machine inside the word (the C column) or leave it to the section header's mono machine (A/B)? Rules drawn: busy kinds (provisioning \u00b7 reconnecting) = hollow muted pulsing dot, no Retry; lost kinds = red dot + Retry (host.retry); with a pending version the section header wears 'outdated' and the press reads Reload (host.reload); the banner's detail is the wire's detail line (the compiler line folded under build failed); sessions under a lost frame stay, muted (h8).\nREVIEW VERDICTS (page 5 rows 7\u201312): r1 Archive holds (empty; rows unseen \u2192 G12 is the reference; ledger 148 open) \u00b7 r2 Settings strays (doubled 'Contexts directory' label, '\u25cb off' beside the switch, flat keyboard list, no System) \u2192 G9/G10 \u00b7 r3 desk mostly holds; strays: all step dots hollow, red facts, the sentence placeholder, 'Auto merge' at 40%, no print line \u2192 G13 \u00b7 r4 the three intakes hold in shape; words stray: 'the context's machine', 'THE-123, or a few words of the title', Model 'default', the Benches skeleton (ledger 147) \u00b7 r5 empty states hold \u00b7 r6 Confirm holds \u00b7 r7 Toast holds (position = g-q13) \u00b7 r8 Banner holds in shape, strays in words ('Retry to reconnect.' explains the press).\nTHE MARK (G14, ledger 173; Brian: the leaf is gone \u2014 keep it, 'maybe the T is the leaf?'): the app icon's leaf (icon-source.svg = lib's leaf path, ink, no colour) drawn in the 244px sidebar top under the 38px traffic-light inset and in the 56px rail top, both appearances. g-q14: (A) leaf 18px + the Caveat wordmark; rail = leaf 16 + T (B) the leaf stands in the T's place, its stem the T's stroke ('end' follows); rail = the leaf alone (C) sidebar = wordmark alone as drawn, rail = the leaf alone (D) wordmark alone in both, the leaf only in the app icon and the loader (page 1 as drawn). Sub-question: ink only (drawn) or the green for the leaf?\\nSETTINGS NAVIGATION (G15 desktop \u00b7 G16 phone, ledger 174; Brian: 'just a list and not easy to navigate' \u2014 the collapsibles stay broken until this is ruled): the same five sections (G9's contents) in three layouts. g-q15: (A) a 200px section column at the pane's left (28px rows, selected wash) + ONE panel; the header's subtitle names the section; phone = a list screen \u2192 the section one screen deep (B) Settings is an INDEX of 38px rows (icon \u00b7 name \u00b7 mono fact \u00b7 chevron) and every section is a page tab of its own ('Settings \u203a Phone' crumb; \u2318-click opens beside, as G15B shows); phone = the same list \u2192 section (C) one long page with a sticky 160px rail at the left (section names, a 2px accent bar on the one in view; click scrolls); phone = a sticky strip of section chips under the bar. Lean A on desktop (one pane, nothing new to the tab model; the panel scrolls alone) and its phone list; B if Brian wants sections side by side.\\nRE-SEED: gen_gaps.py writes G*.dc.html; the review screenshots live in design/img-gaps/*.jpg (gitignored; re-shoot with the harness \u2014 visual.html states shell / shell-empty / stale, 1440\u00d7900, then sips to 960 wide); gen.py skips a review board whose jpg is missing. Seed with --artboard *.dc.html --image img-gaps/*.jpg --canvas canvas.json.",
    "page": "page-0"
   },
   {
