@@ -291,8 +291,13 @@ function Connected({
       })
       .catch(() => {})
   }
-  /* The last facts the print line showed, kept through the wire's zeros. */
+  /* The last facts the print line showed, kept through the wire's zeros;
+     written after commit so an abandoned render never becomes 'previous'. */
   const lastFacts = useRef<readonly string[]>([])
+  const facts = printFactsOf(model, lastFacts.current)
+  useEffect(() => {
+    lastFacts.current = facts
+  }, [facts])
 
   /* ————— the composer's state ————— */
   const [draft, setDraft] = useState("")
@@ -706,8 +711,6 @@ function Connected({
     )
   }
   const moreFacts = moreFactsOf(model)
-  const facts = printFactsOf(model, lastFacts.current)
-  lastFacts.current = facts
   const moreItems: readonly MenuItem[] = moreFacts.length === 0 ? [{ label: "Nothing more", disabled: true }] : moreFacts.map((line) => ({ label: line, disabled: true }))
 
   const revive = () => {

@@ -721,7 +721,7 @@ export function InboxRow({
         aria-hidden="true"
         className={cx("size-[6px] rounded-full", unread ? "bg-accent" : "bg-transparent")}
       />
-      <span className={tone}>
+      <span className={unread ? tone : "text-muted"}>
         <Icon name={icon} size={15} />
       </span>
       <div className="min-w-0 flex-1">

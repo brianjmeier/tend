@@ -107,20 +107,25 @@ export function ContextPage({
   /* The model list comes off a live session's agent (the page has no agent
      of its own): asked once per menu opening, from the first live session. */
   const [models, setModels] = useState<readonly ModelChoice[]>([])
-  const liveSession = context.sessions.find((session) => session.alive && session.conversation !== undefined)
+  const liveSessionId = context.sessions.find((session) => session.alive && session.conversation !== undefined)?.id
   useEffect(() => {
-    if (menu !== "model" || liveSession === undefined) return
+    if (menu !== "model" || liveSessionId === undefined) {
+      setModels([])
+      return
+    }
     let cancelled = false
-    void client.chat.agentInfo(liveSession.id).then(
+    void client.chat.agentInfo(liveSessionId).then(
       (info) => {
         if (!cancelled) setModels(paletteOf(info).models)
       },
-      () => {},
+      (error: unknown) => {
+        if (!cancelled) onRefuse(error)
+      },
     )
     return () => {
       cancelled = true
     }
-  }, [menu, liveSession, client])
+  }, [menu, liveSessionId, client, onRefuse])
 
   const subtitle = useMemo(() => subtitleOf(context, pin?.pinned), [context, pin?.pinned])
   const adrift = pin !== undefined && pin.declared !== null && pin.declared !== pin.pinned

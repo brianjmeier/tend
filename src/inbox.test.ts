@@ -243,6 +243,21 @@ describe("read marks", () => {
     expect(markInboxRead(marked, [{ ...item, read: true }], NOW)).toBeUndefined()
   })
 
+  test("a question's read mark leaves with the ask: the next question in the same epoch starts unread", () => {
+    const asked = documentOf([context("workers", "Workers", [waiting("s-ask", "Scope THE-4335")])])
+    const item = projectInbox(reconcileInbox(asked, NOW) ?? asked).items[0]!
+    const marked = markInboxRead(reconcileInbox(asked, NOW) ?? asked, [item], NOW)!
+    const answered = reconcileInbox({ ...marked, contexts: [context("workers", "Workers", [settled("s-ask", "Scope THE-4335")])] }, NOW + HOUR)
+    expect(answered?.inbox?.read[item.id]).toBeUndefined()
+    const reasked = reconcileInbox(
+      { ...(answered ?? marked), contexts: [context("workers", "Workers", [waiting("s-ask", "Scope THE-4335")])] },
+      NOW + 2 * HOUR,
+    )
+    const again = projectInbox(reasked ?? marked).items[0]!
+    expect(again.id).toBe(item.id)
+    expect(again.read).toBe(false)
+  })
+
   test("a read item whose source left prints for seven days, then leaves with its marks", () => {
     const withRow = documentOf([prs([{ id: "1", at: "2026-09-03T08:00:00Z" }])])
     const marked = markInboxRead(withRow, [projectInbox(withRow).items[0]!], NOW)!

@@ -317,6 +317,10 @@ export const reconcileInbox = (
   const read = emptyRecord<string>()
   const kept = emptyRecord<KeptInboxItem>()
   for (const [id, readAt] of Object.entries(record.read)) {
+    /* A question's id is its session + epoch: once the ask is answered the
+       mark goes with it, or the next question in the same epoch would be
+       born read and never reach Needs you. */
+    if (id.startsWith("needs:") && !waiting.has(id)) continue
     const standing = live.has(id) || waiting.has(id)
     const body = record.kept[id]
     const fresh = now - Date.parse(readAt) < INBOX_READ_RETENTION_MS
