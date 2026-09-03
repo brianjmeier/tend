@@ -6,6 +6,7 @@ import { moreFactsOf, printFactsOf, sessionWordOf } from "./print-line"
 const model = (overrides: Partial<ChatModel> = {}): ChatModel => ({
   connection: "live",
   status: "idle",
+  synced: true,
   epoch: 1,
   draft: "",
   modelName: "Kimi K3",
@@ -56,5 +57,16 @@ describe("the print line", () => {
     expect(
       moreFactsOf(model({ stats: { contextTokens: 41_200, contextWindow: 1_000_000, contextPercent: 4, cost: 0.12, cacheHitPercent: 40 }, statusLines: ["lsp: 2 servers"] })),
     ).toEqual(["context 4% of 1000k", "cache 40%", "lsp: 2 servers"])
+  })
+})
+
+describe("the print line before the first snapshot (ledger 278)", () => {
+  test("prints the header's wire word while the stream connects and until a snapshot lands; 'waking' only once the daemon says starting", () => {
+    expect(sessionWordOf(model({ connection: "connecting", status: "starting", synced: false }), true, "settled")).toEqual({ state: "settled", word: "settled" })
+    expect(sessionWordOf(model({ connection: "live", status: "starting", synced: false }), true, "settled")).toEqual({ state: "settled", word: "settled" })
+    expect(sessionWordOf(model({ connection: "live", status: "starting", synced: false }), true, "working")).toEqual({ state: "working", word: "working" })
+    expect(sessionWordOf(model({ connection: "live", status: "starting", synced: true }), true, "settled")).toEqual({ state: "working", word: "waking" })
+    /* Without a wire word to hold, the model's own reading stands. */
+    expect(sessionWordOf(model({ connection: "connecting", status: "starting", synced: false }), true)).toEqual({ state: "working", word: "waking" })
   })
 })

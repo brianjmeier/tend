@@ -388,7 +388,7 @@ describe("the compiler keeps the contract (ledger 273): a faulty sheet never shi
   }
 
   test("`!hidden` (an !important utility) is refused with the reason", async () => {
-    await expect(buildContextViewStyles(viewWith("!hidden"))).rejects.toThrow(/context view build failed: the view's sheet carries !important/)
+    await expect(buildContextViewStyles(viewWith("!hidden"))).rejects.toThrow(/^the view's sheet carries !important/)
   })
 
   test("a rule at or above (0,3,0) without the width mark is refused", async () => {

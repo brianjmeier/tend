@@ -193,7 +193,7 @@ export const buildContextViewStyles = async (
      ships — the build fails with the reason, the way an unresolved import
      does. */
   const fault = viewSheetFault(css)
-  if (fault !== null) throw new Error(`context view build failed: the view's sheet ${fault}`)
+  if (fault !== null) throw new Error(`the view's sheet ${fault}`)
 
   if (stylesheetCache.size >= MAXIMUM_CACHED_STYLESHEETS) {
     const oldest = stylesheetCache.keys().next().value

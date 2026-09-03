@@ -11,9 +11,10 @@ import { STATE_WORD, type LifeState } from "../kit"
 export type SessionWord = { readonly state: LifeState; readonly word: string }
 
 export const sessionWordOf = (model: ChatModel, alive: boolean, wire?: LifeState): SessionWord => {
-  /* While the stream connects the model knows nothing yet: the header's
-     wire state is the fact, never a placeholder like 'waking' (ledger 278). */
-  if (model.connection === "connecting" && wire !== undefined) return { state: wire, word: STATE_WORD[wire] }
+  /* Until the first snapshot lands the model knows nothing yet (its opening
+     status is the client's, not the daemon's): the header's wire state is
+     the fact, never a placeholder like 'waking' (ledger 278). */
+  if ((model.connection === "connecting" || !model.synced) && wire !== undefined) return { state: wire, word: STATE_WORD[wire] }
   if (!alive || model.status === "exited") return { state: "resting", word: "resting" }
   if (model.connection === "lost") return { state: "broken", word: "lost" }
   if (model.connection === "over") return { state: "gone", word: "gone" }

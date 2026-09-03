@@ -101,6 +101,9 @@ export type QueuedMessage = {
 export type ChatModel = {
   connection: "connecting" | "live" | "lost" | "over"
   status: ChatStatus
+  /** A snapshot has landed for this epoch: `status` is the daemon's fact,
+   *  not the client's opening 'starting' (ledger 278). */
+  synced: boolean
   epoch: number | null
   /** The daemon-owned, text-only composer draft for this conversation. */
   draft: string
@@ -354,6 +357,7 @@ export const createChatController = (
   let model: ChatModel = {
     connection: "connecting",
     status: "starting",
+    synced: false,
     epoch: null,
     draft: "",
     modelName: null,
@@ -567,6 +571,7 @@ export const createChatController = (
       ...model,
       connection: model.connection === "over" ? "over" : "live",
       status,
+      synced: true,
       epoch: typeof state.epoch === "number" ? state.epoch : model.epoch,
       draft: snapshotDraft,
       modelName: modelNameOf(state.model),
@@ -594,7 +599,7 @@ export const createChatController = (
     liveTools.clear()
     entryCache = []
     lastRevision = -1
-    model = { ...model, epoch, exit: null, forkMessages: [] }
+    model = { ...model, epoch, synced: false, exit: null, forkMessages: [] }
     publish()
   }
 
