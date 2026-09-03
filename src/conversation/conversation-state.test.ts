@@ -7,9 +7,22 @@ import {
   summarizeConversation,
   withCompactionFinished,
   withCompactionStarted,
+  withConversationDraft,
 } from "./conversation-state"
 
 type Event = Parameters<typeof reduceConversationEvent>[1]
+
+describe("the daemon-owned draft", () => {
+  test("is snapshot state with a monotonic revision", () => {
+    const initial = initialConversationState(1, "from the record")
+    const edited = withConversationDraft(initial, "from another device")
+
+    expect(initial.draft).toBe("from the record")
+    expect(edited.draft).toBe("from another device")
+    expect(edited.revision).toBe(initial.revision + 1)
+    expect(withConversationDraft(edited, edited.draft)).toBe(edited)
+  })
+})
 
 describe("an extension's status line", () => {
   test("keeps its words and loses its terminal colours", () => {

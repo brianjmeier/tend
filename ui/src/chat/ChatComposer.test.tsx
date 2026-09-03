@@ -26,6 +26,7 @@ const model = (overrides: Partial<ChatModel> = {}): ChatModel => ({
   connection: "live",
   status: "idle",
   epoch: 1,
+  draft: "",
   modelName: "GPT-5.6 Sol (litellm)",
   thinkingLevel: "high",
   stats: {

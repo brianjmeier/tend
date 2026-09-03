@@ -303,7 +303,26 @@ function Connected({
   }, [facts])
 
   /* ————— the composer's state ————— */
-  const [draft, setDraft] = useState("")
+  const [draft, holdDraft] = useState(model.draft)
+  const draftRef = useRef(model.draft)
+  const acceptedDraft = useRef(model.draft)
+  const setDraft = useCallback<Dispatch<SetStateAction<string>>>((next) => {
+    const value = typeof next === "function" ? next(draftRef.current) : next
+    draftRef.current = value
+    holdDraft(value)
+    controller.draft(value)
+  }, [controller])
+  /* A stream update from another device replaces a clean composer. Local
+     unsaved words stay in hand until their debounced write wins. */
+  useEffect(() => {
+    const incoming = model.draft
+    const current = draftRef.current
+    const clean = current === acceptedDraft.current
+    acceptedDraft.current = incoming
+    if (!clean || current === incoming) return
+    draftRef.current = incoming
+    holdDraft(incoming)
+  }, [model.draft])
   const { attachments, setAttachments, encoding, attachFiles, discard } = useAttachments(client, session.machine, toast)
   const { stash, setStash } = useStash(sessionId)
   const [slashIndex, setSlashIndex] = useState(0)

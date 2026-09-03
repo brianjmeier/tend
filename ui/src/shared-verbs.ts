@@ -292,6 +292,9 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       prompt: async (sessionId, input) => {
         await call("sessions.prompt", { id: sessionId, ...input })
       },
+      draft: async (sessionId, draft) => {
+        await call("sessions.draft", { id: sessionId, draft })
+      },
       fork: async (sessionId, entryId) =>
         (await call("sessions.fork", { id: sessionId, entryId })) as {
           cancelled: boolean

@@ -44,6 +44,9 @@ export type ConversationState = {
   epoch: number
   /** Monotonic across the session's daemon lifetime, never reset. */
   revision: number
+  /** The user's durable unsent composer words. This is snapshot state, not
+   *  pi transcript paint, so every connected device converges on it. */
+  draft: string
   /** The base liveness: waiting is DERIVED (pending requests exist), so it
    *  cannot drift from the queue that defines it. */
   status: Exclude<ConversationStatus, "waiting"> | "starting"
@@ -65,9 +68,13 @@ export type ConversationState = {
   exit: { code: number | null; stderrTail: string } | null
 }
 
-export const initialConversationState = (epoch: number): ConversationState => ({
+export const initialConversationState = (
+  epoch: number,
+  draft = "",
+): ConversationState => ({
   epoch,
   revision: 0,
+  draft,
   status: "starting",
   messages: [],
   messageEntryIds: [],
@@ -80,6 +87,16 @@ export const initialConversationState = (epoch: number): ConversationState => ({
   stats: null,
   exit: null,
 })
+
+/** One accepted draft replacement. It is a coarse snapshot transition:
+ * every renderer needs the whole newest value, never a delta backlog. */
+export const withConversationDraft = (
+  state: ConversationState,
+  draft: string,
+): ConversationState =>
+  state.draft === draft
+    ? state
+    : { ...state, revision: state.revision + 1, draft }
 
 const DIALOG_METHODS = ["select", "confirm", "input", "editor"] as const
 

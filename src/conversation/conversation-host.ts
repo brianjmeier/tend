@@ -39,6 +39,7 @@ import type {
   SpawnLink,
   UploadedFile,
 } from "../tend/index"
+import { CONVERSATION_DRAFT_MAX_BYTES } from "../wire-vocabulary"
 import { mkdir, readFile, stat } from "node:fs/promises"
 import { createReadStream } from "node:fs"
 import { createInterface } from "node:readline"
@@ -60,6 +61,7 @@ import {
   summarizeConversation,
   withCompactionFinished,
   withCompactionStarted,
+  withConversationDraft,
   withExit,
   withReconciled,
   withRequestAnswered,
@@ -396,6 +398,9 @@ export type ConversationHost = {
       mode?: "steer" | "followUp"
     },
   ): Promise<void>
+  /** Replace the durable unsent composer words. Works while resting too;
+   *  the next revive seeds them into the conversation stream. */
+  draft(id: string, draft: string): Promise<void>
   abort(id: string): Promise<void>
   /** Relays a dialog answer and clears it from the pending queue. */
   respond(
@@ -796,6 +801,7 @@ export const createConversationHost = (options: {
     sessionId: string
     epoch: number
     token: string
+    draft: string
     executable: string
     args: string[]
     cwd?: string
@@ -817,7 +823,10 @@ export const createConversationHost = (options: {
       sessionId: input.sessionId,
       epoch: input.epoch,
       client,
-      state: { ...initialConversationState(input.epoch), status: "idle" },
+      state: {
+        ...initialConversationState(input.epoch, input.draft),
+        status: "idle",
+      },
       reconcileGeneration: 0,
     }
     /* Seed the transcript and facts from the session file pi just opened —
@@ -968,6 +977,7 @@ export const createConversationHost = (options: {
           sessionId: id,
           epoch: 1,
           token,
+          draft: "",
           executable: launch.executable,
           args: launch.args,
           ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
@@ -1218,6 +1228,7 @@ export const createConversationHost = (options: {
           sessionId: id,
           epoch,
           token,
+          draft: run.draft ?? "",
           executable: found.session.launch.executable,
           args: found.session.launch.args ?? [],
           ...(found.session.launch.cwd === undefined
@@ -1324,6 +1335,46 @@ export const createConversationHost = (options: {
             }
     requireAnswer(await entry.client.request(command))
   }
+
+  const draft = async (id: string, nextDraft: string): Promise<void> =>
+    withGate(id, async () => {
+      requireConversation(id)
+      if (
+        new TextEncoder().encode(nextDraft).byteLength >
+        CONVERSATION_DRAFT_MAX_BYTES
+      ) {
+        speakably(
+          `A conversation draft may be at most ${CONVERSATION_DRAFT_MAX_BYTES} UTF-8 bytes.`,
+        )
+      }
+      await writer.writeIfChanged(
+        (document) => {
+          const { document: next, changed } = mapConversationRecord(
+            document,
+            id,
+            (session) => {
+              if (session.run?.kind !== "conversation") return session
+              if ((session.run.draft ?? "") === nextDraft) return session
+              const { draft: _standing, ...run } = session.run
+              return {
+                ...session,
+                run:
+                  nextDraft === ""
+                    ? run
+                    : { ...run, draft: nextDraft },
+              }
+            },
+          )
+          return changed ? next : undefined
+        },
+        () => {
+          const live = running.get(id)
+          if (live === undefined) return
+          live.state = withConversationDraft(live.state, nextDraft)
+          broadcast(id, { type: "snapshot", state: live.state })
+        },
+      )
+    })
 
   /** Rebind the recorded AgentProgram launch to pi's replacement session
    *  file. The public AgentProgram contract hands the file to `command`;
@@ -1736,6 +1787,7 @@ export const createConversationHost = (options: {
     revive,
     rest,
     prompt,
+    draft,
     fork,
     readRestingTranscript,
     abort,

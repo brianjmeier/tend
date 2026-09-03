@@ -55,6 +55,7 @@ const world = (answers: (() => Promise<unknown>)[]) => {
       return () => {}
     },
     transcript: async () => ({}),
+    draft: async () => {},
     prompt: async (_id, input) => {
       prompts.push(input.message)
     },

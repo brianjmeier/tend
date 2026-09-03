@@ -9,6 +9,7 @@ import {
   projectContext,
 } from "./state-document"
 import { FRAME_KINDS } from "./wire-vocabulary"
+import { CONVERSATION_DRAFT_MAX_BYTES } from "./tend/index"
 
 /** A fully-populated document exercising every field the decoder knows. */
 const populatedDocument = (): StateDocument => ({
@@ -532,6 +533,7 @@ describe("decodeStateDocument", () => {
             kind: "conversation" as const,
             program: "pi",
             sessionFile: "/state/conversations/sess-a1.jsonl",
+            draft: "unfinished daemon-owned words",
             summary: {
               status: "running" as const,
               revision: 4,
@@ -544,6 +546,9 @@ describe("decodeStateDocument", () => {
     }
 
     const projected = projectSnapshot(withConversation).contexts[0]!.sessions[0]!
+    expect(
+      decodeStateDocument(JSON.parse(JSON.stringify(withConversation))),
+    ).toEqual(withConversation)
     expect(projected.conversation).toEqual({
       program: "pi",
       status: "running",
@@ -552,6 +557,7 @@ describe("decodeStateDocument", () => {
       pendingRequests: 0,
     })
     expect(JSON.stringify(projected)).not.toContain("sessionFile")
+    expect(JSON.stringify(projected)).not.toContain("unfinished daemon-owned words")
 
     /* A terminal-kind run — and an absent one — put nothing on the wire. */
     const terminal = projectSnapshot({
@@ -619,6 +625,14 @@ describe("decodeStateDocument", () => {
         withRun({ kind: "conversation", program: "pi", summary }),
       ),
     ).toThrow(/sessionFile/)
+    expect(() =>
+      decodeStateDocument(
+        withRun({
+          ...conversation,
+          draft: "x".repeat(CONVERSATION_DRAFT_MAX_BYTES + 1),
+        }),
+      ),
+    ).toThrow(/draft.*UTF-8 bytes/)
   })
 
   test("an unknown key on a session is refused", () => {

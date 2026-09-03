@@ -404,6 +404,7 @@ const queuedChat: TendChatPort = {
     return () => {}
   },
   transcript: () => Promise.resolve({}),
+  draft: () => Promise.resolve(),
   prompt: () => Promise.resolve(),
   fork: () => Promise.resolve({ cancelled: false, text: "" }),
   abort: () => Promise.resolve(),
@@ -478,6 +479,7 @@ const compactedChat: TendChatPort = {
     return () => {}
   },
   transcript: () => Promise.resolve({}),
+  draft: () => Promise.resolve(),
   prompt: () => Promise.resolve(),
   fork: () => Promise.resolve({ cancelled: false, text: "" }),
   abort: () => Promise.resolve(),
@@ -506,6 +508,7 @@ const settledChat: TendChatPort = {
     return () => {}
   },
   transcript: () => Promise.resolve({}),
+  draft: () => Promise.resolve(),
   prompt: () => Promise.resolve(),
   fork: () => Promise.resolve({ cancelled: false, text: "" }),
   abort: () => Promise.resolve(),
@@ -747,6 +750,7 @@ const s2Chat = (extractTranscript: string): TendChatPort => ({
     return () => {}
   },
   transcript: () => Promise.resolve({}),
+  draft: () => Promise.resolve(),
   prompt: () => Promise.resolve(),
   fork: () => Promise.resolve({ cancelled: false, text: "" }),
   abort: () => Promise.resolve(),

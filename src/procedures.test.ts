@@ -53,6 +53,12 @@ const openWorld = async () => {
   const releases: string[] = []
   const machineUploads: MachineFileUploadInput[] = []
   const machineDiscards: UploadedFile[] = []
+  const drafts: Array<{ id: string; draft: string }> = []
+  sessions.wireConversations({
+    draft: async (id: string, draft: string) => {
+      drafts.push({ id, draft })
+    },
+  } as never)
   return {
     writer,
     reloads,
@@ -60,6 +66,7 @@ const openWorld = async () => {
     releases,
     machineUploads,
     machineDiscards,
+    drafts,
     procedures: buildProcedures({
       sessions,
       machineFiles: {
@@ -189,6 +196,55 @@ describe("the user's session procedures", () => {
     expect(writer.current().contexts[0].sessions[0].id).toBe(spawned.id)
     await procedures["sessions.kill"]({ id: spawned.id })
     expect(writer.current().contexts[0].sessions).toEqual([])
+    await writer.close()
+  })
+
+  test("sessions.draft carries the exact replacement to conversation custody", async () => {
+    const { writer, procedures, drafts } = await openWorld()
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: [
+          {
+            id: "sess-draft",
+            displayName: "Draft keeper",
+            alive: false,
+            machine: "local",
+            terminal: "pi",
+            terminalSessionId: null,
+            token: "draft-token",
+            launch: { executable: "pi" },
+            card: { context: null, agent: null },
+            run: {
+              kind: "conversation" as const,
+              program: "pi",
+              sessionFile: "/state/sess-draft.jsonl",
+              summary: {
+                status: "exited" as const,
+                revision: 0,
+                epoch: 1,
+                pendingRequests: 0,
+              },
+            },
+          },
+        ],
+      })),
+    }))
+
+    await procedures["sessions.draft"]({
+      id: "sess-draft",
+      draft: "unsent words",
+    })
+
+    expect(drafts).toEqual([{ id: "sess-draft", draft: "unsent words" }])
+    await expect(
+      procedures["sessions.draft"]({
+        id: "sess-draft",
+        draft: "words",
+        surprise: true,
+      }),
+    ).rejects.toThrow(/surprise/)
     await writer.close()
   })
 

@@ -32,6 +32,7 @@ import {
   tendToolInputSchema,
   TEND_TOOL_DEFINITIONS,
   type ConversationConfigureInput,
+  type ConversationDraftInput,
   type ConversationForkInput,
   type ConversationPromptInput,
   type ConversationRespondInput,
@@ -287,6 +288,10 @@ export const buildProcedures = (options: {
     "sessions.prompt": async (input, execution) => {
       requireUser(execution)
       await user.prompt(input as ConversationPromptInput)
+    },
+    "sessions.draft": async (input, execution) => {
+      requireUser(execution)
+      await user.draft(input as ConversationDraftInput)
     },
     "sessions.fork": async (input, execution) => {
       requireUser(execution)

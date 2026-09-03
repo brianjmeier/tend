@@ -17,12 +17,15 @@ const userRows = (w: { controller: ChatController }) =>
 const world = (options?: {
   transcript?: () => Promise<unknown>
   configure?: () => Promise<void>
+  draft?: (draft: string) => Promise<void>
+  draftDebounceMs?: number
 }) => {
   let emit: ((line: TendChatStreamLine) => void) | undefined
   let close: (() => void) | undefined
   let subscribes = 0
   const calls: string[] = []
   const prompts: { message: string; mode?: "steer" | "followUp" }[] = []
+  const drafts: string[] = []
   const promptInputs: Parameters<TendChatPort["prompt"]>[1][] = []
   const scheduled: (() => void)[] = []
   const port: TendChatPort = {
@@ -37,6 +40,11 @@ const world = (options?: {
     transcript: () => {
       calls.push("transcript")
       return (options?.transcript ?? (() => Promise.resolve({})))()
+    },
+    draft: async (_id, draft) => {
+      calls.push(`draft:${draft}`)
+      drafts.push(draft)
+      await options?.draft?.(draft)
     },
     prompt: async (_id, input) => {
       calls.push(`prompt:${input.mode ?? "plain"}`)
@@ -66,6 +74,7 @@ const world = (options?: {
   const controller: ChatController = createChatController(port, "sess-1", {
     schedule: (run) => scheduled.push(run),
     reconnectDelayMs: 5,
+    draftDebounceMs: options?.draftDebounceMs ?? 5,
   })
   let renders = 0
   controller.subscribe(() => {
@@ -78,6 +87,7 @@ const world = (options?: {
     controller,
     calls,
     prompts,
+    drafts,
     promptInputs,
     emit: (line: TendChatStreamLine) => emit!(line),
     close: () => close!(),
@@ -119,6 +129,47 @@ const textDelta = (revision: number, delta: string): TendChatStreamLine => ({
 })
 
 describe("the chat controller", () => {
+  test("draft writes debounce, coalesce behind a slow write, and flush on stop", async () => {
+    let releaseFirst: (() => void) | undefined
+    let first = true
+    const w = world({
+      draftDebounceMs: 1,
+      draft: () => {
+        if (!first) return Promise.resolve()
+        first = false
+        return new Promise<void>((resolve) => {
+          releaseFirst = resolve
+        })
+      },
+    })
+
+    w.controller.draft("o")
+    w.controller.draft("one")
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(w.drafts).toEqual(["one"])
+
+    w.controller.draft("two")
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    w.controller.draft("three")
+    w.controller.stop()
+    expect(w.drafts).toEqual(["one"])
+
+    releaseFirst!()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(w.drafts).toEqual(["one", "three"])
+  })
+
+  test("clearing an accepted draft writes immediately", async () => {
+    const w = world({ draftDebounceMs: 1 })
+    w.controller.draft("saved words")
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(w.drafts).toEqual(["saved words"])
+
+    w.controller.draft("")
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(w.drafts).toEqual(["saved words", ""])
+  })
+
   test("reload sends the exact extension command without adding a transcript row", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })

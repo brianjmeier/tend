@@ -205,7 +205,8 @@ sessions.spawn({ displayName, launch: Launch } | { displayName, conversation: { 
 ```
 
 SessionRecord gains `run: {kind:"terminal"} | {kind:"conversation", program,
-sessionFile}` (absent = terminal, restore-compat). Move legality extends
+sessionFile, draft?}` (absent = terminal, restore-compat; absent draft = empty).
+Move legality extends
 `declaredFacts` with the agent program id. Naming DECIDED (D1 in
 `chat-surface-decisions.md`): `conversation` for the kind/spawn key; `agent`
 for the adapter.
@@ -222,6 +223,7 @@ GET  /v1/sessions/<id>/conversation/stream      (NDJSON, board-stream skeleton)
 POST /v1/rpc/machines.upload      {machine, name, mimeType, sizeBytes, data} → uploaded file handle
 POST /v1/rpc/machines.discard     uploaded file handle
 POST /v1/rpc/sessions.prompt      {id, message, attachments?, mode?: "steer"|"followUp"}
+POST /v1/rpc/sessions.draft       {id, draft}  // text-only replacement, 16 KiB UTF-8
 POST /v1/rpc/sessions.abort       {id}
 POST /v1/rpc/sessions.respond     {id, requestId, response}    // extension-UI answers
 POST /v1/rpc/sessions.configure   {id, model?|thinkingLevel?|compact?}
@@ -261,7 +263,7 @@ Vite proxy arm.
   `ChatComposer.tsx`, `chat-session.ts` (the controller — optimistic deltas,
   snapshot-reconcile on gap keyed by revision/epoch), `chat-markdown.tsx`.
 - Ports: `TendChatPort` on `TendClientPort` (transcript/subscribe/prompt/
-  steer/followUp/abort/respond/configure/agentInfo), plus the independent
+  draft/steer/followUp/abort/respond/configure/agentInfo), plus the independent
   `machineFiles.upload(machine, file)` and `machineFiles.discard(file)`
   utilities, implemented in
   tauri-client + live-client, refused politely by the fake
@@ -277,7 +279,10 @@ Vite proxy arm.
   `setStatus`-fed agent hand-line. No transcript text on the wire.
 - Performance: overview subscribes to ZERO chat streams (glances ride the
   coalesced board snapshot); one live chat subscription at a time (the staged
-  session); last-page-first transcript paint.
+  session); last-page-first transcript paint. Composer text writes after a
+  350ms quiet window, serializes one request at a time, coalesces to the newest
+  waiting value, and flushes on navigation; the conversation stream carries
+  accepted draft replacements between devices.
 
 ### Remote
 
@@ -311,7 +316,7 @@ triaged → commit. Base every review diff on the previous slice's commit.
   reconciliation marks conversations resting); reducer + epoch/revision;
   coarse summary writes. Exit: acceptance — spawn fake-pi conversation, kill,
   revive resumes the session file; daemon restart → resting.
-- **S4 — verbs + reads**: `sessions.prompt/abort/respond/configure/
+- **S4 — verbs + reads**: `sessions.prompt/draft/abort/respond/configure/
   transcript/agentInfo` in `procedures.ts` + TEND_TOOL_DEFINITIONS (compile-
   time pins enforce completeness); credential scoping (user + owning
   context; agent gets none); invocationId replay. Exit: acceptance

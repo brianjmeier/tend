@@ -7,6 +7,7 @@ const model = (overrides: Partial<ChatModel> = {}): ChatModel => ({
   connection: "live",
   status: "idle",
   epoch: 1,
+  draft: "",
   modelName: "Kimi K3",
   thinkingLevel: "xhigh",
   stats: null,

@@ -62,6 +62,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "sessions.rename",
     "sessions.send",
     "sessions.prompt",
+    "sessions.draft",
     "sessions.fork",
     "sessions.abort",
     "sessions.respond",
@@ -83,14 +84,14 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is sixteen writes and five reads, each wearing its kind", () => {
+test("the catalogue is seventeen writes and five reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
 
   expect(
     [...kinds].filter(([, kind]) => kind === "verb").map(([name]) => name),
-  ).toHaveLength(16)
+  ).toHaveLength(17)
   expect(
     [...kinds].filter(([, kind]) => kind === "read").map(([name]) => name),
   ).toEqual([

@@ -7,6 +7,7 @@ import { join } from "node:path"
 import { openStateWriter, type StateWriter } from "../state-writer"
 import type { StateDocument } from "../state-document"
 import { createMachineFileStore, type MachineFileStore } from "../machine-files"
+import { CONVERSATION_DRAFT_MAX_BYTES } from "../tend/index"
 import {
   createConversationHost,
   type AgentProgramSpawn,
@@ -260,6 +261,71 @@ describe("the conversation host", () => {
     expect(JSON.stringify(host.transcript(id)?.messages)).toContain(
       "You said: hello there",
     )
+  })
+
+  test("a resting draft survives daemon restart and clears without a tombstone", async () => {
+    const { host, writer, directory } = await world()
+    const id = "sess-draft"
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) =>
+        context.id === "workers"
+          ? {
+              ...context,
+              sessions: [
+                {
+                  id,
+                  displayName: "Draft keeper",
+                  alive: false,
+                  machine: "local",
+                  terminal: "fake-pi",
+                  terminalSessionId: null,
+                  token: "draft-token",
+                  launch: { executable: "bun" },
+                  card: { context: null, agent: null },
+                  run: {
+                    kind: "conversation" as const,
+                    program: "fake-pi",
+                    sessionFile: join(directory, "conversations", `${id}.jsonl`),
+                    summary: {
+                      status: "exited" as const,
+                      revision: 0,
+                      epoch: 1,
+                      pendingRequests: 0,
+                    },
+                  },
+                },
+              ],
+            }
+          : context,
+      ),
+    }))
+
+    await host.draft(id, "keep this thought")
+
+    const standing = recordOf(writer, id)?.run
+    if (standing?.kind !== "conversation") throw new Error("unreachable")
+    expect(standing.draft).toBe("keep this thought")
+    await expect(
+      host.draft(
+        id,
+        "🙂".repeat(Math.floor(CONVERSATION_DRAFT_MAX_BYTES / 4) + 1),
+      ),
+    ).rejects.toThrow(/UTF-8 bytes/)
+
+    await host.stop()
+    await writer.close()
+    worlds.splice(0)
+    const rebooted = await rebootedWorld(directory)
+    await rebooted.host.bootReconcile()
+    const resting = recordOf(rebooted.writer, id)?.run
+    if (resting?.kind !== "conversation") throw new Error("unreachable")
+    expect(resting.draft).toBe("keep this thought")
+
+    await rebooted.host.draft(id, "")
+    const cleared = recordOf(rebooted.writer, id)?.run
+    if (cleared?.kind !== "conversation") throw new Error("unreachable")
+    expect(Object.hasOwn(cleared, "draft")).toBe(false)
   })
 
   test("fork replaces the active session file, restores the chosen prompt, and revives on the branch", async () => {

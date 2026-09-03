@@ -55,6 +55,7 @@ export type PendingRequest = Json & { id: string; method: string }
 export type ConversationSnapshot = {
   epoch?: number
   revision?: number
+  draft?: string
   status?: string
   messages?: unknown[]
   messageEntryIds?: unknown[]

@@ -102,6 +102,8 @@ export type ChatModel = {
   connection: "connecting" | "live" | "lost" | "over"
   status: ChatStatus
   epoch: number | null
+  /** The daemon-owned, text-only composer draft for this conversation. */
+  draft: string
   modelName: string | null
   thinkingLevel: string | null
   stats: ChatStats | null
@@ -303,6 +305,8 @@ const forkMessagesOf = (value: unknown): ChatModel["forkMessages"] =>
 export type ChatController = {
   getModel: () => ChatModel
   subscribe: (listener: () => void) => () => void
+  /** Hold composer words durably. Writes debounce and coalesce; clearing is immediate. */
+  draft: (draft: string) => void
   prompt: (
     message: string,
     attachments?: TendUploadedFile[],
@@ -332,6 +336,8 @@ export type ChatControllerOptions = {
   schedule?: (run: () => void) => void
   /** How long a lost stream waits before knocking again. */
   reconnectDelayMs?: number
+  /** Quiet-window before composer words cross the wire. */
+  draftDebounceMs?: number
 }
 
 export const createChatController = (
@@ -349,6 +355,7 @@ export const createChatController = (
     connection: "connecting",
     status: "starting",
     epoch: null,
+    draft: "",
     modelName: null,
     thinkingLevel: null,
     stats: null,
@@ -385,6 +392,12 @@ export const createChatController = (
   let lastRevision = -1
   let reconcilePending = false
   let stopped = false
+  let draftTimer: ReturnType<typeof setTimeout> | null = null
+  let draftTouched = false
+  let latestDraft = ""
+  let acceptedDraft: string | undefined
+  let queuedDraft: string | undefined
+  let writingDraft = false
 
   const listeners = new Set<() => void>()
   let scheduled = false
@@ -483,6 +496,11 @@ export const createChatController = (
 
   const applySnapshot = (raw: unknown): void => {
     const state = (raw ?? {}) as ConversationSnapshot
+    const snapshotDraft = typeof state.draft === "string" ? state.draft : ""
+    if (!draftTouched) {
+      latestDraft = snapshotDraft
+      acceptedDraft = snapshotDraft
+    }
     /* Snapshot authority is total: an absent message list is an empty one
        (the M0 lesson — a partial snapshot must wipe, not linger). */
     const previousConfirmed = confirmed
@@ -539,6 +557,7 @@ export const createChatController = (
       connection: model.connection === "over" ? "over" : "live",
       status,
       epoch: typeof state.epoch === "number" ? state.epoch : model.epoch,
+      draft: snapshotDraft,
       modelName: modelNameOf(state.model),
       thinkingLevel: state.thinkingLevel ?? null,
       stats: statsOf(state.stats),
@@ -665,6 +684,61 @@ export const createChatController = (
       notices: [...model.notices.slice(-3), { key: nextKey("n"), tone, message }],
     }
     publish()
+  }
+
+  /** One write at a time, one newest value waiting behind it. This keeps a
+   *  slow earlier save from arriving after a later local edit. */
+  const drainDrafts = (): void => {
+    if (writingDraft) return
+    writingDraft = true
+    void (async () => {
+      while (queuedDraft !== undefined) {
+        const value = queuedDraft
+        queuedDraft = undefined
+        if (value === acceptedDraft) continue
+        try {
+          await port.draft(sessionId, value)
+          acceptedDraft = value
+          if (
+            latestDraft === value &&
+            queuedDraft === undefined &&
+            draftTimer === null
+          ) {
+            draftTouched = false
+          }
+        } catch (error) {
+          notice(
+            "error",
+            error instanceof Error ? error.message : "the draft could not be saved",
+          )
+        }
+      }
+    })().finally(() => {
+      writingDraft = false
+      if (queuedDraft !== undefined) drainDrafts()
+    })
+  }
+
+  const flushDraft = (): void => {
+    if (draftTimer !== null) {
+      clearTimeout(draftTimer)
+      draftTimer = null
+    }
+    if (!draftTouched) return
+    queuedDraft = latestDraft
+    drainDrafts()
+  }
+
+  const holdDraft = (value: string): void => {
+    latestDraft = value
+    draftTouched = true
+    if (draftTimer !== null) clearTimeout(draftTimer)
+    draftTimer = null
+    if (value === "") {
+      flushDraft()
+      return
+    }
+    draftTimer = setTimeout(flushDraft, options?.draftDebounceMs ?? 350)
   }
 
   const queueAfterCompaction = (message: string): void => {
@@ -930,6 +1004,7 @@ export const createChatController = (
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    draft: holdDraft,
     prompt: async (message, attachments, options) => {
       if (model.status === "compacting") {
         if (attachments !== undefined && attachments.length > 0) {
@@ -1123,6 +1198,7 @@ export const createChatController = (
       notice(tone, message)
     },
     stop: () => {
+      flushDraft()
       stopped = true
       if (retryTimer !== null) clearTimeout(retryTimer)
       unsubscribe()

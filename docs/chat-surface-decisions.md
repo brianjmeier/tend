@@ -417,8 +417,9 @@ releases it. Removing an unsent item from the composer calls the independent
 `machines.discard` infrastructure procedure and deletes it immediately. Each
 machine daemon reconciles claims against its active and archived sessions at
 startup and sweeps hourly, removing expired unclaimed uploads and stale crash
-leftovers. A future persisted draft must become another explicit durable owner;
-until then an abandoned in-memory draft is bounded by the temporary lease.
+leftovers. D13's persisted text draft deliberately owns no upload handles; a
+future attachment-bearing draft must become another explicit durable owner.
+Until then an abandoned unsent attachment is bounded by the temporary lease.
 
 Each machine admits at most 2 GiB of attachment contents and preserves at least
 1 GiB of free disk space. Reaching either boundary refuses the new upload; the
@@ -432,7 +433,7 @@ selected machine: the local adapter invokes in process; the SSH adapter uses
 that machine's daemon channel. Conversation custody never branches on
 transport. For an SSH context, bytes therefore cross Tend's existing forward
 and are stored on the remote hosting daemon rather than on the Mac. The
-machine-bound handle can be retained by a future persisted draft or completed
+machine-bound handle can be retained by a future attachment-bearing draft or completed
 by a background upload without inventing a session upload action.
 Once the composer says the item is attached, deletion of the original — in
 particular macOS's short-lived screenshot files — cannot invalidate it.
@@ -445,3 +446,28 @@ Eager snapshotting makes both cases one rule: the bytes live where pi will
 read them before the UI represents the attachment as ready. Keeping upload
 independent preserves the domain boundary: machines own files; prompts give
 those files meaning in a conversation.
+
+## D13 — composer text is a daemon-owned per-conversation draft (2026-09-03, Brian)
+
+**Decision:** every conversation has one automatic text-only draft. The daemon
+stores it privately as optional `run.draft` (absence means empty), caps it at
+16 KiB of UTF-8, returns it from transcript/snapshot state, and broadcasts each
+accepted replacement on the existing conversation stream. It never rides the
+board snapshot. `sessions.draft {id, draft}` is a user/owning-context verb and
+is not available to the conversation's agent credential; remote routing follows
+the session's owning machine exactly like the other conversation verbs.
+
+The renderer waits for a 350ms quiet window, keeps at most one write in flight,
+and coalesces everything behind it to the newest value. Clearing (including a
+send) writes immediately, and leaving the conversation flushes pending words.
+Accepted daemon write order is the conflict rule across devices: last write
+wins. A clean composer accepts a draft arriving from another device; local
+unsaved words stay in hand long enough for their pending write to win. Prompt
+attachments remain ephemeral composer state under D12 and are not persisted by
+this text draft.
+
+**Why:** a draft belongs to the conversation, not to whichever renderer happens
+to be open. Keeping the daemon as the sole durable owner makes navigation,
+restart, remote sessions, and multiple devices all use the same source of truth,
+while replacement snapshots avoid a keystroke log and the debounce avoids a
+whole-document write for every keypress.

@@ -40,34 +40,67 @@ const context = (draw: unknown = null): TendBoardContext => ({
 })
 
 type Snapshot = Record<string, unknown>
+type StreamHandlers = Parameters<TendChatPort["subscribe"]>[1]
 
 /** A stream that says hello and snapshots once; the verbs are recorded. */
-const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: unknown[]; forks: string[]; aborts: number }, byId: Readonly<Record<string, Snapshot>> = {}): TendChatPort => ({
-  subscribe: (id, handlers) => {
-    queueMicrotask(() => {
-      handlers.onLine({ kind: "hello", epoch: 1 })
-      handlers.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, model: { name: "Kimi K3" }, thinkingLevel: "high", ...(byId[id] ?? snapshot) } })
-    })
-    return () => {}
-  },
-  transcript: async () => ({}),
-  prompt: async (_id, input) => {
-    spoken.prompts.push(input)
-  },
-  fork: async (_id, entryId) => {
-    spoken.forks.push(entryId)
-    return { cancelled: false, text: "the original words\n\n[tend board]\nrect a" }
-  },
-  abort: async () => {
-    spoken.aborts += 1
-  },
-  respond: async (_id, requestId, response) => {
-    if (response !== null && typeof response === "object" && "value" in response && response.value === "refuse me") throw new Error("the daemon said no")
-    spoken.responses.push({ requestId, response })
-  },
-  configure: async () => {},
-  agentInfo: async () => ({ commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: ["low", "high"] } }),
-})
+const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: unknown[]; forks: string[]; aborts: number }, byId: Readonly<Record<string, Snapshot>> = {}): TendChatPort => {
+  const drafts = new Map<string, string>()
+  const subscribers = new Set<{ readonly id: string; readonly handlers: StreamHandlers }>()
+  const stateFor = (id: string): Snapshot => {
+    const base = byId[id] ?? snapshot
+    return {
+      epoch: 1,
+      revision: 1,
+      model: { name: "Kimi K3" },
+      thinkingLevel: "high",
+      ...base,
+      draft: drafts.has(id)
+        ? drafts.get(id)!
+        : typeof base.draft === "string"
+          ? base.draft
+          : "",
+    }
+  }
+  return {
+    subscribe: (id, handlers) => {
+      const subscriber = { id, handlers }
+      subscribers.add(subscriber)
+      queueMicrotask(() => {
+        if (!subscribers.has(subscriber)) return
+        handlers.onLine({ kind: "hello", epoch: 1 })
+        handlers.onLine({ kind: "snapshot", state: stateFor(id) })
+      })
+      return () => {
+        subscribers.delete(subscriber)
+      }
+    },
+    transcript: async () => ({}),
+    draft: async (id, draft) => {
+      drafts.set(id, draft)
+      for (const subscriber of subscribers) {
+        if (subscriber.id === id) {
+          subscriber.handlers.onLine({ kind: "snapshot", state: stateFor(id) })
+        }
+      }
+    },
+    prompt: async (_id, input) => {
+      spoken.prompts.push(input)
+    },
+    fork: async (_id, entryId) => {
+      spoken.forks.push(entryId)
+      return { cancelled: false, text: "the original words\n\n[tend board]\nrect a" }
+    },
+    abort: async () => {
+      spoken.aborts += 1
+    },
+    respond: async (_id, requestId, response) => {
+      if (response !== null && typeof response === "object" && "value" in response && response.value === "refuse me") throw new Error("the daemon said no")
+      spoken.responses.push({ requestId, response })
+    },
+    configure: async () => {},
+    agentInfo: async () => ({ commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: ["low", "high"] } }),
+  }
+}
 
 const mount = (snapshot: Snapshot, options: { alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[] } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0 }
@@ -78,7 +111,7 @@ const mount = (snapshot: Snapshot, options: { alive?: boolean; draw?: unknown; b
   const view = render(
     <SessionSurface client={client} session={session("s1", options.alive)} context={context(options.draw)} sessions={new Map([session("s1", options.alive), ...(options.also ?? [])].map((entry) => [entry.id, entry]))} now={() => Date.parse("2026-09-03T12:00:00Z")} />,
   )
-  return { view, spoken }
+  return { view, spoken, client }
 }
 
 const neverVerbs = {
@@ -96,6 +129,35 @@ const neverVerbs = {
 const field = (view: ReturnType<typeof render>) => view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
 
 describe("the composer", () => {
+  test("a daemon draft from another device fills a clean composer", async () => {
+    const { view } = mount({
+      status: "idle",
+      messages: [],
+      draft: "continued elsewhere",
+    })
+
+    await waitFor(() => expect(field(view).value).toBe("continued elsewhere"))
+  })
+
+  test("an unfinished draft survives leaving and reopening the conversation", async () => {
+    const first = mount({ status: "idle", messages: [] })
+    await waitFor(() => expect(first.view.getByText("settled")).toBeDefined())
+    fireEvent.input(field(first.view), { target: { value: "keep this thought" } })
+
+    first.view.unmount()
+    const reopened = render(
+      <SessionSurface
+        client={first.client}
+        session={session("s1")}
+        context={context()}
+        sessions={new Map([["s1", session("s1")]])}
+        now={() => Date.parse("2026-09-03T12:00:00Z")}
+      />,
+    )
+
+    await waitFor(() => expect(field(reopened).value).toBe("keep this thought"))
+  })
+
   test("Enter sends; ⇧Enter does not; the placeholder is Message…", async () => {
     const { view, spoken } = mount({ status: "idle", messages: [] })
     await waitFor(() => expect(view.getByText("settled")).toBeDefined())

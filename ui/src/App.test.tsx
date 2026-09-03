@@ -760,6 +760,7 @@ describe("a context's desk", () => {
   const chat: TendChatPort = {
     subscribe: () => () => {},
     transcript: async () => ({}),
+    draft: async () => {},
     prompt: async (_sessionId, input) => {
       spoken.push(input.message)
     },

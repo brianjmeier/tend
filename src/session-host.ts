@@ -56,6 +56,7 @@ import type {
   AgentProgram,
   ConversationAgentInfoAnswer,
   ConversationConfigureInput,
+  ConversationDraftInput,
   ConversationForkAnswer,
   ConversationForkInput,
   ConversationPromptInput,
@@ -194,6 +195,7 @@ export type UserSessionVerbs = {
   /** The Session-history drawer's read: the archived records. */
   archived(): Array<{ contextId: string; id: string; displayName: string }>
   prompt(input: ConversationPromptInput): Promise<void>
+  draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
   abort(id: string): Promise<void>
   respond(input: ConversationRespondInput): Promise<void>
@@ -299,6 +301,7 @@ export type ConversationCustody = {
       mode?: "steer" | "followUp"
     },
   ): Promise<void>
+  draft(id: string, draft: string): Promise<void>
   fork(id: string, entryId: string): Promise<ConversationForkAnswer>
   abort(id: string): Promise<void>
   respond(
@@ -712,6 +715,18 @@ export const createSessionHost = (options: {
     })
   }
 
+  const conversationDraft = async (
+    input: ConversationDraftInput,
+    withinContextId?: string,
+  ): Promise<void> => {
+    requireOwnedConversation(
+      input.id,
+      withinContextId,
+      "a context edits only its own sessions' drafts",
+    )
+    await conversationsOr().draft(input.id, input.draft)
+  }
+
   const conversationFork = async (
     input: ConversationForkInput,
     withinContextId?: string,
@@ -821,6 +836,7 @@ export const createSessionHost = (options: {
         model: state.model,
         thinkingLevel: state.thinkingLevel,
         stats: state.stats,
+        draft: state.draft,
       }
     }
     /* After a daemon restart nothing lives in memory — but the session
@@ -844,6 +860,7 @@ export const createSessionHost = (options: {
       model: run.summary.model ?? null,
       thinkingLevel: null,
       stats: null,
+      draft: run.draft ?? "",
     }
   }
 
@@ -2524,6 +2541,7 @@ export const createSessionHost = (options: {
       draw: (id, card) =>
         drawCard(id, card, "context", contextId, lease),
       prompt: (input) => conversationPrompt(input, contextId),
+      draft: (input) => conversationDraft(input, contextId),
       fork: (input) => conversationFork(input, contextId),
       abort: (id) => conversationAbort(id, contextId),
       respond: (input) => conversationRespond(input, contextId),
@@ -2541,6 +2559,7 @@ export const createSessionHost = (options: {
       rename: (id, displayName) => renameSession(id, displayName),
       draw: (id, card) => drawCard(id, card, "context"),
       prompt: (input) => conversationPrompt(input),
+      draft: (input) => conversationDraft(input),
       fork: (input) => conversationFork(input),
       abort: (id) => conversationAbort(id),
       respond: (input) => conversationRespond(input),

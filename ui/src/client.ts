@@ -458,6 +458,8 @@ export interface TendChatPort {
       readonly mode?: "steer" | "followUp"
     },
   ) => Promise<void>
+  /** Replace the conversation's daemon-backed unsent composer text. */
+  readonly draft: (sessionId: string, draft: string) => Promise<void>
   readonly fork: (
     sessionId: string,
     entryId: string,
@@ -673,6 +675,7 @@ const chatUnavailable: TendChatPort = {
   },
   transcript: chatUnavailableRefusal,
   prompt: chatUnavailableRefusal,
+  draft: chatUnavailableRefusal,
   fork: chatUnavailableRefusal,
   abort: chatUnavailableRefusal,
   respond: chatUnavailableRefusal,

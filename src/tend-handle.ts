@@ -32,6 +32,7 @@ import type {
   BoardReadInput,
   ConversationAgentInfoAnswer,
   ConversationConfigureInput,
+  ConversationDraftInput,
   ConversationForkAnswer,
   ConversationForkInput,
   ConversationPromptInput,
@@ -211,6 +212,7 @@ export type SessionVerbs = {
     options?: { signal?: AbortSignal },
   ): Promise<SessionAwaitAnswer>
   prompt(input: ConversationPromptInput): Promise<void>
+  draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
   abort(id: string): Promise<void>
   respond(input: ConversationRespondInput): Promise<void>
@@ -251,6 +253,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   messages: () => notBuilt("messages"),
   await: () => notBuilt("await"),
   prompt: () => notBuilt("prompt"),
+  draft: () => notBuilt("draft"),
   fork: () => notBuilt("fork"),
   abort: () => notBuilt("abort"),
   respond: () => notBuilt("respond"),
@@ -361,6 +364,10 @@ export const makeTendHandle = (options: {
       prompt: async (input) => {
         assertLive()
         return sessionVerbs.prompt(input)
+      },
+      draft: async (input) => {
+        assertLive()
+        return sessionVerbs.draft(input)
       },
       fork: async (input) => {
         assertLive()
