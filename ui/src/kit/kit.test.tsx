@@ -436,3 +436,46 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
     expect(view.getByText("Kimi K3").closest("span[class*='@max-[400px]:hidden']")).not.toBeNull()
   })
 })
+
+describe("floating menus and rows with a menu open (ledger 270)", () => {
+  afterEach(() => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 })
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 768 })
+  })
+
+  test("a menu past the window's right or bottom edge slides back into view with 8px of air", () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 600 })
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 400 })
+    const original = HTMLElement.prototype.getBoundingClientRect
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      return this.getAttribute("role") === "menu" ? ({ left: 500, top: 350, right: 700, bottom: 550, width: 200, height: 200 } as DOMRect) : original.call(this)
+    }
+    try {
+      const view = render(<Menu items={[{ label: "Rename", onSelect: () => {} }, { label: "Kill", onSelect: () => {} }]} />)
+      const menu = view.getByRole("menu")
+      expect(menu.getAttribute("data-menu-shift")).toBe("-108,-158")
+      expect(menu.style.transform).toBe("translate(-108px, -158px)")
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = original
+    }
+  })
+
+  test("a menu that fits stays where it was hung", () => {
+    const view = render(<Menu items={[{ label: "Rename", onSelect: () => {} }]} />)
+    expect(view.getByRole("menu").getAttribute("data-menu-shift")).toBeNull()
+  })
+
+  test("a row whose menu is open keeps the hover state — the wash and the verbs — and its ⋯ reads pressed", () => {
+    const view = render(<Row name="Extract Sprint" state="settled" word="settled" age="2h" chips={["monorepo", "brian/the-longest-branch-name-there-is"]} menuOpen onMore={() => {}} onRename={() => {}} />)
+    const row = view.getByText("Extract Sprint").closest("[class*='grid']") as HTMLElement
+    expect(row.className).toContain("bg-hover")
+    expect(view.getByRole("button", { name: "Rename" })).toBeDefined()
+    const more = view.getByRole("button", { name: "More" })
+    expect(more.getAttribute("aria-pressed") ?? more.className).toMatch(/true|bg-selected/)
+    /* The repo chip keeps its word (up to 12ch); the branch absorbs the truncation. */
+    const [repo, branch] = [...row.querySelectorAll("[title='monorepo'], [title='brian/the-longest-branch-name-there-is']")] as HTMLElement[]
+    expect(repo!.className).toContain("shrink-0")
+    expect(repo!.className).toContain("max-w-[12ch]")
+    expect(branch!.className).toContain("min-w-0")
+  })
+})

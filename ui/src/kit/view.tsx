@@ -99,6 +99,9 @@ export type RegionStage = {
    *  harness or on the phone. */
   readonly openSession?: (sessionId: string, how: SessionOpening) => void
   readonly sessionMenu?: (sessionId: string, at: { readonly x: number; readonly y: number }) => void
+  /** The session whose ⋯ menu stands open right now — its row keeps the
+   *  hover state (ledger 270); null when none. */
+  readonly menuFor?: string | null
   /** Standing while the shell asks the page to open its intake (⌘K 'New
    *  worker…', ledger 33; Delegate… from a shape, h4): the view's
    *  `RegionIntake` opens on it and consumes it, so a request present at

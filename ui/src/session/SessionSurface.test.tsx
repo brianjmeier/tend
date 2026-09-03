@@ -373,3 +373,55 @@ describe("a resting session (h8, ledger 255)", () => {
     expect(view.container.querySelector("textarea")).toBeNull()
   })
 })
+
+describe("option cards, live (ledger 269)", () => {
+  const asking = (id: string, question: string, options: string[]) => ({
+    status: "running",
+    revision: 3,
+    messages: [{ role: "assistant", content: [{ type: "toolCall", id: `call-${id}`, name: "ask_user", arguments: { question, options } }], stopReason: "toolUse" }],
+    pendingRequests: [{ id, method: "select", title: question, message: `${question}\n\nContext:\nfor the proof`, options }],
+  })
+
+  test("the freeform sentinel is never a card; the composer's words answer the select with the sentinel, then the follow-up input with the words", async () => {
+    const { view, spoken } = mount(asking("r1", "Which scope?", ["Emit only", "Emit + deliver", "\u270f\ufe0f Type custom response..."]))
+    await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
+    expect(view.queryByText(/custom response/)).toBeNull()
+    expect(field(view).placeholder).toBe("Answer, or steer…")
+    fireEvent.input(field(view), { target: { value: "neither — split it" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r1", response: { value: "\u270f\ufe0f Type custom response..." } }]))
+    /* pi answers with its input dialog: the held words go there, unasked. */
+    pushSnapshot("s1", { status: "running", revision: 4, messages: asking("r1", "Which scope?", []).messages, pendingRequests: [{ id: "r1-text", method: "input", message: "Which scope?" }] })
+    await waitFor(() => expect(spoken.responses).toHaveLength(2))
+    expect(spoken.responses[1]).toEqual({ requestId: "r1-text", response: { value: "neither — split it" } })
+    expect(field(view).value).toBe("")
+  })
+
+  test("the ask renders once, in place under the turn whose tool asked it — never pinned; an aborted ask leaves with its request and the cards bind to the live one", async () => {
+    const { view, spoken } = mount(asking("r1", "Which scope?", ["A first", "B second"]))
+    await waitFor(() => expect(view.getAllByRole("radiogroup")).toHaveLength(1))
+    const ask = view.container.querySelector("[data-ask='r1']") as HTMLElement
+    expect(ask.previousElementSibling?.getAttribute("data-turn")).toBe("agent")
+    /* The question prints once: the cards say it, the asking tool's arg line stays quiet. */
+    expect(view.getAllByText("Which scope?")).toHaveLength(1)
+
+    /* Esc: pi aborts the tool and re-asks in the same turn with a new id. */
+    pushSnapshot("s1", {
+      status: "running",
+      revision: 5,
+      messages: [
+        { role: "assistant", content: [{ type: "toolCall", id: "call-r1", name: "ask_user", arguments: { question: "Which scope?", options: ["A first", "B second"] } }], stopReason: "toolUse" },
+        { role: "toolResult", toolCallId: "call-r1", toolName: "ask_user", isError: true, content: [{ type: "text", text: "Request aborted" }] },
+        { role: "assistant", content: [{ type: "toolCall", id: "call-r2", name: "ask_user", arguments: { question: "Which scope?", options: ["A first", "B second"] } }], stopReason: "toolUse" },
+      ],
+      pendingRequests: [{ id: "r2", method: "select", message: "Which scope?", options: ["A first", "B second"] }],
+    })
+    await waitFor(() => expect(view.container.querySelector("[data-ask='r2']")).not.toBeNull())
+    expect(view.container.querySelector("[data-ask='r1']")).toBeNull()
+    expect(view.getAllByRole("radiogroup")).toHaveLength(1)
+    fireEvent.click(view.getAllByRole("radio")[1]!)
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r2", response: { value: "B second" } }]))
+    /* Answered, the cards keep their place under their turn with the ring. */
+    expect((view.container.querySelector("[data-ask='r2']") as HTMLElement).previousElementSibling?.getAttribute("data-turn")).toBe("agent")
+  })
+})

@@ -797,6 +797,7 @@ export function Shell({
       /* A row's hands (h5): open here / beside / as a tab, and the session
          header's ⋯ menu anchored where the row's ⋯ was pressed. */
       openSession: (sessionId, how) => openTab(sessionTab(sessionId), how),
+      menuFor: rowMenu?.row.sessionId ?? null,
       sessionMenu: (sessionId, at) => {
         const session = sessionsById.get(sessionId)?.session
         if (session === undefined) return
@@ -1146,6 +1147,7 @@ export function Shell({
       case "inbox":
         return (
           <InboxPage
+            menuFor={inboxMenu?.item.id ?? null}
             {...barOf(nav)}
             onMenu={(item, at) => {
               closeMenus()

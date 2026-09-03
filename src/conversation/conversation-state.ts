@@ -171,6 +171,18 @@ export const reduceConversationEvent = (
         },
         coarse: true,
       }
+    case "tool_execution_end":
+      /* A dialog is asked from inside a tool's execution (pi-ask-user's
+         select / input) and pi runs one tool at a time: the tool ending —
+         answered, timed out or ABORTED (Esc, then re-asked in the same
+         turn) — ends every dialog it held open. Without this a stale
+         request outlived its abort until the agent settled, and the cards
+         answered a question pi had already closed (ledger 269). */
+      if (state.pendingRequests.length === 0) break
+      return {
+        state: { ...state, revision: state.revision + 1, pendingRequests: [] },
+        coarse: true,
+      }
     case "extension_ui_request": {
       const method = typeof event.method === "string" ? event.method : ""
       const id = typeof event.id === "string" ? event.id : undefined
@@ -178,14 +190,14 @@ export const reduceConversationEvent = (
         id !== undefined &&
         (DIALOG_METHODS as readonly string[]).includes(method)
       ) {
+        /* A blocking dialog stands alone: a new one supersedes whatever an
+           earlier ask left standing (the same guard as above, from the
+           other side). */
         return {
           state: {
             ...state,
             revision: state.revision + 1,
-            pendingRequests: [
-              ...state.pendingRequests,
-              { ...event, id, method } as ConversationPendingRequest,
-            ],
+            pendingRequests: [{ ...event, id, method } as ConversationPendingRequest],
           },
           coarse: true,
         }

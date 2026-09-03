@@ -130,7 +130,7 @@ const labelOf = (tool: ToolCallView, kind: TraceKind): string => {
   return kind === "mcp" ? tool.toolName : kind
 }
 
-function ToolTrace({ tool }: { readonly tool: ToolCallView }) {
+function ToolTrace({ tool, quiet }: { readonly tool: ToolCallView; readonly quiet?: boolean }) {
   const kind = traceKindOf(tool.toolName)
   /* tri-state: null = the row decides (running / failed open), a choice wins */
   const [choice, setChoice] = useState<boolean | null>(null)
@@ -147,7 +147,7 @@ function ToolTrace({ tool }: { readonly tool: ToolCallView }) {
     <Trace
       kind={kind}
       label={labelOf(tool, kind)}
-      arg={argOf(tool)}
+      arg={quiet ? "" : argOf(tool)}
       word={word}
       {...(tool.isError ? { tone: "error" as const } : {})}
       open={open}
@@ -260,23 +260,30 @@ function AgentParts({
   thinkingParts,
   textParts,
   tools,
+  hostsAsk,
 }: {
   readonly thinkingParts: readonly string[]
   readonly textParts: readonly string[]
   readonly tools: readonly ToolCallView[]
+  readonly hostsAsk?: boolean
 }) {
   return (
     <>
       <Thinking parts={thinkingParts} />
       {textParts.map((text, index) => (text.trim() === "" ? null : <Markdown key={`t${index}`} text={text} />))}
       {tools.map((tool) => (
-        <ToolTrace key={tool.toolCallId} tool={tool} />
+        /* The ask's cards under this turn say the question (h3): the asking
+           tool's own arg line would print it twice (ledger 269). */
+        <ToolTrace key={tool.toolCallId} tool={tool} quiet={hostsAsk === true && isAsker(tool)} />
       ))}
     </>
   )
 }
 
-function EntryRow({ entry, onFork }: { readonly entry: ChatEntry; readonly onFork?: (entryId: string) => void }) {
+/** pi-ask-user's tool, the one that asks dialogs. */
+export const isAsker = (tool: ToolCallView): boolean => /ask/i.test(tool.toolName)
+
+function EntryRow({ entry, onFork, hostsAsk }: { readonly entry: ChatEntry; readonly onFork?: (entryId: string) => void; readonly hostsAsk?: boolean }) {
   switch (entry.kind) {
     case "user":
       return (
@@ -290,7 +297,7 @@ function EntryRow({ entry, onFork }: { readonly entry: ChatEntry; readonly onFor
     case "assistant":
       return (
         <div data-turn="agent">
-          <AgentParts thinkingParts={entry.thinkingParts} textParts={entry.textParts} tools={entry.tools} />
+          <AgentParts thinkingParts={entry.thinkingParts} textParts={entry.textParts} tools={entry.tools} {...(hostsAsk === undefined ? {} : { hostsAsk })} />
           {entry.errorMessage !== null ? <p className="my-1 text-note text-red">{entry.errorMessage}</p> : null}
           {entry.stopReason === "aborted" ? <p className="my-1 font-mono text-fact text-faint">aborted</p> : null}
         </div>
@@ -370,7 +377,9 @@ export function Ask({
         if (next !== focused) setFocused(next)
       }}
     >
-      {ask.title === null ? null : <p className="my-2 text-prose font-medium text-ink phone:text-[15px]">{ask.title}</p>}
+      {/* pi's select carries the question as both title and message: it
+          prints once (ledger 269). */}
+      {ask.title === null || (ask.message !== null && ask.message.startsWith(ask.title)) ? null : <p className="my-2 text-prose font-medium text-ink phone:text-[15px]">{ask.title}</p>}
       {ask.message === null ? null : <Markdown text={ask.message} />}
       {ask.cards.map((card, index) => (
         <span

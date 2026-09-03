@@ -52,13 +52,13 @@ import type { SessionOpening } from "../kit"
 import { admit, attachmentLabel, isImage, pastedFiles, uploadFromFile } from "./attachments"
 import { composerCommandOf, slashQueryOf } from "./composer-keys"
 import { shortModel } from "./names"
-import { askOf } from "./option-cards"
+import { askOf, FREEFORM_SENTINEL } from "./option-cards"
 import { placeholderOf } from "./placeholder"
 import { moreFactsOf, printFactsOf, sessionWordOf } from "./print-line"
 import { LevelSlider, ModelMenu, modelKey } from "./model-menu"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
 import { childrenOf, placeChildren, type SubagentFacts } from "./subagents"
-import { Ask, DividerRow, Entry, LiveTailRows, QueuedRow, SkeletonRows, WorkingRow } from "./Transcript"
+import { Ask, DividerRow, Entry, isAsker, LiveTailRows, QueuedRow, SkeletonRows, WorkingRow } from "./Transcript"
 import { useAgentPalette, useChatController, useChatModel, type ModelChoice } from "./use-chat"
 
 /** The transcript's page: how many entries 'show earlier' reveals. */
@@ -372,6 +372,19 @@ function Connected({
     await controller.respond(request.id, response)
     setAnswered((held) => ({ ...held, [request.id]: { request, letter } }))
   }
+  /* A select that takes free text (pi-ask-user's freeform sentinel, ledger
+     269): the composer's words answer it — the select takes the sentinel,
+     and the follow-up `input` pi asks next takes the held words. */
+  const freeformAsk = pendingAsks.map(askOf).find((candidate) => candidate.freeform)
+  const heldWords = useRef<string | null>(null)
+  useEffect(() => {
+    const words = heldWords.current
+    if (words === null || ask === undefined) return
+    heldWords.current = null
+    const request = model.pendingRequests.find((candidate) => candidate.id === ask.id)
+    if (request !== undefined) void answer(request, { value: words }, "").catch(() => setDraft((held) => (held === "" ? words : held)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask?.id])
   const speak = async (message: string, files: readonly TendUploadedFile[]) => {
     const { spoken, remember } = speakWithBoards(boardsSeen, sessionId, session.conversation?.boards, withPromptBlock(message, attach?.() ?? null))
     /* Words beside a card ask (select / confirm) steer: the agent is waiting
@@ -396,6 +409,16 @@ function Connected({
       const request = model.pendingRequests.find((candidate) => candidate.id === ask.id)!
       setDraft("")
       void answer(request, { value: words }, "").catch(() => setDraft((held) => (held === "" ? words : held)))
+      return
+    }
+    if (freeformAsk !== undefined) {
+      const request = model.pendingRequests.find((candidate) => candidate.id === freeformAsk.id)!
+      setDraft("")
+      heldWords.current = words
+      void answer(request, { value: FREEFORM_SENTINEL }, "").catch(() => {
+        heldWords.current = null
+        setDraft((held) => (held === "" ? words : held))
+      })
       return
     }
     if (mode === "follow-up" && attachments.length > 0) {
@@ -748,13 +771,46 @@ function Connected({
   const loading = model.connection === "connecting" && model.entries.length === 0 && model.live === null
   const needsYou = pendingAsks.length > 0
   /* The asks on the page: the pending ones, then the answered ones the
-     daemon already dropped, still wearing their answer. */
+     daemon already dropped, still wearing their answer. Each renders ONCE,
+     in place under the turn whose tool asked it (h3; ledger 269) — the
+     asking tool is the one still running when the request stands; the
+     place is remembered so an answered ask keeps it. Nothing is pinned. */
   const asks: readonly PendingRequest[] = [
     ...model.pendingRequests,
     ...Object.values(answered)
       .map((receipt) => receipt.request)
       .filter((request) => !model.pendingRequests.some((pending) => pending.id === request.id)),
   ]
+  const askPlaces = useRef(new Map<string, string>())
+  const hostOf = (): string | null => {
+    for (let at = model.entries.length - 1; at >= 0; at -= 1) {
+      const entry = model.entries[at]!
+      if (entry.kind !== "assistant") continue
+      if (entry.tools.some((tool) => !tool.done && isAsker(tool)) || entry.tools.some((tool) => !tool.done)) return entry.key
+    }
+    return null
+  }
+  for (const request of model.pendingRequests) {
+    if (askPlaces.current.has(request.id)) continue
+    const host = hostOf()
+    if (host !== null) askPlaces.current.set(request.id, host)
+  }
+  const shownKeys = new Set(shown.map((entry) => entry.key))
+  const asksUnder = new Map<string, PendingRequest[]>()
+  const asksLoose: PendingRequest[] = []
+  for (const request of asks) {
+    const host = askPlaces.current.get(request.id)
+    if (host !== undefined && shownKeys.has(host)) asksUnder.set(host, [...(asksUnder.get(host) ?? []), request])
+    else asksLoose.push(request)
+  }
+  const askNode = (request: PendingRequest): ReactNode => (
+    <Ask
+      key={request.id}
+      request={request}
+      {...(answered[request.id] === undefined ? {} : { answered: answered[request.id]!.letter })}
+      onAnswer={(_requestId, response, letter) => void answer(request, response, letter).catch(() => {})}
+    />
+  )
 
   return (
     <div
@@ -836,21 +892,15 @@ function Connected({
               stream) when a snapshot moves it under another turn. */}
           {[
             ...shown.flatMap((entry) => [
-              <Entry key={entry.key} entry={entry} {...(busy || !alive ? {} : { onFork: (entryId: string) => void forkAt(entryId) })} />,
+              <Entry key={entry.key} entry={entry} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !alive ? {} : { onFork: (entryId: string) => void forkAt(entryId) })} />,
+              ...(asksUnder.get(entry.key) ?? []).map(askNode),
               ...(placed.under.get(entry.key) ?? []).map(childCard),
             ]),
             ...placed.rest.map(childCard),
           ]}
           {model.live !== null ? <LiveTailRows live={model.live} /> : null}
           {model.status === "compacting" || (running && model.live === null) ? <WorkingRow word={model.status === "compacting" ? "compacting" : "working"} /> : null}
-          {asks.map((request) => (
-            <Ask
-              key={request.id}
-              request={request}
-              {...(answered[request.id] === undefined ? {} : { answered: answered[request.id]!.letter })}
-              onAnswer={(_requestId, response, letter) => void answer(request, response, letter).catch(() => {})}
-            />
-          ))}
+          {asksLoose.map(askNode)}
           {/* Unread: after the live work and any ask that blocks it. */}
           {model.queued.map((queued) => (
             <QueuedRow key={queued.key} queued={queued} />

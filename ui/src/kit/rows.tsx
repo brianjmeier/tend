@@ -112,6 +112,9 @@ export type RowProps = {
   readonly hand?: string
   /** Draws the hover state (the verbs shown) without a pointer. */
   readonly hovered?: boolean
+  /** The row's ⋯ menu (or a popover of its own) is open: the row keeps the
+   *  hover state and the ⋯ reads pressed (ledger 270). */
+  readonly menuOpen?: boolean
   /** Background workers under this one, folded as indented child rows. */
   readonly inside?: readonly RowProps[]
   /** Whether the children show; the 'N inside' chip toggles it. */
@@ -143,7 +146,8 @@ export function Row({
   age,
   chips = [],
   hand,
-  hovered,
+  hovered: hoveredProp,
+  menuOpen,
   inside,
   open = true,
   onToggle,
@@ -155,6 +159,7 @@ export function Row({
   onOpenBeside,
   onMore,
 }: RowProps) {
+  const hovered = hoveredProp === true || menuOpen === true
   return (
     <>
       <div
@@ -239,8 +244,10 @@ export function Row({
         </span>
         <span className="truncate font-hand text-hand text-muted phone:hidden">{hand}</span>
         <span className="flex min-w-0 gap-1 phone:hidden">
-          {chips.map((chip) => (
-            <Chip key={chip} className="min-w-0 max-w-full" title={chip}>
+          {/* The first chip (the repo) keeps its word up to 12ch; the ones
+              after it (the branch) absorb the truncation (ledger 270). */}
+          {chips.map((chip, index) => (
+            <Chip key={chip} className={index === 0 ? "max-w-[12ch] shrink-0" : "min-w-0 max-w-full"} title={chip}>
               {chip}
             </Chip>
           ))}
@@ -252,7 +259,7 @@ export function Row({
             <IconButton name="pencil" label="Rename" size={13} box={24} onClick={onRename} />
             <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
           </span>
-          <IconButton name="dots" label="More" size={13} box={24} className="phone:size-7" onClick={onMore} />
+          <IconButton name="dots" label="More" size={13} box={24} className="phone:size-7" active={menuOpen === true} onClick={onMore} />
         </span>
       </div>
       {open ? inside?.map((row) => <Row key={row.name} {...row} child />) : null}
@@ -281,7 +288,8 @@ export function PrRow({
   facts,
   chip,
   working,
-  hovered,
+  hovered: hoveredProp,
+  menuOpen,
   verb = "Watch",
   verbs,
   onOpen,
@@ -297,12 +305,15 @@ export function PrRow({
   /** A live Tend lane on it: the 2px green left rail. */
   readonly working?: boolean
   readonly hovered?: boolean
+  /** A menu of the line's is open: the line keeps the hover state. */
+  readonly menuOpen?: boolean
   readonly verb?: string
   /** More verbs for the hover slot (the ⋯ menu carries the same). */
   readonly verbs?: ReactNode
   readonly onOpen?: () => void
   readonly onVerb?: () => void
 }) {
+  const hovered = hoveredProp === true || menuOpen === true
   return (
     <div
       className={cx(
@@ -731,6 +742,7 @@ export function SubagentCard({
       data-state={state}
       className={cx(
         "group relative my-[6px] w-full max-w-full cursor-pointer select-none rounded-card border bg-surface px-3 pb-[10px] pt-2 text-left @container hover:bg-hover",
+        menu !== undefined && "bg-hover",
         ring ? "border-accent shadow-[0_0_0_3px_var(--color-accent-wash)]" : "border-line",
         FOCUS_RING,
       )}
@@ -806,7 +818,8 @@ export function InboxRow({
   source,
   age,
   unread = true,
-  hovered,
+  hovered: hoveredProp,
+  menuOpen,
   verbs,
   onOpen,
   onRead,
@@ -822,6 +835,8 @@ export function InboxRow({
   readonly age: string
   readonly unread?: boolean
   readonly hovered?: boolean
+  /** The row's menu is open: it keeps the hover state (ledger 270). */
+  readonly menuOpen?: boolean
   /** More verbs for the hover slot (the ⋯ menu carries the same). */
   readonly verbs?: ReactNode
   readonly onOpen?: () => void
@@ -832,6 +847,7 @@ export function InboxRow({
   /** Held under a finger (h7): the row's verbs as a menu, at the point. */
   readonly onLongPress?: (at: { readonly x: number; readonly y: number }) => void
 }) {
+  const hovered = hoveredProp === true || menuOpen === true
   const [icon, tone] = INBOX_ICON[kind]
   const press = useLongPress(
     onLongPress === undefined ? undefined : (event) => onLongPress({ x: event.clientX, y: event.clientY }),

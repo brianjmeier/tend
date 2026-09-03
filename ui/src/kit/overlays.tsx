@@ -5,7 +5,7 @@
  * gen_s2kit.py menu / pal and gen_s2.py palette.
  */
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
@@ -147,6 +147,9 @@ function SheetSwitch({ on }: { readonly on: boolean }) {
   )
 }
 
+/** The air a floating menu keeps from the window's edges. */
+const VIEWPORT_AIR = 8
+
 const SHEET_ROW = "flex h-12 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-5 text-left text-[15px] enabled:active:bg-hover disabled:cursor-default disabled:opacity-40"
 
 /** The same menu as a bottom SHEET on the phone (page 5 G5; h7 'the
@@ -259,12 +262,28 @@ export function Menu({
   const [openChoice, setOpenChoice] = useState<string | null>(null)
   /* On the phone every menu is a bottom sheet (h7) — the same rows. */
   const phone = useScreen().kind === "phone"
+  /* Wherever the shell hung it, the menu stays in view (ledger 270): past
+     the right edge it slides left, past the bottom it slides up — 8px of
+     air — measured once it stands, before paint. */
+  const root = useRef<HTMLDivElement | null>(null)
+  const [shift, setShift] = useState<{ readonly x: number; readonly y: number }>({ x: 0, y: 0 })
+  useLayoutEffect(() => {
+    const element = root.current
+    if (element === null || typeof window === "undefined") return
+    const rect = element.getBoundingClientRect()
+    const x = Math.min(0, window.innerWidth - VIEWPORT_AIR - (rect.right - shift.x))
+    const y = Math.min(0, window.innerHeight - VIEWPORT_AIR - (rect.bottom - shift.y))
+    if (x !== shift.x || y !== shift.y) setShift({ x, y })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items.length])
   if (phone) return <MenuSheet items={items} title={title} />
   return (
     <div
+      ref={root}
       role="menu"
       className={cx("rounded-menu bg-surface p-1 shadow-pop", className)}
-      style={{ width }}
+      style={{ width, ...(shift.x !== 0 || shift.y !== 0 ? { transform: `translate(${shift.x}px, ${shift.y}px)` } : {}) }}
+      data-menu-shift={shift.x !== 0 || shift.y !== 0 ? `${shift.x},${shift.y}` : undefined}
     >
       {items.map((item, index) => {
         if (item.switch !== undefined) {

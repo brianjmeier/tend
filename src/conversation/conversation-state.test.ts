@@ -100,3 +100,23 @@ describe("manual compaction", () => {
     expect(withCompactionFinished(compacting).status).toBe("idle")
   })
 })
+
+describe("a dialog's life (ledger 269)", () => {
+  const dialog = (id: string) => ({ type: "extension_ui_request", id, method: "select", message: "Which?", options: ["a", "b"] })
+
+  test("ends with the tool that asked it — an aborted ask cannot outlive its tool", () => {
+    const asked = reduceConversationEvent(initialConversationState(1), dialog("r1")).state
+    expect(asked.pendingRequests.map((request) => request.id)).toEqual(["r1"])
+    const ended = reduceConversationEvent(asked, { type: "tool_execution_end", toolCallId: "call-1", toolName: "ask_user", isError: true })
+    expect(ended.state.pendingRequests).toEqual([])
+    expect(ended.coarse).toBe(true)
+    /* Nothing pending: the event stays transient paint. */
+    expect(reduceConversationEvent(ended.state, { type: "tool_execution_end", toolCallId: "call-2", toolName: "read" }).coarse).toBe(false)
+  })
+
+  test("a blocking dialog stands alone: the next supersedes a stale one", () => {
+    const first = reduceConversationEvent(initialConversationState(1), dialog("r1")).state
+    const second = reduceConversationEvent(first, dialog("r2")).state
+    expect(second.pendingRequests.map((request) => request.id)).toEqual(["r2"])
+  })
+})

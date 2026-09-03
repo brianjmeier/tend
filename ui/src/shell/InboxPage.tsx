@@ -24,11 +24,14 @@ export function InboxPage({
   nav,
   phone,
   inset,
+  menuFor,
 }: {
   readonly items: readonly TendInboxItem[]
   readonly now?: number
   /** The row's menu on a long press (g-q4 a): mark read · open beside · Retry. */
   readonly onMenu?: (item: TendInboxItem, at: { readonly x: number; readonly y: number }) => void
+  /** The item whose ⋯ menu stands open (its row keeps the hover state). */
+  readonly menuFor?: string | null
   readonly nav?: PaneNav
   readonly phone?: boolean
   readonly inset?: boolean
@@ -80,6 +83,7 @@ export function InboxPage({
             {bucket.items.map((item) => (
               <InboxRow
                 key={item.id}
+                menuOpen={menuFor === item.id}
                 kind={item.kind}
                 title={item.title}
                 what={item.what}

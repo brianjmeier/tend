@@ -26,8 +26,19 @@ export type AskFacts = {
   /** The composer's Enter answers this ask (input / editor) rather than
    *  prompting the agent. */
   readonly composerAnswers: boolean
+  /** A select that also takes free text (pi-ask-user's `allowFreeform`,
+   *  its `✏️ Type custom response...` sentinel): the words in the composer
+   *  answer it — the select takes the sentinel, then the follow-up `input`
+   *  takes the words (ledger 269). Never a card. */
+  readonly freeform: boolean
   readonly prefill: string
 }
+
+/** pi-ask-user's freeform option, verbatim (index.ts FREEFORM_SENTINEL). */
+export const FREEFORM_SENTINEL = "\u270f\ufe0f Type custom response..."
+
+const isFreeformOption = (option: string): boolean =>
+  option === FREEFORM_SENTINEL || /^\u270f\ufe0f?\s*type (a )?custom (response|answer)/i.test(option)
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
@@ -52,13 +63,16 @@ export const askOf = (request: PendingRequest): AskFacts => {
     message: stringOf(request.message),
     prefill: stringOf(request.prefill) ?? "",
     composerAnswers: false,
+    freeform: false,
   }
   if (request.method === "select" && Array.isArray(request.options)) {
     const lean = stringOf(request.default) ?? stringOf(request.recommended)
+    const options = request.options.map(String)
     return {
       ...asked,
-      cards: request.options.map((option, index) => {
-        const value = String(option)
+      freeform: options.some(isFreeformOption),
+      cards: options.filter((option) => !isFreeformOption(option)).map((option, index) => {
+        const value = option
         return {
           letter: letterOf(index),
           ...titleAndBody(value),
