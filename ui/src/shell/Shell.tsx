@@ -404,7 +404,6 @@ export function Shell({
       ? { width: Number.POSITIVE_INFINITY, height: Number.POSITIVE_INFINITY }
       : { width: rect.width, height: rect.height }
   }
-  const stageWidth = (): number => root.current?.querySelector<HTMLElement>("[data-stage]")?.getBoundingClientRect().width ?? Number.POSITIVE_INFINITY
 
   const split = useCallback(
     (edge: SplitEdge, at?: readonly number[]) => {
@@ -1215,10 +1214,11 @@ export function Shell({
   const skew = lost && state.issue.code === "daemon-build-skew"
   /* h8: the last board stays, dimmed and inert, under one banner with Retry;
      build skew is the same banner without it (retrying cannot change the
-     binary on the far end). The daemon's own sentence is the banner's. */
+     binary on the far end). The word, never the daemon's sentence (h1;
+     the sentence is the banner's tooltip). */
   const banner = !lost ? null : (
-    <Banner tone="lost" {...(skew ? {} : { onRetry: () => void client.retry().catch(refuse) })}>
-      {state.issue.message}
+    <Banner tone="lost" title={state.issue.message} {...(skew ? {} : { onRetry: () => void client.retry().catch(refuse) })}>
+      {skew ? "build skew" : "daemon lost"}
     </Banner>
   )
   /* An inert stage takes no press; the capture handlers hold where a DOM
@@ -1285,8 +1285,10 @@ export function Shell({
           onPointerDownCapture={swallow}
         >
         {snapshot === undefined ? (
+          /* No board yet: a status word while connecting; the banner alone
+             once the daemon is lost (h8 — never a centred sentence). */
           <div className="flex flex-1 items-center justify-center text-row-title text-muted" role={state.status === "connecting" ? "status" : undefined}>
-            {state.status === "connecting" ? "Opening Tend…" : "The board could not be loaded"}
+            {state.status === "connecting" ? "Opening Tend…" : null}
           </div>
         ) : tree === null ? (
           <div className="relative flex flex-1 flex-col items-center justify-center gap-3">

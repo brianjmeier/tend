@@ -450,7 +450,9 @@ describe("the sidebar and the panes", () => {
         )}
       />,
     )
-    expect(view.getByRole("alert").textContent).toContain("Tend lost its local service connection.")
+    /* The word, never the daemon's sentence (that is the row's tooltip). */
+    expect(view.getByRole("alert").textContent).toContain("daemon lost")
+    expect(view.getByRole("alert").getAttribute("title")).toBe("Tend lost its local service connection.")
     expect(rowOf(view, "Extract Sprint")).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: "Retry" }))
     await waitFor(() => expect(retries).toBe(1))

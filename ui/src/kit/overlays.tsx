@@ -222,16 +222,21 @@ export function Banner({
   children,
   onRetry,
   detail,
+  title,
 }: {
   readonly tone?: "warn" | "lost"
   readonly children: ReactNode
   readonly onRetry?: () => void
   /** Folded detail — the compiler line, the two versions. */
   readonly detail?: ReactNode
+  /** The sentence behind the word, as the row's tooltip (h1: the row
+   *  prints data, never the explanation). */
+  readonly title?: string
 }) {
   return (
     <div
       role={tone === "lost" ? "alert" : "status"}
+      title={title}
       className="border-b border-line bg-paper-deep px-3 py-[6px] text-ui text-ink"
     >
       <div className="flex min-h-6 items-center gap-[10px]">

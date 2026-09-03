@@ -391,9 +391,7 @@ describe("the board", () => {
     )
 
     expect(regionIds(view)).toEqual(["workers"])
-    expect(view.getByRole("alert").textContent).toContain(
-      "Tend lost its local service connection.",
-    )
+    expect(view.getByRole("alert").textContent).toContain("daemon lost")
   })
 
   test("keeps a stale board visible but prevents its actions until the connection returns", async () => {
@@ -433,7 +431,7 @@ describe("the board", () => {
       }),
     )
     expect(view.getByText("Ship")).toBeDefined()
-    expect(view.getByRole("alert").textContent).toContain("Reconnecting…")
+    expect(view.getByRole("alert").textContent).toContain("daemon lost")
     fireEvent.click(view.getByText("Ship"))
     expect(dispatched).toEqual([])
 
@@ -452,7 +450,9 @@ describe("the board", () => {
       }),
     )
 
-    expect(view.getByText("The board could not be loaded")).toBeDefined()
+    /* No centred sentence: the banner alone over the empty ground (h8). */
+    expect(view.getByRole("alert").textContent).toContain("daemon lost")
+    expect(view.queryByText("The board could not be loaded")).toBeNull()
   })
 })
 
@@ -2043,9 +2043,7 @@ describe("the connection banner", () => {
     )
     const view = renderBoard(client)
 
-    expect(view.getByRole("alert").textContent).toContain(
-      "Tend lost its local service connection. Retry to reconnect.",
-    )
+    expect(view.getByRole("alert").textContent).toContain("daemon lost")
     fireEvent.click(view.getByRole("button", { name: "Retry" }))
 
     await waitFor(() => expect(retries).toBe(1))
@@ -2063,9 +2061,8 @@ describe("the connection banner", () => {
       }),
     )
 
-    expect(view.getByRole("alert").textContent).toContain(
-      "Quit Tend and open it again to replace it.",
-    )
+    expect(view.getByRole("alert").textContent).toContain("build skew")
+    expect(view.getByRole("alert").getAttribute("title")).toContain("Quit Tend and open it again to replace it.")
     expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
   })
 
