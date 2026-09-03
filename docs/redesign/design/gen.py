@@ -5,6 +5,7 @@ and the build pages (canvas.json → the handoff canvas)."""
 import json
 from pathlib import Path
 from handoff_notes import HANDOFF
+from gap_questions import GAP_QUESTIONS
 
 IMG_W, IMG_H = 960, 600
 
@@ -420,6 +421,8 @@ def main():
     place(boards, notes, "page-3", MOBILE, MOBILE_NOTES)
     place(boards, notes, "page-4", LINKS_BUILD, LINKS_BUILD_NOTES)
     place(boards, notes, "page-5", GAPS, GAPS_NOTES)
+    for nid, x, y, w, text in GAP_QUESTIONS:
+        notes.append({"id": nid, "x": x, "y": y, "w": w, "text": text, "page": "page-5"})
     review_boards(boards, notes)
     canvas = {
         "pages": [{"id": "page-0", "name": "0 · Handoff — read me first"}, {"id": "page-1", "name": "1 · Stage 2 — shell"}, {"id": "page-2", "name": "2 · Stage 2 — design system"}, {"id": "page-3", "name": "3 · Phone & tablet"}, {"id": "page-4", "name": "4 · Board links — A"}, {"id": "page-5", "name": "5 · Gap round"}],
