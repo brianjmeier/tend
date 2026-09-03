@@ -1,37 +1,30 @@
 /**
  * The Tend app: the board, whole.
  *
- * One client port in, regions out. Every context in the snapshot owns a
- * region; the region's chrome — title, session count, the frame — is the
+ * One client port in, regions out. A context that stands on a screen owns
+ * a region; the region's chrome — title, session count, the frame — is the
  * shell's, and its interior is the default view until custom views land.
  * A failing loop grays the interior from the chrome outside it (§6), which
  * is why the chrome and the interior are separate elements here rather
  * than one component's children.
  *
- * The app bar carries the connection truth: a daemon that cannot be
- * reached offers Retry; a daemon of a different build does not, because
- * retrying cannot change which binary is on the far end. The workspace
- * below it is one split tree (workspace-layout) — the Board is the tree's
- * flattened reading, and every other shape is the hand's own work.
+ * Two screens meet here. The desktop is the Stage 2 shell (`shell/`): the
+ * sidebar, the pane tree and every page tab are its own, and this file
+ * lends it the regions, the desks and the session bodies to draw. The
+ * phone (and the tablet) still walk today's column — its app bar carries
+ * the connection truth, its fold opens a session, its drawer reads the
+ * archive — until slice 5 ports them.
  *
- * The shell also runs the two gestures the cards cannot run alone: the
- * drag that moves a session between regions (the pointer leaves the card,
- * so the listeners live on the window), and the Session-history drawer —
- * the archive, read whole, restored from here.
+ * The gesture the cards cannot run alone lives here for both: the drag
+ * that moves a session between regions, heard from the window because the
+ * pointer leaves the card at once.
  */
 
 import {
   Archive,
-  ArrowLeft,
   ChevronDown,
-  LayoutGrid,
   Leaf,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PenTool,
-  Plus,
   RotateCcw,
-  Search,
   Settings,
   X,
 } from "lucide-react"
@@ -44,8 +37,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type CSSProperties,
-  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react"
@@ -59,8 +50,6 @@ import {
 } from "./card-order"
 import {
   DEFAULT_WORKSPACE,
-  closeBoardWorkspace,
-  openBoardWorkspace,
   pruneBoardPreferences,
   setBoardFocus,
   readBoardPreferences,
@@ -69,27 +58,18 @@ import {
   setContextCollapsed,
   setWorkspaceActiveContext,
   setWorkspaceTree,
-  setRailFolded,
   subscribeBoardPreferences,
 } from "./board-preferences"
 import { useBoardZoom } from "./use-board-zoom"
 import {
-  activateTab,
-  adjustDivider,
   closeTab,
   firstTilePath,
   placeTab,
-  pruneDeparted,
-  splitTileAt,
-  TILE_MIN_HEIGHT,
-  TILE_MIN_WIDTH,
-  tileAtPath,
-  tilePathContaining,
   treeTabs,
-  unplacedContextIds,
-  type SplitEdge,
   type WorkspaceTree,
 } from "./workspace-layout"
+import { Shell, type ShellHandle, type ShellProps } from "./shell/Shell"
+import { decodeTab, pageTab, sessionTab } from "./shell/tab-id"
 import {
   columnWidthOf,
   isUnreachable,
@@ -113,24 +93,17 @@ import type { DirectorySuggestionsPort } from "./directory-suggestions"
 import { openExternalHref } from "./external-links"
 import type { MainWindowVisibilityPort } from "./main-window-visibility"
 import {
-  detachedWindowLabel,
-  type BoardRef,
   detachedWindowPort,
-  droppedOutsideViewport,
   TAB_DRAG_SLOP_PX,
   type DetachedSubject,
 } from "./own-window"
-import { FloatingMenu } from "./FloatingMenu"
 import { PathField } from "./PathField"
-import { PhoneSettings } from "./PhoneSettings"
 import { useOwnWindows } from "./use-own-windows"
 import { LinkMark, PhoneAppBar, PhoneColumn } from "./PhoneChrome"
-import { PhoneHome } from "./PhoneHome"
 import { useScreen } from "./screen"
 import { usePhoneWalk } from "./use-phone-walk"
 import { DeskStage } from "./DeskStage"
 import { handFor } from "./boards/hand"
-import { startBoard } from "./boards/BoardCanvas"
 import { RegionView } from "./RegionView"
 import { Stage } from "./Stage"
 import { SessionMoveTransitionLayer } from "./SessionMoveTransitionLayer"
@@ -140,7 +113,6 @@ import {
   isCriticalFrameKind,
   RegionFrame,
   RegionTitle,
-  SessionState,
   TendViewProvider,
   titleOf,
   type RegionStage,
@@ -158,6 +130,8 @@ export interface TendAppProps {
    *  tile alone, no Home, no other tabs, nothing to add. The main window
    *  passes nothing. */
   readonly detached?: Extract<DetachedSubject, { readonly kind: "context" }>
+  /** The harness only: open ⌘K typed, or paint a drop target. */
+  readonly shellInitial?: ShellProps["initial"]
 }
 
 /* A live card drag freezes (and rehearses) an explicit order; otherwise
@@ -173,8 +147,8 @@ const orderBoardContexts = (
     frozenIds === null ? undefined : frozenIds,
   )
 
-/* Nothing is a drag until the pointer has moved this far — a click stays a
-   click, for a card and for a title bar alike. */
+/* Nothing is a drag until the pointer has moved this far — a click on a
+   card stays a click. */
 const DRAG_THRESHOLD_PX = TAB_DRAG_SLOP_PX
 
 /* The one easing every flight and glide in this file plays. */
@@ -187,10 +161,8 @@ const movedPastThreshold = (
   Math.hypot(event.clientX - origin.startX, event.clientY - origin.startY) >=
   DRAG_THRESHOLD_PX
 
-/* Both drags — a card between regions, a region into another's slot — are
-   heard from the window, because the pointer leaves whatever it went down on
-   the moment it moves. One registration for both, so the two can never drift
-   apart on which events they listen to. */
+/* The card drag is heard from the window, because the pointer leaves
+   whatever it went down on the moment it moves. */
 const listenForDrag = (handlers: {
   readonly move: (event: PointerEvent) => void
   readonly finish: (event: PointerEvent) => void
@@ -207,49 +179,6 @@ const listenForDrag = (handlers: {
     window.removeEventListener("pointercancel", handlers.cancel)
     window.removeEventListener("blur", handlers.blur)
   }
-}
-
-/* Where a carried tab would land: split the tile at an edge, or join a
-   tile's bar — `beforeTabId` naming the gap, absent for the end. */
-type WorkspaceDropTarget =
-  | {
-      readonly kind: "edge"
-      readonly path: readonly number[]
-      readonly edge: SplitEdge
-      readonly rect: {
-        readonly left: number
-        readonly top: number
-        readonly width: number
-        readonly height: number
-      }
-    }
-  | {
-      readonly kind: "center"
-      readonly path: readonly number[]
-      readonly beforeTabId?: string
-      readonly rect: {
-        readonly left: number
-        readonly top: number
-        readonly width: number
-        readonly height: number
-      }
-    }
-
-/* Whether two readings of the pointer say the same thing — the same tile,
-   the same edge, the same gap. Rects are geometry, not meaning: they
-   breathe every move and must never reconcile the app on their own. */
-const sameWorkspaceTarget = (
-  a: WorkspaceDropTarget | null,
-  b: WorkspaceDropTarget | null,
-): boolean => {
-  if (a === null || b === null) return a === b
-  if (a.kind !== b.kind) return false
-  if (a.path.join(".") !== b.path.join(".")) return false
-  if (a.kind === "edge" && b.kind === "edge") return a.edge === b.edge
-  if (a.kind === "center" && b.kind === "center") {
-    return a.beforeTabId === b.beforeTabId
-  }
-  return true
 }
 
 /* A pointer that went down on a card and may become a drag. */
@@ -292,9 +221,9 @@ const escapeSelector = (value: string): string =>
    morph and the staged mark read its cards. */
 const SESSION_GROUP_SELECTOR = ".session-grid, .card-stack__items"
 
-/* A session's card as the Board draws it — the column's miniature, the
-   rail's line. The morph flies from it, lands on it, and the staged mark is
-   painted on it, so all three ask for it the same way. */
+/* A session's card as the phone's column draws it. The morph flies from
+   it, lands on it, and the staged mark is painted on it, so all three ask
+   for it the same way. */
 const boardCardSelector = (sessionId: string): string =>
   `.context-board [data-session-id="${escapeSelector(sessionId)}"]`
 
@@ -749,7 +678,6 @@ type ReloadBatch = {
     readonly contextId: string
     readonly expectedFingerprint: string
   }[]
-  readonly restoreFocus: boolean
 }
 
 export function TendApp({
@@ -758,6 +686,7 @@ export function TendApp({
   nativeAppearance,
   directorySuggestions,
   detached,
+  shellInitial,
 }: TendAppProps) {
   const state = useSyncExternalStore(
     client.subscribe,
@@ -810,12 +739,6 @@ export function TendApp({
     }
   }, [livePreferenceKey])
 
-  const [boardSearch, setBoardSearch] = useState("")
-  const [startingBoardFor, setStartingBoardFor] = useState<string>()
-  const [boardStartFailure, setBoardStartFailure] = useState<{
-    readonly sessionId: string
-    readonly message: string
-  }>()
   const [appVisible, setAppVisible] = useState(true)
   const [windowsOpen, setWindowsOpen] = useState(false)
   const [fullScreenTakeOver, setFullScreenTakeOver] = useState(false)
@@ -865,7 +788,9 @@ export function TendApp({
     })
   }
   const attachmentWindows = useRef<AttachmentWindowManagerHandle | null>(null)
-  const boardElement = useRef<HTMLElement | null>(null)
+  const boardElement = useRef<HTMLDivElement | null>(null)
+  /* The shell's hand: the cards' take-over opens a session tab there. */
+  const shell = useRef<ShellHandle | null>(null)
   const dragCandidate = useRef<DragCandidate | null>(null)
   /* Found once when the hand takes a card, because the answer must not
      change under a drag: the region the card came from, which is where the
@@ -903,6 +828,8 @@ export function TendApp({
   useEffect(() => {
     if (snapshot === undefined || focusRestored.current) return
     focusRestored.current = true
+    /* The desktop's panes remember their own tabs; a stage is the phone's. */
+    if (!phone) return
     const remembered = readBoardPreferences().focus
     if (remembered === undefined) return
     const context = snapshot.contexts.find(
@@ -922,11 +849,6 @@ export function TendApp({
        the context, not on Home, so the opening writes the context current. */
     if (phone && next !== null) setWorkspaceActiveContext(next.contextId)
   }
-  /* Overview: the GNOME-style zoom-out — every context on screen at once,
-     live and scaled down. Momentary renderer state like the focus fold, not
-     a preference: a launch opens on the workspace, not on the wall. */
-  const [overviewOpen, setOverviewOpen] = useState(false)
-  const [overviewScale, setOverviewScale] = useState(1)
   const [archivedSessionsSurface, setArchivedSessionsSurface] =
     useState<ArchiveSurface | null>(null)
   const archivedSessionsRequest = useRef(0)
@@ -997,7 +919,7 @@ export function TendApp({
      change the live conversation's board identities. */
   const [archivedCount, setArchivedCount] = useState(0)
   useEffect(() => {
-    if (state.status !== "ready") return
+    if (state.status !== "ready" || !phone) return
     let current = true
     void readArchive().then(
       ({ boards, sessions }) => {
@@ -1008,34 +930,7 @@ export function TendApp({
     return () => {
       current = false
     }
-  }, [state.status, readArchive])
-  /* The board's overflow affordance: more columns stand offscreen than fit,
-     and nothing said so. A fade at the right edge says it — shown only while
-     scrolling right would reveal something. */
-  const [boardOverflowsRight, setBoardOverflowsRight] = useState(false)
-  const snapshotRevision = snapshot?.revision
-  useEffect(() => {
-    const element = boardElement.current
-    if (element === null) return
-    const update = () => {
-      setBoardOverflowsRight(
-        element.scrollWidth > element.clientWidth + 1 &&
-          element.scrollLeft <
-            element.scrollWidth - element.clientWidth - 1,
-      )
-    }
-    update()
-    element.addEventListener("scroll", update, { passive: true })
-    const observer =
-      typeof ResizeObserver === "undefined"
-        ? undefined
-        : new ResizeObserver(update)
-    observer?.observe(element)
-    return () => {
-      element.removeEventListener("scroll", update)
-      observer?.disconnect()
-    }
-  }, [snapshotRevision])
+  }, [state.status, readArchive, phone])
   useBoardZoom()
   const archivedSessionsRef = useRef<HTMLElement | null>(null)
   const [settingsDraft, setSettingsDraft] = useState<TendSettings | null>(null)
@@ -1052,8 +947,6 @@ export function TendApp({
       { readonly receipt: TendReloadReceipt; readonly resolve: () => void }
     >(),
   )
-  const reloadButtonRef = useRef<HTMLButtonElement | null>(null)
-  const archiveButtonRef = useRef<HTMLButtonElement | null>(null)
   const settingsDialogRef = useRef<HTMLElement | null>(null)
   const settingsFormRef = useRef<HTMLFormElement | null>(null)
   const settingsCancelling = useRef(false)
@@ -1110,8 +1003,8 @@ export function TendApp({
     ]),
   )
   /* What the board is drawing right now. A live card drag freezes (and
-     rehearses) an explicit order for its own region, exactly the way a
-     column drag freezes the Board's — everything else stands as remembered. */
+     rehearses) an explicit order for its own region — everything else
+     stands as remembered. */
   const cardOrders =
     frozenCardOrder === null
       ? rememberedOrders
@@ -1165,90 +1058,53 @@ export function TendApp({
           frozenContextOrder,
         )
 
-  /* ————— the workspace: one split tree, placed by hand —————
-     The tree holds exactly the contexts the hand put there, each once. A
-     fresh workspace is no tree at all — one invite where the board would
-     stand — and a context the daemon discovers later waits in the picker
-     until it is taken. One renderer-owned tree, no daemon-visible state. */
+  /* ————— the workspace —————
+     The pane tree is the shell's (shell/Shell.tsx); it persists through the
+     same preferences slice as before. The app keeps what the phone and the
+     windows still read: which context stands current, and which page tabs
+     the tree holds. */
   const workspace = preferences.workspace ?? DEFAULT_WORKSPACE
+  /* The desktop remembers the focused TAB in `workspace.active`; the phone
+     walks contexts, so a typed tab resolves to the context it belongs to. */
+  const phoneContextOf = (active: string | null): string | null => {
+    if (active === null) return null
+    const tabRef = decodeTab(active)
+    switch (tabRef.kind) {
+      case "page":
+      case "desk":
+        return tabRef.contextId
+      case "session":
+      case "terminal":
+        return (
+          snapshot?.contexts.find((context) =>
+            context.sessions.some((session) => session.id === tabRef.sessionId),
+          )?.id ?? null
+        )
+      default:
+        return null
+    }
+  }
   const allContextIds = orderedContexts.map((context) => context.id)
   const contextsById = new Map(
     orderedContexts.map((context) => [context.id, context]),
   )
-  const rememberedTree = workspace.tree
-  /* Nothing is forgotten before the board has looked: until the first
-     snapshot the remembered tree stands as it was left, so a launch never
-     prunes every tab against a collection it has not yet been shown. */
-  /* A detached window is one tile with one tab, and that is the whole of
-     it: the remembered tree belongs to the main window, and nothing here
-     writes it back. Everything else is placed elsewhere, so nothing is
-     offered to add. */
+  const workspaceTabs =
+    preferences.workspace?.tree === undefined ? [] : treeTabs(preferences.workspace.tree)
+  const detachedWindows = detached === undefined ? preferences.detached ?? [] : []
+  const detachedSessionIds = new Set(
+    detachedWindows.flatMap((memory) =>
+      memory.subject.kind === "boards" ? memory.subject.boards.map((ref) => ref.sessionId) : [],
+    ),
+  )
+  /* A window of its own shows one context's page, and that is the whole
+     of it: the remembered tree belongs to the main window. */
   const detachedTile = useMemo<WorkspaceTree | null>(
     () =>
       detached === undefined
         ? null
-        : { kind: "tile", tabs: [detached.contextId], active: detached.contextId },
+        : { kind: "tile", tabs: [pageTab(detached.contextId)], active: pageTab(detached.contextId) },
     [detached],
   )
-  const workspaceTree: WorkspaceTree | null =
-    detachedTile !== null
-      ? detachedTile
-      : rememberedTree === undefined
-        ? null
-        : snapshot === undefined
-          ? rememberedTree
-          : pruneDeparted(rememberedTree, allContextIds)
-  const detachedWindows = detached === undefined ? preferences.detached ?? [] : []
-  const detachedContextIds = new Set(
-    detachedWindows.flatMap((memory) =>
-      memory.subject.kind === "context" ? [memory.subject.contextId] : [],
-    ),
-  )
-  const unplacedContexts =
-    detached !== undefined
-      ? []
-      : unplacedContextIds(allContextIds, workspaceTree)
-          .filter((id) => !detachedContextIds.has(id))
-          .map((id) => contextsById.get(id))
-          .filter((context) => context !== undefined)
-  const workspaceTabs = workspaceTree === null ? [] : treeTabs(workspaceTree)
-  const activeContextId =
-    workspace.active !== null && workspaceTabs.includes(workspace.active)
-      ? workspace.active
-      : workspaceTree === null
-        ? null
-        : tileAtPath(workspaceTree, firstTilePath(workspaceTree))?.active ?? null
-  const activeTilePath =
-    workspaceTree === null
-      ? null
-      : (activeContextId === null
-          ? null
-          : tilePathContaining(workspaceTree, activeContextId)) ??
-        firstTilePath(workspaceTree)
-  const activeTile =
-    workspaceTree === null || activeTilePath === null
-      ? null
-      : tileAtPath(workspaceTree, activeTilePath)
-  const activeTileTabs = activeTile?.tabs ?? []
-  const workspaceTreeRef = useRef<WorkspaceTree | null>(null)
-  /* The drag's finish is wired once, at mount; the carry-out it may end in
-     reads the current detach through this ref. */
-  const detachContextRef = useRef<
-    (contextId: string, screen: { readonly x: number; readonly y: number }) => void
-  >(() => {})
-  workspaceTreeRef.current = workspaceTree
-
-
-  /* A remembered tree that lost every context it held — the collection was
-     emptied elsewhere, or the contexts root moved — comes back as the
-     empty workspace. A tree merely pruned is written back so the
-     preference stops carrying the departed. */
-  useEffect(() => {
-    if (rememberedTree === undefined || detached !== undefined) return
-    if (workspaceTree !== rememberedTree) {
-      setWorkspaceTree(workspaceTree)
-    }
-  }, [rememberedTree, workspaceTree, detached])
   /* The board's machine pins, by context, so a region asks only for its own. */
   const machinePins = new Map(
     (snapshot?.machinePins ?? []).map((pin) => [pin.contextId, pin]),
@@ -1256,8 +1112,8 @@ export function TendApp({
   /* The focused session is found by its id first — a move mid-focus follows
      the session to its new context — and only then by the remembered
      context, so a session that left entirely still leaves a stage standing
-     where it stood. The card-ordered copy is used, the same object the rail
-     renders. */
+     where it stood. The card-ordered copy is used, the same object the
+     phone's column renders. */
   const focusedContext =
     focus === null
       ? undefined
@@ -1267,8 +1123,6 @@ export function TendApp({
   const focusedSession = focusedContext?.sessions.find(
     (session) => session.id === focus?.sessionId,
   )
-  const pendingContexts =
-    snapshot?.contexts.filter((context) => context.pendingVersion !== null) ?? []
   const reloadingContextIds = new Set(
     reloadBatch?.targets.map((target) => target.contextId) ?? [],
   )
@@ -1373,11 +1227,6 @@ export function TendApp({
             : null,
       )
       setReloadBatch(null)
-      if (reloadBatch.restoreFocus) {
-        queueMicrotask(() => {
-          reloadButtonRef.current?.focus()
-        })
-      }
     })
     return () => {
       current = false
@@ -1398,7 +1247,7 @@ export function TendApp({
         next.delete(contextId)
         return next
       })
-    void client.releaseContext(contextId).then(settle, (error: unknown) => {
+    return client.releaseContext(contextId).then(settle, (error: unknown) => {
       settle()
       setReleaseRefusals((current) => ({
         ...current,
@@ -1407,6 +1256,7 @@ export function TendApp({
             ? error.message
             : "The pin could not be released.",
       }))
+      throw error
     })
   }
 
@@ -1450,14 +1300,13 @@ export function TendApp({
         suppressedSessionOpen.current.delete(candidate.sessionId)
       }
     }
-    /* The crossing that permutes a region's cards, read the way the columns
-       read theirs: settled geometry only — a card still in flight is
-       ignored until it lands, or the order flip-flops under a held pointer
-       — down the one axis cards stack on, and only once the pointer has
-       passed the candidate's midpoint in the direction of travel. Unlike
-       the columns there is no fallback for an unmeasured world: without
-       geometry there is no rehearsal to believe, and the drop reads the
-       card the hand let go over instead. */
+    /* The crossing that permutes a region's cards: settled geometry only —
+       a card still in flight is ignored until it lands, or the order
+       flip-flops under a held pointer — down the one axis cards stack on,
+       and only once the pointer has passed the candidate's midpoint in the
+       direction of travel. There is no fallback for an unmeasured world:
+       without geometry there is no rehearsal to believe, and the drop reads
+       the card the hand let go over instead. */
     const crossedCard = (event: PointerEvent, candidate: DragCandidate) => {
       const ids = sessionOrders.current.get(candidate.sourceContextId) ?? []
       const cards = groupCards()
@@ -1637,18 +1486,12 @@ export function TendApp({
     session: TendBoardSession,
     contextId: string,
   ) => {
-    /* One drag at a time, of either kind: a second pointer starting a card
-       drag mid-context-drag would clear the frozen order under it. */
-    if (
-      event.button !== 0 ||
-      dragCandidate.current !== null ||
-      contextDragCandidate.current !== null
-    ) {
-      return
-    }
-    /* Same as the column drag: no selection may start under the hand. The
-       card's selectable corners (mail drawer, rename form) stop propagation
-       before reaching here, so they keep their text affordances. */
+    /* One drag at a time: a second pointer would clear the frozen order
+       under the first. */
+    if (event.button !== 0 || dragCandidate.current !== null) return
+    /* No selection may start under the hand. The card's selectable corners
+       (mail drawer, rename form) stop propagation before reaching here, so
+       they keep their text affordances. */
     event.preventDefault()
     const bounds = event.currentTarget.getBoundingClientRect()
     dragCandidate.current = {
@@ -1686,72 +1529,11 @@ export function TendApp({
     }
   }
 
-  /* ————— dragging a context itself —————
-     The title bar is the handle, and the column itself rides the pointer —
-     still a column, never a chip — while the Board rehearses the drop under
-     it: crossing another column permutes the frozen order on the spot, the
-     neighbours glide to their rehearsed slots, and letting go keeps exactly
-     the picture on screen as the dragged order. Cancel puts everything
-     back. One gesture, both modes: columns across the Board, folders down
-     the rail. */
-  const contextDragCandidate = useRef<{
-    readonly pointerId: number
-    readonly contextId: string
-    readonly startX: number
-    readonly startY: number
-    /** The chip under the hand. Its clone rides the pointer; the chip
-     *  itself stands back as the placeholder. */
-    readonly chip: HTMLElement
-    /** Where inside the chip the hand took hold, so the ghost stays
-     *  under the same knuckle for the whole flight. */
-    readonly grabX: number
-    readonly grabY: number
-    ghost: HTMLElement | null
-    dragging: boolean
-  } | null>(null)
-  const workspaceDropTarget = useRef<WorkspaceDropTarget | null>(null)
-  const [workspaceDropIndicator, setWorkspaceDropIndicator] =
-    useState<WorkspaceDropTarget | null>(null)
-  const changeWorkspaceDropTarget = (target: WorkspaceDropTarget | null) => {
-    workspaceDropTarget.current = target
-    setWorkspaceDropIndicator(target)
-  }
-  const [carriedContextId, setCarriedContextId] = useState<string | null>(null)
-  /* The ghost moves by direct style writes: pointer moves are not tree
-     changes, so they must not reconcile the app. State carries only that
-     a drag stands and whose; the coordinates live here. */
-  const pointerPoint = useRef({ x: 0, y: 0 })
-  /* Nothing above the strip's own scroll clip: the ghost lives on the
-     body, so a tab can be carried anywhere without vanishing under an
-     edge it crosses. */
-  const moveGhost = () => {
-    const candidate = contextDragCandidate.current
-    const ghost = candidate?.ghost
-    if (candidate === null || ghost === undefined || ghost === null) return
-    ghost.style.left = `${pointerPoint.current.x - candidate.grabX}px`
-    ghost.style.top = `${pointerPoint.current.y - candidate.grabY}px`
-  }
   /* The glide's "before": snapshotted by the gesture just ahead of the
      commits it causes, consumed by one layout effect after React lays the
      new order out. Null means no commit owes an animation — the common
      case, and the whole cost of the effect then. */
-  const glideCapture = useRef<Map<string, DOMRect> | null>(null)
   const standingGlides = useRef(new WeakMap<HTMLElement, Animation>())
-  const boardRegions = (): HTMLElement[] => {
-    const board = boardElement.current
-    return board === null
-      ? []
-      : [...board.querySelectorAll<HTMLElement>("[data-context-id]")]
-  }
-  const captureGlide = () => {
-    if (reducedMotionIsRequested()) return
-    const rects = new Map<string, DOMRect>()
-    for (const element of boardRegions()) {
-      const id = element.dataset.contextId
-      if (id !== undefined) rects.set(id, element.getBoundingClientRect())
-    }
-    glideCapture.current = rects
-  }
   /* The same "before" for the cards of the group a card drag is sorting.
      Held as the elements themselves rather than by id: a card keeps its
      element across a permute — React deals cards by key, never by slot —
@@ -1771,10 +1553,8 @@ export function TendApp({
     }
     cardGlideCapture.current = rects
   }
-  /* One flight, whatever moved: from where the thing stood to where the new
-     layout put it, played on the element itself. A column crossing another
-     and a card crossing another are the same 220ms and the same easing
-     because they are the same call. */
+  /* One flight, whatever moved: from where the card stood to where the new
+     layout put it, played on the element itself. */
   const glideInto = (element: HTMLElement, before: DOMRect) => {
     const rect = element.getBoundingClientRect()
     const dx = before.left - rect.left
@@ -1790,320 +1570,28 @@ export function TendApp({
     )
   }
 
-  useEffect(() => {
-    const clearContextDrag = () => {
-      /* The capture reads the board as the hand leaves it, so the drop's
-         commit — a split, a move, nothing — glides from where things
-         stood under the hand. A candidate that never crossed the
-         threshold moved nothing and measures nothing. */
-      if (contextDragCandidate.current?.dragging === true) captureGlide()
-      contextDragCandidate.current?.ghost?.remove()
-      contextDragCandidate.current = null
-      setCarriedContextId(null)
-      changeWorkspaceDropTarget(null)
-    }
-    const pathFromTile = (tileElement: HTMLElement): readonly number[] | null => {
-      const value = tileElement.dataset.workspaceTilePath
-      if (value === undefined || value === "") return value === "" ? [] : null
-      const path = value.split(".").map(Number)
-      return path.every((part) => Number.isInteger(part) && part >= 0)
-        ? path
-        : null
-    }
-    const workspaceTargetAt = (
-      event: PointerEvent,
-      draggedId: string,
-    ): WorkspaceDropTarget | null => {
-      const board = boardElement.current
-      if (
-        board === null ||
-        board.classList.contains("board-scroll--focus")
-      ) {
-        return null
-      }
-      const underPointer = document.elementFromPoint?.(
-        event.clientX,
-        event.clientY,
-      )
-      const touched =
-        underPointer instanceof HTMLElement
-          ? underPointer
-          : event.target instanceof HTMLElement
-            ? event.target
-            : null
-      const tileElement = touched?.closest<HTMLElement>(
-        "[data-workspace-tile-path]",
-      )
-      if (tileElement === undefined || tileElement === null) return null
-      const path = pathFromTile(tileElement)
-      if (path === null) return null
-
-      const region = tileElement.querySelector<HTMLElement>(
-        ".workspace-tile__region--active .context-region, .context-region",
-      )
-      const tileRect = tileElement.getBoundingClientRect()
-      const measured =
-        tileRect.width > 0 || tileRect.height > 0
-          ? tileRect
-          : region?.getBoundingClientRect()
-      const rect = {
-        left: measured?.left ?? 0,
-        top: measured?.top ?? 0,
-        width: measured?.width ?? 0,
-        height: measured?.height ?? 0,
-      }
-      const distances = [
-        { edge: "left" as const, distance: event.clientX - rect.left },
-        {
-          edge: "right" as const,
-          distance: rect.left + rect.width - event.clientX,
-        },
-        { edge: "top" as const, distance: event.clientY - rect.top },
-        {
-          edge: "bottom" as const,
-          distance: rect.top + rect.height - event.clientY,
-        },
-      ].sort((a, b) => a.distance - b.distance)
-      const nearest = distances[0]
-      const edgeThreshold = Math.min(
-        80,
-        Math.max(24, Math.min(rect.width, rect.height) * 0.22),
-      )
-      if (nearest !== undefined && nearest.distance <= edgeThreshold) {
-        const across =
-          nearest.edge === "left" || nearest.edge === "right"
-            ? rect.width
-            : rect.height
-        const floor =
-          nearest.edge === "left" || nearest.edge === "right"
-            ? TILE_MIN_WIDTH
-            : TILE_MIN_HEIGHT
-        const target = workspaceTreeRef.current
-        const targetTile =
-          target === null ? null : tileAtPath(target, path)
-        const isOnlyTab =
-          targetTile?.tabs.length === 1 && targetTile.tabs[0] === draggedId
-        if (across >= floor * 2 && !isOnlyTab) {
-          return { kind: "edge", path, edge: nearest.edge, rect }
-        }
-      }
-      const beforeTabId = touched
-        ?.closest<HTMLElement>("[data-workspace-tab-id]")
-        ?.dataset.workspaceTabId
-      return {
-        kind: "center",
-        path,
-        rect,
-        ...(beforeTabId === undefined ? {} : { beforeTabId }),
-      }
-    }
-    const moveContextDrag = (event: PointerEvent) => {
-      const candidate = contextDragCandidate.current
-      if (candidate === null || event.pointerId !== candidate.pointerId) return
-      if (!candidate.dragging) {
-        if (!movedPastThreshold(event, candidate)) return
-        candidate.dragging = true
-        /* The ghost is the chip's twin: same words, same size, riding the
-           pointer from wherever the hand took hold. The chip stays behind
-           as the placeholder — dimmed by its class, never clipped. */
-        const chipRect = candidate.chip.getBoundingClientRect()
-        const ghost = candidate.chip.cloneNode(true) as HTMLElement
-        ghost.removeAttribute("data-workspace-tab-id")
-        ghost.setAttribute("aria-hidden", "true")
-        ghost.classList.add("workspace-drag-ghost")
-        ghost.classList.remove("workspace-tab--lifting")
-        ghost.style.width = `${chipRect.width}px`
-        ghost.style.height = `${chipRect.height}px`
-        document.body.appendChild(ghost)
-        candidate.ghost = ghost
-        setCarriedContextId(candidate.contextId)
-      }
-      event.preventDefault()
-      pointerPoint.current = { x: event.clientX, y: event.clientY }
-      moveGhost()
-      const target = workspaceTargetAt(event, candidate.contextId)
-      if (!sameWorkspaceTarget(workspaceDropTarget.current, target)) {
-        changeWorkspaceDropTarget(target)
-      }
-    }
-    const finishContextDrag = (event: PointerEvent) => {
-      const candidate = contextDragCandidate.current
-      if (candidate === null || event.pointerId !== candidate.pointerId) return
-      const wasDragging = candidate.dragging
-      const target = workspaceDropTarget.current
-      const tree = workspaceTreeRef.current
-      clearContextDrag()
-      /* Let go past the window's edge: the tab becomes a window of its own
-         where the hand opened. Inside, the tree takes it as ever. */
-      if (
-        wasDragging &&
-        droppedOutsideViewport(
-          { x: event.clientX, y: event.clientY },
-          { width: window.innerWidth, height: window.innerHeight },
-        )
-      ) {
-        detachContextRef.current(candidate.contextId, {
-          x: event.screenX,
-          y: event.screenY,
-        })
-        return
-      }
-      if (wasDragging && target !== null && tree !== null) {
-        const next =
-          target.kind === "edge"
-            ? splitTileAt(tree, candidate.contextId, target.path, target.edge, {
-                width: target.rect.width,
-                height: target.rect.height,
-              })
-            : placeTab(
-                tree,
-                candidate.contextId,
-                target.path,
-                target.beforeTabId,
-              )
-        if (next !== null && next !== tree) setWorkspaceTree(next)
-        if (next !== null) setWorkspaceActiveContext(candidate.contextId)
-      }
-    }
-    const cancelContextDrag = (event: PointerEvent) => {
-      const candidate = contextDragCandidate.current
-      if (candidate === null || event.pointerId !== candidate.pointerId) return
-      clearContextDrag()
-    }
-    /* Escape lets go without taking: the ghost glides home and the tree
-       stands as it stood. */
-    const keyCancel = (event: KeyboardEvent) => {
-      if (
-        event.key === "Escape" &&
-        contextDragCandidate.current?.dragging === true
-      ) {
-        event.preventDefault()
-        clearContextDrag()
-      }
-    }
-    window.addEventListener("keydown", keyCancel)
-    const stopListening = listenForDrag({
-      move: moveContextDrag,
-      finish: finishContextDrag,
-      cancel: cancelContextDrag,
-      blur: clearContextDrag,
-    })
-    return () => {
-      window.removeEventListener("keydown", keyCancel)
-      stopListening()
-    }
-  }, [])
-
   /* ————— the rehearsal's glide (FLIP) —————
      Consumes the gesture's snapshot after React commits the new shape:
-     every region glides from where it stood to where it landed, and every
-     card the same, in the one effect and off the one clock. The same
-     elements serve the rail, so folders glide down there with the one
-     mechanism. A commit with no snapshot — the ordinary case — costs two
-     ref checks and nothing else. */
+     every card glides from where it stood to where it landed, in the one
+     effect and off the one clock. A commit with no snapshot — the ordinary
+     case — costs two ref checks and nothing else. */
   useLayoutEffect(() => {
     const capturedCards = cardGlideCapture.current
-    if (capturedCards !== null) {
-      cardGlideCapture.current = null
-      /* Every card in the group glides, the dragged one included: the hand
-         is carrying the preview, not the card, so the card rides its
-         rehearsed slot like any of its neighbours. */
-      for (const [element, before] of capturedCards) {
-        if (typeof element.animate === "function") glideInto(element, before)
-      }
-    }
-    const captured = glideCapture.current
-    if (captured === null) return
-    glideCapture.current = null
-    for (const element of boardRegions()) {
-      const id = element.dataset.contextId
-      if (id === undefined || typeof element.animate !== "function") continue
-      const before = captured.get(id)
-      if (before === undefined) continue
-      glideInto(element, before)
+    if (capturedCards === null) return
+    cardGlideCapture.current = null
+    /* Every card in the group glides, the dragged one included: the hand
+       is carrying the preview, not the card, so the card rides its
+       rehearsed slot like any of its neighbours. */
+    for (const [element, before] of capturedCards) {
+      if (typeof element.animate === "function") glideInto(element, before)
     }
   })
-
-  const beginContextDrag = (
-    event: ReactPointerEvent<HTMLElement>,
-    contextId: string,
-  ) => {
-    if (
-      event.button !== 0 ||
-      contextDragCandidate.current !== null ||
-      dragCandidate.current !== null
-    ) {
-      return
-    }
-    /* Cancelling the pointerdown suppresses the compatibility mouse events,
-       so the browser never starts a text selection under the drag — WebKit
-       otherwise grows one from the handle into whatever the sweep crosses. */
-    event.preventDefault()
-    const chip = event.currentTarget.closest<HTMLElement>(
-      "[data-workspace-tab-id]",
-    )
-    if (chip === null) return
-    const grabbed = chip.getBoundingClientRect()
-    contextDragCandidate.current = {
-      pointerId: event.pointerId,
-      contextId,
-      startX: event.clientX,
-      startY: event.clientY,
-      chip,
-      grabX: event.clientX - grabbed.left,
-      grabY: event.clientY - grabbed.top,
-      ghost: null,
-      dragging: false,
-    }
-  }
-
-  /* ————— the fold's flight (FLIP) —————
-     The morph is the elements themselves moving: on open, every column is
-     measured where it stands, the layout folds, and each region plays from
-     its column rect to its rail rect while the opened card grows from its
-     miniature onto the stage's card; close reverses and lands on the origin
-     card. Rects are captured by whoever changes the mode and consumed by one
-     layout effect after React commits the other layout — before paint, so
-     nothing flashes at its destination first. Reduced motion captures
-     nothing and the change is instant. */
-  const morphCapture = useRef<{
-    readonly regions: ReadonlyMap<string, DOMRect>
-    /** Absent when the card itself was not on screen to be measured — the
-     *  regions still fly, the card simply has nowhere to fly from. */
-    readonly card?: DOMRect
-    readonly cardSessionId: string
-  } | null>(null)
-
-  const captureMorph = (cardSessionId: string, cardSelector: string) => {
-    const board = boardElement.current
-    if (
-      board === null ||
-      reducedMotionIsRequested()
-    ) {
-      return
-    }
-    const regions = new Map<string, DOMRect>()
-    for (const element of board.querySelectorAll<HTMLElement>(
-      ".context-region",
-    )) {
-      const id = element.dataset.contextId
-      if (id !== undefined) regions.set(id, element.getBoundingClientRect())
-    }
-    const card =
-      board.querySelector<HTMLElement>(cardSelector)?.getBoundingClientRect()
-    morphCapture.current = {
-      regions,
-      cardSessionId,
-      ...(card === undefined ? {} : { card }),
-    }
-  }
 
   const openFocus = (contextId: string, sessionId: string) => {
     /* One attachment key has one owner: a floating window still holding this
        session hands it back before the stage mounts its own panel — the
        window's detach is issued on unmount, ahead of the stage's attach. */
     attachmentWindows.current?.handBack(sessionId)
-    if (focus === null) captureMorph(sessionId, boardCardSelector(sessionId))
     placeFocus({ contextId, sessionId })
   }
 
@@ -2119,9 +1607,6 @@ export function TendApp({
   })
 
   const closeFocus = () => {
-    if (focus?.sessionId !== undefined) {
-      captureMorph(focus.sessionId, ".stage__terminal")
-    }
     placeFocus(null)
   }
   const closeFocusRef = useRef(closeFocus)
@@ -2133,7 +1618,7 @@ export function TendApp({
     phone,
     focusContextId: focus?.contextId ?? null,
     focusSessionId: focus?.sessionId ?? null,
-    workspaceActive: workspace.active,
+    workspaceActive: phoneContextOf(workspace.active),
     contextsById,
     focusedContext,
     focusedSession,
@@ -2146,139 +1631,7 @@ export function TendApp({
   /* The staged session's whiteboards, for the bar's press and the screen. */
   const focusedBoards = focusedSession?.conversation?.boards
   const focusedBoardIds = focusedBoards === undefined ? [] : Object.keys(focusedBoards)
-  const boardWorkspaceOpen =
-    focusedSession?.conversation !== undefined &&
-    focusedBoardIds.length > 0 &&
-    !preferences.closedBoardSessionIds.has(focusedSession.id)
-  const toggleBoardWorkspace = () => {
-    if (focusedSession?.conversation === undefined) return
-    const sessionId = focusedSession.id
-    setBoardStartFailure(undefined)
-    if (boardWorkspaceOpen) {
-      closeBoardWorkspace(sessionId)
-      return
-    }
-    openBoardWorkspace(sessionId)
-    if (focusedBoardIds.length > 0 || startingBoardFor === sessionId) return
-    setStartingBoardFor(sessionId)
-    startBoard(client, sessionId).done.then(
-      () =>
-        setStartingBoardFor((standing) =>
-          standing === sessionId ? undefined : standing,
-        ),
-      (error: unknown) => {
-        setStartingBoardFor((standing) => (standing === sessionId ? undefined : standing))
-        setBoardStartFailure({
-          sessionId,
-          message:
-            error instanceof Error && error.message.length > 0 ? error.message : "refused",
-        })
-      },
-    )
-  }
-
   const focusOpen = focus !== null
-  /* Each element's standing flight, so a reversal mid-air cancels it: a
-     finished first flight must not clear the inline elevation out from
-     under a second still flying. */
-  const standingFlights = useRef(new WeakMap<HTMLElement, Animation>())
-  /* Every flight in the air, across effect runs: the shell wears
-     `board-scroll--flight` while any stand, which is what tells the rail
-     and the stage to hold their clipping open (a rail would swallow a
-     column flying in from its Board spot; the stage's scroll axis would
-     shear the card growing out from under the rail's edge). A Set rather
-     than a counter so a flight whose element left the tree — the stage
-     card unmounts when a close lands mid-open — can be found and swept. */
-  const airborneFlights = useRef(new Set<Animation>())
-  useLayoutEffect(() => {
-    const pending = morphCapture.current
-    morphCapture.current = null
-    if (pending === null) return
-    const board = boardElement.current
-    if (board === null) return
-    /* A reversal replaces each element's flight through the WeakMap below,
-       but an element that unmounted mid-air (the stage card on close) left
-       its flight with no one to land it: sweep those before the new
-       flights count. Cancel fires their landing. */
-    for (const flight of airborneFlights.current) {
-      const target = (flight.effect as KeyframeEffect | null)?.target
-      if (!(target instanceof Element) || !target.isConnected) flight.cancel()
-    }
-    const play = (element: HTMLElement, from: DOMRect, layer: string) => {
-      if (typeof element.animate !== "function") return
-      standingFlights.current.get(element)?.cancel()
-      const to = element.getBoundingClientRect()
-      const dx = from.left - to.left
-      const dy = from.top - to.top
-      if (
-        dx === 0 &&
-        dy === 0 &&
-        from.width === to.width &&
-        from.height === to.height
-      ) {
-        return
-      }
-      /* Elevated and clipped for the flight only: a region crossing the
-         stage must ride above it, and a body mid-resize must not spill. */
-      element.style.position = "relative"
-      element.style.zIndex = layer
-      element.style.overflow = "hidden"
-      const flight = element.animate(
-        [
-          {
-            transform: `translate(${dx}px, ${dy}px)`,
-            width: `${from.width}px`,
-            height: `${from.height}px`,
-          },
-          {
-            transform: "none",
-            width: `${to.width}px`,
-            height: `${to.height}px`,
-          },
-        ],
-        { duration: 340, easing: FLIGHT_EASING },
-      )
-      airborneFlights.current.add(flight)
-      board.classList.add("board-scroll--flight")
-      standingFlights.current.set(element, flight)
-      const land = () => {
-        /* Every flight lands exactly once (finish or cancel), so it leaves
-           the air unconditionally; the inline sweep below stays with the
-           element's CURRENT flight only — a cancelled one's landing runs
-           after its replacement has already elevated the element. */
-        airborneFlights.current.delete(flight)
-        if (airborneFlights.current.size === 0) {
-          board.classList.remove("board-scroll--flight")
-        }
-        if (standingFlights.current.get(element) !== flight) return
-        standingFlights.current.delete(element)
-        element.style.position = ""
-        element.style.zIndex = ""
-        element.style.overflow = ""
-      }
-      flight.addEventListener("finish", land)
-      flight.addEventListener("cancel", land)
-    }
-    for (const element of board.querySelectorAll<HTMLElement>(
-      ".context-region",
-    )) {
-      const from = pending.regions.get(element.dataset.contextId ?? "")
-      if (from !== undefined) play(element, from, "30")
-    }
-    if (pending.card !== undefined) {
-      /* Open grows the terminal's room out of the miniature — the card you
-         open becomes the screen it was standing for; close shrinks it back
-         onto the origin card, which is scrolled into reach. */
-      const target = board.querySelector<HTMLElement>(
-        focusOpen ? ".stage__terminal" : boardCardSelector(pending.cardSessionId),
-      )
-      if (target !== null) {
-        play(target, pending.card, "40")
-        if (!focusOpen) target.scrollIntoView({ block: "nearest" })
-      }
-    }
-  }, [focusOpen])
-
   /* Esc closes the fold — from anywhere except the places Esc already
      belongs: the terminal (a TUI's own key), a dialog or drawer (their own
      close), and the rename form and mail drawer. Those two stop the React
@@ -2308,14 +1661,14 @@ export function TendApp({
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [focusOpen])
 
-  /* The rail's copy of the staged session wears the selection. The class is
-     painted from here because the card is the kit's — the shell knows which
-     one is on stage, the kit does not, and a prop for it would put view
-     state on the kit's surface. Re-applied every render, before paint, so a
-     snapshot redraw rewriting className never flashes the mark off. */
+  /* The phone's copy of the staged session wears the selection. The class
+     is painted from here because the card is the kit's — the shell knows
+     which one is on stage, the kit does not, and a prop for it would put
+     view state on the kit's surface. Re-applied every render, before paint,
+     so a snapshot redraw rewriting className never flashes the mark off. */
   useLayoutEffect(() => {
     const board = boardElement.current
-    if (board === null) return
+    if (board === null || !phone) return
     for (const marked of board.querySelectorAll(".session-card--staged")) {
       marked.classList.remove("session-card--staged")
     }
@@ -2325,123 +1678,46 @@ export function TendApp({
       ?.classList.add("session-card--staged")
   })
 
-  /* The overview's scale: small enough that the whole wall — the widest
-     Board row included — stands inside the viewport, and the shift that
-     centers what is left. scrollWidth/scrollHeight are layout numbers, so a
-     scale still standing from the last opening never bends the measure.
-     Measured when the wall opens, not continuously: a snapshot redraw
-     mid-overview re-running the number would swim under the eye. */
-  const [overviewShift, setOverviewShift] = useState(0)
-  useLayoutEffect(() => {
-    if (!overviewOpen) return
-    const board = boardElement.current
-    const wall = board?.querySelector<HTMLElement>(".context-board")
-    if (board == null || wall == null) return
-    const width = wall.scrollWidth || 1
-    const height = wall.scrollHeight || 1
-    const scale = Math.max(
-      0.1,
-      Math.min(
-        1,
-        (board.clientWidth - 48) / width,
-        (board.clientHeight - 48) / height,
-      ),
-    )
-    setOverviewScale(scale)
-    setOverviewShift(Math.max(0, (board.clientWidth - width * scale) / 2))
-  }, [overviewOpen])
-
-  const activateWorkspaceContext = (contextId: string) => {
-    const tree = workspaceTreeRef.current
-    if (tree === null || !treeTabs(tree).includes(contextId)) return
-    const next = activateTab(tree, contextId)
-    if (next !== tree) setWorkspaceTree(next)
-    setWorkspaceActiveContext(contextId)
-  }
-
-  /* The picker stands open for one tile at a time, addressed by path; the
-     + it hangs from is kept so the menu can be measured against it. */
-  const [picker, setPicker] = useState<{
-    path: string
-    anchor: HTMLElement
-  } | null>(null)
-  const pickerTilePath = picker?.path ?? null
-  useEffect(() => {
-    if (pickerTilePath === null) return
-    const dismiss = (event: PointerEvent) => {
-      const target =
-        event.target instanceof HTMLElement ? event.target : null
-      if (
-        target?.closest(".workspace-tab-add, .workspace-tab-picker") === null
-      ) {
-        setPicker(null)
-      }
-    }
-    window.addEventListener("pointerdown", dismiss)
-    return () => window.removeEventListener("pointerdown", dismiss)
-  }, [pickerTilePath])
-  const togglePicker = (path: readonly number[], anchor: HTMLElement) =>
-    setPicker((current) =>
-      current?.path === path.join(".")
-        ? null
-        : { path: path.join("."), anchor },
-    )
-  const addContextToTile = (contextId: string, path: readonly number[]) => {
-    setPicker(null)
-    const tree = workspaceTreeRef.current
-    if (tree === null) return
-    const next = placeTab(tree, contextId, path)
-    if (next !== null && next !== tree) setWorkspaceTree(next)
-    setWorkspaceActiveContext(contextId)
-  }
-  const closeWorkspaceTab = (contextId: string) => {
-    const tree = workspaceTreeRef.current
-    if (tree === null) return
-    const next = closeTab(tree, contextId)
-    setWorkspaceTree(next)
-    /* A closed active tab hands the front of its tile to a neighbour; a
-       closed inactive tab leaves the standing choice alone. */
-    if (workspace.active === contextId) {
-      setWorkspaceActiveContext(
-        next === null ? null : treeTabs(next)[0] ?? null,
-      )
-    }
-  }
-
   /* ————— windows of their own —————
      A tab carried past the window's edge (or asked to, from its menu)
      opens as a window showing that context alone; a worker's board the
      same. A context tab leaves the strip while its window stands and
      returns when it closes. Carrying a board out puts its main workspace
-     away; the app-bar pen, never a window lifecycle event, opens it again.
+     away; the session's own board verb, never a window lifecycle event,
+     opens it again.
      The board remembers every window it carried out, so a quit reopens
      them. The shell's part sits behind the detached-window port; without
      one (a browser tab) nothing is offered. */
-  const [tabMenu, setTabMenu] = useState<{
-    readonly contextId: string
-    readonly anchor: HTMLElement
-  } | null>(null)
+  const closeWorkspaceTab = (contextId: string) => {
+    const tree = readBoardPreferences().workspace?.tree
+    if (tree === undefined) return
+    const next = closeTab(tree, pageTab(contextId))
+    setWorkspaceTree(next)
+    if (readBoardPreferences().workspace?.active === pageTab(contextId)) {
+      setWorkspaceActiveContext(next === null ? null : treeTabs(next)[0] ?? null)
+    }
+  }
   const { detachContext, carryBoard } = useOwnWindows({
     active: detached === undefined,
     snapshot,
     allContextIds,
     tabsOf: () => {
-      const tree = workspaceTreeRef.current
-      return tree === null ? null : treeTabs(tree)
+      const tree = readBoardPreferences().workspace?.tree
+      return tree === undefined ? null : treeTabs(tree)
     },
     closeTab: closeWorkspaceTab,
     returnTab: (contextId, held) => {
-      const tree = workspaceTreeRef.current
-      if (tree === null) {
-        setWorkspaceTree({ kind: "tile", tabs: [contextId], active: contextId })
+      const tree = readBoardPreferences().workspace?.tree
+      const tab = pageTab(contextId)
+      if (tree === undefined) {
+        setWorkspaceTree({ kind: "tile", tabs: [tab], active: tab })
       } else if (!held) {
-        const next = placeTab(tree, contextId, firstTilePath(tree))
+        const next = placeTab(tree, tab, firstTilePath(tree))
         if (next !== null) setWorkspaceTree(next)
       }
-      setWorkspaceActiveContext(contextId)
+      setWorkspaceActiveContext(tab)
     },
   })
-  detachContextRef.current = detachContext
   const detachBoard = (
     sessionId: string,
     boardId: string,
@@ -2449,149 +1725,15 @@ export function TendApp({
   ) => {
     void carryBoard({ sessionId, boardId }, screen)
   }
-  /* The first placement of an empty workspace: the invite's own picker. */
-  const [inviteAnchor, setInviteAnchor] = useState<HTMLElement | null>(null)
-  const beginWorkspace = (contextId: string) => {
-    setPicker(null)
-    setWorkspaceTree({ kind: "tile", tabs: [contextId], active: contextId })
-    setWorkspaceActiveContext(contextId)
-  }
-
-  /* Search jumps, it never filters: a query lists contexts by name, and
-     choosing one brings its tab forward — placing it first when it has
-     never been placed. */
-  const jumpQuery = boardSearch.trim().toLowerCase()
-  const jumpMatches =
-    jumpQuery.length === 0
-      ? []
-      : orderedContexts.filter(
-          (context) =>
-            context.title.toLowerCase().includes(jumpQuery) ||
-            context.id.toLowerCase().includes(jumpQuery),
-        )
-  const [jumpOpen, setJumpOpen] = useState(false)
-  const jumpTo = (contextId: string) => {
-    setJumpOpen(false)
-    setBoardSearch("")
-    const tree = workspaceTreeRef.current
-    if (tree === null) {
-      beginWorkspace(contextId)
-      return
-    }
-    if (treeTabs(tree).includes(contextId)) {
-      activateWorkspaceContext(contextId)
-      return
-    }
-    /* Never placed: land it in the first tile and stand it in front. */
-    const next = placeTab(tree, contextId, firstTilePath(tree))
-    if (next !== null && next !== tree) setWorkspaceTree(next)
-    setWorkspaceActiveContext(contextId)
-  }
-
-  /* F9 zooms the one tree out and back. ⌘1..9 and Ctrl+Tab speak only to
-     the active tile's own bar — a mux chord never jumps through a sibling
-     tile. Surfaces that own keys keep them, exactly like the focus fold. */
-  const activeTileTabsKey = activeTileTabs.join("\u0000")
-  const activeTileTabId = activeTile?.active ?? null
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return
-      const owned =
-        event.target instanceof HTMLElement &&
-        event.target.closest(
-          ".terminal-panel, input, textarea, select, .dialog-layer, .archived-sessions",
-        ) !== null
-      if (event.key === "F9") {
-        /* The wall reads the whole collection; inside the fold it would be
-           a picture of a rail. */
-        if (owned || focus !== null) return
-        event.preventDefault()
-        setOverviewOpen((open) => !open)
-        return
-      }
-      /* ⌘\ folds the rail away and back — only inside the fold, where
-         there is a rail to fold. */
-      if (
-        (event.metaKey || event.ctrlKey) &&
-        !event.shiftKey &&
-        !event.altKey &&
-        event.key === "\\" &&
-        focus !== null
-      ) {
-        event.preventDefault()
-        setRailFolded(readBoardPreferences().railFolded !== true)
-        return
-      }
-      if (overviewOpen) {
-        if (event.key === "Escape" && !owned) {
-          event.preventDefault()
-          setOverviewOpen(false)
-        }
-        return
-      }
-      if (owned) return
-      const ids =
-        activeTileTabsKey.length === 0 ? [] : activeTileTabsKey.split("\u0000")
-      if (
-        (event.metaKey || event.ctrlKey) &&
-        !event.shiftKey &&
-        !event.altKey &&
-        /^[1-9]$/.test(event.key)
-      ) {
-        const id = ids[Number(event.key) - 1]
-        if (id === undefined) return
-        event.preventDefault()
-        activateWorkspaceContext(id)
-        return
-      }
-      if (event.ctrlKey && event.key === "Tab") {
-        if (ids.length === 0) return
-        const at = Math.max(0, ids.indexOf(activeTileTabId ?? ""))
-        const delta = event.shiftKey ? -1 : 1
-        const next = ids[(at + delta + ids.length) % ids.length]
-        if (next === undefined) return
-        event.preventDefault()
-        activateWorkspaceContext(next)
-      }
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-    /* activeTileTabsKey stands for the ids it joins. */
-  }, [focus, activeTileTabsKey, activeTileTabId, overviewOpen])
-
-  /* A press on the wall closes it and makes that tile current. Capture
-     phase with inner pointer-events off means no coordinate remapping is
-     needed through the scale. */
-  const pressOverviewTile = (event: ReactMouseEvent<HTMLElement>) => {
-    event.preventDefault()
-    event.stopPropagation()
-    const tileElement =
-      event.target instanceof HTMLElement
-        ? event.target.closest<HTMLElement>("[data-workspace-context-id]")
-        : null
-    setOverviewOpen(false)
-    const contextId = tileElement?.dataset.workspaceContextId
-    if (contextId === undefined) return
-    activateWorkspaceContext(contextId)
-    requestAnimationFrame(() => {
-      boardElement.current
-        ?.querySelector(
-          `.context-region[data-context-id="${escapeSelector(contextId)}"]`,
-        )
-        ?.scrollIntoView({ block: "nearest" })
-    })
-  }
-
   const affordancesFor = (context: TendBoardContext): SessionAffordances => ({
-    /* Opening a session is now the fold into focus: the Board becomes the
-       rail and the session takes the stage with its live terminal. The
-       floating-window machinery remains for the windows that already
-       exist, but nothing on the stage opens new ones — collapsing the rail
-       is the planned equivalent. */
+    /* Opening a session is the desktop's tab in the focused pane, and the
+       phone's fold into focus. The floating-window machinery remains for
+       the windows that already exist; neither screen opens new ones. */
     takeOver: (session) => {
       if (suppressedSessionOpen.current.delete(session.id)) return
       clearFailure(session.id)
-      openFocus(context.id, session.id)
+      if (phone) openFocus(context.id, session.id)
+      else shell.current?.openTab(sessionTab(session.id))
     },
     kill: (session) => {
       clearFailure(session.id)
@@ -2811,71 +1953,14 @@ export function TendApp({
     closeSettings()
   }
 
-  const beginWorkspaceDividerDrag = (
-    event: ReactPointerEvent<HTMLButtonElement>,
-    path: readonly number[],
-    index: number,
-    direction: "row" | "column",
-  ) => {
-    if (event.button !== 0) return
-    const tree = workspaceTreeRef.current
-    if (tree === null) return
-    let split: WorkspaceTree = tree
-    for (const childIndex of path) {
-      if (split.kind !== "split") return
-      const child = split.children[childIndex]
-      if (child === undefined) return
-      split = child.node
-    }
-    if (
-      split.kind !== "split" ||
-      split.children[index] === undefined ||
-      split.children[index + 1] === undefined
-    ) {
-      return
-    }
-    const bounds = event.currentTarget.parentElement?.getBoundingClientRect()
-    const across = direction === "row" ? bounds?.width : bounds?.height
-    if (across === undefined || across <= 0) return
-    const ratios = split.children.reduce((sum, child) => sum + child.ratio, 0)
-    const floor = direction === "row" ? TILE_MIN_WIDTH : TILE_MIN_HEIGHT
-    const minimumRatio = (floor / across) * ratios
-    const start = direction === "row" ? event.clientX : event.clientY
-    const pointerId = event.pointerId
-    event.preventDefault()
-    event.stopPropagation()
-
-    const move = (moveEvent: PointerEvent) => {
-      if (moveEvent.pointerId !== pointerId) return
-      moveEvent.preventDefault()
-      const point = direction === "row" ? moveEvent.clientX : moveEvent.clientY
-      const deltaRatio = ((point - start) / across) * ratios
-      const next = adjustDivider(
-        tree,
-        path,
-        index,
-        deltaRatio,
-        minimumRatio,
-      )
-      if (next !== tree) setWorkspaceTree(next)
-    }
-    const finish = (finishEvent: PointerEvent) => {
-      if (finishEvent.pointerId !== pointerId) return
-      window.removeEventListener("pointermove", move)
-      window.removeEventListener("pointerup", finish)
-      window.removeEventListener("pointercancel", finish)
-    }
-    window.addEventListener("pointermove", move, { passive: false })
-    window.addEventListener("pointerup", finish)
-    window.addEventListener("pointercancel", finish)
-  }
-
   const renderWorkspaceContext = (
     contextId: string,
     titleActionsHost?: HTMLElement | null,
     /** The phone at depth 1 has no tab row: the region prints its own
      *  title bar, the way it does in the rail. */
     ownHeader?: boolean,
+    /** The shell's stage for this page; the phone lends its own. */
+    stage?: RegionStage,
   ): ReactNode => {
     const wholeContext = contextsInCardOrder.get(contextId)
     if (wholeContext === undefined) return null
@@ -2906,6 +1991,7 @@ export function TendApp({
         /* Only the rail folds: a tab holds its region open, whatever the
            person once stacked on the old board. */
         collapsed={
+          phone &&
           focus !== null &&
           (width === "stub" || preferences.collapsedContextIds.has(context.id))
         }
@@ -2924,376 +2010,12 @@ export function TendApp({
           ? {}
           : { releaseRefusal: releaseRefusals[context.id] })}
         onRelease={releaseContext}
-        stage={stageFor(context.id)}
-        rail={ownHeader ?? focus !== null}
+        stage={stage ?? stageFor(context.id)}
+        rail={ownHeader ?? false}
         {...(titleActionsHost === undefined ? {} : { titleActionsHost })}
       />
     )
   }
-
-  /* The slot at the right end of each tile's row that the active region's
-     + portals into. One element per tile, kept by the tile's path; the
-     callback ref is minted once per path so React never churns it, and a
-     changed element re-renders so the portal lands. */
-  const titleActionsHosts = useRef(new Map<string, HTMLElement>())
-  const titleActionsHostRefs = useRef(
-    new Map<string, (element: HTMLElement | null) => void>(),
-  )
-  const [, hostsChanged] = useState(0)
-  const titleActionsHostRef = (pathKey: string) => {
-    const known = titleActionsHostRefs.current.get(pathKey)
-    if (known !== undefined) return known
-    const ref = (element: HTMLElement | null) => {
-      const hosts = titleActionsHosts.current
-      if ((hosts.get(pathKey) ?? null) === element) return
-      if (element === null) hosts.delete(pathKey)
-      else hosts.set(pathKey, element)
-      hostsChanged((tick) => tick + 1)
-    }
-    titleActionsHostRefs.current.set(pathKey, ref)
-    return ref
-  }
-
-  const renderWorkspaceNode = (
-    node: WorkspaceTree,
-    path: readonly number[] = [],
-  ): ReactNode => {
-    if (node.kind === "split") {
-      return (
-        <div
-          className={`workspace-split workspace-split--${node.direction}`}
-          data-workspace-split-path={path.join(".")}
-        >
-          {node.children.flatMap((child, index) => [
-            <div
-              className="workspace-split__child"
-              key={`child-${index}`}
-              style={{ flexGrow: child.ratio } as CSSProperties}
-            >
-              {renderWorkspaceNode(child.node, [...path, index])}
-            </div>,
-            ...(index === node.children.length - 1
-              ? []
-              : [
-                  <button
-                    type="button"
-                    className="workspace-divider"
-                    aria-label={`Resize ${node.direction === "row" ? "columns" : "rows"}`}
-                    aria-orientation={
-                      node.direction === "row" ? "vertical" : "horizontal"
-                    }
-                    key={`divider-${index}`}
-                    onPointerDown={(event) =>
-                      beginWorkspaceDividerDrag(
-                        event,
-                        path,
-                        index,
-                        node.direction,
-                      )
-                    }
-                  />,
-                ]),
-          ])}
-        </div>
-      )
-    }
-    const active = node.tabs.includes(node.active) ? node.active : node.tabs[0]!
-    const activeContext = contextsInCardOrder.get(active)
-    const pathKey = path.join(".")
-    const dropHere =
-      workspaceDropIndicator !== null &&
-      workspaceDropIndicator.path.join(".") === pathKey
-        ? workspaceDropIndicator
-        : null
-    const pickerOpenHere = pickerTilePath === pathKey
-    return (
-      <section
-        className={`workspace-tile${
-          path.length === 0 ? " workspace-tile--root" : ""
-        }${
-          path.every((index) => index === 0)
-            ? " workspace-tile--window-origin"
-            : ""
-        }${dropHere?.kind === "center" ? " workspace-tile--drop-center" : ""}`}
-        data-workspace-tile-path={pathKey}
-        data-workspace-context-id={active}
-      >
-        <div
-          className="workspace-tile__tabs"
-          role="tablist"
-          data-tauri-drag-region
-        >
-          {node.tabs.flatMap((contextId, index) => {
-            const context = contextsInCardOrder.get(contextId)
-            if (context === undefined) return null
-            const fire = attentionToneOf(context)
-            return [
-              dropHere?.kind === "center" &&
-              dropHere.beforeTabId === contextId ? (
-                <span
-                  className="workspace-drop-caret"
-                  aria-hidden="true"
-                  key={`caret-${contextId}`}
-                />
-              ) : null,
-              <div
-                role="tab"
-                aria-selected={contextId === active}
-                tabIndex={0}
-                className={`workspace-tab${
-                  contextId === active ? " workspace-tab--active" : ""
-                }${
-                  carriedContextId === contextId
-                    ? " workspace-tab--lifting"
-                    : ""
-                }`}
-                title={
-                  index < 9 ? `${context.title} (⌘${index + 1})` : context.title
-                }
-                data-workspace-tab-id={contextId}
-                key={contextId}
-                onClick={() => activateWorkspaceContext(contextId)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault()
-                    activateWorkspaceContext(contextId)
-                  }
-                }}
-                onPointerDown={(event) => beginContextDrag(event, contextId)}
-                onContextMenu={(event) => {
-                  if (detached !== undefined || detachedWindowPort() === null) return
-                  event.preventDefault()
-                  setTabMenu({ contextId, anchor: event.currentTarget })
-                }}
-              >
-                {fire === undefined ? null : (
-                  <span
-                    className={`tend-fire tend-fire--${fire}`}
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="workspace-tab__title">{context.title}</span>
-                <span className="workspace-tab__count">
-                  {context.sessions.length}
-                </span>
-                {detached !== undefined ? null : (
-                  <button
-                    type="button"
-                    className="workspace-tab__close"
-                    aria-label={`Close ${context.title}`}
-                    title="Close tab"
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      closeWorkspaceTab(contextId)
-                    }}
-                    onPointerDown={(event) => event.stopPropagation()}
-                  >
-                    <X size={11} strokeWidth={2.2} aria-hidden="true" />
-                  </button>
-                )}
-              </div>,
-            ]
-          })}
-          {dropHere?.kind === "center" && dropHere.beforeTabId === undefined ? (
-            <span className="workspace-drop-caret" aria-hidden="true" />
-          ) : null}
-          {tabMenu === null || !node.tabs.includes(tabMenu.contextId) ? null : (
-            <FloatingMenu
-              anchor={tabMenu.anchor}
-              className="workspace-tab-picker"
-              label={`${contextsInCardOrder.get(tabMenu.contextId)?.title ?? tabMenu.contextId} tab`}
-              minWidth={200}
-            >
-              <button
-                type="button"
-                role="menuitem"
-                className="workspace-tab-picker__item"
-                onClick={() => {
-                  const { contextId } = tabMenu
-                  setTabMenu(null)
-                  closeWorkspaceTab(contextId)
-                }}
-              >
-                <X size={13} aria-hidden="true" />
-                <span className="workspace-tab-picker__title">Close tab</span>
-              </button>
-            </FloatingMenu>
-          )}
-          {/* The windows carried out of this one, marked at the strip's end:
-              a press brings each forward. */}
-          {path.length === 0
-            ? detachedWindows.flatMap((memory) => {
-                const { subject } = memory
-                /* A context window wears the context's title; a window of
-                   boards wears "<board> — <worker>" for one, and counts
-                   them beyond that. */
-                let title: string | undefined
-                if (subject.kind === "context") {
-                  title = contextsInCardOrder.get(subject.contextId)?.title
-                } else {
-                  const sessions = snapshot?.contexts.flatMap((context) => context.sessions) ?? []
-                  const first = subject.boards[0]
-                  const session = sessions.find((candidate) => candidate.id === first?.sessionId)
-                  if (first !== undefined && session !== undefined) {
-                    const board = session.conversation?.boards?.[first.boardId]
-                    const rest = subject.boards.length - 1
-                    title = `${board?.name ?? first.boardId}${rest > 0 ? ` +${rest}` : ""} — ${titleOf(session)}`
-                  }
-                }
-                if (title === undefined) return []
-                return [
-                  <button
-                    type="button"
-                    key={`detached-${detachedWindowLabel(subject)}`}
-                    className="tend-chip inline-flex h-[30px] cursor-pointer items-center gap-1.5 border-dashed"
-                    title={`${title} is in its own window — bring it forward`}
-                    aria-label={`${title} in its own window`}
-                    onClick={() => {
-                      void detachedWindowPort()?.open(subject, memory.frame)
-                    }}
-                  >
-                    <AppWindow size={12} aria-hidden="true" />
-                    <span className="workspace-tab__title">{title}</span>
-                  </button>,
-                ]
-              })
-            : null}
-          {unplacedContexts.length === 0 ? null : (
-            <div className="workspace-tab-add">
-              {/* A ghost tab: the shape of another tab, drawn dashed — this
-                  + makes a tab, and looks like one. */}
-              <button
-                type="button"
-                className="inline-flex h-[30px] w-[34px] flex-none cursor-pointer items-center justify-center rounded-control border border-dashed border-line bg-transparent p-0 text-muted transition-colors hover:text-ink"
-                aria-label="Add a context"
-                title="Add a context"
-                aria-expanded={pickerOpenHere}
-                onClick={(event) => togglePicker(path, event.currentTarget)}
-              >
-                <Plus size={13} strokeWidth={2.2} aria-hidden="true" />
-              </button>
-              {pickerOpenHere ? null : (
-                <span className="workspace-tab-add__badge" aria-hidden="true">
-                  {unplacedContexts.length}
-                </span>
-              )}
-            </div>
-          )}
-          {pickerOpenHere && unplacedContexts.length > 0 ? (
-            <FloatingMenu
-              anchor={picker!.anchor}
-              className="workspace-tab-picker"
-              label="Add a context to this tile"
-            >
-              {unplacedContexts.map((context) => {
-                const fire = attentionToneOf(context)
-                return (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="workspace-tab-picker__item"
-                    key={context.id}
-                    onClick={() => addContextToTile(context.id, path)}
-                  >
-                    <span className="workspace-tab-picker__title">
-                      {fire === undefined ? null : (
-                        <span
-                          className={`tend-fire tend-fire--${fire}`}
-                          aria-hidden="true"
-                        />
-                      )}
-                      {context.title}
-                    </span>
-                    <span className="workspace-tab__count">
-                      {context.sessions.length}
-                    </span>
-                  </button>
-                )
-              })}
-            </FloatingMenu>
-          ) : null}
-          {/* The row's right end: what the tab does not say about the active
-              region — a version waiting to load, where the context is held,
-              and the region's own +, worded. */}
-          {activeContext === undefined ? null : (
-            <span className="ml-auto inline-flex flex-none items-center gap-2 pl-2">
-              {activeContext.pendingVersion === null ? null : (
-                <span className="tend-chip tend-chip--warning">outdated</span>
-              )}
-              {machinePins.get(active) === undefined ? null : (
-                <MachinePin
-                  pin={machinePins.get(active)!}
-                  title={activeContext.title}
-                  liveSessions={
-                    activeContext.sessions.filter((session) => session.alive)
-                      .length
-                  }
-                  unreachable={isUnreachable(activeContext)}
-                  releasing={releasingContextIds.has(active)}
-                  {...(releaseRefusals[active] === undefined
-                    ? {}
-                    : { refusal: releaseRefusals[active] })}
-                  onRelease={() => releaseContext(active)}
-                />
-              )}
-              <span
-                ref={titleActionsHostRef(pathKey)}
-                data-look="worded"
-                data-title-actions-for={active}
-                className="inline-flex items-center gap-2 empty:hidden"
-              />
-            </span>
-          )}
-        </div>
-        <div className="workspace-tile__regions">
-          {node.tabs.map((contextId) => (
-            <div
-              className={`workspace-tile__region${
-                contextId === active
-                  ? " workspace-tile__region--active"
-                  : " workspace-tile__region--inactive"
-              }`}
-              data-workspace-region-id={contextId}
-              key={contextId}
-            >
-              {renderWorkspaceContext(
-                contextId,
-                contextId === active
-                  ? (titleActionsHosts.current.get(pathKey) ?? null)
-                  : undefined,
-              )}
-            </div>
-          ))}
-        </div>
-      </section>
-    )
-  }
-
-  /* Only an edge split still paints an overlay — the half the tab would
-     take. A center drop is spoken by the caret in the bar and the tile's
-     own highlight, not a sheet of accent paper over the region. */
-  const workspaceDropStyle = (() => {
-    const target = workspaceDropIndicator
-    if (target === null || target.kind !== "edge") return undefined
-    const { left, top, width, height } = target.rect
-    return {
-      left: target.edge === "right" ? left + width / 2 : left,
-      top: target.edge === "bottom" ? top + height / 2 : top,
-      width:
-        target.edge === "left" || target.edge === "right" ? width / 2 : width,
-      height:
-        target.edge === "top" || target.edge === "bottom" ? height / 2 : height,
-    } as CSSProperties
-  })()
-
-  /* The rail's fold is a drawing preference; the fire it would have shown
-     is the strongest attention anywhere on the snapshot — a query or a
-     fold must not hide an alarm. */
-  const railFolded = preferences.railFolded === true
-  const railFire = (() => {
-    const tones = (snapshot?.contexts ?? []).map(attentionToneOf)
-    return tones.includes("critical") ? "critical" : tones.includes("warning") ? "warning" : undefined
-  })()
 
   /* The opened thing at working size, when something is open. One element
      for both readings of a selection — the session still on the snapshot,
@@ -3325,7 +2047,7 @@ export function TendApp({
         appearance={appearance}
         /* The phone draws a board on a screen of its own; its stage is the
            chat alone. */
-        boards={!phone && boardWorkspaceOpen}
+        boards={false}
         session={focusedSession}
         resolveSession={(id) =>
           snapshot?.contexts
@@ -3365,29 +2087,27 @@ export function TendApp({
       </TendViewProvider>
     )
 
-  return (
-    <div className={`tend-app${windowsOpen ? " tend-app--windows-open" : ""}`}>
-      <header
-        className="app-bar"
-        data-tauri-drag-region
-        inert={fullScreenTakeOver ? true : undefined}
-      >
-        {phone && phoneRoute.depth > 0 ? (
-          <Leaf className="brand__mark" aria-hidden="true" />
-        ) : (
-          <div className="brand" aria-label="Tend" data-tauri-drag-region>
-            <Leaf className="brand__mark" aria-hidden="true" />
-            <span className="brand__name">Tend</span>
-          </div>
-        )}
-        {/* A window of its own prints what it holds beside the leaf, and the
-            one press that folds it back into the board: closing the window
-            is what returns the tab. */}
+  /* The runtime the stage and a desk are lent: the session verbs the
+     cards speak, the context's own dispatcher. */
+  const runtimeFor = (context: TendBoardContext): TendViewRuntime => ({
+    context,
+    titleId: "stage-title",
+    affordances: affordancesFor(context),
+    openExternal: openExternalHref,
+    dispatch: (action, input) => client.dispatchAction(context.id, action, input),
+  })
+
+  /* ————— desktop: the Stage 2 shell ————— */
+  if (!phone) {
+    return (
+      <div className={`tend-app flex${windowsOpen ? " tend-app--windows-open" : ""}`}>
         {detached === undefined ? null : (
-          <>
-            <span className="app-bar__session" data-tauri-drag-region>
+          <div className="flex h-11 flex-none items-center gap-2 border-b border-line bg-paper-deep pl-[10px] pr-1" data-tauri-drag-region>
+            <Leaf className="brand__mark" aria-hidden="true" />
+            <span className="text-ui font-semibold text-ink" data-tauri-drag-region>
               {contextsById.get(detached.contextId)?.title ?? detached.contextId}
             </span>
+            <span className="flex-1" />
             <button
               className="app-bar__back"
               type="button"
@@ -3398,114 +2118,150 @@ export function TendApp({
               <AppWindow size={14} aria-hidden="true" />
               <span>Return</span>
             </button>
-          </>
+          </div>
         )}
-        {phone ? (
-          <PhoneAppBar
-            route={phoneRoute}
-            backLabel={walk.backLabel}
-            onBack={walk.back}
-            machine={
-              phoneRoute.depth === 1 ? machinePins.get(phoneRoute.contextId)?.pinned : undefined
-            }
-            session={focusedSession}
-            sessionName={focusedSessionName}
-            desk={focus?.desk}
-            boardIds={focusedBoardIds}
-            boardName={
-              phoneRoute.depth === 3 ? focusedBoards?.[phoneRoute.boardId]?.name : undefined
-            }
-            hand={phoneFace ?? phoneHand}
-            onOpenBoard={(id) => walk.openBoard(id, 2)}
-          />
-        ) : focus === null ? null : (
-          <>
-            <button
-              className="app-bar__back"
-              type="button"
-              aria-label="Back to Home"
-              title="Back to Home (Esc)"
-              onClick={closeFocus}
-            >
-              <ArrowLeft size={14} aria-hidden="true" />
-              <span>Home</span>
-            </button>
-            {/* The rail folds away so the stage takes the whole width. A
-                fire the rail would have shown rides the control while it is
-                folded — the fold never hides an alarm (standing law). */}
-            <button
-              type="button"
-              className="icon-button relative"
-              aria-label={railFolded ? "Show the rail" : "Hide the rail"}
-              title={`${railFolded ? "Show the rail" : "Hide the rail"} (⌘\\)`}
-              aria-pressed={railFolded}
-              onClick={() => setRailFolded(!railFolded)}
-            >
-              {railFolded ? (
-                <PanelLeftOpen size={14} aria-hidden="true" />
-              ) : (
-                <PanelLeftClose size={14} aria-hidden="true" />
-              )}
-              {railFolded && railFire !== undefined ? (
-                <span
-                  className={`tend-fire tend-fire--${railFire} absolute -top-0.5 -right-0.5`}
-                  data-rail-fire={railFire}
-                  aria-hidden="true"
+        <div className="flex min-h-0 min-w-0 flex-1" inert={fullScreenTakeOver ? true : undefined}>
+          <Shell
+            ref={shell}
+            rootRef={boardElement}
+            client={client}
+            state={state}
+            contexts={orderedContexts}
+            machinePins={machinePins}
+            {...(directorySuggestions === undefined ? {} : { directorySuggestions })}
+            reloading={reloadingContextIds}
+            onReload={(contextIds) => {
+              if (reloadBatch !== null || state.status !== "ready") return
+              setReloadFailure(null)
+              setReloadBatch({
+                targets: contextIds.flatMap((contextId) => {
+                  const context = snapshot?.contexts.find((candidate) => candidate.id === contextId)
+                  return context?.pendingVersion == null
+                    ? []
+                    : [{ contextId, expectedFingerprint: context.pendingVersion.fingerprint }]
+                }),
+              })
+            }}
+            releasing={releasingContextIds}
+            onRelease={releaseContext}
+            renderPage={(contextId, host, stage) => renderWorkspaceContext(contextId, host, false, stage)}
+            renderDesk={(contextId, key, stage) => {
+              const context = contextsInCardOrder.get(contextId)
+              return context === undefined ? null : (
+                <TendViewProvider runtime={runtimeFor(context)}>
+                  <DeskStage
+                    key={`${contextId}:${key}`}
+                    client={client}
+                    context={context}
+                    contexts={snapshot?.contexts ?? []}
+                    staged={key}
+                    stage={stage}
+                  />
+                </TendViewProvider>
+              )
+            }}
+            renderSession={(session, context, facts) => (
+              <TendViewProvider runtime={runtimeFor(context)}>
+                <Stage
+                  client={client}
+                  appearance={appearance}
+                  session={session}
+                  context={context}
+                  boards={facts.boards}
+                  resolveSession={(id) =>
+                    snapshot?.contexts
+                      .flatMap((candidate) => candidate.sessions)
+                      .find((candidate) => candidate.id === id)
+                  }
+                  contexts={snapshot?.contexts ?? []}
+                  onOpenSession={facts.onOpenSession}
+                  {...(detachedWindowPort() === null ? {} : { onCarryOutBoard: detachBoard })}
+                  visible={appVisible}
                 />
-              ) : null}
-            </button>
-            {/* The session's name, small, where a path would print: the
-                stage below is all terminal, so the name lives up here
-                instead of costing the terminal a line. */}
-            {focusedSession === undefined ? null : (
-              <span className="app-bar__session" data-tauri-drag-region>
-                {focusedSession.displayName.length > 0
-                  ? focusedSession.displayName
-                  : focusedSession.id}
-              </span>
+              </TendViewProvider>
             )}
-            {focusedSession?.conversation === undefined ? null : (
-              <>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label={boardWorkspaceOpen ? "Close board" : "Open board"}
-                  title={boardWorkspaceOpen ? "Close board" : "Open board"}
-                  aria-pressed={boardWorkspaceOpen}
-                  disabled={startingBoardFor === focusedSession.id}
-                  onClick={toggleBoardWorkspace}
-                >
-                  {boardWorkspaceOpen ? (
-                    <X size={16} aria-hidden="true" />
-                  ) : (
-                    <PenTool size={16} aria-hidden="true" />
-                  )}
-                </button>
-                {boardStartFailure?.sessionId !== focusedSession.id ? null : (
-                  <span className="app-bar__failure" role="alert">
-                    {boardStartFailure.message}
-                  </span>
-                )}
-              </>
-            )}
-            {/* A desk prints where it is: the context's name, then the key
-                it opened — the same small line a session's name takes. */}
-            {focus.desk === undefined ? null : (
-              <span className="app-bar__session" data-tauri-drag-region>
-                {focusedContext?.title ?? focus.contextId} · {focus.desk}
-              </span>
-            )}
-          </>
+            {...(detached === undefined && detachedWindowPort() !== null ? { onDetachContext: detachContext } : {})}
+            {...(detachedWindowPort() === null ? {} : { onCarryOutBoard: detachBoard })}
+            detachedSessionIds={detachedSessionIds}
+            {...(detachedTile === null ? {} : { fixed: { tree: detachedTile } })}
+            {...(shellInitial === undefined ? {} : { initial: shellInitial })}
+          />
+        </div>
+        {reloadFailure === null ? null : (
+          <span className="sr-only" role="alert">
+            {reloadFailure}
+          </span>
         )}
+        <SessionMoveTransitionLayer
+          snapshot={snapshot}
+          board={boardElement}
+          skipSessionIds={draggedSessionMoves}
+        />
+        <AttachmentWindowManager
+          ref={attachmentWindows}
+          client={client}
+          appearance={appearance}
+          appVisible={appVisible}
+          snapshot={snapshot}
+          onClosed={() => {}}
+          onWindowCountChange={(count) => setWindowsOpen(count > 0)}
+          onFullScreenChange={setFullScreenTakeOver}
+        />
+        {dragVisual === null ? null : (
+          <div
+            className="session-drag-preview"
+            role="status"
+            aria-label={`Moving ${dragVisual.title}`}
+            style={{
+              left: dragVisual.x + 14,
+              top: dragVisual.y + 14,
+              width: dragVisual.width,
+            }}
+          >
+            {dragVisual.title}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  /* ————— the phone: today's column, until slice 5 ————— */
+  return (
+    <div className={`tend-app${windowsOpen ? " tend-app--windows-open" : ""}`}>
+      <header
+        className="app-bar"
+        data-tauri-drag-region
+        inert={fullScreenTakeOver ? true : undefined}
+      >
+        {phoneRoute.depth > 0 ? (
+          <Leaf className="brand__mark" aria-hidden="true" />
+        ) : (
+          <div className="brand" aria-label="Tend" data-tauri-drag-region>
+            <Leaf className="brand__mark" aria-hidden="true" />
+            <span className="brand__name">Tend</span>
+          </div>
+        )}
+        <PhoneAppBar
+          route={phoneRoute}
+          backLabel={walk.backLabel}
+          onBack={walk.back}
+          machine={
+            phoneRoute.depth === 1 ? machinePins.get(phoneRoute.contextId)?.pinned : undefined
+          }
+          session={focusedSession}
+          sessionName={focusedSessionName}
+          desk={focus?.desk}
+          boardIds={focusedBoardIds}
+          boardName={
+            phoneRoute.depth === 3 ? focusedBoards?.[phoneRoute.boardId]?.name : undefined
+          }
+          hand={phoneFace ?? phoneHand}
+          onOpenBoard={(id) => walk.openBoard(id, 2)}
+        />
         {state.status === "unavailable" ? (
           <div className="connection-issue" role="alert">
             <span className="connection-issue__dot" aria-hidden="true" />
             <span>{state.issue.message}</span>
-            {/* Retry re-bootstraps and re-probes, which cannot change which
-                binary is on the far end — the same reason the ensure loop
-                deliberately stops retrying a skewed daemon. Offering it
-                beside a sentence that says to quit and reopen points at the
-                one action that will not work. */}
             {state.issue.code === "daemon-build-skew" ? null : (
               <button
                 className="quiet-icon-button"
@@ -3519,114 +2275,10 @@ export function TendApp({
             )}
           </div>
         ) : null}
-        {/* Search jumps, it never filters: matches are contexts by name,
-            and choosing one stands its tab in front — placing it first if
-            it has never been placed. */}
-        {phone ? null : (
-        <div className="board-search">
-          <label className="board-search__field">
-            <Search size={16} aria-hidden="true" />
-            <input
-              type="search"
-              aria-label="Search contexts"
-              placeholder="Search contexts"
-              value={boardSearch}
-              onInput={(event) => {
-                setBoardSearch(event.currentTarget.value)
-                setJumpOpen(true)
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && jumpMatches[0] !== undefined) {
-                  event.preventDefault()
-                  jumpTo(jumpMatches[0].id)
-                } else if (event.key === "Escape") {
-                  setJumpOpen(false)
-                  setBoardSearch("")
-                  event.currentTarget.blur()
-                }
-              }}
-              onFocus={() => setJumpOpen(true)}
-              onBlur={() => setJumpOpen(false)}
-            />
-          </label>
-          {jumpOpen && jumpQuery.length > 0 ? (
-            jumpMatches.length === 0 ? null : (
-              <div className="board-jump" role="listbox" aria-label="Matching contexts">
-                {jumpMatches.slice(0, 8).map((context) => (
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={false}
-                    className="board-jump__item"
-                    key={context.id}
-                    onPointerDown={(event) => {
-                      /* Down, not click: the input's blur would close
-                         the menu before a click ever landed. */
-                      event.preventDefault()
-                      jumpTo(context.id)
-                    }}
-                  >
-                    <span className="board-jump__title">{context.title}</span>
-                    <span className="workspace-tab__count">
-                      {context.sessions.length}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )
-          ) : null}
-        </div>
-        )}
-        {/* The phone's bar keeps Home's presses on Home: a context or a
-            stage gives the name the room. */}
-        {phone && phoneRoute.depth > 0 ? null : (
+        {phoneRoute.depth > 0 ? null : (
         <div className="app-bar__actions">
-          {/* The phone says which door it came through — the relay, or home. */}
-          {phone ? <LinkMark /> : null}
-          {phone ? null : (
-            <button
-              className="icon-button app-bar__action"
-              type="button"
-              aria-label="Workspace overview"
-              aria-pressed={overviewOpen}
-              title="Workspace overview (F9)"
-              disabled={focus !== null}
-              onClick={() => setOverviewOpen((open) => !open)}
-            >
-              <LayoutGrid size={15} strokeWidth={1.8} aria-hidden="true" />
-            </button>
-          )}
-          {pendingContexts.length === 0 && reloadBatch === null ? null : (
-            <button
-              ref={reloadButtonRef}
-              className="app-bar__reload-action app-bar__action"
-              type="button"
-              aria-label="Reload all contexts"
-              title="Reload all contexts"
-              disabled={state.status !== "ready" || reloadBatch !== null}
-              onClick={() => {
-                if (reloadBatch !== null) return
-                setReloadFailure(null)
-                setReloadBatch({
-                  targets: pendingContexts.map((context) => ({
-                    contextId: context.id,
-                    expectedFingerprint: context.pendingVersion!.fingerprint,
-                  })),
-                  restoreFocus: document.activeElement === reloadButtonRef.current,
-                })
-              }}
-            >
-              <RotateCcw size={15} strokeWidth={1.8} aria-hidden="true" />
-              <span>Reload all contexts</span>
-            </button>
-          )}
-          {reloadFailure === null ? null : (
-            <span className="app-bar__failure" role="alert">
-              {reloadFailure}
-            </span>
-          )}
+          <LinkMark />
           <button
-            ref={archiveButtonRef}
             className="icon-button app-bar__action app-bar__action--badged"
             type="button"
             aria-label="Archive"
@@ -3658,32 +2310,18 @@ export function TendApp({
       </header>
       <main
         ref={boardElement}
-        className={`board-scroll${
-          focus === null ? "" : " board-scroll--focus"
-        }${focus === null ? " board-scroll--workspace" : ""}${
-          overviewOpen && focus === null ? " board-scroll--overview" : ""
-        }`}
+        className={`board-scroll${focus === null ? "" : " board-scroll--focus"}`}
         aria-label="Home"
-        data-phone-depth={phone ? phoneRoute.depth : undefined}
+        data-phone-depth={phoneRoute.depth}
         inert={fullScreenTakeOver || staleSnapshot ? true : undefined}
         aria-disabled={staleSnapshot || undefined}
-        style={
-          overviewOpen && focus === null
-            ? ({
-                "--overview-scale": overviewScale,
-                "--overview-shift": `${overviewShift}px`,
-              } as CSSProperties)
-            : undefined
-        }
         onClickCapture={
           staleSnapshot
             ? (event) => {
                 event.preventDefault()
                 event.stopPropagation()
               }
-            : overviewOpen && focus === null
-              ? pressOverviewTile
-              : undefined
+            : undefined
         }
         onPointerDownCapture={
           staleSnapshot
@@ -3695,8 +2333,6 @@ export function TendApp({
         }
       >
         {snapshot === undefined ? (
-          /* The whole-window states stand centered, under the mark, the
-             way the empty board does. */
           <div
             className="board-empty"
             role={state.status === "connecting" ? "status" : undefined}
@@ -3716,7 +2352,7 @@ export function TendApp({
               tend.context.ts. Write one and it appears here.
             </p>
           </div>
-        ) : phone ? (
+        ) : (
           <PhoneColumn
             route={phoneRoute}
             tablet={tablet}
@@ -3732,93 +2368,8 @@ export function TendApp({
             renderContext={(id) => renderWorkspaceContext(id, undefined, true)}
             stage={stageOnBoard}
           />
-        ) : focus === null && workspaceTree === null ? (
-          /* The empty workspace: nothing placed yet. The invite is the
-             picker — take a context and the first tile stands up. */
-          <div className="workspace-invite">
-            <Leaf className="brand__mark board-empty__mark" aria-hidden="true" />
-            <h2 className="board-empty__title">An empty Home.</h2>
-            <p className="board-empty__hint">
-              Add a context as your first tab, then drag tabs to an edge to
-              split the space.
-            </p>
-            {orderedContexts.length === 0 ? (
-              <p className="board-empty__hint">No contexts to add yet.</p>
-            ) : (
-              <div className="workspace-invite__picker">
-                <button
-                  type="button"
-                  className="workspace-invite__add"
-                  aria-expanded={inviteAnchor !== null}
-                  onClick={(event) => {
-                    const anchor = event.currentTarget
-                    setInviteAnchor((open) => (open === null ? anchor : null))
-                  }}
-                >
-                  Add a context
-                </button>
-                {inviteAnchor === null ? null : (
-                  <FloatingMenu
-                    anchor={inviteAnchor}
-                    className="workspace-tab-picker"
-                    label="Add a first context"
-                  >
-                    {orderedContexts.map((context) => (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="workspace-tab-picker__item"
-                        key={context.id}
-                        onClick={() => {
-                          setInviteAnchor(null)
-                          beginWorkspace(context.id)
-                        }}
-                      >
-                        <span className="workspace-tab-picker__title">
-                          {context.title}
-                        </span>
-                        <span className="workspace-tab__count">
-                          {context.sessions.length}
-                        </span>
-                      </button>
-                    ))}
-                  </FloatingMenu>
-                )}
-              </div>
-            )}
-          </div>
-        ) : (
-          /* One shell, two states: the workspace whole, or the same region
-             elements folded into a rail beside the stage. The regions never
-             unmount between the two, which is what the morph flies on. */
-          <div className="board-shell" data-rail={focus !== null && railFolded ? "folded" : "shown"}>
-            <div
-              className="context-board"
-              /* Folded, not unmounted: the regions stay so the morph has
-                 something to fly on when the rail returns. */
-              style={focus !== null && railFolded ? { display: "none" } : undefined}
-            >
-              {workspaceTree === null ? null : (
-                <div className="workspace-tree">
-                  {renderWorkspaceNode(workspaceTree)}
-                </div>
-              )}
-            </div>
-            {stageOnBoard}
-          </div>
         )}
       </main>
-      {boardOverflowsRight && focus === null && !overviewOpen ? (
-        <div className="board-overflow-edge" aria-hidden="true" />
-      ) : null}
-      {workspaceDropIndicator?.kind !== "edge" ||
-      workspaceDropStyle === undefined ? null : (
-        <div
-          className="workspace-drop-indicator"
-          data-workspace-drop-edge={workspaceDropIndicator.edge}
-          style={workspaceDropStyle}
-        />
-      )}
       <SessionMoveTransitionLayer
         snapshot={snapshot}
         board={boardElement}
@@ -3982,8 +2533,6 @@ export function TendApp({
           {dragVisual.title}
         </div>
       )}
-      {/* No separate ghost for a context drag: the tab itself is carried,
-          preserving both its visible label and tab semantics. */}
       {settingsDraft === null ? null : (
         <div
           className="dialog-layer dialog-layer--settings"
@@ -4076,10 +2625,6 @@ export function TendApp({
                   suggest={directorySuggestions}
                 />
               </div>
-              {/* The phone: the daemon's network arm, governed from here
-                  (mobile §2). Reads and verbs ride the client's gateway
-                  port, never the settings save. */}
-              {phone ? null : <PhoneSettings gateway={client.gateway} />}
               {settingsSaveState.phase === "failed" ? (
                 <p className="settings-form__error" role="alert">
                   {settingsSaveState.message}

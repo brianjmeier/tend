@@ -1,0 +1,1213 @@
+/**
+ * The Stage 2 shell (h2): the sidebar beside a tree of panes, ⌘K, the
+ * keys, the drag that splits. One component owns the tree's edits and
+ * every verb; the pure laws are in `workspace-layout.ts`, `tab-id.ts`,
+ * `keys.ts`, `sidebar-model.ts`, `palette-index.ts`, `drag-target.ts`,
+ * `menus.ts`; the pieces are the kit's. The tree persists through
+ * `board-preferences.ts` like today's, the focused pane being the pane
+ * that holds `workspace.active`.
+ *
+ * What the app lends: how a context page, a desk and a session body are
+ * drawn (today's RegionView, DeskStage and Stage — slices 2–4 port them),
+ * the reload and release verbs it already runs, and the window ports.
+ */
+
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react"
+
+import {
+  closeBoardWorkspace,
+  openBoardWorkspace,
+  readBoardPreferences,
+  setContextCollapsed,
+  setRailFolded,
+  setWorkspaceActiveContext,
+  setWorkspaceTree,
+  subscribeBoardPreferences,
+} from "../board-preferences"
+import { startBoard } from "../boards/BoardCanvas"
+import type {
+  TendBoardContext,
+  TendBoardMachinePin,
+  TendBoardSession,
+  TendClientPort,
+  TendClientState,
+} from "../client"
+import type { DirectorySuggestionsPort } from "../directory-suggestions"
+import { openExternalHref } from "../external-links"
+import {
+  Banner,
+  Confirm,
+  cx,
+  FOCUS_RING,
+  Kbd,
+  Menu,
+  Press,
+  StateDot,
+  Toast,
+  type MenuItem,
+} from "../kit"
+import type { RegionStage } from "../tend-ui"
+import {
+  activateTab,
+  adjustDivider,
+  closeOtherTabs,
+  closeTab as closeTreeTab,
+  closeTile,
+  equalizeSplit,
+  firstTilePath,
+  neighbourTab,
+  placeTab,
+  pruneDeparted,
+  replaceActiveTab,
+  samePath,
+  splitTileWith,
+  tileAtPath,
+  tilePathContaining,
+  tilePaths,
+  treeTabs,
+  type SplitEdge,
+  type WorkspaceTree,
+} from "../workspace-layout"
+import { ArchivePage } from "./ArchivePage"
+import { CommandPalette } from "./CommandPalette"
+import { ContextPage } from "./ContextPage"
+import { splitWord, washRectOf, type DropTarget } from "./drag-target"
+import { homeLayout } from "./home-layout"
+import { escapesOwnedSurface, isEditable, shellCommandOf, type ShellCommand } from "./keys"
+import { closingVerbs, contextMenuItems, sessionMenuItems } from "./menus"
+import { paletteSections, type PaletteEntry } from "./palette-index"
+import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
+import { SessionPane } from "./SessionPane"
+import { SettingsPage } from "./SettingsPage"
+import { Sidebar, SidebarRail } from "./Sidebar"
+import { prRowsOf, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
+import {
+  ARCHIVE_TAB,
+  decodeTab,
+  deskTab,
+  emptyTab,
+  INBOX_TAB,
+  pageTab,
+  sessionTab,
+  SETTINGS_TAB,
+  tabIsLive,
+} from "./tab-id"
+import { useArchive } from "./use-archive"
+import { useDismiss } from "./use-dismiss"
+import { usePaneDrag } from "./use-pane-drag"
+
+/** The app's hand on the shell: a card's take-over opens a tab here. */
+export type ShellHandle = {
+  readonly openTab: (tabId: string, how?: "replace" | "tab" | "beside") => void
+}
+
+export type ShellProps = {
+  readonly ref?: Ref<ShellHandle>
+  readonly client: TendClientPort
+  readonly state: TendClientState
+  /** The snapshot's contexts, in the board's order, cards in this person's order. */
+  readonly contexts: readonly TendBoardContext[]
+  readonly machinePins: ReadonlyMap<string, TendBoardMachinePin>
+  readonly directorySuggestions?: DirectorySuggestionsPort
+  /** Contexts whose reload is in flight. */
+  readonly reloading: ReadonlySet<string>
+  readonly onReload: (contextIds: readonly string[]) => void
+  readonly releasing: ReadonlySet<string>
+  /** Rejects with the daemon's refusal, which the shell toasts. */
+  readonly onRelease: (contextId: string) => Promise<void>
+  /** Today's context view, handed the header's action slot and its stage. */
+  readonly renderPage: (contextId: string, host: HTMLElement | null, stage: RegionStage) => ReactNode
+  /** Today's desk for a context's key. */
+  readonly renderDesk: (contextId: string, key: string, stage: RegionStage) => ReactNode
+  /** Today's session body (the chat, the sheet beside it when `boards`). */
+  readonly renderSession: (
+    session: TendBoardSession,
+    context: TendBoardContext,
+    facts: { readonly boards: boolean; readonly onOpenSession: (id: string) => void },
+  ) => ReactNode
+  /** A page tab let go past the window's edge: a window of its own. */
+  readonly onDetachContext?: (contextId: string, screen: { readonly x: number; readonly y: number }) => void
+  /** A board carried into a window of its own. */
+  readonly onCarryOutBoard?: (sessionId: string, boardId: string, screen: { readonly x: number; readonly y: number }) => void
+  /** Sessions whose sheet is in a window of its own. */
+  readonly detachedSessionIds: ReadonlySet<string>
+  /** A window of its own: one fixed pane, no sidebar, nothing written. */
+  readonly fixed?: { readonly tree: WorkspaceTree }
+  /** The harness: open ⌘K with a query, or paint a drop target. */
+  readonly initial?: {
+    readonly palette?: string
+    readonly drop?: { readonly ghost: { readonly label: string; readonly x: number; readonly y: number }; readonly target: DropTarget }
+  }
+  readonly rootRef?: RefObject<HTMLDivElement | null>
+}
+
+
+const isPath = (a: readonly number[] | null, b: readonly number[] | null): boolean =>
+  a !== null && b !== null && samePath(a, b)
+
+const speakable = (error: unknown): string =>
+  error instanceof Error && error.message.length > 0 ? error.message : "Tend refused, and did not say why."
+
+const nonce = (): string => Math.random().toString(36).slice(2, 8)
+
+/** The tab in front of the first pane — where focus lands with nothing else
+ *  to go on. */
+const firstActive = (tree: WorkspaceTree | null): string | null =>
+  tree === null ? null : (tileAtPath(tree, firstTilePath(tree))?.active ?? null)
+
+/** The wash an edge drop paints, starting under the pane's 40px strip. */
+const washStyle = (target: Extract<DropTarget, { readonly kind: "edge" }>) => {
+  const wash = washRectOf(target)
+  return { ...wash, top: wash.top + 40, height: wash.height - 40 }
+}
+
+function InboxPage() {
+  return (
+    <>
+      <div className="flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
+        <div className="text-pane-title font-semibold text-ink">Inbox</div>
+      </div>
+      <div className="px-5 py-3 text-row-title text-muted">Nothing yet</div>
+    </>
+  )
+}
+
+function ArchiveTab({
+  client,
+  state,
+  contexts,
+}: {
+  readonly client: TendClientPort
+  readonly state: TendClientState
+  readonly contexts: readonly TendBoardContext[]
+}) {
+  const archive = useArchive(client, state.snapshot)
+  return (
+    <ArchivePage
+      surface={archive.surface}
+      contexts={contexts}
+      onRestore={archive.restore}
+      onRetry={() => void archive.read()}
+    />
+  )
+}
+
+export function Shell({
+  ref,
+  client,
+  state,
+  contexts,
+  machinePins,
+  directorySuggestions,
+  reloading,
+  onReload,
+  releasing,
+  onRelease,
+  renderPage,
+  renderDesk,
+  renderSession,
+  onDetachContext,
+  onCarryOutBoard,
+  detachedSessionIds,
+  fixed,
+  initial,
+  rootRef,
+}: ShellProps) {
+  const preferences = useSyncExternalStore(subscribeBoardPreferences, readBoardPreferences, readBoardPreferences)
+  const snapshot = state.snapshot
+  const ownRoot = useRef<HTMLDivElement | null>(null)
+  const root = rootRef ?? ownRoot
+
+  /* ————— the world ————— */
+  const contextsById = useMemo(() => new Map(contexts.map((context) => [context.id, context])), [contexts])
+  const sessionsById = useMemo(
+    () =>
+      new Map(
+        contexts.flatMap((context) => context.sessions.map((session) => [session.id, { session, context }] as const)),
+      ),
+    [contexts],
+  )
+  const live = {
+    contextIds: new Set(contextsById.keys()),
+    sessionIds: new Set(sessionsById.keys()),
+  }
+
+  /* ————— the tree and the focused pane ————— */
+  /* A window of its own is handed its tree; ours is the remembered one,
+     minus whatever left the board. */
+  function standingTree(): WorkspaceTree | null {
+    if (fixed !== undefined) return fixed.tree
+    const remembered = preferences.workspace?.tree
+    if (remembered === undefined) return null
+    if (snapshot === undefined) return remembered
+    return pruneDeparted(remembered, treeTabs(remembered).filter((id) => tabIsLive(id, live)))
+  }
+  const tree = standingTree()
+  const tabs = tree === null ? [] : treeTabs(tree)
+  const [fixedActive, setFixedActive] = useState<string | null>(null)
+  function activeTab(): string | null {
+    if (fixed !== undefined) return fixedActive ?? firstActive(fixed.tree)
+    const remembered = preferences.workspace?.active ?? null
+    if (remembered !== null && tabs.includes(remembered)) return remembered
+    return firstActive(tree)
+  }
+  const active = activeTab()
+  const focusedPath =
+    tree === null ? null : ((active === null ? null : tilePathContaining(tree, active)) ?? firstTilePath(tree))
+  const focusedTile = tree === null || focusedPath === null ? null : tileAtPath(tree, focusedPath)
+  const treeRef = useRef(tree)
+  treeRef.current = tree
+  const focusedPathRef = useRef(focusedPath)
+  focusedPathRef.current = focusedPath
+
+  const writeTree = useCallback(
+    (next: WorkspaceTree | null) => {
+      if (fixed === undefined) setWorkspaceTree(next)
+    },
+    [fixed],
+  )
+  const focusTab = useCallback(
+    (tabId: string | null) => {
+      if (fixed === undefined) setWorkspaceActiveContext(tabId)
+      else setFixedActive(tabId)
+    },
+    [fixed],
+  )
+
+  /* ————— toasts, confirms, menus ————— */
+  const [toasts, setToasts] = useState<readonly { readonly id: number; readonly text: string }[]>([])
+  const toast = useCallback((text: string) => {
+    const id = Date.now() + Math.random()
+    setToasts((current) => [...current, { id, text }])
+    window.setTimeout(() => setToasts((current) => current.filter((entry) => entry.id !== id)), 4000)
+  }, [])
+  const refuse = useCallback((error: unknown) => toast(speakable(error)), [toast])
+  const [confirm, setConfirm] = useState<{
+    readonly title: string
+    readonly body: string
+    readonly verb: string
+    readonly run: () => void
+  } | null>(null)
+  const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[] } | null>(
+    initial?.palette === undefined ? null : { query: initial.palette },
+  )
+  const [sectionMenu, setSectionMenu] = useState<{
+    readonly contextId: string
+    readonly at: { readonly x: number; readonly y: number }
+  } | null>(null)
+  const [rowMenu, setRowMenu] = useState<{
+    readonly row: SidebarRowModel
+    readonly at: { readonly x: number; readonly y: number }
+    /** Move to… opened: the menu lists the other contexts. */
+    readonly move?: boolean
+  } | null>(null)
+  const [paneMenuPath, setPaneMenuPath] = useState<readonly number[] | null>(null)
+  const [tabMenu, setTabMenu] = useState<{
+    readonly tabId: string
+    readonly at: { readonly x: number; readonly y: number }
+  } | null>(null)
+  const [addMenu, setAddMenu] = useState(false)
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
+  const [renameRequests, setRenameRequests] = useState<Readonly<Record<string, number>>>({})
+  const [startingBoardFor, setStartingBoardFor] = useState<string>()
+  const floating = useRef<HTMLDivElement | null>(null)
+  const insideFloating = useCallback(
+    (target: EventTarget | null) => target instanceof Node && (floating.current?.contains(target) ?? false),
+    [],
+  )
+  const closeMenus = useCallback(() => {
+    setSectionMenu(null)
+    setRowMenu(null)
+    setPaneMenuPath(null)
+    setTabMenu(null)
+    setAddMenu(false)
+  }, [])
+  useDismiss(
+    sectionMenu !== null || rowMenu !== null || paneMenuPath !== null || tabMenu !== null || addMenu,
+    insideFloating,
+    closeMenus,
+  )
+  /** Picking a verb closes the menu it was picked from, then runs it. */
+  const closing = (run: () => void) => () => {
+    closeMenus()
+    run()
+  }
+
+  /* ————— the tree's edits ————— */
+  const paneSize = (path: readonly number[]): { readonly width: number; readonly height: number } => {
+    const element = root.current?.querySelector<HTMLElement>(`[data-pane-path="${path.join(".")}"]`)
+    const rect = element?.getBoundingClientRect()
+    return rect === undefined || rect.width === 0
+      ? { width: Number.POSITIVE_INFINITY, height: Number.POSITIVE_INFINITY }
+      : { width: rect.width, height: rect.height }
+  }
+  const stageWidth = (): number => root.current?.querySelector<HTMLElement>("[data-stage]")?.getBoundingClientRect().width ?? Number.POSITIVE_INFINITY
+
+  type OpenHow = "replace" | "tab" | "beside"
+  const openTab = useCallback(
+    (tabId: string, how: OpenHow = "replace", at?: readonly number[]) => {
+      const standing = treeRef.current
+      const path = at ?? focusedPathRef.current
+      if (standing === null || path === null) {
+        writeTree({ kind: "tile", tabs: [tabId], active: tabId })
+        focusTab(tabId)
+        return
+      }
+      let next: WorkspaceTree | null = null
+      if (treeTabs(standing).includes(tabId)) {
+        next = activateTab(standing, tabId)
+      } else if (how === "beside") {
+        const beside = splitTileWith(standing, path, "right", tabId, paneSize(path))
+        /* Under the floor the pane cannot split: the tab joins the pane
+           instead, and the toast says why (ledger 41). */
+        if (beside === null) toast("Too narrow to open beside")
+        next = beside ?? placeTab(standing, tabId, path)
+      } else if (how === "tab") {
+        next = placeTab(standing, tabId, path)
+      } else {
+        /* A page stays beside what opens from it; a session, desk or empty
+           pane gives its place up (h2). */
+        next = replaceActiveTab(standing, path, tabId, (activeId) => {
+          const kind = decodeTab(activeId).kind
+          return kind === "page" || kind === "inbox" || kind === "archive" || kind === "settings"
+        })
+      }
+      if (next === null) return
+      if (next !== standing) writeTree(next)
+      focusTab(tabId)
+    },
+    [writeTree, focusTab],
+  )
+  useImperativeHandle(ref, () => ({ openTab }), [openTab])
+  const closeTab = useCallback(
+    (tabId: string) => {
+      const standing = treeRef.current
+      if (standing === null) return
+      const path = tilePathContaining(standing, tabId)
+      const next = closeTreeTab(standing, tabId)
+      writeTree(next)
+      if (next === null) {
+        focusTab(null)
+        return
+      }
+      const nextActive = (path === null ? null : (tileAtPath(next, path)?.active ?? null)) ?? firstActive(next)
+      focusTab(nextActive)
+    },
+    [writeTree, focusTab],
+  )
+  const split = useCallback(
+    (edge: SplitEdge, at?: readonly number[]) => {
+      const standing = treeRef.current
+      const path = at ?? focusedPathRef.current
+      if (standing === null || path === null) return
+      const fresh = emptyTab(nonce())
+      const next = splitTileWith(standing, path, edge, fresh, paneSize(path))
+      if (next === null) {
+        toast("Too narrow to split")
+        return
+      }
+      writeTree(next)
+      focusTab(fresh)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeTree, focusTab, toast],
+  )
+  const focusPane = (index: number) => {
+    const standing = treeRef.current
+    if (standing === null) return
+    const path = tilePaths(standing)[index]
+    const tile = path === undefined ? null : tileAtPath(standing, path)
+    if (tile !== null) focusTab(tile.active)
+  }
+  const stepTab = (delta: 1 | -1) => {
+    const standing = treeRef.current
+    if (standing === null || focusedTile === null) return
+    const nextId = neighbourTab(focusedTile, delta)
+    const next = activateTab(standing, nextId)
+    if (next !== standing) writeTree(next)
+    focusTab(nextId)
+  }
+  const goHome = () => {
+    const next = homeLayout(
+      contexts.map((context) => context.id),
+      stageWidth(),
+    )
+    writeTree(next)
+    focusTab(firstActive(next))
+  }
+
+  /* ————— verbs on sessions and contexts ————— */
+  const sheetOpen = (session: TendBoardSession): boolean =>
+    session.conversation !== undefined &&
+    Object.keys(session.conversation.boards ?? {}).length > 0 &&
+    !preferences.closedBoardSessionIds.has(session.id)
+  const toggleSheet = (sessionId: string) => {
+    const found = sessionsById.get(sessionId)
+    if (found?.session.conversation === undefined) return
+    if (sheetOpen(found.session)) {
+      closeBoardWorkspace(sessionId)
+      return
+    }
+    openBoardWorkspace(sessionId)
+    if (Object.keys(found.session.conversation.boards ?? {}).length > 0 || startingBoardFor === sessionId) return
+    setStartingBoardFor(sessionId)
+    startBoard(client, sessionId).done.then(
+      () => setStartingBoardFor((standing) => (standing === sessionId ? undefined : standing)),
+      (error: unknown) => {
+        setStartingBoardFor((standing) => (standing === sessionId ? undefined : standing))
+        refuse(error)
+      },
+    )
+  }
+  const killSession = (session: TendBoardSession) => {
+    const name = session.displayName.length > 0 ? session.displayName : session.id
+    setConfirm({
+      title: `Kill ${name}?`,
+      body: "The clone is kept.",
+      verb: "Kill",
+      run: () => void client.sessions.kill(session.id).catch(refuse),
+    })
+  }
+  const archiveSession = (session: TendBoardSession) => {
+    void client.sessions.archive(session.id).then(() => closeTab(sessionTab(session.id)), refuse)
+  }
+  const copyId = (id: string) => {
+    void navigator.clipboard?.writeText(id).catch(() => toast("The clipboard refused"))
+  }
+  const openInWindow = (session: TendBoardSession) => {
+    const boardId = Object.keys(session.conversation?.boards ?? {})[0]
+    if (boardId === undefined || onCarryOutBoard === undefined) return
+    onCarryOutBoard(session.id, boardId, { x: window.screenX + 120, y: window.screenY + 120 })
+  }
+  const archiveResting = (context: TendBoardContext) => {
+    const resting = context.sessions.filter((session) => !session.alive)
+    setConfirm({
+      title: `Archive ${resting.length} resting in ${context.title}?`,
+      body: "Restore any of them from the Archive.",
+      verb: "Archive",
+      run: () => {
+        for (const session of resting) void client.sessions.archive(session.id).catch(refuse)
+      },
+    })
+  }
+  const contextVerbs = (context: TendBoardContext) => ({
+    defaultModel: () => openTab(pageTab(context.id)),
+    release: () => void onRelease(context.id).catch(refuse),
+    reload: () => onReload([context.id]),
+    archiveResting: () => archiveResting(context),
+    reveal: () => toast("The context's path is not on the wire yet"),
+    copyPath: () => toast("The context's path is not on the wire yet"),
+    openPage: () => openTab(pageTab(context.id)),
+    closeTab: () => closeTab(pageTab(context.id)),
+  })
+  const stageFor = (contextId: string): RegionStage => {
+    const standing = treeRef.current
+    const desks = standing === null ? [] : treeTabs(standing).filter((id) => {
+      const tabRef = decodeTab(id)
+      return tabRef.kind === "desk" && tabRef.contextId === contextId
+    })
+    const focusedActive = focusedTile?.active ?? null
+    const staged = desks.includes(focusedActive ?? "") ? focusedActive : (desks[0] ?? null)
+    const tabRef = staged === null ? null : decodeTab(staged)
+    return {
+      key: tabRef !== null && tabRef.kind === "desk" ? tabRef.key : null,
+      open: (key) => openTab(deskTab(contextId, key)),
+      close: () => {
+        if (staged !== null) closeTab(staged)
+      },
+    }
+  }
+
+  /* ————— ⌘K ————— */
+  const panes = tree === null ? [] : tilePaths(tree).map((path) => ({ path, label: tabFacts(tileAtPath(tree, path)?.active ?? "").label }))
+  const paletteAt = palette?.here ?? focusedPath
+  const focusedIndex = paletteAt === null ? 0 : Math.max(0, panes.findIndex((pane) => isPath(pane.path, paletteAt)))
+  const pendingIds = contexts.filter((context) => context.pendingVersion !== null).map((context) => context.id)
+  const runPalette = (entry: PaletteEntry, beside: boolean) => {
+    /* A pane's + scopes the palette to that pane: every verb acts there. */
+    const here = palette?.here
+    const at = here ?? focusedPathRef.current
+    setPalette(null)
+    switch (entry.run.kind) {
+      case "split":
+        split(entry.run.edge, at ?? undefined)
+        return
+      case "move-to-pane": {
+        const standing = treeRef.current
+        const activeId = standing === null || at === null ? undefined : tileAtPath(standing, at)?.active
+        if (standing === null || activeId === undefined) return
+        const next = placeTab(standing, activeId, entry.run.path)
+        if (next !== null && next !== standing) writeTree(next)
+        focusTab(activeId)
+        return
+      }
+      case "open":
+        openTab(entry.run.tab, beside ? "beside" : "replace", here)
+        return
+      case "new-session":
+        openTab(pageTab(entry.run.contextId), beside ? "beside" : "replace", here)
+        return
+      case "add-context":
+        openTab(SETTINGS_TAB, "replace", here)
+        return
+      case "reload":
+        onReload(pendingIds)
+        return
+    }
+  }
+
+  /* ————— the keys ————— */
+  const commands = useRef<(command: ShellCommand) => void>(() => {})
+  commands.current = (command) => {
+    switch (command.kind) {
+      case "palette":
+        setPalette((open) => (open === null ? { query: "" } : null))
+        return
+      case "sidebar":
+        if (fixed === undefined) setRailFolded(preferences.railFolded !== true)
+        return
+      case "split":
+        split(command.edge)
+        return
+      case "close-tab":
+        if (focusedTile !== null) closeTab(focusedTile.active)
+        return
+      case "focus-pane":
+        focusPane(command.index)
+        return
+      case "tab":
+        stepTab(command.delta)
+        return
+      case "sheet": {
+        const tabRef = focusedTile === null ? null : decodeTab(focusedTile.active)
+        if (tabRef?.kind === "session") toggleSheet(tabRef.sessionId)
+        return
+      }
+      case "archive": {
+        const tabRef = focusedTile === null ? null : decodeTab(focusedTile.active)
+        const found = tabRef?.kind === "session" ? sessionsById.get(tabRef.sessionId) : undefined
+        if (found !== undefined) archiveSession(found.session)
+        return
+      }
+      case "rename": {
+        const tabRef = focusedTile === null ? null : decodeTab(focusedTile.active)
+        if (tabRef?.kind === "session") {
+          setRenameRequests((current) => ({ ...current, [tabRef.sessionId]: (current[tabRef.sessionId] ?? 0) + 1 }))
+        }
+        return
+      }
+    }
+  }
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
+      const target = event.target instanceof HTMLElement ? event.target : null
+      /* Surfaces that own their keys keep them: the terminal, a dialog. */
+      const owned =
+        target !== null && target.closest(".terminal-panel, [role='dialog'], [role='alertdialog']") !== null
+      const command = shellCommandOf(event, isEditable(event.target))
+      if (command === null) return
+      if (owned && !escapesOwnedSurface(event)) return
+      event.preventDefault()
+      commands.current(command)
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [])
+
+  /* ————— the drag ————— */
+  const drag = usePaneDrag(root, ({ tabId, target, outside }) => {
+    const standing = treeRef.current
+    if (outside !== null) {
+      const tabRef = decodeTab(tabId)
+      if (tabRef.kind === "page" && onDetachContext !== undefined) onDetachContext(tabRef.contextId, outside)
+      return
+    }
+    if (target === null) return
+    if (standing === null) {
+      writeTree({ kind: "tile", tabs: [tabId], active: tabId })
+      focusTab(tabId)
+      return
+    }
+    const next =
+      target.kind === "edge"
+        ? splitTileWith(standing, target.path, target.edge, tabId, target.rect)
+        : placeTab(standing, tabId, target.path, target.beforeTabId)
+    if (next === null) return
+    if (next !== standing) writeTree(next)
+    focusTab(tabId)
+  })
+  const dropTarget = initial?.drop?.target ?? drag.target
+  const ghost = initial?.drop === undefined ? drag.ghost : { ...initial.drop.ghost, tabId: "", state: "needs" as const }
+
+  /* ————— what a tab is ————— */
+  function tabFacts(tabId: string): TabFacts {
+    const tabRef = decodeTab(tabId)
+    switch (tabRef.kind) {
+      case "session":
+      case "terminal": {
+        const found = sessionsById.get(tabRef.sessionId)
+        if (found === undefined) return { label: tabRef.sessionId, kind: tabRef.kind === "terminal" ? "term" : "session", state: "gone" }
+        const { session } = found
+        return {
+          label: session.displayName.length > 0 ? session.displayName : session.id,
+          kind: tabRef.kind === "terminal" ? "term" : "session",
+          state: sessionState(session),
+        }
+      }
+      case "page": {
+        const context = contextsById.get(tabRef.contextId)
+        return {
+          label: context?.title ?? tabRef.contextId,
+          /* A context whose rows are PRs wears the PRs tab. */
+          kind: context !== undefined && prRowsOf(context.draw) !== null ? "prs" : "context",
+        }
+      }
+      case "desk":
+        return { label: /^\d+$/.test(tabRef.key) ? `#${tabRef.key}` : tabRef.key, kind: "desk" }
+      case "inbox":
+        return { label: "Inbox", kind: "inbox" }
+      case "archive":
+        return { label: "Archive", kind: "archive" }
+      case "settings":
+        return { label: "Settings", kind: "settings" }
+      case "empty":
+        return { label: "New tab", kind: "empty" }
+    }
+  }
+
+  const renderBody = (tabId: string, path: readonly number[]): ReactNode => {
+    const tabRef = decodeTab(tabId)
+    switch (tabRef.kind) {
+      case "session":
+      case "terminal": {
+        const found = sessionsById.get(tabRef.sessionId)
+        if (found === undefined) {
+          return <Banner tone="lost">This session left the board</Banner>
+        }
+        const { session, context } = found
+        return (
+          <SessionPane
+            key={session.id}
+            session={session}
+            context={context}
+            contexts={contexts}
+            detached={detachedSessionIds.has(session.id)}
+            renameRequest={renameRequests[session.id] ?? 0}
+            verbs={{
+              rename: (name) => void client.sessions.rename(session.id, name).catch(refuse),
+              split: (edge) => split(edge, path),
+              board: () => toggleSheet(session.id),
+              move: (contextId) => void client.sessions.move(session.id, contextId).catch(refuse),
+              copyId: () => copyId(session.id),
+              archive: () => archiveSession(session),
+              kill: () => killSession(session),
+              revive: () => void client.sessions.revive(session.id).catch(refuse),
+              openInWindow: () => openInWindow(session),
+            }}
+          >
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col [&>.stage]:h-auto! [&>.stage]:min-h-0 [&>.stage]:flex-1 [&>.stage]:gap-0 [&>.stage]:p-0!">
+              {renderSession(session, context, {
+                boards: sheetOpen(session),
+                onOpenSession: (id) => openTab(sessionTab(id), "beside", path),
+              })}
+            </div>
+          </SessionPane>
+        )
+      }
+      case "page": {
+        const context = contextsById.get(tabRef.contextId)
+        if (context === undefined) return <Banner tone="lost">This context left the board</Banner>
+        return (
+          <ContextPage
+            context={context}
+            pin={machinePins.get(context.id)}
+            verbs={contextVerbs(context)}
+            renderBody={(host) => renderPage(context.id, host, stageFor(context.id))}
+          />
+        )
+      }
+      case "desk":
+        return contextsById.has(tabRef.contextId) ? (
+          renderDesk(tabRef.contextId, tabRef.key, stageFor(tabRef.contextId))
+        ) : (
+          <Banner tone="lost">This context left the board</Banner>
+        )
+      case "inbox":
+        return <InboxPage />
+      case "archive":
+        return <ArchiveTab client={client} state={state} contexts={contexts} />
+      case "settings":
+        return (
+          <SettingsPage
+            client={client}
+            settings={state.settings}
+            pins={snapshot?.machinePins ?? []}
+            releasing={releasing}
+            onRelease={(contextId) => void onRelease(contextId).catch(refuse)}
+            {...(directorySuggestions === undefined ? {} : { directorySuggestions })}
+          />
+        )
+      case "empty":
+        return (
+          <div className="flex flex-1 items-center justify-center">
+            <Press kind="quiet" icon="search" onClick={() => setPalette({ query: "", here: path })}>
+              Jump to… <Kbd>⌘K</Kbd>
+            </Press>
+          </div>
+        )
+    }
+  }
+
+  /* ————— the panes' handlers ————— */
+  const paneHandlers: PaneTreeHandlers = {
+    tabOf: tabFacts,
+    renderBody,
+    closable: fixed === undefined,
+    onFocus: (path) => {
+      const tile = tree === null ? null : tileAtPath(tree, path)
+      if (tile !== null) focusTab(tile.active)
+    },
+    onSelectTab: (tabId) => {
+      const standing = treeRef.current
+      if (standing === null) return
+      const next = activateTab(standing, tabId)
+      if (next !== standing) writeTree(next)
+      focusTab(tabId)
+    },
+    onCloseTab: closeTab,
+    onAdd: (path) => setPalette({ query: "", here: path }),
+    onSplit: (path) => split("right", path),
+    onMore: (path) => {
+      closeMenus()
+      setPaneMenuPath((open) => (isPath(open, path) ? null : path))
+    },
+    paneMenu: (path): readonly MenuItem[] => {
+      const tile = tree === null ? null : tileAtPath(tree, path)
+      const activeRef = tile === null ? null : decodeTab(tile.active)
+      return [
+        {
+          label: "Close others",
+          disabled: tile === null || tile.tabs.length < 2,
+          onSelect: closing(() => {
+            const standing = treeRef.current
+            if (standing === null || tile === null) return
+            const next = closeOtherTabs(standing, path, tile.active)
+            if (next !== standing) writeTree(next)
+          }),
+        },
+        {
+          label: "Close pane",
+          disabled: fixed !== undefined,
+          onSelect: closing(() => {
+            const standing = treeRef.current
+            if (standing === null) return
+            const next = closeTile(standing, path)
+            writeTree(next)
+            focusTab(firstActive(next))
+          }),
+        },
+        {
+          label: "Move to new window",
+          disabled: activeRef?.kind !== "page" || onDetachContext === undefined,
+          title:
+            onDetachContext === undefined
+              ? "No window shell here"
+              : activeRef?.kind === "page"
+                ? undefined
+                : "Only a context page can move yet",
+          onSelect: closing(() => {
+            if (activeRef?.kind === "page" && onDetachContext !== undefined) {
+              onDetachContext(activeRef.contextId, { x: window.screenX + 80, y: window.screenY + 80 })
+            }
+          }),
+        },
+      ]
+    },
+    onTabPointerDown: (tabId, event) => {
+      if (fixed !== undefined) return
+      const facts = tabFacts(tabId)
+      drag.begin(event, { tabId, label: facts.label, ...(facts.state === undefined ? {} : { state: facts.state }) })
+    },
+    onTabContextMenu: (tabId, event) => {
+      const tabRef = decodeTab(tabId)
+      if (tabRef.kind !== "session" && tabRef.kind !== "page") return
+      event.preventDefault()
+      closeMenus()
+      setTabMenu({ tabId, at: { x: event.clientX, y: event.clientY } })
+    },
+    onAdjust: (path, index, deltaRatio, minRatio) => {
+      const standing = treeRef.current
+      if (standing === null) return
+      const next = adjustDivider(standing, path, index, deltaRatio, minRatio)
+      if (next !== standing) writeTree(next)
+    },
+    onEqualize: (path) => {
+      const standing = treeRef.current
+      if (standing === null) return
+      const next = equalizeSplit(standing, path)
+      if (next !== standing) writeTree(next)
+    },
+  }
+
+  /* ————— the sidebar ————— */
+  const sections = sidebarSections({
+    contexts,
+    machinePins,
+    folded: preferences.collapsedContextIds,
+    expanded,
+    detachedSessionIds,
+  })
+  const machines = new Set([...machinePins.values()].map((pin) => pin.pinned)).size
+  const openRow = (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => {
+    if (drag.consumedClick()) return
+    openTab(row.tab, event.metaKey || event.ctrlKey ? "tab" : "replace")
+  }
+  const sidebarHandlers = {
+    onCollapse: () => setRailFolded(preferences.railFolded !== true),
+    onJump: () => setPalette({ query: "" }),
+    onInbox: () => openTab(INBOX_TAB),
+    onHome: goHome,
+    onArchive: () => openTab(ARCHIVE_TAB),
+    onSettings: () => openTab(SETTINGS_TAB),
+    onMachines: () => {
+      openTab(SETTINGS_TAB)
+      window.setTimeout(() => root.current?.querySelector("#machines")?.scrollIntoView({ block: "start" }), 0)
+    },
+    onRow: openRow,
+    onRowMenu: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => {
+      event.preventDefault()
+      closeMenus()
+      setRowMenu({ row, at: { x: event.clientX, y: event.clientY } })
+    },
+    onRowPointerDown: (row: SidebarRowModel, event: Parameters<typeof drag.begin>[0]) =>
+      drag.begin(event, { tabId: row.tab, label: row.name, state: row.state }),
+    onToggleSection: (contextId: string) =>
+      setContextCollapsed(contextId, !preferences.collapsedContextIds.has(contextId)),
+    onExpandSection: (contextId: string, open: boolean) =>
+      setExpanded((current) => {
+        const next = new Set(current)
+        if (open) next.add(contextId)
+        else next.delete(contextId)
+        return next
+      }),
+    onAdd: (contextId: string) => openTab(pageTab(contextId)),
+    onOpenPage: (contextId: string) => openTab(pageTab(contextId)),
+    onSectionMore: (contextId: string, anchor: HTMLElement) => {
+      closeMenus()
+      const rect = anchor.getBoundingClientRect()
+      setSectionMenu((open) => (open?.contextId === contextId ? null : { contextId, at: { x: rect.left, y: rect.bottom + 2 } }))
+    },
+    onSectionMenu: (contextId: string, event: MouseEvent<HTMLElement>) => {
+      event.preventDefault()
+      closeMenus()
+      setSectionMenu({ contextId, at: { x: event.clientX, y: event.clientY } })
+    },
+    onRetryFrame: (contextId: string) => {
+      const context = contextsById.get(contextId)
+      if (context !== undefined && context.pendingVersion !== null) onReload([contextId])
+      else void client.retry().catch(refuse)
+    },
+  }
+
+  /* ————— menus as data ————— */
+  const sectionMenuItems = (contextId: string): readonly MenuItem[] => {
+    const context = contextsById.get(contextId)
+    if (context === undefined) return []
+    const pin = machinePins.get(contextId)
+    const adrift = pin !== undefined && pin.declared !== null && pin.declared !== pin.pinned
+    return contextMenuItems(
+      {
+        from: "sidebar",
+        ...(context.defaults?.model === undefined ? {} : { defaultModel: context.defaults.model.modelId }),
+        ...(pin === undefined ? {} : { machine: pin.pinned }),
+        ...(adrift
+          ? { adrift: { declared: pin.declared!, liveSessions: context.sessions.filter((session) => session.alive).length } }
+          : {}),
+        pending: context.pendingVersion !== null && !reloading.has(contextId),
+        resting: context.sessions.filter((session) => !session.alive).length,
+        local: pin === undefined || pin.pinned === "local",
+      },
+      closingVerbs(contextVerbs(context), closeMenus),
+    )
+  }
+  /* A session row's right-click is the session header's ⋯ (h2): the same
+     verbs, opening the session where the header would already be. */
+  const sessionRowMenuItems = (sessionId: string): readonly MenuItem[] => {
+    const found = sessionsById.get(sessionId)
+    if (found === undefined) return []
+    const { session } = found
+    const tabId = sessionTab(sessionId)
+    const openSplit = (edge: SplitEdge) => {
+      const standing = treeRef.current
+      const path = focusedPathRef.current
+      if (standing === null || path === null) {
+        openTab(tabId)
+        return
+      }
+      const next = splitTileWith(standing, path, edge, tabId, paneSize(path))
+      if (next === null) {
+        toast("Too narrow to split")
+        return
+      }
+      writeTree(next)
+      focusTab(tabId)
+    }
+    return sessionMenuItems(
+      {
+        resting: !session.alive,
+        hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
+        detached: detachedSessionIds.has(sessionId),
+      },
+      {
+        rename: closing(() => {
+          openTab(tabId)
+          setRenameRequests((current) => ({ ...current, [sessionId]: (current[sessionId] ?? 0) + 1 }))
+        }),
+        split: (edge) => closing(() => openSplit(edge))(),
+        board: closing(() => {
+          openTab(tabId)
+          if (!sheetOpen(session)) toggleSheet(sessionId)
+        }),
+        move: () => setRowMenu((current) => (current === null ? null : { ...current, move: true })),
+        copyId: closing(() => copyId(sessionId)),
+        archive: closing(() => archiveSession(session)),
+        kill: closing(() => killSession(session)),
+        revive: closing(() => void client.sessions.revive(sessionId).catch(refuse)),
+        openInWindow: closing(() => openInWindow(session)),
+      },
+    )
+  }
+  const moveMenuItems = (sessionId: string): readonly MenuItem[] => {
+    const own = sessionsById.get(sessionId)?.context.id
+    const others = contexts.filter((candidate) => candidate.id !== own)
+    return others.length === 0
+      ? [{ label: "No other context", disabled: true }]
+      : others.map((candidate) => ({
+          label: candidate.title,
+          onSelect: closing(() => void client.sessions.move(sessionId, candidate.id).catch(refuse)),
+        }))
+  }
+  const tabMenuItems = (tabId: string): readonly MenuItem[] => {
+    const tabRef = decodeTab(tabId)
+    if (tabRef.kind === "session") return sessionRowMenuItems(tabRef.sessionId)
+    if (tabRef.kind === "page") {
+      const context = contextsById.get(tabRef.contextId)
+      if (context === undefined) return []
+      /* The sidebar's last slot is Open page; a tab's is Close tab. */
+      return [
+        ...sectionMenuItems(tabRef.contextId).slice(0, -1),
+        { label: "Close tab", kbd: "⌘W", onSelect: closing(() => closeTab(tabId)) },
+        ...(onDetachContext === undefined
+          ? []
+          : [
+              {
+                label: "Move to new window",
+                onSelect: closing(() =>
+                  onDetachContext(tabRef.contextId, { x: window.screenX + 80, y: window.screenY + 80 }),
+                ),
+              },
+            ]),
+      ]
+    }
+    return []
+  }
+
+  /* ————— the stage's states (h8) ————— */
+  const lost = state.status === "unavailable"
+  const skew = lost && state.issue.code === "daemon-build-skew"
+  /* h8: the last board stays, dimmed and inert, under one banner with Retry;
+     build skew is the same banner without it (retrying cannot change the
+     binary on the far end). The daemon's own sentence is the banner's. */
+  const banner = !lost ? null : (
+    <Banner tone="lost" {...(skew ? {} : { onRetry: () => void client.retry().catch(refuse) })}>
+      {state.issue.message}
+    </Banner>
+  )
+  /* An inert stage takes no press; the capture handlers hold where a DOM
+     without `inert` would not. */
+  const swallow = lost
+    ? (event: { preventDefault: () => void; stopPropagation: () => void }) => {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    : undefined
+  /* One menu floats at a time: a section's ⋯, a sidebar row's, a tab's.
+     A PR row has no session behind it, so it offers Open alone. */
+  function floatingMenuOf(): ReactNode {
+    if (sectionMenu !== null) return <Menu items={sectionMenuItems(sectionMenu.contextId)} width={236} />
+    if (rowMenu !== null) {
+      const { row, move } = rowMenu
+      const sessionId = row.sessionId ?? ""
+      const items =
+        decodeTab(row.tab).kind !== "session"
+          ? [{ label: "Open", onSelect: closing(() => openTab(row.tab)) }]
+          : move
+            ? moveMenuItems(sessionId)
+            : sessionRowMenuItems(sessionId)
+      return <Menu items={items} />
+    }
+    if (tabMenu !== null) return <Menu items={tabMenuItems(tabMenu.tabId)} width={236} />
+    return null
+  }
+  const floatingMenu = floatingMenuOf()
+  const floatingAt = sectionMenu?.at ?? rowMenu?.at ?? tabMenu?.at ?? null
+
+  return (
+    <div
+      ref={root}
+      /* The artboards' body: 13px, 1.4 (lib.py head()). */
+      className="relative flex h-full min-h-0 w-full flex-1 overflow-hidden bg-paper text-[13px] leading-[1.4] text-ink"
+      data-shell=""
+      data-reloading={reloading.size > 0 ? "" : undefined}
+    >
+      {fixed !== undefined ? null : preferences.railFolded === true ? (
+        <SidebarRail sections={sections} activeTab={active} handlers={sidebarHandlers} />
+      ) : (
+        <Sidebar
+          sections={sections}
+          activeTab={active}
+          machines={machines}
+          openMenu={sectionMenu?.contextId ?? null}
+          handlers={sidebarHandlers}
+        />
+      )}
+      <main
+        data-stage=""
+        aria-label="Stage"
+        className={cx("relative flex min-h-0 min-w-0 flex-1 flex-col bg-paper", lost && "opacity-60")}
+        aria-disabled={lost || undefined}
+      >
+        {banner}
+        <div
+          className="contents"
+          inert={lost ? true : undefined}
+          onClickCapture={swallow}
+          onPointerDownCapture={swallow}
+        >
+        {snapshot === undefined ? (
+          <div className="flex flex-1 items-center justify-center text-row-title text-muted" role={state.status === "connecting" ? "status" : undefined}>
+            {state.status === "connecting" ? "Opening Tend…" : "The board could not be loaded"}
+          </div>
+        ) : tree === null ? (
+          <div className="relative flex flex-1 flex-col items-center justify-center gap-3">
+            <Press kind="primary" icon="plus" onClick={() => setAddMenu((open) => !open)}>
+              Add a context
+            </Press>
+            {addMenu ? (
+              <div ref={floating} className="absolute top-1/2 mt-5">
+                <Menu
+                  items={
+                    contexts.length === 0
+                      ? [{ label: "No contexts yet", disabled: true, title: "A context is a directory holding a tend.context.ts" }]
+                      : contexts.map((context) => ({
+                          label: context.title,
+                          kbd: String(context.sessions.length),
+                          onSelect: closing(() => openTab(pageTab(context.id))),
+                        }))
+                  }
+                />
+              </div>
+            ) : null}
+            <a
+              href="https://github.com/brianmeier/michiadas/tree/main/tend/docs"
+              className={cx("rounded-chip text-meta text-accent-text hover:underline", FOCUS_RING)}
+              onClick={(event) => {
+                if (openExternalHref(event.currentTarget.href)) event.preventDefault()
+              }}
+            >
+              docs
+            </a>
+          </div>
+        ) : (
+          <div className="flex min-h-0 min-w-0 flex-1">
+            <PaneTree tree={tree} focusedPath={focusedPath} menuPath={paneMenuPath} handlers={paneHandlers} />
+          </div>
+        )}
+        </div>
+      </main>
+      {/* The drop wash and its one-verb label (h2; gen_s2.py drag). */}
+      {dropTarget?.kind === "edge" ? (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed z-[25] bg-[color-mix(in_srgb,var(--color-accent)_18%,transparent)] shadow-[inset_3px_0_0_var(--color-accent)]"
+            style={washStyle(dropTarget)}
+            data-drop-edge={dropTarget.edge}
+          />
+          {ghost === null ? null : (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none fixed z-[31] rounded-press bg-ink px-2 py-1 text-meta text-paper"
+              style={{ left: ghost.x + 40, top: ghost.y + 40 }}
+            >
+              {splitWord(dropTarget.edge)}
+            </div>
+          )}
+        </>
+      ) : dropTarget?.kind === "strip" ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed z-[25] shadow-[inset_0_0_0_2px_var(--color-accent)]"
+          style={{ left: dropTarget.rect.left, top: dropTarget.rect.top, width: dropTarget.rect.width, height: 40 }}
+          data-drop-strip=""
+        />
+      ) : null}
+      {ghost === null ? null : (
+        <div
+          aria-hidden="true"
+          role="status"
+          className="pointer-events-none fixed z-[30] flex h-[30px] -rotate-2 items-center gap-2 whitespace-nowrap rounded-tab bg-surface px-3 text-ui text-ink shadow-pop"
+          style={{ left: ghost.x, top: ghost.y }}
+          data-drag-ghost=""
+        >
+          {ghost.state === undefined ? null : <StateDot state={ghost.state} size={6} />}
+          {ghost.label}
+        </div>
+      )}
+      {floatingMenu !== null && floatingAt !== null ? (
+        <div ref={floating} className="fixed z-[var(--z-menu)]" style={{ left: floatingAt.x, top: floatingAt.y }}>
+          {floatingMenu}
+        </div>
+      ) : null}
+      {palette === null ? null : (
+        <CommandPalette
+          query={palette.query}
+          sections={paletteSections(palette.query, { contexts, panes, focused: focusedIndex, pending: pendingIds.length })}
+          onQuery={(query) => setPalette({ ...palette, query })}
+          onRun={runPalette}
+          onClose={() => setPalette(null)}
+        />
+      )}
+      {confirm === null ? null : (
+        <Confirm
+          title={confirm.title}
+          verb={confirm.verb}
+          onConfirm={() => {
+            const { run } = confirm
+            setConfirm(null)
+            run()
+          }}
+          onCancel={() => setConfirm(null)}
+        >
+          {confirm.body}
+        </Confirm>
+      )}
+      {toasts.map((entry) => (
+        <Toast key={entry.id}>{entry.text}</Toast>
+      ))}
+    </div>
+  )
+}

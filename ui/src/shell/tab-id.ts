@@ -1,0 +1,110 @@
+/**
+ * What a pane tab stands for, and how it rides the tree as one string.
+ *
+ * The pane tree (`workspace-layout.ts`) addresses tabs by id and never
+ * looks inside one. Slice 1 extends the tab kinds (h2: session · desk ·
+ * terminal · page) by giving each kind a prefix; a bare id — no prefix —
+ * is a context page, which is exactly what every tree persisted before
+ * this slice held, so an old document reads as pages without migration.
+ * Context ids are `[A-Za-z0-9][A-Za-z0-9_-]*` (no colon), so a prefix
+ * can never collide with one.
+ */
+
+export type TabRef =
+  | { readonly kind: "session"; readonly sessionId: string }
+  | { readonly kind: "terminal"; readonly sessionId: string }
+  | { readonly kind: "page"; readonly contextId: string }
+  | { readonly kind: "desk"; readonly contextId: string; readonly key: string }
+  | { readonly kind: "inbox" }
+  | { readonly kind: "archive" }
+  | { readonly kind: "settings" }
+  /** A pane just split, holding nothing yet: its + opens ⌘K 'open here'. */
+  | { readonly kind: "empty"; readonly nonce: string }
+
+export const INBOX_TAB = "p:inbox"
+export const ARCHIVE_TAB = "p:archive"
+export const SETTINGS_TAB = "p:settings"
+
+export const sessionTab = (sessionId: string): string => `s:${sessionId}`
+export const terminalTab = (sessionId: string): string => `t:${sessionId}`
+export const pageTab = (contextId: string): string => contextId
+export const deskTab = (contextId: string, key: string): string =>
+  `d:${contextId}/${key}`
+export const emptyTab = (nonce: string): string => `e:${nonce}`
+
+export const encodeTab = (ref: TabRef): string => {
+  switch (ref.kind) {
+    case "session":
+      return sessionTab(ref.sessionId)
+    case "terminal":
+      return terminalTab(ref.sessionId)
+    case "page":
+      return pageTab(ref.contextId)
+    case "desk":
+      return deskTab(ref.contextId, ref.key)
+    case "inbox":
+      return INBOX_TAB
+    case "archive":
+      return ARCHIVE_TAB
+    case "settings":
+      return SETTINGS_TAB
+    case "empty":
+      return emptyTab(ref.nonce)
+  }
+}
+
+export const decodeTab = (id: string): TabRef => {
+  const colon = id.indexOf(":")
+  if (colon !== 1) return { kind: "page", contextId: id }
+  const rest = id.slice(2)
+  switch (id[0]) {
+    case "s":
+      return { kind: "session", sessionId: rest }
+    case "t":
+      return { kind: "terminal", sessionId: rest }
+    case "d": {
+      const slash = rest.indexOf("/")
+      return slash <= 0
+        ? { kind: "page", contextId: rest }
+        : { kind: "desk", contextId: rest.slice(0, slash), key: rest.slice(slash + 1) }
+    }
+    case "e":
+      return { kind: "empty", nonce: rest }
+    case "p":
+      if (rest === "inbox") return { kind: "inbox" }
+      if (rest === "archive") return { kind: "archive" }
+      if (rest === "settings") return { kind: "settings" }
+      return { kind: "page", contextId: id }
+    default:
+      return { kind: "page", contextId: id }
+  }
+}
+
+/** The context a tab belongs to, when it belongs to one. */
+export const tabContextId = (ref: TabRef): string | null =>
+  ref.kind === "page" || ref.kind === "desk" ? ref.contextId : null
+
+/**
+ * Whether a tab still names something on the board: a session or context
+ * the snapshot holds, a fixed page, an empty pane. Desks follow their
+ * context — the key's own life is the view's to judge.
+ */
+export const tabIsLive = (
+  id: string,
+  live: {
+    readonly contextIds: ReadonlySet<string>
+    readonly sessionIds: ReadonlySet<string>
+  },
+): boolean => {
+  const ref = decodeTab(id)
+  switch (ref.kind) {
+    case "session":
+    case "terminal":
+      return live.sessionIds.has(ref.sessionId)
+    case "page":
+    case "desk":
+      return live.contextIds.has(ref.contextId)
+    default:
+      return true
+  }
+}

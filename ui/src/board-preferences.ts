@@ -27,9 +27,11 @@
 
 import type { BoardRef, DetachedSubject, WindowFrame } from "./own-window"
 import { sameDetachedSubject } from "./own-window"
+import { tabIsLive } from "./shell/tab-id"
 import {
   parseWorkspaceTree,
   pruneDeparted,
+  treeTabs,
   type WorkspaceTree,
 } from "./workspace-layout"
 
@@ -704,6 +706,12 @@ export const forgetDetachedWindow = (subject: DetachedSubject): void =>
     return kept.length === 0 ? rest : { ...rest, detached: kept }
   })
 
+/* Without a session list, every session tab the tree holds counts as live. */
+const sessionIdsIn = (tree: WorkspaceTree | undefined, id: string): readonly string[] =>
+  [...(tree === undefined ? [] : treeTabs(tree)), id].flatMap((tab) =>
+    tab.startsWith("s:") || tab.startsWith("t:") ? [tab.slice(2)] : [],
+  )
+
 /**
  * Forgets the contexts that are no longer on the board. A preference is
  * about something the person is looking at; a context they deleted last
@@ -733,14 +741,22 @@ export const pruneBoardPreferences = (
               liveSessions.has(id),
             ),
           )
+    /* A tab stays while the board holds what it names (shell/tab-id):
+       a session or a context; the fixed pages always. Sessions are pruned
+       only once the caller has named the live ones. */
+    const tabLive = (id: string): boolean =>
+      tabIsLive(id, {
+        contextIds: live,
+        sessionIds: liveSessions ?? new Set(sessionIdsIn(current.workspace?.tree, id)),
+      })
     const workspace = current.workspace
     const workspaceTree =
       workspace?.tree === undefined
         ? undefined
-        : (pruneDeparted(workspace.tree, liveContextIds) ?? undefined)
+        : (pruneDeparted(workspace.tree, treeTabs(workspace.tree).filter(tabLive)) ?? undefined)
     const active =
       workspace?.active !== null && workspace?.active !== undefined
-        ? live.has(workspace.active)
+        ? tabLive(workspace.active)
           ? workspace.active
           : null
         : null

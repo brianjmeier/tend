@@ -501,6 +501,80 @@ const settledChat: TendChatPort = {
     }),
 }
 
+/* The Stage 2 shell's world (page 1 Main / Contexts / Drag / Palette): the
+   five contexts the drawings name, on dev-brian and local, with the
+   sessions the sidebar lists — states as drawn — and a Pull requests
+   region draw carrying twelve PRs, one with a fix lane on it. */
+const s2Session = (
+  id: string,
+  displayName: string,
+  status: "idle" | "running" | "waiting" | "exited",
+  extra: Partial<TendBoardContext["sessions"][number]> = {},
+): TendBoardContext["sessions"][number] => ({
+  ...session(id, displayName, status !== "exited"),
+  machine: "dev-brian",
+  conversation: {
+    ...conversationGlance(status === "exited" ? "idle" : status),
+    model: "moonshot/Kimi K3",
+    ...(status === "exited" ? { status: "exited" as const } : {}),
+  },
+  ...extra,
+})
+
+const s2Pr = (pr: number, title: string) => ({ pr, title })
+
+const s2Contexts: readonly TendBoardContext[] = [
+  context("workers", "Workers", [
+    s2Session("w-demo", "Demo Deep-Link Comment Selection", "idle"),
+    s2Session("w-simplify", "Simplify Deep-Linked Comment Selection", "idle"),
+    s2Session("w-extract", "Extract Sprint Grooming Action Items", "idle", {
+      conversation: {
+        ...conversationGlance("idle"),
+        model: "moonshot/Kimi K3",
+        boards: { plan: { name: "Board 1", revision: 1, shapes: [] } },
+      },
+    }),
+    s2Session("w-previews", "Previews V2 Prototyping Reuse", "running"),
+    s2Session("w-assess", "Assess Deadline Notifications Scope", "waiting"),
+    s2Session("w-invest", "Investigate Missing Tend Workers", "exited"),
+  ]),
+  {
+    ...context("prs", "Pull requests", [s2Session("lane-3268", "fix lane · round 3", "running")]),
+    /* The prs view-model's board, as the context publishes it. */
+    draw: {
+      yourCall: [s2Pr(3075, "workspace document registry")],
+      reviewing: [],
+      fixing: [s2Pr(3268, "select deep-linked comment card")],
+      yours: [
+        s2Pr(3119, "ADR-053 notification system"),
+        s2Pr(3080, "canary OpenCode on sandbox Vertex"),
+        s2Pr(3307, "harden mention composer selection"),
+        s2Pr(3141, "pin bun 1.3 in CI"),
+        s2Pr(3131, "registry migrations + RLS on top of #3075"),
+        s2Pr(3129, "ADR approval gate"),
+        s2Pr(3202, "fix lane launch"),
+        s2Pr(3190, "docs: the six verbs"),
+        s2Pr(3188, "prs: plates"),
+        s2Pr(3187, "prs: lanes"),
+      ],
+      market: [s2Pr(3220, "add reset-email deliverability diagnostics"), s2Pr(3303, "least-privilege sandbox-secret access")],
+      draftPrs: [s2Pr(3250, "draft one"), s2Pr(3251, "draft two"), s2Pr(3252, "draft three")],
+      switches: { reviewing: false, fixing: true },
+    },
+  },
+  context("planner", "Planner", []),
+  context("shells", "Shells", []),
+  context("toolwrights", "Toolwrights", []),
+]
+
+const s2Pins: readonly TendBoardMachinePin[] = [
+  { contextId: "workers", pinned: "dev-brian", declared: "dev-brian" },
+  { contextId: "prs", pinned: "dev-brian", declared: "dev-brian" },
+  { contextId: "planner", pinned: "dev-brian", declared: "dev-brian" },
+  { contextId: "shells", pinned: "dev-brian", declared: "dev-brian" },
+  { contextId: "toolwrights", pinned: "local", declared: "local" },
+]
+
 const ready = (
   contexts: readonly TendBoardContext[],
   appearance: TendSettings["appearance"] = "light",
@@ -616,6 +690,11 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
      harness lists them and their twin holds. */
   kit: ready([]),
   "kit-dark": ready([], "dark"),
+  /* The Stage 2 shell (page 1): `layout=s2main` / `s2contexts`, `ui=…`. */
+  shell: ready(s2Contexts, "light", s2Pins),
+  "shell-dark": ready(s2Contexts, "dark", s2Pins),
+  "shell-empty": ready([]),
+  "shell-empty-dark": ready([], "dark"),
 }
 
 export const visualStateNames: readonly string[] = Object.keys(visualStates)
@@ -738,6 +817,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "chat-queued-dark": { chat: queuedChat },
   "chat-compacted": { chat: compactedChat },
   "chat-compacted-dark": { chat: compactedChat },
+  shell: { chat: settledChat },
+  "shell-dark": { chat: settledChat },
 }
 
 /* The harness's stand-in for the daemon's board update: the ops the pen

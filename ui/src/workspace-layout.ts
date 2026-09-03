@@ -112,6 +112,10 @@ export const tilePathContaining = (
   return null
 }
 
+/** Two tile paths naming the same pane. */
+export const samePath = (a: readonly number[], b: readonly number[]): boolean =>
+  a.length === b.length && a.every((index, depth) => index === b[depth])
+
 /**
  * One recursive pass for every structural edit: map each tile, dissolve
  * the ones that come back empty, and let a split with one child left hand
@@ -156,7 +160,8 @@ const withoutTab = (tileNode: WorkspaceTile, tabId: string): WorkspaceTile | nul
  * tab takes the new half. Refused — null — when the target would come out
  * under the floor, or when the tab is the target tile's only one (a tile
  * cannot split itself out of its own contents). The source tile keeps its
- * other tabs; if it kept none, it dissolves.
+ * other tabs; if it kept none, it dissolves. `splitTileWith` is the same
+ * law for a tab the tree need not already hold.
  */
 export const splitTileAt = (
   tree: WorkspaceTree,
@@ -164,39 +169,10 @@ export const splitTileAt = (
   targetPath: readonly number[],
   edge: SplitEdge,
   targetSize: { readonly width: number; readonly height: number },
-): WorkspaceTree | null => {
-  const target = tileAtPath(tree, targetPath)
-  if (target === null || !treeTabs(tree).includes(tabId)) return null
-  if (target.tabs.length === 1 && target.tabs[0] === tabId) return null
-  const direction = edge === "left" || edge === "right" ? "row" : "column"
-  const across = direction === "row" ? targetSize.width : targetSize.height
-  const floor = direction === "row" ? TILE_MIN_WIDTH : TILE_MIN_HEIGHT
-  if (across < floor * 2) return null
-  const arrival = tile([tabId])
-  return rebuild(tree, (tileNode, path) => {
-    const isTarget =
-      path.length === targetPath.length &&
-      path.every((index, depth) => index === targetPath[depth])
-    if (isTarget) {
-      const remaining = withoutTab(tileNode, tabId) ?? tileNode
-      const first = edge === "left" || edge === "top"
-      return {
-        kind: "split",
-        direction,
-        children: first
-          ? [
-              { node: arrival, ratio: 1 },
-              { node: remaining, ratio: 1 },
-            ]
-          : [
-              { node: remaining, ratio: 1 },
-              { node: arrival, ratio: 1 },
-            ],
-      }
-    }
-    return withoutTab(tileNode, tabId)
-  })
-}
+): WorkspaceTree | null =>
+  treeTabs(tree).includes(tabId)
+    ? splitTileWith(tree, targetPath, edge, tabId, targetSize)
+    : null
 
 /**
  * The hand puts a tab in a tile's bar: dropped over the middle from
@@ -229,11 +205,8 @@ export const placeTab = (
     if (from === to && target.active === tabId) return tree
   }
   return rebuild(tree, (tileNode, path) => {
-    const isTarget =
-      path.length === targetPath.length &&
-      path.every((index, depth) => index === targetPath[depth])
     const stripped = withoutTab(tileNode, tabId)
-    if (!isTarget) return stripped
+    if (!samePath(path, targetPath)) return stripped
     /* The tab's own tile is the target: stripping left it empty, so the
        tile re-forms around the tab. */
     const base: WorkspaceTile = stripped ?? {
@@ -412,3 +385,141 @@ const parseNode = (value: unknown): WorkspaceTree | undefined => {
 /** A document's tree, or undefined when it is not one. */
 export const parseWorkspaceTree = (value: unknown): WorkspaceTree | undefined =>
   parseNode(value)
+
+/* ————— the panes (slice 1): reading order, opening into a pane, splitting
+   with something new, closing a pane whole ————— */
+
+/** Every tile's path in reading order — left→right, top→bottom, which is
+ *  depth-first over a row/column tree. ⌘1…9 and the palette count panes
+ *  by this. */
+export const tilePaths = (
+  tree: WorkspaceTree,
+  path: readonly number[] = [],
+): readonly (readonly number[])[] =>
+  tree.kind === "tile"
+    ? [path]
+    : tree.children.flatMap((child, index) =>
+        tilePaths(child.node, [...path, index]),
+      )
+
+/**
+ * A row's click: the tab opens in the pane at `path`, in the place of the
+ * pane's active tab, which closes (h2). A tab the tree already holds is
+ * only brought to the front where it stands. `keep` names active tabs
+ * that are not closed but stay beside the newcomer.
+ */
+export const replaceActiveTab = (
+  tree: WorkspaceTree,
+  path: readonly number[],
+  tabId: string,
+  keep: (activeTabId: string) => boolean = () => false,
+): WorkspaceTree | null => {
+  if (treeTabs(tree).includes(tabId)) return activateTab(tree, tabId)
+  const target = tileAtPath(tree, path)
+  if (target === null) return null
+  return rebuild(tree, (tileNode, at) => {
+    if (!samePath(at, path)) return tileNode
+    /* The newcomer stands in front of a kept page (page 1: the session tab
+       before the Workers tab it opened from). */
+    const tabs = tileNode.tabs.flatMap((id) =>
+      id === tileNode.active ? (keep(id) ? [tabId, id] : [tabId]) : [id],
+    )
+    return { ...tileNode, tabs, active: tabId }
+  })
+}
+
+/**
+ * ⌘\ / ⌘⇧\ and 'open beside': the pane at `path` splits on `edge` and the
+ * new half holds `tabId` — taken from wherever it stood, or brand new.
+ * Refused (null) under the floor, or when the tab is the pane's only one.
+ */
+export const splitTileWith = (
+  tree: WorkspaceTree,
+  path: readonly number[],
+  edge: SplitEdge,
+  tabId: string,
+  targetSize: { readonly width: number; readonly height: number },
+): WorkspaceTree | null => {
+  const target = tileAtPath(tree, path)
+  if (target === null) return null
+  if (target.tabs.length === 1 && target.tabs[0] === tabId) return null
+  const direction = edge === "left" || edge === "right" ? "row" : "column"
+  const across = direction === "row" ? targetSize.width : targetSize.height
+  const floor = direction === "row" ? TILE_MIN_WIDTH : TILE_MIN_HEIGHT
+  if (across < floor * 2) return null
+  const arrival = tile([tabId])
+  const first = edge === "left" || edge === "top"
+  return rebuild(tree, (tileNode, at) => {
+    const stripped = withoutTab(tileNode, tabId)
+    if (!samePath(at, path)) return stripped
+    const remaining = stripped ?? tileNode
+    return {
+      kind: "split",
+      direction,
+      children: first
+        ? [
+            { node: arrival, ratio: 1 },
+            { node: remaining, ratio: 1 },
+          ]
+        : [
+            { node: remaining, ratio: 1 },
+            { node: arrival, ratio: 1 },
+          ],
+    }
+  })
+}
+
+/** The pane's ⋯ → Close pane: every tab of the tile at `path` goes; the
+ *  siblings absorb the space. A tree that kept nothing is no tree. */
+export const closeTile = (
+  tree: WorkspaceTree,
+  path: readonly number[],
+): WorkspaceTree | null =>
+  rebuild(tree, (tileNode, at) => (samePath(at, path) ? null : tileNode))
+
+/** The pane's ⋯ → Close others: only `tabId` stays in the tile at `path`. */
+export const closeOtherTabs = (
+  tree: WorkspaceTree,
+  path: readonly number[],
+  tabId: string,
+): WorkspaceTree =>
+  rebuild(tree, (tileNode, at) =>
+    samePath(at, path) && tileNode.tabs.includes(tabId) && tileNode.tabs.length > 1
+      ? { ...tileNode, tabs: [tabId], active: tabId }
+      : tileNode,
+  ) ?? tree
+
+/** A divider's double-click: every child of the split at `path` takes an
+ *  equal share. */
+export const equalizeSplit = (
+  tree: WorkspaceTree,
+  path: readonly number[],
+): WorkspaceTree => {
+  const visit = (node: WorkspaceTree, depth: number): WorkspaceTree => {
+    if (node.kind !== "split") return node
+    if (depth === path.length) {
+      return node.children.every((child) => child.ratio === 1)
+        ? node
+        : { ...node, children: node.children.map((child) => ({ ...child, ratio: 1 })) }
+    }
+    const index = path[depth]!
+    const child = node.children[index]
+    if (child === undefined) return node
+    const next = visit(child.node, depth + 1)
+    if (next === child.node) return node
+    return {
+      ...node,
+      children: node.children.map((entry, at) =>
+        at === index ? { ...entry, node: next } : entry,
+      ),
+    }
+  }
+  return visit(tree, 0)
+}
+
+/** ⌘⇧] / ⌘⇧[: the tab `delta` steps from the active one, wrapping. */
+export const neighbourTab = (tileNode: WorkspaceTile, delta: number): string => {
+  const at = Math.max(0, tileNode.tabs.indexOf(tileNode.active))
+  const length = tileNode.tabs.length
+  return tileNode.tabs[(at + delta + length * Math.abs(delta)) % length]!
+}

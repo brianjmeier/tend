@@ -5,11 +5,11 @@
  * gen_s2kit.py menu / pal and gen_s2.py palette.
  */
 
-import type { ReactNode } from "react"
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
-import { FOCUS_RING, Kbd, Press } from "./primitives"
+import { FOCUS_RING, Kbd, Press, StateDot, type DotState } from "./primitives"
 
 /* ——— menu ——— */
 
@@ -68,30 +68,41 @@ export function Menu({
 /* ——— palette ——— */
 
 export type PaletteRowProps = {
+  /** The option's element id (aria-activedescendant on the field). */
+  readonly id?: string
   readonly icon: IconName
   readonly label: string
   readonly sub?: string
   readonly kbd?: string
+  readonly state?: DotState
   readonly selected?: boolean
+  /** The shell's ⌘K rows are 36px with a 15px icon (page 1); the page-2
+   *  sheet's 34px with 14. */
+  readonly size?: "sheet" | "shell"
   readonly onSelect?: () => void
+  readonly onHover?: () => void
 }
 
-export function PaletteRow({ icon, label, sub, kbd, selected, onSelect }: PaletteRowProps) {
+export function PaletteRow({ id, icon, label, sub, kbd, state, selected, size = "sheet", onSelect, onHover }: PaletteRowProps) {
   return (
     <div
       role="option"
+      id={id}
       aria-selected={selected === true}
       className={cx(
-        "flex h-[34px] cursor-pointer items-center gap-[10px] rounded-tab px-3",
+        "flex cursor-pointer items-center gap-[10px] rounded-tab px-3",
+        size === "shell" ? "h-9" : "h-[34px]",
         selected ? "bg-selected" : "bg-transparent hover:bg-hover",
       )}
       onClick={onSelect}
+      onPointerMove={onHover}
     >
       <span className="text-muted">
-        <Icon name={icon} size={14} />
+        <Icon name={icon} size={size === "shell" ? 15 : 14} />
       </span>
-      <span className="text-row-title text-ink">{label}</span>
-      {sub === undefined ? null : <span className="text-note text-faint">{sub}</span>}
+      <span className={cx("truncate text-ink", size === "shell" ? "text-[13.5px]" : "text-row-title")}>{label}</span>
+      {state === undefined ? null : <StateDot state={state} size={6} />}
+      {sub === undefined ? null : <span className="truncate text-note text-faint">{sub}</span>}
       <span className="flex-1" />
       {kbd === undefined ? null : <Kbd>{kbd}</Kbd>}
     </div>
@@ -108,20 +119,29 @@ export type PaletteSection = {
 export function Palette({
   query,
   onQuery,
+  onKeyDown,
   sections,
   foot,
   width = 520,
+  size = "sheet",
   className,
 }: {
   readonly query: string
   readonly onQuery?: (query: string) => void
+  /** The field's keys, captured: ↑↓ ↵ ⌘↵ Esc are the shell's. */
+  readonly onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
   readonly sections: readonly PaletteSection[]
   /** The key hints line under the rows. */
   readonly foot?: ReactNode
   readonly width?: number
+  /** shell = the ⌘K geometry on page 1 (48px head, 15px, 36px rows). */
+  readonly size?: "sheet" | "shell"
   readonly className?: string
 }) {
   const filled = sections.filter((section) => section.rows.length > 0)
+  const shell = size === "shell"
+  const listId = useId()
+  const activeId = filled.flatMap((section) => section.rows).find((row) => row.selected)?.id
   return (
     <div
       role="dialog"
@@ -129,20 +149,35 @@ export function Palette({
       className={cx("overflow-hidden rounded-palette bg-surface shadow-pop", className)}
       style={{ width }}
     >
-      <div className="flex h-11 items-center gap-[10px] border-b border-line px-[14px] text-[14px] text-ink">
+      <div
+        className={cx(
+          "flex items-center gap-[10px] border-b border-line text-ink",
+          shell ? "h-12 px-4 text-[15px]" : "h-11 px-[14px] text-[14px]",
+        )}
+      >
         <span className="text-muted">
-          <Icon name="search" size={15} />
+          <Icon name="search" size={shell ? 16 : 15} />
         </span>
         <input
           aria-label="Jump to"
-          className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-[14px] text-ink outline-none placeholder:text-faint"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={activeId}
+          autoFocus={shell}
+          className={cx(
+            "min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-ink outline-none placeholder:text-faint",
+            shell ? "text-[15px]" : "text-[14px]",
+          )}
           value={query}
           placeholder="Jump to…"
           /* onInput fires where React's delegated onChange does not (the ui test-dom). */
           onInput={(event) => onQuery?.((event.target as HTMLInputElement).value)}
+          onKeyDownCapture={onKeyDown}
         />
       </div>
-      <div role="listbox" className="p-[6px]">
+      <div role="listbox" id={listId} className="max-h-[60vh] overflow-y-auto p-[6px]">
         {filled.length === 0 ? (
           <div className="px-3 py-2 text-row-title text-muted">No matches</div>
         ) : (
@@ -154,7 +189,7 @@ export function Palette({
                 </div>
               )}
               {section.rows.map((row) => (
-                <PaletteRow key={`${row.label} ${row.sub ?? ""}`} {...row} />
+                <PaletteRow key={`${row.label} ${row.sub ?? ""}`} size={size} {...row} />
               ))}
             </div>
           ))
@@ -184,7 +219,10 @@ export function Banner({
   readonly detail?: ReactNode
 }) {
   return (
-    <div role="status" className="border-b border-line bg-paper-deep px-3 py-[6px] text-ui text-ink">
+    <div
+      role={tone === "lost" ? "alert" : "status"}
+      className="border-b border-line bg-paper-deep px-3 py-[6px] text-ui text-ink"
+    >
       <div className="flex min-h-6 items-center gap-[10px]">
         <span className={tone === "lost" ? "text-red" : "text-amber"}>
           <Icon name={tone === "lost" ? "x" : "clock"} size={14} />
@@ -236,10 +274,27 @@ export function Confirm({
   readonly onConfirm: () => void
   readonly onCancel: () => void
 }) {
+  /* Focus lands on Cancel and returns to the invoker; Esc cancels (h3: Esc
+     closes a dialog first). */
+  const cancel = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    const invoker = document.activeElement
+    cancel.current?.focus()
+    return () => {
+      if (invoker instanceof HTMLElement) invoker.focus()
+    }
+  }, [])
   return (
     <div
       className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-dialog-overlay"
       onClick={onCancel}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault()
+          event.stopPropagation()
+          onCancel()
+        }
+      }}
     >
       <div
         role="alertdialog"
@@ -253,7 +308,7 @@ export function Confirm({
           <div className="mt-1 text-ui text-muted">{children}</div>
         )}
         <div className="mt-4 flex justify-end gap-2">
-          <Press kind="quiet" onClick={onCancel}>
+          <Press ref={cancel} kind="quiet" onClick={onCancel}>
             Cancel
           </Press>
           <Press kind={danger ? "danger" : "primary"} onClick={onConfirm}>

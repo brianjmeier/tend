@@ -5,7 +5,7 @@
  * gen_s2kit.py pr_row, gen_inbox.py inbox_row, gen_links.py linked_card.
  */
 
-import type { ReactNode } from "react"
+import type { MouseEvent, PointerEvent, ReactNode } from "react"
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
@@ -14,6 +14,7 @@ import {
   FOCUS_RING,
   IconButton,
   Press,
+  STATE_WORD,
   StateDot,
   type LifeState,
 } from "./primitives"
@@ -288,7 +289,8 @@ export function PrRow({
 
 /* ——— the sidebar ——— */
 
-/** Section header: chevron · icon · name · machine · count · +. */
+/** Section header: chevron · icon · name · machine · count · + · ⋯ (on
+ *  hover / right-click, h2); an 'outdated' chip while a version waits (h8). */
 export function SidebarSection({
   label,
   icon,
@@ -296,8 +298,13 @@ export function SidebarSection({
   machine,
   open = true,
   add = true,
+  pending,
+  menuOpen,
   onToggle,
   onAdd,
+  onOpen,
+  onMore,
+  onContextMenu,
 }: {
   readonly label: string
   readonly icon: IconName
@@ -306,20 +313,47 @@ export function SidebarSection({
   readonly open?: boolean
   /** Pull requests has no +: PRs come from GitHub. */
   readonly add?: boolean
+  /** A version waiting to load. */
+  readonly pending?: boolean
+  readonly menuOpen?: boolean
   readonly onToggle?: () => void
   readonly onAdd?: () => void
+  /** The name: opens the context's page. */
+  readonly onOpen?: () => void
+  /** The ⋯ at the right end (after +), on hover. */
+  readonly onMore?: (anchor: HTMLElement) => void
+  readonly onContextMenu?: (event: MouseEvent<HTMLElement>) => void
 }) {
   return (
-    <div className="flex h-7 items-center gap-[7px] rounded-press px-2 text-ui font-semibold text-ink hover:bg-hover">
+    <div
+      className="group flex h-7 items-center gap-[7px] rounded-press px-2 text-ui font-semibold text-ink hover:bg-hover"
+      onContextMenu={onContextMenu}
+    >
       <Fold open={open} onToggle={onToggle} />
       <span className="text-muted">
         <Icon name={icon} size={14} />
       </span>
-      <span className="flex-1">{label}</span>
+      <button
+        type="button"
+        className={cx(
+          "min-w-0 flex-1 cursor-pointer truncate rounded-chip border-0 bg-transparent p-0 text-left font-semibold text-ink",
+          FOCUS_RING,
+        )}
+        onClick={onOpen}
+      >
+        {label}
+      </button>
+      {pending ? (
+        <Chip tone="amber" mono={false}>
+          outdated
+        </Chip>
+      ) : null}
       {machine === undefined ? null : (
         <span className="font-mono text-stamp text-faint">{machine}</span>
       )}
-      <span className="font-mono text-fact font-normal text-faint">{count}</span>
+      <span className="font-mono text-fact font-normal text-faint" data-count="">
+        {count}
+      </span>
       {add ? (
         <button
           type="button"
@@ -333,6 +367,23 @@ export function SidebarSection({
           <Icon name="plus" size={12} />
         </button>
       ) : null}
+      {onMore === undefined ? null : (
+        <button
+          type="button"
+          aria-label={`${label} menu`}
+          aria-expanded={menuOpen}
+          className={cx(
+            /* Zero width until the row is hovered or holds focus: it costs the
+               name no room at rest, yet stays in the tab order. */
+            "flex cursor-pointer overflow-hidden rounded-chip border-0 bg-transparent p-0 text-faint hover:bg-hover",
+            menuOpen ? "w-auto" : "w-0 group-hover:w-auto group-focus-within:w-auto",
+            FOCUS_RING,
+          )}
+          onClick={(event) => onMore(event.currentTarget)}
+        >
+          <Icon name="dots" size={12} />
+        </button>
+      )}
     </div>
   )
 }
@@ -343,7 +394,9 @@ const sidebarInset = (child: boolean | undefined, indent: boolean): string => {
   return indent ? "pl-[26px] text-ui" : "pl-[10px] text-ui"
 }
 
-/** Sidebar row: dot · name · (sheet glyph) · (fold) · age. */
+/** Sidebar row: dot · name · (sheet glyph) · (fold) · age. A press opens
+ *  (⌘ for a new tab — the shell reads the event); right-click = the
+ *  session's ⋯; the pointer down begins a carry. */
 export function SidebarRow({
   name,
   state,
@@ -354,10 +407,12 @@ export function SidebarRow({
   glyph,
   folds,
   onOpen,
+  onContextMenu,
+  onPointerDown,
 }: {
   readonly name: string
   readonly state: LifeState
-  readonly age: string
+  readonly age?: string
   readonly selected?: boolean
   readonly indent?: boolean
   readonly child?: boolean
@@ -365,18 +420,31 @@ export function SidebarRow({
   readonly glyph?: "shapes" | "external"
   /** The row folds children under it. */
   readonly folds?: boolean
-  readonly onOpen?: () => void
+  readonly onOpen?: (event: MouseEvent<HTMLElement>) => void
+  readonly onContextMenu?: (event: MouseEvent<HTMLElement>) => void
+  readonly onPointerDown?: (event: PointerEvent<HTMLElement>) => void
 }) {
   return (
     <div
+      role="button"
+      tabIndex={0}
       className={cx(
-        "relative flex h-7 items-center gap-2 rounded-press pr-2",
+        "relative flex h-7 cursor-pointer select-none items-center gap-2 rounded-press pr-2",
         sidebarInset(child, indent),
         selected ? "bg-selected" : "bg-transparent hover:bg-hover",
         isQuiet(state) ? "text-muted" : "text-ink",
+        FOCUS_RING,
       )}
       aria-current={selected ? "true" : undefined}
       onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault()
+          onOpen?.(event as unknown as MouseEvent<HTMLElement>)
+        }
+      }}
+      onContextMenu={onContextMenu}
+      onPointerDown={onPointerDown}
     >
       {child ? (
         <span
@@ -386,6 +454,7 @@ export function SidebarRow({
       ) : null}
       <StateDot state={state} size={6} />
       <span className="flex-1 truncate">{name}</span>
+      <span className="sr-only">{STATE_WORD[state]}</span>
       {glyph === undefined ? null : (
         <span className="text-faint">
           <Icon name={glyph} size={11} />
@@ -396,7 +465,9 @@ export function SidebarRow({
           <Icon name="chevron_d" size={11} />
         </span>
       ) : null}
-      <span className="font-mono text-[10.5px] text-faint">{age}</span>
+      {age === undefined ? null : (
+        <span className="font-mono text-[10.5px] text-faint">{age}</span>
+      )}
     </div>
   )
 }

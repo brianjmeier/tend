@@ -375,13 +375,13 @@ describe("a worker's board in its own window", () => {
     /* Carrying a board out puts the main workspace away. The one pen is
        how it comes back; closing the detached window does not move it. */
     expect(view.queryByRole("region", { name: "Board" })).toBeNull()
-    expect(view.getByRole("button", { name: "Open board" }).querySelector(".lucide-pen-tool")).not.toBeNull()
-    expect(view.getByRole("button", { name: "print layout — the chat prints in its own window" })).toBeDefined()
+    /* The header's toggle wears the window glyph while the sheet is out. */
+    expect(view.getByRole("button", { name: "Board · B" }).querySelector(".lucide-external-link")).not.toBeNull()
 
     shell.close(detachedWindowLabel(shell.opened[0]!.subject))
     await waitFor(() => expect(readBoardPreferences().detached).toBeUndefined())
     expect(view.queryByRole("region", { name: "Board" })).toBeNull()
-    fireEvent.click(view.getByRole("button", { name: "Open board" }))
+    fireEvent.click(view.getByRole("button", { name: "Board · B" }))
     expect(view.getByRole("tab", { name: "print layout" })).toBeDefined()
   })
 
@@ -394,15 +394,14 @@ describe("a worker's board in its own window", () => {
     fireEvent.click(await view.findByRole("button", { name: /^Open the chat prints/ }))
     await carryOut(view, "print layout", 5, { x: 2400, y: 300 })
     await waitFor(() => expect(shell.opened).toHaveLength(1))
-    fireEvent.click(view.getByRole("button", { name: "Open board" }))
+    fireEvent.click(view.getByRole("button", { name: "Board · B" }))
     await carryOut(view, "second", 6, { x: 4000, y: 300 })
     await waitFor(() => expect(shell.opened).toHaveLength(2))
     expect(shell.opened.map((entry) => entry.subject.kind === "boards" && entry.subject.boards)).toEqual([[b1], [b2]])
     const [first, second] = shell.opened.map((entry) => entry.subject)
     expect(first).not.toEqual(second)
     expect(readBoardPreferences().detached?.map((entry) => entry.subject)).toEqual([first, second])
-    expect(await view.findByRole("button", { name: "second — the chat prints in its own window" })).toBeDefined()
-    expect(view.getByRole("button", { name: "print layout — the chat prints in its own window" })).toBeDefined()
+    expect(readBoardPreferences().detached).toHaveLength(2)
   })
 
   test("a board tab let go inside a standing board window joins it", async () => {
@@ -414,7 +413,7 @@ describe("a worker's board in its own window", () => {
     fireEvent.click(await view.findByRole("button", { name: /^Open the chat prints/ }))
     await carryOut(view, "print layout", 5, { x: 2400, y: 300 })
     await waitFor(() => expect(shell.opened).toHaveLength(1))
-    fireEvent.click(view.getByRole("button", { name: "Open board" }))
+    fireEvent.click(view.getByRole("button", { name: "Board · B" }))
     const standing = shell.opened[0]!
     shell.standAt([{ label: detachedWindowLabel(standing.subject), frame: standing.frame }])
     await carryOut(view, "second", 6, { x: 2500, y: 400 })
@@ -426,7 +425,7 @@ describe("a worker's board in its own window", () => {
       id: (standing.subject as { id: string }).id,
       boards: [b1, b2],
     })
-    expect(await view.findByRole("button", { name: "print layout +1 — the chat prints in its own window" })).toBeDefined()
+    expect(readBoardPreferences().detached?.[0]?.subject).toMatchObject({ kind: "boards", boards: [b1, b2] })
   })
 
   test("a board window asking to carry a tab out is answered: it leaves, and lands in a window of its own", async () => {

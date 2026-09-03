@@ -1,0 +1,140 @@
+/**
+ * A session as a tab (h3): the 50px header with every verb — inline
+ * rename (R / Enter / Esc), the crumb line, state, the sheet toggle, the
+ * ⋯ menu (Kill behind a confirm, Move to… as a second menu) — over today's
+ * chat surface, which slice 2 ports. The verbs are the shell's; this
+ * renders the header and the menus.
+ */
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+
+import { Menu, SessionHeader, type MenuItem } from "../kit"
+import type { TendBoardContext, TendBoardSession } from "../client"
+import { sessionMenuItems, type SessionMenuFacts } from "./menus"
+import { sessionState, stateWord } from "./sidebar-model"
+import { useDismiss } from "./use-dismiss"
+
+export type SessionVerbs = {
+  readonly rename: (name: string) => void
+  readonly split: (edge: "right" | "bottom") => void
+  readonly board: () => void
+  readonly move: (contextId: string) => void
+  readonly copyId: () => void
+  readonly archive: () => void
+  readonly kill: () => void
+  readonly revive: () => void
+  readonly openInWindow: () => void
+}
+
+const shortModel = (model: string | undefined): string | undefined =>
+  model === undefined ? undefined : model.slice(model.lastIndexOf("/") + 1)
+
+/** context · machine · model — what the wire carries of h3's crumb line
+ *  (repo/branch and age are not on the snapshot: ledger). */
+export const crumbOf = (session: TendBoardSession, context: TendBoardContext | undefined): string =>
+  [context?.title, session.machine, shortModel(session.conversation?.model)]
+    .filter((part): part is string => part !== undefined && part.length > 0)
+    .join(" · ")
+
+export function SessionPane({
+  session,
+  context,
+  contexts,
+  detached,
+  renameRequest,
+  verbs,
+  children,
+}: {
+  readonly session: TendBoardSession
+  readonly context: TendBoardContext | undefined
+  /** Every context, for Move to…. */
+  readonly contexts: readonly TendBoardContext[]
+  /** The sheet is in a window of its own. */
+  readonly detached: boolean
+  /** Bumped by the R key: the name becomes a field. */
+  readonly renameRequest: number
+  readonly verbs: SessionVerbs
+  readonly children: ReactNode
+}) {
+  const [editing, setEditing] = useState(false)
+  const [menu, setMenu] = useState<"closed" | "verbs" | "move">("closed")
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (renameRequest > 0) setEditing(true)
+  }, [renameRequest])
+  const inside = useCallback(
+    (target: EventTarget | null) =>
+      target instanceof Node && (menuRef.current?.contains(target) ?? false),
+    [],
+  )
+  const close = useCallback(() => setMenu("closed"), [])
+  useDismiss(menu !== "closed", inside, close)
+
+  const state = sessionState(session)
+  const name = session.displayName.length > 0 ? session.displayName : session.id
+  const facts: SessionMenuFacts = {
+    resting: !session.alive,
+    hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
+    detached,
+  }
+  /** Picking a verb closes the menu it was picked from, then runs it. */
+  const closing = (run: () => void) => () => {
+    close()
+    run()
+  }
+  const items: readonly MenuItem[] =
+    menu === "move"
+      ? contexts
+          .filter((candidate) => candidate.id !== context?.id)
+          .map((candidate) => ({
+            label: candidate.title,
+            onSelect: closing(() => verbs.move(candidate.id)),
+          }))
+      : sessionMenuItems(facts, {
+          rename: closing(() => setEditing(true)),
+          split: (edge) => {
+            close()
+            verbs.split(edge)
+          },
+          board: closing(verbs.board),
+          move: () => setMenu("move"),
+          copyId: closing(verbs.copyId),
+          archive: closing(verbs.archive),
+          kill: closing(verbs.kill),
+          revive: closing(verbs.revive),
+          openInWindow: closing(verbs.openInWindow),
+        })
+  return (
+    <>
+      <SessionHeader
+        name={name}
+        meta={crumbOf(session, context)}
+        state={state}
+        word={stateWord(state)}
+        detached={detached}
+        editing={editing}
+        menuOpen={menu !== "closed"}
+        menu={
+          <div ref={menuRef}>
+            <Menu
+              items={
+                menu === "move" && items.length === 0
+                  ? [{ label: "No other context", disabled: true }]
+                  : items
+              }
+            />
+          </div>
+        }
+        onRename={() => setEditing(true)}
+        onRenameSubmit={(next) => {
+          setEditing(false)
+          if (next.length > 0 && next !== name) verbs.rename(next)
+        }}
+        onRenameCancel={() => setEditing(false)}
+        onBoard={verbs.board}
+        onMore={() => setMenu((open) => (open === "closed" ? "verbs" : "closed"))}
+      />
+      {children}
+    </>
+  )
+}

@@ -3,9 +3,12 @@ import { createRoot } from "react-dom/client"
 import { TendApp } from "./App"
 import { KitSheet } from "./kit/KitSheet"
 import {
+  closeBoardWorkspace,
+  setRailFolded,
   setWorkspaceActiveContext,
   setWorkspaceTree,
 } from "./board-preferences"
+import type { ShellProps } from "./shell/Shell"
 import { getVisualState, getVisualClientOptions, wireVisualWhiteboard } from "./visual-fixtures"
 import { createVisualTendClient } from "./visual-client"
 import type { WorkspaceTree } from "./workspace-layout"
@@ -76,7 +79,35 @@ const nestedTree = (ids: readonly string[]): WorkspaceTree | null => {
     ],
   }
 }
-if (layoutParam === "single") {
+/* The Stage 2 drawings' layouts (page 1): Main = two sessions side by side,
+   Contexts = Workers | Pull requests. */
+const s2Tile = (tabs: readonly string[]) => ({ kind: "tile" as const, tabs: [...tabs], active: tabs[0]! })
+/* Extract has a board (the sidebar glyph) but its sheet is closed, as drawn. */
+if (layoutParam === "s2main" || layoutParam === "s2contexts") closeBoardWorkspace("w-extract")
+if (layoutParam === "s2main") {
+  setWorkspaceTree({
+    kind: "split",
+    direction: "row",
+    children: [
+      { node: s2Tile(["s:w-extract", "workers"]), ratio: 1 },
+      { node: s2Tile(["s:w-assess", "d:prs/3268"]), ratio: 1 },
+    ],
+  })
+  setWorkspaceActiveContext("s:w-extract")
+} else if (layoutParam === "s2contexts") {
+  setWorkspaceTree({
+    kind: "split",
+    direction: "row",
+    children: [
+      { node: s2Tile(["workers", "s:w-extract"]), ratio: 1.15 },
+      { node: s2Tile(["prs", "d:prs/3075"]), ratio: 1 },
+    ],
+  })
+  setWorkspaceActiveContext("workers")
+} else if (layoutParam === "home") {
+  setWorkspaceTree(null)
+  setWorkspaceActiveContext(null)
+} else if (layoutParam === "single") {
   setWorkspaceTree(
     contextIds.length === 0
       ? null
@@ -96,6 +127,22 @@ const visualDirectories = [
   "/Users/brian/dev/tend-work",
 ]
 
+/* `ui=palette:<query>` opens ⌘K typed; `ui=drag` paints the drawn drop
+   (page 1 Drag: a row carried to the right pane's edge); `ui=rail` folds
+   the sidebar to the icon rail. */
+const ui = params.get("ui") ?? ""
+if (ui === "rail") setRailFolded(true)
+const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
+  ? { palette: ui.slice("palette".length + 1) }
+  : ui === "drag"
+    ? {
+        drop: {
+          ghost: { label: "Assess Deadline Notifications Scope", x: 1110, y: 430 },
+          target: { kind: "edge", path: [1], edge: "right", rect: { left: 845, top: 0, width: 595, height: 900 } },
+        },
+      }
+    : undefined
+
 createRoot(rootElement!).render(
   <TendApp
     client={client}
@@ -103,6 +150,7 @@ createRoot(rootElement!).render(
       suggest: async (prefix) =>
         visualDirectories.filter((directory) => directory.startsWith(prefix)),
     }}
+    {...(shellInitial === undefined ? {} : { shellInitial })}
   />,
 )
 }

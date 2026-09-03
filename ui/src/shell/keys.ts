@@ -1,0 +1,73 @@
+/**
+ * The shell's keyboard, as one pure map (h2, h3 KEY SCOPE).
+ *
+ * ⌘ chords fire from anywhere except where a surface owns its keys (the
+ * terminal, a dialog — the caller says so). A bare letter (R, B) fires
+ * only while focus is outside an editable field: the composer, a rename,
+ * the palette, a filter. ⌘⇧B toggles the sheet from anywhere. Esc is not
+ * here: it follows focus and every surface answers its own.
+ */
+
+export type ShellCommand =
+  | { readonly kind: "palette" }
+  | { readonly kind: "sidebar" }
+  | { readonly kind: "split"; readonly edge: "right" | "bottom" }
+  | { readonly kind: "close-tab" }
+  | { readonly kind: "focus-pane"; readonly index: number }
+  | { readonly kind: "tab"; readonly delta: 1 | -1 }
+  | { readonly kind: "sheet" }
+  | { readonly kind: "archive" }
+  | { readonly kind: "rename" }
+
+export type KeyFacts = {
+  readonly key: string
+  readonly metaKey: boolean
+  readonly ctrlKey: boolean
+  readonly shiftKey: boolean
+  readonly altKey: boolean
+}
+
+/** Whether typing lands in this element: a field, or anything editable. */
+export const isEditable = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  return target.closest("input, textarea, select, [contenteditable]") !== null
+}
+
+/** ⌘K and ⌘⇧B reach the shell from any surface, even one that owns its
+ *  keys (h3); read off the raw event, not the command a bare B also maps to. */
+export const escapesOwnedSurface = (event: KeyFacts): boolean => {
+  const cmd = event.metaKey || event.ctrlKey
+  const key = event.key.toLowerCase()
+  return cmd && !event.altKey && ((key === "k" && !event.shiftKey) || (key === "b" && event.shiftKey))
+}
+
+export const shellCommandOf = (
+  event: KeyFacts,
+  editable: boolean,
+): ShellCommand | null => {
+  const cmd = event.metaKey || event.ctrlKey
+  if (event.altKey) return null
+  if (cmd) {
+    const key = event.key.toLowerCase()
+    if (event.shiftKey) {
+      /* Shift+\ reports "|" on most layouts. */
+      if (key === "\\" || key === "|") return { kind: "split", edge: "bottom" }
+      if (key === "b") return { kind: "sheet" }
+      if (key === "]" || key === "}") return { kind: "tab", delta: 1 }
+      if (key === "[" || key === "{") return { kind: "tab", delta: -1 }
+      return null
+    }
+    if (key === "k") return { kind: "palette" }
+    if (key === "b") return { kind: "sidebar" }
+    if (key === "\\") return { kind: "split", edge: "right" }
+    if (key === "w") return { kind: "close-tab" }
+    if (key === "e") return { kind: "archive" }
+    if (/^[1-9]$/.test(key)) return { kind: "focus-pane", index: Number(key) - 1 }
+    return null
+  }
+  if (editable || event.shiftKey) return null
+  if (event.key === "r" || event.key === "R") return { kind: "rename" }
+  if (event.key === "b" || event.key === "B") return { kind: "sheet" }
+  return null
+}

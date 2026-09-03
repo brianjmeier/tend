@@ -1,0 +1,58 @@
+import { describe, expect, test } from "bun:test"
+
+import { escapesOwnedSurface, shellCommandOf, type KeyFacts } from "./keys"
+
+const press = (key: string, mods: Partial<KeyFacts> = {}): KeyFacts => ({
+  key,
+  metaKey: false,
+  ctrlKey: false,
+  shiftKey: false,
+  altKey: false,
+  ...mods,
+})
+const cmd = (key: string, mods: Partial<KeyFacts> = {}) => press(key, { metaKey: true, ...mods })
+
+describe("the shell's keys", () => {
+  test("⌘ chords map to their verbs", () => {
+    expect(shellCommandOf(cmd("k"), false)).toEqual({ kind: "palette" })
+    expect(shellCommandOf(cmd("b"), false)).toEqual({ kind: "sidebar" })
+    expect(shellCommandOf(cmd("\\"), false)).toEqual({ kind: "split", edge: "right" })
+    expect(shellCommandOf(cmd("\\", { shiftKey: true }), false)).toEqual({ kind: "split", edge: "bottom" })
+    /* The shifted key most layouts actually report. */
+    expect(shellCommandOf(cmd("|", { shiftKey: true }), false)).toEqual({ kind: "split", edge: "bottom" })
+    expect(shellCommandOf(cmd("w"), false)).toEqual({ kind: "close-tab" })
+    expect(shellCommandOf(cmd("e"), false)).toEqual({ kind: "archive" })
+    expect(shellCommandOf(cmd("3"), false)).toEqual({ kind: "focus-pane", index: 2 })
+    expect(shellCommandOf(cmd("]", { shiftKey: true }), false)).toEqual({ kind: "tab", delta: 1 })
+    expect(shellCommandOf(cmd("[", { shiftKey: true }), false)).toEqual({ kind: "tab", delta: -1 })
+    expect(shellCommandOf(press("w", { ctrlKey: true }), false)).toEqual({ kind: "close-tab" })
+  })
+
+  test("⌘⇧B toggles the sheet from anywhere, even a field", () => {
+    expect(shellCommandOf(cmd("b", { shiftKey: true }), true)).toEqual({ kind: "sheet" })
+    expect(shellCommandOf(cmd("B", { shiftKey: true }), true)).toEqual({ kind: "sheet" })
+  })
+
+  test("bare letters fire only outside editable fields", () => {
+    expect(shellCommandOf(press("r"), false)).toEqual({ kind: "rename" })
+    expect(shellCommandOf(press("b"), false)).toEqual({ kind: "sheet" })
+    expect(shellCommandOf(press("r"), true)).toBeNull()
+    expect(shellCommandOf(press("b"), true)).toBeNull()
+    expect(shellCommandOf(press("R", { shiftKey: true }), false)).toBeNull()
+  })
+
+  test("only ⌘K and exact ⌘⇧B escape a surface that owns its keys", () => {
+    expect(escapesOwnedSurface(cmd("k"))).toBe(true)
+    expect(escapesOwnedSurface(cmd("b", { shiftKey: true }))).toBe(true)
+    expect(escapesOwnedSurface(cmd("b"))).toBe(false)
+    expect(escapesOwnedSurface(press("b"))).toBe(false)
+    expect(escapesOwnedSurface(cmd("w"))).toBe(false)
+  })
+
+  test("nothing else is a chord", () => {
+    expect(shellCommandOf(cmd("z"), false)).toBeNull()
+    expect(shellCommandOf(cmd("k", { altKey: true }), false)).toBeNull()
+    expect(shellCommandOf(press("x"), false)).toBeNull()
+    expect(shellCommandOf(cmd("0"), false)).toBeNull()
+  })
+})

@@ -277,13 +277,6 @@ body {
   transition: var(--transition-hover);
 }
 
-/* Compact framed chrome buttons, matched to the landing demo: hairline
-   border, small sharp icons. */
-.icon-button,
-.app-bar__reload-action {
-  @apply h-[33px] border border-line/32 rounded-control bg-surface shadow-control;
-}
-
 .icon-button {
   @apply w-[33px];
 }
@@ -305,23 +298,6 @@ body {
   @apply ml-auto flex items-center gap-2;
 }
 
-.app-bar__reload-action {
-  @apply inline-flex items-center gap-[7px] px-2.5 text-ink type-mono-fact cursor-pointer;
-  transition: var(--transition-hover);
-}
-
-.app-bar__reload-action:hover:not(:disabled) {
-  @apply text-accent bg-accent-wash;
-}
-
-.app-bar__reload-action:disabled {
-  @apply cursor-wait opacity-[0.42];
-}
-
-.app-bar__failure {
-  @apply max-w-[min(360px,30vw)] text-critical-text type-mono-fact;
-}
-
 /* The archive's count rides its button: state that exists must be
    visible. */
 .app-bar__action--badged {
@@ -333,36 +309,8 @@ body {
   color: var(--paper);
 }
 
-/* Search jumps, it never filters: a field whose matches fall out beneath
-   it. The wrapper is the positioning context for that menu. */
-.board-search {
-  @apply relative flex w-[min(290px,28vw)] min-w-40 items-center gap-[7px] ml-auto px-2.5 py-2 border border-hairline rounded-control bg-surface text-muted;
-  transition:
-    color var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out),
-    box-shadow var(--motion-fast) var(--ease-out);
-}
-
 .board-search__field {
   @apply flex w-full items-center gap-[7px];
-}
-
-.board-search:focus-within {
-  @apply border-accent shadow-control text-accent;
-}
-
-.board-search input {
-  @apply w-full min-w-0 border-0 outline-0 bg-transparent text-ink type-mono-body;
-}
-
-.board-search input::placeholder {
-  @apply text-muted opacity-100;
-}
-
-/* The jump menu hangs from the field's own paper, one voice with the
-   tab picker so "choose a context" reads the same everywhere. */
-.board-jump {
-  @apply absolute top-[calc(100%+6px)] left-0 right-0 z-[80] py-1 border border-hairline rounded-control bg-surface shadow-control overflow-hidden;
 }
 
 .board-jump__item {
@@ -387,13 +335,6 @@ body {
 
 .board-scroll {
   @apply relative h-[calc(100vh-56px)] overflow-auto;
-}
-
-/* More columns than fit stand offscreen right — the edge says so with a
-   paper fade, and goes away when the scroll reaches the end. */
-.board-overflow-edge {
-  @apply fixed top-14 right-0 bottom-0 w-10 pointer-events-none z-(--z-create);
-  background: linear-gradient(to right, transparent, var(--paper));
 }
 
 .board-state {
@@ -845,23 +786,7 @@ body {
    would swallow a column flying in from its Board spot, and the stage —
    whose scroll axis forces a horizontal clip — would shear the card growing
    out from under the rail's edge. The shell wears this class only while
-   flights stand; scroll returns the moment the last one lands. */
-.board-scroll--flight .context-board {
-  @apply overflow-visible;
-}
-
-/* The stage rides above the crossing drawers so the growing card stays the
-   hero of the open. */
-.board-scroll--flight .stage {
-  @apply relative z-[50] overflow-visible;
-}
-
-/* A drawer crossing the open air keeps a column's plate under it — flown
-   flat it would be loose text over the stage. The plate dissolves on the
-   background transition the region already carries when the flight lands. */
-.board-scroll--flight .context-region {
-  @apply rounded-region bg-region-bg;
-}
+   flights stand;
 
 @keyframes stage-arrive {
   from {
@@ -3259,111 +3184,9 @@ body {
    The Board is the tree's flattened reading: one tile per context across a
    root row, each tile a paper card exactly like the old board's columns.
    Every other shape is the hand's — tabs dragged to edges. A tile with one
-   tab wears no tab bar (the region's title bar stands); two or more tabs
-   get a compact strip inside the tile's top edge. */
+   tab wears no tab bar (the region's title bar stands);
 
-.board-scroll--workspace {
-  @apply flex flex-col;
-}
-
-.board-scroll--workspace .board-shell,
-.board-scroll--workspace .context-board {
-  @apply flex-1 min-h-0 items-stretch;
-}
-
-/* The tree owns the gaps between cards; the board's own padding stands. */
-.board-scroll--workspace .context-board {
-  @apply gap-0;
-}
-
-.workspace-tree {
-  @apply flex flex-1 min-w-0 min-h-0;
-}
-
-.workspace-split {
-  @apply flex flex-1 min-w-0 min-h-0;
-}
-
-.workspace-split--row {
-  @apply flex-row;
-}
-
-.workspace-split--column {
-  @apply flex-col;
-}
-
-.workspace-split__child {
-  @apply flex flex-auto basis-0 min-w-0 min-h-0;
-}
-
-/* An authored split never crushes a working tile below the same floor the
-   drop law checks. A small window scrolls the tree instead. */
-.workspace-split--row > .workspace-split__child {
-  min-width: 480px;
-}
-
-.workspace-split--column > .workspace-split__child {
-  min-height: 360px;
-}
-
-/* The tile is the card: the region's own paper, border, and shadow move
-   out to the tile so a tab strip can sit inside the same card. The region
-   within is its interior, flattened by the rule below (Brian's tree
-   flattening keeps it chromeless). */
-.workspace-tile {
-  @apply relative flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden border border-region-border rounded-region bg-region-bg;
-  box-shadow: var(--region-shadow);
-  transition: border-color var(--motion-fast) var(--ease-out);
-}
-
-/* The strip: compact chips on the tile's own paper, left-aligned, never
-   stretched edge to edge. It stands on every tile — a lone tab still wears
-   its bar, because the + and the close live there too. */
-.workspace-tile__tabs {
-  @apply relative flex flex-none items-center gap-1 overflow-x-auto px-2 pt-2;
-}
-
-.workspace-tab {
-  @apply inline-flex flex-none items-center gap-1.5 px-2.5 py-1.5 border border-transparent rounded-control bg-transparent text-muted type-mono-fact cursor-grab select-none;
-  transition: var(--transition-hover);
-}
-
-.workspace-tab:hover {
-  @apply text-accent bg-accent-wash;
-}
-
-.workspace-tab--active {
-  @apply text-ink border-line/32 bg-surface shadow-control;
-}
-
-.workspace-tab__title {
-  @apply overflow-hidden max-w-48 text-ellipsis whitespace-nowrap;
-}
-
-.workspace-tab__count {
-  @apply text-stamp text-muted;
-}
-
-/* The origin chip while its ghost flies: a dashed stand-in that holds the
-   bar's shape and gives nothing else away. */
-.workspace-tab--lifting {
-  @apply opacity-40 border-dashed pointer-events-none;
-}
-
-.workspace-tab--lifting .workspace-tab__title,
-.workspace-tab--lifting .workspace-tab__count,
-.workspace-tab--lifting .workspace-tab__close {
-  @apply invisible;
-}
-
-.workspace-tab__close {
-  @apply flex-none inline-flex items-center justify-center w-4 h-4 p-0 border-0 rounded-[4px] bg-transparent text-muted cursor-pointer;
-  transition: var(--transition-hover);
-}
-
-.workspace-tab__close:hover {
-  @apply text-ink bg-line/40;
-}
+/* The tree owns the gaps between cards;
 
 /* The carried twin: fixed to the viewport, above every clip, deaf to the
    pointer so elementFromPoint keeps reading what is actually under the
@@ -3372,26 +3195,6 @@ body {
   @apply fixed z-[90] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-control bg-surface text-ink type-mono-fact pointer-events-none shadow-control;
   transform: scale(1.04);
   box-shadow: 0 12px 32px var(--shadow);
-}
-
-/* The gap a center drop would land in: a short accent rule in the bar,
-   exactly where the tab would stand. */
-.workspace-drop-caret {
-  @apply flex-none w-[2px] h-6 rounded-full bg-accent;
-}
-
-/* The tile a center drop is aimed at: its edge warms, nothing more. */
-.workspace-tile--drop-center {
-  @apply border-accent;
-}
-
-/* The + and its unplaced badge: the way contexts enter the workspace. */
-.workspace-tab-add {
-  @apply relative flex-none inline-flex;
-}
-
-.workspace-tab-add__badge {
-  @apply absolute -top-1 -right-1 min-w-3.5 h-3.5 px-[3px] inline-flex items-center justify-center rounded-full bg-accent text-paper text-stamp leading-none;
 }
 
 /* Hangs from the body (FloatingMenu), placed by inline top/left measured
@@ -3414,138 +3217,6 @@ body {
   @apply flex items-center gap-1.5 overflow-hidden max-w-52 text-ellipsis whitespace-nowrap;
 }
 
-/* The empty workspace: one invite where the board would stand. */
-.workspace-invite {
-  @apply flex flex-col items-center justify-center gap-3 m-auto text-center max-w-md;
-}
-
-.workspace-invite__picker {
-  @apply relative mt-1;
-}
-
-.workspace-invite__add {
-  @apply px-3.5 py-2 border border-line rounded-control bg-surface text-accent type-mono-fact cursor-pointer;
-  transition: var(--transition-hover);
-}
-
-.workspace-invite__add:hover {
-  @apply bg-accent-wash border-accent;
-}
-
-.workspace-tree .workspace-tile__regions,
-.workspace-tree .workspace-tile__region--active {
-  @apply flex flex-1 min-w-0 min-h-0;
-}
-
-.workspace-tile__region--inactive {
-  display: none;
-}
-
-.workspace-tree
-  .workspace-tile__region
-  > .context-region {
-  @apply flex-1 min-w-0 min-h-0;
-  width: auto;
-  @apply border-0 rounded-none shadow-none;
-}
-
-
-.workspace-tree
-  .workspace-tile__region
-  .context-region:not(.context-region--collapsed)
-  > .context-region__fold-slot {
-  @apply flex-1 min-h-0;
-  height: auto;
-}
-
-.workspace-tree
-  .workspace-tile__region
-  .context-region__fold-body {
-  @apply h-full max-h-none overflow-y-auto;
-}
-
-/* The divider IS the gutter: a sixteen-pixel strip between cards with the
-   grip's own affordance — a hairline that speaks under the pointer, accent
-   while held, exactly the old width grip's manners. */
-.workspace-divider {
-  @apply relative flex-none p-0 border-0 bg-transparent;
-  touch-action: none;
-}
-
-.workspace-divider::after {
-  content: "";
-  @apply absolute rounded-full bg-transparent;
-  transition: background-color var(--motion-fast) var(--ease-out);
-}
-
-.workspace-divider:hover::after {
-  @apply bg-line;
-}
-
-.workspace-divider:active::after {
-  @apply bg-accent;
-}
-
-.workspace-split--row > .workspace-divider {
-  @apply w-4 cursor-ew-resize;
-}
-
-.workspace-split--row > .workspace-divider::after {
-  @apply inset-y-3 left-[7px] w-[2px];
-}
-
-.workspace-split--column > .workspace-divider {
-  @apply h-4 cursor-ns-resize;
-}
-
-.workspace-split--column > .workspace-divider::after {
-  @apply inset-x-3 top-[7px] h-[2px];
-}
-
-/* Focus folds every tab back into the unchanged region rail. The tree and
-   its local tab bars stand down, but every ContextRegion stays mounted. */
-.board-scroll--focus .workspace-tree,
-.board-scroll--focus .workspace-tree .workspace-split,
-.board-scroll--focus .workspace-tree .workspace-split__child,
-.board-scroll--focus .workspace-tree .workspace-tile,
-.board-scroll--focus .workspace-tree .workspace-tile__regions,
-.board-scroll--focus .workspace-tree .workspace-tile__region {
-  display: contents;
-}
-
-.board-scroll--focus .workspace-tile__tabs,
-.board-scroll--focus .workspace-divider {
-  display: none;
-}
-
-.board-scroll--focus
-  .workspace-tree
-  .workspace-tile__region
-  > .context-region {
-  @apply flex-none;
-  width: auto;
-}
-
-.board-scroll--focus
-  .workspace-tree
-  .workspace-tile__region
-  .context-region__fold-body {
-  @apply h-auto overflow-y-visible max-h-none;
-}
-
-.workspace-drop-indicator {
-  @apply fixed z-[70] border-2 border-accent rounded-region bg-accent-wash pointer-events-none;
-  box-shadow: inset 0 0 0 1px var(--surface);
-}
-
-.workspace-back {
-  @apply flex-none m-2 mb-0 py-1.5 px-2.5 border border-line rounded-control bg-surface text-accent type-mono-fact cursor-pointer;
-}
-
-.workspace-back:hover {
-  @apply bg-accent-wash;
-}
-
 /* ————— overview: the whole collection on one wall —————
    The real regions, scaled down whole — nothing re-rendered, nothing
    remapped. The zoom is a plain transform transition, not the morph: the
@@ -3555,43 +3226,7 @@ body {
   transition: transform var(--motion-med) var(--ease-out);
 }
 
-.board-scroll--overview {
-  @apply overflow-hidden;
-}
-
-.board-scroll--overview .board-shell {
-  transform: translateX(var(--overview-shift, 0px))
-    scale(var(--overview-scale, 1));
-  transform-origin: top left;
-  @apply overflow-visible;
-}
-
-/* The wall is always the Board's row — the tabs and grid classes stand
-   down while it is open, so every context is on it. */
-.board-scroll--overview .context-region {
-  cursor: pointer;
-}
-
-.board-scroll--overview .context-region:hover {
-  @apply border-accent;
-}
-
-/* A press selects a tile; nothing inside answers the pointer, so no
-   coordinate ever crosses the scale. */
-.board-scroll--overview .context-region * {
-  pointer-events: none;
-}
-
-/* Glance tier: at wall scale a card is its title and its liveness — the
-   slots, chips, and affordances belong to working size. */
-.board-scroll--overview .session-card__side,
-.board-scroll--overview .session-card__slot,
-.board-scroll--overview .session-card__trailing,
-.board-scroll--overview .session-card__mail,
-.board-scroll--overview .context-presentation,
-.board-scroll--overview .artifact-copy {
-  display: none;
-}
+/* A press selects a tile;
 
 @media (prefers-reduced-motion: reduce) {
   .board-shell {

@@ -1,0 +1,173 @@
+/**
+ * ⌘K's index (h2): Actions / Sessions / Pull requests / Plans / Contexts,
+ * a section only when it has matches; a typed verb shows Actions alone.
+ * Pure: the board and the panes go in, rows with what they run come out.
+ */
+
+import type { IconName, LifeState } from "../kit"
+import type { TendBoardContext } from "../client"
+import type { SplitEdge } from "../workspace-layout"
+import { contextIcon, prName, prRowsOf, sessionState } from "./sidebar-model"
+import {
+  ARCHIVE_TAB,
+  deskTab,
+  pageTab,
+  sessionTab,
+  SETTINGS_TAB,
+} from "./tab-id"
+
+export type PaletteRun =
+  | { readonly kind: "split"; readonly edge: SplitEdge }
+  | { readonly kind: "move-to-pane"; readonly path: readonly number[] }
+  | { readonly kind: "open"; readonly tab: string }
+  | { readonly kind: "new-session"; readonly contextId: string }
+  | { readonly kind: "add-context" }
+  | { readonly kind: "reload" }
+
+export type PaletteEntry = {
+  readonly id: string
+  readonly icon: IconName
+  readonly label: string
+  readonly sub?: string
+  readonly kbd?: string
+  readonly state?: LifeState
+  /** Words the row also answers to (page 1: 'split' lists Move to pane). */
+  readonly keywords?: readonly string[]
+  readonly run: PaletteRun
+}
+
+export type PaletteSectionModel = {
+  readonly label: string
+  readonly rows: readonly PaletteEntry[]
+}
+
+export type PaletteWorld = {
+  readonly contexts: readonly TendBoardContext[]
+  /** Every pane in reading order, named by its active tab. */
+  readonly panes: readonly { readonly path: readonly number[]; readonly label: string }[]
+  /** The focused pane's index in `panes`. */
+  readonly focused: number
+  /** Contexts with a version waiting to load. */
+  readonly pending: number
+}
+
+const ROWS_PER_SECTION = 12
+
+/** The add verb a context's + speaks (h2). */
+export const addVerbOf = (context: Pick<TendBoardContext, "id" | "title">): string => {
+  switch (contextIcon(context)) {
+    case "terminal":
+      return "Open shell…"
+    case "wrench":
+      return "Send a Toolwright…"
+    case "list":
+      return "New plan…"
+    default:
+      return "New worker…"
+  }
+}
+
+const matches = (query: string, ...texts: readonly (string | undefined)[]): boolean =>
+  query.length === 0 ||
+  texts.some((text) => text !== undefined && text.toLowerCase().includes(query))
+
+const rowMatches = (query: string, row: PaletteEntry): boolean =>
+  matches(query, row.label, row.sub, ...(row.keywords ?? []))
+
+export const paletteSections = (
+  rawQuery: string,
+  world: PaletteWorld,
+): readonly PaletteSectionModel[] => {
+  const query = rawQuery.trim().toLowerCase()
+  /* A context holds either sessions or PRs — read once, used by three
+     sections. */
+  const worlds = world.contexts.map((context) => ({ context, prs: prRowsOf(context.draw) }))
+  const actions: PaletteEntry[] = [
+    { id: "split-right", icon: "split", label: "Split right", sub: "current pane", kbd: "⌘\\", run: { kind: "split", edge: "right" } },
+    { id: "split-down", icon: "split", label: "Split down", sub: "current pane", kbd: "⌘⇧\\", run: { kind: "split", edge: "bottom" } },
+    ...world.panes.flatMap((pane, index) =>
+      index === world.focused
+        ? []
+        : [
+            {
+              id: `move-${pane.path.join(".")}`,
+              icon: "split" as const,
+              label: `Move to pane ${index + 1} →`,
+              sub: pane.label,
+              keywords: ["split", "pane"],
+              run: { kind: "move-to-pane" as const, path: pane.path },
+            },
+          ],
+    ),
+    ...worlds
+      .filter((entry) => entry.prs === null)
+      .map(({ context }) => ({
+        id: `new-${context.id}`,
+        icon: contextIcon(context),
+        label: addVerbOf(context),
+        sub: context.title,
+        run: { kind: "new-session" as const, contextId: context.id },
+      })),
+    { id: "add-context", icon: "plus", label: "Add a context", run: { kind: "add-context" } },
+    ...(world.pending > 0
+      ? [{ id: "reload", icon: "refresh" as const, label: "Reload contexts", sub: `${world.pending} outdated`, run: { kind: "reload" as const } }]
+      : []),
+    { id: "archive", icon: "archive", label: "Restore from archive", run: { kind: "open", tab: ARCHIVE_TAB } },
+    { id: "settings", icon: "settings", label: "Settings", run: { kind: "open", tab: SETTINGS_TAB } },
+  ]
+  const sessions: PaletteEntry[] = worlds.flatMap(({ context, prs }) =>
+    prs === null
+      ? context.sessions.map((session) => ({
+          id: `session-${session.id}`,
+          icon: "leaf" as const,
+          label: session.displayName.length > 0 ? session.displayName : session.id,
+          sub: context.title,
+          state: sessionState(session),
+          run: { kind: "open" as const, tab: sessionTab(session.id) },
+        }))
+      : [],
+  )
+  const prs: PaletteEntry[] = worlds.flatMap(({ context, prs: rows }) =>
+    rows === null
+      ? []
+      : rows.map((row) => ({
+          id: `pr-${context.id}-${row.number}`,
+          icon: "git" as const,
+          label: prName(row),
+          sub: context.title,
+          state: row.state,
+          run: { kind: "open" as const, tab: deskTab(context.id, String(row.number)) },
+        })),
+  )
+  /* The planner publishes its tickets on the draw ({ tickets: [{identifier,
+     title}] }); a ticket opens as the context's desk key. */
+  const plans: PaletteEntry[] = worlds.flatMap(({ context }) => {
+    if (contextIcon(context) !== "list") return []
+    const draw = context.draw as { tickets?: readonly { identifier: string; title: string }[] } | null
+    return (draw?.tickets ?? []).map((ticket) => ({
+      id: `plan-${context.id}-${ticket.identifier}`,
+      icon: "list" as const,
+      label: `${ticket.identifier} ${ticket.title}`,
+      sub: context.title,
+      run: { kind: "open" as const, tab: deskTab(context.id, ticket.identifier) },
+    }))
+  })
+  const pages: PaletteEntry[] = world.contexts.map((context) => ({
+    id: `page-${context.id}`,
+    icon: contextIcon(context),
+    label: context.title,
+    sub: `${context.sessions.length} sessions`,
+    run: { kind: "open" as const, tab: pageTab(context.id) },
+  }))
+  const section = (label: string, rows: readonly PaletteEntry[]): PaletteSectionModel => ({
+    label,
+    rows: rows.filter((row) => rowMatches(query, row)).slice(0, ROWS_PER_SECTION),
+  })
+  return [
+    section("Actions", actions),
+    section("Sessions", sessions),
+    section("Pull requests", prs),
+    section("Plans", plans),
+    section("Contexts", pages),
+  ].filter((entry) => entry.rows.length > 0)
+}

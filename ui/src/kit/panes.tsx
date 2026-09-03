@@ -4,11 +4,11 @@
  * state · board · ⋯). Values from gen_s2.py pane_tab / pane / session_head.
  */
 
-import type { ReactNode } from "react"
+import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react"
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
-import { FOCUS_RING, IconButton, StateWord, type LifeState } from "./primitives"
+import { FOCUS_RING, IconButton, STATE_WORD, StateDot, StateWord, type LifeState } from "./primitives"
 
 export type TabKind =
   | "session"
@@ -19,6 +19,8 @@ export type TabKind =
   | "inbox"
   | "archive"
   | "settings"
+  /** A pane just split, holding nothing yet (h2: + opens ⌘K 'open here'). */
+  | "empty"
 
 const TAB_ICON: Readonly<Record<TabKind, IconName>> = {
   session: "leaf",
@@ -29,6 +31,7 @@ const TAB_ICON: Readonly<Record<TabKind, IconName>> = {
   inbox: "inbox",
   archive: "archive",
   settings: "settings",
+  empty: "search",
 }
 
 export function PaneTab({
@@ -36,44 +39,81 @@ export function PaneTab({
   kind,
   active,
   state,
+  tabId,
+  id,
+  controls,
+  closable = true,
   onSelect,
   onClose,
+  onPointerDown,
+  onContextMenu,
 }: {
   readonly label: string
   readonly kind: TabKind
   readonly active?: boolean
   readonly state?: LifeState
+  /** The tab's id, for the strip's geometry and the tests. */
+  readonly tabId?: string
+  /** The tab's element id and the panel it controls (WAI-ARIA tabs). */
+  readonly id?: string
+  readonly controls?: string
+  /** A window of its own holds one tab that cannot close. */
+  readonly closable?: boolean
   readonly onSelect?: () => void
   readonly onClose?: () => void
+  readonly onPointerDown?: (event: PointerEvent<HTMLElement>) => void
+  readonly onContextMenu?: (event: MouseEvent<HTMLElement>) => void
 }) {
   return (
     <div
       role="tab"
+      id={id}
       aria-selected={active === true}
-      tabIndex={0}
+      aria-controls={controls}
+      /* Roving: only the active tab is in the tab order; ←/→ move. */
+      tabIndex={active ? 0 : -1}
+      data-tab-id={tabId}
+      data-workspace-tab-id={tabId}
       className={cx(
-        "-mb-px flex h-8 max-w-[260px] cursor-pointer items-center gap-[7px] whitespace-nowrap rounded-t-tab border px-[10px] text-ui font-medium",
+        "-mb-px flex h-8 max-w-[260px] cursor-pointer select-none items-center gap-[7px] whitespace-nowrap rounded-t-tab border px-[10px] text-ui font-medium",
         active
           ? "border-line border-b-surface bg-surface text-ink"
           : "border-transparent bg-transparent text-muted hover:bg-hover",
         FOCUS_RING,
       )}
       onClick={onSelect}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault()
+          onSelect?.()
+        }
+      }}
+      onPointerDown={onPointerDown}
+      onContextMenu={onContextMenu}
+      onAuxClick={(event) => {
+        if (event.button === 1) onClose?.()
+      }}
     >
       <span className="text-muted">
         <Icon name={TAB_ICON[kind]} size={13} />
       </span>
       <span className="truncate">{label}</span>
-      {state === undefined ? null : <StateWord state={state} size={6}>{null}</StateWord>}
-      {active ? (
+      {state === undefined ? null : (
+        <>
+          <StateDot state={state} size={6} />
+          <span className="sr-only">{STATE_WORD[state]}</span>
+        </>
+      )}
+      {active && closable ? (
         <button
           type="button"
           aria-label={`Close ${label}`}
-          className="ml-[2px] flex cursor-pointer border-0 bg-transparent p-0 text-faint"
+          className={cx("ml-[2px] flex cursor-pointer rounded-chip border-0 bg-transparent p-0 text-faint hover:bg-hover", FOCUS_RING)}
           onClick={(event) => {
             event.stopPropagation()
             onClose?.()
           }}
+          onPointerDown={(event) => event.stopPropagation()}
         >
           <Icon name="x" size={11} />
         </button>
@@ -87,19 +127,25 @@ export function PaneTabs({
   onAdd,
   onSplit,
   onMore,
+  moreOpen,
+  onKeyDown,
   className,
 }: {
   readonly children: ReactNode
   readonly onAdd?: () => void
   readonly onSplit?: () => void
-  readonly onMore?: () => void
+  readonly onMore?: (anchor: HTMLElement) => void
+  readonly moreOpen?: boolean
+  readonly onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void
   readonly className?: string
 }) {
   return (
     <div
       role="tablist"
+      data-pane-strip=""
+      onKeyDown={onKeyDown}
       className={cx(
-        "flex h-10 items-end gap-[2px] border-b border-line bg-paper px-2 pt-2",
+        "flex h-10 flex-none items-end gap-[2px] border-b border-line bg-paper px-2 pt-2",
         className,
       )}
     >
@@ -108,7 +154,14 @@ export function PaneTabs({
       <span className="flex-1" />
       <div className="mb-[3px] flex gap-px">
         <IconButton name="split" label="Split right" size={14} box={26} onClick={onSplit} />
-        <IconButton name="dots" label="More" size={14} box={26} onClick={onMore} />
+        <IconButton
+          name="dots"
+          label="Pane menu"
+          size={14}
+          box={26}
+          active={moreOpen}
+          onClick={onMore === undefined ? undefined : (event) => onMore(event.currentTarget)}
+        />
       </div>
     </div>
   )
@@ -119,10 +172,14 @@ export function SessionHeader({
   meta,
   state,
   word,
+  inside,
   detached,
+  editing,
   menuOpen,
   menu,
   onRename,
+  onRenameSubmit,
+  onRenameCancel,
   onBoard,
   onMore,
 }: {
@@ -131,26 +188,63 @@ export function SessionHeader({
   readonly meta: string
   readonly state: LifeState
   readonly word: string
+  /** Background workers under this session: 'N inside'. */
+  readonly inside?: number
   /** The sheet is out in its own window: the toggle wears the window glyph. */
   readonly detached?: boolean
+  /** The name is a field: Enter saves, Esc cancels (h3). */
+  readonly editing?: boolean
   readonly menuOpen?: boolean
   /** The ⋯ menu, placed under the header's right end while open. */
   readonly menu?: ReactNode
   readonly onRename?: () => void
+  readonly onRenameSubmit?: (name: string) => void
+  readonly onRenameCancel?: () => void
   readonly onBoard?: () => void
-  readonly onMore?: () => void
+  readonly onMore?: (anchor: HTMLElement) => void
 }) {
   return (
-    <div className="relative flex h-[50px] items-center gap-[10px] border-b border-line pl-5 pr-3">
+    <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
       <div className="min-w-0">
-        <div
-          className="flex items-center gap-2 truncate text-pane-title font-semibold text-ink"
-          onClick={onRename}
-        >
-          {name}
-        </div>
+        {editing ? (
+          <input
+            aria-label="Session name"
+            autoFocus
+            defaultValue={name}
+            className="block w-full min-w-[240px] border-0 bg-transparent p-0 font-sans text-pane-title font-semibold text-ink outline-none"
+            onKeyDownCapture={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault()
+                onRenameSubmit?.((event.target as HTMLInputElement).value.trim())
+              } else if (event.key === "Escape") {
+                event.preventDefault()
+                event.stopPropagation()
+                onRenameCancel?.()
+              }
+            }}
+            onBlur={() => onRenameCancel?.()}
+          />
+        ) : (
+          <button
+            type="button"
+            title="Rename · R"
+            className={cx(
+              "block max-w-full cursor-text truncate rounded-chip border-0 bg-transparent p-0 text-left text-pane-title font-semibold text-ink",
+              FOCUS_RING,
+            )}
+            onClick={onRename}
+          >
+            {name}
+          </button>
+        )}
         <div className="truncate text-meta text-muted">{meta}</div>
       </div>
+      {inside === undefined || inside === 0 ? null : (
+        <span className="ml-2 inline-flex items-center gap-[6px] whitespace-nowrap font-mono text-fact text-muted">
+          <Icon name="users" size={12} />
+          {inside} inside
+        </span>
+      )}
       <span className="flex-1" />
       <StateWord state={state}>{word}</StateWord>
       <IconButton
@@ -159,7 +253,13 @@ export function SessionHeader({
         size={15}
         onClick={onBoard}
       />
-      <IconButton name="dots" label="More" size={15} active={menuOpen} onClick={onMore} />
+      <IconButton
+        name="dots"
+        label="More"
+        size={15}
+        active={menuOpen}
+        onClick={onMore === undefined ? undefined : (event) => onMore(event.currentTarget)}
+      />
       {menuOpen && menu !== undefined ? (
         <div className="absolute right-2 top-11 z-[3]">{menu}</div>
       ) : null}

@@ -3,16 +3,23 @@ import { describe, expect, test } from "bun:test"
 import {
   activateTab,
   adjustDivider,
+  closeOtherTabs,
   closeTab,
+  closeTile,
+  equalizeSplit,
   firstTilePath,
+  neighbourTab,
   parseWorkspaceTree,
   placeTab,
   pruneDeparted,
+  replaceActiveTab,
   splitTileAt,
+  splitTileWith,
   TILE_MIN_HEIGHT,
   TILE_MIN_WIDTH,
   tileAtPath,
   tilePathContaining,
+  tilePaths,
   treeTabs,
   unplacedContextIds,
   type WorkspaceTree,
@@ -410,5 +417,104 @@ describe("the document's shape at read time", () => {
     ).toBeUndefined()
     expect(parseWorkspaceTree("tree")).toBeUndefined()
     expect(parseWorkspaceTree(null)).toBeUndefined()
+  })
+})
+
+describe("the panes (slice 1)", () => {
+  const size = { width: 1200, height: 800 }
+  const nested = (): WorkspaceTree => ({
+    kind: "split",
+    direction: "row",
+    children: [
+      { node: { kind: "tile", tabs: ["a", "b"], active: "a" }, ratio: 1 },
+      {
+        node: {
+          kind: "split",
+          direction: "column",
+          children: [
+            { node: { kind: "tile", tabs: ["c"], active: "c" }, ratio: 1 },
+            { node: { kind: "tile", tabs: ["d"], active: "d" }, ratio: 2 },
+          ],
+        },
+        ratio: 1,
+      },
+    ],
+  })
+
+  test("panes count in reading order: left to right, then top to bottom", () => {
+    expect(tilePaths(nested())).toEqual([[0], [1, 0], [1, 1]])
+    expect(tilePaths({ kind: "tile", tabs: ["a"], active: "a" })).toEqual([[]])
+  })
+
+  test("a row's click replaces the pane's active tab and closes it", () => {
+    const next = replaceActiveTab(nested(), [0], "s:x")
+    expect(tileAtPath(next!, [0])).toEqual({ kind: "tile", tabs: ["s:x", "b"], active: "s:x" })
+  })
+
+  test("a tab the tree already holds only comes to the front", () => {
+    const next = replaceActiveTab(nested(), [0], "d")
+    expect(treeTabs(next!)).toEqual(["a", "b", "c", "d"])
+    expect(tileAtPath(next!, [1, 1])?.active).toBe("d")
+  })
+
+  test("a kept active tab stays beside the newcomer", () => {
+    const next = replaceActiveTab(nested(), [0], "s:x", (id) => id === "a")
+    expect(tileAtPath(next!, [0])?.tabs).toEqual(["s:x", "a", "b"])
+  })
+
+  test("a split with something new puts it in the new half", () => {
+    const right = splitTileWith(row("a"), [], "right", "s:x", size)
+    expect(right).toEqual({
+      kind: "split",
+      direction: "row",
+      children: [
+        { node: { kind: "tile", tabs: ["a"], active: "a" }, ratio: 1 },
+        { node: { kind: "tile", tabs: ["s:x"], active: "s:x" }, ratio: 1 },
+      ],
+    })
+    const down = splitTileWith(row("a"), [], "bottom", "s:x", size)
+    expect(down?.kind === "split" && down.direction).toBe("column")
+  })
+
+  test("a split with a tab held elsewhere moves it; the floor and the only-tab rule refuse", () => {
+    const next = splitTileWith(nested(), [0], "right", "d", size)
+    expect(treeTabs(next!)).toEqual(["a", "b", "d", "c"])
+    expect(splitTileWith(row("a"), [], "right", "a", size)).toBeNull()
+    expect(splitTileWith(row("a"), [], "right", "s:x", { width: 900, height: 800 })).toBeNull()
+  })
+
+  test("closing a pane dissolves it whole; closing others keeps one tab", () => {
+    expect(closeTile(nested(), [1, 0])).toEqual({
+      kind: "split",
+      direction: "row",
+      children: [
+        { node: { kind: "tile", tabs: ["a", "b"], active: "a" }, ratio: 1 },
+        { node: { kind: "tile", tabs: ["d"], active: "d" }, ratio: 1 },
+      ],
+    })
+    expect(closeTile(row("a"), [])).toBeNull()
+    expect(tileAtPath(closeOtherTabs(nested(), [0], "b"), [0])).toEqual({
+      kind: "tile",
+      tabs: ["b"],
+      active: "b",
+    })
+    const standing = nested()
+    expect(closeOtherTabs(standing, [1, 1], "d")).toBe(standing)
+  })
+
+  test("a divider's double-click equalizes that split alone", () => {
+    const next = equalizeSplit(nested(), [1])
+    expect(next.kind === "split" && next.children[1]!.node.kind === "split"
+      ? next.children[1]!.node.children.map((child) => child.ratio)
+      : null).toEqual([1, 1])
+    const standing = nested()
+    expect(equalizeSplit(standing, [])).toBe(standing)
+  })
+
+  test("the neighbouring tab wraps both ways", () => {
+    const tileNode = { kind: "tile", tabs: ["a", "b", "c"], active: "c" } as const
+    expect(neighbourTab(tileNode, 1)).toBe("a")
+    expect(neighbourTab(tileNode, -1)).toBe("b")
+    expect(neighbourTab({ kind: "tile", tabs: ["a"], active: "a" }, -1)).toBe("a")
   })
 })

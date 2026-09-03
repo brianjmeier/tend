@@ -24,7 +24,6 @@ import {
   Row,
   StateDot,
   StateWord,
-  ToolStrip,
   Trace,
   isHollow,
   type DotState,
@@ -143,7 +142,7 @@ describe("menus and the palette", () => {
   test("typing in the palette reports the query", () => {
     let query = ""
     const view = render(<Palette query="" onQuery={(next) => (query = next)} sections={[]} />)
-    fireEvent.input(view.getByRole("textbox", { name: "Jump to" }), {
+    fireEvent.input(view.getByRole("combobox", { name: "Jump to" }), {
       target: { value: "new" },
     })
     expect(query).toBe("new")

@@ -14,6 +14,7 @@ export {
   IconButton,
   isHollow,
   Kbd,
+  STATE_WORD,
   Press,
   StateDot,
   StateWord,

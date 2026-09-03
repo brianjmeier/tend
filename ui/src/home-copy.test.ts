@@ -12,12 +12,12 @@ const source = (file: string): string => readFileSync(join(import.meta.dir, file
 
 describe("Home", () => {
   test("no visible copy calls the workspace the Board", () => {
-    const app = source("App.tsx")
-    expect(app).toContain('aria-label="Back to Home"')
-    expect(app).toContain("<span>Home</span>")
-    expect(app).toContain('aria-label="Home"')
-    expect(app).toContain("An empty Home.")
-    expect(app).not.toMatch(/Back to the Board|aria-label="Tend board"|An empty board\.|<span>Board<\/span>|returns to the Board/)
-    expect(source("Stage.tsx")).not.toMatch(/returns to the Board/)
+    const sidebar = source("shell/Sidebar.tsx")
+    expect(sidebar).toContain('label="Home"')
+    for (const file of ["App.tsx", "shell/Shell.tsx", "shell/Sidebar.tsx", "Stage.tsx"]) {
+      expect(source(file)).not.toMatch(
+        /Back to the Board|aria-label="Tend board"|An empty board\.|<span>Board<\/span>|returns to the Board/,
+      )
+    }
   })
 })

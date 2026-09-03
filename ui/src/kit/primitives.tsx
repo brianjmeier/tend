@@ -7,7 +7,7 @@
  * disabled = 40% opacity, no hover, the reason as a tooltip.
  */
 
-import type { ReactNode } from "react"
+import type { MouseEvent, ReactNode, Ref } from "react"
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
@@ -48,6 +48,20 @@ const DOT_LOOK: Readonly<Record<DotState, string>> = {
   gone: "border-faint bg-transparent",
   broken: "border-red bg-red",
   unread: "border-accent bg-accent",
+}
+
+/** The word each state prints (h1) — beside a dot, or for a screen reader
+ *  where only the dot is drawn. */
+export const STATE_WORD: Readonly<Record<DotState, string>> = {
+  working: "working",
+  settled: "settled",
+  queued: "queued",
+  needs: "needs you",
+  returned: "returned",
+  resting: "resting",
+  gone: "gone",
+  broken: "broken",
+  unread: "unread",
 }
 
 export const isHollow = (state: DotState): boolean =>
@@ -164,6 +178,7 @@ const PRESS_LOOK: Readonly<Record<PressKind, string>> = {
 }
 
 export function Press({
+  ref,
   kind = "quiet",
   size = "md",
   icon,
@@ -183,9 +198,11 @@ export function Press({
   /** The reason, when disabled; otherwise a tooltip. */
   readonly title?: string
   readonly className?: string
+  readonly ref?: Ref<HTMLButtonElement>
 }) {
   return (
     <button
+      ref={ref}
       type="button"
       className={cx(
         "inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap rounded-press border text-ui font-medium",
@@ -223,7 +240,7 @@ export function IconButton({
   /** The square the button occupies, px. */
   readonly box?: number
   readonly active?: boolean
-  readonly onClick?: () => void
+  readonly onClick?: (event: MouseEvent<HTMLButtonElement>) => void
   readonly disabled?: boolean
   /** Why it is disabled — the tooltip while it is (h1). */
   readonly reason?: string
