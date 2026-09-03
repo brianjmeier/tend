@@ -21,14 +21,15 @@ reads — and an agent's tools and the app's affordances are derived
 mechanically from the one descriptor catalogue holding both halves, each
 entry stamped `kind: "verb"` or `kind: "read"`.
 
-Five responsibility and process layers:
+Six responsibility and process layers:
 
 | Layer | Where | Language | Owns |
 |---|---|---|---|
 | Trusted context code | inside the daemon | author's TypeScript | the workflow: loops, actions, arrivals, draws |
-| Daemon (`src/`) | one long-lived process per machine | TypeScript (Bun), Effect only internally | state document, wire, hosting, sessions, remote machines |
+| Daemon (`src/`) | one long-lived process per machine | TypeScript (Bun), Effect only internally | state document, wire, hosting, sessions, remote machines, the phone gateway and the home end of the seal |
 | Native shell (`src-tauri/`) | the app process | Rust | window, PTY attachment, settings, daemon lifecycle, the UDS bridge |
-| Renderer (`ui/`) | the app's webview | React | pixels from plain view models; ephemeral state only |
+| Phone shell (`launcher/`) | the phone app process | Rust | the seal's phone end, the line keeper, the local door the page fetches through (§10) |
+| Renderer (`ui/`) | the app's webview, and the phone's | React | pixels from plain view models; ephemeral state only |
 | Program adapters | inside each session | shipped source | registering the derived tools in the agent |
 
 Context code is *installed and trusted by the user* — the security boundary
@@ -955,11 +956,26 @@ src/                     the daemon and both SDKs
   program-adapters/        pi extension + shim materialization
   wire-vocabulary.ts       imports nothing; FRAME_KINDS, TEND_BUILD_ID
   product-copy.ts          byte-exact user-facing sentences
+  phone-gateway.ts         the network arm: document, pairing, door, lines, home link
+  phone-gateway-wire.ts    the shapes desktop and phone read; the arm's bounds
+  device-sessions.ts       device credentials → sessions → cookies
+  home-link.ts             the outbound line to a relay; heartbeat; redial ladder
+  answer-frames.ts         one request/answer loop for both relay doors
+  seal.ts                  the seal: ECDHE + HKDF + AES-GCM, counted nonces
+  sealed-door.ts           the home end of a sealed pipe (relay or the arm's own)
+  seal-client.ts           the TypeScript phone end, for tests and the page path
 ui/                      the renderer: App, RegionView, tend-ui, client layer,
-                         attachment windows, visual harness (fixtures, no daemon)
+                         attachment windows, visual harness (fixtures, no daemon);
+                         ui/src/phone* and pairing.ts are the phone's page
 src-tauri/               the shell: uds bridge, canvas stream pump, daemon
                          lifecycle + early-lock wait, PTY attachment, settings,
                          vocabulary pin
+relay/                   one relay, two runtimes: relay-core.ts (the program),
+                         worker.ts (Cloudflare, the default), relay.ts (Bun),
+                         frames.ts (the wire both doors share), relay-suite.ts
+launcher/                the phone shell (Tauri, Rust): src-tauri/src/seal.rs,
+                         line.rs (LineKeeper), proxy.rs (the local door), and
+                         page/ (the one page the APK carries)
 scripts/                 native sidecar + three carried Linux resource builds
 examples/contexts/       the template contexts, each with its own tests
 ```
@@ -1030,6 +1046,135 @@ all four existing interfaces plus title-bar/window behavior, then compare
 installer size, idle/active memory, cold start, PTY correctness, signing/update
 flow, and failure recovery. This repository has no current benchmark that
 settles those tradeoffs.
+
+## 10. The phone path: gateway, lines, seal, relay, launcher
+
+The Mac is the only place Tend runs; a phone is a window onto it. The daemon
+serves the phone its page, so the phone app is never a second build of the
+product. This section is the machinery under that window: how a phone finds
+the daemon, proves who it is, and how nothing between them reads the bytes.
+
+```
+ PHONE                                                       HOME MAC (daemon)
+┌──────────────────────────────┐                  ┌──────────────────────────────────┐
+│ the page (ui/, served by the │                  │ phone-gateway.ts  "the arm"      │
+│ daemon; React)               │                  │  ┌─ door: pairing, sessions,     │
+│   fetch http://127.0.0.1:P/… │                  │  │  same-origin, bounds          │
+│            │                 │                  │  ├─ routes: the daemon's own,    │
+│ launcher/ (Tauri, Rust)      │                  │  │  answered as a paired phone   │
+│   proxy.rs  local door :P    │                  │  ├─ /pipe → sealed-door.ts       │
+│   line.rs   LineKeeper       │                  │  └─ home-link.ts ───────────┐    │
+│   seal.rs   the phone end    │                  └────────────────────────────┼────┘
+└──────────────┬───────────────┘                                               │
+               │ sealed frames over one WebSocket                              │ dials out on
+               │                                                               │ a ladder, forever
+   line "lan"  ├──► ws://<lan address>:7420/pipe ─────────────────────────────►│
+   line "ipv6" ├──► ws://[<global v6>]:7420/pipe ─────────────────────────────►│
+   line "relay"└──► wss://<relay>/h/<home>/pipe ──► relay (worker.ts│relay.ts) ◄┘
+                                                    forwards frames unread
+```
+
+**Three lines, nearest first.** `GET /v1/lines` on the arm answers the
+home's seal fingerprint and every door it has: `lan` (the private address),
+`ipv6` (the first global IPv6 address, so a phone on the same provider goes
+direct), and `relay` (the pipe door on whichever relay the home link is
+dialled into). The launcher tries them in that order and remembers the set.
+The arm listens on the private address, loopback, and the global IPv6
+address; nothing is ever open inbound beyond those, and the relay line
+exists because the daemon dialled *out*.
+
+**Identity, four things, each with one owner.**
+
+| What | Minted by | Kept in | Proves |
+|---|---|---|---|
+| Home id + secret | daemon, first run | `gateway.json` | the home to a relay (`{"t":"auth"}`), and the routing key in every phone URL |
+| Seal key (P-256, static) | daemon, first read | `gateway.json` `seal` | the home to a phone: its fingerprint rides the QR, the phone pins it |
+| Device credential | pairing | the phone (secret, or a non-extractable key) | the phone to the arm; a revoke ends it |
+| Session | `POST /v1/session` | daemon memory + an HttpOnly cookie | one phone for an hour, renewed quietly, asked again per streamed chunk |
+
+Pairing is physical-presence-shaped: the desktop shows a short code, the
+phone trades it for a credential, and the code dies on its first success,
+its tenth minute, or its fifth wrong guess. The QR is `#pair=<code>&key=<fp>`.
+Settings › Phone holds the two knobs that matter: **Relay**, one editable
+URL (`gateway.relay`, default `DEFAULT_RELAY_URL`, the Worker), and **New
+key** (`gateway.rekey`), which mints a fresh seal key and means every paired
+phone scans again — the confirm sentence says so.
+
+**The seal (`seal.ts` ↔ `launcher/src-tauri/src/seal.rs`).** One wire, two
+implementations, held together by `launcher/src-tauri/tests/interop.rs`,
+which runs the real TypeScript door against the real Rust client.
+
+```
+phone ──hello──►  [1][phone ephemeral P-256, 65 bytes][fingerprint, 20 bytes]
+phone ◄─welcome── [1][home static, 65][home ephemeral, 65][sealed empty proof, 16]
+
+secret  = HKDF-SHA256( ECDH(e_phone, s_home) ‖ ECDH(e_phone, e_home),
+                       salt = SHA-256(hello ‖ static ‖ ephemeral),
+                       info = "tend seal v1", 64 bytes )
+keys    = phone→home = secret[0..32]   home→phone = secret[32..64]
+frame   = AES-256-GCM, nonce = 12 bytes with a u64 counter per direction
+plain   = [0][control JSON]  or  [1][4-byte request id][body bytes]
+fingerprint = base32 of SHA-256(raw uncompressed point)[0..20], 32 letters
+```
+
+The phone checks the static point's fingerprint against the one it pinned
+from the QR before it trusts the welcome; the proof shows the home derived
+the same keys. Counters mean neither side may reorder; a frame that does not
+open ends the line with `4400`, a hello for another home with `4403`. What
+a carrier sees of a sealed line is that it exists.
+
+**The relay (`relay/`).** One program, `relay-core.ts`, in two runtimes that
+a phone or a home cannot tell apart (`relay-suite.ts` runs the same
+expectations against both): `worker.ts`, a Cloudflare Durable Object that
+hibernates while nothing is in flight and is the default; and `relay.ts`, a
+Bun server for a box you own — a LAN machine via `run-local.sh`, a
+container via the `Dockerfile`, a Fly machine via `fly.toml`, all the same
+program. A relay remembers nothing; a home is known while its socket is
+up; any relay serves any home, and the home decides who it talks to.
+
+| Door | Who | What the relay sees |
+|---|---|---|
+| `wss://<relay>/hosts` | a home | its id and secret, then frames it routes |
+| `wss://<relay>/h/<home>/pipe` | a phone's sealed line | that a pipe exists; frames pass unread |
+| `https://<relay>/h/<home>/…` | a browser without the launcher (path mode) | everything: TLS ends here; one home per phone, since storage is origin-scoped |
+| `https://<home>.<domain>/…` | the same, subdomain mode | everything; one origin per home, needs a wildcard certificate |
+
+Frames on the home socket: `req`/`res`/binary chunks/`end`/`abort` for the
+page doors, `pipe-open`/`pipe-close{code,reason}` plus chunks under the
+pipe's id for sealed lines, `ping`/`pong` for liveness. Bounds: the 33rd pipe
+on one home is refused (`4429`); a phone that stops reading is dropped at
+4 MiB buffered (`4413`); a home that is away closes a pipe at once (`4502`);
+the relay refuses request bodies past 1 MiB and the arm past 64 KiB.
+
+**The launcher (`launcher/`).** A Tauri shell whose one page asks for a
+pairing code, looks up which home shows it, and hands the Rust side the
+lines and fingerprint (`open_line`). `LineKeeper` dials the nearest line and
+keeps it the way autossh keeps a tunnel: the door on `127.0.0.1` never
+moves, a dead line is redialled behind it on the next request, and while
+the home is away the page sees a `502` with a sentence ("Tend at home is
+not on the line") rather than a broken socket. `proxy.rs` is a hyper HTTP/1.1 server on that door: it passes Host
+and Origin through, strips hop-by-hop headers, and turns each request into
+one sealed request line; a body nobody reads is dropped and the line
+carries on. The page then fetches as it would on the LAN and knows nothing
+about relays. The launcher remembers `{lines, fingerprint}` and opens the
+door on its own next launch.
+
+**Liveness, both ends.** The home link pings its relay every 30 s and hangs
+up on 60 s of silence (`4408`), then redials on `HOME_LINK_LADDER_MS`
+(1 s doubling to 30 s) for as long as the gateway is on; the relay pings
+homes on the same cadence. The arm's own `/pipe` and both relay doors honour
+buffered bytes: the answer loop pauses at a 4 MiB ceiling, and the sealed
+door counts the bytes it has accepted but not yet sealed, so the ceiling
+holds against the seal chain and no socket runs into a runtime's
+backpressure limit.
+
+**Where to change it.** A new thing the phone may do is a daemon route
+first (the arm answers the daemon's own routes as a paired phone — no
+phone-only wire dialect); a new way to reach the arm is a new `GatewayLine`
+kind in `phone-gateway-wire.ts` and one more door the launcher tries; a
+change to the seal is a change to both `seal.ts` and `seal.rs` with
+`interop.rs` as the judge; a new relay host is no code at all, only a URL in
+Settings.
 
 When editing, run the gates from the README: `bun test`,
 `bun run check-types`, `cargo test` from `src-tauri/`, and judge by zero

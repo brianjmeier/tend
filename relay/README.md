@@ -112,13 +112,16 @@ fly volumes create tend_relay_data --region gru --size 1  # first time only
 fly secrets set ALLOWED_HOMES=<id>,<id>  # optional Bun entry env; empty accepts any
 fly deploy
 ```
-The daemon's built-in default is `wss://tend-relay.fly.dev/hosts`; the
-Workers URL above overrides it. The mounted volume stores only the opaque
-machine-fence SQLite registry used by authenticated remote activation. Omitting
+Fly is one worked example of hosting the Bun build; `bun run relay-entry.ts`
+runs the same program on any machine with Bun, and the `Dockerfile` on any
+container host. The daemon's built-in default is the Worker
+(`wss://tend-relay.tend-relay.workers.dev/hosts`, `DEFAULT_RELAY_URL` in
+`src/relay-link.ts`); Settings › Phone › Relay dials any other. Nothing else
+to configure — the desktop mints its home id and secret at first run, the
+phone scans the QR. The mounted volume stores only the opaque machine-fence
+SQLite registry used by authenticated remote activation. Omitting
 `TEND_RELAY_MACHINE_FENCE_PATH` keeps a local/dev relay legacy-only: `/h`
 continues unchanged and the private machine-enrollment endpoint returns 503.
-The desktop still mints its home id and secret at first run, and local-only
-users still pair by scanning the same QR.
 
 The Cloudflare Worker relay is experimental until its unauthenticated-socket
 and oversized-frame ceilings are hardened; the Bun relay already has them.

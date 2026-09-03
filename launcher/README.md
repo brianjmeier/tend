@@ -7,9 +7,13 @@ checks the selected page and then navigates itself to the app that daemon
 serves. Everything after that — pairing, the board, the chat — is the daemon's
 own build, so the shell does not carry a second copy of Tend's product logic.
 
-The legacy architecture remains **Tend Mobile → Tend Desktop → SSH → devbox**.
-The explicit direct route is **Tend Mobile → Relay → devbox** and does not
-require the Mac to be awake.
+Architecture: **Tend Mobile → a line (straight to the Mac on the same
+network, or a relay from anywhere) → Tend Desktop (the daemon's phone
+gateway) → SSH → devbox.** The desktop daemon must be running and its phone
+gateway turned on. An already-enrolled machine also has the explicit direct
+route **Tend Mobile → Relay → devbox**, which does not require the Mac to be
+awake. The overview is in the root `README.md` ("Tend on a phone") and the
+detail in `docs/architecture.md` §10; this file is the build and the shell.
 
 ## What the launcher does
 

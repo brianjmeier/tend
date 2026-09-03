@@ -33,6 +33,61 @@ The product contract is [`docs/rebuild-plan.md`](docs/rebuild-plan.md). The
 implemented architecture and main user flows are in
 [`docs/architecture.md`](docs/architecture.md).
 
+## Tend on a phone
+
+The Mac is the only place Tend runs. A phone is a window onto it, and the
+daemon serves the phone its page, so the phone app never goes stale against
+the Mac. What changes is how the bytes get there.
+
+```
+        PHONE                                              HOME MAC
+┌──────────────────────────┐                     ┌─────────────────────────────┐
+│ Tend page (webview)      │                     │ daemon                      │
+│    │ plain http          │                     │   phone gateway :7420       │
+│    ▼                     │                     │     pairing · sessions      │
+│ launcher (Rust)          │                     │     /pipe   sealed door     │
+│   seal + line keeper     │                     │     home link ──────────┐   │
+│   local door 127.0.0.1   │                     └─────────────────────────┼───┘
+└─────────────┬────────────┘                                               │
+              │ sealed bytes                                               │ dials out,
+              │                                                            │ never inbound
+   ═══ same network (LAN / IPv6) ═══► straight to the gateway ◄════════════╡
+              │                                                            │
+   ═══ anywhere ══► wss://<relay>/h/<home>/pipe ══► RELAY ◄════════════════╛
+                                                   carries ciphertext only
+                                                   Cloudflare Worker (default, free)
+                                                   or the same code on any box (Bun)
+```
+
+- **Phone gateway** — the daemon's network arm. Pairing is a short code the
+  desktop shows; the phone trades it for a credential and proves itself per
+  session from then on. Nothing is ever open inbound on the Mac.
+- **Lines** — the ways to reach the gateway. On the same network the phone
+  goes straight to it. Away, it goes through a relay the daemon dialled out
+  to. The phone tries the nearest line first and redials a dropped one on the
+  next request, the way autossh keeps a tunnel.
+- **Seal** — end-to-end encryption between the phone and the daemon. The
+  pairing QR carries the Mac's key fingerprint; the phone pins it, and a relay
+  sees only that a line exists. Implemented once in TypeScript for the Mac
+  and once in Rust for the phone, with interop tests holding them to one
+  wire.
+- **Launcher** — the Android/iOS shell. It holds the seal, keeps the line, and
+  serves the daemon's page to its own webview from a local door, so the page
+  fetches normally and knows nothing about relays.
+- **Relay** — one TypeScript program in two runtimes. The Cloudflare Worker is
+  the default and costs nothing; the Bun build runs on any machine you own.
+  Settings › Phone is a single URL field, so bringing your own relay is one
+  edit. A relay remembers nothing and any relay serves any home.
+
+A phone without the launcher can still open `https://<relay>/h/<home>/` in a
+browser; that path is read by the relay, since TLS ends there, and it is one
+home per phone. The launcher's sealed line is the recommended way.
+
+The detail — doors, frames, identity, bounds — is in
+[`docs/architecture.md` §10](docs/architecture.md#10-the-phone-path-gateway-lines-seal-relay-launcher),
+with deploy recipes in [`relay/README.md`](relay/README.md) and the phone
+build in [`launcher/README.md`](launcher/README.md).
+
 ## Running it
 
 ```sh
