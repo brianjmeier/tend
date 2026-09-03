@@ -89,6 +89,12 @@ describe("the phone (390px)", () => {
 
     fireEvent.click(back(view))
     expect(home(view)).not.toBeNull()
+    /* Home is the stack's base: a second page opened from Home walks back
+       to Home, never to the page before it. */
+    fireEvent.click(rowOf(view, "Assess Deadline"))
+    expect(back(view).getAttribute("title")).toBe("Home · ⌘[")
+    fireEvent.click(back(view))
+    expect(home(view)).not.toBeNull()
     /* The bar's search press opens the Home PAGE (rulings 4, G19-C). */
     fireEvent.click(view.getByRole("button", { name: "Jump to…" }))
     expect(view.container.querySelector("[data-home-page]")).not.toBeNull()

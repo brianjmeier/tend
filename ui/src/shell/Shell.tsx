@@ -384,9 +384,13 @@ export function Shell({
       const tile = path === null ? null : tileAtPath(next, path)
       const was = standing === null || path === null ? undefined : tileAtPath(standing, path)?.active
       const seeded =
-        path !== null && tile !== null && tile.history === undefined && was !== undefined && was !== tabId
-          ? withHistory(next, path, historyVisit(EMPTY_HISTORY, was))
-          : next
+        /* The phone's Home is the stack's base (h7): a page opened from
+           Home starts the pane's trail afresh, so ‹ lands on Home. */
+        phone && atHome && path !== null
+          ? withHistory(next, path, EMPTY_HISTORY)
+          : path !== null && tile !== null && tile.history === undefined && was !== undefined && was !== tabId
+            ? withHistory(next, path, historyVisit(EMPTY_HISTORY, was))
+            : next
       writeTree(visitTab(seeded, tabId))
       focusTab(tabId)
       leaveHome()
@@ -395,7 +399,7 @@ export function Shell({
         pushed.current += 1
       }
     },
-    [writeTree, focusTab, leaveHome, phone],
+    [writeTree, focusTab, leaveHome, phone, atHome],
   )
 
   /* ————— toasts, confirms, menus ————— */
