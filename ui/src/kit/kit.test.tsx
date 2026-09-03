@@ -10,6 +10,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import {
+  BoardTabs,
   Chip,
   TOOL_TITLE,
   PHONE_STRIP_MORE,
@@ -477,5 +478,20 @@ describe("floating menus and rows with a menu open (ledger 270)", () => {
     expect(repo!.className).toContain("shrink-0")
     expect(repo!.className).toContain("max-w-[12ch]")
     expect(branch!.className).toContain("min-w-0")
+  })
+})
+
+describe("the boards island's ⋯ (ledger 272)", () => {
+  test("the ⋯ sits in the island's own hover box — padding, never a gap — and stays pressed while its menu stands", () => {
+    const view = render(<BoardTabs boards={[{ id: "b1", name: "diagram-proof", active: true }]} onMore={() => {}} />)
+    const more = view.container.querySelector("[data-boards-more]") as HTMLElement
+    expect(more.parentElement?.getAttribute("data-boards-island")).toBe("")
+    expect(more.className).toContain("pl-1")
+    expect(more.className).not.toMatch(/\bml-/)
+    expect(more.className).toContain("group-hover/boards:inline-flex")
+    view.rerender(<BoardTabs boards={[{ id: "b1", name: "diagram-proof", active: true }]} onMore={() => {}} menuOpen />)
+    const held = view.container.querySelector("[data-boards-more]") as HTMLElement
+    expect(held.className).not.toContain("hidden")
+    expect(view.getByRole("button", { name: "Board menu · diagram-proof" }).getAttribute("aria-pressed")).toBe("true")
   })
 })

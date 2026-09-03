@@ -484,6 +484,7 @@ export function BoardTabs({
   onAdd,
   onRename,
   onMore,
+  menuOpen,
   onPointerDown,
   touch,
   className,
@@ -500,6 +501,9 @@ export function BoardTabs({
   /** The pill's ⋯ (right-click, or the ⋯ that appears beside the island on
    *  hover): archive lives there. */
   readonly onMore?: (id: string, at: { readonly x: number; readonly y: number }) => void
+  /** The active pill's menu stands open: the ⋯ stays, pressed (the rows'
+   *  rule, ledger 272). */
+  readonly menuOpen?: boolean
   /** The island under the hand: the sheet may carry it to the window's
    *  edge (h4 detach). */
   readonly onPointerDown?: (event: PointerEvent<HTMLElement>) => void
@@ -570,13 +574,23 @@ export function BoardTabs({
       <IconButton name="plus" label="New board" size={13} box={touch ? 40 : 24} onClick={onAdd} />
       {active === undefined || onMore === undefined ? null : (
         /* The pill's ⋯: beside the island on hover, so the island keeps its
-           drawn width; right-click on a pill opens the same menu. */
-        <span className="absolute left-full top-0 ml-1 hidden h-[30px] items-center group-hover/boards:inline-flex has-[:focus-visible]:inline-flex">
+           drawn width; right-click on a pill opens the same menu. The 4px of
+           air is PADDING inside the hovered box, never a margin outside it —
+           a gap the pointer crossed lost the hover and the ⋯ with it
+           (ledger 272); while the menu stands the ⋯ stays, pressed. */
+        <span
+          data-boards-more=""
+          className={cx(
+            "absolute left-full top-0 h-[30px] items-center pl-1",
+            menuOpen === true ? "inline-flex" : "hidden group-hover/boards:inline-flex has-[:focus-visible]:inline-flex",
+          )}
+        >
           <IconButton
             name="dots"
             label={`Board menu · ${active.name}`}
             size={13}
             box={24}
+            active={menuOpen === true}
             className="rounded-card bg-surface shadow-pop"
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect()

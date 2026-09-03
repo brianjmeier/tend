@@ -2147,6 +2147,7 @@ export function BoardCanvas({
           onAdd={addBoard}
           onRename={(id) => setEditor({ kind: "tab", board: id, value: boards[id]?.name ?? "" })}
           onMore={(id, at) => setBoardMenu({ id, at })}
+          menuOpen={boardMenu !== undefined}
           touch={touchUi}
           {...(onCarryOut === undefined || touchUi ? {} : { onPointerDown: beginEdgeDrag })}
         />
