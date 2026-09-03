@@ -8,7 +8,6 @@
     "moduleResolution": "Bundler",
     "baseUrl": "..",
     "paths": {
-      "tend/ui": ["ui/src/tend-ui.tsx"],
       "@ui/*": ["examples/ui/*"]
     },
     "allowImportingTsExtensions": true,

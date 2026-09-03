@@ -6,7 +6,7 @@
 import "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { TendApp } from "./App"
 import {
@@ -314,11 +314,11 @@ describe("the sheet in a window of its own (h4)", () => {
       ...extra,
     })
   const openSession = async (view: ReturnType<typeof render>) => {
-    fireEvent.click(await view.findByRole("button", { name: /^Open the chat prints/ }))
+    fireEvent.click(await view.findByRole("button", { name: /the chat prints/ }))
     await view.findByRole("region", { name: "Board" })
   }
   const detach = async (view: ReturnType<typeof render>) => {
-    fireEvent.click(view.getByRole("button", { name: "More" }))
+    fireEvent.click(within(view.container.querySelector("[data-page-header]") as HTMLElement).getByRole("button", { name: "More" }))
     fireEvent.click(view.getByRole("menuitem", { name: "Open in a window" }))
   }
   const sheetOut = (view: ReturnType<typeof render>) =>

@@ -23,7 +23,6 @@ export default defineConfig({
   plugins: [tailwindcss(), react()],
   resolve: {
     alias: {
-      "tend/ui": new URL("./src/tend-ui.tsx", import.meta.url).pathname,
       /* The template harness renders the shipped views, and those import
          their shared components the way a user's contexts do — the alias
          resolves to the `ui` directory beside the contexts root. */

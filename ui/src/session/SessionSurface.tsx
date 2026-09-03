@@ -48,7 +48,7 @@ import {
 } from "../kit"
 import { useScreen } from "../screen"
 import { useDismiss } from "../shell/use-dismiss"
-import type { SessionOpening } from "../tend-ui"
+import type { SessionOpening } from "../kit"
 import { admit, attachmentLabel, isImage, pastedFiles, uploadFromFile } from "./attachments"
 import { composerCommandOf, slashQueryOf } from "./composer-keys"
 import { shortModel } from "./names"

@@ -7,7 +7,7 @@
 
 const keyFor = (sessionId: string): string => `tend.chat.stash.${sessionId}`
 
-export const loadStash = (sessionId: string, storage: Storage | undefined = globalThis.localStorage): readonly string[] => {
+export const loadStash = (sessionId: string, storage: Storage | undefined = typeof window === "undefined" ? undefined : window.localStorage): readonly string[] => {
   try {
     const raw = storage?.getItem(keyFor(sessionId)) ?? null
     const parsed = raw === null ? [] : (JSON.parse(raw) as unknown)
@@ -17,7 +17,7 @@ export const loadStash = (sessionId: string, storage: Storage | undefined = glob
   }
 }
 
-export const saveStash = (sessionId: string, stash: readonly string[], storage: Storage | undefined = globalThis.localStorage): void => {
+export const saveStash = (sessionId: string, stash: readonly string[], storage: Storage | undefined = typeof window === "undefined" ? undefined : window.localStorage): void => {
   try {
     storage?.setItem(keyFor(sessionId), JSON.stringify(stash))
   } catch {

@@ -14,7 +14,7 @@
     // the daemon used to synthesize went with the daemon; the rebuild maps it
     // again once there is a surface to point at.
     "paths": {
-      "tend/ui": ["./ui/src/tend-ui.tsx"]
+      "tend/kit": ["./ui/src/kit/index.ts"]
     }
   },
   "include": ["src/**/*.ts", "scripts/**/*.ts", "acceptance/**/*.ts", "relay/**/*.ts"]

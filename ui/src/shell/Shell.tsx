@@ -71,7 +71,7 @@ import { useScreen } from "../screen"
 import type { BoardShape } from "../../../src/board-geometry"
 import { linkChipOf } from "../sheet/link-open"
 import type { SheetFacts } from "../Stage"
-import type { IntakePrefill, IntakeRequest, RegionStage, SessionOpening } from "../tend-ui"
+import type { IntakePrefill, IntakeRequest, RegionStage, SessionOpening } from "../kit"
 import {
   activateTab,
   adjustDivider,
@@ -944,7 +944,7 @@ export function Shell({
       const target = event.target instanceof HTMLElement ? event.target : null
       /* Surfaces that own their keys keep them: the terminal, a dialog. */
       const owned =
-        target !== null && target.closest(".terminal-panel, [data-terminal], [role='dialog'], [role='alertdialog']") !== null
+        target !== null && target.closest("[data-terminal], [role='dialog'], [role='alertdialog']") !== null
       const command = shellCommandOf(event, ownsLetters(event.target), sheetOpenRef.current)
       if (command === null) return
       if (owned && !escapesOwnedSurface(event)) return

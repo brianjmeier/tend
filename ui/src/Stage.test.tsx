@@ -51,67 +51,9 @@ const stage = (held: TendBoardSession, boards = true) =>
       boards={boards}
       session={held}
       visible
+      renderChat={() => <div data-the-chat="" />}
     />,
   )
-
-describe("the stage", () => {
-  test("a conversation with boards is the Board beside the chat", () => {
-    const view = stage(
-      session({
-        plan: {
-          name: "rollout",
-          revision: 1,
-          shapes: [{ id: "a", kind: "rect", x: 0, y: 0, w: 10, h: 10, text: "parser" }],
-        },
-      }),
-    )
-    const room = view.getByLabelText("Planner on stage")
-    expect(room.className).toBe("stage flex-row! items-stretch!")
-    expect(room.querySelector('[aria-label="Board"]')).not.toBeNull()
-    expect(room.querySelector('[data-shape="a"]')?.textContent).toBe("parser")
-    /* The chat stays the stage's direct child, so its height rules hold. */
-    expect(room.querySelector(":scope > .chat-panel")).not.toBeNull()
-  })
-
-  test("a closed board workspace leaves the chat alone and owns no duplicate controls", () => {
-    const view = stage(
-      session({ plan: { name: "rollout", revision: 1, shapes: [] } }),
-      false,
-    )
-    const room = view.getByLabelText("Planner on stage")
-    expect(room.className).toBe("stage relative")
-    expect(room.querySelector('[aria-label="Board"]')).toBeNull()
-    expect(view.queryByRole("button", { name: "Add a board" })).toBeNull()
-    expect(view.queryByRole("button", { name: "Show hidden boards" })).toBeNull()
-  })
-
-  test("the edge between the drawing and the chat is the hand's: drag it, double-click it home, and it is remembered", () => {
-    const view = stage(session({ plan: { revision: 1, shapes: [] } }))
-    const edge = view.getByRole("separator", { name: "Chat column" })
-    expect(edge.getAttribute("aria-orientation")).toBe("vertical")
-    expect(edge.getAttribute("aria-valuenow")).toBe("0")
-    fireEvent.pointerDown(edge, { clientX: 1000, button: 0, pointerId: 1 })
-    fireEvent.pointerMove(edge, { clientX: 900, pointerId: 1 })
-    fireEvent.pointerUp(edge, { clientX: 900, pointerId: 1 })
-    /* The chat had no measured width (test DOM): the drag grows the minimum. */
-    expect(readBoardPreferences().chatColumn).toBe(460)
-    expect(edge.getAttribute("aria-valuenow")).toBe("460")
-    const room = view.getByLabelText("Planner on stage")
-    expect(room.style.getPropertyValue("--chat-column")).toBe("460px")
-    fireEvent.dblClick(edge)
-    expect(readBoardPreferences().chatColumn).toBeUndefined()
-    expect(room.style.getPropertyValue("--chat-column")).toBe("")
-  })
-
-  test("a conversation without boards is the chat alone; the app bar owns the pen", () => {
-    const view = stage(session())
-    const room = view.getByLabelText("Planner on stage")
-    expect(room.className).toBe("stage relative")
-    expect(room.querySelector('[aria-label="Board"]')).toBeNull()
-    expect(room.querySelector(":scope > .chat-panel")).not.toBeNull()
-    expect(view.queryByRole("button", { name: "Add a board" })).toBeNull()
-  })
-})
 
 describe("the Stage 2 pane (h4)", () => {
   test("with the shell's chat the sheet stands beside it on the divider; a session without boards is the chat alone", () => {
@@ -197,6 +139,7 @@ describe("the desktop's hand on a board", () => {
         appearance="light"
         session={seen}
         visible
+        renderChat={() => <div data-the-chat="" />}
       />,
     )
     await Promise.resolve()
@@ -234,6 +177,7 @@ describe("the desktop's hand on a board", () => {
           appearance="light"
           session={held}
           visible
+          renderChat={() => <div data-the-chat="" />}
         />,
       )
       await Promise.resolve()

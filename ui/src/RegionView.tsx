@@ -30,14 +30,8 @@ import {
 
 import type { TendBoardContext, TendClientPort } from "./client"
 import { openExternalHref } from "./external-links"
-import {
-  DefaultContextView,
-  TendViewProvider,
-  type DeskProps,
-  type RegionProps,
-  type RegionStage,
-  type SessionAffordances,
-} from "./tend-ui"
+import { DefaultContextView } from "./DefaultContextView"
+import { TendViewProvider, type DeskProps, type RegionProps, type RegionStage, type SessionAffordances } from "./kit"
 import { publishContextViewRuntime } from "./tend-view-runtime"
 
 type ViewComponent = ComponentType<RegionProps>
@@ -130,7 +124,6 @@ export const regionPropsOf = (
   context: TendBoardContext,
   dispatch: RegionProps["dispatch"],
   stage: RegionStage,
-  rail: boolean,
 ): RegionProps => ({
   draw: context.draw ?? null,
   sessions: context.sessions.map((session) => ({
@@ -157,7 +150,6 @@ export const regionPropsOf = (
       : { kind: context.frame.kind, detail: context.frame.detail },
   dispatch,
   stage,
-  rail,
 })
 
 /* The default interior wearing the failure: Tend speaking about its own
@@ -167,7 +159,7 @@ function FailedView({ message }: { readonly message: string }) {
   return (
     <>
       <p
-        className="context-region__frame context-region__frame--critical"
+        className="mx-0 mb-[10px] mt-[2px] font-sans text-[13px] font-semibold leading-[1.4] tracking-[0.02em] text-red"
         role="alert"
         data-view-failure=""
       >
@@ -223,7 +215,6 @@ export function RegionView({
   addsSessions,
   onPresentationSettled,
   stage = noStage,
-  rail = false,
 }: {
   readonly context: TendBoardContext
   readonly client: Pick<TendClientPort, "fetchViewBundle" | "dispatchAction">
@@ -248,8 +239,6 @@ export function RegionView({
   /** The shell's stage, lent to the view; the region refuses to open a desk
    *  its module does not export. Absent in a harness. */
   readonly stage?: RegionStage
-  /** Whether the region stands as the rail beside a stage right now. */
-  readonly rail?: boolean
 }) {
   const href = context.view?.href ?? null
   const [loaded, setLoaded] = useState<{
@@ -392,7 +381,6 @@ export function RegionView({
           },
         }
       : stage,
-    rail,
   )
   const View = loaded.module.Region
   return (

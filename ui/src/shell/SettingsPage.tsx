@@ -190,7 +190,7 @@ export function SettingsPage({
       case "contexts":
         return settings === undefined ? null : (
           <form
-            className={cx("settings-column", phone ? "px-4 py-2" : "px-[10px] py-1")}
+            className={cx("grid content-start gap-[18px]", phone ? "px-4 py-2" : "px-[10px] py-1")}
             onSubmit={(event) => event.preventDefault()}
             onBlur={(event) => {
               const data = new FormData(event.currentTarget)

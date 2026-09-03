@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import type { TendChatPort, TendChatStreamLine } from "../client"
 import { createChatController, type ChatController } from "./chat-session"
-import { ChatTranscript } from "./ChatTranscript"
 
 /** Flip to make the next prompt on the wire refuse. */
 let refuseNext = false
@@ -459,14 +458,11 @@ describe("the chat controller", () => {
     )
     w.flush()
 
-    const transcript = renderToStaticMarkup(
-      createElement(ChatTranscript, {
-        model: w.controller.getModel(),
-        respond: () => {},
-      }),
-    )
-    expect(transcript).toContain("compacted context")
-    expect(transcript).toContain(
+    /* The summary rides the model as its own entry (the transcript prints
+       it as 'compacted context'). */
+    const printed = JSON.stringify(w.controller.getModel().entries)
+    expect(printed).toContain("compaction")
+    expect(printed).toContain(
       "The user wants the board controls to stay quiet and direct.",
     )
   })
@@ -511,13 +507,7 @@ describe("the chat controller", () => {
     await w.controller.respond("req-1", { confirmed: true })
     w.flush()
     expect(w.controller.getModel().pendingRequests).toEqual([])
-    const transcript = renderToStaticMarkup(
-      createElement(ChatTranscript, {
-        model: w.controller.getModel(),
-        respond: () => {},
-      }),
-    )
-    expect(transcript).not.toContain("Push the branch?")
+    expect(JSON.stringify(w.controller.getModel().pendingRequests)).not.toContain("Push the branch?")
   })
 
   test("an end line marks the conversation over; stop unsubscribes", () => {

@@ -19,7 +19,7 @@
  */
 
 import { cx } from "./kit"
-import { AppWindow, ChevronDown, Leaf } from "lucide-react"
+import { AppWindow, Leaf } from "lucide-react"
 import {
   useCallback,
   useMemo,
@@ -64,11 +64,6 @@ import {
   isUnreachable,
   type ColumnWidth,
 } from "./board-sizing"
-import { useMeasuredHeight } from "./fold"
-import {
-  AttachmentWindowManager,
-  type AttachmentWindowManagerHandle,
-} from "./AttachmentWindowManager"
 import type {
   TendBoardContext,
   TendBoardMachinePin,
@@ -86,24 +81,19 @@ import {
 } from "./own-window"
 import { selectionBlockOf, sheetSelectionOf } from "./sheet/selection-block"
 import { useOwnWindows } from "./use-own-windows"
+import { DefaultContextView } from "./DefaultContextView"
 import { DeskStage } from "./DeskStage"
 import { RegionView } from "./RegionView"
 import { SessionSurface } from "./session/SessionSurface"
 import { Stage } from "./Stage"
-import { SessionMoveTransitionLayer } from "./SessionMoveTransitionLayer"
 import {
-  attentionToneOf,
-  DefaultContextView,
-  isCriticalFrameKind,
-  RegionFrame,
-  RegionTitle,
   TendViewProvider,
   titleOf,
   type RegionStage,
   type SessionAffordances,
   type TendViewRuntime,
-} from "./tend-ui"
-import "./styles.css"
+} from "./kit"
+import "./design-system.css"
 
 export interface TendAppProps {
   readonly client: TendClientPort
@@ -219,179 +209,65 @@ const reloadTargetIsNoLongerPending = (
  * machine still running sessions keeps the control shut — the region's own
  * session count is the reason, so nothing here repeats it.
  */
-function MachinePin({
-  pin,
-  title,
-  liveSessions,
-  unreachable,
-  releasing,
-  refusal,
-  onRelease,
-}: {
-  readonly pin: TendBoardMachinePin
-  readonly title: string
-  readonly liveSessions: number
-  /** Tend cannot reach the machine holding this context. The held chip
-   *  dims and breaks its line — that IS the unreachable line now, and it
-   *  is why no region prints the sentence beside it. */
-  readonly unreachable: boolean
-  readonly releasing: boolean
-  readonly refusal?: string
-  readonly onRelease: () => void
-}) {
-  const adrift = pin.declared !== null && pin.declared !== pin.pinned
-  const chipTone = `tend-chip machine-pin__machine${
-    adrift ? " tend-chip--warning" : " tend-chip--neutral"
-  }${unreachable ? " machine-pin__machine--unreachable" : ""}`
-  return (
-    <span className="machine-pin">
-      {adrift ? (
-        <span className="relative inline-flex min-w-0 items-center">
-          <select
-            className={`${chipTone} appearance-none cursor-pointer pe-5`}
-            aria-label={`Machine for ${title}`}
-            title={`Move ${title} to ${pin.declared}`}
-            disabled={releasing || liveSessions > 0}
-            value={pin.pinned}
-            onChange={(event) => {
-              if (event.target.value === pin.declared) onRelease()
-            }}
-          >
-            <option value={pin.pinned}>{pin.pinned}</option>
-            <option value={pin.declared ?? ""}>{pin.declared}</option>
-          </select>
-          <ChevronDown
-            className="pointer-events-none absolute end-1 text-muted"
-            size={12}
-            aria-hidden="true"
-          />
-        </span>
-      ) : (
-        <span className={chipTone}>{pin.pinned}</span>
-      )}
-      {refusal === undefined ? null : (
-        <span className="machine-pin__refusal" role="alert">
-          {refusal}
-        </span>
-      )}
-    </span>
-  )
-}
-
 function ContextRegion({
   context,
   addsSessions,
   wholeContext,
   revision,
   index,
-  width,
   client,
   affordances,
   cardOrder,
-  collapsed,
-  onCollapsedChange,
-  dragVisual,
-  dragTargetId,
-  onDragTargetChange,
   reloading,
   reloadTarget,
   onReloadPresented,
-  machinePin,
-  releasing,
-  releaseRefusal,
-  onRelease,
   stage,
-  rail,
   titleActionsHost,
 }: {
   readonly context: TendBoardContext
-  /** Search may narrow the shell/default cards; authored views receive the
-   *  untouched region from the snapshot (§8). */
   /** Whether the region offers to add a session — the phone lists what
    *  exists and adds nothing, Home's + row having gone by the same ruling. */
   readonly addsSessions: boolean
   readonly wholeContext: TendBoardContext
   readonly revision: number
   readonly index: number
-  /** What this context earns of the row (`board-sizing`): a slim stub
-   *  when its machine is out of reach with nothing running, wider when
-   *  something of it is alive, today's column otherwise. */
-  readonly width: ColumnWidth
   readonly client: TendClientPort
   readonly affordances?: SessionAffordances
   /** The order this person dragged these cards into, if they have. */
   readonly cardOrder?: readonly string[]
-  /** Closed into its title bar — the user's own preference, remembered by
-   *  the renderer and never anything the daemon hears about. */
-  readonly collapsed: boolean
-  readonly onCollapsedChange: (contextId: string, collapsed: boolean) => void
-  readonly dragVisual: DragVisual | null
-  readonly dragTargetId: string | null
-  readonly onDragTargetChange: (
-    pointerId: number,
-    contextId: string | null,
-  ) => void
   readonly reloading: boolean
   readonly reloadTarget?: TendReloadReceipt
-  readonly onReloadPresented: (
-    contextId: string,
-    fingerprint: string,
-  ) => void
-  /** Where this context is held, when the board can name one holder. */
-  readonly machinePin?: TendBoardMachinePin
-  readonly releasing: boolean
-  readonly releaseRefusal?: string
-  readonly onRelease: (contextId: string) => void
+  readonly onReloadPresented: (contextId: string, fingerprint: string) => void
   /** The region's hand on the stage, lent to its authored view (§8). */
   readonly stage: RegionStage
-  /** Whether the region stands as the rail beside a stage right now. */
-  readonly rail: boolean
-  /** On Home the tile's row lends the slot the region's + portals into —
-   *  the region renders no title bar of its own there. */
+  /** The page's header lends the slot the region's + and actions portal
+   *  into (the ContextPage's `data-title-actions-for`). */
   readonly titleActionsHost?: HTMLElement | null
 }) {
-  /* The title bar's action slot, held as state so the interior re-renders
-     once the header has an element to portal the region's + into. The
-     setter is the ref itself — stable, so React never churns attach/detach.
-     In the rail the header owns the slot; on Home the tile's row does. */
-  const [titleActionsSlot, setTitleActionsSlot] =
-    useState<HTMLElement | null>(null)
   const runtime: TendViewRuntime = {
     context,
     titleId: `context-title-${index}`,
-    titleActions: rail ? titleActionsSlot : (titleActionsHost ?? null),
+    titleActions: titleActionsHost ?? null,
     addsSessions,
-    /* In the rail the action row stands on its own line under the title
-       bar (rendered below), so the kit's in-line slot never reports. */
-    onTitleActions: rail ? undefined : setTitleActionsSlot,
     ...(affordances === undefined ? {} : { affordances }),
     ...(cardOrder === undefined ? {} : { cardOrder }),
     /* The board's one door out, installed once by whoever booted the
-       renderer. It is on the runtime only because the kit travels as one
-       owned file and so cannot import it; nothing is threaded to get here. */
+       renderer. */
     openExternal: openExternalHref,
     /* The default interior's hand on this context's actions — the same
-       dispatcher a custom view receives as props (§8), so a CTA the draw
-       asks for needs no authored view behind it. */
-    dispatch: (action, input) =>
-      client.dispatchAction(context.id, action, input),
+       dispatcher a custom view receives as props (§8) — and the stage's
+       hands on its rows. */
+    dispatch: (action, input) => client.dispatchAction(context.id, action, input),
+    stage,
   }
-  const critical =
-    context.frame !== null && isCriticalFrameKind(context.frame.kind)
+  /* h8: a failing loop grays the interior; the shell's banner over it says why. */
   const failing = context.frame?.kind === "loop-failing"
-  /* Any other region is a place to drop; whether the move is legal there is
-     the daemon's call at commit, and its refusal prints on the card. */
-  const isDropEligible =
-    dragVisual !== null && context.id !== dragVisual.sourceContextId
   const lastSettled = useRef<string | undefined>(undefined)
   const missedPresentation = useRef({ count: 0, revision: -1 })
   const presentationSettled = useCallback(
     (fingerprint: string) => {
       lastSettled.current = fingerprint
-      if (
-        reloadTarget !== undefined &&
-        fingerprint === reloadTarget.fingerprint
-      ) {
+      if (reloadTarget !== undefined && fingerprint === reloadTarget.fingerprint) {
         onReloadPresented(context.id, fingerprint)
       }
     },
@@ -412,190 +288,64 @@ function ContextRegion({
     }
     const settled = lastSettled.current
     const missed = missedPresentation.current
-    if (
-      settled === undefined ||
-      settled === reloadTarget.fingerprint ||
-      revision === missed.revision
-    ) {
-      return
-    }
-    missedPresentation.current = {
-      count: missed.count + 1,
-      revision,
-    }
-    if (missedPresentation.current.count >= 2) {
-      onReloadPresented(context.id, reloadTarget.fingerprint)
-    }
+    if (settled === undefined || settled === reloadTarget.fingerprint || revision === missed.revision) return
+    missedPresentation.current = { count: missed.count + 1, revision }
+    if (missedPresentation.current.count >= 2) onReloadPresented(context.id, reloadTarget.fingerprint)
   }, [context.id, onReloadPresented, reloadTarget, revision])
   useEffect(() => {
-    if (
-      reloadTarget !== undefined &&
-      reloadTargetIsNoLongerPending(context, reloadTarget) &&
-      context.view === null
-    ) {
+    if (reloadTarget !== undefined && reloadTargetIsNoLongerPending(context, reloadTarget) && context.view === null) {
       onReloadPresented(context.id, reloadTarget.fingerprint)
     }
-  }, [
-    context.id,
-    context.pendingVersion,
-    context.view,
-    onReloadPresented,
-    reloadTarget,
-  ])
-  /* The fold's one measured number, in the same grammar the card stacks
-     fold on: the body's real height in pixels, so a region closing into its
-     title bar glides instead of jumping — and one that grows while open
-     keeps gliding. */
-  const foldBody = useRef<HTMLDivElement | null>(null)
-  useMeasuredHeight(foldBody, "--region-height")
-  /* The strongest warning or critical inside rides the title bar as a fire,
-     open or closed: a column scrolls its own interior now, so a burning card
-     may sit below the column's fold — the header is the one line always in
-     view, the same reason the plates carry fires. The WHOLE context is
-     asked, not the search-narrowed copy — a query matching one calm session
-     must not hide another's alarm. */
-  const fire = attentionToneOf(wholeContext)
+  }, [context.id, context.pendingVersion, context.view, onReloadPresented, reloadTarget])
   return (
     <section
-      /* A Stage 2 page tab (no rail) is flush: the shell's ContextPage
-         draws the header and the view lays its own plates and rows; the
-         region's legacy chrome (padding, border, fold) is the rail's. */
-      className={cx(
-        rail ? "context-region" : "relative flex min-w-0 flex-1 flex-col",
-        rail && width === "wide" && "context-region--wide",
-        rail && width === "stub" && "context-region--stub",
-        critical && "context-region--error",
-        isDropEligible && "context-region--drop-eligible",
-        isDropEligible && dragTargetId === context.id && "context-region--drop-target",
-        collapsed && "context-region--collapsed",
-      )}
+      /* A page tab is flush: the shell's ContextPage draws the header and
+         the view lays its own plates and rows. */
+      className="relative flex min-w-0 flex-1 flex-col"
       aria-labelledby={runtime.titleId}
       data-context-id={context.id}
-      onPointerEnter={(event) => {
-        if (isDropEligible) onDragTargetChange(event.pointerId, context.id)
-      }}
-      onPointerLeave={(event) => {
-        if (dragTargetId === context.id) {
-          onDragTargetChange(event.pointerId, null)
-        }
-      }}
     >
       <TendViewProvider runtime={runtime}>
-        {/* The rail prints the title bar — name, count, pin, fold. On Home
-            the workspace tab names and counts the region, the tile's row
-            carries the pin and the +, and a tab is closed with ×, never
-            stacked: only the heading remains, for assistive tech. */}
-        {rail ? (
-          <header className="context-region__header">
-            <RegionTitle>
-              {/* A version waiting to load rides the title bar — state that
-                  exists must be visible. */}
-              {context.pendingVersion === null ? null : (
-                <span className="tend-chip tend-chip--warning context-region__pending">
-                  outdated
-                </span>
-              )}
-            </RegionTitle>
-            {machinePin === undefined ? null : (
-              <MachinePin
-                pin={machinePin}
-                title={context.title}
-                liveSessions={
-                  wholeContext.sessions.filter((session) => session.alive).length
-                }
-                unreachable={isUnreachable(wholeContext)}
-                releasing={releasing}
-                {...(releaseRefusal === undefined ? {} : { refusal: releaseRefusal })}
-                onRelease={() => onRelease(context.id)}
-              />
-            )}
-            {/* The one handle on the region's fold: the title bar is what a
-                closed context keeps, so the toggle lives on it. The fire rides
-                here too — closed, it is the only thing left to call with. */}
-            <button
-              className="context-region__fold"
-              type="button"
-              aria-expanded={!collapsed}
-              aria-label={`${collapsed ? "Unstack" : "Stack"} ${context.title}`}
-              title={`${collapsed ? "Unstack" : "Stack"} ${context.title}`}
-              onClick={() => onCollapsedChange(context.id, !collapsed)}
-            >
-              {fire === undefined ? null : (
-                <span
-                  className={`tend-fire tend-fire--${fire}`}
-                  data-region-fire={fire}
-                />
-              )}
-              <ChevronDown
-                className="context-region__fold-caret"
-                size={16}
-                aria-hidden="true"
-              />
-            </button>
-          </header>
-        ) : (
-          <h2 id={runtime.titleId} className="sr-only">
-            {context.title}
-          </h2>
-        )}
-        {/* The rail's action row: what a view portals beside the name on
-            Home's wide bars takes a line of its own under the title bar
-            here — the drawer cannot hold both on one line without crushing
-            the name. It stands outside the fold so a stacked context keeps
-            its controls, exactly as they kept their title-bar slot. */}
-        {rail ? (
-          <div
-            className="context-region__actions-row"
-            ref={setTitleActionsSlot}
-          />
-        ) : null}
+        {/* The workspace tab names the region; the heading remains for
+            assistive tech. */}
+        <h2 id={runtime.titleId} className="sr-only">
+          {context.title}
+        </h2>
         <div
-          className={rail ? "context-region__fold-slot" : "contents"}
-          inert={collapsed}
-          aria-hidden={collapsed || undefined}
+          className={cx("flex min-h-0 flex-1 flex-col", failing && "opacity-[0.55] grayscale")}
+          data-region-interior=""
+          data-failing={failing || undefined}
+          inert={reloading}
+          aria-busy={reloading || undefined}
+          onClickCapture={(event) => {
+            if (!reloading) return
+            event.preventDefault()
+            event.stopPropagation()
+          }}
+          onPointerDownCapture={(event) => {
+            if (!reloading) return
+            event.preventDefault()
+            event.stopPropagation()
+          }}
         >
-          <div className={rail ? "context-region__fold-body" : "flex min-h-0 flex-1 flex-col"} ref={foldBody}>
-            <RegionFrame />
-            <div
-              className={cx("context-region__interior", failing && "context-region__interior--failing", !rail && "flex min-h-0 flex-1 flex-col")}
-              inert={reloading}
-              aria-busy={reloading || undefined}
-              onClickCapture={(event) => {
-                if (!reloading) return
-                event.preventDefault()
-                event.stopPropagation()
-              }}
-              onPointerDownCapture={(event) => {
-                if (!reloading) return
-                event.preventDefault()
-                event.stopPropagation()
-              }}
-            >
-              {/* A snapshot carrying a view renders the context's own React
-                  (§8); absent or broken, the interior stands exactly as it
-                  always did. The graying above applies to both — a custom
-                  view grays from the chrome outside it too (§6). */}
-              {context.view === null ? (
-                <DefaultContextView />
-              ) : (
-                <RegionView
-                  context={wholeContext}
-                  client={client}
-                  revision={revision}
-                  titleId={runtime.titleId}
-                  affordances={affordances}
-                  cardOrder={cardOrder}
-                  titleActions={runtime.titleActions ?? null}
-                  addsSessions={runtime.addsSessions ?? true}
-                  onPresentationSettled={
-                    reloadTarget === undefined ? undefined : presentationSettled
-                  }
-                  stage={stage}
-                  rail={rail}
-                />
-              )}
-            </div>
-          </div>
+          {/* A snapshot carrying a view renders the context's own React
+              (§8); absent or broken, the kit's default interior stands. */}
+          {context.view === null ? (
+            <DefaultContextView />
+          ) : (
+            <RegionView
+              context={wholeContext}
+              client={client}
+              revision={revision}
+              titleId={runtime.titleId}
+              affordances={affordances}
+              cardOrder={cardOrder}
+              titleActions={runtime.titleActions ?? null}
+              addsSessions={runtime.addsSessions ?? true}
+              onPresentationSettled={reloadTarget === undefined ? undefined : presentationSettled}
+              stage={stage}
+            />
+          )}
         </div>
       </TendViewProvider>
     </section>
@@ -660,8 +410,6 @@ export function TendApp({
   }, [livePreferenceKey])
 
   const [appVisible, setAppVisible] = useState(true)
-  const [windowsOpen, setWindowsOpen] = useState(false)
-  const [fullScreenTakeOver, setFullScreenTakeOver] = useState(false)
   const [frozenContextOrder, setFrozenContextOrder] = useState<
     readonly string[] | null
   >(null)
@@ -707,7 +455,6 @@ export function TendApp({
       return next
     })
   }
-  const attachmentWindows = useRef<AttachmentWindowManagerHandle | null>(null)
   const boardElement = useRef<HTMLDivElement | null>(null)
   /* The shell's hand: the cards' take-over opens a session tab there. */
   const shell = useRef<ShellHandle | null>(null)
@@ -1462,30 +1209,13 @@ export function TendApp({
           0,
           orderedContexts.findIndex((candidate) => candidate.id === context.id),
         )}
-        width={width}
         client={client}
         affordances={affordancesFor(context)}
         cardOrder={cardOrders.get(context.id)}
-        /* A tab holds its region open, whatever the person once stacked
-           on the old board. */
-        collapsed={false}
-        onCollapsedChange={changeContextCollapsed}
-        dragVisual={dragVisual}
-        dragTargetId={dragTargetId}
-        onDragTargetChange={changeDragTarget}
         reloading={reloadingContextIds.has(context.id)}
         reloadTarget={reloadTargets.get(context.id)}
         onReloadPresented={completeReloadPresentation}
-        {...(machinePins.get(context.id) === undefined
-          ? {}
-          : { machinePin: machinePins.get(context.id) })}
-        releasing={releasingContextIds.has(context.id)}
-        {...(releaseRefusals[context.id] === undefined
-          ? {}
-          : { releaseRefusal: releaseRefusals[context.id] })}
-        onRelease={releaseContext}
         stage={stage}
-        rail={false}
         titleActionsHost={titleActionsHost}
       />
     )
@@ -1502,16 +1232,16 @@ export function TendApp({
   })
 
   return (
-    <div className={`tend-app flex${windowsOpen ? " tend-app--windows-open" : ""}`}>
+    <div className="flex h-screen overflow-hidden" data-app="">
       {detached === undefined ? null : (
         <div className="flex h-11 flex-none items-center gap-2 border-b border-line bg-paper-deep pl-[10px] pr-1" data-tauri-drag-region>
-          <Leaf className="brand__mark" aria-hidden="true" />
+          <Leaf className="size-[27px] flex-none stroke-[1.7]" aria-hidden="true" />
           <span className="text-ui font-semibold text-ink" data-tauri-drag-region>
             {contextsById.get(detached.contextId)?.title ?? detached.contextId}
           </span>
           <span className="flex-1" />
           <button
-            className="app-bar__back"
+            className="inline-flex cursor-pointer items-center gap-[6px] rounded-press border border-line bg-transparent px-3 py-1 font-mono text-fact text-accent"
             type="button"
             aria-label="Return to the board"
             title="Return to the board"
@@ -1522,7 +1252,7 @@ export function TendApp({
           </button>
         </div>
       )}
-      <div className="flex min-h-0 min-w-0 flex-1" inert={fullScreenTakeOver ? true : undefined}>
+      <div className="flex min-h-0 min-w-0 flex-1">
         <Shell
           ref={shell}
           rootRef={boardElement}
@@ -1615,24 +1345,9 @@ export function TendApp({
           {reloadFailure}
         </span>
       )}
-      <SessionMoveTransitionLayer
-        snapshot={snapshot}
-        board={boardElement}
-        skipSessionIds={draggedSessionMoves}
-      />
-      <AttachmentWindowManager
-        ref={attachmentWindows}
-        client={client}
-        appearance={appearance}
-        appVisible={appVisible}
-        snapshot={snapshot}
-        onClosed={() => {}}
-        onWindowCountChange={(count) => setWindowsOpen(count > 0)}
-        onFullScreenChange={setFullScreenTakeOver}
-      />
       {dragVisual === null ? null : (
         <div
-          className="session-drag-preview"
+          className="pointer-events-none fixed z-[var(--z-drag)] flex min-h-16 max-w-[min(560px,calc(100vw-32px))] -rotate-[0.35deg] select-none items-center rounded-card border border-accent bg-surface-strong px-[18px] py-3 font-mono text-body text-ink shadow-pop"
           role="status"
           aria-label={`Moving ${dragVisual.title}`}
           style={{

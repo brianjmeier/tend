@@ -286,7 +286,9 @@ describe("the phone's walking skeleton", () => {
     fireEvent.click(view.getByRole("button", { name: "Workers" }))
     const main = view.getByRole("main")
     await waitFor(() => expect(main.textContent).toContain("worker one"))
-    const kill = view.getByRole("button", { name: "Kill worker one" })
+    /* The kit's default interior: the session is a row; its verbs live on
+       the header's ⋯ once it is open. */
+    const row = view.getByText("worker one")
     expect(main.textContent).toContain("Workers")
 
     await act(async () => {
@@ -306,14 +308,16 @@ describe("the phone's walking skeleton", () => {
     expect(view.getByRole("alert").getAttribute("title")).toContain("Reconnecting")
     expect(main.getAttribute("aria-disabled")).toBe("true")
     expect(main.textContent).toContain("worker one")
-    expect(kill.closest("[inert]")).not.toBeNull()
+    expect(row.closest("[inert]")).not.toBeNull()
 
     const retry = view.getByRole("button", { name: "Retry" })
     expect(retry.closest("[inert]")).toBeNull()
     expect((retry as HTMLButtonElement).disabled).toBe(false)
 
+    /* An inert stage takes no press: the row does not open a session pane. */
     const writesBefore = postsTo(network.calls, "/v1/rpc/sessions.kill").length
-    fireEvent.click(kill)
+    fireEvent.click(row)
+    expect(view.container.querySelector("[data-page-header] [aria-label='More']")).toBeNull()
     expect(postsTo(network.calls, "/v1/rpc/sessions.kill")).toHaveLength(writesBefore)
 
     /* A person's explicit Retry must be as safe as the quiet ladder: the
@@ -343,9 +347,15 @@ describe("the phone's walking skeleton", () => {
     expect(main.textContent).toContain("worker one")
     expect(postsTo(network.calls, "/v1/session")).toHaveLength(proofsBeforeReconnect)
 
-    /* Back: the same verb posts, and the snapshot answers it. */
+    /* Back: the row opens, the header's ⋯ offers Kill, Kill asks first; the
+       verb posts and the snapshot answers it. */
+    fireEvent.click(view.getByText("worker one"))
+    const headerMore = () => view.container.querySelector("[data-page-header] [aria-label='More']") as HTMLElement | null
+    await waitFor(() => expect(headerMore()).not.toBeNull())
+    fireEvent.click(headerMore()!)
+    fireEvent.click(view.getByRole("menuitem", { name: "Kill" }))
     await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Kill worker one" }))
+      fireEvent.click(view.getByRole("button", { name: "Kill" }))
     })
     await waitFor(() => expect(postsTo(network.calls, "/v1/rpc/sessions.kill")).toHaveLength(writesBefore + 1), { timeout: 10_000 })
     await waitFor(() => {

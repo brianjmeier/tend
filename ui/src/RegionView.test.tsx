@@ -19,7 +19,7 @@ import { buildContextViewModule } from "../../src/context-view"
 import type { TendBoardContext, TendBoardSession } from "./client"
 import { installExternalLinkPort } from "./external-links"
 import { RegionView } from "./RegionView"
-import { TendViewProvider } from "./tend-ui"
+import { TendViewProvider } from "./kit"
 
 afterEach(cleanup)
 
@@ -112,12 +112,12 @@ describe("RegionView", () => {
     writeFileSync(
       join(directory, "tend.view.tsx"),
       [
-        `import { EmptyState, type RegionProps } from "tend/ui"`,
+        `import { EmptyState, type RegionProps } from "tend/kit"`,
         `export default function View(props: RegionProps<{ headline: string }>) {`,
         `  return (`,
         `    <div data-custom-view="">`,
         `      <h3>{props.draw?.headline ?? "no headline"}</h3>`,
-        `      <EmptyState>Nothing yet.</EmptyState>`,
+        `      <EmptyState icon="leaf">Nothing yet.</EmptyState>`,
         `    </div>`,
         `  )`,
         `}`,
@@ -453,7 +453,7 @@ describe("RegionView", () => {
     let finishReplacement!: (source: string) => void
     const firstSource = globalsReactSource(
       `export default (props) => {
-        const tendUi = globalThis[globalThis.Symbol.for("tend.view.tend/ui")]
+        const tendUi = globalThis[globalThis.Symbol.for("tend.view.tend/kit")]
         const runtimeContext = tendUi.useContextView()
         const [status, setStatus] = runtime.useState("ready")
         return runtime.createElement("button", {
@@ -597,7 +597,7 @@ describe("RegionView", () => {
 })
 
 /* The door out is the shell's, installed once at startup — never lent to a
-   region. An authored view importing `ExternalLink` from `tend/ui` must reach
+   region. An authored view importing `ExternalLink` from `tend/kit` must reach
    the very same opener the default interior reaches, which is exactly what a
    runtime-threaded hand used to get wrong: the view had no runtime of the
    shell's making, so its links quietly navigated nowhere inside the webview. */
@@ -606,7 +606,7 @@ describe("a link an authored view draws", () => {
     recordingClient(() =>
       Promise.resolve(
         globalsReactSource(
-          `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/ui")]
+          `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/kit")]
            export default () => runtime.createElement(ui.ExternalLink,
              { href: "https://github.com/michiadas/tend/pull/40" }, "Open")`,
         ),

@@ -169,19 +169,23 @@ export const buildContextViewStyles = async (
   const cached = stylesheetCache.get(hash)
   if (cached !== undefined) return { css: cached, hash }
 
-  /* The view's sheet lives in the app's own cascade layers (ledger 241):
-     the app compiles `@import "tailwindcss"`, which puts every utility in
-     `@layer utilities`; a view sheet left UNLAYERED would beat every
-     layered rule of the app on any property, whatever its specificity.
-     Inside one shared layer the order is specificity, and the width
-     variants (0,3,0) outrank a re-emitted bare utility (0,1,0). */
-  const input = [
-    "@layer theme, base, components, utilities;",
-    `@layer theme {\n${themeText}\n}`,
-    `@layer utilities {\n${utilitiesText}\n}`,
-    designSystemText,
-  ].join("\n")
-  const compiler = await compileStyles(input, { base: "." })
+  /* The view's sheet is the app's own sheet compiled for the view's
+     candidates (ledger 241): design-system.css declares the cascade layers
+     and imports Tailwind's theme and utilities into them — an unlayered
+     view sheet would beat every layered rule of the app on any property,
+     whatever its specificity; inside one shared layer the order is
+     specificity, and the width variants (0,3,0) outrank a re-emitted bare
+     utility (0,1,0). The two imports are answered from the texts this
+     binary embeds (no node_modules at the far end). */
+  const input = designSystemText
+  const compiler = await compileStyles(input, {
+    base: ".",
+    loadStylesheet: async (id: string, base: string) => {
+      if (id === "tailwindcss/theme.css") return { path: id, content: themeText, base }
+      if (id === "tailwindcss/utilities.css") return { path: id, content: utilitiesText, base }
+      throw new Error(`A view sheet may import only Tailwind's theme and utilities; "${id}" is neither.`)
+    },
+  })
   const css = withoutRootTokens(compiler.build([...tailwindCandidatesFrom(files)]))
 
   if (stylesheetCache.size >= MAXIMUM_CACHED_STYLESHEETS) {
@@ -217,6 +221,14 @@ export const withoutRootTokens = (css: string): string => {
     const close = matchingBrace(css, open)
     const head = run.slice(run.lastIndexOf("}") + 1)
     if (namesRoot(head)) {
+      out += run.slice(0, run.lastIndexOf("}") + 1)
+      index = close + 1
+      continue
+    }
+    /* The document's own base resets and faces are the app sheet's: a view
+       sheet re-emitting `body { … }` or `@font-face` adds nothing but
+       weight (and a second `:root[data-phone]` rule). */
+    if (/^\s*@(layer\s+base\b|font-face\b)/.test(head)) {
       out += run.slice(0, run.lastIndexOf("}") + 1)
       index = close + 1
       continue

@@ -35,7 +35,7 @@ const writeStyleFixture = () => {
 }
 
 describe("a view's sheet never redefines the app's tokens (ledger 188)", () => {
-  test("every :root / :host rule is dropped, inside a layer too; the utilities stay", () => {
+  test("every :root / :host rule is dropped, inside a layer too; the base layer and the faces with them; the utilities stay", () => {
     const css = [
       "@layer theme{:root,:host{--color-paper:#fff;--color-red:#c2453a}}",
       "@layer base{:root{color-scheme:light}*{box-sizing:border-box}}",
@@ -46,8 +46,10 @@ describe("a view's sheet never redefines the app's tokens (ledger 188)", () => {
     ].join("\n")
     const kept = withoutRootTokens(css)
     expect(kept).not.toMatch(/:root|:host/)
-    expect(kept).toContain("*{box-sizing:border-box}")
-    expect(kept).toContain("@font-face{font-family:Geist;src:url(a.woff2)}")
+    /* The document's base resets and faces are the app sheet's (slice 6):
+       a view sheet carries neither. */
+    expect(kept).not.toContain("box-sizing")
+    expect(kept).not.toContain("@font-face")
     expect(kept).toContain("@media (prefers-reduced-motion){.a{transition:none}}")
     expect(kept).toContain(".mt-7{margin-top:1.75rem}")
   })

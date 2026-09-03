@@ -27,7 +27,6 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Re
 import type { TendAppearance } from "./appearance"
 import type { TendBoardSession, TendClientPort, TendBoardContext } from "./client"
 import {
-  CHAT_COLUMN_BOUNDS,
   readBoardPreferences,
   setChatColumn,
   setSheetShare,
@@ -36,11 +35,10 @@ import {
 import type { BoardShape } from "../../src/board-geometry"
 import { BoardCanvas } from "./boards/BoardCanvas"
 import { DESKTOP_HAND, handFor } from "./boards/hand"
-import { ChatPanel } from "./chat/ChatPanel"
 import { companionOf, useScreen, type BoardCompanion } from "./screen"
 import { dockTooltip } from "./sheet/detach"
 import { SheetSplit } from "./sheet/SheetSplit"
-import { TendLoader, type SessionOpening } from "./tend-ui"
+import { Banner, EmptyState, Loader, Press, type SessionOpening } from "./kit"
 import { TerminalAttachmentPanel } from "./TerminalAttachmentPanel"
 
 /** What the Stage 2 session pane knows of its sheet (h4): out in a window,
@@ -77,8 +75,8 @@ export function Stage({
   readonly onTerminalState?: (status: "connecting" | "ready" | "closed" | "failed") => void
   /** The Stage 2 session surface (slice 2), handed the chat column's
    *  utilities beside a board and, on the phone's sheet, the drawer it
-   *  stands in (page 3 M5); absent, today's ChatPanel draws (the desk). */
-  readonly renderChat?: (className: string | undefined, drawer?: { readonly open: boolean; readonly onToggle: () => void }) => ReactNode
+   *  stands in (page 3 M5). */
+  readonly renderChat: (className: string | undefined, drawer?: { readonly open: boolean; readonly onToggle: () => void }) => ReactNode
   readonly client: TendClientPort
   readonly appearance: TendAppearance
   /** Whether a conversation's whiteboards split the stage. The phone draws
@@ -130,19 +128,9 @@ export function Stage({
         ? companionOf(frame)
         : undefined
   const viewer = screen.kind === "desktop" ? DESKTOP_HAND : handFor(screen)
-  /* The split between Board and chat: where the hand left the
-     separator, remembered beside the rail's fold. */
+  /* Where the hand left the sheet's divider (SheetSplit), remembered. */
   const preferences = useSyncExternalStore(subscribeBoardPreferences, readBoardPreferences, readBoardPreferences)
-  const chatColumn = preferences.chatColumn
   const stageRef = useRef<HTMLElement>(null)
-  const dragging = useRef<{ startX: number; startWidth: number } | null>(null)
-  /** The canvas keeps at least this much of the stage. */
-  const CANVAS_MIN_PX = 320
-  const clampColumn = (width: number): number => {
-    const stageWidth = stageRef.current?.getBoundingClientRect().width ?? 0
-    const roomMax = stageWidth > 0 ? stageWidth - CANVAS_MIN_PX : CHAT_COLUMN_BOUNDS.maximum
-    return Math.max(CHAT_COLUMN_BOUNDS.minimum, Math.min(CHAT_COLUMN_BOUNDS.maximum, roomMax, width))
-  }
   /* The snapshot answers the wake: alive flipping true retires the waiting
      state, and the terminal below attaches on the same render. Switching to
      another session retires it too — the wait belonged to the old one. */
@@ -155,11 +143,8 @@ export function Stage({
 
   if (session === undefined) {
     return (
-      <section className="stage" aria-label="Stage">
-        <p className="stage__empty" role="status">
-          This session left the board — closed, archived, or gone with its
-          context. The rail beside is still live; Esc returns to Home.
-        </p>
+      <section className="flex min-h-0 min-w-0 flex-auto flex-col bg-paper" aria-label="Stage">
+        <Banner tone="lost">This session left the board</Banner>
       </section>
     )
   }
@@ -176,7 +161,7 @@ export function Stage({
     const boards = boardsWanted && Object.keys(drawings).length > 0
     /* The Stage 2 pane (h4): the sheet beside the chat on the divider, or
        the chat with the dock while the sheet is out. */
-    if (renderChat !== undefined) {
+    {
       const firstBoard = Object.entries(drawings)[0]
       const sheetName = firstBoard?.[1].name ?? firstBoard?.[0] ?? "Board"
       const detached = sheetFacts?.detached
@@ -215,7 +200,7 @@ export function Stage({
       return (
         <section
           ref={stageRef}
-          className="stage relative flex-row! items-stretch!"
+          className="relative flex min-h-0 min-w-0 flex-auto flex-row items-stretch overflow-hidden"
           data-board={boards && detached === undefined ? "" : undefined}
           data-sheet-out={detached === undefined ? undefined : ""}
           aria-label={`${name} on stage`}
@@ -236,110 +221,34 @@ export function Stage({
         </section>
       )
     }
-    return (
-      <section
-        ref={stageRef}
-        className={boards ? "stage flex-row! items-stretch!" : "stage relative"}
-        data-board={boards ? "" : undefined}
-        aria-label={`${name} on stage`}
-        /* The chat's column, as the hand left it — a custom property the
-           split's rule reads; absent is the default split. */
-        style={
-          boards && chatColumn !== undefined
-            ? ({ "--chat-column": `${chatColumn}px` } as React.CSSProperties)
-            : undefined
-        }
-      >
-        {boards ? (
-          <>
-            <BoardCanvas
-              key={`board-${session.id}`}
-              client={client}
-              session={session}
-              viewer={DESKTOP_HAND}
-              {...(resolveSession === undefined ? {} : { resolveSession })}
-              {...(contexts === undefined ? {} : { contexts })}
-              {...(onOpenSession === undefined ? {} : { onOpenSession })}
-              keys={false}
-            />
-            {/* The edge between the drawing and the chat is the hand's:
-                drag it, double-click it to reset. Nothing scales; the
-                canvas simply gets the room. */}
-            <div
-              className="relative z-[1] -mx-[3px] w-[7px] flex-none cursor-col-resize touch-none bg-[linear-gradient(to_right,transparent_3px,var(--color-hairline)_3px,var(--color-hairline)_4px,transparent_4px)] outline-none hover:bg-[linear-gradient(to_right,transparent_2px,var(--color-accent-line)_2px,var(--color-accent-line)_5px,transparent_5px)] focus-visible:bg-[linear-gradient(to_right,transparent_2px,var(--color-accent-line)_2px,var(--color-accent-line)_5px,transparent_5px)]"
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Chat column"
-              aria-valuenow={chatColumn ?? 0}
-              aria-valuemin={CHAT_COLUMN_BOUNDS.minimum}
-              aria-valuemax={CHAT_COLUMN_BOUNDS.maximum}
-              tabIndex={0}
-              onPointerDown={(event) => {
-                if (event.button !== 0) return
-                const chat = stageRef.current?.querySelector<HTMLElement>(":scope > .chat-panel")
-                const measured = chat?.getBoundingClientRect().width ?? 0
-                dragging.current = {
-                  startX: event.clientX,
-                  startWidth: measured > 0 ? measured : (chatColumn ?? CHAT_COLUMN_BOUNDS.minimum),
-                }
-                event.currentTarget.setPointerCapture?.(event.pointerId)
-              }}
-              onPointerMove={(event) => {
-                const held = dragging.current
-                if (held === null) return
-                setChatColumn(clampColumn(held.startWidth - (event.clientX - held.startX)))
-              }}
-              onPointerUp={() => {
-                dragging.current = null
-              }}
-              onDoubleClick={() => setChatColumn(null)}
-            />
-          </>
-        ) : null}
-        {/* Keyed on the session so switching focus opens the new session's
-            stream instead of writing into the old one. */}
-        <ChatPanel
-          key={session.id}
-          client={client}
-          session={session}
-          {...(context === undefined ? {} : { context })}
-          {...(boards ? { className: "min-w-[360px] flex-none basis-[var(--chat-column,min(800px,46%))]" } : {})}
-        />
-      </section>
-    )
+    return null
   }
   if (!session.alive) {
     return (
-      <section className="stage" aria-label={`${name} on stage`}>
-        <div className="stage__resting">
-          <p className="stage__empty" role="status">
-            This session is resting — its agent finished and the terminal
-            closed. Wake it to pick the same conversation back up.
-          </p>
+      <section className="flex min-h-0 min-w-0 flex-auto flex-col bg-paper" aria-label={`${name} on stage`} data-resting-shell="">
+        <EmptyState icon="terminal">resting</EmptyState>
+        <div className="flex flex-col items-center gap-3 pb-4">
           {waking ? (
-            <TendLoader label="Waking…" />
+            <Loader size="sm" label="Waking…" />
           ) : (
-            <button
-              className="compact-action"
-              type="button"
+            <Press
+              kind="primary"
+              size="md"
+              icon="play"
               onClick={() => {
                 setWaking(true)
                 setRefusal(undefined)
                 client.sessions.revive(session.id).catch((error: unknown) => {
                   setWaking(false)
-                  setRefusal(
-                    error instanceof Error && error.message.length > 0
-                      ? error.message
-                      : "Tend could not wake this session. Try again.",
-                  )
+                  setRefusal(error instanceof Error && error.message.length > 0 ? error.message : "Tend could not wake this session. Try again.")
                 })
               }}
             >
-              Wake
-            </button>
+              Revive
+            </Press>
           )}
           {refusal === undefined ? null : (
-            <p className="stage__refusal" role="alert">
+            <p className="m-0 max-w-[480px] text-center text-row-title text-red" role="alert">
               {refusal}
             </p>
           )}

@@ -287,7 +287,7 @@ export function ContextPage({
             .join(" · ")}
         </Banner>
       )}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto [&_.context-region\\_\\_frame-block]:hidden">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
         {renderBody(host)}
       </div>
     </>

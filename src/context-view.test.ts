@@ -101,13 +101,19 @@ describe("context view world fence", () => {
       viewPath,
       [
         `import { useMemo } from "react"`,
-        `import { Stack } from "tend/ui"`,
+        `import { Chip } from "tend/kit"`,
         `import { label } from "./label"`,
-        `export default () => Stack({ children: label(useMemo(() => "view", [])) })`,
+        `export default () => Chip({ children: label(useMemo(() => "view", [])) })`,
       ].join("\n"),
     )
 
     await expect(buildContextViewModule(viewPath)).resolves.toContain("hello ")
+  })
+
+  test("a view naming tend/ui fails at the bundler — the one module is tend/kit (slice 6)", async () => {
+    const { viewPath } = viewFixture()
+    writeFileSync(viewPath, `import { Chip } from "tend/ui"\nexport default () => Chip({ children: "x" })`)
+    await expect(buildContextViewModule(viewPath)).rejects.toThrow(/tend\/ui/)
   })
 
   test("builds a shared @ui module from the carried copy", async () => {

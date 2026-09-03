@@ -35,7 +35,6 @@ import {
 } from "lucide-react"
 
 import { CONTEXT_VIEW_MODULES } from "../../src/context-view-surface"
-import * as TendUi from "./tend-ui"
 import * as TendKit from "./kit"
 
 /**
@@ -85,7 +84,6 @@ const runtimes: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
     Square,
     X,
   },
-  "tend/ui": TendUi,
   "tend/kit": TendKit,
 }
 

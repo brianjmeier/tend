@@ -12,7 +12,6 @@ import ts from "typescript"
 import { CONTEXT_VIEW_MODULES } from "../../src/context-view-surface"
 import { buildContextViewModule } from "../../src/context-view"
 import { collectContextTransferSnapshotInProcess } from "../../src/context-discovery"
-import * as tendUi from "./tend-ui"
 import * as tendKit from "./kit"
 import { publishContextViewRuntime } from "./tend-view-runtime"
 
@@ -35,24 +34,6 @@ describe("the tend/kit surface", () => {
   })
 })
 
-describe("the tend/ui surface", () => {
-  test("every promised name is a real export", () => {
-    const namespace = tendUi as Record<string, unknown>
-    for (const name of CONTEXT_VIEW_MODULES["tend/ui"]) {
-      expect(namespace[name], `"${name}" is promised but not exported`).toBeDefined()
-    }
-  })
-
-  test("every value export is promised", () => {
-    const promised = new Set(CONTEXT_VIEW_MODULES["tend/ui"])
-    for (const name of Object.keys(tendUi)) {
-      expect(promised.has(name), `"${name}" is exported but not promised`).toBe(
-        true,
-      )
-    }
-  })
-})
-
 describe("the complete view runtime surface", () => {
   const namespaces: Readonly<Record<string, Record<string, unknown>>> = {
     react: React,
@@ -65,7 +46,6 @@ describe("the complete view runtime surface", () => {
     },
     "react-dom": ReactDom,
     "lucide-react": LucideReact,
-    "tend/ui": tendUi,
     "tend/kit": tendKit,
   }
 
@@ -148,7 +128,7 @@ describe("the complete view runtime surface", () => {
     )
   })
 
-  test("lucide-react promises exactly the icons tend/ui imports", () => {
+  test("lucide-react promises exactly the icons the runtime serves", () => {
     expect(CONTEXT_VIEW_MODULES["lucide-react"]).toEqual([
       "Archive",
       "ArrowUpRight",
@@ -186,7 +166,7 @@ describe("the shared component layer", () => {
       writeFileSync(
         join(root, "ui", "button.tsx"),
         [
-          `import { Chip } from "tend/ui"`,
+          `import { Chip } from "tend/kit"`,
           `export const SHARED_MARKER = "shared-button-source"`,
           `export function Button() { return <Chip>{SHARED_MARKER}</Chip> }`,
         ].join("\n"),

@@ -240,6 +240,9 @@ const waitForReloadToLeave = (view: RenderResult) =>
     }
   })
 
+/** The session header's ⋯ (a row in the page carries one too). */
+const headerMore = (view: RenderResult) => within(view.container.querySelector("[data-page-header]") as HTMLElement).getByRole("button", { name: "More" })
+
 describe("opening", () => {
   test("says it is opening while it connects", () => {
     const view = renderBoard(createFakeTendClient({ status: "connecting" }))
@@ -286,9 +289,6 @@ describe("the board", () => {
        assistive tech only and prints no title bar. */
     const heading = view.getByRole("heading", { name: "PR Babysitters" })
     expect(regionOf(view, "pr-babysitters").contains(heading)).toBe(true)
-    expect(
-      regionOf(view, "pr-babysitters").querySelector(".context-region__header"),
-    ).toBeNull()
     expect(inRegion(view, "workers").getByText("TICKET-114 · wheel focus ring")).toBeDefined()
     expect(view.getByRole("heading", { name: "Planner" })).toBeDefined()
   })
@@ -624,32 +624,6 @@ describe("context ordering", () => {
     expect(view.queryByRole("combobox", { name: "Order contexts" })).toBeNull()
   })
 
-  test("the placed order holds through a re-listing and a cancelled drag", () => {
-    const session = aSession("sess-1", "Worker one")
-    const initial = [
-      aContext("intake", "Intake", [session]),
-      aContext("done", "Done"),
-    ]
-    const client = createFakeTendClient(ready(initial))
-    const view = renderBoard(client)
-    const card = inRegion(view, "intake").getByText("Worker one").closest("article") as HTMLElement
-
-    fireEvent.pointerDown(card, {
-      pointerId: 23,
-      button: 0,
-      clientX: 100,
-      clientY: 100,
-    })
-    /* The daemon re-lists the contexts the other way around mid-drag:
-       placement is explicit, so the tiles hold still. */
-    act(() => {
-      client.publish(ready([initial[1]!, initial[0]!]))
-    })
-    expect(regionIds(view)).toEqual(["intake", "done"])
-
-    fireEvent.pointerCancel(window, { pointerId: 23 })
-    expect(regionIds(view)).toEqual(["intake", "done"])
-  })
 })
 
 describe("a context's own view", () => {
@@ -707,9 +681,9 @@ describe("a context's own view", () => {
         fetchViewBundle: async () =>
           [
             `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
-            `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/ui")]`,
+            `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/kit")]`,
             `export default () => runtime.createElement("div", { "data-planner-view": "" },`,
-            `  runtime.createElement(ui.RegionAdd, { label: "New plan" }, () => runtime.createElement("p", null, "choices")))`,
+            `  runtime.createElement(ui.RegionIntake, { label: "New plan", submitLabel: "Plan", onSubmit: () => Promise.resolve({}) }, runtime.createElement("p", null, "choices")))`,
           ].join("\n"),
       },
     )
@@ -719,11 +693,7 @@ describe("a context's own view", () => {
     )
     const add = view.getByRole("button", { name: "New plan" })
     expect(headerHostOf(view, "planner").contains(add)).toBe(true)
-    expect(add.className).toContain("action-button")
-    expect(
-      regionOf(view, "planner").querySelector(".context-region__header"),
-    ).toBeNull()
-    fireEvent.click(add)
+        fireEvent.click(add)
     expect(view.getByRole("dialog", { name: "New plan" })).toBeDefined()
     expect(view.getByText("choices")).toBeDefined()
   })
@@ -736,7 +706,7 @@ describe("a context's desk", () => {
   const reviewsSource = [
     `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
     `export default (props) => runtime.createElement("div",`,
-    `  { "data-reviews-view": "", "data-rail": String(props.rail), "data-stage-key": props.stage.key ?? "none" },`,
+    `  { "data-reviews-view": "", "data-stage-key": props.stage.key ?? "none" },`,
     `  runtime.createElement("button", { type: "button", onClick: () => props.stage.open("#7") }, "Open #7"),`,
     `  runtime.createElement("button", { type: "button", onClick: () => props.stage.close() }, "Leave the desk"))`,
     `export const Desk = (props) => runtime.createElement("div",`,
@@ -747,7 +717,7 @@ describe("a context's desk", () => {
   const plannerSource = [
     `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
     `export default (props) => runtime.createElement("div",`,
-    `  { "data-planner-view": "", "data-rail": String(props.rail), "data-stage-key": props.stage.key ?? "none" },`,
+    `  { "data-planner-view": "", "data-stage-key": props.stage.key ?? "none" },`,
     `  runtime.createElement("button", { type: "button", onClick: () => props.stage.open("#9") }, "Open #9"))`,
   ].join("\n")
   const conversation: TendBoardSession = {
@@ -808,7 +778,6 @@ describe("a context's desk", () => {
       expect(view.container.querySelector("[data-reviews-view]")).not.toBeNull(),
     )
     const region = view.container.querySelector("[data-reviews-view]")!
-    expect(region.getAttribute("data-rail")).toBe("false")
     expect(region.getAttribute("data-stage-key")).toBe("none")
 
     fireEvent.click(view.getByRole("button", { name: "Open #7" }))
@@ -818,26 +787,19 @@ describe("a context's desk", () => {
     )
     const desk = view.container.querySelector("[data-reviews-desk]")!
     expect(desk.getAttribute("data-reviews-desk")).toBe("#7")
-    expect(desk.closest(".stage")?.classList.contains("stage--desk")).toBe(true)
-    expect(desk.getAttribute("data-desk-rail")).toBe("true")
+    expect(desk.closest("[data-desk]")).not.toBeNull()
     expect(desk.getAttribute("data-desk-key")).toBe("#7")
     /* The shell's chat surface, placed where the desk put it. */
     await waitFor(() =>
-      expect(desk.querySelector(".chat-panel")).not.toBeNull(),
+      expect(desk.querySelector("[data-composer]")).not.toBeNull(),
     )
     /* The desk is a tab of its own, beside the page it opened from. */
     expect(view.getByRole("tab", { name: /#7/ }).getAttribute("aria-selected")).toBe("true")
     expect(view.getByRole("region", { name: "Reviews · #7 on stage" })).toBeDefined()
     /* Nothing is a rail any more; only the opener holds the key. */
     expect(
-      view.container.querySelector("[data-reviews-view]")!.getAttribute("data-rail"),
-    ).toBe("false")
-    expect(
       view.container.querySelector("[data-reviews-view]")!.getAttribute("data-stage-key"),
     ).toBe("#7")
-    expect(
-      view.container.querySelector("[data-planner-view]")!.getAttribute("data-rail"),
-    ).toBe("false")
     expect(
       view.container.querySelector("[data-planner-view]")!.getAttribute("data-stage-key"),
     ).toBe("none")
@@ -879,7 +841,7 @@ describe("a context's desk", () => {
     fireEvent.click(view.getByRole("button", { name: "Open #7" }))
 
     await waitFor(() =>
-      expect(view.container.querySelector("[data-reviews-desk] .chat-panel")).not.toBeNull(),
+      expect(view.container.querySelector("[data-reviews-desk] [data-composer]")).not.toBeNull(),
     )
     await waitFor(() => expect(subscriptions).toBe(1))
 
@@ -924,9 +886,6 @@ describe("a context's desk", () => {
       )
       expect(view.container.querySelector(".stage")).toBeNull()
       expect(view.queryByRole("tab", { name: /#7/ })).toBeNull()
-      expect(
-        view.container.querySelector("[data-reviews-view]")!.getAttribute("data-rail"),
-      ).toBe("false")
     }
 
     await open()
@@ -1070,7 +1029,7 @@ describe("explicit reload", () => {
     await waitForReloadToLeave(view)
     expect(
       regionOf(view, "workers")
-        .querySelector(".context-region__interior")!
+        .querySelector("[data-region-interior]")!
         .hasAttribute("inert"),
     ).toBe(false)
   })
@@ -1123,7 +1082,7 @@ describe("explicit reload", () => {
     await waitForReloadToLeave(view)
     expect(
       regionOf(view, "workers")
-        .querySelector(".context-region__interior")!
+        .querySelector("[data-region-interior]")!
         .hasAttribute("inert"),
     ).toBe(false)
   })
@@ -1181,7 +1140,7 @@ describe("explicit reload", () => {
       () =>
         expect(
           regionOf(view, "reviewers")
-            .querySelector(".context-region__interior")!
+            .querySelector("[data-region-interior]")!
             .hasAttribute("inert"),
         ).toBe(false),
       { timeout: 4_000 },
@@ -1236,7 +1195,7 @@ describe("explicit reload", () => {
     )
     expect(
       regionOf(view, "workers")
-        .querySelector(".context-region__interior")!
+        .querySelector("[data-region-interior]")!
         .hasAttribute("inert"),
     ).toBe(true)
 
@@ -1250,7 +1209,7 @@ describe("explicit reload", () => {
     await waitForReloadToLeave(view)
     expect(
       regionOf(view, "workers")
-        .querySelector(".context-region__interior")!
+        .querySelector("[data-region-interior]")!
         .hasAttribute("inert"),
     ).toBe(false)
   })
@@ -1522,7 +1481,7 @@ describe("explicit reload", () => {
     await waitForReloadToLeave(view)
     expect(
       regionOf(view, "workers")
-        .querySelector(".context-region__interior")!
+        .querySelector("[data-region-interior]")!
         .hasAttribute("inert"),
     ).toBe(false)
   })
@@ -1668,7 +1627,7 @@ describe("explicit reload", () => {
       },
       reloadContext: async () => {
         actionWasCommittedBeforeRpc = regionOf(view, "workers")
-          .querySelector(".context-region__interior")!
+          .querySelector("[data-region-interior]")!
           .hasAttribute("inert")
         await new Promise<void>((resolve) => {
           finishRpc = resolve
@@ -1684,9 +1643,7 @@ describe("explicit reload", () => {
     reloadAll(view)
 
     await waitFor(() => expect(actionWasCommittedBeforeRpc).toBe(true))
-    const oldInterior = regionOf(view, "workers").querySelector(
-      ".context-region__interior",
-    )!
+    const oldInterior = regionOf(view, "workers").querySelector("[data-region-interior]")!
     expect(oldInterior.getAttribute("aria-busy")).toBe("true")
     fireEvent.click(view.getByText("old A"))
     expect(dispatched).toEqual(["old-action"])
@@ -1701,7 +1658,7 @@ describe("explicit reload", () => {
     expect(view.getByText("old A")).toBeDefined()
     expect(
       regionOf(view, "workers")
-        .querySelector(".context-region__interior")!
+        .querySelector("[data-region-interior]")!
         .hasAttribute("inert"),
     ).toBe(true)
     fireEvent.click(view.getByText("old A"))
@@ -1721,7 +1678,7 @@ describe("explicit reload", () => {
     await waitFor(() =>
       expect(
         regionOf(view, "workers")
-          .querySelector(".context-region__interior")!
+          .querySelector("[data-region-interior]")!
           .hasAttribute("inert"),
       ).toBe(false),
     )
@@ -1814,7 +1771,7 @@ describe("explicit reload", () => {
     )
     expect(
       regionOf(view, "retry-view")
-        .querySelector(".context-region__interior")!
+        .querySelector("[data-region-interior]")!
         .hasAttribute("inert"),
     ).toBe(true)
     expect(reloadInFlight(view)).toBe(true)
@@ -1826,7 +1783,7 @@ describe("explicit reload", () => {
     expect(replacementFetches).toBe(2)
     expect(
       regionOf(view, "retry-view")
-        .querySelector(".context-region__interior")!
+        .querySelector("[data-region-interior]")!
         .hasAttribute("inert"),
     ).toBe(false)
     expect(reloadStanding(view)).toBe(false)
@@ -1896,14 +1853,14 @@ describe("explicit reload", () => {
     await waitFor(() => expect(view.getByRole("alert").textContent).toBe(message))
     expect(
       regionOf(view, newContext.id)
-        .querySelector(".context-region__interior")!
+        .querySelector("[data-region-interior]")!
         .hasAttribute("inert"),
     ).toBe(true)
     await waitFor(
       () =>
         expect(
           regionOf(view, newContext.id)
-            .querySelector(".context-region__interior")!
+            .querySelector("[data-region-interior]")!
             .hasAttribute("inert"),
         ).toBe(false),
       { timeout: 2_000 },
@@ -1985,7 +1942,7 @@ describe("⌘K jumps to contexts and sessions", () => {
     expect(view.getByRole("option", { name: /^Workers/ })).toBeDefined()
   })
 
-  test("an authored view keeps whole props and the tend/ui runtime through an ordinary visit", async () => {
+  test("an authored view keeps whole props and the tend/kit runtime through an ordinary visit", async () => {
     const sessions = [
       aSession("sess-15", "PR #15 · registro auth"),
       aSession("sess-16", "PR #16 · netlify move"),
@@ -2001,7 +1958,7 @@ describe("⌘K jumps to contexts and sessions", () => {
       fetchViewBundle: async () =>
         [
           `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
-          `const tendUi = globalThis[globalThis.Symbol.for("tend.view.tend/ui")]`,
+          `const tendUi = globalThis[globalThis.Symbol.for("tend.view.tend/kit")]`,
           `export default (props) => runtime.createElement(`,
           `  "div",`,
           `  null,`,
@@ -2094,16 +2051,13 @@ describe("a region's frame", () => {
       ),
     )
 
-    const failing = regionOf(view, "pr-babysitters").querySelector(
-      ".context-region__interior",
-    )
-    const healthy = regionOf(view, "workers").querySelector(
-      ".context-region__interior",
-    )
+    const failing = regionOf(view, "pr-babysitters").querySelector("[data-region-interior]")
+    const healthy = regionOf(view, "workers").querySelector("[data-region-interior]")
 
-    expect(failing?.className).toContain("context-region__interior--failing")
-    expect(healthy?.className).not.toContain("context-region__interior--failing")
-    expect(view.getByText("poll: gh timeout after 20s")).toBeDefined()
+    expect(failing?.hasAttribute("data-failing")).toBe(true)
+    expect(healthy?.hasAttribute("data-failing")).toBe(false)
+    /* The shell's banner says the word; the sentence is its tooltip (h1). */
+    expect(view.getByRole("alert")).toBeDefined()
   })
 
   test("marks the whole region when the frame is critical", () => {
@@ -2117,9 +2071,7 @@ describe("a region's frame", () => {
       ),
     )
 
-    expect(regionOf(view, "shared").className).toContain(
-      "context-region--error",
-    )
+    expect(view.getByRole("alert")).toBeDefined()
   })
 
   test("leaves the region alone for a frame that is merely news", () => {
@@ -2134,11 +2086,8 @@ describe("a region's frame", () => {
     )
 
     const region = regionOf(view, "remote")
-    expect(region.className).not.toContain("context-region--error")
-    expect(
-      region.querySelector(".context-region__interior")?.className,
-    ).not.toContain("context-region__interior--failing")
-    expect(view.getByText("Uploading the Tend daemon to dev-brian…")).toBeDefined()
+    expect(region.querySelector("[data-region-interior]")?.hasAttribute("data-failing")).toBe(false)
+    expect(view.queryByRole("alert")).toBeNull()
   })
 })
 
@@ -2264,161 +2213,10 @@ describe("appearance", () => {
 })
 
 describe("session affordances", () => {
-  test("Kill reaches the client's verb; a refusal prints on the card", async () => {
-    const killed: string[] = []
-    let refuse = false
-    const client = createFakeTendClient(
-      ready([
-        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
-      ]),
-      {
-        sessions: sessionVerbs({
-          kill: async (id) => {
-            killed.push(id)
-            if (refuse) throw new Error("The session does not exist.")
-          },
-        }),
-      },
-    )
-    const view = renderBoard(client)
-    const kill = view.getByRole("button", { name: "Kill Worker one" })
-    await act(async () => {
-      fireEvent.click(kill)
-    })
-    expect(killed).toEqual(["sess-w1"])
-    expect(view.queryByRole("alert")).toBeNull()
 
-    refuse = true
-    await act(async () => {
-      fireEvent.click(kill)
-    })
-    expect(view.getByRole("alert").textContent).toBe(
-      "The session does not exist.",
-    )
-  })
 
-  test("Archive reaches the client's verb; a refusal prints on the card", async () => {
-    const archived: string[] = []
-    let refuse = false
-    const client = createFakeTendClient(
-      ready([
-        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
-      ]),
-      {
-        sessions: sessionVerbs({
-          archive: async (id) => {
-            archived.push(id)
-            if (refuse) throw new Error("The session is already archived.")
-          },
-        }),
-      },
-    )
-    const view = renderBoard(client)
-    const archive = view.getByRole("button", { name: "Archive Worker one" })
-    await act(async () => {
-      fireEvent.click(archive)
-    })
-    expect(archived).toEqual(["sess-w1"])
-    expect(view.queryByRole("alert")).toBeNull()
 
-    refuse = true
-    await act(async () => {
-      fireEvent.click(archive)
-    })
-    expect(view.getByRole("alert").textContent).toBe(
-      "The session is already archived.",
-    )
-  })
 
-  test("the pencil renames through the client's verb", async () => {
-    const renames: Array<{ id: string; displayName: string }> = []
-    const client = createFakeTendClient(
-      ready([
-        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
-      ]),
-      {
-        sessions: sessionVerbs({
-          rename: async (id, displayName) => {
-            renames.push({ id, displayName })
-          },
-        }),
-      },
-    )
-    const view = renderBoard(client)
-
-    fireEvent.click(view.getByRole("button", { name: "Rename Worker one" }))
-    const input = view.getByLabelText("Session display name") as HTMLInputElement
-    expect(input.value).toBe("Worker one")
-    fireEvent.input(input, { target: { value: "Worker prime" } })
-    await act(async () => {
-      fireEvent.click(
-        view.getByRole("button", { name: "Save session display name" }),
-      )
-    })
-
-    expect(renames).toEqual([{ id: "sess-w1", displayName: "Worker prime" }])
-    /* The form closed; the card waits for the snapshot to say the new name. */
-    expect(view.queryByLabelText("Session display name")).toBeNull()
-  })
-
-  test("a rename refusal prints inside the form, and the form stays open", async () => {
-    const client = createFakeTendClient(
-      ready([
-        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
-      ]),
-      {
-        sessions: sessionVerbs({
-          rename: async () => {
-            throw new Error("A session with that name already exists.")
-          },
-        }),
-      },
-    )
-    const view = renderBoard(client)
-
-    fireEvent.click(view.getByRole("button", { name: "Rename Worker one" }))
-    await act(async () => {
-      fireEvent.click(
-        view.getByRole("button", { name: "Save session display name" }),
-      )
-    })
-
-    expect(view.getByRole("alert").textContent).toBe(
-      "A session with that name already exists.",
-    )
-    expect(view.getByLabelText("Session display name")).toBeDefined()
-  })
-
-  test("a card's title opens the session as a tab of the focused pane, under its header", async () => {
-    const client = createFakeTendClient(
-      ready([
-        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
-      ]),
-      { attachment: noAttachment },
-    )
-    const view = renderBoard(client)
-    await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
-    })
-    /* The page stays beside the session it opened (h2). */
-    expect(tabIdsOf(view)).toEqual(["s:sess-w1", "workers"])
-    expect(view.getByRole("tab", { name: /Worker one/ }).getAttribute("aria-selected")).toBe("true")
-    const stage = view.container.querySelector("[data-terminal-stage]")
-    expect(stage).not.toBeNull()
-    expect(stage?.querySelector("[data-terminal]")).not.toBeNull()
-    /* A shell has no board: no sheet toggle (page 5 G7, g-q9). */
-    expect(view.queryByRole("button", { name: "Board · B" })).toBeNull()
-    expect(view.getByRole("button", { name: "More" })).toBeDefined()
-    /* The sidebar's row wears the selection. */
-    expect(
-      view.container.querySelector('[aria-current="true"]')?.textContent,
-    ).toContain("Worker one")
-
-    /* ⌘W closes it; the page stands alone again. */
-    fireEvent.keyDown(window, { key: "w", metaKey: true })
-    expect(tabIdsOf(view)).toEqual(["workers"])
-    expect(view.container.querySelector(".stage")).toBeNull()
-  })
 
   test("the header's sheet toggle opens today's board beside the chat and remembers it closed", async () => {
     const worker: TendBoardSession = {
@@ -2435,7 +2233,7 @@ describe("session affordances", () => {
     const view = renderBoard(
       createFakeTendClient(ready([aContext("workers", "Workers", [worker])])),
     )
-    fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
+    fireEvent.click(view.getByRole("button", { name: /^Worker one/ }))
 
     const toggle = await view.findByRole("button", { name: "Board · B" })
     expect(view.getByRole("region", { name: "Board" })).toBeDefined()
@@ -2469,7 +2267,7 @@ describe("session affordances", () => {
         },
       }),
     )
-    fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
+    fireEvent.click(view.getByRole("button", { name: /^Worker one/ }))
     const toggle = await view.findByRole("button", { name: "Board · B" })
 
     fireEvent.click(toggle)
@@ -2491,7 +2289,7 @@ describe("session affordances", () => {
       },
     )
     const view = renderBoard(client)
-    fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
+    fireEvent.click(view.getByRole("button", { name: /^Worker one/ }))
 
     fireEvent.keyDown(window, { key: "r" })
     const field = view.getByLabelText("Session name") as HTMLInputElement
@@ -2526,21 +2324,21 @@ describe("session affordances", () => {
       },
     )
     const view = renderBoard(client)
-    fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
+    fireEvent.click(view.getByRole("button", { name: /^Worker one/ }))
 
-    fireEvent.click(view.getByRole("button", { name: "More" }))
+    fireEvent.click(headerMore(view))
     fireEvent.click(view.getByRole("menuitem", { name: "Kill" }))
     expect(killed).toEqual([])
     expect(view.getByRole("alertdialog", { name: "Kill Worker one?" })).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: "Cancel" }))
     expect(killed).toEqual([])
 
-    fireEvent.click(view.getByRole("button", { name: "More" }))
+    fireEvent.click(headerMore(view))
     fireEvent.click(view.getByRole("menuitem", { name: "Kill" }))
     fireEvent.click(view.getByRole("button", { name: "Kill" }))
     await waitFor(() => expect(killed).toEqual(["sess-w1"]))
 
-    fireEvent.click(view.getByRole("button", { name: "More" }))
+    fireEvent.click(headerMore(view))
     fireEvent.click(view.getByRole("menuitem", { name: /Archive/ }))
     await waitFor(() => expect(archived).toEqual(["sess-w1"]))
     await waitFor(() => expect(tabIdsOf(view)).toEqual(["workers"]))
@@ -2570,15 +2368,15 @@ describe("session affordances", () => {
     )
     const view = renderBoard(client)
     await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Open Reviewer one" }))
+      fireEvent.click(view.getByRole("button", { name: /^Reviewer one/ }))
     })
 
     /* Resting: no terminal, no apology — the one thing to do is Wake. */
-    const stage = view.container.querySelector(".stage")
+    const stage = view.container.querySelector("[data-resting-shell]")
     expect(stage).not.toBeNull()
-    expect(stage?.querySelector(".terminal-panel")).toBeNull()
+    expect(stage?.querySelector("[data-terminal]")).toBeNull()
     await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Wake" }))
+      fireEvent.click(view.getByRole("button", { name: "Revive" }))
     })
     expect(revived).toEqual(["sess-r1"])
     /* The wait wears the leaf until the snapshot answers. */
@@ -2602,196 +2400,6 @@ describe("session affordances", () => {
 
 })
 
-describe("session move continuity", () => {
-  test("animates one ordinary session from its old context to its new context", () => {
-    const session = aSession("sess-w1", "Worker one")
-    const client = createFakeTendClient(
-      ready([
-        aContext("intake", "Intake", [session]),
-        aContext("done", "Done"),
-      ]),
-    )
-    const originalRect = HTMLElement.prototype.getBoundingClientRect
-    HTMLElement.prototype.getBoundingClientRect = function () {
-      if (this.hasAttribute("data-session-id")) {
-        const contextId = this.closest("[data-context-id]")?.getAttribute(
-          "data-context-id",
-        )
-        const left = contextId === "intake" ? 80 : 680
-        return {
-          x: left,
-          y: 180,
-          left,
-          top: 180,
-          right: left + 320,
-          bottom: 260,
-          width: 320,
-          height: 80,
-          toJSON: () => ({}),
-        } as DOMRect
-      }
-      return originalRect.call(this)
-    }
-
-    try {
-      const view = renderBoard(client)
-      act(() => {
-        client.publish({
-          ...ready([
-            aContext("intake", "Intake"),
-            aContext("done", "Done", [session]),
-          ]),
-          snapshot: {
-            revision: 2,
-            contexts: [
-              aContext("intake", "Intake"),
-              aContext("done", "Done", [session]),
-            ],
-          },
-        })
-      })
-
-      expect(view.getByRole("status").textContent).toBe(
-        "Worker one moved from Intake to Done",
-      )
-      const movement = document.querySelector(
-        ".session-move-flight",
-      ) as HTMLElement
-      expect(movement).toBeTruthy()
-      expect(movement.getAttribute("aria-hidden")).toBe("true")
-      fireEvent.animationEnd(movement)
-      expect(document.querySelector(".session-move-flight")).toBeNull()
-    } finally {
-      HTMLElement.prototype.getBoundingClientRect = originalRect
-    }
-  })
-
-  test("leaves a moved session still when reduced motion is requested", () => {
-    const session = aSession("sess-w1", "Worker one")
-    const client = createFakeTendClient(
-      ready([
-        aContext("intake", "Intake", [session]),
-        aContext("done", "Done"),
-      ]),
-    )
-    const originalMatchMedia = window.matchMedia
-    window.matchMedia = ((query: string) => ({
-      matches: query === "(prefers-reduced-motion: reduce)",
-      media: query,
-      onchange: null,
-      addListener: () => {},
-      removeListener: () => {},
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => true,
-    })) as typeof window.matchMedia
-
-    try {
-      const view = renderBoard(client)
-      act(() => {
-        client.publish({
-          ...ready([
-            aContext("intake", "Intake"),
-            aContext("done", "Done", [session]),
-          ]),
-          snapshot: {
-            revision: 2,
-            contexts: [
-              aContext("intake", "Intake"),
-              aContext("done", "Done", [session]),
-            ],
-          },
-        })
-      })
-
-      expect(view.getByRole("status").textContent).toBe(
-        "Worker one moved from Intake to Done",
-      )
-      expect(document.querySelector(".session-move-flight")).toBeNull()
-      expect(view.getByRole("button", { name: "Open Worker one" })).toBeTruthy()
-    } finally {
-      window.matchMedia = originalMatchMedia
-    }
-  })
-
-  test("does not replay the move animation after the user's own drag preview", async () => {
-    const session = aSession("sess-w1", "Worker one")
-    const client = createFakeTendClient(
-      ready([
-        aContext("intake", "Intake", [session]),
-        aContext("done", "Done"),
-      ]),
-      { sessions: sessionVerbs({ move: async () => {} }) },
-    )
-    const originalRect = HTMLElement.prototype.getBoundingClientRect
-    HTMLElement.prototype.getBoundingClientRect = function () {
-      if (this.hasAttribute("data-session-id")) {
-        const contextId = this.closest("[data-context-id]")?.getAttribute(
-          "data-context-id",
-        )
-        const left = contextId === "intake" ? 80 : 680
-        return {
-          x: left,
-          y: 180,
-          left,
-          top: 180,
-          right: left + 320,
-          bottom: 260,
-          width: 320,
-          height: 80,
-          toJSON: () => ({}),
-        } as DOMRect
-      }
-      return originalRect.call(this)
-    }
-
-    try {
-      const view = renderBoard(client)
-      const card = inRegion(view, "intake")
-        .getByText("Worker one")
-        .closest("article") as HTMLElement
-      const destination = view.getByRole("region", { name: "Done" })
-      fireEvent.pointerDown(card, {
-        pointerId: 17,
-        button: 0,
-        clientX: 100,
-        clientY: 100,
-      })
-      fireEvent.pointerMove(window, {
-        pointerId: 17,
-        clientX: 140,
-        clientY: 140,
-      })
-      await act(async () => {
-        fireEvent.pointerUp(destination, {
-          pointerId: 17,
-          clientX: 140,
-          clientY: 140,
-        })
-      })
-      act(() => {
-        client.publish({
-          ...ready([
-            aContext("intake", "Intake"),
-            aContext("done", "Done", [session]),
-          ]),
-          snapshot: {
-            revision: 2,
-            contexts: [
-              aContext("intake", "Intake"),
-              aContext("done", "Done", [session]),
-            ],
-          },
-        })
-      })
-
-      expect(document.querySelector(".session-move-flight")).toBeNull()
-      expect(view.getByRole("status").textContent).toBe("")
-    } finally {
-      HTMLElement.prototype.getBoundingClientRect = originalRect
-    }
-  })
-})
 
 describe("the Archive page", () => {
   test("lists closed boards with their owner and restores them", async () => {
@@ -2878,10 +2486,13 @@ describe("the Archive page", () => {
     )
     const view = renderBoard(client)
 
+    /* The verb lives on the session's header ⋯ (h3); the row opens it. */
+    fireEvent.click(view.getByRole("button", { name: /^Worker one/ }))
+    fireEvent.click(headerMore(view))
     await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Archive Worker one" }))
+      fireEvent.click(view.getByRole("menuitem", { name: /Archive/ }))
     })
-
+    /* The sidebar's foot opens the Archive page. */
     await act(async () => {
       fireEvent.click(view.getByRole("button", { name: "Archive" }))
     })
@@ -2932,110 +2543,6 @@ describe("the Archive page", () => {
   })
 })
 
-describe("dragging a session between regions", () => {
-  test("a drop on another region dispatches the move; a refusal prints on the card", async () => {
-    const moves: Array<{ id: string; contextId: string }> = []
-    let refuse = false
-    const client = createFakeTendClient(
-      ready([
-        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
-        aContext("reviewers", "Reviewers"),
-      ]),
-      {
-        sessions: sessionVerbs({
-          move: async (id, contextId) => {
-            moves.push({ id, contextId })
-            if (refuse) throw new Error("The contexts declare different terminals.")
-          },
-        }),
-      },
-    )
-    const view = renderBoard(client)
-    const card = inRegion(view, "workers")
-      .getByText("Worker one")
-      .closest("article") as HTMLElement
-    const destination = view.getByRole("region", { name: "Reviewers" })
-
-    fireEvent.pointerDown(card, {
-      pointerId: 9,
-      button: 0,
-      clientX: 100,
-      clientY: 100,
-    })
-    fireEvent.pointerMove(window, { pointerId: 9, clientX: 130, clientY: 130 })
-    expect(view.getByRole("status", { name: "Moving Worker one" })).toBeDefined()
-    expect(card.className).toContain("session-card--dragging")
-    fireEvent.pointerEnter(destination, { pointerId: 9 })
-    expect(destination.className).toContain("context-region--drop-target")
-    await act(async () => {
-      fireEvent.pointerUp(destination, {
-        pointerId: 9,
-        clientX: 140,
-        clientY: 140,
-      })
-    })
-
-    expect(moves).toEqual([{ id: "sess-w1", contextId: "reviewers" }])
-    expect(view.queryByRole("status", { name: "Moving Worker one" })).toBeNull()
-    expect(destination.className).not.toContain("context-region--drop-target")
-    expect(view.queryByRole("alert")).toBeNull()
-
-    refuse = true
-    fireEvent.pointerDown(card, {
-      pointerId: 10,
-      button: 0,
-      clientX: 100,
-      clientY: 100,
-    })
-    fireEvent.pointerMove(window, { pointerId: 10, clientX: 130, clientY: 130 })
-    await act(async () => {
-      fireEvent.pointerUp(destination, {
-        pointerId: 10,
-        clientX: 140,
-        clientY: 140,
-      })
-    })
-    expect(view.getByRole("alert").textContent).toBe(
-      "The contexts declare different terminals.",
-    )
-  })
-
-  test("a short press is a click, never a move", async () => {
-    const moves: string[] = []
-    const client = createFakeTendClient(
-      ready([
-        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
-        aContext("reviewers", "Reviewers"),
-      ]),
-      {
-        sessions: sessionVerbs({
-          move: async (id) => {
-            moves.push(id)
-          },
-        }),
-      },
-    )
-    const view = renderBoard(client)
-    const card = inRegion(view, "workers")
-      .getByText("Worker one")
-      .closest("article") as HTMLElement
-
-    fireEvent.pointerDown(card, {
-      pointerId: 11,
-      button: 0,
-      clientX: 100,
-      clientY: 100,
-    })
-    /* Under the movement threshold: no drag begins. */
-    fireEvent.pointerMove(window, { pointerId: 11, clientX: 103, clientY: 103 })
-    expect(view.queryByRole("status", { name: "Moving Worker one" })).toBeNull()
-    await act(async () => {
-      fireEvent.pointerUp(card, { pointerId: 11, clientX: 103, clientY: 103 })
-    })
-
-    expect(moves).toEqual([])
-  })
-})
 
 describe("dragging a workspace tab", () => {
   const threeContexts = () =>
@@ -3151,533 +2658,14 @@ describe("dragging a workspace tab", () => {
     expect(taken).toBe(false)
 
     fireEvent.pointerCancel(window, { pointerId: 45 })
-    expect(
-      regionOf(view, "workers").querySelector(".context-region__header"),
-    ).toBeNull()
     expect(view.queryByRole("button", { name: "Stack Workers" })).toBeNull()
   })
 
 })
 
-describe("dragging a card inside its own region", () => {
-  const twoWorkers = () =>
-    ready([
-      aContext("workers", "Workers", [
-        aSession("sess-w1", "Worker one"),
-        aSession("sess-w2", "Worker two"),
-      ]),
-      aContext("reviewers", "Reviewers"),
-    ])
-
-  const cardOf = (view: RenderResult, name: string) =>
-    inRegion(view, "workers").getByText(name).closest("article") as HTMLElement
-
-  test("a drop on another card takes that card's slot, and the order is remembered", async () => {
-    const moves: string[] = []
-    const client = createFakeTendClient(twoWorkers(), {
-      sessions: sessionVerbs({
-        move: async (id) => {
-          moves.push(id)
-        },
-      }),
-    })
-    const view = renderBoard(client)
-    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
-      "Worker one",
-      "Worker two",
-    ])
-
-    fireEvent.pointerDown(cardOf(view, "Worker two"), {
-      pointerId: 31,
-      button: 0,
-      clientX: 100,
-      clientY: 200,
-    })
-    fireEvent.pointerMove(window, { pointerId: 31, clientX: 100, clientY: 150 })
-    await act(async () => {
-      fireEvent.pointerUp(cardOf(view, "Worker one"), {
-        pointerId: 31,
-        clientX: 100,
-        clientY: 120,
-      })
-    })
-
-    /* A drop inside the card's own region is a placement, never a move. */
-    expect(moves).toEqual([])
-    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
-      "Worker two",
-      "Worker one",
-    ])
-    expect(rememberedBoard().orders).toEqual({
-      workers: ["sess-w2", "sess-w1"],
-    })
-  })
-
-  test("taking a card cancels the pointerdown, so no text selection can start under the drag", () => {
-    const view = renderBoard(createFakeTendClient(twoWorkers()))
-
-    expect(
-      fireEvent.pointerDown(cardOf(view, "Worker one"), {
-        pointerId: 33,
-        button: 0,
-        cancelable: true,
-        clientX: 100,
-        clientY: 200,
-      }),
-    ).toBe(false)
-  })
-
-  test("the order a previous run left is the order the cards open in", () => {
-    boardLeftAs({ orders: { workers: ["sess-w2", "sess-w1"] } })
-    const view = renderBoard(createFakeTendClient(twoWorkers()))
-
-    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
-      "Worker two",
-      "Worker one",
-    ])
-  })
-
-  test("a drop on the region's own empty ground leaves the order alone", async () => {
-    const view = renderBoard(createFakeTendClient(twoWorkers()))
-
-    fireEvent.pointerDown(cardOf(view, "Worker two"), {
-      pointerId: 32,
-      button: 0,
-      clientX: 100,
-      clientY: 200,
-    })
-    fireEvent.pointerMove(window, { pointerId: 32, clientX: 100, clientY: 150 })
-    await act(async () => {
-      fireEvent.pointerUp(regionOf(view, "workers"), {
-        pointerId: 32,
-        clientX: 100,
-        clientY: 150,
-      })
-    })
-
-    /* The region's standing is remembered from the moment it is drawn; a
-       drop on nothing is a drop that changed none of it. */
-    expect(rememberedBoard().orders).toEqual({
-      workers: ["sess-w1", "sess-w2"],
-    })
-    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
-      "Worker one",
-      "Worker two",
-    ])
-  })
-
-  /* A view is how a context draws its sessions, not a claim that the person
-     may not say which one sits on top: the sessions an authored view is
-     handed already stand in this person's order, so the placement lands
-     there exactly as it lands in the default interior — and the move out of
-     the region still stands. */
-  test("a region with its own view takes the placement, and the move too", async () => {
-    const authored = (): TendBoardContext => ({
-      ...aContext("workers", "Workers", [
-        aSession("sess-w1", "Worker one"),
-        aSession("sess-w2", "Worker two"),
-      ]),
-      view: { href: "/v1/views/workers/own", fingerprint: "own" },
-    })
-    const moves: Array<[string, string]> = []
-    const client = createFakeTendClient(
-      ready([authored(), aContext("reviewers", "Reviewers")]),
-      {
-        sessions: sessionVerbs({
-          move: async (id, contextId) => {
-            moves.push([id, contextId])
-          },
-        }),
-        fetchViewBundle: async () =>
-          [
-            `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
-            `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/ui")]`,
-            `export default (props) =>`,
-            `  runtime.createElement("div", { "data-own-view": "" },`,
-            `    props.sessions.map((session) =>`,
-            `      runtime.createElement(ui.SessionCard, { key: session.id, session })))`,
-          ].join("\n"),
-      },
-    )
-    const view = renderBoard(client)
-    await waitFor(() =>
-      expect(
-        regionOf(view, "workers").querySelector("[data-own-view]"),
-      ).not.toBeNull(),
-    )
-
-    fireEvent.pointerDown(cardOf(view, "Worker two"), {
-      pointerId: 41,
-      button: 0,
-      clientX: 100,
-      clientY: 200,
-    })
-    fireEvent.pointerMove(window, { pointerId: 41, clientX: 100, clientY: 150 })
-    await act(async () => {
-      fireEvent.pointerUp(cardOf(view, "Worker one"), {
-        pointerId: 41,
-        clientX: 100,
-        clientY: 120,
-      })
-    })
-
-    expect(moves).toEqual([])
-    expect(rememberedBoard().orders).toEqual({
-      workers: ["sess-w2", "sess-w1"],
-    })
-    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
-      "Worker two",
-      "Worker one",
-    ])
-
-    /* The same drag, out of the region: still a move. */
-    fireEvent.pointerDown(cardOf(view, "Worker two"), {
-      pointerId: 42,
-      button: 0,
-      clientX: 100,
-      clientY: 200,
-    })
-    fireEvent.pointerMove(window, { pointerId: 42, clientX: 400, clientY: 150 })
-    await act(async () => {
-      fireEvent.pointerUp(regionOf(view, "reviewers"), {
-        pointerId: 42,
-        clientX: 400,
-        clientY: 150,
-      })
-    })
-
-    expect(moves).toEqual([["sess-w2", "reviewers"]])
-  })
-
-  /* The rehearsal reads real rectangles, and a test DOM lays nothing out —
-     so the geometry is given to it: a region tall enough to hold the drag,
-     and two cards stacked down it with midpoints to cross. */
-  const layOut = (element: Element, top: number, height: number) => {
-    const box = {
-      top,
-      bottom: top + height,
-      height,
-      left: 0,
-      right: 300,
-      width: 300,
-      x: 0,
-      y: top,
-      toJSON: () => ({}),
-    } as DOMRect
-    ;(element as HTMLElement).getBoundingClientRect = () => box
-  }
-
-  test("crossing a neighbour sorts under the hand, and letting go keeps it", async () => {
-    const view = renderBoard(createFakeTendClient(twoWorkers()))
-    const region = regionOf(view, "workers")
-    layOut(region, 0, 400)
-    layOut(cardOf(view, "Worker one"), 100, 40)
-    layOut(cardOf(view, "Worker two"), 150, 40)
-
-    fireEvent.pointerDown(cardOf(view, "Worker two"), {
-      pointerId: 51,
-      button: 0,
-      clientX: 100,
-      clientY: 170,
-    })
-    await act(async () => {
-      /* Past the upper card's midpoint, travelling up. */
-      fireEvent.pointerMove(window, {
-        pointerId: 51,
-        clientX: 100,
-        clientY: 115,
-      })
-    })
-
-    /* The picture stands rehearsed before the hand has let go — and nothing
-       is remembered yet, because a drag is remembered when it lands. */
-    expect(sessionNamesIn(region)).toEqual(["Worker two", "Worker one"])
-    expect(rememberedBoard().orders).toEqual({
-      workers: ["sess-w1", "sess-w2"],
-    })
-
-    await act(async () => {
-      fireEvent.pointerUp(region, {
-        pointerId: 51,
-        clientX: 100,
-        clientY: 115,
-      })
-    })
-
-    expect(sessionNamesIn(region)).toEqual(["Worker two", "Worker one"])
-    expect(rememberedBoard().orders).toEqual({
-      workers: ["sess-w2", "sess-w1"],
-    })
-  })
-
-  /* On a wide stage the list packs tiles side by side, so a neighbour can
-     stand beside the dragged card. The crossing then reads left to right —
-     past the neighbour's horizontal midpoint — and a card in the same
-     vertical band but another column is never mistaken for it. */
-  test("crossing a neighbour beside the card reads left to right", async () => {
-    const view = renderBoard(createFakeTendClient(twoWorkers()))
-    const region = regionOf(view, "workers")
-    layOut(region, 0, 400)
-    const layOutBeside = (element: Element, left: number) => {
-      const box = {
-        top: 100,
-        bottom: 140,
-        height: 40,
-        left,
-        right: left + 300,
-        width: 300,
-        x: left,
-        y: 100,
-        toJSON: () => ({}),
-      } as DOMRect
-      ;(element as HTMLElement).getBoundingClientRect = () => box
-    }
-    layOutBeside(cardOf(view, "Worker one"), 0)
-    layOutBeside(cardOf(view, "Worker two"), 320)
-
-    fireEvent.pointerDown(cardOf(view, "Worker two"), {
-      pointerId: 52,
-      button: 0,
-      clientX: 400,
-      clientY: 120,
-    })
-    /* Over the neighbour but not yet past its midpoint: nothing moves. */
-    await act(async () => {
-      fireEvent.pointerMove(window, { pointerId: 52, clientX: 200, clientY: 120 })
-    })
-    expect(sessionNamesIn(region)).toEqual(["Worker one", "Worker two"])
-    /* Past it, travelling left: the cards trade places. */
-    await act(async () => {
-      fireEvent.pointerMove(window, { pointerId: 52, clientX: 120, clientY: 120 })
-    })
-    expect(sessionNamesIn(region)).toEqual(["Worker two", "Worker one"])
-    await act(async () => {
-      fireEvent.pointerUp(region, { pointerId: 52, clientX: 120, clientY: 120 })
-    })
-    expect(rememberedBoard().orders).toEqual({
-      workers: ["sess-w2", "sess-w1"],
-    })
-  })
-
-  /* The whole point of un-gating: every context Brian runs draws its own
-     view, so the rehearsal has to be visible through one — the sessions an
-     authored view is handed stand in the order under the hand, frozen and
-     all, without the view knowing there is such a thing. */
-  test("a region with its own view rehearses under the hand too", async () => {
-    const authored: TendBoardContext = {
-      ...aContext("workers", "Workers", [
-        aSession("sess-w1", "Worker one"),
-        aSession("sess-w2", "Worker two"),
-      ]),
-      view: { href: "/v1/views/workers/own", fingerprint: "own" },
-    }
-    const client = createFakeTendClient(ready([authored]), {
-      sessions: sessionVerbs(),
-      fetchViewBundle: async () =>
-        [
-          `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
-          `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/ui")]`,
-          `export default (props) =>`,
-          `  runtime.createElement("div", { className: "session-grid" },`,
-          `    props.sessions.map((session) =>`,
-          `      runtime.createElement(ui.SessionCard, { key: session.id, session })))`,
-        ].join("\n"),
-    })
-    const view = renderBoard(client)
-    await waitFor(() => expect(cardOf(view, "Worker two")).not.toBeNull())
-    const region = regionOf(view, "workers")
-    layOut(region, 0, 400)
-    layOut(cardOf(view, "Worker one"), 100, 40)
-    layOut(cardOf(view, "Worker two"), 150, 40)
-
-    fireEvent.pointerDown(cardOf(view, "Worker two"), {
-      pointerId: 53,
-      button: 0,
-      clientX: 100,
-      clientY: 170,
-    })
-    await act(async () => {
-      fireEvent.pointerMove(window, {
-        pointerId: 53,
-        clientX: 100,
-        clientY: 115,
-      })
-    })
-
-    expect(sessionNamesIn(region)).toEqual(["Worker two", "Worker one"])
-
-    await act(async () => {
-      fireEvent.pointerUp(region, {
-        pointerId: 53,
-        clientX: 100,
-        clientY: 115,
-      })
-    })
-
-    expect(sessionNamesIn(region)).toEqual(["Worker two", "Worker one"])
-    expect(rememberedBoard().orders).toEqual({
-      workers: ["sess-w2", "sess-w1"],
-    })
-  })
-
-  test("a cancelled drag puts the rehearsal back", async () => {
-    const view = renderBoard(createFakeTendClient(twoWorkers()))
-    const region = regionOf(view, "workers")
-    layOut(region, 0, 400)
-    layOut(cardOf(view, "Worker one"), 100, 40)
-    layOut(cardOf(view, "Worker two"), 150, 40)
-
-    fireEvent.pointerDown(cardOf(view, "Worker two"), {
-      pointerId: 52,
-      button: 0,
-      clientX: 100,
-      clientY: 170,
-    })
-    await act(async () => {
-      fireEvent.pointerMove(window, {
-        pointerId: 52,
-        clientX: 100,
-        clientY: 115,
-      })
-    })
-    expect(sessionNamesIn(region)).toEqual(["Worker two", "Worker one"])
-
-    await act(async () => {
-      fireEvent.pointerCancel(window, { pointerId: 52 })
-    })
-
-    expect(sessionNamesIn(region)).toEqual(["Worker one", "Worker two"])
-    expect(rememberedBoard().orders).toEqual({
-      workers: ["sess-w1", "sess-w2"],
-    })
-  })
-})
 
 /* ————— the standing itself ————— */
 
-describe("the standing a region's cards keep", () => {
-  const board = (sessions: readonly TendBoardSession[]) =>
-    ready([aContext("workers", "Workers", sessions)])
-
-  test("the tiers are the standing a region opens in", () => {
-    const view = renderBoard(createFakeTendClient(
-          board([
-            aSession("sess-a", "Alpha", false),
-            aSession("sess-b", "Bravo"),
-            aSession("sess-c", "Charlie", false),
-            aSession("sess-d", "Delta"),
-        ]),
-      ),
-    )
-
-    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
-      "Bravo",
-      "Delta",
-      "Alpha",
-      "Charlie",
-    ])
-    expect(rememberedBoard().orders).toEqual({
-      workers: ["sess-b", "sess-d", "sess-a", "sess-c"],
-    })
-  })
-
-  /* The one thing Brian asked for by name: a card that goes to rest greys
-     where it stands. A card that moved the moment its agent stopped would
-     leave the person hunting for where it went. */
-  test("a session going to rest keeps the slot it was standing in", () => {
-    const client = createFakeTendClient(
-      board([
-        aSession("sess-a", "Alpha"),
-        aSession("sess-b", "Bravo"),
-        aSession("sess-c", "Charlie"),
-      ]),
-    )
-    const view = renderBoard(client)
-    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
-      "Alpha",
-      "Bravo",
-      "Charlie",
-    ])
-
-    act(() =>
-      client.publish(
-        board([
-          aSession("sess-a", "Alpha"),
-          aSession("sess-b", "Bravo", false),
-          aSession("sess-c", "Charlie"),
-        ]),
-      ),
-    )
-
-    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
-      "Alpha",
-      "Bravo",
-      "Charlie",
-    ])
-    const bravo = inRegion(view, "workers").getByText("Bravo").closest("article") as HTMLElement
-    expect(bravo.className).toContain("session-card--resting")
-  })
-
-  test("a newcomer joins the living or lands at the back, by its own state", () => {
-    const client = createFakeTendClient(
-      board([aSession("sess-a", "Alpha"), aSession("sess-b", "Bravo", false)]),
-    )
-    const view = renderBoard(client)
-
-    act(() =>
-      client.publish(
-        board([
-          aSession("sess-a", "Alpha"),
-          aSession("sess-b", "Bravo", false),
-          aSession("sess-c", "Charlie"),
-          aSession("sess-d", "Delta", false),
-        ]),
-      ),
-    )
-
-    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
-      "Alpha",
-      "Charlie",
-      "Bravo",
-      "Delta",
-    ])
-  })
-
-  test("a session that leaves the board leaves the standing with it", () => {
-    const client = createFakeTendClient(
-      board([aSession("sess-a", "Alpha"), aSession("sess-b", "Bravo")]),
-    )
-    renderBoard(client)
-
-    act(() => client.publish(board([aSession("sess-b", "Bravo")])))
-
-    expect(rememberedBoard().orders).toEqual({ workers: ["sess-b"] })
-  })
-
-  test("a drag outranks the tiers, and keeps outranking them", () => {
-    boardLeftAs({ orders: { workers: ["sess-b", "sess-a"] } })
-    const client = createFakeTendClient(
-      board([aSession("sess-a", "Alpha"), aSession("sess-b", "Bravo")]),
-    )
-    const view = renderBoard(client)
-    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
-      "Bravo",
-      "Alpha",
-    ])
-
-    /* Bravo rests; the order this person dragged into is still the order. */
-    act(() =>
-      client.publish(
-        board([aSession("sess-a", "Alpha"), aSession("sess-b", "Bravo", false)]),
-      ),
-    )
-
-    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
-      "Bravo",
-      "Alpha",
-    ])
-  })
-})
 
 describe("links that leave Tend", () => {
   /* The default draw's own object rows carry the links a context knows —
@@ -4027,6 +3015,6 @@ describe("the board as it was left", () => {
     })
     expect(tabIdsOf(view)).toEqual(["workers"])
     expect(view.container.querySelector(".stage")).toBeNull()
-    expect(view.getByRole("button", { name: "Open Worker one" })).toBeDefined()
+    expect(view.getByRole("button", { name: /^Worker one/ })).toBeDefined()
   })
 })

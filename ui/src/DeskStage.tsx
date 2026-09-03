@@ -21,10 +21,10 @@ import {
 
 import { BoardCanvas } from "./boards/BoardCanvas"
 import { DESKTOP_HAND } from "./boards/BoardHands"
-import { ChatPanel } from "./chat/ChatPanel"
 import type { TendBoardContext, TendClientPort } from "./client"
+import { useContextView, type DeskProps, type RegionStage } from "./kit"
 import { loadView, regionPropsOf, type ViewModule } from "./RegionView"
-import { useContextView, type DeskProps, type RegionStage } from "./tend-ui"
+import { SessionSurface } from "./session/SessionSurface"
 
 const speakable = (error: unknown): string =>
   error instanceof Error && error.message.length > 0
@@ -33,7 +33,7 @@ const speakable = (error: unknown): string =>
 
 function DeskNote({ children }: { readonly children: ReactNode }) {
   return (
-    <p className="stage__empty" role="status">
+    <p className="m-0 px-4 py-3 text-row-title text-muted" role="status">
       {children}
     </p>
   )
@@ -80,12 +80,14 @@ const conversationFor = (
         )
     const session = owner?.sessions.find((candidate) => candidate.id === sessionId)
     if (owner === undefined || session === undefined) return null
+    const all = contexts()
     return (
-      <ChatPanel
+      <SessionSurface
         key={session.id}
         client={client}
         session={session}
         context={owner}
+        sessions={new Map(all.flatMap((candidate) => candidate.sessions).map((candidate) => [candidate.id, candidate] as const))}
         {...(attach === undefined ? {} : { attach })}
       />
     )
@@ -194,7 +196,6 @@ export function DeskStage({
       context,
       (action, input) => client.dispatchAction(context.id, action, input),
       stage,
-      true,
     )
     return (
       <DeskErrorBoundary key={`${href}:${staged}`}>
@@ -203,7 +204,7 @@ export function DeskStage({
     )
   })()
   return (
-    <section className="stage stage--desk" aria-label={label}>
+    <section className="flex h-full min-h-0 min-w-0 flex-auto flex-col overflow-hidden" aria-label={label} data-desk="">
       {body}
     </section>
   )

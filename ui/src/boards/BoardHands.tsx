@@ -7,6 +7,7 @@
  */
 
 import type { TendBoardViewer } from "../client"
+import { Chip } from "../kit"
 import { othersOf, viewerWord } from "./hand"
 
 export { DESKTOP_HAND } from "./hand"
@@ -32,13 +33,8 @@ export function BoardViewerChips({
       aria-label="Also on this board"
     >
       {others.map((other) => (
-        <span
-          key={`${other.kind} ${other.name}`}
-          className="tend-chip tend-chip--neutral"
-          title={other.name}
-          data-board-viewer={other.kind}
-        >
-          {viewerWord(other)}
+        <span key={`${other.kind} ${other.name}`} className="inline-flex" title={other.name} data-board-viewer={other.kind}>
+          <Chip>{viewerWord(other)}</Chip>
         </span>
       ))}
     </div>

@@ -882,19 +882,20 @@ describe("an action over the wire — §7's complete integration", () => {
     /* This core integration is a .ts file, while the shipped default face is
        TSX under the renderer's own typecheck. A computed import lets Bun load
        the real component without asking core tsc to compile the UI project. */
-    const ui = await import(`../ui/src/${"tend-ui"}.tsx`)
+    const kit = await import(`../ui/src/kit/${"index"}.ts`)
+    const { DefaultContextView } = await import(`../ui/src/${"DefaultContextView"}.tsx`)
     const view = render(
       createElement(
-        ui.TendViewProvider,
-        { runtime: { context, titleId: "workers-title" } },
-        createElement(ui.SessionCard, { session }),
+        kit.TendViewProvider,
+        { runtime: { context: { ...context, sessions: [session] }, titleId: "workers-title" } },
+        createElement(DefaultContextView, {}),
       ),
     )
+    /* The kit's row (slice 6): the agent's slot title is the row's hand line,
+       in the hand's face; its chips are the row's chips. */
     const title = view.getByText("agent wrote")
-    const chip = view.getByText("authenticated")
-    expect(title.className).toContain("session-card__agent-status")
-    expect(title.closest(".session-card__slot--hand")).not.toBeNull()
-    expect(chip.closest(".session-card__slot--hand")).not.toBeNull()
+    expect(title.className).toContain("font-hand")
+    expect(view.getByText("authenticated")).toBeDefined()
   })
 
   test("credential framing fails closed while an absent header remains the user", async () => {
@@ -1503,7 +1504,7 @@ describe("views over the wire — §8", () => {
     await writeFile(
       join(directory, "tend.view.tsx"),
       `
-      import { useContextView } from "tend/ui"
+      import { useContextView } from "tend/kit"
       export default function WorkersView() {
         const context = useContextView()
         return <h3>hand-rolled {context.title}</h3>
@@ -1528,7 +1529,7 @@ describe("views over the wire — §8", () => {
     const source = await served.text()
     /* Browser-built: the externals read the renderer's globals, and the
        author's JSX is compiled in. */
-    expect(source).toContain("tend.view.tend/ui")
+    expect(source).toContain("tend.view.tend/kit")
     expect(source).toContain("hand-rolled")
 
     /* A view-only edit stands ready: old view and activation stay whole. */
@@ -1585,7 +1586,7 @@ describe("views over the wire — §8", () => {
     )
     await writeFile(
       join(directory, "tend.view.tsx"),
-      `import { nothing } from "tend/ui"
+      `import { nothing } from "tend/kit"
 export default nothing(`,
     )
     await world.host.tick()

@@ -9,7 +9,7 @@
 
 import type { BoardShape } from "../../../src/board-geometry"
 import type { TendBoardContext } from "../client"
-import type { SessionOpening } from "../tend-ui"
+import type { SessionOpening } from "../kit"
 
 /** Click = beside, ⌘-click (ctrl on other keyboards) = a tab here. */
 export const linkOpeningOf = (event: { readonly metaKey?: boolean; readonly ctrlKey?: boolean }): SessionOpening =>

@@ -1,22 +1,25 @@
-import {
-  ActionButton,
-  EmptyState,
-  SessionList,
-  Stack,
-  type RegionProps,
-} from "tend/ui"
+import { EmptyState, Press, Refusal, RegionActions, useControls, type RegionProps } from "tend/kit"
+import { SessionRows } from "@ui/session-rows"
 
-export default function ShellsView({ sessions, dispatch }: RegionProps) {
+/** One verb in the page's header — Open shell — and the shells as rows. */
+export default function ShellsView({ sessions, dispatch, stage }: RegionProps) {
+  const controls = useControls(dispatch)
+  const open = controls.state("open-shell")
   return (
-    <Stack>
-      <ActionButton action="open-shell" dispatch={dispatch}>
-        Open shell
-      </ActionButton>
+    <>
+      <RegionActions>
+        <Press kind="primary" size="sm" icon="plus" disabled={open.busy === true} onClick={() => controls.run("open-shell", "open-shell", {})}>
+          Open shell
+        </Press>
+      </RegionActions>
       {sessions.length === 0 ? (
-        <EmptyState>No shell sessions.</EmptyState>
+        <EmptyState icon="terminal">No shell sessions</EmptyState>
       ) : (
-        <SessionList />
+        <div className="px-2 pb-2 pt-1">
+          <SessionRows sessions={sessions} stage={stage} />
+        </div>
       )}
-    </Stack>
+      <Refusal text={open.failure} />
+    </>
   )
 }

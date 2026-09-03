@@ -1,15 +1,46 @@
-/* Tend's design system: Stage 2 tokens (@theme) and named text voices
-   (@utility type-*), shared by ui/src/styles.css and the daemon when it
-   compiles context-authored view stylesheets. Keep importable by Vite and
-   plain Tailwind compile().
+/* Tend's ONE stylesheet: the Tailwind layers, the two vendored faces, the
+   Stage 2 tokens (@theme), the named text voices (@utility type-*), the
+   width variants and the base resets. The app imports it; the daemon
+   compiles it for a context's view sheet (context-view-styles.ts answers
+   the two `tailwindcss/…` imports from its embedded copies). Nothing here
+   is a component class: every screen is utilities on these tokens (h1
+   kit-first; slice 6 deleted styles.css and chat.css — the ratchet in
+   design-system.test.ts holds the line).
 
    The values are docs/redesign/design/lib.py (S2_LIGHT / S2_DARK, SANS /
    MONO / HAND) and the page-2 sheet (gen_s2kit.py) — never rounded here.
    Names map 1:1: paper → --color-paper, paper_deep → --color-paper-deep,
    line_strong → --color-line-strong, shadow → --shadow-card, pop →
    --shadow-pop. Dark is a token swap under [data-appearance="dark"], never
-   a second design. The legacy names the un-ported screens still speak are
-   aliases onto these tokens; they leave with styles.css (slice 6). */
+   a second design. */
+
+@layer theme, base, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* Agent handwriting face. Vendored (SIL OFL) so the packaged app never
+   depends on a CDN. Variable weight 400-700. */
+@font-face {
+  font-family: "Caveat";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/caveat-latin.woff2") format("woff2");
+}
+
+/* The chrome's face (RULED: Geist). Vendored (SIL OFL) so the packaged app
+   never depends on a CDN; the system stack behind it in --font-sans is the
+   fallback. This is the exact build the drawings were set in
+   (docs/redesign/design/fonts/faces.py, latin, 400–600 variable): the
+   vercel/geist-font 1.5.1 file advances ~1% wider and moved every
+   truncation on the sheet, so it stays out until the ledger rules. */
+@font-face {
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/geist-latin.woff2") format("woff2");
+}
 
 @theme {
   /* ——— spacing: one step is 4px, pinned in px so a root font-size change
@@ -89,6 +120,11 @@
   --color-drop-bg: var(--color-accent-wash);
   --color-drop-eligible-outline: color-mix(in srgb, var(--color-accent) 25%, transparent);
   --color-grain-dot: transparent;
+
+  /* ——— stacking: menus over the page, dialogs over menus, a drag over all ——— */
+  --z-menu: 20;
+  --z-dialog: 60;
+  --z-drag: 100;
   --color-selection: color-mix(in srgb, var(--color-accent) 18%, transparent);
   --color-chip-bg: var(--color-hover);
   --color-region-border: var(--color-line);
@@ -326,3 +362,55 @@
 @custom-variant phone (&:is(:root[data-phone] *));
 @custom-variant tablet (&:is(:root[data-tablet] *));
 @custom-variant touch (&:is(:root[data-phone] *, :root[data-tablet] *));
+
+/* ——— the base: the document's own resets, nothing a screen composes ——— */
+@layer base {
+  :root {
+    color-scheme: light;
+    /* Geist ships 400–600; bold (the island's B) synthesises as the drawings do. */
+    font-synthesis: weight;
+  }
+  :root[data-appearance="dark"] {
+    color-scheme: dark;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  html,
+  body,
+  #root {
+    @apply m-0 min-h-full min-w-[720px];
+  }
+  /* The phone (screen.ts stamps data-phone) has no 720px desk to insist on:
+     the page is the viewport, whatever width the device gives it. */
+  :root[data-phone],
+  :root[data-phone] body,
+  :root[data-phone] #root {
+    @apply min-w-0;
+  }
+  body {
+    @apply min-h-screen overflow-hidden font-sans text-body text-ink antialiased;
+    background:
+      radial-gradient(circle at 18% 22%, var(--color-grain-dot) 0 1px, transparent 1.5px),
+      var(--color-paper);
+    background-size: 14px 14px;
+  }
+  ::selection {
+    @apply bg-selection;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    color: inherit;
+    font: inherit;
+  }
+  button {
+    @apply touch-manipulation;
+  }
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    @apply outline-2 outline-solid outline-accent outline-offset-2;
+  }
+}

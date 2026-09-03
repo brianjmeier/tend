@@ -12,9 +12,10 @@
  * A name a view imports that is not here fails at the bundler, naming the
  * symbol — the same contract a context importing an unknown name from `tend`
  * already gets. `ui/src/tend-view-runtime.test.ts` refuses a name in this
- * table that its real renderer namespace does not have; the two authored
- * namespaces (`tend/ui` and the lucide subset it draws with) are pinned in both
- * directions, so neither can quietly promise or hide something.
+ * table that its real renderer namespace does not have; the authored
+ * namespace (`tend/kit`) is pinned in both directions, so it can neither
+ * quietly promise nor hide something. `tend/ui` is gone (slice 6): a view
+ * naming it fails at the bundler.
  */
 
 /**
@@ -138,67 +139,11 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "Square",
     "X",
   ]),
-  "tend/ui": Object.freeze([
-    "ActionButton",
-    "CardShell",
-    "CardStack",
-    "Chip",
-    "ChipRow",
-    "DefaultContextView",
-    "Disclosure",
-    "EMPTY_SELECTION",
-    "EmptyState",
-    "ExternalLink",
-    "GroupedSections",
-    "IconActionButton",
-    "RegionActions",
-    "RegionAdd",
-    "RegionIntake",
-    "REFUSED_SILENTLY",
-    "RegionFrame",
-    "RegionTitle",
-    "Refusal",
-    "Row",
-    "Section",
-    "SectionLabel",
-    "SessionActions",
-    "SessionCard",
-    "SessionList",
-    "SessionMail",
-    "SessionRow",
-    "SessionState",
-    "SessionStatusGlyph",
-    "SessionTitle",
-    "SkeletonCard",
-    "Stack",
-    "Stamp",
-    "StatusNote",
-    "Switch",
-    "TendLoader",
-    "TendViewProvider",
-    "TreeStack",
-    "attentionToneOf",
-    "chipsThatFit",
-    "controlKey",
-    "frameTone",
-    "isCriticalFrameKind",
-    "pickKey",
-    "pruneSelection",
-    "refusalOf",
-    "selectAll",
-    "titleOf",
-    "tokens",
-    "treeOf",
-    "useContextView",
-    "useControls",
-    "useDispatch",
-    "useSelection",
-    "useSessionAffordances",
-    "useSessionIndex",
-  ]),
-  /* The Stage 2 kit (page 2): every value `ui/src/kit/index.ts` exports,
-     pinned in both directions like `tend/ui` — a view composes these and
-     never a class of its own (h1 kit-first). */
+  /* The kit (page 2) — the ONE module a view imports (ledger 116, slice
+     6): every value `ui/src/kit/index.ts` exports, pinned in both
+     directions — the pieces and the view runtime (`useContextView`,
+     `RegionIntake`…) alike; a view composes these and never a class of
+     its own (h1 kit-first). */
   "tend/kit": Object.freeze([
     "BoardTabs",
     "Dock",
@@ -274,5 +219,25 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "isHollow",
     "tokenNameOf",
     "useDismiss",
+    "controlKey",
+    "EMPTY_SELECTION",
+    "ExternalLink",
+    "pickKey",
+    "pruneSelection",
+    "REFUSED_SILENTLY",
+    "Refusal",
+    "refusalOf",
+    "RegionActions",
+    "RegionIntake",
+    "selectAll",
+    "Switch",
+    "TendViewProvider",
+    "titleOf",
+    "useContextView",
+    "useControls",
+    "useDispatch",
+    "useRuntime",
+    "useSelection",
+    "useSessionAffordances",
   ]),
 })

@@ -174,7 +174,10 @@ export const rulesOf = (css: string): readonly StyleRule[] => {
     while (index < to) {
       const open = nextBrace(text, index, to)
       if (open === -1) return
-      const head = text.slice(index, open).trim().replace(/^[^@.:#[\w*&>+~-]*/, "")
+      /* The run may carry block-less statements before the block's own head
+         (`@layer a, b;`, `@import …;`): the head is what follows the last `;`. */
+      const run = text.slice(index, open)
+      const head = run.slice(run.lastIndexOf(";") + 1).trim().replace(/^[^@.:#[\w*&>+~-]*/, "")
       const close = matchingBrace(text, open)
       if (head.startsWith("@")) {
         const named = /^@layer\s+([\w-]+)/.exec(head)

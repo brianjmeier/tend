@@ -8,7 +8,7 @@
       "tend": ["src/tend/index.ts"],
       "tend/terminals": ["src/tend/terminals.ts"],
       "tend/agents": ["src/tend/agents.ts"],
-      "tend/ui": ["ui/src/tend-ui.tsx"],
+      "tend/kit": ["ui/src/kit/index.ts"],
       /* The shared component layer, as a context meets it: `@ui/…` resolves
          into the `ui` directory beside the contexts root — here
          `examples/ui`, the same derivation the build performs

@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import type { TendGatewayDevice, TendGatewayPort, TendGatewayStatus, TendHomeLink } from "./client"
 import { Banner, Chip, Confirm, Press, StateDot, type LifeState } from "./kit"
-import { Switch } from "./tend-ui"
+import { Switch } from "./kit"
 
 /** How often the Phone section re-reads the gateway while it is on. */
 export const PHONE_STATUS_REFRESH_MS = 5_000

@@ -18,7 +18,6 @@ import { join } from "node:path"
 
 import ts from "typescript"
 
-import { copyDefaultSource } from "./droppable-source"
 import {
   installContextTypes,
   installContextTypesIfPossible,
@@ -132,7 +131,7 @@ beforeAll(() => {
   writeFileSync(
     join(contextDirectory, "tend.view.tsx"),
     [
-      `import { SessionList, type RegionProps } from "tend/ui"`,
+      `import { Row, type RegionProps } from "tend/kit"`,
       ``,
       `type Region = { headline: string }`,
       ``,
@@ -140,7 +139,7 @@ beforeAll(() => {
       `  return (`,
       `    <div>`,
       `      <h3>{props.draw?.headline ?? "quiet"}</h3>`,
-      `      <SessionList />`,
+      `      <Row name="one" state="settled" word="settled" age="" />`,
       `      <button onClick={() => void props.dispatch("plan", { url: "x" })}>`,
       `        Plan`,
       `      </button>`,
@@ -156,22 +155,12 @@ describe("install-context-types", () => {
     expect(diagnose()).toEqual([])
   })
 
-  test("the actual copied UI and terminal sources are clean under the installed contract", () => {
-    copyDefaultSource("tend/ui", contextDirectory)
-    copyDefaultSource("tend/terminals", contextDirectory)
-
-    expect(diagnose()).toEqual([])
-    expect(
-      existsSync(join(configDirectory, "types", "vendor", "lucide-react")),
-    ).toBe(false)
-  })
-
   test("an import the daemon does not serve is named", () => {
     writeFileSync(
       join(contextDirectory, "broken.ts"),
       [
         `import { activateHyperdrive } from "tend"`,
-        `import { SecretButton } from "tend/ui"`,
+        `import { SecretButton } from "tend/kit"`,
         ``,
         `export const nonsense = [activateHyperdrive, SecretButton]`,
       ].join("\n"),

@@ -1,31 +1,32 @@
-import {
-  EmptyState,
-  GroupedSections,
-  SessionCard,
-  type RegionProps,
-} from "tend/ui"
+import { EmptyState, Plate, type RegionProps } from "tend/kit"
+import { SessionRows } from "@ui/session-rows"
 
 import type { WorkerCard } from "./types"
 
 /**
- * Workers file under their project's section — the project is a place the
- * worker sits, not a chip it wears. Each section folds to its plate, the
- * strongest state inside marking the fold; when no worker names a project,
- * the plain list stands (a lone "No project" header would just be noise).
+ * Workers file under their project's plate — the project is a place the
+ * worker sits, not a chip it wears; when no worker names a project, the
+ * plain list stands (a lone "No project" plate would just be noise).
  */
-export default function WorkersView({
-  sessions,
-}: RegionProps<unknown, WorkerCard>) {
-  if (sessions.length === 0) {
-    return <EmptyState>No assigned tickets.</EmptyState>
+export default function WorkersView({ sessions, stage }: RegionProps<unknown, WorkerCard>) {
+  if (sessions.length === 0) return <EmptyState icon="users">No assigned tickets</EmptyState>
+  const projects = [...new Set(sessions.map((session) => session.card.context?.project).filter((project): project is string => project !== undefined))]
+  if (projects.length === 0) {
+    return (
+      <div className="px-2 pb-2 pt-1">
+        <SessionRows sessions={sessions} stage={stage} />
+      </div>
+    )
   }
+  const groups = [...projects.map((project) => [project, sessions.filter((session) => session.card.context?.project === project)] as const), ["No project", sessions.filter((session) => session.card.context?.project === undefined)] as const].filter(([, rows]) => rows.length > 0)
   return (
-    <GroupedSections
-      items={sessions}
-      groupOf={(session) => session.card.context?.project}
-      ungrouped="No project"
-      row={(session) => <SessionCard key={session.id} session={session} />}
-      toneOf={(session) => session.card.context?.tone}
-    />
+    <div className="px-2 pb-2 pt-1">
+      {groups.map(([label, rows]) => (
+        <div key={label} data-plate={label}>
+          <Plate label={label} count={rows.length} />
+          <SessionRows sessions={rows} stage={stage} />
+        </div>
+      ))}
+    </div>
   )
 }

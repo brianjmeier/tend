@@ -28,7 +28,7 @@ import { SessionSurface } from "./session/SessionSurface"
 import { CHAT_MIN_PX, DIVIDER_PX } from "./sheet/divider"
 import { SheetSplit } from "./sheet/SheetSplit"
 import { sessionState, stateWord } from "./shell/sidebar-model"
-import { TendViewProvider } from "./tend-ui"
+import { TendViewProvider } from "./kit"
 
 const rememberedBoards = (windowId: string): readonly BoardRef[] => {
   for (const memory of readBoardPreferences().detached ?? []) {

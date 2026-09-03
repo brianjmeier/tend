@@ -68,7 +68,7 @@ import { edgeBandOf, edgeOf, type WindowEdge } from "../sheet/detach"
 import { ISLAND_WORD, islandModelOf, type IslandVerb as IslandVerbName } from "../sheet/island-verbs"
 import { linkOpeningOf } from "../sheet/link-open"
 import { sheetCommandOf, TOOL_GLYPH } from "../sheet/sheet-keys"
-import type { SessionOpening } from "../tend-ui"
+import type { SessionOpening } from "../kit"
 
 import {
   BOARD_PATH_WIDTH_DEFAULT,
