@@ -19,6 +19,10 @@
   {
    "id": "page-4",
    "name": "4 \u00b7 Board links \u2014 A"
+  },
+  {
+   "id": "page-5",
+   "name": "5 \u00b7 Gap round"
   }
  ],
  "artboards": [
@@ -363,6 +367,249 @@
    "w": 1440,
    "h": 900,
    "page": "page-4"
+  },
+  {
+   "file": "G1PhoneInbox.dc.html",
+   "title": "Phone \u00b7 Inbox",
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "page-5"
+  },
+  {
+   "file": "G2PhoneArchive.dc.html",
+   "title": "Phone \u00b7 Archive",
+   "x": 480,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "page-5"
+  },
+  {
+   "file": "G3PhoneSettings.dc.html",
+   "title": "Phone \u00b7 Settings",
+   "x": 960,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "page-5"
+  },
+  {
+   "file": "G4PhoneDesk.dc.html",
+   "title": "Phone \u00b7 PR desk",
+   "x": 1440,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "page-5"
+  },
+  {
+   "file": "G5PhoneContextMenu.dc.html",
+   "title": "Phone \u00b7 the context \u22ef as a sheet",
+   "x": 1920,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "page-5"
+  },
+  {
+   "file": "G6PhoneIntake.dc.html",
+   "title": "Phone \u00b7 the intake as a form",
+   "x": 2400,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "page-5"
+  },
+  {
+   "file": "G1PhoneInboxDark.dc.html",
+   "title": "Phone \u00b7 Inbox dark",
+   "x": 0,
+   "y": 980,
+   "w": 390,
+   "h": 844,
+   "page": "page-5"
+  },
+  {
+   "file": "G4PhoneDeskDark.dc.html",
+   "title": "Phone \u00b7 PR desk dark",
+   "x": 480,
+   "y": 980,
+   "w": 390,
+   "h": 844,
+   "page": "page-5"
+  },
+  {
+   "file": "G11FrameWords.dc.html",
+   "title": "Frame words \u2014 sidebar row \u00b7 banner \u00b7 A/B/C per state (ledger 32)",
+   "x": 960,
+   "y": 980,
+   "w": 1240,
+   "h": 980,
+   "page": "page-5"
+  },
+  {
+   "file": "G7Terminal.dc.html",
+   "title": "Terminal pane \u2014 a tab of kind terminal, the S2 header, the body on paper",
+   "x": 0,
+   "y": 2100,
+   "w": 1440,
+   "h": 900,
+   "page": "page-5"
+  },
+  {
+   "file": "G8TerminalLost.dc.html",
+   "title": "Terminal pane \u2014 attach failed: the kit Banner + Retry, the scrollback dimmed",
+   "x": 1520,
+   "y": 2100,
+   "w": 1440,
+   "h": 900,
+   "page": "page-5"
+  },
+  {
+   "file": "G7TerminalDark.dc.html",
+   "title": "Terminal pane dark",
+   "x": 0,
+   "y": 3120,
+   "w": 1440,
+   "h": 900,
+   "page": "page-5"
+  },
+  {
+   "file": "G9Settings.dc.html",
+   "title": "Settings \u2014 Appearance \u00b7 Contexts directory \u00b7 Phone \u00b7 Machines \u00b7 Keyboard (folded)",
+   "x": 1520,
+   "y": 3120,
+   "w": 1440,
+   "h": 900,
+   "page": "page-5"
+  },
+  {
+   "file": "G10Keyboard.dc.html",
+   "title": "Settings \u203a Keyboard shortcuts \u2014 plates Shell \u00b7 Session \u00b7 Sheet \u00b7 Composer",
+   "x": 0,
+   "y": 4140,
+   "w": 1440,
+   "h": 900,
+   "page": "page-5"
+  },
+  {
+   "file": "G12Archive.dc.html",
+   "title": "Archive \u2014 rows grouped by context, Restore on hover (the reference)",
+   "x": 1520,
+   "y": 4140,
+   "w": 1440,
+   "h": 900,
+   "page": "page-5"
+  },
+  {
+   "file": "G13Desk.dc.html",
+   "title": "PR desk on Stage 2 \u2014 S1Desk's structure on the tokens (the reference)",
+   "x": 0,
+   "y": 5160,
+   "w": 1440,
+   "h": 900,
+   "page": "page-5"
+  },
+  {
+   "file": "RArchive.dc.html",
+   "title": "Built \u00b7 Archive (harness: state=shell, sidebar foot)",
+   "x": 0,
+   "y": 6300,
+   "w": 960,
+   "h": 600,
+   "page": "page-5"
+  },
+  {
+   "file": "RSettings.dc.html",
+   "title": "Built \u00b7 Settings (harness)",
+   "x": 1040,
+   "y": 6300,
+   "w": 960,
+   "h": 600,
+   "page": "page-5"
+  },
+  {
+   "file": "RDesk.dc.html",
+   "title": "Built \u00b7 PR desk #3075 (harness: state=shell&layout=s2contexts)",
+   "x": 0,
+   "y": 7244,
+   "w": 960,
+   "h": 600,
+   "page": "page-5"
+  },
+  {
+   "file": "RIntakeShells.dc.html",
+   "title": "Built \u00b7 Shells intake (Open shell)",
+   "x": 1040,
+   "y": 7244,
+   "w": 960,
+   "h": 600,
+   "page": "page-5"
+  },
+  {
+   "file": "RIntakePlanner.dc.html",
+   "title": "Built \u00b7 Planner intake (New plan)",
+   "x": 0,
+   "y": 8188,
+   "w": 960,
+   "h": 600,
+   "page": "page-5"
+  },
+  {
+   "file": "RIntakeToolwrights.dc.html",
+   "title": "Built \u00b7 Toolwrights intake (Send a Toolwright)",
+   "x": 1040,
+   "y": 8188,
+   "w": 960,
+   "h": 600,
+   "page": "page-5"
+  },
+  {
+   "file": "REmptyPlanner.dc.html",
+   "title": "Built \u00b7 empty context page (Planner)",
+   "x": 0,
+   "y": 9132,
+   "w": 960,
+   "h": 600,
+   "page": "page-5"
+  },
+  {
+   "file": "REmptyHome.dc.html",
+   "title": "Built \u00b7 empty Home (state=shell-empty)",
+   "x": 1040,
+   "y": 9132,
+   "w": 960,
+   "h": 600,
+   "page": "page-5"
+  },
+  {
+   "file": "RConfirm.dc.html",
+   "title": "Built \u00b7 Confirm (Kill)",
+   "x": 0,
+   "y": 10076,
+   "w": 960,
+   "h": 600,
+   "page": "page-5"
+  },
+  {
+   "file": "RToast.dc.html",
+   "title": "Built \u00b7 Toast (a refusal)",
+   "x": 1040,
+   "y": 10076,
+   "w": 960,
+   "h": 600,
+   "page": "page-5"
+  },
+  {
+   "file": "RBanner.dc.html",
+   "title": "Built \u00b7 Banner (daemon lost, state=stale)",
+   "x": 0,
+   "y": 11020,
+   "w": 960,
+   "h": 600,
+   "page": "page-5"
   }
  ],
  "annotations": [
@@ -371,7 +618,7 @@
    "x": 0,
    "y": 0,
    "w": 520,
-   "text": "0 \u00b7 START HERE \u2014 this canvas is the handoff\nWhat: the Stage 2 redesign of Tend (desktop, tablet, phone). THIS canvas: page 0 = this spec; 1 = Stage 2 shell, sessions, contexts, sheet, subagents, inbox; 2 = Stage 2 design system; 3 = phone & tablet; 4 = board links A (the build default). The AUDIT canvas (link below): 1 = the app today with findings; 2 = Stage 1 (superseded, keep as the findings checklist); 3 = explorations (NOT in scope); 4 = board links A/B/C (B and C design-only until q-l1 is ruled).\nDecision: build STAGE 2. Decision (mine, open to critique): DESIGN SYSTEM FIRST \u2014 tokens + kit as Tailwind utilities, then migrate every screen onto it, deleting styles.css/chat.css rules as each screen ports. Reasons: every Stage 2 screen is composed from ~25 kit pieces (page 2); the Tailwind migration Brian wants is the same work; a kit sheet rendered in the harness is the pixel-perfect check.\nFidelity: PIXEL-PERFECT to the artboards. Values come from docs/redesign/design/lib.py (S2_LIGHT / S2_DARK) and the gen_*.py files \u2014 never round. When a screen cannot match, or a feature the app has today is not drawn, write it in the LEDGER (h9) and it goes back to a designer round with the /design skill. Never invent a design silently.\nSources: THIS canvas = the build (pages 0\u20134: this spec, the shell, the design system, phone & tablet, board links A) https://claude.ai/code/artifact/e1caaf39-8158-4ae3-a651-0896836fc5f5 \u00b7 the AUDIT canvas = what is NOT built (the app today with findings, Stage 1, the files/editor/browser exploration, board links B/C) https://claude.ai/code/artifact/d4b7f42e-a83f-40cd-a354-b28707a8ff73 \u2014 read it for context, never build from it \u00b7 generators tend/docs/redesign/design (python3 gen_*.py; re-seed with the /design skill's helper: --artboard *.dc.html --image img/*.jpg --canvas canvas.json, title 'Tend Redesign Audit', favicon \ud83c\udf3f, contract 0.1.31) \u00b7 app repo ~/dev/michiadas/tend (ui/src) \u00b7 contexts repo ~/dev/ai-sharing/brian-setup/tend/contexts (workers, prs, planner, shells, toolwrights; main is far behind origin \u2014 never push blind).",
+   "text": "0 \u00b7 START HERE \u2014 this canvas is the handoff\nWhat: the Stage 2 redesign of Tend (desktop, tablet, phone). THIS canvas: page 0 = this spec; 1 = Stage 2 shell, sessions, contexts, sheet, subagents, inbox; 2 = Stage 2 design system; 3 = phone & tablet; 4 = board links A (the build default); 5 = gap round (the phone pages, terminal, keyboard, frame words, and the review of built-but-undrawn screens \u2014 h15). The AUDIT canvas (link below): 1 = the app today with findings; 2 = Stage 1 (superseded, keep as the findings checklist); 3 = explorations (NOT in scope); 4 = board links A/B/C (B and C design-only until q-l1 is ruled).\nDecision: build STAGE 2. Decision (mine, open to critique): DESIGN SYSTEM FIRST \u2014 tokens + kit as Tailwind utilities, then migrate every screen onto it, deleting styles.css/chat.css rules as each screen ports. Reasons: every Stage 2 screen is composed from ~25 kit pieces (page 2); the Tailwind migration Brian wants is the same work; a kit sheet rendered in the harness is the pixel-perfect check.\nFidelity: PIXEL-PERFECT to the artboards. Values come from docs/redesign/design/lib.py (S2_LIGHT / S2_DARK) and the gen_*.py files \u2014 never round. When a screen cannot match, or a feature the app has today is not drawn, write it in the LEDGER (h9) and it goes back to a designer round with the /design skill. Never invent a design silently.\nSources: THIS canvas = the build (pages 0\u20134: this spec, the shell, the design system, phone & tablet, board links A) https://claude.ai/code/artifact/dd60949d-42b9-407d-9c32-e2e383a14fa4 \u00b7 the AUDIT canvas = what is NOT built (the app today with findings, Stage 1, the files/editor/browser exploration, board links B/C) https://claude.ai/code/artifact/d4b7f42e-a83f-40cd-a354-b28707a8ff73 \u2014 read it for context, never build from it \u00b7 generators tend/docs/redesign/design (python3 gen_*.py; re-seed with the /design skill's helper: --artboard *.dc.html --image img/*.jpg --canvas canvas.json, title 'Tend Redesign Audit', favicon \ud83c\udf3f, contract 0.1.31) \u00b7 app repo ~/dev/michiadas/tend (ui/src) \u00b7 contexts repo ~/dev/ai-sharing/brian-setup/tend/contexts (workers, prs, planner, shells, toolwrights; main is far behind origin \u2014 never push blind).",
    "page": "page-0"
   },
   {
@@ -484,6 +731,22 @@
    "y": 2900,
    "w": 520,
    "text": "13 \u00b7 HARNESS RECIPES (verified 2026-09-02)\n\u2022 `bun run dev --port 5199` from tend/ serves ui/: visual.html?state=<name>&layout=nested (fixture states in ui/src/visual-fixtures.ts; without layout= Home is empty), live.html (real daemon over the socket; needs TEND_BUILD_ID == the running daemon's build or it refuses), mobile.html?unpaired (phone app on the socket, dev only).\n\u2022 Build skew workaround without touching the tree: a vite config outside the repo whose 'pre' transform rewrites TEND_BUILD_ID in src/wire-vocabulary.ts; run it with `bun run dev --config <path> --port 5198` (the repo's vite; node_modules must resolve beside the config).\n\u2022 Headless screenshots: node + playwright (the Playwright MCP may be busy with another session's Chrome). Each browser context starts with an empty workspace: add contexts via the 'Add a context' menu items first. Live titles change; click with {force:true} when the list re-renders.\n\u2022 THE ARTBOARDS LOCALLY (the pixel reference): `cd tend/docs/redesign/design && for g in gen_s1 gen_s2 gen_inbox gen_board gen_explore gen_mobile gen_links gen_s2kit gen_options gen_brass gen; do python3 $g.py; done` writes every *.dc.html beside the generators (they are not checked in). Each renders standalone: `python3 -m http.server 8765` in that folder, then `bun run shot http://localhost:8765/Main.dc.html Main.png 1440x900` (frame size per artboard = w\u00d7h in canvas.json; support.js 404 is harmless; the hand font Caveat loads from Google Fonts, so allow network). Measure the artboard PNG against the app screenshot, and read the numbers from lib.py + the gen file when a PNG is ambiguous.\n\u2022 Dark without changing settings: document.documentElement.dataset.appearance = 'dark'.\n\u2022 Contexts go live via host.reload, not daemon bounces; after an install, contexts sit in 'pending' until reloaded.\n\u2022 Auto-mode classifier blocks kill/lsof, heredoc scripts and bare node_modules/.bin runs \u2014 write files with the Write tool and use `bun run` scripts.",
+   "page": "page-0"
+  },
+  {
+   "id": "h15-gaps",
+   "x": 0,
+   "y": 4300,
+   "w": 1100,
+   "text": "15 \u00b7 GAP ROUND (page 5; gen_gaps.py) \u2014 2026-09-03, before slice 5. Brian's rule (ledger 8): a screen the design never covered is drawn BEFORE it is built; built-but-undrawn screens stay and get a review. Page 5 draws the undrawn ones and reviews the built ones (verdicts r1\u2013r8 under each screenshot there). Every finding is a question with options; nothing was changed in the app.\nDRAWN (frames in canvas.json): G1 phone Inbox (+dark) \u00b7 G2 phone Archive \u00b7 G3 phone Settings \u00b7 G4 phone PR desk (+dark) \u00b7 G5 the context \u22ef as a bottom sheet over the phone Pull requests page \u00b7 G6 the intake as a full-screen form \u00b7 G7 terminal pane (+dark) \u00b7 G8 terminal attach failed \u00b7 G9 Settings \u00b7 G10 Settings \u203a Keyboard \u00b7 G11 frame words \u00b7 G12 Archive (desktop, with rows) \u00b7 G13 PR desk on Stage 2. Phone rules kept: 44px rows, 36px presses, 48px sheet rows, plates at 36px, no hover verbs (the row's \u22ef / long-press), the OS keyboard is never drawn.\nQUESTIONS \u2014 phone: g-q1 plates on the phone: G1\u2013G3 use h1's plate (chevron \u00b7 12px/500 \u00b7 mono count) at 36px; M3Prs (page 3) still wears a 36px UPPERCASE eyebrow \u2014 (a) h1's plate everywhere, redraw M3 (lean) (b) the eyebrow on phone plates. g-q2 phone Archive: (a) a quiet sm Restore visible on every row (drawn \u2014 the touch rule forbids hover verbs) (b) row tap \u2192 a bottom sheet (title \u00b7 id \u00b7 Restore) (c) swipe to restore. g-q3 phone Settings omits Keyboard shortcuts (no hardware keyboard): (a) omit (drawn) (b) show it while a keyboard is paired. g-q4 phone Inbox verbs: (a) tap = open + mark read, long-press = Mark read, the bar's \u2713 = Mark all read (drawn) (b) a visible \u2713 press per unread row. g-q5 the context \u22ef on phone = a bottom sheet with the same rows (values mono, switches for Reviewing/Fixing, 'outdated' chip on Reload), scrim tap closes: (a) as drawn (b) add a Cancel row (c) a top-anchored menu under the \u22ef. g-q6 phone intake = a full screen: Cancel in the bar, Goal 120px, choices as 44px rows (label \u00b7 value \u00b7 chevron \u2192 a picker sheet), one 48px primary: (a) as drawn (b) a bottom sheet over the page.\nQUESTIONS \u2014 terminal: g-q7 header state word for a shell: (a) the one language \u2014 settled while attached, lost when the attach fails (drawn: green dot 'settled' / red 'lost'; the tab dot follows) (b) shell words attached \u00b7 detached. g-q8 attach failure: (a) the kit Banner ('attach failed \u00b7 <machine>' \u00b7 Retry) under the header, the last scrollback kept in muted ink (drawn) (b) the banner over an empty body (c) a centred state in the pane (the audit's S14). g-q9 the terminal header has no sheet toggle (a shell has no board) and the \u22ef carries Rename \u00b7 Split \u00b7 Move to\u2026 \u00b7 Copy session id \u00b7 Archive \u00b7 Kill \u2014 fine?\nQUESTIONS \u2014 settings / keyboard: g-q10 Keyboard page: plates Shell \u00b7 Session \u00b7 Sheet \u00b7 Composer, two columns of 28px rows, kbd chips (\u2318Z \u00b7 \u2318\u21e7Z as two chips), 44 rows; 'Board' twice (B and \u2318\u21e7B) \u2014 (a) two rows, as the app has two bindings (drawn) (b) one row 'B \u00b7 \u2318\u21e7B'. Also: is Settings \u203a Keyboard the only place, or does \u2318K get 'Keyboard shortcuts' too (lean yes). g-q11 desk composer placeholder: h3's one rule 'Message\u2026' (drawn on G13/G4) vs S1Desk's 'Say what you want done on #3075' as built \u2014 (a) 'Message\u2026' + the primary press Fix says what happens (drawn) (b) the sentence. g-q12 empty state: the + verb repeats under the line (h8) or stays in the header only (built; ledger 140) \u2014 (a) header only (b) both. g-q13 toast position: bottom-centre (built, covers the print line for 4s) or top-centre under the focused pane's tab strip (ledger 11 c) \u2014 (a) bottom (b) top.\n",
+   "page": "page-0"
+  },
+  {
+   "id": "h15b-gaps-words-review",
+   "x": 1200,
+   "y": 4300,
+   "w": 1100,
+   "text": "15b \u00b7 GAP ROUND \u2014 frame words, review verdicts, re-seed (continues h15)\nFRAME WORDS (G11, ledger 32; Brian: today's words are implementation-specific and unclear) \u2014 one row per wire kind, each drawn as the sidebar row (dot \u00b7 word \u00b7 Retry) and the page banner (icon \u00b7 word \u00b7 detail \u00b7 Retry); pick a column per row, or mix: g-w1 provisioning: A provisioning \u00b7 B setting up \u00b7 C first start. g-w2 reconnecting: A reconnecting \u00b7 B reconnecting \u00b7 C reaching <machine>. g-w3 context-unavailable: A unreachable \u00b7 B offline \u00b7 C can't reach <machine>. g-w4 duplicate-id: A duplicate \u00b7 B declared twice \u00b7 C two folders, one name. g-w5 loop-failing: A failing \u00b7 B poll failing \u00b7 C stale \u00b7 <age> (a fact that ages instead of a verdict). g-w6 reload-failing: A build failed \u00b7 B won't build \u00b7 C code error. g-w7 name the machine inside the word (the C column) or leave it to the section header's mono machine (A/B)? Rules drawn: busy kinds (provisioning \u00b7 reconnecting) = hollow muted pulsing dot, no Retry; lost kinds = red dot + Retry (host.retry); with a pending version the section header wears 'outdated' and the press reads Reload (host.reload); the banner's detail is the wire's detail line (the compiler line folded under build failed); sessions under a lost frame stay, muted (h8).\nREVIEW VERDICTS (page 5 rows 7\u201312): r1 Archive holds (empty; rows unseen \u2192 G12 is the reference; ledger 148 open) \u00b7 r2 Settings strays (doubled 'Contexts directory' label, '\u25cb off' beside the switch, flat keyboard list, no System) \u2192 G9/G10 \u00b7 r3 desk mostly holds; strays: all step dots hollow, red facts, the sentence placeholder, 'Auto merge' at 40%, no print line \u2192 G13 \u00b7 r4 the three intakes hold in shape; words stray: 'the context's machine', 'THE-123, or a few words of the title', Model 'default', the Benches skeleton (ledger 147) \u00b7 r5 empty states hold \u00b7 r6 Confirm holds \u00b7 r7 Toast holds (position = g-q13) \u00b7 r8 Banner holds in shape, strays in words ('Retry to reconnect.' explains the press).\nRE-SEED: gen_gaps.py writes G*.dc.html; the review screenshots live in design/img-gaps/*.jpg (gitignored; re-shoot with the harness \u2014 visual.html states shell / shell-empty / stale, 1440\u00d7900, then sips to 960 wide); gen.py skips a review board whose jpg is missing. Seed with --artboard *.dc.html --image img-gaps/*.jpg --canvas canvas.json.",
    "page": "page-0"
   },
   {
@@ -709,10 +972,106 @@
    "w": 460,
    "text": "BOTH DIRECTIONS + DELEGATE FROM A SHAPE (anatomy sheet)\n\u2022 The session header wears a chip 'diagram-proof \u203a rank by project' when the session is linked on a board; clicking it opens the board sheet and selects the shape. The link reads both ways.\n\u2022 A NOT-linked shape's island offers Delegate\u2026 \u2192 the New-worker popover with the goal prefilled from the shape's text; the spawn links at spawn (SpawnLink already exists). Link\u2026 keeps today's picker for an existing session.\n\u2022 States drawn: working \u00b7 needs you \u00b7 resting \u00b7 gone; hover; selected; ring while open beside; presence label when the agent is editing it.",
    "page": "page-4"
+  },
+  {
+   "id": "g-what",
+   "x": 0,
+   "y": -300,
+   "w": 1400,
+   "text": "GAP ROUND \u2014 2026-09-03 (h15 on page 0 holds the questions)\nBrian's rule (ledger 8): no screen ships without a drawing in the Stage 2 language. Rows 1\u20136: the screens the handoff never drew \u2014 the phone pages h7 left to the ledger (Inbox \u00b7 Archive \u00b7 Settings \u00b7 PR desk \u00b7 context \u22ef as a sheet \u00b7 the intake as a form), the frame words as a decidable sheet, the terminal pane (h8) and its attach failure, Settings and its Keyboard section, and the desktop Archive + desk as the references. Rows 7\u201312: the screens already BUILT without a drawing (Archive, Settings, desk, the three intakes, empty states, Confirm, Toast, Banner) shot in the harness (visual.html, 1440\u00d7900, 2026-09-03) \u2014 each with a verdict under it: \u2713 holds, or strays and where the corrected drawing is.",
+   "page": "page-5"
+  },
+  {
+   "id": "n-RArchive",
+   "x": 0,
+   "y": 6924,
+   "w": 960,
+   "text": "r1 \u2713 HOLDS (empty): 50px header \u00b7 title + '0 archived' \u00b7 180px Search \u00b7 'Nothing archived' as one muted line. The fixture carries no archived rows, so the rows, plates and hover-Restore are unseen \u2014 G12 (row 5) is the reference: plates per context (chevron \u00b7 12/500 \u00b7 mono count), 38px rows (leaf/shapes icon \u00b7 goal \u00b7 Restore quiet sm on hover), 'Boards \u00b7 <session>' groups. Still open: ledger 148 (an unreachable machine empties the page).",
+   "page": "page-5"
+  },
+  {
+   "id": "n-RSettings",
+   "x": 1040,
+   "y": 6924,
+   "w": 960,
+   "text": "r2 STRAYS \u2192 G9 + G10 (rows 4\u20135): (a) 'Contexts directory' is printed twice \u2014 the plate AND PathField's own label (legacy piece); (b) Phone prints '\u25cb off' beside the switch \u2014 the switch already says off (the audit's D1, legacy PhoneSettings); the drawn Phone plate = Gateway switch + mono address \u00b7 Pairing code + New code + QR \u00b7 device rows with a connected chip and Revoke; (c) Keyboard shortcuts is one flat list with 'Board' twice \u2014 drawn grouped in plates Shell \u00b7 Session \u00b7 Sheet \u00b7 Composer, two columns, 28px rows; (d) Appearance offers Light \u00b7 Dark \u2014 drawn with System (ledger 115 a). Sizes that hold: 28px presses, 34px machine rows, mono values.",
+   "page": "page-5"
+  },
+  {
+   "id": "n-RDesk",
+   "x": 0,
+   "y": 7868,
+   "w": 960,
+   "text": "r3 MOSTLY HOLDS \u2192 G13 (row 6): header crumb \u00b7 state \u00b7 GitHub \u00b7 Watch \u00b7 split \u00b7 \u22ef \u2713; chips \u2713 (conflict on the red wash per h1); 21px title with the mono id \u2713; author line \u2713; 34px steps \u2713. Strays: (a) every step dot is hollow \u2014 Review should wear the half (amber) dot while changes are requested; (b) the facts print RED (ADR gate, changes requested) \u2014 h5: amber when it is the reason the PR needs you, red only for what is lost; (c) the composer placeholder 'Say what you want done on #3075' vs h3's one rule 'Message\u2026' (S1Desk drew the sentence; h5 says 'the placeholder says what you write') \u2014 g-q11; (d) 'Auto merge' label at 40% beside the switch \u2014 drawn as the Land step's fact 'auto merge' + the switch; (e) no print line under the composer \u2014 drawn (dot \u00b7 needs you \u00b7 28h).",
+   "page": "page-5"
+  },
+  {
+   "id": "n-RIntakeShells",
+   "x": 1040,
+   "y": 7868,
+   "w": 960,
+   "text": "r4a HOLDS in shape (420px card \u00b7 14px title \u00b7 11.5/500 labels \u00b7 foot \u2318\u21b5 start \u00b7 Cancel \u00b7 the verb; ledger 131 a applied). STRAYS in words: the Machine field prints 'the context's machine' \u2014 a sentence standing in for a fact; it should name the machine (dev-brian, mono chip) \u2014 ledger 96 stands (open-shell takes no input).",
+   "page": "page-5"
+  },
+  {
+   "id": "n-RIntakePlanner",
+   "x": 0,
+   "y": 8812,
+   "w": 960,
+   "text": "r4b HOLDS in shape. STRAYS in words: the Title placeholder 'THE-123, or a few words of the title' explains the field \u2014 a placeholder is an example, 'THE-123' alone; 'Any project' as the Linear choice \u2713 (a value, not a sentence).",
+   "page": "page-5"
+  },
+  {
+   "id": "n-RIntakeToolwrights",
+   "x": 1040,
+   "y": 8812,
+   "w": 960,
+   "text": "r4c HOLDS in shape (Goal 72px \u00b7 Bench with the wrench icon \u00b7 Model). STRAYS: Model prints 'default' \u2014 the value is the context default's NAME (Kimi K3 \u00b7 xhigh, as S2NewWorker draws it; ledger 97/105); behind the card the Benches plate prints a skeleton bar forever with count 0 (ledger 147 a).",
+   "page": "page-5"
+  },
+  {
+   "id": "n-REmptyPlanner",
+   "x": 0,
+   "y": 9756,
+   "w": 960,
+   "text": "r5a \u2713 HOLDS: icon 18px faint \u00b7 one 13px muted line ('No tickets in the cycle') \u00b7 centred, 40px padding; the + verb stays in the header (ledger 140 \u2014 g-q12 asks whether the empty state repeats it).",
+   "page": "page-5"
+  },
+  {
+   "id": "n-REmptyHome",
+   "x": 1040,
+   "y": 9756,
+   "w": 960,
+   "text": "r5b \u2713 HOLDS (ledger 38 ruled fine): one primary 'Add a context' press + the docs link, nothing else; the sidebar keeps Jump to \u00b7 Inbox \u00b7 Home and the foot.",
+   "page": "page-5"
+  },
+  {
+   "id": "n-RConfirm",
+   "x": 0,
+   "y": 10700,
+   "w": 960,
+   "text": "r6 \u2713 HOLDS: 360px dialog \u00b7 14.5/600 title naming the session \u00b7 12.5 muted fact 'The clone is kept.' \u00b7 Cancel quiet + Kill danger (red text, line-strong border, as the kit sheet draws danger) \u00b7 22% scrim (token, ledger 16 a) \u00b7 focus on Cancel \u00b7 Esc cancels.",
+   "page": "page-5"
+  },
+  {
+   "id": "n-RToast",
+   "x": 1040,
+   "y": 10700,
+   "w": 960,
+   "text": "r7 \u2713 HOLDS: 32px pill, bottom-centre, red x \u00b7 the reason, surface + pop shadow. It covers the print line / send circle of the pane under it for 4s \u2014 ledger 11 c (top-centre under the tab strip) stays a question, g-q13.",
+   "page": "page-5"
+  },
+  {
+   "id": "n-RBanner",
+   "x": 0,
+   "y": 11644,
+   "w": 960,
+   "text": "r8 STRAYS in words, holds in shape: paper-deep row \u00b7 red x \u00b7 sentence \u00b7 Retry quiet sm \u2713, the last board dimmed under it \u2713 (h8). The sentence 'Tend lost its local service connection. Retry to reconnect.' \u2014 the second half explains the press beside it (h1: no UI text that explains the UI) \u2192 'daemon lost \u00b7 local' or the first sentence alone. G8 (row 3) draws the same banner for a terminal: 'attach failed \u00b7 dev-brian' \u00b7 Retry.",
+   "page": "page-5"
   }
  ],
  "launch": {
   "view": "canvas",
-  "page": "page-0"
+  "page": "page-5"
  }
 }

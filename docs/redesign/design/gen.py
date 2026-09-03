@@ -308,7 +308,70 @@ S2_NOTES = [
 ]
 
 
-HANDOFF_URL = "https://claude.ai/code/artifact/e1caaf39-8158-4ae3-a651-0896836fc5f5"
+# ——— page 5: the gap round (gen_gaps.py) — undrawn screens drawn, built screens reviewed ———
+GAPS = [
+    ("G1PhoneInbox.dc.html", "Phone · Inbox", 0, 0, 390, 844),
+    ("G2PhoneArchive.dc.html", "Phone · Archive", 480, 0, 390, 844),
+    ("G3PhoneSettings.dc.html", "Phone · Settings", 960, 0, 390, 844),
+    ("G4PhoneDesk.dc.html", "Phone · PR desk", 1440, 0, 390, 844),
+    ("G5PhoneContextMenu.dc.html", "Phone · the context ⋯ as a sheet", 1920, 0, 390, 844),
+    ("G6PhoneIntake.dc.html", "Phone · the intake as a form", 2400, 0, 390, 844),
+    ("G1PhoneInboxDark.dc.html", "Phone · Inbox dark", 0, 980, 390, 844),
+    ("G4PhoneDeskDark.dc.html", "Phone · PR desk dark", 480, 980, 390, 844),
+    ("G11FrameWords.dc.html", "Frame words — sidebar row · banner · A/B/C per state (ledger 32)", 960, 980, 1240, 980),
+    ("G7Terminal.dc.html", "Terminal pane — a tab of kind terminal, the S2 header, the body on paper", 0, 2100, 1440, 900),
+    ("G8TerminalLost.dc.html", "Terminal pane — attach failed: the kit Banner + Retry, the scrollback dimmed", 1520, 2100, 1440, 900),
+    ("G7TerminalDark.dc.html", "Terminal pane dark", 0, 3120, 1440, 900),
+    ("G9Settings.dc.html", "Settings — Appearance · Contexts directory · Phone · Machines · Keyboard (folded)", 1520, 3120, 1440, 900),
+    ("G10Keyboard.dc.html", "Settings › Keyboard shortcuts — plates Shell · Session · Sheet · Composer", 0, 4140, 1440, 900),
+    ("G12Archive.dc.html", "Archive — rows grouped by context, Restore on hover (the reference)", 1520, 4140, 1440, 900),
+    ("G13Desk.dc.html", "PR desk on Stage 2 — S1Desk's structure on the tokens (the reference)", 0, 5160, 1440, 900),
+]
+GAPS_NOTES = [
+    ("g-what", 0, -300, 1400,
+     "GAP ROUND — 2026-09-03 (h15 on page 0 holds the questions)\nBrian's rule (ledger 8): no screen ships without a drawing in the Stage 2 language. Rows 1–6: the screens the handoff never drew — the phone pages h7 left to the ledger (Inbox · Archive · Settings · PR desk · context ⋯ as a sheet · the intake as a form), the frame words as a decidable sheet, the terminal pane (h8) and its attach failure, Settings and its Keyboard section, and the desktop Archive + desk as the references. Rows 7–12: the screens already BUILT without a drawing (Archive, Settings, desk, the three intakes, empty states, Confirm, Toast, Banner) shot in the harness (visual.html, 1440×900, 2026-09-03) — each with a verdict under it: ✓ holds, or strays and where the corrected drawing is."),
+]
+REVIEW = [
+    # (artboard, title, image, note)
+    ("RArchive", "Built · Archive (harness: state=shell, sidebar foot)", "archive.jpg",
+     "r1 ✓ HOLDS (empty): 50px header · title + '0 archived' · 180px Search · 'Nothing archived' as one muted line. The fixture carries no archived rows, so the rows, plates and hover-Restore are unseen — G12 (row 5) is the reference: plates per context (chevron · 12/500 · mono count), 38px rows (leaf/shapes icon · goal · Restore quiet sm on hover), 'Boards · <session>' groups. Still open: ledger 148 (an unreachable machine empties the page)."),
+    ("RSettings", "Built · Settings (harness)", "settings.jpg",
+     "r2 STRAYS → G9 + G10 (rows 4–5): (a) 'Contexts directory' is printed twice — the plate AND PathField's own label (legacy piece); (b) Phone prints '○ off' beside the switch — the switch already says off (the audit's D1, legacy PhoneSettings); the drawn Phone plate = Gateway switch + mono address · Pairing code + New code + QR · device rows with a connected chip and Revoke; (c) Keyboard shortcuts is one flat list with 'Board' twice — drawn grouped in plates Shell · Session · Sheet · Composer, two columns, 28px rows; (d) Appearance offers Light · Dark — drawn with System (ledger 115 a). Sizes that hold: 28px presses, 34px machine rows, mono values."),
+    ("RDesk", "Built · PR desk #3075 (harness: state=shell&layout=s2contexts)", "desk.jpg",
+     "r3 MOSTLY HOLDS → G13 (row 6): header crumb · state · GitHub · Watch · split · ⋯ ✓; chips ✓ (conflict on the red wash per h1); 21px title with the mono id ✓; author line ✓; 34px steps ✓. Strays: (a) every step dot is hollow — Review should wear the half (amber) dot while changes are requested; (b) the facts print RED (ADR gate, changes requested) — h5: amber when it is the reason the PR needs you, red only for what is lost; (c) the composer placeholder 'Say what you want done on #3075' vs h3's one rule 'Message…' (S1Desk drew the sentence; h5 says 'the placeholder says what you write') — g-q11; (d) 'Auto merge' label at 40% beside the switch — drawn as the Land step's fact 'auto merge' + the switch; (e) no print line under the composer — drawn (dot · needs you · 28h)."),
+    ("RIntakeShells", "Built · Shells intake (Open shell)", "intake-shells.jpg",
+     "r4a HOLDS in shape (420px card · 14px title · 11.5/500 labels · foot ⌘↵ start · Cancel · the verb; ledger 131 a applied). STRAYS in words: the Machine field prints 'the context's machine' — a sentence standing in for a fact; it should name the machine (dev-brian, mono chip) — ledger 96 stands (open-shell takes no input)."),
+    ("RIntakePlanner", "Built · Planner intake (New plan)", "intake-planner.jpg",
+     "r4b HOLDS in shape. STRAYS in words: the Title placeholder 'THE-123, or a few words of the title' explains the field — a placeholder is an example, 'THE-123' alone; 'Any project' as the Linear choice ✓ (a value, not a sentence)."),
+    ("RIntakeToolwrights", "Built · Toolwrights intake (Send a Toolwright)", "intake-toolwrights.jpg",
+     "r4c HOLDS in shape (Goal 72px · Bench with the wrench icon · Model). STRAYS: Model prints 'default' — the value is the context default's NAME (Kimi K3 · xhigh, as S2NewWorker draws it; ledger 97/105); behind the card the Benches plate prints a skeleton bar forever with count 0 (ledger 147 a)."),
+    ("REmptyPlanner", "Built · empty context page (Planner)", "empty-planner.jpg",
+     "r5a ✓ HOLDS: icon 18px faint · one 13px muted line ('No tickets in the cycle') · centred, 40px padding; the + verb stays in the header (ledger 140 — g-q12 asks whether the empty state repeats it)."),
+    ("REmptyHome", "Built · empty Home (state=shell-empty)", "empty-home.jpg",
+     "r5b ✓ HOLDS (ledger 38 ruled fine): one primary 'Add a context' press + the docs link, nothing else; the sidebar keeps Jump to · Inbox · Home and the foot."),
+    ("RConfirm", "Built · Confirm (Kill)", "confirm.jpg",
+     "r6 ✓ HOLDS: 360px dialog · 14.5/600 title naming the session · 12.5 muted fact 'The clone is kept.' · Cancel quiet + Kill danger (red text, line-strong border, as the kit sheet draws danger) · 22% scrim (token, ledger 16 a) · focus on Cancel · Esc cancels."),
+    ("RToast", "Built · Toast (a refusal)", "toast.jpg",
+     "r7 ✓ HOLDS: 32px pill, bottom-centre, red x · the reason, surface + pop shadow. It covers the print line / send circle of the pane under it for 4s — ledger 11 c (top-centre under the tab strip) stays a question, g-q13."),
+    ("RBanner", "Built · Banner (daemon lost, state=stale)", "banner-stale.jpg",
+     "r8 STRAYS in words, holds in shape: paper-deep row · red x · sentence · Retry quiet sm ✓, the last board dimmed under it ✓ (h8). The sentence 'Tend lost its local service connection. Retry to reconnect.' — the second half explains the press beside it (h1: no UI text that explains the UI) → 'daemon lost · local' or the first sentence alone. G8 (row 3) draws the same banner for a terminal: 'attach failed · dev-brian' · Retry."),
+]
+
+
+def review_boards(boards, notes):
+    x0, y0, step = 0, 6300, 944
+    for i, (name, title, file, note) in enumerate(REVIEW):
+        if not Path(f"img-gaps/{file}").exists():
+            print(f"gap round: no img-gaps/{file} — {name} skipped (re-shoot with the review script)")
+            continue
+        x = x0 + (i % 2) * 1040
+        y = y0 + (i // 2) * step
+        img_board(name, file, IMG_W, IMG_H)
+        boards.append({"file": f"{name}.dc.html", "title": title, "x": x, "y": y, "w": IMG_W, "h": IMG_H, "page": "page-5"})
+        notes.append({"id": f"n-{name}", "x": x, "y": y + IMG_H + 24, "w": IMG_W, "text": note, "page": "page-5"})
+
+
+HANDOFF_URL = "https://claude.ai/code/artifact/dd60949d-42b9-407d-9c32-e2e383a14fa4"
 AUDIT_URL = Path("audit-url.txt").read_text().strip() if Path("audit-url.txt").exists() else "(the audit canvas)"
 
 LINKS_BUILD = [l for l in LINKS if l[0].startswith(("L1", "L2"))]
@@ -333,11 +396,13 @@ def main():
     place(boards, notes, "page-2", S2KIT, S2KIT_NOTES)
     place(boards, notes, "page-3", MOBILE, MOBILE_NOTES)
     place(boards, notes, "page-4", LINKS_BUILD, LINKS_BUILD_NOTES)
+    place(boards, notes, "page-5", GAPS, GAPS_NOTES)
+    review_boards(boards, notes)
     canvas = {
-        "pages": [{"id": "page-0", "name": "0 · Handoff — read me first"}, {"id": "page-1", "name": "1 · Stage 2 — shell"}, {"id": "page-2", "name": "2 · Stage 2 — design system"}, {"id": "page-3", "name": "3 · Phone & tablet"}, {"id": "page-4", "name": "4 · Board links — A"}],
+        "pages": [{"id": "page-0", "name": "0 · Handoff — read me first"}, {"id": "page-1", "name": "1 · Stage 2 — shell"}, {"id": "page-2", "name": "2 · Stage 2 — design system"}, {"id": "page-3", "name": "3 · Phone & tablet"}, {"id": "page-4", "name": "4 · Board links — A"}, {"id": "page-5", "name": "5 · Gap round"}],
         "artboards": boards,
         "annotations": notes,
-        "launch": {"view": "canvas", "page": "page-0"},
+        "launch": {"view": "canvas", "page": "page-5"},
     }
     Path("canvas.json").write_text(json.dumps(canvas, indent=1))
     print("handoff:", len(boards), "artboards", len(notes), "notes")

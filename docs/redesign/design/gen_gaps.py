@@ -1,0 +1,400 @@
+#!/usr/bin/env python3
+"""The gap round (handoff page 5). Screens the handoff never drew, in the
+Stage 2 language: the phone pages h7 left to the ledger (Inbox, Archive,
+Settings, the desk, the context ⋯ as a sheet, the intake as a form), the
+terminal pane (h8), Settings and its Keyboard section, the frame words
+(ledger 32) as a decidable sheet, and the desktop Archive and desk as the
+references the built screens are reviewed against. Same tokens, same
+pieces; every value is lib.py's or a page-1/page-3 generator's."""
+from lib import *
+from gen_s2 import sidebar, pane, pane_tab, session_head, W, H
+from gen_mobile import phone_frame, phone_bar, tbtn, prow, psection, phone_prs, PW, PH
+
+PLATE_H_PHONE = 36  # a plate at touch height; the desktop plate is 28 (gen_s2)
+
+
+# ——— phone pieces (390×844; rows 44px, presses 36px) ———
+def pplate(t, label, n, open_=True):
+    """h1's plate (chevron · 12px/500 sentence case · mono count) at touch height."""
+    return (f'<div style="display:flex; align-items:center; gap:8px; height:{PLATE_H_PHONE}px; padding:0 16px; margin-top:6px; font-size:12px; font-weight:500; color:{t["muted"]};">'
+            f'<span style="color:{t["faint"]};">{icon("chevron_d" if open_ else "chevron_r", 12)}</span>{label}<span style="font-family:{MONO}; font-size:11px; color:{t["faint"]};">{n}</span></div>')
+
+
+def ppress(t, label, kind="quiet", icon_name=None):
+    """The kit press at touch height (36px, 14px/500, radius 8)."""
+    styles = {
+        "primary": f'background:{t["ink"]}; color:{t["paper"]}; border:1px solid transparent;',
+        "quiet": f'background:{t["surface"]}; color:{t["ink"]}; border:1px solid {t["line_strong"]}; box-shadow:{t["shadow"]};',
+        "ghost": f'background:transparent; color:{t["muted"]}; border:1px solid transparent;',
+        "danger": f'background:transparent; color:{t["red"]}; border:1px solid {t["line_strong"]};',
+    }[kind]
+    ic = icon(icon_name, 15) if icon_name else ''
+    return (f'<button type="button" style="display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 14px; border-radius:8px; font-size:14px; font-weight:500; white-space:nowrap; {styles}">{ic}{label}</button>')
+
+
+def pswitch(t, on):
+    return (f'<span style="position:relative; display:inline-block; width:40px; height:24px; border-radius:12px; background:{t["accent"] if on else t["line_strong"]};">'
+            f'<span style="position:absolute; top:2px; left:{18 if on else 2}px; width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgb(0 0 0 / 20%);"></span></span>')
+
+
+def prow_plain(t, left, right="", chevron=True, height=44, pad=16):
+    """A 44px settings/fact row: label · value · chevron."""
+    ch = f'<span style="color:{t["faint"]};">{icon("chevron_r", 14)}</span>' if chevron else ''
+    return (f'<div style="display:flex; align-items:center; gap:10px; height:{height}px; padding:0 {pad}px; font-size:15px; color:{t["ink"]};">{left}<span style="flex:1;"></span>{right}{ch}</div>')
+
+
+def pinbox_row(t, kind, title, what, source, age, unread=True):
+    ic = {"needs": ("users", t['amber']), "pr": ("git", t['amber']), "returned": ("check", t['green']), "mail": ("inbox", t['accent']), "failed": ("x", t['red'])}[kind]
+    return (f'<div style="display:flex; align-items:center; gap:10px; min-height:56px; padding:6px 16px 6px 14px; border-bottom:1px solid {t["line"]};">'
+            f'<span style="width:6px; height:6px; flex:none; border-radius:50%; background:{t["accent"] if unread else "transparent"};"></span>'
+            f'<span style="color:{ic[1] if unread else t["faint"]}; flex:none;">{icon(ic[0], 18)}</span>'
+            f'<div style="flex:1; min-width:0;"><div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:14.5px; color:{t["ink"] if unread else t["muted"]};"><span style="font-weight:{600 if unread else 500};">{title}</span><span style="color:{t["muted"]}; font-size:13px;">{what}</span></div>'
+            f'<div style="font-size:12px; color:{t["faint"]}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{source}</div></div>'
+            f'<span style="font-family:{MONO}; font-size:12px; color:{t["faint"]};">{age}</span><span style="color:{t["faint"]};">{icon("chevron_r", 14)}</span></div>')
+
+
+def phone_inbox(t):
+    bar = phone_bar(t, title="Inbox", sub="5 unread · 2 need you", back="Home", right=tbtn(t, "check"))
+    filters = (f'<div style="display:flex; align-items:center; gap:6px; height:52px; padding:0 16px;">{ppress(t, "Needs you", "ghost")}{ppress(t, "All", "quiet")}</div>')
+    rows = (pplate(t, "Today", 6)
+            + pinbox_row(t, "needs", "deadline worker", "asks: two scopes for THE-4335 — which one?", "Workers · Extract Sprint Grooming › deadline worker", "41m")
+            + pinbox_row(t, "pr", "#3075", "changes requested by @alanpog · conflict with main", "Pull requests · yours", "28h")
+            + pinbox_row(t, "returned", "spike worker", "returned: the SIGTERM test went green · 2 files", "Workers · Extract Sprint Grooming › spike worker", "3h")
+            + pinbox_row(t, "mail", "rank worker", "sent a note: the ranking needs the PR list", "Workers", "14m")
+            + pinbox_row(t, "failed", "fix lane for #3202", "launch failed: the daemon is stopping", "Pull requests", "6h")
+            + pinbox_row(t, "returned", "Simplify Deep-Linked Comment Selection", "returned: pushed 12 files, PR #3307 opened", "Workers", "3h", unread=False)
+            + pplate(t, "Earlier", 1)
+            + pinbox_row(t, "pr", "#3129", "ADR approval gate failing — you can approve", "Pull requests · yours", "2d", unread=False))
+    return phone_frame(t, bar + f'<div style="flex:1; overflow:hidden;">{filters}{rows}</div>')
+
+
+def phone_archive(t):
+    bar = phone_bar(t, title="Archive", sub="41 archived", back="Home")
+    search = (f'<div style="margin:10px 16px 4px; display:flex; align-items:center; gap:8px; height:40px; padding:0 12px; border-radius:10px; border:1px solid {t["line"]}; background:{t["surface"]}; color:{t["faint"]}; font-size:15px;">{icon("search", 16)}<span style="flex:1;">Search</span></div>')
+    row = lambda title, kind="leaf": (f'<div style="display:flex; align-items:center; gap:10px; height:44px; padding:0 16px; font-size:15px; color:{t["ink"]};">'
+                                      f'<span style="color:{t["faint"]};">{icon(kind, 14)}</span><span style="flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{title}</span>{press(t, "Restore", "quiet", None, "sm")}</div>')
+    body = (search
+            + pplate(t, "Workers", 12) + row("Fix PR #3129: registry migrations") + row("Simplify Deep-Linked Comment Selection") + row("Investigate stale worker cards") + row("Draft the ADR-053 summary")
+            + pplate(t, "Pull requests", 26) + row("fix lane · #3129") + row("review lane · #3202") + row("fix lane · #3075")
+            + pplate(t, "Toolwrights", 3) + row("Add the shot script") + row("Board text-fit spike")
+            + pplate(t, "Boards · Extract Sprint Grooming", 1) + row("diagram-proof", "shapes"))
+    return phone_frame(t, bar + f'<div style="flex:1; overflow:hidden;">{body}</div>')
+
+
+def phone_settings(t):
+    bar = phone_bar(t, title="Settings", back="Home")
+    val = lambda s: f'<span style="font-family:{MONO}; font-size:12px; color:{t["faint"]};">{s}</span>'
+    body = (pplate(t, "Appearance", "")
+            + f'<div style="display:flex; align-items:center; gap:6px; height:52px; padding:0 16px;">{ppress(t, "Light", "quiet")}{ppress(t, "Dark", "ghost")}{ppress(t, "System", "ghost")}</div>'
+            + pplate(t, "Contexts directory", "")
+            + prow_plain(t, f'<span style="font-family:{MONO}; font-size:13px; color:{t["ink"]}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">~/.config/tend/contexts</span>')
+            + pplate(t, "Phone", "")
+            + prow_plain(t, "Gateway", pswitch(t, True), chevron=False)
+            + prow_plain(t, f'<span style="display:inline-flex; align-items:center; gap:8px;">This phone {chip(t, "connected", "green", False)}</span>', val("paired 3d"), chevron=False)
+            + prow_plain(t, f'<span style="color:{t["muted"]};">Brian’s iPad</span>', val("paired 12d"), chevron=False)
+            + pplate(t, "Machines", 2)
+            + prow_plain(t, "workers", val("dev-brian"), chevron=False) + prow_plain(t, "prs", val("dev-brian"), chevron=False)
+            + prow_plain(t, "planner", val("dev-brian"), chevron=False) + prow_plain(t, "shells", val("dev-brian"), chevron=False)
+            + prow_plain(t, "toolwrights", val("local"), chevron=False))
+    return phone_frame(t, bar + f'<div style="flex:1; overflow:hidden;">{body}</div>')
+
+
+def pcomposer_verb(t, placeholder, verb):
+    """The desk's composer on the phone: the pill, the primary press is the verb."""
+    return (f'<div style="padding:8px 12px 10px; background:{t["paper"]}; border-top:1px solid {t["line"]};">'
+            f'<div style="display:flex; align-items:center; gap:4px; min-height:48px; padding:4px 6px 4px 14px; border-radius:24px; border:1px solid {t["line_strong"]}; background:{t["card"]};">'
+            f'<span style="flex:1; font-size:15px; color:{t["faint"]};">{placeholder}</span>{ibtn(t, "paperclip", 18, extra="width:40px; height:40px;")}'
+            f'<button type="button" style="display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 14px 0 10px; border:0; border-radius:18px; background:{t["ink"]}; color:{t["paper"]}; font-size:14px; font-weight:500;">{icon("bolt", 14)}{verb}</button></div></div>')
+
+
+def phone_desk(t):
+    bar = phone_bar(t, title="#3075", sub="Pull requests · yours", back="Pull requests", state=("needs you", t['amber']), right=f'{tbtn(t, "external")}{tbtn(t, "dots")}')
+    step = lambda label, facts, mark="hollow", extra="": (
+        f'<div style="display:flex; align-items:flex-start; gap:12px; min-height:48px; padding:12px 0; border-bottom:1px solid {t["line"]};">'
+        f'{dot(t["green"] if mark == "done" else (t["amber"] if mark == "half" else t["faint"]), 9, hollow=(mark == "hollow"), style="margin-top:4px;")}'
+        f'<span style="width:60px; font-size:14px; font-weight:600; color:{t["ink"]};">{label}</span>'
+        f'<span style="flex:1; font-size:13px; line-height:1.45; color:{t["muted"]};">{facts}</span>{extra}</div>')
+    body = (f'<div style="flex:1; min-height:0; overflow:hidden; padding:14px 16px 0;">'
+            f'<div style="display:flex; flex-wrap:wrap; gap:6px;">{chip(t, "yours", "neutral", False)}{chip(t, "changes requested", "amber", False)}{chip(t, "conflict", "red", False)}{chip(t, "1 stacked", "neutral", False)}</div>'
+            f'<h1 style="margin:10px 0 4px; font-size:17px; font-weight:600; line-height:1.3; color:{t["ink"]};"><span style="font-family:{MONO}; font-size:13px; font-weight:400; color:{t["faint"]}; margin-right:6px;">#3075</span>feat(db): establish workspace document registry foundation</h1>'
+            f'<div style="display:flex; align-items:center; gap:8px; font-size:12px; color:{t["muted"]}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><span style="display:inline-grid; place-items:center; flex:none; width:20px; height:20px; border-radius:50%; background:{t["paper_deep"]}; font-family:{MONO}; font-size:9px; color:{t["muted"]};">BR</span>you · 28h · brian/the-4289-foundation → main</div>'
+            f'<div style="margin-top:14px;">'
+            + step("CI", ci_mark(t, False) + ' <span style="color:' + t['amber'] + ';">ADR Approval Gate</span> · 11 checks green')
+            + step("Review", '<span style="color:' + t['amber'] + ';">changes requested</span> · @alanpog · 22 threads', "half")
+            + step("Rebase", '<span style="color:' + t['amber'] + ';">conflict with main</span> · 3 files')
+            + step("Land", 'auto merge', extra=pswitch(t, False))
+            + '</div></div>')
+    return phone_frame(t, bar + body + pcomposer_verb(t, "Message…", "Fix"))
+
+
+def phone_context_menu(t):
+    base = phone_prs(t)
+    outer = f'<div style="display:flex; flex-direction:column; width:{PW}px; height:{PH}px; background:{t["paper"]}; overflow:hidden;">'
+    assert outer in base, "gen_mobile.phone_frame changed"
+    base = base.replace(outer, outer.replace('display:flex;', 'position:relative; display:flex;', 1), 1)
+    row = lambda label, value="", danger=False: (f'<div style="display:flex; align-items:center; gap:12px; height:48px; padding:0 20px; font-size:15px; color:{t["red"] if danger else t["ink"]};"><span style="flex:1;">{label}</span>{value}</div>')
+    val = lambda s: f'<span style="font-family:{MONO}; font-size:12px; color:{t["faint"]};">{s}</span>'
+    sheet = (f'<div style="position:absolute; inset:0; background:rgb(0 0 0 / 22%); z-index:10;"></div>'
+             f'<div style="position:absolute; left:0; right:0; bottom:0; padding:6px 0 24px; border-radius:16px 16px 0 0; background:{t["surface"]}; box-shadow:{t["pop"]}; z-index:11;">'
+             f'<div style="width:36px; height:4px; margin:0 auto 6px; border-radius:2px; background:{t["line_strong"]};"></div>'
+             f'<div style="display:flex; align-items:center; gap:8px; height:40px; padding:0 20px; font-size:13px; color:{t["muted"]};"><span style="color:{t["muted"]};">{icon("git", 15)}</span><span style="font-weight:600; color:{t["ink"]};">Pull requests</span><span>· dev-brian</span></div>'
+             + row("Default model", val("Kimi K3 · xhigh")) + row("Machine", val("dev-brian"))
+             + row("Reviewing", pswitch(t, False)) + row("Fixing", pswitch(t, True)) + row("Post review", val("Agent decides"))
+             + row("Refresh") + row("Reload context", chip(t, "outdated", "amber", False)) + row("Archive all resting", val("1"))
+             + '</div>')
+    assert base.endswith('</div>' + FOOT), "gen_mobile.phone_frame tail changed"
+    return base[:-len('</div>' + FOOT)] + sheet + '</div>' + FOOT
+
+
+def phone_intake(t):
+    bar = (f'<div style="padding-top:54px; background:{t["paper"]}; border-bottom:1px solid {t["line"]};">'
+           f'<div style="display:flex; align-items:center; gap:4px; height:48px; padding:0 8px 0 4px;">'
+           f'<button type="button" style="height:44px; padding:0 12px; border:0; background:transparent; color:{t["muted"]}; font-size:15px;">Cancel</button>'
+           f'<div style="flex:1; text-align:center; font-size:15px; font-weight:600; color:{t["ink"]};">New worker</div><span style="width:70px;"></span></div></div>')
+    label = lambda s: f'<div style="padding:14px 16px 5px; font-size:11.5px; font-weight:500; color:{t["muted"]};">{s}</div>'
+    choice = lambda l, v, ic=None: (f'<div style="display:flex; align-items:center; gap:10px; height:44px; margin:0 16px; border-bottom:1px solid {t["line"]}; font-size:15px; color:{t["ink"]};">'
+                                    f'<span style="width:96px; color:{t["muted"]};">{l}</span>' + (f'<span style="color:{t["muted"]};">{icon(ic, 14)}</span>' if ic else '') + f'<span style="flex:1;">{v}</span><span style="color:{t["faint"]};">{icon("chevron_r", 14)}</span></div>')
+    body = (label("Goal")
+            + f'<div style="margin:0 16px; min-height:120px; padding:10px 12px; border-radius:10px; border:1px solid {t["line_strong"]}; background:{t["card"]}; font-size:15px; line-height:1.5; color:{t["ink"]};">Scope THE-4335 — accept net-new Deadline notifications. Keep it small; ask before touching RLS.<span style="display:inline-block; width:1px; height:17px; background:{t["ink"]}; vertical-align:-3px;"></span></div>'
+            + f'<div style="height:10px;"></div>'
+            + choice("Repository", "monorepo", "git") + choice("Branch", "main · fresh clone") + choice("Model", "Kimi K3 · xhigh") + choice("Where", "dev-brian")
+            + f'<div style="padding:24px 16px 0;"><button type="button" style="display:inline-flex; align-items:center; justify-content:center; gap:8px; width:100%; height:48px; border:0; border-radius:12px; background:{t["ink"]}; color:{t["paper"]}; font-size:15px; font-weight:600;">{icon("bolt", 16)}Start worker</button></div>')
+    return phone_frame(t, bar + f'<div style="flex:1; overflow:hidden;">{body}</div>')
+
+
+# ——— the terminal pane (h8: a tab of kind terminal, the same header) ———
+def sidebar_shells(t):
+    """The page-1 sidebar with the Shells section open on one live shell."""
+    side = sidebar(t, active="")
+    closed = (f'<div style="display:flex; align-items:center; gap:7px; height:28px; margin-top:6px; padding:0 8px 0 8px; border-radius:6px; font-size:12.5px; font-weight:600; color:{t["ink"]};">'
+              f'<span style="color:{t["faint"]};">{icon("chevron_r", 12)}</span><span style="color:{t["muted"]};">{icon("terminal", 14)}</span>'
+              f'<span style="flex:1;">Shells</span><span style="font-family:{MONO}; font-size:10px; color:{t["faint"]};">dev-brian</span><span style="font-family:{MONO}; font-size:11px; font-weight:400; color:{t["faint"]};">0</span><span style="color:{t["faint"]};">{icon("plus", 12)}</span></div>')
+    assert closed in side, "gen_s2.sidebar's Shells section changed"
+    opened = closed.replace(icon("chevron_r", 12), icon("chevron_d", 12), 1).replace('>0</span>', '>1</span>', 1)
+    row = (f'<div style="position:relative; display:flex; align-items:center; gap:8px; height:28px; padding:0 8px 0 26px; border-radius:6px; background:{t["selected"]}; font-size:12.5px; color:{t["ink"]};">'
+           f'{dot(t["green"], 6)}<span style="flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">zsh · ~/dev/michiadas</span>'
+           f'<span style="font-family:{MONO}; font-size:10.5px; color:{t["faint"]};">12m</span></div>')
+    return side.replace(closed, opened + row, 1)
+
+
+def term_head(t, state=("settled", "live")):
+    """session_head without the sheet toggle: a shell has no board."""
+    h = session_head(t, "zsh · ~/dev/michiadas", "Shells · dev-brian · 12m", state[0], state[1])
+    toggle = ibtn(t, "shapes", 15, "Board · B")
+    assert toggle in h, "gen_s2.session_head's sheet toggle changed"
+    return h.replace(toggle, '', 1)
+
+
+def term_body(t, dim=False):
+    """dim: the last scrollback stays, in muted/faint ink (h8: the last board dimmed)."""
+    p = lambda s: f'<span style="color:{t["faint"] if dim else t["muted"]};">{s}</span>'
+    lines = [
+        p("brian@dev-brian ~/dev/michiadas %") + " git status -sb",
+        p("## claude/stage2-redesign...origin/claude/stage2-redesign [ahead 3]"),
+        p(" M tend/ui/src/shell/Shell.tsx"), p(" M tend/ui/src/kit/rows.tsx"), p("?? tend/ui/src/sheet/"),
+        p("brian@dev-brian ~/dev/michiadas %") + " bun test ui/",
+        p("bun test v1.3.0 (a1b2c3d)"), p(""), p(" 412 pass"), p(" 0 fail"), p(" Ran 412 tests across 61 files. [4.21s]"),
+        p("brian@dev-brian ~/dev/michiadas %") + (f' <span style="display:inline-block; width:8px; height:15px; background:{t["ink"]}; vertical-align:-3px;"></span>' if not dim else ''),
+    ]
+    return (f'<div style="flex:1; min-height:0; overflow:hidden; padding:12px 20px; background:{t["paper"]}; font-family:{MONO}; font-size:12.5px; line-height:1.5; color:{t["muted"] if dim else t["ink"]}; white-space:pre;">'
+            + '\n'.join(lines) + '</div>')
+
+
+def banner(t, text, tone="lost", retry=True, detail=None):
+    """The kit Banner (overlays.tsx): paper-deep row, icon · sentence · Retry."""
+    return (f'<div style="padding:6px 12px; background:{t["paper_deep"]}; border-bottom:1px solid {t["line"]}; font-size:12.5px; color:{t["ink"]};">'
+            f'<div style="display:flex; align-items:center; gap:10px; min-height:24px;"><span style="color:{t["red"] if tone == "lost" else t["amber"]};">{icon("x" if tone == "lost" else "clock", 14)}</span><span style="flex:1;">{text}</span>' + (press(t, "Retry", "quiet", None, "sm") if retry else '') + '</div>'
+            + (f'<div style="margin-top:4px; padding-left:24px; font-family:{MONO}; font-size:11px; color:{t["muted"]};">{detail}</div>' if detail else '') + '</div>')
+
+
+def terminal(t, lost=False):
+    tab = pane_tab(t, "zsh · ~/dev/michiadas", "term", True, "live")
+    if lost:
+        assert dot(t["green"], 6) in tab
+        tab = tab.replace(dot(t["green"], 6), dot(t["red"], 6), 1)
+    strip = (f'<div style="display:flex; align-items:flex-end; gap:2px; height:40px; padding:8px 8px 0 8px; background:{t["paper"]}; border-bottom:1px solid {t["line"]};">'
+             f'{tab}{pane_tab(t, "Shells", "context", False)}{ibtn(t, "plus", 13, "New tab", extra="height:26px; width:26px; margin-bottom:3px;")}<span style="flex:1;"></span>'
+             f'<div style="display:flex; gap:1px; margin-bottom:3px;">{ibtn(t, "split", 14, "Split right", extra="height:26px; width:26px;")}{ibtn(t, "dots", 14, "More", extra="height:26px; width:26px;")}</div></div>')
+    head_row = term_head(t, ("lost", "rest") if lost else ("settled", "live"))
+    if lost:
+        assert dot(t["faint"], 7, hollow=True) in head_row
+        head_row = head_row.replace(dot(t["faint"], 7, hollow=True), dot(t["red"], 7), 1)
+    body = head_row + (banner(t, "attach failed · dev-brian") if lost else '') + term_body(t, dim=lost)
+    one = f'<section style="display:flex; flex-direction:column; min-width:0; min-height:0; background:{t["surface"]}; box-shadow: inset 0 0 0 1px {t["line_strong"]};">{strip}{body}</section>'
+    stage = f'<main style="display:grid; grid-template-columns:1fr; flex:1; min-width:0; background:{t["paper"]};">{one}</main>'
+    return head(t) + f'<div style="display:flex; height:{H}px;">{sidebar_shells(t)}{stage}</div>' + FOOT
+
+
+# ——— Settings and its Keyboard section (desktop) ———
+def plate(t, label, n="", open_=True):
+    return (f'<div style="display:flex; align-items:center; gap:8px; height:28px; margin-top:8px; padding:0 10px; font-size:12px; font-weight:500; color:{t["muted"]};"><span style="color:{t["faint"]};">{icon("chevron_d" if open_ else "chevron_r", 12)}</span>{label}'
+            f'<span style="font-family:{MONO}; font-size:11px; color:{t["faint"]};">{n}</span></div>')
+
+
+def page_head(t, title, sub=None, right=""):
+    return (f'<div style="display:flex; align-items:center; gap:10px; height:50px; padding:0 12px 0 20px; border-bottom:1px solid {t["line"]};">'
+            f'<div><div style="font-size:14.5px; font-weight:600; color:{t["ink"]};">{title}</div>' + (f'<div style="font-size:11.5px; color:{t["muted"]};">{sub}</div>' if sub else '') + f'</div><span style="flex:1;"></span>{right}</div>')
+
+
+def dswitch(t, on):
+    return (f'<span style="position:relative; display:inline-block; width:30px; height:18px; border-radius:9px; background:{t["accent"] if on else t["line_strong"]};">'
+            f'<span style="position:absolute; top:2px; left:{14 if on else 2}px; width:14px; height:14px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgb(0 0 0 / 20%);"></span></span>')
+
+
+def fact_row(t, label, value="", verb="", height=34):
+    return (f'<div style="display:flex; align-items:center; gap:12px; height:{height}px; padding:0 10px; border-bottom:1px solid {t["line"]}; font-size:12.5px; color:{t["ink"]};"><span style="flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{label}</span>'
+            f'<span style="font-family:{MONO}; font-size:11px; color:{t["muted"]};">{value}</span>{verb}</div>')
+
+
+def qr(t, size=72):
+    cells = ''.join(f'<rect x="{x * 6}" y="{y * 6}" width="6" height="6"/>' for y in range(12) for x in range(12) if ((x * 7 + y * 13 + x * y) % 5 < 2) or (x < 3 and y < 3) or (x > 8 and y < 3) or (x < 3 and y > 8))
+    return f'<svg width="{size}" height="{size}" viewBox="0 0 72 72" fill="{t["ink"]}" style="display:block; flex:none; border-radius:4px; background:#fff; padding:2px; box-sizing:border-box;">{cells}</svg>'
+
+
+def settings_body(t):
+    return (plate(t, "Appearance")
+            + f'<div style="display:flex; gap:4px; padding:4px 10px;">{press(t, "Light", "quiet")}{press(t, "Dark", "ghost")}{press(t, "System", "ghost")}</div>'
+            + plate(t, "Contexts directory")
+            + f'<div style="padding:4px 10px;"><div style="display:flex; align-items:center; width:520px; height:28px; padding:0 10px; border-radius:6px; border:1px solid {t["line_strong"]}; background:{t["card"]}; font-family:{MONO}; font-size:11.5px; color:{t["ink"]};">/Users/brian/.config/tend/contexts</div></div>'
+            + plate(t, "Phone")
+            + fact_row(t, "Gateway", "tend.local:7420", dswitch(t, True))
+            + f'<div style="display:flex; align-items:center; gap:12px; padding:8px 10px; border-bottom:1px solid {t["line"]};"><span style="flex:1; font-size:12.5px; color:{t["ink"]};">Pairing code</span><span style="font-family:{MONO}; font-size:15px; letter-spacing:.12em; color:{t["ink"]};">4F2K-9QW1</span>{press(t, "New code", "quiet", None, "sm")}{qr(t)}</div>'
+            + fact_row(t, f'<span style="display:inline-flex; align-items:center; gap:8px;">Brian’s iPhone {chip(t, "connected", "green", False)}</span>', "paired 3d", press(t, "Revoke", "ghost", None, "sm"))
+            + fact_row(t, f'<span style="color:{t["muted"]};">Brian’s iPad</span>', "paired 12d", press(t, "Revoke", "ghost", None, "sm"))
+            + plate(t, "Machines", 2)
+            + fact_row(t, "workers", "dev-brian") + fact_row(t, "prs", "dev-brian") + fact_row(t, "planner", "dev-brian", press(t, "Release", "quiet", None, "sm"))
+            + fact_row(t, "shells", "dev-brian") + fact_row(t, "toolwrights", "local"))
+
+
+KEYS = {
+    "Shell": [("⌘K", "Jump to…"), ("⌘B", "Sidebar"), ("⌘\\", "Split right"), ("⌘⇧\\", "Split down"), ("⌘W", "Close tab"), ("⌘1…9", "Focus pane"),
+              ("⌘⇧]", "Next tab"), ("⌘⇧[", "Previous tab"), ("⌘↵", "Open beside"), ("⌘E", "Archive")],
+    "Session": [("R", "Rename"), ("B", "Board"), ("⌘⇧B", "Board, from anywhere"), ("↑ ↓", "Move between option cards"), ("↵", "Answer the card"),
+                ("A B C", "Jump to a card"), ("Esc", "Abort the run · close a menu")],
+    "Sheet": [("V", "Select"), ("H", "Hand"), ("S", "Smart draw"), ("R", "Rectangle"), ("D", "Diamond"), ("O", "Ellipse"), ("A", "Arrow"), ("L", "Line"),
+              ("P", "Pencil"), ("T", "Text"), ("E", "Eraser"), ("C", "Colour"), ("Esc", "Clear the selection"), ("⌘A", "Select all"), ("⌫", "Delete"),
+              ("⌘D", "Duplicate"), ("⌘Z · ⌘⇧Z", "Undo · redo"), ("Space + drag", "Pan"), ("⌘ + wheel", "Zoom")],
+    "Composer": [("↵", "Send"), ("⇧↵", "New line"), ("⌘↵", "Follow-up"), ("Tab", "Queue while a run is live"), ("⌥↑ ⌥↓", "Thinking level"),
+                 ("⌘S", "Stash"), ("Esc", "Abort"), ("/", "Commands")],
+}
+
+
+def keyboard_body(t):
+    row = lambda k, w: (f'<div style="display:flex; align-items:center; gap:12px; height:28px; padding:0 10px; font-size:12.5px; color:{t["ink"]};">'
+                        f'<span style="display:inline-flex; gap:4px; width:150px; flex:none;">' + ''.join(kbd(t, part) for part in k.split(" · ")) + f'</span><span style="color:{t["muted"]};">{w}</span></div>')
+    out = ''
+    for group, keys in KEYS.items():
+        out += plate(t, group, len(keys))
+        out += f'<div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); column-gap:24px; padding:0 0 4px;">' + ''.join(row(k, w) for k, w in keys) + '</div>'
+    return out
+
+
+def settings(t, keyboard=False):
+    body = page_head(t, "Settings") + f'<div style="padding:4px 8px;">{keyboard_body(t) if keyboard else settings_body(t) + plate(t, "Keyboard shortcuts", 44, open_=False)}</div>'
+    one = pane(t, [("Settings", "settings", True), ("Workers", "context", False)], body, focused=True)
+    stage = f'<main style="display:grid; grid-template-columns:1fr; flex:1; min-width:0; background:{t["paper"]};">{one}</main>'
+    return head(t) + f'<div style="display:flex; height:{H}px;">{sidebar(t, active="")}{stage}</div>' + FOOT
+
+
+# ——— the desktop Archive, with rows (the reference the built page is reviewed against) ———
+def archive(t):
+    row = lambda title, kind="leaf", hover=False: (f'<div style="display:flex; align-items:center; gap:12px; height:38px; padding:0 8px 0 12px; border-radius:6px; border-bottom:1px solid {t["line"]}; background:{t["hover"] if hover else "transparent"};">'
+                                                  f'<span style="color:{t["muted"]};">{icon(kind, 13)}</span><span style="flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:13px; font-weight:500; color:{t["ink"]};">{title}</span>' + (press(t, "Restore", "quiet", None, "sm") if hover else '') + '</div>')
+    search = f'<div style="display:flex; align-items:center; gap:6px; width:180px; height:28px; padding:0 8px; border-radius:6px; border:1px solid {t["line"]}; color:{t["faint"]}; font-size:12px;">{icon("search", 13)} Search</div>'
+    body = (page_head(t, "Archive", "41 archived", search) + f'<div style="padding:4px 8px;">'
+            + plate(t, "Workers", 12) + row("Fix PR #3129: registry migrations", hover=True) + row("Simplify Deep-Linked Comment Selection") + row("Investigate stale worker cards") + row("Draft the ADR-053 summary")
+            + plate(t, "Pull requests", 26) + row("fix lane · #3129") + row("review lane · #3202") + row("fix lane · #3075")
+            + plate(t, "Toolwrights", 3) + row("Add the shot script") + row("Board text-fit spike")
+            + plate(t, "Boards · Extract Sprint Grooming", 1) + row("diagram-proof", "shapes") + '</div>')
+    one = pane(t, [("Archive", "archive", True), ("Workers", "context", False)], body, focused=True)
+    stage = f'<main style="display:grid; grid-template-columns:1fr; flex:1; min-width:0; background:{t["paper"]};">{one}</main>'
+    return head(t) + f'<div style="display:flex; height:{H}px;">{sidebar(t, active="")}{stage}</div>' + FOOT
+
+
+# ——— the desk on Stage 2 (h5 DESK; structure = S1Desk on the audit canvas) ———
+def desk(t):
+    step = lambda label, facts, mark="hollow", extra="": (
+        f'<div style="display:flex; align-items:baseline; gap:12px; padding:7px 0; border-bottom:1px solid {t["line"]};">'
+        f'{dot(t["green"] if mark == "done" else (t["amber"] if mark == "half" else t["faint"]), 9, hollow=(mark == "hollow"), style="position:relative; top:1px;")}'
+        f'<span style="width:64px; font-size:13px; font-weight:600; color:{t["ink"]};">{label}</span>'
+        f'<span style="flex:1; font-size:12.5px; color:{t["muted"]}; line-height:1.4;">{facts}</span>{extra}</div>')
+    crumb = (f'<div style="display:flex; align-items:center; gap:8px; font-size:12px; color:{t["muted"]};"><span style="font-weight:600; color:{t["ink"]};">Pull requests</span>'
+             f'<span style="color:{t["faint"]};">›</span><span style="font-family:{MONO};">#3075</span></div>')
+    right = (f'<span style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:{t["muted"]};">{dot(t["amber"], 7)} needs you</span>'
+             f'{press(t, "GitHub", "quiet", "external", "sm")}{press(t, "Watch", "quiet", None, "sm")}{ibtn(t, "split", 15, "Split right")}{ibtn(t, "dots", 15, "More")}')
+    header = f'<div style="display:flex; align-items:center; gap:10px; height:50px; padding:0 12px 0 20px; border-bottom:1px solid {t["line"]};">{crumb}<span style="flex:1;"></span>{right}</div>'
+    body = (f'<div style="flex:1; min-height:0; overflow:hidden; display:flex; flex-direction:column;"><div style="width:800px; max-width:100%; padding:26px 20px 0;">'
+            f'<div style="display:flex; align-items:center; gap:8px;">{chip(t, "yours", "neutral", False)}{chip(t, "changes requested", "amber", False)}{chip(t, "conflict", "red", False)}{chip(t, "1 stacked", "neutral", False)}</div>'
+            f'<h1 style="margin:10px 0 4px; font-size:21px; font-weight:600; line-height:1.3; color:{t["ink"]};"><span style="font-family:{MONO}; font-size:15px; font-weight:400; color:{t["faint"]}; margin-right:8px;">#3075</span>feat(db): establish workspace document registry foundation</h1>'
+            f'<div style="display:flex; align-items:center; gap:8px; font-size:12px; color:{t["muted"]};"><span style="display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; background:{t["paper_deep"]}; font-family:{MONO}; font-size:9px; color:{t["muted"]};">BR</span>you · 28h · brian/the-4289-foundation-workspace-document-registry → main</div>'
+            f'<div style="margin-top:22px;">'
+            + step("CI", ci_mark(t, False) + ' <span style="color:' + t['amber'] + ';">ADR Approval Gate</span> · 11 checks green')
+            + step("Review", '<span style="color:' + t['amber'] + ';">changes requested</span> · @alanpog · 22 threads', "half")
+            + step("Rebase", '<span style="color:' + t['amber'] + ';">conflict with main</span> · 3 files')
+            + step("Land", 'auto merge', extra=dswitch(t, False))
+            + '</div></div>'
+            f'<div style="margin-top:auto; width:800px; max-width:100%; padding:8px 20px 6px;"><div style="border-radius:10px; border:1px solid {t["line_strong"]}; background:{t["card"]}; box-shadow:{t["shadow"]};">'
+            f'<div style="padding:10px 12px 2px; font-size:13.5px; color:{t["faint"]};">Message…</div>'
+            f'<div style="display:flex; align-items:center; gap:2px; padding:4px 6px 6px;">{ibtn(t, "paperclip", 14)}{press(t, "Kimi K3", "ghost", None, "sm")}{press(t, "xhigh", "ghost", None, "sm")}<span style="flex:1;"></span>{press(t, "Fix", "primary", "bolt", "sm")}</div></div>'
+            f'<div style="display:flex; align-items:center; gap:10px; padding:5px 6px 0; font-family:{MONO}; font-size:10.5px; color:{t["faint"]};">{dot(t["amber"], 6)} needs you<span>28h</span></div></div></div>')
+    one = pane(t, [("#3075", "desk", True, "needs"), ("Pull requests", "prs", False)], header + body, focused=True)
+    stage = f'<main style="display:grid; grid-template-columns:1fr; flex:1; min-width:0; background:{t["paper"]};">{one}</main>'
+    return head(t) + f'<div style="display:flex; height:{H}px;">{sidebar(t, active="pr3075")}{stage}</div>' + FOOT
+
+
+# ——— frame words (ledger 32): each machine state as the sidebar row and the banner, three wordings ———
+FRAMES = [
+    # (wire kind, busy?, A today, B, C, detail for the banner, retry rule)
+    ("provisioning", True, "provisioning", "setting up", "first start", "cloning the contexts home", "none — it finishes on its own"),
+    ("reconnecting", True, "reconnecting", "reconnecting", "reaching dev-brian", "ssh: retry 3 of 5", "none — it retries on its own"),
+    ("context-unavailable", False, "unreachable", "offline", "can’t reach dev-brian", "ssh: connection timed out", "Retry (host.retry)"),
+    ("duplicate-id", False, "duplicate", "declared twice", "two folders, one name", "workers · ~/contexts/workers, ~/old/workers", "Retry after you move one"),
+    ("loop-failing", False, "failing", "poll failing", "stale · 4m", "gh: timeout after 20s", "Retry (host.retry)"),
+    ("reload-failing", False, "build failed", "won’t build", "code error", "view.tsx:41 — no matching export", "Reload (host.reload) when a version is pending, else Retry"),
+]
+
+
+def frame_words(t):
+    Wt = 1240
+    eyebrow = lambda s: f'<div style="font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:{t["muted"]};">{s}</div>'
+    side_snip = lambda word, busy: (f'<div style="width:244px; padding:6px 8px; background:{t["paper_deep"]}; border:1px solid {t["line"]}; border-radius:8px;">'
+                                    f'<div style="display:flex; align-items:center; gap:7px; height:28px; padding:0 8px; font-size:12.5px; font-weight:600; color:{t["ink"]};"><span style="color:{t["faint"]};">{icon("chevron_d", 12)}</span><span style="color:{t["muted"]};">{icon("users", 14)}</span><span style="flex:1;">Workers</span><span style="font-family:{MONO}; font-size:10px; color:{t["faint"]};">dev-brian</span><span style="font-family:{MONO}; font-size:11px; font-weight:400; color:{t["faint"]};">6</span><span style="color:{t["faint"]};">{icon("plus", 12)}</span></div>'
+                                    f'<div style="display:flex; align-items:center; gap:8px; height:28px; padding:0 8px 0 26px; border-radius:6px; font-size:12.5px; color:{t["muted"]};">{dot(t["muted"], 6, hollow=True) if busy else dot(t["red"], 6)}<span style="flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{word}</span>' + ('' if busy else press(t, "Retry", "ghost", None, "sm")) + '</div>'
+                                    f'<div style="display:flex; align-items:center; gap:8px; height:28px; padding:0 8px 0 26px; border-radius:6px; font-size:12.5px; color:{t["ink"]}; opacity:{".5" if not busy else "1"};">{dot(t["green"], 6)}<span style="flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Extract Sprint Grooming Action Items</span><span style="font-family:{MONO}; font-size:10.5px; color:{t["faint"]};">2h</span></div></div>')
+    ban = lambda word, busy, detail: f'<div style="width:560px; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden; background:{t["surface"]};">{banner(t, f"{word} · {detail}", "warn" if busy else "lost", retry=not busy)}</div>'
+    word_cell = lambda w, on=False: (f'<div style="display:flex; align-items:center; gap:6px; height:28px; padding:0 8px; border-radius:6px; font-size:12.5px; color:{t["ink"]}; {"background:" + t["selected"] + ";" if on else ""}">{w}</div>')
+    rows = ''
+    for kind, busy, a, b, c, detail, retry in FRAMES:
+        rows += (f'<div style="display:grid; grid-template-columns:150px 244px 560px 1fr; gap:16px; align-items:start; padding:12px 0; border-top:1px solid {t["line"]};">'
+                 f'<div><div style="font-family:{MONO}; font-size:11px; color:{t["faint"]};">{kind}</div><div style="margin-top:6px; font-size:11.5px; color:{t["muted"]};">Retry: {retry}</div></div>'
+                 f'{side_snip(a, busy)}{ban(a, busy, detail)}'
+                 f'<div style="display:flex; flex-direction:column; gap:2px;">' + word_cell(f'<span style="font-family:{MONO}; font-size:10.5px; color:{t["faint"]}; width:14px;">A</span>{a}', True) + word_cell(f'<span style="font-family:{MONO}; font-size:10.5px; color:{t["faint"]}; width:14px;">B</span>{b}') + word_cell(f'<span style="font-family:{MONO}; font-size:10.5px; color:{t["faint"]}; width:14px;">C</span>{c}') + '</div></div>')
+    head_row = (f'<div style="display:grid; grid-template-columns:150px 244px 560px 1fr; gap:16px; padding-bottom:8px;">{eyebrow("wire kind · Retry rule")}{eyebrow("sidebar — the frame row under the section")}{eyebrow("page banner (kit Banner)")}{eyebrow("the word — A today · B · C")}</div>')
+    legend = (f'<div style="display:flex; gap:18px; align-items:center; font-size:12px; color:{t["muted"]};"><span style="display:inline-flex; align-items:center; gap:6px;">{dot(t["muted"], 7, hollow=True)} busy (pulses) — no Retry</span><span style="display:inline-flex; align-items:center; gap:6px;">{dot(t["red"], 7)} lost — Retry</span>'
+              f'<span style="display:inline-flex; align-items:center; gap:6px;">{chip(t, "outdated", "amber", False)} pending version on the section header — Retry reads Reload</span><span style="display:inline-flex; align-items:center; gap:6px;">rows under a lost frame: muted (h8)</span></div>')
+    body = f'<div style="display:flex; flex-direction:column; gap:12px; padding:28px; width:{Wt}px;">{eyebrow("Frame words — the machine state of a context (ledger 32)")}{legend}{head_row}{rows}</div>'
+    return head(t) + body + FOOT
+
+
+def write(p, s):
+    from pathlib import Path
+    Path(p).write_text(s)
+
+
+if __name__ == "__main__":
+    write("G1PhoneInbox.dc.html", phone_inbox(S2_LIGHT))
+    write("G1PhoneInboxDark.dc.html", phone_inbox(S2_DARK))
+    write("G2PhoneArchive.dc.html", phone_archive(S2_LIGHT))
+    write("G3PhoneSettings.dc.html", phone_settings(S2_LIGHT))
+    write("G4PhoneDesk.dc.html", phone_desk(S2_LIGHT))
+    write("G4PhoneDeskDark.dc.html", phone_desk(S2_DARK))
+    write("G5PhoneContextMenu.dc.html", phone_context_menu(S2_LIGHT))
+    write("G6PhoneIntake.dc.html", phone_intake(S2_LIGHT))
+    write("G7Terminal.dc.html", terminal(S2_LIGHT))
+    write("G7TerminalDark.dc.html", terminal(S2_DARK))
+    write("G8TerminalLost.dc.html", terminal(S2_LIGHT, lost=True))
+    write("G9Settings.dc.html", settings(S2_LIGHT))
+    write("G10Keyboard.dc.html", settings(S2_LIGHT, keyboard=True))
+    write("G11FrameWords.dc.html", frame_words(S2_LIGHT))
+    write("G12Archive.dc.html", archive(S2_LIGHT))
+    write("G13Desk.dc.html", desk(S2_LIGHT))

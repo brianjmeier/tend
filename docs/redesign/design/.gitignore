@@ -1,3 +1,4 @@
 *.dc.html
 *.png
 __pycache__/
+img-gaps/
