@@ -17,7 +17,7 @@ import { parseControl, type RelayControl } from "../relay/frames"
 
 import { createFrameAnswerer, type FrameOut } from "./answer-frames"
 import { type HomeLinkTimers, systemHomeLinkTimers } from "./home-link-timers"
-import { decodePlain, encodePlainChunk, encodePlainControl, homeSeal, type Seal, type SealKey } from "./seal"
+import { encodePlainChunk, encodePlainControl, homeSeal, readSealed, type Seal, type SealKey } from "./seal"
 
 /** The pipe's first frame did not open — not a hello, or another home's. */
 export const SEAL_REFUSED_CODE = 4403
@@ -148,21 +148,14 @@ export const openSealedDoor = (options: {
       if (!options.send(outcome.welcome)) gone = true
       return
     }
-    let plain: Uint8Array
-    try {
-      plain = await seal.open(bytes)
-    } catch (error) {
-      finish(SEAL_BROKEN_CODE, error instanceof Error ? error.message : "the seal is broken")
+    const read = await readSealed(seal, bytes)
+    if (read.kind === "broken") {
+      finish(SEAL_BROKEN_CODE, read.why)
       return
     }
     if (gone) return
-    const frame = decodePlain(plain)
-    if (frame === undefined) {
-      finish(SEAL_BROKEN_CODE, "a frame that is not one")
-      return
-    }
-    if (frame.kind === "control") {
-      const control = parseControl(frame.text)
+    if (read.frame.kind === "control") {
+      const control = parseControl(read.frame.text)
       if (control === undefined) {
         finish(SEAL_BROKEN_CODE, "a control that is not one")
         return

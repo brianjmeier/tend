@@ -802,6 +802,14 @@ export const runRelaySuite = (
       expect((await phone.closed).code).toBe(4502)
     })
 
+    test("a home's ping is answered with a pong — its own heartbeat, on either runtime", async () => {
+      const relay = await relayOn()
+      const it = await home(relay, HOME_A, "a-secret-long-enough", () => ({ status: 200 }))
+      it.socket.send(JSON.stringify({ t: "ping", nonce: 7 } satisfies RelayControl))
+      await until(() => it.controls.some((control) => control.t === "pong"))
+      expect(it.controls.filter((control) => control.t === "pong")).toEqual([{ t: "pong", nonce: 7 }])
+    })
+
     test("the first frame must be auth", async () => {
       const relay = await relayOn()
       const socket = new WebSocket(`${relay.wsUrl}/hosts`)

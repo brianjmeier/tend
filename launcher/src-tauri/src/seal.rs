@@ -43,31 +43,14 @@ impl std::error::Error for SealBroken {}
 
 const BASE32: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
 
-pub fn base32_encode(bytes: &[u8]) -> String {
-    let mut bits = 0u32;
-    let mut value = 0u32;
-    let mut out = String::new();
-    for &byte in bytes {
-        value = (value << 8) | byte as u32;
-        bits += 8;
-        while bits >= 5 {
-            out.push(BASE32[((value >> (bits - 5)) & 31) as usize] as char);
-            bits -= 5;
-        }
-    }
-    if bits > 0 {
-        out.push(BASE32[((value << (5 - bits)) & 31) as usize] as char);
-    }
-    out
-}
-
+/// The phone only ever reads a fingerprint — the QR carries the home's.
 pub fn base32_decode(text: &str) -> Option<Vec<u8>> {
     let mut bits = 0u32;
     let mut value = 0u32;
     let mut out = Vec::new();
     for letter in text.bytes() {
         let index = BASE32.iter().position(|&b| b == letter)? as u32;
-        value = ((value << 5) | index) & 0xffff_ffff;
+        value = (value << 5) | index;
         bits += 5;
         if bits >= 8 {
             out.push(((value >> (bits - 8)) & 255) as u8);
@@ -78,15 +61,7 @@ pub fn base32_decode(text: &str) -> Option<Vec<u8>> {
 }
 
 fn fingerprint_bytes(point: &[u8]) -> [u8; FINGERPRINT_BYTES] {
-    let digest = Sha256::digest(point);
-    let mut out = [0u8; FINGERPRINT_BYTES];
-    out.copy_from_slice(&digest[..FINGERPRINT_BYTES]);
-    out
-}
-
-/// The fingerprint as a QR carries it, for a raw uncompressed point.
-pub fn fingerprint_of(point: &[u8]) -> String {
-    base32_encode(&fingerprint_bytes(point))
+    Sha256::digest(point)[..FINGERPRINT_BYTES].try_into().expect("a digest is longer than a fingerprint")
 }
 
 fn nonce_for(counter: u64) -> [u8; 12] {
@@ -147,9 +122,9 @@ pub struct PhoneHello {
 
 impl PhoneHello {
     pub fn new(fingerprint: &str) -> Result<Self, SealBroken> {
-        let expected = base32_decode(fingerprint)
+        let expected: [u8; FINGERPRINT_BYTES] = base32_decode(fingerprint)
             .filter(|_| fingerprint.len() == 32)
-            .filter(|bytes| bytes.len() == FINGERPRINT_BYTES)
+            .and_then(|bytes| bytes.try_into().ok())
             .ok_or_else(|| SealBroken("that is not a home's fingerprint".into()))?;
         let ephemeral = EphemeralSecret::random(&mut OsRng);
         let point = ephemeral.public_key().to_encoded_point(false);
@@ -157,9 +132,7 @@ impl PhoneHello {
         hello.push(SEAL_VERSION);
         hello.extend_from_slice(point.as_bytes());
         hello.extend_from_slice(&expected);
-        let mut fixed = [0u8; FINGERPRINT_BYTES];
-        fixed.copy_from_slice(&expected);
-        Ok(Self { ephemeral, hello, expected: fixed })
+        Ok(Self { ephemeral, hello, expected })
     }
 
     pub fn hello(&self) -> &[u8] {
@@ -229,11 +202,12 @@ pub fn encode_control(text: &str) -> Vec<u8> {
 }
 
 pub fn decode_plain(frame: &[u8]) -> Option<Plain<'_>> {
-    match frame.first()? {
-        &KIND_CONTROL => std::str::from_utf8(&frame[1..]).ok().map(Plain::Control),
-        &KIND_CHUNK if frame.len() >= 5 => {
-            let id = u32::from_be_bytes([frame[1], frame[2], frame[3], frame[4]]);
-            Some(Plain::Chunk { id, data: &frame[5..] })
+    let (&kind, rest) = frame.split_first()?;
+    match kind {
+        KIND_CONTROL => std::str::from_utf8(rest).ok().map(Plain::Control),
+        KIND_CHUNK if rest.len() >= 4 => {
+            let (id, data) = rest.split_at(4);
+            Some(Plain::Chunk { id: u32::from_be_bytes(id.try_into().ok()?), data })
         }
         _ => None,
     }
@@ -242,6 +216,25 @@ pub fn decode_plain(frame: &[u8]) -> Option<Plain<'_>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /* Nothing on the phone encodes a fingerprint; this encoder proves the decoder. */
+    fn base32_encode(bytes: &[u8]) -> String {
+        let mut bits = 0u32;
+        let mut value = 0u32;
+        let mut out = String::new();
+        for &byte in bytes {
+            value = (value << 8) | byte as u32;
+            bits += 8;
+            while bits >= 5 {
+                out.push(BASE32[((value >> (bits - 5)) & 31) as usize] as char);
+                bits -= 5;
+            }
+        }
+        if bits > 0 {
+            out.push(BASE32[((value << (5 - bits)) & 31) as usize] as char);
+        }
+        out
+    }
 
     #[test]
     fn base32_round_trips_and_refuses_strangers() {

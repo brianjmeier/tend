@@ -72,18 +72,24 @@ export class TendRelayDoor extends DurableObject<Env> {
     this.pipes = state.pipes
   }
 
+  /** A door only a WebSocket may enter: the object keeps the server half
+   *  (so it survives a nap) and the client half goes back with the 101. */
+  private upgrade(request: Request, refusal: string, opened: (server: WebSocket) => void): Response {
+    if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+      return new Response(refusal, { status: 426 })
+    }
+    const pair = new WebSocketPair()
+    this.ctx.acceptWebSocket(pair[1])
+    opened(pair[1])
+    return new Response(null, { status: 101, webSocket: pair[0] })
+  }
+
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url)
     if (url.pathname === RELAY_HOSTS_PATH) {
-      if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
-        return new Response("a home dials this door with a WebSocket", { status: 426 })
-      }
-      const pair = new WebSocketPair()
-      const [client, server] = [pair[0], pair[1]]
-      this.ctx.acceptWebSocket(server)
-      const session = this.core.homeOpened(server, request)
-      this.sessions.set(server, session)
-      return new Response(null, { status: 101, webSocket: client })
+      return this.upgrade(request, "a home dials this door with a WebSocket", (server) => {
+        this.sessions.set(server, this.core.homeOpened(server, request))
+      })
     }
     if (url.pathname === "/" || url.pathname === "/health") {
       return Response.json(
@@ -108,24 +114,17 @@ export class TendRelayDoor extends DurableObject<Env> {
     const route = this.core.routeOf(request)
     if (route === undefined) return new Response(null, { status: 404 })
     if (this.core.isPipeRoute(route)) {
-      if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
-        return new Response("a phone opens a pipe with a WebSocket", { status: 426 })
-      }
-      const pair = new WebSocketPair()
-      const [client, server] = [pair[0], pair[1]]
-      this.ctx.acceptWebSocket(server)
-      const opened = this.core.pipeOpened(server, route)
-      if ("refused" in opened) {
-        server.close(opened.refused, opened.reason)
-      } else {
-        rememberWorkerPipe(server, opened)
-        this.pipes.set(server, opened)
-      }
-      return new Response(null, { status: 101, webSocket: client })
+      return this.upgrade(request, "a phone opens a pipe with a WebSocket", (server) => {
+        const pipe = this.core.pipeOpened(server, route)
+        if ("refused" in pipe) {
+          server.close(pipe.refused, pipe.reason)
+          return
+        }
+        rememberWorkerPipe(server, pipe)
+        this.pipes.set(server, pipe)
+      })
     }
-    const address =
-      request.headers.get("cf-connecting-ip") ??
-      "unknown"
+    const address = request.headers.get("cf-connecting-ip") ?? "unknown"
     const ticket = request.headers.get(TICKET_HEADER) ?? undefined
     return this.core.carry(request, route, address, ticket)
   }

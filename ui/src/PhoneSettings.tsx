@@ -3,9 +3,10 @@
  * hand on the daemon's phone gateway. One switch, one line for the link the
  * phone reaches this Mac through, the pairing code beside its QR, and the
  * devices that hold a credential — each with its Revoke behind one confirm
- * (h8). Every verb answers the whole status, so the section is only ever a
- * redraw of what the daemon last said. Kit pieces and utilities; not drawn
- * (ledger 31).
+ * (h8). Beneath them the two settings a person has here: which relay to
+ * dial, and a new seal key. Every verb answers the whole status, so the
+ * section is only ever a redraw of what the daemon last said. Kit pieces
+ * and utilities; not drawn (ledger 31).
  */
 
 import qrcode from "qrcode-generator"
@@ -100,6 +101,49 @@ export function LinkLine({
 
 /** Every paired phone pinned the key: the sentence asked before a new one. */
 export const NEW_KEY_SENTENCE = "Every paired phone will need to scan again."
+
+type KeyLineProps = {
+  /** The seal key's fingerprint — what a phone pins this Mac by. */
+  readonly fingerprint: string
+  readonly busy: boolean
+  readonly asking: boolean
+  readonly onAsk: (asking: boolean) => void
+  readonly onRekey: () => void
+}
+
+/** The key this Mac is known by, and the one question asked before it is
+ *  replaced — a new key unpairs every phone, so it is never a bare press. */
+function KeyLine({ fingerprint, busy, asking, onAsk, onRekey }: KeyLineProps) {
+  if (asking) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 font-mono text-fact text-ink" role="group" aria-label="New key">
+        <span>{NEW_KEY_SENTENCE}</span>
+        <Press
+          kind="quiet"
+          size="sm"
+          disabled={busy}
+          onClick={() => {
+            onAsk(false)
+            onRekey()
+          }}
+        >
+          New key
+        </Press>
+        <Press kind="quiet" size="sm" onClick={() => onAsk(false)}>
+          Keep it
+        </Press>
+      </div>
+    )
+  }
+  return (
+    <div className="flex items-center gap-3 font-mono text-fact text-muted">
+      <span data-fingerprint>key {fingerprint.slice(0, 8)}…</span>
+      <Press kind="quiet" size="sm" disabled={busy} onClick={() => onAsk(true)}>
+        New key…
+      </Press>
+    </div>
+  )
+}
 
 export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }) {
   const [status, setStatus] = useState<TendGatewayStatus | null>(null)
@@ -260,31 +304,15 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
           </span>
         </label>
       )}
-      {status === null || status.fingerprint === null ? null : askingNewKey ? (
-        <div className="flex flex-wrap items-center gap-3 font-mono text-fact text-ink" role="group" aria-label="New key">
-          <span>{NEW_KEY_SENTENCE}</span>
-          <Press
-            kind="quiet"
-            size="sm"
-            disabled={busy !== null}
-            onClick={() => {
-              setAskingNewKey(false)
-              run("other", () => gateway.rekey())
-            }}
-          >
-            New key
-          </Press>
-          <Press kind="quiet" size="sm" onClick={() => setAskingNewKey(false)}>
-            Keep it
-          </Press>
-        </div>
-      ) : (
-        <div className="flex items-center gap-3 font-mono text-fact text-muted">
-          <span data-fingerprint>key {status.fingerprint.slice(0, 8)}…</span>
-          <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => setAskingNewKey(true)}>
-            New key…
-          </Press>
-        </div>
+      {status === null || status.fingerprint === null ? null : (
+        <KeyLine
+          fingerprint={status.fingerprint}
+          busy={busy !== null}
+          asking={askingNewKey}
+          onAsk={setAskingNewKey}
+          onRekey={() => run("other", () => gateway.rekey())}
+        />
+
       )}
       {issue === null ? null : <Banner tone="lost">{issue}</Banner>}
       {revoking === null ? null : (

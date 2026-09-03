@@ -80,6 +80,10 @@ type Pending = {
 /** A phone's end of a pipe, whichever runtime holds it. */
 export type PipeSocket = {
   send(data: Uint8Array): unknown
+  /** Bytes the phone has not read yet, where the runtime knows (Bun). A
+   *  phone that stops reading is cut off before the socket's own limit
+   *  can drop or mangle frames. */
+  getBufferedAmount?(): number
   close(code?: number, reason?: string): void
 }
 
@@ -390,13 +394,25 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     return undefined
   }
 
+  /** This answer is over: it leaves the home, its ticket is forgotten, and
+   *  a phone still waiting for the head hears 502. Undefined when the
+   *  answer was already over — every ending lands exactly once; the caller
+   *  says what becomes of the stream. */
+  const finishPending = (home: Home, id: number): Pending | undefined => {
+    const pending = home.pending.get(id)
+    if (pending === undefined) return undefined
+    home.pending.delete(id)
+    if (pending.ticket !== undefined) tickets.delete(pending.ticket)
+    if (pending.done) return undefined
+    pending.done = true
+    if (!pending.headArrived) pending.headOut(502, {})
+    return pending
+  }
+
   const failPending = (home: Home, reason: string) => {
-    for (const [, pending] of home.pending) {
-      if (pending.ticket !== undefined) tickets.delete(pending.ticket)
-      if (pending.done) continue
-      pending.done = true
-      if (!pending.headArrived) pending.headOut(502, {})
-      endStream(pending.controller, reason)
+    for (const [id] of home.pending) {
+      const pending = finishPending(home, id)
+      if (pending !== undefined) endStream(pending.controller, reason)
     }
     home.pending.clear()
   }
@@ -482,10 +498,8 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     } catch {
       body = undefined
     }
-    const typed = typeof (body as { code?: unknown } | undefined)?.code === "string"
-      ? ((body as { code: string }).code)
-      : undefined
-    const normalized = typed?.toUpperCase().replace(/[^A-Z0-9]/g, "") ?? ""
+    const typed = (body as { code?: unknown } | undefined)?.code
+    const normalized = typeof typed === "string" ? typed.toUpperCase().replace(/[^A-Z0-9]/g, "") : ""
     if (normalized.length !== 8) {
       return Response.json(
         { error: { code: "code-unknown", message: "That is not a Tend code." } },
@@ -802,10 +816,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     const hangUp = () => {
       /* The phone hung up: the home stops answering this one. */
       if (ticket !== undefined) tickets.delete(ticket)
-      if (pending.done) return
-      pending.done = true
-      home.pending.delete(id)
-      if (!pending.headArrived) pending.headOut(502, {})
+      if (finishPending(home, id) === undefined) return
       home.socket.send(JSON.stringify({ t: "abort", id } satisfies RelayControl))
       endStream(pending.controller, "the phone hung up")
     }
@@ -1410,15 +1421,9 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
             malformedHomeFrame()
             return
           }
-          const pending = home.pending.get(control.id)
-          if (pending === undefined) return
-          home.pending.delete(control.id)
-          if (pending.ticket !== undefined) tickets.delete(pending.ticket)
-          if (pending.done) return
-          pending.done = true
-          if (!pending.headArrived) pending.headOut(502, {})
+          const pending = finishPending(home, control.id)
           try {
-            pending.controller?.close()
+            pending?.controller?.close()
           } catch {
             /* the phone left first */
           }
@@ -1429,14 +1434,8 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
             malformedHomeFrame()
             return
           }
-          const pending = home.pending.get(control.id)
-          if (pending === undefined) return
-          home.pending.delete(control.id)
-          if (pending.ticket !== undefined) tickets.delete(pending.ticket)
-          if (pending.done) return
-          pending.done = true
-          if (!pending.headArrived) pending.headOut(502, {})
-          endStream(pending.controller, "the home aborted the answer")
+          const pending = finishPending(home, control.id)
+          if (pending !== undefined) endStream(pending.controller, "the home aborted the answer")
           return
         }
         case "pipe-close": {
@@ -1521,6 +1520,22 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         if (chunk === undefined) return
         const phone = home.pipes.get(chunk.id)
         if (phone !== undefined) {
+          if ((phone.getBufferedAmount?.() ?? 0) > RELAY_ANSWER_BUFFER_BOUND) {
+            /* The phone is not reading: this pipe is dropped, the home's
+               socket stays free for its other phones. */
+            home.pipes.delete(chunk.id)
+            try {
+              phone.close(4413, "the phone stopped reading")
+            } catch {
+              /* already gone */
+            }
+            try {
+              home.socket.send(JSON.stringify({ t: "pipe-close", id: chunk.id } satisfies RelayControl))
+            } catch {
+              /* closing */
+            }
+            return
+          }
           /* A pipe's frame: to the phone, unread. */
           try {
             phone.send(chunk.data)
@@ -1539,10 +1554,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         if ((pending.controller.desiredSize ?? 0) < 0) {
           /* The phone is not reading: this answer is dropped, the socket
              stays free for the home's other phones. */
-          pending.done = true
-          home.pending.delete(chunk.id)
-          if (pending.ticket !== undefined) tickets.delete(pending.ticket)
-          if (!pending.headArrived) pending.headOut(502, {})
+          finishPending(home, chunk.id)
           home.socket.send(JSON.stringify({ t: "abort", id: chunk.id } satisfies RelayControl))
           endStream(pending.controller, "the phone stopped reading")
         }

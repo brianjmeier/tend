@@ -12,15 +12,17 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
 
 use base64::Engine;
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
+use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, oneshot};
-use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::{protocol::CloseFrame, Message};
 
-use crate::seal::{decode_plain, encode_control, Opener, PhoneHello, Plain, SealBroken, Sealer};
+use crate::seal::{decode_plain, encode_control, PhoneHello, Plain, SealBroken};
 
 #[derive(Debug)]
 pub enum LineError {
@@ -46,11 +48,49 @@ impl std::fmt::Display for LineError {
 
 impl std::error::Error for LineError {}
 
-/// An answer's head; the body follows on `body` until it closes.
+/// An answer's head; the body follows on `body` until it ends.
 pub struct LineResponse {
     pub status: u16,
     pub headers: Vec<(String, String)>,
-    pub body: mpsc::Receiver<Result<Bytes, LineError>>,
+    pub body: LineBody,
+}
+
+/// An answer's chunks, and the line's way to stop them. Dropped before the
+/// answer ended — the webview navigated away, or the socket went — the home
+/// is told to stop sending it rather than talking to nobody.
+pub struct LineBody {
+    id: u32,
+    chunks: mpsc::Receiver<Result<Bytes, LineError>>,
+    shared: Arc<Shared>,
+    out: mpsc::Sender<Vec<u8>>,
+}
+
+impl LineBody {
+    /// The next chunk, the way a stream polls: `None` once the answer is over.
+    pub fn poll_chunk(&mut self, cx: &mut Context<'_>) -> Poll<Option<Result<Bytes, LineError>>> {
+        self.chunks.poll_recv(cx)
+    }
+}
+
+impl Drop for LineBody {
+    fn drop(&mut self) {
+        stop_answer(&self.shared, &self.out, self.id);
+    }
+}
+
+/// Forget one answer and tell the home to stop sending it. A no-op once the
+/// flight is gone — the answer ended, or the whole line did.
+fn stop_answer(shared: &Shared, out: &mpsc::Sender<Vec<u8>>, id: u32) {
+    if shared.pending.lock().unwrap().remove(&id).is_none() {
+        return;
+    }
+    let out = out.clone();
+    let frame = encode_control(&json!({ "t": "abort", "id": id }).to_string());
+    /* A body is dropped wherever its reader lives, and dropping may not
+       block: the frame leaves on a task of its own. */
+    tokio::spawn(async move {
+        let _ = out.send(frame).await;
+    });
 }
 
 struct Pending {
@@ -65,7 +105,7 @@ struct Shared {
 }
 
 impl Shared {
-    fn fail_all(&self, error: &dyn Fn() -> LineError) {
+    fn fail_all(&self, error: impl Fn() -> LineError) {
         let flights: Vec<Pending> = self.pending.lock().unwrap().drain().map(|(_, p)| p).collect();
         for flight in flights {
             if let Some(head) = flight.head {
@@ -76,6 +116,18 @@ impl Shared {
             }
         }
     }
+
+    /// The reader saw the line end: remember how, and fail every answer in flight.
+    fn ended(&self, code: u16, reason: String) {
+        self.dead.store(true, Ordering::SeqCst);
+        *self.end.lock().unwrap() = Some((code, reason.clone()));
+        self.fail_all(|| LineError::Closed { code, reason: reason.clone() });
+    }
+}
+
+/// A close frame's code and reason; 1005 is "closed without one".
+fn end_of(frame: Option<CloseFrame>) -> (u16, String) {
+    frame.map(|f| (u16::from(f.code), f.reason.to_string())).unwrap_or((1005, String::new()))
 }
 
 pub struct SealedLine {
@@ -107,9 +159,7 @@ impl SealedLine {
             match next {
                 Some(Ok(Message::Binary(bytes))) => break bytes,
                 Some(Ok(Message::Close(frame))) => {
-                    let (code, reason) = frame
-                        .map(|f| (u16::from(f.code), f.reason.to_string()))
-                        .unwrap_or((1005, String::new()));
+                    let (code, reason) = end_of(frame);
                     return Err(LineError::Closed { code, reason });
                 }
                 Some(Ok(Message::Ping(_))) | Some(Ok(Message::Pong(_))) => continue,
@@ -168,8 +218,17 @@ impl SealedLine {
                                         .unwrap()
                                         .get(&id)
                                         .and_then(|p| p.body.clone());
+                                    /* Never waited on: one answer nobody reads
+                                       must not stall the line for the others. */
                                     if let Some(sender) = sender {
-                                        let _ = sender.send(Ok(Bytes::copy_from_slice(data))).await;
+                                        match sender.try_send(Ok(Bytes::copy_from_slice(data))) {
+                                            Ok(()) => {}
+                                            Err(TrySendError::Full(_)) => stop_answer(&shared, &out, id),
+                                            /* The reader left; its body's drop said so already. */
+                                            Err(TrySendError::Closed(_)) => {
+                                                shared.pending.lock().unwrap().remove(&id);
+                                            }
+                                        }
                                     }
                                 }
                                 None => {
@@ -179,9 +238,7 @@ impl SealedLine {
                             }
                         }
                         Ok(Message::Close(frame)) => {
-                            end = frame
-                                .map(|f| (u16::from(f.code), f.reason.to_string()))
-                                .unwrap_or((1005, String::new()));
+                            end = end_of(frame);
                             break;
                         }
                         Ok(_) => continue,
@@ -191,10 +248,8 @@ impl SealedLine {
                         }
                     }
                 }
-                shared.dead.store(true, Ordering::SeqCst);
-                *shared.end.lock().unwrap() = Some(end.clone());
                 let (code, reason) = end;
-                shared.fail_all(&|| LineError::Closed { code, reason: reason.clone() });
+                shared.ended(code, reason);
             })
         };
 
@@ -248,17 +303,11 @@ impl SealedLine {
         }
     }
 
-    /// The other end of an answer's body went away: the home stops.
-    pub async fn abort(&self, id: u32) {
-        self.shared.pending.lock().unwrap().remove(&id);
-        let _ = self.out.send(encode_control(&json!({ "t": "abort", "id": id }).to_string())).await;
-    }
-
     pub fn close(&self) {
         self.reader.abort();
         self.writer.abort();
         self.shared.dead.store(true, Ordering::SeqCst);
-        self.shared.fail_all(&|| LineError::Closed { code: 1000, reason: "the phone hung up".into() });
+        self.shared.fail_all(|| LineError::Closed { code: 1000, reason: "the phone hung up".into() });
     }
 }
 
@@ -269,8 +318,12 @@ impl Drop for SealedLine {
     }
 }
 
-/// Body chunks a slow reader may leave unread before the home is told to stop.
-const BODY_BUFFER: usize = 64;
+/// Chunks a slow reader may leave unread — a count, not the relay's byte bound;
+/// the loopback socket's kernel buffer is the real backpressure, and 512 is past
+/// any stutter a live webview makes. Past it the answer is dropped and the home
+/// told to stop (`RELAY_ANSWER_BUFFER_BOUND`'s posture), so one webview that
+/// stopped reading never pins the line.
+const BODY_BUFFER: usize = 512;
 
 /// The keeper of a line: which doors to try and which home to expect, and
 /// the line itself, redialed whenever a request finds it dead. This is the
@@ -321,7 +374,7 @@ impl LineKeeper {
     }
 }
 
-fn hear(shared: &Arc<Shared>, _out: &mpsc::Sender<Vec<u8>>, text: &str) {
+fn hear(shared: &Arc<Shared>, out: &mpsc::Sender<Vec<u8>>, text: &str) {
     let control: Value = match serde_json::from_str(text) {
         Ok(value) => value,
         Err(_) => return,
@@ -346,9 +399,13 @@ fn hear(shared: &Arc<Shared>, _out: &mpsc::Sender<Vec<u8>>, text: &str) {
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
-            let (body_tx, body_rx) = mpsc::channel(BODY_BUFFER);
+            let (body_tx, chunks) = mpsc::channel(BODY_BUFFER);
             flight.body = Some(body_tx);
-            let _ = head.send(Ok(LineResponse { status, headers, body: body_rx }));
+            let body = LineBody { id, chunks, shared: shared.clone(), out: out.clone() };
+            /* The lock goes before the head does: a head nobody is waiting for
+               drops the body, and that drop wants this same lock. */
+            drop(pending);
+            let _ = head.send(Ok(LineResponse { status, headers, body }));
         }
         "end" => {
             if let Some(flight) = pending.remove(&id) {

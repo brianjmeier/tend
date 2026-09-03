@@ -46,6 +46,27 @@ const answer = async (request: Request): Promise<Response> => {
       { headers: { "content-type": "application/x-ndjson" } },
     )
   }
+  if (url.pathname === "/v1/flood") {
+    /* More chunks than the door will hold, then a wait: the buffer overfills
+       and the answer stays open, so a cancel still counts. Small chunks and a
+       fixed count on purpose — the door's buffer is a chunk count, so a few
+       megabytes fill it, and a real flood would only measure the socket. */
+    let sent = 0
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          if (sent >= 1024) return await new Promise<void>(() => {})
+          sent += 1
+          controller.enqueue(new Uint8Array(4 * 1024))
+          if (sent % 32 === 0) await Bun.sleep(0)
+        },
+        cancel() {
+          aborted += 1
+        },
+      }),
+      { headers: { "content-type": "application/octet-stream" } },
+    )
+  }
   if (url.pathname === "/v1/aborted") return Response.json({ aborted })
   if (url.pathname === "/v1/nothing") return new Response(null, { status: 204 })
   if (url.pathname === "/") return new Response("<html><body>Tend on a phone</body></html>", { headers: { "content-type": "text/html" } })
@@ -73,6 +94,9 @@ const server = Bun.serve<Data>({
           ws.send(bytes)
           return true
         },
+        /* What the socket still holds, so the door paces itself the way the
+           arm's does rather than piling an answer into a slow line. */
+        buffered: () => ws.getBufferedAmount(),
         close: (code, reason) => ws.close(code, reason),
       })
     },

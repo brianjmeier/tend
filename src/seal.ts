@@ -368,3 +368,21 @@ export const decodePlain = (frame: Uint8Array): PlainFrame | undefined => {
   }
   return undefined
 }
+
+export type SealedRead =
+  | { readonly kind: "frame"; readonly frame: PlainFrame }
+  /** The line ends: the seal would not open it, or what opened is not a
+   *  frame. Both ends say the same thing, so it is said once. */
+  | { readonly kind: "broken"; readonly why: string }
+
+/** Open the next frame from the other end and read what rides inside. */
+export const readSealed = async (seal: Seal, sealed: Uint8Array): Promise<SealedRead> => {
+  let plain: Uint8Array
+  try {
+    plain = await seal.open(sealed)
+  } catch (error) {
+    return { kind: "broken", why: error instanceof Error ? error.message : "the seal is broken" }
+  }
+  const frame = decodePlain(plain)
+  return frame === undefined ? { kind: "broken", why: "a frame that is not one" } : { kind: "frame", frame }
+}

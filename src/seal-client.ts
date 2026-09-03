@@ -20,7 +20,7 @@
 
 import { encodeBase64, parseControl, type RelayControl } from "../relay/frames"
 
-import { decodePlain, encodePlainControl, phoneHello, type Seal, SealBroken } from "./seal"
+import { encodePlainControl, phoneHello, readSealed, type Seal } from "./seal"
 
 export const SEAL_HANDSHAKE_TIMEOUT_MS = 10_000
 
@@ -73,6 +73,9 @@ type Pending = {
   done: boolean
 }
 
+const abortFrame = (id: number): Uint8Array =>
+  encodePlainControl(JSON.stringify({ t: "abort", id } satisfies RelayControl))
+
 export const openSealedLine = async (options: {
   socket: SealSocket
   fingerprint: string
@@ -101,18 +104,36 @@ export const openSealedLine = async (options: {
   let welcome: ((bytes: Uint8Array) => void) | undefined
   let failHandshake: ((error: Error) => void) | undefined
 
-  const failAll = (error: Error) => {
-    for (const [, flight] of pending) {
-      if (flight.done) continue
-      flight.done = true
-      if (!flight.headArrived) flight.fail(error)
-      try {
-        flight.controller?.error(error)
-      } catch {
-        /* already closed */
-      }
+  /** This request is over. False when it already was — every ending is
+   *  told to whoever is waiting exactly once. */
+  const finish = (id: number, flight: Pending): boolean => {
+    if (flight.done) return false
+    flight.done = true
+    pending.delete(id)
+    return true
+  }
+
+  const failFlight = (id: number, flight: Pending, error: Error) => {
+    if (!finish(id, flight)) return
+    if (!flight.headArrived) flight.fail(error)
+    try {
+      flight.controller?.error(error)
+    } catch {
+      /* already closed */
     }
+  }
+
+  const failAll = (error: Error) => {
+    for (const [id, flight] of pending) failFlight(id, flight, error)
     pending.clear()
+  }
+
+  const hangUp = (code: number, reason: string) => {
+    try {
+      socket.close(code, reason)
+    } catch {
+      /* already gone */
+    }
   }
 
   const end = (code: number, reason: string) => {
@@ -137,11 +158,7 @@ export const openSealedLine = async (options: {
       try {
         socket.send(await line.seal(plain))
       } catch {
-        try {
-          socket.close(4400, "the seal is broken")
-        } catch {
-          /* already gone */
-        }
+        hangUp(4400, "the seal is broken")
       }
     })
   }
@@ -154,7 +171,7 @@ export const openSealedLine = async (options: {
     switch (control.t) {
       case "res": {
         if (typeof control.status !== "number" || typeof control.headers !== "object" || control.headers === null) {
-          socket.close(4400, "a head that is not one")
+          hangUp(4400, "a head that is not one")
           return
         }
         flight.headArrived = true
@@ -163,8 +180,7 @@ export const openSealedLine = async (options: {
           if (typeof value === "string") headers.append(key, value)
         }
         if (BODILESS.has(control.status)) {
-          flight.done = true
-          pending.delete(id)
+          finish(id, flight)
           flight.head(new Response(null, { status: control.status, headers }))
           return
         }
@@ -173,18 +189,14 @@ export const openSealedLine = async (options: {
             flight.controller = controller
           },
           cancel() {
-            if (flight.done) return
-            flight.done = true
-            pending.delete(id)
-            send(encodePlainControl(JSON.stringify({ t: "abort", id } satisfies RelayControl)))
+            if (finish(id, flight)) send(abortFrame(id))
           },
         })
         flight.head(new Response(body, { status: control.status, headers }))
         return
       }
       case "end":
-        flight.done = true
-        pending.delete(id)
+        finish(id, flight)
         if (!flight.headArrived) flight.fail(new Error("The answer ended before its head."))
         try {
           flight.controller?.close()
@@ -193,14 +205,7 @@ export const openSealedLine = async (options: {
         }
         return
       case "abort":
-        flight.done = true
-        pending.delete(id)
-        if (!flight.headArrived) flight.fail(new Error("The home aborted the answer."))
-        try {
-          flight.controller?.error(new Error("The home aborted the answer."))
-        } catch {
-          /* already closed */
-        }
+        failFlight(id, flight, new Error("The home aborted the answer."))
         return
       default:
         return
@@ -213,22 +218,16 @@ export const openSealedLine = async (options: {
       welcome?.(bytes)
       return
     }
-    let plain: Uint8Array
-    try {
-      plain = await seal.open(bytes)
-    } catch (error) {
-      socket.close(4400, error instanceof SealBroken ? error.message : "the seal is broken")
+    const read = await readSealed(seal, bytes)
+    if (read.kind === "broken") {
+      hangUp(4400, read.why)
       return
     }
-    const frame = decodePlain(plain)
-    if (frame === undefined) {
-      socket.close(4400, "a frame that is not one")
-      return
-    }
+    const frame = read.frame
     if (frame.kind === "control") {
       const control = parseControl(frame.text)
       if (control === undefined) {
-        socket.close(4400, "a control that is not one")
+        hangUp(4400, "a control that is not one")
         return
       }
       hear(control)
@@ -246,7 +245,7 @@ export const openSealedLine = async (options: {
   socket.addEventListener("message", (event) => {
     const bytes = bytesOf(event.data)
     if (bytes === undefined) {
-      socket.close(4400, "a pipe carries bytes")
+      hangUp(4400, "a pipe carries bytes")
       return
     }
     receiving = receiving.then(() => open(bytes)).catch(() => {})
@@ -258,11 +257,7 @@ export const openSealedLine = async (options: {
     failHandshake = reject
     const timer = timers.setTimeout(() => {
       reject(new Error("The home did not answer the hello in time."))
-      try {
-        socket.close(4408, "handshake timeout")
-      } catch {
-        /* already gone */
-      }
+      hangUp(4408, "handshake timeout")
     }, options.handshakeTimeoutMs ?? SEAL_HANDSHAKE_TIMEOUT_MS)
     welcome = (bytes) => {
       welcome = undefined
@@ -275,11 +270,7 @@ export const openSealedLine = async (options: {
         (error: unknown) => {
           timers.clearTimeout(timer)
           reject(error instanceof Error ? error : new Error(String(error)))
-          try {
-            socket.close(4403, "the welcome is not this home's")
-          } catch {
-            /* already gone */
-          }
+          hangUp(4403, "the welcome is not this home's")
         },
       )
     }
@@ -323,25 +314,13 @@ export const openSealedLine = async (options: {
         )
         init.signal?.addEventListener("abort", () => {
           if (flight.done) return
-          flight.done = true
-          pending.delete(id)
-          send(encodePlainControl(JSON.stringify({ t: "abort", id } satisfies RelayControl)))
-          const error = new Error("The request was aborted.")
-          if (!flight.headArrived) reject(error)
-          try {
-            flight.controller?.error(error)
-          } catch {
-            /* already closed */
-          }
+          send(abortFrame(id))
+          failFlight(id, flight, new Error("The request was aborted."))
         })
       })
     },
     close: () => {
-      try {
-        socket.close(1000, "the phone hung up")
-      } catch {
-        /* already gone */
-      }
+      hangUp(1000, "the phone hung up")
       end(1000, "the phone hung up")
     },
     closed,

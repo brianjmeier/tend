@@ -42,9 +42,12 @@ const manualTimers = () => {
     timers,
     now: () => time,
     waits: () => pending.map((entry) => entry.ms),
+    /** Fires the timer due soonest — a heartbeat armed earlier but due
+     *  later never jumps the clock past a poll. */
     fire: () => {
-      const entry = pending.shift()
+      const entry = [...pending].sort((a, b) => a.due - b.due)[0]
       if (entry === undefined) return
+      pending.splice(pending.indexOf(entry), 1)
       time = entry.due
       entry.callback()
     },
@@ -328,7 +331,7 @@ describe("the home link", () => {
     relay.emit("message", {
       data: JSON.stringify({ t: "req", id: 9, method: "GET", path: "/v1/health", headers: {} }),
     })
-    await until(() => clock.waits().length > 0)
+    await until(() => clock.waits().some((wait) => wait < HOME_LINK_SEND_STALL_MS))
     bufferedAmount = 0
     clock.fire()
     await until(() => relay.sent.some((frame) => typeof frame === "string" && frame.includes('"t":"end"')))

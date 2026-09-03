@@ -66,8 +66,7 @@ fn http(address: &str, request: &str) -> (u16, String, String) {
     let body = if head.to_ascii_lowercase().contains("transfer-encoding: chunked") {
         let mut out = String::new();
         let mut rest = body;
-        loop {
-            let Some((size, after)) = rest.split_once("\r\n") else { break };
+        while let Some((size, after)) = rest.split_once("\r\n") {
             let size = usize::from_str_radix(size.trim(), 16).unwrap_or(0);
             if size == 0 {
                 break;
@@ -155,4 +154,73 @@ async fn the_door_redials_a_dropped_line_on_the_next_request() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     let (status, _, body) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
     assert_eq!(status, 502, "{body}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_webview_that_stops_reading_stops_the_home() {
+    let home = Home::start();
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
+    let door = proxy::open(keeper.clone()).await.unwrap();
+    let address = door.address.to_string();
+
+    /* An answer that never ends: read its first chunk, then walk away. */
+    let mut stream = TcpStream::connect(&address).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    stream
+        .write_all(format!("GET /v1/forever HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n").as_bytes())
+        .unwrap();
+    let mut seen = String::new();
+    while !seen.contains("first") {
+        let mut piece = [0u8; 256];
+        let read = stream.read(&mut piece).expect("the answer's first chunk");
+        assert!(read > 0, "the door closed before the first chunk: {seen:?}");
+        seen.push_str(&String::from_utf8_lossy(&piece[..read]));
+    }
+    drop(stream);
+
+    /* The home is told to stop, and cancels the stream it was serving. */
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        let (_, _, body) = http(&address, &format!("GET /v1/aborted HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+        let counted: serde_json::Value = serde_json::from_str(&body).unwrap();
+        if counted["aborted"] == 1 {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the home was never told to stop: {body}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_answer_nobody_reads_is_dropped_and_the_line_carries_on() {
+    let home = Home::start();
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
+    let door = proxy::open(keeper.clone()).await.unwrap();
+    let address = door.address.to_string();
+
+    /* Ask for a flood and never read a byte of it. The socket stays open the
+       whole way through: this must be the full buffer talking, not a body
+       dropped by a client that went away. */
+    let mut flood = TcpStream::connect(&address).unwrap();
+    flood
+        .write_all(format!("GET /v1/flood HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n").as_bytes())
+        .unwrap();
+
+    /* The buffer fills, that answer is dropped, and the home is told to stop.
+       Every poll below rides the same line the flood is on — a line that had
+       stalled could not answer them at all. */
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let (_, _, body) = http(&address, &format!("GET /v1/aborted HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+        let counted: serde_json::Value = serde_json::from_str(&body).unwrap();
+        if counted["aborted"] == 1 {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the flood was never stopped: {body}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    let (status, _, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 200);
+    drop(flood);
 }

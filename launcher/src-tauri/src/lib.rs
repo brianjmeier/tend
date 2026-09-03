@@ -46,6 +46,18 @@ fn take_opened_url(opened: State<'_, OpenedUrl>) -> Option<String> {
 #[derive(Default)]
 pub struct Held(tokio::sync::Mutex<Option<(Arc<line::LineKeeper>, proxy::LocalDoor)>>);
 
+impl Held {
+    /// Hold this line and door, closing whatever was held before.
+    async fn hold(&self, next: Option<(Arc<line::LineKeeper>, proxy::LocalDoor)>) {
+        let mut slot = self.0.lock().await;
+        if let Some((keeper, door)) = slot.take() {
+            door.close();
+            keeper.close().await;
+        }
+        *slot = next;
+    }
+}
+
 /// Keep a sealed line to the first of `lines` that answers under
 /// `fingerprint`, behind a local door. Answers the door's URL —
 /// `http://127.0.0.1:<port>/` — for the webview to navigate to. The first
@@ -57,12 +69,7 @@ async fn open_line(held: State<'_, Held>, lines: Vec<String>, fingerprint: Strin
     keeper.line().await.map_err(|error| error.to_string())?;
     let door = proxy::open(keeper.clone()).await.map_err(|error| error.to_string())?;
     let answer = door.url();
-    let mut slot = held.0.lock().await;
-    if let Some((old_keeper, old_door)) = slot.take() {
-        old_door.close();
-        old_keeper.close().await;
-    }
-    *slot = Some((keeper, door));
+    held.hold(Some((keeper, door))).await;
     Ok(answer)
 }
 
@@ -79,10 +86,7 @@ async fn line_alive(held: State<'_, Held>) -> Result<bool, String> {
 
 #[tauri::command]
 async fn close_line(held: State<'_, Held>) -> Result<(), String> {
-    if let Some((keeper, door)) = held.0.lock().await.take() {
-        door.close();
-        keeper.close().await;
-    }
+    held.hold(None).await;
     Ok(())
 }
 

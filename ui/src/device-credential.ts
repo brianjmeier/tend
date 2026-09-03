@@ -40,7 +40,8 @@ export type StoredDevice = {
 
 const SEAL_FINGERPRINT = /^[a-z2-7]{32}$/
 
-const homeOf = (parsed: Record<string, unknown>): { home: { fingerprint: string } } | Record<never, never> => {
+/** The home a stored record names — nothing at all when it names none. */
+const homeOf = (parsed: Record<string, unknown>): { home?: { readonly fingerprint: string } } => {
   const home = parsed.home as Record<string, unknown> | undefined
   return typeof home?.fingerprint === "string" && SEAL_FINGERPRINT.test(home.fingerprint)
     ? { home: { fingerprint: home.fingerprint } }

@@ -131,6 +131,12 @@ const expectFlag = (value: unknown, where: string): boolean => {
   return value
 }
 
+/** One of a closed set of words, as the wire spells them. */
+const expectKind = <Kind extends string>(value: unknown, kinds: readonly Kind[], where: string): Kind => {
+  if (!(kinds as readonly unknown[]).includes(value)) refuse(`${where} is unknown`)
+  return value as Kind
+}
+
 const expectKeys = (value: Record<string, unknown>, known: readonly string[], where: string) => {
   for (const key of Object.keys(value)) {
     if (!known.includes(key)) refuse(`${where} carries an unknown key "${key}"`)
@@ -140,15 +146,19 @@ const expectKeys = (value: Record<string, unknown>, known: readonly string[], wh
 const decodeAddress = (value: unknown, where: string): GatewayAddress => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   expectKeys(value, ["kind", "address"], where)
-  if (!(GATEWAY_ADDRESS_KINDS as readonly unknown[]).includes(value.kind)) refuse(`${where}.kind is unknown`)
-  return { kind: value.kind as GatewayAddress["kind"], address: expectText(value.address, `${where}.address`) }
+  return {
+    kind: expectKind(value.kind, GATEWAY_ADDRESS_KINDS, `${where}.kind`),
+    address: expectText(value.address, `${where}.address`),
+  }
 }
 
 const decodeLine = (value: unknown, where: string): GatewayLine => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   expectKeys(value, ["kind", "url"], where)
-  if (!(GATEWAY_LINE_KINDS as readonly unknown[]).includes(value.kind)) refuse(`${where}.kind is unknown`)
-  return { kind: value.kind as GatewayLine["kind"], url: expectText(value.url, `${where}.url`) }
+  return {
+    kind: expectKind(value.kind, GATEWAY_LINE_KINDS, `${where}.kind`),
+    url: expectText(value.url, `${where}.url`),
+  }
 }
 
 export const decodeLinesAnswer = (value: unknown): LinesAnswer => {

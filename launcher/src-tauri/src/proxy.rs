@@ -20,15 +20,13 @@ use hyper::service::service_fn;
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use tokio::net::TcpListener;
-use tokio::sync::watch;
 
-use crate::line::{LineError, LineKeeper};
+use crate::line::{LineBody, LineError, LineKeeper};
 
 const HOP_HEADERS: &[&str] = &["connection", "keep-alive", "transfer-encoding", "upgrade", "content-length", "proxy-connection"];
 
 pub struct LocalDoor {
     pub address: SocketAddr,
-    stop: watch::Sender<bool>,
     serving: tokio::task::JoinHandle<()>,
 }
 
@@ -38,7 +36,6 @@ impl LocalDoor {
     }
 
     pub fn close(&self) {
-        let _ = self.stop.send(true);
         self.serving.abort();
     }
 }
@@ -54,14 +51,9 @@ impl Drop for LocalDoor {
 pub async fn open(keeper: Arc<LineKeeper>) -> std::io::Result<LocalDoor> {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
     let address = listener.local_addr()?;
-    let (stop, mut stopped) = watch::channel(false);
     let serving = tokio::spawn(async move {
         loop {
-            let accepted = tokio::select! {
-                accepted = listener.accept() => accepted,
-                _ = stopped.changed() => break,
-            };
-            let Ok((stream, _)) = accepted else { continue };
+            let Ok((stream, _)) = listener.accept().await else { continue };
             let keeper = keeper.clone();
             tokio::spawn(async move {
                 let io = TokioIo::new(stream);
@@ -73,7 +65,7 @@ pub async fn open(keeper: Arc<LineKeeper>) -> std::io::Result<LocalDoor> {
             });
         }
     });
-    Ok(LocalDoor { address, stop, serving })
+    Ok(LocalDoor { address, serving })
 }
 
 type Body = BoxBody<Bytes, std::io::Error>;
@@ -85,6 +77,16 @@ fn plain(status: StatusCode, text: &str) -> Response<Body> {
         .header("cache-control", "no-store")
         .body(Full::new(Bytes::from(text.to_string())).map_err(|never| match never {}).boxed())
         .expect("a plain answer")
+}
+
+/// A line that is not there, told plainly — the page's retry ladder reads it.
+fn not_on_the_line(error: LineError) -> Response<Body> {
+    match error {
+        LineError::Closed { code, reason } => {
+            plain(StatusCode::BAD_GATEWAY, &format!("Tend at home is not on the line ({code} {reason})."))
+        }
+        other => plain(StatusCode::BAD_GATEWAY, &other.to_string()),
+    }
 }
 
 async fn answer(keeper: Arc<LineKeeper>, request: Request<Incoming>) -> Result<Response<Body>, hyper::Error> {
@@ -108,17 +110,11 @@ async fn answer(keeper: Arc<LineKeeper>, request: Request<Incoming>) -> Result<R
 
     let line = match keeper.line().await {
         Ok(line) => line,
-        Err(LineError::Closed { code, reason }) => {
-            return Ok(plain(StatusCode::BAD_GATEWAY, &format!("Tend at home is not on the line ({code} {reason}).")));
-        }
-        Err(error) => return Ok(plain(StatusCode::BAD_GATEWAY, &error.to_string())),
+        Err(error) => return Ok(not_on_the_line(error)),
     };
     let answered = match line.request(&method, &path, &headers, body).await {
         Ok(answered) => answered,
-        Err(LineError::Closed { code, reason }) => {
-            return Ok(plain(StatusCode::BAD_GATEWAY, &format!("Tend at home is not on the line ({code} {reason}).")));
-        }
-        Err(error) => return Ok(plain(StatusCode::BAD_GATEWAY, &error.to_string())),
+        Err(error) => return Ok(not_on_the_line(error)),
     };
     let mut response = Response::builder().status(answered.status);
     for (name, value) in &answered.headers {
@@ -127,18 +123,16 @@ async fn answer(keeper: Arc<LineKeeper>, request: Request<Incoming>) -> Result<R
         }
         response = response.header(name, value);
     }
-    let stream = tokio_stream_of(answered.body);
-    let body = StreamBody::new(stream).boxed();
+    let body = StreamBody::new(body_of(answered.body)).boxed();
     Ok(response.body(body).unwrap_or_else(|_| plain(StatusCode::BAD_GATEWAY, "The answer's head could not be built.")))
 }
 
-/// The line's body channel as a hyper body: each chunk a data frame, an
-/// abort an error, the channel's end the body's end.
-fn tokio_stream_of(
-    mut receiver: tokio::sync::mpsc::Receiver<Result<Bytes, LineError>>,
-) -> impl futures_util::Stream<Item = Result<Frame<Bytes>, std::io::Error>> {
+/// The line's answer as a hyper body: each chunk a data frame, an abort an
+/// error, the channel's end the body's end. Hyper drops this stream when the
+/// webview goes — and the `LineBody` inside it tells the home to stop.
+fn body_of(mut body: LineBody) -> impl futures_util::Stream<Item = Result<Frame<Bytes>, std::io::Error>> {
     futures_util::stream::poll_fn(move |cx| {
-        receiver.poll_recv(cx).map(|next| match next {
+        body.poll_chunk(cx).map(|next| match next {
             Some(Ok(bytes)) => Some(Ok(Frame::data(bytes))),
             Some(Err(error)) => Some(Err(std::io::Error::other(error.to_string()))),
             None => None,

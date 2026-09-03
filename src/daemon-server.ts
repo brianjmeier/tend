@@ -334,9 +334,8 @@ export const startDaemonServer = async (options: {
   const keptAlive = (
     stream: ReadableStream<Uint8Array>,
     keepalive: () => Uint8Array,
-    ms: number | undefined,
+    ms: number,
   ): ReadableStream<Uint8Array> => {
-    if (ms === undefined) return stream
     let handle: ReturnType<typeof setTimeout> | undefined
     let out: TransformStreamDefaultController<Uint8Array> | undefined
     const clear = () => {
@@ -372,7 +371,7 @@ export const startDaemonServer = async (options: {
     )
   }
 
-  const boardStream = (source: SnapshotSource, keepalive?: number) => {
+  const boardStream = (source: SnapshotSource) => {
     const streamId = crypto.randomUUID()
     const encoder = new TextEncoder()
     let sequence = 0
@@ -431,17 +430,14 @@ export const startDaemonServer = async (options: {
         cancelled = true
         unsubscribe()
       },
-    }), () => line({ type: "keepalive" }), keepalive)
+    }), () => line({ type: "keepalive" }), keepaliveMs)
   }
 
   /** One conversation's stream (chat-surface S5): the same envelope
    *  discipline as the board stream, the coalescing law in
    *  `conversation-stream.ts`. Answers undefined when the session is not a
    *  conversation on this daemon's board — the route 404s. */
-  const conversationStream = (
-    sessionId: string,
-    keepalive?: number,
-  ): ReadableStream<Uint8Array> | undefined => {
+  const conversationStream = (sessionId: string): ReadableStream<Uint8Array> | undefined => {
     const conversations = options.conversations
     if (conversations === undefined) return undefined
     const record = writer
@@ -474,7 +470,7 @@ export const startDaemonServer = async (options: {
         encode,
       }),
       () => encode({ type: "keepalive" }),
-      keepalive,
+      keepaliveMs,
     )
   }
 
@@ -890,7 +886,7 @@ export const startDaemonServer = async (options: {
            reads a remote daemon through an SSH tunnel and drops a stream
            silent for five minutes (daemon-channel-client.ts). */
         return new Response(
-          boardStream(source, keepaliveMs),
+          boardStream(source),
           {
             headers: {
               "cache-control": "no-store",
@@ -909,10 +905,7 @@ export const startDaemonServer = async (options: {
         if (options.refuseConversationStream?.(sessionId) === true) {
           return new Response(null, { status: 404 })
         }
-        const local = conversationStream(
-          sessionId,
-          keepaliveMs,
-        )
+        const local = conversationStream(sessionId)
         const proxied = local === undefined
           ? await options.conversationStreamProxy?.(sessionId).catch(() => undefined)
           : undefined
@@ -922,11 +915,7 @@ export const startDaemonServer = async (options: {
         const stream = local ?? (
           proxied === undefined
             ? undefined
-            : keptAlive(
-                proxied,
-                () => new Uint8Array([0x0a]),
-                keepaliveMs,
-              )
+            : keptAlive(proxied, () => new Uint8Array([0x0a]), keepaliveMs)
         )
         if (stream === undefined) return new Response(null, { status: 404 })
         return new Response(stream, {

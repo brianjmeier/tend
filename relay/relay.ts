@@ -57,7 +57,7 @@ export type Relay = {
 }
 
 export const startRelay = (options: RelayOptions = {}): Relay => {
-  const { hostname, port, authGraceMs, ...coreOptions } = options
+  const { hostname = "0.0.0.0", port = 7430, authGraceMs, ...coreOptions } = options
   const core = createRelayCore(coreOptions)
   const authenticationGrace =
     authGraceMs !== undefined && Number.isFinite(authGraceMs) && authGraceMs >= 0
@@ -65,8 +65,8 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
       : RELAY_AUTH_GRACE_MS
 
   const server = Bun.serve<SocketData>({
-    hostname: hostname ?? "0.0.0.0",
-    port: port ?? 7430,
+    hostname,
+    port,
     development: false,
     idleTimeout: 0,
     maxRequestBodySize: RELAY_REQUEST_BODY_BOUND,
@@ -83,10 +83,7 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
           { headers: { "cache-control": "no-store" } },
         )
       }
-      const address =
-        request.headers.get("fly-client-ip") ??
-        bunServer.requestIP(request)?.address ??
-        "unknown"
+      const address = request.headers.get("fly-client-ip") ?? bunServer.requestIP(request)?.address ?? "unknown"
       if (url.pathname === RELAY_LOOKUP_PATH) return core.lookup(request, address)
       if (url.pathname === RELAY_MACHINE_ENROLL_PATH) {
         return core.enrollMachine(request, address)
@@ -149,9 +146,9 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
      a phone hears home-away instead of hanging. */
   const pinger = setInterval(() => core.sweep(), RELAY_PING_INTERVAL_MS)
 
-  const livePort = server.port ?? port ?? 7430
+  const livePort = server.port ?? port
   return {
-    url: `http://${hostname ?? "0.0.0.0"}:${livePort}`,
+    url: `http://${hostname}:${livePort}`,
     port: livePort,
     connectedHomes: () => core.connectedHomes(),
     stop: async () => {

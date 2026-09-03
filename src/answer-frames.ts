@@ -59,12 +59,16 @@ export const createFrameAnswerer = (options: {
       },
     }
     flights.set(control.id, flight)
+    /** A transport that does not know its unsent bytes always has room. */
+    const roomToSend = (): boolean => {
+      const buffered = out.buffered?.()
+      return buffered === undefined || buffered <= ceiling
+    }
     const waitForSendCapacity = async (): Promise<"ready" | "aborted" | "stalled"> => {
-      const buffered = () => out.buffered?.()
-      if (buffered() === undefined || buffered()! <= ceiling) return "ready"
+      if (roomToSend()) return "ready"
       const started = options.now()
       while (!abort.signal.aborted) {
-        if (buffered() === undefined || buffered()! <= ceiling) return "ready"
+        if (roomToSend()) return "ready"
         const elapsed = options.now() - started
         if (elapsed >= stall) return "stalled"
         await new Promise<void>((resolve) => {

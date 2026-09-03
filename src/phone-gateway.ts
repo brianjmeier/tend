@@ -444,6 +444,9 @@ export type ArmSocket = { readonly port: number; stop(): Promise<void> }
 export type ArmPipe = (socket: {
   send(bytes: Uint8Array): boolean
   close(code: number, reason: string): void
+  /** Bytes the phone has not read yet — the door paces itself by it, so
+   *  a slow phone never fills the socket past what it can carry. */
+  buffered(): number | undefined
 }) => { receive(bytes: Uint8Array): void; close(): void }
 export type ArmListen = (binding: {
   hostname: string
@@ -480,6 +483,7 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe }) => {
             return true
           },
           close: (code, reason) => ws.close(code, reason),
+          buffered: () => ws.getBufferedAmount(),
         })
       },
       message(ws, message) {
@@ -590,23 +594,25 @@ export const createPhoneGateway = async (options: {
     document = { ...document, seal: await mintSealKey(crypto.subtle) }
     await options.document.save(document)
   }
+  /* Minted above where this placement owns one; only the seal ever changes
+     after (rekey). A machine-carried door has neither. */
   let sealKey = document.seal
   let fingerprint =
     sealKey === undefined ? null : await sealFingerprint(crypto.subtle, sealKey.publicJwk)
   let routes: ArmRoutes | undefined
   let link: HomeLink | undefined
-  /** The relay the link dials: the person's, else the app's default. */
-  const relayUrl = (): string | undefined => document.relayUrl ?? options.relay?.url
+  /** The link the document asks for: the person's relay, else the app's. */
   const buildLink = (): HomeLink | undefined => {
-    const url = relayUrl()
-    if (options.relay === undefined || url === undefined) return undefined
+    const relay = options.relay
+    const url = document.relayUrl ?? relay?.url
+    if (relay === undefined || url === undefined) return undefined
     return createHomeLink({
       relayUrl: url,
       identity: document.home!,
       ...(sealKey === undefined ? {} : { sealKey }),
       answer: (request) => answer(request),
-      ...(options.relay.dial === undefined ? {} : { dial: options.relay.dial }),
-      ...(options.relay.timers === undefined ? {} : { timers: options.relay.timers }),
+      ...(relay.dial === undefined ? {} : { dial: relay.dial }),
+      ...(relay.timers === undefined ? {} : { timers: relay.timers }),
       now,
     })
   }
@@ -764,6 +770,7 @@ export const createPhoneGateway = async (options: {
       answer,
       send: socket.send,
       close: socket.close,
+      buffered: socket.buffered,
       now,
     })
   }
@@ -1188,8 +1195,9 @@ export const createPhoneGateway = async (options: {
     },
     setRelayUrl: (url) =>
       serialized(async () => {
-        const chosen = url === null || url.trim().length === 0 ? undefined : decodeRelayUrl(url)
-        if (url !== null && url.trim().length > 0 && chosen === undefined) {
+        const typed = url === null ? "" : url.trim()
+        const chosen = typed.length === 0 ? undefined : decodeRelayUrl(typed)
+        if (typed.length > 0 && chosen === undefined) {
           throw new Error("A relay is a WebSocket URL — wss://host/hosts.")
         }
         if (chosen === document.relayUrl) return status()

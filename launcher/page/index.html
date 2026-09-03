@@ -287,6 +287,9 @@
     show("error");
   };
 
+  /* Somewhere to go back to: the target the QR named, or a sealed line. */
+  const somewhereToGo = () => lastTarget !== null || lastLine !== null;
+
   /* What to open again: the target the QR named, or the line the shell
      remembers from an earlier pairing. */
   const reopen = () => {
@@ -308,7 +311,7 @@
   };
 
   const reopenNow = () => {
-    if ((lastTarget === null && lastLine === null) || document.hidden || opening) return;
+    if (!somewhereToGo() || document.hidden || opening) return;
     clearTimeout(reopenTimer);
     reopenTimer = undefined;
     opening = false;
@@ -436,7 +439,7 @@
   document.getElementById("try-again").addEventListener("click", () => {
     say(mainStatus, "");
     say(typeStatus, "");
-    if (lastTarget !== null || lastLine !== null) reopenNow();
+    if (somewhereToGo()) reopenNow();
     else show(canScan ? "main" : "type");
   });
 
@@ -497,7 +500,7 @@
       scanning = false;
       show("main");
     }
-    if (!document.hidden && body.dataset.screen === "error" && (lastTarget !== null || lastLine !== null)) reopenNow();
+    if (!document.hidden && body.dataset.screen === "error" && somewhereToGo()) reopenNow();
   });
   window.addEventListener("pageshow", reopenNow);
   window.addEventListener("online", reopenNow);
