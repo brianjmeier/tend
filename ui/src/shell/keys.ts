@@ -44,12 +44,17 @@ export const isEditable = (target: EventTarget | null): boolean => {
 export const ownsLetters = (target: EventTarget | null): boolean =>
   isEditable(target) || (target instanceof HTMLElement && target.closest("[data-ask]") !== null)
 
-/** ⌘K and ⌘⇧B reach the shell from any surface, even one that owns its
- *  keys (h3); read off the raw event, not the command a bare B also maps to. */
+/** ⌘K, ⌘⇧B, ⌘, and ⌘⇧R reach the shell from any surface, even one that
+ *  owns its keys (h3); read off the raw event, not the command a bare B also
+ *  maps to. ⌘⇧R must never fall through: the webview would reload. */
 export const escapesOwnedSurface = (event: KeyFacts): boolean => {
   const cmd = event.metaKey || event.ctrlKey
   const key = event.key.toLowerCase()
-  return cmd && !event.altKey && ((key === "k" && !event.shiftKey) || (key === "b" && event.shiftKey))
+  return (
+    cmd &&
+    !event.altKey &&
+    ((key === "k" && !event.shiftKey) || (key === "b" && event.shiftKey) || (key === "," && !event.shiftKey) || (key === "r" && event.shiftKey))
+  )
 }
 
 export const shellCommandOf = (

@@ -146,6 +146,32 @@ export function ContextPage({
   const board = prsBoardOf(context.draw)
   const policy = typeof board?.reviewPublication === "string" ? board.reviewPublication : undefined
   const act = (action: string, input: object) => void client.dispatchAction(context.id, action, input).catch(onRefuse)
+  /* A switch toggles what it SHOWS at once (codex): the board's word
+     follows on the prs loop's next draw, seconds later; until then the row
+     carries the value it was given, and drops it when the board agrees —
+     or the daemon refused. */
+  const [held, setHeld] = useState<{ reviewing?: boolean; fixing?: boolean; policy?: string }>({})
+  const boardReviewing = board?.switches?.reviewing
+  const boardFixing = board?.switches?.fixing
+  useEffect(() => {
+    setHeld((current) => {
+      const next = { ...current }
+      if (next.reviewing === boardReviewing) delete next.reviewing
+      if (next.fixing === boardFixing) delete next.fixing
+      if (next.policy === policy) delete next.policy
+      return Object.keys(next).length === Object.keys(current).length ? current : next
+    })
+  }, [boardReviewing, boardFixing, policy])
+  const flip = <Key extends keyof typeof held>(key: Key, value: (typeof held)[Key], action: string, input: object) => {
+    setHeld((current) => ({ ...current, [key]: value }))
+    void client.dispatchAction(context.id, action, input).catch((error: unknown) => {
+      setHeld((current) => {
+        const { [key]: _dropped, ...rest } = current
+        return rest
+      })
+      onRefuse(error)
+    })
+  }
   const items = contextMenuItems(
     {
       from: "page",
@@ -160,10 +186,10 @@ export function ContextPage({
         ? {}
         : {
             prs: {
-              reviewing: board.switches.reviewing,
-              fixing: board.switches.fixing,
+              reviewing: held.reviewing ?? board.switches.reviewing,
+              fixing: held.fixing ?? board.switches.fixing,
               postReview: {
-                policy: policy ?? "agent-choice",
+                policy: held.policy ?? policy ?? "agent-choice",
                 options: Object.entries(POST_REVIEW_WORD).map(([id, word]) => ({ policy: id, word })),
               },
             },
@@ -180,9 +206,9 @@ export function ContextPage({
                menu open (Brian, notes 3; the drawn switch and choice rows
                wait on G20); Refresh closes it. */
             prs: {
-              reviewing: (on) => act("reviewing", { on }),
-              fixing: (on) => act("fixing", { on }),
-              postReview: (next) => act("review-publication", { policy: next }),
+              reviewing: (on) => flip("reviewing", on, "reviewing", { on }),
+              fixing: (on) => flip("fixing", on, "fixing", { on }),
+              postReview: (next) => flip("policy", next, "review-publication", { policy: next }),
               refresh: () => {
                 close()
                 act("refresh", {})

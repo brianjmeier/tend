@@ -1333,7 +1333,7 @@ export function Shell({
           <div className="flex flex-1 items-center justify-center gap-3 text-row-title text-muted" role={state.status === "connecting" ? "status" : undefined}>
             {state.status === "connecting" ? (
               <>
-                <Loader size="lg" label="Opening Tend…" />
+                <Loader size="lg" quiet />
                 Opening Tend…
               </>
             ) : null}

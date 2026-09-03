@@ -403,7 +403,7 @@ export function Ask({
 export function SkeletonRows() {
   return (
     <div role="status" aria-label="Loading" className="flex flex-col gap-3 py-2">
-      <Loader size="sm" label="Loading" />
+      <Loader size="sm" quiet />
       {[220, 360, 300].map((width) => (
         <div key={width} className="h-3 animate-pulse rounded-chip bg-hover" style={{ width }} />
       ))}

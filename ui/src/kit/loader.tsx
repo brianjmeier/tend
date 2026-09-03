@@ -29,18 +29,23 @@ const LOADER_SIZES: Readonly<Record<LoaderSize, { readonly box: number; readonly
 export function Loader({
   size = "md",
   label = "Working…",
+  quiet = false,
   className,
 }: {
   readonly size?: LoaderSize
   readonly label?: string
+  /** Inside something that already announces (a status row, a skeleton):
+   *  paint only, no live region of its own. */
+  readonly quiet?: boolean
   readonly className?: string
 }) {
   const { box, leaf } = LOADER_SIZES[size]
   return (
     <span
-      role="status"
-      aria-label={label}
-      title={label}
+      role={quiet ? undefined : "status"}
+      aria-label={quiet ? undefined : label}
+      aria-hidden={quiet ? "true" : undefined}
+      title={quiet ? undefined : label}
       data-loader={size}
       className={cx("inline-flex flex-none items-center justify-center text-muted", className)}
       style={{ width: box, height: box }}

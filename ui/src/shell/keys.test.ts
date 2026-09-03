@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { escapesOwnedSurface, shellCommandOf, type KeyFacts, ownsLetters } from "./keys"
+import { escapesOwnedSurface, shellCommandOf, type KeyFacts, ownsLetters} from "./keys"
 
 const press = (key: string, mods: Partial<KeyFacts> = {}): KeyFacts => ({
   key,
@@ -90,5 +90,9 @@ describe("the two keybinds from the wire round (ledger 5d8c85d5)", () => {
     /* ⌘R alone stays free; ⌘⇧, is not a chord. */
     expect(shellCommandOf(chord("r"), false)).toBeNull()
     expect(shellCommandOf(chord(",", true), false)).toBeNull()
+    /* Both escape a surface that owns its keys: ⌘⇧R must never reach the webview. */
+    expect(escapesOwnedSurface(chord(","))).toBe(true)
+    expect(escapesOwnedSurface(chord("r", true))).toBe(true)
+    expect(escapesOwnedSurface(chord("r"))).toBe(false)
   })
 })

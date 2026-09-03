@@ -2366,7 +2366,7 @@ export function TendApp({
             role={state.status === "connecting" ? "status" : undefined}
           >
             {state.status === "connecting" ? (
-              <Loader size="lg" label="Opening Tend…" />
+              <Loader size="lg" quiet />
             ) : (
               <Leaf className="brand__mark board-empty__mark" aria-hidden="true" />
             )}

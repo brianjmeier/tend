@@ -1897,9 +1897,7 @@ export function SkeletonCard({
 }) {
   return (
     <div className="skeleton-card" role="status" aria-label={label}>
-      <span aria-hidden="true" className="inline-flex">
-        <KitLoader size="sm" />
-      </span>
+      <KitLoader size="sm" quiet />
       <span className="skeleton-card__bar skeleton-card__bar--title" />
       <span className="skeleton-card__row">
         <span className="skeleton-card__bar skeleton-card__bar--chip" />

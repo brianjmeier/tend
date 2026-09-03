@@ -41,6 +41,84 @@ export type MenuItem = {
 const MENU_ROW =
   "flex h-7 w-full items-center justify-between gap-4 rounded-row border-0 px-[10px] text-left text-ui cursor-pointer enabled:hover:bg-hover disabled:cursor-default disabled:opacity-40"
 
+const SUBMENU_WIDTH = 180
+
+/** G20's choice row: label · the current word · chevron, and its submenu
+ *  beside the row — to the right, or to the LEFT when the menu sits at the
+ *  window's right edge (the context ⋯ does) and the submenu would leave it. */
+function ChoiceRow({
+  item,
+  choice,
+  highlighted,
+  open,
+  onOpen,
+}: {
+  readonly item: MenuItem
+  readonly choice: NonNullable<MenuItem["choice"]>
+  readonly highlighted: boolean
+  readonly open: boolean
+  readonly onOpen: (open: boolean) => void
+}) {
+  const { value, options, onChoose } = choice
+  const row = useRef<HTMLDivElement | null>(null)
+  const [side, setSide] = useState<"right" | "left">("right")
+  const current = options.find((option) => option.value === value)
+  const toggle = () => {
+    const rect = row.current?.getBoundingClientRect()
+    const room = typeof window === "undefined" ? Number.POSITIVE_INFINITY : window.innerWidth
+    setSide(rect !== undefined && rect.right + 4 + SUBMENU_WIDTH > room ? "left" : "right")
+    onOpen(!open)
+  }
+  return (
+    <div ref={row} className="relative">
+      <button
+        type="button"
+        role="menuitem"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={item.disabled}
+        title={item.title}
+        className={cx(MENU_ROW, "text-ink", highlighted || open ? "bg-hover" : "bg-transparent", FOCUS_RING)}
+        onClick={toggle}
+      >
+        <span>{item.label}</span>
+        <span className="inline-flex items-center gap-[6px]">
+          <span className="font-mono text-fact text-faint">{current?.label ?? value}</span>
+          <span className="text-faint">
+            <Icon name="chevron_r" size={12} />
+          </span>
+        </span>
+      </button>
+      {open ? (
+        <div
+          role="menu"
+          aria-label={item.label}
+          data-submenu={side}
+          className={cx("absolute top-0 z-[4] rounded-menu bg-card p-1 shadow-pop", side === "right" ? "left-full ml-1" : "right-full mr-1")}
+          style={{ width: SUBMENU_WIDTH }}
+        >
+          {options.map((option) => {
+            const chosen = option.value === value
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={chosen}
+                className={cx(MENU_ROW, "text-ink", chosen ? "bg-hover" : "bg-transparent", FOCUS_RING)}
+                onClick={() => onChoose(option.value)}
+              >
+                <span>{option.label}</span>
+                {chosen ? <Icon name="check" size={13} stroke={2.2} /> : null}
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 /** G20's switch: accent track on, line-strong off, a 12px knob. */
 function MenuSwitch({ on }: { readonly on: boolean }) {
   return (
@@ -99,55 +177,15 @@ export function Menu({
           )
         }
         if (item.choice !== undefined) {
-          const { value, options, onChoose } = item.choice
-          const open = openChoice === item.label
-          const current = options.find((option) => option.value === value)
           return (
-            <div key={item.label} className="relative">
-              <button
-                type="button"
-                role="menuitem"
-                aria-haspopup="menu"
-                aria-expanded={open}
-                disabled={item.disabled}
-                title={item.title}
-                className={cx(MENU_ROW, "text-ink", index === active || open ? "bg-hover" : "bg-transparent", FOCUS_RING)}
-                onClick={() => setOpenChoice(open ? null : item.label)}
-              >
-                <span>{item.label}</span>
-                <span className="inline-flex items-center gap-[6px]">
-                  <span className="font-mono text-fact text-faint">{current?.label ?? value}</span>
-                  <span className="text-faint">
-                    <Icon name="chevron_r" size={12} />
-                  </span>
-                </span>
-              </button>
-              {open ? (
-                <div
-                  role="menu"
-                  aria-label={item.label}
-                  data-submenu=""
-                  className="absolute left-full top-0 z-[4] ml-1 w-[180px] rounded-menu bg-card p-1 shadow-pop"
-                >
-                  {options.map((option) => {
-                    const chosen = option.value === value
-                    return (
-                      <button
-                        key={option.value}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={chosen}
-                        className={cx(MENU_ROW, "text-ink", chosen ? "bg-hover" : "bg-transparent", FOCUS_RING)}
-                        onClick={() => onChoose(option.value)}
-                      >
-                        <span>{option.label}</span>
-                        {chosen ? <Icon name="check" size={13} stroke={2.2} /> : null}
-                      </button>
-                    )
-                  })}
-                </div>
-              ) : null}
-            </div>
+            <ChoiceRow
+              key={item.label}
+              item={item}
+              choice={item.choice}
+              highlighted={index === active}
+              open={openChoice === item.label}
+              onOpen={(open) => setOpenChoice(open ? item.label : null)}
+            />
           )
         }
         return (

@@ -160,7 +160,7 @@ export function DetachedBoardWindow({
       </div>
       {state.snapshot === undefined ? (
         <div className="flex flex-1 items-center justify-center gap-3 text-row-title text-muted" role="status">
-          {state.status === "connecting" ? <Loader size="lg" label="Opening Tend…" /> : null}
+          {state.status === "connecting" ? <Loader size="lg" quiet /> : null}
           {state.status === "connecting" ? "Opening Tend…" : "The board could not be loaded"}
         </div>
       ) : held === undefined || session === undefined || home === undefined ? (
