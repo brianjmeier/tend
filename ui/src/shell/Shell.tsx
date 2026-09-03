@@ -89,6 +89,7 @@ import { escapesOwnedSurface, isEditable, shellCommandOf, type ShellCommand } fr
 import { closingVerbs, contextMenuItems, sessionMenuItems } from "./menus"
 import { paletteSections, type PaletteEntry } from "./palette-index"
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
+import { goalOfName } from "../session/names"
 import { SessionPane } from "./SessionPane"
 import { SettingsPage } from "./SettingsPage"
 import { Sidebar, SidebarRail } from "./Sidebar"
@@ -691,7 +692,8 @@ export function Shell({
         if (found === undefined) return { label: tabRef.sessionId, kind: tabRef.kind === "terminal" ? "term" : "session", state: "gone" }
         const { session } = found
         return {
-          label: session.displayName.length > 0 ? session.displayName : session.id,
+          /* The goal, never the join key (h6, h11). */
+          label: session.displayName.length > 0 ? goalOfName(session.displayName) : session.id,
           kind: tabRef.kind === "terminal" ? "term" : "session",
           state: sessionState(session),
         }

@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { Menu, SessionHeader, type MenuItem } from "../kit"
 import type { TendBoardContext, TendBoardSession } from "../client"
-import { shortMachine, shortModel } from "../session/names"
+import { goalOfName, shortMachine, shortModel } from "../session/names"
 import { childrenOf } from "../session/subagents"
 import { sessionMenuItems, type SessionMenuFacts } from "./menus"
 import { sessionState, stateWord } from "./sidebar-model"
@@ -77,7 +77,8 @@ export function SessionPane({
   useDismiss(menu !== "closed", inside, close)
 
   const state = sessionState(session)
-  const name = session.displayName.length > 0 ? session.displayName : session.id
+  /* The goal, never the join key (h6, h11); the id stays a copy verb away. */
+  const name = session.displayName.length > 0 ? goalOfName(session.displayName) : session.id
   /* 'N inside': the children the context's roster hangs under this session. */
   const childCount = childrenOf(context?.draw, session.id, NO_SESSIONS, 0).length
   const facts: SessionMenuFacts = {
