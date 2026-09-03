@@ -15,6 +15,7 @@ import {
   rememberAppearance,
   setBoardZoom,
   setChatColumn,
+  setSheetShare,
   setRailFolded,
   setContextCardOrder,
   setContextCollapsed,
@@ -81,6 +82,18 @@ describe("what the board remembers about how it was left", () => {
     expect(readBoardPreferences().chatColumn).toBe(700)
     writeDocument({ collapsed: [], orders: {}, chatColumn: "wide" })
     expect(readBoardPreferences().chatColumn).toBeUndefined()
+  })
+
+  test("the sheet's share of its pane is remembered to a thousandth, inside (0, 1); null is the drawn split", () => {
+    setSheetShare(0.6078431)
+    expect(stored().sheetShare).toBe(0.608)
+    expect(readBoardPreferences().sheetShare).toBe(0.608)
+    setSheetShare(1.2)
+    expect(readBoardPreferences().sheetShare).toBe(0.608)
+    setSheetShare(null)
+    expect("sheetShare" in stored()).toBe(false)
+    writeDocument({ collapsed: [], orders: {}, sheetShare: "wide" })
+    expect(readBoardPreferences().sheetShare).toBeUndefined()
   })
 
   test("the rail's fold stands in the document as a word, and shown is absence", () => {

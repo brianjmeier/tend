@@ -13,7 +13,7 @@ import { cleanup, fireEvent, render, within } from "@testing-library/react"
 import { renderedArrowRoute, type BoardRecord } from "../../../src/board-geometry"
 import type { BoardPatchInput } from "../../../src/tend/index"
 import { createFakeTendClient, type TendBoardContext, type TendBoardSession } from "../client"
-import { arrowEnds, BoardCanvas, fitCamera, sessionStateWord, toolTitle, wheelCamera } from "./BoardCanvas"
+import { arrowEnds, BoardCanvas, fitCamera, sessionStateWord, wheelCamera } from "./BoardCanvas"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -175,17 +175,16 @@ describe("the Board", () => {
         client={it.client}
         session={session({ plan: board })}
         resolveSession={(id) => (id === "sess-w1" ? busy : undefined)}
-        onOpenSession={(id) => opened.push(id)}
+        onOpenSession={(id, how) => opened.push(`${id} ${how}`)}
       />,
     )
     const glance = view.container.querySelector('[data-glance="w"]')!
     expect(glance.getAttribute("role")).toBe("link")
     expect(glance.getAttribute("aria-label")).toBe("Open rank worker")
     expect(glance.getAttribute("data-tone")).toBe("running")
-    /* A 100×40 box: the author's title and the state line; no room for
-       the name or the hand. */
+    /* A 100×40 box has room for the title alone (title · name · state ·
+       hand as the box has room, page 4). */
     expect(glance.querySelector('[data-card="title"]')?.textContent).toBe("worker")
-    expect(glance.querySelector('[data-card="state"] text')?.textContent).toBe("running")
     expect(glance.querySelector('[data-card="name"]')).toBeNull()
     expect(glance.querySelector('[data-card="hand"]')).toBeNull()
     expect(view.container.textContent).not.toMatch(/mail|\d+ (new|unread)/i)
@@ -196,24 +195,29 @@ describe("the Board", () => {
         client={it.client}
         session={session({ plan: roomy })}
         resolveSession={(id) => (id === "sess-w1" ? busy : undefined)}
-        onOpenSession={(id) => opened.push(id)}
+        onOpenSession={(id, how) => opened.push(`${id} ${how}`)}
       />,
     )
     const card = view.container.querySelector('[data-glance="w"]')!
     expect(card.querySelector('[data-card="name"]')?.textContent).toBe("rank worker")
+    expect(card.querySelector('[data-card="state"] text')?.textContent).toBe("working")
+    /* Left-aligned inside the box's padding (page 4), never centred. */
+    expect(card.querySelector('[data-card="title"]')?.getAttribute("x")).toBe("10")
     const hand = card.querySelector('[data-card="hand"]')?.textContent ?? ""
     expect(hand.startsWith("ranking 212")).toBe(true)
     expect(hand.endsWith("…")).toBe(true)
     expect(card.querySelector('[data-card="hand"]')?.getAttribute("class")).toContain("font-hand")
-    /* A press on the glance is the glance's — not a pick of the shape. */
+    /* A press on the glance is the glance's — not a pick of the shape:
+       click = beside, ⌘-click = a tab (page 4 A). */
     press(glance, { x: 0, y: 0 })
     fireEvent.click(glance)
-    expect(opened).toEqual(["sess-w1"])
+    fireEvent.click(glance, { metaKey: true })
+    expect(opened).toEqual(["sess-w1 beside", "sess-w1 tab"])
     expect(it.patches).toEqual([])
     expect(sessionStateWord({ ...worker, conversation: conversation(undefined, "waiting") })).toBe("needs you")
     expect(sessionStateWord({ ...worker, conversation: conversation(undefined, "idle") })).toBe("settled")
     expect(sessionStateWord({ ...worker, alive: false })).toBe("resting")
-    expect(sessionStateWord({ ...worker, conversation: undefined })).toBe("running")
+    expect(sessionStateWord({ ...worker, conversation: undefined })).toBe("working")
   })
 
   test("a link whose session left the snapshot prints the last name seen, greyed, and `gone`; never seen, its id — and the link stands", () => {
@@ -241,10 +245,12 @@ describe("the Board", () => {
       />,
     )
     expect(lost().getAttribute("data-tone")).toBe("gone")
+    expect(lost().hasAttribute("data-gone")).toBe(true)
+    /* A gone card is no door: no link role; its click only selects (h4). */
+    expect(lost().getAttribute("role")).toBeNull()
     /* A box with no title of its own prints the name where the title
-       would be, cut to the box; the tooltip and the label carry it whole. */
+       would be, cut to the box. */
     expect(lost().querySelector('[data-card="name"]')?.textContent?.startsWith("old review")).toBe(true)
-    expect(lost().getAttribute("aria-label")).toBe("Open old reviewer")
     /* The shape keeps its link: the store says so, the canvas draws it. */
     expect(view.container.querySelector('[data-shape="lost"]')).not.toBeNull()
     view.unmount()
@@ -253,7 +259,7 @@ describe("the Board", () => {
     expect(fresh.container.querySelector('[data-glance="lost"] [data-card="name"]')?.textContent?.startsWith("sess-gone")).toBe(true)
   })
 
-  test("the island links one selected shape through the picker — sessions by context, the owner left out — then relinks and unlinks it", async () => {
+  test("the island links one selected box through the picker — sessions by context, the owner left out — then relinks and unlinks it", async () => {
     const it = world()
     const idle: TendBoardSession = { ...worker, id: "sess-w2", displayName: "journal export", alive: false, conversation: undefined as never }
     const contexts = [
@@ -263,28 +269,29 @@ describe("the Board", () => {
     const view = render(
       <BoardCanvas client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} contexts={contexts} />,
     )
-    /* `deliver` is the one selected shape, unlinked: the island offers Link. */
-    expect(view.queryByRole("button", { name: "Relink" })).toBeNull()
-    fireEvent.click(view.getByRole("button", { name: "Link" }))
-    const menu = within(document.body).getByRole("menu", { name: "Link" })
+    const island = () => view.getByRole("toolbar", { name: "Selection" })
+    const verbs = () => [...island().querySelectorAll("button")].map((button) => button.textContent).filter((word) => /[A-Z]/.test(word?.[0] ?? "") && word !== "S" && word !== "M" && word !== "L" && word !== "B")
+    /* `deliver` is the one selected box, unlinked and wordy: Delegate… · Link… · Duplicate · Delete. */
+    expect(verbs()).toEqual(["Delegate…", "Link…", "Duplicate", "Delete"])
+    fireEvent.click(view.getByRole("button", { name: "Link…" }))
+    const menu = view.getByRole("menu", { name: "Link a session" })
     expect(within(menu).queryByRole("group", { name: "Planner" })).toBeNull()
     expect(within(menu).getByRole("group", { name: "Workers" })).toBeTruthy()
     const rows = within(menu).getAllByRole("menuitemradio")
-    expect(rows.map((row) => row.textContent)).toEqual(["rank workerrunning", "journal exportresting"])
+    expect(rows.map((row) => row.textContent)).toEqual(["rank workerworking", "journal exportresting"])
     fireEvent.click(rows[0]!)
     await Promise.resolve()
     expect(it.patches).toEqual([
       { session: "sess-plan", board: "plan", ops: [{ op: "link", id: "deliver", session: "sess-w1" }] },
     ])
-    expect(within(document.body).queryByRole("menu")).toBeNull()
-    /* Painted at once: the linked shape is a card, and its island offers
-       Open and Relink — Unlink leads the Relink menu. */
-    expect(view.container.querySelector('[data-glance="deliver"] [data-card="state"] text')?.textContent).toBe("running")
-    expect(view.getByRole("button", { name: "Open" })).toBeTruthy()
+    expect(view.queryByRole("menu", { name: "Link a session" })).toBeNull()
+    /* Painted at once: the linked box is a card, and its island offers
+       Open beside · Relink · Unlink (h4). */
+    expect(view.container.querySelector('[data-glance="deliver"]')?.getAttribute("data-tone")).toBe("running")
+    expect(view.container.querySelector('[data-glance="deliver"] [data-card="title"]')?.textContent).toBe("deliver")
+    expect(verbs()).toEqual(["Open beside", "Relink", "Unlink", "Duplicate", "Delete"])
     fireEvent.click(view.getByRole("button", { name: "Relink" }))
-    const relink = within(document.body).getByRole("menu", { name: "Relink" })
-    expect(within(relink).getByRole("menuitem", { name: "Unlink" })).toBeTruthy()
-    const again = within(relink).getAllByRole("menuitemradio")
+    const again = within(view.getByRole("menu", { name: "Link a session" })).getAllByRole("menuitemradio")
     expect(again[0]?.getAttribute("aria-checked")).toBe("true")
     fireEvent.click(again[1]!)
     await Promise.resolve()
@@ -296,15 +303,54 @@ describe("the Board", () => {
         { op: "link", id: "deliver", session: "sess-w2" },
       ],
     })
-    fireEvent.click(view.getByRole("button", { name: "Relink" }))
-    fireEvent.click(within(within(document.body).getByRole("menu", { name: "Relink" })).getByRole("menuitem", { name: "Unlink" }))
+    fireEvent.click(view.getByRole("button", { name: "Unlink" }))
     await Promise.resolve()
     expect(it.patches[2]).toEqual({ session: "sess-plan", board: "plan", ops: [{ op: "unlink", id: "deliver" }] })
     expect(view.queryByRole("button", { name: "Relink" })).toBeNull()
     /* Escape closes the picker and nothing else. */
-    fireEvent.click(view.getByRole("button", { name: "Link" }))
-    fireEvent.keyDown(within(document.body).getByRole("menu", { name: "Link" }).firstElementChild!, { key: "Escape" })
-    expect(within(document.body).queryByRole("menu")).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Link…" }))
+    fireEvent.keyDown(view.getByRole("menu", { name: "Link a session" }), { key: "Escape" })
+    expect(view.queryByRole("menu", { name: "Link a session" })).toBeNull()
+    expect(it.patches).toHaveLength(3)
+  })
+
+  test("Delegate… hands the box to the intake; a linked card's Open beside opens it beside; a gone card offers Unlink alone", () => {
+    const it = world()
+    const opened: string[] = []
+    const delegated: string[] = []
+    const view = render(
+      <BoardCanvas
+        client={it.client}
+        session={session({ plan: board })}
+        resolveSession={it.resolveSession}
+        onOpenSession={(id, how) => opened.push(`${id} ${how}`)}
+        onDelegate={(shape, boardId) => delegated.push(`${shape.id}@${boardId}`)}
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "Delegate…" }))
+    expect(delegated).toEqual(["deliver@plan"])
+    view.rerender(
+      <BoardCanvas
+        client={it.client}
+        session={session({ plan: { ...board, selection: ["w"] } })}
+        resolveSession={it.resolveSession}
+        onOpenSession={(id, how) => opened.push(`${id} ${how}`)}
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "Open beside" }))
+    expect(opened).toEqual(["sess-w1 beside"])
+    view.rerender(
+      <BoardCanvas
+        client={it.client}
+        session={session({ plan: { ...board, selection: ["lost"] } })}
+        resolveSession={it.resolveSession}
+        onOpenSession={(id, how) => opened.push(`${id} ${how}`)}
+      />,
+    )
+    const island = view.getByRole("toolbar", { name: "Selection" })
+    expect(within(island).queryByRole("button", { name: "Open beside" })).toBeNull()
+    expect(within(island).queryByRole("button", { name: "Relink" })).toBeNull()
+    expect(within(island).getByRole("button", { name: "Unlink" })).toBeTruthy()
   })
 
   test("Enter on one selected linked shape opens its session", () => {
@@ -315,11 +361,11 @@ describe("the Board", () => {
         client={it.client}
         session={session({ plan: { ...board, selection: ["w"] } })}
         resolveSession={it.resolveSession}
-        onOpenSession={(id) => opened.push(id)}
+        onOpenSession={(id, how) => opened.push(`${id} ${how}`)}
       />,
     )
     fireEvent.keyDown(document.body, { key: "Enter" })
-    expect(opened).toEqual(["sess-w1"])
+    expect(opened).toEqual(["sess-w1 beside"])
   })
 
   test("a press on a shape selects it; a press on empty space clears; both through board.patch", async () => {
@@ -406,14 +452,15 @@ describe("the Board", () => {
   test("the strip's + starts a board through board.patch and switches to it", async () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
-    fireEvent.click(view.getByRole("button", { name: "Add a board" }))
+    fireEvent.click(view.getByRole("button", { name: "New board" }))
     await Promise.resolve()
     expect(it.patches).toHaveLength(1)
-    expect(it.patches[0]).toMatchObject({ session: "sess-plan", ops: [{ op: "clear" }] })
+    /* One patch: the empty stroke and the drawn name 'Board N' (h4). */
+    expect(it.patches[0]).toMatchObject({ session: "sess-plan", ops: [{ op: "clear" }, { op: "rename", name: "Board 1" }] })
     expect(it.patches[0]?.board).toMatch(/^b-[a-z0-9]{6}$/)
     expect(it.patches[0]?.board).not.toBe("plan")
     /* No words about it: the control is the whole affordance. */
-    expect(view.container.textContent).not.toMatch(/add a board/i)
+    expect(view.container.textContent).not.toMatch(/add a board|new board/i)
   })
 
   /* A context's own board — a PR's drawing — reads from the snapshot's
@@ -435,9 +482,9 @@ describe("the Board", () => {
     const view = render(<BoardCanvas client={it.client} address={{ context: "prs" }} contexts={[prs]} initialBoardId="pr:3075" />)
     const svg = view.getByRole("img", { name: "rollout" })
     expect(svg.querySelector('[data-shape="intake"]')?.textContent).toBe("intake")
-    fireEvent.click(view.getByRole("button", { name: "Add a board" }))
+    fireEvent.click(view.getByRole("button", { name: "New board" }))
     await Promise.resolve()
-    expect(it.patches[0]).toMatchObject({ context: "prs", ops: [{ op: "clear" }] })
+    expect(it.patches[0]).toMatchObject({ context: "prs", ops: [{ op: "clear" }, { op: "rename", name: "Board 1" }] })
     expect(it.patches[0]).not.toHaveProperty("session")
   })
 
@@ -469,9 +516,8 @@ describe("the Board", () => {
     expect(view.getByRole("button", { name: "Smart draw" }).getAttribute("aria-pressed")).toBe("true")
     expect(view.getByRole("button", { name: "Select" }).getAttribute("aria-pressed")).toBe("false")
     /* The tooltip is data — the name and the key — not a sentence. */
-    expect(view.getByRole("button", { name: "Rectangle" }).getAttribute("title")).toBe("Rectangle — R / 2")
-    expect(view.getByRole("button", { name: "Smart draw" }).getAttribute("title")).toBe("Smart draw — S / 9")
-    expect(toolTitle("eraser")).toBe("Eraser — E")
+    expect(view.getByRole("button", { name: "Rectangle" }).getAttribute("title")).toBe("Rectangle · R")
+    expect(view.getByRole("button", { name: "Smart draw" }).getAttribute("title")).toBe("Smart draw · S")
     fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
     expect(view.getByRole("button", { name: "Rectangle" }).getAttribute("aria-pressed")).toBe("true")
     const svg = view.getByRole("img", { name: "scratch" })
@@ -493,7 +539,7 @@ describe("the Board", () => {
     fireEvent.click(view.getByRole("button", { name: "Pencil" }))
     fireEvent.keyDown(window, { key: "Escape" })
     expect(view.getByRole("button", { name: "Select" }).getAttribute("aria-pressed")).toBe("true")
-    fireEvent.keyDown(window, { key: "3" })
+    fireEvent.keyDown(window, { key: "d" })
     expect(view.getByRole("button", { name: "Diamond" }).getAttribute("aria-pressed")).toBe("true")
     expect(svg.textContent).not.toMatch(/rectangle|pencil|select|diamond/i)
   })
@@ -582,7 +628,7 @@ describe("the Board", () => {
     /* The pending set is painted from the op. */
     expect(Number(svg.querySelector('[data-shape="intake"] rect')?.getAttribute("x"))).toBeCloseTo(moved, 6)
     refuse!(new Error('The session "sess-plan" does not exist.'))
-    await view.findByRole("alert")
+    await view.findByRole("status")
     /* The refusal drops the pending paint: intake is back where the store holds it. */
     expect(svg.querySelector('[data-shape="intake"] rect')?.getAttribute("x")).toBe("0")
     void settle
@@ -592,7 +638,7 @@ describe("the Board", () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
     const island = view.getByRole("toolbar", { name: "Selection" })
-    expect(island.querySelector("button[aria-label='Delete']")?.getAttribute("title")).toBe("Delete — ⌫")
+    expect(within(island).getByRole("button", { name: "Delete" }).className).toContain("text-red")
     /* Duplicate: one patch adding the copy and selecting it — the copy is
        the selection at once, before the daemon answers. */
     fireEvent.click(view.getByRole("button", { name: "Duplicate" }))
@@ -641,7 +687,9 @@ describe("the Board", () => {
       />,
     )
 
-    fireEvent.click(view.getByRole("button", { name: "Archive board rollout" }))
+    /* The pill's ⋯ (right-click): Rename · Archive. */
+    fireEvent.contextMenu(view.getByRole("tab", { name: "rollout" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Archive" }))
     await Promise.resolve()
     expect(it.patches).toEqual([
       { session: "sess-plan", board: "plan", ops: [{ op: "drop" }] },
@@ -654,8 +702,8 @@ describe("the Board", () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
-    expect(view.getByRole("button", { name: "Undo" }).getAttribute("title")).toBe("Undo — ⌘Z")
     expect((view.getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(view.getByRole("button", { name: "Undo" }).getAttribute("title")).toBe("Nothing to undo")
     fireEvent.click(view.getByRole("button", { name: "Delete" }))
     expect(it.patches[0]?.ops).toEqual([{ op: "remove", id: "deliver" }])
     /* Painted gone at once; ⌘Z brings it back at its index, painted at once. */
@@ -744,7 +792,7 @@ describe("the Board", () => {
     const view = render(<BoardCanvas client={client} session={session({ plan: board })} />)
     fireEvent.click(view.getByRole("button", { name: "Select" }))
     press(view.getByRole("img", { name: "rollout" }), { x: 313, y: 59 })
-    expect((await view.findByRole("alert")).textContent).toBe('The session "sess-plan" does not exist.')
+    expect((await view.findByRole("status")).textContent).toBe('The session "sess-plan" does not exist.')
   })
 
   test("the rubber band: a drag on empty space with the select tool selects what it touches; a middle button pans", async () => {
@@ -788,13 +836,15 @@ describe("the Board", () => {
     fireEvent.click(within(island).getByRole("button", { name: "Bold" }))
     expect(it.patches[2]?.ops).toEqual([{ op: "set", id: "note", fields: { bold: true } }])
     expect(view.container.querySelector('[data-shape="note"] text')?.getAttribute("class")).toContain("font-semibold")
-    /* A box selection has no S·M·L. */
+    /* S·M·L·B act on the selection's text shapes; a box alone sends nothing. */
     view.rerender(<BoardCanvas client={it.client} session={session({ plan: board })} />)
-    expect(view.queryByRole("button", { name: "Bold" })).toBeNull()
-    /* The palette: one swatch opens the six; the pick is what the next rect wears. */
-    fireEvent.click(view.getByRole("button", { name: "Colour — ink" }))
-    fireEvent.click(within(view.getByRole("toolbar", { name: "Tools" })).getByRole("button", { name: "brick" }))
-    expect(view.getByRole("button", { name: "Colour — brick" })).toBeTruthy()
+    fireEvent.click(view.getByRole("button", { name: "Bold" }))
+    expect(it.patches).toHaveLength(3)
+    /* The well: C opens the six swatches; the pick is what the next rect
+       wears — the kit's red is the wire's brick. */
+    fireEvent.click(view.getByRole("button", { name: "Colour · ink" }))
+    fireEvent.click(within(view.getByRole("group", { name: "Colours" })).getByRole("button", { name: "red" }))
+    expect(view.getByRole("button", { name: "Colour · red" })).toBeTruthy()
     fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
     const svg = view.getByRole("img", { name: "rollout" })
     press(svg, { x: 500, y: 500 })
@@ -834,8 +884,10 @@ describe("the Board", () => {
     const intake = view.container.querySelector('[data-shape="intake"]')!
     expect(intake.getAttribute("data-selected")).toBe("agent")
     expect(intake.getAttribute("class")).not.toContain("stroke-accent")
-    expect(intake.querySelector("[data-ring]")?.getAttribute("stroke-dasharray")).toBe("3 3")
-    expect(view.container.querySelector('[data-presence="sess-w1"]')?.textContent).toBe("rank · selected")
+    expect(intake.querySelector("[data-ring]")?.getAttribute("stroke-dasharray")).toBe("4 4")
+    expect(intake.querySelector("[data-ring]")?.getAttribute("class")).toContain("stroke-amber")
+    /* The signature is the program that runs the session (h4 'pi · <what>'). */
+    expect(view.container.querySelector('[data-presence="sess-w1"]')?.textContent).toBe("pi · here")
     expect(view.container.querySelector("[data-handle]")).toBeNull()
     /* The person's own selection keeps the accent and its handles. */
     view.rerender(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["intake"], selectedBy: "user" } })} resolveSession={it.resolveSession} />)
@@ -844,15 +896,73 @@ describe("the Board", () => {
     expect(view.container.querySelectorAll("[data-handle]")).toHaveLength(4)
   })
 
-  test("every selected kind wears the wash: boxes a fill, the rest a ring; a multi-selection a dashed box with handles", () => {
+  test("every selected kind wears the accent: boxes their stroke, the rest a ring; a multi-selection a dashed box with handles", () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["intake", "note", "free", "scribble"] } })} />)
-    expect(view.container.querySelector('[data-shape="intake"] rect')?.getAttribute("class")).toContain("fill-selection")
+    expect(view.container.querySelector('[data-shape="intake"]')?.getAttribute("class")).toContain("stroke-accent")
+    expect(view.container.querySelector('[data-shape="intake"] rect')?.getAttribute("class")).toContain("fill-surface")
     for (const id of ["note", "free", "scribble"]) {
       expect(view.container.querySelector(`[data-shape="${id}"] [data-ring]`)).not.toBeNull()
     }
     expect(view.container.querySelector("[data-group-box]")).not.toBeNull()
     expect(view.container.querySelectorAll("[data-handle]")).toHaveLength(4)
+  })
+
+  test("the boards island carried to the window's edge shows the 'new window' zone and leaves for a window under the cursor", () => {
+    const it = world()
+    const carried: { x: number; y: number; board: string }[] = []
+    const view = render(
+      <BoardCanvas client={it.client} session={session({ plan: board })} onCarryOut={(screen, boardId) => carried.push({ ...screen, board: boardId })} />,
+    )
+    const island = view.container.querySelector("[data-boards-island]")!
+    /* A press that stays under the slop is a press: no zone, no window. */
+    fireEvent.pointerDown(island, { button: 0, clientX: 30, clientY: 20, pointerId: 1 })
+    fireEvent.pointerMove(window, { clientX: 33, clientY: 22, pointerId: 1 })
+    expect(view.container.querySelector("[data-new-window-zone]")).toBeNull()
+    fireEvent.pointerUp(window, { clientX: 33, clientY: 22, pointerId: 1 })
+    expect(carried).toEqual([])
+    /* Carried to within 28px of the right edge: the zone; let go there. */
+    fireEvent.pointerDown(island, { button: 0, clientX: 30, clientY: 20, pointerId: 2 })
+    fireEvent.pointerMove(window, { clientX: 400, clientY: 300, pointerId: 2 })
+    expect(view.container.querySelector("[data-new-window-zone]")).toBeNull()
+    fireEvent.pointerMove(window, { clientX: window.innerWidth - 10, clientY: 300, pointerId: 2 })
+    expect(view.container.querySelector("[data-new-window-zone]")?.getAttribute("data-new-window-zone")).toBe("right")
+    fireEvent.pointerUp(window, { clientX: window.innerWidth - 10, clientY: 300, pointerId: 2 })
+    expect(view.container.querySelector("[data-new-window-zone]")).toBeNull()
+    expect(carried).toEqual([{ x: window.screenX + window.innerWidth - 10, y: window.screenY + 300, board: "plan" }])
+    /* Carried and let go in the middle: nothing leaves. */
+    fireEvent.pointerDown(island, { button: 0, clientX: 30, clientY: 20, pointerId: 3 })
+    fireEvent.pointerMove(window, { clientX: 400, clientY: 300, pointerId: 3 })
+    fireEvent.pointerUp(window, { clientX: 400, clientY: 300, pointerId: 3 })
+    expect(carried).toHaveLength(1)
+  })
+
+  test("the zoom menu offers Fit · 100% · 50% · 200%", () => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
+    fireEvent.click(view.getByRole("button", { name: "Zoom menu" }))
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Fit⇧1", "100%⇧0", "50%", "200%"])
+    fireEvent.click(view.getByRole("menuitem", { name: /^200%/ }))
+    expect(view.getByRole("button", { name: "Zoom to 100%" }).getAttribute("data-zoom")).toBe("200")
+    expect(view.queryByRole("menuitem", { name: /^50%/ })).toBeNull()
+  })
+
+  test("Esc clears the selection and never leaves the pane; an inactive sheet hears no keys", () => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: board })} />)
+    fireEvent.click(view.getByRole("button", { name: "Select" }))
+    /* fireEvent answers false when the key was taken (defaultPrevented). */
+    expect(fireEvent.keyDown(window, { key: "Escape" })).toBe(false)
+    expect(it.patches[0]?.ops).toEqual([{ op: "select", ids: [] }])
+    /* Inside a field the bare letter is the field's. */
+    const field = document.createElement("input")
+    document.body.appendChild(field)
+    fireEvent.keyDown(field, { key: "r" })
+    expect(view.getByRole("button", { name: "Rectangle" }).getAttribute("aria-pressed")).toBe("false")
+    field.remove()
+    view.rerender(<BoardCanvas client={it.client} session={session({ plan: board })} active={false} />)
+    fireEvent.keyDown(window, { key: "r" })
+    expect(view.getByRole("button", { name: "Rectangle" }).getAttribute("aria-pressed")).toBe("false")
   })
 
   test("the chrome is utilities — no stylesheet of its own or second board-close control", () => {

@@ -1,6 +1,6 @@
 [package]
 name = "tend-native"
-version = "0.1.77"
+version = "0.1.78"
 description = "Window and daemon-lifecycle shell for Tend, a UI for the workflows you write"
 edition = "2024"
 rust-version = "1.85"

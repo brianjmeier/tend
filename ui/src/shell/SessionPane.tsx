@@ -47,6 +47,8 @@ export function SessionPane({
   context,
   contexts,
   detached,
+  sheetOpen,
+  link,
   renameRequest,
   verbs,
   children,
@@ -57,6 +59,10 @@ export function SessionPane({
   readonly contexts: readonly TendBoardContext[]
   /** The sheet is in a window of its own. */
   readonly detached: boolean
+  /** The sheet is open beside the chat. */
+  readonly sheetOpen?: boolean
+  /** A board's box stands for this session (page 4): the header chip. */
+  readonly link?: { readonly board: string; readonly box: string; readonly onJump?: () => void }
   /** Bumped by the R key: the name becomes a field. */
   readonly renameRequest: number
   readonly verbs: SessionVerbs
@@ -122,6 +128,8 @@ export function SessionPane({
         word={stateWord(state)}
         inside={childCount}
         detached={detached}
+        {...(sheetOpen === undefined ? {} : { sheetOpen })}
+        {...(link === undefined ? {} : { link })}
         editing={editing}
         menuOpen={menu !== "closed"}
         menu={

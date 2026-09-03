@@ -274,11 +274,34 @@ export interface DetachedWindowPort {
   readonly onCarryOut: (
     listener: (intent: CarryOutIntent) => void,
   ) => Promise<() => void>
+  /** A board window asking the main window to open a session in its
+   *  focused pane (a linked card's click, h4) — and to come to the front. */
+  readonly openSession: (sessionId: string) => Promise<void>
+  /** The main window hearing such requests. */
+  readonly onOpenSession: (listener: (sessionId: string) => void) => Promise<() => void>
+  /** The display this renderer's window stands on, by its name — undefined
+   *  when the shell cannot say (the dock then says 'in its own window'). */
+  readonly monitorName: () => Promise<string | undefined>
+  /** A board window telling the main window which display it stands on. */
+  readonly tellMonitor: (name: string | undefined) => Promise<void>
+  /** The main window hearing where its board windows stand. */
+  readonly onMonitor: (
+    listener: (report: { readonly label: string; readonly name: string | undefined }) => void,
+  ) => Promise<() => void>
 }
 
 export const DETACHED_CLOSED_EVENT = "tend://detached-closed"
 export const DETACHED_BOARDS_EVENT = "tend://detached-boards"
 export const DETACHED_CARRY_OUT_EVENT = "tend://detached-carry-out"
+export const DETACHED_OPEN_SESSION_EVENT = "tend://detached-open-session"
+export const DETACHED_MONITOR_EVENT = "tend://detached-monitor"
+
+export const monitorReportIn = (value: unknown): { readonly label: string; readonly name: string | undefined } | undefined => {
+  if (typeof value !== "object" || value === null) return undefined
+  const { label, name } = value as Record<string, unknown>
+  if (typeof label !== "string") return undefined
+  return { label, name: typeof name === "string" ? name : undefined }
+}
 
 let installedPort: DetachedWindowPort | null = null
 

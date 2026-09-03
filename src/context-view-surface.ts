@@ -201,6 +201,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
      never a class of its own (h1 kit-first). */
   "tend/kit": Object.freeze([
     "BoardTabs",
+    "Dock",
     "Banner",
     "Chip",
     "CiMark",
@@ -256,6 +257,8 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "ToolStrip",
     "Trace",
     "UserTurn",
+    "SWATCHES",
+    "TOOL_TITLE",
     "ZoomPill",
     "cx",
     "isHollow",

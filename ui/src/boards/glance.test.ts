@@ -36,9 +36,9 @@ describe("the glance", () => {
     expect(glanceOf("sess-w1", session("running", "ranking the feed"), undefined)).toEqual({
       tone: "running",
       name: "rank worker",
-      line: "running · ranking the feed",
-      beneath: "rank worker · running",
-      word: "running",
+      line: "working · ranking the feed",
+      beneath: "rank worker · working",
+      word: "working",
       hand: "ranking the feed",
       gone: false,
     })

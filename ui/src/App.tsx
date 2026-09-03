@@ -99,6 +99,7 @@ import {
   type DetachedSubject,
 } from "./own-window"
 import { PathField } from "./PathField"
+import { selectionBlockOf, sheetSelectionOf } from "./sheet/selection-block"
 import { useOwnWindows } from "./use-own-windows"
 import { LinkMark, PhoneAppBar, PhoneColumn } from "./PhoneChrome"
 import { useScreen } from "./screen"
@@ -1705,10 +1706,12 @@ export function TendApp({
       setWorkspaceActiveContext(next === null ? null : treeTabs(next)[0] ?? null)
     }
   }
-  const { detachContext, carryBoard } = useOwnWindows({
+  const { detachContext, carryBoard, bringBack, monitorOf } = useOwnWindows({
     active: detached === undefined,
     snapshot,
     allContextIds,
+    /* A board window's linked card opens here, in the focused pane (h4). */
+    openSession: (sessionId) => shell.current?.openTab(sessionTab(sessionId)),
     tabsOf: () => {
       const tree = readBoardPreferences().workspace?.tree
       return tree === undefined ? null : treeTabs(tree)
@@ -2176,6 +2179,7 @@ export function TendApp({
                   session={session}
                   context={context}
                   boards={facts.boards}
+                  sheet={facts.sheet}
                   resolveSession={(id) =>
                     snapshot?.contexts
                       .flatMap((candidate) => candidate.sessions)
@@ -2192,7 +2196,9 @@ export function TendApp({
                       session={session}
                       context={context}
                       sessions={sessionsById}
-                      onOpenSession={facts.onOpenSession}
+                      onOpenSession={(id) => facts.onOpenSession(id, "beside")}
+                      /* The sheet's selection rides the words (h3, ledger 67). */
+                      attach={() => selectionBlockOf(sheetSelectionOf(session.conversation?.boards))}
                       {...(chatClassName === undefined ? {} : { className: chatClassName })}
                     />
                   )}
@@ -2202,6 +2208,8 @@ export function TendApp({
             {...(detached === undefined && detachedWindowPort() !== null ? { onDetachContext: detachContext } : {})}
             {...(detachedWindowPort() === null ? {} : { onCarryOutBoard: detachBoard })}
             detachedSessionIds={detachedSessionIds}
+            onBringBack={bringBack}
+            monitorOf={monitorOf}
             {...(detachedTile === null ? {} : { fixed: { tree: detachedTile } })}
             {...(shellInitial === undefined ? {} : { initial: shellInitial })}
           />

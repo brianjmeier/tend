@@ -550,6 +550,35 @@ const fixtureView = (id: string): Pick<TendBoardContext, "view"> => ({
 export const fetchFixtureView = (href: string): Promise<string> =>
   fetch(href).then((response) => (response.ok ? response.text() : Promise.reject(new Error(`${href}: ${response.status}`))))
 
+/* The drawn sheet (gen_board.py sheet(), page 1 Board): six boxes, the
+   arrows, a note, and the card linked to the rank worker — in the
+   artboard's own pixels, so the harness camera at 1:1 (visual.tsx) lays
+   it where the drawing has it. The person's selection is the first box;
+   `shell-presence` hands the diamond to the agent instead. */
+const s2Board = (selectedBy: "user" | { readonly session: string }): NonNullable<TendBoardContext["sessions"][number]["conversation"]>["boards"] => ({
+  proof: {
+    name: "diagram-proof",
+    revision: 7,
+    selection: selectedBy === "user" ? ["b1"] : ["d1"],
+    selectedBy,
+    shapes: [
+      { id: "a1", kind: "arrow", from: { x: 232, y: 236 }, to: { x: 520, y: 270 }, points: [{ x: 262, y: 236 }, { x: 262, y: 292 }, { x: 520, y: 292 }], route: "hand", color: "accent", text: "contradicts" },
+      { id: "a2", kind: "arrow", from: { x: 160, y: 292 }, to: { x: 360, y: 470 } },
+      { id: "a3", kind: "arrow", from: { x: 596, y: 292 }, to: { x: 400, y: 470 } },
+      { id: "a4", kind: "arrow", from: { x: 380, y: 545 }, to: { x: 380, y: 640 } },
+      { id: "a5", kind: "arrow", from: { x: 478, y: 700 }, to: { x: 560, y: 612 }, color: "muted", text: "because" },
+      { id: "b1", kind: "rect", x: 68, y: 182, w: 168, h: 114, text: "tests: the daemon restarts on SIGTERM and the supervisor re-arms the watchdog every time" },
+      { id: "b2", kind: "rect", x: 300, y: 182, w: 160, h: 96, text: "supervisor" },
+      { id: "b3", kind: "rect", x: 520, y: 190, w: 152, h: 80, text: "logs: stays up" },
+      { id: "d1", kind: "diamond", x: 292, y: 462, w: 176, h: 76, text: "who handles the signal?" },
+      { id: "b4", kind: "rect", x: 296, y: 640, w: 176, h: 62, text: "supervisor swallows it", color: "accent" },
+      { id: "c1", kind: "rect", x: 500, y: 520, w: 200, h: 96, text: "rank by project", link: { session: "c-rank" } },
+      { id: "t1", kind: "text", x: 70, y: 528, text: "model: sol, thinking high", color: "muted" },
+    ],
+  },
+  scratch: { name: "scratch", revision: 1, shapes: [] },
+})
+
 const s2Contexts: readonly TendBoardContext[] = [
   {
   ...context("workers", "Workers", [
@@ -559,7 +588,7 @@ const s2Contexts: readonly TendBoardContext[] = [
       conversation: {
         ...conversationGlance("idle"),
         model: "moonshot/Kimi K3",
-        boards: { plan: { name: "Board 1", revision: 1, shapes: [] } },
+        boards: s2Board("user"),
       },
     }),
     s2Session("w-previews", "Previews V2 Prototyping Reuse", "running"),
@@ -740,6 +769,19 @@ const s2Chat = (extractTranscript: string): TendChatPort => ({
 
 /* The Subagents drawing: Extract runs with three background workers on
    the Workers roster (the context draw), each a session of its own. */
+const s2PresenceContexts: readonly TendBoardContext[] = s2Contexts.map((entry) =>
+  entry.id !== "workers"
+    ? entry
+    : {
+        ...entry,
+        sessions: entry.sessions.map((held) =>
+          held.id !== "w-extract" || held.conversation === undefined
+            ? held
+            : { ...held, conversation: { ...held.conversation, statusLine: "rewording the question", boards: s2Board({ session: "w-extract" }) } },
+        ),
+      },
+)
+
 const s2SubagentContexts: readonly TendBoardContext[] = s2Contexts.map((entry) =>
   entry.id !== "workers"
     ? entry
@@ -959,6 +1001,9 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "shell-subagents-dark": ready(s2SubagentContexts, "dark", s2Pins),
   "shell-empty": ready([]),
   "shell-empty-dark": ready([], "dark"),
+  /* Page 1 Board with the agent's hand on the diamond (h4 presence). */
+  "shell-presence": ready(s2PresenceContexts, "light", s2Pins, s2Inbox),
+  "shell-presence-dark": ready(s2PresenceContexts, "dark", s2Pins, s2Inbox),
 }
 
 export const visualStateNames: readonly string[] = Object.keys(visualStates)
@@ -1085,6 +1130,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "shell-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   "shell-subagents": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
   "shell-subagents-dark": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
+  "shell-presence": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
+  "shell-presence-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
 }
 
 /* The harness's stand-in for the daemon's board update: the ops the pen

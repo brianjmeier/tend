@@ -19,7 +19,6 @@ import {
   type TendBoardSession,
   type TendClientState,
 } from "./client"
-import { DetachedBoardWindow } from "./DetachedBoardWindow"
 import {
   detachedWindowLabel,
   installDetachedWindowPort,
@@ -95,6 +94,8 @@ const aWindowShell = () => {
   const closedListeners = new Set<(label: string) => void>()
   const boardsListeners = new Set<(boards: readonly BoardRef[]) => void>()
   const carryOutListeners = new Set<(intent: CarryOutIntent) => void>()
+  const openSessionListeners = new Set<(sessionId: string) => void>()
+  const monitorListeners = new Set<(report: { readonly label: string; readonly name: string | undefined }) => void>()
   const told: { label: string; boards: readonly BoardRef[] }[] = []
   const asked: CarryOutIntent[] = []
   let frames: { label: string; frame: WindowFrame }[] = []
@@ -128,6 +129,23 @@ const aWindowShell = () => {
     onCarryOut: async (listener) => {
       carryOutListeners.add(listener)
       return () => carryOutListeners.delete(listener)
+    },
+    openSession: async (sessionId) => {
+      for (const listener of openSessionListeners) listener(sessionId)
+    },
+    onOpenSession: async (listener) => {
+      openSessionListeners.add(listener)
+      return () => openSessionListeners.delete(listener)
+    },
+    monitorName: async () => "Display 2",
+    tellMonitor: async (name) => {
+      const last = opened.at(-1)
+      const label = last === undefined ? "detached-boards-test" : detachedWindowLabel(last.subject)
+      for (const listener of monitorListeners) listener({ label, name })
+    },
+    onMonitor: async (listener) => {
+      monitorListeners.add(listener)
+      return () => monitorListeners.delete(listener)
     },
   }
   return {
@@ -262,7 +280,7 @@ describe("carrying a tab out", () => {
   })
 })
 
-describe("a worker's board in its own window", () => {
+describe("the sheet in a window of its own (h4)", () => {
   const drawing = {
     id: "b1",
     name: "print layout",
@@ -272,8 +290,6 @@ describe("a worker's board in its own window", () => {
     ],
   }
   const b1 = { sessionId: "ses_1", boardId: "b1" } as const
-  const b2 = { sessionId: "ses_1", boardId: "b2" } as const
-  const c1 = { sessionId: "ses_2", boardId: "c1" } as const
   const worker = (): TendBoardSession => ({
     ...aSession("ses_1", "the chat prints"),
     conversation: {
@@ -285,226 +301,116 @@ describe("a worker's board in its own window", () => {
       boards: { b1: drawing as never },
     },
   })
-  const twoBoards = (): TendBoardSession => ({
-    ...worker(),
-    conversation: {
-      ...worker().conversation!,
-      boards: { b1: drawing as never, b2: { ...drawing, id: "b2", name: "second" } as never },
-    },
-  })
   const otherWorker = (): TendBoardSession => ({
     ...aSession("ses_2", "the ledger"),
-    conversation: {
-      ...worker().conversation!,
-      boards: { c1: { ...drawing, id: "c1", name: "notes" } as never },
-    },
+    conversation: { ...worker().conversation!, boards: {} },
   })
-  const windowOf = (id: string, boards: readonly BoardRef[]) =>
-    boardLeftAs({
-      collapsed: [],
-      orders: {},
-      detached: [{ subject: { kind: "boards", id, boards }, frame: { x: 0, y: 0, width: 900, height: 640 } }],
-    })
-  const carryOut = async (
-    view: ReturnType<typeof render>,
-    name: string,
-    pointerId: number,
-    screen: { x: number; y: number },
-  ) => {
-    const tab = await view.findByRole("tab", { name })
-    fireEvent.pointerDown(tab, { pointerId, button: 0, clientX: 120, clientY: 90 })
-    fireEvent.pointerMove(tab, { pointerId, clientX: 160, clientY: 120 })
-    fireEvent.pointerUp(tab, {
-      pointerId,
-      clientX: 2000,
-      clientY: 120,
-      screenX: screen.x,
-      screenY: screen.y,
-    })
-  }
-
-  test("draws the board it holds, named in the bar, with the way back", () => {
-    const shell = aWindowShell()
-    installDetachedWindowPort(shell.port)
-    windowOf("w1", [b1])
-    const client = createFakeTendClient(ready([aContext("workers", "Workers", [worker()])]))
-    const view = render(<DetachedBoardWindow client={client} windowId="w1" />)
-
-    expect(view.getByText("the chat prints")).toBeDefined()
-    /* Whose board: the worker, its context, its machine — and the window
-       named after the board and the worker. */
-    expect(view.getByText("Workers")).toBeDefined()
-    expect(view.container.querySelector('[data-machine="local"]')?.textContent).toBe("local")
-    expect(shell.titles).toEqual(["print layout — the chat prints"])
-    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
-    expect(view.getByRole("tab", { name: "print layout" }).getAttribute("aria-selected")).toBe("true")
-    /* No press carries the board out of its own window, and nothing here
-       says "detach" — the gesture is the whole affordance. */
-    expect(view.container.textContent).not.toMatch(/detach/i)
-    fireEvent.click(view.getByRole("button", { name: "Return to the session" }))
-    expect(shell.closedThis()).toBe(1)
-  })
-
-  test("a board tab let go past the window's edge is carried out at the drop", async () => {
-    const shell = aWindowShell()
-    installDetachedWindowPort(shell.port)
-    gathered(["workers"])
-    const client = createFakeTendClient(ready([aContext("workers", "Workers", [worker()])]))
-    const view = render(<TendApp client={client} />)
-    fireEvent.click(await view.findByRole("button", { name: /^Open the chat prints/ }))
-    const tab = await view.findByRole("tab", { name: "print layout" })
-
-    fireEvent.pointerDown(tab, { pointerId: 4, button: 0, clientX: 120, clientY: 90 })
-    fireEvent.pointerMove(tab, { pointerId: 4, clientX: 160, clientY: 120 })
-    expect(view.container.querySelector("[data-board-tab-ghost]")).not.toBeNull()
-    fireEvent.pointerUp(tab, {
-      pointerId: 4,
-      clientX: 2000,
-      clientY: 120,
-      screenX: 2400,
-      screenY: 300,
-    })
-
-    await waitFor(() => expect(shell.opened).toHaveLength(1))
-    expect(shell.opened[0]).toEqual({
-      subject: { kind: "boards", id: expect.any(String), boards: [b1] },
-      frame: { x: 2400, y: 300, width: 900, height: 640 },
-    })
-    expect(view.container.querySelector("[data-board-tab-ghost]")).toBeNull()
-    expect(readBoardPreferences().detached?.[0]?.subject).toEqual(shell.opened[0]!.subject)
-    /* Carrying a board out puts the main workspace away. The one pen is
-       how it comes back; closing the detached window does not move it. */
-    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
-    /* The header's toggle wears the window glyph while the sheet is out. */
-    expect(view.getByRole("button", { name: "Board · B" }).querySelector(".lucide-external-link")).not.toBeNull()
-
-    shell.close(detachedWindowLabel(shell.opened[0]!.subject))
-    await waitFor(() => expect(readBoardPreferences().detached).toBeUndefined())
-    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
-    fireEvent.click(view.getByRole("button", { name: "Board · B" }))
-    expect(view.getByRole("tab", { name: "print layout" })).toBeDefined()
-  })
-
-  test("two boards of one worker carried out apart are two windows, each marked by its board", async () => {
-    const shell = aWindowShell()
-    installDetachedWindowPort(shell.port)
-    gathered(["workers"])
-    const client = createFakeTendClient(ready([aContext("workers", "Workers", [twoBoards()])]))
-    const view = render(<TendApp client={client} />)
-    fireEvent.click(await view.findByRole("button", { name: /^Open the chat prints/ }))
-    await carryOut(view, "print layout", 5, { x: 2400, y: 300 })
-    await waitFor(() => expect(shell.opened).toHaveLength(1))
-    fireEvent.click(view.getByRole("button", { name: "Board · B" }))
-    await carryOut(view, "second", 6, { x: 4000, y: 300 })
-    await waitFor(() => expect(shell.opened).toHaveLength(2))
-    expect(shell.opened.map((entry) => entry.subject.kind === "boards" && entry.subject.boards)).toEqual([[b1], [b2]])
-    const [first, second] = shell.opened.map((entry) => entry.subject)
-    expect(first).not.toEqual(second)
-    expect(readBoardPreferences().detached?.map((entry) => entry.subject)).toEqual([first, second])
-    expect(readBoardPreferences().detached).toHaveLength(2)
-  })
-
-  test("a board tab let go inside a standing board window joins it", async () => {
-    const shell = aWindowShell()
-    installDetachedWindowPort(shell.port)
-    gathered(["workers"])
-    const client = createFakeTendClient(ready([aContext("workers", "Workers", [twoBoards()])]))
-    const view = render(<TendApp client={client} />)
-    fireEvent.click(await view.findByRole("button", { name: /^Open the chat prints/ }))
-    await carryOut(view, "print layout", 5, { x: 2400, y: 300 })
-    await waitFor(() => expect(shell.opened).toHaveLength(1))
-    fireEvent.click(view.getByRole("button", { name: "Board · B" }))
-    const standing = shell.opened[0]!
-    shell.standAt([{ label: detachedWindowLabel(standing.subject), frame: standing.frame }])
-    await carryOut(view, "second", 6, { x: 2500, y: 400 })
-    await waitFor(() => expect(shell.told).toHaveLength(1))
-    expect(shell.opened).toHaveLength(1)
-    expect(shell.told[0]).toEqual({ label: detachedWindowLabel(standing.subject), boards: [b1, b2] })
-    expect(readBoardPreferences().detached?.[0]?.subject).toEqual({
-      kind: "boards",
-      id: (standing.subject as { id: string }).id,
-      boards: [b1, b2],
-    })
-    expect(readBoardPreferences().detached?.[0]?.subject).toMatchObject({ kind: "boards", boards: [b1, b2] })
-  })
-
-  test("a board window asking to carry a tab out is answered: it leaves, and lands in a window of its own", async () => {
-    const shell = aWindowShell()
-    installDetachedWindowPort(shell.port)
-    gathered(["workers"])
+  const windowOf = (id: string, boards: readonly BoardRef[], extra: Record<string, unknown> = {}) =>
     boardLeftAs({
       collapsed: [],
       orders: {},
       workspace: { active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } },
-      detached: [
-        { subject: { kind: "boards", id: "w1", boards: [b1, c1] }, frame: { x: 0, y: 0, width: 900, height: 640 } },
-      ],
+      detached: [{ subject: { kind: "boards", id, boards }, frame: { x: 0, y: 0, width: 900, height: 640 } }],
+      ...extra,
     })
-    const client = createFakeTendClient(
-      ready([aContext("workers", "Workers", [twoBoards(), otherWorker()])]),
-    )
+  const openSession = async (view: ReturnType<typeof render>) => {
+    fireEvent.click(await view.findByRole("button", { name: /^Open the chat prints/ }))
+    await view.findByRole("region", { name: "Board" })
+  }
+  const detach = async (view: ReturnType<typeof render>) => {
+    fireEvent.click(view.getByRole("button", { name: "More" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Open in a window" }))
+  }
+  const sheetOut = (view: ReturnType<typeof render>) =>
+    view.getByRole("button", { name: "Board · B" }).parentElement!.querySelector("[data-sheet-out]") !== null
+
+  test("⋯ → Open in a window carries the sheet out; the toggle wears the window glyph and the dock stands; the OS closing the window brings it back silently", async () => {
+    const shell = aWindowShell()
+    installDetachedWindowPort(shell.port)
+    gathered(["workers"])
+    const client = createFakeTendClient(ready([aContext("workers", "Workers", [worker()])]))
     const view = render(<TendApp client={client} />)
-    /* At boot the remembered window reopens where it stood. */
+    await openSession(view)
+    expect(sheetOut(view)).toBe(false)
+    await detach(view)
     await waitFor(() => expect(shell.opened).toHaveLength(1))
-    expect(shell.opened[0]!.subject).toEqual({ kind: "boards", id: "w1", boards: [b1, c1] })
-    shell.ask({ from: "detached-boards-w1", ref: c1, screen: { x: 3000, y: 100 } })
-    await waitFor(() => expect(shell.opened).toHaveLength(2))
-    expect(shell.told).toEqual([{ label: "detached-boards-w1", boards: [b1] }])
-    expect(shell.opened[1]!.subject).toEqual({ kind: "boards", id: expect.any(String), boards: [c1] })
-    expect(shell.opened[1]!.frame).toEqual({ x: 3000, y: 100, width: 900, height: 640 })
-    /* The last board leaving empties the window: told so, it closes. */
-    shell.ask({ from: "detached-boards-w1", ref: b1, screen: { x: 5000, y: 100 } })
-    await waitFor(() => expect(shell.told).toHaveLength(2))
-    expect(shell.told[1]).toEqual({ label: "detached-boards-w1", boards: [] })
-    expect(readBoardPreferences().detached?.map((entry) => entry.subject.kind === "boards" && entry.subject.boards)).toEqual([[c1], [b1]])
-    expect(view.container.querySelector("[data-board-tab-ghost]")).toBeNull()
+    expect(shell.opened[0]).toEqual({
+      subject: { kind: "boards", id: expect.any(String), boards: [b1] },
+      frame: { x: window.screenX + 120, y: window.screenY + 120, width: 900, height: 640 },
+    })
+    expect(readBoardPreferences().detached?.[0]?.subject).toEqual(shell.opened[0]!.subject)
+    /* The main pane is the chat with the dock; the sheet's workspace is put away. */
+    await waitFor(() => expect(view.queryByRole("region", { name: "Board" })).toBeNull())
+    expect(readBoardPreferences().closedBoardSessionIds.has("ses_1")).toBe(true)
+    expect(sheetOut(view)).toBe(true)
+    expect(view.container.querySelector("[data-dock]")).not.toBeNull()
+    /* The window closes (Bring back, ×, or the OS): the sheet is back, nothing asked. */
+    shell.close(detachedWindowLabel(shell.opened[0]!.subject))
+    await waitFor(() => expect(readBoardPreferences().detached).toBeUndefined())
+    expect(readBoardPreferences().closedBoardSessionIds.has("ses_1")).toBe(false)
+    await waitFor(() => expect(view.getByRole("region", { name: "Board" })).toBeDefined())
+    expect(sheetOut(view)).toBe(false)
+    expect(view.container.querySelector("[data-dock]")).toBeNull()
   })
 
-  test("a window of two workers' boards names each tab's worker, and follows the bar to the active one", async () => {
+  test("the dock brings the sheet back: the window is told it holds nothing and is forgotten; its tooltip names the display once the window has said", async () => {
     const shell = aWindowShell()
     installDetachedWindowPort(shell.port)
-    windowOf("w1", [b1, c1])
-    const client = createFakeTendClient(
-      ready([aContext("workers", "Workers", [worker(), otherWorker()])]),
-    )
-    const view = render(<DetachedBoardWindow client={client} windowId="w1" />)
-    expect(view.getByRole("tab", { name: "print layout · the chat prints" })).toBeDefined()
-    fireEvent.click(view.getByRole("tab", { name: "notes · the ledger" }))
-    await waitFor(() => expect(shell.titles.at(-1)).toBe("notes — the ledger"))
-    expect(view.container.querySelector("[data-board-owner]")?.getAttribute("data-board-owner")).toBe("ses_2")
-    /* Told it holds one board of one worker, the strip drops the worker's
-       name; told it holds none, it closes. */
-    shell.tell([c1])
-    await waitFor(() => expect(view.getByRole("tab", { name: "notes" })).toBeDefined())
-    shell.tell([])
-    await waitFor(() => expect(shell.closedThis()).toBe(1))
+    gathered(["workers"])
+    const client = createFakeTendClient(ready([aContext("workers", "Workers", [worker()])]))
+    const view = render(<TendApp client={client} />)
+    await openSession(view)
+    await detach(view)
+    await waitFor(() => expect(shell.opened).toHaveLength(1))
+    const label = detachedWindowLabel(shell.opened[0]!.subject)
+    const dock = await view.findByRole("button", { name: "print layout · in its own window · click to bring back" })
+    /* The window reports its display: the tooltip says where. */
+    await shell.port.tellMonitor("Display 2")
+    await view.findByRole("button", { name: "print layout · Display 2 · click to bring back" })
+    fireEvent.click(view.getByRole("button", { name: "print layout · Display 2 · click to bring back" }))
+    await waitFor(() => expect(shell.told).toEqual([{ label, boards: [] }]))
+    expect(readBoardPreferences().detached).toBeUndefined()
+    expect(readBoardPreferences().closedBoardSessionIds.has("ses_1")).toBe(false)
+    await waitFor(() => expect(view.getByRole("region", { name: "Board" })).toBeDefined())
+    void dock
   })
 
-  test("a tab dragged out of a board window past its edge asks the main window to carry it", async () => {
+  test("closing the session's tab closes its window", async () => {
     const shell = aWindowShell()
     installDetachedWindowPort(shell.port)
-    windowOf("w1", [b1, b2])
-    const client = createFakeTendClient(ready([aContext("workers", "Workers", [twoBoards()])]))
-    const view = render(<DetachedBoardWindow client={client} windowId="w1" />)
-    const tab = view.getByRole("tab", { name: "second" })
-    fireEvent.pointerDown(tab, { pointerId: 7, button: 0, clientX: 120, clientY: 90 })
-    fireEvent.pointerMove(tab, { pointerId: 7, clientX: 160, clientY: 120 })
-    expect(view.container.querySelector("[data-board-tab-ghost]")?.textContent).toBe("second")
-    fireEvent.pointerUp(tab, { pointerId: 7, clientX: -10, clientY: 120, screenX: -400, screenY: 300 })
-    await waitFor(() => expect(shell.asked).toHaveLength(1))
-    expect(shell.asked[0]).toEqual({ from: "", ref: b2, screen: { x: -400, y: 300 } })
-    expect(view.container.querySelector("[data-board-tab-ghost]")).toBeNull()
-    /* Let go inside its own window, a tab just stays. */
-    fireEvent.pointerDown(tab, { pointerId: 8, button: 0, clientX: 120, clientY: 90 })
-    fireEvent.pointerMove(tab, { pointerId: 8, clientX: 160, clientY: 120 })
-    fireEvent.pointerUp(tab, { pointerId: 8, clientX: 300, clientY: 120, screenX: 300, screenY: 120 })
-    expect(shell.asked).toHaveLength(1)
+    gathered(["workers"])
+    const client = createFakeTendClient(ready([aContext("workers", "Workers", [worker()])]))
+    const view = render(<TendApp client={client} />)
+    await openSession(view)
+    await detach(view)
+    await waitFor(() => expect(shell.opened).toHaveLength(1))
+    const label = detachedWindowLabel(shell.opened[0]!.subject)
+    fireEvent.click(view.getByRole("button", { name: "Close the chat prints" }))
+    await waitFor(() => expect(shell.told).toEqual([{ label, boards: [] }]))
+    expect(readBoardPreferences().detached).toBeUndefined()
   })
 
-  test("says so when the session has left the board", () => {
-    windowOf("w9", [{ sessionId: "ses_gone", boardId: "b1" }])
-    const client = createFakeTendClient(ready([aContext("workers", "Workers")]))
-    const view = render(<DetachedBoardWindow client={client} windowId="w9" />)
-    expect(view.getByText("This session left the board.")).toBeDefined()
+  test("a remembered window reopens at boot where it stood, its sheet put away; a board window's linked card opens the session here", async () => {
+    const shell = aWindowShell()
+    installDetachedWindowPort(shell.port)
+    windowOf("w1", [b1])
+    const client = createFakeTendClient(ready([aContext("workers", "Workers", [worker(), otherWorker()])]))
+    const view = render(<TendApp client={client} />)
+    await waitFor(() => expect(shell.opened).toHaveLength(1))
+    expect(shell.opened[0]!.subject).toEqual({ kind: "boards", id: "w1", boards: [b1] })
+    await waitFor(() => expect(readBoardPreferences().closedBoardSessionIds.has("ses_1")).toBe(true))
+    /* The window asks for a session in the main window's focused pane. */
+    await shell.port.openSession("ses_2")
+    await waitFor(() => expect(tabIds(view.container)).toContain("s:ses_2"))
+  })
+
+  test("a remembered window whose session is gone is forgotten, not opened", async () => {
+    const shell = aWindowShell()
+    installDetachedWindowPort(shell.port)
+    windowOf("w1", [b1])
+    const client = createFakeTendClient(ready([aContext("workers", "Workers", [otherWorker()])]))
+    render(<TendApp client={client} />)
+    await waitFor(() => expect(readBoardPreferences().detached).toBeUndefined())
+    expect(shell.opened).toHaveLength(0)
   })
 })

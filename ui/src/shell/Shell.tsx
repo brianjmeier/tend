@@ -31,6 +31,7 @@ import {
   openBoardWorkspace,
   readBoardPreferences,
   setContextCollapsed,
+  setHomeLayout,
   setRailFolded,
   setWorkspaceActiveContext,
   setWorkspaceTree,
@@ -59,7 +60,10 @@ import {
   Toast,
   type MenuItem,
 } from "../kit"
-import type { RegionStage } from "../tend-ui"
+import type { BoardShape } from "../../../src/board-geometry"
+import { linkChipOf } from "../sheet/link-open"
+import type { SheetFacts } from "../Stage"
+import type { IntakePrefill, IntakeRequest, RegionStage, SessionOpening } from "../tend-ui"
 import {
   activateTab,
   adjustDivider,
@@ -84,9 +88,8 @@ import {
 import { ArchivePage } from "./ArchivePage"
 import { InboxPage } from "./InboxPage"
 import { CommandPalette } from "./CommandPalette"
-import { ContextPage } from "./ContextPage"
+import { ContextPage, restingSessionsOf } from "./ContextPage"
 import { splitWord, washRectOf, type DropTarget } from "./drag-target"
-import { homeLayout } from "./home-layout"
 import { escapesOwnedSurface, ownsLetters, shellCommandOf, type ShellCommand } from "./keys"
 import { closingVerbs, contextMenuItems, sessionMenuItems } from "./menus"
 import { paletteSections, type PaletteEntry } from "./palette-index"
@@ -95,6 +98,7 @@ import { goalOfName } from "../session/names"
 import { SessionPane } from "./SessionPane"
 import { SettingsPage } from "./SettingsPage"
 import { Sidebar, SidebarRail } from "./Sidebar"
+import { stripInsetOf, windowInsetOf } from "./window-chrome"
 import { prRowsOf, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
 import {
   ARCHIVE_TAB,
@@ -140,11 +144,16 @@ export type ShellProps = {
   readonly renderPage: (contextId: string, host: HTMLElement | null, stage: RegionStage) => ReactNode
   /** Today's desk for a context's key. */
   readonly renderDesk: (contextId: string, key: string, stage: RegionStage) => ReactNode
-  /** Today's session body (the chat, the sheet beside it when `boards`). */
+  /** The session body: the chat, the sheet beside it when `boards`, the
+   *  sheet's facts (h4). */
   readonly renderSession: (
     session: TendBoardSession,
     context: TendBoardContext,
-    facts: { readonly boards: boolean; readonly onOpenSession: (id: string) => void },
+    facts: {
+      readonly boards: boolean
+      readonly onOpenSession: (id: string, how: SessionOpening) => void
+      readonly sheet: SheetFacts
+    },
   ) => ReactNode
   /** A page tab let go past the window's edge: a window of its own. */
   readonly onDetachContext?: (contextId: string, screen: { readonly x: number; readonly y: number }) => void
@@ -152,6 +161,10 @@ export type ShellProps = {
   readonly onCarryOutBoard?: (sessionId: string, boardId: string, screen: { readonly x: number; readonly y: number }) => void
   /** Sessions whose sheet is in a window of its own. */
   readonly detachedSessionIds: ReadonlySet<string>
+  /** The sheet comes back to its pane (the dock, the ⋯, a closing tab). */
+  readonly onBringBack?: (sessionId: string) => void
+  /** The display a session's window stands on, for the dock's tooltip. */
+  readonly monitorOf?: (sessionId: string) => string | undefined
   /** A window of its own: one fixed pane, no sidebar, nothing written. */
   readonly fixed?: { readonly tree: WorkspaceTree }
   /** The harness: open ⌘K with a query, or paint a drop target. */
@@ -226,6 +239,8 @@ export function Shell({
   onDetachContext,
   onCarryOutBoard,
   detachedSessionIds,
+  onBringBack,
+  monitorOf,
   fixed,
   initial,
   rootRef,
@@ -236,6 +251,15 @@ export function Shell({
   const unread = snapshot?.inbox?.unread ?? 0
   const ownRoot = useRef<HTMLDivElement | null>(null)
   const root = rootRef ?? ownRoot
+  /* The macOS traffic lights ride a top inset of the sidebar / rail
+     (ledger 128): only under the Tauri shell, never in the harness. */
+  const inset = windowInsetOf(typeof document === "undefined" ? undefined : document.documentElement.dataset.shell)
+  /* Key hints on the tool strip only with a hardware keyboard (h4): a
+     coarse pointer (touch) says none. */
+  const hardwareKeys = typeof window === "undefined" || typeof window.matchMedia !== "function" ? true : !window.matchMedia("(pointer: coarse)").matches
+  /* The lights overflow a folded rail: the first strip and the stage's
+     banner open with a gutter (ledger 128). */
+  const stripInset = fixed === undefined ? stripInsetOf(typeof document === "undefined" ? undefined : document.documentElement.dataset.shell, preferences.railFolded === true) : 0
 
   /* ————— the world ————— */
   const contextsById = useMemo(() => new Map(contexts.map((context) => [context.id, context])), [contexts])
@@ -303,7 +327,8 @@ export function Shell({
   const refuse = useCallback((error: unknown) => toast(speakable(error)), [toast])
   const [confirm, setConfirm] = useState<{
     readonly title: string
-    readonly body: string
+    /** A fact about the thing, never a tour of the UI (h1). */
+    readonly body?: string
     readonly verb: string
     readonly run: () => void
   } | null>(null)
@@ -328,9 +353,20 @@ export function Shell({
   const [addMenu, setAddMenu] = useState(false)
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const [renameRequests, setRenameRequests] = useState<Readonly<Record<string, number>>>({})
-  /* ⌘K 'New worker…' opens the page's intake (ledger 33): a counter per
-     context the view's RegionIntake listens to. */
-  const [intakeRequests, setIntakeRequests] = useState<Readonly<Record<string, number>>>({})
+  /* ⌘K 'New worker…' and Delegate… from a shape open the page's intake
+     (ledger 33, h4): one standing request per context, which the view's
+     RegionIntake consumes once it has opened (ledger 142). */
+  const [intakeRequests, setIntakeRequests] = useState<Readonly<Record<string, IntakeRequest>>>({})
+  const requestIntake = useCallback((contextId: string, prefill?: IntakePrefill) => {
+    setIntakeRequests((current) => ({ ...current, [contextId]: { id: (current[contextId]?.id ?? 0) + 1, ...(prefill === undefined ? {} : { prefill }) } }))
+  }, [])
+  const consumeIntake = useCallback((contextId: string) => {
+    setIntakeRequests((current) => {
+      if (current[contextId] === undefined) return current
+      const { [contextId]: _consumed, ...rest } = current
+      return rest
+    })
+  }, [])
   const [startingBoardFor, setStartingBoardFor] = useState<string>()
   const floating = useRef<HTMLDivElement | null>(null)
   /* What a press may land on without closing the menus: the floating menu
@@ -370,6 +406,24 @@ export function Shell({
   }
   const stageWidth = (): number => root.current?.querySelector<HTMLElement>("[data-stage]")?.getBoundingClientRect().width ?? Number.POSITIVE_INFINITY
 
+  const split = useCallback(
+    (edge: SplitEdge, at?: readonly number[]) => {
+      const standing = treeRef.current
+      const path = at ?? focusedPathRef.current
+      if (standing === null || path === null) return
+      const fresh = emptyTab(nonce())
+      const next = splitTileWith(standing, path, edge, fresh, paneSize(path))
+      if (next === null) {
+        toast("Too narrow to split")
+        return
+      }
+      writeTree(next)
+      focusTab(fresh)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeTree, focusTab, toast],
+  )
+
   type OpenHow = "replace" | "tab" | "beside"
   const openTab = useCallback(
     (tabId: string, how: OpenHow = "replace", at?: readonly number[]) => {
@@ -382,6 +436,12 @@ export function Shell({
       }
       let next: WorkspaceTree | null = null
       if (treeTabs(standing).includes(tabId)) {
+        /* 'Beside' on the tab already in front here is the split press
+           (ledger 146): the pane splits, the tab stays. */
+        if (how === "beside" && tileAtPath(standing, path)?.active === tabId) {
+          split("right", path)
+          return
+        }
         next = activateTab(standing, tabId)
       } else if (how === "beside") {
         const beside = splitTileWith(standing, path, "right", tabId, paneSize(path))
@@ -412,13 +472,17 @@ export function Shell({
       if (next !== standing) writeTree(next)
       focusTab(tabId)
     },
-    [writeTree, focusTab],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [writeTree, focusTab, split],
   )
   useImperativeHandle(ref, () => ({ openTab }), [openTab])
   const closeTab = useCallback(
     (tabId: string) => {
       const standing = treeRef.current
       if (standing === null) return
+      /* Closing a session's tab closes its sheet's window (h4). */
+      const closing = decodeTab(tabId)
+      if (closing.kind === "session" && detachedSessionIds.has(closing.sessionId)) onBringBack?.(closing.sessionId)
       const path = tilePathContaining(standing, tabId)
       const next = closeTreeTab(standing, tabId)
       writeTree(next)
@@ -429,24 +493,8 @@ export function Shell({
       const nextActive = (path === null ? null : (tileAtPath(next, path)?.active ?? null)) ?? firstActive(next)
       focusTab(nextActive)
     },
-    [writeTree, focusTab],
-  )
-  const split = useCallback(
-    (edge: SplitEdge, at?: readonly number[]) => {
-      const standing = treeRef.current
-      const path = at ?? focusedPathRef.current
-      if (standing === null || path === null) return
-      const fresh = emptyTab(nonce())
-      const next = splitTileWith(standing, path, edge, fresh, paneSize(path))
-      if (next === null) {
-        toast("Too narrow to split")
-        return
-      }
-      writeTree(next)
-      focusTab(fresh)
-    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [writeTree, focusTab, toast],
+    [writeTree, focusTab, detachedSessionIds, onBringBack],
   )
   const focusPane = (index: number) => {
     const standing = treeRef.current
@@ -463,13 +511,14 @@ export function Shell({
     if (next !== standing) writeTree(next)
     focusTab(nextId)
   }
+  /* Home restores the SAVED layout (ledger 25 c / 51 b: never derived from
+     the contexts' order); with none saved, one empty pane. */
   const goHome = () => {
-    const next = homeLayout(
-      contexts.map((context) => context.id),
-      stageWidth(),
-    )
-    writeTree(next)
-    focusTab(firstActive(next))
+    const saved = preferences.workspace?.home
+    const next: WorkspaceTree = saved === undefined ? { kind: "tile", tabs: [emptyTab(nonce())], active: emptyTab(nonce()) } : saved
+    const tree = next.kind === "tile" && next.tabs.length === 1 && next.tabs[0] !== next.active ? { ...next, active: next.tabs[0]! } : next
+    writeTree(tree)
+    focusTab(firstActive(tree))
   }
 
   /* ————— verbs on sessions and contexts ————— */
@@ -483,6 +532,10 @@ export function Shell({
     if (found.session.conversation === undefined) {
       /* h8: a refusal is a toast, never silence. */
       toast(found.session.alive ? "This session has no conversation to draw on" : "Revive the session to open its board")
+      return
+    }
+    if (detachedSessionIds.has(sessionId)) {
+      onBringBack?.(sessionId)
       return
     }
     if (sheetOpen(found.session)) {
@@ -521,23 +574,40 @@ export function Shell({
     onCarryOutBoard(session.id, boardId, { x: window.screenX + 120, y: window.screenY + 120 })
   }
   const archiveResting = (context: TendBoardContext) => {
-    const resting = context.sessions.filter((session) => !session.alive)
+    const resting = restingSessionsOf(context)
     setConfirm({
       title: `Archive ${resting.length} resting in ${context.title}?`,
-      body: "Restore any of them from the Archive.",
       verb: "Archive",
       run: () => {
         for (const session of resting) void client.sessions.archive(session.id).catch(refuse)
       },
     })
   }
+  /* Delegate… from a box (h4/h5): the session's own context page opens
+     beside the sheet's pane with its intake — Goal = the box's words, the
+     shape linked at spawn. */
+  const delegateFromShape = (session: TendBoardSession, context: TendBoardContext, shape: BoardShape, boardId: string, at: readonly number[]) => {
+    openTab(pageTab(context.id), "beside", at)
+    requestIntake(context.id, {
+      ...("text" in shape && typeof shape.text === "string" && shape.text.trim().length > 0 ? { goal: shape.text.trim() } : {}),
+      link: { session: session.id, board: boardId, shape: shape.id },
+    })
+  }
+  /* The header chip on a linked session jumps back to its shape (page 4):
+     the owner's pane comes to the front — beside when it is not open —
+     its sheet opens and the shape is the selection. */
+  const jumpToShape = (chip: { readonly owner: string; readonly boardId: string; readonly shape: string }) => {
+    const owner = sessionsById.get(chip.owner)?.session
+    if (owner === undefined) return
+    openTab(sessionTab(chip.owner), "beside")
+    if (!sheetOpen(owner) && !detachedSessionIds.has(chip.owner)) toggleSheet(chip.owner)
+    void client.patchBoard({ session: chip.owner, board: chip.boardId, ops: [{ op: "select", ids: [chip.shape] }] }).catch(refuse)
+  }
   const contextVerbs = (context: TendBoardContext) => ({
     defaultModel: () => openTab(pageTab(context.id)),
     release: () => void onRelease(context.id).catch(refuse),
     reload: () => onReload([context.id]),
     archiveResting: () => archiveResting(context),
-    reveal: () => toast("The context's path is not on the wire yet"),
-    copyPath: () => toast("The context's path is not on the wire yet"),
     openPage: () => openTab(pageTab(context.id)),
     closeTab: () => closeTab(pageTab(context.id)),
   })
@@ -573,6 +643,7 @@ export function Shell({
         })
       },
       ...(intakeRequests[contextId] === undefined ? {} : { intakeRequest: intakeRequests[contextId] }),
+      consumeIntake: () => consumeIntake(contextId),
     }
   }
 
@@ -605,7 +676,7 @@ export function Shell({
       case "new-session": {
         const contextId = entry.run.contextId
         openTab(pageTab(contextId), beside ? "beside" : "replace", here)
-        setIntakeRequests((current) => ({ ...current, [contextId]: (current[contextId] ?? 0) + 1 }))
+        requestIntake(contextId)
         return
       }
       case "add-context":
@@ -614,10 +685,27 @@ export function Shell({
       case "reload":
         onReload(pendingIds)
         return
+      case "save-home": {
+        const standing = treeRef.current
+        if (standing !== null) {
+          setHomeLayout(standing)
+          toast("Saved as Home")
+        }
+        return
+      }
     }
   }
 
   /* ————— the keys ————— */
+  /* The focused pane's sheet, open beside its chat: its tool letters win
+     over the header's bare R (h4). */
+  const focusedSheetOpen = (() => {
+    const tabRef = focusedTile === null ? null : decodeTab(focusedTile.active)
+    const found = tabRef?.kind === "session" ? sessionsById.get(tabRef.sessionId) : undefined
+    return found !== undefined && sheetOpen(found.session) && !detachedSessionIds.has(found.session.id)
+  })()
+  const sheetOpenRef = useRef(focusedSheetOpen)
+  sheetOpenRef.current = focusedSheetOpen
   const commands = useRef<(command: ShellCommand) => void>(() => {})
   commands.current = (command) => {
     switch (command.kind) {
@@ -666,7 +754,7 @@ export function Shell({
       /* Surfaces that own their keys keep them: the terminal, a dialog. */
       const owned =
         target !== null && target.closest(".terminal-panel, [role='dialog'], [role='alertdialog']") !== null
-      const command = shellCommandOf(event, ownsLetters(event.target))
+      const command = shellCommandOf(event, ownsLetters(event.target), sheetOpenRef.current)
       if (command === null) return
       if (owned && !escapesOwnedSurface(event)) return
       event.preventDefault()
@@ -750,6 +838,12 @@ export function Shell({
     }
   }
 
+  /* Sessions open in a pane right now: their board cards wear the ring. */
+  const openSessionIds = useMemo(
+    () => new Set(tabs.flatMap((id) => { const tabRef = decodeTab(id); return tabRef.kind === "session" ? [tabRef.sessionId] : [] })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tabs.join("\u0000")],
+  )
   const renderBody = (tabId: string, path: readonly number[]): ReactNode => {
     const tabRef = decodeTab(tabId)
     switch (tabRef.kind) {
@@ -760,13 +854,17 @@ export function Shell({
           return <Banner tone="lost">This session left the board</Banner>
         }
         const { session, context } = found
+        const detached = detachedSessionIds.has(session.id)
+        const chip = linkChipOf(session.id, contexts)
         return (
           <SessionPane
             key={session.id}
             session={session}
             context={context}
             contexts={contexts}
-            detached={detachedSessionIds.has(session.id)}
+            detached={detached}
+            sheetOpen={sheetOpen(session)}
+            {...(chip === undefined ? {} : { link: { board: chip.board, box: chip.box, onJump: () => jumpToShape(chip) } })}
             renameRequest={renameRequests[session.id] ?? 0}
             verbs={{
               rename: (name) => void client.sessions.rename(session.id, name).catch(refuse),
@@ -782,8 +880,22 @@ export function Shell({
           >
             <div className="flex min-h-0 min-w-0 flex-1 flex-col [&>.stage]:h-auto! [&>.stage]:min-h-0 [&>.stage]:flex-1 [&>.stage]:gap-0 [&>.stage]:p-0!">
               {renderSession(session, context, {
-                boards: sheetOpen(session),
-                onOpenSession: (id) => openTab(sessionTab(id), "beside", path),
+                boards: sheetOpen(session) && !detached,
+                onOpenSession: (id, how) => openTab(sessionTab(id), how, path),
+                sheet: {
+                  ...(detached
+                    ? {
+                        detached: {
+                          ...(monitorOf?.(session.id) === undefined ? {} : { monitor: monitorOf(session.id)! }),
+                          onBringBack: () => onBringBack?.(session.id),
+                        },
+                      }
+                    : {}),
+                  focused: isPath(focusedPath, path),
+                  openSessionIds,
+                  onDelegate: (shape, boardId) => delegateFromShape(session, context, shape, boardId, path),
+                  keys: hardwareKeys,
+                },
               })}
             </div>
           </SessionPane>
@@ -941,6 +1053,7 @@ export function Shell({
       const next = equalizeSplit(standing, path)
       if (next !== standing) writeTree(next)
     },
+    firstStripInset: stripInset,
   }
 
   /* ————— the sidebar ————— */
@@ -1018,8 +1131,7 @@ export function Shell({
           ? { adrift: { declared: pin.declared!, liveSessions: context.sessions.filter((session) => session.alive).length } }
           : {}),
         pending: context.pendingVersion !== null && !reloading.has(contextId),
-        resting: context.sessions.filter((session) => !session.alive).length,
-        local: pin === undefined || pin.pinned === "local",
+        resting: restingSessionsOf(context).length,
       },
       closingVerbs(contextVerbs(context), closeMenus),
     )
@@ -1147,11 +1259,12 @@ export function Shell({
       data-reloading={reloading.size > 0 ? "" : undefined}
     >
       {fixed !== undefined ? null : preferences.railFolded === true ? (
-        <SidebarRail sections={sections} activeTab={active} handlers={sidebarHandlers} />
+        <SidebarRail sections={sections} activeTab={active} inset={inset} handlers={sidebarHandlers} />
       ) : (
         <Sidebar
           sections={sections}
           activeTab={active}
+          inset={inset}
           machines={machines}
           {...(unread === 0 ? {} : { inbox: unread })}
           openMenu={sectionMenu?.contextId ?? null}
@@ -1164,7 +1277,7 @@ export function Shell({
         className={cx("relative flex min-h-0 min-w-0 flex-1 flex-col bg-paper", lost && "opacity-60")}
         aria-disabled={lost || undefined}
       >
-        {banner}
+        {banner === null ? null : <div style={stripInset > 0 ? { paddingLeft: stripInset } : undefined}>{banner}</div>}
         <div
           className="contents"
           inert={lost ? true : undefined}
@@ -1276,7 +1389,7 @@ export function Shell({
           }}
           onCancel={() => setConfirm(null)}
         >
-          {confirm.body}
+          {confirm.body === undefined ? null : confirm.body}
         </Confirm>
       )}
       {toasts.map((entry) => (

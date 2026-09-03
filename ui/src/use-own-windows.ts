@@ -15,11 +15,12 @@
  * browser tab) nothing here does anything.
  */
 
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import {
   closeBoardWorkspace,
   forgetDetachedWindow,
+  openBoardWorkspace,
   readBoardPreferences,
   rememberDetachedWindow,
   updateDetachedBoards,
@@ -50,6 +51,13 @@ export interface OwnWindows {
   /** A board tab let go on the screens — from this window or from a board
    *  window (`from`). */
   readonly carryBoard: (ref: BoardRef, screen: ScreenPoint, from?: string) => Promise<void>
+  /** The sheet comes back to its pane (h4): the window holding the
+   *  session's board is told it holds nothing and closes itself; the
+   *  pane's sheet opens again. Closing the tab takes the same road. */
+  readonly bringBack: (sessionId: string) => void
+  /** The display name of the window a session's sheet stands on, when the
+   *  window has said (the dock's tooltip); undefined until then. */
+  readonly monitorOf: (sessionId: string) => string | undefined
 }
 
 export const useOwnWindows = ({
@@ -59,6 +67,7 @@ export const useOwnWindows = ({
   tabsOf,
   closeTab,
   returnTab,
+  openSession,
 }: {
   /** False in a window of its own: it keeps no memories and opens none. */
   readonly active: boolean
@@ -70,7 +79,29 @@ export const useOwnWindows = ({
   readonly closeTab: (contextId: string) => void
   /** The tab returns where it stood when its window closes. */
   readonly returnTab: (contextId: string, held: boolean) => void
+  /** A board window asked for a session in this window's focused pane. */
+  readonly openSession?: (sessionId: string) => void
 }): OwnWindows => {
+  /* Where each board window stands, as it reports (label → display name). */
+  const [monitors, setMonitors] = useState<ReadonlyMap<string, string | undefined>>(new Map())
+  const windowOf = (sessionId: string): BoardWindowSubject | undefined =>
+    (readBoardPreferences().detached ?? [])
+      .flatMap((memory) => (memory.subject.kind === "boards" ? [memory.subject] : []))
+      .find((subject) => subject.boards.some((ref) => ref.sessionId === sessionId))
+  const monitorOf = (sessionId: string): string | undefined => {
+    const subject = windowOf(sessionId)
+    return subject === undefined ? undefined : monitors.get(detachedWindowLabel(subject))
+  }
+  const bringBack = (sessionId: string) => {
+    const port = detachedWindowPort()
+    const subject = windowOf(sessionId)
+    openBoardWorkspace(sessionId)
+    if (subject === undefined || port === null || !active) return
+    const left = subject.boards.filter((ref) => ref.sessionId !== sessionId)
+    if (left.length === 0) forgetDetachedWindow(subject)
+    else updateDetachedBoards(subject.id, left)
+    void port.tellBoards(detachedWindowLabel(subject), left)
+  }
   const detachContext = (contextId: string, screen: ScreenPoint) => {
     const port = detachedWindowPort()
     if (port === null || !active) return
@@ -155,10 +186,41 @@ export const useOwnWindows = ({
     }
   }, [active])
 
-  /* A window closed: a context's tab returns to the strip (a board's window
-     leaves nothing to return — the board never left). */
+  /* Board windows open sessions in this window's focused pane and say
+     which display they stand on. */
+  const openSessionRef = useRef(openSession)
+  openSessionRef.current = openSession
+  useEffect(() => {
+    const port = detachedWindowPort()
+    if (port === null || !active) return
+    const stops: (() => void)[] = []
+    let cancelled = false
+    void port.onOpenSession((sessionId) => openSessionRef.current?.(sessionId)).then((stop) => {
+      if (cancelled) stop()
+      else stops.push(stop)
+    })
+    void port
+      .onMonitor((report) => setMonitors((held) => new Map(held).set(report.label, report.name)))
+      .then((stop) => {
+        if (cancelled) stop()
+        else stops.push(stop)
+      })
+    return () => {
+      cancelled = true
+      for (const stop of stops) stop()
+    }
+  }, [active])
+
+  /* A window closed: a context's tab returns to the strip; a board window
+     closing — Bring back, ×, or the OS — brings its sheet back to the
+     pane, silently (h8). */
   const returnTabRef = useRef(returnTab)
   returnTabRef.current = returnTab
+  /* What a closing board window held, read before its memory is forgotten. */
+  const heldBoardsOf = (label: string): readonly BoardRef[] =>
+    (readBoardPreferences().detached ?? [])
+      .flatMap((memory) => (memory.subject.kind === "boards" ? [memory.subject] : []))
+      .find((subject) => detachedWindowLabel(subject) === label)?.boards ?? []
   const tabsOfRef = useRef(tabsOf)
   tabsOfRef.current = tabsOf
   useEffect(() => {
@@ -172,8 +234,12 @@ export const useOwnWindows = ({
         if (opening === undefined) return
         const subject: DetachedSubject =
           opening.kind === "context" ? opening : { ...opening, boards: [] }
+        const heldBoards = subject.kind === "context" ? [] : heldBoardsOf(label)
         forgetDetachedWindow(subject)
-        if (subject.kind !== "context") return
+        if (subject.kind !== "context") {
+          for (const ref of heldBoards) openBoardWorkspace(ref.sessionId)
+          return
+        }
         const tabs = tabsOfRef.current()
         returnTabRef.current(subject.contextId, tabs !== null && tabs.includes(subject.contextId))
       })
@@ -235,5 +301,5 @@ export const useOwnWindows = ({
     }
   }, [snapshot, active, allContextIds])
 
-  return { detachContext, carryBoard }
+  return { detachContext, carryBoard, bringBack, monitorOf }
 }

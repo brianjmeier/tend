@@ -1,0 +1,36 @@
+import { describe, expect, test } from "bun:test"
+
+import { sheetCommandOf } from "./sheet-keys"
+
+describe("the sheet's keys", () => {
+  test("Esc clears; ⌘A ⌘D ⌘Z ⌘⇧Z; Delete; the tool letters only outside a field", () => {
+    expect(sheetCommandOf({ key: "Escape" }, false)).toEqual({ kind: "escape" })
+    expect(sheetCommandOf({ key: "a", metaKey: true }, false)).toEqual({ kind: "select-all" })
+    expect(sheetCommandOf({ key: "d", metaKey: true }, false)).toEqual({ kind: "duplicate" })
+    expect(sheetCommandOf({ key: "z", metaKey: true }, false)).toEqual({ kind: "undo" })
+    expect(sheetCommandOf({ key: "z", metaKey: true, shiftKey: true }, false)).toEqual({ kind: "redo" })
+    expect(sheetCommandOf({ key: "Delete" }, false)).toEqual({ kind: "delete" })
+    expect(sheetCommandOf({ key: "Backspace" }, false)).toEqual({ kind: "delete" })
+    expect(sheetCommandOf({ key: "r" }, false)).toEqual({ kind: "tool", tool: "rect" })
+    expect(sheetCommandOf({ key: "P" }, false)).toEqual({ kind: "tool", tool: "path" })
+    expect(sheetCommandOf({ key: "v" }, false)).toEqual({ kind: "tool", tool: "select" })
+    expect(sheetCommandOf({ key: "c" }, false)).toEqual({ kind: "colour" })
+    expect(sheetCommandOf({ key: " " }, false)).toEqual({ kind: "space", down: true })
+    expect(sheetCommandOf({ key: "Enter" }, false)).toEqual({ kind: "open-linked" })
+    expect(sheetCommandOf({ key: "ArrowLeft", shiftKey: true }, false)).toEqual({ kind: "nudge", dx: -10, dy: 0 })
+    expect(sheetCommandOf({ key: "!", code: "Digit1", shiftKey: true }, false)).toEqual({ kind: "fit" })
+  })
+
+  test("inside an editable field nothing bare fires, not even Esc — the field owns it", () => {
+    expect(sheetCommandOf({ key: "r" }, true)).toBeNull()
+    expect(sheetCommandOf({ key: "Escape" }, true)).toBeNull()
+    expect(sheetCommandOf({ key: "Delete" }, true)).toBeNull()
+    expect(sheetCommandOf({ key: "a", metaKey: true }, true)).toBeNull()
+  })
+
+  test("⌘ chords the sheet does not own, and ⌥ anything, pass", () => {
+    expect(sheetCommandOf({ key: "k", metaKey: true }, false)).toBeNull()
+    expect(sheetCommandOf({ key: "r", altKey: true }, false)).toBeNull()
+    expect(sheetCommandOf({ key: "b", metaKey: true, shiftKey: true }, false)).toBeNull()
+  })
+})

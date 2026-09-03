@@ -383,7 +383,7 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
             }}
           >
             <BoardTabs boards={[{ name: "diagram-proof", active: true }, { name: "scratch" }]} />
-            <ZoomPill zoom="91%" />
+            <ZoomPill zoom={0.91} />
             <ToolStrip active="select" bottom={10} />
             <div className="absolute left-4 top-[60px]">
               <Island>

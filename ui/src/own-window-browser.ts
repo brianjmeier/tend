@@ -12,6 +12,7 @@ import {
   carryOutIn,
   detachedWindowLabel,
   detachedWindowUrl,
+  monitorReportIn,
   type DetachedWindowPort,
 } from "./own-window"
 
@@ -162,6 +163,28 @@ export const createBrowserDetachedWindowPort = (
       messages("carry-out", (payload) => {
         const intent = carryOutIn(payload)
         if (intent !== undefined) listener(intent)
+      }),
+    openSession: async (sessionId) => {
+      dependencies.self?.opener?.postMessage?.({ kind: "open-session", payload: { sessionId } }, window.location.origin)
+      dependencies.self?.opener?.focus()
+    },
+    onOpenSession: (listener) =>
+      messages("open-session", (payload) => {
+        const sessionId = (payload as { sessionId?: unknown } | null)?.sessionId
+        if (typeof sessionId === "string") listener(sessionId)
+      }),
+    /* A browser names no display: the dock says 'in its own window'. */
+    monitorName: async () => undefined,
+    tellMonitor: async (name) => {
+      dependencies.self?.opener?.postMessage?.(
+        { kind: "monitor", payload: { label: dependencies.self.name, name } },
+        window.location.origin,
+      )
+    },
+    onMonitor: (listener) =>
+      messages("monitor", (payload) => {
+        const report = monitorReportIn(payload)
+        if (report !== undefined) listener(report)
       }),
   }
 }

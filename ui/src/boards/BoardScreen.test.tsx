@@ -80,28 +80,30 @@ describe("the pinch", () => {
 })
 
 describe("the palette a finger presses", () => {
-  test("the tablet keeps every tool at a finger's size, with no key hints", () => {
+  test("the tablet keeps every tool in a 40px cell, with no key letters (h4, h7)", () => {
     const it = world()
     const view = render(<BoardScreen viewer={TEST_HAND} client={it.client} session={session()} companion="tablet" />)
     const toolbar = view.getByRole("toolbar", { name: "Tools" })
     expect(toolbar.getAttribute("data-companion")).toBe("tablet")
     expect(toolNames(toolbar)).toEqual([
       "Select", "Hand", "Smart draw", "Rectangle", "Diamond", "Ellipse", "Arrow", "Line", "Pencil", "Text", "Eraser",
-      "Colour — ink", "Undo", "Redo",
+      "Colour · ink", "Undo", "Redo",
     ])
-    for (const button of toolbar.querySelectorAll("button")) {
-      expect(button.className).toContain("size-11")
+    for (const button of [...toolbar.querySelectorAll("button")].slice(0, 12)) {
+      expect(button.className).toContain("w-10")
+      expect(button.className).toContain("h-10")
     }
-    expect(toolbar.querySelector(".text-\\[8px\\]")).toBeNull()
+    expect(toolbar.querySelector(".text-\\[9px\\]")).toBeNull()
     expect(toolbar.getAttribute("aria-orientation")).toBeNull()
   })
 
-  test("the tablet in portrait wears the palette as a rail", () => {
+  test("the tablet in portrait keeps the same strip at the sheet's foot — the rail is retired (h7)", () => {
     const it = world()
     const view = render(<BoardScreen viewer={TEST_HAND} client={it.client} session={session()} companion="tablet-portrait" />)
     const toolbar = view.getByRole("toolbar", { name: "Tools" })
-    expect(toolbar.getAttribute("aria-orientation")).toBe("vertical")
-    expect(toolbar.className).toContain("flex-col")
+    expect(toolbar.getAttribute("aria-orientation")).toBeNull()
+    expect(toolbar.className).not.toContain("flex-col")
+    expect(toolbar.className).toContain("left-1/2")
     expect(view.container.querySelector("[data-board-companion]")?.getAttribute("data-board-companion")).toBe(
       "tablet-portrait",
     )
@@ -112,7 +114,7 @@ describe("the palette a finger presses", () => {
     const view = render(<BoardScreen viewer={TEST_HAND} client={it.client} session={session()} companion="phone" />)
     const toolbar = view.getByRole("toolbar", { name: "Tools" })
     expect(toolNames(toolbar)).toEqual([
-      "Select", "Smart draw", "Pencil", "Colour — ink", "Undo",
+      "Select", "Smart draw", "Pencil", "Colour · ink", "Undo",
     ])
     expect(view.getByRole("button", { name: "Smart draw" }).getAttribute("aria-pressed")).toBe("true")
   })
@@ -215,8 +217,8 @@ describe("who else is on the board", () => {
     const hands = view.container.querySelector("[data-board-hands]")!
     const pill = view.container.querySelector("[data-zoom]")!.closest("div")!
     expect(hands.parentElement).toBe(pill.parentElement)
-    expect(hands.className).toContain("top-[74px]")
-    expect(pill.className).toContain("top-[42px]")
+    expect(hands.className).toContain("top-[48px]")
+    expect(pill.className).toContain("top-[10px]")
     expect(calls[0]).toEqual({
       session: "sess-1",
       board: "plan",

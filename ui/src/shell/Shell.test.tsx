@@ -266,6 +266,65 @@ describe("the sidebar and the panes", () => {
     expect(readBoardPreferences().workspace?.active).toBe("s:w2")
   })
 
+  test("'beside' on the tab already in front is the split press: the pane splits, the tab stays (ledger 146)", async () => {
+    leftAs({
+      active: "s:w2",
+      tree: {
+        kind: "split",
+        direction: "row",
+        children: [
+          { node: { kind: "tile", tabs: ["p:inbox"], active: "p:inbox" }, ratio: 1 },
+          { node: { kind: "tile", tabs: ["s:w2"], active: "s:w2" }, ratio: 1 },
+        ],
+      },
+    })
+    const state = world()
+    const item = {
+      id: "needs:w2:1",
+      kind: "needs" as const,
+      title: "Assess Deadline",
+      what: "asks: two scopes — which one?",
+      source: "Workers",
+      contextId: "workers",
+      at: new Date().toISOString(),
+      read: false,
+      needsYou: true,
+      target: { kind: "session" as const, id: "w2" },
+    }
+    const view = render(
+      <TendApp client={createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, inbox: { items: [item], unread: 1 } } })} />,
+    )
+    for (const pane of view.container.querySelectorAll<HTMLElement>("[data-pane-path]")) {
+      pane.getBoundingClientRect = () => box(244, 0, 1196, 900)
+    }
+    fireEvent.click(view.getByRole("button", { name: "Open beside" }))
+    await waitFor(() => expect(panes(view)).toBe(3))
+    expect(tabIds(view)).toEqual(["p:inbox", "s:w2", expect.stringMatching(/^e:/)])
+  })
+
+  test("a linked session's header wears the chip 'board › box' that jumps back to the shape (page 4)", async () => {
+    const state = world()
+    const workers = state.snapshot!.contexts[0]!
+    const owner = { ...workers.sessions[0]!, conversation: { ...workers.sessions[0]!.conversation!, boards: { proof: { name: "diagram-proof", revision: 2, shapes: [{ id: "c1", kind: "rect" as const, x: 0, y: 0, w: 200, h: 96, text: "rank by project", link: { session: "w2" } }] } } } }
+    const contexts = [{ ...workers, sessions: [owner, ...workers.sessions.slice(1)] }, ...state.snapshot!.contexts.slice(1)]
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts } })
+    const patches: unknown[] = []
+    const patchBoard = client.patchBoard
+    ;(client as { patchBoard: typeof patchBoard }).patchBoard = (input) => {
+      patches.push(input)
+      return patchBoard(input)
+    }
+    leftAs({ active: "s:w2", tree: { kind: "tile", tabs: ["s:w2"], active: "s:w2" } })
+    const view = render(<TendApp client={client} />)
+    ;(view.container.querySelector("[data-pane-path]") as HTMLElement).getBoundingClientRect = () => box(244, 0, 1196, 900)
+    const chip = view.container.querySelector("[data-link-chip]") as HTMLElement
+    expect(chip.textContent).toBe("diagram-proof › rank by project")
+    fireEvent.click(chip)
+    /* The owner opens beside and the box becomes its selection. */
+    await waitFor(() => expect(tabIds(view)).toEqual(["s:w2", "s:w1"]))
+    expect(patches).toEqual([{ session: "w1", board: "proof", ops: [{ op: "select", ids: ["c1"] }] }])
+  })
+
   test("a desk tab wears the PR's state dot", () => {
     leftAs({ active: "d:prs/3075", tree: { kind: "tile", tabs: ["d:prs/3075"], active: "d:prs/3075" } })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
@@ -273,24 +332,26 @@ describe("the sidebar and the panes", () => {
     expect(tab.querySelector("[data-state]")?.getAttribute("data-state")).toBe("needs")
   })
 
-  test("Home replaces the tree with the pages side by side; the sessions stay in the sidebar", () => {
-    leftAs({
-      active: "s:w1",
-      tree: { kind: "tile", tabs: ["s:w1", "s:w2"], active: "s:w1" },
-    })
+  test("Home restores the layout saved by ⌘K 'Save layout as Home'; with none saved, one empty pane (ledger 25 c / 51 b)", async () => {
+    const saved = { kind: "tile" as const, tabs: ["workers", "prs"], active: "workers" }
+    leftAs({ active: "workers", tree: saved })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
-    ;(view.container.querySelector("[data-stage]") as HTMLElement).getBoundingClientRect = () => box(244, 0, 1196, 900)
-
+    /* Nothing saved yet: Home is one empty pane; the sessions stay in the sidebar. */
     fireEvent.click(view.getByRole("button", { name: "Home" }))
-    expect(readBoardPreferences().workspace?.tree).toEqual({
-      kind: "split",
-      direction: "row",
-      children: [
-        { node: { kind: "tile", tabs: ["workers", "planner"], active: "workers" }, ratio: 1 },
-        { node: { kind: "tile", tabs: ["prs"], active: "prs" }, ratio: 1 },
-      ],
-    })
+    await waitFor(() => expect(view.getByRole("tab", { name: /New tab/ })).toBeDefined())
     expect(rowOf(view, "Extract Sprint")).toBeDefined()
+    /* Back to the pages, saved as Home, then a different tree; Home brings the saved one back. */
+    leftAs({ active: "workers", tree: saved })
+    fireEvent.keyDown(window, { key: "k", metaKey: true })
+    const field = view.getByRole("combobox", { name: "Jump to" })
+    fireEvent.input(field, { target: { value: "save layout" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(readBoardPreferences().workspace?.home).toEqual(saved))
+    fireEvent.click(rowOf(view, "Extract Sprint"))
+    await waitFor(() => expect(tabIds(view)).toContain("s:w1"))
+    fireEvent.click(view.getByRole("button", { name: "Home" }))
+    await waitFor(() => expect(readBoardPreferences().workspace?.tree).toEqual(saved))
+    expect(readBoardPreferences().workspace?.home).toEqual(saved)
   })
 
   test("⌘B folds the sidebar to the icon rail and back, remembered", () => {

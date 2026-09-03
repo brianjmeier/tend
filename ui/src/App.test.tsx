@@ -2468,7 +2468,7 @@ describe("session affordances", () => {
 
     fireEvent.click(toggle)
     await waitFor(() => expect(patches).toHaveLength(1))
-    expect(patches[0]).toMatchObject({ session: "sess-w1", ops: [{ op: "clear" }] })
+    expect(patches[0]).toMatchObject({ session: "sess-w1", ops: [{ op: "clear" }, { op: "rename", name: "Board 1" }] })
   })
 
   test("the header renames inline: R opens the field, Enter saves, Esc cancels", async () => {
@@ -3801,7 +3801,9 @@ describe("the machine pin", () => {
     openContextMenu(view)
     const machine = view.getByRole("menuitem", { name: /^Machine/ })
     expect(machine.textContent).toContain("local")
-    expect(machine.hasAttribute("disabled")).toBe(true)
+    /* A fact row at full ink, never disabled (ledger 133). */
+    expect(machine.hasAttribute("disabled")).toBe(false)
+    expect(machine.hasAttribute("data-inert")).toBe(true)
     expect(view.queryByRole("menuitem", { name: /Release from/ })).toBeNull()
   })
 

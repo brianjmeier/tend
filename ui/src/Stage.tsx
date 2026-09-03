@@ -30,13 +30,32 @@ import {
   CHAT_COLUMN_BOUNDS,
   readBoardPreferences,
   setChatColumn,
+  setSheetShare,
   subscribeBoardPreferences,
 } from "./board-preferences"
+import type { BoardShape } from "../../src/board-geometry"
 import { BoardCanvas } from "./boards/BoardCanvas"
 import { DESKTOP_HAND } from "./boards/BoardHands"
 import { ChatPanel } from "./chat/ChatPanel"
-import { TendLoader } from "./tend-ui"
+import { dockTooltip } from "./sheet/detach"
+import { SheetSplit } from "./sheet/SheetSplit"
+import { TendLoader, type SessionOpening } from "./tend-ui"
 import { TerminalAttachmentPanel } from "./TerminalAttachmentPanel"
+
+/** What the Stage 2 session pane knows of its sheet (h4): out in a window,
+ *  the pane's place in the tree, the sessions open in panes, the verbs. */
+export type SheetFacts = {
+  /** The sheet is in a window of its own: the dock stands for it. */
+  readonly detached?: { readonly monitor?: string; readonly onBringBack: () => void }
+  /** Whether this pane is the focused one (the keys reach its sheet). */
+  readonly focused?: boolean
+  /** Sessions open in a pane right now (their cards wear the ring). */
+  readonly openSessionIds?: ReadonlySet<string>
+  /** Delegate… from a box: the intake with the box's words. */
+  readonly onDelegate?: (shape: BoardShape, boardId: string) => void
+  /** A hardware keyboard is present. */
+  readonly keys?: boolean
+}
 
 export function Stage({
   client,
@@ -50,6 +69,7 @@ export function Stage({
   boards: boardsWanted = true,
   visible,
   renderChat,
+  sheet: sheetFacts,
 }: {
   /** The Stage 2 session surface (slice 2), handed the chat column's
    *  utilities beside a board; absent, today's ChatPanel draws (the phone
@@ -77,8 +97,11 @@ export function Stage({
   readonly resolveSession?: (id: string) => TendBoardSession | undefined
   /** The snapshot's contexts — what a Board's link picker offers. */
   readonly contexts?: readonly TendBoardContext[]
-  /** Opens another session on the stage — a press on a linked shape. */
-  readonly onOpenSession?: (id: string) => void
+  /** Opens another session — a press on a linked shape: beside the sheet's
+   *  pane, or as a tab with ⌘ (page 4 A). The phone ignores `how`. */
+  readonly onOpenSession?: (id: string, how: SessionOpening) => void
+  /** The Stage 2 sheet's facts (absent on the phone). */
+  readonly sheet?: SheetFacts
   /** The main window's visibility: a hidden app suspends the stage's
    *  attachment the same way the floating windows suspend theirs, so a
    *  closed-but-running Tend never keeps a PTY mirrored to nothing. */
@@ -130,6 +153,63 @@ export function Stage({
        open/close state; the stage only draws the state it was handed. */
     const drawings = session.conversation.boards ?? {}
     const boards = boardsWanted && Object.keys(drawings).length > 0
+    /* The Stage 2 pane (h4): the sheet beside the chat on the divider, or
+       the chat with the dock while the sheet is out. */
+    if (renderChat !== undefined) {
+      const firstBoard = Object.entries(drawings)[0]
+      const sheetName = firstBoard?.[1].name ?? firstBoard?.[0] ?? "Board"
+      const detached = sheetFacts?.detached
+      /* The harness pins the camera (visual.tsx `data-board-camera`, "x,y,scale")
+         so the drawn sheet lays where the artboard has it. */
+      const pinned = typeof document === "undefined" ? undefined : document.documentElement.dataset.boardCamera
+      const numbers = pinned?.split(",").map(Number)
+      const initialCamera =
+        numbers !== undefined && numbers.length === 3 && numbers.every(Number.isFinite)
+          ? { x: numbers[0]!, y: numbers[1]!, scale: numbers[2]! }
+          : undefined
+      const canvas = boards && detached === undefined ? (
+        <BoardCanvas
+          key={`board-${session.id}`}
+          client={client}
+          session={session}
+          viewer={DESKTOP_HAND}
+          {...(initialCamera === undefined ? {} : { initialCamera })}
+          active={sheetFacts?.focused !== false}
+          keys={sheetFacts?.keys !== false}
+          {...(session.conversation.statusLine === undefined ? {} : { agentHand: session.conversation.statusLine })}
+          {...(sheetFacts?.openSessionIds === undefined ? {} : { openSessionIds: sheetFacts.openSessionIds })}
+          {...(sheetFacts?.onDelegate === undefined ? {} : { onDelegate: sheetFacts.onDelegate })}
+          {...(resolveSession === undefined ? {} : { resolveSession })}
+          {...(contexts === undefined ? {} : { contexts })}
+          {...(onOpenSession === undefined ? {} : { onOpenSession })}
+          {...(onCarryOutBoard === undefined
+            ? {}
+            : {
+                onCarryOut: (screen: { readonly x: number; readonly y: number }, boardId: string) =>
+                  onCarryOutBoard(session.id, boardId, screen),
+              })}
+        />
+      ) : null
+      return (
+        <section
+          ref={stageRef}
+          className="stage relative flex-row! items-stretch!"
+          data-board={boards && detached === undefined ? "" : undefined}
+          data-sheet-out={detached === undefined ? undefined : ""}
+          aria-label={`${name} on stage`}
+        >
+          <SheetSplit
+            sheet={canvas}
+            chat={renderChat(undefined)}
+            {...(preferences.sheetShare === undefined ? {} : { share: preferences.sheetShare })}
+            onShare={setSheetShare}
+            {...(detached === undefined
+              ? {}
+              : { dock: { name: sheetName, tooltip: dockTooltip(sheetName, detached.monitor), onBringBack: detached.onBringBack } })}
+          />
+        </section>
+      )
+    }
     return (
       <section
         ref={stageRef}
@@ -154,14 +234,7 @@ export function Stage({
               {...(resolveSession === undefined ? {} : { resolveSession })}
               {...(contexts === undefined ? {} : { contexts })}
               {...(onOpenSession === undefined ? {} : { onOpenSession })}
-              {...(onCarryOutBoard === undefined
-                ? {}
-                : {
-                    onCarryOut: (
-                      screen: { readonly x: number; readonly y: number },
-                      boardId: string,
-                    ) => onCarryOutBoard(session.id, boardId, screen),
-                  })}
+              keys={false}
             />
             {/* The edge between the drawing and the chat is the hand's:
                 drag it, double-click it to reset. Nothing scales; the
@@ -199,17 +272,13 @@ export function Stage({
         ) : null}
         {/* Keyed on the session so switching focus opens the new session's
             stream instead of writing into the old one. */}
-        {renderChat !== undefined ? (
-          renderChat(boards ? "chat-panel min-w-[360px] flex-none basis-[var(--chat-column,min(800px,46%))]" : undefined)
-        ) : (
-          <ChatPanel
-            key={session.id}
-            client={client}
-            session={session}
-            {...(context === undefined ? {} : { context })}
-            {...(boards ? { className: "min-w-[360px] flex-none basis-[var(--chat-column,min(800px,46%))]" } : {})}
-          />
-        )}
+        <ChatPanel
+          key={session.id}
+          client={client}
+          session={session}
+          {...(context === undefined ? {} : { context })}
+          {...(boards ? { className: "min-w-[360px] flex-none basis-[var(--chat-column,min(800px,46%))]" } : {})}
+        />
       </section>
     )
   }

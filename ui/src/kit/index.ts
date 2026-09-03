@@ -54,15 +54,19 @@ export {
 } from "./overlays"
 export {
   BoardTabs,
+  Dock,
   Island,
   IslandKey,
   IslandRule,
   IslandSwatch,
   IslandVerb,
   Presence,
+  SWATCHES,
+  TOOL_TITLE,
   TOOLS,
   ToolStrip,
   ZoomPill,
+  type BoardPill,
   type SwatchName,
 } from "./board"
 export {

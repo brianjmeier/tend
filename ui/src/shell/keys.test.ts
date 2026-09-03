@@ -12,6 +12,14 @@ const press = (key: string, mods: Partial<KeyFacts> = {}): KeyFacts => ({
 })
 const cmd = (key: string, mods: Partial<KeyFacts> = {}) => press(key, { metaKey: true, ...mods })
 
+describe("the sheet's letters", () => {
+  test("bare R is the rectangle while the focused pane's sheet is open, rename otherwise", () => {
+    expect(shellCommandOf({ key: "r", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false }, false, true)).toBeNull()
+    expect(shellCommandOf({ key: "r", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false }, false, false)).toEqual({ kind: "rename" })
+    expect(shellCommandOf({ key: "b", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false }, false, true)).toEqual({ kind: "sheet" })
+  })
+})
+
 describe("the shell's keys", () => {
   test("⌘ chords map to their verbs", () => {
     expect(shellCommandOf(cmd("k"), false)).toEqual({ kind: "palette" })

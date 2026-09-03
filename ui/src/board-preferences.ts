@@ -62,8 +62,11 @@ export type BoardPreferences = {
    *  preference like the zoom: the daemon never hears about it. */
   readonly railFolded?: true
   /** The chat's column width, in px, beside a whiteboard — where the hand
-   *  left the separator. Absent is the default split. */
+   *  left the separator (the phone's split). Absent is the default split. */
   readonly chatColumn?: number
+  /** The sheet's share of its pane along the divider's axis (h4) — where
+   *  the hand left the divider, 0–1. Absent is the drawn split. */
+  readonly sheetShare?: number
   /** How the collection is drawn: one split tree of tiles and tabs. A fresh
    *  workspace is one derived tab group; everything persisted here is a
    *  shape the hand built by moving tabs. A drawing preference like the
@@ -100,6 +103,9 @@ export type WorkspacePreferences = {
   /** The split tree (`workspace-layout`). Absent is the empty workspace:
    *  no tiles yet, every context waiting in the picker. */
   readonly tree?: WorkspaceTree
+  /** The saved Home (ledger 51 b): the tree the Home item restores, set by
+   *  ⌘K 'Save layout as Home'. Absent is none — Home is one empty pane. */
+  readonly home?: WorkspaceTree
   /** The context that stands current across the whole workspace — the
    *  active tile is whichever tile holds it. Null until a choice lands. */
   readonly active: string | null
@@ -238,24 +244,26 @@ const migrateWorkspaceV1 = (value: {
    a slice at all only when the document holds one. */
 const workspaceIn = (value: unknown): WorkspacePreferences | undefined => {
   if (typeof value !== "object" || value === null) return undefined
-  const { mode, tree, active } = value as {
+  const { mode, tree, active, home } = value as {
     readonly mode?: unknown
     readonly tree?: unknown
     readonly active?: unknown
+    readonly home?: unknown
   }
   if (typeof mode === "string") {
     return migrateWorkspaceV1(value as Parameters<typeof migrateWorkspaceV1>[0])
   }
   const parsed = parseWorkspaceTree(tree)
+  const saved = parseWorkspaceTree(home)
   const current = typeof active === "string" ? active : null
-  if (parsed === undefined && current === null) return undefined
-  return { ...(parsed === undefined ? {} : { tree: parsed }), active: current }
+  if (parsed === undefined && current === null && saved === undefined) return undefined
+  return { ...(parsed === undefined ? {} : { tree: parsed }), ...(saved === undefined ? {} : { home: saved }), active: current }
 }
 
 /* A slice back at every default is no preference at all — it writes as
    nothing, the way an empty order does. */
 const workspaceIsDefault = (workspace: WorkspacePreferences): boolean =>
-  workspace.tree === undefined && workspace.active === null
+  workspace.tree === undefined && workspace.active === null && workspace.home === undefined
 
 /* The stage as it was left, read the same way: a session or a desk, on a
    named context, or nothing at all. */
@@ -364,6 +372,7 @@ const load = (): BoardPreferences => {
     zoom,
     rail,
     chatColumn,
+    sheetShare,
     focus,
     detached,
     closedBoardSessions,
@@ -376,6 +385,7 @@ const load = (): BoardPreferences => {
       readonly zoom?: unknown
       readonly rail?: unknown
       readonly chatColumn?: unknown
+      readonly sheetShare?: unknown
       readonly focus?: unknown
       readonly detached?: unknown
       readonly closedBoardSessions?: unknown
@@ -404,6 +414,7 @@ const load = (): BoardPreferences => {
       : {}),
     ...(rail === "folded" ? { railFolded: true as const } : {}),
     ...(typeof chatColumn === "number" && chatColumnStands(chatColumn) ? { chatColumn } : {}),
+    ...(typeof sheetShare === "number" && sheetShareStands(sheetShare) ? { sheetShare } : {}),
     ...(workspaceSlice === undefined || workspaceIsDefault(workspaceSlice)
       ? {}
       : { workspace: workspaceSlice }),
@@ -423,6 +434,7 @@ const serialize = (preferences: BoardPreferences): string =>
     ...(preferences.zoom === undefined ? {} : { zoom: preferences.zoom }),
     ...(preferences.railFolded === true ? { rail: "folded" } : {}),
     ...(preferences.chatColumn === undefined ? {} : { chatColumn: preferences.chatColumn }),
+    ...(preferences.sheetShare === undefined ? {} : { sheetShare: preferences.sheetShare }),
     ...(preferences.workspace === undefined ||
     workspaceIsDefault(preferences.workspace)
       ? {}
@@ -431,6 +443,7 @@ const serialize = (preferences: BoardPreferences): string =>
             ...(preferences.workspace.tree === undefined
               ? {}
               : { tree: preferences.workspace.tree }),
+            ...(preferences.workspace.home === undefined ? {} : { home: preferences.workspace.home }),
             active: preferences.workspace.active,
           },
         }),
@@ -576,6 +589,22 @@ export const setChatColumn = (width: number | null): void =>
     return current.chatColumn === rounded ? current : { ...current, chatColumn: rounded }
   })
 
+const sheetShareStands = (share: number): boolean => Number.isFinite(share) && share > 0 && share < 1
+
+/** Where the hand left the sheet's divider, as the sheet's share of the
+ *  pane; `null` returns to the drawn split. */
+export const setSheetShare = (share: number | null): void =>
+  commit((current) => {
+    if (share === null) {
+      if (current.sheetShare === undefined) return current
+      const { sheetShare: _, ...rest } = current
+      return rest
+    }
+    const rounded = Math.round(share * 1000) / 1000
+    if (!sheetShareStands(rounded)) return current
+    return current.sheetShare === rounded ? current : { ...current, sheetShare: rounded }
+  })
+
 /** Fold the rail away or bring it back. Shown is absence, never `false`. */
 export const setRailFolded = (folded: boolean): void =>
   commit((current) => {
@@ -604,6 +633,18 @@ const commitWorkspace = (
       return rest
     }
     return { ...current, workspace: next }
+  })
+
+/** The saved Home: the tree ⌘K 'Save layout as Home' keeps for the Home
+ *  item; null forgets it. */
+export const setHomeLayout = (home: WorkspaceTree | null): void =>
+  commitWorkspace((current) => {
+    if (home === null) {
+      if (current.home === undefined) return current
+      const { home: _, ...rest } = current
+      return rest
+    }
+    return { ...current, home }
   })
 
 /** The split tree the workspace stands in; null hands it back to the

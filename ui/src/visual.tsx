@@ -1,13 +1,17 @@
 import { createRoot } from "react-dom/client"
 
 import { TendApp } from "./App"
+import { DetachedBoardWindow } from "./DetachedBoardWindow"
 import { KitSheet } from "./kit/KitSheet"
 import {
   closeBoardWorkspace,
+  rememberDetachedWindow,
   setRailFolded,
+  setSheetShare,
   setWorkspaceActiveContext,
   setWorkspaceTree,
 } from "./board-preferences"
+import { installDetachedWindowPort, type DetachedWindowPort } from "./own-window"
 import type { ShellProps } from "./shell/Shell"
 import { getVisualState, getVisualClientOptions, wireVisualWhiteboard } from "./visual-fixtures"
 import { createVisualTendClient } from "./visual-client"
@@ -84,7 +88,63 @@ const nestedTree = (ids: readonly string[]): WorkspaceTree | null => {
 const s2Tile = (tabs: readonly string[]) => ({ kind: "tile" as const, tabs: [...tabs], active: tabs[0]! })
 /* Extract has a board (the sidebar glyph) but its sheet is closed, as drawn. */
 if (layoutParam === "s2main" || layoutParam === "s2contexts" || layoutParam === "s2subagents" || layoutParam === "s2inbox") closeBoardWorkspace("w-extract")
-if (layoutParam === "s2inbox") {
+/* The board layouts (page 1 Board rows, page 4 L2): the sheet open beside
+   the chat at the artboard's 1:1 camera; wide = the divider dragged to a
+   300px chat; stack = Main with the sheet open (a 595px pane stacks);
+   detached = the sheet out on 'Display 2' with the dock; window = the
+   detached window alone at 1000×680; links = the rank worker open beside. */
+const boardLayout = layoutParam !== null && /^s2(board|boardwide|boardstack|boarddetached|links|window)$/.test(layoutParam)
+if (boardLayout) document.documentElement.dataset.boardCamera = "0,0,1"
+const sheetWindow = { subject: { kind: "boards" as const, id: "win", boards: [{ sessionId: "w-extract", boardId: "proof" }] }, frame: { x: 1500, y: 120, width: 1000, height: 680 } }
+if (layoutParam === "s2boarddetached" || layoutParam === "s2window") {
+  rememberDetachedWindow(sheetWindow)
+  /* A shell that pretends the window stands on Display 2 and never opens one. */
+  const inert: DetachedWindowPort = {
+    open: async () => {},
+    onClosed: async () => () => {},
+    closeThis: async () => {},
+    setTitle: async () => {},
+    frames: async () => [],
+    tellBoards: async () => {},
+    onBoards: async () => () => {},
+    carryOut: async () => {},
+    onCarryOut: async () => () => {},
+    openSession: async () => {},
+    onOpenSession: async () => () => {},
+    monitorName: async () => "Display 2",
+    tellMonitor: async () => {},
+    onMonitor: async (listener) => {
+      window.setTimeout(() => listener({ label: "detached-boards-win", name: "Display 2" }), 0)
+      return () => {}
+    },
+  }
+  installDetachedWindowPort(inert)
+}
+if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam === "s2boarddetached") {
+  setWorkspaceTree(s2Tile(["s:w-extract", "workers"]))
+  setWorkspaceActiveContext("s:w-extract")
+  if (layoutParam === "s2boardwide") setSheetShare(1 - 300 / (1196 - 8))
+} else if (layoutParam === "s2boardstack") {
+  setWorkspaceTree({
+    kind: "split",
+    direction: "row",
+    children: [
+      { node: s2Tile(["s:w-extract", "workers"]), ratio: 1 },
+      { node: s2Tile(["s:w-assess", "d:prs/3268"]), ratio: 1 },
+    ],
+  })
+  setWorkspaceActiveContext("s:w-extract")
+} else if (layoutParam === "s2links") {
+  setWorkspaceTree({
+    kind: "split",
+    direction: "row",
+    children: [
+      { node: s2Tile(["s:w-extract", "workers"]), ratio: 1.3 },
+      { node: s2Tile(["s:c-rank"]), ratio: 1 },
+    ],
+  })
+  setWorkspaceActiveContext("s:c-rank")
+} else if (layoutParam === "s2inbox") {
   setWorkspaceTree(s2Tile(["p:inbox", "workers"]))
   setWorkspaceActiveContext("p:inbox")
 } else if (layoutParam === "s2subagents") {
@@ -138,6 +198,18 @@ const visualDirectories = [
    the sidebar to the icon rail. */
 const ui = params.get("ui") ?? ""
 if (ui === "rail") setRailFolded(true)
+/* `ui=dock-tip` hovers the dock so its tooltip prints (S2BoardDetached). */
+if (ui === "dock-tip") {
+  const hover = (attempt: number) => {
+    const icon = document.querySelector<HTMLElement>("[data-dock] button")
+    if (icon !== null) {
+      icon.parentElement?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }))
+      icon.parentElement?.dispatchEvent(new PointerEvent("pointerenter", { bubbles: false }))
+    }
+    else if (attempt < 40) window.setTimeout(() => hover(attempt + 1), 50)
+  }
+  window.setTimeout(() => hover(0), 200)
+}
 /* `ui=context-menu` opens the focused page's ⋯ (page 1 S2ContextsMenu);
    `ui=intake` presses the page's + (S2NewWorker). Both press the drawn
    control once the shell has painted, so the harness shows the popover. */
@@ -164,7 +236,9 @@ const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
       }
     : undefined
 
-createRoot(rootElement!).render(
+if (layoutParam === "s2window") {
+  createRoot(rootElement!).render(<DetachedBoardWindow client={client} windowId="win" />)
+} else createRoot(rootElement!).render(
   <TendApp
     client={client}
     directorySuggestions={{

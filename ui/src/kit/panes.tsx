@@ -129,6 +129,7 @@ export function PaneTabs({
   onMore,
   moreOpen,
   onKeyDown,
+  insetLeft,
   className,
 }: {
   readonly children: ReactNode
@@ -137,17 +138,21 @@ export function PaneTabs({
   readonly onMore?: (anchor: HTMLElement) => void
   readonly moreOpen?: boolean
   readonly onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void
+  /** Extra left padding, px (the window's lights beside a folded rail). */
+  readonly insetLeft?: number
   readonly className?: string
 }) {
   return (
     <div
       role="tablist"
       data-pane-strip=""
+      data-tauri-drag-region=""
       onKeyDown={onKeyDown}
       className={cx(
         "flex h-10 flex-none items-end border-b border-line bg-paper px-2 pt-2",
         className,
       )}
+      style={insetLeft === undefined ? undefined : { paddingLeft: 8 + insetLeft }}
     >
       {/* The tabs scroll sideways past the width (ledger 52); the 33px box
           with its 1px bottom padding keeps the active tab's -1px overlap of
@@ -181,6 +186,8 @@ export function SessionHeader({
   word,
   inside,
   detached,
+  sheetOpen,
+  link,
   editing,
   menuOpen,
   menu,
@@ -197,8 +204,14 @@ export function SessionHeader({
   readonly word: string
   /** Background workers under this session: 'N inside'. */
   readonly inside?: number
-  /** The sheet is out in its own window: the toggle wears the window glyph. */
+  /** The sheet is out in its own window: the toggle wears the window glyph
+   *  (gen_board.py view_switch 'window'). */
   readonly detached?: boolean
+  /** The sheet is open beside the chat: the toggle is pressed. */
+  readonly sheetOpen?: boolean
+  /** A board's box stands for this session (page 4): the chip in the crumb
+   *  line — shapes glyph · board › box — jumps back to the shape. */
+  readonly link?: { readonly board: string; readonly box: string; readonly onJump?: () => void }
   /** The name is a field: Enter saves, Esc cancels (h3). */
   readonly editing?: boolean
   readonly menuOpen?: boolean
@@ -244,7 +257,27 @@ export function SessionHeader({
             {name}
           </button>
         )}
-        <div className="truncate text-meta text-muted">{meta}</div>
+        <div className="flex items-center gap-[6px] truncate text-meta text-muted">
+          <span className="truncate">{meta}</span>
+          {link === undefined ? null : (
+            <>
+              <span className="text-faint">·</span>
+              <button
+                type="button"
+                data-link-chip=""
+                title={`${link.board} › ${link.box}`}
+                className={cx(
+                  "inline-flex flex-none cursor-pointer items-center gap-1 rounded-[4px] border-0 bg-accent-wash px-[6px] text-[11px] leading-[1.4] text-accent-text hover:underline",
+                  FOCUS_RING,
+                )}
+                onClick={link.onJump}
+              >
+                <Icon name="shapes" size={11} />
+                {link.board} › {link.box}
+              </button>
+            </>
+          )}
+        </div>
       </div>
       {inside === undefined || inside === 0 ? null : (
         <span className="ml-2 inline-flex items-center gap-[6px] whitespace-nowrap font-mono text-fact text-muted">
@@ -254,12 +287,18 @@ export function SessionHeader({
       )}
       <span className="flex-1" />
       <StateWord state={state}>{word}</StateWord>
-      <IconButton
-        name={detached ? "external" : "shapes"}
-        label="Board · B"
-        size={15}
-        onClick={onBoard}
-      />
+      <span className="relative inline-flex">
+        <IconButton name="shapes" label="Board · B" size={16} active={sheetOpen === true || detached === true} onClick={onBoard} />
+        {detached ? (
+          <span
+            aria-hidden="true"
+            data-sheet-out=""
+            className="absolute bottom-[3px] right-[3px] inline-grid size-3 place-items-center rounded-[3px] bg-surface text-muted"
+          >
+            <Icon name="external" size={9} />
+          </span>
+        ) : null}
+      </span>
       <IconButton
         name="dots"
         label="More"

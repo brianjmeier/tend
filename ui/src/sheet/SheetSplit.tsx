@@ -1,0 +1,140 @@
+/**
+ * The sheet beside the chat in the same pane (h4; gen_board.py board /
+ * board_wide / board_detached_main): the sheet takes its share, an 8px
+ * divider stands between, the chat takes the rest. A container rule on
+ * the pane: under 900px of width the divider goes horizontal, sheet above,
+ * chat below. Dragging to the end leaves a narrow chat column; there is no
+ * board-only mode; double-click = sheet 60 / chat 40. While the sheet is
+ * out in a window of its own the pane is the chat and a 40px dock at its
+ * right edge stands for the sheet. The shares are `divider.ts`; the
+ * remembered share is the caller's.
+ */
+
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
+
+import { cx, Dock } from "../kit"
+import {
+  DIVIDER_PX,
+  DRAWN_SHEET_SHARE,
+  draggedShare,
+  EQUAL_SHEET_SHARE,
+  orientationOf,
+  splitPx,
+  type DividerOrientation,
+} from "./divider"
+
+export function SheetSplit({
+  sheet,
+  chat,
+  share = DRAWN_SHEET_SHARE,
+  onShare,
+  dock,
+  fixedWidth,
+  className,
+}: {
+  /** The sheet, or null while it is closed or out in a window. */
+  readonly sheet: ReactNode | null
+  readonly chat: ReactNode
+  /** The sheet's share of the pane along the divider's axis. */
+  readonly share?: number
+  readonly onShare?: (share: number) => void
+  /** The sheet is out in a window of its own: the dock stands for it. */
+  readonly dock?: { readonly name: string; readonly tooltip: string; readonly onBringBack?: () => void }
+  /** The harness pins the pane's width (no layout in a test DOM). */
+  readonly fixedWidth?: number
+  readonly className?: string
+}) {
+  const root = useRef<HTMLDivElement | null>(null)
+  const [size, setSize] = useState<{ readonly width: number; readonly height: number }>({ width: fixedWidth ?? 0, height: 0 })
+  useLayoutEffect(() => {
+    const element = root.current
+    if (element === null || fixedWidth !== undefined) return
+    const measure = () => {
+      const rect = element.getBoundingClientRect()
+      setSize((held) => (held.width === rect.width && held.height === rect.height ? held : { width: rect.width, height: rect.height }))
+    }
+    measure()
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [fixedWidth])
+  const orientation: DividerOrientation = orientationOf(size.width)
+  const row = orientation === "row"
+  const across = Math.max(0, (row ? size.width : size.height) - DIVIDER_PX)
+  const px = across > 0 ? splitPx(share, across) : undefined
+  const dragging = useRef<{ readonly start: number; readonly share: number } | null>(null)
+  return (
+    <div
+      ref={root}
+      data-sheet-split=""
+      data-orientation={sheet === null ? undefined : orientation}
+      className={cx("relative flex min-h-0 min-w-0 flex-1", sheet === null || row ? "flex-row" : "flex-col", className)}
+    >
+      {sheet === null ? null : (
+        <>
+          <div
+            data-sheet-side=""
+            className="flex min-h-0 min-w-0 flex-none flex-col"
+            style={px === undefined ? { flexBasis: `${share * 100}%` } : row ? { width: px.sheet } : { height: px.sheet }}
+          >
+            {sheet}
+          </div>
+          <div
+            role="separator"
+            aria-orientation={row ? "vertical" : "horizontal"}
+            aria-label="Sheet divider"
+            aria-valuenow={Math.round(share * 100)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            tabIndex={0}
+            data-sheet-divider=""
+            className={cx(
+              "relative flex-none touch-none bg-paper outline-none",
+              row ? "w-2 cursor-col-resize border-l border-r border-line" : "h-2 cursor-row-resize border-b border-t border-line",
+            )}
+            onDoubleClick={() => onShare?.(EQUAL_SHEET_SHARE)}
+            onKeyDown={(event) => {
+              const step = event.shiftKey ? 0.1 : 0.02
+              const less = row ? "ArrowLeft" : "ArrowUp"
+              const more = row ? "ArrowRight" : "ArrowDown"
+              if (event.key !== less && event.key !== more) return
+              event.preventDefault()
+              onShare?.(draggedShare(share, (event.key === more ? step : -step) * across, across))
+            }}
+            onPointerDown={(event) => {
+              if (event.button !== 0 || across <= 0) return
+              event.preventDefault()
+              dragging.current = { start: row ? event.clientX : event.clientY, share }
+              event.currentTarget.setPointerCapture?.(event.pointerId)
+            }}
+            onPointerMove={(event) => {
+              const held = dragging.current
+              if (held === null) return
+              onShare?.(draggedShare(held.share, (row ? event.clientX : event.clientY) - held.start, across))
+            }}
+            onPointerUp={() => {
+              dragging.current = null
+            }}
+            onPointerCancel={() => {
+              dragging.current = null
+            }}
+          >
+            {/* The drawn grip: 2 × 28 line_strong, centred. */}
+            <span
+              aria-hidden="true"
+              className={cx(
+                "absolute rounded-[2px] bg-line-strong",
+                row ? "left-[2px] top-1/2 h-7 w-[2px] -translate-y-1/2" : "left-1/2 top-[2px] h-[2px] w-7 -translate-x-1/2",
+              )}
+            />
+          </div>
+        </>
+      )}
+      <div data-chat-side="" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
+        {chat}
+      </div>
+      {dock === undefined ? null : <Dock name={dock.name} tooltip={dock.tooltip} onBringBack={dock.onBringBack} />}
+    </div>
+  )
+}

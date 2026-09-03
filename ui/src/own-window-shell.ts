@@ -7,7 +7,7 @@
 
 import { invoke } from "@tauri-apps/api/core"
 import { emitTo, listen } from "@tauri-apps/api/event"
-import { getCurrentWindow } from "@tauri-apps/api/window"
+import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window"
 
 import {
   boardsIn,
@@ -15,9 +15,12 @@ import {
   DETACHED_BOARDS_EVENT,
   DETACHED_CARRY_OUT_EVENT,
   DETACHED_CLOSED_EVENT,
+  DETACHED_MONITOR_EVENT,
+  DETACHED_OPEN_SESSION_EVENT,
   detachedWindowLabel,
   detachedWindowUrl,
   MAIN_LABEL,
+  monitorReportIn,
   type DetachedWindowPort,
 } from "./own-window"
 
@@ -31,6 +34,8 @@ type TauriDetachedDependencies = {
   readonly closeCurrent: () => Promise<void>
   readonly setCurrentTitle: (title: string) => Promise<void>
   readonly currentLabel: () => string
+  readonly currentMonitorName: () => Promise<string | undefined>
+  readonly focusMain: () => Promise<void>
 }
 
 export const createTauriDetachedWindowPort = (
@@ -41,6 +46,11 @@ export const createTauriDetachedWindowPort = (
     closeCurrent: () => getCurrentWindow().close(),
     setCurrentTitle: (title) => getCurrentWindow().setTitle(title),
     currentLabel: () => getCurrentWindow().label,
+    currentMonitorName: async () => (await currentMonitor())?.name ?? undefined,
+    focusMain: async () => {
+      const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow")
+      await (await WebviewWindow.getByLabel(MAIN_LABEL))?.setFocus()
+    },
   },
 ): DetachedWindowPort => ({
   closeThis: () => dependencies.closeCurrent(),
@@ -99,5 +109,22 @@ export const createTauriDetachedWindowPort = (
     dependencies.listen(DETACHED_CARRY_OUT_EVENT, (event) => {
       const intent = carryOutIn(event.payload)
       if (intent !== undefined) listener(intent)
+    }),
+  openSession: async (sessionId) => {
+    await dependencies.emitTo(MAIN_LABEL, DETACHED_OPEN_SESSION_EVENT, { sessionId })
+    await dependencies.focusMain().catch(() => {})
+  },
+  onOpenSession: (listener) =>
+    dependencies.listen(DETACHED_OPEN_SESSION_EVENT, (event) => {
+      const sessionId = (event.payload as { sessionId?: unknown } | null)?.sessionId
+      if (typeof sessionId === "string") listener(sessionId)
+    }),
+  monitorName: () => dependencies.currentMonitorName().catch(() => undefined),
+  tellMonitor: (name) =>
+    dependencies.emitTo(MAIN_LABEL, DETACHED_MONITOR_EVENT, { label: dependencies.currentLabel(), name }),
+  onMonitor: (listener) =>
+    dependencies.listen(DETACHED_MONITOR_EVENT, (event) => {
+      const report = monitorReportIn(event.payload)
+      if (report !== undefined) listener(report)
     }),
 })

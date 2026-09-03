@@ -113,6 +113,58 @@ describe("the stage", () => {
   })
 })
 
+describe("the Stage 2 pane (h4)", () => {
+  test("with the shell's chat the sheet stands beside it on the divider; a session without boards is the chat alone", () => {
+    const held = session({ plan: { name: "rollout", revision: 1, shapes: [] } })
+    const view = render(
+      <Stage
+        client={createFakeTendClient({ status: "ready" } as never)}
+        appearance="light"
+        session={held}
+        visible
+        renderChat={() => <div data-the-chat="" />}
+      />,
+    )
+    const room = view.getByLabelText("Planner on stage")
+    expect(room.hasAttribute("data-board")).toBe(true)
+    expect(room.querySelector("[data-sheet-split]")).not.toBeNull()
+    expect(view.getByRole("separator", { name: "Sheet divider" })).toBeDefined()
+    expect(room.querySelector('[aria-label="Board"]')).not.toBeNull()
+    expect(room.querySelector("[data-chat-side] [data-the-chat]")).not.toBeNull()
+    expect(room.querySelector(".chat-panel")).toBeNull()
+    view.rerender(
+      <Stage client={createFakeTendClient({ status: "ready" } as never)} appearance="light" session={session()} visible renderChat={() => <div data-the-chat="" />} />,
+    )
+    expect(view.queryByRole("separator", { name: "Sheet divider" })).toBeNull()
+    expect(view.container.querySelector('[aria-label="Board"]')).toBeNull()
+    expect(view.container.querySelector("[data-the-chat]")).not.toBeNull()
+  })
+
+  test("with the sheet out in a window the pane is the chat and the dock, its tooltip naming the display", () => {
+    let back = 0
+    const held = session({ plan: { name: "diagram-proof", revision: 1, shapes: [] } })
+    const view = render(
+      <Stage
+        client={createFakeTendClient({ status: "ready" } as never)}
+        appearance="light"
+        session={held}
+        visible
+        renderChat={() => <div data-the-chat="" />}
+        sheet={{ detached: { monitor: "Display 2", onBringBack: () => (back += 1) } }}
+      />,
+    )
+    const room = view.getByLabelText("Planner on stage")
+    expect(room.hasAttribute("data-sheet-out")).toBe(true)
+    expect(room.querySelector('[aria-label="Board"]')).toBeNull()
+    expect(view.queryByRole("separator", { name: "Sheet divider" })).toBeNull()
+    const press = view.getByRole("button", { name: "diagram-proof · Display 2 · click to bring back" })
+    fireEvent.pointerEnter(press.parentElement!)
+    expect(view.getByRole("tooltip").textContent).toBe("diagram-proof · Display 2 · click to bring back")
+    fireEvent.click(press)
+    expect(back).toBe(1)
+  })
+})
+
 describe("the desktop's hand on a board", () => {
   test("the stage announces the Mac on the board it shows, and prints the other hands as chips", async () => {
     const calls: unknown[] = []

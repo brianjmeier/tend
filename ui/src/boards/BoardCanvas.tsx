@@ -43,27 +43,31 @@
  * there is no stylesheet behind this file.
  */
 
-import {
-  Archive,
-  ArrowUpRight,
-  Circle,
-  Diamond,
-  Eraser,
-  Hand,
-  Maximize,
-  Minus,
-  MousePointer2,
-  Pencil,
-  PencilSparkles,
-  Plus,
-  Redo2,
-  Square,
-  Type,
-  Undo2,
-} from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 
-import { useTabCarry } from "./use-tab-carry"
+import {
+  BoardTabs,
+  Island,
+  IslandKey,
+  IslandRule,
+  IslandSwatch,
+  IslandVerb,
+  Menu,
+  Presence,
+  SWATCHES,
+  Toast,
+  ToolStrip,
+  ZoomPill,
+  useDismiss,
+  type MenuItem,
+  type SwatchName,
+} from "../kit"
+import type { ToolName } from "../kit/icons"
+import { edgeBandOf, edgeOf, type WindowEdge } from "../sheet/detach"
+import { ISLAND_WORD, islandModelOf, type IslandVerb as IslandVerbName } from "../sheet/island-verbs"
+import { linkOpeningOf } from "../sheet/link-open"
+import { sheetCommandOf, TOOL_GLYPH } from "../sheet/sheet-keys"
+import type { SessionOpening } from "../tend-ui"
 
 import {
   BOARD_PATH_WIDTH_DEFAULT,
@@ -93,6 +97,7 @@ import type {
   TendBoardViewerIdentity,
   TendClientPort,
 } from "../client"
+import { TAB_DRAG_SLOP_PX } from "../own-window"
 import { applyOpsLocally } from "./apply-ops"
 import { BoardViewerChips } from "./BoardHands"
 import { useBoardPresence, type PresenceTimers } from "./presence"
@@ -147,11 +152,13 @@ const FIT_ZOOM_MAX = 1
  *  first paint before layout). */
 const FALLBACK_VIEWPORT = { width: 800, height: 600 }
 /** A resize handle's half-size on screen, whatever the zoom. */
-const HANDLE_PX = 4
+const HANDLE_PX = 3.5
 /** A press that travels less than this on screen is a click, not a pan. */
 const CLICK_SLOP_PX = 3
 /** The room the island keeps from the sheet's edge, and from the selection. */
 const ISLAND_MARGIN_PX = 8
+/** The island's foot above the selection (drawn 16). */
+const ISLAND_GAP_PX = 16
 /* The tools that put something on the sheet. */
 const DRAWING_TOOLS: ReadonlySet<Tool> = new Set<Tool>(["rect", "diamond", "ellipse", "arrow", "line", "path", "smart", "text"])
 /** Under this sheet width the island wraps to more than one row. */
@@ -159,7 +166,7 @@ const ISLAND_WRAP_BELOW_PX = 400
 /** The room a foot palette (44px presses, its own margins) takes at the sheet's bottom. */
 const ISLAND_PALETTE_RESERVE_PX = 72
 /** What the island measures before it has been measured. */
-const ISLAND_GUESS = { width: 320, height: 34 }
+const ISLAND_GUESS = { width: 320, height: 32 }
 
 /** Text: the sizes a text shape may wear, in board px; the line height
  *  follows the smallest one's 12/14. Absent is `s` — today's 12px. Both
@@ -208,6 +215,38 @@ const VAR_OF: Record<BoardColor, string> = {
 }
 const colorOf = (shape: BoardShape): BoardColor => shape.color ?? "ink"
 
+/** The wire's colour names against the kit's swatches (brick is the red,
+ *  muted the faint). */
+const SWATCH_OF: Readonly<Record<BoardColor, SwatchName>> = {
+  ink: "ink",
+  accent: "accent",
+  green: "green",
+  amber: "amber",
+  brick: "red",
+  muted: "faint",
+}
+const COLOR_OF_SWATCH: Readonly<Record<SwatchName, BoardColor>> = {
+  ink: "ink",
+  accent: "accent",
+  green: "green",
+  amber: "amber",
+  red: "brick",
+  faint: "muted",
+}
+const TOOL_OF_GLYPH: Readonly<Record<ToolName, Tool>> = {
+  select: "select",
+  hand: "hand",
+  smart: "smart",
+  rect: "rect",
+  diamond: "diamond",
+  ellipse: "ellipse",
+  arrow: "arrow",
+  line: "line",
+  pencil: "path",
+  text: "text",
+  eraser: "eraser",
+}
+
 type Camera = { readonly x: number; readonly y: number; readonly scale: number }
 
 /** A fresh board id, client-side: short, unique enough for one session's
@@ -215,17 +254,27 @@ type Camera = { readonly x: number; readonly y: number; readonly scale: number }
 export const newBoardId = (): string =>
   `b-${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`
 
-/** The one op that starts a board: patching an unknown id creates it, and
- *  `clear` on a fresh board is the empty stroke. No name — the strip
- *  shows the id until the tab is renamed. */
+/** The name a new board takes (h4): 'Board 1' on the first open, 'Board N'
+ *  from the + — the first N no board of the session wears. */
+export const nextBoardName = (taken: readonly (string | undefined)[]): string => {
+  const names = new Set(taken)
+  let n = 1
+  while (names.has(`Board ${n}`)) n += 1
+  return `Board ${n}`
+}
+
+/** The ops that start a board: patching an unknown id creates it, `clear`
+ *  on a fresh board is the empty stroke, and the rename gives it its
+ *  drawn name. */
 export const startBoard = (
   client: TendClientPort,
   address: BoardAddress | string,
+  name = "Board 1",
 ): { id: string; done: Promise<void> } => {
   const id = newBoardId()
   return {
     id,
-    done: client.patchBoard({ ...selectorOf(address), board: id, ops: [{ op: "clear" }] }),
+    done: client.patchBoard({ ...selectorOf(address), board: id, ops: [{ op: "clear" }, { op: "rename", name }] }),
   }
 }
 
@@ -250,8 +299,6 @@ export { sessionStateWord }
 /** The glance's dot radius and the gap to its text, in board units. */
 const GLANCE_DOT_R = 3
 const GLANCE_GAP = 5
-/** The room a card keeps from a box's stroke on each side. */
-const GLANCE_INSET = 8
 
 /* ————— geometry ————— */
 
@@ -469,8 +516,7 @@ export const wheelCamera = (
 
 export { companionOf, type BoardCompanion } from "../screen"
 
-/** What the phone's palette keeps: view-and-annotate. */
-export const PHONE_TOOLS: readonly Tool[] = ["select", "smart", "path"]
+
 
 /** The pressures a stroke pressed so far, as a running sum — the width is
  *  wanted once, at the pen's lift, and the preview reads it off two numbers
@@ -478,6 +524,8 @@ export const PHONE_TOOLS: readonly Tool[] = ["select", "smart", "path"]
 type PressureSum = { sum: number; count: number }
 
 const NO_PRESSURE: PressureSum = { sum: 0, count: 0 }
+
+const NO_SESSIONS: ReadonlySet<string> = new Set()
 
 const pressed = (held: PressureSum, pressure: number): PressureSum =>
   Number.isFinite(pressure) && pressure > 0
@@ -589,11 +637,11 @@ const Label = ({
 }
 
 const DOT_OF: Record<Glance["tone"], string> = {
-  running: "fill-positive-dot stroke-positive-dot",
-  "needs-you": "fill-warning-dot stroke-warning-dot",
-  settled: "fill-paper stroke-hairline",
-  resting: "fill-paper stroke-hairline",
-  gone: "fill-paper stroke-muted opacity-55",
+  running: "fill-green stroke-green",
+  "needs-you": "fill-amber stroke-amber",
+  settled: "fill-green stroke-green",
+  resting: "fill-transparent stroke-faint",
+  gone: "fill-transparent stroke-faint",
 }
 const GLANCE_TEXT = "fill-muted font-mono stroke-none"
 
@@ -638,77 +686,112 @@ const GlanceMark = ({
   )
 }
 
-/** The card inside a linked box: the session card's grammar on the sheet.
- *  As many lines as the box has room for — title, name, dot + word, the
- *  agent's hand line — centred; the whole box is the door. */
-const CARD_TITLE_PX = 13
-const CARD_LINE_PX = 11.5
-const CARD_HAND_PX = 17
-const CARD_GAP = 5
-const cardLines = (
-  title: readonly string[],
-  glance: Glance,
-  box: Box,
-): readonly { kind: "title" | "name" | "state" | "hand"; text: string; px: number }[] => {
-  const room = box.w - GLANCE_INSET * 2
-  const cut = (text: string, px: number) => fitLine(text, Math.max(0, (room * 6.3) / (px * 0.6)))
-  const lines: { kind: "title" | "name" | "state" | "hand"; text: string; px: number }[] = []
-  const full = box.w >= 120 && box.h >= 70
-  const some = box.w >= 80 && box.h >= 40
-  if (!some) return [{ kind: "state", text: "", px: CARD_LINE_PX }]
-  for (const line of title) lines.push({ kind: "title", text: cut(line, CARD_TITLE_PX), px: CARD_TITLE_PX })
-  /* The name rides a full card; a small one without a title of its own
-     prints the name where the title would be, so the door says where. */
-  if (full || title.length === 0) lines.push({ kind: "name", text: cut(glance.name, CARD_LINE_PX), px: CARD_LINE_PX })
-  lines.push({ kind: "state", text: cut(glance.word, CARD_LINE_PX), px: CARD_LINE_PX })
-  if (full && glance.hand !== undefined) lines.push({ kind: "hand", text: cut(glance.hand, CARD_HAND_PX), px: CARD_HAND_PX })
-  return lines
+/** The card inside a linked box (page 4 linked_card): the box's own words
+ *  as the title · the session's name · dot + word (+ age when the wire
+ *  carries one) · the agent's hand line — left-aligned inside the box's
+ *  8×10 padding, as much as the box has room for; the whole box is the
+ *  door. Sizes from gen_links.py. */
+const CARD_PAD_X = 10
+const CARD_PAD_Y = 8
+const CARD_TITLE_PX = 12.5
+const CARD_NAME_PX = 12
+const CARD_STATE_PX = 11.5
+const CARD_HAND_PX = 14
+const CARD_LINE = (px: number): number => Math.round(px * 1.4 * 10) / 10
+/* fitLine counts in the glance's mono units (GLANCE_CHAR_PX per char). */
+const cutTo = (text: string, px: number, room: number): string => fitLine(text, Math.max(0, (room * 6.3) / (px * 0.6)))
+
+type CardLine = { readonly kind: "title" | "name" | "state" | "hand"; readonly text: string; readonly px: number; readonly gap: number }
+
+const cardLines = (title: readonly string[], glance: Glance, box: Box): readonly CardLine[] => {
+  const room = box.w - CARD_PAD_X * 2
+  const lines: CardLine[] = []
+  for (const line of title) lines.push({ kind: "title", text: cutTo(line, CARD_TITLE_PX, room), px: CARD_TITLE_PX, gap: 0 })
+  lines.push({ kind: "name", text: cutTo(glance.name, CARD_NAME_PX, room), px: CARD_NAME_PX, gap: 2 })
+  lines.push({ kind: "state", text: cutTo(glance.word, CARD_STATE_PX, room - GLANCE_DOT_R * 2 - GLANCE_GAP), px: CARD_STATE_PX, gap: 3 })
+  /* The hand (Caveat) runs narrower than the sans: more of it fits. */
+  if (glance.hand !== undefined) lines.push({ kind: "hand", text: cutTo(glance.hand, CARD_HAND_PX * 0.72, room), px: CARD_HAND_PX, gap: 4 })
+  /* As many lines as the box has room for: the hand goes first, then the
+     name, then the title's extra lines — a card always keeps its title and
+     its state. */
+  const height = (held: readonly CardLine[]) => held.reduce((sum, line) => sum + CARD_LINE(line.px) + line.gap, 0)
+  const room_ = box.h - CARD_PAD_Y * 2
+  let held: CardLine[] = lines
+  const drop = (kind: CardLine["kind"]) => {
+    const at = held.map((line) => line.kind).lastIndexOf(kind)
+    if (at !== -1) held = [...held.slice(0, at), ...held.slice(at + 1)]
+  }
+  if (height(held) > room_) drop("hand")
+  /* A gone card keeps the last name seen over the word (page 4). */
+  if (height(held) > room_) drop(glance.gone ? "state" : "name")
+  while (height(held) > room_ && held.filter((line) => line.kind === "title").length > 1) drop("title")
+  return held
 }
+
+/** Lucide's external-link, 11px, at the state row's end (gen_links.py). */
+const EXTERNAL_PATH = "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
 
 const LinkedCard = ({
   shape,
   glance,
   fill,
+  open = false,
   onOpen,
 }: {
   readonly shape: Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>
   readonly glance: Glance
   readonly fill: string
-  readonly onOpen?: () => void
+  /** Its session's pane is open: the accent ring. */
+  readonly open?: boolean
+  readonly onOpen?: (event: { readonly metaKey?: boolean; readonly ctrlKey?: boolean }) => void
 }) => {
-  const cx = shape.x + shape.w / 2
-  const cy = shape.y + shape.h / 2
   const title = shape.text === undefined || shape.text.length === 0 ? [] : shape.text.split("\n")
   const lines = cardLines(title, glance, { x: shape.x, y: shape.y, w: shape.w, h: shape.h })
-  const heights = lines.map((line) => LINE_OF(line.px))
-  const total = heights.reduce((sum, height) => sum + height, 0) + CARD_GAP * Math.max(0, lines.length - 1)
-  let y = cy - total / 2
+  let y = shape.y + CARD_PAD_Y
+  const left = shape.x + CARD_PAD_X
   return (
     <g
       data-glance={shape.id}
       data-tone={glance.tone}
-      className={`cursor-pointer [&:hover_text]:fill-ink${glance.gone ? " opacity-55" : ""}`}
-      role="link"
+      data-open={open ? "" : undefined}
+      data-gone={glance.gone ? "" : undefined}
+      className={`${glance.gone ? "opacity-55" : "cursor-pointer"}`}
+      role={glance.gone ? undefined : "link"}
       aria-label={`Open ${glance.name}`}
-      onClick={onOpen}
+      onClick={glance.gone ? undefined : onOpen}
     >
-      <title>{`Open ${glance.name}`}</title>
+      <title>{glance.gone ? `${glance.name} · gone` : `Open ${glance.name}`}</title>
+      {open ? (
+        <rect
+          data-card-ring=""
+          className="fill-none stroke-accent-wash stroke-[3]"
+          x={shape.x - 1.5}
+          y={shape.y - 1.5}
+          width={shape.w + 3}
+          height={shape.h + 3}
+          rx={9.5}
+        />
+      ) : null}
       <rect className="fill-transparent stroke-none" x={shape.x} y={shape.y} width={shape.w} height={shape.h} />
       {lines.map((line, index) => {
-        const height = heights[index]!
+        const height = CARD_LINE(line.px)
+        y += line.gap
         const mid = y + height / 2
-        y += height + CARD_GAP
+        y += height
         if (line.kind === "state") {
-          const width = GLANCE_DOT_R * 2 + GLANCE_GAP + line.text.length * 6.3
-          const left = cx - width / 2
           return (
             <g key={index} data-card={line.kind}>
-              <circle className={`${DOT_OF[glance.tone]} stroke-[1.25]`} cx={left + GLANCE_DOT_R} cy={mid} r={GLANCE_DOT_R} />
-              {line.text.length === 0 ? null : (
-                <text x={left + GLANCE_DOT_R * 2 + GLANCE_GAP} y={mid} dominantBaseline="middle" className={GLANCE_TEXT} style={{ fontSize: line.px }}>
-                  {line.text}
-                </text>
-              )}
+              <circle className={`${DOT_OF[glance.tone]} stroke-[1.5]`} cx={left + GLANCE_DOT_R} cy={mid} r={GLANCE_DOT_R} />
+              <text x={left + GLANCE_DOT_R * 2 + GLANCE_GAP} y={mid} dominantBaseline="middle" className="fill-muted font-sans stroke-none" style={{ fontSize: line.px }}>
+                {line.text}
+              </text>
+              <path
+                d={EXTERNAL_PATH}
+                className="fill-none stroke-faint stroke-[1.75]"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                transform={`translate(${shape.x + shape.w - CARD_PAD_X - 11} ${mid - 5.5}) scale(${11 / 24})`}
+              />
             </g>
           )
         }
@@ -717,9 +800,9 @@ const LinkedCard = ({
             ? `${fill} font-sans font-semibold stroke-none`
             : line.kind === "hand"
               ? "fill-muted font-hand stroke-none"
-              : GLANCE_TEXT
+              : `${fill} font-sans font-medium stroke-none`
         return (
-          <text key={index} data-card={line.kind} x={cx} y={mid} textAnchor="middle" dominantBaseline="middle" className={className} style={{ fontSize: line.px }}>
+          <text key={index} data-card={line.kind} x={left} y={mid} dominantBaseline="middle" className={className} style={{ fontSize: line.px }}>
             {line.text}
           </text>
         )
@@ -729,17 +812,18 @@ const LinkedCard = ({
 }
 
 /** The outline a selected shape without an interior wears: its extent,
- *  4 screen px out, rounded — the wash a box gets, drawn as a ring. */
+ *  4 screen px out, rounded — the accent ring; the agent's is dashed
+ *  amber (h4 presence). */
 const SelectionRing = ({ box, pad, presence }: { readonly box: Box; readonly pad: number; readonly presence: boolean }) => (
   <rect
     data-ring=""
-    className={presence ? "fill-none stroke-positive-dot stroke-1" : "fill-none stroke-accent-line stroke-1"}
+    className={presence ? "fill-none stroke-amber stroke-[1.5]" : "fill-none stroke-accent stroke-[1.5]"}
     x={box.x - pad}
     y={box.y - pad}
     width={box.w + pad * 2}
     height={box.h + pad * 2}
-    rx={pad}
-    {...(presence ? { strokeDasharray: "3 3" } : {})}
+    rx={pad * 2}
+    {...(presence ? { strokeDasharray: "4 4" } : {})}
   />
 )
 
@@ -749,6 +833,7 @@ const Shape = ({
   selected,
   presence = false,
   glance,
+  open = false,
   onOpen,
   preview = false,
   erasing = false,
@@ -762,8 +847,10 @@ const Shape = ({
   readonly presence?: boolean
   /** The linked session's glance, resolved by the canvas. */
   readonly glance?: Glance
-  /** Opens the linked session on the stage. */
-  readonly onOpen?: () => void
+  /** The linked session's pane is open: the card wears the accent ring. */
+  readonly open?: boolean
+  /** Opens the linked session — beside, or as a tab with ⌘. */
+  readonly onOpen?: (event: { readonly metaKey?: boolean; readonly ctrlKey?: boolean }) => void
   /** A gesture's own drawing: painted, never pressed. */
   readonly preview?: boolean
   /** Under the eraser: dimmed until the up takes it. */
@@ -774,16 +861,16 @@ const Shape = ({
   readonly pointer?: string
 }) => {
   const color = colorOf(shape)
+  /* Drawn: 1.5px ink strokes; a selected box wears the accent at the same
+     weight (gen_board.py sel). */
   const stroke = selected && !presence ? "stroke-accent" : STROKE_OF[color]
-  const width = selected && !presence ? "stroke-[1.75]" : "stroke-[1.25]"
   const fill = FILL_OF[color]
-  const wash = selected ? (presence ? "fill-none" : "fill-selection") : "fill-none"
   const common = {
     ...(preview ? { "data-preview": shape.kind } : { "data-shape": shape.id }),
     "data-kind": shape.kind,
     "data-color": color,
     ...(selected ? { "data-selected": presence ? "agent" : "true" } : {}),
-    className: `${stroke} ${width} fill-none ${preview ? "pointer-events-none" : pointer}${erasing ? " opacity-35" : ""}${
+    className: `${stroke} stroke-[1.5] fill-none ${preview ? "pointer-events-none" : pointer}${erasing ? " opacity-35" : ""}${
       shape.kind === "path" ? " [pointer-events:stroke]" : ""
     }`,
     strokeLinejoin: "round" as const,
@@ -800,15 +887,18 @@ const Shape = ({
       const cx = shape.x + shape.w / 2
       const cy = shape.y + shape.h / 2
       const label = boxTextLines(shape)
+      /* Boxes stand on the surface, over the grid (drawn: background surface);
+         a linked card is rounder (8) than a plain box (6). */
+      const box = glance === undefined ? "fill-surface" : "fill-surface"
       return (
         <g {...common}>
           {shape.kind === "rect" ? (
-            <rect className={wash} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={3} />
+            <rect className={box} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={glance === undefined ? 6 : 8} />
           ) : shape.kind === "ellipse" ? (
-            <ellipse className={wash} cx={cx} cy={cy} rx={shape.w / 2} ry={shape.h / 2} />
+            <ellipse className={box} cx={cx} cy={cy} rx={shape.w / 2} ry={shape.h / 2} />
           ) : (
             <polygon
-              className={wash}
+              className={box}
               points={`${cx},${shape.y} ${shape.x + shape.w},${cy} ${cx},${shape.y + shape.h} ${shape.x},${cy}`}
             />
           )}
@@ -816,7 +906,7 @@ const Shape = ({
           {glance === undefined ? (
             <Label x={cx} y={cy} lines={label} fill={fill} />
           ) : (
-            <LinkedCard shape={shape} glance={glance} fill={fill} {...(onOpen === undefined ? {} : { onOpen })} />
+            <LinkedCard shape={shape} glance={glance} fill={fill} open={open} {...(onOpen === undefined ? {} : { onOpen })} />
           )}
         </g>
       )
@@ -843,7 +933,7 @@ const Shape = ({
               x={shape.x}
               y={shape.y + (lines.length + 1) * LINE_OF(TEXT_SIZE_PX[shape.size ?? "s"]) - LABEL_LINE_PX / 2}
               anchor="start"
-              {...(onOpen === undefined ? {} : { onOpen })}
+              {...(onOpen === undefined ? {} : { onOpen: () => onOpen({}) })}
             />
           )}
         </g>
@@ -884,7 +974,7 @@ const Shape = ({
               x={mid.x}
               y={mid.y + LABEL_LINE_PX / 2}
               anchor="middle"
-              {...(onOpen === undefined ? {} : { onOpen })}
+              {...(onOpen === undefined ? {} : { onOpen: () => onOpen({}) })}
             />
           )}
         </g>
@@ -908,7 +998,7 @@ const Shape = ({
               x={at.x}
               y={at.y + LABEL_LINE_PX}
               anchor="middle"
-              {...(onOpen === undefined ? {} : { onOpen })}
+              {...(onOpen === undefined ? {} : { onOpen: () => onOpen({}) })}
             />
           )}
         </g>
@@ -919,239 +1009,8 @@ const Shape = ({
 
 /* ————— the chrome ————— */
 
-const QUIET_PRESS =
-  "inline-grid shrink-0 cursor-pointer place-items-center rounded-control border-0 bg-transparent p-0 text-muted transition-colors hover:bg-accent-wash hover:text-accent"
-
-/** The strip's compact control for adding another board. The app-bar pen
- *  opens the workspace itself; creation stays inside it. */
-export const AddBoardButton = ({ onPress }: { readonly onPress: () => void }) => (
-  <button
-    type="button"
-    className={`${QUIET_PRESS} size-[26px]`}
-    aria-label="Add a board"
-    title="Add a board"
-    onClick={onPress}
-  >
-    <Plus size={13} strokeWidth={2.2} aria-hidden="true" />
-  </button>
-)
-
-/** The tools: one icon per tool, its letter in the corner, the pressed one
- *  in the accent. Names and keys ride the tooltip and the accessible label
- *  — data, not a sentence. */
-const TOOL_FACES: Record<Tool, { readonly label: string; readonly Icon: typeof Square }> = {
-  select: { label: "Select", Icon: MousePointer2 },
-  hand: { label: "Hand", Icon: Hand },
-  rect: { label: "Rectangle", Icon: Square },
-  diamond: { label: "Diamond", Icon: Diamond },
-  ellipse: { label: "Ellipse", Icon: Circle },
-  arrow: { label: "Arrow", Icon: ArrowUpRight },
-  line: { label: "Line", Icon: Minus },
-  path: { label: "Pencil", Icon: Pencil },
-  smart: { label: "Smart draw", Icon: PencilSparkles },
-  text: { label: "Text", Icon: Type },
-  eraser: { label: "Eraser", Icon: Eraser },
-}
-
-export const toolTitle = (tool: Tool): string =>
-  `${TOOL_FACES[tool].label} — ${TOOL_KEYS[tool].map((key) => key.toUpperCase()).join(" / ")}`
-
-const PALETTE_PRESS =
-  "relative inline-grid size-[33px] shrink-0 cursor-pointer place-items-center rounded-control border-0 bg-transparent p-0 text-muted transition-colors hover:text-accent aria-pressed:bg-accent-wash aria-pressed:text-accent disabled:cursor-default disabled:opacity-[.42] disabled:hover:text-muted"
-/** The same press at a finger's size — the tablet's and the phone's. */
-const PALETTE_PRESS_TOUCH = PALETTE_PRESS.replace("size-[33px]", "size-11")
-const KEY_HINT = "pointer-events-none absolute bottom-[2px] right-[3px] font-mono text-[8px] leading-none text-muted"
-const FLOAT =
-  "z-[2] border border-hairline bg-[color-mix(in_srgb,var(--color-surface)_92%,transparent)] shadow-float"
-
-/** A colour, as a disc: 10px of the colour, a 1px gap of paper, a 2px
- *  ring of the colour — 16px in all, the tool glyphs' visual size. */
-const Swatch = ({
-  color,
-  current,
-  size = 16,
-  label,
-  onPick,
-}: {
-  readonly color: BoardColor
-  readonly current: boolean
-  readonly size?: number
-  readonly label: string
-  readonly onPick: () => void
-}) => {
-  const ring = 2
-  const gap = 1
-  const disc = size - (ring + gap) * 2
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-pressed={current}
-      data-color={color}
-      className="inline-grid shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0"
-      style={{ width: size, height: size }}
-      onClick={onPick}
-    >
-      <span
-        aria-hidden="true"
-        className={`block rounded-full ${BG_OF[color]}`}
-        style={{
-          width: disc,
-          height: disc,
-          boxShadow: current
-            ? `0 0 0 ${gap}px var(--color-board-paper), 0 0 0 ${gap + ring}px ${VAR_OF[color]}`
-            : `0 0 0 ${gap}px var(--color-board-paper), 0 0 0 ${gap + ring}px color-mix(in srgb, ${VAR_OF[color]} 35%, transparent)`,
-        }}
-      />
-    </button>
-  )
-}
-
-const Swatches = ({
-  current,
-  size = 12,
-  onPick,
-}: {
-  readonly current: BoardColor | undefined
-  readonly size?: number
-  readonly onPick: (color: BoardColor) => void
-}) => (
-  <span className="inline-flex items-center gap-2" role="group" aria-label="Colour">
-    {BOARD_COLORS.map((color) => (
-      <Swatch key={color} color={color} current={color === current} size={size} label={color} onPick={() => onPick(color)} />
-    ))}
-  </span>
-)
-
-/** The palette: the tools, the colour the next shape takes, Undo · Redo —
- *  floating at the sheet's foot, its letter under each tool. */
-const Palette = ({
-  tool,
-  onPick,
-  color,
-  onColor,
-  history,
-  onUndo,
-  onRedo,
-  companion,
-}: {
-  readonly tool: Tool
-  readonly onPick: (tool: Tool) => void
-  readonly color: BoardColor
-  readonly onColor: (color: BoardColor) => void
-  readonly history: History
-  readonly onUndo: () => void
-  readonly onRedo: () => void
-  readonly companion?: BoardCompanion
-}) => {
-  const [colorsOpen, setColorsOpen] = useState(false)
-  const touch = companion !== undefined
-  const press = touch ? PALETTE_PRESS_TOUCH : PALETTE_PRESS
-  const tools = companion === "phone" ? PHONE_TOOLS : TOOLS
-  const rail = companion === "tablet-portrait"
-  return (
-    <div
-      className={`absolute flex gap-0.5 rounded-[9px] p-[3px] ${FLOAT} ${
-        rail
-          ? "left-3.5 top-1/2 -translate-y-1/2 flex-col items-center"
-          : "bottom-3.5 left-1/2 -translate-x-1/2 items-center"
-      }`}
-      role="toolbar"
-      aria-label="Tools"
-      aria-orientation={rail ? "vertical" : undefined}
-      data-companion={companion}
-    >
-      {tools.map((candidate) => {
-        const { label, Icon } = TOOL_FACES[candidate]
-        return (
-          <button
-            key={candidate}
-            type="button"
-            className={press}
-            aria-label={label}
-            title={toolTitle(candidate)}
-            aria-pressed={candidate === tool}
-            onClick={() => onPick(candidate)}
-          >
-            <Icon size={touch ? 18 : 14} strokeWidth={1.8} aria-hidden="true" />
-            {touch ? null : (
-              <span className={KEY_HINT} aria-hidden="true">
-                {TOOL_KEYS[candidate][0]?.toUpperCase()}
-              </span>
-            )}
-          </button>
-        )
-      })}
-      <span className={rail ? "h-1.5 shrink-0" : "w-1.5 shrink-0"} aria-hidden="true" />
-      <span className="relative inline-grid">
-        <button
-          type="button"
-          className={press}
-          aria-label={`Colour — ${color}`}
-          title={`Colour — ${color} (C)`}
-          aria-haspopup="true"
-          aria-expanded={colorsOpen}
-          data-current-color={color}
-          onClick={() => setColorsOpen((open) => !open)}
-        >
-          <span
-            aria-hidden="true"
-            className={`block size-2.5 rounded-full ${BG_OF[color]}`}
-            style={{ boxShadow: `0 0 0 1px var(--color-board-paper), 0 0 0 3px ${VAR_OF[color]}` }}
-          />
-          {touch ? null : (
-            <span className={KEY_HINT} aria-hidden="true">
-              C
-            </span>
-          )}
-        </button>
-        {colorsOpen ? (
-          <div
-            className={`absolute flex items-center rounded-control px-2.5 py-2 ${FLOAT} ${
-              rail ? "left-[calc(100%+8px)] top-1/2 -translate-y-1/2" : "bottom-[calc(100%+8px)] left-1/2 -translate-x-1/2"
-            }`}
-          >
-            <Swatches
-              current={color}
-              size={touch ? 22 : 16}
-              onPick={(picked) => {
-                onColor(picked)
-                setColorsOpen(false)
-              }}
-            />
-          </div>
-        ) : null}
-      </span>
-      <span className={rail ? "h-1.5 shrink-0" : "w-1.5 shrink-0"} aria-hidden="true" />
-      <button
-        type="button"
-        className={press}
-        aria-label="Undo"
-        title="Undo — ⌘Z"
-        disabled={history.undo.length === 0}
-        onClick={onUndo}
-      >
-        <Undo2 size={touch ? 18 : 14} strokeWidth={1.8} aria-hidden="true" />
-      </button>
-      {companion === "phone" ? null : (
-        <button
-          type="button"
-          className={press}
-          aria-label="Redo"
-          title="Redo — ⌘⇧Z"
-          disabled={history.redo.length === 0}
-          onClick={onRedo}
-        >
-          <Redo2 size={touch ? 18 : 14} strokeWidth={1.8} aria-hidden="true" />
-        </button>
-      )}
-    </div>
-  )
-}
-
-const ISLAND_VERB = "cursor-pointer border-0 bg-transparent p-0 text-label font-semibold text-accent hover:text-accent-hover"
-const ISLAND_BAR = "h-4 w-px shrink-0 bg-hairline"
+/** The phone's three tools (slice 5 draws its own strip). */
+export const PHONE_TOOLS: readonly Tool[] = ["select", "smart", "path"]
 
 /** What the editor is over: a shape's text, a text being placed, or a tab. */
 type Editor =
@@ -1188,10 +1047,15 @@ export function BoardCanvas({
   resolveSession,
   contexts = [],
   onOpenSession,
+  onDelegate,
+  openSessionIds = NO_SESSIONS,
+  agentHand,
+  active = true,
+  keys = true,
+  initialCamera,
   onDropped,
   companion,
   onCarryOut,
-  tabs = true,
   initialBoardId,
   viewer,
   chips = true,
@@ -1199,6 +1063,19 @@ export function BoardCanvas({
   presenceTimers,
 }: {
   readonly client: TendClientPort
+  /** Delegate… from a box (h4/h5): the intake with the box's words. */
+  readonly onDelegate?: (shape: BoardShape, boardId: string) => void
+  /** Sessions open in a pane right now: their cards wear the accent ring. */
+  readonly openSessionIds?: ReadonlySet<string>
+  /** The agent's hand line, for the presence label's 'what'. */
+  readonly agentHand?: string
+  /** Whether this sheet's pane is the focused one: only then do the keys
+   *  reach it (two sheets may stand side by side, h10). */
+  readonly active?: boolean
+  /** A hardware keyboard is present: the strip prints its letters (h4). */
+  readonly keys?: boolean
+  /** The harness pins the camera (the drawings are at 1:1). */
+  readonly initialCamera?: Camera
   /** Told this hand's face as the daemon answered it — a bar that prints
    *  the other hands itself tells its own apart with it. */
   readonly onOwnFace?: (face: TendBoardViewerFace | undefined) => void
@@ -1214,17 +1091,13 @@ export function BoardCanvas({
   /** The board to open on, when the caller named one (a phone route, a
    *  detached window); the first board otherwise. */
   readonly initialBoardId?: string
-  /** A board tab let go past the window's edge: the drawing carried out
-   *  into a window of its own at that screen point. Absent where the shell
-   *  has no windows to give (a browser tab, a detached window) — then a tab
-   *  is only ever pressed. */
+  /** The boards island carried to the app window's edge (h4 detach): the
+   *  sheet goes to a window of its own under the cursor. Absent where the
+   *  shell has no windows to give (a browser tab, a detached window). */
   readonly onCarryOut?: (
     screen: { readonly x: number; readonly y: number },
     boardId: string,
   ) => void
-  /** The strip of the session's boards above the sheet; a window that
-   *  draws its own strip turns this one off. */
-  readonly tabs?: boolean
   /** The staged conversation; its `conversation.boards` is the drawing.
    *  Absent when the canvas is addressed to a context's board instead. */
   readonly session?: TendBoardSession
@@ -1238,8 +1111,9 @@ export function BoardCanvas({
   /** The snapshot's contexts: what the link picker offers, and where the
    *  canvas learns the names it prints for sessions that later leave. */
   readonly contexts?: readonly TendBoardContext[]
-  /** Opens a session on the stage — a press on a linked shape's card. */
-  readonly onOpenSession?: (id: string) => void
+  /** Opens a linked session — beside the sheet's pane, or as a tab with ⌘
+   *  (page 4 A). */
+  readonly onOpenSession?: (id: string, how: SessionOpening) => void
   /** Test seam: a board was dropped by the hand. */
   readonly onDropped?: (board: string) => void
   /** The whiteboard on a tablet or a phone: a touch palette, a pinch. */
@@ -1287,17 +1161,55 @@ export function BoardCanvas({
   const history = (activeId === undefined ? undefined : histories.get(activeId)) ?? EMPTY_HISTORY
   const setHistory = (board: string, next: History) =>
     setHistories((held) => new Map(held).set(board, next))
-  /* A board tab under the hand: past a few px it is carried, its ghost
-     following the pointer; let go past the viewport it becomes a window. */
-  const tabCarry = useTabCarry<string>({
-    onCarryOut:
-      onCarryOut === undefined
-        ? undefined
-        : (id, screen) => {
-            setChosen(id)
-            onCarryOut(screen, id)
-          },
-  })
+  /* The islands' own state: the colour well, the board pill's ⋯, the zoom
+     menu, the link picker. One floats at a time; a press away closes it. */
+  const [coloursOpen, setColoursOpen] = useState(false)
+  const [boardMenu, setBoardMenu] = useState<{ readonly id: string; readonly at: { readonly x: number; readonly y: number } }>()
+  const [zoomMenu, setZoomMenu] = useState(false)
+  const [linkPicker, setLinkPicker] = useState(false)
+  const floatingRef = useRef<HTMLDivElement | null>(null)
+  const insideFloating = useCallback(
+    (target: EventTarget | null) => target instanceof Node && (floatingRef.current?.contains(target) ?? false),
+    [],
+  )
+  const closeFloating = useCallback(() => {
+    setBoardMenu(undefined)
+    setZoomMenu(false)
+    setLinkPicker(false)
+    setColoursOpen(false)
+  }, [])
+  useDismiss(boardMenu !== undefined || zoomMenu || linkPicker || coloursOpen, insideFloating, closeFloating)
+  /* The boards island under the hand (h4 detach): past the slop it is
+     carried; near the app window's edge the 'new window' zone shows; let
+     go there, the sheet leaves for a window under the cursor. The drag
+     never leaves the app. */
+  const [edge, setEdge] = useState<WindowEdge | null>(null)
+  const edgeDrag = useRef<{ consumed: boolean }>({ consumed: false })
+  const beginEdgeDrag = (event: React.PointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || onCarryOut === undefined || activeId === undefined) return
+    if ((event.target as Element | null)?.closest?.("input") !== null) return
+    const start = { x: event.clientX, y: event.clientY }
+    const boardId = activeId
+    let carried = false
+    const move = (moveEvent: PointerEvent) => {
+      if (!carried && Math.hypot(moveEvent.clientX - start.x, moveEvent.clientY - start.y) < TAB_DRAG_SLOP_PX) return
+      carried = true
+      setEdge(edgeOf({ x: moveEvent.clientX, y: moveEvent.clientY }, { width: window.innerWidth, height: window.innerHeight }))
+    }
+    const finish = (upEvent: PointerEvent) => {
+      window.removeEventListener("pointermove", move)
+      window.removeEventListener("pointerup", finish)
+      window.removeEventListener("pointercancel", finish)
+      setEdge(null)
+      if (!carried) return
+      edgeDrag.current.consumed = true
+      const at = edgeOf({ x: upEvent.clientX, y: upEvent.clientY }, { width: window.innerWidth, height: window.innerHeight })
+      if (at !== null) onCarryOut({ x: window.screenX + upEvent.clientX, y: window.screenY + upEvent.clientY }, boardId)
+    }
+    window.addEventListener("pointermove", move)
+    window.addEventListener("pointerup", finish)
+    window.addEventListener("pointercancel", finish)
+  }
   const [editor, setEditorState] = useState<Editor>()
   /* The editor as the commit sees it: an Escape empties this before the
      textarea unmounts, so the blur that follows commits nothing. */
@@ -1415,7 +1327,7 @@ export function BoardCanvas({
       setCamera(held.camera)
       return
     }
-    const fitted = drawn ? fitCamera(stored.shapes, viewport()) : { x: 0, y: 0, scale: 1 }
+    const fitted = initialCamera ?? (drawn ? fitCamera(stored.shapes, viewport()) : { x: 0, y: 0, scale: 1 })
     cameras.current.set(activeId, { camera: fitted, fitted: drawn, touched: held?.touched ?? false })
     setCamera(fitted)
     // The board's identity and its first shapes from another hand are the
@@ -1521,7 +1433,7 @@ export function BoardCanvas({
   }
   const addBoard = () => {
     setRefusal(undefined)
-    const started = startBoard(client, address)
+    const started = startBoard(client, address, nextBoardName(ids.map((id) => boards[id]?.name)))
     started.done
       .then(() => setChosen(started.id))
       .catch((error: unknown) => {
@@ -1565,104 +1477,89 @@ export function BoardCanvas({
     setGesture(next)
   }
 
-  /* The keys: tools by letter or digit, Escape back to select (and out of
-     an editor), Delete/Backspace for the selection, ⌘A / ⌘D, arrows to
-     nudge, space to pan, ⇧1 fit, ⇧0 1:1 — only while the hand is on the
-     canvas, never while it types somewhere. A key the canvas takes is
-     defaultPrevented so the app's own Escape (fold the stage) waits. */
+  /* The keys (h4, sheet-keys.ts): Esc clears the selection — out of an
+     editor first — and never leaves the pane; ⌘A / ⌘D / ⌘Z; Delete; the
+     arrows nudge; space pans; the bare letters pick tools, only while
+     focus is outside an editable field; only the focused pane's sheet
+     listens. A key the sheet takes is defaultPrevented so the shell's
+     own Esc waits. */
   useEffect(() => {
+    if (!active) return
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
       const target = event.target
-      const typing =
+      const editable =
         target instanceof HTMLElement &&
-        target.closest("input, textarea, select, [contenteditable], .terminal-panel, .dialog-layer") !== null
-      if (event.key === "Escape") {
-        if (editorRef.current !== undefined) {
+        target.closest("input, textarea, select, [contenteditable], [data-ask], .terminal-panel, [role='dialog'], [role='alertdialog']") !== null
+      if (event.key === "Escape" && editorRef.current !== undefined) {
+        event.preventDefault()
+        setEditor(undefined)
+        return
+      }
+      const command = sheetCommandOf(event, editable)
+      if (command === null || board === undefined) return
+      switch (command.kind) {
+        case "escape":
           event.preventDefault()
-          setEditor(undefined)
+          if (linkPicker || boardMenu !== undefined || zoomMenu || coloursOpen) closeFloating()
+          else if (selection.size > 0) select([])
+          else if (tool !== "select") setTool("select")
+          return
+        case "select-all":
+          event.preventDefault()
+          select(shapes.map((shape) => shape.id))
+          return
+        case "duplicate":
+          event.preventDefault()
+          duplicateSelection()
+          return
+        case "undo":
+          event.preventDefault()
+          undo()
+          return
+        case "redo":
+          event.preventDefault()
+          redo()
+          return
+        case "space":
+          spaceHeld.current = true
+          return
+        case "open-linked": {
+          /* Enter on one selected linked box opens it beside, as its
+             card's press does. */
+          if (selection.size !== 1) return
+          const only = shapes.find((shape) => selection.has(shape.id))
+          if (only?.link === undefined) return
+          event.preventDefault()
+          openLinked(only, "beside")
           return
         }
-        if (typing) return
-        if (tool !== "select") {
+        case "delete":
+          if (selection.size === 0) return
           event.preventDefault()
-          setTool("select")
-        }
-        return
-      }
-      if (typing || board === undefined) return
-      const command = event.metaKey || event.ctrlKey
-      if (command && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") {
-        event.preventDefault()
-        select(shapes.map((shape) => shape.id))
-        return
-      }
-      if (command && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "d") {
-        event.preventDefault()
-        duplicateSelection()
-        return
-      }
-      if (command && !event.altKey && event.key.toLowerCase() === "z") {
-        event.preventDefault()
-        if (event.shiftKey) redo()
-        else undo()
-        return
-      }
-      if (command && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "y") {
-        event.preventDefault()
-        redo()
-        return
-      }
-      if (command || event.altKey) return
-      if (event.key === " ") {
-        spaceHeld.current = true
-        return
-      }
-      /* Enter on one selected linked shape opens its session — the key
-         the card's press also answers to. */
-      if (event.key === "Enter") {
-        if (selection.size !== 1) return
-        const only = shapes.find((shape) => selection.has(shape.id))
-        if (only?.link === undefined) return
-        event.preventDefault()
-        openLinked(only)
-        return
-      }
-      if (event.key === "Delete" || event.key === "Backspace") {
-        if (selection.size === 0) return
-        event.preventDefault()
-        removeSelection()
-        return
-      }
-      const nudge: Record<string, [number, number]> = {
-        ArrowLeft: [-1, 0],
-        ArrowRight: [1, 0],
-        ArrowUp: [0, -1],
-        ArrowDown: [0, 1],
-      }
-      const step = nudge[event.key]
-      if (step !== undefined) {
-        if (selection.size === 0) return
-        event.preventDefault()
-        const by = event.shiftKey ? 10 : 1
-        patch(nudgeOps(shapes, selection, step[0] * by, step[1] * by))
-        return
-      }
-      if (event.shiftKey) {
-        /* ⇧1 fits, ⇧0 is 1:1 — Excalidraw's. */
-        if (event.code === "Digit1") {
+          removeSelection()
+          return
+        case "nudge":
+          if (selection.size === 0) return
+          event.preventDefault()
+          patch(nudgeOps(shapes, selection, command.dx, command.dy))
+          return
+        case "fit":
           event.preventDefault()
           fit()
-        } else if (event.code === "Digit0") {
+          return
+        case "actual":
           event.preventDefault()
           actual()
-        }
-        return
-      }
-      const picked = TOOLS.find((candidate) => TOOL_KEYS[candidate].includes(event.key.toLowerCase()))
-      if (picked !== undefined) {
-        event.preventDefault()
-        pickTool(picked)
+          return
+        case "colour":
+          event.preventDefault()
+          setColoursOpen((open) => !open)
+          return
+        case "tool":
+          event.preventDefault()
+          pickTool(command.tool)
+          return
       }
     }
     const onKeyUp = (event: KeyboardEvent) => {
@@ -1691,14 +1588,16 @@ export function BoardCanvas({
     if (linked !== undefined && linked.displayName.length > 0) names.current.set(linked.id, linked.displayName)
     return glanceOf(shape.link.session, linked, names.current.get(shape.link.session))
   }
-  const openLinked = (shape: BoardShape) => {
-    if (shape.link !== undefined) onOpenSession?.(shape.link.session)
+  const openLinked = (shape: BoardShape, how: SessionOpening) => {
+    if (shape.link !== undefined) onOpenSession?.(shape.link.session, how)
   }
-  /* The agent's name, for the presence label — the hand's own signature. */
+  /* The agent's signature on the presence label (h4 'pi · <what>'): the
+     program that runs the session, its name when the wire has none. */
   const agentName =
     agentSelection === undefined
       ? undefined
-      : shortName(resolveSession?.(agentSelection)?.displayName ?? names.current.get(agentSelection) ?? agentSelection)
+      : (resolveSession?.(agentSelection)?.conversation?.program ??
+        shortName(resolveSession?.(agentSelection)?.displayName ?? names.current.get(agentSelection) ?? agentSelection))
 
   /* One selected box wears corner handles; a multi-selection wears a
      dashed box with its own four. */
@@ -1844,8 +1743,10 @@ export function BoardCanvas({
     }
     if (event.button !== 0) return
     /* A press on a card is the card's (its click opens the session),
-       never a pick or a drag of the shape under it. */
-    if (((event.target as Element | null)?.closest?.("[data-glance]") ?? null) !== null) return
+       never a pick or a drag of the shape under it — a gone card's click
+       only selects (h4). */
+    const card = (event.target as Element | null)?.closest?.("[data-glance]") ?? null
+    if (card !== null && card.getAttribute("data-gone") === null) return
     const at = toBoard(event)
     /* Duck-typed on purpose: the test DOM bridges HTMLElement, not Element. */
     const handleTarget = (event.target as Element | null)?.closest?.("[data-handle]") ?? null
@@ -1963,11 +1864,11 @@ export function BoardCanvas({
   const handleSize = HANDLE_PX / camera.scale
   const marquee = gesture.kind === "marquee" ? normalizeBox(gesture.from, gesture.to) : undefined
 
-  /* The selection's island: 8px above the selection's box, in screen
+  /* The selection's island (h4): 8px above the selection's box, in screen
      space, kept inside the sheet — and flipped beneath when the top has
      no room. Measured after it mounts; a guess before. */
   const selectedShapes = shapes.filter((shape) => selection.has(shape.id))
-  const island = selectedShapes.length === 0 || gesture.kind !== "idle" ? undefined : boundsOf(selectedShapes)
+  const island = selectedShapes.length === 0 || gesture.kind !== "idle" || agentSelection !== undefined ? undefined : boundsOf(selectedShapes)
   useLayoutEffect(() => {
     const element = islandRef.current
     if (element === null) return
@@ -1976,126 +1877,125 @@ export function BoardCanvas({
       setIslandSize({ width: rect.width, height: rect.height })
     }
   })
-  const islandPlace = (() => {
-    if (island === undefined) return undefined
+  const sheetRoom = () => {
     const sheetRect = sheet.current?.getBoundingClientRect()
-    const svgRect = svg.current?.getBoundingClientRect()
-    const room = {
+    return {
       width: sheetRect === undefined || sheetRect.width === 0 ? FALLBACK_VIEWPORT.width : sheetRect.width,
       height: sheetRect === undefined || sheetRect.height === 0 ? FALLBACK_VIEWPORT.height : sheetRect.height,
     }
-    /* The sheet's pixels are the svg's plus the strip above it. */
-    const offsetY = sheetRect === undefined || svgRect === undefined ? 0 : svgRect.top - sheetRect.top
+  }
+  const islandPlace = (() => {
+    if (island === undefined) return undefined
+    const room = sheetRoom()
     const top = toScreen({ x: island.x, y: island.y })
     const bottom = toScreen({ x: island.x + island.w, y: island.y + island.h })
-    const centerX = (top.left + bottom.left) / 2
-    let left = centerX - islandSize.width / 2
+    /* Drawn: the island's left edge on the selection's handle (4px out),
+       its foot 16px above the box. */
+    let left = top.left - HANDLE_PX
     left = Math.max(ISLAND_MARGIN_PX, Math.min(room.width - islandSize.width - ISLAND_MARGIN_PX, left))
-    let y = offsetY + top.top - ISLAND_MARGIN_PX - islandSize.height
-    if (y < ISLAND_MARGIN_PX) y = offsetY + bottom.top + ISLAND_MARGIN_PX
-    /* A foot palette (tablet, phone) keeps the sheet's bottom; the island
-       stops above it rather than under it. */
-    const footPalette = companion !== undefined && companion !== "tablet-portrait"
-    const floor = room.height - islandSize.height - ISLAND_MARGIN_PX - (footPalette ? ISLAND_PALETTE_RESERVE_PX : 0)
+    let y = top.top - ISLAND_GAP_PX - islandSize.height
+    if (y < ISLAND_MARGIN_PX) y = bottom.top + ISLAND_GAP_PX
+    /* The tool strip keeps the sheet's foot; the island stops above it. */
+    const floor = room.height - islandSize.height - ISLAND_MARGIN_PX - ISLAND_PALETTE_RESERVE_PX
     y = Math.max(ISLAND_MARGIN_PX, Math.min(floor, y))
     /* A phone-narrow sheet has no row for the whole island: it wraps. */
     return { left, top: y, narrow: room.width < ISLAND_WRAP_BELOW_PX }
   })()
-  const only = selectedShapes.length === 1 ? selectedShapes[0] : undefined
-  const allText = selectedShapes.length > 0 && selectedShapes.every((shape) => shape.kind === "text")
+  const islandModel = islandModelOf(selectedShapes, (id) => glanceOf(id, resolveSession?.(id), names.current.get(id)).gone)
+  const textShapes = selectedShapes.filter((shape): shape is Extract<BoardShape, { kind: "text" }> => shape.kind === "text")
   const selectionColor = (() => {
     const colors = new Set(selectedShapes.map(colorOf))
     return colors.size === 1 ? [...colors][0] : undefined
   })()
-  const textSize = allText ? (selectedShapes[0] as Extract<BoardShape, { kind: "text" }>).size ?? "s" : undefined
-  const textBold = allText && selectedShapes.every((shape) => shape.kind === "text" && shape.bold === true)
+  const textSize = textShapes.length > 0 && textShapes.every((shape) => (shape.size ?? "s") === (textShapes[0]!.size ?? "s")) ? textShapes[0]!.size ?? "s" : undefined
+  const textBold = textShapes.length > 0 && textShapes.every((shape) => shape.bold === true)
+  /* S · M · L · B act on the selection's text (h4): the text shapes carry
+     size and bold on the wire; a box's label has one size (ledger). */
+  const setText = (fields: Record<string, unknown>) => {
+    if (textShapes.length === 0) return
+    patch(textShapes.map((shape) => ({ op: "set", id: shape.id, fields }) as BoardOp))
+  }
+  const linkBox = islandModel.box
+  const relink = (picked: string) => {
+    if (linkBox === undefined) return
+    patch(
+      linkBox.link === undefined
+        ? [{ op: "link", id: linkBox.id, session: picked }]
+        : [
+            { op: "unlink", id: linkBox.id },
+            { op: "link", id: linkBox.id, session: picked },
+          ],
+    )
+    setLinkPicker(false)
+  }
+  const islandVerb = (verb: IslandVerbName) => {
+    switch (verb) {
+      case "delegate":
+        if (linkBox !== undefined && activeId !== undefined) onDelegate?.(linkBox, activeId)
+        return
+      case "link":
+      case "relink":
+        setLinkPicker((open) => !open)
+        return
+      case "open-beside":
+        if (linkBox !== undefined) openLinked(linkBox, "beside")
+        return
+      case "unlink":
+        if (linkBox !== undefined) patch([{ op: "unlink", id: linkBox.id }])
+        return
+      case "duplicate":
+        duplicateSelection()
+        return
+      case "delete":
+        removeSelection()
+        return
+    }
+  }
 
-  /* Under a finger the tabs stand 44px tall; a pointer keeps the 26px row. */
-  const tabPress = companion === undefined ? "h-[26px]" : "h-11"
-  const tabSquare = companion === undefined ? "size-[26px]" : "size-11"
+  /* The presence label (h4): the agent's dashed amber outline wears its
+     hand — 'pi · <what>' — at the outline's top-right corner. */
+  const presenceBox = agentSelection === undefined || selectedShapes.length === 0 ? undefined : boundsOf(selectedShapes)
+  const presencePlace =
+    presenceBox === undefined
+      ? undefined
+      : { left: toScreen({ x: presenceBox.x + presenceBox.w, y: presenceBox.y }).left + 8, top: toScreen({ x: 0, y: presenceBox.y }).top - 4 }
+
+  const touchUi = companion !== undefined
   const cursorKey = panning ? "panning" : spaceHeld.current || tool === "hand" ? "hand" : tool
   const shapePointer = tool === "select" ? "cursor-move" : "cursor-pointer"
-  const presenceBox = agentSelection === undefined || selectedShapes.length === 0 ? undefined : boundsOf(selectedShapes)
   const cameraViewport = [
     -camera.x / camera.scale,
     -camera.y / camera.scale,
     canvasViewport.width / camera.scale,
     canvasViewport.height / camera.scale,
   ].join(" ")
+  const boardMenuItems: readonly MenuItem[] =
+    boardMenu === undefined
+      ? []
+      : [
+          { label: "Rename", onSelect: () => { setBoardMenu(undefined); setEditor({ kind: "tab", board: boardMenu.id, value: boards[boardMenu.id]?.name ?? "" }) } },
+          { label: "Archive", danger: true, onSelect: () => { setBoardMenu(undefined); archiveBoard(boardMenu.id) } },
+        ]
+  const zoomMenuItems: readonly MenuItem[] = [
+    { label: "Fit", kbd: "⇧1", onSelect: () => { setZoomMenu(false); fit() } },
+    { label: "100%", kbd: "⇧0", onSelect: () => { setZoomMenu(false); actual() } },
+    { label: "50%", onSelect: () => { setZoomMenu(false); moveCamera((held) => ({ ...held, scale: 0.5 })) } },
+    { label: "200%", onSelect: () => { setZoomMenu(false); moveCamera((held) => ({ ...held, scale: 2 })) } },
+  ]
 
   return (
-    <section className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col" aria-label="Board" data-tool={cursorKey}>
+    <section
+      className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
+      aria-label="Board"
+      data-tool={cursorKey}
+      data-sheet=""
+    >
+      {/* The sheet IS the pane (h4): the dot grid inside only — the drawn
+          surface with a 22px grid of line_strong dots (gen_board.py). */}
       <div
         ref={sheet}
-        className="relative mx-2.5 mt-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-[color:color-mix(in_srgb,var(--color-line)_12%,transparent)] bg-board-paper bg-[radial-gradient(circle,var(--color-board-grid)_0_1px,transparent_1.2px)] bg-[length:20px_20px]"
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-surface bg-[radial-gradient(circle,var(--color-line-strong)_0.8px,transparent_0.9px)] bg-[length:22px_22px]"
       >
-        {/* A window drawing its own strip turns this one off. */}
-        {tabs ? (
-        <div className="flex flex-none items-center gap-0.5 overflow-x-auto px-2.5 pt-1.5">
-          <div role="tablist" aria-label="Boards" className="flex min-w-0 items-center gap-0.5">
-            {ids.map((id) =>
-              editor?.kind === "tab" && editor.board === id ? (
-                <input
-                  key={id}
-                  className={`${tabPress} w-[140px] shrink-0 rounded-control border border-accent-line bg-transparent px-2 text-note font-medium text-ink outline-none`}
-                  aria-label="Board name"
-                  autoFocus
-                  value={editor.value}
-                  onInput={(event) => setEditor({ ...editor, value: event.currentTarget.value })}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault()
-                      commitEditor()
-                    }
-                  }}
-                  onBlur={commitEditor}
-                />
-              ) : (
-                <span key={id} className="inline-flex shrink-0 items-center gap-px">
-                  <button
-                    type="button"
-                    role="tab"
-                    className={`inline-flex ${tabPress} max-w-[280px] cursor-pointer items-center gap-1 rounded-control border border-transparent bg-transparent pl-2 pr-1.5 text-note font-medium text-muted transition-colors hover:bg-chip-bg hover:text-ink aria-selected:border-hairline aria-selected:text-ink`}
-                    aria-selected={id === activeId}
-                    {...tabCarry.handlersFor(id, () => setChosen(id))}
-                    onDoubleClick={() => setEditor({ kind: "tab", board: id, value: boards[id]?.name ?? "" })}
-                  >
-                    <span className="overflow-hidden text-ellipsis whitespace-nowrap">{boards[id]?.name ?? id}</span>
-                  </button>
-                  {id === activeId ? (
-                    <button
-                      type="button"
-                      className={`${QUIET_PRESS} relative ${tabSquare} opacity-55 hover:opacity-100 focus-visible:opacity-100`}
-                      aria-label={`Archive board ${boards[id]?.name ?? id}`}
-                      title={`Archive board ${boards[id]?.name ?? id}`}
-                      onClick={() => archiveBoard(id)}
-                    >
-                      <Archive size={11} strokeWidth={2.2} aria-hidden="true" />
-                    </button>
-                  ) : null}
-                </span>
-              ),
-            )}
-          </div>
-          <AddBoardButton onPress={addBoard} />
-          {tabCarry.ghost === null ? null : (
-            <span
-              ref={tabCarry.ghostRef}
-              className="workspace-drag-ghost"
-              aria-hidden="true"
-              data-board-tab-ghost={tabCarry.ghost.key}
-              style={{
-                left: tabCarry.ghost.x,
-                top: tabCarry.ghost.y,
-                width: tabCarry.ghost.width,
-                height: tabCarry.ghost.height,
-              }}
-            >
-              {boards[tabCarry.ghost.key]?.name ?? tabCarry.ghost.key}
-            </span>
-          )}
-        </div>
-        ) : null}
         <div className="relative flex min-h-0 flex-1">
           <svg
             ref={svg}
@@ -2149,7 +2049,13 @@ export function BoardCanvas({
                   presence={agentSelection !== undefined}
                   scale={camera.scale}
                   pointer={shapePointer}
-                  {...(glance === undefined ? {} : { glance, onOpen: () => openLinked(shape) })}
+                  {...(glance === undefined
+                    ? {}
+                    : {
+                        glance,
+                        open: shape.link !== undefined && openSessionIds.has(shape.link.session),
+                        onOpen: (event: { readonly metaKey?: boolean; readonly ctrlKey?: boolean }) => openLinked(shape, linkOpeningOf(event)),
+                      })}
                   erasing={erasing.has(shape.id)}
                 />
               )
@@ -2157,17 +2063,6 @@ export function BoardCanvas({
             {preview.map((shape) => (
               <Shape key={shape.id} shape={shape} byId={byId} selected={false} preview scale={camera.scale} />
             ))}
-            {presenceBox === undefined || agentName === undefined ? null : (
-              <text
-                data-presence={agentSelection}
-                x={presenceBox.x}
-                y={presenceBox.y - 6 / camera.scale}
-                className="fill-positive-text font-hand pointer-events-none stroke-none"
-                style={{ fontSize: 19 }}
-              >
-                {`${agentName} · selected`}
-              </text>
-            )}
             {marquee === undefined ? null : (
               <rect
                 data-marquee=""
@@ -2182,7 +2077,7 @@ export function BoardCanvas({
             {groupBox === undefined || gesture.kind !== "idle" || agentSelection !== undefined ? null : (
               <rect
                 data-group-box=""
-                className="pointer-events-none fill-none stroke-accent-line stroke-1"
+                className="pointer-events-none fill-none stroke-accent stroke-1"
                 strokeDasharray="4 3"
                 x={groupBox.x}
                 y={groupBox.y}
@@ -2196,11 +2091,12 @@ export function BoardCanvas({
                   <rect
                     key={corner}
                     data-handle={corner}
-                    className={`fill-paper stroke-accent stroke-1 ${corner === "ne" || corner === "sw" ? "cursor-nesw-resize" : "cursor-nwse-resize"}`}
+                    className={`fill-surface stroke-accent stroke-[1.5] ${corner === "ne" || corner === "sw" ? "cursor-nesw-resize" : "cursor-nwse-resize"}`}
                     x={point.x - handleSize}
                     y={point.y - handleSize}
                     width={handleSize * 2}
                     height={handleSize * 2}
+                    rx={2 / camera.scale}
                   />
                 ))}
             {/* A routed arrow's waypoints: grab one and the route is the
@@ -2211,11 +2107,12 @@ export function BoardCanvas({
                   <rect
                     key={index}
                     data-waypoint={index}
-                    className="cursor-move fill-paper stroke-accent stroke-1"
+                    className="cursor-move fill-surface stroke-accent stroke-[1.5]"
                     x={point.x - handleSize}
                     y={point.y - handleSize}
                     width={handleSize * 2}
                     height={handleSize * 2}
+                    rx={2 / camera.scale}
                   />
                 ))}
           </svg>
@@ -2225,108 +2122,116 @@ export function BoardCanvas({
             className="pointer-events-none absolute hidden size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink/40"
           />
         </div>
-        {/* The other hands stand under the zoom pill, never on it — both
-            anchor to the sheet's corner, the pill at 42, the hands below. */}
+
+        {/* ——— the islands (h4) ——— */}
+        {/* Boards: name pills · + (top-left); double-click renames; the
+            pill's ⋯ archives; carried to the window's edge it detaches. */}
+        <BoardTabs
+          boards={ids.map((id) => ({ id, name: boards[id]?.name ?? id, active: id === activeId }))}
+          {...(editor?.kind === "tab"
+            ? {
+                renaming: {
+                  id: editor.board,
+                  value: editor.value,
+                  onInput: (value: string) => setEditor({ ...editor, value }),
+                  onCommit: commitEditor,
+                  onCancel: () => setEditor(undefined),
+                },
+              }
+            : {})}
+          onSelect={(id) => {
+            if (!edgeDrag.current.consumed) setChosen(id)
+            edgeDrag.current.consumed = false
+          }}
+          onAdd={addBoard}
+          onRename={(id) => setEditor({ kind: "tab", board: id, value: boards[id]?.name ?? "" })}
+          onMore={(id, at) => setBoardMenu({ id, at })}
+          touch={touchUi}
+          {...(onCarryOut === undefined || touchUi ? {} : { onPointerDown: beginEdgeDrag })}
+        />
+        {boardMenu === undefined ? null : (
+          <div ref={floatingRef} className="fixed z-[var(--z-menu)]" style={{ left: boardMenu.at.x, top: boardMenu.at.y }}>
+            <Menu items={boardMenuItems} width={160} />
+          </div>
+        )}
+        {board === undefined ? null : (
+          <ZoomPill zoom={camera.scale} menuOpen={zoomMenu} onFit={fit} onActual={actual} onMenu={() => setZoomMenu((open) => !open)} />
+        )}
+        {zoomMenu ? (
+          <div ref={floatingRef} className="absolute right-[10px] top-[44px] z-[6]">
+            <Menu items={zoomMenuItems} width={140} />
+          </div>
+        ) : null}
+        {/* The other hands stand under the zoom pill, never on it. */}
         {viewer !== undefined && chips ? (
           <BoardViewerChips
             viewers={otherHands}
             self={ownFace ?? viewer}
-            className="pointer-events-none absolute right-3 top-[74px] z-[2] flex items-center gap-1.5"
+            className="pointer-events-none absolute right-3 top-[48px] z-[2] flex items-center gap-1.5"
           />
         ) : null}
-        {board === undefined ? null : (
-          <div className="pointer-events-none absolute right-3 top-[42px] z-[2] flex items-center gap-2 rounded-control border border-hairline bg-[color-mix(in_srgb,var(--color-surface)_92%,transparent)] px-2 py-1 font-mono text-fact text-muted">
-            <button type="button" className="pointer-events-auto inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-muted hover:text-accent" aria-label="Fit the drawing" title="Fit — ⇧1" onClick={fit}>
-              <Maximize size={13} strokeWidth={1.8} aria-hidden="true" />
-              fit
-            </button>
-            <span aria-hidden="true">·</span>
-            <button type="button" className="pointer-events-auto cursor-pointer border-0 bg-transparent p-0 text-ink hover:text-accent" aria-label="Zoom to 100%" title="1:1 — ⇧0" data-zoom={Math.round(camera.scale * 100)} onClick={actual}>
-              {`${Math.round(camera.scale * 100)}%`}
-            </button>
-          </div>
-        )}
+
+        {/* The selection island: N selected · swatches · S M L · B · the
+            link verbs by the box's state · Duplicate · Delete. */}
         {islandPlace === undefined || editor !== undefined ? null : (
-          <div
-            ref={islandRef}
-            className={`absolute z-[2] inline-flex items-center gap-3 rounded-card border border-hairline bg-surface px-3 py-1.5 shadow-float ${
-              islandPlace.narrow ? "max-w-[calc(100%-16px)] flex-wrap justify-center gap-y-1.5" : "whitespace-nowrap"
-            }`}
-            role="toolbar"
-            aria-label="Selection"
-            data-island-narrow={islandPlace.narrow ? "" : undefined}
-            style={{ left: islandPlace.left, top: islandPlace.top }}
-          >
-            <span className="font-mono text-fact text-muted">
-              {only?.link !== undefined ? `${("text" in only && only.text !== undefined && only.text.length > 0 ? only.text : only.id)} · linked` : `${selectedShapes.length} selected`}
-            </span>
-            <span className={ISLAND_BAR} aria-hidden="true" />
-            <Swatches current={selectionColor} onPick={(picked) => setSelection({ color: picked })} />
-            <span className={ISLAND_BAR} aria-hidden="true" />
-            {allText ? (
-              <>
-                {(["s", "m", "l"] as const).map((size) => (
-                  <button
-                    key={size}
-                    type="button"
-                    className={`${ISLAND_VERB} ${textSize === size ? "" : "opacity-55"}`}
-                    aria-label={`Text size ${size.toUpperCase()}`}
-                    aria-pressed={textSize === size}
-                    onClick={() => setSelection({ size })}
-                  >
-                    {size.toUpperCase()}
-                  </button>
+          <div ref={islandRef} className="absolute z-[4]" style={{ left: islandPlace.left, top: islandPlace.top }} data-island="">
+            <Island className={islandPlace.narrow ? "h-auto max-w-[calc(100vw-16px)] flex-wrap justify-center gap-y-1 py-1" : undefined}>
+              <span className="text-note text-muted">{islandModel.count} selected</span>
+              <IslandRule />
+              <span className="flex items-center gap-[7px]" role="group" aria-label="Colour">
+                {SWATCHES.map((name) => (
+                  <IslandSwatch
+                    key={name}
+                    colour={name}
+                    on={selectionColor !== undefined && SWATCH_OF[selectionColor] === name}
+                    onPick={() => setSelection({ color: COLOR_OF_SWATCH[name] })}
+                  />
                 ))}
-                <button
-                  type="button"
-                  className={`${ISLAND_VERB} font-extrabold ${textBold ? "" : "text-muted"}`}
-                  aria-label="Bold"
-                  aria-pressed={textBold}
-                  onClick={() => setSelection({ bold: !textBold })}
-                >
+              </span>
+              <IslandRule />
+              <span className="flex gap-[2px]">
+                {(["s", "m", "l"] as const).map((size) => (
+                  <IslandKey key={size} label={`Text size ${size.toUpperCase()}`} on={textSize === size} onPick={() => setText({ size })}>
+                    {size.toUpperCase()}
+                  </IslandKey>
+                ))}
+                <IslandKey label="Bold" on={textBold} bold onPick={() => setText({ bold: !textBold })}>
                   B
-                </button>
-                <span className={ISLAND_BAR} aria-hidden="true" />
-              </>
+                </IslandKey>
+              </span>
+              <IslandRule />
+              <span className="flex gap-[10px]">
+                {islandModel.verbs.map((verb) => (
+                  <IslandVerb key={verb} danger={verb === "delete"} onPress={() => islandVerb(verb)}>
+                    {ISLAND_WORD[verb]}
+                  </IslandVerb>
+                ))}
+              </span>
+            </Island>
+            {linkPicker && linkBox !== undefined ? (
+              <div ref={floatingRef} className="absolute left-0 top-[36px] z-[6]">
+                <LinkPicker
+                  contexts={contexts}
+                  owner={"session" in address ? address.session : ""}
+                  {...(linkBox.link === undefined ? {} : { current: linkBox.link.session })}
+                  onChoose={relink}
+                  onClose={() => setLinkPicker(false)}
+                />
+              </div>
             ) : null}
-            {only?.link === undefined ? null : (
-              <button type="button" className={ISLAND_VERB} onClick={() => openLinked(only)}>
-                Open
-              </button>
-            )}
-            {/* One selected shape can be linked to a session (Q24b): the
-                picker's choice is one `link` op; a linked shape offers
-                Relink, whose menu leads with Unlink. */}
-            {only === undefined ? null : (
-              <LinkPicker
-                className={ISLAND_VERB}
-                label={only.link === undefined ? "Link" : "Relink"}
-                contexts={contexts}
-                owner={"session" in address ? address.session : ""}
-                {...(only.link === undefined ? {} : { current: only.link.session, onUnlink: () => patch([{ op: "unlink", id: only.id }]) })}
-                onChoose={(picked) => {
-                  patch(
-                    only.link === undefined
-                      ? [{ op: "link", id: only.id, session: picked }]
-                      : [
-                          { op: "unlink", id: only.id },
-                          { op: "link", id: only.id, session: picked },
-                        ],
-                  )
-                }}
-              />
-            )}
-            <button type="button" className={ISLAND_VERB} aria-label="Duplicate" title="Duplicate — ⌘D" onClick={duplicateSelection}>
-              Duplicate
-            </button>
-            <button type="button" className={`${ISLAND_VERB} text-error-text hover:text-error-text`} aria-label="Delete" title="Delete — ⌫" onClick={removeSelection}>
-              Delete
-            </button>
           </div>
         )}
+
+        {/* The agent's presence: its dashed amber outline wears its hand. */}
+        {presencePlace === undefined || agentName === undefined ? null : (
+          <div className="pointer-events-none absolute z-[3]" style={presencePlace} data-presence={agentSelection}>
+            <Presence>{`${agentName} · ${agentHand ?? "here"}`}</Presence>
+          </div>
+        )}
+
         {editor === undefined || editor.kind === "tab" || editorPlace === undefined ? null : (
           <textarea
-            className={`absolute z-[2] m-0 resize-none rounded-[3px] border border-accent-line bg-paper px-1 py-0.5 font-sans text-ink outline-none${
+            className={`absolute z-[2] m-0 resize-none rounded-[3px] border border-accent bg-surface px-1 py-0.5 font-sans text-ink outline-none${
               editorPlace.centered ? " -translate-x-1/2 -translate-y-1/2 text-center" : ""
             }${editorPlace.bold ? " font-semibold" : ""}`}
             aria-label="Shape text"
@@ -2350,24 +2255,45 @@ export function BoardCanvas({
             onBlur={commitEditor}
           />
         )}
+
+        {/* The tool strip: V H S R D O A L P T E · the colour well · undo/redo;
+            key hints only with a hardware keyboard (h4). */}
         {board === undefined ? null : (
-          <Palette
-            tool={tool}
-            onPick={pickTool}
-            color={color}
-            onColor={setColor}
-            history={history}
+          <ToolStrip
+            active={TOOL_GLYPH[tool]}
+            {...(companion === "phone" ? { tools: PHONE_TOOLS.map((candidate) => TOOL_GLYPH[candidate]) } : {})}
+            touch={touchUi}
+            keys={keys && !touchUi}
+            redo={companion !== "phone"}
+            {...(companion === undefined ? {} : { companion })}
+            colour={SWATCH_OF[color]}
+            coloursOpen={coloursOpen}
+            canUndo={history.undo.length > 0}
+            canRedo={history.redo.length > 0}
+            onPick={(name) => pickTool(TOOL_OF_GLYPH[name])}
             onUndo={undo}
             onRedo={redo}
-            {...(companion === undefined ? {} : { companion })}
+            onColour={() => setColoursOpen((open) => !open)}
+            onPickColour={(name) => {
+              setColor(COLOR_OF_SWATCH[name])
+              setColoursOpen(false)
+            }}
           />
         )}
-        {refusal === undefined ? null : (
-          <p className="absolute bottom-2.5 left-3 z-[2] m-0 font-mono text-meta text-error-text" role="alert">
-            {refusal}
-          </p>
-        )}
+        {refusal === undefined ? null : <Toast>{refusal}</Toast>}
       </div>
+      {/* The 'new window' zone along the app's edge while the boards island
+          is carried there (h4 detach): the drag stays inside the app. */}
+      {edge === null ? null : (
+        <div
+          aria-hidden="true"
+          data-new-window-zone={edge}
+          className="pointer-events-none fixed z-[25] flex items-center justify-center bg-[color-mix(in_srgb,var(--color-accent)_18%,transparent)]"
+          style={edgeBandOf(edge, { width: window.innerWidth, height: window.innerHeight })}
+        >
+          <span className="rounded-press bg-ink px-2 py-1 text-meta text-paper">New window</span>
+        </div>
+      )}
     </section>
   )
 }

@@ -1,26 +1,24 @@
 /**
- * Linking a shape to a session, from the selection's island (Q24b).
+ * Linking a box to a session, from the selection's island (h4 Link… /
+ * Relink): a panel of every session on the snapshot, grouped by context,
+ * each row the session's name and its state word — except the conversation
+ * whose board this is (a board does not link to itself) and anything
+ * archived (not on the snapshot to begin with). A choice is one `link` op;
+ * the canvas sends it and the snapshot answers. Unlink is the island's own
+ * verb now, never a row here.
  *
- * The control is the composer's picker in the Board's hand: a press
- * on the island opens a menu of every session on the snapshot — grouped
- * by context, each row the session's name and its state word — except the
- * conversation whose board this is (a board does not link to itself) and
- * anything archived (not on the snapshot to begin with). A choice is one
- * `link` op; the canvas sends it and the snapshot answers.
- *
- * Same menu classes, same keys: the arrows walk the rows, Enter chooses,
- * Escape closes, a click away closes. Past FILTER_FROM rows a filter field
- * leads, as in the model menu.
+ * On the kit's utilities (a menu's rows, an eyebrow per context, the
+ * palette's filter past FILTER_FROM rows); the arrows walk the rows, Enter
+ * chooses, Escape closes, a click away closes (the canvas's dismiss).
  */
 
-import { Search } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 
 import type { TendBoardContext } from "../client"
-import { FloatingMenu } from "../FloatingMenu"
+import { cx, FOCUS_RING, Icon } from "../kit"
 import { sessionStateWord } from "./glance"
 
-/** Past this many rows the menu grows a filter field (the composer's rule). */
+/** Past this many rows the panel grows a filter field (the composer's rule). */
 export const FILTER_FROM = 12
 
 export type LinkChoice = {
@@ -53,56 +51,26 @@ export const linkChoices = (
     .filter((group) => group.items.length > 0)
 
 export function LinkPicker({
-  label,
   contexts,
   owner,
   current,
   onChoose,
-  onUnlink,
-  className,
+  onClose,
 }: {
-  /** What the press is called: "Link a session" or "Relink". */
-  readonly label: string
   readonly contexts: readonly TendBoardContext[]
   /** The conversation whose board this is — never a row. */
   readonly owner: string
   /** The session the shape is linked to now, if any — the checked row. */
   readonly current?: string
   readonly onChoose: (sessionId: string) => void
-  /** Offered as the menu's first row when the shape is linked. */
-  readonly onUnlink?: () => void
-  /** The trigger's classes — the island's word press. */
-  readonly className: string
+  readonly onClose: () => void
 }) {
-  const trigger = useRef<HTMLButtonElement>(null)
-  const menu = useRef<HTMLDivElement>(null)
-  const [open, setOpen] = useState(false)
+  const panel = useRef<HTMLDivElement | null>(null)
   const [filter, setFilter] = useState("")
-  const dismiss = (): void => {
-    setOpen(false)
-    setFilter("")
-  }
-  const close = (): void => {
-    dismiss()
-    trigger.current?.focus()
-  }
-  useEffect(() => {
-    if (!open) return
-    const away = (event: MouseEvent): void => {
-      const target = event.target
-      if (!(target instanceof Node)) return
-      if (trigger.current?.contains(target) === true) return
-      if (target instanceof HTMLElement && target.closest(".chat-menu") !== null) return
-      dismiss()
-    }
-    document.addEventListener("mousedown", away)
-    return () => document.removeEventListener("mousedown", away)
-  }, [open])
-  /* Focus lands in the menu as it mounts: the filter when there is one,
-     else the checked row, else the first — a ref callback, since
-     FloatingMenu renders nothing until it has measured its anchor. */
-  const mountMenu = useCallback((root: HTMLDivElement | null) => {
-    menu.current = root
+  /* Focus lands in the panel as it mounts: the filter when there is one,
+     else the checked row, else the first. */
+  const mount = useCallback((root: HTMLDivElement | null) => {
+    panel.current = root
     if (root === null) return
     const field = root.querySelector<HTMLElement>("input")
     const chosen = root.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]')
@@ -110,7 +78,7 @@ export function LinkPicker({
     ;(field ?? chosen ?? first)?.focus()
   }, [])
   const step = (from: Element | null, delta: 1 | -1): void => {
-    const rows = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
+    const rows = [...(panel.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
     if (rows.length === 0) return
     const index = rows.findIndex((row) => row === from)
     const next = index === -1 ? (delta === 1 ? 0 : rows.length - 1) : (index + delta + rows.length) % rows.length
@@ -118,7 +86,6 @@ export function LinkPicker({
   }
   const groups = linkChoices(contexts, owner)
   const total = groups.reduce((count, group) => count + group.items.length, 0)
-  const filterable = total > FILTER_FROM
   const needle = filter.trim().toLowerCase()
   const shown =
     needle === ""
@@ -132,99 +99,67 @@ export function LinkPicker({
           }))
           .filter((group) => group.items.length > 0)
   return (
-    <>
-      <button
-        ref={trigger}
-        type="button"
-        className={className}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={label}
-        title={label}
-        onClick={() => (open ? dismiss() : setOpen(true))}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && open) {
-            event.preventDefault()
-            close()
-          }
-        }}
-      >
-        {label}
-      </button>
-      {open && trigger.current !== null ? (
-        <FloatingMenu anchor={trigger.current} className="workspace-tab-picker chat-menu" label={label}>
-          <div
-            ref={mountMenu}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault()
-                close()
-                return
-              }
-              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                event.preventDefault()
-                step(document.activeElement, event.key === "ArrowDown" ? 1 : -1)
-              }
-            }}
-          >
-            {filterable ? (
-              <label className="chat-menu__filter">
-                <Search size={13} strokeWidth={2} aria-hidden="true" />
-                <input
-                  type="text"
-                  autoFocus
-                  value={filter}
-                  aria-label="Filter sessions"
-                  placeholder="Filter"
-                  onChange={(event) => setFilter(event.target.value)}
-                />
-              </label>
-            ) : null}
-            <div className="chat-menu__rows">
-              {onUnlink === undefined ? null : (
-                <div className="chat-menu__row">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="workspace-tab-picker__item"
-                    onClick={() => {
-                      onUnlink()
-                      close()
-                    }}
-                  >
-                    <span className="workspace-tab-picker__title">Unlink</span>
-                  </button>
-                </div>
-              )}
-              {shown.map((group) => (
-                <div key={group.label} className="chat-menu__group" role="group" aria-label={group.label}>
-                  <div className="chat-menu__heading">{group.label}</div>
-                  {group.items.map((item) => (
-                    <div key={item.id} className="chat-menu__row">
-                      <button
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={item.id === current}
-                        className="workspace-tab-picker__item"
-                        onClick={() => {
-                          onChoose(item.id)
-                          close()
-                        }}
-                      >
-                        <span className="workspace-tab-picker__title">{item.label}</span>
-                        <span className="ml-auto pl-3 font-mono text-meta text-muted">{item.word}</span>
-                        <span className="chat-menu__mark" aria-hidden="true">
-                          {item.id === current ? "✓" : ""}
-                        </span>
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-          </div>
-        </FloatingMenu>
+    <div
+      ref={mount}
+      role="menu"
+      aria-label="Link a session"
+      data-link-picker=""
+      className="w-[260px] rounded-menu bg-surface p-1 shadow-pop"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault()
+          event.stopPropagation()
+          onClose()
+          return
+        }
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault()
+          step(document.activeElement, event.key === "ArrowDown" ? 1 : -1)
+        }
+      }}
+    >
+      {total > FILTER_FROM ? (
+        <label className="mb-1 flex h-7 items-center gap-2 rounded-row border border-line px-2 text-ui text-ink">
+          <span className="text-faint">
+            <Icon name="search" size={13} />
+          </span>
+          <input
+            type="text"
+            value={filter}
+            aria-label="Filter sessions"
+            placeholder="Filter"
+            className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-ui text-ink outline-none placeholder:text-faint"
+            onInput={(event) => setFilter((event.target as HTMLInputElement).value)}
+          />
+        </label>
       ) : null}
-    </>
+      <div className="max-h-[320px] overflow-y-auto">
+        {shown.length === 0 ? <div className="px-[10px] py-2 text-ui text-muted">No sessions</div> : null}
+        {shown.map((group) => (
+          <div key={group.label} role="group" aria-label={group.label}>
+            <div className="px-[10px] pb-[2px] pt-2 text-[11px] font-semibold uppercase tracking-[.05em] text-muted">{group.label}</div>
+            {group.items.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={item.id === current}
+                className={cx(
+                  "flex h-7 w-full cursor-pointer items-center gap-2 rounded-row border-0 bg-transparent px-[10px] text-left text-ui text-ink hover:bg-hover",
+                  FOCUS_RING,
+                )}
+                onClick={() => onChoose(item.id)}
+              >
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                <span className="font-mono text-fact text-faint">{item.word}</span>
+                <span className="w-3 text-accent-text" aria-hidden="true">
+                  {item.id === current ? <Icon name="check" size={12} /> : null}
+                </span>
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
   )
 }

@@ -51,6 +51,9 @@ export const escapesOwnedSurface = (event: KeyFacts): boolean => {
 export const shellCommandOf = (
   event: KeyFacts,
   editable: boolean,
+  /** The focused pane's sheet is open: its tool letters (R = rectangle,
+   *  h4) win over the header's bare R. */
+  sheetOpen = false,
 ): ShellCommand | null => {
   const cmd = event.metaKey || event.ctrlKey
   if (event.altKey) return null
@@ -73,7 +76,7 @@ export const shellCommandOf = (
     return null
   }
   if (editable || event.shiftKey) return null
-  if (event.key === "r" || event.key === "R") return { kind: "rename" }
+  if ((event.key === "r" || event.key === "R") && !sheetOpen) return { kind: "rename" }
   if (event.key === "b" || event.key === "B") return { kind: "sheet" }
   return null
 }

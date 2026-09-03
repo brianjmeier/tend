@@ -26,10 +26,10 @@ export const sessionStateWord = (session: TendBoardSession): string => {
     if (
       conversation.status === "running" ||
       conversation.status === "compacting"
-    ) return "running"
+    ) return "working"
     return "settled"
   }
-  return session.alive ? "running" : "resting"
+  return session.alive ? "working" : "resting"
 }
 
 /** The dot's tone: the living states the card stamps, the quiet ones, and
@@ -65,7 +65,7 @@ export const glanceOf = (
   const name = session.displayName.length > 0 ? session.displayName : session.id
   const word = sessionStateWord(session)
   const hand = session.conversation?.statusLine
-  const tone: GlanceTone = word === "needs you" ? "needs-you" : (word as GlanceTone)
+  const tone: GlanceTone = word === "needs you" ? "needs-you" : word === "working" ? "running" : (word as GlanceTone)
   return {
     tone,
     name,

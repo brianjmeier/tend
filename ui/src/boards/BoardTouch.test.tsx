@@ -238,13 +238,13 @@ describe("picking a drawing tool lets the selection go", () => {
   })
 })
 
-describe("the board tabs under a finger", () => {
-  test("stand 44px tall on a tablet or phone, and keep the desktop's row otherwise", () => {
+describe("the board pills under a finger", () => {
+  test("stand 40px tall on a tablet or phone (h7), and keep the drawn 24px otherwise", () => {
     const it = world()
     const { view } = open(it)
     const tab = view.getByRole("tab", { name: "rollout" })
-    expect(tab.className).toContain("h-11")
-    expect(tab.className).not.toContain("h-[26px]")
+    expect(tab.className).toContain("h-10")
+    expect(tab.className).not.toContain("h-6")
     cleanup()
     const desktop = render(
       <BoardCanvas
@@ -255,6 +255,6 @@ describe("the board tabs under a finger", () => {
       />,
     )
     const row = desktop.getByRole("tab", { name: "rollout" })
-    expect(row.className).toContain("h-[26px]")
+    expect(row.className).toContain("h-6")
   })
 })

@@ -1,15 +1,17 @@
 import "./test-dom"
 
 import { describe, expect, test } from "bun:test"
-import { act, renderHook } from "@testing-library/react"
+import { act, renderHook, waitFor } from "@testing-library/react"
 
-import { installBoardStorePort } from "./board-preferences"
+import { installBoardStorePort, readBoardPreferences, reloadBoardPreferences } from "./board-preferences"
 import { createBrowserDetachedWindowPort } from "./own-window-browser"
 import { createTauriDetachedWindowPort } from "./own-window-shell"
 import {
   DETACHED_BOARDS_EVENT,
   DETACHED_CARRY_OUT_EVENT,
   DETACHED_CLOSED_EVENT,
+  DETACHED_MONITOR_EVENT,
+  DETACHED_OPEN_SESSION_EVENT,
   detachedSubjectFromLabel,
   detachedSubjectFromSearch,
   detachedWindowLabel,
@@ -25,6 +27,7 @@ import {
   reorderBoard,
   sameDetachedSubject,
   windowHolding,
+  type BoardRef,
   type BoardWindowSubject,
   type DetachedWindowPort,
 } from "./own-window"
@@ -178,6 +181,11 @@ describe("a detached renderer carrying a board", () => {
         carried.push(intent)
       },
       onCarryOut: async () => () => {},
+      openSession: async () => {},
+      onOpenSession: async () => () => {},
+      monitorName: async () => undefined,
+      tellMonitor: async () => {},
+      onMonitor: async () => () => {},
     }
     installBoardStorePort({ read: () => null, write: (document) => writes.push(document) })
     installDetachedWindowPort(port)
@@ -206,6 +214,78 @@ describe("a detached renderer carrying a board", () => {
   })
 })
 
+describe("the main window's hands on a board window (h4)", () => {
+  test("brings a sheet back — the window told it holds nothing, forgotten, the pane's sheet open again — hears the display it stands on, and opens a session it asks for", async () => {
+    const told: { label: string; boards: readonly BoardRef[] }[] = []
+    let monitor: ((report: { readonly label: string; readonly name: string | undefined }) => void) | undefined
+    let ask: ((sessionId: string) => void) | undefined
+    const port: DetachedWindowPort = {
+      open: async () => {},
+      onClosed: async () => () => {},
+      closeThis: async () => {},
+      setTitle: async () => {},
+      frames: async () => [],
+      tellBoards: async (label, boards) => {
+        told.push({ label, boards })
+      },
+      onBoards: async () => () => {},
+      carryOut: async () => {},
+      onCarryOut: async () => () => {},
+      openSession: async () => {},
+      onOpenSession: async (listener) => {
+        ask = listener
+        return () => {}
+      },
+      monitorName: async () => undefined,
+      tellMonitor: async () => {},
+      onMonitor: async (listener) => {
+        monitor = listener
+        return () => {}
+      },
+    }
+    installBoardStorePort({
+      read: () =>
+        JSON.stringify({
+          collapsed: [],
+          orders: {},
+          closedBoardSessions: ["ses_1"],
+          detached: [{ subject: { kind: "boards", id: "w1", boards: [b1] }, frame: { x: 0, y: 0, width: 900, height: 640 } }],
+        }),
+      write: () => {},
+    })
+    installDetachedWindowPort(port)
+    try {
+      const opened: string[] = []
+      const hook = renderHook(() =>
+        useOwnWindows({
+          active: true,
+          snapshot: undefined,
+          allContextIds: [],
+          tabsOf: () => null,
+          closeTab: () => {},
+          returnTab: () => {},
+          openSession: (sessionId) => opened.push(sessionId),
+        }),
+      )
+      await waitFor(() => expect(monitor).toBeDefined())
+      expect(hook.result.current.monitorOf("ses_1")).toBeUndefined()
+      monitor!({ label: "detached-boards-w1", name: "Display 2" })
+      await waitFor(() => expect(hook.result.current.monitorOf("ses_1")).toBe("Display 2"))
+      ask!("ses_9")
+      expect(opened).toEqual(["ses_9"])
+      hook.result.current.bringBack("ses_1")
+      expect(told).toEqual([{ label: "detached-boards-w1", boards: [] }])
+      expect(readBoardPreferences().detached).toBeUndefined()
+      expect(readBoardPreferences().closedBoardSessionIds.has("ses_1")).toBe(false)
+      expect(hook.result.current.monitorOf("ses_1")).toBeUndefined()
+    } finally {
+      installDetachedWindowPort()
+      installBoardStorePort()
+      reloadBoardPreferences()
+    }
+  })
+})
+
 describe("the Tauri port", () => {
   const aShell = () => {
     const invoked: { command: string; args: Record<string, unknown> }[] = []
@@ -216,6 +296,8 @@ describe("the Tauri port", () => {
       setCurrentTitle: async (title) => {
         titles.push(title)
       },
+      currentMonitorName: async () => "Display 2",
+      focusMain: async () => {},
       invoke: async (command, args) => {
         invoked.push({ command, args })
         if (command === "native_detached_window_frames") {
@@ -295,6 +377,31 @@ describe("the Tauri port", () => {
       },
     ])
     expect(intents).toEqual([{ from: "detached-boards-w9", ref: b1, screen: { x: 5, y: 6 } }])
+  })
+
+  test("asks the main window for a session and raises it; reports its display under its own label", async () => {
+    const { port, heard, emitted } = aShell()
+    await port.openSession("ses_2")
+    expect(await port.monitorName()).toBe("Display 2")
+    await port.tellMonitor("Display 2")
+    const asked: string[] = []
+    await port.onOpenSession((sessionId) => asked.push(sessionId))
+    heard.get(DETACHED_OPEN_SESSION_EVENT)?.({ payload: { sessionId: "ses_3" } })
+    heard.get(DETACHED_OPEN_SESSION_EVENT)?.({ payload: { sessionId: 4 } })
+    const reports: unknown[] = []
+    await port.onMonitor((report) => reports.push(report))
+    heard.get(DETACHED_MONITOR_EVENT)?.({ payload: { label: "detached-boards-w1", name: "Display 2" } })
+    heard.get(DETACHED_MONITOR_EVENT)?.({ payload: { label: "detached-boards-w1" } })
+    heard.get(DETACHED_MONITOR_EVENT)?.({ payload: { name: "x" } })
+    expect(emitted).toEqual([
+      { label: "main", event: DETACHED_OPEN_SESSION_EVENT, payload: { sessionId: "ses_2" } },
+      { label: "main", event: DETACHED_MONITOR_EVENT, payload: { label: "detached-boards-w9", name: "Display 2" } },
+    ])
+    expect(asked).toEqual(["ses_3"])
+    expect(reports).toEqual([
+      { label: "detached-boards-w1", name: "Display 2" },
+      { label: "detached-boards-w1", name: undefined },
+    ])
   })
 })
 

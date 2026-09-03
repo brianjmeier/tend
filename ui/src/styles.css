@@ -341,23 +341,6 @@ body {
   @apply w-fit my-20 mx-[clamp(40px,7vw,112px)] text-muted font-mono text-label;
 }
 
-.board-empty {
-  @apply grid w-fit max-w-[520px] justify-items-center gap-3 mt-[min(26vh,240px)] mb-0 mx-auto text-center;
-}
-
-.board-empty__title {
-  @apply m-0 text-headline font-semibold;
-}
-
-.board-empty__hint {
-  @apply m-0 text-muted font-mono text-label leading-[1.5];
-}
-
-/* The whole-window states (opening, unreachable) stand under the mark. */
-.board-empty__mark {
-  @apply size-[27px] stroke-[1.7];
-}
-
 .board-create-control {
   @apply absolute z-(--z-create) grid justify-items-end gap-2 top-[18px];
   right: max(32px, calc((100vw - 1380px) / 2));
@@ -2485,9 +2468,6 @@ body {
 
 }
 
-.empty-context {
-  @apply m-0 text-muted font-mono text-label;
-}
 
 /* A narrow window keeps the columns; the board scrolls sideways instead of
    stacking, so the overview stays an overview. */

@@ -1,13 +1,14 @@
 /**
  * Board chrome — floating islands on the sheet: boards, zoom, the selection
  * island, presence, the tool strip with key hints. Values from gen_board.py
- * sheet_chrome / sheet and gen_s2kit.py island.
+ * sheet_chrome / sheet and gen_s2kit.py island. Presentational: what a
+ * press does is the sheet's (ui/src/boards/BoardCanvas.tsx).
  */
 
-import type { ReactNode } from "react"
+import { useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
-import { ToolGlyph, type ToolName } from "./icons"
+import { Icon, ToolGlyph, type ToolName } from "./icons"
 import { FOCUS_RING, IconButton, StateDot } from "./primitives"
 
 /* ——— the selection island and its parts ——— */
@@ -15,13 +16,16 @@ import { FOCUS_RING, IconButton, StateDot } from "./primitives"
 export function Island({
   children,
   className,
+  label = "Selection",
 }: {
   readonly children: ReactNode
   readonly className?: string
+  readonly label?: string
 }) {
   return (
     <div
       role="toolbar"
+      aria-label={label}
       className={cx(
         "inline-flex h-8 items-center gap-[10px] whitespace-nowrap rounded-card bg-surface px-[10px] shadow-pop",
         className,
@@ -37,6 +41,8 @@ export function IslandRule() {
 }
 
 export type SwatchName = "ink" | "accent" | "green" | "amber" | "red" | "faint"
+
+export const SWATCHES: readonly SwatchName[] = ["ink", "accent", "green", "amber", "red", "faint"]
 
 const SWATCH_BG: Readonly<Record<SwatchName, string>> = {
   ink: "bg-ink",
@@ -79,17 +85,20 @@ export function IslandKey({
   children,
   on,
   bold,
+  label,
   onPick,
 }: {
   readonly children: ReactNode
   readonly on?: boolean
   readonly bold?: boolean
+  readonly label?: string
   readonly onPick?: () => void
 }) {
   return (
     <button
       type="button"
       aria-pressed={on}
+      aria-label={label}
       className={cx(
         "cursor-pointer rounded-chip border-0 px-[5px] py-[2px] font-mono text-fact",
         on ? "bg-selected text-ink" : "bg-transparent text-muted hover:bg-hover",
@@ -106,18 +115,25 @@ export function IslandKey({
 export function IslandVerb({
   children,
   danger,
+  strong,
+  label,
   onPress,
 }: {
   readonly children: ReactNode
   readonly danger?: boolean
+  /** The primary verb (L1: 'Open beside', 'Delegate…' at 600). */
+  readonly strong?: boolean
+  readonly label?: string
   readonly onPress?: () => void
 }) {
   return (
     <button
       type="button"
+      aria-label={label}
       className={cx(
         "cursor-pointer rounded-chip border-0 bg-transparent px-1 py-[2px] text-ui hover:bg-hover",
         danger ? "text-red" : "text-ink",
+        strong && "font-semibold",
         FOCUS_RING,
       )}
       onClick={onPress}
@@ -143,44 +159,79 @@ export const TOOLS: ReadonlyArray<readonly [ToolName, string]> = [
   ["eraser", "E"],
 ]
 
+export const TOOL_TITLE: Readonly<Record<ToolName, string>> = {
+  select: "Select",
+  hand: "Hand",
+  smart: "Smart draw",
+  rect: "Rectangle",
+  diamond: "Diamond",
+  ellipse: "Ellipse",
+  arrow: "Arrow",
+  line: "Line",
+  pencil: "Pencil",
+  text: "Text",
+  eraser: "Eraser",
+}
+
 export function ToolStrip({
   active,
+  tools,
   touch,
   keys = !touch,
+  colour = "ink",
+  coloursOpen,
   canUndo = true,
   canRedo = false,
   onPick,
   onUndo,
   onRedo,
   onColour,
+  onPickColour,
   bottom = 12,
+  redo = true,
+  companion,
 }: {
   readonly active: ToolName
+  /** The phone's strip has no redo (slice 5). */
+  readonly redo?: boolean
+  /** The touch companion the strip serves, as a mark for the harness. */
+  readonly companion?: string
+  /** The tools shown, in order — the strip's eleven when absent. */
+  readonly tools?: readonly ToolName[]
   /** 40px cells, no key letters (tablet, phone). */
   readonly touch?: boolean
   /** Key hints print only when a hardware keyboard is present. */
   readonly keys?: boolean
+  /** The colour the next shape takes — the well. */
+  readonly colour?: SwatchName
+  /** The well's swatches, open above it. */
+  readonly coloursOpen?: boolean
   readonly canUndo?: boolean
   readonly canRedo?: boolean
   readonly onPick?: (tool: ToolName) => void
   readonly onUndo?: () => void
   readonly onRedo?: () => void
   readonly onColour?: () => void
+  readonly onPickColour?: (colour: SwatchName) => void
   /** Its distance from the sheet's bottom edge, px. */
   readonly bottom?: number
 }) {
   const cell = touch ? "w-10 h-10 pt-0" : "w-[34px] h-9 pt-1"
+  const shown = tools === undefined ? TOOLS : TOOLS.filter(([tool]) => tools.includes(tool))
   return (
     <div
       role="toolbar"
+      aria-label="Tools"
       className="absolute left-1/2 z-[5] flex -translate-x-1/2 items-center gap-px rounded-pane bg-surface p-[3px] shadow-pop"
       style={{ bottom }}
+      data-companion={companion}
     >
-      {TOOLS.map(([tool, key]) => (
+      {shown.map(([tool, key]) => (
         <button
           key={tool}
           type="button"
-          aria-label={tool}
+          aria-label={TOOL_TITLE[tool]}
+          title={keys ? `${TOOL_TITLE[tool]} · ${key}` : TOOL_TITLE[tool]}
           aria-pressed={tool === active}
           className={cx(
             "flex cursor-pointer flex-col items-center justify-center gap-px rounded-tab border-0",
@@ -197,18 +248,41 @@ export function ToolStrip({
         </button>
       ))}
       <span aria-hidden="true" className="mx-1 h-[22px] w-px bg-line-strong" />
-      <button
-        type="button"
-        aria-label="Colour"
-        className={cx(
-          "flex h-9 w-[34px] cursor-pointer flex-col items-center gap-px rounded-tab border-0 bg-transparent pt-[5px] hover:bg-hover",
-          FOCUS_RING,
-        )}
-        onClick={onColour}
-      >
-        <span className="size-[14px] rounded-full bg-ink shadow-[0_0_0_2px_var(--color-surface),0_0_0_3px_var(--color-line-strong)]" />
-        {keys ? <span className="font-mono text-[9px] leading-none text-faint">C</span> : null}
-      </button>
+      <span className="relative inline-flex">
+        <button
+          type="button"
+          aria-label={`Colour · ${colour}`}
+          title={keys ? `Colour · ${colour} · C` : `Colour · ${colour}`}
+          aria-haspopup="true"
+          aria-expanded={coloursOpen}
+          data-colour={colour}
+          className={cx(
+            "flex cursor-pointer flex-col items-center gap-px rounded-tab border-0 bg-transparent hover:bg-hover",
+            touch ? "h-10 w-10 justify-center" : "h-9 w-[34px] pt-[5px]",
+            FOCUS_RING,
+          )}
+          onClick={onColour}
+        >
+          <span
+            className={cx(
+              "size-[14px] rounded-full shadow-[0_0_0_2px_var(--color-surface),0_0_0_3px_var(--color-line-strong)]",
+              SWATCH_BG[colour],
+            )}
+          />
+          {keys ? <span className="font-mono text-[9px] leading-none text-faint">C</span> : null}
+        </button>
+        {coloursOpen ? (
+          <div
+            role="group"
+            aria-label="Colours"
+            className="absolute bottom-[calc(100%+8px)] left-1/2 flex -translate-x-1/2 items-center gap-[7px] rounded-card bg-surface px-[10px] py-2 shadow-pop"
+          >
+            {SWATCHES.map((name) => (
+              <IslandSwatch key={name} colour={name} on={name === colour} onPick={() => onPickColour?.(name)} />
+            ))}
+          </div>
+        ) : null}
+      </span>
       <span aria-hidden="true" className="mx-1 h-[22px] w-px bg-line-strong" />
       <IconButton
         name="chevron_l"
@@ -220,16 +294,18 @@ export function ToolStrip({
         reason="Nothing to undo"
         onClick={onUndo}
       />
-      <IconButton
-        name="chevron_r"
-        label="Redo"
-        size={14}
-        box={28}
-        className="!h-[30px]"
-        disabled={!canRedo}
-        reason="Nothing to redo"
-        onClick={onRedo}
-      />
+      {redo ? (
+        <IconButton
+          name="chevron_r"
+          label="Redo"
+          size={14}
+          box={28}
+          className="!h-[30px]"
+          disabled={!canRedo}
+          reason="Nothing to redo"
+          onClick={onRedo}
+        />
+      ) : null}
     </div>
   )
 }
@@ -238,17 +314,26 @@ export function ToolStrip({
 
 export function ZoomPill({
   zoom,
+  menuOpen,
   onFit,
+  onActual,
   onMenu,
 }: {
-  readonly zoom: string
+  /** The camera's scale, 1 = 100%. */
+  readonly zoom: number
+  readonly menuOpen?: boolean
   readonly onFit?: () => void
-  readonly onMenu?: () => void
+  /** The % press: 1:1 (⇧0). */
+  readonly onActual?: () => void
+  readonly onMenu?: (anchor: HTMLElement) => void
 }) {
+  const percent = Math.round(zoom * 100)
   return (
     <div className="absolute right-[10px] top-[10px] z-[5] flex items-center gap-[2px] rounded-card bg-surface p-[3px] shadow-pop">
       <button
         type="button"
+        aria-label="Fit the drawing"
+        title="Fit · ⇧1"
         className={cx(
           "inline-flex h-6 cursor-pointer items-center rounded-press border-0 bg-transparent px-2 text-note text-muted hover:bg-hover",
           FOCUS_RING,
@@ -258,45 +343,145 @@ export function ZoomPill({
         fit
       </button>
       <span aria-hidden="true" className="h-[14px] w-px bg-line-strong" />
-      <span className="inline-flex h-6 items-center px-2 font-mono text-fact text-ink">{zoom}</span>
-      <IconButton name="chevron_d" label="Zoom menu" size={12} box={24} className="!w-[22px]" onClick={onMenu} />
+      <button
+        type="button"
+        aria-label="Zoom to 100%"
+        title="1:1 · ⇧0"
+        data-zoom={percent}
+        className={cx("inline-flex h-6 cursor-pointer items-center rounded-press border-0 bg-transparent px-2 font-mono text-fact text-ink hover:bg-hover", FOCUS_RING)}
+        onClick={onActual}
+      >
+        {percent}%
+      </button>
+      <IconButton
+        name="chevron_d"
+        label="Zoom menu"
+        size={12}
+        box={24}
+        className="!w-[22px]"
+        active={menuOpen}
+        onClick={onMenu === undefined ? undefined : (event) => onMenu(event.currentTarget)}
+      />
     </div>
   )
 }
 
 /* ——— boards: name pills · + ——— */
 
+export type BoardPill = {
+  readonly id?: string
+  readonly name: string
+  readonly active?: boolean
+}
+
 export function BoardTabs({
   boards,
+  renaming,
   onSelect,
   onAdd,
+  onRename,
+  onMore,
+  onPointerDown,
+  touch,
+  className,
 }: {
-  readonly boards: ReadonlyArray<{ readonly name: string; readonly active?: boolean }>
-  readonly onSelect?: (name: string) => void
+  readonly boards: readonly BoardPill[]
+  /** Under a finger the pills stand 40px (h7). */
+  readonly touch?: boolean
+  /** The pill whose name is a field (double-click; Enter saves, Esc cancels). */
+  readonly renaming?: { readonly id: string; readonly value: string; readonly onInput: (value: string) => void; readonly onCommit: () => void; readonly onCancel: () => void }
+  readonly onSelect?: (id: string) => void
   readonly onAdd?: () => void
+  /** Double-click on a pill: rename it. */
+  readonly onRename?: (id: string) => void
+  /** The pill's ⋯ (right-click, or the ⋯ that appears beside the island on
+   *  hover): archive lives there. */
+  readonly onMore?: (id: string, at: { readonly x: number; readonly y: number }) => void
+  /** The island under the hand: the sheet may carry it to the window's
+   *  edge (h4 detach). */
+  readonly onPointerDown?: (event: PointerEvent<HTMLElement>) => void
+  readonly className?: string
 }) {
+  const active = boards.find((board) => board.active)
+  const keyOf = (board: BoardPill): string => board.id ?? board.name
   return (
     <div
       role="tablist"
-      className="absolute left-[10px] top-[10px] z-[5] flex items-center gap-[2px] rounded-card bg-surface p-[3px] shadow-pop"
+      aria-label="Boards"
+      data-boards-island=""
+      className={cx(
+        "group/boards absolute left-[10px] top-[10px] z-[5] flex items-center gap-[2px] rounded-card bg-surface p-[3px] shadow-pop",
+        className,
+      )}
+      onPointerDown={onPointerDown}
     >
-      {boards.map((board) => (
-        <button
-          key={board.name}
-          type="button"
-          role="tab"
-          aria-selected={board.active === true}
-          className={cx(
-            "inline-flex h-6 cursor-pointer items-center rounded-press border-0 px-[9px] text-note",
-            board.active ? "bg-selected font-medium text-ink" : "bg-transparent text-muted hover:bg-hover",
-            FOCUS_RING,
-          )}
-          onClick={() => onSelect?.(board.name)}
-        >
-          {board.name}
-        </button>
-      ))}
-      <IconButton name="plus" label="New board" size={13} box={24} onClick={onAdd} />
+      {boards.map((board) =>
+        renaming !== undefined && renaming.id === keyOf(board) ? (
+          <input
+            key={keyOf(board)}
+            aria-label="Board name"
+            autoFocus
+            value={renaming.value}
+            className="h-6 w-[120px] rounded-press border border-line-strong bg-surface px-[8px] font-sans text-note font-medium text-ink outline-none"
+            onInput={(event) => renaming.onInput((event.target as HTMLInputElement).value)}
+            onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+              if (event.key === "Enter") {
+                event.preventDefault()
+                renaming.onCommit()
+              } else if (event.key === "Escape") {
+                event.preventDefault()
+                event.stopPropagation()
+                renaming.onCancel()
+              }
+            }}
+            onBlur={renaming.onCommit}
+          />
+        ) : (
+          <button
+            key={keyOf(board)}
+            type="button"
+            role="tab"
+            aria-selected={board.active === true}
+            data-board-pill={keyOf(board)}
+            className={cx(
+              "inline-flex cursor-pointer items-center rounded-press border-0 px-[9px] text-note",
+              touch ? "h-10" : "h-6",
+              board.active ? "bg-selected font-medium text-ink" : "bg-transparent text-muted hover:bg-hover",
+              FOCUS_RING,
+            )}
+            onClick={() => onSelect?.(keyOf(board))}
+            onDoubleClick={() => onRename?.(keyOf(board))}
+            onContextMenu={
+              onMore === undefined
+                ? undefined
+                : (event) => {
+                    event.preventDefault()
+                    onMore(keyOf(board), { x: event.clientX, y: event.clientY })
+                  }
+            }
+          >
+            {board.name}
+          </button>
+        ),
+      )}
+      <IconButton name="plus" label="New board" size={13} box={touch ? 40 : 24} onClick={onAdd} />
+      {active === undefined || onMore === undefined ? null : (
+        /* The pill's ⋯: beside the island on hover, so the island keeps its
+           drawn width; right-click on a pill opens the same menu. */
+        <span className="absolute left-full top-0 ml-1 hidden h-[30px] items-center group-hover/boards:inline-flex has-[:focus-visible]:inline-flex">
+          <IconButton
+            name="dots"
+            label={`Board menu · ${active.name}`}
+            size={13}
+            box={24}
+            className="rounded-card bg-surface shadow-pop"
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              onMore(keyOf(active), { x: rect.left, y: rect.bottom + 2 })
+            }}
+          />
+        </span>
+      )}
     </div>
   )
 }
@@ -323,5 +508,50 @@ export function Presence({
       <StateDot state="needs" size={6} />
       {children}
     </span>
+  )
+}
+
+/* ——— the dock: the 40px strip that stands for a detached sheet ——— */
+
+export function Dock({
+  name,
+  tooltip,
+  onBringBack,
+}: {
+  readonly name: string
+  readonly tooltip: string
+  readonly onBringBack?: () => void
+}) {
+  const [tip, setTip] = useState(false)
+  return (
+    <div
+      data-dock=""
+      className="relative flex w-10 flex-none flex-col items-center gap-[6px] border-l border-line bg-paper pt-[10px]"
+    >
+      <span
+        className="relative inline-flex"
+        onPointerEnter={() => setTip(true)}
+        onPointerLeave={() => setTip(false)}
+        onFocus={() => setTip(true)}
+        onBlur={() => setTip(false)}
+      >
+        <IconButton name="shapes" label={tooltip} size={16} active onClick={onBringBack} />
+        <span
+          aria-hidden="true"
+          className="absolute bottom-[2px] right-[2px] inline-grid size-3 place-items-center rounded-[3px] bg-surface text-muted"
+        >
+          <Icon name="external" size={9} />
+        </span>
+      </span>
+      {tip ? (
+        <span
+          role="tooltip"
+          className="pointer-events-none absolute right-11 top-[44px] z-[8] whitespace-nowrap rounded-press bg-ink px-2 py-[5px] text-meta text-paper"
+          data-dock-tip=""
+        >
+          {tooltip}
+        </span>
+      ) : null}
+    </div>
   )
 }
