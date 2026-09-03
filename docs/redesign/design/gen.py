@@ -402,7 +402,7 @@ def main():
         "pages": [{"id": "page-0", "name": "0 · Handoff — read me first"}, {"id": "page-1", "name": "1 · Stage 2 — shell"}, {"id": "page-2", "name": "2 · Stage 2 — design system"}, {"id": "page-3", "name": "3 · Phone & tablet"}, {"id": "page-4", "name": "4 · Board links — A"}, {"id": "page-5", "name": "5 · Gap round"}],
         "artboards": boards,
         "annotations": notes,
-        "launch": {"view": "canvas", "page": "page-5"},
+        "launch": {"view": "canvas", "page": "page-0"},
     }
     Path("canvas.json").write_text(json.dumps(canvas, indent=1))
     print("handoff:", len(boards), "artboards", len(notes), "notes")
