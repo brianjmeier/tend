@@ -629,6 +629,104 @@ def menu_sheet(t):
     return head(t) + body + FOOT
 
 
+# ——— G21 back / forward arrows (Brian's backlog): a per-pane history, ‹ › presses, ⌘[ ⌘] ———
+def nav_arrows(t, back=True, fwd=False, tip=None, box=24, size=14):
+    """The one primitive: two IconButtons; disabled at the ends (40%); hover tooltip = the destination."""
+    b = ibtn(t, "chevron_l", size, "Back · ⌘[", extra=f"width:{box}px; height:{box}px;" + ("" if back else " opacity:.4;"))
+    f = ibtn(t, "chevron_r", size, "Forward · ⌘]", extra=f"width:{box}px; height:{box}px;" + ("" if fwd else " opacity:.4;") + (f" background:{t['hover']};" if tip else ""))
+    tip_html = f'<span style="position:absolute; left:{box + 2}px; top:{box + 6}px; padding:4px 8px; border-radius:6px; background:{t["ink"]}; color:{t["paper"]}; font-size:11.5px; white-space:nowrap; z-index:5;">{tip}</span>' if tip else ''
+    return f'<span style="position:relative; display:inline-flex; gap:1px;">{b}{f}{tip_html}</span>'
+
+
+def nav_strip(t, arrows_first=True, left=0, tip=None):
+    tab = pane_tab(t, "Extract Sprint Grooming…", "session", True, "live")
+    ar = f'<span style="display:inline-flex; margin-bottom:3px; margin-right:4px;">{nav_arrows(t, tip=tip)}</span>' if arrows_first else ''
+    return (f'<div style="display:flex; align-items:flex-end; gap:2px; height:40px; padding:8px 8px 0 {8 + left}px; background:{t["paper"]}; border-bottom:1px solid {t["line"]};">{ar}{tab}{pane_tab(t, "Workers", "context", False)}'
+            f'{ibtn(t, "plus", 13, extra="height:26px; width:26px; margin-bottom:3px;")}<span style="flex:1;"></span><div style="display:flex; gap:1px; margin-bottom:3px;">{ibtn(t, "split", 14, extra="height:26px; width:26px;")}{ibtn(t, "dots", 14, extra="height:26px; width:26px;")}</div></div>')
+
+
+def nav_header(t, arrows=False):
+    ar = f'<span style="margin-right:2px;">{nav_arrows(t)}</span>' if arrows else ''
+    return (f'<div style="display:flex; align-items:center; gap:10px; height:50px; padding:0 12px 0 {12 if arrows else 20}px; border-bottom:1px solid {t["line"]}; background:{t["surface"]};">{ar}'
+            f'<div style="min-width:0;"><div style="font-size:14.5px; font-weight:600; color:{t["ink"]};">Extract Sprint Grooming Action Items</div><div style="font-size:11.5px; color:{t["muted"]};">Workers · dev-brian · Kimi K3 · 2h</div></div><span style="flex:1;"></span>'
+            f'<span style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:{t["muted"]};">{dot(t["green"], 7)} settled</span>{ibtn(t, "shapes", 15)}{ibtn(t, "dots", 15)}</div>')
+
+
+def nav_rail84(t, arrows=False):
+    cells = (f'<span style="display:inline-grid; place-items:center; width:40px; height:28px; color:{t["ink"]};">{icon("leaf", 20, 1.75)}</span>'
+             + (f'<span style="display:inline-flex; gap:0;">{nav_arrows(t, box=36, size=16)}</span>' if arrows else '') + ibtn(t, "search", 18, extra="width:40px; height:40px;"))
+    return (f'<div style="position:relative; display:flex; flex-direction:column; align-items:center; gap:4px; width:84px; flex:none; padding-top:{INSET + 4}px; background:{t["paper_deep"]}; border-right:1px solid {t["line"]};">{lights(t)}{cells}</div>')
+
+
+def nav_sheet(t):
+    eyebrow = lambda s: f'<div style="font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:{t["muted"]};">{s}</div>'
+    box = lambda inner, w=620, h=140: f'<div style="position:relative; display:flex; width:{w}px; height:{h}px; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden; background:{t["surface"]};">{inner}</div>'
+    col = lambda *parts: f'<div style="display:flex; flex-direction:column; flex:1; min-width:0;">{"".join(parts)}</div>'
+    a_open = box(col(nav_strip(t, tip="Workers"), nav_header(t)))
+    a_rail = box(nav_rail84(t) + col(f'<div style="height:{INSET}px; background:{t["paper"]};"></div>'.replace(f'height:{INSET}px', 'height:0px') + nav_strip(t), nav_header(t)), 620, 140)
+    b = box(col(nav_strip(t, arrows_first=False), nav_header(t, arrows=True)))
+    c_side = (f'<div style="width:244px; background:{t["paper_deep"]}; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden;"><div style="position:relative; height:{INSET}px;">{lights(t)}</div>'
+              f'<div style="display:flex; align-items:center; gap:8px; height:44px; padding:0 12px 0 18px;"><span style="color:{t["ink"]};">{icon("leaf", 18, 1.75)}</span>{wordmark(t)}<span style="width:6px;"></span>{nav_arrows(t)}<span style="flex:1;"></span>{ibtn(t, "panel_left", 15)}</div></div>')
+    c_rail = f'<div style="display:flex; width:84px; height:{INSET + 132}px; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden;">{nav_rail84(t, arrows=True)}</div>'
+    phone = (f'<div style="width:390px; background:{t["paper"]}; border:1px solid {t["line"]}; border-radius:8px; overflow:hidden;"><div style="padding-top:54px; border-bottom:1px solid {t["line"]};"><div style="display:flex; align-items:center; gap:0; height:48px; padding:0 8px 0 4px;">'
+             f'{nav_arrows(t, box=44, size=20)}<div style="flex:1; min-width:0; padding:0 4px;"><div style="font-size:15px; font-weight:600; color:{t["ink"]}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Extract Sprint Grooming Action Items</div><div style="font-size:11.5px; color:{t["muted"]};">Workers · dev-brian · 2h</div></div>'
+             f'<span style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:{t["muted"]};">{dot(t["green"], 7)} settled</span>{tbtn(t, "shapes")}{tbtn(t, "dots")}</div></div></div>')
+    keys = f'<div style="display:flex; gap:14px; align-items:center; font-size:12px; color:{t["muted"]};">{kbd(t, "⌘[")} back {kbd(t, "⌘]")} forward <span style="color:{t["faint"]};">· a history entry = a tab activation or an open-in-place (row click, palette ↵, card click), never a split · disabled at the ends · tooltip = the destination</span></div>'
+    row = lambda k, title, note, drawing: (f'<div style="display:grid; grid-template-columns:220px 1fr; gap:24px; align-items:start; padding:14px 0; border-top:1px solid {t["line"]};">'
+                                            f'<div><div style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:{t["ink"]};"><span style="font-family:{MONO}; font-size:11px; font-weight:400; color:{t["faint"]};">{k}</span>{title}</div><div style="margin-top:4px; font-size:11.5px; color:{t["muted"]};">{note}</div></div>{drawing}</div>')
+    body = (row("A", "in the pane's tab strip, before the first tab", "the history belongs to the pane, so the arrows sit where its tabs are; 24px presses at the strip's baseline; in the rail state (G18 A, rail 84) the strip starts clean beside the rail — no lights gutter to clear", f'<div style="display:flex; flex-direction:column; gap:12px;">{a_open}{a_rail}</div>')
+            + row("B", "in the 50px header, before the name", "the arrows ride the header of every tab kind (session · desk · page); the strip stays tabs only; a page's header is 50px too, so the place is stable", b)
+            + row("C", "in the sidebar / rail top row, beside the mark", "one pair for the window (per-window history); in the rail two 36px cells under the leaf — the pair leaves the pane it acts on", f'<div style="display:flex; gap:16px; align-items:flex-start;">{c_side}{c_rail}</div>')
+            + row("phone", "the back chevron IS the primitive", "the phone's bar back chevron becomes ‹ with a › beside it (44px targets), disabled at the ends; the stack navigation is the same per-screen history", phone))
+    return head(t) + f'<div style="display:flex; flex-direction:column; gap:8px; padding:28px; width:1100px;">{eyebrow("Back / forward — a per-pane history of what the active tab showed (Linear / Cursor style)")}{keys}{body}</div>' + FOOT
+
+
+# ——— G22 the subagent card (Brian's backlog; supersedes h3 SUBAGENTS): more at rest, interaction on click ———
+def sub_card(t, name, state, word, age, last, expanded=False, body=None, returned=None, hand=False):
+    col = {"live": t['green'], "needs": t['amber'], "rest": t['faint']}[state]
+    chips = chip(t, "Kimi K3") + chip(t, "xhigh")
+    state_html = (f'<span style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:500; color:{t["amber"] if state == "needs" else t["muted"]};">'
+                  + (icon("check", 12, 2.2, "color:" + t["green"]) if word == "returned" else dot(col, 7, hollow=(state == "rest"))) + f' {word}</span>')
+    head_row = (f'<div style="display:flex; align-items:center; gap:8px; height:24px;"><span style="color:{t["faint"]};">{icon("chevron_d" if expanded else "chevron_r", 12)}</span><span style="color:{t["muted"]};">{icon("users", 13)}</span>'
+                f'<span style="font-size:13px; font-weight:600; color:{t["ink"]}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{name}</span><span style="display:inline-flex; gap:4px;">{chips}</span><span style="flex:1;"></span>{state_html}<span style="font-family:{MONO}; font-size:11px; color:{t["faint"]};">{age}</span>'
+                + (f'<span style="display:inline-flex; gap:1px; margin-left:4px;">{ibtn(t, "split", 13, "Open beside", extra="width:24px; height:24px;")}{ibtn(t, "dots", 13, extra="width:24px; height:24px;")}</span>' if expanded else '') + '</div>')
+    last_html = f'<div style="margin:4px 0 0 41px; font-family:{HAND if hand else SANS}; font-size:{15 if hand else 12.5}px; color:{t["muted"]}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{last}</div>' if last else ''
+    inner = ''
+    if expanded and body:
+        inner = (f'<div style="margin:8px 0 0 41px; padding-top:8px; border-top:1px solid {t["line"]};">{body}'
+                 f'<div style="display:flex; align-items:center; gap:4px; height:30px; margin-top:8px; padding:0 4px 0 10px; border-radius:15px; border:1px solid {t["line_strong"]}; background:{t["card"]}; max-width:420px;"><span style="flex:1; font-size:12.5px; color:{t["faint"]};">Steer {name}…</span>'
+                 f'<span style="display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:{t["ink"]}; color:{t["paper"]};">{icon("send", 11)}</span></div></div>')
+    if returned:
+        inner += f'<div style="display:flex; align-items:center; gap:8px; margin:6px 0 0 41px; height:24px; font-size:12px; color:{t["muted"]};"><span style="color:{t["faint"]};">{icon("chevron_r", 11)}</span>{icon("file", 12)}<span style="font-weight:500;">report</span><span style="font-family:{MONO}; font-size:11px; color:{t["faint"]};">{returned}</span></div>'
+    return f'<div style="width:800px; margin:6px 0; padding:8px 12px 10px; border-radius:8px; border:1px solid {t["line"]}; background:{t["card"] if expanded else t["surface"]}; box-shadow:{t["shadow"] if expanded else "none"};">{head_row}{last_html}{inner}</div>'
+
+
+def subagent_sheet(t):
+    from gen_s2 import trace, para, worker_row
+    eyebrow = lambda s: f'<div style="font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:{t["muted"]};">{s}</div>'
+    row = lambda title, note, drawing: (f'<div style="display:grid; grid-template-columns:220px 800px; gap:24px; align-items:start; padding:12px 0; border-top:1px solid {t["line"]};">'
+                                        f'<div><div style="font-size:13px; font-weight:600; color:{t["ink"]};">{title}</div><div style="margin-top:4px; font-size:11.5px; color:{t["muted"]};">{note}</div></div>{drawing}</div>')
+    rest = sub_card(t, "rank worker", "live", "working", "14m", "reading src/daemon-supervisor.ts — three of the five boxes depend on the supervisor")
+    expanded = sub_card(t, "rank worker", "live", "working", "14m", "", expanded=True,
+                        body=trace(t, "read", "read", "src/daemon-supervisor.ts") + para(t, "Ranking by project now. Notifications is the biggest risk: three of the five boxes depend on the supervisor swallowing the signal.") + trace(t, "bash", "bash", "rg -n 'SIGTERM' src | head"))
+    needs = sub_card(t, "deadline worker", "needs", "needs you", "41m", "two scopes for THE-4335 — which one?", hand=True)
+    needs_open = sub_card(t, "deadline worker", "needs", "needs you", "41m", "", expanded=True,
+                          body=para(t, "Two honest scopes — pick one. I lean A.") + option_card(t, "A", "Emit only", "~1 day", lean=True) + option_card(t, "B", "Emit + deliver", "~3 days, touches RLS"))
+    ret = sub_card(t, "spike worker", "rest", "returned", "3h", "the SIGTERM test went green · 2 files", returned="3 files · 41 lines")
+    lists = (f'<div style="width:800px; padding:4px 8px; background:{t["surface"]}; border:1px solid {t["line"]}; border-radius:8px;">'
+             + worker_row(t, "Extract Sprint Grooming Action Items", "live", "settled", "2h", ["monorepo", "main"], "3 of 5 action items were Fireflies' own", inside=[("rank worker", "live", "working", "14m", ["monorepo", "main"], "ranking by project now")])
+             + f'<div style="height:8px;"></div><div style="width:244px; padding:4px 8px; background:{t["paper_deep"]}; border-radius:8px;">'
+             + f'<div style="position:relative; display:flex; align-items:center; gap:8px; height:28px; padding:0 8px 0 26px; border-radius:6px; font-size:12.5px; color:{t["ink"]};">{dot(t["green"], 6)}<span style="flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Extract Sprint Grooming…</span><span style="color:{t["faint"]}; margin-left:-4px;">{icon("chevron_d", 11)}</span><span style="font-family:{MONO}; font-size:10.5px; color:{t["faint"]};">2h</span></div>'
+             + f'<div style="position:relative; display:flex; align-items:center; gap:8px; height:28px; padding:0 8px 0 40px; border-radius:6px; font-size:12px; color:{t["ink"]};"><span style="position:absolute; left:30px; top:-2px; width:8px; height:16px; border-left:1.5px solid {t["line_strong"]}; border-bottom:1.5px solid {t["line_strong"]}; border-radius:0 0 0 5px;"></span>{dot(t["green"], 6)}<span style="flex:1;">rank worker</span><span style="font-family:{MONO}; font-size:10.5px; color:{t["faint"]};">14m</span></div></div></div>')
+    body = (row("At rest", "one card, nothing to press but the card: users icon · goal (one line) · model · effort (mono chips) · the state as a WORD with its dot · age · the last line of what it is doing (12.5px sans, muted, one line — never an extension fact)", rest)
+            + row("Click → expanded", "in place: the last 2–3 turns, the steer line ('Steer rank worker…', only here), Open beside · ⋯ at the header's right; click the header again to fold", expanded)
+            + row("Needs you, at rest", "the word is amber; the last line is the child's own question, so it may wear the hand", needs)
+            + row("Needs you, expanded", "the option cards fold out; the card IS the answer (h3)", needs_open)
+            + row("Returned", "✓ returned · the summary as the last line · the report folded as a trace-style row (files · lines)", ret)
+            + row("Elsewhere: rows stay rows", "the Workers page child (38px: dot · name · word · hand · chips · age) and the sidebar child (28px: dot · name · age) keep the row grammar — the card is the transcript's view of a child; lists already carry the word", lists))
+    return head(t) + f'<div style="display:flex; flex-direction:column; gap:8px; padding:28px; width:1100px;">{eyebrow("The subagent card — more at rest, interaction on click (supersedes h3 SUBAGENTS); width = the transcript column, 800px")}{body}</div>' + FOOT
+
+
 # ——— Settings navigation (ledger 174): A nav column + panel · B grouped pages · C one page with a sticky rail ———
 SECTIONS = ["Appearance", "Contexts", "Phone", "Machines", "Keyboard"]
 
@@ -749,6 +847,10 @@ if __name__ == "__main__":
     write("G13Desk.dc.html", desk(S2_LIGHT))
     write("G14Mark.dc.html", mark_sheet(S2_LIGHT))
     write("G14MarkDark.dc.html", mark_sheet(S2_DARK))
+    write("G21NavArrows.dc.html", nav_sheet(S2_LIGHT))
+    write("G21NavArrowsDark.dc.html", nav_sheet(S2_DARK))
+    write("G22SubagentCard.dc.html", subagent_sheet(S2_LIGHT))
+    write("G22SubagentCardDark.dc.html", subagent_sheet(S2_DARK))
     write("G18RailLights.dc.html", rail_lights_sheet(S2_LIGHT))
     write("G18RailLightsDark.dc.html", rail_lights_sheet(S2_DARK))
     write("G19HomeJump.dc.html", home_sheet(S2_LIGHT))

@@ -603,6 +603,42 @@
    "page": "page-5"
   },
   {
+   "file": "G21NavArrows.dc.html",
+   "title": "Back / forward \u2014 A in the tab strip \u00b7 B in the header \u00b7 C beside the mark \u00b7 the phone chevron (backlog)",
+   "x": 0,
+   "y": 20500,
+   "w": 1100,
+   "h": 960,
+   "page": "page-5"
+  },
+  {
+   "file": "G21NavArrowsDark.dc.html",
+   "title": "Back / forward \u2014 dark",
+   "x": 1180,
+   "y": 20500,
+   "w": 1100,
+   "h": 960,
+   "page": "page-5"
+  },
+  {
+   "file": "G22SubagentCard.dc.html",
+   "title": "The subagent card \u2014 rest \u00b7 expanded \u00b7 needs you \u00b7 returned \u00b7 rows elsewhere (backlog; supersedes h3)",
+   "x": 0,
+   "y": 21520,
+   "w": 1100,
+   "h": 1260,
+   "page": "page-5"
+  },
+  {
+   "file": "G22SubagentCardDark.dc.html",
+   "title": "The subagent card \u2014 dark",
+   "x": 1180,
+   "y": 21520,
+   "w": 1100,
+   "h": 1260,
+   "page": "page-5"
+  },
+  {
    "file": "G15SettingsNavA.dc.html",
    "title": "Settings A \u2014 section column + one panel (ledger 174)",
    "x": 0,
@@ -899,6 +935,14 @@
    "y": 5300,
    "w": 1100,
    "text": "15d \u00b7 GAP ROUND \u2014 after Brian's rulings 2 and notes 3 (g-q14 \u2192 the mark = leaf + 'Tend' open, the leaf alone in the rail; g-q16 \u2192 the Inbox stays)\nG18 RAIL + LIGHTS (ledger 175; the lights are 14px at a 23px pitch, x 14\u201374 \u2014 wider than the 56px rail): each option = the rail top + the first pane's tab strip at real size, the dashed line = the open sidebar's icon column (x 42: 8 + 8 + chevron 12 + gap 7 + 7). g-q17: (A) the rail widens to 84 (the lights' 74 + 10px air) whenever collapsed, 40px cells centred \u2192 the icon column stays at 42 in both states, so the collapse can be one width transition with nothing moving (175 a); cost: the stage loses 28px in the rail state (lean) (B) a 38px lights band across the rail AND the stage; strips and the leaf start under it; rail 56 \u2192 the icon column jumps 42 \u2192 28 on collapse, and every pane loses 38px of height (C) as built \u2014 56px rail, the leaf under the lights, a 28px gutter at the first strip's start (the rejected baseline) (D) a 112px top cell holds lights + leaf side by side, the rail is 56 below it; the column jumps 42 \u2192 28 and the cell reads as a second toolbar. Only A keeps the icons on one column.\nG19 HOME = JUMP TO (Brian: too many ways to reach 'Jump to\u2026' \u2014 the sidebar row, the search inside Home, \u2318K, the Home row): drawn as the sidebar top, the rail, what the mark's click shows, and the phone bar. g-q18: (A) the mark = the palette as a PAGE tab in the focused pane (input + Actions \u00b7 Sessions \u00b7 Pull requests \u00b7 Plans \u00b7 Contexts); \u2318K = the same as an overlay; the Jump to row and the Home row go; the saved layout lives in \u2318K as 'Home layout' (B) the mark = Home = the saved layout; the palette is \u2318K only, no search row anywhere on desktop \u2014 the phone keeps a search press in its bar (no \u2318K there) (C) a HOME PAGE that IS the palette laid out: the input at the top, the sections in columns, always a tab you can leave open; the mark and \u2318K both reach it; Home row gone; 'Home layout' in \u2318K (D) as today. Trade-offs: keyboard-first users lose nothing in A/C (\u2318K stays) and gain a resting place for the search; B keeps a click for the saved layout but hides the search from mouse users and newcomers (discoverability: only \u2318K's kbd on \u2026 nothing); A/C move 'Save layout as Home' / 'Home layout' to \u2318K alone; the unread count stays on the Inbox row in every variant; on the phone A/C make the mark's tap the search screen (M6), B needs the bar's search press. Lean C: one surface named Home that is the jump, the search and the overview at once; the mark is its door.\nG20 MENU SWITCH + CHOICE ROWS (notes 3; Brian: the mono 'off' is ugly; 'Machine \u00b7 dev-brian' is information among verbs \u2014 off-putting). Law drawn: a menu row is a VERB; a fact without a verb never sits in a menu (the machine lives in the header subtitle; it returns as 'Release from dev-brian' / 'Move to local' only when adrift); 'Default model \u00b7 value' stays (choosing is its verb); 'Archive all resting \u00b7 6' stays (a verb with a count). Switch row: label \u00b7 a 26\u00d716 switch at the right (accent track on, line-strong off, 12px knob), click toggles in place and the menu STAYS OPEN; hover = the hover wash, focus = the 2px accent ring, disabled = 40% with the reason as tooltip. Choice row (Post review): label \u00b7 mono value \u00b7 chevron. g-q19: (a) switch rows + a SUBMENU beside the choice row with a check on the current option, the menu stays open (lean \u2014 one grammar with the model submenu) (b) switch rows + an INLINE radio group that opens under the row (c) a 'Settings\u2026' item opening a small panel (the prs context's own settings sheet) instead of switches in the menu.\n",
+   "page": "page-0"
+  },
+  {
+   "id": "h15e-gaps-nav-subagent",
+   "x": 1200,
+   "y": 5300,
+   "w": 1100,
+   "text": "15e \u00b7 GAP ROUND \u2014 Brian's backlog: navigation arrows (G21) and the subagent card (G22)\nG21 BACK / FORWARD (Linear / Cursor style): a per-PANE history of what its active tab showed (session \u00b7 desk \u00b7 page \u00b7 Inbox \u00b7 Archive \u00b7 Settings); an entry = a tab activation or an open-in-place (row click, palette \u21b5, card click), never a split; \u2039 \u203a = two 24px IconButtons, disabled (40%) at the ends, hover tooltip = the destination's name; keys \u2318[ / \u2318]. g-q20, where they sit: (A) at the left of the pane's tab strip before the first tab \u2014 drawn open and in the rail state (G18 A: rail 84, so the strip starts clean, no lights gutter); the history is the pane's, so the arrows live with its tabs (lean) (B) in the 50px header before the name \u2014 stable across tab kinds, but the header is the tab's, not the pane's (C) in the sidebar / rail top beside the mark \u2014 one pair for the window, i.e. a per-window history; in the rail two 36px cells under the leaf. Phone: the bar's back chevron IS the primitive (\u2039 \u203a at 44px, the forward one disabled at the end). Sub-question: per pane (lean \u2014 every pane keeps its own trail, \u2318[ acts on the focused pane) or per window (one trail, simpler to explain, wrong when two panes are open).\nG22 SUBAGENT CARD (supersedes h3 SUBAGENTS; Brian: the hand line printed an extension fact in Caveat, the inline steer line is not useful, the dot is hard to see): a card the width of the transcript column (800px) that shows MORE at rest and is only interacted with on click. Rest: users icon \u00b7 the child's goal/name (one line) \u00b7 model \u00b7 thinking effort as mono chips \u00b7 the STATE as a word with its dot (working \u00b7 settled \u00b7 needs you amber \u00b7 \u2713 returned) \u00b7 age \u00b7 the last line of what it is doing (12.5px sans, muted, one line; Caveat only when it is the child's own words, e.g. its question; extension facts never). Click = expands in place: the last 2\u20133 turns, the steer line 'Steer <child>\u2026' (only here), Open beside \u00b7 \u22ef at the header's right; needs-you folds out the option cards; returned prints \u2713 returned \u00b7 summary with the report folded as a trace-style row. Elsewhere rows stay rows: the Workers page child (38px) and the sidebar child (28px) keep the row grammar with the word \u2014 the card is the transcript's view. g-q21: (a) the card as drawn (b) the card with the steer line always visible (as built today) (c) a row that opens the child in a pane instead of expanding (nothing folds in the transcript).\n",
    "page": "page-0"
   },
   {
