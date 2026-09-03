@@ -348,7 +348,8 @@ export function SidebarSection({
           outdated
         </Chip>
       ) : null}
-      {machine === undefined ? null : (
+      {/* The machine yields to the outdated chip (h8); the ⋯ still names it. */}
+      {machine === undefined || pending ? null : (
         <span className="font-mono text-stamp text-faint">{machine}</span>
       )}
       <span className="font-mono text-fact font-normal text-faint" data-count="">
