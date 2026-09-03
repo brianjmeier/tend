@@ -114,9 +114,12 @@ export const cappedExponential = (
   },
 })
 
-/** A machine's convergence pause: 100ms doubling, held at 2s. */
+/** A machine's convergence pause: 100ms doubling, held at 15s — long
+ *  enough that an IAP tunnel or a VPN rebuilding underneath gets one clean
+ *  wait rather than a thrash of reconnecting states. */
+export const CONVERGENCE_BACKOFF_CAP_MS = 15_000
 export const convergenceBackoff = (): Backoff =>
-  backoffFrom(cappedExponential(100, 2, 2_000))
+  backoffFrom(cappedExponential(100, 2, CONVERGENCE_BACKOFF_CAP_MS))
 
 /** A starting daemon's health polls: 25ms doubling, held at 500ms. */
 export const startPollBackoff = (): Backoff =>

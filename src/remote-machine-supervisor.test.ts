@@ -258,10 +258,55 @@ test("an immediate connect after unavailable skips a backoff not yet installed",
   await supervisor.stop()
 })
 
-test("a fatal convergence is preserved and parked until a later explicit attempt", async () => {
-  const primary = unavailable()
-  const cleanup = new Error("the deployment lock could not be released")
-  const fatal = new AggregateError([primary, cleanup], primary.message)
+test("a fatal convergence is preserved for its caller and retried after the backoff", async () => {
+  const waits = controlledWait()
+  const fatal = new Error("ssh: connect to host dev-brian port 22: Connection refused")
+  let deployments = 0
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
+    rpc: inertRpc,
+    view: async () => "",
+    readSnapshots: async ({ signal }) => {
+      await new Promise<void>((resolve) =>
+        signal?.addEventListener("abort", () => resolve(), { once: true }),
+      )
+    },
+  }
+  const supervisor = createRemoteMachineSupervisor({
+    machine: {
+      id: machineId,
+      deployDaemon: async () => {
+        deployments += 1
+        if (deployments === 1) throw fatal
+        return client
+      },
+    },
+    snapshots: createSnapshotMerger({ local: empty }).machine(
+      machineId,
+      "dev-brian",
+    ),
+    prepareSnapshot: async () => {},
+    wait: waits.wait,
+  })
+
+  await expect(supervisor.connect()).rejects.toBe(fatal)
+  await waitFor(() => waits.waits.length === 1)
+  expect(deployments).toBe(1)
+  expect(waits.waits[0]!.milliseconds).toBe(100)
+  waits.waits[0]!.release()
+  await waitFor(() => supervisor.currentClient() === client)
+  expect(deployments).toBe(2)
+  await expect(supervisor.connect()).resolves.toBe(client)
+  await supervisor.stop()
+})
+
+test("a cleanup failure parks the machine: no retry of its own, every connect re-throws it", async () => {
+  const waits = controlledWait()
+  const fatal = new DaemonStreamCleanupError(
+    "the deployment lock could not be released",
+  )
   let deployments = 0
   const client: DaemonChannelClient = {
   openConversationStream: async () => {
@@ -289,14 +334,16 @@ test("a fatal convergence is preserved and parked until a later explicit attempt
       "dev-brian",
     ),
     prepareSnapshot: async () => {},
+    wait: waits.wait,
   })
 
   await expect(supervisor.connect()).rejects.toBe(fatal)
   await Bun.sleep(0)
   expect(deployments).toBe(1)
-  await expect(supervisor.connect()).resolves.toBe(client)
-  expect(deployments).toBe(2)
-  await supervisor.stop()
+  expect(waits.waits).toHaveLength(0)
+  await expect(supervisor.connect()).rejects.toBe(fatal)
+  expect(deployments).toBe(1)
+  await expect(supervisor.stop()).rejects.toBe(fatal)
 })
 
 test("three consecutive pre-open failures escalate once and both deployment and open reset the counter", async () => {
@@ -404,8 +451,8 @@ test("unavailable convergence uses the bounded retry schedule", async () => {
     400,
     800,
     1_600,
-    2_000,
-    2_000,
+    3_200,
+    6_400,
   ])
   expect(deployments).toBe(7)
   await supervisor.stop()

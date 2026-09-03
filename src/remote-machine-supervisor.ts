@@ -138,14 +138,25 @@ export const createRemoteMachineSupervisor = (options: {
     }
   }
 
-  const park = (error: unknown, attempt: Attempt): void => {
+  /** Preserve a failure for the caller that asked, then decide the loop's
+   *  next move. A cleanup failure parks the machine for good: the remote
+   *  holder's state is unknown and only an explicit connect may re-prove it.
+   *  Any other failure keeps converging after the backoff — a tunnel that
+   *  rejected once is the usual case, and autossh would not give up on it.
+   *  Returns whether the loop should pause before its next attempt. */
+  const park = (error: unknown, attempt: Attempt): boolean => {
     adoptedClient = undefined
     reconnecting()
     attempt.reject(error)
     const cleanup = error instanceof DaemonStreamCleanupError
     parked = { error, observed: attempt.observed, cleanup }
-    if (cleanup) cleanupFailure = error
-    action = undefined
+    if (cleanup) {
+      cleanupFailure = error
+      action = undefined
+      return false
+    }
+    action = "converge"
+    return true
   }
 
   const converge = async (attempt: Attempt): Promise<boolean> => {
@@ -158,8 +169,7 @@ export const createRemoteMachineSupervisor = (options: {
         return false
       }
       if (!isUnavailable(options.machine.id, error)) {
-        park(error, attempt)
-        return false
+        return park(error, attempt)
       }
       reconnecting()
       attempt.resolve(undefined)
@@ -171,6 +181,7 @@ export const createRemoteMachineSupervisor = (options: {
       return false
     }
     adoptedClient = client
+    parked = undefined
     failedOpens = 0
     backoff.reset()
     attempt.resolve(client)
@@ -252,7 +263,7 @@ export const createRemoteMachineSupervisor = (options: {
             : await stream(attempt)
       } catch (error) {
         if (stopped) attempt.resolve(undefined)
-        else park(error, attempt)
+        else shouldPause = park(error, attempt)
       } finally {
         if (currentAttempt === attempt) currentAttempt = undefined
       }
@@ -260,7 +271,12 @@ export const createRemoteMachineSupervisor = (options: {
         try {
           await pause()
         } catch (error) {
-          if (!stopped) park(error, createAttempt(false))
+          /* The wait itself failed: no timer to lean on, so this one parks
+             outright rather than spinning through convergence unpaused. */
+          if (!stopped) {
+            park(error, createAttempt(false))
+            action = undefined
+          }
         }
       }
     }

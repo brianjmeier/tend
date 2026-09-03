@@ -725,15 +725,27 @@ is adopted, normal stream EOF and transient retry reuse it directly and perform
 zero provisioning commands.
 
 The supervisor alone owns the adopted client, stream generations, pre-open
-failure count, `reconnecting` narration, fatal parking, and the bounded
-100/200/400/800/1600/2000 ms retry schedule. A successful deployment or stream
-`onOpen` resets failure and backoff history. Three consecutive attempts that
-end before `onOpen` schedule one explicit deployment on the next action;
-ordinary EOF after an open remains a direct stream recovery. Fatal deployment
-failures—anything other than the plain machine-unreachable
-answer—are parked and shown to an observing caller rather than blindly retried;
-a later explicit `connect()` may request a new attempt. Stream cleanup failure
-remains terminal and is propagated by `stop()`.
+failure count, `reconnecting` narration, fatal parking, and the
+100 ms-doubling retry schedule held at 15 s (`CONVERGENCE_BACKOFF_CAP_MS`) —
+long enough for an IAP tunnel or a VPN rebuilding underneath to get one clean
+wait. A successful deployment or stream `onOpen` resets failure and backoff
+history. Three consecutive attempts that end before `onOpen` schedule one
+explicit deployment on the next action; ordinary EOF after an open remains a
+direct stream recovery. A deployment failure other than the plain
+machine-unreachable answer is preserved for the caller that asked and then
+retried after the backoff like any other — the supervisor keeps converging on
+its own, as autossh would. Only a stream cleanup failure parks the machine:
+every later `connect()` re-throws it and `stop()` propagates it, because the
+remote holder's state is unknown until a person looks.
+
+The SSH transport beneath the supervisor keeps its own liveness rather than
+borrowing it from `~/.ssh/config`: every `ssh` Tend spawns carries
+`ServerAliveInterval=5`, `ServerAliveCountMax=3` and `ConnectTimeout=10`
+(`SSH_LIVENESS_OPTIONS`), and a lost control master is redialled on an
+unbounded 100 ms-doubling ladder held at 30 s (`MASTER_REDIAL_CAP_MS`). The
+remote daemon itself is started detached (`nohup`, no inherited descriptors),
+so it outlives the channel that started it; a reconnect's deployment probes
+its exact health identity and adopts it without staging or restarting.
 
 `SnapshotMerger` still owns last-good remote bytes, accepted stream publication,
 stale-stream rejection, and the visible machine state. Before publishing a

@@ -276,6 +276,24 @@ const validUser = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/
 const validHostname = /^[A-Za-z0-9][A-Za-z0-9.:%_-]{0,254}$/
 const validSetting = /^[a-z][a-z0-9-]*$/i
 const MASTER_READINESS_WAIT_BUDGET_MS = 30_000
+/** How long the pool waits between redials of a master that will not come
+ *  up: 100 ms doubling, held at thirty seconds, never giving up — a Wi-Fi
+ *  roam, a VPN redial, or an IAP tunnel rebuild all outlast a short
+ *  ladder, and the socket comes back when the network does. */
+const MASTER_REDIAL_CAP_MS = 30_000
+/** Every SSH Tend spawns carries its own liveness — the same posture as an
+ *  autossh session: a probe every five seconds, three misses is a dead
+ *  line, and a dial into a black hole is refused in ten seconds rather
+ *  than riding the command timeout. A user's ssh_config may say more;
+ *  Tend never depends on it saying this. */
+export const SSH_LIVENESS_OPTIONS: readonly string[] = [
+  "-o",
+  "ServerAliveInterval=5",
+  "-o",
+  "ServerAliveCountMax=3",
+  "-o",
+  "ConnectTimeout=10",
+]
 /** macOS stores 104 bytes in `sockaddr_un.sun_path`. OpenSSH appends a
  * 17-byte temporary suffix while binding, and the path needs a trailing NUL. */
 const CONTROL_PATH_MAXIMUM_BYTES = 104 - 17 - 1
@@ -743,8 +761,11 @@ export const createSshConnectionPool = (options: {
     const scheduleReconnect = (): void => {
       if (closed || reconnect !== undefined) return
       reconnect = (async () => {
-        for (let attempt = 0; attempt < 5 && !closed; attempt += 1) {
-          await sleep(Math.min(100 * 2 ** attempt, 2_000))
+        /* Never bounded: the ladder climbs to its cap and stays there until
+           the master comes up or the pool closes. A foreground caller may
+           also enter through the same `start` promise. */
+        for (let attempt = 0; !closed; attempt += 1) {
+          await sleep(Math.min(100 * 2 ** Math.min(attempt, 30), MASTER_REDIAL_CAP_MS))
           if (closed || ready) return
           try {
             start = begin().catch((error) => {
@@ -754,8 +775,7 @@ export const createSshConnectionPool = (options: {
             await start
             return
           } catch {
-            /* The bounded supervisor tries the next backoff. A foreground
-               caller may also enter through the same `start` promise. */
+            /* The next rung. */
           }
         }
       })().finally(() => {
@@ -773,6 +793,7 @@ export const createSshConnectionPool = (options: {
         "ssh",
         "-M",
         "-N",
+        ...SSH_LIVENESS_OPTIONS,
         "-o",
         "ControlMaster=yes",
         "-o",
@@ -928,6 +949,7 @@ export const createSshConnectionPool = (options: {
         const spawned = options.runner.spawn(
           [
             "ssh",
+            ...SSH_LIVENESS_OPTIONS,
             "-o",
             "BatchMode=yes",
             "-o",

@@ -5,6 +5,7 @@ import { Duration, Effect, Schedule } from "effect"
 import {
   backoffFrom,
   cappedExponential,
+  CONVERGENCE_BACKOFF_CAP_MS,
   convergenceBackoff,
   loopFailureBackoff,
   scheduleFrom,
@@ -69,7 +70,7 @@ describe("backoff-schedules", () => {
       for (let i = 0; i < 12; i += 1) seen.push(backoff.next())
       return seen
     }
-    expect(held(convergenceBackoff()).at(-1)).toBe(2_000)
+    expect(held(convergenceBackoff()).at(-1)).toBe(CONVERGENCE_BACKOFF_CAP_MS)
     expect(held(startPollBackoff()).at(-1)).toBe(500)
     expect(held(schedulerRetryBackoff()).at(-1)).toBe(30_000)
     expect(held(loopFailureBackoff(1_000)).at(-1)).toBe(300_000)
