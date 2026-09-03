@@ -128,8 +128,6 @@ import {
   penMove,
   penUp,
   previewOf,
-  TOOL_KEYS,
-  TOOLS,
   waypointArrowOf,
   type Corner,
   type Ends,
@@ -196,22 +194,6 @@ const FILL_OF: Record<BoardColor, string> = {
   amber: "fill-warning-text",
   brick: "fill-brick",
   muted: "fill-muted",
-}
-const BG_OF: Record<BoardColor, string> = {
-  ink: "bg-ink",
-  accent: "bg-accent",
-  green: "bg-green",
-  amber: "bg-warning-text",
-  brick: "bg-brick",
-  muted: "bg-muted",
-}
-const VAR_OF: Record<BoardColor, string> = {
-  ink: "var(--color-ink)",
-  accent: "var(--color-accent)",
-  green: "var(--color-green)",
-  amber: "var(--color-warning-text)",
-  brick: "var(--color-brick)",
-  muted: "var(--color-muted)",
 }
 const colorOf = (shape: BoardShape): BoardColor => shape.color ?? "ink"
 
@@ -1843,8 +1825,11 @@ export function BoardCanvas({
   }
   const onDoubleClick = (event: React.MouseEvent<SVGSVGElement>) => {
     if (tool !== "select") return
-    const shapeId = (event.target as Element | null)?.closest?.("[data-shape]")?.getAttribute("data-shape")
-    const shape = shapeId === null || shapeId === undefined ? undefined : byId.get(shapeId)
+    /* The pointer capture the first press took retargets the dblclick to
+       the svg itself in a real browser, so the shape is found by the
+       point, never by the event's target. */
+    const targeted = (event.target as Element | null)?.closest?.("[data-shape]")?.getAttribute("data-shape")
+    const shape = targeted === null || targeted === undefined ? hitShape(world.shapes, toBoard(event), world.ends) : byId.get(targeted)
     if (shape !== undefined) openEditorOn(shape)
   }
 
