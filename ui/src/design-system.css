@@ -141,12 +141,62 @@
       opacity: 0.35;
     }
   }
-  /* A slow sweep on the token colour while a frame is busy (reconnecting,
-     provisioning); `motion-safe:` keeps it still under reduced motion. */
-  --animate-frame-busy: tend-frame-busy 4s linear infinite;
-  @keyframes tend-frame-busy {
+  /* The busy clock (kit ClockBusy): only the HANDS move — the minute hand
+     sweeps, the hour hand crawls; `motion-safe:` keeps them still under
+     reduced motion. */
+  --animate-clock-minute: tend-clock-minute 4s linear infinite;
+  @keyframes tend-clock-minute {
     to {
       transform: rotate(360deg);
+    }
+  }
+  --animate-clock-hour: tend-clock-hour 48s linear infinite;
+  @keyframes tend-clock-hour {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  /* The leaf loader (kit Loader): an irregular rock about the stem with a
+     little sideways drift — the uneven keyframes are what make it a leaf —
+     under a second, slower drift, so the two periods never read as a
+     spinner. Reduced motion: the leaf breathes. */
+  --animate-leaf-sway: tend-leaf-sway 2.8s ease-in-out infinite;
+  @keyframes tend-leaf-sway {
+    0% {
+      transform: rotate(-12deg) translateX(0);
+    }
+    30% {
+      transform: rotate(8deg) translateX(1.5px);
+    }
+    50% {
+      transform: rotate(-3deg) translateX(0.5px);
+    }
+    72% {
+      transform: rotate(11deg) translateX(2px);
+    }
+    100% {
+      transform: rotate(-12deg) translateX(0);
+    }
+  }
+  --animate-leaf-drift: tend-leaf-drift 7.3s ease-in-out infinite;
+  @keyframes tend-leaf-drift {
+    0% {
+      transform: translate(0, 0);
+    }
+    37% {
+      transform: translate(1.5px, -1px);
+    }
+    63% {
+      transform: translate(-1px, 1px);
+    }
+    100% {
+      transform: translate(0, 0);
+    }
+  }
+  --animate-leaf-breathe: tend-leaf-breathe 2.4s ease-in-out infinite alternate;
+  @keyframes tend-leaf-breathe {
+    to {
+      opacity: 0.35;
     }
   }
 }

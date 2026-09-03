@@ -11,6 +11,7 @@
 import { useCallback, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
+import { Loader } from "./loader"
 import type { IconName } from "./icons"
 import { Menu, type MenuItem } from "./overlays"
 import { FOCUS_RING, Kbd, Press } from "./primitives"
@@ -77,6 +78,7 @@ export function Intake({
           <Press kind="ghost" size="sm" onClick={onCancel}>
             Cancel
           </Press>
+          {busy === true ? <Loader size="sm" label={`${submitLabel}…`} /> : null}
           <Press kind="primary" size="sm" icon={submitIcon} disabled={!canSubmit || busy === true} onClick={onSubmit}>
             {busy === true ? `${submitLabel}…` : submitLabel}
           </Press>

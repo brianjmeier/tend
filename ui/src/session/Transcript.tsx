@@ -15,7 +15,7 @@ import type { PendingRequest } from "../chat/chat-protocol"
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff, numberDiffLines, type NumberedDiffLine } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, type PromptBlock } from "../chat/prompt-blocks"
-import { cx, FOCUS_RING, Icon, OptionCard, StateDot, Trace, UserTurn, type TraceKind } from "../kit"
+import { cx, FOCUS_RING, Icon, Loader, OptionCard, StateDot, Trace, UserTurn, type TraceKind } from "../kit"
 import { askOf, nextCardOf, type AskFacts } from "./option-cards"
 
 /* ————— traces: one folded row per step of the agent's process ————— */
@@ -403,6 +403,7 @@ export function Ask({
 export function SkeletonRows() {
   return (
     <div role="status" aria-label="Loading" className="flex flex-col gap-3 py-2">
+      <Loader size="sm" label="Loading" />
       {[220, 360, 300].map((width) => (
         <div key={width} className="h-3 animate-pulse rounded-chip bg-hover" style={{ width }} />
       ))}

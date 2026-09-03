@@ -20,7 +20,7 @@
  * pointer leaves the card at once.
  */
 
-import { cx } from "./kit"
+import { cx, Loader } from "./kit"
 import {
   Archive,
   ChevronDown,
@@ -2365,7 +2365,11 @@ export function TendApp({
             className="board-empty"
             role={state.status === "connecting" ? "status" : undefined}
           >
-            <Leaf className="brand__mark board-empty__mark" aria-hidden="true" />
+            {state.status === "connecting" ? (
+              <Loader size="lg" label="Opening Tend…" />
+            ) : (
+              <Leaf className="brand__mark board-empty__mark" aria-hidden="true" />
+            )}
             <h2 className="board-empty__title">
               {state.status === "connecting"
                 ? "Opening Tend…"

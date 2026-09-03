@@ -21,7 +21,6 @@ import {
   ArrowUpRight,
   Check,
   ChevronRight,
-  Leaf,
   Mail,
   Pencil,
   Play,
@@ -66,7 +65,7 @@ import type {
   TendMessageAuthor,
   TendSessionMessage,
 } from "./client"
-import { EmptyState as KitEmptyState, Intake as KitIntake, Press as KitPress, useDismiss, type IconName as KitIconName } from "./kit"
+import { EmptyState as KitEmptyState, Intake as KitIntake, Loader as KitLoader, Press as KitPress, useDismiss, type IconName as KitIconName } from "./kit"
 import type { FrameKind } from "../../src/wire-vocabulary"
 
 /* The atoms and facts this library leans on are part of its surface: a copy
@@ -1881,11 +1880,7 @@ export function TendLoader({
 }: {
   readonly label?: string
 }) {
-  return (
-    <span className="tend-loader" role="status" aria-label={label} title={label}>
-      <Leaf className="tend-loader__leaf" size={15} aria-hidden="true" />
-    </span>
-  )
+  return <KitLoader size="md" label={label} />
 }
 
 /**
@@ -1902,6 +1897,9 @@ export function SkeletonCard({
 }) {
   return (
     <div className="skeleton-card" role="status" aria-label={label}>
+      <span aria-hidden="true" className="inline-flex">
+        <KitLoader size="sm" />
+      </span>
       <span className="skeleton-card__bar skeleton-card__bar--title" />
       <span className="skeleton-card__row">
         <span className="skeleton-card__bar skeleton-card__bar--chip" />
@@ -2321,7 +2319,7 @@ export function Switch({
             aria-hidden="true"
             className={`absolute inset-0 grid place-items-center ${on ? "text-paper" : "text-muted"}`}
           >
-            <Leaf className="tend-loader__leaf" size={13} />
+            <KitLoader size="sm" />
           </span>
         ) : (
           <span

@@ -21,7 +21,7 @@ import { BoardCanvas } from "./boards/BoardCanvas"
 import { DESKTOP_HAND } from "./boards/BoardHands"
 import type { TendBoardSession, TendClientPort } from "./client"
 import { openExternalHref } from "./external-links"
-import { Banner, cx, Icon, IconButton, Press, StateDot } from "./kit"
+import { Banner, cx, Icon, IconButton, Loader, Press, StateDot } from "./kit"
 import { detachedWindowPort, type BoardRef } from "./own-window"
 import { goalOfName, shortMachine } from "./session/names"
 import { SessionSurface } from "./session/SessionSurface"
@@ -159,7 +159,8 @@ export function DetachedBoardWindow({
         <IconButton name="x" label="Close" size={14} onClick={bringBack} />
       </div>
       {state.snapshot === undefined ? (
-        <div className="flex flex-1 items-center justify-center text-row-title text-muted" role="status">
+        <div className="flex flex-1 items-center justify-center gap-3 text-row-title text-muted" role="status">
+          {state.status === "connecting" ? <Loader size="lg" label="Opening Tend…" /> : null}
           {state.status === "connecting" ? "Opening Tend…" : "The board could not be loaded"}
         </div>
       ) : held === undefined || session === undefined || home === undefined ? (

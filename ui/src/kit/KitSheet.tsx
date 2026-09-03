@@ -43,6 +43,8 @@ import {
   ZoomPill,
   type IconName,
   type S2ColourName,
+  Loader,
+  ClockBusy,
 } from "./index"
 
 const W = 1240
@@ -368,6 +370,39 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
                     { icon: "leaf", label: "Open beside", sub: "Assess Deadline Notifications" },
                   ],
                 },
+              ]}
+            />
+          </Line>
+        </Sec>
+
+        <Sec title="Waiting — the leaf loader (sm · md · lg; the leaf sways under a slower drift, breathes under reduced motion) and the busy clock (only the hands move; still when lost)">
+          <Line gap={24}>
+            <Loader size="sm" />
+            <Loader size="md" />
+            <Loader size="lg" />
+            <span className="inline-flex items-center gap-2 text-amber">
+              <ClockBusy busy size={14} />
+              <span className="font-mono text-[9.5px] text-faint">busy</span>
+            </span>
+            <span className="inline-flex items-center gap-2 text-red">
+              <ClockBusy busy={false} size={14} />
+              <span className="font-mono text-[9.5px] text-faint">still</span>
+            </span>
+          </Line>
+        </Sec>
+
+        <Sec title="Menu switch and choice rows (page 5 G20) — a menu row is a verb: a switch toggles in place, a choice opens its submenu; both keep the menu open">
+          <Line gap={24}>
+            <Menu
+              width={236}
+              items={[
+                { label: "Default model", fact: "Kimi K3 · xhigh" },
+                { label: "Reviewing", switch: { on: false, onToggle: () => {} } },
+                { label: "Fixing", switch: { on: true, onToggle: () => {} } },
+                { label: "Post review", choice: { value: "approval-required", options: [{ value: "agent-choice", label: "Agent decides" }, { value: "auto-post", label: "Auto post" }, { value: "approval-required", label: "Ask me" }], onChoose: () => {} } },
+                { label: "Refresh" },
+                { label: "Archive all resting", fact: "6" },
+                { label: "Close tab", fact: "⌘W" },
               ]}
             />
           </Line>

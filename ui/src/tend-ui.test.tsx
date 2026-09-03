@@ -383,7 +383,7 @@ describe("the region's +", () => {
     const button = view.getByRole("button", { name: "New worker" })
     expect((button as HTMLButtonElement).disabled).toBe(true)
     const loader = view.getByRole("status", { name: "Working…" })
-    expect(loader.querySelector(".tend-loader__leaf")).not.toBeNull()
+    expect(loader.querySelector("[data-loader] svg")).not.toBeNull()
   })
 })
 
@@ -516,7 +516,7 @@ describe("the loader and the skeleton card", () => {
     const view = render(<TendLoader label="Preparing a clone…" />)
 
     const loader = view.getByRole("status", { name: "Preparing a clone…" })
-    expect(loader.querySelector(".tend-loader__leaf")).not.toBeNull()
+    expect(loader.querySelector("[data-loader] svg")).not.toBeNull()
   })
 
   test("the skeleton card wears the card's paper and says it is loading", () => {
@@ -2784,7 +2784,7 @@ describe("the kit's switch", () => {
     expect(control.getAttribute("aria-checked")).toBe("true")
     expect(control.getAttribute("aria-busy")).toBe("true")
     expect((control as HTMLButtonElement).disabled).toBe(true)
-    expect(control.querySelector(".tend-loader__leaf")).not.toBeNull()
+    expect(control.querySelector("[data-loader] svg")).not.toBeNull()
     /* A 30px loader after the 30px track made a narrow region-actions row
        grow over the next switch. Busy paint belongs inside the track. */
     expect(view.queryByRole("status", { name: "Switching fixing…" })).toBeNull()

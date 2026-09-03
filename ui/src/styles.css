@@ -1062,53 +1062,6 @@ body {
   @apply text-body leading-none;
 }
 
-/* ————— Tend's loader —————
-   The brand's leaf, swaying in the wind: an irregular rock about its stem
-   with a little sideways drift, so it reads as weather rather than as a
-   spinner's clockwork. One animation, uneven keyframes — the unevenness is
-   what makes it a leaf. */
-.tend-loader {
-  @apply inline-flex size-[30px] flex-none items-center justify-center text-muted;
-}
-
-.tend-loader__leaf {
-  transform-origin: 25% 90%;
-  animation: tend-leaf-sway 2.8s ease-in-out infinite;
-}
-
-@keyframes tend-leaf-sway {
-  0% {
-    transform: rotate(-12deg) translateX(0);
-  }
-  30% {
-    transform: rotate(8deg) translateX(1.5px);
-  }
-  50% {
-    transform: rotate(-3deg) translateX(0.5px);
-  }
-  72% {
-    transform: rotate(11deg) translateX(2px);
-  }
-  100% {
-    transform: rotate(-12deg) translateX(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tend-loader__leaf {
-    animation: tend-leaf-breathe 2.4s ease-in-out infinite alternate;
-  }
-
-  @keyframes tend-leaf-breathe {
-    from {
-      opacity: 1;
-    }
-    to {
-      opacity: 0.35;
-    }
-  }
-}
-
 /* ————— the skeleton card —————
    A session card's paper holding placeholder bars: the shimmer slides a
    brighter band through each bar so the column shows where the arriving
