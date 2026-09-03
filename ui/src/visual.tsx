@@ -168,6 +168,10 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
   setWorkspaceTree({ ...s2Tile(["s:w-extract", "workers"]), history: { entries: ["workers", "s:w-extract"], at: 1 } })
   setWorkspaceActiveContext("s:w-extract")
   if (layoutParam === "m4session") closeBoardWorkspace("w-extract")
+} else if (layoutParam === "g19home") {
+  /* Page 5 G19-C: Home as a page — the palette laid out. */
+  setWorkspaceTree({ ...s2Tile(["p:home"]), history: { entries: ["p:home"], at: 0 } })
+  setWorkspaceActiveContext("p:home")
 } else if (layoutParam === "g1inbox") {
   setWorkspaceTree({ ...s2Tile(["p:inbox"]), history: { entries: ["p:inbox"], at: 0 } })
   setWorkspaceActiveContext("p:inbox")
@@ -265,7 +269,7 @@ if (ui === "context-menu" || ui === "intake") {
   window.setTimeout(() => press(0), 100)
 }
 /* The phone's page layouts stand past its Home screen. */
-const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g1inbox|g2archive|g3settings|g4desk|g5menu|g6intake)$/.test(layoutParam)
+const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g1inbox|g2archive|g3settings|g4desk|g5menu|g6intake|g19home)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
   ? { palette: ui.slice("palette".length + 1), ...(pastHome ? { home: false } : {}) }
   : pastHome

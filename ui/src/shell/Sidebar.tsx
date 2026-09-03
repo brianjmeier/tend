@@ -19,7 +19,6 @@ import {
   FOCUS_RING,
   Icon,
   IconButton,
-  Kbd,
   Press,
   SidebarRow,
   SidebarSection,
@@ -271,20 +270,17 @@ export function Sidebar({
     return (
       <section aria-label="Home" data-phone-home="" className="flex h-full min-h-0 min-w-0 flex-1 basis-0 flex-col bg-paper">
         <div className="flex h-[calc(48px+env(safe-area-inset-top))] flex-none items-center gap-1 border-b border-line pl-1 pr-2 pt-[env(safe-area-inset-top)]">
-          <span className="pl-3 font-hand text-wordmark font-semibold leading-none text-ink">Tend</span>
+          <button type="button" aria-label="Home" className={cx("inline-flex cursor-pointer items-center gap-[6px] border-0 bg-transparent pl-3 text-ink", FOCUS_RING)} onClick={h.onHome}>
+            <Icon name="leaf" size={20} />
+            <span className="font-hand text-wordmark font-semibold leading-none">Tend</span>
+          </button>
           <span className="flex-1" />
+          {/* The bar's search press opens the Home page (rulings 4). */}
+          <IconButton name="search" label="Jump to…" size={20} box={44} className="rounded-card" onClick={h.onJump} />
           <IconButton name="archive" label="Archive" size={20} box={44} className="rounded-card" onClick={h.onArchive} />
           <IconButton name="settings" label="Settings" size={20} box={44} className="rounded-card" onClick={h.onSettings} />
         </div>
-        <button
-          type="button"
-          className={cx("mx-4 mb-1 mt-[10px] flex h-10 flex-none cursor-pointer items-center gap-2 rounded-[10px] border border-line bg-surface px-3 text-left text-[15px] text-faint", FOCUS_RING)}
-          onClick={h.onJump}
-        >
-          <Icon name="search" size={16} />
-          <span className="flex-1">Jump to…</span>
-        </button>
-        <div className="flex-none">
+        <div className="flex-none pt-[6px]">
           <NavRow icon="inbox" label="Inbox" chip={inbox} onPress={h.onInbox} phone />
         </div>
         {rows}
@@ -303,24 +299,22 @@ export function Sidebar({
     >
       <WindowInset height={inset} />
       <div className="flex h-11 flex-none items-center gap-2 pl-[10px] pr-1" data-tauri-drag-region="">
-        <span className="font-hand text-wordmark font-semibold text-ink">Tend</span>
+        {/* The mark is Home's door (rulings 4, G14 A + G19-C): the leaf and
+            the wordmark; no search row, no Home row — ⌘K is the overlay. */}
+        <button
+          type="button"
+          aria-label="Home"
+          title="Home"
+          className={cx("inline-flex cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent p-0 text-ink hover:bg-hover", FOCUS_RING)}
+          onClick={h.onHome}
+        >
+          <Icon name="leaf" size={18} />
+          <span className="font-hand text-wordmark font-semibold leading-none">Tend</span>
+        </button>
         <span className="flex-1" />
         <IconButton name="panel_left" label="Collapse" size={15} onClick={h.onCollapse} />
       </div>
-      <button
-        type="button"
-        className={cx(
-          "mb-[6px] flex h-[30px] w-full cursor-pointer items-center gap-2 rounded-tab border border-line bg-surface px-[10px] text-left text-ui text-faint hover:bg-hover",
-          FOCUS_RING,
-        )}
-        onClick={h.onJump}
-      >
-        <Icon name="search" size={14} />
-        <span className="flex-1">Jump to…</span>
-        <Kbd>⌘K</Kbd>
-      </button>
       <NavRow icon="inbox" label="Inbox" chip={inbox} onPress={h.onInbox} bold={activeTab === "p:inbox"} />
-      <NavRow icon="map" label="Home" onPress={h.onHome} />
       {rows}
       <div className="mt-auto flex flex-none items-center gap-1 border-t border-line px-1 pt-[6px]">
         <IconButton name="archive" label="Archive" size={15} onClick={h.onArchive} />
@@ -365,11 +359,11 @@ function RailBody({
   return (
     <>
       <WindowInset height={inset} />
-      <span className="mt-1 inline-grid h-7 w-10 place-items-center text-ink" aria-label="Tend" data-tauri-drag-region="">
-        <Icon name="leaf" size={20} />
+      {/* The leaf alone is the mark in the rail (G14 A) and Home's door. */}
+      <span className="mt-1 inline-flex" data-tauri-drag-region="">
+        <IconButton name="leaf" label="Home" size={20} box={40} className="!h-7 text-ink" onClick={h.onHome} />
       </span>
       <div className="mt-1 flex flex-none flex-col items-center gap-1">
-        {cell("search", "Jump to…", h.onJump)}
         <span aria-hidden="true" className="my-1 h-px w-6 bg-line" />
         <span className="relative inline-flex">
           {cell("inbox", "Inbox", h.onInbox, activeTab === "p:inbox")}
@@ -377,7 +371,6 @@ function RailBody({
             <span aria-hidden="true" className="absolute right-[6px] top-[6px] size-[7px] rounded-full bg-accent" />
           )}
         </span>
-        {cell("map", "Home", h.onHome)}
       </div>
       <div className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-hidden pt-1">
         {sections.map((section) => (

@@ -97,6 +97,7 @@ import {
   type WorkspaceTree,
 } from "../workspace-layout"
 import { ArchivePage } from "./ArchivePage"
+import { HomePage } from "./HomePage"
 import { InboxPage } from "./InboxPage"
 import { CommandPalette } from "./CommandPalette"
 import { ContextPage, restingSessionsOf } from "./ContextPage"
@@ -118,6 +119,7 @@ import {
   decodeTab,
   deskTab,
   emptyTab,
+  HOME_TAB,
   INBOX_TAB,
   pageTab,
   sessionTab,
@@ -205,7 +207,7 @@ const nonce = (): string => Math.random().toString(36).slice(2, 8)
  *  gives its place up (h2, ledger 26). */
 const keepsPlace = (activeId: string): boolean => {
   const kind = decodeTab(activeId).kind
-  return kind === "page" || kind === "inbox" || kind === "archive" || kind === "settings"
+  return kind === "page" || kind === "inbox" || kind === "home" || kind === "archive" || kind === "settings"
 }
 
 /** The tab in front of the first pane — where focus lands with nothing else
@@ -838,6 +840,9 @@ export function Shell({
       case "reload":
         onReload(pendingIds)
         return
+      case "home-layout":
+        goHome()
+        return
       case "save-home": {
         const standing = treeRef.current
         if (standing !== null) {
@@ -993,6 +998,8 @@ export function Shell({
       }
       case "inbox":
         return { label: "Inbox", kind: "inbox" }
+      case "home":
+        return { label: "Home", kind: "home" }
       case "archive":
         return { label: "Archive", kind: "archive" }
       case "settings":
@@ -1132,6 +1139,19 @@ export function Shell({
             }}
           />
         )
+      case "home":
+        return (
+          <HomePage
+            /* One pane on this screen: no split or move-to-pane rows. */
+            sectionsOf={(query) =>
+              paletteSections(query, { contexts, panes, focused: focusedIndex, pending: pendingIds.length }).map((section) =>
+                onePane ? { ...section, rows: section.rows.filter((row) => row.run.kind !== "split" && row.run.kind !== "move-to-pane") } : section,
+              )
+            }
+            onRun={runPalette}
+            {...barOf(nav)}
+          />
+        )
       case "archive":
         return <ArchiveTab client={client} state={state} contexts={contexts} bar={barOf(nav)} />
       case "settings":
@@ -1266,9 +1286,11 @@ export function Shell({
   }
   const sidebarHandlers = {
     onCollapse: () => setRailFolded(preferences.railFolded !== true),
-    onJump: () => setPalette({ query: "" }),
+    /* The phone's bar keeps a search press: the same Home page (rulings 4). */
+    onJump: () => (phone ? openTab(HOME_TAB) : setPalette({ query: "" })),
     onInbox: () => openTab(INBOX_TAB),
-    onHome: goHome,
+    /* The mark's click = the Home page (rulings 4, G19-C). */
+    onHome: () => openTab(HOME_TAB),
     onArchive: () => openTab(ARCHIVE_TAB),
     onSettings: () => {
       setSettingsSection(null)

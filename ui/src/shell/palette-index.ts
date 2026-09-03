@@ -28,6 +28,8 @@ export type PaletteRun =
   | { readonly kind: "reload" }
   /** Keep the tree as it stands as Home (ledger 51 b). */
   | { readonly kind: "save-home" }
+  /** The saved layout comes back (rulings 4: the Home row is gone). */
+  | { readonly kind: "home-layout" }
 
 export type PaletteEntry = {
   readonly id: string
@@ -116,6 +118,7 @@ export const paletteSections = (
       )
     }),
     { id: "save-home", icon: "home", label: "Save layout as Home", sub: "the panes as they stand", run: { kind: "save-home" } },
+    { id: "home-layout", icon: "home", label: "Home layout", sub: "the saved panes", run: { kind: "home-layout" } },
     { id: "add-context", icon: "plus", label: "Add a context", run: { kind: "add-context" } },
     ...(world.pending > 0
       ? [{ id: "reload", icon: "refresh" as const, label: "Reload contexts", sub: `${world.pending} outdated`, kbd: "⌘⇧R", run: { kind: "reload" as const } }]

@@ -336,8 +336,15 @@ describe("the sidebar and the panes", () => {
     const saved = { kind: "tile" as const, tabs: ["workers", "prs"], active: "workers" }
     leftAs({ active: "workers", tree: saved })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
-    /* Nothing saved yet: Home is one empty pane; the sessions stay in the sidebar. */
-    fireEvent.click(view.getByRole("button", { name: "Home" }))
+    /* Nothing saved yet: the saved layout is one empty pane; the sessions
+       stay in the sidebar. The verb lives in ⌘K (rulings 4). */
+    const homeLayout = () => {
+      fireEvent.keyDown(window, { key: "k", metaKey: true })
+      const box = view.getByRole("combobox", { name: "Jump to" })
+      fireEvent.input(box, { target: { value: "home layout" } })
+      fireEvent.keyDown(box, { key: "Enter" })
+    }
+    homeLayout()
     await waitFor(() => expect(view.getByRole("tab", { name: /New tab/ })).toBeDefined())
     expect(rowOf(view, "Extract Sprint")).toBeDefined()
     /* Back to the pages, saved as Home, then a different tree; Home brings the saved one back. */
@@ -349,7 +356,7 @@ describe("the sidebar and the panes", () => {
     await waitFor(() => expect(readBoardPreferences().workspace?.home).toEqual(saved))
     fireEvent.click(rowOf(view, "Extract Sprint"))
     await waitFor(() => expect(tabIds(view)).toContain("s:w1"))
-    fireEvent.click(view.getByRole("button", { name: "Home" }))
+    homeLayout()
     await waitFor(() => expect(readBoardPreferences().workspace?.tree).toEqual(saved))
     expect(readBoardPreferences().workspace?.home).toEqual(saved)
   })
@@ -361,7 +368,9 @@ describe("the sidebar and the panes", () => {
     fireEvent.keyDown(window, { key: "b", metaKey: true })
     expect(readBoardPreferences().railFolded).toBe(true)
     const sidebar = () => within(view.getByRole("complementary", { name: "Sidebar" }))
-    expect(sidebar().getByRole("button", { name: "Jump to…" })).toBeDefined()
+    /* The rail: the leaf alone is the mark and Home's door (rulings 4). */
+    expect(sidebar().getByRole("button", { name: "Home" })).toBeDefined()
+    expect(sidebar().queryByRole("button", { name: "Jump to…" })).toBeNull()
     expect(sidebar().queryByText("Extract Sprint")).toBeNull()
     /* One icon per context; its press opens the page. */
     fireEvent.click(view.getByRole("button", { name: "Planner" }))

@@ -21,6 +21,8 @@ export type TabKind =
   | "prs"
   | "term"
   | "inbox"
+  /** Home — the palette as a page (G19-C); the mark's icon. */
+  | "home"
   | "archive"
   | "settings"
   /** A pane just split, holding nothing yet (h2: + opens ⌘K 'open here'). */
@@ -33,6 +35,7 @@ const TAB_ICON: Readonly<Record<TabKind, IconName>> = {
   prs: "git",
   term: "terminal",
   inbox: "inbox",
+  home: "leaf",
   archive: "archive",
   settings: "settings",
   empty: "search",

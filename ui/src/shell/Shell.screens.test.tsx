@@ -89,6 +89,10 @@ describe("the phone (390px)", () => {
 
     fireEvent.click(back(view))
     expect(home(view)).not.toBeNull()
+    /* The bar's search press opens the Home PAGE (rulings 4, G19-C). */
+    fireEvent.click(view.getByRole("button", { name: "Jump to…" }))
+    expect(view.container.querySelector("[data-home-page]")).not.toBeNull()
+    expect(view.getByRole("combobox", { name: "Jump to" })).toBeDefined()
   })
 
   test("every open is in place: no split press, one pane, and the pane's ⋯ is a sheet", () => {
