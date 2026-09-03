@@ -30,6 +30,8 @@ export type LifeState =
   | "resting"
   | "gone"
   | "broken"
+  /** A shell whose attachment failed (page 5 G8): red, the word 'lost'. */
+  | "lost"
 
 /** Every dot: the lifecycle plus `unread`, which only Inbox rows may wear (h1). */
 export type DotState = LifeState | "unread"
@@ -47,6 +49,7 @@ const DOT_LOOK: Readonly<Record<DotState, string>> = {
   resting: "border-faint bg-transparent",
   gone: "border-faint bg-transparent",
   broken: "border-red bg-red",
+  lost: "border-red bg-red",
   unread: "border-accent bg-accent",
 }
 
@@ -61,6 +64,7 @@ export const STATE_WORD: Readonly<Record<DotState, string>> = {
   resting: "resting",
   gone: "gone",
   broken: "broken",
+  lost: "lost",
   unread: "unread",
 }
 

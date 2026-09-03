@@ -37,6 +37,12 @@ describe("the session's ⋯", () => {
     expect(items[7]?.danger).toBe(true)
   })
 
+  test("the phone (h7, ledger 253): no splits, no window — one screen at a time", () => {
+    const verbs = sessionVerbs()
+    const items = sessionMenuItems({ resting: false, hasSheet: true, detached: false, phone: true }, verbs)
+    expect(items.map((item) => item.label)).toEqual(["Rename", "Open board", "Move to…", "Copy session id", "Archive", "Kill"])
+  })
+
   test("Revive only while resting; Open in a window only with a sheet, and not while detached", () => {
     const resting = sessionMenuItems({ resting: true, hasSheet: true, detached: false }, sessionVerbs())
     expect(resting.slice(8).map((item) => item.label)).toEqual(["Revive", "Open in a window"])

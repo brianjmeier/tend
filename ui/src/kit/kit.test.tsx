@@ -4,12 +4,19 @@
  */
 
 import "../test-dom"
+import { setScreenWidth } from "../test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import {
   Chip,
+  TOOL_TITLE,
+  PHONE_STRIP_MORE,
+  PHONE_STRIP_TOOLS,
+  ToolStrip,
+  SubagentCard,
+  SidebarRow,
   Composer,
   Confirm,
   IconButton,
@@ -31,6 +38,7 @@ import {
   ICON_NAMES,
   ICONS,
 } from "./index"
+import { LONG_PRESS_MS } from "./rows"
 
 afterEach(cleanup)
 
@@ -40,7 +48,7 @@ const dot = (state: DotState) =>
 describe("the state dot", () => {
   test("every state wears its own dot; queued, returned, resting and gone are hollow", () => {
     const states: readonly DotState[] = [
-      "working", "settled", "queued", "needs", "returned", "resting", "gone", "broken", "unread",
+      "working", "settled", "queued", "needs", "returned", "resting", "gone", "broken", "lost", "unread",
     ]
     render(
       <>
@@ -343,5 +351,88 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
 describe("the icon vocabulary (ledger 177)", () => {
   test("the kit's glyphs and the wire's names are the same list, both ways", () => {
     expect([...ICON_NAMES].map(String).sort()).toEqual(Object.keys(ICONS).sort())
+  })
+})
+
+const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
+  afterEach(() => setScreenWidth(1440))
+
+  test("a menu on the phone is a sheet and prints no key hints (h10); its choice row opens the options", () => {
+    setScreenWidth(390)
+    const chosen: string[] = []
+    const view = render(
+      <Menu
+        items={[
+          { label: "Rename", kbd: "R", onSelect: () => {} },
+          { label: "Post review", choice: { value: "draft", options: [{ value: "draft", label: "Draft" }, { value: "publish", label: "Publish" }], onChoose: (value) => chosen.push(value) } },
+        ]}
+      />,
+    )
+    expect(view.container.querySelector("[data-menu-sheet]")).not.toBeNull()
+    expect(view.container.querySelector("kbd")).toBeNull()
+    fireEvent.click(view.getByRole("menuitem", { name: /Post review/ }))
+    fireEvent.click(view.getByRole("menuitemradio", { name: "Publish" }))
+    expect(chosen).toEqual(["publish"])
+  })
+
+  test("a disabled palette row stays printed, dimmed, and a press does nothing (ledger 249)", () => {
+    let ran = 0
+    const view = render(
+      <Palette query="" sections={[{ label: "Actions", rows: [{ icon: "refresh", label: "Reload contexts", sub: "Every context is current", kbd: "⌘⇧R", disabled: true, onSelect: () => (ran += 1) }] }]} />,
+    )
+    const row = view.getByRole("option", { name: /Reload contexts/ })
+    expect(row.getAttribute("aria-disabled")).toBe("true")
+    expect(row.textContent).toContain("Every context is current")
+    fireEvent.click(row)
+    expect(ran).toBe(0)
+  })
+
+  test("the phone's strip: seven tools and a ⋯ sheet with the rest; a long press on rect offers diamond / ellipse, on arrow the line", async () => {
+    const picked: string[] = []
+    const view = render(<ToolStrip companion="phone" active="select" onPick={(tool) => picked.push(tool)} />)
+    const strip = view.getByRole("toolbar", { name: "Tools" })
+    for (const tool of PHONE_STRIP_TOOLS) expect(within(strip).getByRole("button", { name: TOOL_TITLE[tool] })).toBeDefined()
+    expect(within(strip).queryByRole("button", { name: TOOL_TITLE.diamond })).toBeNull()
+    fireEvent.click(within(strip).getByRole("button", { name: "More tools" }))
+    for (const tool of PHONE_STRIP_MORE) expect(view.getByRole("menuitem", { name: new RegExp(TOOL_TITLE[tool]) })).toBeDefined()
+    fireEvent.click(view.getByRole("menuitem", { name: new RegExp(TOOL_TITLE.eraser) }))
+    expect(picked).toEqual(["eraser"])
+
+    fireEvent.pointerDown(within(strip).getByRole("button", { name: TOOL_TITLE.rect }))
+    await settle(LONG_PRESS_MS + 40)
+    const shapes = view.getByRole("group", { name: `${TOOL_TITLE.rect} shapes` })
+    expect(within(shapes).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([TOOL_TITLE.diamond, TOOL_TITLE.ellipse])
+    fireEvent.click(within(shapes).getByRole("button", { name: TOOL_TITLE.ellipse }))
+    expect(picked).toEqual(["eraser", "ellipse"])
+
+    /* One shape behind arrow: the hold picks it outright, no group. */
+    fireEvent.pointerDown(within(strip).getByRole("button", { name: TOOL_TITLE.arrow }))
+    await settle(LONG_PRESS_MS + 40)
+    expect(picked).toEqual(["eraser", "ellipse", "line"])
+    expect(view.queryByRole("group", { name: `${TOOL_TITLE.arrow} shapes` })).toBeNull()
+  })
+
+  test("a sidebar row's long press (450ms) is the row's menu, and its click tail never opens; a short press opens", async () => {
+    const ran: string[] = []
+    const view = render(<SidebarRow name="Extract Sprint" state="settled" phone onOpen={() => ran.push("open")} onLongPress={() => ran.push("long")} />)
+    const row = view.getByRole("button", { name: /^Extract Sprint/ })
+    fireEvent.pointerDown(row)
+    await settle(LONG_PRESS_MS + 40)
+    fireEvent.pointerUp(row)
+    fireEvent.click(row)
+    expect(ran).toEqual(["long"])
+    fireEvent.pointerDown(row)
+    fireEvent.pointerUp(row)
+    fireEvent.click(row)
+    expect(ran).toEqual(["long", "open"])
+  })
+
+  test("the subagent card is its own container: the chips fold under 400px, the name keeps its width (ledger 251)", () => {
+    const view = render(<SubagentCard name="deadline worker" state="working" word="working" age="4m" chips={["Kimi K3"]} />)
+    const card = view.container.querySelector("[data-subagent]") as HTMLElement
+    expect(card.className.split(" ")).toContain("@container")
+    expect(view.getByText("Kimi K3").closest("span[class*='@max-[400px]:hidden']")).not.toBeNull()
   })
 })

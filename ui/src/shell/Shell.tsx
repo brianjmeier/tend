@@ -110,10 +110,10 @@ import { goalOfName, shortMachine } from "../session/names"
 import { childrenIndexOf } from "../session/subagents"
 import { back as historyBack, backTarget, EMPTY_HISTORY, forward as historyForward, forwardTarget, visit as historyVisit } from "./history"
 import { SessionPane } from "./SessionPane"
-import { SettingsPage } from "./SettingsPage"
+import { SettingsPage, settingsSectionLabel } from "./SettingsPage"
 import { Sidebar } from "./Sidebar"
 import { stripInsetOf, windowInsetOf } from "./window-chrome"
-import { prRowsOf, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
+import { PHONE_SIDEBAR_ROW_BUDGET, prRowsOf, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
 import {
   ARCHIVE_TAB,
   decodeTab,
@@ -124,6 +124,7 @@ import {
   pageTab,
   sessionTab,
   SETTINGS_TAB,
+  settingsTab,
   tabIsLive,
 } from "./tab-id"
 import { useArchive } from "./use-archive"
@@ -170,6 +171,9 @@ export type ShellProps = {
       /** A subagent card carried to a pane's edge (G22b): the shell's drag. */
       readonly onDragSession: (id: string, event: { readonly button: number; readonly pointerId: number; readonly clientX: number; readonly clientY: number; preventDefault: () => void }, card: { readonly label: string; readonly state: LifeState }) => void
       readonly sheet: SheetFacts
+      /** A shell's attachment state (G8, ledger 247): 'failed' turns the
+       *  tab's dot and the header's word red 'lost'. */
+      readonly onTerminalState: (status: "connecting" | "ready" | "closed" | "failed") => void
     },
   ) => ReactNode
   /** A page tab let go past the window's edge: a window of its own. */
@@ -445,6 +449,8 @@ export function Shell({
   const [inboxMenu, setInboxMenu] = useState<{ readonly item: TendInboxItem; readonly at: { readonly x: number; readonly y: number } } | null>(null)
   /* The section Settings opens on (the sidebar's machines press). */
   const [settingsSection, setSettingsSection] = useState<"machines" | null>(null)
+  /* Shells whose attachment failed (G8, ledger 247). */
+  const [lostTerminals, setLostTerminals] = useState<ReadonlySet<string>>(new Set())
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const [renameRequests, setRenameRequests] = useState<Readonly<Record<string, number>>>({})
   /* ⌘K 'New worker…' and Delegate… from a shape open the page's intake
@@ -991,7 +997,7 @@ export function Shell({
           label: session.displayName.length > 0 ? goalOfName(session.displayName) : session.id,
           /* A shell (no conversation) is a terminal tab (page 5 G7). */
           kind: tabRef.kind === "terminal" || session.conversation === undefined ? "term" : "session",
-          state: sessionState(session),
+          state: lostTerminals.has(session.id) ? "lost" : sessionState(session),
         }
       }
       case "page": {
@@ -1020,7 +1026,7 @@ export function Shell({
       case "archive":
         return { label: "Archive", kind: "archive" }
       case "settings":
-        return { label: "Settings", kind: "settings" }
+        return { label: tabRef.section === undefined ? "Settings" : settingsSectionLabel(tabRef.section), kind: "settings" }
       case "empty":
         return { label: "New tab", kind: "empty" }
     }
@@ -1058,6 +1064,7 @@ export function Shell({
             context={context}
             contexts={contexts}
             detached={detached}
+            lost={lostTerminals.has(session.id)}
             sheetOpen={sheetOpen(session)}
             {...(chip === undefined ? {} : { link: { board: chip.board, box: chip.box, title: `${chip.board} › ${chip.words}`, onJump: () => jumpToShape(chip) } })}
             {...(parent === undefined ? {} : { parent: { name: parent.displayName.length > 0 ? goalOfName(parent.displayName) : parent.id, onJump: () => openTab(sessionTab(parent.id), "replace", path) } })}
@@ -1083,6 +1090,14 @@ export function Shell({
                   if (fixed !== undefined || onePane) return
                   drag.begin(event, { tabId: sessionTab(id), label: card.label, state: card.state })
                 },
+                onTerminalState: (status) =>
+                  setLostTerminals((held) => {
+                    if ((status === "failed") === held.has(session.id)) return held
+                    const next = new Set(held)
+                    if (status === "failed") next.add(session.id)
+                    else next.delete(session.id)
+                    return next
+                  }),
                 sheet: {
                   ...(detached
                     ? {
@@ -1175,6 +1190,9 @@ export function Shell({
         return (
           <SettingsPage
             key={settingsSection ?? "settings"}
+            /* The phone: a section is a tab of its own (ledger 252), so ‹ walks
+               back to the index like every other page. */
+            {...(phone ? { section: tabRef.section ?? null, onSection: (section) => openTab(section === null ? SETTINGS_TAB : settingsTab(section), "replace", path) } : {})}
             client={client}
             settings={state.settings}
             pins={snapshot?.machinePins ?? []}
@@ -1296,6 +1314,7 @@ export function Shell({
     folded: preferences.collapsedContextIds,
     expanded,
     detachedSessionIds,
+    ...(phone ? { budget: PHONE_SIDEBAR_ROW_BUDGET } : {}),
   })
   const machines = new Set([...machinePins.values()].map((pin) => pin.pinned)).size
   const openRow = (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => {
@@ -1406,6 +1425,7 @@ export function Shell({
         resting: !session.alive,
         hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
         detached: detachedSessionIds.has(sessionId),
+        phone,
       },
       {
         rename: closing(() => {

@@ -24,6 +24,7 @@ type RosterWorker = {
   readonly state: string
   readonly createdAt?: string
   readonly outcome?: { readonly at: string; readonly summary: string }
+  readonly launch?: { readonly model?: string }
 }
 
 export type SubagentFacts = {
@@ -38,6 +39,9 @@ export type SubagentFacts = {
   readonly returned?: string
   /** The child's own session, when it is on the snapshot. */
   readonly session?: TendBoardSession
+  /** The model on the child's conversation (what the crumb prints, ledger
+   *  248); the roster's launch model until the wire carries it. */
+  readonly model?: string
 }
 
 const isWorker = (value: unknown): value is RosterWorker =>
@@ -75,6 +79,7 @@ const WORD: Readonly<Record<LifeState, string>> = {
   resting: "resting",
   gone: "gone",
   broken: "failed",
+  lost: "lost",
 }
 
 /** The children delegated by `parentSessionId`: the roster's rows (they
@@ -98,6 +103,7 @@ export const childrenOf = (
         const state = stateOf(worker, session)
         const named = session !== undefined && session.displayName.length > 0 ? goalOfName(session.displayName) : worker.goal
         const hand = session?.conversation?.statusLine
+        const model = session?.conversation?.model ?? worker.launch?.model
         return [
           {
             slot: worker.slot,
@@ -109,6 +115,7 @@ export const childrenOf = (
             ...(hand === undefined || hand.length === 0 ? {} : { hand }),
             ...(worker.outcome === undefined ? {} : { returned: worker.outcome.summary }),
             ...(session === undefined ? {} : { session }),
+            ...(model === undefined ? {} : { model }),
           },
         ]
       })
@@ -126,6 +133,7 @@ export const childrenOf = (
         age: ageOf(session.createdAt, now),
         ...(hand === undefined || hand.length === 0 ? {} : { hand }),
         session,
+        ...(session.conversation?.model === undefined ? {} : { model: session.conversation.model }),
       },
     ]
   })

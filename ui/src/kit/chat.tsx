@@ -134,7 +134,7 @@ export function UserTurn({
       <div className="flex max-w-[88%] flex-col items-end">
         <div
           className={cx(
-            "rounded-pane bg-paper-deep px-3 py-2 text-prose leading-[1.5] text-ink",
+            "rounded-pane bg-paper-deep px-3 py-2 text-prose leading-[1.5] text-ink phone:text-[15px]",
             pending && "opacity-60",
           )}
         >
@@ -151,7 +151,7 @@ export function UserTurn({
 }
 
 export function Prose({ children }: { readonly children: ReactNode }) {
-  return <p className="my-2 text-prose text-ink">{children}</p>
+  return <p className="my-2 text-prose text-ink phone:text-[15px]">{children}</p>
 }
 
 /** An answer the agent offers: press it to answer. The 16px circle is the
@@ -261,6 +261,7 @@ export function Composer({
   onPaste,
   padding = "px-4 pb-[6px] pt-2",
   phone,
+  bare,
 }: {
   /** 'Message…' everywhere; 'Answer, or steer…' while the session needs
    *  you; 'Steer <child>…' on a subagent's own line (h3). */
@@ -306,6 +307,8 @@ export function Composer({
    *  send — with the model and thinking chips under it; the OS keyboard
    *  pushes it up (the root reads dvh). */
   readonly phone?: boolean
+  /** The sheet's chat drawer (M5, ledger 245): the pill alone, no print line. */
+  readonly bare?: boolean
 }) {
   const [draft, setDraft] = useState("")
   const text = value ?? draft
@@ -336,7 +339,7 @@ export function Composer({
             }}
             onKeyDownCapture={onKeyDown ?? defaultKeys}
             onPaste={onPaste}
-            className="block max-h-[40vh] min-w-0 flex-1 resize-none border-0 bg-transparent p-0 py-[10px] font-sans text-[15px] leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint"
+            className="block max-h-[40vh] min-w-0 flex-1 resize-none border-0 bg-transparent p-0 py-[9px] font-sans text-[15px] leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint"
           />
           <IconButton name="paperclip" label="Attach" size={18} box={40} onClick={onAttach} disabled={disabled} />
           {primary === undefined ? (
@@ -355,6 +358,7 @@ export function Composer({
             </Press>
           )}
         </div>
+        {bare ? <div className="h-2" /> : (
         <div className="relative flex h-[34px] items-center gap-[6px] px-1 text-note text-faint" data-print-line="">
           <Press kind="ghost" size="sm" onClick={onModel} className={cx(modelOpen && "bg-selected")} title="Model">
             {model}
@@ -377,6 +381,7 @@ export function Composer({
             </>
           )}
         </div>
+        )}
       </div>
     )
   }

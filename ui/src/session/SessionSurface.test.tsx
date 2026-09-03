@@ -8,6 +8,7 @@
  */
 
 import "../test-dom"
+import { setScreenWidth } from "../test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
@@ -43,9 +44,17 @@ type Snapshot = Record<string, unknown>
 type StreamHandlers = Parameters<TendChatPort["subscribe"]>[1]
 
 /** A stream that says hello and snapshots once; the verbs are recorded. */
+/** The stream's subscribers, so a test can push a later snapshot. */
+let pushSnapshot: (id: string, state: Snapshot) => void = () => {}
+
 const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: unknown[]; forks: string[]; aborts: number }, byId: Readonly<Record<string, Snapshot>> = {}): TendChatPort => {
   const drafts = new Map<string, string>()
   const subscribers = new Set<{ readonly id: string; readonly handlers: StreamHandlers }>()
+  pushSnapshot = (id, state) => {
+    for (const subscriber of subscribers) {
+      if (subscriber.id === id) subscriber.handlers.onLine({ kind: "snapshot", state: { epoch: 1, model: { name: "Kimi K3" }, thinkingLevel: "high", draft: "", ...state } })
+    }
+  }
   const stateFor = (id: string): Snapshot => {
     const base = byId[id] ?? snapshot
     return {
@@ -102,14 +111,14 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void } = {}) => {
+const mount = (snapshot: Snapshot, options: { alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void } } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0 }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context(options.draw)] } },
     { chat: chatPort(snapshot, spoken, options.byId), sessions: { ...neverVerbs, revive: async () => {} } },
   )
   const view = render(
-    <SessionSurface client={client} session={session("s1", options.alive)} context={context(options.draw)} sessions={new Map([session("s1", options.alive), ...(options.also ?? [])].map((entry) => [entry.id, entry]))} now={() => Date.parse("2026-09-03T12:00:00Z")} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} />,
+    <SessionSurface client={client} session={session("s1", options.alive)} context={context(options.draw)} sessions={new Map([session("s1", options.alive), ...(options.also ?? [])].map((entry) => [entry.id, entry]))} now={() => Date.parse("2026-09-03T12:00:00Z")} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} />,
   )
   return { view, spoken, client }
 }
@@ -322,5 +331,45 @@ describe("the transcript", () => {
     /* The card stands after 'Delegated.', at the transcript's end. */
     const delegated = await view.findByText("Delegated.")
     expect(delegated.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+describe("the sheet's chat drawer (page 3 M5, ledger 257)", () => {
+  test("closed, it counts what arrived since — never the transcript it opened on; open, it counts nothing", async () => {
+    const { view } = mount({ status: "idle", revision: 1, messages: [{ role: "user", content: "first" }] }, { drawer: { open: false, onToggle: () => {} } })
+    await waitFor(() => expect(view.getByRole("button", { name: "Open the transcript" })).toBeDefined())
+    /* The transcript is hidden while the drawer is closed, but it is in the tree. */
+    await waitFor(() => expect(view.getByText("first")).toBeDefined())
+    expect(view.queryByText(/new$/)).toBeNull()
+    pushSnapshot("s1", { status: "idle", revision: 2, messages: [{ role: "user", content: "first" }, { role: "assistant", content: [{ type: "text", text: "second" }] }] })
+    await waitFor(() => expect(view.getByText("1 new")).toBeDefined())
+    cleanup()
+    const open = mount({ status: "idle", revision: 1, messages: [{ role: "user", content: "first" }] }, { drawer: { open: true, onToggle: () => {} } })
+    await waitFor(() => expect(open.view.getByRole("button", { name: "Close the transcript" })).toBeDefined())
+    pushSnapshot("s1", { status: "idle", revision: 2, messages: [{ role: "user", content: "first" }, { role: "user", content: "again" }] })
+    await waitFor(() => expect(open.view.getByText("again")).toBeDefined())
+    expect(open.view.queryByText(/new$/)).toBeNull()
+  })
+
+  test("the drawer's composer is the pill alone — no print line (ledger 245)", async () => {
+    setScreenWidth(390)
+    try {
+      const { view } = mount({ status: "idle", messages: [] }, { drawer: { open: false, onToggle: () => {} } })
+      await waitFor(() => expect(view.getByRole("textbox", { name: "Message" })).toBeDefined())
+      expect(view.container.querySelector("[data-phone-composer]")).not.toBeNull()
+      expect(view.container.querySelector("[data-print-line]")).toBeNull()
+    } finally {
+      setScreenWidth(1440)
+    }
+  })
+})
+
+describe("a resting session (h8, ledger 255)", () => {
+  test("an empty durable record resolves the skeleton to the empty read-only transcript with Revive", async () => {
+    const { view } = mount({ status: "idle", messages: [] }, { alive: false })
+    await waitFor(() => expect(view.getByRole("button", { name: "Revive" })).toBeDefined())
+    /* The skeleton stands until the (async) pull answers, then leaves. */
+    await waitFor(() => expect(view.container.querySelector("[aria-label='Loading']")).toBeNull())
+    expect(view.container.querySelector("textarea")).toBeNull()
   })
 })

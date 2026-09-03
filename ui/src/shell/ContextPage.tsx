@@ -269,7 +269,7 @@ export function ContextPage({
           ref={setHost}
           data-look="worded"
           data-title-actions-for={context.id}
-          className="flex h-[52px] flex-none items-center gap-2 border-b border-line px-4 empty:hidden [&_input]:h-9 [&_input]:text-[14px]"
+          className="flex flex-none items-center gap-2 px-4 pt-[10px] empty:hidden"
         />
       ) : null}
       {/* h8: the frame is ONE banner row under the header, never a red

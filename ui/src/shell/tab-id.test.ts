@@ -10,12 +10,21 @@ import {
   pageTab,
   sessionTab,
   SETTINGS_TAB,
+  settingsTab,
   tabIsLive,
   terminalTab,
   type TabRef,
 } from "./tab-id"
 
 describe("tab ids", () => {
+  test("a Settings section is a tab of its own (G16, ledger 252); the bare page stays 'p:settings'", () => {
+    expect(settingsTab("appearance")).toBe("p:settings/appearance")
+    expect(decodeTab("p:settings/appearance")).toEqual({ kind: "settings", section: "appearance" })
+    expect(encodeTab({ kind: "settings", section: "machines" })).toBe("p:settings/machines")
+    expect(decodeTab(SETTINGS_TAB)).toEqual({ kind: "settings" })
+    expect(tabIsLive("p:settings/phone", { contextIds: new Set(), sessionIds: new Set() })).toBe(true)
+  })
+
   test("every kind round-trips through its string", () => {
     const refs: readonly TabRef[] = [
       { kind: "session", sessionId: "sess-1" },

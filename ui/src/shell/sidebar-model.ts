@@ -20,6 +20,8 @@ import { ageOf, childrenIndexOf } from "../session/subagents"
 import { deskTab, sessionTab } from "./tab-id"
 
 export const SIDEBAR_ROW_BUDGET = 6
+/** h2: 'up to 6 top-level rows on desktop, 4 on phone' (M2, ledger 243). */
+export const PHONE_SIDEBAR_ROW_BUDGET = 4
 
 export type SidebarRowModel = {
   /** The tab the row opens. */
@@ -78,6 +80,7 @@ const STATE_RANK: Readonly<Record<LifeState, number>> = {
   queued: 1,
   returned: 1,
   broken: 1,
+  lost: 1,
   resting: 2,
   gone: 2,
 }

@@ -1578,6 +1578,7 @@ export function TendApp({
                 }
                 contexts={snapshot?.contexts ?? []}
                 onOpenSession={facts.onOpenSession}
+                onTerminalState={facts.onTerminalState}
                 {...(detachedWindowPort() === null ? {} : { onCarryOutBoard: detachBoard })}
                 visible={appVisible}
                 renderChat={(chatClassName, drawer) => (

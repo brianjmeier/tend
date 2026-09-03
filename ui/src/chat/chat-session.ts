@@ -1207,14 +1207,23 @@ export const createChatController = (
         notice("error", error instanceof Error ? error.message : "the transcript could not be read")
         return undefined
       })
-      if (stopped || answer === undefined) return
+      if (stopped) return
       /* A live snapshot outranks a seed that resolved late. */
       if (confirmed.length > 0 || lastRevision !== -1) return
       const record = (answer ?? {}) as {
         items?: unknown[]
       } & ConversationSnapshot
-      if (!Array.isArray(record.items) || record.items.length === 0) return
-      applySnapshot({ ...record, messages: record.items })
+      if (Array.isArray(record.items) && record.items.length > 0) {
+        applySnapshot({ ...record, messages: record.items })
+        return
+      }
+      /* Nothing on the record (or none readable): the pull has answered,
+         so the skeleton resolves to the empty read-only transcript (h8,
+         ledger 255) instead of standing for ever on 'connecting'. */
+      if (model.connection === "connecting") {
+        model = { ...model, connection: "live" }
+        publish()
+      }
     },
     notify: (tone, message) => {
       notice(tone, message)

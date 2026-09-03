@@ -137,6 +137,7 @@ export function TerminalAttachmentPanel({
   visible,
   machine,
   onTerminated,
+  onStateChange,
 }: {
   readonly client: TendClientPort
   readonly attachmentId: string
@@ -145,6 +146,9 @@ export function TerminalAttachmentPanel({
   /** The machine the shell runs on — the banner names it. */
   readonly machine?: string
   readonly onTerminated: () => void
+  /** The attachment's state as it moves — the shell lifts 'failed' into
+   *  the tab's dot and the header's word (G8, ledger 247). */
+  readonly onStateChange?: (status: TerminalAttachmentState["status"]) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<Terminal | null>(null)
@@ -153,6 +157,8 @@ export function TerminalAttachmentPanel({
   visibleRef.current = visible
   const onTerminatedRef = useRef(onTerminated)
   onTerminatedRef.current = onTerminated
+  const onStateChangeRef = useRef(onStateChange)
+  onStateChangeRef.current = onStateChange
   const [state, setState] = useState<TerminalAttachmentState>({
     status: "connecting",
   })
@@ -190,6 +196,7 @@ export function TerminalAttachmentPanel({
       onStateChange: (nextState) => {
         if (disposed) return
         setState(nextState)
+        onStateChangeRef.current?.(nextState.status)
         if (
           !terminationSuppressed &&
           (nextState.status === "closed" || nextState.status === "failed")

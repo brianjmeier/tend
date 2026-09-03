@@ -316,7 +316,13 @@
 /* ——— the screen's width rules (screen.ts, ledger 178): one component tree
    for desktop, tablet and phone — a utility keyed `phone:` / `tablet:` /
    `touch:` reads the mark `installScreenMark` stamps on <html>, so a row's
-   44px on the phone is the same row's class list, never a second file. ——— */
-@custom-variant phone (&:where(:root[data-phone] *));
-@custom-variant tablet (&:where(:root[data-tablet] *));
-@custom-variant touch (&:where(:root[data-phone] *, :root[data-tablet] *));
+   44px on the phone is the same row's class list, never a second file.
+   `:is()`, never `:where()` (ledger 241): a context view's adopted sheet
+   re-emits the base utilities (`.hidden`, specificity 0,1,0) AFTER this
+   sheet, so a variant has to outrank a bare utility on specificity alone —
+   `.phone\:inline:is(:root[data-phone] *)` weighs (0,3,0) wherever it sits.
+   The view-sheet contract (context-view-styles.test.ts): a view's rules
+   stay at or under (0,2,0) unless they wear the mark themselves. ——— */
+@custom-variant phone (&:is(:root[data-phone] *));
+@custom-variant tablet (&:is(:root[data-tablet] *));
+@custom-variant touch (&:is(:root[data-phone] *, :root[data-tablet] *));

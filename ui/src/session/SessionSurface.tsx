@@ -625,8 +625,7 @@ function Connected({
      extension fact (the glance's statusLine is the `hand` key alone). */
   const childCard = (child: SubagentFacts): ReactNode => {
     const childId = child.sessionId
-    const modelName = child.session?.conversation?.model
-    const chips = modelName === undefined ? [] : [shortModel(modelName)]
+    const chips = child.model === undefined ? [] : [shortModel(child.model)]
     return (
       <SubagentCard
         key={child.slot}
@@ -815,7 +814,7 @@ function Connected({
       <AnnotationContext.Provider value={annotationPort}>
       <div
         ref={scroller}
-        className={cx("min-h-0 flex-1 overflow-y-auto pt-[14px]", phone ? "px-4" : "px-5", drawer !== undefined && !drawer.open && "hidden")}
+        className={cx("min-h-0 flex-1 overflow-y-auto pt-[14px] phone:pt-3", phone ? "px-4" : "px-5", drawer !== undefined && !drawer.open && "hidden")}
         data-transcript=""
         tabIndex={-1}
         onScroll={(event) => {
@@ -884,6 +883,7 @@ function Connected({
           <Composer
             padding="pb-[6px] pt-2"
             phone={phone}
+            bare={drawer !== undefined}
             textareaRef={textarea}
             placeholder={placeholderOf({ needsYou })}
             value={draft}

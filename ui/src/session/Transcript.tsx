@@ -370,7 +370,7 @@ export function Ask({
         if (next !== focused) setFocused(next)
       }}
     >
-      {ask.title === null ? null : <p className="my-2 text-prose font-medium text-ink">{ask.title}</p>}
+      {ask.title === null ? null : <p className="my-2 text-prose font-medium text-ink phone:text-[15px]">{ask.title}</p>}
       {ask.message === null ? null : <Markdown text={ask.message} />}
       {ask.cards.map((card, index) => (
         <span

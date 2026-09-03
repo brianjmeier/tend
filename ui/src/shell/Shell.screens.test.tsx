@@ -12,11 +12,11 @@ import "../test-dom"
 import { setScreenWidth } from "../test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within, type RenderResult } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor, within, type RenderResult } from "@testing-library/react"
 
 import { TendApp } from "../App"
 import { readBoardPreferences, reloadBoardPreferences } from "../board-preferences"
-import { createFakeTendClient, type TendBoardContext, type TendBoardSession, type TendClientState } from "../client"
+import { createFakeTendClient, type TendAttachmentPort, type TendBoardContext, type TendBoardSession, type TendClientState } from "../client"
 
 afterEach(cleanup)
 afterEach(() => {
@@ -167,5 +167,91 @@ describe("the pane's trail (G21)", () => {
     expect(stripBack().disabled).toBe(true)
     const tree = readBoardPreferences().workspace?.tree
     expect(tree?.kind === "tile" ? tree.history : null).toEqual({ entries: ["workers", "s:w1", "s:w2"], at: 0 })
+  })
+})
+
+/* The browser's own event class (happy-dom refuses bun's global Event). */
+const popstate = (state: unknown): Event => Object.assign(new window.Event("popstate"), { state })
+
+describe("the phone's mirrors and budgets (slice 5 review, ledger 243 / 247 / 252 / 257)", () => {
+  test("every step is pushed into the browser's history with the shell's stamp; a pop walks the trail back to Home", async () => {
+    setScreenWidth(390)
+    const pushed: unknown[] = []
+    /* happy-dom's history methods are accessor-defined: a plain assignment
+       is swallowed, so the spy is defined onto the object. */
+    const prototype = Object.getPrototypeOf(window.history) as Record<string, unknown>
+    const original = Object.getOwnPropertyDescriptor(prototype, "pushState")
+    Object.defineProperty(prototype, "pushState", { configurable: true, writable: true, value: (state: unknown) => void pushed.push(state) })
+    try {
+      const view = mount()
+      fireEvent.click(rowOf(view, "Extract Sprint"))
+      expect(pushed).toHaveLength(1)
+      const first = pushed[0] as { readonly tend: number; readonly shell: string }
+      expect(first.tend).toBe(1)
+      expect(typeof first.shell).toBe("string")
+      /* The browser went back one entry (index 0): the shell lands on Home. */
+      window.dispatchEvent(popstate({ tend: 0, shell: first.shell }))
+      await waitFor(() => expect(home(view)).not.toBeNull())
+      /* A pop carrying another shell's stamp reads as the trail's start. */
+      fireEvent.click(rowOf(view, "Assess Deadline"))
+      expect(pushed).toHaveLength(2)
+      window.dispatchEvent(popstate({ tend: 7, shell: "someone-else" }))
+      await waitFor(() => expect(home(view)).not.toBeNull())
+    } finally {
+      if (original !== undefined) Object.defineProperty(prototype, "pushState", original)
+    }
+  })
+
+  test("Home shows four top-level rows and '+ N more' on the phone (h2, M2), six on the desktop", () => {
+    const many = context("workers", "Workers", ["a", "b", "c", "d", "e", "f"].map((id) => session(id, `Goal ${id}`)))
+    const state: TendClientState = { ...world(), snapshot: { ...world().snapshot!, contexts: [many] } }
+    setScreenWidth(390)
+    const phone = render(<TendApp client={createFakeTendClient(state)} />)
+    expect(phone.queryByRole("button", { name: /^Goal d/ })).toBeDefined()
+    expect(phone.queryByRole("button", { name: /^Goal e/ })).toBeNull()
+    expect(phone.getByRole("button", { name: "+ 2 more" })).toBeDefined()
+    cleanup()
+    setScreenWidth(1440)
+    const desktop = render(<TendApp client={createFakeTendClient(state)} />)
+    expect(desktop.getByRole("button", { name: /^Goal f/ })).toBeDefined()
+    expect(desktop.queryByRole("button", { name: /more$/ })).toBeNull()
+  })
+
+  test("a Settings section is a tab on the trail: the index, a section under its bar, ‹ back to the index (G16)", () => {
+    setScreenWidth(390)
+    const view = mount()
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    expect(readBoardPreferences().workspace?.active).toBe("p:settings")
+    expect(view.container.querySelector("[data-settings-index]")).not.toBeNull()
+    fireEvent.click(view.getByRole("button", { name: /^Appearance/ }))
+    expect(readBoardPreferences().workspace?.active).toBe("p:settings/appearance")
+    expect(header(view).textContent).toContain("Appearance")
+    expect(view.container.querySelector("[data-settings-section='appearance']")).not.toBeNull()
+    fireEvent.click(back(view))
+    expect(readBoardPreferences().workspace?.active).toBe("p:settings")
+    expect(view.container.querySelector("[data-settings-index]")).not.toBeNull()
+  })
+
+  test("a shell whose attach fails wears red 'lost' on its tab and header, over the kept scrollback (G8, ledger 247)", async () => {
+    setScreenWidth(1440)
+    const shell: TendBoardSession = { ...session("sh1", "Shell"), conversation: undefined } as unknown as TendBoardSession
+    const { conversation: _gone, ...bare } = shell
+    const state: TendClientState = { ...world(), snapshot: { ...world().snapshot!, contexts: [context("shells", "Shells", [bare as TendBoardSession])] } }
+    const lostPort: TendAttachmentPort = {
+      attach: async ({ onEvent }) => {
+        onEvent({ kind: "chunk", bytes: [...new TextEncoder().encode("$ tail -f log")] })
+        onEvent({ kind: "failed", issue: { code: "attachment-unavailable", message: "The relay closed." } })
+      },
+      write: async () => {},
+      resize: async () => {},
+      detach: async () => {},
+    }
+    const view = render(<TendApp client={createFakeTendClient(state, { attachment: lostPort })} />)
+    fireEvent.click(rowOf(view, "Shell"))
+    await waitFor(() => expect(view.getByRole("alert").textContent).toContain("attach failed"))
+    const tab = view.container.querySelector("[data-tab-id='s:sh1']") as HTMLElement
+    expect(tab.querySelector("[data-state]")?.getAttribute("data-state")).toBe("lost")
+    expect(within(header(view)).getByText("lost")).toBeDefined()
+    expect(view.getByRole("log", { name: "Live session terminal" }).className).toContain("opacity-50")
   })
 })

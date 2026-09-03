@@ -4,8 +4,10 @@
  * Pure: the board and the panes go in, rows with what they run come out.
  */
 
-import type { IconName, LifeState } from "../kit"
+import { STATE_WORD, type IconName, type LifeState } from "../kit"
 import type { TendBoardContext } from "../client"
+import { goalOfName } from "../session/names"
+import { ageOf } from "../session/subagents"
 import type { SplitEdge } from "../workspace-layout"
 import { addVerbOf, contextIcon, primaryActionOf, prName, prRowsOf, sessionState } from "./sidebar-model"
 import {
@@ -40,6 +42,9 @@ export type PaletteEntry = {
   readonly state?: LifeState
   /** Words the row also answers to (page 1: 'split' lists Move to pane). */
   readonly keywords?: readonly string[]
+  /** A verb with nothing to do right now stays printed, dimmed, its sub the
+   *  reason (ledger 249) — never a row that comes and goes. */
+  readonly disabled?: boolean
   readonly run: PaletteRun
 }
 
@@ -56,6 +61,8 @@ export type PaletteWorld = {
   readonly focused: number
   /** Contexts with a version waiting to load. */
   readonly pending: number
+  /** The clock the ages read against (ledger 254). */
+  readonly now?: number
 }
 
 const ROWS_PER_SECTION = 12
@@ -120,22 +127,28 @@ export const paletteSections = (
     { id: "save-home", icon: "home", label: "Save layout as Home", sub: "the panes as they stand", run: { kind: "save-home" } },
     { id: "home-layout", icon: "home", label: "Home layout", sub: "the saved panes", run: { kind: "home-layout" } },
     { id: "add-context", icon: "plus", label: "Add a context", run: { kind: "add-context" } },
-    ...(world.pending > 0
-      ? [{ id: "reload", icon: "refresh" as const, label: "Reload contexts", sub: `${world.pending} outdated`, kbd: "⌘⇧R", run: { kind: "reload" as const } }]
-      : []),
+    world.pending > 0
+      ? { id: "reload", icon: "refresh" as const, label: "Reload contexts", sub: `${world.pending} outdated`, kbd: "⌘⇧R", run: { kind: "reload" as const } }
+      : { id: "reload", icon: "refresh" as const, label: "Reload contexts", sub: "Every context is current", kbd: "⌘⇧R", disabled: true, run: { kind: "reload" as const } },
     { id: "archive", icon: "archive", label: "Restore from archive", run: { kind: "open", tab: ARCHIVE_TAB } },
     { id: "settings", icon: "settings", label: "Settings", kbd: "⌘,", run: { kind: "open", tab: SETTINGS_TAB } },
   ]
   const sessions: PaletteEntry[] = worlds.flatMap(({ context, prs }) =>
     prs === null
-      ? context.sessions.map((session) => ({
-          id: `session-${session.id}`,
-          icon: "leaf" as const,
-          label: session.displayName.length > 0 ? session.displayName : session.id,
-          sub: context.title,
-          state: sessionState(session),
-          run: { kind: "open" as const, tab: sessionTab(session.id) },
-        }))
+      ? context.sessions.map((session) => {
+          /* The goal, never the join key (ledger 84, 248); M6's sub is
+             'Workers · needs you · 41m' (ledger 254). */
+          const state = sessionState(session)
+          const age = session.createdAt === undefined ? undefined : ageOf(session.createdAt, world.now ?? Date.now())
+          return {
+            id: `session-${session.id}`,
+            icon: "leaf" as const,
+            label: session.displayName.length > 0 ? goalOfName(session.displayName) : session.id,
+            sub: [context.title, STATE_WORD[state], age].filter((part) => part !== undefined).join(" · "),
+            state,
+            run: { kind: "open" as const, tab: sessionTab(session.id) },
+          }
+        })
       : [],
   )
   const prs: PaletteEntry[] = worlds.flatMap(({ context, prs: rows }) =>

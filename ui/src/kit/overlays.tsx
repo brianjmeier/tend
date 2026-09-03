@@ -226,7 +226,6 @@ function MenuSheet({ items, title }: { readonly items: readonly MenuItem[]; read
               return (
                 <button key={item.label} type="button" role="menuitem" disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, item.danger ? "text-red" : "text-ink")} onClick={item.onSelect}>
                   <span className="flex-1">{item.label}</span>
-                  {item.kbd === undefined ? null : <Kbd>{item.kbd}</Kbd>}
                   {item.fact === undefined ? null : <span className="font-mono text-[12px] text-faint">{item.fact}</span>}
                 </button>
               )
@@ -329,6 +328,8 @@ export type PaletteRowProps = {
   readonly kbd?: string
   readonly state?: DotState
   readonly selected?: boolean
+  /** Dimmed, and a press does nothing (ledger 249). */
+  readonly disabled?: boolean
   /** The shell's ⌘K rows are 36px with a 15px icon (page 1); the page-2
    *  sheet's 34px with 14; the phone's 52px with 18 and the sub under the
    *  label (page 3 M6). */
@@ -337,15 +338,16 @@ export type PaletteRowProps = {
   readonly onHover?: () => void
 }
 
-export function PaletteRow({ id, icon, label, sub, kbd, state, selected, size = "sheet", onSelect, onHover }: PaletteRowProps) {
+export function PaletteRow({ id, icon, label, sub, kbd, state, selected, disabled, size = "sheet", onSelect, onHover }: PaletteRowProps) {
   if (size === "phone") {
     return (
       <div
         role="option"
         id={id}
         aria-selected={selected === true}
-        className={cx("flex h-[52px] cursor-pointer items-center gap-3 px-4", selected ? "bg-selected" : "bg-transparent")}
-        onClick={onSelect}
+        aria-disabled={disabled || undefined}
+        className={cx("flex h-[52px] cursor-pointer items-center gap-3 px-4", selected ? "bg-selected" : "bg-transparent", disabled && "cursor-default opacity-40")}
+        onClick={disabled ? undefined : onSelect}
       >
         <span className="text-muted">
           <Icon name={icon} size={18} />
@@ -363,12 +365,14 @@ export function PaletteRow({ id, icon, label, sub, kbd, state, selected, size = 
       role="option"
       id={id}
       aria-selected={selected === true}
+      aria-disabled={disabled || undefined}
       className={cx(
         "flex cursor-pointer items-center gap-[10px] rounded-tab px-3",
         size === "shell" ? "h-9" : "h-[34px]",
         selected ? "bg-selected" : "bg-transparent hover:bg-hover",
+        disabled && "cursor-default opacity-40",
       )}
-      onClick={onSelect}
+      onClick={disabled ? undefined : onSelect}
       onPointerMove={onHover}
     >
       <span className="text-muted">

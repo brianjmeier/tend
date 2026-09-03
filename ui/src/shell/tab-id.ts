@@ -19,7 +19,9 @@ export type TabRef =
   /** Home: the palette as a page (rulings 4, G19-C). */
   | { readonly kind: "home" }
   | { readonly kind: "archive" }
-  | { readonly kind: "settings" }
+  /** Settings; on the phone a section is a tab of its own so ‹ returns to
+   *  the index (G16, ledger 252). */
+  | { readonly kind: "settings"; readonly section?: string }
   /** A pane just split, holding nothing yet: its + opens ⌘K 'open here'. */
   | { readonly kind: "empty"; readonly nonce: string }
 
@@ -34,6 +36,7 @@ export const pageTab = (contextId: string): string => contextId
 export const deskTab = (contextId: string, key: string): string =>
   `d:${contextId}/${key}`
 export const emptyTab = (nonce: string): string => `e:${nonce}`
+export const settingsTab = (section: string): string => `${SETTINGS_TAB}/${section}`
 
 export const encodeTab = (ref: TabRef): string => {
   switch (ref.kind) {
@@ -52,7 +55,7 @@ export const encodeTab = (ref: TabRef): string => {
     case "archive":
       return ARCHIVE_TAB
     case "settings":
-      return SETTINGS_TAB
+      return ref.section === undefined ? SETTINGS_TAB : settingsTab(ref.section)
     case "empty":
       return emptyTab(ref.nonce)
   }
@@ -80,6 +83,7 @@ export const decodeTab = (id: string): TabRef => {
       if (rest === "home") return { kind: "home" }
       if (rest === "archive") return { kind: "archive" }
       if (rest === "settings") return { kind: "settings" }
+      if (rest.startsWith("settings/") && rest.length > "settings/".length) return { kind: "settings", section: rest.slice("settings/".length) }
       return { kind: "page", contextId: id }
     default:
       return { kind: "page", contextId: id }

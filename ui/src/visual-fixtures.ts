@@ -808,15 +808,17 @@ const s2SubagentContexts: readonly TendBoardContext[] = s2Contexts.map((entry) =
           ...entry.sessions
             .filter((session) => !session.id.startsWith("c-"))
             .map((session) =>
-              session.id === "w-extract" ? s2Session("w-extract", "Extract Sprint Grooming Action Items", "running") : session,
+              session.id === "w-extract" ? s2Session("w-extract", "Extract Sprint Grooming Action Items", "running", since(2 * 60)) : session,
             ),
           s2Session("c-rank", "rank worker", "running", {
+            ...since(14),
             conversation: { ...conversationGlance("running"), model: "moonshot/Kimi K3", statusLine: "ranking by project now" },
           }),
           s2Session("c-deadline", "deadline worker", "waiting", {
+            ...since(41),
             conversation: { ...conversationGlance("waiting"), model: "moonshot/Kimi K3", statusLine: "two scopes for THE-4335 — which one?" },
           }),
-          s2Session("c-spike", "spike worker", "exited"),
+          s2Session("c-spike", "spike worker", "exited", since(3 * 60)),
         ],
         draw: {
           summary: { live: 2, resting: 0, returned: 1, pending: 0, failed: 0, departed: 0, archived: 0, migratedConversations: 0 },
@@ -878,6 +880,19 @@ const scrollbackAttachment: TendAttachmentPort = {
       const bytes = [...new TextEncoder().encode(SCROLLBACK.join("\r\n"))]
       onEvent({ kind: "chunk", bytes })
     })
+  },
+  write: async () => {},
+  resize: async () => {},
+  detach: async () => {},
+}
+
+/* G8: the scrollback lands, then the attach fails — the banner over the
+   dimmed board, the tab's dot and the word red 'lost' (ledger 247). */
+const lostAttachment: TendAttachmentPort = {
+  attach: async ({ onEvent }) => {
+    const bytes = [...new TextEncoder().encode(SCROLLBACK.join("\r\n"))]
+    onEvent({ kind: "chunk", bytes })
+    onEvent({ kind: "failed", issue: { code: "attachment-unavailable", message: "The relay to dev-brian closed." } })
   },
   write: async () => {},
   resize: async () => {},
@@ -1192,7 +1207,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "shell-subagents-dark": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
   "shell-terminal": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, attachment: scrollbackAttachment },
   "shell-terminal-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, attachment: scrollbackAttachment },
-  "shell-terminal-lost": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
+  "shell-terminal-lost": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, attachment: lostAttachment },
   "shell-presence": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   "shell-presence-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
 }

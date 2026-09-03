@@ -229,7 +229,10 @@ export function ToolStrip({
 }) {
   const phone = companion === "phone"
   const cell = phone ? "w-11 h-11 pt-0" : touch ? "w-10 h-10 pt-0" : "w-[34px] h-9 pt-1"
-  const shown = tools === undefined ? TOOLS : TOOLS.filter(([tool]) => tools.includes(tool))
+  /* The phone's strip is its seven tools and a ⋯ sheet (h7) unless the
+     caller names its own; the desktop's is every tool. */
+  const shownTools = tools ?? (companion === "phone" ? PHONE_STRIP_TOOLS : undefined)
+  const shown = shownTools === undefined ? TOOLS : TOOLS.filter(([tool]) => shownTools.includes(tool))
   const [more, setMore] = useState(false)
   const [alt, setAlt] = useState<ToolName | null>(null)
   const hold = useRef<number | null>(null)

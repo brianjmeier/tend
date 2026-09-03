@@ -25,6 +25,8 @@ export type SessionMenuFacts = {
   readonly resting: boolean
   readonly hasSheet: boolean
   readonly detached: boolean
+  /** The phone (h7): one screen at a time — no splits, no detach. */
+  readonly phone?: boolean
 }
 
 export type SessionMenuVerbs = {
@@ -44,15 +46,19 @@ export const sessionMenuItems = (
   verbs: SessionMenuVerbs,
 ): readonly MenuItem[] => [
   { label: "Rename", kbd: "R", onSelect: verbs.rename },
-  { label: "Split right", kbd: "⌘\\", onSelect: () => verbs.split("right") },
-  { label: "Split down", kbd: "⌘⇧\\", onSelect: () => verbs.split("bottom") },
+  ...(facts.phone === true
+    ? []
+    : [
+        { label: "Split right", kbd: "⌘\\", onSelect: () => verbs.split("right") },
+        { label: "Split down", kbd: "⌘⇧\\", onSelect: () => verbs.split("bottom") },
+      ]),
   { label: facts.detached ? "Bring board back" : "Open board", kbd: "B", onSelect: verbs.board },
   { label: "Move to…", onSelect: verbs.move },
   { label: "Copy session id", onSelect: verbs.copyId },
   { label: "Archive", kbd: "⌘E", onSelect: verbs.archive },
   { label: "Kill", danger: true, onSelect: verbs.kill },
   ...(facts.resting ? [{ label: "Revive", onSelect: verbs.revive }] : []),
-  ...(facts.hasSheet && !facts.detached
+  ...(facts.hasSheet && !facts.detached && facts.phone !== true
     ? [{ label: "Open in a window", onSelect: verbs.openInWindow }]
     : []),
 ]

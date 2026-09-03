@@ -2270,7 +2270,7 @@ export function RegionActions({ children }: { readonly children: ReactNode }) {
   const { titleActions } = useRuntime()
   if (titleActions === undefined || titleActions === null) return null
   return createPortal(
-    <span className="inline-flex items-center gap-3" data-region-actions="">
+    <span className="inline-flex items-center gap-3 phone:flex-1" data-region-actions="">
       {children}
     </span>,
     titleActions,

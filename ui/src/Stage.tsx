@@ -71,7 +71,10 @@ export function Stage({
   visible,
   renderChat,
   sheet: sheetFacts,
+  onTerminalState,
 }: {
+  /** A shell's attachment state, lifted to the shell (G8, ledger 247). */
+  readonly onTerminalState?: (status: "connecting" | "ready" | "closed" | "failed") => void
   /** The Stage 2 session surface (slice 2), handed the chat column's
    *  utilities beside a board and, on the phone's sheet, the drawer it
    *  stands in (page 3 M5); absent, today's ChatPanel draws (the desk). */
@@ -358,6 +361,7 @@ export function Stage({
         machine={session.machine}
         /* The panel prints its own closed state; the stage holds. */
         onTerminated={() => {}}
+        {...(onTerminalState === undefined ? {} : { onStateChange: onTerminalState })}
       />
     </section>
   )

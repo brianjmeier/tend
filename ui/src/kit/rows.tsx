@@ -80,20 +80,22 @@ export function Plate({
       type="button"
       aria-expanded={open}
       className={cx(
-        "mt-2 flex h-7 w-full cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-[10px] text-left text-note font-medium text-muted hover:bg-hover",
-        /* At touch height (page 5 g-q1 lean): 36px, 16px sides, 6px above. */
-        "phone:mt-[6px] phone:h-9 phone:rounded-none phone:px-4",
+        "mt-2 flex h-7 w-full cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-[10px] py-0 text-left text-note font-medium text-muted hover:bg-hover",
+        /* At touch height (page 5 g-q1 lean; M3): 36px, 16px sides, 6px
+           above, the label an uppercase 12/600 eyebrow, the chevron only
+           while folded. */
+        "phone:mt-[6px] phone:h-9 phone:rounded-none phone:px-4 phone:text-[12px] phone:font-semibold phone:uppercase phone:tracking-[0.04em]",
         FOCUS_RING,
         className,
       )}
       onClick={onToggle}
     >
-      <span className="text-faint">
+      <span className={cx("text-faint", open && "phone:hidden")}>
         <Icon name={open ? "chevron_d" : "chevron_r"} size={12} />
       </span>
       {label}
       {count === undefined ? null : (
-        <span className="font-mono text-fact font-normal text-faint">{count}</span>
+        <span className="font-mono text-fact font-normal text-faint phone:text-[11px] phone:normal-case phone:tracking-normal">{count}</span>
       )}
     </button>
   )
@@ -319,7 +321,7 @@ export function PrRow({
           <span className="truncate text-row-title font-medium text-ink phone:text-[14.5px]">{title}</span>
           {chip === undefined ? null : <span className="flex-none">{chip}</span>}
         </div>
-        <div className="truncate text-meta">
+        <div className="truncate text-meta phone:text-[12px]">
           {facts.map((fact, index) => (
             <span key={index}>
               {index > 0 ? <span className="text-faint"> · </span> : null}
@@ -728,7 +730,7 @@ export function SubagentCard({
       data-subagent={name}
       data-state={state}
       className={cx(
-        "group relative my-[6px] w-full max-w-full cursor-pointer select-none rounded-card border bg-surface px-3 pb-[10px] pt-2 text-left hover:bg-hover",
+        "group relative my-[6px] w-full max-w-full cursor-pointer select-none rounded-card border bg-surface px-3 pb-[10px] pt-2 text-left @container hover:bg-hover",
         ring ? "border-accent shadow-[0_0_0_3px_var(--color-accent-wash)]" : "border-line",
         FOCUS_RING,
       )}
@@ -756,7 +758,7 @@ export function SubagentCard({
           {name}
         </span>
         {chips.length === 0 ? null : (
-          <span className="inline-flex flex-none gap-1">
+          <span className="inline-flex flex-none gap-1 @max-[400px]:hidden">
             {chips.map((chip) => (
               <Chip key={chip}>{chip}</Chip>
             ))}
@@ -865,7 +867,7 @@ export function InboxRow({
           <span className={cx("whitespace-nowrap", unread ? "font-semibold" : "font-medium")}>{title}</span>
           <span className="truncate text-muted">{what}</span>
         </div>
-        <div className="text-meta text-faint">{source}</div>
+        <div className="truncate text-meta text-faint">{source}</div>
       </div>
       <span className={cx("flex items-center gap-1 phone:hidden", !hovered && HOVER_VERBS)} onClick={keep}>
         {verbs}

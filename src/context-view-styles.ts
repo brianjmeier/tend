@@ -169,7 +169,18 @@ export const buildContextViewStyles = async (
   const cached = stylesheetCache.get(hash)
   if (cached !== undefined) return { css: cached, hash }
 
-  const input = [themeText, utilitiesText, designSystemText].join("\n")
+  /* The view's sheet lives in the app's own cascade layers (ledger 241):
+     the app compiles `@import "tailwindcss"`, which puts every utility in
+     `@layer utilities`; a view sheet left UNLAYERED would beat every
+     layered rule of the app on any property, whatever its specificity.
+     Inside one shared layer the order is specificity, and the width
+     variants (0,3,0) outrank a re-emitted bare utility (0,1,0). */
+  const input = [
+    "@layer theme, base, components, utilities;",
+    `@layer theme {\n${themeText}\n}`,
+    `@layer utilities {\n${utilitiesText}\n}`,
+    designSystemText,
+  ].join("\n")
   const compiler = await compileStyles(input, { base: "." })
   const css = withoutRootTokens(compiler.build([...tailwindCandidatesFrom(files)]))
 
@@ -193,31 +204,92 @@ export const withoutRootTokens = (css: string): string => {
   let out = ""
   let index = 0
   while (index < css.length) {
-    const open = css.indexOf("{", index)
+    const open = nextBrace(css, index)
     if (open === -1) {
       out += css.slice(index)
       break
     }
-    const selector = css.slice(index, open)
-    const close = matchingBrace(css, open)
     /* The run may open with the closing braces of what came before; the
-       selector proper starts after the last of them. */
-    const head = selector.slice(selector.lastIndexOf("}") + 1)
-    if (/(^|[\s,])(:root|:host)\b/.test(head)) {
-      out += selector.slice(0, selector.lastIndexOf("}") + 1)
+       selector proper starts after the last of them. A `}` written inside a
+       comment is prose, not a brace: the run is read without its comments
+       (ledger 250). */
+    const run = withoutComments(css.slice(index, open))
+    const close = matchingBrace(css, open)
+    const head = run.slice(run.lastIndexOf("}") + 1)
+    if (namesRoot(head)) {
+      out += run.slice(0, run.lastIndexOf("}") + 1)
       index = close + 1
       continue
     }
     /* An at-rule block (@layer, @media) is walked inside, not skipped. */
     if (/^\s*@(layer|media|supports|container)\b/.test(head)) {
-      out += css.slice(index, open + 1)
+      out += run + "{"
       index = open + 1
       continue
     }
-    out += css.slice(index, close + 1)
+    out += run + css.slice(open, close + 1)
     index = close + 1
   }
   return out
+}
+
+const withoutComments = (css: string): string => css.replaceAll(/\/\*[\s\S]*?\*\//g, "")
+
+/**
+ * Whether a selector list addresses the root element itself — `:root`,
+ * `:host`, `:root[data-appearance="dark"]`, `:root, :host` — as opposed to
+ * a descendant rule that merely mentions it, like a width variant's
+ * `.touch\:h-11:is(:root[data-phone] *, :root[data-tablet] *)` (ledger 241:
+ * those must survive; the old `[\s,]:root` test dropped them).
+ */
+const namesRoot = (selectorList: string): boolean => {
+  const members: string[] = []
+  let depth = 0
+  let start = 0
+  for (let at = 0; at < selectorList.length; at += 1) {
+    const character = selectorList[at]
+    if (character === "(" || character === "[") depth += 1
+    else if (character === ")" || character === "]") depth -= 1
+    else if (character === "," && depth === 0) {
+      members.push(selectorList.slice(start, at))
+      start = at + 1
+    }
+  }
+  members.push(selectorList.slice(start))
+  return members.some((member) => {
+    const compound = member.trim()
+    /* A single compound (no combinator at the top level) whose subject is
+       the root: the pseudo-class first, qualifiers after it. */
+    if (!/^:(root|host)\b/.test(compound)) return false
+    let inner = 0
+    for (const character of compound) {
+      if (character === "(" || character === "[") inner += 1
+      else if (character === ")" || character === "]") inner -= 1
+      else if (inner === 0 && /[\s>+~]/.test(character)) return false
+    }
+    return true
+  })
+}
+
+/** The next `{` at or after `from` that opens a block — not one quoted in
+ *  a string or written in a comment. */
+const nextBrace = (css: string, from: number): number => {
+  for (let at = from; at < css.length; at += 1) {
+    const character = css[at]
+    if (character === '"' || character === "'") {
+      at += 1
+      while (at < css.length && css[at] !== character) at += css[at] === "\\" ? 2 : 1
+      continue
+    }
+    if (character === "/" && css[at + 1] === "*") {
+      const end = css.indexOf("*/", at + 2)
+      if (end === -1) return -1
+      at = end + 1
+      continue
+    }
+    if (character === "{") return at
+  }
+  return -1
 }
 
 /** The closing brace of the block opening at `open`; braces inside quoted

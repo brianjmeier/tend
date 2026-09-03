@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { compile } from "tailwindcss"
 
 import { MAXIMUM_CONTEXT_VIEW_BYTES } from "./context-view-surface"
+import { compareSpecificity, rulesOf, selectorsOf, specificityOf, type Specificity } from "./css-specificity"
 import { buildContextViewModule } from "./context-view"
 import {
   buildContextViewStyles,
@@ -306,5 +307,70 @@ describe("context-authored view styles", () => {
         `context view is \\d+ bytes built, and at most ${MAXIMUM_CONTEXT_VIEW_BYTES} cross the daemon socket`,
       ),
     )
+  })
+})
+
+describe("a rule that mentions :root without addressing it survives the token strip (ledger 241)", () => {
+  test("the touch variant's :is(:root[data-phone] *, :root[data-tablet] *) stays; the dark token block goes", () => {
+    const css = [
+      ".touch\\:h-11:is(:root[data-phone] *, :root[data-tablet] *){height:44px}",
+      ':root[data-appearance="dark"]{--color-paper:#111}',
+      ":root, :host{--color-paper:#fff}",
+      ".a :root{color:red}",
+    ].join("")
+    expect(withoutRootTokens(css)).toBe(".touch\\:h-11:is(:root[data-phone] *, :root[data-tablet] *){height:44px}.a :root{color:red}")
+  })
+})
+
+describe("the view-sheet contract (ledger 241): a view's sheet cannot beat the shell's width variants", () => {
+  const MARK = /\[data-(phone|tablet)\]/
+  const VARIANT_WEIGHT: Specificity = [0, 3, 0]
+
+  test("the width variants weigh (0,3,0) through :is(); a view's own rules stay at or under (0,2,0); nothing is !important", async () => {
+    const root = mkdtempSync(join(tmpdir(), "tend-view-contract-"))
+    const contextDirectory = join(root, "contexts", "demo")
+    mkdirSync(contextDirectory, { recursive: true })
+    writeFileSync(
+      join(contextDirectory, "tend.view.tsx"),
+      `export default () => (
+  <section className="hidden phone:inline tablet:flex touch:h-11 hover:bg-hover group-hover:flex data-[open]:hidden aria-[current=page]:bg-selected [&_.xterm]:h-full @max-[320px]:hidden focus-visible:ring-2 disabled:opacity-40 [.board-scroll--focus_&]:hidden">
+    Demo
+  </section>
+)
+`,
+    )
+    const { css } = await buildContextViewStyles(contextDirectory)
+    const rules = rulesOf(css)
+    /* Every rule sits in the app's own layers — an unlayered rule would beat
+       every layered one of the app's whatever its specificity. */
+    expect(rules.length).toBeGreaterThan(5)
+    expect(rules.filter((rule) => rule.layer === null)).toEqual([])
+    expect(new Set(rules.map((rule) => rule.layer))).toEqual(new Set(["utilities", "properties"]))
+    const selectors = rules.map((rule) => rule.selector)
+    const variants = selectors.filter((selector) => MARK.test(selector))
+    expect(variants.length).toBeGreaterThanOrEqual(3)
+    for (const selector of variants) {
+      expect(selector).toContain(":is(")
+      expect(selector).not.toContain(":where(")
+      expect(specificityOf(selector)).toEqual(VARIANT_WEIGHT)
+    }
+    const heaviest = selectors
+      .filter((selector) => !MARK.test(selector))
+      .map((selector) => [selector, specificityOf(selector)] as const)
+      .filter(([, weight]) => compareSpecificity(weight, VARIANT_WEIGHT) >= 0)
+    expect(heaviest).toEqual([])
+    expect(css).not.toContain("!important")
+  })
+
+  test("the specificity reader weighs what the cascade weighs", () => {
+    expect(specificityOf(".hidden")).toEqual([0, 1, 0])
+    expect(specificityOf(".phone\\:inline:is(:root[data-phone] *)")).toEqual([0, 3, 0])
+    expect(specificityOf(".x:where(:root[data-phone] *)")).toEqual([0, 1, 0])
+    expect(specificityOf(".hover\\:bg-hover:hover")).toEqual([0, 2, 0])
+    expect(specificityOf(".group-hover\\:flex:is(:where(.group):hover *)")).toEqual([0, 2, 0])
+    expect(specificityOf(".a::before, #b")).toEqual([1, 0, 0])
+    expect(specificityOf(".board-scroll--focus .x")).toEqual([0, 2, 0])
+    expect(selectorsOf("@layer utilities{.a{color:red}@media (min-width:1px){.b:hover{x:y}}}@keyframes k{from{a:b}}/* .c{} */ .d{}")).toEqual([".a", ".b:hover", ".d"])
+    expect(rulesOf("@layer utilities{.a{color:red}@media (min-width:1px){.b:hover{x:y}}}.d{}").map((rule) => rule.layer)).toEqual(["utilities", "utilities", null])
   })
 })

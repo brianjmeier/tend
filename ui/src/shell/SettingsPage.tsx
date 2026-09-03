@@ -26,6 +26,11 @@ const SECTIONS: ReadonlyArray<readonly [SettingsSection, string, IconName]> = [
   ["keyboard", "Keyboard", "command"],
 ]
 
+/** The tab's label for a section id (ledger 252); the id itself when the
+ *  trail holds a section this build does not know. */
+export const settingsSectionLabel = (section: string): string =>
+  SECTIONS.find(([id]) => id === section)?.[1] ?? section
+
 /** The Keyboard page (page 5 G10): plates Shell · Session · Sheet ·
  *  Composer, kbd chips (two chips for '⌘Z · ⌘⇧Z'). */
 export const KEYS: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, string]>]> = [
@@ -112,6 +117,8 @@ export function SettingsPage({
   phone,
   inset,
   initialSection,
+  section: controlledSection,
+  onSection,
 }: {
   readonly client: TendClientPort
   readonly settings: TendSettings | undefined
@@ -124,10 +131,16 @@ export function SettingsPage({
   readonly inset?: boolean
   /** The section the page opens on (the sidebar's machines press). */
   readonly initialSection?: SettingsSection
+  /** The section as the tab names it (ledger 252): the shell owns the step
+   *  and ‹ walks the trail; absent, the page keeps its own. */
+  readonly section?: string | null
+  readonly onSection?: (section: SettingsSection | null) => void
 }) {
   const [failure, setFailure] = useState<string | null>(null)
   /* The phone starts on the index (null); a pane on the first section. */
-  const [section, setSection] = useState<SettingsSection | null>(initialSection ?? (phone ? null : "appearance"))
+  const [ownSection, setOwnSection] = useState<SettingsSection | null>(initialSection ?? (phone ? null : "appearance"))
+  const section = onSection === undefined ? ownSection : (controlledSection as SettingsSection | null | undefined) ?? null
+  const setSection = onSection ?? setOwnSection
   const save = (next: TendSettings) => {
     setFailure(null)
     void client.updateSettings(next).catch((error: unknown) =>
@@ -284,7 +297,7 @@ export function SettingsPage({
           title={label}
           sub="Settings"
           phone
-          nav={{ back: "Settings", forward: null, onBack: () => setSection(null), onForward: () => {} }}
+          nav={onSection === undefined || nav === undefined ? { back: "Settings", forward: null, onBack: () => setSection(null), onForward: () => {} } : nav}
         />
         <div className="min-h-0 flex-1 overflow-y-auto pt-[6px]" data-settings-section={id}>
           {failure === null ? null : <Banner tone="lost">{failure}</Banner>}

@@ -1,4 +1,4 @@
-import "../ui/src/test-dom"
+import { setScreenWidth } from "../ui/src/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
@@ -224,6 +224,9 @@ describe("the phone's walking skeleton", () => {
     /* The phone entry's two marks: the shell, and the screen read stamped
        for the stylesheet. */
     document.documentElement.dataset.shell = "mobile"
+    /* The phone's width (screen.ts: < 700) — the tests' world is a 1440
+       desktop otherwise (slice 5, one code path). */
+    setScreenWidth(390)
     installScreenMark()
     render(createElement(TendApp, { client }))
 
@@ -272,19 +275,19 @@ describe("the phone's walking skeleton", () => {
     const { client, network } = await openPairedPhone(world, clock.timers)
 
     document.documentElement.dataset.shell = "mobile"
+    /* The phone's width (screen.ts: < 700) — the tests' world is a 1440
+       desktop otherwise (slice 5, one code path). */
+    setScreenWidth(390)
     installScreenMark()
     const view = render(createElement(TendApp, { client }))
-    await waitFor(
-      () => expect(view.getByRole("listitem", { name: "Open Workers" })).toBeDefined(),
-      { timeout: 10_000 },
-    )
-    fireEvent.click(view.getByRole("listitem", { name: "Open Workers" }))
-    await waitFor(() => expect(view.getByRole("main").getAttribute("data-phone-depth")).toBe("1"))
-
+    /* The phone's Home is the sidebar (page 3 M2, one code path): the
+       context's title press opens its page. */
+    await waitFor(() => expect(view.getByRole("button", { name: "Workers" })).toBeDefined(), { timeout: 10_000 })
+    fireEvent.click(view.getByRole("button", { name: "Workers" }))
     const main = view.getByRole("main")
+    await waitFor(() => expect(main.textContent).toContain("worker one"))
     const kill = view.getByRole("button", { name: "Kill worker one" })
     expect(main.textContent).toContain("Workers")
-    expect(main.textContent).toContain("worker one")
 
     await act(async () => {
       network.disconnect()
@@ -297,14 +300,15 @@ describe("the phone's walking skeleton", () => {
       })
     }
 
-    await waitFor(() => expect(view.getByRole("alert").textContent).toContain("Reconnecting"))
-    expect(main.getAttribute("data-phone-depth")).toBe("1")
-    expect(main.textContent).toContain("Workers")
+    /* h8: the last board stays, dimmed and inert, under one banner with
+       Retry — the daemon's sentence is the banner's tooltip. */
+    await waitFor(() => expect(view.getByRole("alert").textContent).toContain("daemon lost"))
+    expect(view.getByRole("alert").getAttribute("title")).toContain("Reconnecting")
+    expect(main.getAttribute("aria-disabled")).toBe("true")
     expect(main.textContent).toContain("worker one")
-    expect(main.hasAttribute("inert")).toBe(true)
+    expect(kill.closest("[inert]")).not.toBeNull()
 
-    const retry = view.getByRole("button", { name: "Retry connection" })
-    expect(kill.closest("[inert]")).toBe(main)
+    const retry = view.getByRole("button", { name: "Retry" })
     expect(retry.closest("[inert]")).toBeNull()
     expect((retry as HTMLButtonElement).disabled).toBe(false)
 
@@ -322,11 +326,9 @@ describe("the phone's walking skeleton", () => {
       expect(postsTo(network.calls, "/v1/session")).toHaveLength(proofsBeforeRetry + 1)
       expect(clock.pending()).toContain(REOPEN_LADDER_MS[0])
     })
-    expect(main.getAttribute("data-phone-depth")).toBe("1")
-    expect(main.textContent).toContain("Workers")
+    expect(main.getAttribute("aria-disabled")).toBe("true")
     expect(main.textContent).toContain("worker one")
-    expect(main.hasAttribute("inert")).toBe(true)
-    expect(view.getByRole("alert").textContent).toContain("Reconnecting")
+    expect(view.getByRole("alert").textContent).toContain("daemon lost")
 
     const proofsBeforeReconnect = postsTo(network.calls, "/v1/session").length
     network.reconnect()
@@ -336,19 +338,20 @@ describe("the phone's walking skeleton", () => {
     await waitFor(() => expect(client.getState().status).toBe("ready"), {
       timeout: 10_000,
     })
-    expect(main.hasAttribute("inert")).toBe(false)
+    expect(main.hasAttribute("aria-disabled")).toBe(false)
     expect(view.queryByRole("alert")).toBeNull()
     expect(main.textContent).toContain("worker one")
     expect(postsTo(network.calls, "/v1/session")).toHaveLength(proofsBeforeReconnect)
 
+    /* Back: the same verb posts, and the snapshot answers it. */
     await act(async () => {
       fireEvent.click(view.getByRole("button", { name: "Kill worker one" }))
     })
-    await waitFor(
-      () => expect(view.queryByRole("button", { name: "Kill worker one" })).toBeNull(),
-      { timeout: 10_000 },
-    )
-    expect(postsTo(network.calls, "/v1/rpc/sessions.kill")).toHaveLength(writesBefore + 1)
+    await waitFor(() => expect(postsTo(network.calls, "/v1/rpc/sessions.kill")).toHaveLength(writesBefore + 1), { timeout: 10_000 })
+    await waitFor(() => {
+      const sessions = client.getState().snapshot?.contexts.flatMap((context) => context.sessions) ?? []
+      expect(sessions.some((candidate) => candidate.displayName === "worker one" && candidate.alive)).toBe(false)
+    }, { timeout: 10_000 })
     expect(postsTo(network.calls, "/v1/pair")).toHaveLength(1)
   }, 40_000)
 })

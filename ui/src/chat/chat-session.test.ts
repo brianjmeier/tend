@@ -748,3 +748,35 @@ describe("queued rows (Brian's ruling)", () => {
     expect(userRows(w).map((row) => row.text)).toEqual(["use that same motivation", "from the phone", "use that same motivation"])
   })
 })
+
+describe("a resting session's seed (h8, ledger 255)", () => {
+  test("an empty record still answers: 'connecting' resolves to the empty read-only transcript", async () => {
+    const w = world({ transcript: () => Promise.resolve({}) })
+    expect(w.controller.getModel().connection).toBe("connecting")
+    await w.controller.seed()
+    w.flush()
+    expect(w.controller.getModel().connection).toBe("live")
+    expect(w.controller.getModel().entries).toEqual([])
+  })
+
+  test("a record that cannot be read answers with the notice, and resolves the same way", async () => {
+    const w = world({ transcript: () => Promise.reject(new Error("the store is gone")) })
+    await w.controller.seed()
+    w.flush()
+    expect(w.controller.getModel().connection).toBe("live")
+    expect(w.controller.getModel().notices.map((notice) => notice.message)).toEqual(["the store is gone"])
+  })
+
+  test("a live snapshot outranks a seed that resolves late", async () => {
+    let answer: () => void = () => {}
+    const w = world({ transcript: () => new Promise((resolve) => (answer = () => resolve({ items: [{ role: "user", content: "old" }] }))) })
+    const seeding = w.controller.seed()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(3, [{ role: "user", content: "now" }]))
+    w.flush()
+    answer()
+    await seeding
+    w.flush()
+    expect(w.controller.getModel().entries.map((entry) => ("text" in entry ? entry.text : ""))).toEqual(["now"])
+  })
+})

@@ -50,6 +50,23 @@ const world = (extra: Partial<PaletteWorld> = {}): PaletteWorld => ({
   ...extra,
 })
 
+const NOW = Date.parse("2026-09-03T12:00:00Z")
+
+describe("a session row (M6, ledger 248 / 254)", () => {
+  test("prints the goal, never the join key; its sub is context · word · age", () => {
+    const named = { ...session("w9", "worker:87bf1234 · Run the shell command"), createdAt: new Date(NOW - 41 * 60_000).toISOString() }
+    const sections = paletteSections("shell command", { ...world(), contexts: [context("workers", "Workers", [named])], now: NOW })
+    const row = sections.find((section) => section.label === "Sessions")?.rows[0]
+    expect(row?.label).toBe("Run the shell command")
+    expect(row?.sub).toBe("Workers · settled · 41m")
+  })
+
+  test("a session without its clock prints context · word", () => {
+    const row = paletteSections("Assess", world()).find((section) => section.label === "Sessions")?.rows[0]
+    expect(row?.sub).toBe("Workers · settled")
+  })
+})
+
 const labels = (sections: ReturnType<typeof paletteSections>) =>
   Object.fromEntries(sections.map((section) => [section.label, section.rows.map((row) => row.label)]))
 
@@ -82,7 +99,10 @@ describe("⌘K's index", () => {
     expect(actions).toEqual(
       expect.arrayContaining(["New worker…", "Open shell…", "New plan…", "Add a context", "Reload contexts", "Restore from archive", "Settings"]),
     )
-    expect(paletteSections("reload", world({ pending: 0 }))).toEqual([])
+    /* Printed on its row with ⌘⇧R at all times (ledger 213, 249): dimmed
+       with the reason while nothing is pending. */
+    const [reload] = paletteSections("reload", world({ pending: 0 }))[0]!.rows
+    expect(reload).toMatchObject({ label: "Reload contexts", kbd: "⌘⇧R", disabled: true, sub: "Every context is current" })
     expect(addVerbOf({ id: "toolwrights", title: "Toolwrights" })).toBe("Send a Toolwright…")
   })
 

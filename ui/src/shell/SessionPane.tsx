@@ -48,6 +48,7 @@ export function SessionPane({
   context,
   contexts,
   detached,
+  lost,
   sheetOpen,
   link,
   parent,
@@ -64,6 +65,8 @@ export function SessionPane({
   readonly contexts: readonly TendBoardContext[]
   /** The sheet is in a window of its own. */
   readonly detached: boolean
+  /** A shell whose attachment failed (G8, ledger 247): the word 'lost'. */
+  readonly lost?: boolean
   /** The sheet is open beside the chat. */
   readonly sheetOpen?: boolean
   /** A board's box stands for this session (page 4): the header chip. */
@@ -94,7 +97,7 @@ export function SessionPane({
   const close = useCallback(() => setMenu("closed"), [])
   useDismiss(menu !== "closed", inside, close)
 
-  const state = sessionState(session)
+  const state = lost ? "lost" : sessionState(session)
   /* The goal, never the join key (h6, h11); the id stays a copy verb away. */
   const name = session.displayName.length > 0 ? goalOfName(session.displayName) : session.id
   /* 'N inside': the children the context's roster hangs under this session. */

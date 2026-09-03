@@ -76,7 +76,7 @@ export function InboxPage({
         {buckets.length === 0 ? <div className="px-3 py-2 text-row-title text-muted">{inboxEmptyLine(filter)}</div> : null}
         {buckets.map((bucket) => (
           <div key={bucket.label}>
-            <Plate label={bucket.label} className="sticky top-0 z-[1] bg-surface" />
+            <Plate label={bucket.label} count={bucket.items.length} className="sticky top-0 z-[1] bg-surface" />
             {bucket.items.map((item) => (
               <InboxRow
                 key={item.id}
