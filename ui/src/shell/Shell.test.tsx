@@ -394,4 +394,30 @@ describe("the sidebar and the panes", () => {
     fireEvent.click(view.getByRole("button", { name: "Retry" }))
     await waitFor(() => expect(retries).toBe(1))
   })
+
+  test("the Inbox: the sidebar chip counts unread, the tab lists the feed, a click opens the target and marks it read", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const state = world()
+    const item = {
+      id: "needs:w2:1",
+      kind: "needs" as const,
+      title: "Assess Deadline",
+      what: "asks: two scopes — which one?",
+      source: "Workers",
+      contextId: "workers",
+      at: new Date().toISOString(),
+      read: false,
+      needsYou: true,
+      target: { kind: "session" as const, id: "w2" },
+    }
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, inbox: { items: [item], unread: 1 } } })
+    const view = render(<TendApp client={client} />)
+    const sidebar = view.getByRole("complementary", { name: "Sidebar" })
+    expect(within(sidebar).getByRole("button", { name: /^Inbox/ }).textContent).toContain("1")
+    fireEvent.click(within(sidebar).getByRole("button", { name: /^Inbox/ }))
+    expect(view.getByText("1 unread · 1 need you")).toBeDefined()
+    fireEvent.click(view.getByText("asks: two scopes — which one?"))
+    await waitFor(() => expect(tabIds(view)).toContain("s:w2"))
+    await waitFor(() => expect(client.getState().snapshot?.inbox?.unread).toBe(0))
+  })
 })

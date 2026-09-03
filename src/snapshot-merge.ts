@@ -11,6 +11,7 @@ import {
   type WireSnapshot,
   cloneContextDefaults,
 } from "./state-document"
+import { cloneInbox, mergeInbox, sameInbox } from "./inbox"
 import {
   duplicateContextMessage,
   machineUnreachableMessage,
@@ -168,16 +169,21 @@ const standingFrame = (
 
 export const createSnapshotMerger = (options: {
   readonly local: SnapshotSource
+  /** The reading daemon's read marks, by item id — applied to every remote
+   *  daemon's inbox items as they are merged (inbox.ts). Absent = none. */
+  readonly readMarks?: () => ReadonlySet<string>
 }): SnapshotMerger => {
   let local = options.local.current()
   /* The merger extends the local writer's clock. Its persisted context stamps
      are therefore already comparable at boot; every later local or remote
      advance is re-minted below after the clocks have diverged. */
   let revision = local.revision
+  const readMarks = options.readMarks ?? (() => new Set<string>())
   let current: WireSnapshot = {
     revision,
     contexts: local.contexts.map(cloneContext),
     machinePins: [],
+    ...(local.inbox === undefined ? {} : { inbox: cloneInbox(local.inbox) }),
   }
   const machines = new Map<string, MachineState>()
   const declaredMachines = new Map<string, string>()
@@ -449,14 +455,20 @@ export const createSnapshotMerger = (options: {
       baselineContextIds,
     )
     const machinePins = projectMachinePins(contexts)
+    const inbox = mergeInbox(
+      local.inbox,
+      [...machines.values()].map((machine) => machine.snapshot?.inbox),
+      readMarks(),
+    )
     if (
       sameContexts(contexts, current.contexts) &&
-      samePins(machinePins, current.machinePins ?? [])
+      samePins(machinePins, current.machinePins ?? []) &&
+      sameInbox(inbox, current.inbox)
     ) {
       return
     }
     revision = nextRevision
-    current = { revision, contexts, machinePins }
+    current = { revision, contexts, machinePins, inbox }
     for (const subscriber of subscribers) subscriber(current)
   }
 

@@ -115,10 +115,18 @@ export type RowProps = {
   /** More verbs for the hover slot, before ⋯ — the same verbs the ⋯ menu
    *  offers, so touch (no hover) loses nothing. */
   readonly verbs?: ReactNode
+  /** The name cell as an inline rename (Enter saves, Esc cancels — h3). */
+  readonly editing?: {
+    readonly value: string
+    readonly onInput: (value: string) => void
+    readonly onCommit: () => void
+    readonly onCancel: () => void
+  }
   readonly onOpen?: () => void
   readonly onRename?: () => void
   readonly onOpenBeside?: () => void
-  readonly onMore?: () => void
+  /** The ⋯: handed the press so a menu can anchor to it. */
+  readonly onMore?: (event: MouseEvent<HTMLButtonElement>) => void
 }
 
 /** A worker row: dot · name · word · hand line · chips · age · hover verbs. */
@@ -135,6 +143,7 @@ export function Row({
   onToggle,
   child,
   verbs,
+  editing,
   onOpen,
   onRename,
   onOpenBeside,
@@ -147,8 +156,9 @@ export function Row({
           "group relative grid h-[38px] grid-cols-[14px_minmax(200px,1.1fr)_110px_minmax(0,1fr)_auto_40px_auto] items-center gap-3 rounded-press border-b border-line pr-2 hover:bg-hover",
           child ? "pl-[34px]" : "pl-3",
           hovered && "bg-hover",
+          onOpen !== undefined && editing === undefined && "cursor-pointer",
         )}
-        onClick={onOpen}
+        onClick={editing === undefined ? onOpen : undefined}
       >
         {child ? (
           <span
@@ -164,8 +174,31 @@ export function Row({
             isQuiet(state) ? "text-muted" : "text-ink",
           )}
         >
-          <span className="truncate">{name}</span>
+          {editing === undefined ? (
+            <span className="truncate">{name}</span>
+          ) : (
+            <input
+              aria-label="Rename"
+              autoFocus
+              className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-row-title font-medium text-ink outline-none"
+              value={editing.value}
+              onInput={(event) => editing.onInput((event.target as HTMLInputElement).value)}
+              onClick={keep}
+              onKeyDownCapture={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault()
+                  editing.onCommit()
+                } else if (event.key === "Escape") {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  editing.onCancel()
+                }
+              }}
+              onBlur={editing.onCancel}
+            />
+          )}
           {inside !== undefined && inside.length > 0 ? (
+
             <button
               type="button"
               aria-expanded={open}
@@ -283,6 +316,27 @@ export function PrRow({
         </Press>
       </span>
       <span className="font-mono text-fact text-faint">{age}</span>
+    </div>
+  )
+}
+
+/** An empty context (h8): icon · one line · the + verb, nothing else. Not
+ *  drawn — ledger. */
+export function EmptyState({
+  icon,
+  children,
+  verb,
+}: {
+  readonly icon: IconName
+  readonly children: ReactNode
+  /** The + verb, when the shell offers one here. */
+  readonly verb?: ReactNode
+}) {
+  return (
+    <div className="flex flex-col items-center gap-2 py-10 text-muted">
+      <Icon name={icon} size={18} className="text-faint" />
+      <div className="text-row-title">{children}</div>
+      {verb === undefined ? null : <div className="mt-1">{verb}</div>}
     </div>
   )
 }

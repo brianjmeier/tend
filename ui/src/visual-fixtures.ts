@@ -22,8 +22,27 @@ import type {
   TendSessionMessage,
   TendSessionVerbsPort,
   TendSettings,
+  TendInbox,
+  TendInboxItem,
 } from "./client"
 import { LOCAL_BUILD_SKEW_ISSUE } from "./tauri-client"
+import { S2_DRAWS } from "./s2-draws.generated"
+
+/* The generated draws are pinned to 2026-09-03T12:00Z; the pages print ages
+   against the clock, so every ISO instant inside them slides to now. */
+const S2_DRAWS_AT = Date.parse("2026-09-03T12:00:00Z")
+const slidTimes = <T,>(value: T, delta: number): T => {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)) {
+    const at = Date.parse(value)
+    return (Number.isNaN(at) ? value : new Date(at + delta).toISOString()) as T
+  }
+  if (Array.isArray(value)) return value.map((each) => slidTimes(each, delta)) as T
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, each]) => [key, slidTimes(each, delta)])) as T
+  }
+  return value
+}
+const s2Draws = slidTimes(S2_DRAWS, Date.now() - S2_DRAWS_AT)
 
 const settings = (appearance: TendSettings["appearance"]): TendSettings => ({
   appearance,
@@ -521,10 +540,19 @@ const s2Session = (
   ...extra,
 })
 
-const s2Pr = (pr: number, title: string) => ({ pr, title })
+/* The contexts' real views, built by `bun run scripts/fixture-views.ts` into
+   ui/public/fixture-views (throwaway, never committed): the harness renders
+   the Workers / Pull requests / … pages the daemon would serve. A missing
+   build falls back to the default interior wearing the failure. */
+const fixtureView = (id: string): Pick<TendBoardContext, "view"> => ({
+  view: { href: `/fixture-views/${id}.js`, fingerprint: `fixture-${id}` },
+})
+export const fetchFixtureView = (href: string): Promise<string> =>
+  fetch(href).then((response) => (response.ok ? response.text() : Promise.reject(new Error(`${href}: ${response.status}`))))
 
 const s2Contexts: readonly TendBoardContext[] = [
-  context("workers", "Workers", [
+  {
+  ...context("workers", "Workers", [
     s2Session("w-demo", "Demo Deep-Link Comment Selection", "idle"),
     s2Session("w-simplify", "Simplify Deep-Linked Comment Selection", "idle"),
     s2Session("w-extract", "Extract Sprint Grooming Action Items", "idle", {
@@ -537,34 +565,28 @@ const s2Contexts: readonly TendBoardContext[] = [
     s2Session("w-previews", "Previews V2 Prototyping Reuse", "running"),
     s2Session("w-assess", "Assess Deadline Notifications Scope", "waiting"),
     s2Session("w-invest", "Investigate Missing Tend Workers", "exited"),
+    /* Extract's background workers (the roster's children, page 1). */
+    s2Session("c-rank", "rank worker", "running", {
+      conversation: { ...conversationGlance("running"), model: "moonshot/Kimi K3", statusLine: "ranking by project now" },
+    }),
+    s2Session("c-deadline", "deadline worker", "waiting", {
+      conversation: { ...conversationGlance("waiting"), model: "moonshot/Kimi K3", statusLine: "two scopes for THE-4335 — which one?" },
+    }),
+    s2Session("c-spike", "spike worker", "exited"),
   ]),
+  /* The roster as the Workers context publishes it (s2-draws.generated.ts). */
+  draw: s2Draws.workers,
+  ...fixtureView("workers"),
+  },
   {
     ...context("prs", "Pull requests", [s2Session("lane-3268", "fix lane · round 3", "running")]),
-    /* The prs view-model's board, as the context publishes it. */
-    draw: {
-      yourCall: [s2Pr(3075, "workspace document registry")],
-      reviewing: [],
-      fixing: [s2Pr(3268, "select deep-linked comment card")],
-      yours: [
-        s2Pr(3119, "ADR-053 notification system"),
-        s2Pr(3080, "canary OpenCode on sandbox Vertex"),
-        s2Pr(3307, "harden mention composer selection"),
-        s2Pr(3141, "pin bun 1.3 in CI"),
-        s2Pr(3131, "registry migrations + RLS on top of #3075"),
-        s2Pr(3129, "ADR approval gate"),
-        s2Pr(3202, "fix lane launch"),
-        s2Pr(3190, "docs: the six verbs"),
-        s2Pr(3188, "prs: plates"),
-        s2Pr(3187, "prs: lanes"),
-      ],
-      market: [s2Pr(3220, "add reset-email deliverability diagnostics"), s2Pr(3303, "least-privilege sandbox-secret access")],
-      draftPrs: [s2Pr(3250, "draft one"), s2Pr(3251, "draft two"), s2Pr(3252, "draft three")],
-      switches: { reviewing: false, fixing: true },
-    },
+    ...fixtureView("prs"),
+    /* The prs view-model's board, as the context publishes it (s2-draws.generated.ts). */
+    draw: s2Draws.prs,
   },
-  context("planner", "Planner", []),
-  context("shells", "Shells", []),
-  context("toolwrights", "Toolwrights", []),
+  { ...context("planner", "Planner", []), ...fixtureView("planner") },
+  { ...context("shells", "Shells", []), ...fixtureView("shells") },
+  { ...context("toolwrights", "Toolwrights", []), ...fixtureView("toolwrights") },
 ]
 
 /* The drawn conversations (page 1 Main and Subagents), one stream per
@@ -724,9 +746,11 @@ const s2SubagentContexts: readonly TendBoardContext[] = s2Contexts.map((entry) =
     : {
         ...entry,
         sessions: [
-          ...entry.sessions.map((session) =>
-            session.id === "w-extract" ? s2Session("w-extract", "Extract Sprint Grooming Action Items", "running") : session,
-          ),
+          ...entry.sessions
+            .filter((session) => !session.id.startsWith("c-"))
+            .map((session) =>
+              session.id === "w-extract" ? s2Session("w-extract", "Extract Sprint Grooming Action Items", "running") : session,
+            ),
           s2Session("c-rank", "rank worker", "running", {
             conversation: { ...conversationGlance("running"), model: "moonshot/Kimi K3", statusLine: "ranking by project now" },
           }),
@@ -770,14 +794,56 @@ const s2Pins: readonly TendBoardMachinePin[] = [
   { contextId: "toolwrights", pinned: "local", declared: "local" },
 ]
 
+const FIXTURE_NOW = Date.now()
+
 const ready = (
   contexts: readonly TendBoardContext[],
   appearance: TendSettings["appearance"] = "light",
   machinePins: readonly TendBoardMachinePin[] = [],
+  inbox?: TendInbox,
 ): TendClientState => ({
   status: "ready",
   settings: settings(appearance),
-  snapshot: { revision: 7, contexts, machinePins },
+  snapshot: { revision: 7, contexts, machinePins, ...(inbox === undefined ? {} : { inbox }) },
+})
+
+/* Page 1 Inbox (gen_inbox.py): 5 unread · 2 need you, Today and Earlier. */
+const ago = (minutes: number): string => new Date(FIXTURE_NOW - minutes * 60_000).toISOString()
+const inboxItem = (
+  id: string,
+  kind: TendInboxItem["kind"],
+  title: string,
+  what: string,
+  source: string,
+  minutesAgo: number,
+  target: TendInboxItem["target"],
+  read = false,
+): TendInboxItem => ({
+  id,
+  kind,
+  title,
+  what,
+  source,
+  contextId: target.kind === "session" ? "workers" : target.contextId,
+  at: ago(minutesAgo),
+  read,
+  needsYou: kind === "needs" || kind === "pr",
+  target,
+})
+const s2Inbox: TendInbox = {
+  items: [
+    inboxItem("needs:c-deadline:1", "needs", "deadline worker", "asks: two scopes for THE-4335 — which one?", "Workers · Extract Sprint Grooming › deadline worker", 41, { kind: "session", id: "c-deadline" }),
+    inboxItem("ctx:prs:pr:3075", "pr", "#3075", "changes requested by @alanpog · conflict with main", "Pull requests · yours", 28 * 60, { kind: "desk", contextId: "prs", key: "3075" }),
+    inboxItem("ctx:workers:returned:s-spike", "returned", "spike worker", "returned: the SIGTERM test went green · 2 files", "Workers · Extract Sprint Grooming › spike worker", 3 * 60, { kind: "session", id: "c-spike" }),
+    inboxItem("mail:c-rank:1", "mail", "rank worker", "sent a note: the ranking needs the PR list — can you refresh it?", "Workers", 14, { kind: "session", id: "c-rank" }),
+    inboxItem("ctx:prs:failed:3202", "failed", "fix lane for #3202", "launch failed: the daemon is stopping", "Pull requests", 6 * 60, { kind: "page", contextId: "prs" }),
+    inboxItem("ctx:workers:returned:w-simplify", "returned", "Simplify Deep-Linked Comment Selection", "returned: pushed 12 files, PR #3307 opened", "Workers", 3 * 60, { kind: "session", id: "w-simplify" }, true),
+    inboxItem("ctx:prs:pr:3129", "pr", "#3129", "ADR approval gate failing — you can approve", "Pull requests · yours", 2 * 24 * 60, { kind: "desk", contextId: "prs", key: "3129" }, true),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
+  unread: 0,
+}
+s2Inbox.items.forEach((item) => {
+  if (!item.read) (s2Inbox as { unread: number }).unread += 1
 })
 
 /* Every shape a machine pin takes at once — held here, held away and agreed
@@ -886,8 +952,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   kit: ready([]),
   "kit-dark": ready([], "dark"),
   /* The Stage 2 shell (page 1): `layout=s2main` / `s2contexts`, `ui=…`. */
-  shell: ready(s2Contexts, "light", s2Pins),
-  "shell-dark": ready(s2Contexts, "dark", s2Pins),
+  shell: ready(s2Contexts, "light", s2Pins, s2Inbox),
+  "shell-dark": ready(s2Contexts, "dark", s2Pins, s2Inbox),
   /* Page 1 Subagents: `layout=s2subagents`. */
   "shell-subagents": ready(s2SubagentContexts, "light", s2Pins),
   "shell-subagents-dark": ready(s2SubagentContexts, "dark", s2Pins),
@@ -999,6 +1065,7 @@ const fixtureMachineFiles: NonNullable<FakeTendClientOptions["machineFiles"]> = 
 }
 
 const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
+  shell: { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   archived: { sessions: archivedSessionVerbs },
   "archived-dark": { sessions: archivedSessionVerbs },
   mail: { sessions: mailSessionVerbs },
@@ -1015,8 +1082,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "chat-queued-dark": { chat: queuedChat },
   "chat-compacted": { chat: compactedChat },
   "chat-compacted-dark": { chat: compactedChat },
-  shell: { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles },
-  "shell-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles },
+  "shell-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   "shell-subagents": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
   "shell-subagents-dark": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
 }

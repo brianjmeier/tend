@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react"
 
 import type { DirectorySuggestionsPort } from "./directory-suggestions"
+import { cx } from "./kit"
 
 interface PathFieldProps {
   readonly label: string
@@ -10,10 +11,10 @@ interface PathFieldProps {
   readonly suggest?: DirectorySuggestionsPort
 }
 
-/* Path input with a design-system suggestion popover (replaces the native
-   datalist, which renders OS chrome). Combobox pattern: arrows move the
-   active option, Enter picks it, Escape closes the popover without reaching
-   the dialog's window-level Escape handler. */
+/* Path input with a suggestion popover on the kit's tokens (replaces the
+   native datalist, which renders OS chrome). Combobox pattern: arrows move
+   the active option, Enter picks it, Escape closes the popover without
+   reaching the shell's window-level Escape handler. Utilities only. */
 export function PathField({
   label,
   name,
@@ -58,15 +59,11 @@ export function PathField({
 
   /* Native listener instead of React onKeyDown: React's delegated keydown
      never dispatches for input targets under happy-dom, and a native
-     handler also lets Escape stop before the dialog's window listener.
+     handler also lets Escape stop before the shell's window listener.
 
      Layout, not passive: this closure reads `open`, `options` and
      `activeIndex` from the render that attached it, so it has to be replaced
-     in the same beat the popover appears. A passive effect is scheduled after
-     the commit rather than run with it, which leaves a window where the
-     options are on screen and the listener still believes the popover is
-     closed — every key falls through, and Tab walks focus out of the field
-     instead of completing. */
+     in the same beat the popover appears. */
   useLayoutEffect(() => {
     const input = inputRef.current
     if (input === null) return
@@ -102,9 +99,9 @@ export function PathField({
   })
 
   return (
-    <div className="path-field">
-      <label htmlFor={inputId}>
-        <span>{label}</span>
+    <div className="relative grid max-w-[520px] gap-[5px]">
+      <label htmlFor={inputId} className="text-meta font-medium text-muted">
+        {label}
       </label>
       <input
         ref={inputRef}
@@ -121,6 +118,7 @@ export function PathField({
         aria-activedescendant={
           activeIndex >= 0 ? `${listId}-option-${activeIndex}` : undefined
         }
+        className="h-7 w-full rounded-press border border-line-strong bg-card px-[10px] font-mono text-fact text-ink outline-none disabled:opacity-40"
         onInput={(event) => {
           setValue(event.currentTarget.value)
           fetchSuggestions(event.currentTarget.value)
@@ -129,7 +127,7 @@ export function PathField({
       />
       {open ? (
         <ul
-          className="path-suggest"
+          className="absolute left-0 right-0 top-full z-[3] m-0 mt-1 max-h-[240px] list-none overflow-y-auto rounded-menu bg-surface p-1 shadow-pop"
           role="listbox"
           id={listId}
           aria-label={`${label} suggestions`}
@@ -140,9 +138,10 @@ export function PathField({
               id={`${listId}-option-${index}`}
               role="option"
               aria-selected={index === activeIndex}
-              className={`path-suggest__option${
-                index === activeIndex ? " path-suggest__option--active" : ""
-              }`}
+              className={cx(
+                "flex h-7 cursor-pointer items-center truncate rounded-row px-[10px] font-mono text-fact text-ink",
+                index === activeIndex && "bg-hover",
+              )}
               onMouseDown={(event) => {
                 event.preventDefault()
                 pick(directory)

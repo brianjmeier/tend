@@ -9,6 +9,7 @@
 
 import type { BoardPatchInput } from "../../src/tend/index"
 import { decodeGatewayStatus } from "../../src/phone-gateway-wire"
+import { decodeInbox } from "./board-stream"
 import type {
   TendBoardViewerFace,
   TendArchivedSession,
@@ -175,6 +176,7 @@ export interface ProcedurePorts {
   readonly chatVerbs: ChatVerbs
   readonly dispatchAction: TendClientPort["dispatchAction"]
   readonly gateway: TendGatewayPort
+  readonly inbox: TendClientPort["inbox"]
 }
 
 export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
@@ -238,6 +240,26 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
         decodeMailboxPage(await call("sessions.messages", { id, afterRevision })),
       archived: async () =>
         decodeArchivedSessions(await call("sessions.archived", {})),
+    },
+    inbox: {
+      list: async () => {
+        try {
+          return decodeInbox(await call("inbox.list", {}), "the inbox")
+        } catch {
+          throw new Error("The daemon answered a malformed inbox.")
+        }
+      },
+      read: async (id) => {
+        await call("inbox.read", { id })
+      },
+      readAll: async () => {
+        const answer = await call("inbox.readAll", {})
+        const read = isObject(answer) ? answer.read : undefined
+        if (typeof read !== "number") {
+          throw new Error("The daemon answered a malformed inbox count.")
+        }
+        return read
+      },
     },
     machineFiles: {
       upload: async (machine, input) =>

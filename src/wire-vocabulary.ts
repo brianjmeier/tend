@@ -49,6 +49,14 @@ export const normalizePairingCode = (typed: string): string =>
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
+/** An instant as the wire carries it: a string `Date.parse` accepts. */
+export const isIsoStamp = (value: unknown): value is string =>
+  typeof value === "string" && !Number.isNaN(Date.parse(value))
+
+/** A session name still wearing its join key — `worker:<slot> · <goal>`,
+ *  `tend:<slot> · <goal>` — captures the goal; both ends print the goal. */
+export const JOIN_KEY_NAME = /^[a-z][a-z-]*:[^\s·]+ · (.+)$/
+
 /**
  * Exact-key checking, the reason Tend's decoders are hostile rather than
  * merely careful: an object carrying a field the wire never promised is a
@@ -123,7 +131,7 @@ export const isFrameKind = (value: unknown): value is FrameKind =>
  * the daemon binary and the renderer bundle from one place; until that exists,
  * bumping the version is what marks a build as a different one.
  */
-export const TEND_BUILD_ID = "0.1.76"
+export const TEND_BUILD_ID = "0.1.77"
 
 /**
  * A build identity that is *shaped* like one, whoever's build it is. The
@@ -201,6 +209,26 @@ export const CONVERSATION_SUMMARY_OPTIONAL_KEYS = Object.freeze([
   "contextPercent",
   "statusLine",
 ] as const)
+
+// ---------------------------------------------------------------------------
+// The Inbox
+//
+// One feed of what needs you or came back (Stage 2, h6). A row's kind is a
+// closed list; the icon and its colour hang off it on every renderer.
+// ---------------------------------------------------------------------------
+
+export const INBOX_KINDS = Object.freeze([
+  "needs",
+  "pr",
+  "returned",
+  "mail",
+  "failed",
+] as const)
+
+export type InboxKind = (typeof INBOX_KINDS)[number]
+
+export const isInboxKind = (value: unknown): value is InboxKind =>
+  typeof value === "string" && (INBOX_KINDS as readonly string[]).includes(value)
 
 // ---------------------------------------------------------------------------
 // Retired health statuses, pinned for the shell

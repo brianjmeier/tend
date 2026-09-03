@@ -128,6 +128,7 @@ describe("projectSnapshot", () => {
     expect(projectSnapshot(emptyStateDocument())).toEqual({
       revision: 0,
       contexts: [],
+      inbox: { items: [], unread: 0 },
     })
   })
 
@@ -162,6 +163,7 @@ describe("projectSnapshot", () => {
           frame: { kind: "loop-failing", detail: "poll: gh timeout" },
         },
       ],
+      inbox: { items: [], unread: 0 },
     })
   })
 })

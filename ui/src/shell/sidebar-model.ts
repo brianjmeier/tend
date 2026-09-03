@@ -103,6 +103,9 @@ type PrsBoardDraw = {
   readonly market?: readonly PrsBoardRow[]
   readonly draftPrs?: readonly PrsBoardRow[]
   readonly switches?: { readonly reviewing: boolean; readonly fixing: boolean }
+  /** owner/name and the publication policy (h5's subtitle and ⋯). */
+  readonly repository?: string
+  readonly reviewPublication?: string
 }
 
 export type PrRowFacts = {

@@ -107,7 +107,7 @@ describe("Settings → Phone", () => {
     expect(view.getByText("7KQ4-M2XD")).toBeDefined()
     expect(view.getByRole("img", { name: "Pairing QR" })).toBeDefined()
     expect(view.getByText("Android phone · paired 28 Aug · away")).toBeDefined()
-    expect(view.getByText("connected", { selector: "[data-device-connection]" })).toBeDefined()
+    expect(view.container.querySelector("[data-device-connection=\"connected\"]")).not.toBeNull()
   })
 
   test("a paired phone whose heartbeat expired reads offline", async () => {
@@ -117,9 +117,7 @@ describe("Settings → Phone", () => {
     })
     const view = render(<PhoneSettings gateway={gateway} />)
 
-    expect(
-      await view.findByText("offline", { selector: "[data-device-connection]" }),
-    ).toBeDefined()
+    await waitFor(() => expect(view.container.querySelector("[data-device-connection=\"offline\"]")).not.toBeNull())
   })
 
   test("while the link is still coming up the code stands without a QR", async () => {
@@ -196,6 +194,8 @@ describe("Settings → Phone", () => {
     const gateway = fakeGateway(on)
     const view = render(<PhoneSettings gateway={gateway} />)
     fireEvent.click(await view.findByRole("button", { name: "Revoke Android phone" }))
+    /* h8: revoking a device confirms first. */
+    fireEvent.click(await view.findByRole("button", { name: "Revoke" }))
     await waitFor(() =>
       expect(view.queryByText("Android phone · paired 28 Aug · away")).toBeNull(),
     )

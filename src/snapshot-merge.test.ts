@@ -714,3 +714,54 @@ test("live sessions are counted from the pinned machine's own last-good word", (
   })
   expect(merger.liveSessions("away", "brian@dev")).toBe(0)
 })
+
+test("the inbox merges: remote items wear the reader's marks, a kept local copy wins, unread is recounted", () => {
+  const item = (id: string, at: string, read = false) => ({
+    id,
+    kind: "needs" as const,
+    title: id,
+    what: "asks a question",
+    source: "Workers",
+    contextId: "workers",
+    at,
+    read,
+    needsYou: true,
+    target: { kind: "session" as const, id },
+  })
+  const marks = new Set<string>()
+  const local = mutableSource({
+    revision: 1,
+    contexts: [context("local", "Local", "local", 1)],
+    inbox: { items: [item("local-1", "2026-09-03T10:00:00Z")], unread: 1 },
+  })
+  const merger = createSnapshotMerger({ local: local.source, readMarks: () => marks })
+  expect(merger.current().inbox).toEqual({ items: [item("local-1", "2026-09-03T10:00:00Z")], unread: 1 })
+
+  const machine = merger.machine("remote@host", "remote")
+  machine.registerContext("remote", "Remote")
+  const stream = machine.beginStream("daemon", "stream")
+  stream.publish({
+    revision: 5,
+    contexts: [context("remote", "Remote", "remote@host", 4)],
+    inbox: { items: [item("remote-1", "2026-09-03T11:00:00Z")], unread: 1 },
+  })
+  expect(merger.current().inbox?.items.map((row) => [row.id, row.read])).toEqual([
+    ["remote-1", false],
+    ["local-1", false],
+  ])
+  expect(merger.current().inbox?.unread).toBe(2)
+
+  /* The reader marks the remote item: its local document changes, the local
+     snapshot republishes, and the mark reaches the merged row. */
+  marks.add("remote-1")
+  local.publish({
+    revision: 2,
+    contexts: [context("local", "Local", "local", 1)],
+    inbox: { items: [item("local-1", "2026-09-03T10:00:00Z")], unread: 1 },
+  })
+  expect(merger.current().inbox?.items.map((row) => [row.id, row.read])).toEqual([
+    ["remote-1", true],
+    ["local-1", false],
+  ])
+  expect(merger.current().inbox?.unread).toBe(1)
+})

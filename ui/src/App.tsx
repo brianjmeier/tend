@@ -20,6 +20,7 @@
  * pointer leaves the card at once.
  */
 
+import { cx } from "./kit"
 import {
   Archive,
   ChevronDown,
@@ -509,15 +510,18 @@ function ContextRegion({
   const fire = attentionToneOf(wholeContext)
   return (
     <section
-      className={`context-region${
-        width === "wide" ? " context-region--wide" : ""
-      }${width === "stub" ? " context-region--stub" : ""}${
-        critical ? " context-region--error" : ""
-      }${isDropEligible ? " context-region--drop-eligible" : ""}${
-        isDropEligible && dragTargetId === context.id
-          ? " context-region--drop-target"
-          : ""
-      }${collapsed ? " context-region--collapsed" : ""}`}
+      /* A Stage 2 page tab (no rail) is flush: the shell's ContextPage
+         draws the header and the view lays its own plates and rows; the
+         region's legacy chrome (padding, border, fold) is the rail's. */
+      className={cx(
+        rail ? "context-region" : "relative flex min-w-0 flex-1 flex-col",
+        rail && width === "wide" && "context-region--wide",
+        rail && width === "stub" && "context-region--stub",
+        critical && "context-region--error",
+        isDropEligible && "context-region--drop-eligible",
+        isDropEligible && dragTargetId === context.id && "context-region--drop-target",
+        collapsed && "context-region--collapsed",
+      )}
       aria-labelledby={runtime.titleId}
       data-context-id={context.id}
       onPointerEnter={(event) => {
@@ -599,16 +603,14 @@ function ContextRegion({
           />
         ) : null}
         <div
-          className="context-region__fold-slot"
+          className={rail ? "context-region__fold-slot" : "contents"}
           inert={collapsed}
           aria-hidden={collapsed || undefined}
         >
-          <div className="context-region__fold-body" ref={foldBody}>
+          <div className={rail ? "context-region__fold-body" : "flex min-h-0 flex-1 flex-col"} ref={foldBody}>
             <RegionFrame />
             <div
-              className={`context-region__interior${
-                failing ? " context-region__interior--failing" : ""
-              }`}
+              className={cx("context-region__interior", failing && "context-region__interior--failing", !rail && "flex min-h-0 flex-1 flex-col")}
               inert={reloading}
               aria-busy={reloading || undefined}
               onClickCapture={(event) => {

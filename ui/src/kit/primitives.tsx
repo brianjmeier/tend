@@ -186,6 +186,7 @@ export function Press({
   onClick,
   disabled,
   title,
+  label,
   className,
 }: {
   readonly kind?: PressKind
@@ -197,6 +198,8 @@ export function Press({
   readonly disabled?: boolean
   /** The reason, when disabled; otherwise a tooltip. */
   readonly title?: string
+  /** The spoken name when the word alone is ambiguous ('Revoke Android phone'). */
+  readonly label?: string
   readonly className?: string
   readonly ref?: Ref<HTMLButtonElement>
 }) {
@@ -204,6 +207,7 @@ export function Press({
     <button
       ref={ref}
       type="button"
+      aria-label={label}
       className={cx(
         "inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap rounded-press border text-ui font-medium",
         size === "md" ? "h-7 px-[10px]" : "h-6 px-2",

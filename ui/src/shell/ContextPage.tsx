@@ -1,27 +1,33 @@
 /**
  * A context page as a tab (h5; gen_s2.py contexts head_row): the 50px
- * header — name · subtitle facts · the view's verbs and + (portalled
- * from today's RegionAdd / RegionActions) · ⋯ — over today's context view
- * (RegionView), which slice 3 ports. The ⋯ is the generic menu (h5) with
- * Close tab in the last slot.
+ * header — name · subtitle facts · the view's verbs and + (portalled from
+ * RegionActions / RegionIntake) · ⋯ — over the context's view. The ⋯ is the
+ * GENERIC menu (S2ContextsMenu): Default model (the composer's model menu
+ * with ★ → contexts.configure) · Machine · Reload context when pending ·
+ * Archive all resting (confirms with the count) · Reveal in Finder / Copy
+ * path · Close tab; Pull requests inserts Reviewing · Fixing · Post review ·
+ * Refresh after Machine. The page scrolls; plates stick (the view's).
  */
 
-import { useCallback, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { Banner, IconButton, Menu } from "../kit"
-import type { TendBoardContext, TendBoardMachinePin } from "../client"
+import type { TendBoardContext, TendBoardMachinePin, TendClientPort } from "../client"
+import { ModelMenu } from "../session/model-menu"
+import { rosterChildrenOf } from "../session/subagents"
+import { paletteOf, type ModelChoice } from "../session/use-chat"
 import { closingVerbs, contextMenuItems, type ContextMenuVerbs } from "./menus"
 import { prOpenCount, prsBoardOf, sessionState } from "./sidebar-model"
 import { useDismiss } from "./use-dismiss"
 
-/** 'N sessions · M inside · K live' — inside is not on the wire yet, so it
- *  prints only when known; Pull requests prints its own line (h5). */
+/** 'N sessions · M inside · K live' (h5): sessions and live count top-level
+ *  rows; inside = the roster's live children. Pull requests prints its own
+ *  line: 'repo · N open · fixing on/off · reviewing on/off'. */
 export const subtitleOf = (context: TendBoardContext, machine: string | undefined): string => {
   const board = prsBoardOf(context.draw)
   if (board !== null) {
-    /* h5: 'repo · N open · fixing on/off · reviewing on/off' — the repo is
-       not on the board draw (ledger 20). */
     return [
+      typeof board.repository === "string" ? board.repository : undefined,
       `${prOpenCount(context.draw)} open`,
       board.switches === undefined ? undefined : `fixing ${board.switches.fixing ? "on" : "off"}`,
       board.switches === undefined ? undefined : `reviewing ${board.switches.reviewing ? "on" : "off"}`,
@@ -29,8 +35,17 @@ export const subtitleOf = (context: TendBoardContext, machine: string | undefine
       .filter((part): part is string => part !== undefined)
       .join(" · ")
   }
-  const live = context.sessions.filter((session) => sessionState(session) !== "resting").length
-  return [machine, `${context.sessions.length} sessions`, `${live} live`]
+  const roster = rosterChildrenOf(context.draw)
+  const known = new Set(context.sessions.map((session) => session.id))
+  const children = context.sessions.filter((session) => {
+    const child = roster.get(session.id)
+    return child !== undefined && child.parent !== session.id && known.has(child.parent)
+  })
+  const inside = children.filter((session) => roster.get(session.id)?.live === true).length
+  const childIds = new Set(children.map((session) => session.id))
+  const top = context.sessions.filter((session) => !childIds.has(session.id))
+  const live = top.filter((session) => sessionState(session) !== "resting").length
+  return [machine, `${top.length} sessions`, inside === 0 ? undefined : `${inside} inside`, `${live} live`]
     .filter((part): part is string => part !== undefined)
     .join(" · ")
 }
@@ -45,33 +60,74 @@ export const FRAME_WORD: Readonly<Record<string, string>> = {
   "reload-failing": "build failed",
 }
 
+/** What the prs board says its publication policy is, as the menu's word. */
+const POST_REVIEW_WORD: Readonly<Record<string, string>> = {
+  "agent-choice": "Agent decides",
+  "auto-post": "Auto post",
+  "approval-required": "Ask me",
+}
+/* The item cycles the three policies the prs context takes (h5). */
+const POST_REVIEW_NEXT: Readonly<Record<string, string>> = {
+  "agent-choice": "auto-post",
+  "auto-post": "approval-required",
+  "approval-required": "agent-choice",
+}
+
 export function ContextPage({
   context,
   pin,
+  client,
   verbs,
+  onRefuse,
   onRetry,
   renderBody,
 }: {
   readonly context: TendBoardContext
   readonly pin: TendBoardMachinePin | undefined
-  readonly verbs: ContextMenuVerbs
+  /** The daemon's hands the ⋯ speaks through: the model list (off a live
+   *  session's agent), the context default, the context's actions. */
+  readonly client: Pick<TendClientPort, "chat" | "configureContext" | "dispatchAction">
+  readonly verbs: Omit<ContextMenuVerbs, "defaultModel" | "prs">
+  readonly onRefuse: (error: unknown) => void
   /** The frame banner's Retry. */
   readonly onRetry?: () => void
   /** The body, handed the header's action slot for the view's + and verbs. */
   readonly renderBody: (host: HTMLElement | null) => ReactNode
 }) {
   const [host, setHost] = useState<HTMLElement | null>(null)
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [menu, setMenu] = useState<"closed" | "open" | "model">("closed")
   const menuRef = useRef<HTMLDivElement | null>(null)
   const inside = useCallback(
-    (target: EventTarget | null) =>
-      target instanceof Node && (menuRef.current?.contains(target) ?? false),
+    (target: EventTarget | null) => target instanceof Node && (menuRef.current?.contains(target) ?? false),
     [],
   )
-  const close = useCallback(() => setMenuOpen(false), [])
-  useDismiss(menuOpen, inside, close)
+  const close = useCallback(() => setMenu("closed"), [])
+  useDismiss(menu !== "closed", inside, close)
+
+  /* The model list comes off a live session's agent (the page has no agent
+     of its own): asked once per menu opening, from the first live session. */
+  const [models, setModels] = useState<readonly ModelChoice[]>([])
+  const liveSession = context.sessions.find((session) => session.alive && session.conversation !== undefined)
+  useEffect(() => {
+    if (menu !== "model" || liveSession === undefined) return
+    let cancelled = false
+    void client.chat.agentInfo(liveSession.id).then(
+      (info) => {
+        if (!cancelled) setModels(paletteOf(info).models)
+      },
+      () => {},
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [menu, liveSession, client])
+
+  const subtitle = useMemo(() => subtitleOf(context, pin?.pinned), [context, pin?.pinned])
   const adrift = pin !== undefined && pin.declared !== null && pin.declared !== pin.pinned
   const resting = context.sessions.filter((session) => !session.alive).length
+  const board = prsBoardOf(context.draw)
+  const policy = typeof board?.reviewPublication === "string" ? board.reviewPublication : undefined
+  const act = (action: string, input: object) => void client.dispatchAction(context.id, action, input).catch(onRefuse)
   const items = contextMenuItems(
     {
       from: "page",
@@ -83,29 +139,74 @@ export function ContextPage({
       pending: context.pendingVersion !== null,
       resting,
       local: pin === undefined || pin.pinned === "local",
+      ...(board?.switches === undefined
+        ? {}
+        : {
+            prs: {
+              reviewing: board.switches.reviewing,
+              fixing: board.switches.fixing,
+              postReview: policy === undefined ? "—" : (POST_REVIEW_WORD[policy] ?? policy),
+            },
+          }),
     },
-    closingVerbs(verbs, close),
+    {
+      ...closingVerbs(verbs, close),
+      /* The submenu keeps the menu: the model rows take its place. */
+      defaultModel: () => setMenu("model"),
+      ...(board?.switches === undefined
+        ? {}
+        : {
+            prs: closingVerbs(
+              {
+                reviewing: () => act("reviewing", { on: !board.switches!.reviewing }),
+                fixing: () => act("fixing", { on: !board.switches!.fixing }),
+                postReview: () => act("review-publication", { policy: POST_REVIEW_NEXT[policy ?? "agent-choice"] ?? "agent-choice" }),
+                refresh: () => act("refresh", {}),
+              },
+              close,
+            ),
+          }),
+    },
   )
+  const defaultKey = context.defaults?.model === undefined ? null : `${context.defaults.model.provider}/${context.defaults.model.modelId}`
   return (
     <>
       <div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
         <div className="min-w-0">
           <div className="truncate text-pane-title font-semibold text-ink">{context.title}</div>
-          <div className="truncate text-meta text-muted">{subtitleOf(context, pin?.pinned)}</div>
+          <div className="truncate text-meta text-muted">{subtitle}</div>
         </div>
         <span className="flex-1" />
         <span
           ref={setHost}
           data-look="worded"
           data-title-actions-for={context.id}
-          className="inline-flex items-center gap-2 empty:hidden"
+          className="inline-flex items-center gap-[10px] empty:hidden"
         />
-        <IconButton name="dots" label="Context menu" size={15} active={menuOpen} onClick={() => setMenuOpen((open) => !open)} />
-        {menuOpen ? (
+        <IconButton name="dots" label="Context menu" size={15} active={menu !== "closed"} onClick={() => setMenu((held) => (held === "closed" ? "open" : "closed"))} />
+        {menu === "closed" ? null : (
           <div ref={menuRef} className="absolute right-2 top-11 z-[3]">
-            <Menu items={items} width={236} />
+            {menu === "open" ? (
+              <Menu items={items} width={236} />
+            ) : (
+              <ModelMenu
+                rows={models}
+                current={null}
+                defaultKey={defaultKey}
+                onChoose={(choice) => {
+                  close()
+                  void client.configureContext(context.id, { model: { provider: choice.provider, modelId: choice.id } }).catch(onRefuse)
+                }}
+                onDefault={(choice) => {
+                  close()
+                  void client
+                    .configureContext(context.id, { model: choice === null ? null : { provider: choice.provider, modelId: choice.id } })
+                    .catch(onRefuse)
+                }}
+              />
+            )}
           </div>
-        ) : null}
+        )}
       </div>
       {/* h8: the frame is ONE banner row under the header, never a red
           heading (ledger 49); the view's own frame block yields to it. */}

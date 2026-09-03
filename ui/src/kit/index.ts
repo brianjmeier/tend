@@ -24,6 +24,7 @@ export {
   type PressKind,
 } from "./primitives"
 export {
+  EmptyState,
   InboxRow,
   LinkedCard,
   Plate,
@@ -37,6 +38,8 @@ export {
   type RowProps,
 } from "./rows"
 export { PaneTab, PaneTabs, SessionHeader, type TabKind } from "./panes"
+export { INTAKE_WIDTH, Intake, IntakeChoice, IntakeField, IntakeGrid, IntakeInput, IntakeText } from "./intake"
+export { useDismiss } from "./use-dismiss"
 export { Composer, OptionCard, Prose, Trace, UserTurn, type TraceKind } from "./chat"
 export {
   Banner,

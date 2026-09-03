@@ -36,7 +36,7 @@ const NONE: AgentPalette = { commands: [], models: [], levels: [] }
 
 /** What `agentInfo` answered, as the palette — every shape the agent does
  *  not carry reads as empty. */
-const paletteOf = (answer: unknown): AgentPalette => {
+export const paletteOf = (answer: unknown): AgentPalette => {
   const info = (answer ?? {}) as {
     commands?: { commands?: PiCommandInfo[] }
     models?: { models?: (Record<string, unknown> & ModelChoice)[] }

@@ -16,6 +16,9 @@ import { FOCUS_RING, Kbd, Press, StateDot, type DotState } from "./primitives"
 export type MenuItem = {
   readonly label: string
   readonly kbd?: string
+  /** A value beside the label as a mono fact (the context menu's 'Kimi K3',
+   *  'dev-brian', 'outdated', '1', '⌘W' — gen_s2.py contexts menu). */
+  readonly fact?: string
   readonly danger?: boolean
   readonly disabled?: boolean
   /** The reason, when disabled. */
@@ -59,6 +62,7 @@ export function Menu({
         >
           <span>{item.label}</span>
           {item.kbd === undefined ? null : <Kbd>{item.kbd}</Kbd>}
+          {item.fact === undefined ? null : <span className="font-mono text-fact text-faint">{item.fact}</span>}
         </button>
       ))}
     </div>

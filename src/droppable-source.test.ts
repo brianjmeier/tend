@@ -52,7 +52,7 @@ describe("copyDefaultSource", () => {
     expect(copy).toContain("export function DefaultContextView")
     const specifiers = new Set(importedSpecifiers(copy))
     expect(specifiers).toEqual(
-      new Set(["react", "react-dom", "tend/ui", "lucide-react"]),
+      new Set(["react", "react-dom", "tend/ui", "tend/kit", "lucide-react"]),
     )
     for (const specifier of specifiers) {
       expect(specifier.startsWith(".")).toBe(false)

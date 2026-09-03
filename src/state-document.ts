@@ -42,6 +42,12 @@ import {
   decodeBoardViewers,
   type BoardViewersRecord,
 } from "./board-hands"
+import {
+  decodeInboxRecord,
+  projectInbox,
+  type InboxRecord,
+  type WireInbox,
+} from "./inbox"
 
 // ---------------------------------------------------------------------------
 // The document
@@ -229,9 +235,13 @@ export type StateDocument = {
   invocations: Record<string, StoredInvocationAnswer>
   /** Answers held past the ordinary replay window until their owner acks. */
   retainedInvocations: string[]
+  /** The one user's inbox state (h6): first sightings, read marks, kept
+   *  bodies. Absent = nothing seen or read, so every document written
+   *  before the inbox existed restores unchanged. */
+  inbox?: InboxRecord
 }
 
-const emptyRecord = <Value>(): Record<string, Value> =>
+export const emptyRecord = <Value>(): Record<string, Value> =>
   Object.create(null) as Record<string, Value>
 
 export const emptyStateDocument = (): StateDocument => ({
@@ -326,6 +336,10 @@ export type WireSnapshot = {
    *  keeps no ledger, so its snapshot never carries one — and the hostile
    *  decoder between daemons refuses the key precisely for that reason. */
   machinePins?: WireMachinePin[]
+  /** The inbox feed (h6): every daemon projects its own; the reading daemon
+   *  merges the remote ones under its read marks. Optional only for a
+   *  snapshot built by hand — the projection always carries it. */
+  inbox?: WireInbox
 }
 
 /** One context's public face. Keeping this projection singular lets the
@@ -412,6 +426,7 @@ export const sameVisibleContext = (
 export const projectSnapshot = (document: StateDocument): WireSnapshot => ({
   revision: document.revision,
   contexts: document.contexts.map(projectContext),
+  inbox: projectInbox(document),
 })
 
 // ---------------------------------------------------------------------------
@@ -916,9 +931,12 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     refuse("the state document must be an object")
   }
   const record = value
-  expectExactKeys(
+  /* `inbox` is optional exactly like a session's `mail`: a document written
+     before the feed existed restores with nothing seen or read. */
+  expectKeys(
     record,
     ["revision", "contexts", "archived", "invocations", "retainedInvocations"],
+    ["inbox"],
     "the state document",
   )
   if (
@@ -969,5 +987,8 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     }),
     invocations,
     retainedInvocations,
+    ...(Object.hasOwn(record, "inbox")
+      ? { inbox: decodeInboxRecord(record.inbox, "inbox", refuse) }
+      : {}),
   }
 }

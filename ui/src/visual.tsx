@@ -83,8 +83,11 @@ const nestedTree = (ids: readonly string[]): WorkspaceTree | null => {
    Contexts = Workers | Pull requests. */
 const s2Tile = (tabs: readonly string[]) => ({ kind: "tile" as const, tabs: [...tabs], active: tabs[0]! })
 /* Extract has a board (the sidebar glyph) but its sheet is closed, as drawn. */
-if (layoutParam === "s2main" || layoutParam === "s2contexts" || layoutParam === "s2subagents") closeBoardWorkspace("w-extract")
-if (layoutParam === "s2subagents") {
+if (layoutParam === "s2main" || layoutParam === "s2contexts" || layoutParam === "s2subagents" || layoutParam === "s2inbox") closeBoardWorkspace("w-extract")
+if (layoutParam === "s2inbox") {
+  setWorkspaceTree(s2Tile(["p:inbox", "workers"]))
+  setWorkspaceActiveContext("p:inbox")
+} else if (layoutParam === "s2subagents") {
   setWorkspaceTree(s2Tile(["s:w-extract", "workers"]))
   setWorkspaceActiveContext("s:w-extract")
 } else if (layoutParam === "s2main") {
@@ -135,6 +138,21 @@ const visualDirectories = [
    the sidebar to the icon rail. */
 const ui = params.get("ui") ?? ""
 if (ui === "rail") setRailFolded(true)
+/* `ui=context-menu` opens the focused page's ⋯ (page 1 S2ContextsMenu);
+   `ui=intake` presses the page's + (S2NewWorker). Both press the drawn
+   control once the shell has painted, so the harness shows the popover. */
+if (ui === "context-menu" || ui === "intake") {
+  const label = ui === "context-menu" ? "Context menu" : /^(New worker|Open shell|Send a Toolwright|New plan)$/
+  const press = (attempt: number) => {
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>("button")]
+    const button = buttons.find((each) =>
+      typeof label === "string" ? each.getAttribute("aria-label") === label : label.test(each.textContent?.trim() ?? ""),
+    )
+    if (button !== undefined) button.click()
+    else if (attempt < 40) window.setTimeout(() => press(attempt + 1), 50)
+  }
+  window.setTimeout(() => press(0), 100)
+}
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
   ? { palette: ui.slice("palette".length + 1) }
   : ui === "drag"

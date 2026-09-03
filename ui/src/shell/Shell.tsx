@@ -43,6 +43,7 @@ import type {
   TendBoardSession,
   TendClientPort,
   TendClientState,
+  TendInboxTarget,
 } from "../client"
 import type { DirectorySuggestionsPort } from "../directory-suggestions"
 import { openExternalHref } from "../external-links"
@@ -81,6 +82,7 @@ import {
   type WorkspaceTree,
 } from "../workspace-layout"
 import { ArchivePage } from "./ArchivePage"
+import { InboxPage } from "./InboxPage"
 import { CommandPalette } from "./CommandPalette"
 import { ContextPage } from "./ContextPage"
 import { splitWord, washRectOf, type DropTarget } from "./drag-target"
@@ -108,6 +110,12 @@ import {
 import { useArchive } from "./use-archive"
 import { useDismiss } from "./use-dismiss"
 import { usePaneDrag } from "./use-pane-drag"
+
+/** Where an inbox item opens (h6): the session, the PR desk, or the
+ *  context page with its banner. */
+const inboxTargetTab = (target: TendInboxTarget): string =>
+  target.kind === "session" ? sessionTab(target.id) : target.kind === "desk" ? deskTab(target.contextId, target.key) : pageTab(target.contextId)
+
 
 /** The app's hand on the shell: a card's take-over opens a tab here. */
 export type ShellHandle = {
@@ -181,17 +189,6 @@ const washStyle = (target: Extract<DropTarget, { readonly kind: "edge" }>) => {
   return { ...wash, top: wash.top + 40, height: wash.height - 40 }
 }
 
-function InboxPage() {
-  return (
-    <>
-      <div className="flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
-        <div className="text-pane-title font-semibold text-ink">Inbox</div>
-      </div>
-      <div className="px-5 py-3 text-row-title text-muted">Nothing yet</div>
-    </>
-  )
-}
-
 function ArchiveTab({
   client,
   state,
@@ -235,6 +232,8 @@ export function Shell({
 }: ShellProps) {
   const preferences = useSyncExternalStore(subscribeBoardPreferences, readBoardPreferences, readBoardPreferences)
   const snapshot = state.snapshot
+  /* The sidebar's Inbox chip = unread, every kind (h6); none until one exists. */
+  const unread = snapshot?.inbox?.unread ?? 0
   const ownRoot = useRef<HTMLDivElement | null>(null)
   const root = rootRef ?? ownRoot
 
@@ -329,6 +328,9 @@ export function Shell({
   const [addMenu, setAddMenu] = useState(false)
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const [renameRequests, setRenameRequests] = useState<Readonly<Record<string, number>>>({})
+  /* ⌘K 'New worker…' opens the page's intake (ledger 33): a counter per
+     context the view's RegionIntake listens to. */
+  const [intakeRequests, setIntakeRequests] = useState<Readonly<Record<string, number>>>({})
   const [startingBoardFor, setStartingBoardFor] = useState<string>()
   const floating = useRef<HTMLDivElement | null>(null)
   /* What a press may land on without closing the menus: the floating menu
@@ -550,10 +552,27 @@ export function Shell({
     const tabRef = staged === null ? null : decodeTab(staged)
     return {
       key: tabRef !== null && tabRef.kind === "desk" ? tabRef.key : null,
-      open: (key) => openTab(deskTab(contextId, key)),
+      open: (key, how) => openTab(deskTab(contextId, key), how),
       close: () => {
         if (staged !== null) closeTab(staged)
       },
+      /* A row's hands (h5): open here / beside / as a tab, and the session
+         header's ⋯ menu anchored where the row's ⋯ was pressed. */
+      openSession: (sessionId, how) => openTab(sessionTab(sessionId), how),
+      sessionMenu: (sessionId, at) => {
+        const session = sessionsById.get(sessionId)?.session
+        if (session === undefined) return
+        setRowMenu({
+          row: {
+            tab: sessionTab(sessionId),
+            name: session.displayName,
+            state: sessionState(session),
+            sessionId,
+          },
+          at,
+        })
+      },
+      ...(intakeRequests[contextId] === undefined ? {} : { intakeRequest: intakeRequests[contextId] }),
     }
   }
 
@@ -583,9 +602,12 @@ export function Shell({
       case "open":
         openTab(entry.run.tab, beside ? "beside" : "replace", here)
         return
-      case "new-session":
-        openTab(pageTab(entry.run.contextId), beside ? "beside" : "replace", here)
+      case "new-session": {
+        const contextId = entry.run.contextId
+        openTab(pageTab(contextId), beside ? "beside" : "replace", here)
+        setIntakeRequests((current) => ({ ...current, [contextId]: (current[contextId] ?? 0) + 1 }))
         return
+      }
       case "add-context":
         openTab(SETTINGS_TAB, "replace", here)
         return
@@ -774,7 +796,9 @@ export function Shell({
           <ContextPage
             context={context}
             pin={machinePins.get(context.id)}
+            client={client}
             verbs={contextVerbs(context)}
+            onRefuse={refuse}
             onRetry={() => sidebarHandlers.onRetryFrame(context.id)}
             renderBody={(host) => renderPage(context.id, host, stageFor(context.id))}
           />
@@ -787,7 +811,23 @@ export function Shell({
           <Banner tone="lost">This context left the board</Banner>
         )
       case "inbox":
-        return <InboxPage />
+        return (
+          <InboxPage
+            items={snapshot?.inbox?.items ?? []}
+            onOpen={(item, how) => {
+              openTab(inboxTargetTab(item.target), how)
+              void client.inbox.read(item.id).catch(refuse)
+            }}
+            onRead={(item) => void client.inbox.read(item.id).catch(refuse)}
+            onReadAll={() => void client.inbox.readAll().catch(refuse)}
+            onRetry={(item) => {
+              /* A failed launch's Retry: the context page with its banner
+                 (h6) — the launch itself is the context's to repeat. */
+              openTab(pageTab(item.contextId))
+              void client.inbox.read(item.id).catch(refuse)
+            }}
+          />
+        )
       case "archive":
         return <ArchiveTab client={client} state={state} contexts={contexts} />
       case "settings":
@@ -1113,6 +1153,7 @@ export function Shell({
           sections={sections}
           activeTab={active}
           machines={machines}
+          {...(unread === 0 ? {} : { inbox: unread })}
           openMenu={sectionMenu?.contextId ?? null}
           handlers={sidebarHandlers}
         />

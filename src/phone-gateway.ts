@@ -65,7 +65,9 @@ import {
   type GatewayStatus,
   type PairingCode,
 } from "./phone-gateway-wire"
-import { isRecord, PAIRING_CODE_ALPHABET, normalizePairingCode } from "./wire-vocabulary"
+import { isRecord, PAIRING_CODE_ALPHABET, normalizePairingCode,
+  isIsoStamp,
+} from "./wire-vocabulary"
 
 export const DEFAULT_GATEWAY_PORT = 7420
 export const GATEWAY_DOCUMENT_NAME = "gateway.json"
@@ -209,8 +211,6 @@ export const createLivePairingCode = (options: {
 // The document.
 // ---------------------------------------------------------------------------
 
-const isIsoStamp = (value: unknown): value is string =>
-  typeof value === "string" && !Number.isNaN(Date.parse(value))
 
 const isDigest = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{64}$/.test(value)

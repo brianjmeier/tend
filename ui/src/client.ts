@@ -24,7 +24,7 @@ import type {
   BoardPatchInput,
   ConversationControlChange,
 } from "../../src/tend/index"
-import type { ConversationStatus, FrameKind } from "../../src/wire-vocabulary"
+import type { ConversationStatus, FrameKind, InboxKind } from "../../src/wire-vocabulary"
 
 // ---------------------------------------------------------------------------
 // Settings — the shell's, decoded as served.
@@ -174,12 +174,54 @@ export interface TendBoardMachinePin {
   readonly declared: string | null
 }
 
+/** Where an inbox row opens: the session, a PR's desk, or a context page. */
+export type TendInboxTarget =
+  | { readonly kind: "session"; readonly id: string }
+  | { readonly kind: "desk"; readonly contextId: string; readonly key: string }
+  | { readonly kind: "page"; readonly contextId: string }
+
+export type TendInboxKind = InboxKind
+
+/** One inbox row (h6), as the daemon derived it. */
+export interface TendInboxItem {
+  readonly id: string
+  readonly kind: TendInboxKind
+  readonly title: string
+  readonly what: string
+  /** The crumb: 'Workers · Extract › deadline worker'. */
+  readonly source: string
+  readonly contextId: string
+  /** When the ITEM arrived — never the session's age. */
+  readonly at: string
+  readonly read: boolean
+  /** kind needs | pr — 'M need you'. */
+  readonly needsYou: boolean
+  readonly target: TendInboxTarget
+}
+
+export interface TendInbox {
+  /** Newest first. */
+  readonly items: readonly TendInboxItem[]
+  /** Items not yet read, every kind. */
+  readonly unread: number
+}
+
 export interface TendBoardSnapshot {
   readonly revision: number
   readonly contexts: readonly TendBoardContext[]
   /** Absent only from a board built by hand: the stream always decodes a
    *  list, empty included. */
   readonly machinePins?: readonly TendBoardMachinePin[]
+  /** The inbox feed; absent only from a board built by hand. */
+  readonly inbox?: TendInbox
+}
+
+/** The Inbox verbs (h6): `inbox.list`, `inbox.read`, `inbox.readAll`. */
+export interface TendInboxPort {
+  readonly list: () => Promise<TendInbox>
+  readonly read: (id: string) => Promise<void>
+  /** Answers how many items it marked. */
+  readonly readAll: () => Promise<number>
 }
 
 // ---------------------------------------------------------------------------
@@ -503,6 +545,8 @@ export interface TendClientPort {
   ) => Promise<object>
   /** The phone gateway's governance (mobile §1). */
   readonly gateway: TendGatewayPort
+  /** The Inbox feed's verbs (h6). */
+  readonly inbox: TendInboxPort
 }
 
 // ---------------------------------------------------------------------------
@@ -537,6 +581,9 @@ export interface FakeTendClientOptions {
     input: object,
   ) => Promise<object>
   readonly gateway?: TendGatewayPort
+  /** The inbox verbs; absent, the fake marks its own snapshot's items read
+   *  and republishes, so a fixture can seed a feed and read it. */
+  readonly inbox?: TendInboxPort
 }
 
 /* The fake must not be steadier than the thing it stands for: production
@@ -678,6 +725,34 @@ export const createFakeTendClient = (
     state = throughTheTrip(next)
     for (const listener of listeners) listener()
   }
+  /* The daemon's read marks, in miniature: mark, recount, republish. */
+  const markRead = (ids: ReadonlySet<string> | null): number => {
+    const snapshot = state.snapshot
+    const inbox = snapshot?.inbox
+    if (snapshot === undefined || inbox === undefined) return 0
+    const items = inbox.items.map((item) =>
+      !item.read && (ids === null || ids.has(item.id)) ? { ...item, read: true } : item,
+    )
+    const marked = items.filter((item, index) => item.read && !inbox.items[index]!.read).length
+    if (marked > 0) {
+      publish({
+        ...state,
+        snapshot: { ...snapshot, inbox: { items, unread: items.filter((item) => !item.read).length } },
+      })
+    }
+    return marked
+  }
+  const inboxFake: TendInboxPort = {
+    list: () => Promise.resolve(state.snapshot?.inbox ?? { items: [], unread: 0 }),
+    read: (id) => {
+      if (!(state.snapshot?.inbox?.items ?? []).some((item) => item.id === id)) {
+        return Promise.reject(new Error(`The inbox has no item "${id}".`))
+      }
+      markRead(new Set([id]))
+      return Promise.resolve()
+    },
+    readAll: () => Promise.resolve(markRead(null)),
+  }
   return {
     getState: () => state,
     subscribe: (listener) => {
@@ -706,6 +781,7 @@ export const createFakeTendClient = (
     fetchViewBundle: options.fetchViewBundle ?? noDaemon,
     dispatchAction: options.dispatchAction ?? noDaemon,
     gateway: options.gateway ?? gatewayUnavailable,
+    inbox: options.inbox ?? inboxFake,
     publish,
   }
 }

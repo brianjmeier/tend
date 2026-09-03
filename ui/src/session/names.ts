@@ -4,6 +4,8 @@
  * its name alone, a session by its goal. Pure; the wire's strings go in.
  */
 
+import { JOIN_KEY_NAME } from "../../../src/wire-vocabulary"
+
 /** `brian_theoai@dev-brian` → `dev-brian`: the pin's spelling (ledger 46). */
 export const shortMachine = (machine: string): string => {
   const at = machine.lastIndexOf("@")
@@ -22,6 +24,6 @@ export const shortModel = (model: string): string =>
  *  wearing its join key prints the goal (h6: titles are the goal, never the
  *  slot id). */
 export const goalOfName = (displayName: string): string => {
-  const match = /^[a-z][a-z-]*:[^\s·]+ · (.+)$/.exec(displayName)
+  const match = JOIN_KEY_NAME.exec(displayName)
   return match === null ? displayName : match[1]!
 }

@@ -8,7 +8,9 @@
  * gateway's door answers with when it says no.
  */
 
-import { isRecord } from "./wire-vocabulary"
+import { isRecord,
+  isIsoStamp,
+} from "./wire-vocabulary"
 
 /** The largest request body either gateway path carries. */
 export const GATEWAY_REQUEST_BODY_BOUND = 64 * 1024
@@ -87,8 +89,6 @@ const refuse: (why: string) => never = (why) => {
   throw new Error(`The gateway status is not the wire's: ${why}.`)
 }
 
-const isIsoStamp = (value: unknown): value is string =>
-  typeof value === "string" && !Number.isNaN(Date.parse(value))
 
 const expectText = (value: unknown, where: string): string => {
   if (typeof value !== "string") refuse(`${where} must be a string`)

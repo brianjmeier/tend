@@ -932,6 +932,7 @@ export const createTauriTendClient = (
     fetchViewBundle: (href) => fetchViewBundleOverBridge(invoke, href),
     dispatchAction: ports.dispatchAction,
     gateway: ports.gateway,
+    inbox: ports.inbox,
     refreshSettings,
     updateSettings: async (settings) => {
       const savedSettings = decodeNativeSettings(

@@ -49,6 +49,7 @@ export const DROPPABLE_SOURCES: Readonly<Record<string, DroppableSource>> =
         Object.freeze(["./controls", "tend/ui"] as const),
         Object.freeze(["./selection", "tend/ui"] as const),
         Object.freeze(["./client", "tend/ui"] as const),
+        Object.freeze(["./kit", "tend/kit"] as const),
         Object.freeze(["../../src/wire-vocabulary", "tend/ui"] as const),
       ]),
     }),

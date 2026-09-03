@@ -5,7 +5,9 @@ import {
   createBoardStreamConsumer,
   type BoardStreamHandlers,
 } from "./board-stream"
-import type { TendBoardSnapshot } from "./client"
+import type { TendBoardSnapshot,
+  TendInboxItem,
+} from "./client"
 
 test("a context's defaults ride the snapshot exactly, and a stray key inside them refuses the frame", () => {
   const decodeOne = (context: unknown) => {
@@ -344,6 +346,38 @@ describe("createBoardStreamConsumer", () => {
     consumer.receive(snapshotLine({ revision: 2, contexts: [wireContext()] }, 3))
     expect(world.failures).toEqual([])
     expect(world.snapshots[1].machinePins).toEqual([])
+  })
+
+  test("the inbox rides the snapshot exactly; a stray key on an item is a protocol failure", () => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    const item: TendInboxItem = {
+      id: "needs:sess-a1:2",
+      kind: "needs",
+      title: "deadline worker",
+      what: "asks: two scopes — which one?",
+      source: "Workers · Extract › deadline worker",
+      contextId: "pr-babysitters",
+      at: "2026-09-03T11:19:00Z",
+      read: false,
+      needsYou: true,
+      target: { kind: "session", id: "sess-a1" },
+    }
+    consumer.receive(
+      snapshotLine({ revision: 1, contexts: [wireContext()], inbox: { items: [item], unread: 1 } }, 2),
+    )
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[0].inbox).toEqual({ items: [item], unread: 1 })
+
+    consumer.receive(snapshotLine({ revision: 2, contexts: [wireContext()] }, 3))
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[1].inbox).toBeUndefined()
+
+    consumer.receive(
+      snapshotLine({ revision: 3, contexts: [wireContext()], inbox: { items: [{ ...item, since: 1 }], unread: 1 } }, 4),
+    )
+    expect(world.failures[0]).toContain('inbox.items[0] carries an unknown key "since"')
   })
 
   test("a machine pin the wire never promised is a protocol failure", () => {

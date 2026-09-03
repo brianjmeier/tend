@@ -1,16 +1,18 @@
 /**
- * Settings → Phone (mobile §2, the away link 2026-08-30): the desktop's hand
- * on the daemon's phone gateway. One switch, one line for the link the
+ * Settings → Phone (h6; mobile §2, the away link 2026-08-30): the desktop's
+ * hand on the daemon's phone gateway. One switch, one line for the link the
  * phone reaches this Mac through, the pairing code beside its QR, and the
- * devices that hold a credential — each with its Revoke. Every verb answers
- * the whole status, so the section is only ever a redraw of what the daemon
- * last said. Nothing here is configured: the link is the app's own.
+ * devices that hold a credential — each with its Revoke behind one confirm
+ * (h8). Every verb answers the whole status, so the section is only ever a
+ * redraw of what the daemon last said. Kit pieces and utilities; not drawn
+ * (ledger 31).
  */
 
 import qrcode from "qrcode-generator"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import type { TendGatewayDevice, TendGatewayPort, TendGatewayStatus, TendHomeLink } from "./client"
+import { Banner, Chip, Confirm, Press, StateDot, type LifeState } from "./kit"
 import { Switch } from "./tend-ui"
 
 /** How often the Phone section re-reads the gateway while it is on. */
@@ -41,7 +43,7 @@ export function PairingQr({ text }: { readonly text: string }) {
       role="img"
       aria-label="Pairing QR"
       viewBox={`0 0 ${count} ${count}`}
-      className="size-[132px] shrink-0 rounded-control bg-white p-2"
+      className="size-[132px] shrink-0 rounded-tab bg-white p-2"
       shapeRendering="crispEdges"
     >
       <path d={path} fill="#000" />
@@ -78,14 +80,8 @@ export function LinkLine({
   readonly now?: number
 }) {
   const state = !enabled || link === null ? "off" : link.state
-  const dot =
-    state === "connected"
-      ? "bg-positive"
-      : state === "connecting"
-        ? "bg-warning"
-        : state === "failed"
-          ? "bg-critical"
-          : "bg-line"
+  const dot: LifeState =
+    state === "connected" ? "settled" : state === "connecting" ? "needs" : state === "failed" ? "broken" : "resting"
   const word =
     state === "connected"
       ? `connected${link?.since === undefined ? "" : ` · ${heldFor(link.since, now)}`}`
@@ -95,8 +91,8 @@ export function LinkLine({
           ? "away link unavailable"
           : "off"
   return (
-    <span className="inline-flex items-center gap-2 type-mono-fact text-muted" data-link-state={state}>
-      <span aria-hidden="true" className={`size-1.5 rounded-full ${dot}`} />
+    <span className="inline-flex items-center gap-2 font-mono text-fact text-muted" data-link-state={state}>
+      <StateDot state={dot} size={6} />
       {word}
     </span>
   )
@@ -106,6 +102,7 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
   const [status, setStatus] = useState<TendGatewayStatus | null>(null)
   const [issue, setIssue] = useState<string | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
+  const [revoking, setRevoking] = useState<TendGatewayDevice | null>(null)
   const statusTicket = useRef(0)
 
   /* The one read: answers the status, and its refusal only when asked to
@@ -164,86 +161,72 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
   return (
     /* The form autosaves on every blur; the presses in here move focus
        without changing a setting, so their blur stops at this edge. */
-    <section
-      aria-label="Phone"
-      className="grid gap-3"
-      onBlur={(event) => event.stopPropagation()}
-    >
+    <section aria-label="Phone" className="grid gap-3" onBlur={(event) => event.stopPropagation()}>
       <div className="flex items-center justify-between gap-4">
         <Switch
           label="Phone"
           on={status?.enabled ?? false}
           busy={busy === "switch"}
-          onFlip={
-            status === null
-              ? undefined
-              : (on) => run("switch", () => gateway.configure(on))
-          }
+          onFlip={status === null ? undefined : (on) => run("switch", () => gateway.configure(on))}
         />
         <LinkLine link={status?.away ?? null} enabled={enabled} />
       </div>
       {status?.enabled === true && status.code === null ? (
-        <button
-          type="button"
-          className="quiet-link justify-self-start"
-          disabled={busy !== null}
-          onClick={() => run("other", () => gateway.pair())}
-        >
-          New code
-        </button>
+        <div>
+          <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => run("other", () => gateway.pair())}>
+            New code
+          </Press>
+        </div>
       ) : null}
       {status?.enabled === true && status.code !== null ? (
         <div className="flex items-start gap-4">
           {status.code.url === null ? null : <PairingQr text={status.code.url} />}
           <div className="grid content-start gap-2">
-            <span
-              className="font-mono text-[22px] tracking-[0.14em] text-ink"
-              data-pairing-code
-            >
+            <span className="font-mono text-[22px] tracking-[0.14em] text-ink" data-pairing-code>
               {status.code.code}
             </span>
-            <button
-              type="button"
-              className="quiet-link justify-self-start"
-              disabled={busy !== null}
-              onClick={() => run("other", () => gateway.pair())}
-            >
-              New code
-            </button>
+            <div>
+              <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => run("other", () => gateway.pair())}>
+                New code
+              </Press>
+            </div>
           </div>
         </div>
       ) : null}
       {status !== null && status.devices.length > 0 ? (
-        <ul className="m-0 grid list-none gap-1.5 p-0">
+        <ul className="m-0 grid list-none gap-0 p-0">
           {status.devices.map((device) => (
-            <li
-              key={device.id}
-              className="flex items-center justify-between gap-3 type-mono-fact"
-            >
-              <span>
+            <li key={device.id} className="flex h-[34px] items-center gap-3 border-b border-line font-mono text-fact text-ink">
+              <span className="min-w-0 flex-1 truncate">
                 {device.name} · paired {pairedOn(device)}
                 {device.lastSeenVia === undefined ? "" : ` · ${device.lastSeenVia}`}
               </span>
-              <span className="tend-chip tend-chip--neutral" data-device-connection={device.connected ? "connected" : "offline"}>
-                {device.connected ? "connected" : "offline"}
+              <span data-device-connection={device.connected ? "connected" : "offline"}>
+                <Chip tone={device.connected ? "green" : "neutral"} mono={false}>
+                  {device.connected ? "connected" : "offline"}
+                </Chip>
               </span>
-              <button
-                type="button"
-                className="quiet-link"
-                aria-label={`Revoke ${device.name}`}
-                disabled={busy !== null}
-                onClick={() => run("other", () => gateway.revoke(device.id))}
-              >
+              <Press kind="ghost" size="sm" label={`Revoke ${device.name}`} disabled={busy !== null} onClick={() => setRevoking(device)}>
                 Revoke
-              </button>
+              </Press>
             </li>
           ))}
         </ul>
       ) : null}
-      {issue === null ? null : (
-        <p className="settings-form__error" role="alert">
-          {issue}
-        </p>
+      {issue === null ? null : <Banner tone="lost">{issue}</Banner>}
+      {revoking === null ? null : (
+        <Confirm
+          title={`Revoke ${revoking.name}?`}
+          verb="Revoke"
+          onConfirm={() => {
+            const device = revoking
+            setRevoking(null)
+            run("other", () => gateway.revoke(device.id))
+          }}
+          onCancel={() => setRevoking(null)}
+        >
+          The phone loses its credential; pair it again with a new code.
+        </Confirm>
       )}
     </section>
   )

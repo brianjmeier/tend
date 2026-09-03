@@ -13,6 +13,7 @@ import { CONTEXT_VIEW_MODULES } from "../../src/context-view-surface"
 import { buildContextViewModule } from "../../src/context-view"
 import { collectContextTransferSnapshotInProcess } from "../../src/context-discovery"
 import * as tendUi from "./tend-ui"
+import * as tendKit from "./kit"
 import { publishContextViewRuntime } from "./tend-view-runtime"
 
 /**
@@ -21,6 +22,19 @@ import { publishContextViewRuntime } from "./tend-view-runtime"
  * must exist as a value export, and a value export must be in the table —
  * one list read twice, so neither can quietly promise or hide something.
  */
+describe("the tend/kit surface", () => {
+  test("every promised name is a real export, and every value export is promised", () => {
+    const namespace = tendKit as Record<string, unknown>
+    for (const name of CONTEXT_VIEW_MODULES["tend/kit"]) {
+      expect(namespace[name], `"${name}" is promised but not exported`).toBeDefined()
+    }
+    const promised = new Set(CONTEXT_VIEW_MODULES["tend/kit"])
+    for (const name of Object.keys(tendKit)) {
+      expect(promised.has(name), `"${name}" is exported but not promised`).toBe(true)
+    }
+  })
+})
+
 describe("the tend/ui surface", () => {
   test("every promised name is a real export", () => {
     const namespace = tendUi as Record<string, unknown>
@@ -52,6 +66,7 @@ describe("the complete view runtime surface", () => {
     "react-dom": ReactDom,
     "lucide-react": LucideReact,
     "tend/ui": tendUi,
+    "tend/kit": tendKit,
   }
 
   test("every promised runtime name exists on the namespace that answers it", () => {

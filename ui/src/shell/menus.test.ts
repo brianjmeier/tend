@@ -65,9 +65,9 @@ describe("the context's ⋯", () => {
     expect(items.map((item) => item.label)).toEqual([
       "Default model", "Machine", "Archive all resting", "Copy path", "Close tab",
     ])
-    expect(items[0]?.kbd).toBe("Kimi K3 · xhigh")
-    expect(items[1]?.kbd).toBe("dev-brian")
-    expect(items[2]?.kbd).toBe("1")
+    expect(items[0]?.fact).toBe("Kimi K3 · xhigh")
+    expect(items[1]?.fact).toBe("dev-brian")
+    expect(items[2]?.fact).toBe("1")
   })
 
   test("from the sidebar the last slot is Open page; pending adds Reload; local reveals", () => {
@@ -101,7 +101,7 @@ describe("the context's ⋯", () => {
       { from: "page", machine: "dev-brian", pending: false, resting: 0, local: false, prs: { reviewing: true, fixing: false, postReview: "Ask me" } },
       { ...contextVerbs(), prs: { reviewing: () => {}, fixing: () => {}, postReview: () => {}, refresh: () => {} } },
     )
-    expect(items.slice(1, 6).map((item) => `${item.label} ${item.kbd ?? ""}`.trim())).toEqual([
+    expect(items.slice(1, 6).map((item) => `${item.label} ${item.fact ?? ""}`.trim())).toEqual([
       "Machine dev-brian", "Reviewing on", "Fixing off", "Post review Ask me", "Refresh",
     ])
   })

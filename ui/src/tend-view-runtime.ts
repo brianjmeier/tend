@@ -36,6 +36,7 @@ import {
 
 import { CONTEXT_VIEW_MODULES } from "../../src/context-view-surface"
 import * as TendUi from "./tend-ui"
+import * as TendKit from "./kit"
 
 /**
  * `jsxDEV`, guaranteed.
@@ -85,6 +86,7 @@ const runtimes: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
     X,
   },
   "tend/ui": TendUi,
+  "tend/kit": TendKit,
 }
 
 /**

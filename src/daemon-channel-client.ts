@@ -4,6 +4,7 @@ import { isMachineUnavailable, MachineUnavailable } from "./machine-failures"
 import { decodeBoards } from "./board-geometry"
 import { decodeBoardViewers } from "./board-hands"
 import type { WireContext, WireSession, WireSnapshot } from "./state-document"
+import { decodeWireInbox } from "./inbox"
 import {
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
@@ -252,7 +253,11 @@ const decodeContext = (value: unknown): WireContext => {
 }
 
 const decodeSnapshot = (value: unknown): WireSnapshot => {
-  const record = exact(value, ["revision", "contexts"])
+  if (!isRecord(value)) refuse()
+  /* The inbox is the one optional key: a hosting daemon projects its own
+     feed for the reading daemon to merge under its read marks. */
+  const { inbox, ...envelope } = value
+  const record = exact(envelope, ["revision", "contexts"])
   if (
     !Number.isSafeInteger(record.revision) ||
     (record.revision as number) < 0 ||
@@ -263,6 +268,9 @@ const decodeSnapshot = (value: unknown): WireSnapshot => {
   return {
     revision: record.revision as number,
     contexts: record.contexts.map(decodeContext),
+    ...(inbox === undefined
+      ? {}
+      : { inbox: decodeWireInbox(inbox, "inbox", (detail) => refuse(detail)) }),
   }
 }
 

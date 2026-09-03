@@ -95,15 +95,15 @@ export const contextMenuItems = (
   facts: ContextMenuFacts,
   verbs: ContextMenuVerbs,
 ): readonly MenuItem[] => [
-  { label: "Default model", ...(facts.defaultModel === undefined ? {} : { kbd: facts.defaultModel }), onSelect: verbs.defaultModel },
+  { label: "Default model", ...(facts.defaultModel === undefined ? {} : { fact: facts.defaultModel }), onSelect: verbs.defaultModel },
   ...(facts.adrift === undefined
     ? facts.machine === undefined
       ? []
-      : [{ label: "Machine", kbd: facts.machine, disabled: true, title: "Held where the definition declares" }]
+      : [{ label: "Machine", fact: facts.machine, disabled: true, title: "Held where the definition declares" }]
     : [
         {
           label: `Release from ${facts.machine ?? "here"}`,
-          kbd: facts.adrift.declared,
+          fact: facts.adrift.declared,
           disabled: facts.adrift.liveSessions > 0,
           title:
             facts.adrift.liveSessions > 0
@@ -115,15 +115,15 @@ export const contextMenuItems = (
   ...(facts.prs === undefined || verbs.prs === undefined
     ? []
     : [
-        { label: "Reviewing", kbd: facts.prs.reviewing ? "on" : "off", onSelect: verbs.prs.reviewing },
-        { label: "Fixing", kbd: facts.prs.fixing ? "on" : "off", onSelect: verbs.prs.fixing },
-        { label: "Post review", kbd: facts.prs.postReview, onSelect: verbs.prs.postReview },
+        { label: "Reviewing", fact: facts.prs.reviewing ? "on" : "off", onSelect: verbs.prs.reviewing },
+        { label: "Fixing", fact: facts.prs.fixing ? "on" : "off", onSelect: verbs.prs.fixing },
+        { label: "Post review", fact: facts.prs.postReview, onSelect: verbs.prs.postReview },
         { label: "Refresh", onSelect: verbs.prs.refresh },
       ]),
-  ...(facts.pending ? [{ label: "Reload context", kbd: "outdated", onSelect: verbs.reload }] : []),
+  ...(facts.pending ? [{ label: "Reload context", fact: "outdated", onSelect: verbs.reload }] : []),
   {
     label: "Archive all resting",
-    kbd: String(facts.resting),
+    fact: String(facts.resting),
     disabled: facts.resting === 0,
     title: facts.resting === 0 ? "Nothing is resting" : undefined,
     onSelect: verbs.archiveResting,
@@ -133,5 +133,5 @@ export const contextMenuItems = (
     : { label: "Copy path", onSelect: verbs.copyPath },
   facts.from === "sidebar"
     ? { label: "Open page", onSelect: verbs.openPage }
-    : { label: "Close tab", kbd: "⌘W", onSelect: verbs.closeTab },
+    : { label: "Close tab", fact: "⌘W", onSelect: verbs.closeTab },
 ]

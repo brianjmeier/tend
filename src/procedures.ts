@@ -19,6 +19,7 @@ import type {
   ContextReloadReceipt,
 } from "./context-hosting"
 import type { SessionHost } from "./session-host"
+import type { InboxHost } from "./inbox"
 import type { MachineFileStore } from "./machine-files"
 import type {
   HostActivateInput,
@@ -185,6 +186,8 @@ export const buildProcedures = (options: {
   remoteHosting?: RemoteHostingController
   /** The reading daemon's phone gateway; absent on hosting daemons. */
   gateway?: PhoneGateway
+  /** The inbox feed's host (h6); every daemon carries one. */
+  inbox?: InboxHost
 }): Record<string, Procedure> => {
   const user = options.sessions.userVerbs()
   const userTools = TEND_TOOL_DEFINITIONS.map(
@@ -448,6 +451,34 @@ export const buildProcedures = (options: {
       options.sessions.presence.present(input, callerOf(execution)),
     "boards.absent": async (input, execution) => {
       await options.sessions.presence.absent(input, callerOf(execution))
+    },
+    /* The Inbox (h6): the user's feed and its read marks. A person's
+       verbs — an agent has no inbox to read. Local on every daemon: the
+       reading daemon marks every item it shows, remote ones included. */
+    "inbox.list": async (input, execution) => {
+      requireUser(execution)
+      expectOnly(input, "inbox.list", [])
+      if (options.inbox === undefined) {
+        speakably('The procedure "inbox.list" does not exist.')
+      }
+      return options.inbox.list()
+    },
+    "inbox.read": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "inbox.read", ["id"])
+      if (options.inbox === undefined) {
+        speakably('The procedure "inbox.read" does not exist.')
+      }
+      await options.inbox.read(expectString(body.id, "id"))
+      return {}
+    },
+    "inbox.readAll": async (input, execution) => {
+      requireUser(execution)
+      expectOnly(input, "inbox.readAll", [])
+      if (options.inbox === undefined) {
+        speakably('The procedure "inbox.readAll" does not exist.')
+      }
+      return options.inbox.readAll()
     },
     "contexts.configure": async (input, execution) => {
       requireUser(execution)

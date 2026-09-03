@@ -1,0 +1,91 @@
+import "../test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, render } from "@testing-library/react"
+
+import type { TendInboxItem } from "../client"
+import { InboxPage } from "./InboxPage"
+
+const NOW = new Date(2026, 8, 3, 12, 0, 0).getTime()
+
+const item = (id: string, overrides: Partial<TendInboxItem> = {}): TendInboxItem => ({
+  id,
+  kind: "needs",
+  title: id,
+  what: "asks a question",
+  source: "Workers · Extract › deadline worker",
+  contextId: "workers",
+  at: new Date(NOW - 41 * 60_000).toISOString(),
+  read: false,
+  needsYou: true,
+  target: { kind: "session", id },
+  ...overrides,
+})
+
+afterEach(cleanup)
+
+describe("the Inbox page", () => {
+  test("prints the subtitle, the buckets and the rows; a click opens the target and marks it read", () => {
+    const opened: string[] = []
+    const read: string[] = []
+    const yesterday = new Date(NOW - 30 * 3_600_000).toISOString()
+    const view = render(
+      <InboxPage
+        items={[item("deadline worker"), item("#3075", { kind: "pr", at: yesterday, target: { kind: "desk", contextId: "prs", key: "3075" } })]}
+        now={NOW}
+        onOpen={(each, how) => opened.push(`${each.id}:${how}`)}
+        onRead={(each) => read.push(each.id)}
+        onReadAll={() => read.push("all")}
+        onRetry={() => {}}
+      />,
+    )
+    expect(view.getByText("2 unread · 2 need you")).toBeDefined()
+    expect(view.getByText("Today")).toBeDefined()
+    expect(view.getByText("Earlier")).toBeDefined()
+    expect(view.getByText("41m")).toBeDefined()
+    fireEvent.click(view.getByText("deadline worker"))
+    expect(opened).toEqual(["deadline worker:replace"])
+    fireEvent.click(view.getAllByRole("button", { name: "Open beside" })[0]!)
+    expect(opened).toEqual(["deadline worker:replace", "deadline worker:beside"])
+    fireEvent.click(view.getAllByRole("button", { name: "Mark read" })[1]!)
+    expect(read).toEqual(["#3075"])
+    fireEvent.click(view.getByRole("button", { name: "Mark all read" }))
+    expect(read).toEqual(["#3075", "all"])
+  })
+
+  test("Needs you hides read items and the ones that came back; the empty lines name the filter", () => {
+    const view = render(
+      <InboxPage
+        items={[item("a", { read: true }), item("b", { kind: "returned", needsYou: false })]}
+        now={NOW}
+        onOpen={() => {}}
+        onRead={() => {}}
+        onReadAll={() => {}}
+        onRetry={() => {}}
+      />,
+    )
+    expect(view.getByText("b")).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Needs you" }))
+    expect(view.queryByText("b")).toBeNull()
+    expect(view.getByText("Nothing needs you")).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "All" }))
+    expect(view.getByText("a")).toBeDefined()
+  })
+
+  test("a failed launch offers Retry instead of open beside", () => {
+    const retried: string[] = []
+    const view = render(
+      <InboxPage
+        items={[item("fix lane for #3202", { kind: "failed", needsYou: false, target: { kind: "page", contextId: "prs" } })]}
+        now={NOW}
+        onOpen={() => {}}
+        onRead={() => {}}
+        onReadAll={() => {}}
+        onRetry={(each) => retried.push(each.id)}
+      />,
+    )
+    expect(view.queryByRole("button", { name: "Open beside" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Retry" }))
+    expect(retried).toEqual(["fix lane for #3202"])
+  })
+})

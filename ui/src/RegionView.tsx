@@ -401,6 +401,7 @@ export function RegionView({
         ...(cardOrder === undefined ? {} : { cardOrder }),
         ...(titleActions === undefined ? {} : { titleActions }),
         ...(addsSessions === undefined ? {} : { addsSessions }),
+        ...(stage.intakeRequest === undefined ? {} : { intakeRequest: stage.intakeRequest }),
         /* The shell's one door out, reached module-level; the runtime is
            only how it gets to a kit that may not import it. */
         openExternal: openExternalHref,

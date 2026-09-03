@@ -66,6 +66,7 @@ import type {
   TendMessageAuthor,
   TendSessionMessage,
 } from "./client"
+import { Intake as KitIntake, Press as KitPress, useDismiss, type IconName as KitIconName } from "./kit"
 import type { FrameKind } from "../../src/wire-vocabulary"
 
 /* The atoms and facts this library leans on are part of its surface: a copy
@@ -194,13 +195,26 @@ export type RegionProps<Region = unknown, Card = unknown> = {
 }
 
 /** A region's hand on the stage (§8, the desk). */
+/** How a session opens from a row (h2): in the focused pane, beside it, or
+ *  as a new tab there (⌘-click). */
+export type SessionOpening = "replace" | "beside" | "tab"
+
 export type RegionStage = {
+  /** The shell's hands on a session row (h5): open, and the same ⋯ menu the
+   *  session header carries, anchored at the row's press. Absent in a
+   *  harness or on the phone. */
+  readonly openSession?: (sessionId: string, how: SessionOpening) => void
+  readonly sessionMenu?: (sessionId: string, at: { readonly x: number; readonly y: number }) => void
+  /** Bumps when the shell asks the page to open its intake (⌘K 'New
+   *  worker…', ledger 33); the view's `RegionIntake` listens. */
+  readonly intakeRequest?: number
   /** The key this region has on the stage, or null while nothing of its
    *  own is staged. */
   key: string | null
-  /** Put one of this region's own keys on the stage. Free text; the app bar
-   *  prints it after the context's name. */
-  open(key: string): void
+  /** Put one of this region's own keys on the stage — a desk tab in the
+   *  focused pane, beside it, or as a new tab there (⌘-click on a PR
+   *  title, h5); absent `how` = the focused pane. */
+  open(key: string, how?: SessionOpening): void
   /** Leave the stage — the same fold as ← Board and Esc. */
   close(): void
 }
@@ -371,6 +385,8 @@ export interface TendViewRuntime {
   /** How `RegionTitle` reports its slot element to the shell. Must be
    *  referentially stable — it is passed straight through as a ref. */
   readonly onTitleActions?: (element: HTMLElement | null) => void
+  /** The shell's request to open the page's intake (a counter; ledger 33). */
+  readonly intakeRequest?: number
 }
 
 const RuntimeContext = createContext<TendViewRuntime | undefined>(undefined)
@@ -398,6 +414,10 @@ export function TendViewProvider({
 
 /** The region's context, live — re-rendered on every snapshot. */
 export const useContextView = (): TendBoardContext => useRuntime().context
+
+/** The shell's hands on a session (rename · archive · kill · revive · move),
+ *  when it lent them — a row's inline rename and its ⋯ speak through these. */
+export const useSessionAffordances = (): SessionAffordances | undefined => useRuntime().affordances
 
 /** The runtime's dispatcher, when the shell lent one. A custom view already
  *  holds `props.dispatch`; this is how the default interior and shared
@@ -2109,6 +2129,99 @@ export function RegionAdd({
       {portal}
       {body}
     </>
+  )
+}
+
+/**
+ * The intake (h5): every context's + opens this popover before anything
+ * spawns — the primary press rides the header's slot by portal, the kit's
+ * `Intake` card hangs under the header's right edge. The fields are the
+ * view's (their state lives in the view, so a closed draft is kept for the
+ * pane until the app closes); the submit is the context's action, and a
+ * refusal prints under the fields. ⌘K's 'New worker…' opens it through the
+ * runtime's `intakeRequest`.
+ */
+export function RegionIntake({
+  label,
+  title = label,
+  submitLabel,
+  submitIcon,
+  canSubmit = true,
+  onSubmit,
+  children,
+}: {
+  /** The primary press's word: New worker · Open shell · Send a Toolwright · New plan. */
+  readonly label: string
+  /** The popover's title (the label when absent). */
+  readonly title?: string
+  /** The primary press inside: Start worker · Open shell · Send · New plan. */
+  readonly submitLabel: string
+  readonly submitIcon?: KitIconName
+  readonly canSubmit?: boolean
+  /** Resolves to close; rejects with the refusal, printed under the fields. */
+  readonly onSubmit: () => Promise<unknown>
+  /** The fields. */
+  readonly children: ReactNode
+}) {
+  const { titleActions, addsSessions, intakeRequest } = useRuntime()
+  const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [refusal, setRefusal] = useState<string | undefined>()
+  const card = useRef<HTMLDivElement | null>(null)
+  const press = useRef<HTMLButtonElement | null>(null)
+  const answered = useRef(intakeRequest ?? 0)
+  useEffect(() => {
+    if (intakeRequest !== undefined && intakeRequest > answered.current) {
+      answered.current = intakeRequest
+      setOpen(true)
+    }
+  }, [intakeRequest])
+  const close = useCallback(() => setOpen(false), [])
+  const insideIntake = useCallback(
+    (target: EventTarget | null) =>
+      target instanceof Node && (card.current?.contains(target) === true || press.current?.contains(target) === true),
+    [],
+  )
+  useDismiss(open, insideIntake, close)
+  const submit = () => {
+    if (pending || !canSubmit) return
+    setPending(true)
+    setRefusal(undefined)
+    void onSubmit().then(
+      () => {
+        setPending(false)
+        close()
+      },
+      (failure: unknown) => {
+        setPending(false)
+        setRefusal(refusalOf(failure))
+      },
+    )
+  }
+  if (titleActions === undefined || titleActions === null || addsSessions === false) return null
+  return createPortal(
+    <>
+      <KitPress ref={press} kind="primary" size="sm" icon="plus" onClick={() => setOpen((held) => !held)}>
+        {label}
+      </KitPress>
+      {open ? (
+        <div ref={card} className="absolute right-3 top-[56px] z-20" data-intake={label}>
+          <KitIntake
+            title={title}
+            submitLabel={submitLabel}
+            {...(submitIcon === undefined ? {} : { submitIcon })}
+            canSubmit={canSubmit}
+            busy={pending}
+            {...(refusal === undefined ? {} : { refusal })}
+            onSubmit={submit}
+            onCancel={close}
+          >
+            {children}
+          </KitIntake>
+        </div>
+      ) : null}
+    </>,
+    titleActions,
   )
 }
 

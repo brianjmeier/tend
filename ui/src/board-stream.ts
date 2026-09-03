@@ -25,6 +25,7 @@ import {
   isFrameKind,
   isRecord,
   TEND_BUILD_ID,
+  isInboxKind,
 } from "../../src/wire-vocabulary"
 import type {
   TendBoardContext,
@@ -32,6 +33,9 @@ import type {
   TendBoardMachinePin,
   TendBoardSession,
   TendBoardSnapshot,
+  TendInbox,
+  TendInboxItem,
+  TendInboxTarget,
 } from "./client"
 
 const PROTOCOL_VERSION = 1
@@ -333,13 +337,72 @@ const decodeMachinePin = (
   }
 }
 
+const decodeInboxTarget = (value: unknown, where: string): TendInboxTarget => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  if (value.kind === "session") {
+    expectExactKeys(value, ["kind", "id"], where)
+    return { kind: "session", id: expectString(value.id, `${where}.id`) }
+  }
+  if (value.kind === "desk") {
+    expectExactKeys(value, ["kind", "contextId", "key"], where)
+    return {
+      kind: "desk",
+      contextId: expectString(value.contextId, `${where}.contextId`),
+      key: expectString(value.key, `${where}.key`),
+    }
+  }
+  if (value.kind === "page") {
+    expectExactKeys(value, ["kind", "contextId"], where)
+    return { kind: "page", contextId: expectString(value.contextId, `${where}.contextId`) }
+  }
+  refuse(`${where}.kind must be "session", "desk", or "page"`)
+}
+
+const decodeInboxItem = (value: unknown, where: string): TendInboxItem => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  const record = value
+  expectExactKeys(
+    record,
+    ["id", "kind", "title", "what", "source", "contextId", "at", "read", "needsYou", "target"],
+    where,
+  )
+  const kind = expectString(record.kind, `${where}.kind`)
+  if (!isInboxKind(kind)) refuse(`${where}.kind "${kind}" is not an inbox kind`)
+  return {
+    id: expectString(record.id, `${where}.id`),
+    kind,
+    title: expectString(record.title, `${where}.title`),
+    what: expectString(record.what, `${where}.what`),
+    source: expectString(record.source, `${where}.source`),
+    contextId: expectString(record.contextId, `${where}.contextId`),
+    at: expectString(record.at, `${where}.at`),
+    read: expectBoolean(record.read, `${where}.read`),
+    needsYou: expectBoolean(record.needsYou, `${where}.needsYou`),
+    target: decodeInboxTarget(record.target, `${where}.target`),
+  }
+}
+
+/** The inbox feed (h6), exactly — shared with the verb that answers it. */
+export const decodeInbox = (value: unknown, where = "inbox"): TendInbox => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["items", "unread"], where)
+  if (!Array.isArray(value.items)) refuse(`${where}.items must be an array`)
+  return {
+    items: value.items.map((item: unknown, index: number) =>
+      decodeInboxItem(item, `${where}.items[${index}]`),
+    ),
+    unread: expectRevision(value.unread, `${where}.unread`),
+  }
+}
+
 const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
   if (!isRecord(value)) refuse("the snapshot must be an object")
   const record = value
   /* The pin list is the reading daemon's own fact, so it is optional on the
      envelope rather than on the board: a daemon that keeps no ledger sends
-     no key, and the board it draws simply carries no pins. */
-  expectKeys(record, ["revision", "contexts"], ["machinePins"], "the snapshot")
+     no key, and the board it draws simply carries no pins. The inbox is
+     optional the same way: a board built by hand carries none. */
+  expectKeys(record, ["revision", "contexts"], ["machinePins", "inbox"], "the snapshot")
   if (
     typeof record.revision !== "number" ||
     !Number.isSafeInteger(record.revision) ||
@@ -365,6 +428,7 @@ const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
       (pin: unknown, index: number) =>
         decodeMachinePin(pin, `machinePins[${index}]`),
     ),
+    ...(record.inbox === undefined ? {} : { inbox: decodeInbox(record.inbox, "inbox") }),
   }
 }
 

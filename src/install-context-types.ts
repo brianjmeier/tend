@@ -223,6 +223,7 @@ const editorTsconfig = () => ({
         `./types/modules/${SERVED_MODULE_ENTRIES["tend/testing"]!}`,
       ],
       "tend/ui": [declarationPathFor(SERVED_MODULE_ENTRIES["tend/ui"]!)],
+      "tend/kit": [declarationPathFor(SERVED_MODULE_ENTRIES["tend/kit"]!)],
       react: ["./types/vendor/react/index.d.ts"],
       "react/jsx-runtime": ["./types/vendor/react/jsx-runtime.d.ts"],
       "react/jsx-dev-runtime": ["./types/vendor/react/jsx-dev-runtime.d.ts"],

@@ -10,6 +10,7 @@
  * it when discovery lands.
  */
 
+import { createInboxHost } from "./inbox"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -402,8 +403,17 @@ const boot = bootDaemonWithRollback({
         : undefined
     if (gateway !== undefined) custody.addOwner(() => gateway.stop())
 
+    /* The inbox host records first sightings behind every commit and
+       answers the three verbs off the snapshot this daemon shows. */
+    const inbox = createInboxHost({
+      writer,
+      snapshots: snapshotProjections.desktop,
+    })
+    custody.addOwner(() => inbox.stop())
+
     const localProcedures = buildProcedures({
       sessions,
+      inbox,
       machineFiles,
       drawContext: (contextId, view) => hosting.drawContext(contextId, view),
       actionTools: (audience) => hosting.actionTools(audience),
