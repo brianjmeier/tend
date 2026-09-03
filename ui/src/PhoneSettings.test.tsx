@@ -214,11 +214,11 @@ describe("Settings → Phone", () => {
     const view = render(<PhoneSettings gateway={gateway} />)
     const field = (await view.findByRole("textbox", { name: "Relay" })) as HTMLInputElement
     expect(field.value).toBe("wss://tend-relay.fly.dev/hosts")
-    expect(view.getByText("the app's own · reads nothing on a sealed line")).toBeDefined()
+    expect(view.getByText("app's own")).toBeDefined()
     fireEvent.input(field, { target: { value: "wss://mine.example/hosts" } })
     fireEvent.blur(field)
     await waitFor(() => expect(gateway.spoken).toEqual(["status", "relay:wss://mine.example/hosts"]))
-    await waitFor(() => expect(view.getByText("yours · clear the field for the app's own")).toBeDefined())
+    await waitFor(() => expect(view.getByText("yours")).toBeDefined())
     /* Leaving it as it is speaks nothing. */
     fireEvent.input(field, { target: { value: "wss://mine.example/hosts" } })
     fireEvent.keyDown(field, { key: "Enter" })

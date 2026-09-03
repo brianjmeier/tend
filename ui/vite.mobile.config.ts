@@ -51,7 +51,6 @@ export default defineConfig({
   plugins: [tailwindcss(), react(), indexAtTheRoot()],
   resolve: {
     alias: {
-      "tend/ui": new URL("./src/tend-ui.tsx", import.meta.url).pathname,
       "@ui": new URL("../examples/ui", import.meta.url).pathname,
     },
   },

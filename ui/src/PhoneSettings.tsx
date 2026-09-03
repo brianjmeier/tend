@@ -300,7 +300,7 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
             }}
           />
           <span className="font-mono text-fact text-muted">
-            {status.relayUrl === null ? "the app's own · reads nothing on a sealed line" : "yours · clear the field for the app's own"}
+            {status.relayUrl === null ? "app's own" : "yours"}
           </span>
         </label>
       )}
