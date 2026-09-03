@@ -36,6 +36,7 @@ import type {
   TendInbox,
   TendInboxItem,
   TendInboxTarget,
+  TendContextAction,
 } from "./client"
 
 const PROTOCOL_VERSION = 1
@@ -183,7 +184,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
   expectKeys(
     record,
     ["id", "displayName", "alive", "machine", "terminal", "mail", "card"],
-    ["conversation"],
+    ["conversation", "createdAt", "lastActiveAt", "parentId"],
     where,
   )
   if (!isRecord(record.card)) refuse(`${where}.card must be an object`)
@@ -211,7 +212,32 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
           ),
         }
       : {}),
+    ...(Object.hasOwn(record, "createdAt") ? { createdAt: expectStamp(record.createdAt, `${where}.createdAt`) } : {}),
+    ...(Object.hasOwn(record, "lastActiveAt") ? { lastActiveAt: expectStamp(record.lastActiveAt, `${where}.lastActiveAt`) } : {}),
+    ...(Object.hasOwn(record, "parentId") ? { parentId: expectString(record.parentId, `${where}.parentId`) } : {}),
   }
+}
+
+const expectStamp = (value: unknown, where: string): string => {
+  const stamp = expectString(value, where)
+  if (Number.isNaN(Date.parse(stamp))) refuse(`${where} must be a date`)
+  return stamp
+}
+
+const decodeContextActions = (value: unknown, where: string): readonly TendContextAction[] => {
+  if (!Array.isArray(value)) refuse(`${where} must be an array`)
+  return value.map((entry: unknown, index: number): TendContextAction => {
+    const at = `${where}[${index}]`
+    if (!isRecord(entry)) refuse(`${at} must be an object`)
+    expectKeys(entry, ["name", "title", "takesInput"], ["primary"], at)
+    if (Object.hasOwn(entry, "primary") && entry.primary !== true) refuse(`${at}.primary must be true when present`)
+    return {
+      name: expectString(entry.name, `${at}.name`),
+      title: expectString(entry.title, `${at}.title`),
+      takesInput: expectBoolean(entry.takesInput, `${at}.takesInput`),
+      ...(entry.primary === true ? { primary: true as const } : {}),
+    }
+  })
 }
 
 const decodeContext = (value: unknown, where: string): TendBoardContext => {
@@ -229,7 +255,7 @@ const decodeContext = (value: unknown, where: string): TendBoardContext => {
       "sessions",
       "frame",
     ],
-    ["defaults", "boards"],
+    ["defaults", "boards", "icon", "actions"],
     where,
   )
   let defaults: TendBoardContext["defaults"]
@@ -317,6 +343,8 @@ const decodeContext = (value: unknown, where: string): TendBoardContext => {
       decodeSession(session, `${where}.sessions[${index}]`),
     ),
     frame,
+    ...(Object.hasOwn(record, "icon") ? { icon: expectString(record.icon, `${where}.icon`) } : {}),
+    ...(Object.hasOwn(record, "actions") ? { actions: decodeContextActions(record.actions, `${where}.actions`) } : {}),
   }
 }
 
@@ -361,14 +389,22 @@ const decodeInboxTarget = (value: unknown, where: string): TendInboxTarget => {
 const decodeInboxItem = (value: unknown, where: string): TendInboxItem => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
-  expectExactKeys(
+  expectKeys(
     record,
     ["id", "kind", "title", "what", "source", "contextId", "at", "read", "needsYou", "target"],
+    ["retry"],
     where,
   )
   const kind = expectString(record.kind, `${where}.kind`)
   if (!isInboxKind(kind)) refuse(`${where}.kind "${kind}" is not an inbox kind`)
+  let retry: TendInboxItem["retry"]
+  if (Object.hasOwn(record, "retry")) {
+    if (!isRecord(record.retry)) refuse(`${where}.retry must be an object`)
+    expectExactKeys(record.retry, ["action", "input"], `${where}.retry`)
+    retry = { action: expectString(record.retry.action, `${where}.retry.action`), input: record.retry.input }
+  }
   return {
+    ...(retry === undefined ? {} : { retry }),
     id: expectString(record.id, `${where}.id`),
     kind,
     title: expectString(record.title, `${where}.title`),
@@ -402,7 +438,7 @@ const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
      envelope rather than on the board: a daemon that keeps no ledger sends
      no key, and the board it draws simply carries no pins. The inbox is
      optional the same way: a board built by hand carries none. */
-  expectKeys(record, ["revision", "contexts"], ["machinePins", "inbox"], "the snapshot")
+  expectKeys(record, ["revision", "contexts"], ["machinePins", "inbox", "composer"], "the snapshot")
   if (
     typeof record.revision !== "number" ||
     !Number.isSafeInteger(record.revision) ||
@@ -429,6 +465,21 @@ const decodeBoardSnapshot = (value: unknown): TendBoardSnapshot => {
         decodeMachinePin(pin, `machinePins[${index}]`),
     ),
     ...(record.inbox === undefined ? {} : { inbox: decodeInbox(record.inbox, "inbox") }),
+    ...(record.composer === undefined ? {} : { composer: decodeComposer(record.composer, "composer") }),
+  }
+}
+
+const decodeComposer = (value: unknown, where: string): NonNullable<TendBoardSnapshot["composer"]> => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["recents"], where)
+  if (!Array.isArray(value.recents)) refuse(`${where}.recents must be an array`)
+  return {
+    recents: value.recents.map((entry: unknown, index: number) => {
+      const at = `${where}.recents[${index}]`
+      if (!isRecord(entry)) refuse(`${at} must be an object`)
+      expectExactKeys(entry, ["provider", "modelId"], at)
+      return { provider: expectString(entry.provider, `${at}.provider`), modelId: expectString(entry.modelId, `${at}.modelId`) }
+    }),
   }
 }
 

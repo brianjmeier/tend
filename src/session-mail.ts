@@ -67,7 +67,7 @@ export type MailCaller = Caller
 export type SessionMail = {
   /** Verb: commit one message to a session's mailbox. */
   send(
-    input: { id: string; body: string },
+    input: { id: string; body: string; to?: "user" },
     author: MessageAuthor,
     options?: { assertLive?: () => void },
   ): Promise<void>
@@ -122,6 +122,7 @@ const copyAuthor = (from: MessageAuthor): MessageAuthor =>
 const copyMessage = (message: SessionMessage): SessionMessage => ({
   ...message,
   from: copyAuthor(message.from),
+  ...(message.to === undefined ? {} : { to: { ...message.to } }),
 })
 
 /** The pure mailbox update — bounds and revision live here so the writer's
@@ -223,6 +224,8 @@ export const createSessionMail = (options: {
       from: author,
       body,
       createdAt: now().toISOString(),
+      /* Addressed to the person: the one mail the Inbox lists (rulings 2). */
+      ...(decoded.to === "user" ? { to: { kind: "user" as const } } : {}),
     }
     await writer.write((document: StateDocument) => {
       callOptions?.assertLive?.()

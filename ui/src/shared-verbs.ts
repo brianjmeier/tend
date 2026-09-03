@@ -192,6 +192,7 @@ export interface ProcedurePorts {
   readonly dispatchAction: TendClientPort["dispatchAction"]
   readonly gateway: TendGatewayPort
   readonly inbox: TendClientPort["inbox"]
+  readonly composer: TendClientPort["composer"]
 }
 
 export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
@@ -276,6 +277,11 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
           throw new Error("The daemon answered a malformed inbox count.")
         }
         return read
+      },
+    },
+    composer: {
+      recent: async (model) => {
+        await call("composer.recent", { model })
       },
     },
     machineFiles: {

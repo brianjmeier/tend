@@ -77,6 +77,7 @@ import {
 } from "./product-copy"
 import { retiredActivationError, toJsonPaint } from "./tend-handle"
 import type {
+  ContextActionFacts,
   ContextRecord,
   StateDocument,
   StoredInvocationAnswer,
@@ -84,6 +85,7 @@ import type {
 import type { StateWriter } from "./state-writer"
 import { makeTendHandle } from "./tend-handle"
 import {
+  contextActionFacts,
   parseEvery,
   type ActionCaller,
   type AgentProgram,
@@ -423,6 +425,9 @@ export const startContextHosting = (options: {
         id: session.id,
         displayName: session.displayName,
         alive: session.alive,
+        ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
+        ...(session.lastActiveAt === undefined ? {} : { lastActiveAt: session.lastActiveAt }),
+        ...(session.parentId === undefined ? {} : { parentId: session.parentId }),
         /* The same glance the board carries — program beside the summary,
            exactly the wire projection's shape. */
         ...(session.run?.kind === "conversation"
@@ -889,6 +894,9 @@ export const startContextHosting = (options: {
   type Desired = {
     id: string
     title: string
+    /** The definition's icon and titled actions (ledger 177). */
+    icon?: string
+    actions?: ContextActionFacts[]
     conditions: Array<{ kind: FrameKind; detail: string }>
     real: boolean
     /** Whether the version that will run has a loop — a loop-failing
@@ -1146,6 +1154,8 @@ export const startContextHosting = (options: {
           desired.push({
             id: running.id,
             title: running.title,
+            ...(running.icon === undefined ? {} : { icon: running.icon }),
+            actions: contextActionFacts(running),
             conditions,
             real: true,
             hasLoop: running.loop !== undefined,
@@ -1181,6 +1191,8 @@ export const startContextHosting = (options: {
         desired.push({
           id: willRun.id,
           title: willRun.title,
+          ...(willRun.icon === undefined ? {} : { icon: willRun.icon }),
+          actions: contextActionFacts(willRun),
           conditions,
           real: true,
           hasLoop: willRun.loop !== undefined,
@@ -1325,9 +1337,13 @@ export const startContextHosting = (options: {
               !(condition.kind === "loop-failing" && !entry.hasLoop) &&
               !(condition.kind === "arrival-failing" && !entry.hasArrival),
           )
+          const icon = entry.real ? entry.icon : record?.icon
+          const actions = entry.real ? entry.actions : record?.actions
           return {
             id: entry.id,
             title: entry.real ? entry.title : (record?.title ?? entry.title),
+            ...(icon === undefined ? {} : { icon }),
+            ...(actions === undefined ? {} : { actions }),
             updatedRevision: record?.updatedRevision ?? 0,
             /* The user's defaults are the record's, not the version's: a
                reload or a standoff never resets what a context's sessions

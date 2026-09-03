@@ -28,6 +28,8 @@ import {
   Trace,
   isHollow,
   type DotState,
+  ICON_NAMES,
+  ICONS,
 } from "./index"
 
 afterEach(cleanup)
@@ -330,7 +332,16 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
   test("a row's grid keeps a minimum for the hand line (ledger 136)", () => {
     const view = render(<Row name="Extract" state="working" word="working" age="2h" hand="ranking by project now" />)
     const row = view.getByText("Extract").closest(".group")
-    expect(row?.className).toContain("minmax(80px,1fr)")
-    expect(row?.className).toContain("minmax(160px,1fr)")
+    /* Fixed columns (Brian, notes 3): the chips and the verbs take a fixed
+       width, the name and the hand share the rest. */
+    expect(row?.className).toContain("minmax(60px,1fr)")
+    expect(row?.className).toContain("minmax(120px,1fr)")
+    expect(row?.className).toContain("_150px_40px_74px]")
+  })
+})
+
+describe("the icon vocabulary (ledger 177)", () => {
+  test("the kit's glyphs and the wire's names are the same list, both ways", () => {
+    expect([...ICON_NAMES].sort()).toEqual(Object.keys(ICONS).sort())
   })
 })

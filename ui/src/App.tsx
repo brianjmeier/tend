@@ -2199,6 +2199,7 @@ export function TendApp({
                       onOpenSession={(id) => facts.onOpenSession(id, "beside")}
                       /* The sheet's selection rides the words (h3, ledger 67). */
                       attach={() => selectionBlockOf(sheetSelectionOf(session.conversation?.boards))}
+                      {...(snapshot?.composer === undefined ? {} : { recents: snapshot.composer.recents })}
                       {...(chatClassName === undefined ? {} : { className: chatClassName })}
                     />
                   )}

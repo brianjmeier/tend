@@ -97,7 +97,7 @@ import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { goalOfName } from "../session/names"
 import { SessionPane } from "./SessionPane"
 import { SettingsPage } from "./SettingsPage"
-import { Sidebar, SidebarRail } from "./Sidebar"
+import { Sidebar } from "./Sidebar"
 import { stripInsetOf, windowInsetOf } from "./window-chrome"
 import { prRowsOf, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
 import {
@@ -701,6 +701,14 @@ export function Shell({
         requestIntake(contextId)
         return
       }
+      case "action": {
+        /* A bare verb runs; one that needs a form opens the page, where
+           its intake is (ledger 177 — per-action forms are not built). */
+        const { contextId, action, bare } = entry.run
+        if (bare) void client.dispatchAction(contextId, action, {}).catch(refuse)
+        else openTab(pageTab(contextId), beside ? "beside" : "replace", here)
+        return
+      }
       case "add-context":
         openTab(SETTINGS_TAB, "replace", here)
         return
@@ -886,7 +894,7 @@ export function Shell({
             contexts={contexts}
             detached={detached}
             sheetOpen={sheetOpen(session)}
-            {...(chip === undefined ? {} : { link: { board: chip.board, box: chip.box, onJump: () => jumpToShape(chip) } })}
+            {...(chip === undefined ? {} : { link: { board: chip.board, box: chip.box, title: `${chip.board} › ${chip.words}`, onJump: () => jumpToShape(chip) } })}
             renameRequest={renameRequests[session.id] ?? 0}
             verbs={{
               rename: (name) => void client.sessions.rename(session.id, name).catch(refuse),
@@ -955,9 +963,14 @@ export function Shell({
             onRead={(item) => void client.inbox.read(item.id).catch(refuse)}
             onReadAll={() => void client.inbox.readAll().catch(refuse)}
             onRetry={(item) => {
-              /* A failed launch's Retry: the context page with its banner
-                 (h6) — the launch itself is the context's to repeat. */
-              openTab(pageTab(item.contextId))
+              /* A failed launch's Retry (ledger 190 / 101 b): the refused
+                 action is dispatched again with what was asked; a row
+                 without one opens the context page with its banner (h6). */
+              if (item.retry !== undefined) {
+                void client.dispatchAction(item.contextId, item.retry.action, (item.retry.input ?? {}) as object).catch(refuse)
+              } else {
+                openTab(pageTab(item.contextId))
+              }
               void client.inbox.read(item.id).catch(refuse)
             }}
           />
@@ -1281,13 +1294,12 @@ export function Shell({
       data-shell=""
       data-reloading={reloading.size > 0 ? "" : undefined}
     >
-      {fixed !== undefined ? null : preferences.railFolded === true ? (
-        <SidebarRail sections={sections} activeTab={active} inset={inset} handlers={sidebarHandlers} />
-      ) : (
+      {fixed !== undefined ? null : (
         <Sidebar
           sections={sections}
           activeTab={active}
           inset={inset}
+          folded={preferences.railFolded === true}
           machines={machines}
           {...(unread === 0 ? {} : { inbox: unread })}
           openMenu={sectionMenu?.contextId ?? null}

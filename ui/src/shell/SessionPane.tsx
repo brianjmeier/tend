@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Menu, SessionHeader, type MenuItem } from "../kit"
 import type { TendBoardContext, TendBoardSession } from "../client"
 import { goalOfName, shortMachine, shortModel } from "../session/names"
-import { childrenOf } from "../session/subagents"
+import { ageOf, childrenOf } from "../session/subagents"
 import { sessionMenuItems, type SessionMenuFacts } from "./menus"
 import { sessionState, stateWord } from "./sidebar-model"
 import { useDismiss } from "./use-dismiss"
@@ -30,14 +30,15 @@ export type SessionVerbs = {
   readonly openInWindow: () => void
 }
 
-/** context · machine · model — what the wire carries of h3's crumb line
- *  (repo/branch and age are not on the snapshot: ledger 23), in the
- *  drawing's spellings (ledger 46). */
-export const crumbOf = (session: TendBoardSession, context: TendBoardContext | undefined): string =>
+/** context · machine · model · age — what the wire carries of h3's crumb
+ *  line (repo/branch is not on the snapshot: ledger 23; the age is the
+ *  session's, ledger 18 a), in the drawing's spellings (ledger 46). */
+export const crumbOf = (session: TendBoardSession, context: TendBoardContext | undefined, now: number = Date.now()): string =>
   [
     context?.title,
     shortMachine(session.machine),
     session.conversation?.model === undefined ? undefined : shortModel(session.conversation.model),
+    session.createdAt === undefined ? undefined : ageOf(session.createdAt, now),
   ]
     .filter((part): part is string => part !== undefined && part.length > 0)
     .join(" · ")
@@ -62,7 +63,7 @@ export function SessionPane({
   /** The sheet is open beside the chat. */
   readonly sheetOpen?: boolean
   /** A board's box stands for this session (page 4): the header chip. */
-  readonly link?: { readonly board: string; readonly box: string; readonly onJump?: () => void }
+  readonly link?: { readonly board: string; readonly box: string; readonly title?: string; readonly onJump?: () => void }
   /** Bumped by the R key: the name becomes a field. */
   readonly renameRequest: number
   readonly verbs: SessionVerbs

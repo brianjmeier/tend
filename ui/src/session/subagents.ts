@@ -10,7 +10,7 @@
 
 import type { ChatEntry } from "../chat/chat-session"
 import type { TendBoardSession } from "../client"
-import type { LifeState } from "../kit"
+import { ageOf, type LifeState } from "../kit"
 import { sessionState } from "../shell/sidebar-model"
 import { goalOfName } from "./names"
 
@@ -47,17 +47,7 @@ const isWorker = (value: unknown): value is RosterWorker =>
   typeof (value as RosterWorker).goal === "string" &&
   typeof (value as RosterWorker).state === "string"
 
-/** '14m' · '2h' · '3d' — the age a row prints beside its word. */
-export const ageOf = (iso: string | undefined, now: number): string => {
-  if (iso === undefined) return ""
-  const then = Date.parse(iso)
-  if (Number.isNaN(then)) return ""
-  const minutes = Math.max(0, Math.round((now - then) / 60_000))
-  if (minutes < 60) return `${minutes}m`
-  const hours = Math.round(minutes / 60)
-  if (hours < 48) return `${hours}h`
-  return `${Math.round(hours / 24)}d`
-}
+export { ageOf }
 
 const stateOf = (worker: RosterWorker, session: TendBoardSession | undefined): LifeState => {
   switch (worker.state) {
@@ -87,7 +77,10 @@ const WORD: Readonly<Record<LifeState, string>> = {
   broken: "failed",
 }
 
-/** The children delegated by `parentSessionId`, in the roster's order. */
+/** The children delegated by `parentSessionId`: the roster's rows (they
+ *  carry the goal, the outcome and the report) and, after them, every
+ *  session the WIRE tethers to the parent (`parentId`, ledger 18 a / 57)
+ *  the roster does not name — a child of any context, not only Workers. */
 export const childrenOf = (
   draw: unknown,
   parentSessionId: string,
@@ -95,27 +88,48 @@ export const childrenOf = (
   now: number,
 ): readonly SubagentFacts[] => {
   const workers = (draw as { readonly workers?: unknown } | null)?.workers
-  if (!Array.isArray(workers)) return []
-  return workers.flatMap((worker): SubagentFacts[] => {
-    if (!isWorker(worker) || worker.supervisor !== parentSessionId || worker.state === "archived") return []
-    const session = worker.sessionId === null ? undefined : sessions.get(worker.sessionId)
-    const state = stateOf(worker, session)
-    const named = session !== undefined && session.displayName.length > 0 ? goalOfName(session.displayName) : worker.goal
-    const hand = session?.conversation?.statusLine
+  const placed = new Set<string>()
+  const fromRoster = !Array.isArray(workers)
+    ? []
+    : workers.flatMap((worker): SubagentFacts[] => {
+        if (!isWorker(worker) || worker.supervisor !== parentSessionId || worker.state === "archived") return []
+        const session = worker.sessionId === null ? undefined : sessions.get(worker.sessionId)
+        if (worker.sessionId !== null) placed.add(worker.sessionId)
+        const state = stateOf(worker, session)
+        const named = session !== undefined && session.displayName.length > 0 ? goalOfName(session.displayName) : worker.goal
+        const hand = session?.conversation?.statusLine
+        return [
+          {
+            slot: worker.slot,
+            sessionId: worker.sessionId,
+            name: named,
+            state,
+            word: WORD[state],
+            age: ageOf(worker.outcome?.at ?? worker.createdAt ?? session?.createdAt, now),
+            ...(hand === undefined || hand.length === 0 ? {} : { hand }),
+            ...(worker.outcome === undefined ? {} : { returned: worker.outcome.summary }),
+            ...(session === undefined ? {} : { session }),
+          },
+        ]
+      })
+  const fromWire = [...sessions.values()].flatMap((session): SubagentFacts[] => {
+    if (session.parentId !== parentSessionId || placed.has(session.id)) return []
+    const state = session.alive ? sessionState(session) : "returned"
+    const hand = session.conversation?.statusLine
     return [
       {
-        slot: worker.slot,
-        sessionId: worker.sessionId,
-        name: named,
+        slot: `session:${session.id}`,
+        sessionId: session.id,
+        name: session.displayName.length > 0 ? goalOfName(session.displayName) : session.id,
         state,
         word: WORD[state],
-        age: ageOf(worker.outcome?.at ?? worker.createdAt, now),
+        age: ageOf(session.createdAt, now),
         ...(hand === undefined || hand.length === 0 ? {} : { hand }),
-        ...(worker.outcome === undefined ? {} : { returned: worker.outcome.summary }),
-        ...(session === undefined ? {} : { session }),
+        session,
       },
     ]
   })
+  return [...fromRoster, ...fromWire]
 }
 
 /* ——— where a delegation happened ——— */
@@ -154,9 +168,9 @@ export const placeChildren = (
 })
 
 /** Every child session the roster names, with its parent and whether it is
- *  still at work (running or pending): the sidebar hangs LIVE children under
- *  their parent and drops the rest from its tree (page 1 lists only the live
- *  ones; a returned child keeps its transcript row and its Workers-page row). */
+ *  still at work (running or pending). The wire's `parentId` (ledger 18 a)
+ *  is the tether now; the roster stands in for sessions spawned before it
+ *  and says 'live' when it knows a state the wire does not. */
 export const rosterChildrenOf = (draw: unknown): ReadonlyMap<string, { readonly parent: string; readonly live: boolean }> => {
   const workers = (draw as { readonly workers?: unknown } | null)?.workers
   if (!Array.isArray(workers)) return new Map()
@@ -167,4 +181,24 @@ export const rosterChildrenOf = (draw: unknown): ReadonlyMap<string, { readonly 
         : [],
     ),
   )
+}
+
+/** The tree the sidebar and the header count: the wire's `parentId` first,
+ *  the roster for sessions from before the wire carried it. A child is
+ *  live while it is alive (wire) — the roster's word when it has one. */
+export const childrenIndexOf = (
+  draw: unknown,
+  sessions: readonly TendBoardSession[],
+): ReadonlyMap<string, { readonly parent: string; readonly live: boolean }> => {
+  const roster = rosterChildrenOf(draw)
+  const index = new Map<string, { readonly parent: string; readonly live: boolean }>()
+  for (const session of sessions) {
+    const fromRoster = roster.get(session.id)
+    if (session.parentId !== undefined) {
+      index.set(session.id, { parent: session.parentId, live: fromRoster?.live ?? session.alive })
+    } else if (fromRoster !== undefined) {
+      index.set(session.id, fromRoster)
+    }
+  }
+  return index
 }

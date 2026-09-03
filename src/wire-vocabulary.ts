@@ -57,6 +57,65 @@ export const isIsoStamp = (value: unknown): value is string =>
  *  `tend:<slot> · <goal>` — captures the goal; both ends print the goal. */
 export const JOIN_KEY_NAME = /^[a-z][a-z-]*:[^\s·]+ · (.+)$/
 
+/**
+ * The icons a context may wear (ledger 177): the lucide glyphs the Stage 2
+ * kit ships, by name. A `tend.context.ts` declares `icon: "users"`; the kit
+ * pins its `ICONS` record to this list in both directions, so a name here is
+ * always drawable and a glyph there is always declarable.
+ */
+export const ICON_NAMES = Object.freeze([
+  "search",
+  "settings",
+  "archive",
+  "inbox",
+  "plus",
+  "x",
+  "dots",
+  "chevron_r",
+  "chevron_d",
+  "chevron_l",
+  "split",
+  "panel_left",
+  "pencil",
+  "play",
+  "square",
+  "send",
+  "paperclip",
+  "brain",
+  "terminal",
+  "file",
+  "wrench",
+  "pointer",
+  "hand",
+  "sparkles",
+  "arrow_ur",
+  "type",
+  "external",
+  "check",
+  "command",
+  "home",
+  "refresh",
+  "users",
+  "git",
+  "list",
+  "map",
+  "leaf",
+  "bolt",
+  "clock",
+  "shapes",
+  "kbd",
+] as const)
+
+export type IconName = (typeof ICON_NAMES)[number]
+
+export const isIconName = (value: unknown): value is IconName =>
+  typeof value === "string" && (ICON_NAMES as readonly string[]).includes(value)
+
+/** The one `setStatus` key that is the agent's own hand (the Caveat line on
+ *  rows and cards): every other key is an extension's fact and rides the
+ *  print line's ⋯, never the hand (Brian, notes 3). */
+export const HAND_STATUS_KEY = "hand"
+
 /** A text draft stays comfortably beneath the ordinary 64 KiB RPC body
  * ceiling after JSON framing, including multi-byte UTF-8. */
 export const CONVERSATION_DRAFT_MAX_BYTES = 16 * 1024

@@ -8,14 +8,15 @@
  * shows up to `budget` top-level rows and counts the rest as '+ N more'.
  */
 
-import type { IconName, LifeState } from "../kit"
+import { ICONS, type IconName, type LifeState } from "../kit"
 import type {
   TendBoardContext,
   TendBoardMachinePin,
   TendBoardSession,
+  TendContextAction,
 } from "../client"
 import { goalOfName } from "../session/names"
-import { rosterChildrenOf } from "../session/subagents"
+import { ageOf, childrenIndexOf } from "../session/subagents"
 import { deskTab, sessionTab } from "./tab-id"
 
 export const SIDEBAR_ROW_BUDGET = 6
@@ -25,6 +26,11 @@ export type SidebarRowModel = {
   readonly tab: string
   readonly name: string
   readonly state: LifeState
+  /** '5h' · '41m' — the session's age off the wire (ledger 18 a); empty
+   *  for a PR row and for a record without its clock. */
+  readonly age?: string
+  /** The clocks, for the row's tooltip. */
+  readonly title?: string
   /** The session behind a session row; absent on a PR row. */
   readonly sessionId?: string
   /** shapes while the session has a board; external while it is detached. */
@@ -76,9 +82,11 @@ const STATE_RANK: Readonly<Record<LifeState, number>> = {
   gone: 2,
 }
 
-/** The icon a context wears, read from its id and title — the wire
- *  carries none (ledger). */
-export const contextIcon = (context: Pick<TendBoardContext, "id" | "title">): IconName => {
+/** The icon a context wears: the one its definition declares (ledger 177,
+ *  `icon` in tend.context.ts, on the wire) — the id/title heuristic only
+ *  as the fallback for a context that declares none. */
+export const contextIcon = (context: Pick<TendBoardContext, "id" | "title" | "icon">): IconName => {
+  if (context.icon !== undefined && Object.hasOwn(ICONS, context.icon)) return context.icon as IconName
   const name = `${context.id} ${context.title}`.toLowerCase()
   if (/\bpr\b|pull|prs|review|medic|babysit/.test(name)) return "git"
   if (/plan/.test(name)) return "list"
@@ -86,6 +94,27 @@ export const contextIcon = (context: Pick<TendBoardContext, "id" | "title">): Ic
   if (/tool|wright|bench/.test(name)) return "wrench"
   if (/worker|builder/.test(name)) return "users"
   return "leaf"
+}
+
+/** The context's + (ledger 177): the action it declares primary. */
+export const primaryActionOf = (context: Pick<TendBoardContext, "actions">): TendContextAction | undefined =>
+  context.actions?.find((action) => action.primary === true)
+
+/** The add verb a context's + speaks: the primary action's title; for a
+ *  context declaring none, the old reading of its icon. */
+export const addVerbOf = (context: Pick<TendBoardContext, "id" | "title" | "icon" | "actions">): string => {
+  const primary = primaryActionOf(context)
+  if (primary !== undefined) return primary.title
+  switch (contextIcon(context)) {
+    case "terminal":
+      return "Open shell…"
+    case "wrench":
+      return "Send a Toolwright…"
+    case "list":
+      return "New plan…"
+    default:
+      return "New worker…"
+  }
 }
 
 /* ——— the Pull requests context: rows are PRs, read off its region draw ——— */
@@ -176,6 +205,7 @@ export const sidebarSections = ({
   expanded,
   detachedSessionIds = new Set(),
   budget = SIDEBAR_ROW_BUDGET,
+  now,
 }: {
   readonly contexts: readonly TendBoardContext[]
   readonly machinePins: ReadonlyMap<string, TendBoardMachinePin>
@@ -185,24 +215,34 @@ export const sidebarSections = ({
   readonly expanded: ReadonlySet<string>
   readonly detachedSessionIds?: ReadonlySet<string>
   readonly budget?: number
+  /** The clock, for the rows' ages. */
+  readonly now?: number
 }): readonly SidebarSectionModel[] =>
   contexts.map((context) => {
     const prs = prRowsOf(context.draw)
-    /* The roster names each child's parent: a live child rides under it
-       and does not count (h2); a returned one leaves the tree (page 1). */
-    const roster = rosterChildrenOf(context.draw)
+    /* The wire's `parentId` (and the roster, for older sessions) names each
+       child's parent: a live child rides under it and does not count (h2);
+       a returned one leaves the tree (page 1). */
+    const tree = childrenIndexOf(context.draw, context.sessions)
     const known = new Set(context.sessions.map((session) => session.id))
+    const clock = now ?? Date.now()
     const rowOf = (session: TendBoardSession): SidebarRowModel => ({
       tab: sessionTab(session.id),
       name: session.displayName.length > 0 ? goalOfName(session.displayName) : session.id,
       state: sessionState(session),
       sessionId: session.id,
+      ...(session.createdAt === undefined ? {} : { age: ageOf(session.createdAt, clock) }),
+      ...(session.createdAt === undefined
+        ? {}
+        : {
+            title: `since ${ageOf(session.createdAt, clock)}${session.lastActiveAt === undefined ? "" : ` · active ${ageOf(session.lastActiveAt, clock)} ago`}`,
+          }),
       ...(session.conversation?.boards !== undefined && Object.keys(session.conversation.boards).length > 0
         ? { glyph: detachedSessionIds.has(session.id) ? "external" : "shapes" }
         : {}),
     })
     const isChild = (session: TendBoardSession): boolean => {
-      const parent = roster.get(session.id)?.parent
+      const parent = tree.get(session.id)?.parent
       return parent !== undefined && parent !== session.id && known.has(parent)
     }
     const rows: SidebarRowModel[] =
@@ -211,7 +251,7 @@ export const sidebarSections = ({
             .filter((session) => !isChild(session))
             .map((session) => {
               const children = context.sessions
-                .filter((child) => isChild(child) && roster.get(child.id)?.parent === session.id && roster.get(child.id)?.live === true)
+                .filter((child) => isChild(child) && tree.get(child.id)?.parent === session.id && tree.get(child.id)?.live === true)
                 .map(rowOf)
               return children.length === 0 ? rowOf(session) : { ...rowOf(session), children }
             })
@@ -232,7 +272,9 @@ export const sidebarSections = ({
       count: rows.length,
       rows: shown,
       hidden: ordered.length - shown.length,
-      add: prs === null,
+      /* The + is the context's primary action (ledger 177); a context that
+         declares none keeps the old rule — PRs come from GitHub. */
+      add: context.actions === undefined ? prs === null : primaryActionOf(context) !== undefined,
       pending: context.pendingVersion !== null,
       frame: context.frame,
       /* An empty section draws folded (page 1): there is nothing under it. */

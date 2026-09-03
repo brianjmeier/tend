@@ -209,6 +209,8 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "Confirm",
     "EmptyState",
     "FOCUS_RING",
+    "ICON_NAMES",
+    "ageOf",
     "ICONS",
     "INTAKE_WIDTH",
     "Icon",

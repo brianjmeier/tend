@@ -11,6 +11,8 @@
  */
 
 import { createInboxHost } from "./inbox"
+import { noteRecentModel } from "./composer-recents"
+import { backfillSessionClocks } from "./session-clocks"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -410,10 +412,18 @@ const boot = bootDaemonWithRollback({
       snapshots: snapshotProjections.desktop,
     })
     custody.addOwner(() => inbox.stop())
+    /* The session clocks (ledger 18 a): records from before the clocks are
+       stamped with their first sighting, once. */
+    await writer.writeIfChanged((document) => backfillSessionClocks(document, Date.now()))
+    const composer = {
+      note: (model: { provider: string; modelId: string }) =>
+        writer.writeIfChanged((document) => noteRecentModel(document, model)).then(() => undefined),
+    }
 
     const localProcedures = buildProcedures({
       sessions,
       inbox,
+      composer,
       machineFiles,
       drawContext: (contextId, view) => hosting.drawContext(contextId, view),
       actionTools: (audience) => hosting.actionTools(audience),

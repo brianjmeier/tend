@@ -3,7 +3,12 @@
 import { isMachineUnavailable, MachineUnavailable } from "./machine-failures"
 import { decodeBoards } from "./board-geometry"
 import { decodeBoardViewers } from "./board-hands"
-import type { WireContext, WireSession, WireSnapshot } from "./state-document"
+import {
+  decodeContextActions,
+  type WireContext,
+  type WireSession,
+  type WireSnapshot,
+} from "./state-document"
 import { decodeWireInbox } from "./inbox"
 import {
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
@@ -15,6 +20,7 @@ import {
   isFrameKind,
   isRecord,
   TEND_BUILD_ID,
+  isIsoStamp,
 } from "./wire-vocabulary"
 import { createLineFramer } from "./wire-lines"
 
@@ -147,10 +153,12 @@ const SESSION_KEYS = [
 
 const decodeSession = (value: unknown): WireSession => {
   if (!isRecord(value)) refuse()
-  /* `conversation` is the one optional session key: absent = terminal. */
-  const record = Object.hasOwn(value, "conversation")
-    ? exact(value, [...SESSION_KEYS, "conversation"])
-    : exact(value, SESSION_KEYS)
+  /* `conversation` (absent = terminal) and the clocks / parent are the
+     optional session keys. */
+  const optional = ["conversation", "createdAt", "lastActiveAt", "parentId"].filter((key) =>
+    Object.hasOwn(value, key),
+  )
+  const record = exact(value, [...SESSION_KEYS, ...optional])
   const card = exact(record.card, ["context", "agent"])
   const mail = exact(record.mail, ["revision", "count"])
   return {
@@ -167,7 +175,16 @@ const decodeSession = (value: unknown): WireSession => {
     ...(Object.hasOwn(record, "conversation")
       ? { conversation: decodeConversation(record.conversation) }
       : {}),
+    ...(Object.hasOwn(record, "createdAt") ? { createdAt: expectStamp(record.createdAt) } : {}),
+    ...(Object.hasOwn(record, "lastActiveAt") ? { lastActiveAt: expectStamp(record.lastActiveAt) } : {}),
+    ...(Object.hasOwn(record, "parentId") ? { parentId: expectString(record.parentId) } : {}),
   }
+}
+
+const expectStamp = (value: unknown): string => {
+  const stamp = expectString(value)
+  if (!isIsoStamp(stamp)) refuse()
+  return stamp
 }
 
 const decodeDefaults = (value: unknown): WireContext["defaults"] => {
@@ -203,7 +220,9 @@ const decodeContext = (value: unknown): WireContext => {
     if (
       !(CONTEXT_REQUIRED_KEYS as readonly string[]).includes(key) &&
       key !== "defaults" &&
-      key !== "boards"
+      key !== "boards" &&
+      key !== "icon" &&
+      key !== "actions"
     ) {
       refuse()
     }
@@ -241,6 +260,8 @@ const decodeContext = (value: unknown): WireContext => {
     ...(Object.hasOwn(record, "boards")
       ? { boards: decodeBoards(record.boards, "context.boards", () => refuse()) }
       : {}),
+    ...(Object.hasOwn(record, "icon") ? { icon: expectString(record.icon) } : {}),
+    ...(Object.hasOwn(record, "actions") ? { actions: decodeActions(record.actions) } : {}),
     id: expectString(record.id),
     title: expectString(record.title),
     updatedRevision: expectRevision(record.updatedRevision),
@@ -252,11 +273,23 @@ const decodeContext = (value: unknown): WireContext => {
   }
 }
 
+/** The state document's own decoder throws a plain Error; between daemons
+ *  every fault is the one protocol refusal. */
+const decodeActions = (value: unknown): WireContext["actions"] => {
+  try {
+    return decodeContextActions(value, "context.actions")
+  } catch {
+    refuse()
+  }
+}
+
 const decodeSnapshot = (value: unknown): WireSnapshot => {
   if (!isRecord(value)) refuse()
-  /* The inbox is the one optional key: a hosting daemon projects its own
-     feed for the reading daemon to merge under its read marks. */
-  const { inbox, ...envelope } = value
+  /* The inbox is optional: a hosting daemon projects its own feed for the
+     reading daemon to merge under its read marks. A hosting daemon's
+     composer recents are its own and dropped — the recents are the
+     reader's. */
+  const { inbox, composer: _composer, ...envelope } = value
   const record = exact(envelope, ["revision", "contexts"])
   if (
     !Number.isSafeInteger(record.revision) ||

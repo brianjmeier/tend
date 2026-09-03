@@ -189,6 +189,8 @@ export const buildProcedures = (options: {
   gateway?: PhoneGateway
   /** The inbox feed's host (h6); every daemon carries one. */
   inbox?: InboxHost
+  /** The composer's recents (ledger 59): the reading daemon's own. */
+  composer?: { note(model: { provider: string; modelId: string }): Promise<void> }
 }): Record<string, Procedure> => {
   const user = options.sessions.userVerbs()
   const userTools = TEND_TOOL_DEFINITIONS.map(
@@ -315,7 +317,11 @@ export const buildProcedures = (options: {
     "sessions.send": async (input, execution) => {
       const body = input as Record<string, unknown>
       await options.sessions.mail.send(
-        { id: body.id as string, body: body.body as string },
+        {
+          id: body.id as string,
+          body: body.body as string,
+          ...(body.to === undefined ? {} : { to: body.to as "user" }),
+        },
         execution?.caller?.kind === "agent"
           ? { kind: "agent", sessionId: execution.caller.sessionId }
           : { kind: "user" },
@@ -484,6 +490,21 @@ export const buildProcedures = (options: {
         speakably('The procedure "inbox.readAll" does not exist.')
       }
       return options.inbox.readAll()
+    },
+    /* The composer's model recents (ledger 59, Brian: the daemon's, not
+       local storage): a person's verb, kept on the reading daemon. */
+    "composer.recent": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "composer.recent", ["model"])
+      const model = expectOnly(body.model, "composer.recent model", ["provider", "modelId"])
+      if (options.composer === undefined) {
+        speakably('The procedure "composer.recent" does not exist.')
+      }
+      await options.composer.note({
+        provider: expectString(model.provider, "model.provider"),
+        modelId: expectString(model.modelId, "model.modelId"),
+      })
+      return {}
     },
     "contexts.configure": async (input, execution) => {
       requireUser(execution)

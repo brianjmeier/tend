@@ -131,16 +131,18 @@ export function DetachedBoardWindow({
         <span className="text-muted">
           <Icon name="leaf" size={14} />
         </span>
-        <span className="truncate text-row-title font-semibold text-ink" data-board-owner={held?.sessionId}>
+        {/* One line (ledger 181 a): the session name truncates first, the
+            crumb second; the sheet name never wraps. */}
+        <span className="min-w-0 shrink-[3] truncate text-row-title font-semibold text-ink" data-board-owner={held?.sessionId} title={name}>
           {name}
         </span>
         {session === undefined ? null : (
-          <span className="truncate text-meta text-muted">
+          <span className="min-w-[48px] shrink truncate text-meta text-muted">
             {[home?.title, shortMachine(session.machine)].filter((part) => part !== undefined && part.length > 0).join(" · ")}
           </span>
         )}
-        <span className="text-faint">›</span>
-        <span className="inline-flex items-center gap-[6px] text-ui text-ink">
+        <span className="flex-none text-faint">›</span>
+        <span className="inline-flex flex-none items-center gap-[6px] whitespace-nowrap text-ui text-ink">
           <Icon name="shapes" size={13} />
           {sheetName}
         </span>
@@ -201,6 +203,7 @@ export function DetachedBoardWindow({
                 session={session}
                 context={home}
                 sessions={sessionsById}
+                {...(state.snapshot.composer === undefined ? {} : { recents: state.snapshot.composer.recents })}
                 onOpenSession={(id) => void detachedWindowPort()?.openSession(id, "replace")}
               />
             }

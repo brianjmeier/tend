@@ -10,8 +10,10 @@ import {
   type WireSession,
   type WireSnapshot,
   cloneContextDefaults,
+  cloneComposer,
 } from "./state-document"
 import { cloneInbox, mergeInbox, sameInbox } from "./inbox"
+import { sameComposer } from "./composer-recents"
 import {
   duplicateContextMessage,
   machineUnreachableMessage,
@@ -184,6 +186,7 @@ export const createSnapshotMerger = (options: {
     contexts: local.contexts.map(cloneContext),
     machinePins: [],
     ...(local.inbox === undefined ? {} : { inbox: cloneInbox(local.inbox) }),
+    ...(local.composer === undefined ? {} : { composer: cloneComposer(local.composer) }),
   }
   const machines = new Map<string, MachineState>()
   const declaredMachines = new Map<string, string>()
@@ -463,12 +466,19 @@ export const createSnapshotMerger = (options: {
     if (
       sameContexts(contexts, current.contexts) &&
       samePins(machinePins, current.machinePins ?? []) &&
-      sameInbox(inbox, current.inbox)
+      sameInbox(inbox, current.inbox) &&
+      sameComposer(local.composer, current.composer)
     ) {
       return
     }
     revision = nextRevision
-    current = { revision, contexts, machinePins, inbox }
+    current = {
+      revision,
+      contexts,
+      machinePins,
+      inbox,
+      ...(local.composer === undefined ? {} : { composer: cloneComposer(local.composer) }),
+    }
     for (const subscriber of subscribers) subscriber(current)
   }
 

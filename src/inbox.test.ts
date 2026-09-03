@@ -159,15 +159,17 @@ describe("the sources", () => {
     expect(projectInbox(after!).items).toEqual([])
   })
 
-  test("mail from an agent or a context is a row; the user's own is not", () => {
+  test("mail is a row only when a hand addressed the person: hand-to-hand mail and the user's own are not", () => {
     const mailed = session("m", "Mailbox", {
       mail: {
-        revision: 3,
+        revision: 4,
         bytes: 60,
         messages: [
-          { id: "m1", revision: 1, from: { kind: "user" }, body: "hello", createdAt: "2026-09-03T10:00:00Z" },
-          { id: "m2", revision: 2, from: { kind: "agent", sessionId: "rank" }, body: "the ranking needs the PR list — can you refresh it?\nsecond line", createdAt: "2026-09-03T11:46:00Z" },
-          { id: "m3", revision: 3, from: { kind: "context", contextId: "workers" }, body: "x".repeat(200), createdAt: "2026-09-03T11:00:00Z" },
+          { id: "m1", revision: 1, from: { kind: "user" }, body: "hello", createdAt: "2026-09-03T10:00:00Z", to: { kind: "user" } },
+          { id: "m2", revision: 2, from: { kind: "agent", sessionId: "rank" }, body: "the ranking needs the PR list — can you refresh it?\nsecond line", createdAt: "2026-09-03T11:46:00Z", to: { kind: "user" } },
+          { id: "m3", revision: 3, from: { kind: "context", contextId: "workers" }, body: "x".repeat(200), createdAt: "2026-09-03T11:00:00Z", to: { kind: "user" } },
+          /* A worker's report to its supervisor: internal, never listed (rulings 2). */
+          { id: "m4", revision: 4, from: { kind: "agent", sessionId: "rank" }, body: "report: done", createdAt: "2026-09-03T11:50:00Z" },
         ],
       },
     })
@@ -374,5 +376,51 @@ describe("the host", () => {
       host.stop()
       await writer.close()
     }
+  })
+})
+
+describe("a failed launch (ledger 190)", () => {
+  test("a refused action from any caller is a failed row with Retry; other refusals are not", () => {
+    const document: StateDocument = {
+      ...documentOf([
+        {
+          ...context("toolwrights", "Toolwrights", []),
+          actions: [{ name: "send", title: "Send a Toolwright…", primary: true, takesInput: true }],
+        },
+      ]),
+      invocations: {
+        "inv-git": {
+          outcome: "error",
+          message: "git timed out after 120000ms.\nsecond line",
+          failed: { verb: "actions.toolwrights.send", input: { goal: "Review throwaway A", bench: "tend" }, at: "2026-09-03T11:30:00Z" },
+        },
+        "inv-plain": { outcome: "error", message: "The PR does not exist." },
+        "inv-gone": {
+          outcome: "error",
+          message: "no such context",
+          failed: { verb: "actions.nobody.send", input: {}, at: "2026-09-03T11:31:00Z" },
+        },
+      },
+    }
+    const items = liveInboxItemsOf(document)
+    expect(items).toEqual([
+      {
+        id: "failed:inv-git",
+        kind: "failed",
+        title: "Review throwaway A",
+        what: "launch failed: git timed out after 120000ms.",
+        source: "Toolwrights",
+        contextId: "toolwrights",
+        at: "2026-09-03T11:30:00Z",
+        target: { kind: "page", contextId: "toolwrights" },
+        retry: { action: "send", input: { goal: "Review throwaway A", bench: "tend" } },
+      },
+    ])
+    const wire = projectSnapshot(document).inbox!
+    expect(wire.items[0]?.retry).toEqual({ action: "send", input: { goal: "Review throwaway A", bench: "tend" } })
+    /* The wire item decodes exactly, retry included; a read copy keeps it. */
+    expect(decodeWireInbox(JSON.parse(JSON.stringify(wire)), "inbox", (detail) => { throw new Error(detail) })).toEqual(wire)
+    const read = markInboxRead(document, wire.items, NOW)!
+    expect(read.inbox?.kept["failed:inv-git"]?.retry).toEqual(wire.items[0]!.retry)
   })
 })

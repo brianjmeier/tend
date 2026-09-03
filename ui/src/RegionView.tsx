@@ -147,6 +147,9 @@ export const regionPropsOf = (
     ...(session.conversation === undefined
       ? {}
       : { conversation: { ...session.conversation } }),
+    ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
+    ...(session.lastActiveAt === undefined ? {} : { lastActiveAt: session.lastActiveAt }),
+    ...(session.parentId === undefined ? {} : { parentId: session.parentId }),
   })),
   frame:
     context.frame === null

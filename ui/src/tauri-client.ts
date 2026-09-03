@@ -933,6 +933,7 @@ export const createTauriTendClient = (
     dispatchAction: ports.dispatchAction,
     gateway: ports.gateway,
     inbox: ports.inbox,
+    composer: ports.composer,
     refreshSettings,
     updateSettings: async (settings) => {
       const savedSettings = decodeNativeSettings(

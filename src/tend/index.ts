@@ -23,9 +23,16 @@
 import type { BoardShape, BoardSelector } from "../board-geometry"
 import {
   CONVERSATION_DRAFT_MAX_BYTES,
+  isIconName,
   type ConversationStatus,
+  type IconName,
 } from "../wire-vocabulary"
-export { CONVERSATION_DRAFT_MAX_BYTES } from "../wire-vocabulary"
+
+export {
+  CONVERSATION_DRAFT_MAX_BYTES,
+  ICON_NAMES,
+  type IconName,
+} from "../wire-vocabulary"
 import {
   decodeToolInput,
   validateInputSchema,
@@ -73,7 +80,13 @@ export type SessionMessage = {
   from: MessageAuthor
   body: string
   createdAt: string
+  /** Who the note is for. Absent = the session itself (a hand speaking to
+   *  a hand — internal, never news to a person); `{ kind: "user" }` =
+   *  addressed to the person, the one mail the Inbox lists (rulings 2). */
+  to?: MessageAddressee
 }
+
+export type MessageAddressee = { kind: "user" }
 
 /** What a mail wait answers when it stops parking (§5). */
 export type SessionAwaitAnswer =
@@ -255,12 +268,16 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  runtime refusal. */
     spawn(
       input:
-        | { displayName: string; launch: Launch; conversation?: never; link?: SpawnLink }
+        | { displayName: string; launch: Launch; conversation?: never; link?: SpawnLink; parent?: string }
         | {
             displayName: string
             conversation: ConversationSpawnDetails
             launch?: never
             link?: SpawnLink
+            /** The session this one is delegated by — a background worker's
+             *  parent, in the same context; the wire carries it as
+             *  `parentId` (ledger 18 a, 57). */
+            parent?: string
           },
     ): Promise<{ id: string }>
     /** Verb: kill a session — removes it from the board. */
@@ -286,7 +303,7 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: send a message to a session's mailbox. The author is stamped
      *  from the caller's credential, never from input. Sending never
      *  revives, executes, or authorizes anything. */
-    send(input: { id: string; body: string }): Promise<void>
+    send(input: { id: string; body: string; to?: "user" }): Promise<void>
     /** Read: a mailbox page in revision order. An agent reads only its own
      *  inbox (its `id` is implied and another is refused); the user and
      *  context code may address any session. */
@@ -566,6 +583,8 @@ export const TEND_TOOL_DEFINITIONS = [
             shape: nonEmptyStringToolSchema,
           },
         },
+        /* The delegating session, in the same context: the child's tether. */
+        parent: nonEmptyStringToolSchema,
       },
     },
   },
@@ -667,6 +686,8 @@ export const TEND_TOOL_DEFINITIONS = [
       properties: {
         id: nonEmptyStringToolSchema,
         body: messageBodyToolSchema,
+        /* Addressed to the person: the one mail the Inbox lists. */
+        to: { type: "string", enum: ["user"] },
       },
     },
     /* The target stays explicit: an agent may speak to any session on its
@@ -1037,6 +1058,11 @@ export type ContextProps = {
     alive: boolean
     /** Present exactly when the session is a conversation. */
     conversation?: ConversationGlance
+    /** When it was spawned / last moved (ISO); the wire's clocks. */
+    createdAt?: string
+    lastActiveAt?: string
+    /** The session that delegated it, when it is a child. */
+    parentId?: string
   }>
 }
 
@@ -1279,6 +1305,11 @@ export type ActionSection<Region, Card> = {
    *  `"context"` serves it only to this context's agents; `"all"` also
    *  serves it to agents in other contexts. Absent is `"context"`. */
   access?: ActionAccess
+  /** The verb people see — 'New worker…', 'Refresh' — in ⌘K and on the
+   *  page. An action without one is an agent's alone and never listed. */
+  title?: string
+  /** The context's + (one per context): the action an intake answers. */
+  primary?: boolean
   run(
     tend: Tend<Region, Card>,
     input: never,
@@ -1328,6 +1359,10 @@ export type ContextConfig<Region = unknown, Card = unknown> = {
   /** Identity is declared, not located (§11). */
   id: string
   title: string
+  /** The icon the sidebar, rail, tabs and ⌘K wear for this context: a name
+   *  from `ICON_NAMES` (the kit's lucide glyphs). Absent = the renderer's
+   *  fallback (ledger 177). */
+  icon?: IconName
   machine: MachineDeclaration
   loop?: LoopSection<Region, Card>
   actions?: Record<string, ActionSection<Region, Card>>
@@ -1343,9 +1378,31 @@ export type ContextConfig<Region = unknown, Card = unknown> = {
  */
 const wellFormedName = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
 
+/** The titled actions as the board lists them (ledger 177): name · title ·
+ *  primary · whether the schema names a required field. Untitled actions
+ *  are an agent's alone and stay off the wire. Pure over the config. */
+export const contextActionFacts = (
+  config: Pick<ContextConfig, "actions">,
+): Array<{ name: string; title: string; primary?: true; takesInput: boolean }> =>
+  Object.entries(config.actions ?? {}).flatMap(([name, action]) =>
+    action.title === undefined
+      ? []
+      : [
+          {
+            name,
+            title: action.title,
+            takesInput: Object.values(action.input).some(
+              (field) => (field as { optional?: boolean }).optional !== true,
+            ),
+            ...(action.primary === true ? { primary: true as const } : {}),
+          },
+        ],
+  )
+
 const CONFIG_KEYS = [
   "id",
   "title",
+  "icon",
   "machine",
   "loop",
   "actions",
@@ -1397,6 +1454,11 @@ export const defineContext = <Region = unknown, Card = unknown>(
   ) {
     speakably("A context title is required: one trimmed line, at most 80 characters.")
   }
+  if (config.icon !== undefined && !isIconName(config.icon)) {
+    speakably(
+      `icon must be one of the kit's icon names — got ${JSON.stringify(config.icon)}.`,
+    )
+  }
   const machine = config.machine as MachineDeclaration | undefined
   if (
     typeof machine !== "object" ||
@@ -1438,10 +1500,30 @@ export const defineContext = <Region = unknown, Card = unknown>(
           key !== "description" &&
           key !== "input" &&
           key !== "access" &&
+          key !== "title" &&
+          key !== "primary" &&
           key !== "run"
         ) {
           speakably(`The action "${name}" does not know the key "${key}".`)
         }
+      }
+      if (
+        action.title !== undefined &&
+        (typeof action.title !== "string" ||
+          action.title.trim().length === 0 ||
+          action.title !== action.title.trim() ||
+          action.title.length > 60 ||
+          /[\r\n]/.test(action.title))
+      ) {
+        speakably(
+          `The action "${name}" title must be one trimmed line, at most 60 characters.`,
+        )
+      }
+      if (action.primary !== undefined && typeof action.primary !== "boolean") {
+        speakably(`The action "${name}" primary must be a boolean.`)
+      }
+      if (action.primary === true && action.title === undefined) {
+        speakably(`The action "${name}" is primary, so it needs a title — the verb the + speaks.`)
       }
       if (
         action.access !== undefined &&
@@ -1475,6 +1557,14 @@ export const defineContext = <Region = unknown, Card = unknown>(
         speakably(`The action "${name}" needs its run(tend, input, ctx) closure.`)
       }
     }
+  }
+  const primaries = Object.entries(config.actions ?? {}).filter(
+    ([, action]) => (action as { primary?: boolean }).primary === true,
+  )
+  if (primaries.length > 1) {
+    speakably(
+      `Only one action can be primary — got ${primaries.map(([name]) => `"${name}"`).join(", ")}.`,
+    )
   }
   if (config.arrival !== undefined) {
     if (

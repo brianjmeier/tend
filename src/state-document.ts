@@ -28,6 +28,7 @@ import {
   FRAME_KINDS,
   isConversationStatus,
   isFrameKind,
+  isIsoStamp,
   isRecord,
   type ConversationStatus,
   type FrameKind,
@@ -185,6 +186,17 @@ export type SessionRecord = {
   /** What this session runs. Absent = terminal (pre-conversation documents
    *  restore unchanged). */
   run?: RunRecord
+  /** When the session was spawned (ISO). Stamped at spawn; a record written
+   *  before the clock existed is backfilled with its first sighting at the
+   *  next boot (ledger 18 a), so absent is only ever a moment old. */
+  createdAt?: string
+  /** The last coarse move of its conversation — a turn started or settled,
+   *  a revive, a spawn. Absent = never moved since the clock existed. */
+  lastActiveAt?: string
+  /** The session that delegated this one (a background worker's parent), by
+   *  id, in the same context — the tether every view shows (h1). Absent =
+   *  a top-level session. */
+  parentId?: string
 }
 
 /** Narrow by design: the address of the code owning a session's external
@@ -199,12 +211,29 @@ export type ContextDefaults = {
   model?: { provider: string; modelId: string }
 }
 
+/** One declared action as the board lists it (ledger 177): its route name,
+ *  the verb people see (the action's `title`), and whether it is the
+ *  context's + — the one an intake answers. Only titled actions ride. */
+export type ContextActionFacts = {
+  name: string
+  title: string
+  primary?: true
+  /** Whether the action's input schema names required fields — a verb
+   *  ⌘K can run bare, or one that needs a form. */
+  takesInput: boolean
+}
+
 export type ContextRecord = {
   id: string
   title: string
   /** The owning writer revision of the last user-visible context change. */
   updatedRevision: number
   defaults?: ContextDefaults
+  /** The icon the definition declares (`icon: "users"`), a name from the
+   *  kit's vocabulary; absent = the renderer's fallback. */
+  icon?: string
+  /** The definition's titled actions, for ⌘K and the +. */
+  actions?: ContextActionFacts[]
   /** The context's region draw — opaque. */
   draw: unknown
   view: { href: string; fingerprint: string } | null
@@ -222,7 +251,14 @@ export type ContextRecord = {
 
 export type StoredInvocationAnswer =
   | { outcome: "result"; result: unknown }
-  | { outcome: "error"; message: string }
+  | {
+      outcome: "error"
+      message: string
+      /** A refused ACTION keeps what was asked and when (ledger 190): the
+       *  inbox lists it as a failed launch and Retry re-dispatches it.
+       *  Absent on every other refusal. */
+      failed?: { verb: string; input: unknown; at: string }
+    }
 
 /** An archived session: off the board, record kept whole, owner named. */
 export type ArchivedSessionRecord = {
@@ -243,7 +279,16 @@ export type StateDocument = {
    *  bodies. Absent = nothing seen or read, so every document written
    *  before the inbox existed restores unchanged. */
   inbox?: InboxRecord
+  /** The one user's composer state (ledger 59): the models chosen last,
+   *  newest first, at most five — read by every renderer's model menu. */
+  composer?: ComposerRecord
 }
+
+export type ComposerRecord = {
+  recents: Array<{ provider: string; modelId: string }>
+}
+
+export const COMPOSER_RECENTS_MAX = 5
 
 export const emptyRecord = <Value>(): Record<string, Value> =>
   Object.create(null) as Record<string, Value>
@@ -306,6 +351,9 @@ export type WireSession = {
   mail: { revision: number; count: number }
   card: { context: unknown; agent: unknown }
   conversation?: WireConversationSummary
+  createdAt?: string
+  lastActiveAt?: string
+  parentId?: string
 }
 
 export type WireContext = {
@@ -313,6 +361,8 @@ export type WireContext = {
   title: string
   updatedRevision: number
   defaults?: ContextDefaults
+  icon?: string
+  actions?: ContextActionFacts[]
   draw: unknown
   view: { href: string; fingerprint: string } | null
   pendingVersion: { fingerprint: string } | null
@@ -344,6 +394,9 @@ export type WireSnapshot = {
    *  merges the remote ones under its read marks. Optional only for a
    *  snapshot built by hand — the projection always carries it. */
   inbox?: WireInbox
+  /** The reading daemon's own composer state (recents); a remote daemon's
+   *  is dropped at the merge — the recents are the reader's. */
+  composer?: ComposerRecord
 }
 
 /** One context's public face. Keeping this projection singular lets the
@@ -362,6 +415,10 @@ export const projectContext = (context: ContextRecord): WireContext => ({
   ...(context.defaults === undefined
     ? {}
     : { defaults: cloneContextDefaults(context.defaults) }),
+  ...(context.icon === undefined ? {} : { icon: context.icon }),
+  ...(context.actions === undefined
+    ? {}
+    : { actions: context.actions.map((action) => ({ ...action })) }),
   draw: context.draw,
   view: context.view === null ? null : { ...context.view },
   pendingVersion:
@@ -378,6 +435,11 @@ export const projectContext = (context: ContextRecord): WireContext => ({
       count: session.mail?.messages.length ?? 0,
     },
     card: { context: session.card.context, agent: session.card.agent },
+    ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
+    ...(session.lastActiveAt === undefined
+      ? {}
+      : { lastActiveAt: session.lastActiveAt }),
+    ...(session.parentId === undefined ? {} : { parentId: session.parentId }),
     /* The sessionFile never rides the wire — like the launch and the token,
        it is a path on the owning machine, a revive fact and not a board fact. */
     ...(session.run?.kind === "conversation"
@@ -431,6 +493,13 @@ export const projectSnapshot = (document: StateDocument): WireSnapshot => ({
   revision: document.revision,
   contexts: document.contexts.map(projectContext),
   inbox: projectInbox(document),
+  ...(document.composer === undefined
+    ? {}
+    : { composer: cloneComposer(document.composer) }),
+})
+
+export const cloneComposer = (composer: ComposerRecord): ComposerRecord => ({
+  recents: composer.recents.map((model) => ({ ...model })),
 })
 
 // ---------------------------------------------------------------------------
@@ -566,19 +635,26 @@ const decodeAuthor = (value: unknown, where: string): MessageAuthor => {
 const decodeMessage = (value: unknown, where: string): SessionMessage => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
-  expectExactKeys(
+  expectKeys(
     record,
     ["id", "revision", "from", "body", "createdAt"],
+    ["to"],
     where,
   )
   const revision = expectRevision(record.revision, `${where}.revision`)
   if (revision === 0) refuse(`${where}.revision must be a positive integer`)
+  if (Object.hasOwn(record, "to")) {
+    if (!isRecord(record.to)) refuse(`${where}.to must be an object`)
+    expectExactKeys(record.to, ["kind"], `${where}.to`)
+    if (record.to.kind !== "user") refuse(`${where}.to.kind must be "user"`)
+  }
   return {
     id: expectString(record.id, `${where}.id`),
     revision,
     from: decodeAuthor(record.from, `${where}.from`),
     body: expectString(record.body, `${where}.body`),
     createdAt: expectString(record.createdAt, `${where}.createdAt`),
+    ...(Object.hasOwn(record, "to") ? { to: { kind: "user" as const } } : {}),
   }
 }
 
@@ -786,7 +862,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       "launch",
       "card",
     ],
-    ["mail", "lifecycleOwner", "run"],
+    ["mail", "lifecycleOwner", "run", "createdAt", "lastActiveAt", "parentId"],
     where,
   )
   return {
@@ -816,6 +892,60 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     ...(Object.hasOwn(record, "run")
       ? { run: decodeRun(record.run, `${where}.run`) }
       : {}),
+    ...(Object.hasOwn(record, "createdAt")
+      ? { createdAt: expectStamp(record.createdAt, `${where}.createdAt`) }
+      : {}),
+    ...(Object.hasOwn(record, "lastActiveAt")
+      ? { lastActiveAt: expectStamp(record.lastActiveAt, `${where}.lastActiveAt`) }
+      : {}),
+    ...(Object.hasOwn(record, "parentId")
+      ? { parentId: expectString(record.parentId, `${where}.parentId`) }
+      : {}),
+  }
+}
+
+const expectStamp = (value: unknown, where: string): string => {
+  const stamp = expectString(value, where)
+  if (!isIsoStamp(stamp)) refuse(`${where} must be a date`)
+  return stamp
+}
+
+export const decodeContextActions = (
+  value: unknown,
+  where: string,
+): ContextActionFacts[] => {
+  if (!Array.isArray(value)) refuse(`${where} must be an array`)
+  return value.map((entry: unknown, index: number): ContextActionFacts => {
+    const at = `${where}[${index}]`
+    if (!isRecord(entry)) refuse(`${at} must be an object`)
+    expectKeys(entry, ["name", "title", "takesInput"], ["primary"], at)
+    if (typeof entry.takesInput !== "boolean") refuse(`${at}.takesInput must be a boolean`)
+    if (Object.hasOwn(entry, "primary") && entry.primary !== true) {
+      refuse(`${at}.primary must be true when present`)
+    }
+    return {
+      name: expectString(entry.name, `${at}.name`),
+      title: expectString(entry.title, `${at}.title`),
+      takesInput: entry.takesInput,
+      ...(entry.primary === true ? { primary: true as const } : {}),
+    }
+  })
+}
+
+export const decodeComposer = (value: unknown, where: string): ComposerRecord => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectKeys(value, ["recents"], [], where)
+  if (!Array.isArray(value.recents)) refuse(`${where}.recents must be an array`)
+  return {
+    recents: value.recents.map((entry: unknown, index: number) => {
+      const at = `${where}.recents[${index}]`
+      if (!isRecord(entry)) refuse(`${at} must be an object`)
+      expectKeys(entry, ["provider", "modelId"], [], at)
+      return {
+        provider: expectString(entry.provider, `${at}.provider`),
+        modelId: expectString(entry.modelId, `${at}.modelId`),
+      }
+    }),
   }
 }
 
@@ -891,7 +1021,7 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
       "conditions",
       "sessions",
     ],
-    ["updatedRevision", "defaults", "boards"],
+    ["updatedRevision", "defaults", "boards", "icon", "actions"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -911,6 +1041,12 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
       : {}),
     ...(Object.hasOwn(record, "boards")
       ? { boards: decodeBoards(record.boards, `${where}.boards`, refuse) }
+      : {}),
+    ...(Object.hasOwn(record, "icon")
+      ? { icon: expectString(record.icon, `${where}.icon`) }
+      : {}),
+    ...(Object.hasOwn(record, "actions")
+      ? { actions: decodeContextActions(record.actions, `${where}.actions`) }
       : {}),
     draw: record.draw,
     view: decodeView(record.view, `${where}.view`),
@@ -938,10 +1074,21 @@ const decodeInvocation = (
     return { outcome: "result", result: record.result }
   }
   if (record.outcome === "error") {
-    expectExactKeys(record, ["outcome", "message"], where)
+    expectKeys(record, ["outcome", "message"], ["failed"], where)
+    let failed: { verb: string; input: unknown; at: string } | undefined
+    if (Object.hasOwn(record, "failed")) {
+      if (!isRecord(record.failed)) refuse(`${where}.failed must be an object`)
+      expectExactKeys(record.failed, ["verb", "input", "at"], `${where}.failed`)
+      failed = {
+        verb: expectString(record.failed.verb, `${where}.failed.verb`),
+        input: record.failed.input,
+        at: expectStamp(record.failed.at, `${where}.failed.at`),
+      }
+    }
     return {
       outcome: "error",
       message: expectString(record.message, `${where}.message`),
+      ...(failed === undefined ? {} : { failed }),
     }
   }
   refuse(`${where}.outcome must be "result" or "error"`)
@@ -957,7 +1104,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   expectKeys(
     record,
     ["revision", "contexts", "archived", "invocations", "retainedInvocations"],
-    ["inbox"],
+    ["inbox", "composer"],
     "the state document",
   )
   if (
@@ -1010,6 +1157,9 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     retainedInvocations,
     ...(Object.hasOwn(record, "inbox")
       ? { inbox: decodeInboxRecord(record.inbox, "inbox", refuse) }
+      : {}),
+    ...(Object.hasOwn(record, "composer")
+      ? { composer: decodeComposer(record.composer, "composer") }
       : {}),
   }
 }

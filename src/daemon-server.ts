@@ -549,6 +549,7 @@ export const startDaemonServer = async (options: {
     return answer
   }
 
+  const ACTION_VERB = /^actions\.[^.]+\.[^.]+$/
   const runProcedure = async (
     procedure: Procedure,
     input: unknown,
@@ -733,6 +734,11 @@ export const startDaemonServer = async (options: {
           hasRetainAnswer,
         ),
       )
+      /* A refused ACTION keeps what was asked and when (ledger 190): the
+         inbox lists it as a failed launch and its Retry re-dispatches. */
+      if (answer.outcome === "error" && ACTION_VERB.test(name)) {
+        answer = { ...answer, failed: { verb: name, input, at: new Date().toISOString() } }
+      }
       if (hasRetainAnswer) {
         const current = writer.current()
         if (

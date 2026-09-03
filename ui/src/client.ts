@@ -118,6 +118,21 @@ export interface TendBoardSession {
   readonly card: { readonly context: unknown; readonly agent: unknown }
   /** Present exactly when this session runs an agent conversation. */
   readonly conversation?: TendBoardConversation
+  /** When it was spawned / last moved (ISO) — the ages rows print
+   *  (ledger 18 a). Absent for a moment on records from before the clock. */
+  readonly createdAt?: string
+  readonly lastActiveAt?: string
+  /** The session that delegated this one (same context): the tether. */
+  readonly parentId?: string
+}
+
+/** One titled action a context declares (ledger 177): its route name, the
+ *  verb people see, whether it is the + and whether it needs a form. */
+export interface TendContextAction {
+  readonly name: string
+  readonly title: string
+  readonly primary?: true
+  readonly takesInput: boolean
 }
 
 export interface TendBoardFrame {
@@ -150,6 +165,11 @@ export interface TendBoardContext {
   readonly pendingVersion: { readonly fingerprint: string } | null
   readonly sessions: readonly TendBoardSession[]
   readonly frame: TendBoardFrame | null
+  /** The icon the definition declares, a name from the kit's vocabulary;
+   *  absent = the renderer's fallback (ledger 177). */
+  readonly icon?: string
+  /** The definition's titled actions, for ⌘K and the +. */
+  readonly actions?: readonly TendContextAction[]
   /** The context's own whiteboards, by id — a drawing that outlives any one
    *  of its conversations (a PR's board), exactly as a conversation carries
    *  its own. Absent when the context holds none. */
@@ -197,6 +217,9 @@ export interface TendInboxItem {
   /** kind needs | pr — 'M need you'. */
   readonly needsYou: boolean
   readonly target: TendInboxTarget
+  /** A failed launch's Retry: the action to dispatch again, with what was
+   *  asked (ledger 190). */
+  readonly retry?: { readonly action: string; readonly input: unknown }
 }
 
 export interface TendInbox {
@@ -214,6 +237,13 @@ export interface TendBoardSnapshot {
   readonly machinePins?: readonly TendBoardMachinePin[]
   /** The inbox feed; absent only from a board built by hand. */
   readonly inbox?: TendInbox
+  /** The composer's model recents (ledger 59), the reading daemon's own. */
+  readonly composer?: { readonly recents: readonly TendModelRef[] }
+}
+
+/** The composer's verbs: `composer.recent` notes a chosen model. */
+export interface TendComposerPort {
+  readonly recent: (model: TendModelRef) => Promise<void>
 }
 
 /** The Inbox verbs (h6): `inbox.list`, `inbox.read`, `inbox.readAll`. */
@@ -560,6 +590,8 @@ export interface TendClientPort {
   readonly gateway: TendGatewayPort
   /** The Inbox feed's verbs (h6). */
   readonly inbox: TendInboxPort
+  /** The composer's recents (ledger 59). */
+  readonly composer: TendComposerPort
 }
 
 // ---------------------------------------------------------------------------
@@ -597,6 +629,9 @@ export interface FakeTendClientOptions {
   /** The inbox verbs; absent, the fake marks its own snapshot's items read
    *  and republishes, so a fixture can seed a feed and read it. */
   readonly inbox?: TendInboxPort
+  /** The composer verbs; absent, the fake moves the model to the head of
+   *  its own snapshot's recents and republishes. */
+  readonly composer?: TendComposerPort
 }
 
 /* The fake must not be steadier than the thing it stands for: production
@@ -796,6 +831,17 @@ export const createFakeTendClient = (
     dispatchAction: options.dispatchAction ?? noDaemon,
     gateway: options.gateway ?? gatewayUnavailable,
     inbox: options.inbox ?? inboxFake,
+    composer: options.composer ?? {
+      recent: (model) => {
+        const snapshot = state.snapshot
+        if (snapshot === undefined) return Promise.resolve()
+        const rest = (snapshot.composer?.recents ?? []).filter(
+          (entry) => entry.provider !== model.provider || entry.modelId !== model.modelId,
+        )
+        publish({ ...state, snapshot: { ...snapshot, composer: { recents: [model, ...rest].slice(0, 5) } } })
+        return Promise.resolve()
+      },
+    },
     publish,
   }
 }

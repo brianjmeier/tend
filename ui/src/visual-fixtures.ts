@@ -582,36 +582,48 @@ const s2Board = (selectedBy: "user" | { readonly session: string }): NonNullable
   scratch: { name: "scratch", revision: 1, shapes: [] },
 })
 
+/** The session clocks the drawing prints (page 1's ages), slid to now. */
+const since = (minutes: number): { createdAt: string; lastActiveAt: string } => ({
+  createdAt: new Date(Date.now() - minutes * 60_000).toISOString(),
+  lastActiveAt: new Date(Date.now() - Math.min(minutes, 3) * 60_000).toISOString(),
+})
+
 const s2Contexts: readonly TendBoardContext[] = [
   {
   ...context("workers", "Workers", [
-    s2Session("w-demo", "Demo Deep-Link Comment Selection", "idle"),
-    s2Session("w-simplify", "Simplify Deep-Linked Comment Selection", "idle"),
+    s2Session("w-demo", "Demo Deep-Link Comment Selection", "idle", since(5 * 60)),
+    s2Session("w-simplify", "Simplify Deep-Linked Comment Selection", "idle", since(3 * 60)),
     s2Session("w-extract", "Extract Sprint Grooming Action Items", "idle", {
+      ...since(2 * 60),
       conversation: {
         ...conversationGlance("idle"),
         model: "moonshot/Kimi K3",
         boards: s2Board("user"),
       },
     }),
-    s2Session("w-previews", "Previews V2 Prototyping Reuse", "running"),
-    s2Session("w-assess", "Assess Deadline Notifications Scope", "waiting"),
-    s2Session("w-invest", "Investigate Missing Tend Workers", "exited"),
-    /* Extract's background workers (the roster's children, page 1). */
+    s2Session("w-previews", "Previews V2 Prototyping Reuse", "running", since(14)),
+    s2Session("w-assess", "Assess Deadline Notifications Scope", "waiting", since(41)),
+    s2Session("w-invest", "Investigate Missing Tend Workers", "exited", since(3 * 24 * 60)),
+    /* Extract's background workers: tethered on the wire (parentId,
+       ledger 18 a) as the roster names them (page 1). */
     s2Session("c-rank", "rank worker", "running", {
+      ...since(14),
+      parentId: "w-extract",
       conversation: { ...conversationGlance("running"), model: "moonshot/Kimi K3", statusLine: "ranking by project now" },
     }),
     s2Session("c-deadline", "deadline worker", "waiting", {
+      ...since(41),
+      parentId: "w-extract",
       conversation: { ...conversationGlance("waiting"), model: "moonshot/Kimi K3", statusLine: "two scopes for THE-4335 — which one?" },
     }),
-    s2Session("c-spike", "spike worker", "exited"),
+    s2Session("c-spike", "spike worker", "exited", { ...since(3 * 60), parentId: "w-extract" }),
   ]),
   /* The roster as the Workers context publishes it (s2-draws.generated.ts). */
   draw: s2Draws.workers,
   ...fixtureView("workers"),
   },
   {
-    ...context("prs", "Pull requests", [s2Session("lane-3268", "fix lane · round 3", "running")]),
+    ...context("prs", "Pull requests", [s2Session("lane-3268", "fix lane · round 3", "running", since(22))]),
     ...fixtureView("prs"),
     /* The prs view-model's board, as the context publishes it (s2-draws.generated.ts). */
     draw: s2Draws.prs,

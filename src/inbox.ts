@@ -49,6 +49,10 @@ export type WireInboxItem = {
   /** kind needs | pr — h6's 'M need you'. */
   needsYou: boolean
   target: InboxTarget
+  /** A failed launch's Retry (ledger 190 / 101 b): the action to dispatch
+   *  again, with what was asked. Only on `failed` rows born of a refused
+   *  action invocation. */
+  retry?: { action: string; input: unknown }
 }
 
 export type WireInbox = { items: WireInboxItem[]; unread: number }
@@ -162,12 +166,15 @@ const needsItemOf = (
   }
 }
 
+/** Mail is news only when a hand addressed the PERSON (`to: user`): a note
+ *  from one hand to another — a worker's report to its supervisor, the
+ *  contexts' own mailing — is internal and never listed (rulings 2). */
 const mailItemsOf = (
   context: ContextRecord,
   session: SessionRecord,
 ): KeptInboxItem[] =>
   (session.mail?.messages ?? []).flatMap((message) =>
-    message.from.kind === "user"
+    message.from.kind === "user" || message.to?.kind !== "user"
       ? []
       : [
           {
@@ -230,16 +237,50 @@ const publishedItemsOf = (context: ContextRecord): KeptInboxItem[] => {
   })
 }
 
+const ACTION_VERB = /^actions\.([^.]+)\.([^.]+)$/
+
+/** A refused action from ANY caller — the intake, ⌘K, the CLI, an agent —
+ *  is a failed launch (ledger 190): the invocation record keeps the verb,
+ *  the input and the instant, and the row's Retry dispatches it again. */
+const failedLaunchItemsOf = (document: StateDocument): KeptInboxItem[] =>
+  Object.entries(document.invocations).flatMap(([invocationId, answer]) => {
+    if (answer.outcome !== "error" || answer.failed === undefined) return []
+    const match = ACTION_VERB.exec(answer.failed.verb)
+    if (match === null) return []
+    const context = document.contexts.find((candidate) => candidate.id === match[1])
+    if (context === undefined) return []
+    const action = match[2]!
+    const input = answer.failed.input
+    const goal = isRecord(input) && typeof input.goal === "string" ? firstLineOf(input.goal) : ""
+    const title = context.actions?.find((entry) => entry.name === action)?.title ?? action
+    return [
+      {
+        id: `failed:${invocationId}`,
+        kind: "failed" as const,
+        title: goal.length > 0 ? goal : title,
+        what: `launch failed: ${firstLineOf(answer.message)}`,
+        source: context.title,
+        contextId: context.id,
+        at: answer.failed.at,
+        target: { kind: "page" as const, contextId: context.id },
+        retry: { action, input },
+      },
+    ]
+  })
+
 /** Every item a source stands behind right now. */
 export const liveInboxItemsOf = (document: StateDocument): KeptInboxItem[] => {
   const seen = document.inbox?.seen ?? emptyRecord<string>()
-  return document.contexts.flatMap((context) => [
-    ...context.sessions.flatMap((session) => {
-      const needs = needsItemOf(context, session, seen)
-      return [...(needs === null ? [] : [needs]), ...mailItemsOf(context, session)]
-    }),
-    ...publishedItemsOf(context),
-  ])
+  return [
+    ...document.contexts.flatMap((context) => [
+      ...context.sessions.flatMap((session) => {
+        const needs = needsItemOf(context, session, seen)
+        return [...(needs === null ? [] : [needs]), ...mailItemsOf(context, session)]
+      }),
+      ...publishedItemsOf(context),
+    ]),
+    ...failedLaunchItemsOf(document),
+  ]
 }
 
 /* ——— the projection ——— */
@@ -270,8 +311,7 @@ export const projectInbox = (document: StateDocument): WireInbox => {
   }
   return toInbox(
     [...byId.values()].map((item) => ({
-      ...item,
-      target: { ...item.target },
+      ...cloneKept(item),
       read: Object.hasOwn(record.read, item.id),
       needsYou: needsYouOf(item.kind),
     })),
@@ -356,7 +396,7 @@ export const markInboxRead = (
   for (const item of unread) {
     const { read: _read, needsYou: _needsYou, ...body } = item
     read[item.id] = stamp
-    kept[item.id] = { ...body, target: { ...body.target } }
+    kept[item.id] = cloneKept(body)
   }
   return { ...document, inbox: { seen: { ...record.seen }, read, kept } }
 }
@@ -387,8 +427,19 @@ const sameTarget = (left: InboxTarget, right: InboxTarget): boolean =>
   (left.kind === "session" ? left.id === (right as { id: string }).id : left.contextId === (right as { contextId: string }).contextId) &&
   (left.kind !== "desk" || left.key === (right as { key: string }).key)
 
+const sameRetry = (
+  left: WireInboxItem["retry"],
+  right: WireInboxItem["retry"],
+): boolean =>
+  left === right ||
+  (left !== undefined &&
+    right !== undefined &&
+    left.action === right.action &&
+    JSON.stringify(left.input) === JSON.stringify(right.input))
+
 const sameItem = (left: WireInboxItem, right: WireInboxItem): boolean =>
   left.id === right.id &&
+  sameRetry(left.retry, right.retry) &&
   left.kind === right.kind &&
   left.title === right.title &&
   left.what === right.what &&
@@ -410,8 +461,16 @@ export const sameInbox = (
     left.items.length === right.items.length &&
     left.items.every((item, index) => sameItem(item, right.items[index]!)))
 
+const cloneKept = <Item extends KeptInboxItem>(item: Item): Item => ({
+  ...item,
+  target: { ...item.target },
+  ...(item.retry === undefined
+    ? {}
+    : { retry: { action: item.retry.action, input: structuredClone(item.retry.input) } }),
+})
+
 export const cloneInbox = (inbox: WireInbox): WireInbox => ({
-  items: inbox.items.map((item) => ({ ...item, target: { ...item.target } })),
+  items: inbox.items.map(cloneKept),
   unread: inbox.unread,
 })
 
@@ -430,15 +489,28 @@ export const INBOX_ITEM_KEYS = Object.freeze([
   "target",
 ] as const)
 
+/** `retry` rides only a failed launch born of a refused action. */
+export const INBOX_ITEM_OPTIONAL_KEYS = Object.freeze(["retry"] as const)
+
 const expectExact = (
   value: unknown,
   keys: readonly string[],
   where: string,
   refuse: Refuse,
+  optional: readonly string[] = [],
 ): Record<string, unknown> => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, keys, [], where, refuse)
+  expectKeys(value, keys, optional, where, refuse)
   return value
+}
+
+const decodeRetry = (
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+): NonNullable<WireInboxItem["retry"]> => {
+  const record = expectExact(value, ["action", "input"], where, refuse)
+  return { action: expectString(record.action, `${where}.action`, refuse), input: record.input }
 }
 
 const expectString = (value: unknown, where: string, refuse: Refuse): string => {
@@ -473,6 +545,7 @@ const decodeKept = (value: unknown, where: string, refuse: Refuse): KeptInboxIte
     INBOX_ITEM_KEYS.filter((key) => key !== "read" && key !== "needsYou"),
     where,
     refuse,
+    INBOX_ITEM_OPTIONAL_KEYS,
   )
   const kind = expectString(record.kind, `${where}.kind`, refuse)
   if (!isInboxKind(kind)) refuse(`${where}.kind "${kind}" is not an inbox kind`)
@@ -487,6 +560,9 @@ const decodeKept = (value: unknown, where: string, refuse: Refuse): KeptInboxIte
     contextId: expectString(record.contextId, `${where}.contextId`, refuse),
     at,
     target: decodeTarget(record.target, `${where}.target`, refuse),
+    ...(Object.hasOwn(record, "retry")
+      ? { retry: decodeRetry(record.retry, `${where}.retry`, refuse) }
+      : {}),
   }
 }
 
@@ -497,7 +573,7 @@ export const decodeWireInboxItem = (
   where: string,
   refuse: Refuse,
 ): WireInboxItem => {
-  const record = expectExact(value, INBOX_ITEM_KEYS, where, refuse)
+  const record = expectExact(value, INBOX_ITEM_KEYS, where, refuse, INBOX_ITEM_OPTIONAL_KEYS)
   const { read, needsYou, ...rest } = record
   if (typeof read !== "boolean") refuse(`${where}.read must be a boolean`)
   if (typeof needsYou !== "boolean") refuse(`${where}.needsYou must be a boolean`)

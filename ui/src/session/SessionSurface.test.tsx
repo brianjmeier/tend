@@ -196,8 +196,8 @@ describe("the composer", () => {
     fireEvent.input(field(live.view), { target: { value: "later" } })
     fireEvent.keyDown(field(live.view), { key: "Tab" })
     await waitFor(() => expect(live.spoken.prompts).toEqual([{ message: "later", mode: "followUp" }]))
-    /* The queued row prints under the live work with its chip. */
-    await waitFor(() => expect(live.view.getByText("follow-up")).toBeDefined())
+    /* The queued row prints under the live work with its caption (no chip). */
+    await waitFor(() => expect(live.view.getByText("Queued…")).toBeDefined())
     cleanup()
 
     const idle = mount({ status: "idle", messages: [] })

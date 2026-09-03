@@ -202,3 +202,43 @@ describe("sections", () => {
     expect(contextIcon({ id: "x", title: "Something" })).toBe("leaf")
   })
 })
+
+describe("the wire additions (ledger 18 a · 177)", () => {
+  test("the icon is the declaration's; the heuristic only when none is declared or it is unknown", () => {
+    expect(contextIcon({ id: "workers", title: "Workers", icon: "bolt" })).toBe("bolt")
+    expect(contextIcon({ id: "workers", title: "Workers", icon: "no-such-glyph" })).toBe("users")
+    expect(contextIcon({ id: "x", title: "Pull requests" })).toBe("git")
+  })
+
+  test("children hang under their parent from `parentId`, live ones only; rows and children carry the session's age", () => {
+    const now = Date.parse("2026-09-03T12:00:00Z")
+    const parent = session("p", "Extract", { createdAt: "2026-09-03T10:00:00Z", lastActiveAt: "2026-09-03T11:59:00Z", conversation: glance("running") })
+    const live = session("c1", "rank worker", { parentId: "p", createdAt: "2026-09-03T11:46:00Z", conversation: glance("running") })
+    const returned = session("c2", "spike worker", { parentId: "p", alive: false, createdAt: "2026-09-03T09:00:00Z", conversation: glance("exited") })
+    const [section] = sidebarSections({
+      contexts: [context("workers", "Workers", [parent, live, returned], { actions: [{ name: "delegate", title: "New worker…", primary: true, takesInput: true }] })],
+      machinePins: new Map(),
+      folded: new Set(),
+      expanded: new Set(),
+      now,
+    })
+    expect(section!.rows.map((row) => [row.name, row.age, row.children?.map((child) => [child.name, child.age])])).toEqual([
+      ["Extract", "2h", [["rank worker", "14m"]]],
+    ])
+    expect(section!.rows[0]?.title).toBe("since 2h · active 1m ago")
+    expect(section!.count).toBe(1)
+    expect(section!.add).toBe(true)
+  })
+
+  test("a context declaring actions without a primary has no +; one declaring none keeps the PR rule", () => {
+    const [prs] = sidebarSections({
+      contexts: [context("prs", "Pull requests", [], { actions: [{ name: "refresh", title: "Refresh", takesInput: false }], draw: { yourCall: [], reviewing: [], fixing: [], yours: [] } })],
+      machinePins: new Map(),
+      folded: new Set(),
+      expanded: new Set(),
+    })
+    expect(prs!.add).toBe(false)
+    const [shells] = sidebarSections({ contexts: [context("shells", "Shells", [])], machinePins: new Map(), folded: new Set(), expanded: new Set() })
+    expect(shells!.add).toBe(true)
+  })
+})

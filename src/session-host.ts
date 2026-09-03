@@ -148,7 +148,7 @@ type SpawnInput = (
       displayName: string
       conversation: ConversationSpawnDetails
     }
-) & { link?: SpawnLink }
+) & { link?: SpawnLink; parent?: string }
 
 const validateSpawnInput = (input: unknown): SpawnInput => {
   const decoded = decodeTendToolInput(
@@ -163,13 +163,15 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
   )
   const displayName = decoded.displayName as string
   const link = decoded.link === undefined ? {} : { link: decoded.link as SpawnLink }
+  const parent = decoded.parent === undefined ? {} : { parent: decoded.parent as string }
   return kind === "launch"
-    ? { kind: "terminal", displayName, launch: decoded.launch as Launch, ...link }
+    ? { kind: "terminal", displayName, launch: decoded.launch as Launch, ...link, ...parent }
     : {
         kind: "conversation",
         displayName,
         conversation: decoded.conversation as ConversationSpawnDetails,
         ...link,
+        ...parent,
       }
 }
 
@@ -181,8 +183,8 @@ export type UserSessionVerbs = {
   spawnInto(
     contextId: string,
     input:
-      | { displayName: string; launch: Launch; link?: SpawnLink }
-      | { displayName: string; conversation: ConversationSpawnDetails; link?: SpawnLink },
+      | { displayName: string; launch: Launch; link?: SpawnLink; parent?: string }
+      | { displayName: string; conversation: ConversationSpawnDetails; link?: SpawnLink; parent?: string },
   ): Promise<{ id: string }>
   kill(id: string): Promise<void>
   revive(id: string): Promise<void>
@@ -1531,6 +1533,15 @@ export const createSessionHost = (options: {
       validateSpawnLink(writer.current(), input.link, linkCaller)
     }
     const link = input.link
+    /* The tether (ledger 18 a / 57): a parent is a session of the same
+       context, judged before anything launches like the link. */
+    const parent = input.parent
+    if (parent !== undefined) {
+      const home = writer.current().contexts.find((candidate) => candidate.id === contextId)
+      if (!(home?.sessions.some((session) => session.id === parent) ?? false)) {
+        speakably(`The parent session "${parent}" is not in the context "${contextId}".`)
+      }
+    }
     if (input.kind === "conversation") {
       const program = hostingPort?.agentProgram(contextId)
       if (program === undefined) {
@@ -1570,6 +1581,7 @@ export const createSessionHost = (options: {
           : { thinkingLevel: input.conversation.thinkingLevel }),
         ...(owner === undefined ? {} : { lifecycleOwner: owner }),
         ...(link === undefined ? {} : { link }),
+        ...(parent === undefined ? {} : { parent }),
       })
     }
     const { displayName, launch } = input
@@ -1624,6 +1636,7 @@ export const createSessionHost = (options: {
             link === undefined
               ? document
               : linkShapeInDocument(document, link, linkCaller, id)
+          const spawnedAt = new Date().toISOString()
           return {
             ...linked,
             contexts: linked.contexts.map((candidate) =>
@@ -1645,6 +1658,9 @@ export const createSessionHost = (options: {
                         ...(lifecycleOwner === undefined
                           ? {}
                           : { lifecycleOwner }),
+                        createdAt: spawnedAt,
+                        lastActiveAt: spawnedAt,
+                        ...(parent === undefined ? {} : { parentId: parent }),
                       },
                     ],
                   }
@@ -1876,7 +1892,7 @@ export const createSessionHost = (options: {
               ...candidate,
               sessions: candidate.sessions.map((session) =>
                 session.id === id
-                  ? { ...session, alive: true, terminalSessionId, token }
+                  ? { ...session, alive: true, terminalSessionId, token, lastActiveAt: new Date().toISOString() }
                   : session,
               ),
             })),

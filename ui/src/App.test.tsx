@@ -3786,7 +3786,7 @@ describe("the machine pin", () => {
     fireEvent.click(view.getByRole("button", { name: "Context menu" }))
   }
 
-  test("prints the machine on the section; agreeing, the ⋯ names it as a fact", () => {
+  test("prints the machine on the section; agreeing, the ⋯ carries no Machine row (verbs only)", () => {
     const view = renderBoard(createFakeTendClient(
           pinnedBoard(
             [aContext("workers", "Workers")],
@@ -3797,11 +3797,9 @@ describe("the machine pin", () => {
 
     expect(view.container.querySelector('[data-sidebar-section="workers"]')?.textContent).toContain("local")
     openContextMenu(view)
-    const machine = view.getByRole("menuitem", { name: /^Machine/ })
-    expect(machine.textContent).toContain("local")
-    /* A fact row at full ink, never disabled (ledger 133). */
-    expect(machine.hasAttribute("disabled")).toBe(false)
-    expect(machine.hasAttribute("data-inert")).toBe(true)
+    /* A menu row is a verb (Brian, notes 3): the machine is the section's
+       fact, never a menu row, until the pin is adrift. */
+    expect(view.queryByRole("menuitem", { name: /^Machine/ })).toBeNull()
     expect(view.queryByRole("menuitem", { name: /Release from/ })).toBeNull()
   })
 

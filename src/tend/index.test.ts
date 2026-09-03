@@ -11,6 +11,7 @@ import {
   type TendToolName,
   type TendVerbName,
   type Terminal,
+  contextActionFacts,
 } from "./index"
 import { fakeTerminalSpawn } from "../test-terminal"
 
@@ -452,5 +453,33 @@ describe("parseEvery", () => {
     for (const bad of ["30", "s30", "30h", "0s", "-5m", "1.5s", "", "5 m"]) {
       expect(() => parseEvery(bad)).toThrow(/every/)
     }
+  })
+})
+
+describe("the definition's icon and titled actions (ledger 177)", () => {
+  test("an icon must be one of the kit's names; a title is one short line; one primary at most, and titled", () => {
+    expect(() => defineContext({ ...minimalConfig(), icon: "sparkle" } as never)).toThrow(/icon must be one of the kit's icon names/)
+    expect(defineContext({ ...minimalConfig(), icon: "users" }).icon).toBe("users")
+    const action = (extra: object) => ({ description: "d", input: {}, run: () => undefined, ...extra })
+    expect(() => defineContext({ ...minimalConfig(), actions: { a: action({ title: " x " }) } } as never)).toThrow(/title must be one trimmed line/)
+    expect(() => defineContext({ ...minimalConfig(), actions: { a: action({ primary: true }) } } as never)).toThrow(/is primary, so it needs a title/)
+    expect(() =>
+      defineContext({ ...minimalConfig(), actions: { a: action({ title: "A", primary: true }), b: action({ title: "B", primary: true }) } } as never),
+    ).toThrow(/Only one action can be primary/)
+  })
+
+  test("contextActionFacts lists the titled actions with whether their schema needs a field", () => {
+    const config = defineContext({
+      ...minimalConfig(),
+      actions: {
+        delegate: { description: "d", input: { goal: { type: "string" }, model: { type: "string", optional: true } }, title: "New worker…", primary: true, run: () => undefined },
+        refresh: { description: "r", input: { pr: { type: "number", optional: true } }, title: "Refresh", run: () => undefined },
+        inspect: { description: "i", input: { slot: { type: "string" } }, run: () => undefined },
+      },
+    })
+    expect(contextActionFacts(config)).toEqual([
+      { name: "delegate", title: "New worker…", takesInput: true, primary: true },
+      { name: "refresh", title: "Refresh", takesInput: false },
+    ])
   })
 })

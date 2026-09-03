@@ -91,3 +91,30 @@ describe("⌘K's index", () => {
     expect(news?.map((row) => row.sub)).toEqual(["Workers", "Planner", "Shells"])
   })
 })
+
+describe("context actions off the declaration (ledger 177)", () => {
+  test("the primary is the +; a bare verb runs; one that needs a form opens the page", () => {
+    const sections = paletteSections("", world({
+      contexts: [
+        context("workers", "Workers", [], {
+          icon: "users",
+          actions: [
+            { name: "delegate", title: "New worker…", primary: true, takesInput: true },
+            { name: "stop-inside", title: "Stop everything inside", takesInput: true },
+          ],
+        }),
+        context("prs", "Pull requests", [], {
+          draw: { yourCall: [], reviewing: [], fixing: [], yours: [] },
+          actions: [{ name: "refresh", title: "Refresh pull requests", takesInput: false }],
+        }),
+      ],
+    }))
+    const actions = sections.find((section) => section.label === "Actions")!.rows
+    const byLabel = Object.fromEntries(actions.map((row) => [row.label, row]))
+    expect(byLabel["New worker…"]?.run).toEqual({ kind: "new-session", contextId: "workers" })
+    expect(byLabel["New worker…"]?.icon).toBe("users")
+    expect(byLabel["Stop everything inside"]?.run).toEqual({ kind: "action", contextId: "workers", action: "stop-inside", bare: false })
+    expect(byLabel["Refresh pull requests"]?.run).toEqual({ kind: "action", contextId: "prs", action: "refresh", bare: true })
+    expect(addVerbOf({ id: "workers", title: "Workers", actions: [{ name: "delegate", title: "New worker…", primary: true, takesInput: true }] })).toBe("New worker…")
+  })
+})

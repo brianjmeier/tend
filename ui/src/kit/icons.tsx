@@ -49,6 +49,7 @@ import {
 } from "lucide-react"
 
 import { cx } from "./cx"
+import type { IconName } from "../../../src/wire-vocabulary"
 
 export const ICONS = {
   search: Search,
@@ -93,7 +94,9 @@ export const ICONS = {
   kbd: Keyboard,
 } as const
 
-export type IconName = keyof typeof ICONS
+/** The vocabulary a context declares from (ledger 177): the wire's list,
+ *  pinned to this record in both directions by kit.test. */
+export { ICON_NAMES, type IconName } from "../../../src/wire-vocabulary"
 
 export function Icon({
   name,

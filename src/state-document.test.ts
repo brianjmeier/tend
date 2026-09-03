@@ -756,3 +756,58 @@ describe("decodeStateDocument", () => {
     expect(() => decodeStateDocument("a string")).toThrow(/state document/)
   })
 })
+
+describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () => {
+  test("session clocks and parent, a context's icon and actions, the composer, mail's addressee and a failed action round-trip", () => {
+    const document = populatedDocument()
+    const workers = document.contexts[0]!
+    const extended: StateDocument = {
+      ...document,
+      contexts: [
+        {
+          ...workers,
+          icon: "users",
+          actions: [{ name: "delegate", title: "New worker…", primary: true, takesInput: true }],
+          sessions: [
+            {
+              ...workers.sessions[0]!,
+              createdAt: "2026-09-03T10:00:00.000Z",
+              lastActiveAt: "2026-09-03T11:00:00.000Z",
+              mail: {
+                revision: 1,
+                bytes: 5,
+                messages: [{ id: "m1", revision: 1, from: { kind: "agent", sessionId: "child" }, body: "hello", createdAt: "2026-09-03T10:30:00Z", to: { kind: "user" } }],
+              },
+            },
+            { ...workers.sessions[0]!, id: "child", parentId: workers.sessions[0]!.id, createdAt: "2026-09-03T10:05:00.000Z" },
+          ],
+        },
+      ],
+      invocations: {
+        ...document.invocations,
+        "inv-3": { outcome: "error", message: "git timed out", failed: { verb: "actions.workers.delegate", input: { goal: "x" }, at: "2026-09-03T10:06:00.000Z" } },
+      },
+      composer: { recents: [{ provider: "litellm", modelId: "kimi" }] },
+    }
+    expect(decodeStateDocument(JSON.parse(JSON.stringify(extended)))).toEqual(extended)
+    const wire = projectContext(extended.contexts[0]!)
+    expect(wire.icon).toBe("users")
+    expect(wire.actions).toEqual([{ name: "delegate", title: "New worker…", primary: true, takesInput: true }])
+    expect(wire.sessions[0]).toMatchObject({ createdAt: "2026-09-03T10:00:00.000Z", lastActiveAt: "2026-09-03T11:00:00.000Z" })
+    expect(wire.sessions[1]?.parentId).toBe(workers.sessions[0]!.id)
+    expect(projectSnapshot(extended).composer).toEqual({ recents: [{ provider: "litellm", modelId: "kimi" }] })
+  })
+
+  test("a clock that is not a date, an action without its title and a stranger's addressee refuse", () => {
+    const document = populatedDocument()
+    const withSession = (extra: object) =>
+      JSON.parse(JSON.stringify({ ...document, contexts: [{ ...document.contexts[0]!, sessions: [{ ...document.contexts[0]!.sessions[0]!, ...extra }] }] }))
+    expect(() => decodeStateDocument(withSession({ createdAt: "yesterday" }))).toThrow(/createdAt must be a date/)
+    expect(() => decodeStateDocument(JSON.parse(JSON.stringify({ ...document, contexts: [{ ...document.contexts[0]!, actions: [{ name: "x", takesInput: false }] }] })))).toThrow(/title/)
+    expect(() =>
+      decodeStateDocument(
+        withSession({ mail: { revision: 1, bytes: 1, messages: [{ id: "m", revision: 1, from: { kind: "user" }, body: "x", createdAt: "2026-09-03T10:00:00Z", to: { kind: "agent" } }] } }),
+      ),
+    ).toThrow(/to.kind must be "user"/)
+  })
+})

@@ -181,6 +181,11 @@ export type RegionProps<Region = unknown, Card = unknown> = {
       contextPercent?: number
       statusLine?: string
     }
+    /** The session's clocks and tether off the wire (ledger 18 a): when it
+     *  was spawned, when its conversation last moved, who delegated it. */
+    createdAt?: string
+    lastActiveAt?: string
+    parentId?: string
   }>
   frame: { kind: string; detail: string } | null
   dispatch: (action: string, input: object) => Promise<object>

@@ -358,6 +358,8 @@ export type ConversationSpawnInput = {
   /** The whiteboard shape this session stands for (Q13): linked in the
    *  record's own commit, unlinked if the child never stands. */
   link?: SpawnLink
+  /** The delegating session (same context), recorded as `parentId`. */
+  parent?: string
 }
 
 /** What a stream consumer hears. S5 wraps these in the wire envelope.
@@ -452,6 +454,20 @@ type Running = {
   summaryWrittenAt?: number
 }
 
+/** `lastActiveAt` moves on a coarse turn of the conversation — a run
+ *  started or settled, an ask raised or answered — never on a draft or a
+ *  heartbeat (ledger 18 a). */
+const withActivityStamp = (
+  before: SessionRecord,
+  after: SessionRecord,
+): SessionRecord => {
+  if (after === before || before.run?.kind !== "conversation" || after.run?.kind !== "conversation") return after
+  const moved =
+    before.run.summary.status !== after.run.summary.status ||
+    before.run.summary.pendingRequests !== after.run.summary.pendingRequests
+  return moved ? { ...after, lastActiveAt: new Date().toISOString() } : after
+}
+
 const mapConversationRecord = (
   document: StateDocument,
   id: string,
@@ -466,7 +482,7 @@ const mapConversationRecord = (
         if (session.id !== id) return session
         const mapped = map(session)
         if (mapped !== session) changed = true
-        return mapped
+        return withActivityStamp(session, mapped)
       }),
     })),
   }
@@ -894,6 +910,7 @@ export const createConversationHost = (options: {
           input.link === undefined
             ? document
             : linkShapeInDocument(document, input.link, { kind: "user" }, id)
+        const spawnedAt = new Date().toISOString()
         return {
           ...linked,
           contexts: linked.contexts.map((candidate) =>
@@ -920,6 +937,9 @@ export const createConversationHost = (options: {
                       ...(input.lifecycleOwner === undefined
                         ? {}
                         : { lifecycleOwner: input.lifecycleOwner }),
+                      createdAt: spawnedAt,
+                      lastActiveAt: spawnedAt,
+                      ...(input.parent === undefined ? {} : { parentId: input.parent }),
                       run: {
                         kind: "conversation",
                         program: input.program.id,

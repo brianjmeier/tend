@@ -7,7 +7,7 @@
 import type { IconName, LifeState } from "../kit"
 import type { TendBoardContext } from "../client"
 import type { SplitEdge } from "../workspace-layout"
-import { contextIcon, prName, prRowsOf, sessionState } from "./sidebar-model"
+import { addVerbOf, contextIcon, primaryActionOf, prName, prRowsOf, sessionState } from "./sidebar-model"
 import {
   ARCHIVE_TAB,
   deskTab,
@@ -21,6 +21,9 @@ export type PaletteRun =
   | { readonly kind: "move-to-pane"; readonly path: readonly number[] }
   | { readonly kind: "open"; readonly tab: string }
   | { readonly kind: "new-session"; readonly contextId: string }
+  /** A context's own verb, off its declared actions (ledger 177): bare
+   *  when the schema needs nothing, else the page (its intake). */
+  | { readonly kind: "action"; readonly contextId: string; readonly action: string; readonly bare: boolean }
   | { readonly kind: "add-context" }
   | { readonly kind: "reload" }
   /** Keep the tree as it stands as Home (ledger 51 b). */
@@ -55,19 +58,7 @@ export type PaletteWorld = {
 
 const ROWS_PER_SECTION = 12
 
-/** The add verb a context's + speaks (h2). */
-export const addVerbOf = (context: Pick<TendBoardContext, "id" | "title">): string => {
-  switch (contextIcon(context)) {
-    case "terminal":
-      return "Open shell…"
-    case "wrench":
-      return "Send a Toolwright…"
-    case "list":
-      return "New plan…"
-    default:
-      return "New worker…"
-  }
-}
+export { addVerbOf }
 
 const matches = (query: string, ...texts: readonly (string | undefined)[]): boolean =>
   query.length === 0 ||
@@ -101,15 +92,29 @@ export const paletteSections = (
             },
           ],
     ),
-    ...worlds
-      .filter((entry) => entry.prs === null)
-      .map(({ context }) => ({
-        id: `new-${context.id}`,
-        icon: contextIcon(context),
-        label: addVerbOf(context),
-        sub: context.title,
-        run: { kind: "new-session" as const, contextId: context.id },
-      })),
+    /* Every context's verbs come from its declared actions (ledger 177): the
+       primary one is the + (an intake); a titled action whose schema needs
+       nothing runs bare; one that needs a form opens the page. A context
+       that declares no actions keeps the old + by its icon. */
+    ...worlds.flatMap(({ context, prs }) => {
+      if (context.actions === undefined) {
+        return prs === null
+          ? [{ id: `new-${context.id}`, icon: contextIcon(context), label: addVerbOf(context), sub: context.title, run: { kind: "new-session" as const, contextId: context.id } }]
+          : []
+      }
+      const primary = primaryActionOf(context)
+      return context.actions.map((action) =>
+        action === primary
+          ? { id: `new-${context.id}`, icon: contextIcon(context), label: action.title, sub: context.title, run: { kind: "new-session" as const, contextId: context.id } }
+          : {
+              id: `action-${context.id}-${action.name}`,
+              icon: contextIcon(context),
+              label: action.title,
+              sub: context.title,
+              run: { kind: "action" as const, contextId: context.id, action: action.name, bare: !action.takesInput },
+            },
+      )
+    }),
     { id: "save-home", icon: "home", label: "Save layout as Home", sub: "the panes as they stand", run: { kind: "save-home" } },
     { id: "add-context", icon: "plus", label: "Add a context", run: { kind: "add-context" } },
     ...(world.pending > 0

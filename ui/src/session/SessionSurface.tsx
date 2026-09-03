@@ -28,7 +28,7 @@ import type { ChatController, ChatEntry } from "../chat/chat-session"
 import { AnnotationContext, type AnnotationPort } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, withPromptBlock } from "../chat/prompt-blocks"
 import type { PiCommandInfo } from "../chat/chat-protocol"
-import type { TendBoardContext, TendBoardSession, TendClientPort, TendUploadedFile } from "../client"
+import type { TendBoardContext, TendBoardSession, TendClientPort, TendModelRef, TendUploadedFile } from "../client"
 import {
   Banner,
   Chip,
@@ -79,23 +79,6 @@ const boardsSeen: BoardsMemory = new Map()
 /** A refusal's own words, or the surface's when it brought none. */
 const reasonOf = (error: unknown, fallback: string): string =>
   error instanceof Error && error.message !== "" ? error.message : fallback
-
-const RECENTS_KEY = "tend.chat.recent-models"
-const loadRecents = (): readonly string[] => {
-  try {
-    const parsed = JSON.parse(globalThis.localStorage?.getItem(RECENTS_KEY) ?? "[]") as unknown
-    return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === "string") : []
-  } catch {
-    return []
-  }
-}
-const noteRecent = (key: string): void => {
-  try {
-    globalThis.localStorage?.setItem(RECENTS_KEY, JSON.stringify([key, ...loadRecents().filter((entry) => entry !== key)].slice(0, 5)))
-  } catch {
-    /* persistence only */
-  }
-}
 
 type Reveal = { readonly boundary: string | null; readonly count: number }
 
@@ -255,6 +238,9 @@ export type SessionSurfaceProps = {
   readonly className?: string
   /** The clock, for the children's ages. */
   readonly now?: () => number
+  /** The composer's model recents off the snapshot (ledger 59): the
+   *  daemon's, never local storage. */
+  readonly recents?: readonly TendModelRef[]
 }
 
 export function SessionSurface(props: SessionSurfaceProps) {
@@ -272,6 +258,7 @@ function Connected({
   onOpenSession,
   className,
   now = () => Date.now(),
+  recents,
   controller,
 }: SessionSurfaceProps & { readonly controller: ChatController }) {
   const sessionId = session.id
@@ -480,7 +467,7 @@ function Connected({
   }
   const setThinking = (level: string) => void controller.configure({ thinkingLevel: level })
   const chooseModel = (choice: ModelChoice) => {
-    noteRecent(modelKey(choice))
+    void client.composer.recent({ provider: choice.provider, modelId: choice.id }).catch(() => {})
     void controller.configure({ model: { provider: choice.provider, modelId: choice.id } })
   }
   const defaultKey = context.defaults?.model === undefined ? null : `${context.defaults.model.provider}/${context.defaults.model.modelId}`
@@ -690,13 +677,15 @@ function Connected({
 
   /* ————— the floats ————— */
   const models = palette.models
-  const recents = loadRecents()
+  const recentKeys = (recents ?? []).map((model) => `${model.provider}/${model.modelId}`)
+  const recentsKey = recentKeys.join("\n")
   const modelRows = useMemo(() => {
     const byKey = new Map(models.map((choice) => [modelKey(choice), choice]))
-    const recent = recents.map((key) => byKey.get(key)).filter((choice): choice is ModelChoice => choice !== undefined)
-    const rest = models.filter((choice) => !recents.includes(modelKey(choice)))
+    const recent = recentKeys.map((key) => byKey.get(key)).filter((choice): choice is ModelChoice => choice !== undefined)
+    const rest = models.filter((choice) => !recentKeys.includes(modelKey(choice)))
     return [...recent, ...rest]
-  }, [models, recents])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the keys are the dependency
+  }, [models, recentsKey])
   let float: ReactNode = null
   if (popover === "model") {
     float = (
@@ -812,8 +801,10 @@ function Connected({
           pinned.current = element.scrollTop + element.clientHeight >= element.scrollHeight - 48
         }}
       >
-        {/* h3: an 800px max column; the drawing's left edge (padding 20). */}
-        <div className="max-w-[800px]">
+        {/* The transcript column: capped at 800 and CENTRED in the pane
+            (Brian's ruling, supersedes ledger 53); below the cap it takes
+            the pane's width minus the 20px padding. */}
+        <div className="mx-auto w-full max-w-[800px]" data-column="">
           {loading ? <SkeletonRows /> : null}
           {start > 0 ? (
             <DividerRow onToggle={() => setReveal((held) => ({ boundary, count: (held.boundary === boundary ? held.count : 0) + PAGE }))}>
@@ -864,7 +855,12 @@ function Connected({
               event.currentTarget.value = ""
             }}
           />
+          {/* The composer card and the print line share the transcript's
+              edges (the same centred column). */}
+          <div className="px-5" data-composer-column="">
+          <div className="mx-auto w-full max-w-[800px]">
           <Composer
+            padding="pb-[6px] pt-2"
             textareaRef={textarea}
             placeholder={placeholderOf({ needsYou })}
             value={draft}
@@ -907,6 +903,8 @@ function Connected({
             onKeyDown={onKeyDown}
             onPaste={onPaste}
           />
+          </div>
+          </div>
         </>
       )}
       {confirm === null ? null : (
