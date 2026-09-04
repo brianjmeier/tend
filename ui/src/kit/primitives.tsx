@@ -268,6 +268,10 @@ export function IconButton({
       aria-label={label}
       title={disabled && reason !== undefined ? reason : (title ?? label)}
       aria-pressed={active}
+      /* An active ⋯ is the trigger of the popover that stands open. A
+         second pointer-down belongs to that popover so its click can toggle
+         it closed instead of outside-dismiss closing and reopening it. */
+      data-menu-trigger={name === "dots" && active === true ? "" : undefined}
       className={cx(
         "inline-flex flex-none cursor-pointer items-center justify-center rounded-press border-0 p-0 text-muted",
         active ? "bg-selected" : "bg-transparent enabled:hover:bg-hover",

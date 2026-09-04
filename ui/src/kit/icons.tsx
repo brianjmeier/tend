@@ -8,6 +8,7 @@
 import {
   Archive,
   ArrowUpRight,
+  Bot,
   Brain,
   Check,
   ChevronDown,
@@ -42,7 +43,6 @@ import {
   Square,
   Terminal,
   Type,
-  Users,
   Wrench,
   X,
   Zap,
@@ -83,7 +83,9 @@ export const ICONS = {
   command: Command,
   home: House,
   refresh: RefreshCw,
-  users: Users,
+  /* The wire name predates the drawing: Tend's "users" are workers, so
+     they wear an agent rather than a human silhouette. */
+  users: Bot,
   git: GitFork,
   list: List,
   map: Map,

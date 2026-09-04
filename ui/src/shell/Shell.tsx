@@ -807,6 +807,9 @@ export function Shell({
       sessionMenu: (sessionId, at) => {
         const session = sessionsById.get(sessionId)?.session
         if (session === undefined) return
+        const opening = rowMenu?.row.sessionId !== sessionId
+        closeMenus()
+        if (!opening) return
         setRowMenu({
           row: {
             tab: sessionTab(sessionId),
@@ -1371,9 +1374,11 @@ export function Shell({
     onAdd: (contextId: string) => openTab(pageTab(contextId)),
     onOpenPage: (contextId: string) => openTab(pageTab(contextId)),
     onSectionMore: (contextId: string, anchor: HTMLElement) => {
+      const opening = sectionMenu?.contextId !== contextId
       closeMenus()
+      if (!opening) return
       const rect = anchor.getBoundingClientRect()
-      setSectionMenu((open) => (open?.contextId === contextId ? null : { contextId, at: { x: rect.left, y: rect.bottom + 2 } }))
+      setSectionMenu({ contextId, at: { x: rect.left, y: rect.bottom + 2 } })
     },
     onSectionMenu: (contextId: string, event: MouseEvent<HTMLElement>) => {
       event.preventDefault()

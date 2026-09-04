@@ -133,6 +133,7 @@ function SessionRow({ session, now }: { readonly session: TendBoardSession; read
     <Row
       {...(stage?.openSession === undefined ? {} : { onOpen: () => stage.openSession!(session.id, "replace"), onOpenBeside: () => stage.openSession!(session.id, "beside") })}
       {...(stage?.sessionMenu === undefined ? {} : { onMore: (event) => stage.sessionMenu!(session.id, { x: event.clientX, y: event.clientY }) })}
+      menuOpen={stage?.menuFor === session.id}
       name={session.displayName.length > 0 ? session.displayName : session.id}
       state={state}
       word={STATE_WORD[state]}

@@ -338,14 +338,14 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
     expect(view.getByText("changes requested").closest("div")?.contains(chip)).toBe(false)
   })
 
-  test("a row's grid keeps a minimum for the hand line (ledger 136)", () => {
+  test("a row's grid keeps minimums for the hand and branch while the branch can grow (ledger 136)", () => {
     const view = render(<Row name="Extract" state="working" word="working" age="2h" hand="ranking by project now" />)
     const row = view.getByText("Extract").closest(".group")
-    /* Fixed columns (Brian, notes 3): the chips and the verbs take a fixed
-       width, the name and the hand share the rest. */
+    /* Aligned columns (Brian, notes 3): the branch has a floor but takes a
+       larger share of spare room; the verbs stay fixed. */
     expect(row?.className).toContain("minmax(60px,1fr)")
     expect(row?.className).toContain("minmax(120px,1fr)")
-    expect(row?.className).toContain("_150px_40px_74px]")
+    expect(row?.className).toContain("minmax(150px,2fr)_40px_74px]")
   })
 })
 
@@ -438,6 +438,7 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
     const card = view.container.querySelector("[data-subagent]") as HTMLElement
     expect(card.className.split(" ")).toContain("@container")
     expect(view.getByText("Kimi K3").closest("span[class*='@max-[400px]:hidden']")).not.toBeNull()
+    expect(card.querySelector("svg.lucide-bot")).not.toBeNull()
   })
 })
 
@@ -481,6 +482,7 @@ describe("floating menus and rows with a menu open (ledger 270)", () => {
     expect(repo!.className).toContain("shrink-0")
     expect(repo!.className).toContain("max-w-[12ch]")
     expect(branch!.className).toContain("min-w-0")
+    expect(row.className).toContain("minmax(150px,2fr)")
   })
 })
 

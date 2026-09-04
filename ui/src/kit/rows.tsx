@@ -164,13 +164,12 @@ export function Row({
     <>
       <div
         className={cx(
-          /* FIXED columns (Brian, notes 3): dot · name · word · hand · chips
-             · age · verbs never move between rows — the chips column and
-             the verbs column are fixed widths whatever the row carries, and
-             a long branch chip truncates inside its own width (the full
-             value as its title). The name and the hand share the rest
-             (ledger 136 a). */
-          "group relative grid h-[38px] grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_150px_40px_74px] items-center gap-3 rounded-press border-b border-line pr-2 hover:bg-hover",
+          /* ALIGNED columns (Brian, notes 3): dot · name · word · hand ·
+             chips · age · verbs never move between rows. The branch track
+             keeps a 150px floor and absorbs more of the spare width; a long
+             branch still truncates inside it with the full value as title.
+             The name and the hand share the rest (ledger 136 a). */
+          "group relative grid h-[38px] grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_minmax(150px,2fr)_40px_74px] items-center gap-3 rounded-press border-b border-line pr-2 hover:bg-hover",
           /* Touch (h7): 44px rows, the hand and the chips give way, the ⋯
              stands in for the hover verbs. */
           "phone:h-11 phone:grid-cols-[14px_minmax(0,1fr)_auto_0px_0px_40px_28px] phone:gap-2 phone:rounded-none phone:pr-3",
@@ -488,6 +487,7 @@ export function SidebarSection({
           type="button"
           aria-label={`${label} menu`}
           aria-expanded={menuOpen}
+          data-menu-trigger={menuOpen ? "" : undefined}
           className={cx(
             /* Not drawn at rest: it floats over the row's right padding
                (after the +) while the row is hovered, focused or its menu
@@ -978,4 +978,3 @@ export function LinkedCard({
     </div>
   )
 }
-

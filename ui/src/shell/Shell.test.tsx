@@ -461,9 +461,30 @@ describe("the sidebar and the panes", () => {
     expect(view.queryByText("Shell 0")).toBeNull()
     expect(readBoardPreferences().collapsedContextIds.has("shells")).toBe(true)
 
-    fireEvent.click(view.getByRole("button", { name: "Shells menu" }))
+    const menu = view.getByRole("button", { name: "Shells menu" })
+    fireEvent.click(menu)
+    expect(view.getByRole("menu")).toBeDefined()
+    fireEvent.pointerDown(menu)
+    fireEvent.click(menu)
+    expect(view.queryByRole("menu")).toBeNull()
+    fireEvent.click(menu)
     fireEvent.click(view.getByRole("menuitem", { name: "Open page" }))
     expect(tabIds(view)).toEqual(["shells", "workers"])
+  })
+
+  test("a worker row's ⋯ toggles its menu closed on the second click", () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    const page = view.container.querySelector("[data-default-view]") as HTMLElement
+    const row = within(page).getByText("Extract Sprint").closest("[role='button']") as HTMLElement
+    const more = within(row).getByRole("button", { name: "More" })
+
+    fireEvent.pointerDown(more)
+    fireEvent.click(more)
+    expect(view.getByRole("menu")).toBeDefined()
+    fireEvent.pointerDown(more)
+    fireEvent.click(more)
+    expect(view.queryByRole("menu")).toBeNull()
   })
 
   test("a session row's right-click offers the header's verbs", async () => {
