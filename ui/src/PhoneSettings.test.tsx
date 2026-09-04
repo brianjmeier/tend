@@ -250,10 +250,10 @@ describe("Settings → Phone", () => {
     fireEvent.click(await view.findByRole("button", { name: "Revoke Android phone" }))
     /* h8: revoking a device confirms first. */
     fireEvent.click(await view.findByRole("button", { name: "Revoke" }))
+    await waitFor(() => expect(gateway.spoken).toEqual(["status", "revoke:dev-1"]))
     await waitFor(() =>
       expect(view.queryByText("Android phone · paired 28 Aug · away")).toBeNull(),
     )
-    expect(gateway.spoken).toEqual(["status", "revoke:dev-1"])
   })
 
   test("a daemon that refuses the read leaves the switch inert and says why", async () => {
