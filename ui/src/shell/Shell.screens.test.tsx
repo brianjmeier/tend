@@ -23,6 +23,7 @@ afterEach(() => {
   window.localStorage.clear()
   reloadBoardPreferences()
   setScreenWidth(1440)
+  delete document.documentElement.dataset.shell
 })
 
 const session = (id: string, displayName: string): TendBoardSession => ({
@@ -117,6 +118,20 @@ describe("the phone (390px)", () => {
 })
 
 describe("the tablet's portrait (820px)", () => {
+  test("the installed mobile shell keeps the stage and slide-over below iOS's status bar", () => {
+    document.documentElement.dataset.shell = "mobile"
+    setScreenWidth(820)
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = mount()
+
+    const shell = view.container.querySelector("[data-shell]") as HTMLElement
+    expect(shell.className).toContain("pt-[env(safe-area-inset-top)]")
+    fireEvent.click(view.getByRole("button", { name: "Sidebar" }))
+    expect(view.getByRole("complementary", { name: "Sidebar" }).className).toContain(
+      "top-[env(safe-area-inset-top)]",
+    )
+  })
+
   test("one pane with its strip; the sidebar slides over from its handle and closes on a row", () => {
     setScreenWidth(820)
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })

@@ -281,9 +281,10 @@ export function Shell({
   const unread = snapshot?.inbox?.unread ?? 0
   const ownRoot = useRef<HTMLDivElement | null>(null)
   const root = rootRef ?? ownRoot
+  const shellKind = typeof document === "undefined" ? undefined : document.documentElement.dataset.shell
   /* The macOS traffic lights ride a top inset of the sidebar / rail
      (ledger 128): only under the Tauri shell, never in the harness. */
-  const inset = windowInsetOf(typeof document === "undefined" ? undefined : document.documentElement.dataset.shell)
+  const inset = windowInsetOf(shellKind)
   /* Key hints on the tool strip only with a hardware keyboard (h4): a
      coarse pointer (touch) says none. */
   const hardwareKeys = typeof window === "undefined" || typeof window.matchMedia !== "function" ? true : !window.matchMedia("(pointer: coarse)").matches
@@ -296,6 +297,7 @@ export function Shell({
      desktop folds the sidebar to the rail while a session pane is open. */
   const screen = useScreen()
   const phone = screen.kind === "phone"
+  const mobileSafeArea = shellKind === "mobile" && !phone
   const slideOver = screen.kind === "tablet" && fixed === undefined
   const onePane = phone || slideOver
   const [atHome, setAtHome] = useState(initial?.home ?? phone)
@@ -1577,7 +1579,10 @@ export function Shell({
     <div
       ref={root}
       /* The artboards' body: 13px, 1.4 (lib.py head()). */
-      className="relative flex h-full min-h-0 w-full flex-1 overflow-hidden bg-paper text-[13px] leading-[1.4] text-ink"
+      className={cx(
+        "relative flex h-full min-h-0 w-full flex-1 overflow-hidden bg-paper text-[13px] leading-[1.4] text-ink",
+        mobileSafeArea && "pt-[env(safe-area-inset-top)]",
+      )}
       data-shell=""
       data-reloading={reloading.size > 0 ? "" : undefined}
     >

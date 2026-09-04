@@ -293,7 +293,7 @@ export function Sidebar({
       data-slide-over={slideOver ? "" : undefined}
       className={cx(
         "flex flex-none flex-col overflow-hidden border-r border-line bg-paper-deep px-2 pb-2 transition-[width] duration-[160ms] ease-out motion-reduce:transition-none",
-        slideOver && "fixed inset-y-0 left-0 z-[var(--z-menu)] shadow-pop",
+        slideOver && "fixed bottom-0 left-0 top-[env(safe-area-inset-top)] z-[var(--z-menu)] shadow-pop",
       )}
       style={{ width: SIDEBAR_WIDTH }}
     >
