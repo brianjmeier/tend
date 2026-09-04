@@ -26,15 +26,25 @@ const pairedWorld = async ({ failIos = false } = {}) => {
       ? 'printf "ipa\\n" >> "$TEST_LOG"\nexit 23'
       : '[[ "$TEND_MOBILE_PAIRED_BUILD" == "1" ]]\nprintf "ipa\\n" >> "$TEST_LOG"\nprintf "ipa" > "$TEND_MOBILE_OUTPUT"',
   );
-  const process = Bun.spawn(["bash", join(root, "build-mobile.sh")], {
+  const stdoutPath = join(root, "stdout");
+  const stderrPath = join(root, "stderr");
+  const process = Bun.spawn([
+    "bash",
+    "-c",
+    'exec bash "$1" >"$2" 2>"$3"',
+    "build-mobile-test",
+    join(root, "build-mobile.sh"),
+    stdoutPath,
+    stderrPath,
+  ], {
     env: { ...Bun.env, TEST_LOG: log },
-    stdout: "pipe",
-    stderr: "pipe",
+    stdout: "ignore",
+    stderr: "ignore",
   });
-  const [exitCode, stdout, stderr] = await Promise.all([
-    process.exited,
-    new Response(process.stdout).text(),
-    new Response(process.stderr).text(),
+  const exitCode = await process.exited;
+  const [stdout, stderr] = await Promise.all([
+    readFile(stdoutPath, "utf8"),
+    readFile(stderrPath, "utf8"),
   ]);
   return { root, log, exitCode, stdout, stderr };
 };
@@ -66,3 +76,29 @@ test("does not publish an APK when the matching IPA fails", async () => {
   const entries = await readdir(join(world.root, "dist"));
   expect(entries.some((name) => name.startsWith("Tend-mobile-"))).toBe(false);
 });
+
+for (const entrypoint of ["build-apk.sh", "build-ipa.sh"]) {
+  test(`${entrypoint} redirects to the paired build`, async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-mobile-entrypoint-test-"));
+    const log = join(root, "calls");
+    await copyFile(new URL(`../${entrypoint}`, import.meta.url).pathname, join(root, entrypoint));
+    await executable(
+      join(root, "build-mobile.sh"),
+      'printf "paired\\n" >> "$TEST_LOG"',
+    );
+
+    const process = Bun.spawn(["bash", join(root, entrypoint)], {
+      env: { ...Bun.env, TEST_LOG: log },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [exitCode, stderr] = await Promise.all([
+      process.exited,
+      new Response(process.stderr).text(),
+    ]);
+
+    expect(exitCode).toBe(0);
+    expect(await readFile(log, "utf8")).toBe("paired\n");
+    expect(stderr).toBe("");
+  });
+}

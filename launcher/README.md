@@ -213,7 +213,6 @@ cd tend/launcher/src-tauri
 source ../env.sh
 export APPLE_DEVELOPMENT_TEAM=…                     # from Xcode › Settings › Accounts
 ../../node_modules/.bin/tauri ios dev                # a plugged-in iPad
-../../node_modules/.bin/tauri ios dev                # pick the connected iPad
 ```
 
 For a distributable development-signed IPA, use the paired

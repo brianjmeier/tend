@@ -40,9 +40,10 @@ previous="$(date +%s)"
 ipa="$apple/build/arm64/Tend.ipa"
 [[ -f "$ipa" ]] || { echo "no Tend.ipa under $apple/build/arm64" >&2; exit 1; }
 unzip -tq "$ipa" >/dev/null
-unzip -Z1 "$ipa" | grep -qx 'Payload/Tend.app/embedded.mobileprovision' \
+entries="$(unzip -Z1 "$ipa")"
+grep -Fx 'Payload/Tend.app/embedded.mobileprovision' <<< "$entries" >/dev/null \
   || { echo "the IPA lacks its development provisioning profile" >&2; exit 1; }
-unzip -Z1 "$ipa" | grep -qx 'Payload/Tend.app/_CodeSignature/CodeResources' \
+grep -Fx 'Payload/Tend.app/_CodeSignature/CodeResources' <<< "$entries" >/dev/null \
   || { echo "the IPA lacks its code-signature resources" >&2; exit 1; }
 scheme="$(unzip -p "$ipa" Payload/Tend.app/Info.plist \
   | plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw -o - -)"

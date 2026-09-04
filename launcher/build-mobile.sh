@@ -17,8 +17,7 @@ TEND_MOBILE_OUTPUT="$staging/Tend-mobile.ipa" \
 
 [[ -s "$staging/Tend-mobile.apk" && -s "$staging/Tend-mobile.ipa" ]] \
   || { echo "the paired mobile build did not produce both artifacts" >&2; exit 1; }
-shasum -a 256 "$staging/Tend-mobile.apk" "$staging/Tend-mobile.ipa" \
-  > "$staging/SHA256SUMS"
+(cd "$staging" && shasum -a 256 Tend-mobile.apk Tend-mobile.ipa > SHA256SUMS)
 
 release="$here/dist/Tend-mobile-$(date +%Y%m%d-%H%M%S)"
 mv "$staging" "$release"
