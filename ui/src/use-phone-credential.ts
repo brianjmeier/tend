@@ -5,9 +5,10 @@
  * code, and remembers the daemon's answer; the client then rides the
  * session that credential opens. And the two ways the daemon can stop
  * knowing this page: a 401 `device-unpaired` forgets the device and lands
- * on the pairing screen (no retry could help), a build skew reloads the
- * page once — this page IS the daemon's build, so a reinstalled Mac serves
- * the matching one on the next load.
+ * on the pairing screen (no retry could help), a ready world with no listed
+ * machines returns to that same connect screen, and a build skew reloads
+ * the page once — this page IS the daemon's build, so a reinstalled Mac
+ * serves the matching one on the next load.
  *
  * Order at boot: a `#pair=` code in the URL wins (a QR scan or a fresh
  * pairing overrides whatever was remembered), then the remembered device,
@@ -146,8 +147,9 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
     setState({ phase: "unpaired", refusal, pending: false })
   }, [])
 
-  /* Is this page still the daemon's? The client's state says: unpaired
-     forgets the device; a build skew reloads the page once. */
+  /* Is this page still attached to a home? A ready empty machine list is
+     authoritative and returns to Connect. A merely connecting or unavailable
+     client keeps its credential so the ordinary retry ladder can heal it. */
   const client = state.phase === "paired" ? state.client : undefined
   const clientState = useSyncExternalStore(
     useMemo(() => client?.subscribe ?? NO_SUBSCRIBE, [client]),
@@ -155,7 +157,15 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
     () => client?.getState(),
   )
   useEffect(() => {
-    if (clientState === undefined || clientState.status !== "unavailable") return
+    if (clientState === undefined) return
+    if (
+      clientState.status === "ready" &&
+      clientState.snapshot.machinePins?.length === 0
+    ) {
+      unpair(null)
+      return
+    }
+    if (clientState.status !== "unavailable") return
     if (clientState.issue.code === DEVICE_UNPAIRED_CODE) {
       unpair(UNPAIRED_SENTENCE)
     } else if (clientState.issue.code === "daemon-build-skew") {

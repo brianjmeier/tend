@@ -195,6 +195,38 @@ describe("the phone's credential at boot", () => {
     expect(held.held()).toBeNull()
   })
 
+  test("a ready phone world with no listed machines returns to the connect screen", async () => {
+    const held = store(remembered)
+    const client = createFakeTendClient({ status: "connecting" })
+    const { result } = renderHook(() =>
+      usePhoneCredential({
+        credential: credentialOn(held),
+        fetch: async () => Response.json({}, { status: 500 }),
+        hash: "",
+        replaceHash: () => {},
+        userAgent: "Android",
+        openClient: () => client,
+      }),
+    )
+    await waitFor(() => expect(result.current.state.phase).toBe("paired"))
+
+    act(() => {
+      client.publish({
+        status: "ready",
+        settings: { appearance: "dark", contextsDirectory: "/contexts" },
+        snapshot: { revision: 1, contexts: [], machinePins: [] },
+      })
+    })
+
+    await waitFor(() => expect(result.current.state.phase).toBe("unpaired"))
+    expect(result.current.state).toEqual({
+      phase: "unpaired",
+      refusal: null,
+      pending: false,
+    })
+    expect(held.held()).toBeNull()
+  })
+
   test("a daemon that no longer knows the device forgets it; a build skew reloads once", async () => {
     const held = store(remembered)
     const reloads: string[] = []
