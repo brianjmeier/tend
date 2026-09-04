@@ -35,6 +35,7 @@ import type { SnapshotSource } from "./snapshot-merge"
 import { CONTEXT_VIEW_ROUTE_PATTERN } from "./context-view-surface"
 import type { PairedPhone } from "./caller"
 import type { ArmRoutes } from "./phone-gateway"
+import { decodeForwardedAgent } from "./daemon-forwarded-agent"
 import { TEND_TOOL_DEFINITIONS } from "./tend/index"
 import {
   isRecord,
@@ -61,6 +62,7 @@ const globallyOpenReadProcedures = new Set([
   "sessions.archived",
   "sessions.attach",
 ])
+const ACTION_PROCEDURE = /^actions\.[^.]+\.[^.]+$/
 
 /** Invocation metadata validated and removed from procedure input by the
  * generic RPC envelope. It is daemon-internal, never SDK input. */
@@ -84,9 +86,16 @@ type ProcedureAuthorization =
       /** A one-way credential epoch, prepared only for replay-capable calls. */
       readonly credentialEpoch?: string
     }
+  | {
+      readonly kind: "forwarded-agent"
+      readonly sessionId: string
+      readonly contextId: string
+      readonly credentialEpoch?: string
+    }
 
 /** Who is calling: the user at the socket, a paired phone (which acts with
- *  the user's authority, named by its pairing), or an agent's credential. */
+ *  the user's authority, named by its pairing), or an agent identity verified
+ *  locally or forwarded by the daemon that verified its credential. */
 export type ProcedureCaller =
   | { readonly kind: "user" }
   | ({ readonly kind: "device" } & PairedPhone)
@@ -97,6 +106,13 @@ export type ProcedureCaller =
       /** Internal commit authority. Never serialized or interpolated. */
       readonly token: string
       /** The prepared epoch is present on replay-capable calls. */
+      readonly credentialEpoch?: string
+    }
+  | {
+      readonly kind: "agent"
+      readonly sessionId: string
+      readonly contextId: string
+      readonly forwarded: true
       readonly credentialEpoch?: string
     }
 
@@ -234,11 +250,22 @@ export const startDaemonServer = async (options: {
     request: Request,
     needsCredentialEpoch: boolean,
   ): ProcedureAuthorization => {
+    const authorization = request.headers.get("authorization")
+    if (authorization?.startsWith("Tend-Forwarded ")) {
+      const caller = decodeForwardedAgent(authorization)
+      if (
+        caller === undefined ||
+        !ACTION_PROCEDURE.test(name) ||
+        (caller.credentialEpoch !== undefined) !== needsCredentialEpoch
+      ) {
+        throw new Error("The forwarded agent identity is invalid.")
+      }
+      return { kind: "forwarded-agent", ...caller }
+    }
     /* §7: these reads belong to the private socket, not to a caller. Their
        route is classified before looking at an irrelevant bearer, and their
        retries therefore share the open/user invocation namespace too. */
     if (globallyOpenReadProcedures.has(name)) return { kind: "user" }
-    const authorization = request.headers.get("authorization")
     if (authorization === null) return { kind: "user" }
     const match = /^Bearer ([0-9a-f]{32})$/.exec(authorization)
     if (match === null) {
@@ -261,6 +288,17 @@ export const startDaemonServer = async (options: {
   const activeCallerFor = (
     authorization: ProcedureAuthorization,
   ): ProcedureCaller | undefined => {
+    if (authorization.kind === "forwarded-agent") {
+      return {
+        kind: "agent",
+        sessionId: authorization.sessionId,
+        contextId: authorization.contextId,
+        forwarded: true,
+        ...(authorization.credentialEpoch === undefined
+          ? {}
+          : { credentialEpoch: authorization.credentialEpoch }),
+      }
+    }
     if (authorization.kind !== "agent") return authorization
     const identity = options.resolveAgent?.(authorization.token)
     if (identity === undefined) {
@@ -306,6 +344,7 @@ export const startDaemonServer = async (options: {
 
   const agentMayCall = (name: string, caller: ProcedureCaller): boolean => {
     if (caller.kind !== "agent") return true
+    if ("forwarded" in caller) return ACTION_PROCEDURE.test(name)
     if (name === "tools" || agentDirectProcedures.has(name)) {
       return true
     }
@@ -548,7 +587,6 @@ export const startDaemonServer = async (options: {
     return answer
   }
 
-  const ACTION_VERB = /^actions\.[^.]+\.[^.]+$/
   const runProcedure = async (
     procedure: Procedure,
     input: unknown,
@@ -653,7 +691,7 @@ export const startDaemonServer = async (options: {
       /* A refused action from a caller that stamps no invocation (the phone)
          is a failed launch all the same (ledger 190): kept under a minted id
          so the inbox lists it with its Retry. */
-      if (answer.outcome === "error" && ACTION_VERB.test(name)) {
+      if (answer.outcome === "error" && ACTION_PROCEDURE.test(name)) {
         await storeAnswer(crypto.randomUUID(), { ...answer, failed: { verb: name, input, at: new Date().toISOString() } }, false)
       }
       return answerResponse(answer)
@@ -740,7 +778,7 @@ export const startDaemonServer = async (options: {
       )
       /* A refused ACTION keeps what was asked and when (ledger 190): the
          inbox lists it as a failed launch and its Retry re-dispatches. */
-      if (answer.outcome === "error" && ACTION_VERB.test(name)) {
+      if (answer.outcome === "error" && ACTION_PROCEDURE.test(name)) {
         answer = { ...answer, failed: { verb: name, input, at: new Date().toISOString() } }
       }
       if (hasRetainAnswer) {

@@ -405,6 +405,18 @@ export const createRemoteProcedureRouter = (options: {
     try {
       return await client.rpc(name, remoteInput(input, execution), {
         ...(execution?.signal === undefined ? {} : { signal: execution.signal }),
+        ...(execution?.caller?.kind === "agent" &&
+        /^actions\.[^.]+\.[^.]+$/.test(name)
+          ? {
+              forwardedAgent: {
+                sessionId: execution.caller.sessionId,
+                contextId: execution.caller.contextId,
+                ...(execution.caller.credentialEpoch === undefined
+                  ? {}
+                  : { credentialEpoch: execution.caller.credentialEpoch }),
+              },
+            }
+          : {}),
         ...(callOptions?.deadlineMs === undefined
           ? {}
           : { deadlineMs: callOptions.deadlineMs }),

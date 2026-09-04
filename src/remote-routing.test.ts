@@ -486,6 +486,134 @@ test("remote verbs and actions cross the tunnel with the retained invocation id"
   ])
 })
 
+test("a forwarded remote action keeps the originating agent identity", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-remote-action-caller-"))
+  const machineId = "brian@dev.internal"
+  const hostingSocket = join(root, "hosting.sock")
+  const readingSocket = join(root, "reading.sock")
+  const hostingWriter = await openStateWriter({
+    stateDirectory: join(root, "hosting"),
+  })
+  const readingWriter = await openStateWriter({
+    stateDirectory: join(root, "reading"),
+  })
+  const hostingServer = await startDaemonServer({
+    socketPath: hostingSocket,
+    writer: hostingWriter,
+    procedures: {},
+    resolveProcedure: (name) =>
+      name === "actions.workers.run"
+        ? async (_input, execution) => {
+            const caller = execution?.caller
+            return caller?.kind === "agent"
+              ? {
+                  caller: {
+                    kind: "agent",
+                    sessionId: caller.sessionId,
+                    contextId: caller.contextId,
+                  },
+                }
+              : { caller: { kind: "user" } }
+          }
+        : undefined,
+  })
+  const client = createDaemonChannelClient({
+    socketPath: hostingSocket,
+    machineId,
+  })
+  const merger = createInstallationView({ local: localSource })
+  const machine = merger.machine(machineId, "dev-brian")
+  machine.registerContext("workers", "Workers")
+  machine.beginStream("daemon", "stream").publish({
+    revision: 1,
+    contexts: [
+      {
+        id: "workers",
+        title: "Workers",
+        updatedRevision: 1,
+        draw: null,
+        view: null,
+        pendingVersion: null,
+        sessions: [],
+        frame: null,
+      },
+    ],
+  })
+  const routed = createRemoteProcedureRouter({
+    local: {},
+    localAction: () => undefined,
+    view: merger,
+    remote: {
+      activate: async (_contextId, fingerprint) => ({
+        fingerprint,
+        revision: 1,
+      }),
+      clientForContext: (contextId) =>
+        contextId === "workers" ? client : undefined,
+      clientForMachine: (candidate) =>
+        candidate === machineId ? client : undefined,
+      terminalForContext: () => "zellij",
+      machineIds: () => [machineId],
+      wrapAttach: (_machineId, command) => command,
+    },
+    localFacts: () => undefined,
+  })
+  const token = "a".repeat(32)
+  const readingServer = await startDaemonServer({
+    socketPath: readingSocket,
+    writer: readingWriter,
+    procedures: routed.procedures,
+    resolveProcedure: routed.resolveProcedure,
+    resolveAgent: (candidate) =>
+      candidate === token
+        ? { sessionId: "session-local", contextId: "local" }
+        : undefined,
+  })
+  const unixFetch = fetch as typeof fetch & {
+    (
+      url: string | URL | Request,
+      init: RequestInit & { readonly unix: string },
+    ): Promise<Response>
+  }
+
+  try {
+    const response = await unixFetch(
+      "http://tend.local/v1/rpc/actions.workers.run",
+      {
+        unix: readingSocket,
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ invocationId: "forwarded-agent-1" }),
+      },
+    )
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      caller: {
+        kind: "agent",
+        sessionId: "session-local",
+        contextId: "local",
+      },
+    })
+    const remoteInvocationKeys = Object.keys(
+      hostingWriter.current().invocations,
+    )
+    expect(remoteInvocationKeys).toHaveLength(1)
+    expect(JSON.parse(remoteInvocationKeys[0]!)[0]).toBe("agent")
+    expect(remoteInvocationKeys[0]).not.toContain(token)
+  } finally {
+    await readingServer.stop()
+    await hostingServer.stop()
+    merger.stop()
+    await readingWriter.close()
+    await hostingWriter.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("ordinary replay-capable remote calls carry their stable invocation identity", async () => {
   const { remoteCalls, routed } = world()
   const execution = {

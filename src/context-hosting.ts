@@ -270,7 +270,7 @@ export type ContextHost = {
     contextId: string,
     actionName: string,
     input: unknown,
-    agentToken?: string,
+    agent?: string | { readonly sessionId: string; readonly contextId: string },
   ): Promise<unknown>
   /** The user's region draw — the same handle implementation without an
    *  activation lease, because app identity survives context reloads. */
@@ -713,15 +713,18 @@ export const startContextHosting = (options: {
     contextId: string,
     actionName: string,
     input: unknown,
-    agentToken?: string,
+    agent?: string | { readonly sessionId: string; readonly contextId: string },
   ): Promise<unknown> => {
-    /* The caller is resolved from the credential the wire verified, never
-       from input: the token re-resolves here, and only what it proves
-       reaches `run`. */
+    /* The caller comes from wire authority, never action input: local agent
+       credentials re-resolve here, while a remote daemon forwards the
+       identity it already verified over the authenticated daemon channel. */
     let caller: ActionCaller = { kind: "user" }
     let agentContextId: string | undefined
-    if (agentToken !== undefined) {
-      const identity = options.sessions?.resolveAgent?.(agentToken)
+    if (agent !== undefined) {
+      const identity =
+        typeof agent === "string"
+          ? options.sessions?.resolveAgent?.(agent)
+          : agent
       if (identity === undefined) {
         throw new Error(
           "The Tend session credential cannot reach that procedure.",

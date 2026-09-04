@@ -3765,8 +3765,22 @@ describe("the walking skeleton", () => {
     expect(await host.invokeAction("workers", "who", {}, token)).toEqual({
       caller: { kind: "agent", sessionId: id },
     })
+    expect(
+      await host.invokeAction("workers", "who", {}, {
+        sessionId: id,
+        contextId: "workers",
+      }),
+    ).toEqual({ caller: { kind: "agent", sessionId: id } })
     await expect(
       host.invokeAction("workers", "shut-down", {}, token),
+    ).rejects.toThrow(
+      'The action "shut-down" is the user\'s; the Tend session credential cannot reach it.',
+    )
+    await expect(
+      host.invokeAction("workers", "shut-down", {}, {
+        sessionId: id,
+        contextId: "workers",
+      }),
     ).rejects.toThrow(
       'The action "shut-down" is the user\'s; the Tend session credential cannot reach it.',
     )
@@ -3852,8 +3866,24 @@ describe("the walking skeleton", () => {
       caller: { kind: "agent", sessionId: id },
       pr: 3129,
     })
+    expect(
+      await host.invokeAction("prs", "watch", { pr: 3130 }, {
+        sessionId: id,
+        contextId: "workers",
+      }),
+    ).toEqual({
+      contextId: "prs",
+      caller: { kind: "agent", sessionId: id },
+      pr: 3130,
+    })
     await expect(
       host.invokeAction("prs", "report", {}, token),
+    ).rejects.toThrow("cannot reach that procedure")
+    await expect(
+      host.invokeAction("prs", "report", {}, {
+        sessionId: id,
+        contextId: "workers",
+      }),
     ).rejects.toThrow("cannot reach that procedure")
   })
 

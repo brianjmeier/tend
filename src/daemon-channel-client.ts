@@ -23,6 +23,10 @@ import {
   isIsoStamp,
 } from "./wire-vocabulary"
 import { createLineFramer } from "./wire-lines"
+import {
+  encodeForwardedAgent,
+  type ForwardedAgent,
+} from "./daemon-forwarded-agent"
 
 type UnixFetch = (
   input: string | URL | Request,
@@ -38,6 +42,9 @@ export type DaemonChannelClient = {
       /** A deliberately parked call (`sessions.await`) outlives the flat
        *  unary deadline; only such a call may name its own. */
       readonly deadlineMs?: number
+      /** Verified by the reading daemon and accepted by the hosting daemon
+       *  only for an action crossing their trusted channel. */
+      readonly forwardedAgent?: ForwardedAgent
     },
   ): Promise<unknown>
   view(
@@ -381,6 +388,12 @@ export const createDaemonChannelClient = (options: {
   return {
     rpc: async (name, input, callOptions) => {
       if (!namePattern.test(name) || !isRecord(input)) throw unavailable()
+      if (
+        callOptions?.forwardedAgent !== undefined &&
+        !/^actions\.[^.]+\.[^.]+$/.test(name)
+      ) {
+        throw unavailable()
+      }
       const deadlineMs = callOptions?.deadlineMs
       if (
         deadlineMs !== undefined &&
@@ -393,7 +406,16 @@ export const createDaemonChannelClient = (options: {
         async (signal) => {
           const response = await request(`/v1/rpc/${name}`, {
             method: "POST",
-            headers: { "content-type": "application/json" },
+            headers: {
+              "content-type": "application/json",
+              ...(callOptions?.forwardedAgent === undefined
+                ? {}
+                : {
+                    authorization: encodeForwardedAgent(
+                      callOptions.forwardedAgent,
+                    ),
+                  }),
+            },
             body: JSON.stringify(input),
             signal,
           })

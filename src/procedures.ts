@@ -11,7 +11,7 @@
  */
 
 import { callerOf } from "./caller"
-import type { Procedure } from "./daemon-server"
+import type { Procedure, ProcedureCaller } from "./daemon-server"
 import type { PhoneGateway } from "./phone-gateway"
 import type {
   ActionTool,
@@ -47,6 +47,15 @@ import {
 
 const speakably: (message: string) => never = (message) => {
   throw new Error(message)
+}
+
+const localAgentToken = (
+  caller: Extract<ProcedureCaller, { readonly kind: "agent" }>,
+): string => {
+  if (!("token" in caller)) {
+    speakably("The Tend session credential cannot reach that procedure.")
+  }
+  return caller.token
 }
 
 const expectRecord = (
@@ -117,7 +126,7 @@ export const makeActionProcedureResolver = (
     contextId: string,
     actionName: string,
     input: unknown,
-    agentToken?: string,
+    agent?: string | { readonly sessionId: string; readonly contextId: string },
   ) => Promise<unknown>,
 ): ((name: string) => Procedure | undefined) => {
   return (name) => {
@@ -128,9 +137,14 @@ export const makeActionProcedureResolver = (
         segments[1]!,
         segments[2]!,
         input,
-        execution?.caller?.kind === "agent"
-          ? execution.caller.token
-          : undefined,
+        execution?.caller?.kind !== "agent"
+          ? undefined
+          : "forwarded" in execution.caller
+            ? {
+                sessionId: execution.caller.sessionId,
+                contextId: execution.caller.contextId,
+              }
+            : execution.caller.token,
       )
   }
 }
@@ -272,7 +286,10 @@ export const buildProcedures = (options: {
       const body = input as Record<string, unknown>
       if (isAgent) {
         await options.sessions
-          .agentVerbs(execution.caller.sessionId, execution.caller.token)
+          .agentVerbs(
+            execution.caller.sessionId,
+            localAgentToken(execution.caller),
+          )
           .draw(body.card)
       } else {
         await user.draw(body.id as string, body.card)
@@ -281,7 +298,10 @@ export const buildProcedures = (options: {
     "sessions.archive": async (input, execution) => {
       if (execution?.caller?.kind === "agent") {
         await options.sessions
-          .agentVerbs(execution.caller.sessionId, execution.caller.token)
+          .agentVerbs(
+            execution.caller.sessionId,
+            localAgentToken(execution.caller),
+          )
           .archive()
         return
       }

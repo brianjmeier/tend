@@ -26,6 +26,7 @@ import {
 } from "./wire-vocabulary"
 import type { SnapshotSource } from "./snapshot-merge"
 import type { Terminal } from "./tend/index"
+import { encodeForwardedAgent } from "./daemon-forwarded-agent"
 
 const running: Array<{
   server: DaemonServer
@@ -103,6 +104,51 @@ const agentRpc = (
     },
     body: JSON.stringify(body),
   })
+
+test("a daemon-forwarded agent is admitted only to actions", async () => {
+  const calls: unknown[] = []
+  const { socketPath } = await startTestDaemon({
+    "actions.workers.run": async (_input, execution) => {
+      calls.push(execution?.caller)
+      const caller = execution?.caller
+      return caller?.kind === "agent"
+        ? { kind: caller.kind, sessionId: caller.sessionId }
+        : { kind: "user" }
+    },
+    "sessions.kill": async () => ({ killed: true }),
+  })
+  const authorization = encodeForwardedAgent({
+    sessionId: "sess-origin",
+    contextId: "planner",
+  })
+  const forwarded = (name: string) =>
+    call(socketPath, `/v1/rpc/${name}`, {
+      method: "POST",
+      headers: { authorization, "content-type": "application/json" },
+      body: "{}",
+    })
+
+  const action = await forwarded("actions.workers.run")
+  expect(action.status).toBe(200)
+  expect(await action.json()).toEqual({
+    kind: "agent",
+    sessionId: "sess-origin",
+  })
+  expect(calls).toEqual([
+    {
+      kind: "agent",
+      sessionId: "sess-origin",
+      contextId: "planner",
+      forwarded: true,
+    },
+  ])
+
+  const verb = await forwarded("sessions.kill")
+  expect(verb.status).toBe(400)
+  expect(await verb.json()).toEqual({
+    error: { message: "The Tend session credential is invalid." },
+  })
+})
 
 const pendingAgentWorld = async (procedures: Record<string, Procedure>) => {
   const token = "0123456789abcdef0123456789abcdef"

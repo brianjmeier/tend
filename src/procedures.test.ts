@@ -123,7 +123,7 @@ const openWorld = async () => {
 }
 
 describe("the hosted action procedure namespace", () => {
-  test("one resolver owns the three-segment grammar and agent token forwarding", async () => {
+  test("one resolver owns the grammar and forwards local or remote agent authority", async () => {
     const calls: unknown[][] = []
     const resolve = makeActionProcedureResolver(
       async (contextId, actionName, input, agentToken) => {
@@ -163,6 +163,26 @@ describe("the hosted action procedure namespace", () => {
         { value: 3 },
         "0123456789abcdef0123456789abcdef",
       ],
+    ])
+
+    expect(
+      await procedure?.(
+        { value: 4 },
+        {
+          caller: {
+            kind: "agent",
+            sessionId: "sess-remote",
+            contextId: "planner",
+            forwarded: true,
+          },
+        },
+      ),
+    ).toBe("ran")
+    expect(calls.at(-1)).toEqual([
+      "workers",
+      "run",
+      { value: 4 },
+      { sessionId: "sess-remote", contextId: "planner" },
     ])
   })
 })

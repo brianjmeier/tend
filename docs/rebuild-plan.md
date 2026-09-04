@@ -44,11 +44,11 @@ exactly.
   the shape is the author's own type, declared once and imported
   (type-only) by both the code that draws and the React that renders, so
   the compiler checks the contract Tend refuses to know (§5).
-- **Verb** — one of the ten SDK write operations (§4). The only writes
+- **Verb** — one of the twelve SDK write operations (§4). The only writes
   Tend can do. The handle also carries two reads — `sessions.messages`
   and `sessions.await` — which change nothing.
 - **SDK / the `tend` handle** — the object passed into every closure
-  Tend calls. It holds the ten verbs, the two reads, and `manage`, the
+  Tend calls. It holds the twelve verbs, the two reads, and `manage`, the
   public lifecycle boundary for activation-owned asynchronous work.
   Agents' tools and the app's affordances are derived only from the one
   descriptor catalogue (§4) — verbs and reads alike.
@@ -175,7 +175,7 @@ There are no magic export names and no implicit contracts:
 write plain `async`/`await` TypeScript; Effect stays inside the daemon.
 
 *One SDK.* The `tend` handle is passed into every closure Tend calls. Its
-ten verbs and two reads are the same SDK for the user's context code, for
+twelve verbs and two reads are the same SDK for the user's context code, for
 agents, and for the app: an agent's toolset and the app's affordances are
 mechanically derived from the one descriptor catalogue — each entry
 `kind: "verb"` or `kind: "read"`, one list read twice — and callers differ
@@ -191,9 +191,10 @@ the default components render the agent's slot in the hand while
 everything else prints — a convention that travels with the component
 files (§9), while authorship itself is wire truth.
 
-**The ten verbs — all Tend can do** (three joined by amendment,
+**The twelve verbs — all Tend can do** (three joined by amendment,
 2026-08-03: the archive box and the rename pencil kept their meanings;
-send joined by amendment, 2026-08-12):
+send joined by amendment, 2026-08-12; permanent archive deletion joined by
+amendment, 2026-09-03):
 
 - draw to the context
 - move sessions to another context
@@ -203,6 +204,8 @@ send joined by amendment, 2026-08-12):
 - update a session's card ui
 - archive a session
 - restore an archived session
+- permanently delete one archived session
+- permanently delete every archived session in scope
 - rename a session
 - send a message to a session
 
@@ -277,6 +280,10 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  region, alive: false, revivable. A missing owner is a speakable
      *  error. */
     restore(id: string): Promise<void>
+    /** Verb: permanently delete one archived session. */
+    delete(id: string): Promise<void>
+    /** Verb: permanently delete every archived session this caller owns. */
+    deleteArchived(): Promise<{ deleted: number; skipped: number }>
     /** Verb: rename a session — the display name, validated like spawn's. */
     rename(id: string, displayName: string): Promise<void>
     /** Verb: send a message to a session's mailbox. The author is stamped
@@ -325,7 +332,7 @@ export type ManagedWork<T> = {
 }
 ```
 
-- **Reads are props.** The ten verbs are all writes. What a closure
+- **Reads are props.** The twelve verbs are all writes. What a closure
   needs to know arrives as an argument: `loop.run(tend, ctx)` and
   `run(tend, input, ctx)` receive `ctx` as `{id, title, sessions}` — the
   context's own identity and its sessions as
@@ -601,6 +608,12 @@ Hosting behavior — Tend's, never authored:
   session. Context loops and closures never call action routes; they
   call shared functions or the SDK directly, so context provenance is
   not an authorization kind here.
+  When an agent invokes an all-access action hosted on another machine, the
+  reading daemon forwards only the verified session id, context id, and
+  one-way replay epoch through the authenticated daemon channel — never the
+  raw session token and never action input. The hosting daemon admits that
+  assertion only to an action route and re-applies the action's access rule
+  before `run` receives the agent caller.
 - **The `input` schema language** is a JSON Schema subset. Each field is
   a `"string"` / `"number"` / `"boolean"` shorthand or an object node —
   `{ type, optional?, enum?, description? }` for scalars,
@@ -682,7 +695,7 @@ socket. A framing that any of those three cannot speak plainly is the
 wrong framing.
 
 Procedure routes are one namespace: `POST /v1/rpc/<name>`. The
-namespace, whole: the ten verbs and `actions.<contextId>.<action>`,
+namespace, whole: the twelve verbs and `actions.<contextId>.<action>`,
 mirroring the SDK; the read procedures — `sessions.attach` (answers the
 `AttachCommand`, §10), `sessions.archived` (the archived records, for
 the Session-history drawer), `sessions.messages` and `sessions.await`
