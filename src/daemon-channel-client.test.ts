@@ -62,9 +62,16 @@ test("RPC and immutable views ride the one tunneled Unix socket", async () => {
 
 test("a speakable remote RPC refusal crosses intact while transport and malformed faults are sanitized", async () => {
   let response: "refusal" | "transport" | "malformed" = "refusal"
+  const transportFailures: number[] = []
   const client = createDaemonChannelClient({
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
+    transportFailure: {
+      snapshot: () => 7,
+      report: (generation) => {
+        transportFailures.push(generation)
+      },
+    },
     fetch: async () => {
       if (response === "transport") throw new Error("secret /remote/path")
       if (response === "malformed") {
@@ -96,6 +103,7 @@ test("a speakable remote RPC refusal crosses intact while transport and malforme
   await expect(client.rpc("host.activate", {})).rejects.toThrow(
     'The machine "brian@dev.internal" is unreachable.',
   )
+  expect(transportFailures).toEqual([7])
 })
 
 test("ordinary RPC and view requests time out against an accepted silent channel", async () => {
@@ -116,10 +124,17 @@ test("ordinary RPC and view requests time out against an accepted silent channel
       })
     },
   })
+  const transportFailures: number[] = []
   const client = createDaemonChannelClient({
     socketPath,
     machineId: "brian@dev.internal",
     requestTimeoutMs: 20,
+    transportFailure: {
+      snapshot: () => 7,
+      report: (generation) => {
+        transportFailures.push(generation)
+      },
+    },
   })
   const outcome = (request: Promise<unknown>) =>
     request.then(
@@ -144,6 +159,7 @@ test("ordinary RPC and view requests time out against an accepted silent channel
         message: 'The machine "brian@dev.internal" is unreachable.',
       }),
     ])
+    expect(transportFailures).toEqual([7, 7])
   } finally {
     await server.stop(true)
     await unlink(socketPath).catch(() => undefined)
@@ -190,10 +206,17 @@ test("only a parked call may name a deadline past the flat unary one", async () 
 test("caller cancellation aborts an ordinary request before its internal deadline", async () => {
   const controller = new AbortController()
   let requestSignal: AbortSignal | null | undefined
+  const transportFailures: number[] = []
   const client = createDaemonChannelClient({
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     requestTimeoutMs: 10_000,
+    transportFailure: {
+      snapshot: () => 7,
+      report: (generation) => {
+        transportFailures.push(generation)
+      },
+    },
     fetch: async (_url, init) => {
       requestSignal = init.signal
       return await new Promise<Response>((_resolve, reject) => {
@@ -219,6 +242,7 @@ test("caller cancellation aborts an ordinary request before its internal deadlin
       message: 'The machine "brian@dev.internal" is unreachable.',
     }),
   )
+  expect(transportFailures).toEqual([])
 })
 
 test("the strict remote stream opens once, ignores old revisions, and delivers current snapshots", async () => {

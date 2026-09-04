@@ -18,6 +18,7 @@ const world = (options?: {
   configure?: () => Promise<void>
   draft?: (draft: string) => Promise<void>
   draftDebounceMs?: number
+  productionReconnect?: boolean
 }) => {
   let emit: ((line: TendChatStreamLine) => void) | undefined
   let close: (() => void) | undefined
@@ -72,7 +73,7 @@ const world = (options?: {
   }
   const controller: ChatController = createChatController(port, "sess-1", {
     schedule: (run) => scheduled.push(run),
-    reconnectDelayMs: 5,
+    ...(options?.productionReconnect === true ? {} : { reconnectDelayMs: 5 }),
     draftDebounceMs: options?.draftDebounceMs ?? 5,
   })
   let renders = 0
@@ -341,7 +342,7 @@ describe("the chat controller", () => {
 
     w.close()
     w.flush()
-    expect(w.controller.getModel().connection).toBe("lost")
+    expect(w.controller.getModel().connection).toBe("live")
     await new Promise((resolve) => setTimeout(resolve, 25))
     expect(w.subscribes()).toBe(2)
     /* The new daemon greets; the panel is live again without a remount. */
@@ -349,6 +350,52 @@ describe("the chat controller", () => {
     w.emit(snapshotAt(2, [{ role: "user", content: "before" }]))
     w.flush()
     expect(w.controller.getModel().connection).toBe("live")
+  })
+
+  test("transient losses retry silently with exponential backoff before the banner appears", () => {
+    const realSetTimeout = globalThis.setTimeout
+    const realClearTimeout = globalThis.clearTimeout
+    const waits: number[] = []
+    const pending: Array<{ run: () => void; cancelled: boolean }> = []
+    globalThis.setTimeout = ((run: () => void, delay?: number) => {
+      waits.push(delay ?? 0)
+      const task = { run, cancelled: false }
+      pending.push(task)
+      return task as unknown as ReturnType<typeof setTimeout>
+    }) as typeof setTimeout
+    globalThis.clearTimeout = ((handle: ReturnType<typeof setTimeout>) => {
+      ;(handle as unknown as { cancelled: boolean }).cancelled = true
+    }) as typeof clearTimeout
+
+    let w: ReturnType<typeof world> | undefined
+    try {
+      w = world({ productionReconnect: true })
+      w.emit({ kind: "hello", epoch: 1 })
+      w.emit(snapshotAt(1, [{ role: "user", content: "still here" }]))
+      w.flush()
+
+      for (let failure = 1; failure <= 7; failure += 1) {
+        w.close()
+        w.flush()
+        expect(w.controller.getModel().connection).toBe(
+          failure < 7 ? "live" : "lost",
+        )
+        if (failure < 7) {
+          const retry = pending.shift()
+          expect(retry?.cancelled).toBe(false)
+          retry?.run()
+        }
+      }
+
+      expect(waits.slice(0, 7)).toEqual([
+        250, 500, 1_000, 2_000, 4_000, 8_000, 15_000,
+      ])
+      expect(w.controller.getModel().entries).toHaveLength(1)
+    } finally {
+      w?.controller.stop()
+      globalThis.setTimeout = realSetTimeout
+      globalThis.clearTimeout = realClearTimeout
+    }
   })
 
   test("a mid-run snapshot retires one optimistic copy per NEWLY confirmed one", async () => {

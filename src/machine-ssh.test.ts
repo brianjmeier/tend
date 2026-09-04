@@ -2726,6 +2726,16 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
     const exits: Array<(exitCode: number) => void> = []
     const kills: string[] = []
     let remoteCalls = 0
+    let liveMasters = 0
+    let maximumLiveMasters = 0
+    let releaseTermWait!: () => void
+    const termWait = new Promise<void>((resolve) => {
+      releaseTermWait = resolve
+    })
+    let termStarted!: () => void
+    const termWasSent = new Promise<void>((resolve) => {
+      termStarted = resolve
+    })
     const transport: SshProcessRunner = {
       run: async (argv) => {
         if (argv[1] === "-G") {
@@ -2741,13 +2751,84 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
         remoteCalls += 1
         return { exitCode: 255, stdout: "", stderr: "lost" }
       },
-      spawn: (): SshProcess => ({
-        exited: new Promise((resolve) => exits.push(resolve)),
-        kill: (signal = "SIGTERM") => {
-          kills.push(signal)
-          exits.at(-1)?.(255)
-        },
-      }),
+      spawn: (): SshProcess => {
+        liveMasters += 1
+        maximumLiveMasters = Math.max(maximumLiveMasters, liveMasters)
+        let finish!: (exitCode: number) => void
+        const exited = new Promise<number>((resolve) => {
+          finish = resolve
+          exits.push(resolve)
+        }).finally(() => {
+          liveMasters -= 1
+        })
+        return {
+          exited,
+          kill: (signal = "SIGTERM") => {
+            kills.push(signal)
+            if (signal === "SIGTERM") termStarted()
+            else finish(255)
+          },
+        }
+      },
+    }
+    const pool = createSshConnectionPool({
+      runner: transport,
+      uid: 501,
+      sleep: async (milliseconds) => {
+        if (milliseconds === 1_500) await termWait
+        else if (milliseconds === 500) await Bun.sleep(0)
+      },
+    })
+    const connection = await pool.connection("dev-brian")
+    await connection.ensureMaster()
+
+    const failedCommand = connection.runRemote(["true"])
+    await termWasSent
+    const foregroundRetry = connection.ensureMaster()
+    await Bun.sleep(20)
+    expect(maximumLiveMasters).toBe(1)
+
+    releaseTermWait()
+    await expect(failedCommand).rejects.toThrow(
+      'The machine "brian@dev.internal" is unreachable.',
+    )
+    await foregroundRetry
+
+    expect(remoteCalls).toBe(1)
+    expect(kills).toContain("SIGTERM")
+    expect(exits).toHaveLength(2)
+    expect(maximumLiveMasters).toBe(1)
+    await pool.stop()
+  })
+
+  test("a wedged forwarded data path retires its master before redialing", async () => {
+    const exits: Array<(exitCode: number) => void> = []
+    let liveMasters = 0
+    let maximumLiveMasters = 0
+    const transport: SshProcessRunner = {
+      run: async (argv) =>
+        argv[1] === "-G"
+          ? {
+              exitCode: 0,
+              stdout: "hostname dev.internal\nuser brian\n",
+              stderr: "",
+            }
+          : { exitCode: 0, stdout: "", stderr: "" },
+      spawn: (): SshProcess => {
+        liveMasters += 1
+        maximumLiveMasters = Math.max(maximumLiveMasters, liveMasters)
+        let finish!: (exitCode: number) => void
+        const exited = new Promise<number>((resolve) => {
+          finish = resolve
+          exits.push(resolve)
+        }).finally(() => {
+          liveMasters -= 1
+        })
+        return {
+          exited,
+          kill: () => finish(0),
+        }
+      },
     }
     const pool = createSshConnectionPool({
       runner: transport,
@@ -2756,17 +2837,16 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
     })
     const connection = await pool.connection("dev-brian")
     await connection.ensureMaster()
+    const recovery = connection.transportRecovery
+    expect(recovery).toBeDefined()
+    const failedGeneration = recovery!.snapshot()
 
-    await expect(connection.runRemote(["true"])).rejects.toThrow(
-      'The machine "brian@dev.internal" is unreachable.',
-    )
-    for (let turn = 0; exits.length < 2 && turn < 100; turn += 1) {
-      await Bun.sleep(2)
-    }
+    await recovery!.invalidate(failedGeneration)
+    await connection.ensureMaster()
+    await recovery!.invalidate(failedGeneration)
 
-    expect(remoteCalls).toBe(1)
-    expect(kills).toContain("SIGTERM")
     expect(exits).toHaveLength(2)
+    expect(maximumLiveMasters).toBe(1)
     await pool.stop()
   })
 })

@@ -46,7 +46,9 @@ fn valid_file_link_path(path: &str) -> bool {
 }
 
 fn valid_ssh_host(host: &str) -> bool {
-    host.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+    host.as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_alphanumeric)
         && host.len() <= MAXIMUM_SSH_HOST_BYTES
         && host.chars().all(|character| {
             character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_' | '@' | '+')

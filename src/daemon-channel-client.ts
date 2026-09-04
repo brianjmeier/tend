@@ -323,6 +323,7 @@ const contextPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
 const fingerprintPattern = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/
 const DAEMON_REQUEST_TIMEOUT_MS = 5_000
 const IDLE_READ_TIMEOUT_MS = 5 * 60_000
+const CHANNEL_DEADLINE = new Error("the channel request timed out")
 
 export const createDaemonChannelClient = (options: {
   readonly socketPath: string
@@ -333,12 +334,27 @@ export const createDaemonChannelClient = (options: {
    *  quiet is healthy — but a half-dead forwarded tunnel is silent forever
    *  and would otherwise freeze the reader without any close event. */
   readonly idleReadTimeoutMs?: number
+  /** A forwarded transport failed independently of caller cancellation. The
+   *  SSH owner uses this proof to retire a master whose process may still be
+   *  alive while its data path is wedged. */
+  readonly transportFailure?: {
+    snapshot(): number
+    report(generation: number): void
+  }
 }): DaemonChannelClient => {
   const fetchUnix = options.fetch ?? (fetch as UnixFetch)
   const requestTimeoutMs = options.requestTimeoutMs ?? DAEMON_REQUEST_TIMEOUT_MS
   const idleReadTimeoutMs = options.idleReadTimeoutMs ?? IDLE_READ_TIMEOUT_MS
   const unavailable = (): Error =>
     new MachineUnavailable({ machineId: options.machineId })
+  const reportTransportFailure = (generation: number | undefined): void => {
+    if (generation === undefined) return
+    try {
+      options.transportFailure?.report(generation)
+    } catch {
+      /* Diagnosis must never replace the channel's stable refusal. */
+    }
+  }
   /* The speakable "machine unreachable" collapse is the contract, but the
      underlying fault (refusal, reset, bug) must stay observable. Log the
      first failure of a streak only: a machine that is simply down would
@@ -347,6 +363,7 @@ export const createDaemonChannelClient = (options: {
   const request = async (
     path: string,
     init: RequestInit = {},
+    transportGeneration = options.transportFailure?.snapshot(),
   ): Promise<Response> => {
     try {
       const response = await fetchUnix(`http://tend.local${path}`, {
@@ -356,6 +373,12 @@ export const createDaemonChannelClient = (options: {
       lastLoggedFault = undefined
       return response
     } catch (error) {
+      if (
+        !init.signal?.aborted ||
+        init.signal.reason === CHANNEL_DEADLINE
+      ) {
+        reportTransportFailure(transportGeneration)
+      }
       const detail = error instanceof Error ? error.message : String(error)
       if (detail !== lastLoggedFault) {
         lastLoggedFault = detail
@@ -373,10 +396,12 @@ export const createDaemonChannelClient = (options: {
     deadlineMs: number = requestTimeoutMs,
   ): Promise<T> => {
     const controller = new AbortController()
-    const abort = () => controller.abort()
+    const abort = () => controller.abort(callerSignal?.reason)
     if (callerSignal?.aborted) abort()
     else callerSignal?.addEventListener("abort", abort, { once: true })
-    const timeout = setTimeout(abort, deadlineMs)
+    const timeout = setTimeout(() => {
+      controller.abort(CHANNEL_DEADLINE)
+    }, deadlineMs)
     try {
       return await operation(controller.signal)
     } finally {
@@ -474,11 +499,16 @@ export const createDaemonChannelClient = (options: {
     },
     openConversationStream: async (sessionId) => {
       if (!sessionPattern.test(sessionId)) throw unavailable()
+      const transportGeneration = options.transportFailure?.snapshot()
       /* The OPEN is bounded — a stalled tunnel must not pin the relay
          connection while it waits for headers. The stream itself, once
          established, is long-lived on purpose. */
       const response = await bounded(undefined, (signal) =>
-        request(`/v1/sessions/${sessionId}/conversation/stream`, { signal }),
+        request(
+          `/v1/sessions/${sessionId}/conversation/stream`,
+          { signal },
+          transportGeneration,
+        ),
       )
       if (
         response.status !== 200 ||
@@ -502,6 +532,7 @@ export const createDaemonChannelClient = (options: {
             }
             controller.enqueue(value)
           } catch {
+            reportTransportFailure(transportGeneration)
             try {
               controller.close()
             } catch {
@@ -516,10 +547,11 @@ export const createDaemonChannelClient = (options: {
     },
     readSnapshots: async (handlers) => {
       let opened = false
+      const transportGeneration = options.transportFailure?.snapshot()
       try {
         const response = await request("/v1/board/stream", {
           signal: handlers.signal,
-        })
+        }, transportGeneration)
         if (
           response.status !== 200 ||
           contentType(response) !== "application/x-ndjson" ||
@@ -659,17 +691,25 @@ export const createDaemonChannelClient = (options: {
             let timer: ReturnType<typeof setTimeout> | undefined
             const silent = new Promise<never>((_, reject) => {
               timer = setTimeout(
-                () =>
+                () => {
+                  reportTransportFailure(transportGeneration)
                   reject(
                     new ProtocolRefusal(
                       "the board stream went silent past its idle bound",
                     ),
-                  ),
+                  )
+                },
                 idleReadTimeoutMs,
               )
             })
             try {
-              return await Promise.race([reader.read(), silent])
+              const reading = reader.read().catch((error: unknown) => {
+                if (!handlers.signal?.aborted) {
+                  reportTransportFailure(transportGeneration)
+                }
+                throw error
+              })
+              return await Promise.race([reading, silent])
             } finally {
               if (timer !== undefined) clearTimeout(timer)
             }

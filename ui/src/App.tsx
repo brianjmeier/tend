@@ -1283,7 +1283,7 @@ export function TendApp({
           releasing={releasingContextIds}
           onRelease={releaseContext}
           renderPage={renderWorkspaceContext}
-          renderDesk={(contextId, key, stage) => {
+          renderDesk={(contextId, key, stage, active) => {
             const context = contextsInCardOrder.get(contextId)
             return context === undefined ? null : (
               <TendViewProvider runtime={runtimeFor(context)}>
@@ -1295,6 +1295,7 @@ export function TendApp({
                   machinePins={machinePins}
                   staged={key}
                   stage={stage}
+                  active={active}
                   {...(snapshot?.composer === undefined ? {} : { recents: snapshot.composer.recents })}
                 />
               </TendViewProvider>
@@ -1325,6 +1326,7 @@ export function TendApp({
                     client={client}
                     session={session}
                     context={context}
+                    active={facts.active}
                     {...sshHostOf(context.id)}
                     sessions={sessionsById}
                     onOpenSession={facts.onOpenSession}

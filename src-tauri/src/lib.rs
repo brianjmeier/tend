@@ -137,6 +137,74 @@ fn cancel_stream_slot(slots: &Mutex<HashMap<String, Arc<AtomicBool>>>, label: &s
     }
 }
 
+type ConversationStreamSlots = HashMap<String, HashMap<String, Arc<AtomicBool>>>;
+
+/// Conversation readers are addressed below the window: every visible pane
+/// (and every briefly retained background tab) owns one logical channel.
+fn begin_conversation_stream_cancellation(
+    slots: &Mutex<ConversationStreamSlots>,
+    label: &str,
+    stream_id: &str,
+) -> Result<Arc<AtomicBool>, BridgeIssue> {
+    let cancellation = Arc::new(AtomicBool::new(false));
+    let mut slots = slots.lock().map_err(|_| BridgeIssue::unavailable())?;
+    let window = slots.entry(label.to_owned()).or_default();
+    if let Some(previous) = window.insert(stream_id.to_owned(), cancellation.clone()) {
+        previous.store(true, Ordering::Release);
+    }
+    Ok(cancellation)
+}
+
+/// Forget a reader that ended on its own, without erasing a newer generation
+/// which reused the same id while the old blocking task was unwinding.
+fn finish_conversation_stream_cancellation(
+    slots: &Mutex<ConversationStreamSlots>,
+    label: &str,
+    stream_id: &str,
+    cancellation: &Arc<AtomicBool>,
+) {
+    if let Ok(mut slots) = slots.lock()
+        && let Some(window) = slots.get_mut(label)
+    {
+        if window
+            .get(stream_id)
+            .is_some_and(|current| Arc::ptr_eq(current, cancellation))
+        {
+            window.remove(stream_id);
+        }
+        if window.is_empty() {
+            slots.remove(label);
+        }
+    }
+}
+
+fn cancel_conversation_stream_slot(
+    slots: &Mutex<ConversationStreamSlots>,
+    label: &str,
+    stream_id: &str,
+) {
+    if let Ok(mut slots) = slots.lock()
+        && let Some(window) = slots.get_mut(label)
+    {
+        if let Some(cancellation) = window.remove(stream_id) {
+            cancellation.store(true, Ordering::Release);
+        }
+        if window.is_empty() {
+            slots.remove(label);
+        }
+    }
+}
+
+fn cancel_window_conversation_streams(slots: &Mutex<ConversationStreamSlots>, label: &str) {
+    if let Ok(mut slots) = slots.lock()
+        && let Some(window) = slots.remove(label)
+    {
+        for (_, cancellation) in window {
+            cancellation.store(true, Ordering::Release);
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 struct LifecycleGate {
     exiting: AtomicBool,
@@ -189,7 +257,7 @@ struct NativeState {
     launch_agent: LaunchAgent,
     attachments: AttachmentManager,
     board_stream_cancellation: Mutex<HashMap<String, Arc<AtomicBool>>>,
-    conversation_stream_cancellation: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    conversation_stream_cancellation: Mutex<ConversationStreamSlots>,
 }
 
 impl NativeState {
@@ -222,31 +290,51 @@ impl NativeState {
         replace_board_stream_cancellation(&self.board_stream_cancellation, label)
     }
 
-    /// One live conversation stream at a time per window (chat-surface
-    /// performance rule): opening the staged session's stream replaces —
-    /// and cancels — the same window's previous one, exactly like the
-    /// board's slot.
-    fn begin_conversation_stream(&self, label: &str) -> Result<Arc<AtomicBool>, BridgeIssue> {
-        replace_board_stream_cancellation(&self.conversation_stream_cancellation, label)
+    fn begin_conversation_stream(
+        &self,
+        label: &str,
+        stream_id: &str,
+    ) -> Result<Arc<AtomicBool>, BridgeIssue> {
+        begin_conversation_stream_cancellation(
+            &self.conversation_stream_cancellation,
+            label,
+            stream_id,
+        )
     }
 
-    fn cancel_conversation_stream(&self, label: &str) {
-        cancel_stream_slot(&self.conversation_stream_cancellation, label);
+    fn finish_conversation_stream(
+        &self,
+        label: &str,
+        stream_id: &str,
+        cancellation: &Arc<AtomicBool>,
+    ) {
+        finish_conversation_stream_cancellation(
+            &self.conversation_stream_cancellation,
+            label,
+            stream_id,
+            cancellation,
+        );
+    }
+
+    fn cancel_conversation_stream(&self, label: &str, stream_id: &str) {
+        cancel_conversation_stream_slot(&self.conversation_stream_cancellation, label, stream_id);
     }
 
     /// A window went away: whatever it was reading stops with it.
     fn cancel_window_streams(&self, label: &str) {
         cancel_stream_slot(&self.board_stream_cancellation, label);
-        cancel_stream_slot(&self.conversation_stream_cancellation, label);
+        cancel_window_conversation_streams(&self.conversation_stream_cancellation, label);
     }
 
-    fn cancel_board_streams(&self) {
-        for slots in [
-            &self.board_stream_cancellation,
-            &self.conversation_stream_cancellation,
-        ] {
-            if let Ok(mut slots) = slots.lock() {
-                for (_, cancellation) in slots.drain() {
+    fn cancel_streams(&self) {
+        if let Ok(mut slots) = self.board_stream_cancellation.lock() {
+            for (_, cancellation) in slots.drain() {
+                cancellation.store(true, Ordering::Release);
+            }
+        }
+        if let Ok(mut slots) = self.conversation_stream_cancellation.lock() {
+            for (_, window) in slots.drain() {
+                for (_, cancellation) in window {
                     cancellation.store(true, Ordering::Release);
                 }
             }
@@ -539,30 +627,49 @@ async fn native_board_stream(
 /// the string (docs/rebuild-plan.md §10).
 /// One conversation's NDJSON stream (chat-surface S5), forwarded as bytes
 /// over a channel exactly like the board's.
+fn valid_conversation_stream_id(stream_id: &str) -> bool {
+    !stream_id.is_empty()
+        && stream_id.len() <= 64
+        && stream_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
 #[tauri::command]
 async fn native_conversation_stream(
     window: tauri::Window,
     session_id: String,
+    stream_id: String,
     channel: tauri::ipc::Channel<board_stream::NativeBoardTransportEvent>,
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
+    if !valid_conversation_stream_id(&stream_id) {
+        return Err(BridgeIssue::invalid_request());
+    }
     let socket_path = state.socket_path.clone();
-    let cancellation = state.begin_conversation_stream(window.label())?;
-    tauri::async_runtime::spawn_blocking(move || {
-        board_stream::stream_conversation(&socket_path, &session_id, channel, cancellation)
+    let window_label = window.label().to_owned();
+    let cancellation = state.begin_conversation_stream(&window_label, &stream_id)?;
+    let worker_cancellation = Arc::clone(&cancellation);
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        board_stream::stream_conversation(&socket_path, &session_id, channel, worker_cancellation)
     })
-    .await
-    .map_err(|_| BridgeIssue::unavailable())?
+    .await;
+    state.finish_conversation_stream(&window_label, &stream_id, &cancellation);
+    outcome.map_err(|_| BridgeIssue::unavailable())?
 }
 
-/// Close the standing conversation stream (the panel folded). Opening a new
-/// one replaces the slot anyway; this is for closing WITHOUT reopening.
+/// Close exactly the conversation stream whose panel folded. Other panes in
+/// the same renderer keep their channels.
 #[tauri::command]
 async fn native_conversation_stream_stop(
     window: tauri::Window,
+    stream_id: String,
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
-    state.cancel_conversation_stream(window.label());
+    if !valid_conversation_stream_id(&stream_id) {
+        return Err(BridgeIssue::invalid_request());
+    }
+    state.cancel_conversation_stream(window.label(), &stream_id);
     Ok(())
 }
 
@@ -738,7 +845,7 @@ async fn native_attachment_detach(
 
 fn begin_shutdown<R: Runtime>(app: &tauri::AppHandle<R>) {
     if let Some(state) = app.try_state::<NativeState>() {
-        state.cancel_board_streams();
+        state.cancel_streams();
         state.attachments.shutdown();
     }
 }
@@ -928,9 +1035,11 @@ mod tests {
 
     use super::{
         LifecycleGate, MAIN_WINDOW_VISIBILITY_EVENT, NativeBootstrap, TendSettings,
-        cancel_stream_slot, hide_main_window_with_visibility, is_openable_web_url,
-        main_window_visibility_event, prepare_private_data_directory,
-        replace_board_stream_cancellation,
+        begin_conversation_stream_cancellation, cancel_conversation_stream_slot,
+        cancel_stream_slot, cancel_window_conversation_streams,
+        finish_conversation_stream_cancellation, hide_main_window_with_visibility,
+        is_openable_web_url, main_window_visibility_event, prepare_private_data_directory,
+        replace_board_stream_cancellation, valid_conversation_stream_id,
     };
     use crate::daemon::{DaemonBootstrap, DaemonStatus};
     use std::collections::HashMap;
@@ -1200,6 +1309,63 @@ mod tests {
         cancel_stream_slot(&stream, "detached-context-prs");
         assert!(detached.load(Ordering::Acquire));
         assert!(!main.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn conversation_streams_in_one_window_own_independent_slots() {
+        let streams = Mutex::new(HashMap::new());
+        let left =
+            begin_conversation_stream_cancellation(&streams, "main", "left").expect("left stream");
+        let right = begin_conversation_stream_cancellation(&streams, "main", "right")
+            .expect("right stream");
+
+        cancel_conversation_stream_slot(&streams, "main", "left");
+
+        assert!(left.load(Ordering::Acquire));
+        assert!(!right.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn an_old_conversation_generation_cannot_erase_its_replacement() {
+        let streams = Mutex::new(HashMap::new());
+        let first = begin_conversation_stream_cancellation(&streams, "main", "chat")
+            .expect("first generation");
+        let second = begin_conversation_stream_cancellation(&streams, "main", "chat")
+            .expect("second generation");
+
+        finish_conversation_stream_cancellation(&streams, "main", "chat", &first);
+        cancel_conversation_stream_slot(&streams, "main", "chat");
+
+        assert!(first.load(Ordering::Acquire));
+        assert!(second.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn closing_a_window_cancels_all_its_conversations_only() {
+        let streams = Mutex::new(HashMap::new());
+        let left =
+            begin_conversation_stream_cancellation(&streams, "main", "left").expect("left stream");
+        let right = begin_conversation_stream_cancellation(&streams, "main", "right")
+            .expect("right stream");
+        let detached =
+            begin_conversation_stream_cancellation(&streams, "detached-context-prs", "detached")
+                .expect("detached stream");
+
+        cancel_window_conversation_streams(&streams, "main");
+
+        assert!(left.load(Ordering::Acquire));
+        assert!(right.load(Ordering::Acquire));
+        assert!(!detached.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn conversation_stream_ids_are_small_ascii_tokens() {
+        assert!(valid_conversation_stream_id(
+            "018f6aa0-d2a5-7a3c-9d3c-4cf1ff71d701"
+        ));
+        assert!(!valid_conversation_stream_id(""));
+        assert!(!valid_conversation_stream_id("chat/../../other"));
+        assert!(!valid_conversation_stream_id(&"x".repeat(65)));
     }
 
     #[test]

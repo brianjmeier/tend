@@ -180,6 +180,14 @@ const createHarness = (options: HarnessOptions = {}) => {
       }
       return stream.settled
     }
+    if (command === "native_conversation_stream") {
+      const { channel } = args as { channel: NativeBoardChannel }
+      const stream = streams.find((candidate) => candidate.channel === channel)
+      if (stream === undefined) {
+        throw new Error("the conversation stream was handed a channel nobody made")
+      }
+      return stream.settled
+    }
     if (command === "native_settings_update") {
       return (options.settingsUpdate ?? (() => settings))(
         (args as { settings: unknown }).settings,
@@ -736,6 +744,40 @@ describe("createTauriTendClient", () => {
     expect(await world.client.refreshSettings()).toEqual(settings)
     expect(world.commands()).toEqual(["native_settings_get"])
     expect(settingsOf(world.client.getState())).toEqual(settings)
+  })
+})
+
+describe("the native conversation bridge", () => {
+  test("two subscriptions own distinct native slots and stop only themselves", async () => {
+    const world = createHarness()
+    const stopLeft = world.client.chat.subscribe("sess-left", {
+      onLine: () => {},
+      onClosed: () => {},
+    })
+    const stopRight = world.client.chat.subscribe("sess-right", {
+      onLine: () => {},
+      onClosed: () => {},
+    })
+    await settle()
+
+    const starts = world.calls.filter(
+      (call) => call.command === "native_conversation_stream",
+    )
+    expect(starts).toHaveLength(2)
+    const leftId = starts[0]!.args?.streamId
+    const rightId = starts[1]!.args?.streamId
+    expect(leftId).toEqual(expect.any(String))
+    expect(rightId).toEqual(expect.any(String))
+    expect(leftId).not.toBe(rightId)
+
+    stopLeft()
+    stopRight()
+    await settle()
+    expect(
+      world.calls
+        .filter((call) => call.command === "native_conversation_stream_stop")
+        .map((call) => call.args),
+    ).toEqual([{ streamId: leftId }, { streamId: rightId }])
   })
 })
 

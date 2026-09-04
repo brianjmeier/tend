@@ -215,6 +215,8 @@ function useAttachments(
 export type SessionSurfaceProps = {
   readonly client: TendClientPort
   readonly session: TendBoardSession
+  /** Selected in its pane. Recently deselected tabs retain their stream briefly. */
+  readonly active?: boolean
   /** The session's context: its draw is the roster the children ride on,
    *  its defaults the model the ★ sets. */
   readonly context: TendBoardContext
@@ -245,7 +247,11 @@ export type SessionSurfaceProps = {
 }
 
 export function SessionSurface(props: SessionSurfaceProps) {
-  const controller = useChatController(props.client.chat, props.session.id)
+  const controller = useChatController(
+    props.client.chat,
+    props.session.id,
+    props.active !== false,
+  )
   if (controller === null) return <div className={cx("flex min-h-0 flex-1 flex-col", props.className)} />
   return <Connected {...props} controller={controller} />
 }

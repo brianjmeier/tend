@@ -22,13 +22,54 @@ export type AgentPalette = {
 /** How long a refused palette ask waits before knocking again. */
 const INFO_RETRY_MS = 2_000
 
-export const useChatController = (port: TendChatPort, sessionId: string): ChatController | null => {
+/** A recently hidden tab keeps its logical conversation channel warm so a
+ *  quick tab switch does not tear down and rebuild the stream. */
+export const CHAT_BACKGROUND_RETENTION_MS = 5 * 60_000
+
+type ChatRetentionTimers = {
+  readonly setTimeout: (run: () => void, delay: number) => ReturnType<typeof setTimeout>
+  readonly clearTimeout: (handle: ReturnType<typeof setTimeout>) => void
+}
+
+type ChatRetentionOptions = {
+  readonly retentionMs?: number
+  readonly timers?: ChatRetentionTimers
+}
+
+export const useChatController = (
+  port: TendChatPort,
+  sessionId: string,
+  active = true,
+  options: ChatRetentionOptions = {},
+): ChatController | null => {
+  const [retained, setRetained] = useState(active)
   const [controller, setController] = useState<ChatController | null>(null)
+  const retentionMs = options.retentionMs ?? CHAT_BACKGROUND_RETENTION_MS
+  const timers = options.timers
+
   useEffect(() => {
+    if (active) {
+      setRetained(true)
+      return
+    }
+    if (!retained) return
+    if (timers !== undefined) {
+      const timer = timers.setTimeout(() => setRetained(false), retentionMs)
+      return () => timers.clearTimeout(timer)
+    }
+    const timer = setTimeout(() => setRetained(false), retentionMs)
+    return () => clearTimeout(timer)
+  }, [active, retained, retentionMs, timers])
+
+  useEffect(() => {
+    if (!retained) {
+      setController(null)
+      return
+    }
     const created = createChatController(port, sessionId)
     setController(created)
     return () => created.stop()
-  }, [port, sessionId])
+  }, [port, sessionId, retained])
   return controller
 }
 

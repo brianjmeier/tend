@@ -71,6 +71,7 @@ const conversationFor = (
   stage: RegionStage,
   recents: () => readonly TendModelRef[] | undefined,
   machinePins: () => ReadonlyMap<string, TendBoardMachinePin> | undefined,
+  active: () => boolean,
 ): DeskProps["Conversation"] =>
   function Conversation({ sessionId, attach }) {
     const deskContext = useContextView()
@@ -91,6 +92,7 @@ const conversationFor = (
         client={client}
         session={session}
         context={owner}
+        active={active()}
         {...(sshHost === undefined ? {} : { sshHost })}
         sessions={new Map(all.flatMap((candidate) => candidate.sessions).map((candidate) => [candidate.id, candidate] as const))}
         {...(attach === undefined ? {} : { attach })}
@@ -142,6 +144,7 @@ export function DeskStage({
   machinePins,
   staged,
   stage,
+  active,
 }: {
   readonly client: TendClientPort
   /** The context whose view holds the desk, as the snapshot holds it. */
@@ -155,6 +158,8 @@ export function DeskStage({
   readonly staged: string
   /** The region's hand on the stage, lent through to the desk. */
   readonly stage: RegionStage
+  /** Whether the desk's tab is selected in its pane. */
+  readonly active: boolean
   /** The composer's model recents off the snapshot (ledger 59). */
   readonly recents?: readonly TendModelRef[]
 }) {
@@ -182,13 +187,15 @@ export function DeskStage({
   const contextsRef = useRef(contexts)
   const recentsRef = useRef(recents)
   const machinePinsRef = useRef(machinePins)
+  const activeRef = useRef(active)
   recentsRef.current = recents
   contextsRef.current = contexts
   machinePinsRef.current = machinePins
+  activeRef.current = active
   /* Keep the component type stable across snapshots. Replacing it whenever
      the board updates would remount ChatPanel and break the live stream. */
   const Conversation = useMemo(
-    () => conversationFor(client, () => contextsRef.current, stage, () => recentsRef.current, () => machinePinsRef.current),
+    () => conversationFor(client, () => contextsRef.current, stage, () => recentsRef.current, () => machinePinsRef.current, () => activeRef.current),
     [client],
   )
   const Boards = useMemo(

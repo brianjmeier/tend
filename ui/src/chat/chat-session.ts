@@ -343,6 +343,11 @@ export type ChatControllerOptions = {
   draftDebounceMs?: number
 }
 
+/** Fast transient failures stay invisible; a sustained outage backs off to
+ *  one reconnect every fifteen seconds while the visible transcript stays. */
+const CHAT_RECONNECT_DELAYS_MS = [250, 500, 1_000, 2_000, 4_000, 8_000, 15_000] as const
+const CHAT_RECONNECT_ERROR_AFTER = CHAT_RECONNECT_DELAYS_MS.length
+
 export const createChatController = (
   port: TendChatPort,
   sessionId: string,
@@ -505,6 +510,7 @@ export const createChatController = (
   }
 
   const applySnapshot = (raw: unknown): void => {
+    consecutiveFailures = 0
     const state = (raw ?? {}) as ConversationSnapshot
     const snapshotDraft = typeof state.draft === "string" ? state.draft : ""
     if (!draftTouched) {
@@ -968,6 +974,12 @@ export const createChatController = (
 
   let unsubscribe: () => void = () => {}
   let retryTimer: ReturnType<typeof setTimeout> | null = null
+  let consecutiveFailures = 0
+  const reconnectDelay = (): number =>
+    options?.reconnectDelayMs ??
+    CHAT_RECONNECT_DELAYS_MS[
+      Math.min(consecutiveFailures - 1, CHAT_RECONNECT_DELAYS_MS.length - 1)
+    ]
   const handlers = {
     onLine: (line: import("../client").TendChatStreamLine) => {
       switch (line.kind) {
@@ -976,7 +988,14 @@ export const createChatController = (
             /* A revive: the previous child's caches are history. */
             resetForEpoch(line.epoch)
           } else {
-            model = { ...model, connection: "live", epoch: line.epoch }
+            model = {
+              ...model,
+              connection:
+                consecutiveFailures >= CHAT_RECONNECT_ERROR_AFTER
+                  ? "lost"
+                  : "live",
+              epoch: line.epoch,
+            }
             publish()
           }
           return
@@ -1006,17 +1025,19 @@ export const createChatController = (
       }
     },
     onClosed: () => {
-      if (stopped) return
-      if (model.connection !== "over") {
+      if (stopped || model.connection === "over" || retryTimer !== null) return
+      consecutiveFailures += 1
+      if (consecutiveFailures >= CHAT_RECONNECT_ERROR_AFTER) {
         model = { ...model, connection: "lost" }
         publish()
-        /* The daemon restarts under the app during upgrades: keep knocking
-           until the stream answers again — the fresh greeting re-syncs. */
-        retryTimer = setTimeout(() => {
-          retryTimer = null
-          if (!stopped && model.connection === "lost") connect()
-        }, options?.reconnectDelayMs ?? 1_500)
       }
+      /* A brief network or daemon hand-off is ordinary: retry immediately,
+         then back off. The transcript remains usable, and only a sustained
+         outage earns the visible lost state. */
+      retryTimer = setTimeout(() => {
+        retryTimer = null
+        if (!stopped && model.connection !== "over") connect()
+      }, reconnectDelay())
     },
   }
   const connect = (): void => {

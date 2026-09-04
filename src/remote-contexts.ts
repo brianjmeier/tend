@@ -266,6 +266,18 @@ export const createSshMachineGateway = (options: {
           client ??= createDaemonChannelClient({
             socketPath: channel.socketPath,
             machineId: connection.id,
+            ...(connection.transportRecovery === undefined
+              ? {}
+              : {
+                  transportFailure: {
+                    snapshot: connection.transportRecovery.snapshot,
+                    report: (generation: number) => {
+                      void connection.transportRecovery
+                        ?.invalidate(generation)
+                        .catch(() => undefined)
+                    },
+                  },
+                }),
           })
           return client
         },

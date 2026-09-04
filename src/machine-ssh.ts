@@ -244,6 +244,14 @@ export type SshConnection = {
   readonly host: string
   readonly controlPath: string
   ensureMaster(): Promise<void>
+  /** Present on the owned pool connection. Optional so bounded provisioner
+   *  adapters need not pretend to own a ControlMaster generation. */
+  readonly transportRecovery?: {
+    snapshot(): number
+    /** Retire a master whose forwarded data path failed even if OpenSSH has
+     *  not exited yet. A stale failure cannot retire its healthy successor. */
+    invalidate(generation: number): Promise<void>
+  }
   runRemote(
     argv: readonly string[],
     options?: {
@@ -499,10 +507,12 @@ export const createSshConnectionPool = (options: {
     const digest = new Bun.CryptoHasher("sha256").update(id).digest("hex")
     const controlPath = `${runtimeDirectory}/${digest.slice(0, 32)}.ctl`
     let child: SshProcess | undefined
+    let masterGeneration = 0
     let ready = false
     let masterExitObservationFailed = false
     let start: Promise<void> | undefined
     let reconnect: Promise<void> | undefined
+    let masterRetirement: Promise<void> | undefined
     let forwardMapping:
       { readonly local: string; readonly remote: string } | undefined
     let forwardReady = false
@@ -768,7 +778,7 @@ export const createSshConnectionPool = (options: {
           await sleep(Math.min(100 * 2 ** Math.min(attempt, 30), MASTER_REDIAL_CAP_MS))
           if (closed || ready) return
           try {
-            start = begin().catch((error) => {
+            start ??= begin().catch((error) => {
               start = undefined
               throw error
             })
@@ -782,6 +792,36 @@ export const createSshConnectionPool = (options: {
         reconnect = undefined
       })
       void reconnect.catch(() => undefined)
+    }
+
+    const invalidateMaster = (generation: number): Promise<void> => {
+      if (closed) return Promise.reject(machineUnavailable(id))
+      if (generation !== masterGeneration) return Promise.resolve()
+      if (masterRetirement !== undefined) return masterRetirement
+      ready = false
+      forwardReady = false
+      forwarding = undefined
+      start = undefined
+      const stale = child
+      child = undefined
+      options.onState?.(id, "reconnecting")
+      const retirement = (async () => {
+        if (stale !== undefined) {
+          try {
+            await retireProcess(stale)
+          } catch (error) {
+            masterExitObservationFailed = true
+            throw error
+          }
+        }
+        if (!closed) scheduleReconnect()
+      })()
+      masterRetirement = retirement
+      const clear = () => {
+        if (masterRetirement === retirement) masterRetirement = undefined
+      }
+      void retirement.then(clear, clear)
+      return retirement
     }
 
     const begin = async (): Promise<void> => {
@@ -809,6 +849,7 @@ export const createSshConnectionPool = (options: {
         "--",
         host,
       ])
+      masterGeneration += 1
       child = spawned
       let masterExited = false
       let publishedReady = false
@@ -907,31 +948,31 @@ export const createSshConnectionPool = (options: {
           return Promise.reject(machineUnavailable(id))
         }
         if (ready) return Promise.resolve()
+        if (masterRetirement !== undefined) {
+          return masterRetirement.then(() => connection.ensureMaster())
+        }
         start ??= begin().catch((error) => {
           start = undefined
           throw error
         })
         return start
       },
+      transportRecovery: {
+        snapshot: () => masterGeneration,
+        invalidate: invalidateMaster,
+      },
       runRemote: async (argv, runOptions) => {
         if (closed) throw machineUnavailable(id)
         await connection.ensureMaster()
         if (closed) throw machineUnavailable(id)
+        const generation = masterGeneration
         const result = await runSshCommand(
           ["ssh", "-S", controlPath, "--", host, remoteCommand(argv)],
           runOptions,
         )
         if (closed) throw machineUnavailable(id)
         if (result.exitCode === 255) {
-          ready = false
-          forwardReady = false
-          start = undefined
-          forwarding = undefined
-          const stale = child
-          child = undefined
-          if (stale !== undefined) await retireProcess(stale)
-          options.onState?.(id, "reconnecting")
-          scheduleReconnect()
+          await invalidateMaster(generation)
           throw machineUnavailable(id)
         }
         return result
@@ -1026,15 +1067,7 @@ export const createSshConnectionPool = (options: {
               }
             } catch (error) {
               if (child === active) {
-                ready = false
-                forwardReady = false
-                start = undefined
-                child = undefined
-                await retireProcess(active)
-                if (!closed) {
-                  options.onState?.(id, "reconnecting")
-                  scheduleReconnect()
-                }
+                await invalidateMaster(masterGeneration)
               }
               throw error
             }
@@ -1096,6 +1129,7 @@ export const createSshConnectionPool = (options: {
         for (const controller of remoteRunAborts) controller.abort()
         const admittedStart = start
         const admittedForwarding = forwarding
+        const admittedMasterRetirement = masterRetirement
         const admittedRemoteProcesses = [...remoteProcesses]
         const remoteProcessDrains = admittedRemoteProcesses.map(retireProcess)
         const active = child
@@ -1116,6 +1150,7 @@ export const createSshConnectionPool = (options: {
         const processResults = await Promise.allSettled([
           admittedStart?.catch(() => undefined),
           admittedForwarding?.catch(() => undefined),
+          admittedMasterRetirement,
           masterDrain,
           ...remoteProcessDrains,
         ])

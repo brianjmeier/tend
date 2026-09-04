@@ -887,6 +887,7 @@ export const createTauriTendClient = (
       ...ports.chatVerbs,
       subscribe: (sessionId, handlers) => {
         let cancelled = false
+        const streamId = crypto.randomUUID()
         const consumer = createChatStreamConsumer({
           onLine: (line) => {
             if (!cancelled) handlers.onLine(line)
@@ -911,7 +912,7 @@ export const createTauriTendClient = (
             consumer.closed()
           }
         }
-        void invoke("native_conversation_stream", { sessionId, channel }).then(
+        void invoke("native_conversation_stream", { sessionId, streamId, channel }).then(
           () => {
             if (!cancelled) consumer.closed()
           },
@@ -921,11 +922,11 @@ export const createTauriTendClient = (
         )
         return () => {
           cancelled = true
-          /* Folding the stage must CLOSE the native stream, not merely go
+          /* Folding the stage must CLOSE its native stream, not merely go
              deaf to it — a daemon subscription with no listener is a leak.
-             Safe against the replace-and-cancel slot because React runs the
-             old panel's cleanup before the next panel's effect opens. */
-          void invoke("native_conversation_stream_stop").catch(() => {})
+             The id makes this exact: another pane in the same Tauri window
+             owns another logical channel over the same SSH master. */
+          void invoke("native_conversation_stream_stop", { streamId }).catch(() => {})
         }
       },
     },

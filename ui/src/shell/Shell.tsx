@@ -159,13 +159,15 @@ export type ShellProps = {
   /** Today's context view, handed the header's action slot and its stage. */
   readonly renderPage: (contextId: string, host: HTMLElement | null, stage: RegionStage) => ReactNode
   /** Today's desk for a context's key. */
-  readonly renderDesk: (contextId: string, key: string, stage: RegionStage) => ReactNode
+  readonly renderDesk: (contextId: string, key: string, stage: RegionStage, active: boolean) => ReactNode
   /** The session body: the chat, the sheet beside it when `boards`, the
    *  sheet's facts (h4). */
   readonly renderSession: (
     session: TendBoardSession,
     context: TendBoardContext,
     facts: {
+      /** This tab is the selected leaf in its pane. Split panes can both be active. */
+      readonly active: boolean
       readonly boards: boolean
       readonly onOpenSession: (id: string, how: SessionOpening) => void
       /** A subagent card carried to a pane's edge (G22b): the shell's drag. */
@@ -1044,7 +1046,7 @@ export function Shell({
   /* The bar's facts every page tab takes on the phone (h7) and the tablet's
      slide-over (T3: the handle's inset). */
   const barOf = (nav: PaneNav) => ({ phone, nav: phone ? nav : undefined, inset: slideOver })
-  const renderBody = (tabId: string, path: readonly number[], _active: boolean, nav: PaneNav): ReactNode => {
+  const renderBody = (tabId: string, path: readonly number[], active: boolean, nav: PaneNav): ReactNode => {
     const tabRef = decodeTab(tabId)
     switch (tabRef.kind) {
       case "session":
@@ -1087,6 +1089,7 @@ export function Shell({
           >
             <div className="flex min-h-0 min-w-0 flex-1 flex-col [&>.stage]:h-auto! [&>.stage]:min-h-0 [&>.stage]:flex-1 [&>.stage]:gap-0 [&>.stage]:p-0!">
               {renderSession(session, context, {
+                active,
                 boards: sheetOpen(session) && !detached,
                 onOpenSession: (id, how) => openTab(sessionTab(id), how, path),
                 onDragSession: (id, event, card) => {
@@ -1143,7 +1146,7 @@ export function Shell({
         return (
           <>
             {phone ? <PageHeader title={tabFacts(tabId).label} sub={contextsById.get(tabRef.contextId)?.title} {...barOf(nav)} /> : null}
-            {renderDesk(tabRef.contextId, tabRef.key, stageFor(tabRef.contextId))}
+            {renderDesk(tabRef.contextId, tabRef.key, stageFor(tabRef.contextId), active)}
           </>
         )
       case "inbox":

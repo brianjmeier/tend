@@ -619,11 +619,18 @@ own `ssh -G` result reduced to canonical `user@hostname`; aliases that resolve
 to the same identity share one connection. The connection pool in
 [`src/machine-ssh.ts`](../src/machine-ssh.ts) owns one foreground
 `ControlMaster` per canonical id. Provisioning commands, context RPCs, and the
-board stream are multiplexed over it. The transaction holder is the deliberate
-exception: it uses one dedicated non-multiplexed `BatchMode` connection because
-terminating a mux slave does not causally or promptly close the master-owned
-remote channel. Each take-over remains its own SSH process because it owns a
-live PTY, but joins the master as a channel.
+board and conversation streams are multiplexed over it. The board stream is the
+one lightweight, machine-wide snapshot channel from which contexts such as
+Workers learn the complete roster; it does not require every conversation to be
+open. Each visible conversation has its own logical channel. A newly hidden tab
+retains that channel for five minutes so quick switches stay warm, while a tab
+that starts hidden stays cold and a closed tab releases immediately. The native
+bridge keys those readers by window plus stream id, so two panes never cancel
+one another. The transaction holder is the deliberate exception: it uses one
+dedicated non-multiplexed `BatchMode` connection because terminating a mux slave
+does not causally or promptly close the master-owned remote channel. Each
+take-over remains its own SSH process because it owns a live PTY, but joins the
+master as a channel.
 User-facing remote commands—the daemon launch and take-over—run through
 `/bin/sh -lc 'exec "$@"'`, preserving the user's login environment without Tend
 editing it.
@@ -744,9 +751,16 @@ borrowing it from `~/.ssh/config`: every `ssh` Tend spawns carries
 `ServerAliveInterval=5`, `ServerAliveCountMax=3` and `ConnectTimeout=10`
 (`SSH_LIVENESS_OPTIONS`), and a lost control master is redialled on an
 unbounded 100 ms-doubling ladder held at 30 s (`MASTER_REDIAL_CAP_MS`). The
-remote daemon itself is started detached (`nohup`, no inherited descriptors),
-so it outlives the channel that started it; a reconnect's deployment probes
-its exact health identity and adopts it without staging or restarting.
+forwarded clients also report timeouts and broken readers against the exact
+master generation they used. That generation is retired completely before a
+replacement may start; late reports from an older generation cannot retire its
+successor, and foreground callers share the same retirement/start promises.
+Conversation readers retry at 250 ms, 500 ms, 1 s, 2 s, 4 s, 8 s, then 15 s;
+the last transcript remains visible and the lost banner appears only on the
+seventh consecutive failure. A fresh snapshot clears the streak. The remote
+daemon itself is started detached (`nohup`, no inherited descriptors), so it
+outlives the channel that started it; a reconnect's deployment probes its exact
+health identity and adopts it without staging or restarting.
 
 `SnapshotMerger` still owns last-good remote bytes, accepted stream publication,
 stale-stream rejection, and the visible machine state. Before publishing a
