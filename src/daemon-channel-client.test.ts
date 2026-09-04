@@ -61,7 +61,7 @@ test("RPC and immutable views ride the one tunneled Unix socket", async () => {
 })
 
 test("a speakable remote RPC refusal crosses intact while transport and malformed faults are sanitized", async () => {
-  let response: "refusal" | "transport" | "malformed" = "refusal"
+  let response: "refusal" | "transport" | "malformed" | "invalid-json" = "refusal"
   const transportFailures: number[] = []
   const client = createDaemonChannelClient({
     socketPath: "/tmp/remote.sock",
@@ -74,6 +74,11 @@ test("a speakable remote RPC refusal crosses intact while transport and malforme
     },
     fetch: async () => {
       if (response === "transport") throw new Error("secret /remote/path")
+      if (response === "invalid-json") {
+        return new Response("{not json", {
+          headers: { "content-type": "application/json" },
+        })
+      }
       if (response === "malformed") {
         return Response.json(
           {
@@ -100,6 +105,10 @@ test("a speakable remote RPC refusal crosses intact while transport and malforme
     'The machine "brian@dev.internal" is unreachable.',
   )
   response = "malformed"
+  await expect(client.rpc("host.activate", {})).rejects.toThrow(
+    'The machine "brian@dev.internal" is unreachable.',
+  )
+  response = "invalid-json"
   await expect(client.rpc("host.activate", {})).rejects.toThrow(
     'The machine "brian@dev.internal" is unreachable.',
   )
@@ -268,7 +277,7 @@ test("RPC and view body-read failures retire the exact transport generation", as
           throw new Error("forward reset during view body")
         }
       } else {
-        response.json = async () => {
+        response.text = async () => {
           throw new Error("forward reset during RPC body")
         }
       }
@@ -299,7 +308,7 @@ test("caller cancellation during an RPC body read does not retire the transport"
     },
     fetch: async (_url, init) => {
       const response = Response.json({})
-      response.json = async () => {
+      response.text = async () => {
         bodyStarted()
         await new Promise<void>((resolve) =>
           init.signal?.addEventListener("abort", () => resolve(), { once: true }),

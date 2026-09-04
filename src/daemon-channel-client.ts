@@ -463,11 +463,19 @@ export const createDaemonChannelClient = (options: {
             signal,
           }, transportGeneration)
           if (contentType(response) !== "application/json") throw unavailable()
-          const answer = await readResponseBody(
+          const body = await readResponseBody(
             signal,
             transportGeneration,
-            () => response.json(),
+            () => response.text(),
           )
+          let answer: unknown
+          try {
+            answer = JSON.parse(body)
+          } catch {
+            /* A complete malformed answer is a protocol refusal, not proof
+               that the shared SSH transport broke underneath the request. */
+            throw unavailable()
+          }
           if (response.status === 200) return answer
           if (response.status === 400) {
             try {
