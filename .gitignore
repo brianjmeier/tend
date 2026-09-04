@@ -9,6 +9,8 @@ src-tauri/binaries/tend-linux-*.artifact.json
 *.log
 .DS_Store
 .playwright-cli/
+.playwright-mcp/
+site/.vercel/
 src-tauri/resources/tend-daemon-*
 ui/dist-mobile/
 
