@@ -955,7 +955,9 @@ structurally valid.
 servers across daemon upgrade or restart, matching existing replacement
 behavior. The tradeoff is that an arbitrary leaked child is not swept with the
 daemon; Tend's terminal adapters and exact session reconciliation remain their
-owners. The unit has no network-online ordering: relay reconnect already
+owners. `OOMPolicy=continue` prevents an OOM-killed descendant from stopping the
+shared daemon, while `Restart=always` still restarts the daemon after its own
+exit. The unit has no network-online ordering: relay reconnect already
 retries, including when networking appears after user-manager boot.
 
 **Why:** A shell-owned `nohup` process may survive SSH loss but cannot satisfy

@@ -530,6 +530,7 @@ ExecStartPre=${legacyFencePreparation.map(systemdWord).join(" ")}
 ExecStart=${daemon.process.launcherArgv.map(systemdWord).join(" ")}
 WorkingDirectory=${input.remoteHome}
 Restart=always
+OOMPolicy=continue
 RestartSec=2s
 TimeoutStopSec=15s
 KillMode=process

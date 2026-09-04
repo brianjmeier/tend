@@ -102,6 +102,17 @@ const serviceProofSnapshot = (
     .join("")
 
 describe("remote systemd-user service plan", () => {
+  test("keeps the shared daemon running when a descendant is OOM-killed", () => {
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/home/brian",
+      machineId: "brian@dev.internal",
+    })
+
+    expect(plan.service.unitText).toContain("\nOOMPolicy=continue\n")
+    expect(plan.service.unitText).toContain("\nRestart=always\n")
+  })
+
   test("one persistent daemon identity renders one exact restartable user unit", () => {
     const plan = createRemoteUserServicePlan({
       remoteUid: "1000",
