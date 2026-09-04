@@ -758,7 +758,7 @@ const s2Chat = (extractTranscript: string): TendChatPort => ({
           pendingRequests: transcript?.pendingRequests ?? [],
           model: { id: "kimi-k3", name: "Kimi K3", provider: "moonshot" },
           thinkingLevel: "xhigh",
-          stats: { contextUsage: { tokens: 41_000, percent: 4 }, cost: 0.12 },
+          stats: { contextUsage: { tokens: 41_000, contextWindow: 1_000_000, percent: 4 }, cost: 0.12 },
         },
       })
     })

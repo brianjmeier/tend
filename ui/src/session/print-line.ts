@@ -1,35 +1,32 @@
 /**
- * The print line under the composer (h3): dot + state · ctx/cost, as the
- * chat model stands; and the one state word the header and the line share.
- * MCP n and LSP on/off are not on the wire (ledger); an extension's own
- * status lines go behind ⋯. Pure.
+ * The print line under the composer (h3): context and cost as the chat
+ * model stands. Lifecycle state belongs to the session header; an
+ * extension's own status lines go behind ⋯. Pure.
  */
 
 import type { ChatModel } from "../chat/chat-session"
-import { STATE_WORD, type LifeState } from "../kit"
 
-export type SessionWord = { readonly state: LifeState; readonly word: string }
+const compact = (value: number): string =>
+  Number.isInteger(value) ? String(value) : value.toFixed(1).replace(/\.0$/, "")
 
-export const sessionWordOf = (model: ChatModel, alive: boolean, wire?: LifeState): SessionWord => {
-  /* Until the first snapshot lands the model knows nothing yet (its opening
-     status is the client's, not the daemon's): the header's wire state is
-     the fact, never a placeholder like 'waking' (ledger 278). */
-  if ((model.connection === "connecting" || !model.synced) && wire !== undefined) return { state: wire, word: STATE_WORD[wire] }
-  if (!alive || model.status === "exited") return { state: "resting", word: "resting" }
-  if (model.connection === "lost") return { state: "broken", word: "lost" }
-  if (model.connection === "over") return { state: "gone", word: "gone" }
-  if (model.pendingRequests.length > 0) return { state: "needs", word: "needs you" }
-  if (model.status === "compacting") return { state: "working", word: "compacting" }
-  if (model.status === "running") return { state: "working", word: "working" }
-  if (model.status === "starting") return { state: "working", word: "waking" }
-  if (model.queued.length > 0) return { state: "queued", word: "queued" }
-  return { state: "settled", word: "settled" }
+const tokens = (count: number): string => {
+  if (count >= 1_000_000) return `${compact(Math.round(count / 100_000) / 10)}m`
+  if (count >= 1000) return `${compact(Math.round(count / 100) / 10)}k`
+  return String(count)
 }
-
-const tokens = (count: number): string => (count >= 1000 ? `${Math.round(count / 1000)}k` : String(count))
 const cost = (amount: number): string => (amount >= 10 ? `$${amount.toFixed(0)}` : `$${amount.toFixed(2)}`)
 
-/** '41k · $0.12' — the context and the cost as one fact, as drawn. The wire
+const context = (stats: NonNullable<ChatModel["stats"]>): string | undefined => {
+  const used = stats.contextTokens === null ? undefined : tokens(stats.contextTokens)
+  const window = stats.contextWindow === null ? undefined : tokens(stats.contextWindow)
+  const percent = stats.contextPercent === null ? undefined : `${stats.contextPercent}%`
+  if (used !== undefined) return `${used}${window === undefined ? "" : ` / ${window}`}${percent === undefined ? "" : ` (${percent})`}`
+  if (window !== undefined) return `window ${window}${percent === undefined ? "" : ` (${percent})`}`
+  return percent === undefined ? undefined : `context ${percent}`
+}
+
+/** '41.2k / 1m (4%) · $0.12' — the used context, model window, share and
+ *  cost as one fact, as drawn. The wire
  *  reports zeros after a compaction or an abort while the session lives on;
  *  the line keeps `previous` (the last facts it printed) through them
  *  (ledger 76) rather than print '0 · $0.00' under a session that cost. */
@@ -39,18 +36,17 @@ export const printFactsOf = (model: ChatModel, previous: readonly string[] = [])
   const zeroed = (stats.contextTokens ?? 0) === 0 && (stats.cost ?? 0) === 0
   if (zeroed && previous.length > 0 && model.status !== "exited") return previous
   const parts = [
-    stats.contextTokens === null ? undefined : tokens(stats.contextTokens),
+    context(stats),
     stats.cost === null ? undefined : cost(stats.cost),
   ].filter((part): part is string => part !== undefined)
   return parts.length === 0 ? [] : [parts.join(" · ")]
 }
 
-/** What the print line's ⋯ holds: the context's share of its window, the
- *  cache hit rate, and an extension's own status lines. */
+/** What the print line's ⋯ holds: the cache hit rate and an extension's own
+ *  status lines. The whole context fact stays visible on the line. */
 export const moreFactsOf = (model: ChatModel): readonly string[] => {
   const stats = model.stats
   return [
-    ...(stats?.contextPercent == null ? [] : [`context ${stats.contextPercent}%${stats.contextWindow === null ? "" : ` of ${tokens(stats.contextWindow)}`}`]),
     ...(stats?.cacheHitPercent == null ? [] : [`cache ${stats.cacheHitPercent}%`]),
     ...model.statusLines,
   ]

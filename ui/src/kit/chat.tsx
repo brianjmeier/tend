@@ -274,9 +274,10 @@ export function Composer({
   readonly primary?: string
   readonly running?: boolean
   readonly disabled?: boolean
-  readonly state: DotState
-  readonly word: string
-  /** The print line's facts after the state: ctx/cost … */
+  /** Optional when a surrounding header already owns the session state. */
+  readonly state?: DotState
+  readonly word?: string
+  /** The print line's session facts: context/cost … */
   readonly facts?: readonly string[]
   /** Above the card: the sheet's selection chip. */
   readonly above?: ReactNode
@@ -372,8 +373,12 @@ export function Composer({
           )}
           <span className="flex-1" />
           <span className="inline-flex items-center gap-[8px] font-mono text-[10.5px]">
-            <StateDot state={state} size={6} />
-            {word}
+            {state === undefined || word === undefined ? null : (
+              <>
+                <StateDot state={state} size={6} />
+                {word}
+              </>
+            )}
             {facts.map((fact) => (
               <span key={fact}>{fact}</span>
             ))}
@@ -450,8 +455,12 @@ export function Composer({
         </div>
       </div>
       <div className="relative flex items-center gap-[10px] px-[6px] pt-[5px] font-mono text-[10.5px] text-faint" data-print-line="">
-        <StateDot state={state} size={6} />
-        {word}
+        {state === undefined || word === undefined ? null : (
+          <>
+            <StateDot state={state} size={6} />
+            {word}
+          </>
+        )}
         {facts.map((fact) => (
           <span key={fact}>{fact}</span>
         ))}

@@ -9,6 +9,7 @@
 
 import { memo, useEffect, useRef, useState, type ReactNode } from "react"
 
+import { reducedMotionIsRequested } from "../a11y"
 import { splitBoardDelta } from "../boards/board-delta"
 import { Markdown } from "../chat/chat-markdown"
 import type { PendingRequest } from "../chat/chat-protocol"
@@ -409,6 +410,35 @@ export function Ask({
 
 /* ————— the loading rows (h8) ————— */
 
+export const LEAF_PHRASES: readonly string[] = [
+  "Meditating",
+  "Drifting gently",
+  "Following the breeze",
+  "Listening to the rain",
+  "Gathering thoughts",
+  "Watching clouds pass",
+  "Tending",
+  "Steeping quietly",
+  "Tracing the current",
+  "Floating downstream",
+  "Wandering softly",
+  "Breathing with the trees",
+  "Unfolding slowly",
+  "Finding the rhythm",
+  "Warming in the sun",
+  "Arranging pebbles",
+  "Waiting for the tide",
+  "Moving with the wind",
+  "Letting ideas settle",
+  "Resting in the shade",
+]
+
+const nextLeafPhrase = (current: string, random: () => number): string => {
+  const currentIndex = LEAF_PHRASES.indexOf(current)
+  const slot = Math.floor(Math.abs(random()) * (LEAF_PHRASES.length - 1)) % (LEAF_PHRASES.length - 1)
+  return LEAF_PHRASES[slot >= currentIndex ? slot + 1 : slot]!
+}
+
 export function SkeletonRows() {
   return (
     <div role="status" aria-label="Loading" className="flex flex-col gap-3 py-2">
@@ -420,14 +450,30 @@ export function SkeletonRows() {
   )
 }
 
-/** The tail while the agent has streamed nothing yet: the leaf, no word —
- *  the state word lives on the print line and the header alone (ledger
- *  273); the label is for the screen reader. */
-export function TailLoader({ word }: { readonly word: string }) {
+/** The live tail: one leaf with unhurried working words. The actual lifecycle
+ *  state remains the stable screen-reader label and the header's concern. */
+export function TailLoader({
+  word,
+  random = Math.random,
+  rotateEveryMs = 6_000,
+}: {
+  readonly word: string
+  readonly random?: () => number
+  readonly rotateEveryMs?: number
+}) {
+  const [phrase, setPhrase] = useState<string>("Tending")
+  useEffect(() => {
+    if (reducedMotionIsRequested()) return
+    const timer = window.setInterval(() => {
+      setPhrase((current) => nextLeafPhrase(current, random))
+    }, rotateEveryMs)
+    return () => window.clearInterval(timer)
+  }, [random, rotateEveryMs])
+
   return (
-    <div role="status" aria-label={word} className="flex h-6 items-center" data-tail-loader="">
+    <div role="status" aria-label={word} className="flex h-6 items-center gap-2" data-tail-loader="">
       <Loader size="sm" quiet />
+      <span aria-hidden="true" className="font-mono text-fact text-faint" data-leaf-phrase="">{phrase}</span>
     </div>
   )
 }
-

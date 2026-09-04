@@ -55,8 +55,7 @@ import { composerCommandOf, slashQueryOf } from "./composer-keys"
 import { shortModel } from "./names"
 import { askOf, FREEFORM_SENTINEL } from "./option-cards"
 import { placeholderOf } from "./placeholder"
-import { moreFactsOf, printFactsOf, sessionWordOf } from "./print-line"
-import { sessionState } from "../shell/sidebar-model"
+import { moreFactsOf, printFactsOf } from "./print-line"
 import { LevelSlider, ModelMenu, modelKey } from "./model-menu"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
 import { childrenOf, placeChildren, type SubagentFacts } from "./subagents"
@@ -274,7 +273,6 @@ function Connected({
   const { palette, refresh } = useAgentPalette(controller, model, alive)
   const running = model.status === "running" && alive
   const busy = (model.status === "running" || model.status === "compacting") && alive
-  const { state, word } = sessionWordOf(model, alive, sessionState(session))
   const { toasts, toast } = useToasts(model.notices)
   /* Esc / the stop square abort the live turn only: pi keeps its steer and
      follow-up queue and runs it at once (no wire verb drops it — ledger 75),
@@ -912,7 +910,7 @@ function Connected({
             ...placed.rest.map(childCard),
           ]}
           {model.live !== null ? <LiveTailRows live={model.live} /> : null}
-          {model.status === "compacting" || (running && model.live === null) ? <TailLoader word={model.status === "compacting" ? "compacting" : "working"} /> : null}
+          {busy ? <TailLoader word={model.status === "compacting" ? "compacting" : "working"} /> : null}
           {asksLoose.map(askNode)}
           {/* Unread: after the live work and any ask that blocks it. */}
           {model.queued.map((queued) => (
@@ -959,8 +957,6 @@ function Connected({
             model={shortModel(model.modelName ?? session.conversation?.model ?? "")}
             level={model.thinkingLevel ?? ""}
             running={running}
-            state={state}
-            word={word}
             facts={facts}
             above={drawer === undefined ? selectionChip : null}
             chips={

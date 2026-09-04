@@ -50,6 +50,7 @@ type StreamHandlers = Parameters<TendChatPort["subscribe"]>[1]
 /** A stream that says hello and snapshots once; the verbs are recorded. */
 /** The stream's subscribers, so a test can push a later snapshot. */
 let pushSnapshot: (id: string, state: Snapshot) => void = () => {}
+let pushProgress: (id: string, revision: number, event: Snapshot) => void = () => {}
 
 const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: unknown[]; forks: string[]; aborts: number }, byId: Readonly<Record<string, Snapshot>> = {}): TendChatPort => {
   const drafts = new Map<string, string>()
@@ -57,6 +58,11 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   pushSnapshot = (id, state) => {
     for (const subscriber of subscribers) {
       if (subscriber.id === id) subscriber.handlers.onLine({ kind: "snapshot", state: { epoch: 1, model: { name: "Kimi K3" }, thinkingLevel: "high", draft: "", ...state } })
+    }
+  }
+  pushProgress = (id, revision, event) => {
+    for (const subscriber of subscribers) {
+      if (subscriber.id === id) subscriber.handlers.onLine({ kind: "progress", revision, event })
     }
   }
   const stateFor = (id: string): Snapshot => {
@@ -142,6 +148,7 @@ const neverVerbs = {
 }
 
 const field = (view: ReturnType<typeof render>) => view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
+const ready = (view: ReturnType<typeof render>) => waitFor(() => expect(view.getByRole("button", { name: "Kimi K3" })).toBeDefined())
 
 describe("the composer", () => {
   test("a daemon draft from another device fills a clean composer", async () => {
@@ -156,7 +163,7 @@ describe("the composer", () => {
 
   test("an unfinished draft survives leaving and reopening the conversation", async () => {
     const first = mount({ status: "idle", messages: [] })
-    await waitFor(() => expect(first.view.getByText("settled")).toBeDefined())
+    await ready(first.view)
     fireEvent.input(field(first.view), { target: { value: "keep this thought" } })
 
     first.view.unmount()
@@ -175,7 +182,7 @@ describe("the composer", () => {
 
   test("Enter sends; ⇧Enter does not; the placeholder is Message…", async () => {
     const { view, spoken } = mount({ status: "idle", messages: [] })
-    await waitFor(() => expect(view.getByText("settled")).toBeDefined())
+    await ready(view)
     const box = field(view)
     expect(box.placeholder).toBe("Message…")
     fireEvent.input(box, { target: { value: "hello" } })
@@ -188,7 +195,7 @@ describe("the composer", () => {
 
   test("/model and /effort stay beside the chips (ledger 60): they open the model menu and the thinking popover, never a prompt", async () => {
     const { view, spoken } = mount({ status: "idle", messages: [] })
-    await waitFor(() => expect(view.getByText("settled")).toBeDefined())
+    await ready(view)
     const box = field(view)
     /* The '/' rows list them; the first Enter completes the row, the
        second runs it. */
@@ -216,7 +223,7 @@ describe("the composer", () => {
     cleanup()
 
     const idle = mount({ status: "idle", messages: [] })
-    await waitFor(() => expect(idle.view.getByText("settled")).toBeDefined())
+    await ready(idle.view)
     fireEvent.input(field(idle.view), { target: { value: "now" } })
     fireEvent.keyDown(field(idle.view), { key: "Tab" })
     expect(idle.spoken.prompts).toEqual([])
@@ -432,14 +439,22 @@ describe("option cards, live (ledger 269)", () => {
   })
 })
 
-describe("the transcript's tail under a live run (ledger 273 follow-up)", () => {
-  test("never prints the state word — the leaf alone while nothing has streamed, nothing once the run ends; the word lives on the print line", async () => {
+describe("the transcript's one live-work indicator", () => {
+  test("keeps one leaf at the live edge through streamed output; the duplicate working word stays out of the composer", async () => {
     const { view } = mount({ status: "running", revision: 1, messages: [{ role: "user", content: "go" }] })
     await waitFor(() => expect(view.container.querySelector("[data-tail-loader]")).not.toBeNull())
     const transcript = view.container.querySelector("[data-transcript]") as HTMLElement
     expect(transcript.textContent).not.toMatch(/\bworking\b/)
-    expect(view.container.querySelector("[data-print-line]")?.textContent).toContain("working")
-    pushSnapshot("s1", { status: "idle", revision: 2, messages: [{ role: "user", content: "go" }, { role: "assistant", content: [{ type: "text", text: "done" }] }] })
+    expect(view.container.querySelector("[data-print-line]")?.textContent).not.toMatch(/\bworking\b/)
+
+    pushProgress("s1", 2, {
+      type: "message_update",
+      assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "partway" },
+    })
+    await waitFor(() => expect(view.getByText("partway")).toBeDefined())
+    expect(view.container.querySelector("[data-tail-loader]")).not.toBeNull()
+
+    pushSnapshot("s1", { status: "idle", revision: 3, messages: [{ role: "user", content: "go" }, { role: "assistant", content: [{ type: "text", text: "done" }] }] })
     await waitFor(() => expect(view.container.querySelector("[data-tail-loader]")).toBeNull())
     expect((view.container.querySelector("[data-transcript]") as HTMLElement).textContent).not.toMatch(/\bworking\b/)
   })
