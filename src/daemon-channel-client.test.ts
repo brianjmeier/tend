@@ -245,6 +245,79 @@ test("caller cancellation aborts an ordinary request before its internal deadlin
   expect(transportFailures).toEqual([])
 })
 
+test("RPC and view body-read failures retire the exact transport generation", async () => {
+  const transportFailures: number[] = []
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    transportFailure: {
+      snapshot: () => 7,
+      report: (generation) => {
+        transportFailures.push(generation)
+      },
+    },
+    fetch: async (url) => {
+      const view = String(url).includes("/v1/views/")
+      const response = new Response(view ? "view" : "{}", {
+        headers: {
+          "content-type": view ? "text/javascript" : "application/json",
+        },
+      })
+      if (view) {
+        response.text = async () => {
+          throw new Error("forward reset during view body")
+        }
+      } else {
+        response.json = async () => {
+          throw new Error("forward reset during RPC body")
+        }
+      }
+      return response
+    },
+  })
+
+  await expect(client.rpc("host.sync", {})).rejects.toThrow(/unreachable/)
+  await expect(client.view("workers", "fp-1")).rejects.toThrow(/unreachable/)
+  expect(transportFailures).toEqual([7, 7])
+})
+
+test("caller cancellation during an RPC body read does not retire the transport", async () => {
+  const caller = new AbortController()
+  const transportFailures: number[] = []
+  let bodyStarted!: () => void
+  const bodyDidStart = new Promise<void>((resolve) => {
+    bodyStarted = resolve
+  })
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    transportFailure: {
+      snapshot: () => 7,
+      report: (generation) => {
+        transportFailures.push(generation)
+      },
+    },
+    fetch: async (_url, init) => {
+      const response = Response.json({})
+      response.json = async () => {
+        bodyStarted()
+        await new Promise<void>((resolve) =>
+          init.signal?.addEventListener("abort", () => resolve(), { once: true }),
+        )
+        throw new DOMException("aborted", "AbortError")
+      }
+      return response
+    },
+  })
+
+  const reading = client.rpc("host.sync", {}, { signal: caller.signal })
+  await bodyDidStart
+  caller.abort()
+
+  await expect(reading).rejects.toThrow(/unreachable/)
+  expect(transportFailures).toEqual([])
+})
+
 test("the strict remote stream opens once, ignores old revisions, and delivers current snapshots", async () => {
   const snapshots: number[] = []
   const opened: string[] = []

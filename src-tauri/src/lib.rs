@@ -155,6 +155,23 @@ fn begin_conversation_stream_cancellation(
     Ok(cancellation)
 }
 
+/// The stream command runs asynchronously after its registration command has
+/// acknowledged. It may only adopt the slot that handshake already installed;
+/// a stop which arrived in between removes it and therefore prevents startup.
+fn registered_conversation_stream_cancellation(
+    slots: &Mutex<ConversationStreamSlots>,
+    label: &str,
+    stream_id: &str,
+) -> Result<Arc<AtomicBool>, BridgeIssue> {
+    slots
+        .lock()
+        .map_err(|_| BridgeIssue::unavailable())?
+        .get(label)
+        .and_then(|window| window.get(stream_id))
+        .cloned()
+        .ok_or_else(BridgeIssue::unavailable)
+}
+
 /// Forget a reader that ended on its own, without erasing a newer generation
 /// which reused the same id while the old blocking task was unwinding.
 fn finish_conversation_stream_cancellation(
@@ -296,6 +313,18 @@ impl NativeState {
         stream_id: &str,
     ) -> Result<Arc<AtomicBool>, BridgeIssue> {
         begin_conversation_stream_cancellation(
+            &self.conversation_stream_cancellation,
+            label,
+            stream_id,
+        )
+    }
+
+    fn registered_conversation_stream(
+        &self,
+        label: &str,
+        stream_id: &str,
+    ) -> Result<Arc<AtomicBool>, BridgeIssue> {
+        registered_conversation_stream_cancellation(
             &self.conversation_stream_cancellation,
             label,
             stream_id,
@@ -635,6 +664,21 @@ fn valid_conversation_stream_id(stream_id: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
+/// Registration is a separate, awaited handshake so an immediate renderer
+/// stop cannot overtake the asynchronous stream command and leak its reader.
+#[tauri::command]
+fn native_conversation_stream_register(
+    window: tauri::Window,
+    stream_id: String,
+    state: State<'_, NativeState>,
+) -> Result<(), BridgeIssue> {
+    if !valid_conversation_stream_id(&stream_id) {
+        return Err(BridgeIssue::invalid_request());
+    }
+    state.begin_conversation_stream(window.label(), &stream_id)?;
+    Ok(())
+}
+
 #[tauri::command]
 async fn native_conversation_stream(
     window: tauri::Window,
@@ -648,7 +692,7 @@ async fn native_conversation_stream(
     }
     let socket_path = state.socket_path.clone();
     let window_label = window.label().to_owned();
-    let cancellation = state.begin_conversation_stream(&window_label, &stream_id)?;
+    let cancellation = state.registered_conversation_stream(&window_label, &stream_id)?;
     let worker_cancellation = Arc::clone(&cancellation);
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         board_stream::stream_conversation(&socket_path, &session_id, channel, worker_cancellation)
@@ -959,6 +1003,7 @@ pub fn run() {
             native_directory_suggestions,
             native_daemon_request,
             native_board_stream,
+            native_conversation_stream_register,
             native_conversation_stream,
             native_conversation_stream_stop,
             native_open_detached_window,
@@ -1039,7 +1084,8 @@ mod tests {
         cancel_stream_slot, cancel_window_conversation_streams,
         finish_conversation_stream_cancellation, hide_main_window_with_visibility,
         is_openable_web_url, main_window_visibility_event, prepare_private_data_directory,
-        replace_board_stream_cancellation, valid_conversation_stream_id,
+        registered_conversation_stream_cancellation, replace_board_stream_cancellation,
+        valid_conversation_stream_id,
     };
     use crate::daemon::{DaemonBootstrap, DaemonStatus};
     use std::collections::HashMap;
@@ -1338,6 +1384,18 @@ mod tests {
 
         assert!(first.load(Ordering::Acquire));
         assert!(second.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn a_stop_after_registration_prevents_a_late_stream_start() {
+        let streams = Mutex::new(HashMap::new());
+        let registered = begin_conversation_stream_cancellation(&streams, "main", "chat")
+            .expect("register stream");
+
+        cancel_conversation_stream_slot(&streams, "main", "chat");
+
+        assert!(registered.load(Ordering::Acquire));
+        assert!(registered_conversation_stream_cancellation(&streams, "main", "chat").is_err());
     }
 
     #[test]

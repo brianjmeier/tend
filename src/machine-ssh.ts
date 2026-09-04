@@ -798,6 +798,10 @@ export const createSshConnectionPool = (options: {
       if (closed) return Promise.reject(machineUnavailable(id))
       if (generation !== masterGeneration) return Promise.resolve()
       if (masterRetirement !== undefined) return masterRetirement
+      /* Readers may still report the retired generation while its successor
+         is starting. Until a master is published ready, no data-path report
+         is evidence against the child currently under construction. */
+      if (!ready) return Promise.resolve()
       ready = false
       forwardReady = false
       forwarding = undefined
@@ -820,7 +824,10 @@ export const createSshConnectionPool = (options: {
       const clear = () => {
         if (masterRetirement === retirement) masterRetirement = undefined
       }
-      void retirement.then(clear, clear)
+      /* A failed retirement means the old process may still be alive. Keep
+         that failed boundary latched: clearing it would let a duplicate
+         failure schedule a second master without proving exclusive custody. */
+      void retirement.then(clear, () => undefined)
       return retirement
     }
 
@@ -849,7 +856,7 @@ export const createSshConnectionPool = (options: {
         "--",
         host,
       ])
-      masterGeneration += 1
+      const nextGeneration = masterGeneration + 1
       child = spawned
       let masterExited = false
       let publishedReady = false
@@ -906,6 +913,7 @@ export const createSshConnectionPool = (options: {
             assertCurrent()
             forwardReady =
               installed !== undefined && installed === forwardMapping
+            masterGeneration = nextGeneration
             ready = true
             publishedReady = true
             options.onState?.(id, "ready")

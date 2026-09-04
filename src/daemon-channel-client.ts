@@ -409,6 +409,23 @@ export const createDaemonChannelClient = (options: {
       callerSignal?.removeEventListener("abort", abort)
     }
   }
+  const readResponseBody = async <T>(
+    signal: AbortSignal,
+    transportGeneration: number | undefined,
+    read: () => Promise<T>,
+  ): Promise<T> => {
+    try {
+      return await read()
+    } catch {
+      /* Headers arriving does not prove the forwarded path survived through
+         the body. A reset or our own deadline retires the exact master used;
+         an explicit caller cancellation is not transport evidence. */
+      if (!signal.aborted || signal.reason === CHANNEL_DEADLINE) {
+        reportTransportFailure(transportGeneration)
+      }
+      throw unavailable()
+    }
+  }
 
   return {
     rpc: async (name, input, callOptions) => {
@@ -426,6 +443,7 @@ export const createDaemonChannelClient = (options: {
       ) {
         throw unavailable()
       }
+      const transportGeneration = options.transportFailure?.snapshot()
       return bounded(
         callOptions?.signal,
         async (signal) => {
@@ -443,14 +461,13 @@ export const createDaemonChannelClient = (options: {
             },
             body: JSON.stringify(input),
             signal,
-          })
+          }, transportGeneration)
           if (contentType(response) !== "application/json") throw unavailable()
-          let answer: unknown
-          try {
-            answer = await response.json()
-          } catch {
-            throw unavailable()
-          }
+          const answer = await readResponseBody(
+            signal,
+            transportGeneration,
+            () => response.json(),
+          )
           if (response.status === 200) return answer
           if (response.status === 400) {
             try {
@@ -475,22 +492,22 @@ export const createDaemonChannelClient = (options: {
       if (!contextPattern.test(contextId) || !fingerprintPattern.test(fingerprint)) {
         throw unavailable()
       }
+      const transportGeneration = options.transportFailure?.snapshot()
       return bounded(callOptions?.signal, async (signal) => {
         const response = await request(`/v1/views/${contextId}/${fingerprint}`, {
           signal,
-        })
+        }, transportGeneration)
         if (
           response.status !== 200 ||
           contentType(response) !== "text/javascript"
         ) {
           throw unavailable()
         }
-        let source: string
-        try {
-          source = await response.text()
-        } catch {
-          throw unavailable()
-        }
+        const source = await readResponseBody(
+          signal,
+          transportGeneration,
+          () => response.text(),
+        )
         if (source.length === 0 || source.length > 16 * 1024 * 1024) {
           throw unavailable()
         }

@@ -748,6 +748,27 @@ describe("createTauriTendClient", () => {
 })
 
 describe("the native conversation bridge", () => {
+  test("registration completes before an immediate stop may overtake stream start", async () => {
+    const world = createHarness()
+    const stop = world.client.chat.subscribe("sess-left", {
+      onLine: () => {},
+      onClosed: () => {},
+    })
+
+    stop()
+    await settle()
+
+    expect(
+      world.calls
+        .filter((call) => call.command.startsWith("native_conversation_stream"))
+        .map((call) => call.command),
+    ).toEqual([
+      "native_conversation_stream_register",
+      "native_conversation_stream",
+      "native_conversation_stream_stop",
+    ])
+  })
+
   test("two subscriptions own distinct native slots and stop only themselves", async () => {
     const world = createHarness()
     const stopLeft = world.client.chat.subscribe("sess-left", {

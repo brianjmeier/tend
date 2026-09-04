@@ -626,7 +626,10 @@ open. Each visible conversation has its own logical channel. A newly hidden tab
 retains that channel for five minutes so quick switches stay warm, while a tab
 that starts hidden stays cold and a closed tab releases immediately. The native
 bridge keys those readers by window plus stream id, so two panes never cancel
-one another. The transaction holder is the deliberate exception: it uses one
+one another. Opening a native conversation reader first awaits registration of
+that exact slot; its later start may only adopt the registered slot, so an
+immediate close cannot overtake registration and leave an orphan reader. The
+transaction holder is the deliberate exception: it uses one
 dedicated non-multiplexed `BatchMode` connection because terminating a mux slave
 does not causally or promptly close the master-owned remote channel. Each
 take-over remains its own SSH process because it owns a live PTY, but joins the
@@ -754,7 +757,12 @@ unbounded 100 ms-doubling ladder held at 30 s (`MASTER_REDIAL_CAP_MS`). The
 forwarded clients also report timeouts and broken readers against the exact
 master generation they used. That generation is retired completely before a
 replacement may start; late reports from an older generation cannot retire its
-successor, and foreground callers share the same retirement/start promises.
+successor, a starting master is not published as a generation until it is ready,
+and foreground callers share the same retirement/start promises. A retirement
+whose process exit cannot be proved remains latched as a terminal custody
+failure; no duplicate report may open a successor around it. Unary response-body
+reset and deadline failures report through the same generation fence, while an
+explicit caller cancellation does not count as transport evidence.
 Conversation readers retry at 250 ms, 500 ms, 1 s, 2 s, 4 s, 8 s, then 15 s;
 the last transcript remains visible and the lost banner appears only on the
 seventh consecutive failure. A fresh snapshot clears the streak. The remote

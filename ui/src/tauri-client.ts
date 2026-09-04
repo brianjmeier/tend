@@ -74,6 +74,7 @@ export type NativeInvoke = (
     | "native_settings_get"
     | "native_settings_update"
     | "native_board_stream"
+    | "native_conversation_stream_register"
     | "native_conversation_stream"
     | "native_conversation_stream_stop"
     | "native_daemon_request"
@@ -912,7 +913,20 @@ export const createTauriTendClient = (
             consumer.closed()
           }
         }
-        void invoke("native_conversation_stream", { sessionId, streamId, channel }).then(
+        /* The native slot is registered first and acknowledged before either
+           the asynchronous reader or its stop may run. This closes the race
+           where a quickly removed tab could stop before its reader existed. */
+        const registered = invoke("native_conversation_stream_register", {
+          streamId,
+        })
+        const streaming = registered.then(() =>
+          invoke("native_conversation_stream", {
+            sessionId,
+            streamId,
+            channel,
+          }),
+        )
+        void streaming.then(
           () => {
             if (!cancelled) consumer.closed()
           },
@@ -926,7 +940,13 @@ export const createTauriTendClient = (
              deaf to it — a daemon subscription with no listener is a leak.
              The id makes this exact: another pane in the same Tauri window
              owns another logical channel over the same SSH master. */
-          void invoke("native_conversation_stream_stop", { streamId }).catch(() => {})
+          void registered.then(
+            () =>
+              invoke("native_conversation_stream_stop", { streamId }).catch(
+                () => {},
+              ),
+            () => undefined,
+          )
         }
       },
     },

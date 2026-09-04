@@ -2849,4 +2849,114 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
     expect(maximumLiveMasters).toBe(1)
     await pool.stop()
   })
+
+  test("a stale data-path report cannot retire a replacement still starting", async () => {
+    const exits: Array<(exitCode: number) => void> = []
+    let checks = 0
+    let releaseReplacement!: () => void
+    const replacementMayFinish = new Promise<void>((resolve) => {
+      releaseReplacement = resolve
+    })
+    let replacementChecked!: () => void
+    const replacementReachedCheck = new Promise<void>((resolve) => {
+      replacementChecked = resolve
+    })
+    let liveMasters = 0
+    let maximumLiveMasters = 0
+    const transport: SshProcessRunner = {
+      run: async (argv) => {
+        if (argv[1] === "-G") {
+          return {
+            exitCode: 0,
+            stdout: "hostname dev.internal\nuser brian\n",
+            stderr: "",
+          }
+        }
+        if (argv.includes("check")) {
+          checks += 1
+          if (checks === 2) {
+            replacementChecked()
+            await replacementMayFinish
+          }
+        }
+        return { exitCode: 0, stdout: "", stderr: "" }
+      },
+      spawn: (): SshProcess => {
+        liveMasters += 1
+        maximumLiveMasters = Math.max(maximumLiveMasters, liveMasters)
+        let finish!: (exitCode: number) => void
+        const exited = new Promise<number>((resolve) => {
+          finish = resolve
+          exits.push(resolve)
+        }).finally(() => {
+          liveMasters -= 1
+        })
+        return { exited, kill: () => finish(0) }
+      },
+    }
+    const pool = createSshConnectionPool({
+      runner: transport,
+      uid: 501,
+      sleep: async () => {},
+    })
+    const connection = await pool.connection("dev-brian")
+    await connection.ensureMaster()
+    const recovery = connection.transportRecovery!
+    const failedGeneration = recovery.snapshot()
+    await recovery.invalidate(failedGeneration)
+
+    const replacement = connection.ensureMaster()
+    await replacementReachedCheck
+    await recovery.invalidate(failedGeneration)
+    expect(exits).toHaveLength(2)
+    expect(maximumLiveMasters).toBe(1)
+
+    releaseReplacement()
+    await replacement
+    expect(exits).toHaveLength(2)
+    await pool.stop()
+  })
+
+  test("a failed master retirement stays latched and cannot admit a successor", async () => {
+    let spawns = 0
+    const transport: SshProcessRunner = {
+      run: async (argv) =>
+        argv[1] === "-G"
+          ? {
+              exitCode: 0,
+              stdout: "hostname dev.internal\nuser brian\n",
+              stderr: "",
+            }
+          : { exitCode: 0, stdout: "", stderr: "" },
+      spawn: (): SshProcess => {
+        spawns += 1
+        return {
+          exited: new Promise(() => {}),
+          kill: () => {},
+        }
+      },
+    }
+    const pool = createSshConnectionPool({
+      runner: transport,
+      uid: 501,
+      sleep: async () => {},
+    })
+    const connection = await pool.connection("dev-brian")
+    await connection.ensureMaster()
+    const recovery = connection.transportRecovery!
+    const failedGeneration = recovery.snapshot()
+
+    await expect(recovery.invalidate(failedGeneration)).rejects.toThrow(
+      "An SSH process could not be stopped.",
+    )
+    await expect(recovery.invalidate(failedGeneration)).rejects.toThrow(
+      "An SSH process could not be stopped.",
+    )
+    await Bun.sleep(0)
+
+    expect(spawns).toBe(1)
+    await expect(pool.stop()).rejects.toThrow(
+      "An SSH process could not be stopped.",
+    )
+  })
 })
