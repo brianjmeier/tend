@@ -1,4 +1,4 @@
-import { chmod, copyFile, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -102,3 +102,56 @@ for (const entrypoint of ["build-apk.sh", "build-ipa.sh"]) {
     expect(stderr).toBe("");
   });
 }
+
+test("the Android patch keeps light status-bar icons over Tend's dark shell", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-android-patch-test-"));
+  const java = join(root, "app/src/main/java/dev/michiadas/tend/mobile");
+  await mkdir(java, { recursive: true });
+  await writeFile(
+    join(root, "app/build.gradle.kts"),
+    `android {
+  defaultConfig {
+    manifestPlaceholders["usesCleartextTraffic"] = "false"
+  }
+  buildTypes {
+    getByName("release") {
+    }
+  }
+}
+`,
+  );
+  await writeFile(
+    join(java, "MainActivity.kt"),
+    `package dev.michiadas.tend.mobile
+
+import android.os.Bundle
+import androidx.activity.enableEdgeToEdge
+
+class MainActivity : TauriActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    enableEdgeToEdge()
+    super.onCreate(savedInstanceState)
+  }
+}
+`,
+  );
+
+  const process = Bun.spawn([
+    "bash",
+    "-c",
+    'source "$1"; gen_patch_android "$2"; gen_patch_android "$2"',
+    "gen-patch-test",
+    new URL("../gen-patch.sh", import.meta.url).pathname,
+    root,
+  ], { stdout: "ignore", stderr: "pipe" });
+  const [exitCode, stderr] = await Promise.all([
+    process.exited,
+    new Response(process.stderr).text(),
+  ]);
+  expect(stderr).toBe("");
+  expect(exitCode).toBe(0);
+
+  const activity = await readFile(join(java, "MainActivity.kt"), "utf8");
+  expect(activity).toContain("import androidx.core.view.WindowCompat");
+  expect(activity.match(/isAppearanceLightStatusBars = false/g)).toHaveLength(1);
+});

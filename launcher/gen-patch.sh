@@ -18,10 +18,12 @@ gen_patch_icons() {
 
 gen_patch_android() {
   local gradle="$1/app/build.gradle.kts"
+  local activity="$1/app/src/main/java/dev/michiadas/tend/mobile/MainActivity.kt"
   [[ -f "$gradle" ]] || { echo "gen-patch: $gradle is missing — did 'tauri android init' run?" >&2; return 1; }
-  /usr/bin/env python3 - "$gradle" <<'PY'
+  [[ -f "$activity" ]] || { echo "gen-patch: $activity is missing — the tauri template moved; update gen-patch.sh" >&2; return 1; }
+  /usr/bin/env python3 - "$gradle" "$activity" <<'PY'
 import re, sys
-path = sys.argv[1]
+path, activity_path = sys.argv[1:]
 text = open(path).read()
 # 1. Cleartext http everywhere (the gateway is plain http on the LAN / overlay):
 #    the template says "false" in defaultConfig and "true" only for debug.
@@ -37,7 +39,25 @@ signing = '            // Tend-signed: the Android debug keystore, so the APK in
 if 'signingConfig = signingConfigs.getByName("debug")' not in text:
     text = text[:release.end()] + signing + text[release.end():]
 open(path, "w").write(text)
-print(f"gen-patch: android ok ({path})")
+
+# 3. Tend's launcher is dark regardless of Android's system theme. The
+#    edge-to-edge helper follows the system theme, so a light-mode phone would
+#    otherwise put dark status icons over Tend's dark page.
+activity = open(activity_path).read()
+window_compat = "import androidx.core.view.WindowCompat\n"
+if window_compat not in activity:
+    anchor = "import androidx.activity.enableEdgeToEdge\n"
+    if activity.count(anchor) != 1:
+        sys.exit(f"gen-patch: {activity_path} no longer imports enableEdgeToEdge once — the tauri template moved; update gen-patch.sh")
+    activity = activity.replace(anchor, anchor + window_compat, 1)
+light_icons = "    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false\n"
+if light_icons not in activity:
+    anchor = "    super.onCreate(savedInstanceState)\n"
+    if activity.count(anchor) != 1:
+        sys.exit(f"gen-patch: {activity_path} no longer calls super.onCreate once — the tauri template moved; update gen-patch.sh")
+    activity = activity.replace(anchor, anchor + light_icons, 1)
+open(activity_path, "w").write(activity)
+print(f"gen-patch: android ok ({path}; light status icons in {activity_path})")
 PY
 }
 
