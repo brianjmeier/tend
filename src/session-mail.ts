@@ -8,10 +8,10 @@
  * because the only thing that can satisfy it is a committed document, and
  * committed documents arrive on `writer.subscribe`.
  *
- * Mail is speech, not authority: delivering it revives nothing, runs
- * nothing, and grants nothing. The bounds are explicit and refuse rather
- * than drop — a full mailbox is a conversation someone has to read, not a
- * log to rotate, so reading never frees space.
+ * Delivery wakes a resting recipient only after its message is durable. It
+ * grants no capability. The bounds are explicit and refuse rather than drop
+ * — a full mailbox is a conversation someone has to read, not a log to
+ * rotate, so reading never frees space.
  */
 
 import type { Caller } from "./caller"
@@ -183,6 +183,9 @@ export const createSessionMail = (options: {
   timers?: Timers
   /** The clock a message's `createdAt` is stamped from. */
   now?: () => Date
+  /** Wake the recipient after delivery commits. SessionHost supplies the
+   *  lifecycle implementation; mail keeps persistence independent of it. */
+  wake?: (id: string) => Promise<void>
 }): SessionMail => {
   const { writer } = options
   const timers = options.timers ?? realTimers
@@ -198,7 +201,19 @@ export const createSessionMail = (options: {
     ) => void
   }
   const waiters = new Set<Waiter>()
+  const wakes = new Map<string, Promise<void>>()
   let draining = false
+
+  const wake = async (id: string): Promise<void> => {
+    if (options.wake === undefined) return
+    const standing = wakes.get(id)
+    if (standing !== undefined) return standing
+    const started = options.wake(id).finally(() => {
+      if (wakes.get(id) === started) wakes.delete(id)
+    })
+    wakes.set(id, started)
+    await started
+  }
 
   const unsubscribe = writer.subscribe((document) => {
     if (waiters.size === 0) return
@@ -249,6 +264,10 @@ export const createSessionMail = (options: {
         })),
       }
     })
+    /* The mailbox must stand before a fresh process can read it. Concurrent
+       sends share one revive; ordinary explicit revive deliberately keeps
+       its stricter competing-incarnation behavior. */
+    await wake(id)
   }
 
   const messages: SessionMail["messages"] = async (input, caller) => {

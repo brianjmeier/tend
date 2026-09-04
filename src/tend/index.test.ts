@@ -117,7 +117,7 @@ test("mail's direct reach is served to agents with nothing implied away", () => 
   }
 
   expect(mailEntries[0]!.description).toContain(
-    "does not wake, revive, or prompt",
+    "a resting recipient is revived",
   )
 })
 

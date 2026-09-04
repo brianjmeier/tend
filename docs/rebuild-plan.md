@@ -64,9 +64,9 @@ exactly.
   `commands` by amendment, 2026-08-12 — no alias survives; from then on
   **command** means an actual terminal/shell command and nothing else.)
 - **Mail** — durable, ordered, author-stamped messages addressed to a
-  session, carried by the state document and read on demand (§5). Mail
-  is speech, not authority: receiving it never executes anything,
-  revives a session, or grants a capability.
+  session, carried by the state document and read on demand (§5). After
+  delivery commits, mail wakes a resting recipient through the ordinary
+  revive path. It grants no other capability.
 - **Lifecycle owner** — the context recorded on a session at spawn when
   its spawning context declares a `sessionLifecycle` section (§6). The
   one archive/kill/restore implementation dispatches that context's
@@ -280,8 +280,8 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: rename a session — the display name, validated like spawn's. */
     rename(id: string, displayName: string): Promise<void>
     /** Verb: send a message to a session's mailbox. The author is stamped
-     *  from the caller's credential, never from input. Sending never
-     *  revives, executes, or authorizes anything. */
+     *  from the caller's credential, never from input. After delivery
+     *  commits, a resting recipient is revived. */
     send(input: { id: string; body: string }): Promise<void>
     /** Read: a mailbox page in revision order. An agent reads only its own
      *  inbox (its `id` is implied and another is refused); the user and
@@ -336,7 +336,9 @@ export type ManagedWork<T> = {
 - **Mail is durable, bounded speech.** `send` commits to the recipient's
   mailbox through the one writer: ordered, author-stamped from the wire
   credential, idempotent under the existing invocation identity. Mail to
-  a resting session accumulates without reviving it. Move and daemon
+  a resting session commits first and then revives it through the ordinary
+  lifecycle path; concurrent deliveries share one wake. A failed wake leaves
+  the message durable and refuses the send. Move and daemon
   restart preserve the mailbox; archive preserves it; kill deletes it
   with the record. Bounds are explicit and fail speakably: a body is at
   most 16 KiB, and a mailbox retains at most 1,000 messages and 1 MiB —
@@ -405,10 +407,9 @@ exported tools do not depend on ownership. An action declaring
 `access: "user"` is outside every agent's reach: omitted from its served
 tools and refused at the daemon boundary when called with a session
 credential (§6). An agent never reads another session's inbox and never
-impersonates an author — authorship is stamped from the credential. Mail is
-durable speech only: sending it never wakes, revives, or prompts a resting
-session. A context action must provide any lifecycle authority over another
-session.
+impersonates an author — authorship is stamped from the credential. Sending
+mail wakes a resting recipient after delivery commits. Other lifecycle
+authority over another session must come from a context action.
 Everything else — spawning, killing or moving other sessions, drawing
 the region — is reached through actions the context provides. No hard
 limit anywhere: all power beyond the direct reach is behind the context

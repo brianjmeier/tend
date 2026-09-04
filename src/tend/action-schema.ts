@@ -333,7 +333,7 @@ const decodeToolNode = (
       if (schema.additionalProperties === false) {
         if (path === "sessions.archive") {
           speakably(
-            'sessions.archive archives this session and takes no input; call it with {}. Durable mail does not wake a resting session; lifecycle authority over another session must come from a context action in this session\'s catalogue.',
+            'sessions.archive archives this session and takes no input; call it with {}. To wake another resting session, send it mail with sessions.send.',
           )
         }
         if (path === "sessions.spawn.launch") {

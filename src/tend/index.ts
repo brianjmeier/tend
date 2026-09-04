@@ -678,7 +678,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.send",
     kind: "verb",
     description:
-      "Send a durable message to a session's mailbox. The author is stamped from your credential. Mail does not wake, revive, or prompt a resting session.",
+      "Send a durable message to a session's mailbox. The author is stamped from your credential. After the message is committed, a resting recipient is revived.",
     input: {
       type: "object",
       additionalProperties: false,

@@ -159,8 +159,8 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
          under it, which is survivable but never the ordinary case. */
       expect(woken.parks).toBe(1)
 
-      /* Mail never revived anything: the recipient was already alive, and
-         the message it woke on is the one that was sent. */
+      /* The recipient was already alive, so this send woke its parked wait
+         without needing a new process incarnation. */
       const tail = await waitForAgent(world, "alpha", "tail")
       expect(tail.messages).toEqual(["the report landed"])
     }, TEST_TIMEOUT_MS)
@@ -212,9 +212,8 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       ])
       expect(synthesis.draft).toContain("--dry-run")
 
-      /* The direct supervisor may dismiss its returned child. This is direct
-         lifecycle authority because durable mail does not wake a resting
-         Worker; the one archive path still owns cleanup and evidence. */
+      /* The direct supervisor may dismiss its returned child. The one archive
+         path still owns cleanup and evidence. */
       const dismissedBySupervisor = await rpc(
         world,
         "actions.workers.dismiss",

@@ -405,7 +405,13 @@ export const createSessionHost = (options: {
   const { writer, socketPath } = options
   const machineId = options.machineId ?? LOCAL_MACHINE_ID
   const timers = options.timers ?? realTimers
-  const mail = createSessionMail({ writer, timers })
+  const mail = createSessionMail({
+    writer,
+    timers,
+    /* The closure runs only after createSessionHost has finished installing
+       its lifecycle implementation below. */
+    wake: (id) => reviveSession(id),
+  })
   const boards = createSessionBoards({ writer })
   const presence = createBoardPresence({ writer, timers })
   let byContext = new Map<string, Terminal>()

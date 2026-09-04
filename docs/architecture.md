@@ -507,8 +507,8 @@ At spawn and revive the daemon mints a session-scoped token and injects
 into the recorded launch, so the durable document holds the current token
 but a revive always re-mints. The daemon stamps every write with the
 identity the token resolves to and scopes the served tool surface from it:
-the direct reach (draw own card slot, archive self, durable mail that does not
-wake a resting session), the owning context's
+the direct reach (draw own card slot, archive self, durable mail that wakes a
+resting recipient after delivery commits), the owning context's
 context-accessible actions, and every running context's explicitly
 all-access actions. Context-local tools follow a moved session's new owner;
 exported tools remain available across moves.
@@ -813,9 +813,10 @@ The recurring laws, and where tests cross each interface:
   follows each adapter's creation contract and, once a session is accepted,
   requires absence proof. Tmux preserves state when failed creation may still
   have left a live session (`tend/terminals.test.ts`).
-- **Mail is bounded speech, never authority.** Bodies cap at 16 KiB and a
-  mailbox at 1,000 messages / 1 MiB, refusing rather than dropping; mail to
-  a resting session accumulates without reviving it; the mailbox rides a
+- **Mail is bounded speech with one lifecycle effect.** Bodies cap at 16 KiB
+  and a mailbox at 1,000 messages / 1 MiB, refusing rather than dropping;
+  mail to a resting session commits before reviving it, and concurrent sends
+  share one wake; the mailbox rides a
   move, survives a replacement daemon, is kept by archive and deleted by
   kill; and a session credential reads only its own inbox
   (`session-mail.test.ts`, and end to end over the real socket in

@@ -83,6 +83,7 @@ const fakeTerminal = (): { terminal: Terminal; living: Set<string> } => {
 type World = {
   writer: StateWriter
   host: SessionHost
+  terminal: Terminal
   living: Set<string>
   scheduled: Scheduled[]
 }
@@ -111,7 +112,13 @@ const openWorld = async (): Promise<World> => {
     runSessionRemoval: async () => {},
     runSessionRestore: async () => {},
   })
-  return { writer, host, living: fake.living, scheduled }
+  return {
+    writer,
+    host,
+    terminal: fake.terminal,
+    living: fake.living,
+    scheduled,
+  }
 }
 
 const spawn = async (world: World, displayName = "Worker") => {
@@ -201,7 +208,7 @@ describe("send", () => {
     })
   })
 
-  test("mail to a resting session accumulates without reviving it", async () => {
+  test("mail to a resting session revives it after the message lands", async () => {
     const world = await openWorld()
     const id = await spawn(world)
     world.living.clear()
@@ -209,13 +216,101 @@ describe("send", () => {
     expect(sessionRecord(world, id)!.alive).toBe(false)
     const terminalSessionId = sessionRecord(world, id)!.terminalSessionId
 
-    await world.host.mail.send({ id, body: "read this when you wake" }, asUser)
+    await world.host.mail.send({ id, body: "wake up and read this" }, asUser)
+
+    const session = sessionRecord(world, id)!
+    expect(session.alive).toBe(true)
+    expect(session.terminalSessionId).not.toBe(terminalSessionId)
+    expect(session.mail!.messages).toHaveLength(1)
+    expect(world.living).toEqual(new Set([session.terminalSessionId!]))
+  })
+
+  test("mail wakes a resting conversation through its custody", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    world.living.clear()
+    await world.host.pollOnce()
+    await world.writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) =>
+          session.id === id
+            ? {
+                ...session,
+                alive: false,
+                terminal: "conversation",
+                terminalSessionId: null,
+                run: {
+                  kind: "conversation" as const,
+                  program: "pi",
+                  sessionFile: `/state/conversations/${id}.jsonl`,
+                  summary: {
+                    status: "exited" as const,
+                    revision: 0,
+                    epoch: 1,
+                    pendingRequests: 0,
+                  },
+                },
+              }
+            : session,
+        ),
+      })),
+    }))
+    const wakes: Array<{ id: string; bodies: string[] }> = []
+    world.host.wireConversations({
+      revive: async (recipientId: string) => {
+        wakes.push({
+          id: recipientId,
+          bodies: sessionRecord(world, recipientId)!.mail!.messages.map(
+            ({ body }) => body,
+          ),
+        })
+      },
+    } as never)
+
+    await world.host.mail.send({ id, body: "resume this" }, asUser)
+
+    expect(wakes).toEqual([{ id, bodies: ["resume this"] }])
+  })
+
+  test("concurrent mail shares one wake of a resting session", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    world.living.clear()
+    await world.host.pollOnce()
+
+    await Promise.all([
+      world.host.mail.send({ id, body: "one" }, asUser),
+      world.host.mail.send({ id, body: "two" }, asUser),
+    ])
+
+    const session = sessionRecord(world, id)!
+    expect(session.alive).toBe(true)
+    expect(session.mail!.messages.map(({ body }) => body)).toEqual([
+      "one",
+      "two",
+    ])
+    expect(world.living).toEqual(new Set([session.terminalSessionId!]))
+  })
+
+  test("a failed wake refuses the send but keeps its message durable", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    world.living.clear()
+    await world.host.pollOnce()
+    world.terminal.spawn = () =>
+      fakeTerminalSpawn(Promise.reject(new Error("wake failed")))
+
+    await expect(
+      world.host.mail.send({ id, body: "keep this" }, asUser),
+    ).rejects.toThrow("wake failed")
 
     const session = sessionRecord(world, id)!
     expect(session.alive).toBe(false)
-    expect(session.terminalSessionId).toBe(terminalSessionId)
-    expect(session.mail!.messages).toHaveLength(1)
-    expect(world.living.size).toBe(0)
+    expect(session.mail!.messages.map(({ body }) => body)).toEqual([
+      "keep this",
+    ])
   })
 
   test("a body over 16 KiB is refused, in bytes", async () => {

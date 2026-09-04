@@ -1180,7 +1180,7 @@ describe("an action over the wire — §7's complete integration", () => {
     expect(await stolen.json()).toEqual({
       error: {
         message:
-          "sessions.archive archives this session and takes no input; call it with {}. Durable mail does not wake a resting session; lifecycle authority over another session must come from a context action in this session's catalogue.",
+          "sessions.archive archives this session and takes no input; call it with {}. To wake another resting session, send it mail with sessions.send.",
       },
     })
     expect(
@@ -1703,6 +1703,37 @@ describe("the walking skeleton, end to end", () => {
 })
 
 describe("mail over the wire — two agents, one socket (§5)", () => {
+  test("a send revives a resting recipient after delivery commits", async () => {
+    const world = await openWorld()
+    await installContext(world)
+    const speaker = await spawnAgent(world, "Speaker")
+    const listener = await spawnAgent(world, "Listener")
+    await world.writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) =>
+          session.id === listener.id ? { ...session, alive: false } : session,
+        ),
+      })),
+    }))
+
+    const sent = await rawRpc(world.socketPath, speaker.token, "sessions.send", {
+      id: listener.id,
+      body: "back to work",
+    })
+
+    expect(sent).toEqual({ status: 200, body: {} })
+    const revived = world.writer.current().contexts[0]!.sessions.find(
+      (session) => session.id === listener.id,
+    )!
+    expect(revived.alive).toBe(true)
+    expect(revived.token).not.toBe(listener.token)
+    expect(revived.mail!.messages.map(({ body }) => body)).toEqual([
+      "back to work",
+    ])
+  })
+
   test("one session speaks to another, reads only its own inbox, and wakes on the next word", async () => {
     const world = await openWorld()
     await installContext(world)
