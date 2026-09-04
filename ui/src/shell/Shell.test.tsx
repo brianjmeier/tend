@@ -235,6 +235,35 @@ describe("the sidebar and the panes", () => {
     expect(tabIds(view)).toContain("p:settings")
   })
 
+  test("an open ⌘K palette owns its printed shortcuts before the search field takes focus", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+
+    fireEvent.keyDown(window, { key: "k", metaKey: true })
+    const settings = document.getElementById("palette-settings")
+    if (settings === null) throw new Error("Missing Settings palette row")
+    let scrolled = false
+    let clickedWhileSelected = false
+    settings.scrollIntoView = () => {
+      scrolled = true
+    }
+    settings.addEventListener("click", () => {
+      clickedWhileSelected = settings.getAttribute("aria-selected") === "true"
+    })
+
+    /* The native webview can deliver the next chord before autoFocus moves
+       the target into the palette input. The open palette still owns it. */
+    fireEvent.keyDown(window, { key: ",", metaKey: true })
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(scrolled).toBe(true)
+    expect(clickedWhileSelected).toBe(true)
+    expect(view.queryByRole("dialog", { name: "Jump to" })).toBeNull()
+    expect(tabIds(view)).toContain("p:settings")
+  })
+
   test("the pane's ⋯ menu takes a click: Close others, then Close pane", async () => {
     leftAs({
       active: "workers",

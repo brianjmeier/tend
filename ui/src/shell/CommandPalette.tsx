@@ -4,13 +4,15 @@
  * from `palette-index.ts`; what a row does is the shell's.
  */
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
 
 import { Kbd, Palette } from "../kit"
 import { useScreen } from "../screen"
 import type { PaletteEntry, PaletteSectionModel } from "./palette-index"
 
-const shortcutHint = (event: KeyboardEvent<HTMLInputElement>): string | null => {
+type ShortcutEvent = Pick<globalThis.KeyboardEvent, "altKey" | "ctrlKey" | "key" | "metaKey" | "shiftKey">
+
+const shortcutHint = (event: ShortcutEvent): string | null => {
   if ((!event.metaKey && !event.ctrlKey) || event.altKey) return null
   /* Shift+\\ is reported as | on the common layouts, while the printed
      shortcut names the physical key. */
@@ -35,8 +37,10 @@ export function CommandPalette({
   const activationFrame = useRef<number | null>(null)
   const phone = useScreen().kind === "phone"
   const flat = sections.flatMap((section) => section.rows)
+  const flatRef = useRef(flat)
+  flatRef.current = flat
   const selected = flat.length === 0 ? -1 : Math.min(cursor, flat.length - 1)
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {
       event.preventDefault()
       event.stopPropagation()
@@ -63,12 +67,22 @@ export function CommandPalette({
       if (entry !== undefined) onRun(entry, event.metaKey || event.ctrlKey)
       return
     }
-    const hint = shortcutHint(event)
-    const index = hint === null ? -1 : flat.findIndex((entry) => entry.kbd === hint)
-    const entry = flat[index]
-    if (entry !== undefined) {
+  }
+  /* The webview can deliver a chord before autoFocus reaches the input. Own
+     every printed shortcut while mounted, then take the row's exact path:
+     select it, reveal it, and press it after the selected frame is painted. */
+  useLayoutEffect(() => {
+    const onShortcut = (event: globalThis.KeyboardEvent) => {
+      const hint = shortcutHint(event)
+      const current = flatRef.current
+      const index = hint === null ? -1 : current.findIndex((entry) => entry.kbd === hint)
+      const entry = current[index]
+      if (entry === undefined) return
+
       event.preventDefault()
       event.stopPropagation()
+      if (activationFrame.current !== null) return
+
       const row = document.getElementById(`palette-${entry.id}`)
       if (row === null) return
       setCursor(index)
@@ -80,7 +94,9 @@ export function CommandPalette({
         })
       })
     }
-  }
+    window.addEventListener("keydown", onShortcut, true)
+    return () => window.removeEventListener("keydown", onShortcut, true)
+  }, [])
   useEffect(
     () => () => {
       if (activationFrame.current !== null) window.cancelAnimationFrame(activationFrame.current)
