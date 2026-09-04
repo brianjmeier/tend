@@ -377,6 +377,14 @@ export interface TendArchiveListing {
   readonly unreachable: readonly { readonly machineId: string; readonly detail: string }[]
 }
 
+/** The bulk archived-session delete receipt. Remote machines that could not
+ *  be reached stay named so the Archive page can keep its retry banner. */
+export interface TendDeleteArchivedResult {
+  readonly deleted: number
+  readonly skipped: number
+  readonly unreachable?: readonly { readonly machineId: string; readonly detail: string }[]
+}
+
 /** One closed board as the Archive drawer reads it. */
 export interface TendArchivedBoard {
   readonly sessionId: string
@@ -404,6 +412,8 @@ export interface TendSessionVerbsPort {
   readonly move: (id: string, contextId: string) => Promise<void>
   readonly archive: (id: string) => Promise<void>
   readonly restore: (id: string) => Promise<void>
+  readonly delete: (id: string) => Promise<void>
+  readonly deleteArchived: () => Promise<TendDeleteArchivedResult>
   readonly rename: (id: string, displayName: string) => Promise<void>
   /** The mail verb (§5): the user speaking into a session's mailbox. The
    *  author is stamped by the daemon from this call's credential — the app
@@ -675,6 +685,8 @@ const sessionVerbsUnavailable: TendSessionVerbsPort = {
   move: noDaemon,
   archive: noDaemon,
   restore: noDaemon,
+  delete: noDaemon,
+  deleteArchived: noDaemon,
   rename: noDaemon,
   send: noDaemon,
   /* Reads, not writes: a daemonless board has an empty archive and empty

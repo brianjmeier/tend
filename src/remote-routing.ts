@@ -147,6 +147,14 @@ const ambiguousContext = (contextId: string): Error =>
 const ambiguousSession = (sessionId: string): Error =>
   new Error(duplicateSessionMessage(sessionId))
 
+const unreadableArchiveForDelete = (
+  sessionId: string,
+  machineId: string,
+): Error =>
+  new Error(
+    `Tend cannot delete "${sessionId}" while ${machineId} is out of reach; its archive could not be read.`,
+  )
+
 type ArchiveOwner = {
   readonly machineId: string
   readonly identity: string
@@ -790,8 +798,15 @@ export const createRemoteProcedureRouter = (options: {
     if (localArchiveVerb === undefined) continue
     procedures[name] = async (input, execution) => {
       const sessionId = sessionIdOf(input)
+      let listing: ArchiveListing | undefined
       if (sessionId !== undefined && collectArchived !== undefined) {
-        await collectArchived({}, undefined, true)
+        listing = await collectArchived({}, undefined, true)
+      }
+      if (name === "sessions.delete" && listing?.unreachable[0] !== undefined) {
+        throw unreadableArchiveForDelete(
+          sessionId!,
+          listing.unreachable[0].machineId,
+        )
       }
       const owners =
         sessionId === undefined ? undefined : archivedOwners.get(sessionId)
@@ -811,12 +826,24 @@ export const createRemoteProcedureRouter = (options: {
         throw ambiguousSession(sessionId!)
       }
       const machineId = liveOwner ?? owners?.[0]?.machineId
+      const client =
+        machineId === undefined || machineId === "local"
+          ? undefined
+          : options.remote.clientForMachine(machineId)
+      if (
+        name === "sessions.delete" &&
+        machineId !== undefined &&
+        machineId !== "local" &&
+        client === undefined
+      ) {
+        throw unreadableArchiveForDelete(sessionId!, machineId)
+      }
       const target =
         machineId === undefined || machineId === "local"
           ? undefined
           : {
               machineId,
-              client: options.remote.clientForMachine(machineId),
+              client,
             }
       return target === undefined
         ? localArchiveVerb(input, execution)

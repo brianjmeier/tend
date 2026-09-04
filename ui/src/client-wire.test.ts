@@ -1,9 +1,8 @@
 /**
- * The wire contract, pinned: every session verb names its session `id`,
- * never `sessionId` — the daemon's procedures know no other key, and a
- * client that speaks another gets a 400 it cannot phrase as anything but
- * silence. Both renderers' clients are exercised verb by verb, so the two
- * doors can never drift apart on what a key is called again.
+ * The wire contract, pinned: a procedure targeting one session names it
+ * `id`, never `sessionId`, while collection procedures carry an empty body.
+ * Both renderers' clients are exercised procedure by procedure so the two
+ * doors cannot drift apart on request shape.
  */
 
 import { describe, expect, test } from "bun:test"
@@ -14,7 +13,7 @@ import type { TendSessionVerbsPort } from "./client"
 import { createPageTendClient } from "./page-client"
 import { createTauriTendClient } from "./tauri-client"
 
-/* The calls every verb must make, with the exact keys each body carries. */
+/* The calls every session procedure must make, with each body's exact keys. */
 const verbCalls: readonly {
   readonly name: string
   readonly path: string
@@ -52,6 +51,18 @@ const verbCalls: readonly {
     invoke: (sessions) => sessions.restore("sess-1"),
   },
   {
+    name: "delete",
+    path: "/v1/rpc/sessions.delete",
+    keys: ["id"],
+    invoke: (sessions) => sessions.delete("sess-1"),
+  },
+  {
+    name: "deleteArchived",
+    path: "/v1/rpc/sessions.deleteArchived",
+    keys: [],
+    invoke: (sessions) => sessions.deleteArchived(),
+  },
+  {
     name: "rename",
     path: "/v1/rpc/sessions.rename",
     keys: ["id", "displayName"],
@@ -71,7 +82,7 @@ const verbCalls: readonly {
   },
 ]
 
-const MAILBOX_PAGE = { messages: [], nextRevision: 0 }
+const WIRE_ANSWER = { messages: [], nextRevision: 0, deleted: 0, skipped: 0 }
 
 describe("board.patch rides both clients whole", () => {
   const input = {
@@ -110,8 +121,8 @@ describe("board.patch rides both clients whole", () => {
   })
 })
 
-describe("the wire keys both clients send", () => {
-  test("the live harness's client names every session `id`", async () => {
+describe("the wire bodies both clients send", () => {
+  test("the live harness's client sends every session procedure's exact body", async () => {
     const requests: { path: string; body: unknown }[] = []
     const standingFetch = globalThis.fetch
     globalThis.fetch = (async (
@@ -122,7 +133,7 @@ describe("the wire keys both clients send", () => {
         path: String(input),
         body: JSON.parse(String(init?.body ?? "{}")) as unknown,
       })
-      return new Response(JSON.stringify(MAILBOX_PAGE), { status: 200 })
+      return new Response(JSON.stringify(WIRE_ANSWER), { status: 200 })
     }) as never
     try {
       const client = createPageTendClient()
@@ -140,7 +151,7 @@ describe("the wire keys both clients send", () => {
     }
   })
 
-  test("the shell's client names every session `id`", async () => {
+  test("the shell's client sends every session procedure's exact body", async () => {
     const requests: { path: string; body: unknown }[] = []
     const client = createTauriTendClient(async (command, args) => {
       if (command !== "native_daemon_request") {
@@ -163,7 +174,7 @@ describe("the wire keys both clients send", () => {
       return {
         status: 200,
         contentType: "application/json",
-        body: Array.from(new TextEncoder().encode(JSON.stringify(MAILBOX_PAGE))),
+        body: Array.from(new TextEncoder().encode(JSON.stringify(WIRE_ANSWER))),
       }
     })
     for (const verb of verbCalls) {

@@ -54,6 +54,7 @@ const localSource: SnapshotSource = {
 const world = (options?: {
   readonly localArchived?: unknown[]
   readonly remoteArchived?: unknown[]
+  readonly additionalMachineIds?: string[]
   readonly remoteRpc?: (
     name: string,
     input: Record<string, unknown>,
@@ -190,7 +191,10 @@ const world = (options?: {
       machineId === "brian@dev.internal" ? client : undefined,
     terminalForContext: (contextId: string) =>
       contextId === "workers" ? "zellij" : undefined,
-    machineIds: () => ["brian@dev.internal"],
+    machineIds: () => [
+      "brian@dev.internal",
+      ...(options?.additionalMachineIds ?? []),
+    ],
     wrapAttach: (_machineId: string, command: { argv: string[]; env?: Record<string, string> }) => ({
       argv: ["ssh", "-S", "/tmp/master", "--", "dev-brian", ...command.argv],
     }),
@@ -1228,6 +1232,25 @@ test("delete locates a remote archive and routes to its owning daemon", async ()
     "sessions.delete",
   ])
   expect(localCalls).toEqual([{ name: "sessions.archived", input: {} }])
+})
+
+test("delete refuses when another machine's archive cannot be read", async () => {
+  const unreachableMachineId = "brian@offline.internal"
+  const { localCalls, remoteCalls, routed } = world({
+    additionalMachineIds: [unreachableMachineId],
+  })
+
+  await expect(
+    routed.procedures["sessions.delete"]!({ id: "archived-remote" }),
+  ).rejects.toThrow(
+    `Tend cannot delete "archived-remote" while ${unreachableMachineId} is out of reach; its archive could not be read.`,
+  )
+  expect(localCalls.filter(({ name }) => name === "sessions.delete")).toEqual(
+    [],
+  )
+  expect(remoteCalls.filter(({ name }) => name === "sessions.delete")).toEqual(
+    [],
+  )
 })
 
 test("deleteArchived fans out, sums counts, and reports an unreachable machine", async () => {

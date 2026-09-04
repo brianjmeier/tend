@@ -1537,6 +1537,74 @@ describe("archive, restore, rename — amendment 01", () => {
     ])
     await writer.close()
   })
+
+  test("deleteArchived includes an archive committed before its serialized update", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-delete-archived-race-"))
+    const backingWriter = await openStateWriter({ stateDirectory: directory })
+    await backingWriter.write((document) => ({
+      ...document,
+      contexts: [bareContext("workers"), bareContext("planner")],
+    }))
+    let interleaveNextWrite = false
+    let lateId = ""
+    const writer: StateWriter = {
+      ...backingWriter,
+      write: async (update, beforePublish) => {
+        if (interleaveNextWrite) {
+          interleaveNextWrite = false
+          await backingWriter.write((document) => {
+            const late = document.contexts
+              .flatMap((context) => context.sessions)
+              .find((session) => session.id === lateId)
+            if (late === undefined) throw new Error("The late session was not live.")
+            return {
+              ...document,
+              contexts: document.contexts.map((context) => ({
+                ...context,
+                sessions: context.sessions.filter(
+                  (session) => session.id !== lateId,
+                ),
+              })),
+              archived: [
+                ...document.archived,
+                {
+                  contextId: "workers",
+                  session: { ...late, alive: false },
+                },
+              ],
+            }
+          })
+        }
+        return backingWriter.write(update, beforePublish)
+      },
+    }
+    const fake = fakeTerminal()
+    const host = createSessionHost({
+      writer,
+      socketPath: "/tmp/test-tend.sock",
+    })
+    host.registerAdapter("workers", fake.terminal)
+    host.registerAdapter("planner", fake.terminal)
+
+    const standing = await host.verbsFor("workers").spawn({
+      displayName: "Standing archive",
+      launch: { executable: "sh" },
+    })
+    await host.userVerbs().archive(standing.id)
+    const late = await host.verbsFor("workers").spawn({
+      displayName: "Late archive",
+      launch: { executable: "sh" },
+    })
+    lateId = late.id
+    interleaveNextWrite = true
+
+    await expect(host.userVerbs().deleteArchived()).resolves.toEqual({
+      deleted: 2,
+      skipped: 0,
+    })
+    expect(backingWriter.current().archived).toEqual([])
+    await backingWriter.close()
+  })
 })
 
 describe("the arc-B review pins", () => {

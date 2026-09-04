@@ -1121,6 +1121,8 @@ const unstagedVerbs = {
   archive: refuseSpeakably,
   rename: refuseSpeakably,
   restore: refuseSpeakably,
+  delete: refuseSpeakably,
+  deleteArchived: refuseSpeakably,
   send: refuseSpeakably,
   messages: (_id: string, afterRevision: number) =>
     Promise.resolve({ messages: [], nextRevision: afterRevision }),

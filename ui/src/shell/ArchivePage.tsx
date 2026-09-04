@@ -1,20 +1,22 @@
 /**
- * The Archive page (h6): rows grouped by context, a search, Restore on
- * hover; titles are the goal, never the slot id. Built from the kit and
- * h6's words — not drawn (ledger).
+ * The Archive page (h6): rows grouped by context, a search, and session
+ * archive actions on hover; titles are the goal, never the slot id. Built
+ * from the kit and h6's words — not drawn (ledger).
  */
 
 import { useState } from "react"
 
-import { Banner, cx, FOCUS_RING, Icon, PageHeader, Plate, Press, type PaneNav } from "../kit"
+import { Banner, Confirm, cx, FOCUS_RING, Icon, PageHeader, Plate, Press, type PaneNav } from "../kit"
 import type { TendBoardContext } from "../client"
 import { goalOfName } from "../session/names"
-import type { ArchiveRow, ArchiveSurface } from "./use-archive"
+import type { ArchiveRow, ArchiveSessionRow, ArchiveSurface } from "./use-archive"
 
 export function ArchivePage({
   surface,
   contexts,
   onRestore,
+  onRemove,
+  onClear,
   onRetry,
   nav,
   phone,
@@ -26,13 +28,26 @@ export function ArchivePage({
   readonly inset?: boolean
   readonly contexts: readonly TendBoardContext[]
   readonly onRestore: (row: ArchiveRow) => void
+  readonly onRemove: (row: ArchiveSessionRow) => void
+  readonly onClear: () => void
   readonly onRetry: () => void
 }) {
   const [query, setQuery] = useState("")
+  const [confirm, setConfirm] = useState<
+    | { readonly kind: "delete"; readonly row: ArchiveSessionRow }
+    | { readonly kind: "clear"; readonly count: number }
+    | null
+  >(null)
   const titleOf = (contextId: string) =>
     contexts.find((context) => context.id === contextId)?.title ?? contextId
-  /* The one restore in flight, when the list is readable at all. */
   const restoring = surface.phase === "ready" ? surface.restoring : null
+  const deleting = surface.phase === "ready" ? surface.deleting : null
+  const clearing = surface.phase === "ready" && surface.clearing
+  const busy = restoring !== null || deleting !== null || clearing
+  const sessionCount =
+    surface.phase === "ready"
+      ? surface.rows.filter((row) => row.kind === "session").length
+      : 0
   const groups =
     surface.phase !== "ready"
       ? new Map<string, ArchiveRow[]>()
@@ -49,7 +64,7 @@ export function ArchivePage({
     <label
       className={cx(
         "flex items-center rounded-press border border-line text-faint",
-        phone ? "mx-4 mb-1 mt-[10px] h-10 flex-none gap-2 rounded-[10px] bg-surface px-3 text-[15px]" : "h-7 w-[180px] gap-[6px] px-2 text-note",
+        phone ? "h-10 min-w-0 flex-1 gap-2 rounded-[10px] bg-surface px-3 text-[15px]" : "h-7 w-[180px] gap-[6px] px-2 text-note",
       )}
     >
       <Icon name="search" size={phone ? 16 : 13} />
@@ -62,12 +77,22 @@ export function ArchivePage({
       />
     </label>
   )
+  const headerActions = (
+    <div className="flex min-w-0 items-center gap-2">
+      {search}
+      {sessionCount > 0 ? (
+        <Press kind="danger" size="sm" disabled={busy} onClick={() => setConfirm({ kind: "clear", count: sessionCount })}>
+          Clear all
+        </Press>
+      ) : null}
+    </div>
+  )
   return (
     <>
       <PageHeader title="Archive" sub={surface.phase === "ready" ? `${surface.rows.length} archived` : ""} nav={nav} phone={phone} inset={inset}>
-        {phone ? null : search}
+        {phone ? null : headerActions}
       </PageHeader>
-      {phone ? search : null}
+      {phone ? <div className="mx-4 mb-1 mt-[10px]">{headerActions}</div> : null}
       <div className={phone ? "min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]" : "min-h-0 flex-1 overflow-y-auto px-2 pb-2"}>
         {surface.phase === "failed" ? (
           <Banner tone="lost" onRetry={onRetry}>
@@ -105,16 +130,34 @@ export function ArchivePage({
                 <span className="min-w-0 flex-1 truncate text-row-title font-medium text-ink phone:text-[15px] phone:font-normal" title={row.kind === "session" ? row.id : row.boardId}>
                   {goalOfName(row.title)}
                 </span>
-                <span className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 phone:opacity-100">
-                  <Press kind="quiet" size="sm" disabled={restoring !== null} onClick={() => onRestore(row)}>
+                <span className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 phone:opacity-100">
+                  <Press kind="quiet" size="sm" disabled={busy} onClick={() => onRestore(row)}>
                     {restoring === row.key ? "Restoring…" : "Restore"}
                   </Press>
+                  {row.kind === "session" ? (
+                    <Press kind="danger" size="sm" disabled={busy} onClick={() => setConfirm({ kind: "delete", row })}>
+                      {deleting === row.key ? "Deleting…" : "Delete"}
+                    </Press>
+                  ) : null}
                 </span>
               </div>
             ))}
           </div>
         ))}
       </div>
+      {confirm === null ? null : (
+        <Confirm
+          title={confirm.kind === "delete" ? confirm.row.title : "Delete every archived session"}
+          verb={confirm.kind === "delete" ? "Delete forever" : `Delete ${confirm.count} forever`}
+          onConfirm={() => {
+            const choice = confirm
+            setConfirm(null)
+            if (choice.kind === "delete") onRemove(choice.row)
+            else onClear()
+          }}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
     </>
   )
 }

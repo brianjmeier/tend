@@ -423,6 +423,8 @@ describe("the sidebar and the panes", () => {
               archived.push(id)
             },
             restore: async () => {},
+            delete: async () => {},
+            deleteArchived: async () => ({ deleted: 0, skipped: 0 }),
             rename: async () => {},
             send: async () => {},
             messages: async (_id, afterRevision) => ({ messages: [], nextRevision: afterRevision }),

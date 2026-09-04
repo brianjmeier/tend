@@ -242,6 +242,8 @@ function ArchiveTab({
       surface={archive.surface}
       contexts={contexts}
       onRestore={archive.restore}
+      onRemove={archive.remove}
+      onClear={archive.clear}
       onRetry={() => void archive.read()}
       {...bar}
     />

@@ -19,6 +19,7 @@ import type {
   TendChatPort,
   TendUploadedFile,
   TendClientPort,
+  TendDeleteArchivedResult,
   TendGatewayPort,
   TendGatewayStatus,
   TendMailboxPage,
@@ -50,19 +51,36 @@ const decodeViewerFace = (
 
 export type ProcedureCall = (name: string, body: object) => Promise<unknown>
 
+const decodeUnreachable = (
+  value: unknown,
+): readonly { readonly machineId: string; readonly detail: string }[] =>
+  Array.isArray(value)
+    ? value.flatMap((entry) =>
+        isObject(entry) && typeof entry.machineId === "string" && typeof entry.detail === "string"
+          ? [{ machineId: entry.machineId, detail: entry.detail }]
+          : [],
+      )
+    : []
+
 const decodeArchiveListing = (value: unknown): TendArchiveListing => ({
   sessions: decodeArchivedSessions(value),
   /* Older daemons answer no `unreachable`; a malformed entry is skipped,
      never a refused listing. */
-  unreachable:
-    isObject(value) && Array.isArray(value.unreachable)
-      ? value.unreachable.flatMap((entry) =>
-          isObject(entry) && typeof entry.machineId === "string" && typeof entry.detail === "string"
-            ? [{ machineId: entry.machineId, detail: entry.detail }]
-            : [],
-        )
-      : [],
+  unreachable: isObject(value) ? decodeUnreachable(value.unreachable) : [],
 })
+
+const decodeDeleteArchivedResult = (value: unknown): TendDeleteArchivedResult => {
+  if (!isObject(value) || typeof value.deleted !== "number" || typeof value.skipped !== "number") {
+    throw new Error("The daemon answered a malformed archived-session delete receipt.")
+  }
+  return {
+    deleted: value.deleted,
+    skipped: value.skipped,
+    ...(value.unreachable === undefined
+      ? {}
+      : { unreachable: decodeUnreachable(value.unreachable) }),
+  }
+}
 
 const decodeArchivedSessions = (
   value: unknown,
@@ -246,6 +264,11 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       restore: async (id) => {
         await call("sessions.restore", { id })
       },
+      delete: async (id) => {
+        await call("sessions.delete", { id })
+      },
+      deleteArchived: async () =>
+        decodeDeleteArchivedResult(await call("sessions.deleteArchived", {})),
       rename: async (id, displayName) => {
         await call("sessions.rename", { id, displayName })
       },

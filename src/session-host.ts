@@ -2357,68 +2357,39 @@ export const createSessionHost = (options: {
     withinContextId?: string,
     lease?: MutationLease,
   ): Promise<{ deleted: number; skipped: number }> => {
-    const snapshot = writer.current()
-    const liveIds = new Set(
-      snapshot.contexts.flatMap((context) =>
-        context.sessions.map((session) => session.id),
-      ),
-    )
-    const deletable = snapshot.archived.filter(
-      (entry) =>
-        !liveIds.has(entry.session.id) &&
-        (withinContextId === undefined || entry.contextId === withinContextId) &&
-        (entry.session.run?.kind !== "conversation" ||
-          conversationCustody !== undefined),
-    )
-    const selected = new Set(
-      deletable.map(
-        (entry) =>
-          `${entry.contextId}\u0000${entry.session.id}\u0000${entry.session.token}`,
-      ),
-    )
-    const committed = await writer.write((document: StateDocument) => {
+    let deleted: StateDocument["archived"][number][] = []
+    let skipped = 0
+    await writer.write((document: StateDocument) => {
       lease?.assertLive()
       const standingIds = new Set(
         document.contexts.flatMap((context) =>
           context.sessions.map((session) => session.id),
         ),
       )
+      deleted = []
+      skipped = 0
       return {
         ...document,
-        archived: document.archived.filter(
-          (entry) =>
-            standingIds.has(entry.session.id) ||
-            !selected.has(
-              `${entry.contextId}\u0000${entry.session.id}\u0000${entry.session.token}`,
-            ),
-        ),
+        archived: document.archived.filter((entry) => {
+          const mayDelete =
+            !standingIds.has(entry.session.id) &&
+            (withinContextId === undefined ||
+              entry.contextId === withinContextId) &&
+            (entry.session.run?.kind !== "conversation" ||
+              conversationCustody !== undefined)
+          if (mayDelete) deleted.push(entry)
+          else skipped += 1
+          return !mayDelete
+        }),
       }
     })
-    const committedArchive = new Set(
-      committed.archived.map(
-        (entry) =>
-          `${entry.contextId}\u0000${entry.session.id}\u0000${entry.session.token}`,
-      ),
-    )
-    const committedLiveIds = new Set(
-      committed.contexts.flatMap((context) =>
-        context.sessions.map((session) => session.id),
-      ),
-    )
-    const deleted = deletable.filter(
-      (entry) =>
-        !committedLiveIds.has(entry.session.id) &&
-        !committedArchive.has(
-          `${entry.contextId}\u0000${entry.session.id}\u0000${entry.session.token}`,
-        ),
-    )
     await Promise.all(
       deleted.map((entry) => cleanupDeletedArchive(entry.session)),
     )
     pruneAdapterRegistry()
     return {
       deleted: deleted.length,
-      skipped: snapshot.archived.length - deleted.length,
+      skipped,
     }
   }
 
