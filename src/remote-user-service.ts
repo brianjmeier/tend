@@ -14,6 +14,10 @@ import {
 } from "./remote-state-migration-contract"
 
 const UNIT_NAME = "dev.michiadas.tend.daemon.service"
+export const REMOTE_USER_SERVICE_PREDECESSOR =
+  "before-oom-containment-v1" as const
+export type RemoteUserServicePredecessor =
+  typeof REMOTE_USER_SERVICE_PREDECESSOR
 const PREPARE_RUNTIME_DIRECTORY =
   'set -eu; runtime=$1; uid=$2; ' +
   'if [ ! -e "$runtime" ] && [ ! -L "$runtime" ]; then umask 077; mkdir -- "$runtime"; fi; ' +
@@ -104,6 +108,9 @@ uid=$4
 expected_digest=$5
 expected_bytes=$6
 token=$7
+predecessor_digest=$8
+predecessor_bytes=$9
+shift 9
 config_directory="$home/.config"
 systemd_directory="$config_directory/systemd"
 stage="$unit.incoming-$token"
@@ -135,6 +142,12 @@ printf '%s' "$uid" | grep -q '^[0-9][0-9]*$'
 printf '%s' "$expected_digest" | grep -q '^[0-9a-f]\\{64\\}$'
 printf '%s' "$expected_bytes" | grep -q '^[1-9][0-9]*$'
 printf '%s' "$token" | grep -q '^[0-9a-f]\\{32\\}$'
+if [ "$predecessor_digest" = none ]; then
+  [ "$predecessor_bytes" = 0 ]
+else
+  printf '%s' "$predecessor_digest" | grep -q '^[0-9a-f]\\{64\\}$'
+  printf '%s' "$predecessor_bytes" | grep -q '^[1-9][0-9]*$'
+fi
 
 file_uid() {
   stat -c %u "$1" 2>/dev/null || stat -f %u "$1"
@@ -166,6 +179,13 @@ file_digest() {
 
 sync_path() {
   sync -f "$1"
+}
+
+reload_manager() {
+  if [ "$#" -gt 0 ]; then
+    step=manager-reload
+    "$@"
+  fi
 }
 
 validate_directory() {
@@ -204,29 +224,52 @@ dd of="$stage" bs=65536 conv=notrunc 2>/dev/null
 [ "$(file_digest "$stage")" = "$expected_digest" ]
 sync_path "$stage"
 
-step=standing-unit-validation
-validate_unit() {
-  [ -f "$unit" ]
-  [ ! -L "$unit" ]
-  [ "$(file_uid "$unit")" = "$uid" ]
-  [ "$(file_mode "$unit")" = 600 ]
-  [ "$(file_links "$unit")" = 1 ]
-  [ "$(file_size "$unit")" = "$expected_bytes" ]
-  [ "$(file_digest "$unit")" = "$expected_digest" ]
+validate_unit_identity() {
+  digest=$1
+  bytes=$2
+  [ -f "$unit" ] || return 1
+  [ ! -L "$unit" ] || return 1
+  [ "$(file_uid "$unit")" = "$uid" ] || return 1
+  [ "$(file_mode "$unit")" = 600 ] || return 1
+  [ "$(file_links "$unit")" = 1 ] || return 1
+  [ "$(file_size "$unit")" = "$bytes" ] || return 1
+  [ "$(file_digest "$unit")" = "$digest" ] || return 1
+}
+
+validate_desired_unit() {
+  validate_unit_identity "$expected_digest" "$expected_bytes" || return 1
   cmp -s "$stage" "$unit"
 }
 
 if [ -e "$unit" ] || [ -L "$unit" ]; then
-  validate_unit
+  step=standing-unit-validation
+  if validate_desired_unit; then
+    sync_path "$unit_directory"
+    reload_manager "$@"
+    exit 0
+  fi
+  [ "$predecessor_digest" != none ]
+  predecessor_identity=$(file_identity "$unit")
+  validate_unit_identity "$predecessor_digest" "$predecessor_bytes"
+  step=predecessor-revalidation
+  [ "$(file_identity "$unit")" = "$predecessor_identity" ]
+  validate_unit_identity "$predecessor_digest" "$predecessor_bytes"
+  mv -f -- "$stage" "$unit"
+  stage_owned=0
   sync_path "$unit_directory"
+  step=published-unit-validation
+  validate_unit_identity "$expected_digest" "$expected_bytes"
+  reload_manager "$@"
+  trap - EXIT HUP INT TERM
   exit 0
 fi
 
 step=unit-publish
 mv -n -- "$stage" "$unit"
 if [ -e "$stage" ] || [ -L "$stage" ]; then
-  validate_unit
+  validate_desired_unit
   sync_path "$unit_directory"
+  reload_manager "$@"
   exit 0
 fi
 stage_owned=0
@@ -239,6 +282,7 @@ step=published-unit-validation
 [ "$(file_links "$unit")" = 1 ]
 [ "$(file_size "$unit")" = "$expected_bytes" ]
 [ "$(file_digest "$unit")" = "$expected_digest" ]
+reload_manager "$@"
 trap - EXIT HUP INT TERM
 `
 
@@ -297,14 +341,70 @@ export type RemoteUserServicePlan = Readonly<{
   }>
 }>
 
+type RemoteUserServiceUnitVariant =
+  | "current"
+  | RemoteUserServicePredecessor
+
+const renderRemoteUserServiceUnit = (
+  input: Readonly<{
+    daemon: RemoteDaemonPlan
+    ownerHome: string
+    migrationReceiptPath: string
+    receiptValidation: readonly string[]
+    runtimePreparation: readonly string[]
+    legacyFencePreparation: readonly string[]
+  }>,
+  variant: RemoteUserServiceUnitVariant,
+): string => `[Unit]
+Description=Tend remote daemon
+StartLimitIntervalSec=0
+ConditionPathExists=${input.migrationReceiptPath}
+
+[Service]
+Type=simple
+ExecStartPre=${input.receiptValidation.map(systemdWord).join(" ")}
+ExecStartPre=${input.runtimePreparation.map(systemdWord).join(" ")}
+ExecStartPre=${input.legacyFencePreparation.map(systemdWord).join(" ")}
+ExecStart=${input.daemon.process.launcherArgv.map(systemdWord).join(" ")}
+WorkingDirectory=${input.ownerHome}
+Restart=always
+${variant === "current" ? "OOMPolicy=continue\n" : ""}RestartSec=2s
+TimeoutStopSec=15s
+KillMode=process
+UMask=0077
+
+[Install]
+WantedBy=default.target
+`
+
 export const remoteUserServiceInstallCommand = (
   plan: RemoteUserServicePlan,
   token: string,
+  options?: Readonly<{
+    replacePredecessor?: RemoteUserServicePredecessor
+    reloadManager?: boolean
+  }>,
 ): readonly string[] => {
   if (!/^[0-9a-f]{32}$/.test(token)) {
     throw new Error("The remote user service installation was refused.")
   }
   const unitIdentity = userServiceUnitIdentity(plan.service.unitText)
+  const predecessorIdentity =
+    options?.replacePredecessor === REMOTE_USER_SERVICE_PREDECESSOR
+      ? userServiceUnitIdentity(
+          renderRemoteUserServiceUnit(
+            {
+              daemon: plan.daemon,
+              ownerHome: plan.owner.home,
+              migrationReceiptPath: plan.service.migrationReceipt.path,
+              receiptValidation: plan.service.migrationReceipt.validation,
+              runtimePreparation: plan.service.runtimePreparation,
+              legacyFencePreparation: plan.service.legacyFencePreparation,
+            },
+            REMOTE_USER_SERVICE_PREDECESSOR,
+          ),
+        )
+      : undefined
   return [
     "sh",
     "-c",
@@ -317,6 +417,9 @@ export const remoteUserServiceInstallCommand = (
     unitIdentity.digest,
     unitIdentity.bytes,
     token,
+    predecessorIdentity?.digest ?? "none",
+    predecessorIdentity?.bytes ?? "0",
+    ...(options?.reloadManager === true ? plan.lifecycle.daemonReload : []),
   ]
 }
 
@@ -382,12 +485,12 @@ const exactRemoteUserServiceBase = (
     ["LoadState", "loaded"],
     ["FragmentPath", plan.service.unitPath],
     ["DropInPaths", ""],
-    ["NeedDaemonReload", "no"],
   ])
 
-export const proveRemoteUserService = async (
+const proveRunningRemoteUserService = async (
   plan: RemoteUserServicePlan,
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+  acceptedReloadStates: ReadonlySet<string>,
 ): Promise<Readonly<{ mainPid: string }>> => {
   const properties = await readRemoteUserServiceProperties(plan, runRemote)
 
@@ -398,10 +501,11 @@ export const proveRemoteUserService = async (
     ["SubState", "running"],
   ])
   if (
-    properties.size !== expected.size + 1 ||
+    properties.size !== expected.size + 2 ||
     mainPid === undefined ||
     !/^[1-9][0-9]{0,6}$/.test(mainPid) ||
     Number(mainPid) >= 4_194_304 ||
+    !acceptedReloadStates.has(properties.get("NeedDaemonReload") ?? "") ||
     [...expected].some(([key, value]) => properties.get(key) !== value)
   ) {
     throw new RemoteUserServiceProofFailure()
@@ -409,6 +513,23 @@ export const proveRemoteUserService = async (
 
   return { mainPid }
 }
+
+export const proveRemoteUserService = async (
+  plan: RemoteUserServicePlan,
+  runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+): Promise<Readonly<{ mainPid: string }>> =>
+  proveRunningRemoteUserService(plan, runRemote, new Set(["no"]))
+
+/**
+ * Recovery-only standing proof while exact desired bytes may not yet have
+ * been reloaded by the user manager. The maintenance caller must still prove
+ * the process, active generation, and health before changing manager state.
+ */
+export const proveRemoteUserServiceDuringUnitUpgrade = async (
+  plan: RemoteUserServicePlan,
+  runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+): Promise<Readonly<{ mainPid: string }>> =>
+  proveRunningRemoteUserService(plan, runRemote, new Set(["no", "yes"]))
 
 const proveRemoteUserServiceWithoutProcess = async (
   plan: RemoteUserServicePlan,
@@ -419,8 +540,9 @@ const proveRemoteUserServiceWithoutProcess = async (
   const state = `${properties.get("ActiveState") ?? ""}/${properties.get("SubState") ?? ""}`
   const expected = exactRemoteUserServiceBase(plan)
   if (
-    properties.size !== expected.size + 3 ||
+    properties.size !== expected.size + 4 ||
     properties.get("MainPID") !== "0" ||
+    properties.get("NeedDaemonReload") !== "no" ||
     !acceptedStates.has(state) ||
     [...expected].some(([key, value]) => properties.get(key) !== value)
   ) {
@@ -450,11 +572,16 @@ export const proveRemoteUserServiceRestartBackoff = async (
     new Set(["activating/auto-restart", "failed/failed"]),
   )
 
-export const createRemoteUserServicePlan = (input: {
+type RemoteUserServicePlanInput = Readonly<{
   readonly remoteUid: string
   readonly remoteHome: string
   readonly machineId: string
-}): RemoteUserServicePlan => {
+}>
+
+const createRemoteUserServicePlanForVariant = (
+  input: RemoteUserServicePlanInput,
+  unitVariant: RemoteUserServiceUnitVariant,
+): RemoteUserServicePlan => {
   let daemon: RemoteDaemonPlan
   try {
     daemon = createRemoteDaemonPlan({
@@ -517,28 +644,17 @@ export const createRemoteUserServicePlan = (input: {
     `${daemon.runtimeDirectory}/provision.gate`,
     input.remoteUid,
   ]
-  const unitText = `[Unit]
-Description=Tend remote daemon
-StartLimitIntervalSec=0
-ConditionPathExists=${migrationReceipt.path}
-
-[Service]
-Type=simple
-ExecStartPre=${receiptValidation.map(systemdWord).join(" ")}
-ExecStartPre=${runtimePreparation.map(systemdWord).join(" ")}
-ExecStartPre=${legacyFencePreparation.map(systemdWord).join(" ")}
-ExecStart=${daemon.process.launcherArgv.map(systemdWord).join(" ")}
-WorkingDirectory=${input.remoteHome}
-Restart=always
-OOMPolicy=continue
-RestartSec=2s
-TimeoutStopSec=15s
-KillMode=process
-UMask=0077
-
-[Install]
-WantedBy=default.target
-`
+  const unitText = renderRemoteUserServiceUnit(
+    {
+      daemon,
+      ownerHome: input.remoteHome,
+      migrationReceiptPath: migrationReceipt.path,
+      receiptValidation,
+      runtimePreparation,
+      legacyFencePreparation,
+    },
+    unitVariant,
+  )
   const unitIdentity = userServiceUnitIdentity(unitText)
 
   return {
@@ -597,3 +713,14 @@ WantedBy=default.target
     },
   }
 }
+
+export const createRemoteUserServicePlan = (
+  input: RemoteUserServicePlanInput,
+): RemoteUserServicePlan =>
+  createRemoteUserServicePlanForVariant(input, "current")
+
+export const createRemoteUserServicePredecessorPlan = (
+  input: RemoteUserServicePlanInput,
+  predecessor: RemoteUserServicePredecessor,
+): RemoteUserServicePlan =>
+  createRemoteUserServicePlanForVariant(input, predecessor)

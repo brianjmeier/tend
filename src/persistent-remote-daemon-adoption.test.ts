@@ -8,6 +8,7 @@ import { READ_ACTIVE_GENERATION_IDENTITY } from "./provision-activation-filesyst
 import { deriveArtifactGeneration } from "./artifact-generation"
 import {
   observePersistentRemoteDaemon,
+  observePersistentRemoteDaemonDuringUnitUpgrade,
   observePersistentRemoteDaemonStanding,
   provePersistentRemoteDaemonAdoption,
 } from "./persistent-remote-daemon-adoption"
@@ -156,6 +157,43 @@ describe("persistent remote daemon adoption", () => {
     })
     expect(calls).toEqual(expectedCalls)
     expect(answers).toHaveLength(0)
+  })
+
+  test("an interrupted unit reload retains full process, artifact, and health proof", async () => {
+    const current = fixture()
+    current.answers[3] = {
+      exitCode: 0,
+      stdout: serviceProofSnapshot(current.service).replace(
+        "NeedDaemonReload=no\n",
+        "NeedDaemonReload=yes\n",
+      ),
+      stderr: "",
+    }
+    current.answers[7] = current.answers[3]
+    current.answers[6] = {
+      exitCode: 0,
+      stdout: health({ artifactGeneration: observedGeneration }),
+      stderr: "",
+    }
+    const calls: Array<readonly string[]> = []
+
+    await expect(
+      observePersistentRemoteDaemonDuringUnitUpgrade(
+        current.service,
+        async (argv) => {
+          calls.push(argv)
+          const answer = current.answers.shift()
+          if (answer === undefined) throw new Error("unexpected command")
+          return answer
+        },
+      ),
+    ).resolves.toEqual({
+      mainPid: "4242",
+      activeIdentity,
+      health: { buildId: "0.1.8", generation: observedGeneration },
+    })
+    expect(calls).toEqual(current.expectedCalls)
+    expect(current.answers).toHaveLength(0)
   })
 
   test("standing observation proves a stable service and active generation without trusting health", async () => {

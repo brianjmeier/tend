@@ -20,8 +20,11 @@ import { RECONSTRUCT_RETIRED_LEGACY_PROVISION_FENCE } from "./provision-gate-sea
 
 import {
   createRemoteUserServicePlan,
+  createRemoteUserServicePredecessorPlan,
+  REMOTE_USER_SERVICE_PREDECESSOR,
   proveRemoteUserServiceRestartBackoff,
   proveRemoteUserService,
+  proveRemoteUserServiceDuringUnitUpgrade,
   proveRemoteUserServiceQuiescent,
   proveRemoteUserServicePrerequisites,
   remoteUserServiceInstallCommand,
@@ -519,6 +522,31 @@ state /home/brian/.local/share/dev.michiadas.tend/state
       }),
     ).resolves.toEqual({ mainPid: "4242" })
     expect(calls).toEqual([plan.lifecycle.proof])
+  })
+
+  test("unit-upgrade proof admits only the exact running unit around daemon-reload", async () => {
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/srv/tend-user",
+      machineId: "brian@dev.internal",
+    })
+
+    for (const needDaemonReload of ["yes", "no"] as const) {
+      await expect(
+        proveRemoteUserServiceDuringUnitUpgrade(plan, async () => ({
+          exitCode: 0,
+          stdout: serviceProofSnapshot(plan, { NeedDaemonReload: needDaemonReload }),
+          stderr: "",
+        })),
+      ).resolves.toEqual({ mainPid: "4242" })
+    }
+    await expect(
+      proveRemoteUserServiceDuringUnitUpgrade(plan, async () => ({
+        exitCode: 0,
+        stdout: serviceProofSnapshot(plan, { NeedDaemonReload: "unknown" }),
+        stderr: "",
+      })),
+    ).rejects.toThrow("remote user service proof was refused")
   })
 
   test("quiescent proof accepts only an exact inactive unit with no process", async () => {
@@ -1066,6 +1094,75 @@ state /home/brian/.local/share/dev.michiadas.tend/state
       await rm(wrongModeHome, { recursive: true, force: true })
       await rm(hardLinkedHome, { recursive: true, force: true })
       await rm(linkedParentHome, { recursive: true, force: true })
+    }
+  })
+
+  test("installation atomically replaces one explicitly named predecessor unit", async () => {
+    const remoteHome = await mkdtemp(join(tmpdir(), "tend-service-upgrade-"))
+    const uid = String((await stat(remoteHome)).uid)
+    const plan = createRemoteUserServicePlan({
+      remoteUid: uid,
+      remoteHome,
+      machineId: "brian@dev.internal",
+    })
+    const predecessor = createRemoteUserServicePredecessorPlan(
+      {
+        remoteUid: uid,
+        remoteHome,
+        machineId: "brian@dev.internal",
+      },
+      REMOTE_USER_SERVICE_PREDECESSOR,
+    )
+
+    try {
+      expect(predecessor.service.unitText).not.toBe(plan.service.unitText)
+      await mkdir(plan.service.unitDirectory, { recursive: true, mode: 0o700 })
+      await writeFile(plan.service.unitPath, predecessor.service.unitText, {
+        mode: 0o600,
+      })
+
+      const upgraded = await run(
+        remoteUserServiceInstallCommand(plan, "3".repeat(32), {
+          replacePredecessor: REMOTE_USER_SERVICE_PREDECESSOR,
+        }),
+        plan.service.unitText,
+      )
+
+      expect(upgraded).toEqual({ exitCode: 0, stdout: "", stderr: "" })
+      expect(await readFile(plan.service.unitPath, "utf8")).toBe(
+        plan.service.unitText,
+      )
+      expect((await stat(plan.service.unitPath)).mode & 0o777).toBe(0o600)
+
+      const publishedInode = (await stat(plan.service.unitPath)).ino
+      await expect(
+        run(
+          remoteUserServiceInstallCommand(plan, "4".repeat(32), {
+            replacePredecessor: REMOTE_USER_SERVICE_PREDECESSOR,
+          }),
+          plan.service.unitText,
+        ),
+      ).resolves.toMatchObject({ exitCode: 0 })
+      expect((await stat(plan.service.unitPath)).ino).toBe(publishedInode)
+
+      const foreign = predecessor.service.unitText.replace(
+        "Description=Tend remote daemon",
+        "Description=Fend remote daemon",
+      )
+      await writeFile(plan.service.unitPath, foreign, { mode: 0o600 })
+      const foreignInode = (await stat(plan.service.unitPath)).ino
+      await expect(
+        run(
+          remoteUserServiceInstallCommand(plan, "5".repeat(32), {
+            replacePredecessor: REMOTE_USER_SERVICE_PREDECESSOR,
+          }),
+          plan.service.unitText,
+        ),
+      ).resolves.toMatchObject({ exitCode: 1 })
+      expect(await readFile(plan.service.unitPath, "utf8")).toBe(foreign)
+      expect((await stat(plan.service.unitPath)).ino).toBe(foreignInode)
+    } finally {
+      await rm(remoteHome, { recursive: true, force: true })
     }
   })
 

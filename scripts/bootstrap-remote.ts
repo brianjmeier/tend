@@ -15,7 +15,7 @@ const valueAfter = (argv: readonly string[], flag: string): string | undefined =
   return at === -1 ? undefined : argv[at + 1]
 }
 
-const proveMacClientClosed = async (input: {
+export const proveMacClientClosed = async (input: {
   readonly allowedControlPath: string
 }): Promise<void> => {
   if (process.platform !== "darwin") {

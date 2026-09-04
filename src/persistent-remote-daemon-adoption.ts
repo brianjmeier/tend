@@ -8,6 +8,7 @@ import {
 import { proveRemoteDaemonProcessReceipt } from "./remote-daemon-process-identity"
 import {
   proveRemoteUserService,
+  proveRemoteUserServiceDuringUnitUpgrade,
   proveRemoteUserServicePrerequisites,
   type RemoteUserServicePlan,
 } from "./remote-user-service"
@@ -44,8 +45,9 @@ const proveStandingService = async (
     mainPid?: string
     activeIdentity?: ActiveGenerationIdentity
   }>,
+  proveService: typeof proveRemoteUserService = proveRemoteUserService,
 ): Promise<Readonly<{ mainPid: string; activeIdentity: ActiveGenerationIdentity }>> => {
-  const standing = await proveRemoteUserService(service, runRemote)
+  const standing = await proveService(service, runRemote)
   if (
     expected?.mainPid !== undefined &&
     standing.mainPid !== expected.mainPid
@@ -111,12 +113,18 @@ export const observePersistentRemoteDaemonStanding = async (
  * already match the caller's desired build. This is the mutation boundary for
  * a normal upgrade: malformed, changing, or unrelated services never reach it.
  */
-export const observePersistentRemoteDaemon = async (
+const observePersistentRemoteDaemonWithServiceProof = async (
   service: RemoteUserServicePlan,
   runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+  proveService: typeof proveRemoteUserService,
 ): Promise<PersistentRemoteDaemonObservation> => {
   await proveRemoteUserServicePrerequisites(service, runRemote)
-  const first = await proveStandingService(service, runRemote)
+  const first = await proveStandingService(
+    service,
+    runRemote,
+    undefined,
+    proveService,
+  )
   const healthResult = await runRemote(
     remoteDaemonHealthCommand(service.daemon.socket.path),
   )
@@ -131,16 +139,38 @@ export const observePersistentRemoteDaemon = async (
   ) {
     throw new PersistentRemoteDaemonAdoptionFailure()
   }
-  await proveStandingService(service, runRemote, {
-    mainPid: first.mainPid,
-    activeIdentity: first.activeIdentity,
-  })
+  await proveStandingService(service, runRemote, first, proveService)
   return {
     mainPid: first.mainPid,
     activeIdentity: first.activeIdentity,
     health: { buildId: health.buildId, generation: health.artifactGeneration },
   }
 }
+
+export const observePersistentRemoteDaemon = async (
+  service: RemoteUserServicePlan,
+  runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+): Promise<PersistentRemoteDaemonObservation> =>
+  observePersistentRemoteDaemonWithServiceProof(
+    service,
+    runRemote,
+    proveRemoteUserService,
+  )
+
+/**
+ * Recover a unit migration interrupted after publication but before its
+ * manager reload. Exact desired bytes are still required by prerequisites;
+ * only NeedDaemonReload may be either side of the reload boundary.
+ */
+export const observePersistentRemoteDaemonDuringUnitUpgrade = async (
+  service: RemoteUserServicePlan,
+  runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+): Promise<PersistentRemoteDaemonObservation> =>
+  observePersistentRemoteDaemonWithServiceProof(
+    service,
+    runRemote,
+    proveRemoteUserServiceDuringUnitUpgrade,
+  )
 
 export const provePersistentRemoteDaemonAdoption = async (
   input: Readonly<{

@@ -940,9 +940,16 @@ agent and all local-context behavior remain unchanged.
 
 The unit is installed atomically and accepted only when absent or byte-exact;
 a foreign fragment, symlink, owner, mode, or body is refused and never stopped.
-Once installed, systemd is the only normal start/stop/restart authority. Direct
-exact-PID retirement remains solely for migrating the validated legacy `nohup`
-daemon and for cleanup before service ownership is established.
+Unit evolution is a maintenance-only, byte-enumerated transition rather than a
+general relaxation of that rule. While the Mac client is closed, the existing
+provision gate may replace one named exact predecessor with staged, durable
+desired bytes and reload the user manager under the same lock. Retry accepts
+exact desired bytes on either side of that reload boundary. Before and after,
+Tend proves one unchanged service pid, active generation, and health identity;
+an arbitrary older unit remains inert. Once installed, systemd is the only
+normal start/stop/restart authority. Direct exact-PID retirement remains solely
+for migrating the validated legacy `nohup` daemon and for cleanup before
+service ownership is established.
 
 Artifact cutover retains the previous valid active generation until the
 systemd-owned candidate passes daemon health. Candidate failure stops the
@@ -969,7 +976,9 @@ generation before service health can strand a formerly healthy devbox.
 healthy predecessor running with no retirement, promotion, service start, or
 forward. Exact unit cutover survives SSH loss, restarts with a different pid
 after daemon death, and rolls back a failed candidate. Wrong fragments and
-near-match process identities remain inert. A disposable Linux integration
+near-match process identities remain inert. A named unit evolution replaces
+only its byte-exact predecessor, recovers an interrupted manager reload, and
+does not restart or change the standing daemon. A disposable Linux integration
 environment proves enabled lingering re-enters the unit without a Mac session;
 the existing local Mac relay and context suites remain unchanged.
 
