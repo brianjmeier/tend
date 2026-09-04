@@ -22,6 +22,18 @@ describe("the daemon-owned draft", () => {
     expect(edited.revision).toBe(initial.revision + 1)
     expect(withConversationDraft(edited, edited.draft)).toBe(edited)
   })
+
+  test("an RPC extension can restore a swallowed prompt to the composer", () => {
+    const { state, coarse } = reduceConversationEvent(initialConversationState(1), {
+      type: "extension_ui_request",
+      method: "set_editor_text",
+      text: "my precious draft",
+    } as unknown as Event)
+
+    expect(state.draft).toBe("my precious draft")
+    expect(state.revision).toBe(1)
+    expect(coarse).toBe(true)
+  })
 })
 
 describe("an extension's status line", () => {

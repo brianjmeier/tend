@@ -217,6 +217,16 @@ export const reduceConversationEvent = (
           coarse: true,
         }
       }
+      if (method === "set_editor_text" && typeof event.text === "string") {
+        /* RPC extensions use this fire-and-forget event for the same handoff
+           as TUI setEditorText — notably, to return a prompt after a
+           cancelled preflight. It is composer snapshot state, not transient
+           paint, so every connected surface sees the restored words. */
+        return {
+          state: withConversationDraft(state, event.text),
+          coarse: true,
+        }
+      }
       break
     }
     default:
