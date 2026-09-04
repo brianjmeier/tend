@@ -523,6 +523,44 @@ describe("the conversation host", () => {
     expect(await Bun.file(sessionFile).exists()).toBe(true)
   })
 
+  test("permanent archived deletion removes the transcript and uploaded attachments", async () => {
+    const { host, writer, files } = await world()
+    const { id } = await host.spawnInto("workers", {
+      displayName: "Erase fully",
+      program: fakeProgram,
+    })
+    const uploaded = await files.upload({
+      machine: "local",
+      name: "erase.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+      data: "aGVsbG8=",
+    })
+    await host.prompt(id, {
+      message: "Keep this only until deletion.",
+      attachments: [uploaded],
+    })
+    await until(
+      () => ((host.transcript(id)?.messages.length ?? 0) >= 2 ? true : undefined),
+      "the settle",
+    )
+    const record = recordOf(writer, id)
+    if (record?.run?.kind !== "conversation") throw new Error("unreachable")
+    const sessionFile = record.run.sessionFile
+    expect(await Bun.file(sessionFile).exists()).toBe(true)
+    await expect(files.resolve(uploaded)).resolves.toBeString()
+    const lines: string[] = []
+    host.subscribe(id, (line) => lines.push(line.type))
+
+    await host.rest(id)
+    lines.length = 0
+    await host.deleteArchived(id, sessionFile)
+
+    expect(lines).toEqual(["end"])
+    expect(await Bun.file(sessionFile).exists()).toBe(false)
+    await expect(files.resolve(uploaded)).rejects.toThrow("no longer available")
+  })
+
   test("a daemon restart rests every conversation; revive resumes it whole", async () => {
     const { host, writer, directory } = await world()
     const { id } = await host.spawnInto("workers", {

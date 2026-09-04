@@ -298,6 +298,10 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  region, alive: false, revivable. A missing owner is a speakable
      *  error. */
     restore(id: string): Promise<void>
+    /** Verb: permanently delete one archived session. */
+    delete(id: string): Promise<void>
+    /** Verb: permanently delete every archived session this caller owns. */
+    deleteArchived(): Promise<{ deleted: number; skipped: number }>
     /** Verb: rename a session — the display name, validated like spawn's. */
     rename(id: string, displayName: string): Promise<void>
     /** Verb: send a message to a session's mailbox. The author is stamped
@@ -516,7 +520,7 @@ const revisionToolSchema = {
 } as const satisfies ToolJsonSchema
 
 /**
- * The SDK's schemas, written once beside its interface (§5) — the fifteen
+ * The SDK's schemas, written once beside its interface (§5) — the nineteen
  * verbs and the five reads, each wearing its `kind`. The procedure table and the
  * `tools` read both consume this one list; agent scope only filters it and
  * removes targets already implied by the credential.
@@ -658,6 +662,28 @@ export const TEND_TOOL_DEFINITIONS = [
       additionalProperties: false,
       required: ["id"],
       properties: { id: nonEmptyStringToolSchema },
+    },
+  },
+  {
+    name: "sessions.delete",
+    kind: "verb",
+    description: "Permanently delete an archived session.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: nonEmptyStringToolSchema },
+    },
+  },
+  {
+    name: "sessions.deleteArchived",
+    kind: "verb",
+    description: "Permanently delete every archived session you may delete.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: [],
+      properties: {},
     },
   },
   {

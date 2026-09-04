@@ -336,6 +336,11 @@ const decodeToolNode = (
             'sessions.archive archives this session and takes no input; call it with {}. To wake another resting session, send it mail with sessions.send.',
           )
         }
+        if (path === "sessions.deleteArchived") {
+          speakably(
+            "sessions.deleteArchived takes no input; call it with {}.",
+          )
+        }
         if (path === "sessions.spawn.launch") {
           speakably(`The launch does not know the key "${key}".`)
         }

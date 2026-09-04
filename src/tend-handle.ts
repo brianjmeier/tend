@@ -204,6 +204,8 @@ export type SessionVerbs = {
   draw(id: string, card: unknown): Promise<void>
   archive(id: string): Promise<void>
   restore(id: string): Promise<void>
+  delete(id: string): Promise<void>
+  deleteArchived(): Promise<{ deleted: number; skipped: number }>
   rename(id: string, displayName: string): Promise<void>
   send(input: { id: string; body: string }): Promise<void>
   messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
@@ -248,6 +250,8 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   draw: () => notBuilt("draw"),
   archive: () => notBuilt("archive"),
   restore: () => notBuilt("restore"),
+  delete: () => notBuilt("delete"),
+  deleteArchived: () => notBuilt("deleteArchived"),
   rename: () => notBuilt("rename"),
   send: () => notBuilt("send"),
   messages: () => notBuilt("messages"),
@@ -348,6 +352,14 @@ export const makeTendHandle = (options: {
       restore: async (id) => {
         assertLive()
         return sessionVerbs.restore(id)
+      },
+      delete: async (id) => {
+        assertLive()
+        return sessionVerbs.delete(id)
+      },
+      deleteArchived: async () => {
+        assertLive()
+        return sessionVerbs.deleteArchived()
       },
       rename: async (id, displayName) => {
         assertLive()

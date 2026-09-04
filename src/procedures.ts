@@ -291,6 +291,14 @@ export const buildProcedures = (options: {
       requireUser(execution)
       await user.restore((input as Record<string, unknown>).id as string)
     },
+    "sessions.delete": async (input, execution) => {
+      requireUser(execution)
+      await user.delete((input as Record<string, unknown>).id as string)
+    },
+    "sessions.deleteArchived": async (_input, execution) => {
+      requireUser(execution)
+      return user.deleteArchived()
+    },
     "sessions.rename": async (input, execution) => {
       requireUser(execution)
       const body = input as Record<string, unknown>

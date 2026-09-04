@@ -664,6 +664,8 @@ describe("an action over the wire — §7's complete integration", () => {
       "sessions.draw",
       "sessions.archive",
       "sessions.restore",
+      "sessions.delete",
+      "sessions.deleteArchived",
       "sessions.rename",
       "sessions.send",
       "sessions.prompt",
@@ -1953,6 +1955,14 @@ export default defineContext({
         .map((session) => session.displayName)
         .sort(),
     ).toEqual(["Alpha", "Gamma"])
+
+    expect(await post(world, "sessions.delete", { id: beta.id })).toEqual({
+      status: 200,
+      body: {},
+    })
+    expect(
+      world.writer.current().archived.map((entry) => entry.session.displayName),
+    ).toEqual(["Delta"])
 
     /* An agent archiving itself takes the same one path, reason and all. */
     expect(await post(world, "sessions.archive", {}, gamma.token)).toEqual({

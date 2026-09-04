@@ -120,6 +120,9 @@ const world = (options?: {
           ],
         }
       }
+      if (name === "sessions.deleteArchived") {
+        return { deleted: 2, skipped: 1 }
+      }
       return { remote: name }
     },
     view: async () => "",
@@ -136,6 +139,8 @@ const world = (options?: {
       "sessions.draw",
       "sessions.archive",
       "sessions.restore",
+      "sessions.delete",
+      "sessions.deleteArchived",
       "sessions.rename",
       "sessions.send",
       "sessions.messages",
@@ -165,6 +170,9 @@ const world = (options?: {
         localCalls.push({ name, input })
         if (name === "sessions.archived") {
           return { sessions: options?.localArchived ?? [] }
+        }
+        if (name === "sessions.deleteArchived") {
+          return { deleted: 1, skipped: 0 }
         }
         if (name === "tools") return { tools: [] }
         return { local: name }
@@ -1210,6 +1218,47 @@ test("remote archives merge into the global read and restore routes back to thei
   })
 })
 
+test("delete locates a remote archive and routes to its owning daemon", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+
+  await routed.procedures["sessions.delete"]!({ id: "archived-remote" })
+
+  expect(remoteCalls.map(({ name }) => name)).toEqual([
+    "sessions.archived",
+    "sessions.delete",
+  ])
+  expect(localCalls).toEqual([{ name: "sessions.archived", input: {} }])
+})
+
+test("deleteArchived fans out, sums counts, and reports an unreachable machine", async () => {
+  const machineId = "brian@dev.internal"
+  const reachable = world()
+  await expect(
+    reachable.routed.procedures["sessions.deleteArchived"]!({}),
+  ).resolves.toEqual({ deleted: 3, skipped: 1, unreachable: [] })
+  expect(
+    reachable.remoteCalls.filter(({ name }) => name === "sessions.deleteArchived"),
+  ).toEqual([{ name: "sessions.deleteArchived", input: {} }])
+
+  const unavailable = world({
+    remoteRpc: async (name) => {
+      if (name === "sessions.deleteArchived") {
+        throw new MachineUnavailable({ machineId })
+      }
+      return { remote: name }
+    },
+  })
+  await expect(
+    unavailable.routed.procedures["sessions.deleteArchived"]!({}),
+  ).resolves.toEqual({
+    deleted: 1,
+    skipped: 0,
+    unreachable: [
+      { machineId, detail: `The machine "${machineId}" is unreachable.` },
+    ],
+  })
+})
+
 test("archive refresh starts every remote read together and collects in stable machine order", async () => {
   const entered: string[] = []
   let firstEntered!: () => void
@@ -1470,6 +1519,7 @@ test("distinct archive identities on one machine block every session-addressed r
     "sessions.move",
     "sessions.attach",
     "sessions.restore",
+    "sessions.delete",
   ]) {
     await expect(
       routed.procedures[name]!({
@@ -1553,7 +1603,7 @@ for (const collision of [
     localArchived: false,
   },
 ] as const) {
-  test(`restore refuses a ${collision.label} collision`, async () => {
+  test(`archive verbs refuse a ${collision.label} collision`, async () => {
     const archived = {
       contextId: collision.localArchived ? "local" : "workers",
       id: collision.sessionId,
@@ -1564,17 +1614,19 @@ for (const collision of [
       remoteArchived: collision.localArchived ? [] : [archived],
     })
 
-    await expect(
-      routed.procedures["sessions.restore"]!({ id: collision.sessionId }),
-    ).rejects.toThrow(
-      `More than one machine claims the session "${collision.sessionId}".`,
-    )
-    expect(
-      localCalls.filter(({ name }) => name === "sessions.restore"),
-    ).toEqual([])
-    expect(
-      remoteCalls.filter(({ name }) => name === "sessions.restore"),
-    ).toEqual([])
+    for (const name of ["sessions.restore", "sessions.delete"] as const) {
+      await expect(
+        routed.procedures[name]!({ id: collision.sessionId }),
+      ).rejects.toThrow(
+        `More than one machine claims the session "${collision.sessionId}".`,
+      )
+      expect(localCalls.filter(({ name: called }) => called === name)).toEqual(
+        [],
+      )
+      expect(remoteCalls.filter(({ name: called }) => called === name)).toEqual(
+        [],
+      )
+    }
   })
 }
 

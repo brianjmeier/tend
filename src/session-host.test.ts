@@ -1406,6 +1406,137 @@ describe("archive, restore, rename — amendment 01", () => {
     ])
     await writer.close()
   })
+
+  test("delete removes an archived record with its mailbox and archived boards", async () => {
+    const { writer, host } = await openWorld()
+    const cleaned: Array<{ id: string; sessionFile: string }> = []
+    host.wireConversations({
+      deleteArchived: async (id: string, sessionFile: string) => {
+        cleaned.push({ id, sessionFile })
+      },
+    } as never)
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Forget me",
+      launch: { executable: "sh" },
+    })
+    await host.userVerbs().archive(id)
+    await writer.write((document) => ({
+      ...document,
+      archived: document.archived.map((entry) =>
+        entry.session.id === id
+          ? {
+              ...entry,
+              session: {
+                ...entry.session,
+                mail: {
+                  revision: 1,
+                  bytes: 4,
+                  messages: [
+                    {
+                      id: "mail-1",
+                      revision: 1,
+                      from: { kind: "user" as const },
+                      body: "gone",
+                      createdAt: "2026-09-03T10:00:00Z",
+                    },
+                  ],
+                },
+                run: {
+                  kind: "conversation" as const,
+                  program: "pi",
+                  sessionFile: `/state/${id}.jsonl`,
+                  summary: {
+                    status: "exited" as const,
+                    revision: 1,
+                    epoch: 1,
+                    pendingRequests: 0,
+                  },
+                  archivedBoards: {
+                    history: {
+                      name: "History",
+                      revision: 1,
+                      shapes: [],
+                    },
+                  },
+                },
+              },
+            }
+          : entry,
+      ),
+    }))
+
+    await host.userVerbs().delete(id)
+
+    expect(writer.current().archived).toEqual([])
+    expect(cleaned).toEqual([{ id, sessionFile: `/state/${id}.jsonl` }])
+    await writer.close()
+  })
+
+  test("delete refuses live, unknown, and another context's archived session", async () => {
+    const { writer, host } = await openWorld()
+    const live = await host.verbsFor("workers").spawn({
+      displayName: "Still here",
+      launch: { executable: "sh" },
+    })
+    await expect(host.userVerbs().delete(live.id)).rejects.toThrow(
+      `The session "${live.id}" is not archived; archive it first, or kill it.`,
+    )
+    await expect(host.userVerbs().delete("sess-missing")).rejects.toThrow(
+      'The session "sess-missing" is not in the archive.',
+    )
+    await host.verbsFor("workers").archive(live.id)
+    await expect(host.verbsFor("planner").delete(live.id)).rejects.toThrow(
+      /belongs to "workers".*context deletes only its own archived sessions/,
+    )
+    expect(writer.current().archived).toHaveLength(1)
+    await writer.close()
+  })
+
+  test("deleteArchived commits every permitted deletion once and counts skips", async () => {
+    const { writer, host } = await openWorld()
+    for (const [contextId, displayName] of [
+      ["workers", "Owned archive"],
+      ["planner", "Foreign archive"],
+    ] as const) {
+      const { id } = await host.verbsFor(contextId).spawn({
+        displayName,
+        launch: { executable: "sh" },
+      })
+      await host.userVerbs().archive(id)
+    }
+    const collision = await host.verbsFor("workers").spawn({
+      displayName: "Live collision",
+      launch: { executable: "sh" },
+    })
+    await writer.write((document) => ({
+      ...document,
+      archived: [
+        ...document.archived,
+        {
+          contextId: "workers",
+          session: {
+            ...sessionsOf(writer, "workers").find(
+              (session) => session.id === collision.id,
+            )!,
+            alive: false,
+          },
+        },
+      ],
+    }))
+    const before = writer.current().revision
+
+    await expect(host.verbsFor("workers").deleteArchived()).resolves.toEqual({
+      deleted: 1,
+      skipped: 2,
+    })
+
+    expect(writer.current().revision).toBe(before + 1)
+    expect(writer.current().archived.map((entry) => entry.session.displayName)).toEqual([
+      "Foreign archive",
+      "Live collision",
+    ])
+    await writer.close()
+  })
 })
 
 describe("the arc-B review pins", () => {

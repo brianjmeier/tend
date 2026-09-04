@@ -40,7 +40,7 @@ import type {
   UploadedFile,
 } from "../tend/index"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../wire-vocabulary"
-import { mkdir, readFile, stat } from "node:fs/promises"
+import { mkdir, readFile, stat, unlink } from "node:fs/promises"
 import { createReadStream } from "node:fs"
 import { createInterface } from "node:readline"
 import { dirname, join, resolve } from "node:path"
@@ -392,6 +392,8 @@ export type ConversationHost = {
    *  custody, where kill removes the record and this keeps it whole. A
    *  resting conversation is a no-op. */
   rest(id: string): Promise<void>
+  /** Permanently remove the durable resources retained by archive. */
+  deleteArchived(id: string, sessionFile: string): Promise<void>
   prompt(
     id: string,
     input: {
@@ -1168,6 +1170,33 @@ export const createConversationHost = (options: {
       await writeSummary(entry, false)
     })
 
+  const deleteArchived = async (
+    id: string,
+    sessionFile: string,
+  ): Promise<void> =>
+    withGate(id, async () => {
+      broadcast(id, { type: "end" })
+      subscribers.delete(id)
+      const transcriptCleanup =
+        resolve(dirname(sessionFile)) === resolve(conversationsDirectory)
+          ? unlink(sessionFile).catch((error: NodeJS.ErrnoException) => {
+              if (error.code !== "ENOENT") throw error
+            })
+          : Promise.reject(
+              new Error(
+                `The archived transcript for "${id}" is outside Tend's conversation store.`,
+              ),
+            )
+      const cleanup = await Promise.allSettled([
+        transcriptCleanup,
+        machineFiles.releaseSession(id),
+      ])
+      const failure = cleanup.find(
+        (result): result is PromiseRejectedResult => result.status === "rejected",
+      )
+      if (failure !== undefined) throw failure.reason
+    })
+
   const revive = async (id: string): Promise<void> =>
     withGate(id, async () => {
       if (stopped) speakably("The daemon is stopping.")
@@ -1810,6 +1839,7 @@ export const createConversationHost = (options: {
     kill,
     revive,
     rest,
+    deleteArchived,
     prompt,
     draft,
     fork,

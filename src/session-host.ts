@@ -191,6 +191,8 @@ export type UserSessionVerbs = {
   move(id: string, contextId: string): Promise<void>
   archive(id: string): Promise<void>
   restore(id: string): Promise<void>
+  delete(id: string): Promise<void>
+  deleteArchived(): Promise<{ deleted: number; skipped: number }>
   rename(id: string, displayName: string): Promise<void>
   /** The user's card draw lands in the context slot (§5). */
   draw(id: string, card: unknown): Promise<void>
@@ -295,6 +297,8 @@ export type ConversationCustody = {
   revive(id: string): Promise<void>
   /** Archive's half: stop the child, keep the record, mark it resting. */
   rest(id: string): Promise<void>
+  /** Permanent archive cleanup: transcript and per-session attachments. */
+  deleteArchived(id: string, sessionFile: string): Promise<void>
   prompt(
     id: string,
     input: {
@@ -2265,6 +2269,159 @@ export const createSessionHost = (options: {
     })
   }
 
+  const liveSessionIn = (
+    document: StateDocument,
+    id: string,
+  ): SessionRecord | undefined => {
+    for (const context of document.contexts) {
+      const session = context.sessions.find((candidate) => candidate.id === id)
+      if (session !== undefined) return session
+    }
+    return undefined
+  }
+
+  const cleanupDeletedArchive = async (session: SessionRecord): Promise<void> => {
+    if (session.run?.kind !== "conversation") return
+    await conversationsOr()
+      .deleteArchived(session.id, session.run.sessionFile)
+      .catch((error: unknown) => {
+        /* The archive deletion is already durable. A failed file cleanup is
+           not retryable through this verb; report it without disguising the
+           committed state change as a refusal. */
+        console.error(
+          `[tend] resource cleanup for deleted archive "${session.id}" failed:`,
+          error,
+        )
+      })
+  }
+
+  const deleteSession = async (
+    id: string,
+    withinContextId?: string,
+    lease?: MutationLease,
+  ): Promise<void> => {
+    const snapshot = writer.current()
+    if (liveSessionIn(snapshot, id) !== undefined) {
+      speakably(
+        `The session "${id}" is not archived; archive it first, or kill it.`,
+      )
+    }
+    const entry = snapshot.archived.find(
+      (candidate) => candidate.session.id === id,
+    )
+    if (entry === undefined) {
+      speakably(`The session "${id}" is not in the archive.`)
+    }
+    requireOwnership(
+      id,
+      entry.contextId,
+      withinContextId,
+      "a context deletes only its own archived sessions",
+    )
+    if (entry.session.run?.kind === "conversation") conversationsOr()
+    const expectedToken = entry.session.token
+
+    await writer.write((document: StateDocument) => {
+      lease?.assertLive()
+      if (liveSessionIn(document, id) !== undefined) {
+        speakably(
+          `The session "${id}" is not archived; archive it first, or kill it.`,
+        )
+      }
+      const committed = document.archived.find(
+        (candidate) =>
+          candidate.session.id === id &&
+          candidate.session.token === expectedToken,
+      )
+      if (committed === undefined) {
+        speakably(`The session "${id}" is not in the archive.`)
+      }
+      requireOwnership(
+        id,
+        committed.contextId,
+        withinContextId,
+        "a context deletes only its own archived sessions",
+      )
+      return {
+        ...document,
+        archived: document.archived.filter(
+          (candidate) => candidate !== committed,
+        ),
+      }
+    })
+    await cleanupDeletedArchive(entry.session)
+    pruneAdapterRegistry()
+  }
+
+  const deleteArchivedSessions = async (
+    withinContextId?: string,
+    lease?: MutationLease,
+  ): Promise<{ deleted: number; skipped: number }> => {
+    const snapshot = writer.current()
+    const liveIds = new Set(
+      snapshot.contexts.flatMap((context) =>
+        context.sessions.map((session) => session.id),
+      ),
+    )
+    const deletable = snapshot.archived.filter(
+      (entry) =>
+        !liveIds.has(entry.session.id) &&
+        (withinContextId === undefined || entry.contextId === withinContextId) &&
+        (entry.session.run?.kind !== "conversation" ||
+          conversationCustody !== undefined),
+    )
+    const selected = new Set(
+      deletable.map(
+        (entry) =>
+          `${entry.contextId}\u0000${entry.session.id}\u0000${entry.session.token}`,
+      ),
+    )
+    const committed = await writer.write((document: StateDocument) => {
+      lease?.assertLive()
+      const standingIds = new Set(
+        document.contexts.flatMap((context) =>
+          context.sessions.map((session) => session.id),
+        ),
+      )
+      return {
+        ...document,
+        archived: document.archived.filter(
+          (entry) =>
+            standingIds.has(entry.session.id) ||
+            !selected.has(
+              `${entry.contextId}\u0000${entry.session.id}\u0000${entry.session.token}`,
+            ),
+        ),
+      }
+    })
+    const committedArchive = new Set(
+      committed.archived.map(
+        (entry) =>
+          `${entry.contextId}\u0000${entry.session.id}\u0000${entry.session.token}`,
+      ),
+    )
+    const committedLiveIds = new Set(
+      committed.contexts.flatMap((context) =>
+        context.sessions.map((session) => session.id),
+      ),
+    )
+    const deleted = deletable.filter(
+      (entry) =>
+        !committedLiveIds.has(entry.session.id) &&
+        !committedArchive.has(
+          `${entry.contextId}\u0000${entry.session.id}\u0000${entry.session.token}`,
+        ),
+    )
+    await Promise.all(
+      deleted.map((entry) => cleanupDeletedArchive(entry.session)),
+    )
+    pruneAdapterRegistry()
+    return {
+      deleted: deleted.length,
+      skipped: snapshot.archived.length - deleted.length,
+    }
+  }
+
   const renameSession = async (
     id: string,
     displayName: string,
@@ -2570,6 +2727,8 @@ export const createSessionHost = (options: {
         moveSession(id, targetContextId, contextId, lease),
       archive: (id) => archiveSession(id, contextId, lease),
       restore: (id) => restoreSession(id, contextId, lease),
+      delete: (id) => deleteSession(id, contextId, lease),
+      deleteArchived: () => deleteArchivedSessions(contextId, lease),
       rename: (id, displayName) =>
         renameSession(id, displayName, contextId, lease),
       draw: (id, card) =>
@@ -2590,6 +2749,8 @@ export const createSessionHost = (options: {
       move: (id, contextId) => moveSession(id, contextId),
       archive: (id) => archiveSession(id),
       restore: (id) => restoreSession(id),
+      delete: (id) => deleteSession(id),
+      deleteArchived: () => deleteArchivedSessions(),
       rename: (id, displayName) => renameSession(id, displayName),
       draw: (id, card) => drawCard(id, card, "context"),
       prompt: (input) => conversationPrompt(input),

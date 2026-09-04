@@ -199,6 +199,36 @@ describe("the user's session procedures", () => {
     await writer.close()
   })
 
+  test("delete and deleteArchived round-trip archived sessions through the table", async () => {
+    const { writer, procedures } = await openWorld()
+    const spawnArchived = async (displayName: string): Promise<string> => {
+      const spawned = (await procedures["sessions.spawn"]({
+        contextId: "workers",
+        displayName,
+        launch: { executable: "sh" },
+      })) as { id: string }
+      await procedures["sessions.archive"]({ id: spawned.id })
+      return spawned.id
+    }
+    const first = await spawnArchived("First archive")
+    await procedures["sessions.delete"]({ id: first })
+    expect(writer.current().archived).toEqual([])
+
+    await spawnArchived("Second archive")
+    await spawnArchived("Third archive")
+    await expect(procedures["sessions.deleteArchived"]({})).resolves.toEqual({
+      deleted: 2,
+      skipped: 0,
+    })
+    expect(writer.current().archived).toEqual([])
+    await expect(
+      procedures["sessions.deleteArchived"]({ id: "not-input" }),
+    ).rejects.toThrow(
+      "sessions.deleteArchived takes no input; call it with {}.",
+    )
+    await writer.close()
+  })
+
   test("sessions.draft carries the exact replacement to conversation custody", async () => {
     const { writer, procedures, drafts } = await openWorld()
     await writer.write((document) => ({

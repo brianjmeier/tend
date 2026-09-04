@@ -225,6 +225,45 @@ const decodeArchived = (
   return { sessions: value.sessions, unreachable }
 }
 
+type DeleteArchivedAnswer = {
+  deleted: number
+  skipped: number
+  unreachable: { machineId: string; detail: string }[]
+}
+
+const decodeDeleteArchived = (value: unknown): DeleteArchivedAnswer => {
+  if (
+    !isRecord(value) ||
+    !Number.isSafeInteger(value.deleted) ||
+    (value.deleted as number) < 0 ||
+    !Number.isSafeInteger(value.skipped) ||
+    (value.skipped as number) < 0 ||
+    (value.unreachable !== undefined && !Array.isArray(value.unreachable)) ||
+    Object.keys(value).some(
+      (key) => !["deleted", "skipped", "unreachable"].includes(key),
+    )
+  ) {
+    throw new Error("The remote archive deletion response was refused.")
+  }
+  const unreachable = (value.unreachable ?? []) as unknown[]
+  if (
+    unreachable.some(
+      (entry) =>
+        !isRecord(entry) ||
+        !hasExactKeys(entry, ["machineId", "detail"]) ||
+        typeof entry.machineId !== "string" ||
+        typeof entry.detail !== "string",
+    )
+  ) {
+    throw new Error("The remote archive deletion response was refused.")
+  }
+  return {
+    deleted: value.deleted as number,
+    skipped: value.skipped as number,
+    unreachable: unreachable as DeleteArchivedAnswer["unreachable"],
+  }
+}
+
 const decodeList = (
   value: unknown,
   key: "sessions" | "tools",
@@ -746,9 +785,10 @@ export const createRemoteProcedureRouter = (options: {
       collectArchived!(input, execution, true)
   }
 
-  const localRestore = options.local["sessions.restore"]
-  if (localRestore !== undefined) {
-    procedures["sessions.restore"] = async (input, execution) => {
+  for (const name of ["sessions.restore", "sessions.delete"] as const) {
+    const localArchiveVerb = options.local[name]
+    if (localArchiveVerb === undefined) continue
+    procedures[name] = async (input, execution) => {
       const sessionId = sessionIdOf(input)
       if (sessionId !== undefined && collectArchived !== undefined) {
         await collectArchived({}, undefined, true)
@@ -779,10 +819,64 @@ export const createRemoteProcedureRouter = (options: {
               client: options.remote.clientForMachine(machineId),
             }
       return target === undefined
-        ? localRestore(input, execution)
-        : callRemote(target, "sessions.restore", input, execution, {
-            deadlineMs: LIFECYCLE_FORWARD_DEADLINE_MS,
-          })
+        ? localArchiveVerb(input, execution)
+        : callRemote(
+            target,
+            name,
+            input,
+            execution,
+            name === "sessions.restore"
+              ? { deadlineMs: LIFECYCLE_FORWARD_DEADLINE_MS }
+              : undefined,
+          )
+    }
+  }
+
+  const localDeleteArchived = options.local["sessions.deleteArchived"]
+  if (localDeleteArchived !== undefined) {
+    procedures["sessions.deleteArchived"] = async (input, execution) => {
+      if (execution?.caller?.kind === "agent") {
+        return localDeleteArchived(input, execution)
+      }
+      const machineIds = options.remote
+        .machineIds()
+        .sort((left, right) => left.localeCompare(right))
+      const answers = await settleInOrder([
+        Promise.resolve(localDeleteArchived(input, execution)).then(
+          decodeDeleteArchived,
+        ),
+        ...machineIds.map(async (machineId): Promise<DeleteArchivedAnswer> => {
+          const client = options.remote.clientForMachine(machineId)
+          try {
+            if (client === undefined) throw new MachineUnavailable({ machineId })
+            return decodeDeleteArchived(
+              await callRemote(
+                { machineId, client },
+                "sessions.deleteArchived",
+                input,
+                execution,
+              ),
+            )
+          } catch (error) {
+            if (!isMachineUnavailable(error, machineId)) throw error
+            return {
+              deleted: 0,
+              skipped: 0,
+              unreachable: [
+                { machineId, detail: (error as MachineUnavailable).message },
+              ],
+            }
+          }
+        }),
+      ])
+      return answers.reduce<DeleteArchivedAnswer>(
+        (total, answer) => ({
+          deleted: total.deleted + answer.deleted,
+          skipped: total.skipped + answer.skipped,
+          unreachable: [...total.unreachable, ...answer.unreachable],
+        }),
+        { deleted: 0, skipped: 0, unreachable: [] },
+      )
     }
   }
 

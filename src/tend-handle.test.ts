@@ -25,6 +25,8 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     draw: refuse,
     archive: refuse,
     restore: refuse,
+    delete: refuse,
+    deleteArchived: refuse,
     rename: refuse,
     send: refuse,
     messages: refuse,
@@ -551,6 +553,8 @@ describe("session verbs before sessions land", () => {
     await expect(tend.sessions.revive("s")).rejects.toThrow(/not built/)
     await expect(tend.sessions.move("s", "c")).rejects.toThrow(/not built/)
     await expect(tend.sessions.draw("s", {})).rejects.toThrow(/not built/)
+    await expect(tend.sessions.delete("s")).rejects.toThrow(/not built/)
+    await expect(tend.sessions.deleteArchived()).rejects.toThrow(/not built/)
     await expect(tend.sessions.send({ id: "s", body: "hi" })).rejects.toThrow(
       /not built/,
     )
