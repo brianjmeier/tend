@@ -9,7 +9,7 @@
 import "../test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor, within, type RenderResult } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } from "@testing-library/react"
 
 import { TendApp } from "../App"
 import { readBoardPreferences, reloadBoardPreferences } from "../board-preferences"
@@ -205,6 +205,34 @@ describe("the sidebar and the panes", () => {
     fireEvent.keyDown(view.getByRole("combobox", { name: "Jump to" }), { key: "Enter" })
     await waitFor(() => expect(tabIds(view)).toEqual(["workers", "s:w2"]))
     expect(view.queryByRole("tab", { name: /New tab/ })).toBeNull()
+  })
+
+  test("a printed shortcut inside ⌘K selects, scrolls to, and clicks its row before the palette closes", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+
+    fireEvent.keyDown(window, { key: "k", metaKey: true })
+    const settings = document.getElementById("palette-settings")
+    if (settings === null) throw new Error("Missing Settings palette row")
+    let scrolled = false
+    let clickedWhileSelected = false
+    settings.scrollIntoView = () => {
+      scrolled = true
+    }
+    settings.addEventListener("click", () => {
+      clickedWhileSelected = settings.getAttribute("aria-selected") === "true"
+    })
+
+    fireEvent.keyDown(view.getByRole("combobox", { name: "Jump to" }), { key: ",", metaKey: true })
+
+    expect(settings.getAttribute("aria-selected")).toBe("true")
+    expect(scrolled).toBe(true)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(view.queryByRole("dialog", { name: "Jump to" }) === null).toBe(true)
+    expect(clickedWhileSelected).toBe(true)
+    expect(tabIds(view)).toContain("p:settings")
   })
 
   test("the pane's ⋯ menu takes a click: Close others, then Close pane", async () => {

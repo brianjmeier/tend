@@ -1,3 +1,5 @@
+import "../test-dom"
+
 import { describe, expect, test } from "bun:test"
 
 import { escapesOwnedSurface, shellCommandOf, type KeyFacts, ownsLetters} from "./keys"

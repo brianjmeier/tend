@@ -4,11 +4,19 @@
  * from `palette-index.ts`; what a row does is the shell's.
  */
 
-import { useEffect, useState, type KeyboardEvent } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 
 import { Kbd, Palette } from "../kit"
 import { useScreen } from "../screen"
 import type { PaletteEntry, PaletteSectionModel } from "./palette-index"
+
+const shortcutHint = (event: KeyboardEvent<HTMLInputElement>): string | null => {
+  if ((!event.metaKey && !event.ctrlKey) || event.altKey) return null
+  /* Shift+\\ is reported as | on the common layouts, while the printed
+     shortcut names the physical key. */
+  const key = event.key === "|" ? "\\" : event.key.length === 1 ? event.key.toUpperCase() : event.key
+  return `⌘${event.shiftKey ? "⇧" : ""}${key}`
+}
 
 export function CommandPalette({
   query,
@@ -24,10 +32,24 @@ export function CommandPalette({
   readonly onClose: () => void
 }) {
   const [cursor, setCursor] = useState(0)
+  const activationFrame = useRef<number | null>(null)
   const phone = useScreen().kind === "phone"
   const flat = sections.flatMap((section) => section.rows)
   const selected = flat.length === 0 ? -1 : Math.min(cursor, flat.length - 1)
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault()
+      event.stopPropagation()
+      onClose()
+      return
+    }
+    /* A shortcut gets one selected, scrolled frame before its actual row
+       click. While that click is pending, no second key can run it twice. */
+    if (activationFrame.current !== null) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()
       if (flat.length === 0) return
@@ -41,12 +63,30 @@ export function CommandPalette({
       if (entry !== undefined) onRun(entry, event.metaKey || event.ctrlKey)
       return
     }
-    if (event.key === "Escape") {
+    const hint = shortcutHint(event)
+    const index = hint === null ? -1 : flat.findIndex((entry) => entry.kbd === hint)
+    const entry = flat[index]
+    if (entry !== undefined) {
       event.preventDefault()
       event.stopPropagation()
-      onClose()
+      const row = document.getElementById(`palette-${entry.id}`)
+      if (row === null) return
+      setCursor(index)
+      row.scrollIntoView?.({ block: "nearest" })
+      activationFrame.current = window.requestAnimationFrame(() => {
+        activationFrame.current = window.requestAnimationFrame(() => {
+          activationFrame.current = null
+          if (row.isConnected) row.click()
+        })
+      })
     }
   }
+  useEffect(
+    () => () => {
+      if (activationFrame.current !== null) window.cancelAnimationFrame(activationFrame.current)
+    },
+    [],
+  )
   /* The selected row stays in view as ↑↓ walk a long list. */
   useEffect(() => {
     const entry = flat[selected]
