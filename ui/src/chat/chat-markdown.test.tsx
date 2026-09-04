@@ -91,6 +91,12 @@ describe("markdown links", () => {
     ])
   })
 
+  test("a file link without a native port is inert, never a browser navigation", () => {
+    installMachineFileLinkPort()
+    const view = render(<Markdown text="[notes](/home/brian/notes.md:12)" machine={{ id: "local" }} />)
+    expect(fireEvent.click(view.getByRole("link", { name: "notes" }))).toBe(false)
+  })
+
   test("does not open an app route or an unsafe scheme as a machine file", () => {
     const web: string[] = []
     const files: unknown[] = []

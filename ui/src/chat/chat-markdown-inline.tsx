@@ -59,8 +59,12 @@ export const renderMarkdownInline = (
           rel="noreferrer noopener"
           className="text-accent-text hover:underline"
           onClick={(event) => {
-            if (link.file !== null && openMachineFileLink(link.file)) {
+            if (link.file !== null) {
+              /* A file link is the shell's to open, never the browser's: a
+                 renderer without a native port (the phone, the harness)
+                 leaves the click inert instead of navigating to the path. */
               event.preventDefault()
+              openMachineFileLink(link.file)
               return
             }
             /* The anchor's resolved href, not the authored text: the shell

@@ -24,7 +24,7 @@ export const installMachineFileLinkPort = (
 }
 
 /** Hands a parsed file target to the native shell. A browser-only renderer
- *  has no local OS/editor to hand it to, so the anchor keeps its own action. */
+ *  has no local OS/editor to hand it to; the caller keeps the click inert. */
 export const openMachineFileLink = (target: MachineFileLinkTarget): boolean => {
   if (installed === undefined) return false
   installed.open(target).catch((failure: unknown) => {
