@@ -1,3 +1,4 @@
+import type { ReplacementRejection, ReplacementRejectionReason } from "./context-source-journal-format"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 /**
  * Hosting (§2): a daemon discovering, running, supervising, and
@@ -201,6 +202,15 @@ export type PreparedContextCreate = {
       readonly reservation: { readonly owner: SourcePublicationOwner; readonly handle: SourcePublicationReservation } }
 )
 
+export type ContextReplacementResult = ContextReloadReceipt | ReplacementRejection
+export type ContextReplacementPreflight = {
+  readonly directoryName: string
+  readonly expectedContextId: string
+  readonly expectedSourceDigest: string
+  readonly expectedParentIdentity: SourceDirectoryIdentity
+  readonly filesystem: ContextSourceFilesystem
+}
+
 /** Internal replacement admission; source custody and recovery remain with the caller. */
 export type PreparedContextReplacement = Omit<PreparedContextCreate, "reservation" | "publishedSource" | "publishSource"> & {
   readonly reservation: { readonly owner: SourcePublicationOwner; readonly handle: SourcePublicationReservation }
@@ -328,7 +338,9 @@ export type ContextHost = {
   /** The owning journal must reconcile evidence before releasing its exclusion. */
   releaseSourcePublication(owner: SourcePublicationOwner, reservation: SourcePublicationReservation): Promise<void>
   installPreparedCreate(input: PreparedContextCreate): Promise<ContextReloadReceipt>
-  installPreparedReplacement(input: PreparedContextReplacement): Promise<ContextReloadReceipt>
+  reconcileReleasedSource(directoryName: string): Promise<void>
+  preflightReplacement(input: ContextReplacementPreflight): Promise<{ readonly status: "ready" } | ReplacementRejection>
+  installPreparedReplacement(input: PreparedContextReplacement): Promise<ContextReplacementResult>
   /** Publish the network-free local/durable world, then keep the first remote
    *  convergence pass owned in the background. The daemon awaits only this
    *  milestone before opening its wire. */
@@ -2349,7 +2361,36 @@ export const startContextHosting = (options: {
     })
   }
 
-  const installPreparedReplacement = async (input: PreparedContextReplacement): Promise<ContextReloadReceipt> => {
+  const reconcileReleasedSource = async (directoryName: string): Promise<void> => {
+    if (!isValidDirectoryName(directoryName)) throw new Error("The source directory is invalid.")
+    return admitHosting(async () => {
+      assertHostingOpen()
+      if (sourceReservations.has(directoryName) || directories.get(directoryName)?.activation) return
+      await pass("local")
+    })
+  }
+  const preflightReplacement = async (input: ContextReplacementPreflight): Promise<{ readonly status: "ready" } | ReplacementRejection> => {
+    const { directoryName, expectedContextId, expectedSourceDigest, filesystem } = input
+    const parentIdentity = { ...input.expectedParentIdentity }
+    return admitHosting(async () => {
+      assertHostingOpen()
+      if (machineId !== "local" || !isValidDirectoryName(directoryName) ||
+          !/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(expectedContextId) || !/^[0-9a-f]{64}$/.test(expectedSourceDigest)) throw new Error("The replacement preflight is invalid.")
+      if (sourceReservations.has(directoryName)) throw new Error("The source destination is already reserved.")
+      if (directories.get(directoryName)?.activation?.config.id !== expectedContextId) return { status: "rejected", reason: "expected-context" }
+      if (options.remoteContexts?.ownershipForSource(directoryName) !== undefined || durableOwnershipClaims.some(claim => claim.sourceName === directoryName)) return { status: "rejected", reason: "ownership" }
+      const parent = filesystem.openRoot(realpathSync(contextsRoot))
+      try {
+        if (!sameIdentity(filesystem.identity(parent), parentIdentity)) throw new Error("The replacement destination root changed.")
+        const directory = filesystem.openDirectory(parent, directoryName)
+        try {
+          if (filesystem.inspectTree(directory).source.sourceDigest !== expectedSourceDigest) return { status: "rejected", reason: "expected-source" }
+        } finally { directory.close() }
+      } finally { parent.close() }
+      return { status: "ready" }
+    })
+  }
+  const installPreparedReplacement = async (input: PreparedContextReplacement): Promise<ContextReplacementResult> => {
     const { directoryName, filesystem, expectedContextId, preparedDirectory, publishSource, requestKey } = input
     const source = decodeCapturedContextSource(input.source)
     const expected = structuredClone(input.expectedSource)
@@ -2366,6 +2407,13 @@ export const startContextHosting = (options: {
       oldSource.sourceDigest, expected.directories, parentIdentity.device, parentIdentity.inode, source.sourceDigest,
       generation.config.id, generation.buildId, generation.fingerprints.whole, generation.fingerprints.activation])
     const refuse = (detail: string): never => { throw new Error(`The prepared context cannot be replaced: ${detail}.`) }
+    let canReject = false
+    let refusal: { error: Error; reason: ReplacementRejectionReason } | undefined
+    const reject = (reason: ReplacementRejectionReason, detail: string): never => {
+      if (!canReject) return refuse(detail)
+      refusal = { error: new Error(detail), reason }
+      throw refusal.error
+    }
     return admitHosting(async () => {
       assertHostingOpen()
       if (machineId !== "local" || generation.config.machine.transport !== "local") refuse("only local replacement is supported")
@@ -2388,6 +2436,7 @@ export const startContextHosting = (options: {
         retainedReceipt = { fingerprint: result.fingerprint, revision: result.revision }
         if (recovery === undefined) return retainedReceipt
       }
+      canReject = prior === undefined && recovery?.layout !== "exchanged"
       const priorState = directories.get(directoryName)
       const existing: DirectoryState = priorState ?? { name: directoryName,
         directory: join(realpathSync(contextsRoot), directoryName), entryPath: join(realpathSync(contextsRoot), directoryName, CONTEXT_ENTRY_FILENAME), pinInspected: true }
@@ -2395,13 +2444,13 @@ export const startContextHosting = (options: {
       if (oldActivation?.config.id !== expectedContextId &&
           !(recovery !== undefined && retainedReceipt !== undefined && oldActivation?.config.id === generation.config.id &&
             oldActivation.versionFingerprint === generation.fingerprints.whole)) {
-        if (recovery === undefined || oldActivation !== undefined) refuse("the expected context is not active here")
+        if (recovery === undefined || oldActivation !== undefined) reject("expected-context", "the expected context is not active here")
       }
       if (recovery !== undefined && oldActivation === undefined && retainedReceipt === undefined) {
         const inspected = await readContextPin({ stateDirectory, directoryName })
         if (!("pin" in inspected)) return refuse("recovery has no prior activated pin or retained witness")
         const config = await loadContextBundle({ bundlePath: inspected.pin.contextPath })
-        if (config.machine.transport !== "local" || config.id !== expectedContextId) refuse("the prior activated pin does not match the expected context")
+        if (config.machine.transport !== "local" || config.id !== expectedContextId) reject("expected-context", "the prior activated pin does not match the expected context")
       }
       let inserted = false
       const assertClaims = () => {
@@ -2409,10 +2458,10 @@ export const startContextHosting = (options: {
         if (sourceReservations.get(directoryName) !== held || directories.get(directoryName) !== (inserted ? existing : priorState) ||
             existing.activation !== oldActivation) refuse("the active owner changed")
         if (options.remoteContexts?.ownershipForSource(directoryName) !== undefined ||
-            durableOwnershipClaims.some(claim => claim.sourceName === directoryName)) refuse("the destination has remote custody")
+            durableOwnershipClaims.some(claim => claim.sourceName === directoryName)) reject("ownership", "the destination has remote custody")
         const claims = collectClaims({ sourceName: directoryName, contextId: generation.config.id })
         for (const id of new Set([expectedContextId, generation.config.id])) {
-          if ([...(claims.get(id) ?? [])].some(name => name !== directoryName)) throw new Error(duplicateContextMessage(id))
+          if ([...(claims.get(id) ?? [])].some(name => name !== directoryName)) reject("ownership", duplicateContextMessage(id))
         }
       }
       const exchanged = recovery?.layout === "exchanged"
@@ -2463,6 +2512,7 @@ export const startContextHosting = (options: {
       assertClaims()
       assertPrepared()
       inspectCanonical(canonicalRecord, canonicalSource)
+      canReject = false
       if (oldActivation?.versionFingerprint === actual.whole && oldActivation.config.id === generation.config.id &&
           (recovery !== undefined || oldSource.sourceDigest === source.sourceDigest)) {
         if (recovery !== undefined) {
@@ -2518,6 +2568,9 @@ export const startContextHosting = (options: {
         // the retained witness. The reservation stays with the recovery owner.
         throw error
       } finally { installingReservedSource = undefined }
+    }).catch(error => {
+      if (refusal && error === refusal.error) return { status: "rejected" as const, reason: refusal.reason }
+      throw error
     })
   }
 
@@ -2527,6 +2580,8 @@ export const startContextHosting = (options: {
     releaseSourcePublication,
     installPreparedCreate,
     installPreparedReplacement,
+    preflightReplacement,
+    reconcileReleasedSource,
     reconcileBeforeServing,
     startPolling,
     tick,

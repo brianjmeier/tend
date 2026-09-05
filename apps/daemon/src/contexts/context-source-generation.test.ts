@@ -721,6 +721,7 @@ test("prepared replacement keeps the old whole pair callable until the accepted 
   expect(contextRecord(setup.writer)?.view?.fingerprint).toBe(setup.oldReceipt.fingerprint)
   gate.released.resolve()
   const receipt = await pending
+  if ("status" in receipt) throw new Error(receipt.reason)
   expect(setup.exchanges()).toBe(1)
   expect(await activeTitle(setup.host)).toBe("Replacement")
   expect(setup.host.views.get("generation", receipt.fingerprint)).toBe(builtSource(setup.preparedReplacement))
@@ -796,6 +797,7 @@ test("prepared view-only replacement preserves the running controller closure", 
   expect((globalThis as Record<string, unknown>)[key]).toBe(2)
   const before = await setup.host.invokeAction("generation", "version", {})
   const receipt = await setup.host.installPreparedReplacement(setup.replacement)
+  if ("status" in receipt) throw new Error(receipt.reason)
   expect(await setup.host.invokeAction("generation", "version", {})).toEqual(before)
   expect(setup.host.views.get("generation", receipt.fingerprint)).toBe(builtSource(setup.preparedReplacement))
   delete (globalThis as Record<string, unknown>)[key]
@@ -806,6 +808,7 @@ test("an authored action can replace its own activation without waiting for its 
   const self = controller.replace("async run() { return { title, loadedFrom: import.meta.url } }", `async run(tend) { return await tend.contexts.load({ requestId: "self", source: { machine: "local", directory: "/unused" }, destinationName: "destination", operation: { kind: "create" } }) }`)
   setup = await replacementWorld(undefined, { loadContext: async () => {
     const receipt = await setup.host.installPreparedReplacement(setup.replacement)
+    if ("status" in receipt) throw new Error(receipt.reason)
     return { requestId: "self", contextId: "generation", sourceDigest: setup.replacement.source.sourceDigest,
       destinationName: "destination", activation: { machine: "local", ...receipt }, viewStatus: "built" }
   } }, self)
@@ -833,7 +836,7 @@ test("prepared replacement changing ID preserves historical sessions and the old
 test("prepared replacement refuses a competing directory and preserves both source trees", async () => {
   const setup = await replacementWorld({ ...sourceFiles, "tend.context.ts": controller.replace('id: "generation"', 'id: "competing"') })
   await materialize(join(setup.paths.contextsRoot, "competitor"), setup.replacement.source)
-  await expect(setup.host.installPreparedReplacement(setup.replacement)).rejects.toThrow("duplicate declarations")
+  expect(await setup.host.installPreparedReplacement(setup.replacement)).toEqual({ status: "rejected", reason: "ownership" })
   expect(setup.exchanges()).toBe(0)
   expect(await activeTitle(setup.host)).toBe("Captured")
 }, 30_000)
@@ -841,6 +844,7 @@ test("prepared replacement refuses a competing directory and preserves both sour
 test("identical prepared replacement is an accepted no-op with one bound witness", async () => {
   const setup = await replacementWorld({ ...sourceFiles, "tend.view.tsx": view })
   const receipt = await setup.host.installPreparedReplacement(setup.replacement)
+  if ("status" in receipt) throw new Error(receipt.reason)
   expect(receipt.fingerprint).toBe(setup.oldReceipt.fingerprint)
   expect(setup.exchanges()).toBe(0)
   expect(await setup.host.installPreparedReplacement(setup.replacement)).toEqual(receipt)
@@ -896,6 +900,7 @@ test("prepared replacement keeps its accepted witness when pin persistence fails
     const key = JSON.stringify(["context-source-replacement", setup.replacement.requestKey])
     expect(setup.writer.current().retainedInvocations).toContain(key)
     const replay = await setup.host.installPreparedReplacement(setup.replacement)
+    if ("status" in replay) throw new Error(replay.reason)
     expect(replay.fingerprint).toBe(setup.replacement.generation.fingerprints.whole)
     expect(setup.exchanges()).toBe(1)
   } finally { await rm(pins); await rename(saved, pins) }
@@ -929,6 +934,7 @@ test("replacement recovery repairs an accepted document without a runtime handof
   expect((await setup.host.invokeAction("generation", "version", {}) as { title: string }).title).toBe("Captured")
   const acceptedRevision = setup.writer.current().revision
   const receipt = await setup.host.installPreparedReplacement({ ...setup.replacement, recovery: { layout: "exchanged" } })
+  if ("status" in receipt) throw new Error(receipt.reason)
   expect(receipt.revision).toBe(acceptedRevision)
   expect(setup.writer.current().revision).toBeGreaterThan(acceptedRevision)
   expect((await setup.host.invokeAction("generation", "version", {}) as { title: string }).title).toBe("Replacement")
@@ -946,4 +952,33 @@ test("replacement recovery refuses changed displaced source despite a retained a
     await expect(setup.host.installPreparedReplacement({ ...setup.replacement, recovery: { layout: "exchanged" } })).rejects.toThrow("prepared source changed")
     expect(setup.exchanges()).toBe(1)
   } finally { await writeFile(path, '{"title":"Captured"}') }
+}, 30_000)
+
+
+test("replacement preflight rejects mismatched expectations without publication or exclusion", async () => {
+  const setup = await replacementWorld()
+  await setup.host.releaseSourcePublication(setup.replacement.reservation.owner, setup.replacement.reservation.handle)
+  const input = { directoryName: "destination", expectedContextId: "generation", expectedSourceDigest: setup.source.sourceDigest,
+    expectedParentIdentity: setup.input.expectedParentIdentity, filesystem: setup.filesystem }
+  const revision = setup.writer.current().revision
+  expect(await setup.host.preflightReplacement({ ...input, expectedContextId: "wrong" })).toEqual({ status: "rejected", reason: "expected-context" })
+  expect(await setup.host.preflightReplacement({ ...input, expectedSourceDigest: "f".repeat(64) })).toEqual({ status: "rejected", reason: "expected-source" })
+  expect(await setup.host.preflightReplacement(input)).toEqual({ status: "ready" })
+  expect(setup.writer.current().revision).toBe(revision)
+  expect(setup.exchanges()).toBe(0)
+  expect(await activeTitle(setup.host)).toBe("Captured")
+  const handle = await setup.host.reserveSourcePublication(setup.replacement.reservation.owner,
+    { ...publicationClaim(setup, "destination", "generation", "f".repeat(64)), expectedContextId: "generation" })
+  await setup.host.releaseSourcePublication(setup.replacement.reservation.owner, handle)
+}, 30_000)
+
+
+test("accepted no-op recovery cannot turn a later ownership refusal into terminal rejection", async () => {
+  const setup = await replacementWorld({ ...sourceFiles, "tend.view.tsx": view })
+  const receipt = await setup.host.installPreparedReplacement(setup.replacement)
+  if ("status" in receipt) throw new Error(receipt.reason)
+  await materialize(join(setup.paths.contextsRoot, "competitor"), setup.replacement.source)
+  await expect(setup.host.installPreparedReplacement({ ...setup.replacement, recovery: { layout: "unchanged" } })).rejects.toThrow("duplicate declarations")
+  expect(setup.exchanges()).toBe(0)
+  expect(await setup.host.installPreparedReplacement(setup.replacement)).toEqual(receipt)
 }, 30_000)
