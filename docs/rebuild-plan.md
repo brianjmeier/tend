@@ -237,21 +237,33 @@ the canvas or cross the wire.
 catalogued write available to the user and trusted context code; direct agent
 tools omit it. An authored action may expose it under that action's ordinary
 authority. Its input is `{ requestId, source: { machine, directory },
-destinationName, operation: { kind: "create" } }`. The current bounded
-implementation accepts canonical absolute local source directories and creates
-one new directory under the configuration owner's contexts root. Replacement,
-remote source, and SSH execution explicitly refuse; their approved broader
-contract remains CB-02 work.
+destinationName, operation }`. The operation is `{ kind: "create" }` or
+`{ kind: "replace", expectedContextId, expectedSourceDigest }`. The current
+bounded implementation accepts canonical absolute local source directories and
+creates or replaces one directory under the configuration owner's contexts root.
+Replacement requires the expected canonical context identity and source digest;
+the new declaration may return a different identity, while historical sessions
+keep their existing identity and resource facts. An identical active generation
+keeps its running resources. Remote source and SSH execution explicitly refuse;
+their approved broader contract remains CB-02 work.
 
 The daemon captures and retains source bytes before publication, checks the
 canonical destination and context identity through hosting, and returns
 `{ requestId, contextId, sourceDigest, destinationName, activation: { machine,
 fingerprint, revision }, viewStatus }` only after the activation receipt is
 durable. `viewStatus` is `absent`, `built`, or `failed`; it does not attest to
-mounting a view in a client. A pending infrastructure outcome tells the caller
-to retry the same request ID. Retries resolve the original admission before
-reading source again, including across daemon restart. Changed inputs and
-another context's request ID refuse; the user can recover any admission. An
+mounting a view in a client. A failed replacement build or view preserves the
+previous working activation. Fresh replacement expectations are checked through
+hosting before capturing source or admitting a request; an unadmitted request ID
+can be corrected. A
+proven refusal after admission is retained before releasing its reservation,
+while uncertain publication keeps its recovery barrier. A pending infrastructure
+outcome tells the caller to retry the same request ID. Retries resolve the
+original admission before reading source again, including across daemon restart.
+Changed inputs and
+another context's request ID refuse; replacement retries bind both expected-old
+fields. Completed retries return their historical receipt even after a later
+replacement. The user can recover any admission. An
 activation lease is required before admission, after which the daemon owns the
 operation independently of its originating context's retirement.
 
@@ -261,7 +273,7 @@ across all source scopes; capacity refuses new work without eviction. One load
 runs at a time; concurrent calls retry. Boot restores canonical publication
 reservations before discovery can activate an interrupted operation. This local
 slice does not establish a coordinated multi-file authoring snapshot while
-another writer edits the source, remote publication, replacement, or the full
+another writer edits the source, remote publication, or the full
 worker-created-context scenario.
 
 **A draw is yours end to end.** Rendering is user code: your

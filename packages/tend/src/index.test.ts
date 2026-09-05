@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import {
   defineContext,
+  decodeTendToolInput,
   local,
   parseEvery,
   ssh,
@@ -28,6 +29,15 @@ const minimalConfig = () => ({
   id: "pr-babysitters",
   title: "PR Babysitters",
   machine: local({ terminal: fakeTerminal() }),
+})
+
+test("the context-load catalogue validates the expected replacement identity", () => {
+  const input = { requestId: "replace", source: { machine: "local", directory: "/authoring" }, destinationName: "destination",
+    operation: { kind: "replace", expectedContextId: "old-context", expectedSourceDigest: "a".repeat(64) } }
+  expect(decodeTendToolInput("contexts.load", input)).toEqual(input)
+  for (const expectedContextId of ["_invalid", "with space", "a".repeat(81)]) {
+    expect(() => decodeTendToolInput("contexts.load", { ...input, operation: { ...input.operation, expectedContextId } })).toThrow("expectedContextId")
+  }
 })
 
 const managedWork: ManagedWork<number> = {

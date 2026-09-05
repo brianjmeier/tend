@@ -239,7 +239,7 @@ export type ContextLoadInput = {
   requestId: string
   source: { machine: string; directory: string }
   destinationName: string
-  /** Replacement is explicitly refused until its canonical transaction is implemented. */
+  /** Replacement requires the expected canonical source identity and digest. */
   operation: { kind: "create" } | { kind: "replace"; expectedContextId: string; expectedSourceDigest: string }
 }
 
@@ -1015,7 +1015,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "contexts.load",
     kind: "verb",
-    description: "Publish a local context source directory under an explicit destination name and activate it. Reuse requestId for recovery. Replacement and remote loading currently refuse.",
+    description: "Publish a local context source directory under an explicit destination name and activate it. Replacement requires the expected canonical context ID and source digest. Reuse requestId for recovery. Remote loading currently refuses.",
     input: {
       type: "object", additionalProperties: false,
       required: ["requestId", "source", "destinationName", "operation"],
@@ -1027,7 +1027,7 @@ export const TEND_TOOL_DEFINITIONS = [
         destinationName: { type: "string", minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9_-][A-Za-z0-9_.-]*$" },
         operation: { type: "object", additionalProperties: false, required: ["kind"], properties: {
           kind: { type: "string", enum: ["create", "replace"] },
-          expectedContextId: { type: "string", minLength: 1 },
+          expectedContextId: { type: "string", minLength: 1, maxLength: 80, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
           expectedSourceDigest: { type: "string", pattern: "^[0-9a-f]{64}$" },
         } },
       },
