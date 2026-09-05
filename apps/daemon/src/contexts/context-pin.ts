@@ -3,9 +3,8 @@
  *
  * A pin is deliberately only the pair that activation already accepted. It
  * is never watched or treated as a second source of context declarations.
- * The controller bundle is kept as a file for boot to import, never read
- * back into memory here — a restored activation is already pinned, so its
- * bytes have no second consumer.
+ * The controller bundle is kept as a file for boot to import; its exact bytes
+ * come back beside it so hosting can retain them for later view-only reloads.
  */
 
 import { mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
@@ -18,11 +17,27 @@ const PIN_FILENAME = "pin.json"
 const CONTEXT_FILENAME = "context.mjs"
 const VIEW_FILENAME = "view.js"
 
+/** A failed view keeps its builder's diagnostic, bounded so a receipt stays small. */
+export const MAXIMUM_PIN_VIEW_DETAIL_LENGTH = 4096
+
+export type ContextPinView =
+  | { readonly status: "built"; readonly source: string }
+  | { readonly status: "absent" }
+  | { readonly status: "failed"; readonly detail: string }
+
+/** The outcome as the record stores it: built source lives in view.js. */
+type StoredPinView =
+  | { readonly status: "built" }
+  | { readonly status: "absent" }
+  | { readonly status: "failed"; readonly detail: string }
+
 export type ContextPin = {
   fingerprint: string
   activationFingerprint: string
+  /** The bundle file boot imports; `contextSource` is its exact bytes. */
   contextPath: string
-  viewSource: string | null
+  contextSource: Uint8Array
+  view: ContextPinView
 }
 
 export type ContextPinRefusal =
@@ -40,28 +55,31 @@ const decodePin = (value: unknown): {
   buildId: string
   fingerprint: string
   activationFingerprint: string
-  hasView: boolean
+  view: StoredPinView
 } | undefined => {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, [
-      "buildId",
-      "fingerprint",
-      "activationFingerprint",
-      "hasView",
-    ]) ||
     typeof value.buildId !== "string" ||
     !isVersionFingerprint(value.fingerprint) ||
-    !isVersionFingerprint(value.activationFingerprint) ||
-    typeof value.hasView !== "boolean"
+    !isVersionFingerprint(value.activationFingerprint)
   ) {
     return undefined
   }
+  let view: StoredPinView
+  if (hasExactKeys(value, ["buildId", "fingerprint", "activationFingerprint", "hasView"]) && typeof value.hasView === "boolean") {
+    // Legacy receipts never retained failed-view diagnostics.
+    view = { status: value.hasView ? "built" : "absent" }
+  } else if (hasExactKeys(value, ["version", "buildId", "fingerprint", "activationFingerprint", "view"]) && value.version === 2 && isRecord(value.view)) {
+    const raw = value.view
+    if ((raw.status === "built" || raw.status === "absent") && hasExactKeys(raw, ["status"])) view = { status: raw.status }
+    else if (raw.status === "failed" && hasExactKeys(raw, ["status", "detail"]) && typeof raw.detail === "string" && raw.detail.length <= MAXIMUM_PIN_VIEW_DETAIL_LENGTH) view = { status: "failed", detail: raw.detail }
+    else return undefined
+  } else return undefined
   return {
     buildId: value.buildId,
     fingerprint: value.fingerprint,
     activationFingerprint: value.activationFingerprint,
-    hasView: value.hasView,
+    view,
   }
 }
 
@@ -88,14 +106,16 @@ export const readContextPin = async (input: {
   if (decoded === undefined) return { refusal: "invalid" }
   if (decoded.buildId !== TEND_BUILD_ID) return { refusal: "different-build" }
   try {
+    const contextPath = join(directory, CONTEXT_FILENAME)
     return {
       pin: {
         fingerprint: decoded.fingerprint,
         activationFingerprint: decoded.activationFingerprint,
-        contextPath: join(directory, CONTEXT_FILENAME),
-        viewSource: decoded.hasView
-          ? await readFile(join(directory, VIEW_FILENAME), "utf8")
-          : null,
+        contextPath,
+        contextSource: await readFile(contextPath),
+        view: decoded.view.status === "built"
+          ? { status: "built", source: await readFile(join(directory, VIEW_FILENAME), "utf8") }
+          : decoded.view,
       },
     }
   } catch {
@@ -117,25 +137,24 @@ export const writeContextPin = async (input: {
   fingerprint: string
   activationFingerprint: string
   contextSource: Uint8Array
-  viewSource: string | null
+  view: ContextPinView
 }): Promise<void> => {
+  const view: StoredPinView = input.view.status === "built" ? { status: "built" } : input.view
+  const record = { version: 2, buildId: TEND_BUILD_ID, fingerprint: input.fingerprint,
+    activationFingerprint: input.activationFingerprint, view }
+  if (decodePin(record) === undefined) throw new Error("The context pin is invalid.")
   const root = join(input.stateDirectory, PINS_DIRECTORY)
   const target = pinDirectory(input.stateDirectory, input.directoryName)
   const staging = join(root, `.${input.directoryName}-${crypto.randomUUID()}`)
   await mkdir(staging, { recursive: true })
   try {
     await writeFile(join(staging, CONTEXT_FILENAME), input.contextSource)
-    if (input.viewSource !== null) {
-      await writeFile(join(staging, VIEW_FILENAME), input.viewSource)
+    if (input.view.status === "built") {
+      await writeFile(join(staging, VIEW_FILENAME), input.view.source)
     }
     await writeFile(
       join(staging, PIN_FILENAME),
-      JSON.stringify({
-        buildId: TEND_BUILD_ID,
-        fingerprint: input.fingerprint,
-        activationFingerprint: input.activationFingerprint,
-        hasView: input.viewSource !== null,
-      }),
+      JSON.stringify(record),
     )
     await rm(target, { recursive: true, force: true })
     await rename(staging, target)

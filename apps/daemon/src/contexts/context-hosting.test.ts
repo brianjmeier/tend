@@ -84,7 +84,7 @@ const openWorld = async () => {
   return { contextsRoot, stateDirectory, writer, host, sessions }
 }
 
-const openGatedWorld = async () => {
+const openGatedWorld = async (remoteContexts?: Parameters<typeof startContextHosting>[0]["remoteContexts"]) => {
   const root = await mkdtemp(join(tmpdir(), "tend-hosting-queued-"))
   const contextsRoot = join(root, "contexts")
   const stateDirectory = join(root, "state")
@@ -122,6 +122,7 @@ const openGatedWorld = async () => {
     stateDirectory,
     writer,
     pollIntervalMs: 0,
+    remoteContexts,
   })
   running.push({ host, writer })
   return {
@@ -1242,9 +1243,7 @@ describe("the walking skeleton", () => {
       await makeDirectoryFingerprinter(runtime)(alpha)
     ).whole
     const discovering = host.tick()
-    await eventually(() => {
-      expect(host.views.get("alpha", alphaThree)).toBeDefined()
-    })
+    expect(host.views.get("alpha", alphaThree)).toBeUndefined()
 
     held.release()
     await blockingReload
@@ -1259,6 +1258,161 @@ describe("the walking skeleton", () => {
     })
     expect(current.title).toBe("Alpha two")
     expect(current.pendingVersion).toEqual({ fingerprint: alphaThree })
+  })
+
+  test("a retained active identity with no sessions still blocks a differently named declaration", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const original = await writeContextDirectory(contextsRoot, "original", staticContextSource("shared", "Last good"))
+    await host.tick()
+    await writeFile(join(original, "tend.context.ts"), staticContextSource("renamed", "Pending identity"))
+    await host.tick()
+    await writeContextDirectory(contextsRoot, "competitor", staticContextSource("shared", "Competitor"))
+    await host.tick()
+    expect(contextsOf(writer).find(context => context.id === "shared")).toMatchObject({
+      title: "Last good", sessions: [], conditions: [expect.objectContaining({ kind: "duplicate-id" })],
+    })
+    await expect(host.reload("shared")).rejects.toThrow('The context "shared" has duplicate declarations.')
+  })
+
+  test("a failed declaration retains its zero-session last-good identity against a competitor", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const original = await writeContextDirectory(contextsRoot, "original", staticContextSource("shared", "Last good"))
+    await host.tick()
+    await writeFile(join(original, "tend.context.ts"), 'throw new Error("broken source"); export default {}')
+    await writeContextDirectory(contextsRoot, "competitor", staticContextSource("shared", "Competitor"))
+    await host.tick()
+    const shared = contextsOf(writer).find(context => context.id === "shared")!
+    expect(shared.title).toBe("Last good")
+    expect(shared.sessions).toEqual([])
+    expect(shared.conditions.map(condition => condition.kind)).toEqual(["duplicate-id", "reload-failing"])
+  })
+
+  test("pre-wire reconciliation settles when root shutdown precedes the hosting phase", async () => {
+    const { host } = await openGatedWorld()
+    const releaseServices = Promise.withResolvers<void>()
+    runtime.own(() => releaseServices.promise, "services")
+    const disposing = runtime.dispose()
+    let settled = false
+    const reconciliation = host.reconcileBeforeServing().then(() => { settled = true })
+    try {
+      await Bun.sleep(0)
+      expect(settled).toBe(true)
+      await reconciliation
+    } finally {
+      releaseServices.resolve()
+      await disposing
+    }
+  })
+
+  test("root disposal owns a held reconciliation and refuses fresh hosting work", async () => {
+    const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+    let reconciliations = 0
+    const { host } = await openGatedWorld({
+      ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+      syncContext: async () => {}, releaseContext: async () => {}, removeContext: async () => true,
+      setReloadFailure: () => {}, setCollision: () => {},
+      reconcileSources: async () => { reconciliations += 1; entered.resolve(); await release.promise },
+    })
+    const polling = host.tick()
+    await entered.promise
+    let disposed = false
+    const disposing = runtime.dispose().then(() => { disposed = true })
+    await Promise.resolve()
+    try {
+      expect(disposed).toBe(false)
+      await host.tick()
+      await expect(host.releaseMachinePin("late")).rejects.toThrow(/not held/)
+      await expect(host.reload("late")).rejects.toThrow(/not running/)
+    } finally { release.resolve() }
+    await polling
+    await disposing
+    expect(reconciliations).toBe(1)
+  })
+
+  test("a queued local pair is not replaced by a later SSH declaration during claim refresh", async () => {
+    let syncs = 0
+    const { contextsRoot, writer, host, holdNextWrite } = await openGatedWorld({
+      ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+      syncContext: async () => { syncs += 1 }, releaseContext: async () => {}, removeContext: async () => true,
+      setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+    })
+    const alpha = await writeContextDirectory(contextsRoot, "alpha", staticContextSource("alpha", "One"))
+    const blocker = await writeContextDirectory(contextsRoot, "blocker", staticContextSource("blocker", "One"))
+    await host.tick()
+    await writeFile(join(alpha, "tend.context.ts"), staticContextSource("alpha", "Captured local"))
+    await writeFile(join(blocker, "tend.context.ts"), staticContextSource("blocker", "Two"))
+    await host.tick()
+    const fingerprint = contextsOf(writer).find(context => context.id === "alpha")!.pendingVersion!.fingerprint
+    const held = holdNextWrite()
+    const blocking = host.reload("blocker")
+    await held.entered
+    const reload = host.reload("alpha", fingerprint)
+    await writeFile(join(alpha, "tend.context.ts"), sshContextSource("alpha", "Later remote", "dev-brian"))
+    held.release()
+    await blocking
+    expect((await reload).fingerprint).toBe(fingerprint)
+    expect(contextsOf(writer).find(context => context.id === "alpha")?.title).toBe("Captured local")
+    expect(syncs).toBe(0)
+  })
+
+  test.each([false, true])("a queued reload refreshes durable claims without another poll (captured rename: %s)", async (renamed) => {
+    const targetId = renamed ? "middle" : "alpha"
+    let claims: Array<{ contextId: string; sourceName: string }> = []
+    const { contextsRoot, writer, host, holdNextWrite } = await openGatedWorld({
+      ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => claims,
+      syncContext: async () => {}, releaseContext: async () => {}, removeContext: async () => true,
+      setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+    })
+    const alpha = await writeContextDirectory(contextsRoot, "alpha", staticContextSource("alpha", "One"))
+    const blocker = await writeContextDirectory(contextsRoot, "blocker", staticContextSource("blocker", "One"))
+    await host.tick()
+    await writeFile(join(alpha, "tend.context.ts"), staticContextSource(targetId, "Two"))
+    await writeFile(join(blocker, "tend.context.ts"), staticContextSource("blocker", "Two"))
+    await host.tick()
+    const held = holdNextWrite()
+    const blocking = host.reload("blocker")
+    await held.entered
+    const reload = host.reload("alpha").then(() => undefined, error => error)
+    if (renamed) await writeFile(join(alpha, "tend.context.ts"), staticContextSource("newest", "Later source"))
+    claims = [{ contextId: targetId, sourceName: "offline-remote" }]
+    held.release()
+    await blocking
+    expect(await reload).toMatchObject({ message: `The context "${targetId}" has duplicate declarations.` })
+    expect(contextsOf(writer).find(context => context.id === "alpha")?.title).toBe("One")
+  })
+
+  test.each([false, true])("a pin release owns its reconciliation after a coalesced poll (shutdown: %s)", async (shutdown) => {
+    const entered = Promise.withResolvers<void>(), releasePass = Promise.withResolvers<void>()
+    const releaseEntered = Promise.withResolvers<void>(), releasePin = Promise.withResolvers<void>()
+    const events: string[] = []
+    let held = false
+    const { host } = await openGatedWorld({
+      ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+      syncContext: async () => {}, removeContext: async () => true,
+      setReloadFailure: () => {}, setCollision: () => {},
+      reconcileSources: async () => {
+        events.push("pass")
+        if (!held) { held = true; entered.resolve(); await releasePass.promise }
+      },
+      releaseContext: async () => { events.push("release"); releaseEntered.resolve(); await releasePin.promise },
+    })
+    const polling = host.tick()
+    await entered.promise
+    expect(host.tick()).toBe(polling)
+    const releasing = host.releaseMachinePin("held")
+    try { expect(events).toEqual(["pass"]) }
+    finally { releasePass.resolve() }
+    await polling
+    await releaseEntered.promise
+    let stopped = false
+    const stopping = shutdown ? host.stop().then(() => { stopped = true }) : Promise.resolve()
+    await Promise.resolve()
+    expect(stopped).toBe(false)
+    if (shutdown) await expect(host.releaseMachinePin("late")).rejects.toThrow(/not held/)
+    releasePin.resolve()
+    await releasing
+    await stopping
+    expect(events).toEqual(shutdown ? ["pass", "release"] : ["pass", "release", "pass"])
   })
 
   test("duplicate queued reloads cannot both acknowledge the same pending pair", async () => {
@@ -1347,9 +1501,7 @@ describe("the walking skeleton", () => {
       await makeDirectoryFingerprinter(runtime)(beta)
     ).whole
     const discovering = host.tick()
-    await eventually(() => {
-      expect(host.views.get("beta", betaShared)).toBeDefined()
-    })
+    expect(host.views.get("beta", betaShared)).toBeUndefined()
 
     held.release()
     await blockingReload
@@ -1502,9 +1654,7 @@ describe("the walking skeleton", () => {
       await makeDirectoryFingerprinter(runtime)(alpha)
     ).whole
     const discovering = host.tick()
-    await eventually(() => {
-      expect(host.views.get("newest", newestFingerprint)).toBeDefined()
-    })
+    expect(host.views.get("newest", newestFingerprint)).toBeUndefined()
 
     held.release()
     await blockingReload

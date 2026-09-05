@@ -1,0 +1,519 @@
+/** Descriptor-anchored filesystem operations for source capture/publication.
+ * One future daemon owner constructs this adapter and closes it after its work
+ * drains. Creation synchronizes files and directories; this is not a durable
+ * publication transaction and grants no source authority. Cleanup checks are
+ * observations, never an inode-CAS against arbitrary concurrent same-UID edits.
+ */
+import { dlopen, ptr, read, toArrayBuffer } from "bun:ffi"
+import { constants, openSync, closeSync, fstatSync, readSync, writeSync, fsyncSync } from "node:fs"
+import { isAbsolute, normalize } from "node:path"
+import { getSystemErrorName } from "node:util"
+import { decodeCapturedContextSource, createContextSourceManifest, type CapturedContextSource } from "./context-source-snapshot"
+import { digestEncodedContextTransferFiles } from "./context-transfer"
+
+export type SourceDirectoryIdentity = { readonly device: string; readonly inode: string }
+export type OwnedSourceTree = { readonly name: string }
+export type InspectedSourceTree = { readonly identity: SourceDirectoryIdentity; readonly source: CapturedContextSource; readonly directories: readonly string[] }
+export type RecordedSourceTree = {
+  readonly parentIdentity: SourceDirectoryIdentity
+  readonly name: string
+  readonly treeIdentity: SourceDirectoryIdentity
+  readonly source: CapturedContextSource
+  readonly directories: readonly string[]
+}
+export type SourceTreeMoveIntent = { readonly source: RecordedSourceTree; readonly destination: { readonly parentIdentity: SourceDirectoryIdentity; readonly name: string } }
+export class SourceTreeMoveError extends Error {
+  constructor(readonly intent: SourceTreeMoveIntent, readonly outcome: "ambiguous" | "moved", cause: unknown) {
+    super(outcome === "ambiguous" ? "Source movement is ambiguous; cleanup custody is unavailable and both locations require recovery." : "Source moved, but its directory barriers were not confirmed.", { cause })
+  }
+}
+export class SourceTreeReleaseError extends Error {
+  readonly cleanupDisposition = "disarmed" as const
+  constructor(readonly record: RecordedSourceTree | undefined, readonly location: { readonly name: string; readonly treeIdentity?: SourceDirectoryIdentity }, cause: unknown) {
+    super(`Automatic source cleanup is permanently disarmed; release failed: ${cause instanceof Error ? cause.message : String(cause)}`, { cause })
+  }
+}
+export class SourceTreeCreationError extends Error {
+  constructor(readonly tree: OwnedSourceTree, cause: unknown, readonly cleanupFailure: unknown) {
+    super("Source creation failed and its tree remains in explicit custody.", { cause })
+  }
+}
+
+export type ContextSourceDirectory = { close(): void }
+export type ContextSourceFilesystem = {
+  /** An already-authorized absolute path; every component must be a directory,
+   * never a symlink. Configured aliases must be resolved before admission. */
+  openRoot(path: string): ContextSourceDirectory
+  openDirectory(parent: ContextSourceDirectory, name: string): ContextSourceDirectory
+  readFile(parent: ContextSourceDirectory, path: string, byteLength: number): Uint8Array
+  /** Atomic no-clobber rename, not source-inode CAS or crash durability. */
+  renameAbsent(from: ContextSourceDirectory, name: string, to: ContextSourceDirectory, target: string): void
+  identity(directory: ContextSourceDirectory): SourceDirectoryIdentity
+  sync(directory: ContextSourceDirectory): void
+  inspectTree(directory: ContextSourceDirectory): InspectedSourceTree
+  createTree(parent: ContextSourceDirectory, name: string, source: CapturedContextSource): OwnedSourceTree
+  describeOwnedTree(tree: OwnedSourceTree): RecordedSourceTree
+  adoptTree(parent: ContextSourceDirectory, record: RecordedSourceTree): OwnedSourceTree
+  moveOwnedTree(tree: OwnedSourceTree, parent: ContextSourceDirectory, name: string): RecordedSourceTree
+  /** Internal precondition: a durable owner has acknowledged this record.
+   * Calling release irrevocably disarms automatic cleanup, even if it throws.
+   * The filesystem does not prove that acknowledgement or write a journal. */
+  releaseOwnedTree(tree: OwnedSourceTree, record: RecordedSourceTree): void
+  removeOwnedTree(tree: OwnedSourceTree): void
+  close(): void
+}
+
+const component = (name: string): string => {
+  if (!name || name === "." || name === ".." || Buffer.byteLength(name) > 255 || /[/\\\0]/.test(name)) {
+    throw new Error("A source path component is invalid.")
+  }
+  return name
+}
+
+const withDescriptors = <Value>(run: (owned: number[]) => Value): Value => {
+  const owned: number[] = []
+  const failures: unknown[] = []
+  let result!: Value
+  try { result = run(owned) } catch (error) { failures.push(error) }
+  for (const fd of owned.reverse()) {
+    try { closeSync(fd) } catch (error) { failures.push(error) }
+  }
+  if (failures.length === 1) throw failures[0]
+  if (failures.length > 1) throw new AggregateError(failures, "Source operation and descriptor cleanup failed.")
+  return result
+}
+
+const withCleanup = <Value>(run: () => Value, cleanup: () => void): Value => {
+  const failures: unknown[] = []
+  let result!: Value
+  try { result = run() } catch (error) { failures.push(error) }
+  try { cleanup() } catch (error) { failures.push(error) }
+  if (failures.length === 1) throw failures[0]
+  if (failures.length) throw new AggregateError(failures, "Source operation and cleanup failed.")
+  return result
+}
+
+export const openContextSourceFilesystem = (io: { write?: (fd: number, bytes: Buffer, offset: number, length: number, position: number) => number; sync?: typeof fsyncSync; beforeMove?: () => void; closeReleased?: typeof closeSync } = {}): ContextSourceFilesystem => {
+  if (process.platform !== "darwin" && process.platform !== "linux") {
+    throw new Error("Atomic source moves are unsupported on this platform.")
+  }
+  const shared = {
+    openat: { args: ["i32", "ptr", "i32", "u32"], returns: "i32" },
+    mkdirat: { args: ["i32", "ptr", "u32"], returns: "i32" },
+    unlinkat: { args: ["i32", "ptr", "i32"], returns: "i32" },
+  } as const
+  // No ordinary-rename fallback: a missing symbol is an admission failure.
+  const native = process.platform === "darwin"
+    ? dlopen("/usr/lib/libSystem.B.dylib", {
+      ...shared,
+      renameatx_np: { args: ["i32", "ptr", "i32", "ptr", "u32"], returns: "i32" },
+      __error: { args: [], returns: "ptr" },
+    })
+    : dlopen("libc.so.6", {
+      ...shared,
+      renameat2: { args: ["i32", "ptr", "i32", "ptr", "u32"], returns: "i32" },
+      __errno_location: { args: [], returns: "ptr" },
+    })
+  const errorPointer = "__error" in native.symbols
+    ? native.symbols.__error
+    : native.symbols.__errno_location
+  const rename = "renameatx_np" in native.symbols
+    ? native.symbols.renameatx_np
+    : native.symbols.renameat2
+  const renameFlag = process.platform === "darwin" ? 4 : 1
+  // node:fs omits O_CLOEXEC; these are the Darwin / Linux x64-arm64 ABI values.
+  const closeOnExec = process.platform === "darwin" ? 0x01000000 : 0x00080000
+  // Verified by tooling/verification/context-source-dirent.c on macOS arm64.
+  // Other targets retain read/rename support, but cannot enumerate or create trees.
+  const enumeration = (() => { try { return process.platform === "darwin" && process.arch === "arm64"
+    ? dlopen("/usr/lib/libSystem.B.dylib", {
+      fdopendir: { args: ["i32"], returns: "ptr" },
+      readdir: { args: ["ptr"], returns: "ptr" },
+      closedir: { args: ["ptr"], returns: "i32" },
+      // Apple's libsyscall/wrappers/open-base.c declares this fixed-arity
+      // syscall. The public variadic openat ABI cannot pass mode through FFI.
+      __openat: { args: ["i32", "ptr", "i32", "u16"], returns: "i32" },
+    }) : undefined
+  } catch (error) { return withCleanup(() => { throw error }, () => native.close()) } })()
+  const requireEnumeration = () => { if (!enumeration) throw new Error("Source tree enumeration is unverified on this platform; only macOS arm64 is supported.") }
+  const directories = new WeakMap<ContextSourceDirectory, { fd: number; closed: boolean }>()
+  const liveDirectories = new Set<ContextSourceDirectory>()
+  let closed = false
+  const checkOpen = () => { if (closed) throw new Error("The source filesystem is closed.") }
+  const descriptor = (directory: ContextSourceDirectory): number => {
+    checkOpen()
+    const held = directories.get(directory)
+    if (!held) throw new Error("The source directory is not owned by this filesystem.")
+    if (held.closed) throw new Error("The source directory is closed.")
+    return held.fd
+  }
+  const nativeFailure = (operation: string): Error => {
+    const errno = read.i32(errorPointer()!)
+    const code = getSystemErrorName(-errno)
+    const reason = code === "EEXIST" ? "The destination already exists."
+      : ["ENOSYS", "ENOTSUP", "EOPNOTSUPP", "EINVAL"].includes(code)
+        ? "The source operation is unsupported by this platform or filesystem."
+        : `The source operation failed (${code}).`
+    return Object.assign(new Error(`${reason} ${operation}`), { code, errno })
+  }
+  const failed = (operation: string): never => { throw nativeFailure(operation) }
+  const openChild = (parent: number, name: string, flags: number): number => {
+    const bytes = Buffer.from(component(name) + "\0")
+    const fd = flags & constants.O_CREAT
+      ? enumeration!.symbols.__openat(parent, ptr(bytes), flags | closeOnExec, 0o600)
+      : native.symbols.openat(parent, ptr(bytes), flags | closeOnExec, 0)
+    if (fd === -1) failed("openat")
+    return fd
+  }
+  const directoryFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW | closeOnExec
+  const identity = (fd: number): SourceDirectoryIdentity => {
+    const stat = fstatSync(fd, { bigint: true })
+    return Object.freeze({ device: stat.dev.toString(), inode: stat.ino.toString() })
+  }
+  const sameIdentity = (a: SourceDirectoryIdentity, b: SourceDirectoryIdentity) => a.device === b.device && a.inode === b.inode
+  const names = (fd: number): string[] => {
+    requireEnumeration()
+    // openat(".") gives the directory stream its own offset and transfers FD custody.
+    const copy = native.symbols.openat(fd, ptr(Buffer.from(".\0")), directoryFlags, 0)
+    if (copy === -1) failed("openat enumeration")
+    const stream = enumeration!.symbols.fdopendir(copy)
+    if (!stream) { const error = nativeFailure("fdopendir"); return withCleanup(() => { throw error }, () => closeSync(copy)) }
+    const answer: string[] = []
+    return withCleanup(() => {
+      while (true) {
+        new Int32Array(toArrayBuffer(errorPointer()!, 0, 4))[0] = 0
+        const entry = enumeration!.symbols.readdir(stream)
+        if (!entry) { if (read.i32(errorPointer()!) !== 0) failed("readdir"); break }
+        const length = read.u16(entry, 16)
+        if (length < 22 || length > 1048) throw new Error("The directory entry ABI is invalid.")
+        const bytes = Buffer.from(toArrayBuffer(entry, 21, Math.min(length - 21, 256)))
+        const end = bytes.indexOf(0)
+        if (end < 0) throw new Error("The directory entry name is invalid.")
+        const name = bytes.subarray(0, end).toString("utf8")
+        if (name === "." || name === "..") continue
+        if (!Buffer.from(name).equals(bytes.subarray(0, end)) || !/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(name) || name.toLowerCase().endsWith(".bak") || name.toLowerCase() === "node_modules") throw new Error("The source tree contains an unsupported entry.")
+        answer.push(name)
+        if (answer.length > 8192) throw new Error("The source tree exceeds its entry limit.")
+      }
+      return answer.sort()
+    }, () => { if (enumeration!.symbols.closedir(stream) !== 0) failed("closedir") })
+  }
+  type Entry = { path: string; identity: SourceDirectoryIdentity; bytes?: Buffer }
+  const inspect = (root: number): Entry[] => {
+    const entries: Entry[] = []
+    const spellings = new Set<string>()
+    let total = 0, files = 0, dirs = 0, metadata = 0
+    const walk = (fd: number, prefix: string, depth: number) => {
+      for (const name of names(fd)) {
+        const path = prefix + name
+        if (spellings.has(path.toLowerCase())) throw new Error("The source tree paths collide.")
+        spellings.add(path.toLowerCase())
+        metadata += Buffer.byteLength(path)
+        if (path.length > 4096 || metadata > 256 * 1024 || depth > 32) throw new Error("The source tree exceeds its path limit.")
+        const child = openChild(fd, name, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+        withCleanup(() => {
+          const stat = fstatSync(child)
+          const entry: Entry = { path, identity: identity(child) }
+          if (stat.isDirectory()) {
+            if (++dirs > 4096) throw new Error("The source tree exceeds its directory limit.")
+            entries.push(entry); walk(child, path + "/", depth + 1)
+          } else if (stat.isFile()) {
+            total += stat.size
+            if (++files > 4096 || total > 64 * 1024 * 1024) throw new Error("The source tree exceeds its file or byte limit.")
+            const bytes = Buffer.alloc(stat.size)
+            let offset = 0
+            while (offset < bytes.length) { const count = readSync(child, bytes, offset, bytes.length - offset, offset); if (!count) throw new Error("The source tree changed during inspection."); offset += count }
+            if (readSync(child, Buffer.alloc(1), 0, 1, bytes.length) || fstatSync(child).size !== bytes.length) throw new Error("The source tree changed during inspection.")
+            entries.push({ ...entry, bytes })
+          } else throw new Error("The source tree contains a special file.")
+        }, () => closeSync(child))
+      }
+    }
+    walk(root, "", 1)
+    return entries
+  }
+  type Custody = { parent: number; name: string; fd?: number; identity?: SourceDirectoryIdentity; entries: Map<string, Entry>; complete: boolean; removed: boolean; phase?: "ambiguous" | "released"; moveIntent?: SourceTreeMoveIntent }
+  const trees = new Map<OwnedSourceTree, Custody>()
+  const inspected = (fd: number, entries = inspect(fd)): InspectedSourceTree => {
+    const files = entries.filter(entry => entry.bytes !== undefined).map(entry => ({ path: entry.path, bytes: entry.bytes! }))
+    const manifest = createContextSourceManifest(files)
+    const encoded = files.map(file => ({ path: file.path, contents: file.bytes.toString("base64") }))
+    return Object.freeze({ identity: identity(fd), source: decodeCapturedContextSource({ manifest, files: encoded, sourceDigest: digestEncodedContextTransferFiles(encoded) }), directories: Object.freeze(entries.filter(entry => entry.bytes === undefined).map(entry => entry.path).sort()) })
+  }
+  const owned = (tree: OwnedSourceTree): Custody => {
+    checkOpen()
+    const held = trees.get(tree)
+    if (!held) throw new Error("The source tree is not owned by this filesystem.")
+    return held
+  }
+  const assertActive = (held: Custody) => {
+    if (held.phase !== undefined || held.removed || !held.complete || held.fd === undefined || held.identity === undefined) throw new Error("The source tree has no complete active custody.")
+  }
+  const decodeRecord = (input: RecordedSourceTree): RecordedSourceTree => {
+    const bad = (): never => { throw new Error("The recorded source tree evidence is invalid.") }
+    const decodeIdentity = (value: SourceDirectoryIdentity): SourceDirectoryIdentity => {
+      if (!value || typeof value.device !== "string" || typeof value.inode !== "string" || !/^(0|[1-9][0-9]{0,19})$/.test(value.device) || !/^(0|[1-9][0-9]{0,19})$/.test(value.inode)) return bad()
+      return Object.freeze({ device: value.device, inode: value.inode })
+    }
+    if (!input || typeof input.name !== "string" || !Array.isArray(input.directories) || input.directories.length > 4096) return bad()
+    component(input.name)
+    const source = decodeCapturedContextSource(input.source)
+    let metadata = source.files.reduce((total, file) => total + Buffer.byteLength(file.path), 0)
+    const directories: string[] = []
+    for (const path of input.directories) {
+      if (typeof path !== "string" || path.length > 4096 || path.split("/").length > 32 || path.split("/").some(part => part.length > 255 || !/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(part) || part.toLowerCase().endsWith(".bak") || part.toLowerCase() === "node_modules")) return bad()
+      metadata += Buffer.byteLength(path)
+      if (metadata > 256 * 1024) return bad()
+      directories.push(path)
+    }
+    directories.sort()
+    if (new Set(directories.map(path => path.toLowerCase())).size !== directories.length) return bad()
+    return Object.freeze({ parentIdentity: decodeIdentity(input.parentIdentity), name: input.name, treeIdentity: decodeIdentity(input.treeIdentity), source, directories: Object.freeze(directories) })
+  }
+  const checkEntries = (held: Custody, found: Entry[]) => {
+    if (found.length !== held.entries.size) throw new Error("The owned source tree changed.")
+    for (const entry of found) {
+      const expected = held.entries.get(entry.path)
+      if (!expected || !sameIdentity(entry.identity, expected.identity) || (entry.bytes === undefined) !== (expected.bytes === undefined) || (entry.bytes && !(held.complete ? entry.bytes.equals(expected.bytes!) : entry.bytes.equals(expected.bytes!.subarray(0, entry.bytes.length))))) throw new Error("The owned source tree changed.")
+    }
+  }
+  const describe = (tree: OwnedSourceTree): RecordedSourceTree => {
+    const held = owned(tree); assertActive(held)
+    const current = openChild(held.parent, held.name, directoryFlags)
+    withCleanup(() => { if (!sameIdentity(identity(current), held.identity!)) throw new Error("The owned source tree was replaced.") }, () => closeSync(current))
+    const entries = inspect(held.fd!); checkEntries(held, entries)
+    const result = inspected(held.fd!, entries)
+    return Object.freeze({ parentIdentity: identity(held.parent), name: held.name, treeIdentity: result.identity, source: result.source, directories: result.directories })
+  }
+  const token = (held: Custody): OwnedSourceTree => { const tree = Object.freeze({ get name() { return held.name } }); trees.set(tree, held); return tree }
+  const remove = (tree: OwnedSourceTree): void => {
+    requireEnumeration(); checkOpen()
+    const held = owned(tree)
+    if (held.phase === "ambiguous" && held.moveIntent) throw new SourceTreeMoveError(held.moveIntent, "ambiguous", new Error("The moved generation has not been reconciled."))
+    if (held.phase !== undefined) throw new Error("The source tree's cleanup custody is unavailable.")
+    if (held.removed) { (io.sync ?? fsyncSync)(held.parent); closeSync(held.parent); trees.delete(tree); return }
+    if (held.fd === undefined || held.identity === undefined) throw new Error("The source tree's identity was not established; custody is retained.")
+    const current = openChild(held.parent, held.name, directoryFlags)
+    withCleanup(() => { if (!sameIdentity(identity(current), held.identity!)) throw new Error("The owned source tree was replaced.") }, () => closeSync(current))
+    const found = inspect(held.fd)
+    checkEntries(held, found)
+    const unlink = (parent: number, name: string, directory: boolean) => { if (native.symbols.unlinkat(parent, ptr(Buffer.from(component(name) + "\0")), directory ? (process.platform === "darwin" ? 0x80 : 0x200) : 0) === -1) failed("unlinkat") }
+    for (const entry of [...found].reverse()) {
+      withDescriptors(owned => {
+        const parts = entry.path.split("/"); let parent = held.fd!
+        for (const part of parts.slice(0, -1)) { parent = openChild(parent, part, directoryFlags); owned.push(parent) }
+        const leaf = openChild(parent, parts.at(-1)!, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); owned.push(leaf)
+        if (!sameIdentity(identity(leaf), entry.identity)) throw new Error("The owned source tree changed during cleanup.")
+        unlink(parent, parts.at(-1)!, entry.bytes === undefined)
+        held.entries.delete(entry.path)
+      })
+    }
+    const final = openChild(held.parent, held.name, directoryFlags)
+    withCleanup(() => { if (!sameIdentity(identity(final), held.identity!)) throw new Error("The owned source tree was replaced.") }, () => closeSync(final))
+    unlink(held.parent, held.name, true)
+    held.removed = true
+    closeSync(held.fd); held.fd = undefined
+    ;(io.sync ?? fsyncSync)(held.parent)
+    closeSync(held.parent); trees.delete(tree)
+  }
+  const retain = (fd: number): ContextSourceDirectory => {
+    const held = { fd, closed: false }
+    const directory = Object.freeze({ close() {
+      if (held.closed) return
+      held.closed = true
+      liveDirectories.delete(directory)
+      closeSync(fd)
+    } })
+    directories.set(directory, held)
+    liveDirectories.add(directory)
+    return directory
+  }
+  return {
+    openRoot(path) {
+      checkOpen()
+      if (!isAbsolute(path) || normalize(path) !== path || Buffer.byteLength(path) > 4096 || path.includes("\0")) {
+        throw new Error("The source root must be a canonical absolute path.")
+      }
+      return withDescriptors(owned => {
+        let fd = openSync("/", directoryFlags)
+        owned.push(fd)
+        for (const name of path.split("/").filter(Boolean)) {
+          fd = openChild(fd, name, directoryFlags)
+          owned.push(fd)
+        }
+        owned.pop()
+        return retain(fd)
+      })
+    },
+    openDirectory(parent, name) {
+      return retain(openChild(descriptor(parent), name, directoryFlags))
+    },
+    readFile(parent, path, byteLength) {
+      let fd = descriptor(parent)
+      if (!Number.isSafeInteger(byteLength) || byteLength < 0 || byteLength > 64 * 1024 * 1024) {
+        throw new Error("The source file length is invalid.")
+      }
+      if (Buffer.byteLength(path) > 4096) throw new Error("The source path is too long.")
+      const parts = path.split("/").map(component)
+      return withDescriptors(owned => {
+        for (const part of parts.slice(0, -1)) {
+          fd = openChild(fd, part, directoryFlags)
+          owned.push(fd)
+        }
+        fd = openChild(fd, parts[parts.length - 1]!, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+        owned.push(fd)
+        const before = fstatSync(fd)
+        if (!before.isFile() || before.size !== byteLength) throw new Error(`Source ${JSON.stringify(path)} does not match its expected length.`)
+        const bytes = Buffer.alloc(byteLength)
+        let offset = 0
+        while (offset < byteLength) {
+          const count = readSync(fd, bytes, offset, byteLength - offset, offset)
+          if (!count) throw new Error(`Source ${JSON.stringify(path)} does not match its expected length.`)
+          offset += count
+        }
+        if (readSync(fd, Buffer.alloc(1), 0, 1, byteLength) !== 0 || fstatSync(fd).size !== byteLength) {
+          throw new Error(`Source ${JSON.stringify(path)} does not match its expected length.`)
+        }
+        return bytes
+      })
+    },
+    renameAbsent(from, name, to, target) {
+      const fromFd = descriptor(from), toFd = descriptor(to)
+      const a = Buffer.from(component(name) + "\0"), b = Buffer.from(component(target) + "\0")
+      if (rename(fromFd, ptr(a), toFd, ptr(b), renameFlag) === -1) failed("renameAbsent")
+    },
+    identity(directory) { return identity(descriptor(directory)) },
+    sync(directory) { (io.sync ?? fsyncSync)(descriptor(directory)) },
+    inspectTree(directory) {
+      return inspected(descriptor(directory))
+    },
+    createTree(parent, name, input) {
+      requireEnumeration()
+      const source = decodeCapturedContextSource(input), parentFd = descriptor(parent)
+      const directories = new Set(source.files.flatMap(file => { const parts = file.path.split("/"); return parts.slice(0, -1).map((_, index) => parts.slice(0, index + 1).join("/")) }))
+      if (directories.size > 4096) throw new Error("The source tree exceeds its directory limit.")
+      if ([...directories, ...source.files.map(file => file.path)].reduce((total, path) => total + Buffer.byteLength(path), 0) > 256 * 1024) throw new Error("The source tree exceeds its path limit.")
+      component(name)
+      const heldParent = native.symbols.openat(parentFd, ptr(Buffer.from(".\0")), directoryFlags, 0)
+      if (heldParent === -1) failed("openat custody")
+      if (native.symbols.mkdirat(heldParent, ptr(Buffer.from(name + "\0")), 0o700) === -1) { const error = nativeFailure("mkdirat"); return withCleanup(() => { throw error }, () => closeSync(heldParent)) }
+      const held: Custody = { parent: heldParent, name, entries: new Map(), complete: false, removed: false }, tree = token(held)
+      try {
+        held.fd = openChild(heldParent, name, directoryFlags); held.identity = identity(held.fd)
+        for (const file of source.files) {
+          withDescriptors(owned => {
+            let parent = held.fd!, prefix = ""
+            const parts = file.path.split("/")
+            for (const part of parts.slice(0, -1)) {
+              const path = prefix + part
+              if (!held.entries.has(path) && native.symbols.mkdirat(parent, ptr(Buffer.from(part + "\0")), 0o700) === -1) failed("mkdirat")
+              parent = openChild(parent, part, directoryFlags); owned.push(parent)
+              held.entries.set(path, { path, identity: identity(parent) }); prefix = path + "/"
+            }
+            const fd = openChild(parent, parts.at(-1)!, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW); owned.push(fd)
+            const bytes = Buffer.from(file.contents, "base64")
+            held.entries.set(file.path, { path: file.path, identity: identity(fd), bytes })
+            let offset = 0
+            while (offset < bytes.length) { const written = (io.write ?? writeSync)(fd, bytes, offset, bytes.length - offset, offset); if (!written) throw new Error("A source write made no progress."); offset += written }
+            ;(io.sync ?? fsyncSync)(fd)
+          })
+        }
+        for (const entry of [...held.entries.values()].reverse()) if (entry.bytes === undefined) withDescriptors(owned => {
+          let fd = held.fd!
+          for (const part of entry.path.split("/")) { fd = openChild(fd, part, directoryFlags); owned.push(fd) }
+          ;(io.sync ?? fsyncSync)(fd)
+        })
+        ;(io.sync ?? fsyncSync)(held.fd)
+        ;(io.sync ?? fsyncSync)(held.parent)
+        held.complete = true
+        return tree
+      } catch (error) {
+        try { remove(tree) } catch (cleanup) { throw new SourceTreeCreationError(tree, error, cleanup) }
+        throw error
+      }
+    },
+    describeOwnedTree: describe,
+    adoptTree(parent, input) {
+      requireEnumeration()
+      const parentFd = descriptor(parent), record = decodeRecord(input)
+      if (!sameIdentity(identity(parentFd), record.parentIdentity)) throw new Error("The recorded source parent was replaced.")
+      if ([...trees.values()].some(held => held.identity && sameIdentity(held.identity, record.treeIdentity))) throw new Error("The source tree already has custody in this owner.")
+      return withDescriptors(acquired => {
+        const heldParent = native.symbols.openat(parentFd, ptr(Buffer.from(".\0")), directoryFlags, 0)
+        if (heldParent === -1) failed("openat adoption")
+        acquired.push(heldParent)
+        const fd = openChild(heldParent, record.name, directoryFlags); acquired.push(fd)
+        if (!sameIdentity(identity(fd), record.treeIdentity)) throw new Error("The recorded source tree was replaced.")
+        const entries = inspect(fd), result = inspected(fd, entries)
+        if (result.source.sourceDigest !== record.source.sourceDigest || JSON.stringify(result.directories) !== JSON.stringify(record.directories)) throw new Error("The recorded source tree changed.")
+        const tree = token({ parent: heldParent, name: record.name, fd, identity: result.identity, entries: new Map(entries.map(entry => [entry.path, entry])), complete: true, removed: false })
+        acquired.length = 0
+        return tree
+      })
+    },
+    moveOwnedTree(tree, parent, name) {
+      requireEnumeration()
+      const source = describe(tree), held = owned(tree), target = descriptor(parent)
+      component(name)
+      const intent: SourceTreeMoveIntent = Object.freeze({ source, destination: Object.freeze({ parentIdentity: identity(target), name }) })
+      const nextParent = native.symbols.openat(target, ptr(Buffer.from(".\0")), directoryFlags, 0)
+      if (nextParent === -1) failed("openat movement")
+      let retained = false
+      return withCleanup(() => {
+        io.beforeMove?.()
+        if (rename(held.parent, ptr(Buffer.from(held.name + "\0")), nextParent, ptr(Buffer.from(name + "\0")), renameFlag) === -1) failed("renameAbsent")
+        // A source-entry substitution can move a different inode. Until the
+        // destination is verified, neither location may receive cleanup rights.
+        held.phase = "ambiguous"; held.moveIntent = intent
+        try {
+          const moved = openChild(nextParent, name, directoryFlags)
+          withCleanup(() => { if (!sameIdentity(identity(moved), held.identity!)) throw new Error("The moved source entry is a competitor."); checkEntries(held, inspect(moved)) }, () => closeSync(moved))
+        } catch (cause) { throw new SourceTreeMoveError(intent, "ambiguous", cause) }
+        const previousParent = held.parent
+        held.parent = nextParent; held.name = name; held.phase = undefined; retained = true
+        try {
+          withCleanup(() => { (io.sync ?? fsyncSync)(previousParent); (io.sync ?? fsyncSync)(nextParent) }, () => closeSync(previousParent))
+        } catch (cause) { throw new SourceTreeMoveError(intent, "moved", cause) }
+        return Object.freeze({ ...source, parentIdentity: intent.destination.parentIdentity, name })
+      }, () => { if (!retained) closeSync(nextParent) })
+    },
+    releaseOwnedTree(tree, input) {
+      const held = owned(tree)
+      // This comes before fallible validation/I/O: once the caller has handed
+      // custody to its durable owner, shutdown must never reclaim that tree.
+      held.phase = "released"
+      let expectedRecord: RecordedSourceTree | undefined
+      try {
+        if (held.removed || !held.complete || held.fd === undefined || !held.identity) throw new Error("The source tree has no complete custody to release.")
+        const expected = inspected(held.fd, [...held.entries.values()])
+        expectedRecord = Object.freeze({ parentIdentity: identity(held.parent), name: held.name, treeIdentity: held.identity, source: expected.source, directories: expected.directories })
+        const record = decodeRecord(input)
+        if (held.name !== record.name || !sameIdentity(expectedRecord.parentIdentity, record.parentIdentity) || !sameIdentity(held.identity, record.treeIdentity) || expected.source.sourceDigest !== record.source.sourceDigest || JSON.stringify(expected.directories) !== JSON.stringify(record.directories)) throw new Error("The released source record does not match custody.")
+        trees.delete(tree)
+        withCleanup(() => (io.closeReleased ?? closeSync)(held.fd!), () => (io.closeReleased ?? closeSync)(held.parent))
+      } catch (cause) { throw new SourceTreeReleaseError(expectedRecord, Object.freeze({ name: held.name, treeIdentity: held.identity }), cause) }
+    },
+    removeOwnedTree: remove,
+    close() {
+      if (closed) return
+      const failures: unknown[] = []
+      for (const tree of trees.keys()) {
+        if (trees.get(tree)!.phase === "released") continue
+        try { remove(tree) } catch (cause) { failures.push(new Error(`Source tree ${JSON.stringify(tree.name)} still requires recovery.`, { cause })) }
+      }
+      closed = true
+      for (const directory of liveDirectories) {
+        try { directory.close() } catch (error) { failures.push(error) }
+      }
+      liveDirectories.clear()
+      for (const held of trees.values()) {
+        try { if (held.fd !== undefined) closeSync(held.fd) } catch (error) { failures.push(error) }
+        try { closeSync(held.parent) } catch (error) { failures.push(error) }
+      }
+      trees.clear()
+      try { enumeration?.close() } catch (error) { failures.push(error) }
+      try { native.close() } catch (error) { failures.push(error) }
+      if (failures.length) throw new AggregateError(failures, "Source filesystem cleanup failed.")
+    },
+  }
+}

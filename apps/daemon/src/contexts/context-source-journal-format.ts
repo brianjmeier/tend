@@ -1,0 +1,139 @@
+import { createHash } from "node:crypto"
+import { isAbsolute, normalize, relative } from "node:path"
+import type { ContextConfig } from "../../../../packages/tend/src/index"
+import { isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
+import { decodeCapturedContextSource, type CapturedContextSource } from "./context-source-snapshot"
+import type { RecordedSourceTree, SourceDirectoryIdentity } from "./context-source-filesystem"
+
+export const journalLimits = { records: 64, decodedBytes: 256 * 1024 * 1024, admissionBytes: 96 * 1024 * 1024, totalAdmissionBytes: 384 * 1024 * 1024, progressBytes: 1024 * 1024 } as const
+export type ScopeAuthority = {
+  readonly scopeId: string
+  readonly originScope: string | null
+  readonly sourceMachineId: string
+  readonly sourceRoot: string
+  readonly destinationRoot: { readonly directory: string; readonly identity: SourceDirectoryIdentity }
+  readonly allowedOperations: readonly ("create" | "replace")[]
+}
+export type NormalizedPublicationInput = {
+  readonly source: { readonly machineId: string; readonly directory: string }
+  readonly destinationName: string
+  readonly sourceDigest: string
+  readonly operation: { readonly kind: "create" } | { readonly kind: "replace"; readonly expectedContextId: string; readonly expectedSourceDigest: string }
+}
+export type PreparedFacts = {
+  readonly id: string
+  readonly title: string
+  readonly machine: { readonly transport: "local" | "ssh"; readonly host: string | null; readonly terminalId: string; readonly agentId: string | null }
+  readonly viewStatus: "absent" | "built" | "failed"
+  readonly build: { readonly bunVersion: string; readonly artifactGeneration: string | null }
+}
+export type Admission = { readonly version: 1; readonly authority: ScopeAuthority; readonly requestId: string; readonly input: NormalizedPublicationInput; readonly inputDigest: string; readonly capture: CapturedContextSource }
+/** The durable description of a recorded tree: everything but the source payload. */
+export type TreeEvidence = Omit<RecordedSourceTree, "source">
+export type StagedReceipt = { readonly kind: "private-stage"; readonly requestId: string; readonly sourceDigest: string; readonly facts: PreparedFacts; readonly tree: TreeEvidence }
+export type CreatedReceipt = { readonly kind: "canonical-create"; readonly requestId: string; readonly sourceDigest: string; readonly facts: PreparedFacts; readonly tree: TreeEvidence; readonly activation: { readonly fingerprint: string; readonly revision: number } }
+export type ProgressBase = { readonly version: 1; readonly requestKey: string; readonly inputDigest: string; readonly facts: PreparedFacts }
+export type Progress = ProgressBase & (
+  | { readonly phase: "prepared" }
+  | { readonly phase: "create-intent"; readonly name: string; readonly parentIdentity: SourceDirectoryIdentity }
+  | { readonly phase: "created"; readonly tree: TreeEvidence }
+  | { readonly phase: "move-intent"; readonly tree: TreeEvidence; readonly destination: string }
+  | { readonly phase: "staged"; readonly receipt: StagedReceipt }
+  | { readonly phase: "canonical-move-intent"; readonly stage: TreeEvidence }
+  | { readonly phase: "published"; readonly tree: TreeEvidence }
+  | { readonly phase: "completed"; readonly receipt: CreatedReceipt }
+)
+const invalid = (): never => { throw new Error("The source journal record is invalid.") }
+const object = (v: unknown): Record<string, unknown> => { if (!v || typeof v !== "object" || Array.isArray(v)) return invalid(); return v as Record<string, unknown> }
+const string = (v: unknown, maximum = 4096): string => { if (typeof v !== "string" || !v || Buffer.byteLength(v) > maximum || /[\0\r\n]/.test(v)) return invalid(); return v }
+const decimal = (v: unknown): string => { const s = string(v, 20); if (!/^(0|[1-9][0-9]*)$/.test(s)) return invalid(); return s }
+const adapterId = (v: unknown): string => { if (typeof v !== "string" || !v || Buffer.byteLength(v) > journalLimits.progressBytes) return invalid(); return v }
+export const digest = (v: unknown): string => { const s = string(v, 64); if (!/^[0-9a-f]{64}$/.test(s)) return invalid(); return s }
+export const identifier = (v: unknown): string => { const s = string(v, 128); if (!/^[A-Za-z0-9_-]+$/.test(s)) return invalid(); return s }
+export const canonicalPath = (v: unknown): string => { const s = string(v); if (!isAbsolute(s) || normalize(s) !== s) return invalid(); return s }
+const filename = (v: unknown): string => { const s = string(v, 255); if (!/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(s) || s.toLowerCase().endsWith(".bak")) return invalid(); return s }
+const identity = (v: unknown): SourceDirectoryIdentity => { const o = object(v); return Object.freeze({ device: decimal(o.device), inode: decimal(o.inode) }) }
+export const hash = (v: unknown): string => createHash("sha256").update(JSON.stringify(v)).digest("hex")
+/** The durable key binding a request to its scope authority, and the stage names derived from it. The
+ * journal writes these; `progress` verifies them, so both sides must share one derivation. */
+export const requestKey = (authority: ScopeAuthority, requestId: string): string => hash({ authority, requestId })
+export const stageName = (phase: "building" | "ready", key: string): string => `${phase}-${key}`
+export const authority = (v: unknown): ScopeAuthority => {
+  const o = object(v), destination = object(o.destinationRoot)
+  if (!Array.isArray(o.allowedOperations) || !o.allowedOperations.length || o.allowedOperations.length > 2 || o.allowedOperations.some(v => v !== "create" && v !== "replace")) return invalid()
+  return Object.freeze({ scopeId: identifier(o.scopeId), originScope: o.originScope === null ? null : identifier(o.originScope), sourceMachineId: string(o.sourceMachineId, 512), sourceRoot: canonicalPath(o.sourceRoot), destinationRoot: Object.freeze({ directory: canonicalPath(destination.directory), identity: identity(destination.identity) }), allowedOperations: Object.freeze([...new Set(o.allowedOperations)].sort()) as ScopeAuthority["allowedOperations"] })
+}
+export const input = (v: unknown, scope: ScopeAuthority): NormalizedPublicationInput => {
+  const o = object(v), source = object(o.source), operation = object(o.operation), directory = canonicalPath(source.directory)
+  const rel = relative(scope.sourceRoot, directory)
+  if (source.machineId !== scope.sourceMachineId || rel === ".." || rel.startsWith("../") || isAbsolute(rel) || !scope.allowedOperations.includes(operation.kind as "create" | "replace")) return invalid()
+  const selected = operation.kind === "create" ? { kind: "create" as const } : operation.kind === "replace" ? { kind: "replace" as const, expectedContextId: identifier(operation.expectedContextId), expectedSourceDigest: digest(operation.expectedSourceDigest) } : invalid()
+  return Object.freeze({ source: Object.freeze({ machineId: scope.sourceMachineId, directory }), destinationName: filename(o.destinationName), sourceDigest: digest(o.sourceDigest), operation: Object.freeze(selected) })
+}
+export const admission = (v: unknown): Admission => {
+  const o = object(v); if (o.version !== 1) return invalid()
+  const scope = authority(o.authority), normalized = input(o.input, scope), inputDigest = hash(normalized), capture = decodeCapturedContextSource(o.capture)
+  if (capture.sourceDigest !== normalized.sourceDigest || o.inputDigest !== inputDigest) return invalid()
+  return Object.freeze({ version: 1, authority: scope, requestId: identifier(o.requestId), input: normalized, inputDigest, capture })
+}
+export const preparedFacts = (config: ContextConfig, viewStatus: PreparedFacts["viewStatus"], artifactGeneration: string | null): PreparedFacts => facts({ id: config.id, title: config.title, machine: { transport: config.machine.transport, host: config.machine.transport === "ssh" ? config.machine.host : null, terminalId: config.machine.terminal.id, agentId: config.machine.agent?.id ?? null }, viewStatus, build: { bunVersion: Bun.version, artifactGeneration } })
+const facts = (v: unknown): PreparedFacts => {
+  const o = object(v), machine = object(o.machine), build = object(o.build)
+  if ((machine.transport !== "local" && machine.transport !== "ssh") || !["absent", "built", "failed"].includes(o.viewStatus as string)) return invalid()
+  if (machine.transport === "local" && machine.host !== null) return invalid()
+  if (typeof o.title !== "string" || !o.title.trim() || o.title !== o.title.trim() || o.title.length > 80 || /[\r\n]/.test(o.title)) return invalid()
+  if (typeof o.id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(o.id)) return invalid()
+  if (machine.transport === "ssh" && (typeof machine.host !== "string" || !machine.host.trim())) return invalid()
+  return Object.freeze({ id: o.id, title: o.title, machine: Object.freeze({ transport: machine.transport, host: machine.transport === "ssh" ? adapterId(machine.host) : null, terminalId: adapterId(machine.terminalId), agentId: machine.agentId === null ? null : adapterId(machine.agentId) }), viewStatus: o.viewStatus as PreparedFacts["viewStatus"], build: Object.freeze({ bunVersion: string(build.bunVersion, 64), artifactGeneration: build.artifactGeneration === null ? null : digest(build.artifactGeneration) }) })
+}
+const tree = (v: unknown): TreeEvidence => {
+  const o = object(v)
+  if (!Array.isArray(o.directories) || o.directories.length > 4096) return invalid()
+  let bytes = 0
+  const directories = o.directories.map(v => { const s = string(v); bytes += Buffer.byteLength(s); if (bytes > 256 * 1024 || s.split("/").length > 32) return invalid(); s.split("/").forEach(filename); return s }).sort()
+  if (new Set(directories).size !== directories.length) return invalid()
+  return Object.freeze({ parentIdentity: identity(o.parentIdentity), name: filename(o.name), treeIdentity: identity(o.treeIdentity), directories: Object.freeze(directories) })
+}
+export const progress = (v: unknown, admitted: Omit<Admission, "capture">): Progress => {
+  const key = requestKey(admitted.authority, admitted.requestId), building = stageName("building", key), ready = stageName("ready", key)
+  const o = object(v); if (o.version !== 1 || o.inputDigest !== admitted.inputDigest || o.requestKey !== key) return invalid()
+  const base: ProgressBase = { version: 1, requestKey: key, inputDigest: admitted.inputDigest, facts: facts(o.facts) }
+  /** Every receipt restates the admission and the prepared facts; the phase-specific evidence follows. */
+  const receipt = <K extends string>(v: unknown, kind: K) => {
+    const r = object(v)
+    if (r.kind !== kind || r.requestId !== admitted.requestId || r.sourceDigest !== admitted.input.sourceDigest || hash(facts(r.facts)) !== hash(base.facts)) return invalid()
+    return { raw: r, header: { kind, requestId: admitted.requestId, sourceDigest: admitted.input.sourceDigest, facts: base.facts } }
+  }
+  if (o.phase === "prepared") return Object.freeze({ ...base, phase: "prepared" })
+  if (o.phase === "create-intent") { if (o.name !== building) return invalid(); return Object.freeze({ ...base, phase: "create-intent", name: building, parentIdentity: identity(o.parentIdentity) }) }
+  if (o.phase === "created" || o.phase === "move-intent") {
+    const source = tree(o.tree); if (source.name !== building) return invalid()
+    if (o.phase === "created") return Object.freeze({ ...base, phase: "created", tree: source })
+    if (o.destination !== ready) return invalid()
+    return Object.freeze({ ...base, phase: "move-intent", tree: source, destination: ready })
+  }
+  if (o.phase === "staged") {
+    const { raw, header } = receipt(o.receipt, "private-stage"), receiptTree = tree(raw.tree)
+    if (receiptTree.name !== ready) return invalid()
+    return Object.freeze({ ...base, phase: "staged", receipt: Object.freeze({ ...header, tree: receiptTree }) })
+  }
+  if (admitted.input.operation.kind !== "create" || base.facts.machine.transport !== "local") return invalid()
+  if (o.phase === "canonical-move-intent") {
+    const stage = tree(o.stage)
+    if (stage.name !== ready) return invalid()
+    return Object.freeze({ ...base, phase: "canonical-move-intent", stage })
+  }
+  const canonicalTree = (v: unknown) => {
+    const result = tree(v)
+    if (result.name !== admitted.input.destinationName || hash(result.parentIdentity) !== hash(admitted.authority.destinationRoot.identity)) return invalid()
+    return result
+  }
+  if (o.phase === "published") return Object.freeze({ ...base, phase: "published", tree: canonicalTree(o.tree) })
+  if (o.phase === "completed") {
+    const { raw, header } = receipt(o.receipt, "canonical-create"), activation = object(raw.activation)
+    if (!isVersionFingerprint(activation.fingerprint) || !Number.isSafeInteger(activation.revision) || (activation.revision as number) < 1) return invalid()
+    return Object.freeze({ ...base, phase: "completed", receipt: Object.freeze({ ...header,
+      tree: canonicalTree(raw.tree), activation: Object.freeze({ fingerprint: activation.fingerprint, revision: activation.revision as number }) }) })
+  }
+  return invalid()
+}

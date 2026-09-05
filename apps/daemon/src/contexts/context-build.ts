@@ -205,6 +205,7 @@ export const loadContextBundle = async (options: {
  *  against its own SDK namespace. */
 export const buildContextSourceInProcess = async (
   entryPath: string,
+  captured?: { readonly plugin: Bun.BunPlugin; readonly tsconfig: string },
 ): Promise<Uint8Array> => {
   let build: Bun.BuildOutput
   try {
@@ -212,7 +213,8 @@ export const buildContextSourceInProcess = async (
       entrypoints: [entryPath],
       format: "esm",
       packages: "bundle",
-      plugins: [builtinModulePlugin],
+      plugins: [builtinModulePlugin, ...(captured === undefined ? [] : [captured.plugin])],
+      ...(captured === undefined ? {} : { tsconfig: captured.tsconfig }),
       splitting: false,
       sourcemap: "none",
       target: "bun",

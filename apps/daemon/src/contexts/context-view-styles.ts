@@ -166,6 +166,14 @@ export const buildContextViewStyles = async (
     ...sharedUiProbeRootsFor(contextDirectory),
   ]
   const files = await scanStyleCandidates(roots)
+  return buildContextViewStylesFromCandidates(files, compileStyles)
+}
+
+/** Captured builds supply their immutable candidates instead of scanning disk. */
+export const buildContextViewStylesFromCandidates = async (
+  files: readonly StyleCandidateFile[],
+  compileStyles: CompileStyles = compile,
+): Promise<{ readonly css: string; readonly hash: string }> => {
   const hash = fingerprintFor(files)
   const cached = stylesheetCache.get(hash)
   if (cached !== undefined) return { css: cached, hash }

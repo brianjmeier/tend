@@ -1,3 +1,5 @@
+import type { CapturedContextSource } from "./context-source-snapshot"
+
 export const CONTEXT_DISCOVERY_WORKER_FLAG =
   "--tend-context-discovery-worker"
 export const SIDECAR_ENTRY_SYMBOL_KEY = "tend.sidecar.entry"
@@ -5,6 +7,7 @@ export const SIDECAR_EXTERNAL_BUNDLE_SYMBOL_KEY =
   "tend.sidecar.external-bundle"
 
 export type ContextDiscoveryWorkerRequest =
+  | { readonly kind: "build-captured"; readonly source: CapturedContextSource }
   | {
       readonly kind: "fingerprints"
       readonly directories: readonly string[]

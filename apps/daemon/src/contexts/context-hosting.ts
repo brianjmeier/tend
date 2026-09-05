@@ -34,7 +34,7 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
  * replaces only its own kinds, so nobody erases anybody's narration.
  */
 
-import { stat } from "node:fs/promises"
+import { lstat, stat } from "node:fs/promises"
 import { join } from "node:path"
 
 import {
@@ -48,16 +48,20 @@ import {
   loadContextBundle,
 } from "./context-build"
 import {
+  MAXIMUM_PIN_VIEW_DETAIL_LENGTH,
   pruneContextPins,
   readContextPin,
   removeContextPin,
   writeContextPin,
   type ContextPin,
   type ContextPinRefusal,
+  type ContextPinView,
 } from "./context-pin"
+import type { ContextSourceFilesystem, RecordedSourceTree, SourceDirectoryIdentity } from "./context-source-filesystem"
+import { decodeCapturedContextSource, type CapturedContextSource } from "./context-source-snapshot"
 import { buildContextViewModule } from "./context-view"
 import { MAXIMUM_RECENT_CONTEXT_VIEWS } from "../../../../packages/protocol/src/context-view-surface"
-import { CONTEXT_VIEW_FILENAME } from "./context-discovery"
+import { CONTEXT_ENTRY_FILENAME, CONTEXT_VIEW_FILENAME } from "./context-discovery"
 import {
   clampDetail,
   startLoopHost,
@@ -102,7 +106,7 @@ import type {
   AdapterRegistryUpdate,
   PreparedAdapterRegistry,
 } from "../sessions/session-host"
-import type { FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
+import { TEND_BUILD_ID, isVersionFingerprint, type FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
 
 /** The kinds this reconciler owns on a context's condition list. */
 const RECONCILER_KINDS: readonly FrameKind[] = [
@@ -112,13 +116,22 @@ const RECONCILER_KINDS: readonly FrameKind[] = [
   "unpinned-activation",
 ]
 
-type Activation = ContextActivationLifetime & {
+/** One entry the contexts root may hold: a single component, never a backup. */
+const isValidDirectoryName = (name: string): boolean =>
+  /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(name) && Buffer.byteLength(name) <= 255 && !name.toLowerCase().endsWith(".bak")
+
+const sameIdentity = (left: SourceDirectoryIdentity, right: SourceDirectoryIdentity): boolean =>
+  left.device === right.device && left.inode === right.inode
+
+type Activation =ContextActivationLifetime & {
   /** The entry import graph this code came from. */
   activationFingerprint: string
   /** The whole code/view pair currently published on the snapshot. */
   versionFingerprint: string
-  /** The exact controller source this activation evaluated, when retained. */
-  contextSource?: Uint8Array
+  /** The exact controller source this activation evaluated. A view-only
+   *  reload hands the same bytes to its successor, so a restored pin's
+   *  controller is written back unchanged. */
+  contextSource: Uint8Array
   config: ContextConfig
   actionTools: readonly ActionTool[]
   /** The same list without the actions declared `access: "user"` (§6). */
@@ -133,6 +146,9 @@ type ReadyVersion = {
   /** The entry graph paired with this version's view. */
   readonly activationFingerprint: string
   readonly config: ContextConfig
+  /** The exact controller bytes this config was evaluated from; the pair
+   *  never separates, whether it came from evaluation or a restored pin. */
+  readonly contextSource: Uint8Array
 }
 
 export type ContextReloadReceipt = {
@@ -141,6 +157,39 @@ export type ContextReloadReceipt = {
   /** The committed snapshot revision carrying that active pair. */
   revision: number
 }
+
+declare const publicationOwnerBrand: unique symbol
+declare const publicationReservationBrand: unique symbol
+export type SourcePublicationOwner = { readonly [publicationOwnerBrand]: true }
+export type SourcePublicationReservation = { readonly [publicationReservationBrand]: true }
+export type SourcePublicationClaim = {
+  readonly directoryName: string
+  readonly contextId: string
+  readonly requestKey: string
+  readonly parentIdentity: SourceDirectoryIdentity
+}
+
+/** Internal composition boundary; the caller retains source filesystem custody. */
+export type PreparedContextCreate = {
+  readonly reservation?: { readonly owner: SourcePublicationOwner; readonly handle: SourcePublicationReservation }
+  readonly directoryName: string
+  readonly source: CapturedContextSource
+  readonly filesystem: ContextSourceFilesystem
+  readonly expectedParentIdentity: SourceDirectoryIdentity
+  readonly generation: {
+    readonly buildId: string
+    readonly config: ContextConfig
+    readonly contextSource: Uint8Array
+    readonly view: ContextPinView
+    readonly fingerprints: DirectoryFingerprint
+  }
+} & (
+  | { /** Runs once inside hosting admission. It must not enqueue another host call. */
+      readonly publishSource: () => Promise<RecordedSourceTree>; readonly publishedSource?: never }
+  | { /** Recovery of the journal's exact recorded tree; never adopts an arbitrary occupant. */
+      readonly publishedSource: RecordedSourceTree; readonly publishSource?: never
+      readonly reservation: { readonly owner: SourcePublicationOwner; readonly handle: SourcePublicationReservation } }
+)
 
 export type ActionTool = {
   readonly name: string
@@ -175,12 +224,12 @@ type DirectoryState = {
   /** Built views, each paired to the entry graph it was built beside (§8).
    *  History keeps a running activation's bundle serving while a newer
    *  pair stands ready; only a fingerprint published in a snapshot is ever
-   *  fetched. A `source: null` entry records a version with no view
-   *  file, so an older bundle cannot answer for a deleted view. */
+   *  fetched. Absent and failed outcomes suppress older bundles while keeping
+   *  the exact generation's diagnostic across activation and pin restore. */
   views?: Array<{
     fingerprint: string
     activationFingerprint: string
-    source: string | null
+    view: ContextPinView
   }>
   viewFailed?: { fingerprint: string; message: string }
   /** On the reading daemon this directory is discovered here and activated
@@ -249,6 +298,12 @@ export type SessionWiring = {
 }
 
 export type ContextHost = {
+  /** Internal capabilities for a journal that has already validated durable evidence. */
+  createSourcePublicationOwner(): SourcePublicationOwner
+  reserveSourcePublication(owner: SourcePublicationOwner, claim: SourcePublicationClaim): Promise<SourcePublicationReservation>
+  /** The owning journal must reconcile evidence before releasing its exclusion. */
+  releaseSourcePublication(owner: SourcePublicationOwner, reservation: SourcePublicationReservation): Promise<void>
+  installPreparedCreate(input: PreparedContextCreate): Promise<ContextReloadReceipt>
   /** Publish the network-free local/durable world, then keep the first remote
    *  convergence pass owned in the background. The daemon awaits only this
    *  milestone before opening its wire. */
@@ -354,6 +409,15 @@ export const startContextHosting = (options: {
   const timers = options.timers ?? realTimers
   const pollIntervalMs = options.pollIntervalMs ?? 500
   const directories = new Map<string, DirectoryState>()
+  type PublicationReservation = {
+    readonly owner: SourcePublicationOwner
+    readonly handle: SourcePublicationReservation
+    readonly claim: SourcePublicationClaim
+  }
+  const publicationOwners = new WeakSet<SourcePublicationOwner>()
+  /** Keyed by destination name; a handle is found by scanning the held entries. */
+  const sourceReservations = new Map<string, PublicationReservation>()
+  let installingReservedSource: string | undefined
   /** Removed directories remain callable until their document removal and
    *  registry retirement commit as one publication handoff. */
   const retirements = new Set<DirectoryState>()
@@ -500,16 +564,7 @@ export const startContextHosting = (options: {
     const next: Activation = {
       activationFingerprint: ready.activationFingerprint,
       versionFingerprint: ready.versionFingerprint,
-      /* The same two-arm selection readyConfig makes: the bytes live with
-         the evaluation that produced this entry graph, or with the previous
-         activation of the same graph (a view-only replacement). */
-      contextSource:
-        state.evaluated?.fingerprint === ready.activationFingerprint
-          ? state.evaluated.source
-          : state.activation?.activationFingerprint ===
-              ready.activationFingerprint
-            ? state.activation.contextSource
-            : undefined,
+      contextSource: ready.contextSource,
       config,
       actionTools,
       agentActionTools,
@@ -739,6 +794,12 @@ export const startContextHosting = (options: {
     return tools
   }
 
+  /** Whether this daemon hosts a declaration by delegating it to an SSH
+   * machine. The one home for that rule: evaluation stores it per directory,
+   * and a captured reload target answers from its own config. */
+  const declaresRemote = (config: ContextConfig): boolean =>
+    machineId === "local" && config.machine.transport === "ssh"
+
   const evaluate = async (state: DirectoryState, fingerprint: string) => {
     try {
       const bundle = await buildContextBundle({
@@ -763,15 +824,9 @@ export const startContextHosting = (options: {
         )
       }
       state.evaluated = { fingerprint, config, source: bundle.source }
-      state.remote =
-        machineId === "local" && config.machine.transport === "ssh"
-      if (state.remote) {
-        /* A directory that turned remote takes its local pin with it — here,
-           because evaluation is the one place that learns the transport and
-           runs only when the entry actually changed. */
-        state.pinInspected = true
-        await removeContextPin({ stateDirectory, directoryName: state.name })
-      }
+      const wasRemote = state.remote
+      state.remote = declaresRemote(config)
+      if (state.remote && !wasRemote) state.pinInspected = false
       state.failed = undefined
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -805,18 +860,16 @@ export const startContextHosting = (options: {
       await removeContextPin({ stateDirectory, directoryName: state.name })
       return undefined
     }
-    const views = (state.views ??= [])
-    if (!views.some((view) => view.fingerprint === pin.fingerprint)) {
-      views.push({
-        fingerprint: pin.fingerprint,
-        activationFingerprint: pin.activationFingerprint,
-        source: pin.viewSource,
-      })
-    }
+    recordView(state, {
+      fingerprint: pin.fingerprint,
+      activationFingerprint: pin.activationFingerprint,
+      view: pin.view,
+    })
     state.restored = Object.freeze({
       versionFingerprint: pin.fingerprint,
       activationFingerprint: pin.activationFingerprint,
       config,
+      contextSource: pin.contextSource,
     })
     return undefined
   }
@@ -864,16 +917,38 @@ export const startContextHosting = (options: {
     ready: ReadyVersion
   }
 
+  type ViewEntry = NonNullable<DirectoryState["views"]>[number]
+
+  /** The one history entry for a whole fingerprint, optionally required to
+   *  sit beside a particular entry graph. */
+  const viewEntry = (
+    state: DirectoryState,
+    fingerprint: string | undefined,
+    activationFingerprint?: string,
+  ): ViewEntry | undefined =>
+    fingerprint === undefined
+      ? undefined
+      : state.views?.find(
+          (candidate) =>
+            candidate.fingerprint === fingerprint &&
+            (activationFingerprint === undefined ||
+              candidate.activationFingerprint === activationFingerprint),
+        )
+
+  /** History holds one entry per whole fingerprint; a repeat is the same version. */
+  const recordView = (state: DirectoryState, entry: ViewEntry): void => {
+    if (viewEntry(state, entry.fingerprint) === undefined) {
+      ;(state.views ??= []).push(entry)
+    }
+  }
+
   const viewFor = (
     state: DirectoryState,
     versionFingerprint: string | undefined,
     contextId: string,
   ): Desired["view"] => {
-    if (versionFingerprint === undefined) return null
-    const version = state.views?.find(
-      (candidate) => candidate.fingerprint === versionFingerprint,
-    )
-    return version?.source == null
+    const version = viewEntry(state, versionFingerprint)
+    return version?.view.status !== "built"
       ? null
       : {
           href: `/v1/views/${contextId}/${version.fingerprint}`,
@@ -911,6 +986,49 @@ export const startContextHosting = (options: {
     readonly sourceName: string
   }[] = []
 
+  let discoveredNames = new Set<string>()
+
+  /** One more claimant in the durable claims' own vocabulary. */
+  type SourceClaim = { readonly contextId: string; readonly sourceName: string }
+  const reloadClaim = (target: ReloadTarget): SourceClaim => ({
+    contextId: target.ready.config.id,
+    sourceName: target.state.name,
+  })
+
+  /** Every current declaration and retained generation claims independently.
+   * Repeated evidence for one source is one claimant; a pending identity never
+   * erases the identity its still-running last-good generation owns. */
+  const collectClaims = (claimant?: SourceClaim): Map<string, Set<string>> => {
+    const claims = new Map<string, Set<string>>()
+    const add = (contextId: string | undefined, sourceName: string) => {
+      if (contextId === undefined) return
+      const sources = claims.get(contextId) ?? new Set<string>()
+      sources.add(sourceName)
+      claims.set(contextId, sources)
+    }
+    for (const state of directories.values()) {
+      if (discoveredNames.has(state.name)) {
+        if (state.evaluated?.fingerprint === state.fingerprint?.activation) {
+          add(state.evaluated?.config.id, state.name)
+        }
+        add(state.delegatedContextId, state.name)
+      }
+      add(state.activation?.config.id, state.name)
+      add(state.restored?.config.id, state.name)
+    }
+    for (const claim of durableOwnershipClaims) add(claim.contextId, claim.sourceName)
+    for (const { claim } of sourceReservations.values()) add(claim.contextId, claim.directoryName)
+    if (claimant !== undefined) add(claimant.contextId, claimant.sourceName)
+    return claims
+  }
+
+  /** More than one distinct source claims the id. */
+  const contested = (
+    claims: ReadonlyMap<string, ReadonlySet<string>>,
+    contextId: string | undefined,
+  ): boolean =>
+    contextId !== undefined && (claims.get(contextId)?.size ?? 0) > 1
+
   /**
    * The §6/§11 world, computed without side effects: what the board should
    * say, and which activations must change to make it true. The document is
@@ -930,7 +1048,9 @@ export const startContextHosting = (options: {
 
     /* Who claims which id, as the world on disk intends it now. */
     const readyToRun = (state: DirectoryState): ReadyVersion | undefined =>
-      state === reloadTarget?.state
+      sourceReservations.has(state.name) && installingReservedSource !== state.name
+        ? undefined
+        : state === reloadTarget?.state
         ? reloadTarget.ready
         : state.activation === undefined
           ? state.restored ?? state.ready
@@ -938,31 +1058,18 @@ export const startContextHosting = (options: {
     const willRunOf = (state: DirectoryState): ContextConfig | undefined =>
       readyToRun(state)?.config ?? state.activation?.config
     const isRemote = (state: DirectoryState): boolean =>
-      state.remote === true || deferredRemoteStates.has(state)
+      state === reloadTarget?.state
+        ? declaresRemote(reloadTarget.ready.config)
+        : state.remote === true || deferredRemoteStates.has(state)
     const claimIdOf = (state: DirectoryState): string | undefined =>
       isRemote(state)
         ? deferredRemoteStates.has(state)
           ? state.delegatedContextId
           : state.evaluated?.config.id ?? state.delegatedContextId
         : willRunOf(state)?.id
-    const claims = new Map<string, string[]>()
-    for (const state of ordered) {
-      const contextId = claimIdOf(state)
-      if (contextId !== undefined) {
-        claims.set(contextId, [...(claims.get(contextId) ?? []), state.name])
-      }
-    }
-    for (const claim of durableOwnershipClaims) {
-      const sourceNames = claims.get(claim.contextId) ?? []
-      if (!sourceNames.includes(claim.sourceName)) {
-        claims.set(
-          claim.contextId,
-          [...sourceNames, claim.sourceName].sort((left, right) =>
-            left.localeCompare(right),
-          ),
-        )
-      }
-    }
+    const claims = collectClaims(
+      reloadTarget === undefined ? undefined : reloadClaim(reloadTarget),
+    )
     /* Which ids already have a running claimant — wherever it sorts. A
        colliding placeholder must never shadow the record a running context
        owns: that would replace its title, draw, and sessions with nothing. */
@@ -991,8 +1098,7 @@ export const startContextHosting = (options: {
           : undefined
       const willRun = willRunOf(state)
       const claimId = claimIdOf(state)
-      const claimants = claimId === undefined ? [] : (claims.get(claimId) ?? [])
-      const colliding = claimants.length > 1
+      const colliding = contested(claims, claimId)
       if (isRemote(state)) {
         if (
           colliding &&
@@ -1043,6 +1149,11 @@ export const startContextHosting = (options: {
         continue
       }
 
+      /* The version this record points at: the pair about to run, else the
+         one running. Its view and its narration read the same entry. */
+      const ready = readyToRun(state)
+      const publishedFingerprint =
+        ready?.versionFingerprint ?? state.activation?.versionFingerprint
       const conditions: Array<{ kind: FrameKind; detail: string }> = []
       if (colliding) {
         conditions.push({
@@ -1068,13 +1179,14 @@ export const startContextHosting = (options: {
       /* A broken view narrates on the same kind — the entry may be healthy
          while the view is not, and only one sentence per kind stands, so
          the entry's failure wins when both are present. */
-      if (
-        failedCurrent === undefined &&
-        state.viewFailed?.fingerprint === current.whole
-      ) {
+      const retainedView = viewEntry(state, publishedFingerprint)?.view
+      const viewFailure = state.viewFailed?.fingerprint === current.whole
+        ? state.viewFailed.message
+        : retainedView?.status === "failed" ? retainedView.detail : undefined
+      if (failedCurrent === undefined && viewFailure !== undefined) {
         conditions.push({
           kind: "reload-failing",
-          detail: state.viewFailed.message,
+          detail: viewFailure,
         })
       }
       if (colliding) {
@@ -1127,7 +1239,6 @@ export const startContextHosting = (options: {
         continue
       }
 
-      const ready = readyToRun(state)
       if (
         ready !== undefined &&
         state.activation?.versionFingerprint !== ready.versionFingerprint
@@ -1148,16 +1259,10 @@ export const startContextHosting = (options: {
           real: true,
           hasLoop: willRun.loop !== undefined,
           hasArrival: willRun.arrival !== undefined,
-          view: viewFor(
-            state,
-            ready?.versionFingerprint ?? state.activation?.versionFingerprint,
-            willRun.id,
-          ),
+          view: viewFor(state, publishedFingerprint, willRun.id),
           pendingVersion:
             state.ready !== undefined &&
-            state.ready.versionFingerprint !==
-              (ready?.versionFingerprint ??
-                state.activation?.versionFingerprint)
+            state.ready.versionFingerprint !== publishedFingerprint
               ? { fingerprint: state.ready.versionFingerprint }
               : null,
         })
@@ -1209,16 +1314,9 @@ export const startContextHosting = (options: {
     ) {
       throw reloadRefusal(contextId)
     }
-    const claimants = [...directories.values()]
-      .filter((candidate) => {
-        if (candidate === state) return true
-        const config = candidate.ready?.config ?? candidate.activation?.config
-        return config?.id === ready.config.id
-      })
-      .map((candidate) => candidate.name)
-      .sort((left, right) => left.localeCompare(right))
-    if (claimants.length > 1) {
-      throw new Error(duplicateContextMessage(ready.config.id))
+    const claims = collectClaims(reloadClaim(target))
+    for (const id of new Set([contextId, ready.config.id])) {
+      if (contested(claims, id)) throw new Error(duplicateContextMessage(id))
     }
   }
 
@@ -1418,33 +1516,26 @@ export const startContextHosting = (options: {
     }
   }
 
-  /* Every publication computes its whole-board projection inside this
-     queue. The writer already serializes persistence, but computing outside
-     that queue would let concurrent per-context reloads carry stale desired
-     worlds and overwrite one another after both had been accepted. */
-  let publicationTail: Promise<void> = Promise.resolve()
-  const serializePublication = <Result>(
-    publish: () => Promise<Result>,
-  ): Promise<Result> => {
-    const publication = publicationTail.then(publish)
-    publicationTail = publication.then(
-      () => undefined,
-      () => undefined,
-    )
-    return publication
+  /** One admission boundary owns discovery, reload and release through their
+   * complete side effects. Internal operations never enqueue behind themselves. */
+  let admissionTail: Promise<void> = Promise.resolve()
+  const admitHosting = <Result>(run: () => Promise<Result>): Promise<Result> => {
+    const completion = admissionTail.then(run)
+    admissionTail = completion.then(() => undefined, () => undefined)
+    return completion
   }
-  const syncDocument = (
-    reloadTarget?: ReloadTarget,
-    remoteHandoff?: DirectoryState,
-    deferredRemoteStates?: ReadonlySet<DirectoryState>,
-  ): Promise<{
-    document: StateDocument
-    receipt?: ContextReloadReceipt
-  }> => {
-    return serializePublication(() =>
-      publishWorld(reloadTarget, remoteHandoff, deferredRemoteStates),
-    )
+  /** Fresh work is refused by explicit stop and by scope/root closure alike;
+   * the two flip at different moments, so both terms stay. Accepted work
+   * keeps its own mid-operation `stopped` checks: it must still complete. */
+  const admitting = (): boolean => !stopped && hostingScope.accepting
+  const closeAdmission = (): void => {
+    stopped = true
+    timers.clearTimeout(pollTimer)
   }
+  hostingScope.own(() => {
+    closeAdmission()
+    return admissionTail
+  })
 
   /** A successful disk activation leaves its receipt after its pointer is
    * published and before its loop begins; a failed reload keeps the old pin. */
@@ -1460,24 +1551,23 @@ export const startContextHosting = (options: {
         const active = state.activation
         if (
           active === undefined ||
-          active.versionFingerprint !== ready.versionFingerprint ||
-          active.contextSource === undefined
+          active.versionFingerprint !== ready.versionFingerprint
         ) {
           return
         }
-        const viewSource = state.views?.find(
-          (view) =>
-            view.fingerprint === ready.versionFingerprint &&
-            view.activationFingerprint === ready.activationFingerprint,
-        )?.source
-        if (viewSource === undefined) return
+        const view = viewEntry(
+          state,
+          ready.versionFingerprint,
+          ready.activationFingerprint,
+        )?.view
+        if (view === undefined) return
         await writeContextPin({
           stateDirectory,
           directoryName: state.name,
           fingerprint: ready.versionFingerprint,
           activationFingerprint: ready.activationFingerprint,
           contextSource: active.contextSource,
-          viewSource,
+          view,
         })
       }),
     )
@@ -1485,37 +1575,17 @@ export const startContextHosting = (options: {
 
   const activeCollisions = new Set<string>()
 
-  const pass = async (mode: "local" | "full" = "full") => {
-    const localOnly = mode === "local"
-    const deferredRemoteStates = new Set<DirectoryState>()
+  /** Refresh the complete declaration set without activation, remote sync or
+   * retirement, and answer with the discovered directory names (`undefined`
+   * once stopped). Reload uses this after waiting for admission, before
+   * mutation. A prepared create names its own destination as `excludeName`
+   * so ordinary evaluation never runs over a generation it already holds. */
+  const discoverDeclarations = async (excludeName?: string): Promise<ReadonlySet<string> | undefined> => {
     await options.remoteContexts?.ready()
     if (stopped) return
-    const found = await discoverContextDirectories(contextsRoot)
+    const discovered = await discoverContextDirectories(contextsRoot)
+    const found = discovered.filter(entry => entry.name !== excludeName && !sourceReservations.has(entry.name))
     if (stopped) return
-    const present = new Set(found.map((entry) => entry.name))
-    if (!pinsPruned && machineId === "local") {
-      await pruneContextPins({ stateDirectory, directoryNames: present })
-      pinsPruned = true
-    }
-    durableOwnershipClaims = options.remoteContexts?.ownershipClaims() ?? []
-
-    /* Local removal can be admitted immediately (and must invalidate a
-       queued reload promptly). Remote removal waits for the full discovery
-       snapshot below so a directory rename is reconciled by identity. */
-    for (const [name, state] of directories) {
-      if (!present.has(name) && state.delegatedContextId === undefined) {
-        directories.delete(name)
-        retirements.add(state)
-        /* The receipt leaves with its directory, not at the next boot. */
-        if (machineId === "local") {
-          await removeContextPin({ stateDirectory, directoryName: name })
-        }
-      }
-    }
-
-    /* Preserve removal admission ahead of the comparatively expensive graph
-       scan. Besides matching the pre-worker ordering, this invalidates queued
-       reloads as soon as discovery proves their directory is gone. */
     const fingerprints = await fingerprintContextDirectories(
       found.map((entry) => entry.directory),
       { runtime: options.runtime },
@@ -1546,42 +1616,82 @@ export const startContextHosting = (options: {
         await evaluate(state, target)
         if (stopped) return
       }
-      /* One inspection per directory per daemon: a remote directory already
-         took its pin with it inside `evaluate`, so only local ones restore. */
-      if (
-        machineId === "local" &&
-        state.pinInspected !== true &&
-        state.remote !== true
-      ) {
-        state.pinInspected = true
+    }
+    discoveredNames = new Set(found.map(entry => entry.name))
+    durableOwnershipClaims = options.remoteContexts?.ownershipClaims() ?? []
+    return discoveredNames
+  }
+
+  /** A reload's admitted operation refreshes the complete declaration set
+   * and durable claims first, then refuses a target whose directory is gone. */
+  const admitReload = <Result>(
+    contextId: string,
+    state: DirectoryState,
+    run: () => Promise<Result>,
+  ): Promise<Result> =>
+    admitHosting(async () => {
+      const present = await discoverDeclarations()
+      if (stopped || !present?.has(state.name)) throw reloadRefusal(contextId)
+      return run()
+    })
+
+  const pass = async (mode: "local" | "full" = "full") => {
+    const localOnly = mode === "local"
+    const deferredRemoteStates = new Set<DirectoryState>()
+    const present = await discoverDeclarations()
+    if (present === undefined || stopped) return
+    /* Discovery skips reserved sources, so they join the present set here:
+       kept out of retirement and pin pruning while their evidence is owned. */
+    const kept = new Set([...present, ...sourceReservations.keys()])
+    if (!pinsPruned && machineId === "local") {
+      await pruneContextPins({ stateDirectory, directoryNames: kept })
+      pinsPruned = true
+    }
+
+    /* Removal follows a complete declaration scan. Remote custody is retained
+       until reconciliation can distinguish a rename from a removal. */
+    for (const [name, state] of directories) {
+      if (!kept.has(name) && state.delegatedContextId === undefined) {
+        directories.delete(name)
+        retirements.add(state)
+        /* The receipt leaves with its directory, not at the next boot. */
+        if (machineId === "local") {
+          await removeContextPin({ stateDirectory, directoryName: name })
+        }
+      }
+    }
+
+    /* One inspection per directory per daemon: a remote directory takes its
+       local pin with it, a local one restores its receipt. */
+    for (const name of present) {
+      const state = directories.get(name)!
+      if (state.pinInspected === true) continue
+      state.pinInspected = true
+      if (state.remote === true) {
+        await removeContextPin({ stateDirectory, directoryName: name })
+      } else if (machineId === "local") {
         await restorePinnedActivation(state)
       }
+      if (stopped) return
     }
 
     durableOwnershipClaims = options.remoteContexts?.ownershipClaims() ?? []
     const durableClaims = durableOwnershipClaims
 
-    const claims = new Map<string, Set<string>>()
-    const addClaim = (contextId: string, sourceName: string): void => {
-      const sources = claims.get(contextId) ?? new Set<string>()
-      sources.add(sourceName)
-      claims.set(contextId, sources)
-    }
+    const claims = collectClaims()
     /* The machine each definition names, gathered in the one pass that reads
        every source. A directory whose entry no longer evaluates declares
        nothing, and simply leaves this map. */
     const declaredMachines = new Map<string, string>()
     for (const state of directories.values()) {
-      if (!present.has(state.name)) continue
+      if (!kept.has(state.name)) continue
       const target = state.fingerprint?.activation
-      const config =
-        target !== undefined && state.evaluated?.fingerprint === target
+      const config = sourceReservations.has(state.name)
+        ? state.activation?.config
+        : target !== undefined && state.evaluated?.fingerprint === target
           ? state.evaluated.config
           : state.activation?.config
       const contextId = config?.id ?? state.delegatedContextId
-      if (contextId !== undefined) {
-        addClaim(contextId, state.name)
-      }
       if (contextId !== undefined && config !== undefined) {
         declaredMachines.set(
           contextId,
@@ -1590,9 +1700,6 @@ export const startContextHosting = (options: {
       }
     }
     options.machinePins?.declareMachines(declaredMachines)
-    for (const claim of durableClaims) {
-      addClaim(claim.contextId, claim.sourceName)
-    }
     const collisions = new Map(
       [...claims]
         .filter(([, names]) => names.size > 1)
@@ -1632,6 +1739,7 @@ export const startContextHosting = (options: {
        not retire, release, or contact that host. This runs in local-only
        reconciliation too, so the local activation is never deferred. */
     for (const state of directories.values()) {
+      if (sourceReservations.has(state.name)) continue
       const config = state.evaluated?.config
       if (
         state.delegatedContextId !== undefined &&
@@ -1648,8 +1756,8 @@ export const startContextHosting = (options: {
     }
     durableOwnershipClaims = options.remoteContexts?.ownershipClaims() ?? []
 
-    for (const entry of found) {
-      const state = directories.get(entry.name)!
+    for (const name of present) {
+      const state = directories.get(name)!
       const fingerprint = state.fingerprint!
       const target = fingerprint.activation
       const evaluatedConfig =
@@ -1694,12 +1802,15 @@ export const startContextHosting = (options: {
         state.remote === true &&
         options.remoteContexts !== undefined
       ) {
-        if (collisions.has(evaluatedConfig.id)) {
+        if (
+          collisions.has(evaluatedConfig.id) ||
+          (state.activation !== undefined && collisions.has(state.activation.config.id))
+        ) {
           state.ready = undefined
           continue
         }
         if (state.activation !== undefined) {
-          await syncDocument(undefined, state)
+          await publishWorld(undefined, state)
           if (stopped) return
         }
         if (localOnly) {
@@ -1765,18 +1876,13 @@ export const startContextHosting = (options: {
             continue
           }
         }
-        const alreadyBuilt = state.views?.some(
-          (view) => view.fingerprint === fingerprint.whole,
-        )
+        const alreadyBuilt = viewEntry(state, fingerprint.whole) !== undefined
         if (!holdsView) {
-          if (!alreadyBuilt) {
-            const views = (state.views ??= [])
-            views.push({
-              fingerprint: fingerprint.whole,
-              activationFingerprint,
-              source: null,
-            })
-          }
+          recordView(state, {
+            fingerprint: fingerprint.whole,
+            activationFingerprint,
+            view: { status: "absent" },
+          })
           state.viewFailed = undefined
         } else if (
           !alreadyBuilt &&
@@ -1784,11 +1890,10 @@ export const startContextHosting = (options: {
         ) {
           try {
             const source = await buildContextViewModule(viewPath)
-            const views = (state.views ??= [])
-            views.push({
+            recordView(state, {
               fingerprint: fingerprint.whole,
               activationFingerprint,
-              source,
+              view: { status: "built", source },
             })
             state.viewFailed = undefined
           } catch (error) {
@@ -1805,35 +1910,38 @@ export const startContextHosting = (options: {
                replacement never becomes ready: the old code/view pair
                remains whole until a passing build. */
             if (state.activation === undefined && state.restored === undefined) {
-              const views = (state.views ??= [])
-              views.push({
+              recordView(state, {
                 fingerprint: fingerprint.whole,
                 activationFingerprint,
-                source: null,
+                view: { status: "failed", detail: state.viewFailed.message },
               })
             }
           }
         }
       }
-      const readyConfig =
-        state.evaluated?.fingerprint === activationFingerprint
-          ? state.evaluated.config
-          : state.activation?.activationFingerprint === activationFingerprint
-            ? state.activation.config
+      /* Config and controller bytes travel as one pair. An active or restored
+         generation of this entry graph keeps its own pair through a view-only
+         change, so a restored pin's controller survives a later reload
+         byte-for-byte; otherwise the ordinary evaluation supplies both. */
+      const retainedEntry = state.activation ?? state.restored
+      const readyEntry =
+        retainedEntry?.activationFingerprint === activationFingerprint
+          ? retainedEntry
+          : state.evaluated?.fingerprint === activationFingerprint
+            ? { config: state.evaluated.config, contextSource: state.evaluated.source }
             : undefined
-      const readyView = state.views?.find(
-        (view) =>
-          view.fingerprint === fingerprint.whole &&
-          view.activationFingerprint === activationFingerprint,
-      )
-      if (readyConfig !== undefined && readyView !== undefined) {
+      if (
+        readyEntry !== undefined &&
+        viewEntry(state, fingerprint.whole, activationFingerprint) !== undefined
+      ) {
         state.ready = Object.freeze({
           versionFingerprint: fingerprint.whole,
           activationFingerprint,
-          config: readyConfig,
+          config: readyEntry.config,
+          contextSource: readyEntry.contextSource,
         })
       }
-      /* A stale activation is retired by syncDocument's prepared handoff;
+      /* A stale activation is retired by publishWorld's prepared handoff;
          a stale id is handled there too — removal and addition in one pass. */
     }
 
@@ -1841,7 +1949,7 @@ export const startContextHosting = (options: {
        A directory rename can otherwise look like deletion followed by an
        unrelated addition and briefly tombstone the same declared identity. */
     for (const [name, state] of directories) {
-      if (present.has(name)) continue
+      if (kept.has(name)) continue
       const renamed =
         state.delegatedContextId !== undefined &&
         [...directories.entries()].some(
@@ -1871,8 +1979,8 @@ export const startContextHosting = (options: {
       retirements.add(state)
     }
 
-    const reconciledSources = found.map(({ name }) => name)
-    const reconciledSourceSet = new Set(reconciledSources)
+    const reconciledSourceSet = new Set(kept)
+    const reconciledSources = [...kept]
     for (const claim of durableClaims) {
       if (
         collisions.has(claim.contextId) &&
@@ -1894,20 +2002,20 @@ export const startContextHosting = (options: {
       await options.remoteContexts?.reconcileSources(reconciledSources, localSources)
       if (stopped) return
     }
-    await syncDocument(
+    await publishWorld(
       undefined,
       undefined,
       localOnly ? deferredRemoteStates : undefined,
     )
     for (const state of directories.values()) {
-      pruneViewHistory(state)
+      if (!sourceReservations.has(state.name)) pruneViewHistory(state)
     }
   }
 
   const runSingleFlight = (run: () => Promise<void>): Promise<void> => {
-    if (stopped) return Promise.resolve()
+    if (!admitting()) return Promise.resolve()
     if (inFlight !== null) return inFlight
-    const complete = run()
+    const complete = admitHosting(run)
     const tracked = complete.finally(() => {
       if (inFlight === tracked) inFlight = null
     })
@@ -1923,7 +2031,7 @@ export const startContextHosting = (options: {
 
   const reconcileBeforeServing = (): Promise<void> => {
     if (beforeServing !== undefined) return beforeServing
-    if (stopped) return Promise.resolve()
+    if (!admitting()) return Promise.resolve()
     if (inFlight !== null) {
       beforeServing = inFlight
       return beforeServing
@@ -2004,22 +2112,212 @@ export const startContextHosting = (options: {
         ) {
           continue
         }
-        const source = state.views?.find(
-          (candidate) =>
-            candidate.fingerprint === fingerprint && candidate.source !== null,
-        )?.source
-        if (typeof source === "string") return source
+        const view = viewEntry(state, fingerprint)?.view
+        if (view?.status === "built") return view.source
       }
       return undefined
     },
   }
 
+  const assertPublicationOwner = (owner: SourcePublicationOwner): void => {
+    if (!publicationOwners.has(owner)) throw new Error("The source publication owner is not admitted by this host.")
+  }
+  const ownedReservation = (owner: SourcePublicationOwner, handle: SourcePublicationReservation): PublicationReservation => {
+    assertPublicationOwner(owner)
+    const held = [...sourceReservations.values()].find(entry => entry.handle === handle)
+    if (held === undefined) throw new Error("The source publication reservation is not held by this host.")
+    if (held.owner !== owner) throw new Error("The source publication reservation belongs to another owner.")
+    return held
+  }
+  const assertHostingOpen = (): void => {
+    if (!admitting()) throw new Error("Context hosting is closed.")
+  }
+  const createSourcePublicationOwner = (): SourcePublicationOwner => {
+    assertHostingOpen()
+    const owner = Object.freeze({}) as SourcePublicationOwner
+    publicationOwners.add(owner)
+    return owner
+  }
+  const reserveSourcePublication = async (owner: SourcePublicationOwner, input: SourcePublicationClaim): Promise<SourcePublicationReservation> => {
+    assertPublicationOwner(owner)
+    assertHostingOpen()
+    const claim = Object.freeze({ ...input, parentIdentity: Object.freeze({ ...input.parentIdentity }) })
+    return admitHosting(async () => {
+      assertHostingOpen()
+      if (machineId !== "local") throw new Error("Source publication reservations require local hosting.")
+      if (!isValidDirectoryName(claim.directoryName) ||
+          !/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(claim.contextId) || !isVersionFingerprint(claim.requestKey) ||
+          ![claim.parentIdentity.device, claim.parentIdentity.inode].every(value => /^(0|[1-9][0-9]{0,19})$/.test(value))) throw new Error("The source publication reservation claim is invalid.")
+      const previous = sourceReservations.get(claim.directoryName)
+      if (previous !== undefined) {
+        const prior = previous.claim
+        if (previous.owner === owner && prior.contextId === claim.contextId && prior.requestKey === claim.requestKey &&
+            sameIdentity(prior.parentIdentity, claim.parentIdentity)) return previous.handle
+        throw new Error("The source destination is already reserved.")
+      }
+      if ([...sourceReservations.values()].some(held => held.owner === owner && held.claim.requestKey === claim.requestKey)) throw new Error("The source publication request is already reserved for another destination.")
+      if (sourceReservations.size >= 64) throw new Error("The source publication reservation capacity is exhausted.")
+      const handle = Object.freeze({}) as SourcePublicationReservation
+      sourceReservations.set(claim.directoryName, { owner, handle, claim })
+      return handle
+    })
+  }
+  const releaseSourcePublication = async (owner: SourcePublicationOwner, handle: SourcePublicationReservation): Promise<void> => {
+    const held = ownedReservation(owner, handle)
+    assertHostingOpen()
+    return admitHosting(async () => {
+      assertHostingOpen()
+      const current = sourceReservations.get(held.claim.directoryName)
+      if (current !== undefined && current !== held) throw new Error("The source publication reservation has been replaced.")
+      sourceReservations.delete(held.claim.directoryName)
+    })
+  }
+
+  const installPreparedCreate = async (input: PreparedContextCreate): Promise<ContextReloadReceipt> => {
+    const { directoryName, filesystem, publishSource } = input
+    const refuse = (detail: string): never => { throw new Error(`The prepared context cannot be installed: ${detail}.`) }
+    const assertOpen = () => { if (!admitting()) refuse("hosting is closed") }
+    assertOpen()
+    const source = decodeCapturedContextSource(input.source)
+    /* Admission may wait behind a poll: validate the values as handed over,
+       not whatever the caller's records hold once the turn arrives. */
+    const generation = {
+      ...input.generation,
+      contextSource: Buffer.from(input.generation.contextSource),
+      view: { ...input.generation.view },
+      fingerprints: { ...input.generation.fingerprints },
+    }
+    const expectedParent = { ...input.expectedParentIdentity }
+    const suppliedReservation = input.reservation === undefined ? undefined : { ...input.reservation }
+    const publishedSource = input.publishedSource === undefined ? undefined : structuredClone(input.publishedSource)
+    const destination = join(contextsRoot, directoryName)
+    return admitHosting(async () => {
+      assertOpen()
+      if (machineId !== "local" || generation.config.machine.transport !== "local") refuse("only local creation is supported")
+      if (!isValidDirectoryName(directoryName)) refuse("the directory name is invalid")
+      if (generation.buildId !== TEND_BUILD_ID) refuse("the generation belongs to another build")
+      if (!isVersionFingerprint(generation.fingerprints.whole) || !isVersionFingerprint(generation.fingerprints.activation)) refuse("ordinary fingerprints are invalid")
+      if (generation.view.status === "failed" && generation.view.detail.length > MAXIMUM_PIN_VIEW_DETAIL_LENGTH) refuse("the view diagnostic exceeds its limit")
+      const permittedReservation = suppliedReservation === undefined ? undefined : ownedReservation(suppliedReservation.owner, suppliedReservation.handle)
+      if (publishedSource !== undefined && permittedReservation === undefined) refuse("recorded publication requires its reservation")
+      if (permittedReservation !== undefined &&
+          (permittedReservation.claim.directoryName !== directoryName || permittedReservation.claim.contextId !== generation.config.id ||
+           !sameIdentity(permittedReservation.claim.parentIdentity, expectedParent))) refuse("the reservation does not match this destination generation")
+      const assertReservation = () => {
+        if (sourceReservations.get(directoryName) !== permittedReservation) refuse("the destination is reserved or its reservation was released")
+      }
+      assertReservation()
+      const sameList = (left: readonly string[], right: readonly string[]) =>
+        left.length === right.length && left.every((entry, index) => entry === right[index])
+      const sameFiles = (left: CapturedContextSource["files"], right: CapturedContextSource["files"]) =>
+        left.length === right.length && left.every((file, index) => file.path === right[index]!.path && file.contents === right[index]!.contents)
+      const inspectParent = () => {
+        const parent = filesystem.openRoot(contextsRoot)
+        try { if (!sameIdentity(filesystem.identity(parent), expectedParent)) refuse("the destination parent changed") }
+        catch (error) { parent.close(); throw error }
+        return parent
+      }
+      /* Nothing may stand on disk where the source lands; the parent is
+         re-inspected on both sides of the probe. */
+      const assertAbsent = async () => {
+        inspectParent().close()
+        const occupied = await lstat(destination).then(() => true, error => {
+          if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+          throw error
+        })
+        if (occupied) refuse("the destination is already owned")
+        inspectParent().close()
+      }
+      /* Read after each declaration refresh: no hosted directory, remote
+         custody or durable claim may hold the name, and the id must stay
+         uncontested once this generation claims it. */
+      const assertClaims = () => {
+        assertReservation()
+        if (directories.has(directoryName) ||
+            options.remoteContexts?.ownershipForSource(directoryName) !== undefined ||
+            durableOwnershipClaims.some(claim => claim.sourceName === directoryName)) refuse("the destination is already owned")
+        const claims = collectClaims({ contextId: generation.config.id, sourceName: directoryName })
+        if (contested(claims, generation.config.id)) throw new Error(duplicateContextMessage(generation.config.id))
+      }
+      const assertDestination = (record: RecordedSourceTree) => {
+        const recordedFiles = decodeCapturedContextSource(record.source).files
+        const parent = inspectParent()
+        try {
+          if (record.name !== directoryName || !sameIdentity(record.parentIdentity, expectedParent)) refuse("publication returned a different destination")
+          const directory = filesystem.openDirectory(parent, directoryName)
+          try {
+            const inspected = filesystem.inspectTree(directory)
+            if (!sameIdentity(inspected.identity, record.treeIdentity)) refuse("the destination tree changed")
+            if (!sameFiles(inspected.source.files, source.files) ||
+                !sameFiles(recordedFiles, source.files) ||
+                !sameList(inspected.directories, record.directories)) refuse("the destination contents changed")
+          } finally { directory.close() }
+        } finally { parent.close() }
+      }
+      /* A fresh create needs an empty landing; a recorded one needs its exact tree there. */
+      const assertLanding = async () => {
+        if (publishedSource === undefined) await assertAbsent()
+        else assertDestination(publishedSource)
+      }
+      await assertLanding()
+      await discoverDeclarations(directoryName)
+      assertOpen()
+      assertClaims()
+      await assertLanding()
+      assertClaims()
+      assertOpen()
+      const record = publishedSource ?? await publishSource!()
+      assertOpen()
+      assertDestination(record)
+      await discoverDeclarations(directoryName)
+      assertOpen()
+      assertClaims()
+      const [actual] = await fingerprintContextDirectories([destination], { runtime: options.runtime })
+      assertOpen()
+      assertDestination(record)
+      if (actual?.whole !== generation.fingerprints.whole || actual.activation !== generation.fingerprints.activation) refuse("ordinary fingerprints changed")
+      /* Seeded as discovery would otherwise evaluate it: the retained config,
+         bytes and view outcome stand ready and are served as this version. */
+      const state: DirectoryState = {
+        name: directoryName,
+        directory: destination,
+        entryPath: join(destination, CONTEXT_ENTRY_FILENAME),
+        fingerprint: actual,
+        evaluated: { fingerprint: actual.activation, config: generation.config, source: generation.contextSource },
+        ready: Object.freeze({ versionFingerprint: actual.whole, activationFingerprint: actual.activation, config: generation.config, contextSource: generation.contextSource }),
+        views: [{ fingerprint: actual.whole, activationFingerprint: actual.activation, view: generation.view }],
+        pinInspected: true,
+      }
+      directories.set(directoryName, state)
+      discoveredNames.add(directoryName)
+      installingReservedSource = directoryName
+      try {
+        const published = await publishWorld()
+        if (state.activation?.config !== generation.config || state.activation.versionFingerprint !== actual.whole) refuse("the retained generation did not activate")
+        return { fingerprint: actual.whole, revision: published.document.revision }
+      } catch (error) {
+        if (state.activation === undefined) {
+          directories.delete(directoryName)
+          discoveredNames.delete(directoryName)
+        }
+        // Published source belongs to the caller's recovery owner, never cleanup here.
+        throw error
+      } finally {
+        installingReservedSource = undefined
+      }
+    })
+  }
+
   return {
+    createSourcePublicationOwner,
+    reserveSourcePublication,
+    releaseSourcePublication,
+    installPreparedCreate,
     reconcileBeforeServing,
     startPolling,
     tick,
     reload: async (contextId, expectedFingerprint, retainedInvocationId) => {
-      if (stopped) {
+      if (!admitting()) {
         throw new Error(`The context "${contextId}" is not running.`)
       }
       const state = [...directories.values()].find(
@@ -2027,15 +2325,18 @@ export const startContextHosting = (options: {
       )
       const active = state?.activation
       if (
+        state !== undefined &&
         expectedFingerprint !== undefined &&
         active?.versionFingerprint === expectedFingerprint
       ) {
-        if (retainedInvocationId !== undefined) {
-          return serializePublication(async () => {
+        return admitReload(contextId, state, async () => {
+          if (contested(collectClaims(), contextId)) throw new Error(duplicateContextMessage(contextId))
+          if (state.activation?.versionFingerprint !== expectedFingerprint) throw reloadRefusal(contextId)
+          if (retainedInvocationId !== undefined) {
             let receipt: ContextReloadReceipt | undefined
             await writer.write((document) => {
               if (
-                state?.activation?.versionFingerprint !== expectedFingerprint
+                state.activation?.versionFingerprint !== expectedFingerprint
               ) {
                 throw reloadRefusal(contextId)
               }
@@ -2050,12 +2351,12 @@ export const startContextHosting = (options: {
               )
             })
             return receipt!
-          })
-        }
-        return {
-          fingerprint: expectedFingerprint,
-          revision: writer.current().revision,
-        }
+          }
+          return {
+            fingerprint: expectedFingerprint,
+            revision: writer.current().revision,
+          }
+        })
       }
       const ready = state?.ready
       if (
@@ -2074,37 +2375,52 @@ export const startContextHosting = (options: {
         ready,
         retainedInvocationId,
       })
-      assertReloadTarget(target)
-      const published = await syncDocument(target)
-      const installed = target.state.activation
-      if (
-        installed === undefined ||
-        installed.versionFingerprint !== target.ready.versionFingerprint ||
-        installed.config !== target.ready.config
-      ) {
-        throw reloadRefusal(contextId)
-      }
-      return published.receipt ?? {
-        fingerprint: installed.versionFingerprint,
-        revision: published.document.revision,
-      }
+      return admitReload(contextId, target.state, async () => {
+        const published = await publishWorld(target)
+        const installed = target.state.activation
+        if (
+          installed === undefined ||
+          installed.versionFingerprint !== target.ready.versionFingerprint ||
+          installed.config !== target.ready.config
+        ) {
+          throw reloadRefusal(contextId)
+        }
+        return published.receipt ?? {
+          fingerprint: installed.versionFingerprint,
+          revision: published.document.revision,
+        }
+      })
     },
     releaseMachinePin: async (contextId) => {
-      if (stopped || options.remoteContexts === undefined) {
+      if (!admitting() || options.remoteContexts === undefined) {
         throw new Error(
           `The context "${contextId}" is not held by another machine.`,
         )
       }
-      await options.remoteContexts.releaseContext(contextId)
-      /* The delegation the released pin stood on. Discovery re-reads the
-         definition from here; `state.remote` already follows the entry's
-         own transport, so only the delegation is ours to drop. */
-      for (const state of directories.values()) {
-        if (state.delegatedContextId === contextId) {
-          state.delegatedContextId = undefined
+      return admitHosting(async () => {
+        if (stopped) throw new Error(`The context "${contextId}" is not held by another machine.`)
+        await options.remoteContexts!.ready()
+        if (stopped) throw new Error(`The context "${contextId}" is not held by another machine.`)
+        const remoteClaims = options.remoteContexts!.ownershipClaims()
+        if ([...sourceReservations.values()].some(({ claim }) => {
+          const state = directories.get(claim.directoryName)
+          return claim.contextId === contextId || state?.activation?.config.id === contextId ||
+            state?.delegatedContextId === contextId ||
+            options.remoteContexts!.ownershipForSource(claim.directoryName)?.contextId === contextId ||
+            remoteClaims.some(remote => remote.sourceName === claim.directoryName && remote.contextId === contextId)
+        })) throw new Error("The context source is reserved for publication.")
+        await options.remoteContexts!.releaseContext(contextId)
+        if (stopped) return
+        /* The delegation the released pin stood on. Discovery re-reads the
+           definition from here; `state.remote` already follows the entry's
+           own transport, so only the delegation is ours to drop. */
+        for (const state of directories.values()) {
+          if (state.delegatedContextId === contextId) {
+            state.delegatedContextId = undefined
+          }
         }
-      }
-      await tick()
+        await pass()
+      })
     },
     views,
     invokeAction,
@@ -2127,8 +2443,7 @@ export const startContextHosting = (options: {
     runSessionRestore,
     stop: () => {
       if (stopPromise !== undefined) return stopPromise
-      stopped = true
-      timers.clearTimeout(pollTimer)
+      closeAdmission()
       const beginRetirement = () =>
         [...hostedStates()].flatMap((state) => {
           const activation = state.activation
@@ -2140,15 +2455,22 @@ export const startContextHosting = (options: {
          complete drain. No active handle admits managed work after stop(). */
       beginRetirement()
       stopPromise = (async () => {
-        await (inFlight ?? Promise.resolve())
-        await publicationTail
+        const failures: unknown[] = []
+        const join = (work: Promise<unknown>): Promise<void> =>
+          work.then(() => undefined, (error: unknown) => { failures.push(error) })
+        /* The in-flight poll is a link of the admission chain, but the tail
+           swallows rejections: only the poll's own handle surfaces its error. */
+        await join(inFlight ?? Promise.resolve())
+        await admissionTail
         /* An already-admitted publication may have installed a replacement
            while stop drained its queue. Retire that final set before waiting
            for the complete bounded drain. */
         beginRetirement()
         // Scopes retain replaced generations until their actual cleanup ends,
         // including failed drains whose error shutdown must still observe.
-        await hostingScope.close()
+        await join(hostingScope.close())
+        if (failures.length === 1) throw failures[0]
+        if (failures.length > 1) throw new AggregateError(failures, "Context hosting shutdown failed.")
       })()
       return stopPromise
     },

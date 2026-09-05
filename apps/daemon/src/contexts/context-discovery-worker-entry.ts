@@ -1,7 +1,9 @@
 import { readFile, writeFile } from "node:fs/promises"
-import { isAbsolute } from "node:path"
+import { dirname, isAbsolute } from "node:path"
 
 import { buildContextSourceInProcess } from "./context-build"
+import { buildCapturedContextSourceInProcess } from "./context-source-build"
+import { decodeCapturedContextSource } from "./context-source-snapshot"
 import {
   collectContextTransferSnapshotInProcess,
   type DirectoryFingerprint,
@@ -36,6 +38,9 @@ const decodeRequest = (value: unknown): ContextDiscoveryWorkerRequest => {
   if (value.kind === "build" && "entryPath" in value && isAbsolutePath(value.entryPath)) {
     return { kind: "build", entryPath: value.entryPath }
   }
+  if (value.kind === "build-captured" && "source" in value) {
+    return { kind: "build-captured", source: decodeCapturedContextSource(value.source) }
+  }
   throw new Error("The context discovery worker received an invalid request.")
 }
 
@@ -56,7 +61,9 @@ export const runContextDiscoveryWorker = async (
     const request = decodeRequest(
       JSON.parse(await readFile(requestPath, "utf8")) as unknown,
     )
-    if (request.kind === "snapshot") {
+    if (request.kind === "build-captured") {
+      response = { ok: true, value: await buildCapturedContextSourceInProcess(request.source, dirname(requestPath)) }
+    } else if (request.kind === "snapshot") {
       response = {
         ok: true,
         value: await collectContextTransferSnapshotInProcess(

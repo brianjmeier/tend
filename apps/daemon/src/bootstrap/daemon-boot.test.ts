@@ -51,3 +51,18 @@ test("only reading-daemon discovery owns a background context poll", () => {
   expect(daemonHostingPollInterval("local")).toBeUndefined()
   expect(daemonHostingPollInterval("brian@dev.internal")).toBe(0)
 })
+
+test("source reservations restore before any discovery and corrupt recovery refuses serving", async () => {
+  const events: string[] = []
+  const options = {
+    sourcePublications: { restoreReservations: async () => { events.push("reservations") } },
+    remoteHosting: { ready: async () => { events.push("remote") } },
+    hosting: { reconcileBeforeServing: async () => { events.push("discovery") } },
+    sessions: { pollOnce: async () => { events.push("sessions") }, startPolling: () => { events.push("polling") } },
+  }
+  await reconcileDaemonBeforeServing(options)
+  expect(events).toEqual(["reservations", "remote", "discovery", "sessions", "polling"])
+  events.length = 0
+  await expect(reconcileDaemonBeforeServing({ ...options, sourcePublications: { restoreReservations: async () => { throw new Error("invalid journal authority") } } })).rejects.toThrow("invalid journal authority")
+  expect(events).toEqual([])
+})

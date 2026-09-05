@@ -33,7 +33,9 @@ import { MAXIMUM_DETAIL_LENGTH } from "./loop-host"
 import { resolveSharedUiModule, sharedUiProbeRootsFor } from "./context-view-resolution"
 import {
   buildContextViewStyles,
+  buildContextViewStylesFromCandidates,
   contextViewStylesSnippet,
+  type StyleCandidateFile,
 } from "./context-view-styles"
 
 const viewRuntimeSymbol = (specifier: string) => `tend.view.${specifier}`
@@ -243,6 +245,7 @@ export const sharedUiResolvePlugin = (
  */
 export const buildContextViewModule = async (
   viewPath: string,
+  captured?: { readonly plugin: Bun.BunPlugin; readonly tsconfig: string; readonly styleCandidates: readonly StyleCandidateFile[] },
 ): Promise<string> => {
   let build: Bun.BuildOutput
   try {
@@ -250,10 +253,12 @@ export const buildContextViewModule = async (
       entrypoints: [viewPath],
       format: "esm",
       packages: "bundle",
+      ...(captured === undefined ? {} : { tsconfig: captured.tsconfig }),
       plugins: [
         contextViewBuildPlugin,
-        sharedUiResolvePlugin(sharedUiProbeRootsFor(dirname(viewPath))),
+        ...(captured === undefined ? [sharedUiResolvePlugin(sharedUiProbeRootsFor(dirname(viewPath)))] : []),
         viewWorldFencePlugin(viewPath),
+        ...(captured === undefined ? [] : [captured.plugin]),
       ],
       splitting: false,
       sourcemap: "none",
@@ -269,7 +274,9 @@ export const buildContextViewModule = async (
   const bundledSource = await output.text()
   let source: string
   try {
-    const { css, hash } = await buildContextViewStyles(dirname(viewPath))
+    const { css, hash } = await (captured === undefined
+      ? buildContextViewStyles(dirname(viewPath))
+      : buildContextViewStylesFromCandidates(captured.styleCandidates))
     source = `${contextViewStylesSnippet(css, hash)}\n${bundledSource}`
   } catch (error) {
     throw new Error(describeViewBuildFailure(error))
