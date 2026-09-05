@@ -1,0 +1,506 @@
+/**
+ * A deterministic pi: speaks `--mode rpc` JSONL on stdin/stdout exactly far
+ * enough for Tend's conversation machinery to be tested without a model or
+ * a network. It mirrors the M0 fixture tape — a thinking fold, a scripted
+ * edit whose result carries `details.diff`, one confirm dialog — and keeps
+ * a real session file so kill-and-revive tests can prove resume.
+ *
+ * Argv (mirrors pi's): `--mode rpc --session <path>` — the session file is
+ * open-or-create, entries append on every message. `--old` makes it play a
+ * pi from before `get_entries`/`agent_settled` existed, for probe tests.
+ *
+ * Scripted prompts:
+ *   - a message containing "ask me"  → an extension_ui_request confirm
+ *     blocks the turn until extension_ui_response arrives, then settles.
+ *   - a message containing "edit"    → the scripted edit tool runs first.
+ *   - anything else                  → thinking + a streamed text answer.
+ *   - a message containing "sleep"   → the turn never settles (abort tests).
+ */
+
+import { appendFileSync, writeFileSync } from "node:fs"
+import { basename, dirname, extname, join } from "node:path"
+import { registerWorker, runWorker, workerMarker } from "./worker-runtime"
+
+type Json = Record<string, unknown>
+
+const argv = process.argv.slice(2)
+const readFlag = (name: string): string | undefined => {
+  const index = argv.indexOf(name)
+  return index === -1 ? undefined : argv[index + 1]
+}
+const initialSessionFile = readFlag("--session")
+const oldPi = argv.includes("--old")
+const compactDelayMs = Number(readFlag("--compact-delay-ms") ?? "0")
+const acceptanceWorker = argv.includes("--acceptance-worker")
+if (initialSessionFile === undefined) {
+  process.stderr.write("fake-pi: --session <path> is required\n")
+  process.exit(64)
+}
+let sessionFile = initialSessionFile
+if (acceptanceWorker) registerWorker(sessionFile)
+
+/* ————— the session file: JSONL entries, id/parentId like pi's ————— */
+
+let entryCounter = 0
+const entryId = (): string =>
+  (0x10000000 + (entryCounter += 1)).toString(16).slice(-8)
+
+type Entry =
+  | { id: string; parentId: string | null; type: "message"; message: Json }
+  | {
+      id: string
+      parentId: string | null
+      type: "compaction"
+      summary: string
+      firstKeptEntryId: string
+      tokensBefore: number
+      timestamp: string
+    }
+
+let entries: Entry[] = []
+let forkCounter = 0
+const loadSession = async (): Promise<void> => {
+  const file = Bun.file(sessionFile)
+  if (!(await file.exists())) return
+  for (const line of (await file.text()).split("\n")) {
+    if (line.trim() === "") continue
+    entries.push(JSON.parse(line) as Entry)
+  }
+  entryCounter = entries.length
+}
+const appendMessage = (message: Json): void => {
+  const entry: Entry = {
+    id: entryId(),
+    parentId: entries.length === 0 ? null : entries[entries.length - 1]!.id,
+    type: "message",
+    message,
+  }
+  entries.push(entry)
+  /* Synchronous, append-only: the record must be durable BEFORE any event
+     that announces it — a test may kill this child on agent_settled. */
+  appendFileSync(sessionFile, `${JSON.stringify(entry)}\n`)
+}
+const appendCompaction = (): void => {
+  const firstPrompt = entries.find(
+    (entry) => entry.type === "message" && entry.message.role === "user",
+  )
+  const entry: Entry = {
+    id: entryId(),
+    parentId: entries.length === 0 ? null : entries[entries.length - 1]!.id,
+    type: "compaction",
+    summary: `The earlier conversation established: ${String(
+      firstPrompt?.type === "message" ? firstPrompt.message.content ?? "" : "",
+    )}`,
+    firstKeptEntryId: "none",
+    tokensBefore: 1_000,
+    timestamp: new Date().toISOString(),
+  }
+  entries.push(entry)
+  appendFileSync(sessionFile, `${JSON.stringify(entry)}\n`)
+}
+await loadSession()
+
+/* ————— output ————— */
+
+const emit = (payload: Json): void => {
+  process.stdout.write(`${JSON.stringify(payload)}\n`)
+}
+const respond = (command: Json, body: Json): void => {
+  emit({
+    type: "response",
+    ...(typeof command.id === "string" ? { id: command.id } : {}),
+    command: String(command.type ?? ""),
+    ...body,
+  })
+}
+
+/* ————— the tape ————— */
+
+const EDIT_ARGS = {
+  path: "apps/daemon/src/sessions/session-host.ts",
+  edits: [{ oldText: "const token = mintToken()", newText: "const token = mintToken()\nrecordSpawn(token)" }],
+}
+const EDIT_DETAILS = {
+  diff: "@@ -475,2 +475,3 @@\n-const token = mintToken()\n+const token = mintToken()\n+recordSpawn(token)",
+  firstChangedLine: 477,
+}
+
+let streaming = false
+let pendingConfirm: { id: string; answer: Json } | null = null
+let confirmCounter = 0
+let currentModel = { id: "fake/fake-pi", name: "Fake Pi", provider: "fake" }
+let currentThinkingLevel = "high"
+
+const settle = (assistant: Json): void => {
+  emit({ type: "message_end", message: assistant })
+  appendMessage(assistant)
+  emit({ type: "agent_end" })
+  streaming = false
+  if (!oldPi) emit({ type: "agent_settled" })
+}
+
+let workerStarted = false
+const playWorker = (message: string, resumed = false): void => {
+  if (workerStarted) return
+  workerStarted = true
+  streaming = true
+  emit({ type: "agent_start" })
+  void runWorker(message, sessionFile, resumed).then(
+    () => process.exit(0),
+    (error: unknown) => {
+      process.stderr.write(`acceptance worker failed: ${String(error)}\n`)
+      process.exit(3)
+    },
+  )
+}
+
+const playTurn = (message: string): void => {
+  streaming = true
+  emit({ type: "agent_start" })
+  emit({ type: "turn_start" })
+  emit({ type: "message_start", message: { role: "assistant" } })
+  emit({
+    type: "message_update",
+    assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "A scripted thought." },
+  })
+
+  const blocks: Json[] = [{ type: "thinking", thinking: "A scripted thought." }]
+
+  if (message.includes("edit")) {
+    blocks.push({ type: "toolCall", id: "call_fake_1", name: "edit", arguments: EDIT_ARGS })
+    emit({ type: "tool_execution_start", toolCallId: "call_fake_1", toolName: "edit", args: EDIT_ARGS })
+    /* partialResult is CUMULATIVE — the client must replace, never append. */
+    emit({
+      type: "tool_execution_update",
+      toolCallId: "call_fake_1",
+      toolName: "edit",
+      partialResult: { content: [{ type: "text", text: "editing…" }] },
+    })
+    emit({
+      type: "tool_execution_update",
+      toolCallId: "call_fake_1",
+      toolName: "edit",
+      partialResult: { content: [{ type: "text", text: "editing… still" }] },
+    })
+    emit({
+      type: "tool_execution_end",
+      toolCallId: "call_fake_1",
+      toolName: "edit",
+      result: { content: [{ type: "text", text: "Edited apps/daemon/src/sessions/session-host.ts" }], details: EDIT_DETAILS },
+      isError: false,
+    })
+    const toolResult: Json = {
+      role: "toolResult",
+      toolCallId: "call_fake_1",
+      toolName: "edit",
+      content: [{ type: "text", text: "Edited apps/daemon/src/sessions/session-host.ts" }],
+      details: EDIT_DETAILS,
+      isError: false,
+    }
+    appendMessage(toolResult)
+  }
+
+  if (message.includes("narrate")) {
+    /* The agent's own hand on its card: a setStatus line on the `hand` key
+       (any other key is an extension's fact and never reaches the glance). */
+    emit({
+      type: "extension_ui_request",
+      id: `fake-status-${(confirmCounter += 1)}`,
+      method: "setStatus",
+      statusKey: "hand",
+      statusText: "tending the garden",
+    })
+  }
+
+  if (message.includes("sleep")) return /* never settles; abort or kill ends it */
+
+  if (message.includes("die")) {
+    /* A crash mid-turn: no settle, no goodbye, exit 3. */
+    process.stderr.write("fake-pi: dying on request\n")
+    process.exit(3)
+  }
+
+  if (message.includes("ask me")) {
+    const id = `fake-confirm-${(confirmCounter += 1)}`
+    const assistant: Json = {
+      role: "assistant",
+      content: [...blocks, { type: "text", text: "You said yes." }],
+      stopReason: "stop",
+      model: "fake/fake-pi",
+    }
+    pendingConfirm = { id, answer: assistant }
+    emit({
+      type: "extension_ui_request",
+      id,
+      method: "confirm",
+      title: "Run the scripted thing?",
+      message: "fake-pi asks exactly once.",
+      timeout: 30000,
+    })
+    return /* the turn finishes when extension_ui_response arrives */
+  }
+
+  const text = `You said: ${message}`
+  emit({
+    type: "message_update",
+    assistantMessageEvent: { type: "text_delta", contentIndex: blocks.length, delta: text.slice(0, 9) },
+  })
+  emit({
+    type: "message_update",
+    assistantMessageEvent: { type: "text_delta", contentIndex: blocks.length, delta: text.slice(9) },
+  })
+  settle({
+    role: "assistant",
+    content: [...blocks, { type: "text", text }],
+    stopReason: "stop",
+    model: "fake/fake-pi",
+  })
+}
+
+/* ————— commands ————— */
+
+const handle = (command: Json): void => {
+  const type = String(command.type ?? "")
+  switch (type) {
+    case "prompt": {
+      if (streaming) {
+        respond(command, { success: false, error: "already streaming; use steer or follow_up" })
+        return
+      }
+      const message = String(command.message ?? "")
+      if (acceptanceWorker && workerMarker(message).agent === "refuse") {
+        respond(command, { success: false, error: "The acceptance agent refused this prompt." })
+        return
+      }
+      appendMessage({ role: "user", content: message })
+      respond(command, { success: true })
+      if (acceptanceWorker) playWorker(message)
+      else playTurn(message)
+      return
+    }
+    case "steer":
+    case "follow_up": {
+      const message = String(command.message ?? "")
+      appendMessage({ role: "user", content: message })
+      respond(command, { success: true })
+      emit({
+        type: "queue_update",
+        steeringMessages: type === "steer" ? [message] : [],
+        followUpMessages: type === "follow_up" ? [message] : [],
+      })
+      return
+    }
+    case "abort": {
+      respond(command, { success: true })
+      if (streaming) {
+        settle({ role: "assistant", content: [{ type: "text", text: "(aborted)" }], stopReason: "aborted" })
+      }
+      return
+    }
+    case "extension_ui_response": {
+      /* fire-and-forget from the client; resolves the blocked confirm */
+      if (pendingConfirm !== null && command.id === pendingConfirm.id) {
+        const { answer } = pendingConfirm
+        pendingConfirm = null
+        emit({
+          type: "message_update",
+          assistantMessageEvent: { type: "text_delta", contentIndex: 1, delta: "You said yes." },
+        })
+        settle(answer)
+      }
+      return
+    }
+    case "get_state":
+      respond(command, {
+        success: true,
+        data: {
+          model: { id: currentModel.id, name: currentModel.name, provider: currentModel.provider },
+          thinkingLevel: currentThinkingLevel,
+          isStreaming: streaming,
+          sessionFile,
+        },
+      })
+      if (acceptanceWorker && !workerStarted) {
+        const prompt = entries.find((entry) => entry.type === "message" && entry.message.role === "user")
+        if (prompt?.type === "message") playWorker(String(prompt.message.content ?? ""), true)
+      }
+      return
+    case "get_messages": {
+      let compactionIndex = -1
+      for (let index = entries.length - 1; index >= 0; index -= 1) {
+        if (entries[index]?.type !== "compaction") continue
+        compactionIndex = index
+        break
+      }
+      const active =
+        compactionIndex === -1 ? entries : entries.slice(compactionIndex)
+      respond(command, {
+        success: true,
+        data: {
+          messages: active.flatMap((entry) =>
+            entry.type === "message"
+              ? [entry.message]
+              : [
+                  {
+                    role: "compactionSummary",
+                    summary: entry.summary,
+                    tokensBefore: entry.tokensBefore,
+                    timestamp: Date.parse(entry.timestamp),
+                  },
+                ],
+          ),
+        },
+      })
+      return
+    }
+    case "fork": {
+      if (streaming) {
+        respond(command, { success: false, error: "cannot fork while streaming" })
+        return
+      }
+      const selected = entries.findIndex(
+        (entry) =>
+          entry.id === command.entryId &&
+          entry.type === "message" &&
+          entry.message.role === "user",
+      )
+      if (selected === -1) {
+        respond(command, { success: false, error: "fork entry is not a user message" })
+        return
+      }
+      const chosen = entries[selected]!
+      if (chosen.type !== "message") throw new Error("unreachable")
+      const extension = extname(sessionFile)
+      const stem = basename(sessionFile, extension)
+      const nextFile = join(
+        dirname(sessionFile),
+        `${stem}-fork-${Date.now()}-${(forkCounter += 1)}${extension || ".jsonl"}`,
+      )
+      entries = entries.slice(0, selected)
+      entryCounter = entries.length
+      writeFileSync(
+        nextFile,
+        entries.length === 0
+          ? ""
+          : `${entries.map((entry) => JSON.stringify(entry)).join("\n")}\n`,
+      )
+      sessionFile = nextFile
+      respond(command, {
+        success: true,
+        data: { text: String(chosen.message.content ?? ""), cancelled: false },
+      })
+      return
+    }
+    case "get_entries": {
+      if (oldPi) {
+        respond(command, { success: false, error: "unknown command: get_entries" })
+        return
+      }
+      const since = typeof command.since === "string" ? command.since : null
+      const start = since === null ? 0 : entries.findIndex((entry) => entry.id === since) + 1
+      respond(command, {
+        success: true,
+        data: {
+          entries: entries.slice(start),
+          leafId: entries.length === 0 ? null : entries[entries.length - 1]!.id,
+        },
+      })
+      return
+    }
+    case "get_session_stats":
+      respond(command, {
+        success: true,
+        data: {
+          tokens: { input: 100, output: 20, cacheRead: 80, cacheWrite: 10, total: 210 },
+          cost: 0.01,
+          contextUsage: { tokens: 210, contextWindow: 100000, percent: 1 },
+        },
+      })
+      return
+    case "get_commands":
+      respond(command, {
+        success: true,
+        data: {
+          commands: [
+            { name: "session-name", description: "Set or clear the session name", source: "extension" },
+            { name: "skill:fake", description: "A fake skill", source: "skill", location: "user" },
+          ],
+        },
+      })
+      return
+    case "get_available_models":
+      respond(command, {
+        success: true,
+        data: { models: [{ id: "fake/fake-pi", name: "Fake Pi", provider: "fake" }] },
+      })
+      return
+    case "get_available_thinking_levels":
+      respond(command, {
+        success: true,
+        data: { levels: ["low", "medium", "high"] },
+      })
+      return
+    case "set_model": {
+      /* Stateful, so a reapply is observable — and a scripted refusal, so a
+         spawn wearing a model the agent does not have is testable. */
+      const modelId = String(command.modelId ?? "")
+      if (modelId === "refused") {
+        respond(command, { success: false, error: "no such model: refused" })
+        return
+      }
+      currentModel = {
+        id: `${String(command.provider ?? "fake")}/${modelId}`,
+        name: modelId,
+        provider: String(command.provider ?? "fake"),
+      }
+      respond(command, { success: true })
+      return
+    }
+    case "set_thinking_level":
+      currentThinkingLevel = String(command.level ?? "high")
+      respond(command, { success: true })
+      return
+    case "cycle_model":
+    case "cycle_thinking_level":
+    case "set_session_name":
+      respond(command, { success: true })
+      return
+    case "compact": {
+      const finish = (): void => {
+        appendCompaction()
+        respond(command, { success: true })
+      }
+      if (Number.isFinite(compactDelayMs) && compactDelayMs > 0) {
+        setTimeout(finish, compactDelayMs)
+      } else {
+        finish()
+      }
+      return
+    }
+    default:
+      respond(command, { success: false, error: `unknown command: ${type}` })
+  }
+}
+
+/* ————— stdin: the same LF-only discipline pi keeps ————— */
+
+const decoder = new TextDecoder()
+let buffered = ""
+process.stdin.on("data", (chunk: Buffer) => {
+  buffered += decoder.decode(chunk, { stream: true })
+  let newline = buffered.indexOf("\n")
+  while (newline !== -1) {
+    let line = buffered.slice(0, newline)
+    buffered = buffered.slice(newline + 1)
+    if (line.endsWith("\r")) line = line.slice(0, -1)
+    if (line !== "") {
+      try {
+        handle(JSON.parse(line) as Json)
+      } catch {
+        process.stderr.write(`fake-pi: unparseable line: ${line.slice(0, 120)}\n`)
+      }
+    }
+    newline = buffered.indexOf("\n")
+  }
+})
+process.stdin.on("end", () => process.exit(0))

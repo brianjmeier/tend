@@ -1,0 +1,358 @@
+/**
+ * The verbs every transport speaks the same way: one procedure name, one
+ * JSON body, one answer — decoded here once, so the native bridge and the
+ * phone's `fetch` never carry two copies of the same map. What differs by
+ * transport (how a call travels, the streams, take-over, the reload's
+ * replay craft) stays in each client; what is only "call this procedure"
+ * lives here.
+ */
+
+import type { BoardPatchInput } from "../../../tend/src/index"
+import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
+import { decodeInbox } from "../boards/board-stream"
+import type {
+  TendBoardViewerFace,
+  TendArchiveListing,
+  TendArchivedSession,
+  TendArchivedBoard,
+  TendBoardPresencePort,
+  TendChatPort,
+  TendUploadedFile,
+  TendClientPort,
+  TendDeleteArchivedResult,
+  TendGatewayPort,
+  TendGatewayStatus,
+  TendMailboxPage,
+  TendMessageAuthor,
+} from "../../../protocol/src/client"
+
+/** How a transport calls one procedure: the name and its JSON body. */
+/** The daemon answers the heartbeat with the face it recorded; a daemon
+ *  that predates the answer (an empty object) leaves the renderer with the
+ *  face it announced. */
+const decodeViewerFace = (
+  answer: unknown,
+  announced: { readonly kind: TendBoardViewerFace["kind"]; readonly name?: string },
+): TendBoardViewerFace => {
+  const viewer =
+    typeof answer === "object" && answer !== null && "viewer" in answer
+      ? (answer as { viewer?: unknown }).viewer
+      : undefined
+  if (
+    typeof viewer === "object" &&
+    viewer !== null &&
+    typeof (viewer as { name?: unknown }).name === "string" &&
+    (viewer as { kind?: unknown }).kind === announced.kind
+  ) {
+    return { kind: announced.kind, name: (viewer as { name: string }).name }
+  }
+  return { kind: announced.kind, name: announced.name ?? announced.kind }
+}
+
+export type ProcedureCall = (name: string, body: object) => Promise<unknown>
+
+const decodeUnreachable = (
+  value: unknown,
+): readonly { readonly machineId: string; readonly detail: string }[] =>
+  Array.isArray(value)
+    ? value.flatMap((entry) =>
+        isObject(entry) && typeof entry.machineId === "string" && typeof entry.detail === "string"
+          ? [{ machineId: entry.machineId, detail: entry.detail }]
+          : [],
+      )
+    : []
+
+const decodeArchiveListing = (value: unknown): TendArchiveListing => ({
+  sessions: decodeArchivedSessions(value),
+  /* Older daemons answer no `unreachable`; a malformed entry is skipped,
+     never a refused listing. */
+  unreachable: isObject(value) ? decodeUnreachable(value.unreachable) : [],
+})
+
+const decodeDeleteArchivedResult = (value: unknown): TendDeleteArchivedResult => {
+  if (!isObject(value) || typeof value.deleted !== "number" || typeof value.skipped !== "number") {
+    throw new Error("The daemon answered a malformed archived-session delete receipt.")
+  }
+  return {
+    deleted: value.deleted,
+    skipped: value.skipped,
+    ...(value.unreachable === undefined
+      ? {}
+      : { unreachable: decodeUnreachable(value.unreachable) }),
+  }
+}
+
+const decodeArchivedSessions = (
+  value: unknown,
+): readonly TendArchivedSession[] => {
+  if (!isObject(value) || !Array.isArray(value.sessions)) {
+    throw new Error("The daemon answered a malformed archived-sessions list.")
+  }
+  return value.sessions.map((entry) => {
+    if (
+      !isObject(entry) ||
+      typeof entry.contextId !== "string" ||
+      typeof entry.id !== "string" ||
+      typeof entry.displayName !== "string"
+    ) {
+      throw new Error("The daemon answered a malformed archived-sessions list.")
+    }
+    return {
+      contextId: entry.contextId,
+      id: entry.id,
+      displayName: entry.displayName,
+    }
+  })
+}
+
+const decodeArchivedBoards = (value: unknown): readonly TendArchivedBoard[] => {
+  if (!isObject(value) || !Array.isArray(value.boards)) {
+    throw new Error("The daemon answered a malformed archived-boards list.")
+  }
+  return value.boards.map((entry) => {
+    if (
+      !isObject(entry) ||
+      typeof entry.sessionId !== "string" ||
+      typeof entry.boardId !== "string" ||
+      (entry.name !== undefined && typeof entry.name !== "string")
+    ) {
+      throw new Error("The daemon answered a malformed archived-boards list.")
+    }
+    return {
+      sessionId: entry.sessionId,
+      boardId: entry.boardId,
+      ...(entry.name === undefined ? {} : { name: entry.name }),
+    }
+  })
+}
+
+const decodeMessageAuthor = (value: unknown): TendMessageAuthor => {
+  if (isObject(value)) {
+    if (value.kind === "user") return { kind: "user" }
+    if (value.kind === "agent" && typeof value.sessionId === "string") {
+      return { kind: "agent", sessionId: value.sessionId }
+    }
+    if (value.kind === "context" && typeof value.contextId === "string") {
+      return { kind: "context", contextId: value.contextId }
+    }
+  }
+  throw new Error("The daemon answered a malformed mailbox page.")
+}
+
+const decodeMailboxPage = (value: unknown): TendMailboxPage => {
+  if (
+    !isObject(value) ||
+    !Array.isArray(value.messages) ||
+    typeof value.nextRevision !== "number"
+  ) {
+    throw new Error("The daemon answered a malformed mailbox page.")
+  }
+  return {
+    messages: value.messages.map((entry) => {
+      if (
+        !isObject(entry) ||
+        typeof entry.id !== "string" ||
+        typeof entry.revision !== "number" ||
+        typeof entry.body !== "string" ||
+        typeof entry.createdAt !== "string"
+      ) {
+        throw new Error("The daemon answered a malformed mailbox page.")
+      }
+      return {
+        id: entry.id,
+        revision: entry.revision,
+        from: decodeMessageAuthor(entry.from),
+        body: entry.body,
+        createdAt: entry.createdAt,
+      }
+    }),
+    nextRevision: value.nextRevision,
+  }
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+const decodeUploadedFile = (value: unknown): TendUploadedFile => {
+  if (
+    !isObject(value) ||
+    value.type !== "file" ||
+    typeof value.machine !== "string" ||
+    typeof value.id !== "string" ||
+    typeof value.name !== "string" ||
+    typeof value.mimeType !== "string" ||
+    typeof value.sizeBytes !== "number"
+  ) {
+    throw new Error("The daemon answered a malformed attachment reference.")
+  }
+  return {
+    type: "file",
+    machine: value.machine,
+    id: value.id,
+    name: value.name,
+    mimeType: value.mimeType,
+    sizeBytes: value.sizeBytes,
+  }
+}
+
+/** The chat verbs beside the stream: `subscribe` is the transport's own. */
+export type ChatVerbs = Omit<TendChatPort, "subscribe">
+
+export interface ProcedurePorts {
+  readonly releaseContext: TendClientPort["releaseContext"]
+  readonly configureContext: TendClientPort["configureContext"]
+  readonly patchBoard: TendClientPort["patchBoard"]
+  readonly boardArchive: TendClientPort["boardArchive"]
+  readonly presence: TendBoardPresencePort
+  readonly sessions: TendClientPort["sessions"]
+  readonly machineFiles: TendClientPort["machineFiles"]
+  readonly chatVerbs: ChatVerbs
+  readonly dispatchAction: TendClientPort["dispatchAction"]
+  readonly gateway: TendGatewayPort
+  readonly inbox: TendClientPort["inbox"]
+  readonly composer: TendClientPort["composer"]
+}
+
+export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
+  const gatewayStatus = async (name: string, body: object): Promise<TendGatewayStatus> =>
+    decodeGatewayStatus(await call(name, body))
+  return {
+    /* One shot, no invocation id: the pin is a durable fact the next
+       snapshot reports, so an answer lost in flight is read off the board
+       rather than replayed from a receipt. */
+    releaseContext: async (contextId) => {
+      await call("host.release", { contextId })
+    },
+    configureContext: async (contextId, change) => {
+      await call("contexts.configure", { contextId, model: change.model })
+    },
+    patchBoard: async (input: BoardPatchInput) => {
+      await call("board.patch", input)
+    },
+    boardArchive: {
+      archived: async (sessionId) =>
+        decodeArchivedBoards(
+          await call("boards.archived", { session: sessionId }),
+        ),
+      restore: async (sessionId, boardId) => {
+        await call("board.patch", {
+          session: sessionId,
+          board: boardId,
+          ops: [{ op: "restore" }],
+        })
+      },
+    },
+    presence: {
+      present: async (input) => decodeViewerFace(await call("boards.present", input), input.viewer),
+      absent: async (input) => {
+        await call("boards.absent", input)
+      },
+    },
+    sessions: {
+      kill: async (id) => {
+        await call("sessions.kill", { id })
+      },
+      revive: async (id) => {
+        await call("sessions.revive", { id })
+      },
+      move: async (id, contextId) => {
+        await call("sessions.move", { id, contextId })
+      },
+      archive: async (id) => {
+        await call("sessions.archive", { id })
+      },
+      restore: async (id) => {
+        await call("sessions.restore", { id })
+      },
+      delete: async (id) => {
+        await call("sessions.delete", { id })
+      },
+      deleteArchived: async () =>
+        decodeDeleteArchivedResult(await call("sessions.deleteArchived", {})),
+      rename: async (id, displayName) => {
+        await call("sessions.rename", { id, displayName })
+      },
+      send: async (id, body) => {
+        await call("sessions.send", { id, body })
+      },
+      messages: async (id, afterRevision) =>
+        decodeMailboxPage(await call("sessions.messages", { id, afterRevision })),
+      archived: async () =>
+        decodeArchivedSessions(await call("sessions.archived", {})),
+      archiveListing: async () =>
+        decodeArchiveListing(await call("sessions.archived", {})),
+    },
+    inbox: {
+      list: async () => {
+        try {
+          return decodeInbox(await call("inbox.list", {}), "the inbox")
+        } catch {
+          throw new Error("The daemon answered a malformed inbox.")
+        }
+      },
+      read: async (id) => {
+        await call("inbox.read", { id })
+      },
+      readAll: async () => {
+        const answer = await call("inbox.readAll", {})
+        const read = isObject(answer) ? answer.read : undefined
+        if (typeof read !== "number") {
+          throw new Error("The daemon answered a malformed inbox count.")
+        }
+        return read
+      },
+    },
+    composer: {
+      recent: async (model) => {
+        await call("composer.recent", { model })
+      },
+    },
+    machineFiles: {
+      upload: async (machine, input) =>
+        decodeUploadedFile(
+          await call("machines.upload", { machine, ...input }),
+        ),
+      discard: async (file) => {
+        await call("machines.discard", file)
+      },
+    },
+    chatVerbs: {
+      transcript: (sessionId) => call("sessions.transcript", { id: sessionId }),
+      prompt: async (sessionId, input) => {
+        await call("sessions.prompt", { id: sessionId, ...input })
+      },
+      draft: async (sessionId, draft) => {
+        await call("sessions.draft", { id: sessionId, draft })
+      },
+      fork: async (sessionId, entryId) =>
+        (await call("sessions.fork", { id: sessionId, entryId })) as {
+          cancelled: boolean
+          text: string
+        },
+      abort: async (sessionId) => {
+        await call("sessions.abort", { id: sessionId })
+      },
+      respond: async (sessionId, requestId, response) => {
+        await call("sessions.respond", { id: sessionId, requestId, response })
+      },
+      configure: async (sessionId, change) => {
+        await call("sessions.configure", { id: sessionId, ...change })
+      },
+      agentInfo: (sessionId) => call("sessions.agentInfo", { id: sessionId }),
+    },
+    /* The §8 dispatcher: the context's own action route, the answer's JSON
+       as the resolution, a refusal's speakable sentence as the rejection. */
+    dispatchAction: async (contextId, action, input) =>
+      (await call(`actions.${contextId}.${action}`, input)) as object,
+    /* The phone gateway's governance (mobile §1): four socket-only
+       procedures, each answering the whole status. */
+    gateway: {
+      status: () => gatewayStatus("gateway.status", {}),
+      configure: (enabled) => gatewayStatus("gateway.configure", { enabled }),
+      pair: () => gatewayStatus("devices.pair", {}),
+      revoke: (id) => gatewayStatus("devices.revoke", { id }),
+      relay: (url) => gatewayStatus("gateway.relay", { url }),
+      rekey: () => gatewayStatus("gateway.rekey", {}),
+    },
+  }
+}

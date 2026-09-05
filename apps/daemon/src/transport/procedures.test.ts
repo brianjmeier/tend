@@ -1,0 +1,868 @@
+import { describe, expect, test } from "bun:test"
+import { mkdtemp } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
+import { buildProcedures, makeActionProcedureResolver } from "./procedures"
+import { createSessionHost } from "../sessions/session-host"
+import type { ContextRecord } from "../state/state-document"
+import { openStateWriter } from "../state/state-writer"
+import { fakeTerminalSpawn } from "../test-support/test-terminal"
+import {
+  TEND_TOOL_DEFINITIONS,
+  type MachineFileUploadInput,
+  type Terminal,
+  type UploadedFile,
+} from "../../../../packages/tend/src/index"
+
+const bareContext = (id: string): ContextRecord => ({
+  id,
+  title: id,
+  updatedRevision: 0,
+  draw: null,
+  view: null,
+  pendingVersion: null,
+  conditions: [],
+  sessions: [],
+})
+
+const quietTerminal: Terminal = {
+  id: "fake",
+  spawn: () => fakeTerminalSpawn("t-1"),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+
+const openWorld = async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-procedures-"))
+  const writer = await openStateWriter({ stateDirectory: directory })
+  await writer.write((document) => ({
+    ...document,
+    contexts: [bareContext("workers")],
+  }))
+  const sessions = createSessionHost({ writer, socketPath: "/tmp/x.sock" })
+  sessions.registerAdapter("workers", quietTerminal)
+  const reloads: Array<{
+    contextId: string
+    expectedFingerprint: string
+    retainedInvocationId?: string
+  }> = []
+  const hosted: Array<{ name: string; input: unknown }> = []
+  const releases: string[] = []
+  const machineUploads: MachineFileUploadInput[] = []
+  const machineDiscards: UploadedFile[] = []
+  const drafts: Array<{ id: string; draft: string }> = []
+  sessions.wireConversations({
+    draft: async (id: string, draft: string) => {
+      drafts.push({ id, draft })
+    },
+  } as never)
+  return {
+    writer,
+    reloads,
+    hosted,
+    releases,
+    machineUploads,
+    machineDiscards,
+    drafts,
+    procedures: buildProcedures({
+      sessions,
+      machineFiles: {
+        upload: async (input) => {
+          machineUploads.push(input)
+          return { type: "file", id: "uploaded-1.txt", ...input }
+        },
+        discard: async (file) => {
+          machineDiscards.push(file)
+        },
+      },
+      drawContext: async (contextId, view) => {
+        await writer.write((document) => ({
+          ...document,
+          contexts: document.contexts.map((context) =>
+            context.id === contextId ? { ...context, draw: view } : context,
+          ),
+        }))
+      },
+      actionTools: () => [],
+      releaseMachinePin: async (contextId: string) => {
+        releases.push(contextId)
+      },
+      reloadContext: async (
+        contextId: string,
+        expectedFingerprint: string,
+        retainedInvocationId?: string,
+      ) => {
+        reloads.push({ contextId, expectedFingerprint, retainedInvocationId })
+        return { fingerprint: "ready-workers", revision: 7 }
+      },
+      remoteHosting: {
+        ready: async () => {},
+        stop: async () => {},
+        sync: async (input) => {
+          hosted.push({ name: "host.sync", input })
+          return {
+            fingerprint: input.fingerprint,
+            transferDigest: input.transferDigest,
+            activeFingerprint: null,
+          }
+        },
+        activate: async (input) => {
+          hosted.push({ name: "host.activate", input })
+          return {
+            fingerprint: input.fingerprint,
+            transferDigest: input.transferDigest,
+            revision: 8,
+          }
+        },
+      },
+    }),
+  }
+}
+
+describe("the hosted action procedure namespace", () => {
+  test("one resolver owns the grammar and forwards local or remote agent authority", async () => {
+    const calls: unknown[][] = []
+    const resolve = makeActionProcedureResolver(
+      async (contextId, actionName, input, agentToken) => {
+        calls.push([contextId, actionName, input, agentToken])
+        return "ran"
+      },
+    )
+
+    for (const name of [
+      "actions",
+      "actions.workers",
+      "actions.workers.run.extra",
+      "action.workers.run",
+    ]) {
+      expect(resolve(name)).toBeUndefined()
+    }
+
+    const procedure = resolve("actions.workers.run")
+    expect(procedure).toBeDefined()
+    expect(
+      await procedure?.(
+        { value: 3 },
+        {
+          caller: {
+            kind: "agent",
+            sessionId: "sess-1",
+            contextId: "workers",
+            token: "0123456789abcdef0123456789abcdef",
+          },
+        },
+      ),
+    ).toBe("ran")
+    expect(calls).toEqual([
+      [
+        "workers",
+        "run",
+        { value: 3 },
+        "0123456789abcdef0123456789abcdef",
+      ],
+    ])
+
+    expect(
+      await procedure?.(
+        { value: 4 },
+        {
+          caller: {
+            kind: "agent",
+            sessionId: "sess-remote",
+            contextId: "planner",
+            forwarded: true,
+          },
+        },
+      ),
+    ).toBe("ran")
+    expect(calls.at(-1)).toEqual([
+      "workers",
+      "run",
+      { value: 4 },
+      { sessionId: "sess-remote", contextId: "planner" },
+    ])
+  })
+})
+
+describe("the user's session procedures", () => {
+  test("every advertised verb and read owns one implementation arm", async () => {
+    const { writer, procedures } = await openWorld()
+    expect(Object.getPrototypeOf(procedures)).toBeNull()
+    expect(
+      TEND_TOOL_DEFINITIONS.map(({ name }) => [
+        name,
+        Object.hasOwn(procedures, name),
+        typeof procedures[name],
+      ]),
+    ).toEqual(
+      TEND_TOOL_DEFINITIONS.map(({ name }) => [name, true, "function"]),
+    )
+    for (const inherited of ["__proto__", "constructor", "toString"]) {
+      expect(Object.hasOwn(procedures, inherited)).toBe(false)
+    }
+    await writer.close()
+  })
+
+  test("spawn, kill, revive round-trip through the table", async () => {
+    const { writer, procedures } = await openWorld()
+    const spawned = (await procedures["sessions.spawn"]({
+      contextId: "workers",
+      displayName: "From the app",
+      launch: { executable: "sh" },
+    })) as { id: string }
+    expect(writer.current().contexts[0].sessions[0].id).toBe(spawned.id)
+    await procedures["sessions.kill"]({ id: spawned.id })
+    expect(writer.current().contexts[0].sessions).toEqual([])
+    await writer.close()
+  })
+
+  test("delete and deleteArchived round-trip archived sessions through the table", async () => {
+    const { writer, procedures } = await openWorld()
+    const spawnArchived = async (displayName: string): Promise<string> => {
+      const spawned = (await procedures["sessions.spawn"]({
+        contextId: "workers",
+        displayName,
+        launch: { executable: "sh" },
+      })) as { id: string }
+      await procedures["sessions.archive"]({ id: spawned.id })
+      return spawned.id
+    }
+    const first = await spawnArchived("First archive")
+    await procedures["sessions.delete"]({ id: first })
+    expect(writer.current().archived).toEqual([])
+
+    await spawnArchived("Second archive")
+    await spawnArchived("Third archive")
+    await expect(procedures["sessions.deleteArchived"]({})).resolves.toEqual({
+      deleted: 2,
+      skipped: 0,
+    })
+    expect(writer.current().archived).toEqual([])
+    await expect(
+      procedures["sessions.deleteArchived"]({ id: "not-input" }),
+    ).rejects.toThrow(
+      "sessions.deleteArchived takes no input; call it with {}.",
+    )
+    await writer.close()
+  })
+
+  test("sessions.draft carries the exact replacement to conversation custody", async () => {
+    const { writer, procedures, drafts } = await openWorld()
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: [
+          {
+            id: "sess-draft",
+            displayName: "Draft keeper",
+            alive: false,
+            machine: "local",
+            terminal: "pi",
+            terminalSessionId: null,
+            token: "draft-token",
+            launch: { executable: "pi" },
+            card: { context: null, agent: null },
+            run: {
+              kind: "conversation" as const,
+              program: "pi",
+              sessionFile: "/state/sess-draft.jsonl",
+              summary: {
+                status: "exited" as const,
+                revision: 0,
+                epoch: 1,
+                pendingRequests: 0,
+              },
+            },
+          },
+        ],
+      })),
+    }))
+
+    await procedures["sessions.draft"]({
+      id: "sess-draft",
+      draft: "unsent words",
+    })
+
+    expect(drafts).toEqual([{ id: "sess-draft", draft: "unsent words" }])
+    await expect(
+      procedures["sessions.draft"]({
+        id: "sess-draft",
+        draft: "words",
+        surprise: true,
+      }),
+    ).rejects.toThrow(/surprise/)
+    await writer.close()
+  })
+
+  test("unknown keys and missing targets are refused speakably", async () => {
+    const { writer, procedures } = await openWorld()
+    await expect(
+      procedures["sessions.spawn"]({
+        contextId: "workers",
+        displayName: "X",
+        launch: { executable: "sh" },
+        surprise: 1,
+      }),
+    ).rejects.toThrow(/surprise/)
+    await expect(procedures["sessions.kill"]({})).rejects.toThrow(/id/)
+    await expect(
+      procedures["sessions.revive"]({ id: "sess-nope" }),
+    ).rejects.toThrow(/sess-nope/)
+    await writer.close()
+  })
+
+  test("sessions.spawn refuses an env array advertised as an object", async () => {
+    const { writer, procedures } = await openWorld()
+
+    await expect(
+      procedures["sessions.spawn"]({
+        contextId: "workers",
+        displayName: "Array env",
+        launch: { executable: "sh", env: ["array-value"] },
+      }),
+    ).rejects.toThrow(/env/)
+    expect(writer.current().contexts[0]!.sessions).toEqual([])
+    await writer.close()
+  })
+
+  test.each([
+    ["empty display name", { displayName: "", launch: { executable: "sh" } }, /display name/i],
+    ["padded display name", { displayName: " padded", launch: { executable: "sh" } }, /display name/i],
+    ["multi-line display name", { displayName: "two\nlines", launch: { executable: "sh" } }, /display name/i],
+    ["long display name", { displayName: "x".repeat(81), launch: { executable: "sh" } }, /display name/i],
+    ["empty executable", { displayName: "Fine", launch: { executable: "" } }, /executable/i],
+    ["array launch", { displayName: "Fine", launch: [] }, /launch/i],
+    ["record args", { displayName: "Fine", launch: { executable: "sh", args: {} } }, /args/i],
+    ["non-string arg", { displayName: "Fine", launch: { executable: "sh", args: [1] } }, /args/i],
+    ["non-string cwd", { displayName: "Fine", launch: { executable: "sh", cwd: 1 } }, /cwd/i],
+    ["non-string env value", { displayName: "Fine", launch: { executable: "sh", env: { BAD: 1 } } }, /env/i],
+    ["unknown launch key", { displayName: "Fine", launch: { executable: "sh", surprise: true } }, /surprise/i],
+  ] as const)("sessions.spawn rejects %s from its advertised schema", async (_label, spawn, message) => {
+    const { writer, procedures } = await openWorld()
+    await expect(
+      procedures["sessions.spawn"]({ contextId: "workers", ...spawn }),
+    ).rejects.toThrow(message)
+    expect(writer.current().contexts[0]!.sessions).toEqual([])
+    await writer.close()
+  })
+
+  test("sessions.spawn keeps prototype-named env keys as inert string data", async () => {
+    const { writer, procedures } = await openWorld()
+    const env = JSON.parse(
+      '{"__proto__":"proto","constructor":"ctor","toString":"string"}',
+    )
+    await procedures["sessions.spawn"]({
+      contextId: "workers",
+      displayName: "Prototype env",
+      launch: { executable: "sh", env },
+    })
+
+    const stored = writer.current().contexts[0]!.sessions[0]!.launch.env!
+    expect(Object.keys(stored)).toEqual(["__proto__", "constructor", "toString"])
+    expect(Object.getPrototypeOf(stored)).toBeNull()
+    expect({}.constructor).toBe(Object)
+    await writer.close()
+  })
+
+  test.each([
+    [{ displayName: "Fine", launch: [] }, "spawn needs its launch: { executable, args?, cwd?, env? }."],
+    [{ displayName: "Fine", launch: { executable: "sh", args: {} } }, "The launch args must be an array of strings."],
+    [{ displayName: "Fine", launch: { executable: "sh", args: [1] } }, "The launch args must be an array of strings."],
+    [{ displayName: "Fine", launch: { executable: "sh", cwd: 1 } }, "The launch cwd must be a string."],
+    [{ displayName: "Fine", launch: { executable: "sh", env: [] } }, "The launch env must be an object of strings."],
+    [{ displayName: "Fine", launch: { executable: "sh", env: { BAD: 1 } } }, 'The launch env value for "BAD" must be a string.'],
+    [{ displayName: "Fine", launch: { executable: "sh", surprise: true } }, 'The launch does not know the key "surprise".'],
+  ] as const)("sessions.spawn preserves its established nested refusal copy %#", async (spawn, message) => {
+    const { writer, procedures } = await openWorld()
+    await expect(
+      procedures["sessions.spawn"]({ contextId: "workers", ...spawn }),
+    ).rejects.toThrow(message)
+    await writer.close()
+  })
+
+  test("card is an explicit draw choice: omission refuses and null clears", async () => {
+    const { writer, procedures } = await openWorld()
+    const spawned = (await procedures["sessions.spawn"]({
+      contextId: "workers",
+      displayName: "Card",
+      launch: { executable: "sh" },
+    })) as { id: string }
+
+    await expect(
+      procedures["sessions.draw"]({ id: spawned.id }),
+    ).rejects.toThrow(/card/)
+    await expect(
+      procedures["sessions.draw"]({ id: spawned.id, card: null }),
+    ).resolves.toBeUndefined()
+    expect(writer.current().contexts[0].sessions[0].card.context).toBeNull()
+    await writer.close()
+  })
+})
+
+describe("machine file procedures", () => {
+  test("upload names a machine without naming or requiring a session", async () => {
+    const { writer, procedures, machineUploads } = await openWorld()
+    const input = {
+      machine: "dev@host",
+      name: "notes.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+      data: "bm90ZXM=",
+    }
+
+    await expect(procedures["machines.upload"]!(input)).resolves.toEqual({
+      type: "file",
+      id: "uploaded-1.txt",
+      ...input,
+    })
+    expect(machineUploads).toEqual([input])
+    await writer.close()
+  })
+
+  test("discard releases an uploaded machine file without naming a session", async () => {
+    const { writer, procedures, machineDiscards } = await openWorld()
+    const uploaded = {
+      type: "file" as const,
+      machine: "dev@host",
+      id: "uploaded-1.txt",
+      name: "notes.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+    }
+
+    await procedures["machines.discard"]!(uploaded)
+
+    expect(machineDiscards).toEqual([uploaded])
+    await writer.close()
+  })
+})
+
+describe("the mail procedures", () => {
+  const agentCaller = (sessionId: string) =>
+    ({
+      caller: {
+        kind: "agent" as const,
+        sessionId,
+        contextId: "workers",
+        token: "0123456789abcdef0123456789abcdef",
+      },
+    })
+
+  const spawned = async (
+    procedures: Record<string, (input: unknown, execution?: never) => unknown>,
+    displayName: string,
+  ) =>
+    (
+      (await procedures["sessions.spawn"]!({
+        contextId: "workers",
+        displayName,
+        launch: { executable: "sh" },
+      })) as { id: string }
+    ).id
+
+  test("the user's send stamps the user, an agent's stamps its session", async () => {
+    const { writer, procedures } = await openWorld()
+    const first = await spawned(procedures, "First")
+    const second = await spawned(procedures, "Second")
+
+    await procedures["sessions.send"]({ id: first, body: "from the app" })
+    await procedures["sessions.send"](
+      { id: first, body: "from a session" },
+      agentCaller(second),
+    )
+
+    const page = (await procedures["sessions.messages"]({ id: first })) as {
+      messages: Array<{ body: string; from: unknown }>
+      nextRevision: number
+    }
+    expect(page.messages.map(({ body, from }) => [body, from])).toEqual([
+      ["from the app", { kind: "user" }],
+      ["from a session", { kind: "agent", sessionId: second }],
+    ])
+    expect(page.nextRevision).toBe(2)
+    await writer.close()
+  })
+
+  test("an agent's inbox read needs no id and refuses another's", async () => {
+    const { writer, procedures } = await openWorld()
+    const mine = await spawned(procedures, "Mine")
+    const yours = await spawned(procedures, "Yours")
+    await procedures["sessions.send"]({ id: mine, body: "mine" })
+
+    expect(
+      ((await procedures["sessions.messages"]({}, agentCaller(mine))) as {
+        messages: unknown[]
+      }).messages,
+    ).toHaveLength(1)
+    await expect(
+      procedures["sessions.messages"]({ id: yours }, agentCaller(mine)),
+    ).rejects.toThrow("A session credential reads only its own inbox.")
+    await writer.close()
+  })
+
+  test("a wait answers what already stands and refuses a mail wait without an inbox", async () => {
+    const { writer, procedures } = await openWorld()
+    const id = await spawned(procedures, "Worker")
+    await procedures["sessions.send"]({ id, body: "already said" })
+
+    expect(
+      await procedures["sessions.await"](
+        { message: { afterRevision: 0 } },
+        agentCaller(id),
+      ),
+    ).toEqual({ kind: "message", revision: 1 })
+    expect(
+      await procedures["sessions.await"]({
+        session: { id, until: "alive" },
+      }),
+    ).toEqual({ kind: "session", state: "alive" })
+    await expect(
+      procedures["sessions.await"]({ message: { afterRevision: 0 } }),
+    ).rejects.toThrow(
+      "A mail wait belongs to a session's own inbox; only a session credential holds one.",
+    )
+    await writer.close()
+  })
+})
+
+describe("the hosting procedures", () => {
+  test("host.reload carries one strict contextId and expected fingerprint to the host", async () => {
+    const { writer, procedures, reloads } = await openWorld()
+    expect(
+      await procedures["host.reload"]({
+        contextId: "workers",
+        expectedFingerprint: "ready-workers",
+      }),
+    ).toEqual({ fingerprint: "ready-workers", revision: 7 })
+    expect(reloads).toEqual([
+      {
+        contextId: "workers",
+        expectedFingerprint: "ready-workers",
+        retainedInvocationId: undefined,
+      },
+    ])
+    expect(
+      await procedures["host.reload"](
+        {
+          contextId: "workers",
+          expectedFingerprint: "ready-workers",
+        },
+        { retainedInvocationId: "retained-reload" },
+      ),
+    ).toEqual({ fingerprint: "ready-workers", revision: 7 })
+    expect(reloads[1]).toEqual({
+      contextId: "workers",
+      expectedFingerprint: "ready-workers",
+      retainedInvocationId: "retained-reload",
+    })
+    await expect(
+      procedures["host.reload"]({
+        contextId: "workers",
+        expectedFingerprint: "ready-workers",
+        all: true,
+      }),
+    ).rejects.toThrow(/all/)
+    await expect(
+      procedures["host.reload"]({ contextId: "workers" }),
+    ).rejects.toThrow(/expectedFingerprint/)
+    await writer.close()
+  })
+
+  test("host.release carries one strict contextId and is the user's alone", async () => {
+    const { writer, procedures, releases } = await openWorld()
+    expect(
+      await procedures["host.release"]({ contextId: "workers" }),
+    ).toBeUndefined()
+    expect(releases).toEqual(["workers"])
+    await expect(
+      procedures["host.release"]({ contextId: "workers", force: true }),
+    ).rejects.toThrow(/force/)
+    await expect(procedures["host.release"]({})).rejects.toThrow(/contextId/)
+    await expect(
+      procedures["host.release"](
+        { contextId: "workers" },
+        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+      ),
+    ).rejects.toThrow(/cannot reach that procedure/)
+    expect(releases).toEqual(["workers"])
+    await writer.close()
+  })
+
+  test("contexts.configure writes the user's default model onto the context, and null clears it", async () => {
+    const { writer, procedures } = await openWorld()
+    const defaultsOf = () =>
+      writer.current().contexts.find((context) => context.id === "workers")?.defaults
+    expect(
+      await procedures["contexts.configure"]({
+        contextId: "workers",
+        model: { provider: "litellm", modelId: "gpt-5.6-sol" },
+      }),
+    ).toBeUndefined()
+    expect(defaultsOf()).toEqual({ model: { provider: "litellm", modelId: "gpt-5.6-sol" } })
+    await procedures["contexts.configure"]({ contextId: "workers", model: null })
+    expect(defaultsOf()).toBeUndefined()
+    expect("defaults" in writer.current().contexts[0]!).toBe(false)
+
+    await expect(procedures["contexts.configure"]({ model: null })).rejects.toThrow(/contextId/)
+    await expect(
+      procedures["contexts.configure"]({ contextId: "workers" }),
+    ).rejects.toThrow(/model/)
+    await expect(
+      procedures["contexts.configure"]({ contextId: "workers", model: { provider: "x" } }),
+    ).rejects.toThrow(/modelId/)
+    await expect(
+      procedures["contexts.configure"]({ contextId: "workers", model: null, thinking: "high" }),
+    ).rejects.toThrow(/thinking/)
+    await expect(
+      procedures["contexts.configure"]({ contextId: "nowhere", model: null }),
+    ).rejects.toThrow(/not on the board/)
+    await expect(
+      procedures["contexts.configure"](
+        { contextId: "workers", model: null },
+        { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
+      ),
+    ).rejects.toThrow(/cannot reach that procedure/)
+    await writer.close()
+  })
+
+  test("board.patch draws on a conversation for the user and the agent alike, scoped by identity", async () => {
+    const { writer, procedures } = await openWorld()
+    const conversation = (id: string) => ({
+      id,
+      displayName: id,
+      alive: true,
+      machine: "local",
+      terminal: "fake",
+      terminalSessionId: null,
+      token: `tok-${id}`,
+      launch: { executable: "sh" },
+      card: { context: null, agent: null },
+      run: {
+        kind: "conversation" as const,
+        program: "pi",
+        sessionFile: `/state/${id}.jsonl`,
+        summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
+      },
+    })
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: [conversation("sess-plan"), conversation("sess-worker")],
+      })),
+    }))
+    const boardsOf = (id: string) => {
+      const session = writer.current().contexts[0]!.sessions.find((held) => held.id === id)
+      return session?.run?.kind === "conversation" ? session.run.boards : undefined
+    }
+    const agent = (sessionId: string) => ({
+      caller: { kind: "agent" as const, sessionId, contextId: "workers", token: "t" },
+    })
+    const rect = { id: "a", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "parser" }
+
+    expect(
+      await procedures["board.patch"]!(
+        { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: rect }] },
+        { caller: { kind: "user" } },
+      ),
+    ).toBeUndefined()
+    /* The agent's own conversation is implied by its credential. */
+    await procedures["board.patch"]!(
+      { board: "plan", ops: [{ op: "select", ids: ["a"] }] },
+      agent("sess-plan"),
+    )
+    expect(boardsOf("sess-plan")).toEqual({
+      plan: { revision: 2, shapes: [rect], selection: ["a"], selectedBy: { session: "sess-plan" } },
+    })
+    /* Another session draws here only once it is linked on this board. */
+    await expect(
+      procedures["board.patch"]!(
+        { session: "sess-plan", board: "plan", ops: [{ op: "clear" }] },
+        agent("sess-worker"),
+      ),
+    ).rejects.toThrow(/neither for "plan"/)
+    await procedures["board.patch"]!(
+      { board: "plan", ops: [{ op: "link", id: "a", session: "sess-worker" }] },
+      agent("sess-plan"),
+    )
+    await procedures["board.patch"]!(
+      { session: "sess-plan", board: "plan", ops: [{ op: "rename", name: "from the worker" }] },
+      agent("sess-worker"),
+    )
+    expect(boardsOf("sess-plan")?.plan?.name).toBe("from the worker")
+    /* The catalogue's schema is the first gate: a key it does not carry never reaches the board. */
+    await expect(
+      procedures["board.patch"]!({ session: "sess-plan", board: "plan", ops: [{ op: "clear", loud: true }] }),
+    ).rejects.toThrow(/does not know the key "loud"/)
+    await expect(
+      procedures["board.patch"]!({ board: "plan", ops: [{ op: "clear" }] }),
+    ).rejects.toThrow(/needs the session/)
+    await writer.close()
+  })
+
+  test("host.sync and host.activate strictly carry machine identity and exact bytes", async () => {
+    const { writer, procedures, hosted } = await openWorld()
+    const files = [
+      {
+        path: "tend.context.ts",
+        contents: Buffer.from("source").toString("base64"),
+      },
+    ]
+    const transferDigest = digestEncodedContextTransferFiles(files)
+    const removedTransferDigest = digestEncodedContextTransferFiles([])
+    expect(
+      await procedures["host.sync"]({
+        machineId: "brian@dev.internal",
+        contextId: "workers",
+        fingerprint: "fp-1",
+        transferDigest,
+        files,
+      }),
+    ).toEqual({
+      fingerprint: "fp-1",
+      transferDigest,
+      activeFingerprint: null,
+    })
+    expect(
+      await procedures["host.activate"]({
+        machineId: "brian@dev.internal",
+        contextId: "workers",
+        fingerprint: "fp-1",
+        transferDigest,
+      }),
+    ).toEqual({ fingerprint: "fp-1", transferDigest, revision: 8 })
+    expect(
+      await procedures["host.sync"]({
+        machineId: "brian@dev.internal",
+        contextId: "workers",
+        fingerprint: "removed-fp-1",
+        transferDigest: removedTransferDigest,
+        removed: true,
+      }),
+    ).toEqual({
+      fingerprint: "removed-fp-1",
+      transferDigest: removedTransferDigest,
+      activeFingerprint: null,
+    })
+    expect(hosted).toEqual([
+      {
+        name: "host.sync",
+        input: {
+          machineId: "brian@dev.internal",
+          contextId: "workers",
+          fingerprint: "fp-1",
+          transferDigest,
+          files,
+        },
+      },
+      {
+        name: "host.activate",
+        input: {
+          machineId: "brian@dev.internal",
+          contextId: "workers",
+          fingerprint: "fp-1",
+          transferDigest,
+        },
+      },
+      {
+        name: "host.sync",
+        input: {
+          machineId: "brian@dev.internal",
+          contextId: "workers",
+          fingerprint: "removed-fp-1",
+          transferDigest: removedTransferDigest,
+          removed: true,
+        },
+      },
+    ])
+
+    await expect(
+      procedures["host.sync"]({
+        machineId: "brian@dev.internal",
+        contextId: "workers",
+        fingerprint: "fp-1",
+        transferDigest,
+        files: [{ path: "tend.context.ts", contents: "c291cmNl", mode: 0o777 }],
+      }),
+    ).rejects.toThrow(/mode/)
+    await expect(
+      procedures["host.activate"]({
+        machineId: "brian@dev.internal",
+        contextId: "workers",
+        fingerprint: "fp-1",
+        transferDigest,
+        newest: true,
+      }),
+    ).rejects.toThrow(/newest/)
+    await writer.close()
+  })
+})
+
+describe("the board read", () => {
+  test("board.read is served to the user and the agent alike, scoped by identity", async () => {
+    const { writer, procedures } = await openWorld()
+    const conversation = (id: string) => ({
+      id,
+      displayName: id,
+      alive: true,
+      machine: "local",
+      terminal: "fake",
+      terminalSessionId: null,
+      token: `tok-${id}`,
+      launch: { executable: "sh" },
+      card: { context: null, agent: null },
+      run: {
+        kind: "conversation" as const,
+        program: "pi",
+        sessionFile: `/state/${id}.jsonl`,
+        summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
+      },
+    })
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: [conversation("sess-plan"), conversation("sess-worker")],
+      })),
+    }))
+    const agent = (sessionId: string) => ({
+      caller: { kind: "agent" as const, sessionId, contextId: "workers", token: "t" },
+    })
+    const rect = { id: "a", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "parser" }
+    await procedures["board.patch"]!(
+      { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: rect }] },
+      { caller: { kind: "user" } },
+    )
+    const owner = { session: "sess-plan" }
+    expect(await procedures["board.read"]!({ session: "sess-plan" }, { caller: { kind: "user" } })).toEqual({
+      boards: { plan: { revision: 1, shapes: [rect] } },
+      owner,
+    })
+    expect(await procedures["board.read"]!({ since: 1 }, agent("sess-plan"))).toEqual({
+      boards: { plan: { revision: 1, unchanged: true } },
+      owner,
+    })
+    expect(await procedures["board.read"]!({ session: "sess-plan" }, agent("sess-worker"))).toEqual({
+      boards: {},
+      owner,
+    })
+    await expect(procedures["board.read"]!({}, { caller: { kind: "user" } })).rejects.toThrow(/needs the session/)
+    await procedures["board.patch"]!(
+      { session: "sess-plan", board: "plan", ops: [{ op: "drop" }] },
+      { caller: { kind: "user" } },
+    )
+    expect(
+      await procedures["boards.archived"]!(
+        { session: "sess-plan" },
+        { caller: { kind: "user" } },
+      ),
+    ).toEqual({
+      boards: [{ sessionId: "sess-plan", boardId: "plan" }],
+    })
+    await writer.close()
+  })
+})

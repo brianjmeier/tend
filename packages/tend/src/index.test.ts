@@ -1,0 +1,495 @@
+import { describe, expect, test } from "bun:test"
+
+import {
+  defineContext,
+  local,
+  parseEvery,
+  ssh,
+  TEND_TOOL_DEFINITIONS,
+  type ManagedWork,
+  type Tend,
+  type TendToolName,
+  type TendVerbName,
+  type Terminal,
+  contextActionFacts,
+} from "./index"
+import { fakeTerminalSpawn } from "../../../apps/daemon/src/test-support/test-terminal"
+
+/** A Terminal-shaped value — the interface is all the SDK checks. */
+const fakeTerminal = (): Terminal => ({
+  id: "fake",
+  spawn: () => fakeTerminalSpawn("fake-1"),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake", "attach"] }),
+})
+
+const minimalConfig = () => ({
+  id: "pr-babysitters",
+  title: "PR Babysitters",
+  machine: local({ terminal: fakeTerminal() }),
+})
+
+const managedWork: ManagedWork<number> = {
+  result: Promise.resolve(1),
+  teardown: () => {},
+}
+const managedStart: Parameters<Tend["manage"]>[0] = () => managedWork
+void managedStart
+const verb: TendVerbName = "draw"
+void verb
+type TendWithFutureTopLevelVerb = Tend & {
+  futureTopLevelVerb(): Promise<void>
+}
+const futureTopLevelVerb: TendVerbName<TendWithFutureTopLevelVerb> =
+  "futureTopLevelVerb"
+void futureTopLevelVerb
+// @ts-expect-error Lifecycle hosting is public, but it is not a Tend verb.
+const lifecycleIsNotAVerb: TendVerbName = "manage"
+void lifecycleIsNotAVerb
+
+test("the public tool data names every Tend verb and read exactly once", () => {
+  const names = TEND_TOOL_DEFINITIONS.map(({ name }) => name)
+
+  expect(names).toEqual([
+    "draw",
+    "sessions.spawn",
+    "sessions.kill",
+    "sessions.revive",
+    "sessions.move",
+    "sessions.draw",
+    "sessions.archive",
+    "sessions.restore",
+    "sessions.delete",
+    "sessions.deleteArchived",
+    "sessions.rename",
+    "sessions.send",
+    "sessions.prompt",
+    "sessions.draft",
+    "sessions.fork",
+    "sessions.abort",
+    "sessions.respond",
+    "sessions.configure",
+    "board.patch",
+    "board.read",
+    "sessions.transcript",
+    "sessions.agentInfo",
+    "sessions.messages",
+    "sessions.await",
+  ])
+  expect(new Set(names).size).toBe(names.length)
+  expect(names).not.toContain("manage")
+  expect(
+    TEND_TOOL_DEFINITIONS.every(
+      ({ input }) =>
+        input.type === "object" && input.additionalProperties === false,
+    ),
+  ).toBe(true)
+})
+
+test("the catalogue is nineteen writes and five reads, each wearing its kind", () => {
+  const kinds = new Map(
+    TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
+  )
+
+  expect(
+    [...kinds].filter(([, kind]) => kind === "verb").map(([name]) => name),
+  ).toHaveLength(19)
+  expect(
+    [...kinds].filter(([, kind]) => kind === "read").map(([name]) => name),
+  ).toEqual([
+    "board.read",
+    "sessions.transcript",
+    "sessions.agentInfo",
+    "sessions.messages",
+    "sessions.await",
+  ])
+})
+
+test("mail's direct reach is served to agents with nothing implied away", () => {
+  const mailEntries = TEND_TOOL_DEFINITIONS.filter(({ name }) =>
+    ["sessions.send", "sessions.messages", "sessions.await"].includes(name),
+  )
+
+  expect(mailEntries).toHaveLength(3)
+  for (const entry of mailEntries) {
+    /* An agent may speak to any session and must hear its own refusal for
+       another's inbox — so nothing is omitted from the served schema. */
+    expect("agent" in entry && entry.agent.omit).toEqual([])
+  }
+
+  expect(mailEntries[0]!.description).toContain(
+    "a resting recipient is revived",
+  )
+})
+
+test("an agent archives itself instead of permanently killing its record", () => {
+  const lifecycle = TEND_TOOL_DEFINITIONS.filter(({ name }) =>
+    ["sessions.kill", "sessions.archive"].includes(name),
+  )
+
+  expect(
+    lifecycle.map((entry) => [
+      entry.name,
+      "agent" in entry ? entry.agent.omit : undefined,
+    ]),
+  ).toEqual([
+    ["sessions.kill", undefined],
+    ["sessions.archive", ["id"]],
+  ])
+})
+
+// @ts-expect-error A read is not a verb; the two names are disjoint.
+const readIsNotAVerb: TendVerbName = "sessions.messages"
+void readIsNotAVerb
+const readIsACallName: TendToolName = "sessions.await"
+void readIsACallName
+
+test("the advertised spawn schema expresses the runtime string laws", () => {
+  const spawn = TEND_TOOL_DEFINITIONS[1]
+  expect(spawn.name).toBe("sessions.spawn")
+  const properties = spawn.input.properties!
+  const displayName = properties.displayName
+  const launch = properties.launch
+  const executable = launch.properties!.executable
+
+  expect(displayName).toMatchObject({
+    type: "string",
+    minLength: 1,
+    maxLength: 80,
+  })
+  expect(displayName.pattern).toBeString()
+  expect(executable).toEqual({ type: "string", minLength: 1 })
+})
+
+describe("defineContext", () => {
+  test("a minimal context — id, title, machine — is the whole requirement", () => {
+    const context = defineContext(minimalConfig())
+    expect(context.id).toBe("pr-babysitters")
+    expect(context.title).toBe("PR Babysitters")
+  })
+
+  test("the returned value is frozen — configuration is declared, not mutated", () => {
+    const context = defineContext(minimalConfig())
+    expect(Object.isFrozen(context)).toBe(true)
+  })
+
+  test("an unknown key is refused, named", () => {
+    expect(() =>
+      defineContext({ ...minimalConfig(), extras: true } as never),
+    ).toThrow(/extras/)
+  })
+
+  test("the pre-rename commands key is refused with its own migration sentence", () => {
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        commands: {
+          "babysit-pr": {
+            description: "Watch a PR in a new session.",
+            input: { url: "string" },
+            run: async () => ({ ok: true }),
+          },
+        },
+      } as never),
+    ).toThrow(
+      'defineContext does not know the key "commands" anymore — context commands became actions; rename the section to "actions".',
+    )
+  })
+
+  test("a missing required field is refused, named", () => {
+    const { id: _, ...withoutId } = minimalConfig()
+    expect(() => defineContext(withoutId as never)).toThrow(/id/)
+  })
+
+  test("an id with a dot cannot name an action route", () => {
+    expect(() =>
+      defineContext({ ...minimalConfig(), id: "pr.babysitters" }),
+    ).toThrow(/id/)
+  })
+
+  test("an id with spaces is refused", () => {
+    expect(() =>
+      defineContext({ ...minimalConfig(), id: "pr babysitters" }),
+    ).toThrow(/id/)
+  })
+
+  test("a machine that is not local() or ssh() is refused", () => {
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        machine: { terminal: fakeTerminal() } as never,
+      }),
+    ).toThrow(/machine/)
+  })
+
+  test("a loop needs its every and its run", () => {
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        loop: { every: "30s" } as never,
+      }),
+    ).toThrow(/run/)
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        loop: { run: async () => {} } as never,
+      }),
+    ).toThrow(/every/)
+  })
+
+  test("a loop with both is accepted", () => {
+    const context = defineContext({
+      ...minimalConfig(),
+      loop: { every: "30s", run: async () => {} },
+    })
+    expect(context.loop?.every).toBe("30s")
+  })
+
+  test("an action needs description, input, and run", () => {
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        actions: {
+          "babysit-pr": { input: {}, run: async () => ({}) } as never,
+        },
+      }),
+    ).toThrow(/description/)
+  })
+
+  test("a whole action is accepted", () => {
+    const context = defineContext({
+      ...minimalConfig(),
+      actions: {
+        "babysit-pr": {
+          description: "Watch a PR in a new session.",
+          input: { url: "string" },
+          run: async () => ({ ok: true }),
+        },
+      },
+    })
+    expect(Object.keys(context.actions ?? {})).toEqual(["babysit-pr"])
+  })
+
+  test("an action may declare who reaches it, and nothing else", () => {
+    const context = defineContext({
+      ...minimalConfig(),
+      actions: {
+        "babysit-pr": {
+          description: "Watch a PR in a new session.",
+          input: { url: "string" },
+          access: "user",
+          run: async () => ({ ok: true }),
+        },
+        review: {
+          description: "Review a PR.",
+          input: {},
+          access: "all",
+          run: async () => ({ ok: true }),
+        },
+        report: {
+          description: "Report from this context only.",
+          input: {},
+          access: "context",
+          run: async () => ({ ok: true }),
+        },
+      },
+    })
+    expect(context.actions?.["babysit-pr"]?.access).toBe("user")
+    expect(context.actions?.review?.access).toBe("all")
+    expect(context.actions?.report?.access).toBe("context")
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        actions: {
+          "babysit-pr": {
+            description: "Watch a PR in a new session.",
+            input: {},
+            access: "agent",
+            run: async () => ({}),
+          },
+        },
+      } as never),
+    ).toThrow(
+      'The action "babysit-pr" access must be "all", "context", or "user".',
+    )
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        actions: {
+          "babysit-pr": {
+            description: "Watch a PR in a new session.",
+            input: {},
+            reach: "user",
+            run: async () => ({}),
+          },
+        },
+      } as never),
+    ).toThrow('The action "babysit-pr" does not know the key "reach".')
+  })
+
+  test("an action name with a dot cannot ride the route namespace", () => {
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        actions: {
+          "babysit.pr": {
+            description: "d",
+            input: {},
+            run: async () => ({}),
+          },
+        },
+      }),
+    ).toThrow(/babysit\.pr/)
+  })
+
+  test("an arrival is an object with a run, like a loop", () => {
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        arrival: (async () => {}) as never,
+      }),
+    ).toThrow(/arrival/)
+    const context = defineContext({
+      ...minimalConfig(),
+      arrival: { run: async () => {} },
+    })
+    expect(typeof context.arrival?.run).toBe("function")
+  })
+
+  test("a sessionLifecycle needs its remove, and takes restore beside it", () => {
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        sessionLifecycle: (async () => {}) as never,
+      }),
+    ).toThrow(
+      "sessionLifecycle must be an object with a remove(tend, event, ctx) closure.",
+    )
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        sessionLifecycle: { restore: async () => {} } as never,
+      }),
+    ).toThrow(
+      "sessionLifecycle must be an object with a remove(tend, event, ctx) closure.",
+    )
+    const context = defineContext({
+      ...minimalConfig(),
+      sessionLifecycle: { remove: async () => {}, restore: async () => {} },
+    })
+    expect(typeof context.sessionLifecycle?.remove).toBe("function")
+    expect(typeof context.sessionLifecycle?.restore).toBe("function")
+  })
+
+  test("sessionLifecycle refuses an unknown key and a restore that is not a closure", () => {
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        sessionLifecycle: { remove: async () => {}, cleanup: async () => {} } as never,
+      }),
+    ).toThrow('sessionLifecycle does not know the key "cleanup".')
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        sessionLifecycle: { remove: async () => {}, restore: "later" } as never,
+      }),
+    ).toThrow(
+      "sessionLifecycle's restore must be a restore(tend, session, ctx) closure.",
+    )
+  })
+
+  test("a section that is absent is simply not there — no silent default", () => {
+    const context = defineContext(minimalConfig())
+    expect(context.loop).toBeUndefined()
+    expect(context.actions).toBeUndefined()
+    expect(context.arrival).toBeUndefined()
+    expect(context.sessionLifecycle).toBeUndefined()
+  })
+})
+
+describe("machines", () => {
+  test("local carries its terminal and derives its id", () => {
+    const machine = local({ terminal: fakeTerminal() })
+    expect(machine.transport).toBe("local")
+    expect(machine.terminal.id).toBe("fake")
+  })
+
+  test("ssh carries host and terminal — both always written", () => {
+    const machine = ssh({ host: "dev-brian", terminal: fakeTerminal() })
+    if (machine.transport !== "ssh") throw new Error("expected an ssh machine")
+    expect(machine.host).toBe("dev-brian")
+  })
+
+  test("local without a terminal is refused — nothing is defaulted", () => {
+    expect(() => local({} as never)).toThrow(/terminal/)
+  })
+
+  test("ssh without a host is refused", () => {
+    expect(() => ssh({ terminal: fakeTerminal() } as never)).toThrow(/host/)
+  })
+
+  test("a terminal must hold the whole interface", () => {
+    expect(() =>
+      local({
+        terminal: {
+          id: "half",
+          spawn: () => ({
+            result: Promise.resolve("x"),
+            retire: async () => {},
+          }),
+        } as never,
+      }),
+    ).toThrow(/terminal/)
+  })
+})
+
+describe("parseEvery", () => {
+  test("seconds and minutes parse to milliseconds", () => {
+    expect(parseEvery("30s")).toBe(30_000)
+    expect(parseEvery("5m")).toBe(300_000)
+    expect(parseEvery("1s")).toBe(1_000)
+  })
+
+  test("anything else is refused, speakably", () => {
+    for (const bad of ["30", "s30", "30h", "0s", "-5m", "1.5s", "", "5 m"]) {
+      expect(() => parseEvery(bad)).toThrow(/every/)
+    }
+  })
+})
+
+describe("the definition's icon and titled actions (ledger 177)", () => {
+  test("an icon must be one of the kit's names; a title is one short line; one primary at most, and titled", () => {
+    expect(() => defineContext({ ...minimalConfig(), icon: "sparkle" } as never)).toThrow(/icon must be one of the kit's icon names/)
+    expect(defineContext({ ...minimalConfig(), icon: "users" }).icon).toBe("users")
+    const action = (extra: object) => ({ description: "d", input: {}, run: () => undefined, ...extra })
+    expect(() => defineContext({ ...minimalConfig(), actions: { a: action({ title: " x " }) } } as never)).toThrow(/title must be one trimmed line/)
+    expect(() => defineContext({ ...minimalConfig(), actions: { a: action({ primary: true }) } } as never)).toThrow(/is primary, so it needs a title/)
+    expect(() =>
+      defineContext({ ...minimalConfig(), actions: { a: action({ title: "A", primary: true }), b: action({ title: "B", primary: true }) } } as never),
+    ).toThrow(/Only one action can be primary/)
+  })
+
+  test("contextActionFacts lists the titled actions with whether their schema needs a field", () => {
+    const config = defineContext({
+      ...minimalConfig(),
+      actions: {
+        delegate: { description: "d", input: { goal: { type: "string" }, model: { type: "string", optional: true } }, title: "New worker…", primary: true, run: () => undefined },
+        refresh: { description: "r", input: { pr: { type: "number", optional: true } }, title: "Refresh", run: () => undefined },
+        inspect: { description: "i", input: { slot: { type: "string" } }, run: () => undefined },
+      },
+    })
+    expect(contextActionFacts(config)).toEqual([
+      { name: "delegate", title: "New worker…", takesInput: true, primary: true },
+      { name: "refresh", title: "Refresh", takesInput: false },
+    ])
+  })
+})
+
+
+test("an inbox projection is explicit authored code, never data hidden in a draw", () => {
+  const inbox = (draw: { title: string }) => [{ id: "one", kind: "needs" as const, title: draw.title, what: "Choose", at: "2026-09-03T08:00:00Z" }]
+  expect(defineContext({ ...minimalConfig(), inbox }).inbox).toBe(inbox)
+  expect(defineContext(minimalConfig()).inbox).toBeUndefined()
+  expect(() => defineContext({ ...minimalConfig(), inbox: [] } as never)).toThrow("inbox must be a synchronous projection")
+})

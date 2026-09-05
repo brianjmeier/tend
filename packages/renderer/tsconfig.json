@@ -1,0 +1,55 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "Bundler",
+    "baseUrl": "../..",
+    "paths": {
+      "@ui/*": [
+        "examples/ui/*"
+      ],
+      "tend": [
+        "./packages/tend/src/index.ts"
+      ],
+      "tend/terminals": [
+        "./packages/tend/src/terminals.ts"
+      ],
+      "tend/agents": [
+        "./packages/tend/src/agents.ts"
+      ],
+      "tend/kit": [
+        "./packages/kit/src/index.ts"
+      ],
+      "tend/testing": [
+        "./packages/tend/src/testing.ts"
+      ]
+    },
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "types": [
+      "bun",
+      "vite/client"
+    ]
+  },
+  "include": [
+    "src",
+    "test-support",
+    "../kit/src",
+    "../../apps/desktop/src",
+    "../../apps/mobile/web/src",
+    "../../tooling/visual/src",
+    "../../apps/desktop/vite.config.ts",
+    "../../apps/mobile/web/vite.config.ts"
+  ]
+}

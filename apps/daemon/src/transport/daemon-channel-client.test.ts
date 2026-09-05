@@ -1,0 +1,877 @@
+import { expect, test } from "bun:test"
+import { mkdtemp, rmdir, unlink } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import {
+  createDaemonChannelClient,
+  DaemonStreamCleanupError,
+} from "./daemon-channel-client"
+/* A remote daemon of *this* build, whichever build this is: pinning the
+   version here made these fixtures speak a stale build the moment the ring
+   moved, and every stream then read as skew. */
+import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { MachineUnavailable } from "../machines/machine-failures"
+
+const encodeNdjson = (lines: readonly unknown[]) =>
+  new TextEncoder().encode(
+    `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`,
+  )
+
+const ndjson = (lines: readonly unknown[]) =>
+  new Response(encodeNdjson(lines), {
+    headers: { "content-type": "application/x-ndjson" },
+  })
+
+const envelope = (sequence: number, body: Record<string, unknown>) => ({
+  protocolVersion: 1,
+  daemonInstanceId: "daemon-1",
+  streamId: "stream-1",
+  sequence,
+  ...body,
+})
+
+test("RPC and immutable views ride the one tunneled Unix socket", async () => {
+  const calls: Array<{ url: string; init: RequestInit & { unix: string } }> = []
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/tend-ssh-501/remote.sock",
+    machineId: "brian@dev.internal",
+    fetch: async (url, init) => {
+      calls.push({ url: String(url), init })
+      if (String(url).includes("/v1/views/")) {
+        return new Response("export default 42", {
+          headers: { "content-type": "text/javascript; charset=utf-8" },
+        })
+      }
+      return Response.json({ fingerprint: "fp-1", activeFingerprint: null })
+    },
+  })
+
+  await expect(
+    client.rpc("host.sync", { contextId: "workers" }),
+  ).resolves.toEqual({ fingerprint: "fp-1", activeFingerprint: null })
+  await expect(client.view("workers", "fp-1")).resolves.toBe(
+    "export default 42",
+  )
+  expect(calls.map(({ init }) => init.unix)).toEqual([
+    "/tmp/tend-ssh-501/remote.sock",
+    "/tmp/tend-ssh-501/remote.sock",
+  ])
+  expect(calls[0]?.init.body).toBe(JSON.stringify({ contextId: "workers" }))
+})
+
+test("a speakable remote RPC refusal crosses intact while transport and malformed faults are sanitized", async () => {
+  let response: "refusal" | "transport" | "malformed" | "invalid-json" = "refusal"
+  const transportFailures: number[] = []
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    transportFailure: {
+      snapshot: () => 7,
+      report: (generation) => {
+        transportFailures.push(generation)
+      },
+    },
+    fetch: async () => {
+      if (response === "transport") throw new Error("secret /remote/path")
+      if (response === "invalid-json") {
+        return new Response("{not json", {
+          headers: { "content-type": "application/json" },
+        })
+      }
+      if (response === "malformed") {
+        return Response.json(
+          {
+            error: {
+              message: "hostile /remote/path",
+              secret: "must not cross",
+            },
+          },
+          { status: 400 },
+        )
+      }
+      return Response.json(
+        { error: { message: "The requested context fingerprint has not been synced." } },
+        { status: 400 },
+      )
+    },
+  })
+
+  await expect(client.rpc("host.activate", {})).rejects.toThrow(
+    "The requested context fingerprint has not been synced.",
+  )
+  response = "transport"
+  await expect(client.rpc("host.activate", {})).rejects.toThrow(
+    'The machine "brian@dev.internal" is unreachable.',
+  )
+  response = "malformed"
+  await expect(client.rpc("host.activate", {})).rejects.toThrow(
+    'The machine "brian@dev.internal" is unreachable.',
+  )
+  response = "invalid-json"
+  await expect(client.rpc("host.activate", {})).rejects.toThrow(
+    'The machine "brian@dev.internal" is unreachable.',
+  )
+  expect(transportFailures).toEqual([7])
+})
+
+test("ordinary RPC and view requests time out against an accepted silent channel", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-channel-timeout-"))
+  const socketPath = join(directory, "tend.sock")
+  const server = Bun.serve({
+    unix: socketPath,
+    fetch: (request) => {
+      const body = new ReadableStream({
+        pull: async () => await new Promise(() => {}),
+      })
+      return new Response(body, {
+        headers: {
+          "content-type": new URL(request.url).pathname.includes("/views/")
+            ? "text/javascript"
+            : "application/json",
+        },
+      })
+    },
+  })
+  const transportFailures: number[] = []
+  const client = createDaemonChannelClient({
+    socketPath,
+    machineId: "brian@dev.internal",
+    requestTimeoutMs: 20,
+    transportFailure: {
+      snapshot: () => 7,
+      report: (generation) => {
+        transportFailures.push(generation)
+      },
+    },
+  })
+  const outcome = (request: Promise<unknown>) =>
+    request.then(
+      () => "resolved" as const,
+      (error: unknown) => error,
+    )
+
+  try {
+    const results = await Promise.race([
+      Promise.all([
+        outcome(client.rpc("host.sync", {})),
+        outcome(client.view("workers", "fp-1")),
+      ]),
+      Bun.sleep(100).then(() => null),
+    ])
+    expect(results).not.toBeNull()
+    expect(results).toEqual([
+      expect.objectContaining({
+        message: 'The machine "brian@dev.internal" is unreachable.',
+      }),
+      expect.objectContaining({
+        message: 'The machine "brian@dev.internal" is unreachable.',
+      }),
+    ])
+    expect(transportFailures).toEqual([7, 7])
+  } finally {
+    await server.stop(true)
+    await unlink(socketPath).catch(() => undefined)
+    await rmdir(directory)
+  }
+})
+
+test("only a parked call may name a deadline past the flat unary one", async () => {
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    requestTimeoutMs: 20,
+    fetch: async (_url, init) =>
+      await new Promise<Response>((resolve, reject) => {
+        init.signal?.addEventListener(
+          "abort",
+          () => reject(new DOMException("aborted", "AbortError")),
+          { once: true },
+        )
+        setTimeout(
+          () =>
+            resolve(
+              new Response(JSON.stringify({ kind: "timeout" }), {
+                headers: { "content-type": "application/json" },
+              }),
+            ),
+          60,
+        )
+      }),
+  })
+
+  /* The ordinary deadline would kill this answer at twenty milliseconds. */
+  await expect(client.rpc("sessions.await", {})).rejects.toThrow(
+    'The machine "brian@dev.internal" is unreachable.',
+  )
+  expect(
+    await client.rpc("sessions.await", {}, { deadlineMs: 5_000 }),
+  ).toEqual({ kind: "timeout" })
+  await expect(
+    client.rpc("sessions.await", {}, { deadlineMs: -1 }),
+  ).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
+})
+
+test("caller cancellation aborts an ordinary request before its internal deadline", async () => {
+  const controller = new AbortController()
+  let requestSignal: AbortSignal | null | undefined
+  const transportFailures: number[] = []
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    requestTimeoutMs: 10_000,
+    transportFailure: {
+      snapshot: () => 7,
+      report: (generation) => {
+        transportFailures.push(generation)
+      },
+    },
+    fetch: async (_url, init) => {
+      requestSignal = init.signal
+      return await new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener(
+          "abort",
+          () => reject(new DOMException("aborted", "AbortError")),
+          { once: true },
+        )
+      })
+    },
+  })
+
+  const pending = client.rpc("host.sync", {}, { signal: controller.signal })
+  controller.abort()
+  const result = await Promise.race([
+    pending.catch((error: unknown) => error),
+    Bun.sleep(50).then(() => "hung" as const),
+  ])
+
+  expect(requestSignal?.aborted).toBe(true)
+  expect(result).toEqual(
+    expect.objectContaining({
+      message: 'The machine "brian@dev.internal" is unreachable.',
+    }),
+  )
+  expect(transportFailures).toEqual([])
+})
+
+test("RPC and view body-read failures retire the exact transport generation", async () => {
+  const transportFailures: number[] = []
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    transportFailure: {
+      snapshot: () => 7,
+      report: (generation) => {
+        transportFailures.push(generation)
+      },
+    },
+    fetch: async (url) => {
+      const view = String(url).includes("/v1/views/")
+      const response = new Response(view ? "view" : "{}", {
+        headers: {
+          "content-type": view ? "text/javascript" : "application/json",
+        },
+      })
+      if (view) {
+        response.text = async () => {
+          throw new Error("forward reset during view body")
+        }
+      } else {
+        response.text = async () => {
+          throw new Error("forward reset during RPC body")
+        }
+      }
+      return response
+    },
+  })
+
+  await expect(client.rpc("host.sync", {})).rejects.toThrow(/unreachable/)
+  await expect(client.view("workers", "fp-1")).rejects.toThrow(/unreachable/)
+  expect(transportFailures).toEqual([7, 7])
+})
+
+test("caller cancellation during an RPC body read does not retire the transport", async () => {
+  const caller = new AbortController()
+  const transportFailures: number[] = []
+  let bodyStarted!: () => void
+  const bodyDidStart = new Promise<void>((resolve) => {
+    bodyStarted = resolve
+  })
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    transportFailure: {
+      snapshot: () => 7,
+      report: (generation) => {
+        transportFailures.push(generation)
+      },
+    },
+    fetch: async (_url, init) => {
+      const response = Response.json({})
+      response.text = async () => {
+        bodyStarted()
+        await new Promise<void>((resolve) =>
+          init.signal?.addEventListener("abort", () => resolve(), { once: true }),
+        )
+        throw new DOMException("aborted", "AbortError")
+      }
+      return response
+    },
+  })
+
+  const reading = client.rpc("host.sync", {}, { signal: caller.signal })
+  await bodyDidStart
+  caller.abort()
+
+  await expect(reading).rejects.toThrow(/unreachable/)
+  expect(transportFailures).toEqual([])
+})
+
+test("the strict remote stream opens once, ignores old revisions, and delivers current snapshots", async () => {
+  const snapshots: number[] = []
+  const opened: string[] = []
+  let closed = 0
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    fetch: async () =>
+      ndjson([
+        envelope(0, {
+          type: "hello",
+          buildId: TEND_BUILD_ID,
+          artifactGeneration: "a".repeat(64),
+        }),
+        envelope(1, { type: "status", status: "ready" }),
+        envelope(2, {
+          type: "snapshot",
+          snapshot: { revision: 7, contexts: [] },
+        }),
+        envelope(3, {
+          type: "snapshot",
+          snapshot: { revision: 7, contexts: [] },
+        }),
+        envelope(4, {
+          type: "snapshot",
+          snapshot: { revision: 8, contexts: [] },
+        }),
+      ]),
+  })
+
+  await client.readSnapshots({
+    onOpen: ({ daemonInstanceId, streamId }) =>
+      opened.push(`${daemonInstanceId}/${streamId}`),
+    onSnapshot: (snapshot) => {
+      snapshots.push(snapshot.revision)
+    },
+    onClosed: () => {
+      closed += 1
+    },
+  })
+
+  expect(opened).toEqual(["daemon-1/stream-1"])
+  expect(snapshots).toEqual([7, 8])
+  expect(closed).toBe(1)
+})
+
+test("a context's defaults ride the wire exactly, and a stray key inside them refuses the stream", async () => {
+  const context = (defaults: unknown) => ({
+    id: "workers",
+    title: "Workers",
+    updatedRevision: 1,
+    draw: null,
+    view: null,
+    pendingVersion: null,
+    sessions: [],
+    frame: null,
+    defaults,
+  })
+  const stream = (defaults: unknown) => [
+    envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
+    envelope(1, { type: "status", status: "ready" }),
+    envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context(defaults)] } }),
+  ]
+  const read = async (defaults: unknown) => {
+    const seen: unknown[] = []
+    const client = createDaemonChannelClient({
+      socketPath: "/tmp/remote.sock",
+      machineId: "brian@dev.internal",
+      fetch: async () => ndjson(stream(defaults)),
+    })
+    await client.readSnapshots({
+      onOpen: () => {},
+      onSnapshot: (snapshot) => {
+        seen.push(snapshot.contexts[0]?.defaults)
+      },
+      onClosed: () => {},
+    })
+    return seen
+  }
+  expect(await read({ model: { provider: "litellm", modelId: "gpt-5.6" } })).toEqual([
+    { model: { provider: "litellm", modelId: "gpt-5.6" } },
+  ])
+  expect(await read({})).toEqual([{}])
+  await expect(read({ model: { provider: "litellm" } })).rejects.toThrow(/unreachable/)
+  await expect(read({ thinking: "high" })).rejects.toThrow(/unreachable/)
+})
+
+test("a conversation's boards ride the wire exactly, and a stray key inside a shape refuses the stream", async () => {
+  const session = (conversation: unknown) => ({
+    id: "sess-plan",
+    displayName: "Planner",
+    alive: true,
+    machine: "brian@dev.internal",
+    terminal: "zellij",
+    mail: { revision: 0, count: 0 },
+    card: { context: null, agent: null },
+    conversation,
+  })
+  const context = (conversation: unknown) => ({
+    id: "planner",
+    title: "Planner",
+    updatedRevision: 1,
+    draw: null,
+    view: null,
+    pendingVersion: null,
+    sessions: [session(conversation)],
+    frame: null,
+  })
+  const summary = { program: "pi", status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }
+  const board = {
+    revision: 1,
+    shapes: [
+      { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "parser", link: { session: "sess-w" } },
+      { id: "p", kind: "path", points: [{ x: 0, y: 0 }, { x: 5, y: 5 }] },
+    ],
+  }
+  const read = async (conversation: unknown) => {
+    const seen: unknown[] = []
+    const client = createDaemonChannelClient({
+      socketPath: "/tmp/remote.sock",
+      machineId: "brian@dev.internal",
+      fetch: async () =>
+        ndjson([
+          envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
+          envelope(1, { type: "status", status: "ready" }),
+          envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context(conversation)] } }),
+        ]),
+    })
+    await client.readSnapshots({
+      onOpen: () => {},
+      onSnapshot: (snapshot) => {
+        seen.push(snapshot.contexts[0]?.sessions[0]?.conversation)
+      },
+      onClosed: () => {},
+    })
+    return seen
+  }
+  expect(await read({ ...summary, boards: { plan: board } })).toEqual([
+    { ...summary, boards: { plan: board } },
+  ])
+  expect(await read(summary)).toEqual([summary])
+  /* A hosting daemon's hands on a board ride the same decoder. */
+  const viewers = { plan: [{ kind: "phone", name: "Brian's phone", since: "2026-08-28T00:00:00.000Z" }] }
+  expect(await read({ ...summary, boards: { plan: board }, boardViewers: viewers })).toEqual([
+    { ...summary, boards: { plan: board }, boardViewers: viewers },
+  ])
+  await expect(
+    read({ ...summary, boardViewers: { plan: [{ kind: "toaster", name: "x", since: "now" }] } }),
+  ).rejects.toThrow(/unreachable/)
+  await expect(
+    read({ ...summary, boards: { plan: { ...board, shapes: [{ ...board.shapes[0], fill: "red" }] } } }),
+  ).rejects.toThrow(/unreachable/)
+  await expect(read({ ...summary, boards: {} })).rejects.toThrow(/unreachable/)
+})
+
+test("the remote hello rejects a malformed artifact generation while retaining legacy absence", async () => {
+  for (const [artifactGeneration, accepted] of [
+    [undefined, true],
+    ["a".repeat(64), true],
+    ["not-a-generation", false],
+  ] as const) {
+    const hello = {
+      type: "hello",
+      buildId: TEND_BUILD_ID,
+      ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
+    }
+    const client = createDaemonChannelClient({
+      socketPath: "/tmp/remote.sock",
+      machineId: "brian@dev.internal",
+      fetch: async () =>
+        ndjson([
+          envelope(0, hello),
+          envelope(1, { type: "status", status: "ready" }),
+        ]),
+    })
+    const reading = client.readSnapshots({
+      onOpen: () => {},
+      onSnapshot: () => {},
+      onClosed: () => {},
+    })
+    if (accepted) await expect(reading).resolves.toBeUndefined()
+    else {
+      await expect(reading).rejects.toThrow(
+        'The machine "brian@dev.internal" is unreachable.',
+      )
+    }
+  }
+})
+
+test("caller abort accepts a response body's shared read and cancel AbortError", async () => {
+  const controller = new AbortController()
+  const abortError = new DOMException("aborted", "AbortError")
+  let opened!: () => void
+  const didOpen = new Promise<void>((resolve) => {
+    opened = resolve
+  })
+  let closed = 0
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    fetch: async (_url, init) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(stream) {
+          stream.enqueue(
+            encodeNdjson([
+              envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
+              envelope(1, { type: "status", status: "ready" }),
+            ]),
+          )
+          init.signal?.addEventListener(
+            "abort",
+            () => stream.error(abortError),
+            { once: true },
+          )
+        },
+      })
+      return new Response(body, {
+        headers: { "content-type": "application/x-ndjson" },
+      })
+    },
+  })
+
+  const reading = client.readSnapshots({
+    signal: controller.signal,
+    onOpen: opened,
+    onSnapshot: () => {},
+    onClosed: () => {
+      closed += 1
+    },
+  })
+  await didOpen
+  controller.abort()
+
+  await expect(reading).resolves.toBeUndefined()
+  expect(closed).toBe(1)
+})
+
+test("caller abort preserves an independent cancellation AbortError as cleanup failure", async () => {
+  const controller = new AbortController()
+  const body = new ReadableStream<Uint8Array>({
+    start(stream) {
+      stream.enqueue(
+        encodeNdjson([
+          envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
+          envelope(1, { type: "status", status: "ready" }),
+          envelope(2, {
+            type: "snapshot",
+            snapshot: { revision: 1, contexts: [] },
+          }),
+        ]),
+      )
+    },
+    cancel() {
+      throw new DOMException("independent cancellation", "AbortError")
+    },
+  })
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    fetch: async () =>
+      new Response(body, {
+        headers: { "content-type": "application/x-ndjson" },
+      }),
+  })
+
+  await expect(
+    client.readSnapshots({
+      signal: controller.signal,
+      onOpen: () => {},
+      onSnapshot: () => {
+        controller.abort()
+        throw new DOMException("read aborted", "AbortError")
+      },
+      onClosed: () => {},
+    }),
+  ).rejects.toBeInstanceOf(DaemonStreamCleanupError)
+})
+
+test("sequence, build, and snapshot shape violations fail closed without hostile detail", async () => {
+  for (const lines of [
+    [
+      envelope(0, { type: "hello", buildId: "9.9.9" }),
+      envelope(1, { type: "status", status: "ready" }),
+    ],
+    [
+      envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
+      envelope(3, { type: "status", status: "ready" }),
+    ],
+    [
+      envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
+      envelope(1, { type: "status", status: "ready" }),
+      envelope(2, {
+        type: "snapshot",
+        snapshot: { revision: 1, contexts: [], secret: "/remote/path" },
+      }),
+    ],
+    [
+      envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
+      envelope(1, { type: "status", status: "ready" }),
+      envelope(2, {
+        type: "snapshot",
+        snapshot: {
+          revision: 1,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              updatedRevision: -1,
+              draw: null,
+              view: null,
+              pendingVersion: null,
+              sessions: [],
+              frame: null,
+            },
+          ],
+        },
+      }),
+    ],
+  ]) {
+    const client = createDaemonChannelClient({
+      socketPath: "/tmp/remote.sock",
+      machineId: "brian@dev.internal",
+      fetch: async () => ndjson(lines),
+    })
+    await expect(
+      client.readSnapshots({
+        onOpen: () => {},
+        onSnapshot: () => {},
+        onClosed: () => {},
+      }),
+    ).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
+  }
+})
+
+test("a refused remote stream cancels its response body", async () => {
+  let cancelled = false
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("not-json\n"))
+    },
+    cancel() {
+      cancelled = true
+    },
+  })
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    fetch: async () =>
+      new Response(body, {
+        headers: { "content-type": "application/x-ndjson" },
+      }),
+  })
+
+  await expect(
+    client.readSnapshots({
+      onOpen: () => {},
+      onSnapshot: () => {},
+      onClosed: () => {},
+    }),
+  ).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
+  expect(cancelled).toBe(true)
+})
+
+test("a refused remote stream stays owned until response cancellation settles", async () => {
+  let cancelStarted!: () => void
+  const cancelling = new Promise<void>((resolve) => {
+    cancelStarted = resolve
+  })
+  let releaseCancellation!: () => void
+  const cancellationReleased = new Promise<void>((resolve) => {
+    releaseCancellation = resolve
+  })
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("not-json\n"))
+    },
+    async cancel() {
+      cancelStarted()
+      await cancellationReleased
+    },
+  })
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    fetch: async () =>
+      new Response(body, {
+        headers: { "content-type": "application/x-ndjson" },
+      }),
+  })
+
+  let settled = false
+  const reading = client
+    .readSnapshots({
+      onOpen: () => {},
+      onSnapshot: () => {},
+      onClosed: () => {},
+    })
+    .finally(() => {
+      settled = true
+    })
+  await cancelling
+  await Bun.sleep(0)
+  expect(settled).toBe(false)
+
+  releaseCancellation()
+  await expect(reading).rejects.toThrow(
+    'The machine "brian@dev.internal" is unreachable.',
+  )
+})
+
+test("response cancellation failure cannot mask the primary stream failure", async () => {
+  const primary = new MachineUnavailable({ machineId: "brian@dev.internal" })
+  let cancelStarted!: () => void
+  const cancelling = new Promise<void>((resolve) => {
+    cancelStarted = resolve
+  })
+  let releaseCancellation!: () => void
+  const cancellationReleased = new Promise<void>((resolve) => {
+    releaseCancellation = resolve
+  })
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(
+        encodeNdjson([
+          envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
+          envelope(1, { type: "status", status: "ready" }),
+          envelope(2, {
+            type: "snapshot",
+            snapshot: { revision: 1, contexts: [] },
+          }),
+        ]),
+      )
+    },
+    async cancel() {
+      cancelStarted()
+      await cancellationReleased
+      throw new Error("private cancellation failure")
+    },
+  })
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    fetch: async () =>
+      new Response(body, {
+        headers: { "content-type": "application/x-ndjson" },
+      }),
+  })
+
+  const reading = client.readSnapshots({
+    onOpen: () => {},
+    onSnapshot: () => {
+      throw primary
+    },
+    onClosed: () => {},
+  })
+  await cancelling
+  releaseCancellation()
+
+  await expect(reading).rejects.toBe(primary)
+})
+
+test("caller abort does not hide failure to cancel an accepted response body", async () => {
+  const controller = new AbortController()
+  let cancelCalls = 0
+  const body = new ReadableStream<Uint8Array>({
+    start(stream) {
+      stream.enqueue(
+        encodeNdjson([
+          envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
+          envelope(1, { type: "status", status: "ready" }),
+          envelope(2, {
+            type: "snapshot",
+            snapshot: { revision: 1, contexts: [] },
+          }),
+        ]),
+      )
+    },
+    cancel() {
+      cancelCalls += 1
+      throw new Error("private response cancellation failure")
+    },
+  })
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    fetch: async () =>
+      new Response(body, {
+        headers: { "content-type": "application/x-ndjson" },
+      }),
+  })
+
+  await expect(
+    client.readSnapshots({
+      signal: controller.signal,
+      onOpen: () => {},
+      onSnapshot: () => {
+        controller.abort()
+        throw new DOMException("aborted", "AbortError")
+      },
+      onClosed: () => {},
+    }),
+  ).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
+  expect(cancelCalls).toBe(1)
+})
+
+test("a context's own boards ride the wire exactly, and a stray key inside them refuses the stream", async () => {
+  const context = (extra: Record<string, unknown>) => ({
+    id: "prs",
+    title: "Pull requests",
+    updatedRevision: 1,
+    draw: null,
+    view: null,
+    pendingVersion: null,
+    sessions: [],
+    frame: null,
+    ...extra,
+  })
+  const board = {
+    revision: 3,
+    shapes: [{ id: "registry", kind: "rect", x: 0, y: 0, w: 160, h: 56, text: "registry" }],
+    selection: ["registry"],
+    selectedBy: { context: "prs" },
+  }
+  const read = async (extra: Record<string, unknown>) => {
+    const seen: unknown[] = []
+    const client = createDaemonChannelClient({
+      socketPath: "/tmp/remote.sock",
+      machineId: "brian@dev.internal",
+      fetch: async () =>
+        ndjson([
+          envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
+          envelope(1, { type: "status", status: "ready" }),
+          envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context(extra)] } }),
+        ]),
+    })
+    await client.readSnapshots({
+      onOpen: () => {},
+      onSnapshot: (snapshot) => {
+        seen.push(snapshot.contexts[0]?.boards)
+      },
+      onClosed: () => {},
+    })
+    return seen
+  }
+  expect(await read({ boards: { "pr:3075": board } })).toEqual([{ "pr:3075": board }])
+  expect(await read({})).toEqual([undefined])
+  await expect(read({ boards: { "pr:3075": { ...board, extra: 1 } } })).rejects.toThrow(/unreachable/)
+})

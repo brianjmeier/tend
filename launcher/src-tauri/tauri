@@ -1,4 +1,0 @@
-#!/usr/bin/env node
-// Gradle's rust-build task runs `node tauri android android-studio-script`
-// from this directory; this hands it Tend's own @tauri-apps/cli.
-import "../../node_modules/@tauri-apps/cli/tauri.js"

@@ -1,3 +1,4 @@
+export { presentWorkers as present } from "@ui/delegated-presentation"
 import { EmptyState, Plate, type RegionProps } from "tend/kit"
 import { SessionRows } from "@ui/session-rows"
 

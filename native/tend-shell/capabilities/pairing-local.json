@@ -1,0 +1,16 @@
+{
+  "identifier": "pairing-local",
+  "description": "The bundled launcher can open its camera handoff and return to its previous connection.",
+  "platforms": [
+    "android",
+    "iOS"
+  ],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "pairing:allow-open-scanner",
+    "pairing:allow-allow-connection",
+    "pairing:allow-return-to-connection"
+  ]
+}

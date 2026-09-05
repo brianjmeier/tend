@@ -1,0 +1,372 @@
+import { describe, expect, test } from "bun:test"
+
+import {
+  defaultSocketPath,
+  EXIT_OK,
+  EXIT_REFUSED,
+  EXIT_UNREACHABLE,
+  EXIT_USAGE,
+  parseArguments,
+  runTendCli,
+  type CliIo,
+  EXIT_STILL_RUNNING,
+} from "./cli"
+import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
+
+type Call = { path: string; method: string; body: unknown }
+
+/* Entries as the daemon gives them: name, description, input — no kind. */
+const CATALOGUE = {
+  tools: [
+    { name: "draw", description: "Draw to a context's region.", input: { type: "object" } },
+    { name: "sessions.spawn", description: "Spawn a session.", input: { type: "object" } },
+    { name: "sessions.send", description: "Mail a session.", input: { type: "object" } },
+    { name: "sessions.prompt", description: "Speak into a conversation.", input: { type: "object" } },
+    { name: "sessions.transcript", description: "A conversation's items.", input: { type: "object" } },
+    { name: "sessions.await", description: "Park until mail or a state.", input: { type: "object" } },
+    { name: "actions.workers.delegate", description: "Delegate a Worker.", input: { type: "object" } },
+  ],
+}
+
+const envelope = (sequence: number, body: Record<string, unknown>) =>
+  JSON.stringify({
+    protocolVersion: 1,
+    daemonInstanceId: "daemon-1",
+    streamId: "stream-1",
+    sequence,
+    ...body,
+  })
+
+const SNAPSHOT = {
+  revision: 3,
+  contexts: [
+    {
+      id: "workers",
+      title: "Workers",
+      updatedRevision: 3,
+      draw: null,
+      view: null,
+      pendingVersion: null,
+      frame: null,
+      sessions: [
+        {
+          id: "sess-1",
+          displayName: "Retry race regression test",
+          alive: true,
+          machine: "brian@dev-brian",
+          terminal: "zellij",
+          mail: { revision: 0, count: 0 },
+          card: { context: null, agent: null },
+          conversation: {
+            program: "devbox-pi",
+            status: "idle",
+            revision: 12,
+            epoch: 1,
+            pendingRequests: 0,
+            model: "litellm/openai/us/gpt-5.6-sol",
+            boards: {
+              plan: {
+                revision: 1,
+                shapes: [{ id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "parser" }],
+              },
+            },
+          },
+        },
+        {
+          id: "sess-2",
+          displayName: "a shell",
+          alive: false,
+          machine: "local",
+          terminal: "zellij",
+          mail: { revision: 0, count: 0 },
+          card: { context: null, agent: null },
+        },
+      ],
+    },
+  ],
+}
+
+const world = (answers: Record<string, unknown> = {}) => {
+  const calls: Call[] = []
+  const out: string[] = []
+  const err: string[] = []
+  let nextInvocation = 0
+  const io: CliIo = {
+    stdout: (text) => out.push(text),
+    stderr: (text) => err.push(text),
+    env: { TEND_SOCKET: "/tmp/test-tend.sock" },
+    invocationId: () => `inv-${++nextInvocation}`,
+    fetch: async (input, init) => {
+      const url = new URL(String(input))
+      const body =
+        typeof init.body === "string" ? (JSON.parse(init.body) as unknown) : undefined
+      calls.push({ path: url.pathname, method: init.method ?? "GET", body })
+      expect(init.unix).toBe("/tmp/test-tend.sock")
+      if (url.pathname === "/v1/health") {
+        return Response.json({ status: "ready", buildId: TEND_BUILD_ID })
+      }
+      if (url.pathname === "/v1/board/stream") {
+        const lines = [
+          envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
+          envelope(1, { type: "status", status: "ready" }),
+          envelope(2, { type: "snapshot", snapshot: SNAPSHOT }),
+        ]
+        return new Response(`${lines.join("\n")}\n`, {
+          headers: { "content-type": "application/x-ndjson" },
+        })
+      }
+      const name = url.pathname.slice("/v1/rpc/".length)
+      if (name === "tools") return Response.json(CATALOGUE)
+      if (name in answers) return Response.json(answers[name])
+      return Response.json(
+        { error: { message: `The procedure "${name}" does not exist.` } },
+        { status: 400 },
+      )
+    },
+  }
+  return {
+    io,
+    calls,
+    stdout: () => out.join(""),
+    stderr: () => err.join(""),
+    rpcCalls: () => calls.filter((call) => call.path.startsWith("/v1/rpc/")),
+  }
+}
+
+describe("arguments", () => {
+  test("flags, k=v pairs (JSON when they parse), and a -- that ends parsing", () => {
+    const parsed = parseArguments([
+      "call",
+      "sessions.send",
+      "--socket",
+      "/s.sock",
+      "id=sess-1",
+      "count=3",
+      "flag=true",
+      "text=hello world",
+      "--",
+      "--not-a-flag",
+    ])
+    expect(parsed.positional).toEqual(["call", "sessions.send", "--not-a-flag"])
+    expect(parsed.flags.get("socket")).toBe("/s.sock")
+    expect(parsed.pairs).toEqual({ id: "sess-1", count: 3, flag: true, text: "hello world" })
+  })
+
+  test("the socket defaults to the app's data directory on macOS and the provisioned root elsewhere", () => {
+    expect(defaultSocketPath({ env: {}, platform: "darwin" })).toEndWith(
+      "/Library/Application Support/dev.michiadas.tend/tend.sock",
+    )
+    expect(defaultSocketPath({ env: {}, platform: "linux", uid: 501 })).toBe(
+      "/tmp/tend-daemon-501/tend.sock",
+    )
+    expect(defaultSocketPath({ env: { TEND_SOCKET: "/x.sock" }, platform: "linux" })).toBe("/x.sock")
+  })
+})
+
+describe("the credential and the replay key", () => {
+  test("a session token rides as the daemon's own bearer header; none means the user", async () => {
+    const seen: Array<string | undefined> = []
+    const it = world({ "sessions.send": {} })
+    const io: CliIo = {
+      ...it.io,
+      fetch: async (input, init) => {
+        seen.push((init.headers as Record<string, string> | undefined)?.authorization)
+        return it.io.fetch!(input, init)
+      },
+    }
+    expect(await runTendCli(["health"], io)).toBe(EXIT_OK)
+    expect(
+      await runTendCli(["send", "sess-1", "hi"], {
+        ...io,
+        env: { ...io.env, TEND_SESSION_TOKEN: "a".repeat(32) },
+      }),
+    ).toBe(EXIT_OK)
+    expect(await runTendCli(["health", "--token", "b".repeat(32)], io)).toBe(EXIT_OK)
+    expect(seen[0]).toBeUndefined()
+    expect(seen.slice(1, 3).every((value) => value === `Bearer ${"a".repeat(32)}`)).toBe(true)
+    expect(seen.at(-1)).toBe(`Bearer ${"b".repeat(32)}`)
+    expect(await runTendCli(["health", "--token", "nope"], it.io)).toBe(EXIT_USAGE)
+  })
+
+  test("--invocation-id replaces the minted key, --deadline reaches a parked read", async () => {
+    const it = world({ "sessions.send": {}, "sessions.await": { woke: true } })
+    expect(
+      await runTendCli(["send", "sess-1", "hi", "--invocation-id", "call-42"], it.io),
+    ).toBe(EXIT_OK)
+    expect(it.rpcCalls().at(-1)?.body).toEqual({ id: "sess-1", body: "hi", invocationId: "call-42" })
+    expect(
+      await runTendCli(["call", "sessions.await", "id=sess-1", "--deadline", "60000"], it.io),
+    ).toBe(EXIT_OK)
+    expect(it.rpcCalls().at(-1)?.body).toEqual({ id: "sess-1" })
+    expect(await runTendCli(["call", "sessions.await", "--deadline", "soon"], it.io)).toBe(EXIT_USAGE)
+  })
+})
+
+describe("the commands", () => {
+  test("health and the catalogue are plain reads", async () => {
+    const it = world()
+    expect(await runTendCli(["health"], it.io)).toBe(EXIT_OK)
+    expect(JSON.parse(it.stdout())).toMatchObject({ status: "ready" })
+
+    const tools = world()
+    expect(await runTendCli(["tools"], tools.io)).toBe(EXIT_OK)
+    expect(JSON.parse(tools.stdout())).toEqual(CATALOGUE.tools)
+    expect(tools.rpcCalls()[0]?.body).toEqual({})
+
+    const one = world()
+    expect(await runTendCli(["tools", "sessions.send"], one.io)).toBe(EXIT_OK)
+    expect(JSON.parse(one.stdout())).toEqual(CATALOGUE.tools[2])
+  })
+
+  test("gateway asks the phone gateway's status, unstamped", async () => {
+    const status = { enabled: true, listening: true, url: "http://192.168.0.217:7420", devices: [] }
+    const it = world({ "gateway.status": status })
+    expect(await runTendCli(["gateway"], it.io)).toBe(EXIT_OK)
+    expect(JSON.parse(it.stdout())).toEqual(status)
+    expect(it.rpcCalls()).toEqual([
+      { path: "/v1/rpc/gateway.status", method: "POST", body: {} },
+    ])
+  })
+
+  test("a verb is stamped with a minted invocationId; a read is not; an action always is", async () => {
+    const it = world({
+      "sessions.send": {},
+      "sessions.transcript": { items: [] },
+      "actions.workers.delegate": { sessionId: "sess-9" },
+    })
+    expect(await runTendCli(["send", "sess-1", "look", "at", "the", "diff"], it.io)).toBe(EXIT_OK)
+    expect(await runTendCli(["call", "sessions.transcript", "id=sess-1"], it.io)).toBe(EXIT_OK)
+    expect(
+      await runTendCli(
+        ["action", "workers", "delegate", "--input", '{"role":"frontline"}', "goal=Fix it"],
+        it.io,
+      ),
+    ).toBe(EXIT_OK)
+
+    expect(it.rpcCalls().map((call) => call.body)).toEqual([
+      { id: "sess-1", body: "look at the diff", invocationId: "inv-1" },
+      { id: "sess-1" },
+      { role: "frontline", goal: "Fix it", invocationId: "inv-2" },
+    ])
+    /* Verb-or-read is the catalogue's own source: no round trip to ask. */
+    expect(it.rpcCalls().filter((call) => call.path.endsWith("/tools"))).toHaveLength(0)
+  })
+
+  test("spawn composes a conversation from its flags", async () => {
+    const it = world({ "sessions.spawn": { id: "sess-3" } })
+    expect(
+      await runTendCli(
+        [
+          "spawn",
+          "workers",
+          "Ledger fences",
+          "--prompt",
+          "Fence the ledger writes",
+          "--model",
+          "litellm/openai/us/gpt-5.6-luna",
+          "--thinking",
+          "high",
+        ],
+        it.io,
+      ),
+    ).toBe(EXIT_OK)
+    expect(it.rpcCalls().at(-1)?.body).toEqual({
+      contextId: "workers",
+      displayName: "Ledger fences",
+      conversation: {
+        prompt: "Fence the ledger writes",
+        model: { provider: "litellm", modelId: "openai/us/gpt-5.6-luna" },
+        thinkingLevel: "high",
+      },
+      invocationId: "inv-1",
+    })
+    expect(JSON.parse(it.stdout())).toEqual({ id: "sess-3" })
+  })
+
+  test("board and sessions read one snapshot and hang up", async () => {
+    const board = world()
+    expect(await runTendCli(["board"], board.io)).toBe(EXIT_OK)
+    const printed = JSON.parse(board.stdout())
+    expect(printed.revision).toBe(3)
+    /* The whiteboards ride the raw snapshot, geometry whole. */
+    expect(printed.contexts[0].sessions[0].conversation.boards.plan.shapes[0].text).toBe("parser")
+
+    const sessions = world()
+    expect(await runTendCli(["sessions", "--context", "workers"], sessions.io)).toBe(EXIT_OK)
+    expect(JSON.parse(sessions.stdout())).toEqual([
+      {
+        id: "sess-1",
+        context: "workers",
+        displayName: "Retry race regression test",
+        alive: true,
+        machine: "brian@dev-brian",
+        run: "conversation",
+        status: "idle",
+        revision: 12,
+        model: "litellm/openai/us/gpt-5.6-sol",
+        boards: {
+          plan: {
+            revision: 1,
+            shapes: [{ id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "parser" }],
+          },
+        },
+      },
+      {
+        id: "sess-2",
+        context: "workers",
+        displayName: "a shell",
+        alive: false,
+        machine: "local",
+        run: "terminal",
+      },
+    ])
+  })
+
+  test("a refusal is the daemon's own sentence, exit 1; no daemon is exit 2; nonsense is usage", async () => {
+    const refused = world()
+    expect(await runTendCli(["call", "sessions.nope"], refused.io)).toBe(EXIT_REFUSED)
+    expect(refused.stderr()).toBe('tend: The procedure "sessions.nope" does not exist.\n')
+
+    const down: CliIo = {
+      ...world().io,
+      fetch: async () => {
+        throw new Error("ECONNREFUSED /private/socket")
+      },
+    }
+    const errors: string[] = []
+    expect(
+      await runTendCli(["health"], { ...down, stderr: (text) => errors.push(text) }),
+    ).toBe(EXIT_UNREACHABLE)
+    expect(errors.join("")).toBe("tend: no daemon at /tmp/test-tend.sock — is Tend running?\n")
+
+    const usage = world()
+    expect(await runTendCli(["send"], usage.io)).toBe(EXIT_USAGE)
+    expect(usage.stderr()).toStartWith("tend: tend send <session> <body…>")
+    expect(await runTendCli(["--bogus"], world().io)).toBe(EXIT_USAGE)
+    expect(await runTendCli([], usage.io)).toBe(EXIT_USAGE)
+    expect(await runTendCli(["help"], usage.io)).toBe(EXIT_OK)
+  })
+})
+
+describe("patience (ledger 189)", () => {
+  test("a call the daemon is still working on past the deadline says so — never 'no daemon'", async () => {
+    const err: string[] = []
+    const io: CliIo = {
+      stdout: () => {},
+      stderr: (text) => err.push(text),
+      env: { TEND_SOCKET: "/tmp/test-tend.sock" },
+      invocationId: () => "inv-slow",
+      fetch: async (input) => {
+        const url = new URL(String(input))
+        if (url.pathname === "/v1/health") return Response.json({ status: "ready", buildId: TEND_BUILD_ID })
+        if (url.pathname.endsWith("/tools")) return Response.json(CATALOGUE)
+        return new Promise<Response>(() => {})
+      },
+    }
+    const status = await runTendCli(["call", "sessions.kill", "id=sess-1", "--deadline", "30"], io)
+    expect(status).toBe(EXIT_STILL_RUNNING)
+    expect(err.join("")).toContain("still running")
+    expect(err.join("")).toContain("inv-slow")
+    expect(err.join("")).not.toContain("no daemon")
+  })
+})

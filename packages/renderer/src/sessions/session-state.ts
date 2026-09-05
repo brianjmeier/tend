@@ -1,0 +1,13 @@
+import type { TendBoardSession } from "../../../protocol/src/client"
+import type { LifeState } from "../../../kit/src/index"
+
+/** One state language (h1) from the snapshot's facts. */
+export const sessionState = (session: TendBoardSession): LifeState => {
+  if (!session.alive) return "resting"
+  const conversation = session.conversation
+  if (conversation === undefined) return "settled"
+  if (conversation.pendingRequests > 0 || conversation.status === "waiting") return "needs"
+  if (conversation.status === "running" || conversation.status === "compacting") return "working"
+  if (conversation.status === "exited") return "resting"
+  return "settled"
+}

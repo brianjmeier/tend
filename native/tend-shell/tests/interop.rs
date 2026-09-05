@@ -1,0 +1,323 @@
+//! The shell's sealed line against the daemon's real sealed door: `bun`
+//! runs tests/home.ts (tend/apps/daemon/src/phone/sealed-door.ts on a WebSocket), the shell
+//! dials it with the fingerprint it printed, and a plain HTTP client speaks
+//! to the local door as the webview would.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
+
+use tend_native::connection::line::{LineError, LineKeeper, SealedLine};
+use tend_native::connection::proxy;
+
+struct Home {
+    child: Child,
+    port: u16,
+    fingerprint: String,
+}
+
+impl Home {
+    fn start() -> Home {
+        let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/home.ts");
+        let mut child = Command::new("bun")
+            .arg(script)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .expect("bun runs the home (is bun on PATH?)");
+        let stdout = child.stdout.take().unwrap();
+        let mut first = String::new();
+        BufReader::new(stdout).read_line(&mut first).unwrap();
+        let mut parts = first.split_whitespace();
+        let port: u16 = parts.next().expect("a port").parse().expect("a port number");
+        let fingerprint = parts.next().expect("a fingerprint").to_string();
+        Home { child, port, fingerprint }
+    }
+
+    fn pipe_url(&self) -> String {
+        format!("ws://127.0.0.1:{}/pipe", self.port)
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        drop(self.child.stdin.take());
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// A raw HTTP/1.1 exchange, the way any client speaks to the door.
+fn http(address: &str, request: &str) -> (u16, String, String) {
+    let mut stream = TcpStream::connect(address).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut raw = Vec::new();
+    let _ = stream.read_to_end(&mut raw);
+    let text = String::from_utf8_lossy(&raw).to_string();
+    let (head, body) = text
+        .split_once("\r\n\r\n")
+        .unwrap_or_else(|| panic!("a head and a body, got {} bytes: {text:?}", raw.len()));
+    let status: u16 = head.split_whitespace().nth(1).unwrap().parse().unwrap();
+    /* Chunked bodies come as hex-sized pieces; join the pieces. */
+    let body = if head.to_ascii_lowercase().contains("transfer-encoding: chunked") {
+        let mut out = String::new();
+        let mut rest = body;
+        while let Some((size, after)) = rest.split_once("\r\n") {
+            let size = usize::from_str_radix(size.trim(), 16).unwrap_or(0);
+            if size == 0 {
+                break;
+            }
+            out.push_str(&after[..size]);
+            rest = &after[size + 2..];
+        }
+        out
+    } else {
+        body.to_string()
+    };
+    (status, head.to_string(), body)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_shell_reaches_the_daemons_door_through_the_seal() {
+    let home = Home::start();
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
+    let door = proxy::open(keeper.clone()).await.unwrap();
+    let address = door.address.to_string();
+
+    let (status, _, body) = http(
+        &address,
+        &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nOrigin: http://{address}\r\nCookie: tend_session=abc\r\nConnection: close\r\n\r\n"),
+    );
+    assert_eq!(status, 200);
+    let seen: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(seen["ok"], true);
+    assert_eq!(seen["seen"]["cookie"], "tend_session=abc");
+    /* Host and Origin ride through: the daemon's origin check sees the webview's. */
+    assert_eq!(seen["seen"]["host"], address);
+    assert_eq!(seen["seen"]["origin"], format!("http://{address}"));
+
+    let (status, _, body) = http(
+        &address,
+        &format!("POST /v1/echo HTTP/1.1\r\nHost: {address}\r\nContent-Type: text/plain\r\nContent-Length: 14\r\nConnection: close\r\n\r\na body, sealed"),
+    );
+    assert_eq!(status, 200);
+    assert_eq!(body, "a body, sealed");
+
+    let (status, head, body) = http(&address, &format!("GET /v1/stream HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 200);
+    assert!(head.contains("application/x-ndjson"), "{head}");
+    assert_eq!(body, "{\"n\":1}\n{\"n\":2}\n{\"n\":3}\n");
+
+    let (status, _, _) = http(&address, &format!("GET /v1/nothing HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 204);
+
+    let (status, _, _) = http(&address, &format!("GET / HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 200);
+    door.close();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_wrong_fingerprint_is_refused_with_the_seals_code() {
+    let home = Home::start();
+    let refused = SealedLine::connect(&home.pipe_url(), "abcdefghijklmnopqrstuvwxyz234567").await;
+    match refused {
+        Err(LineError::Closed { code, reason }) => {
+            assert_eq!(code, 4403);
+            assert_eq!(reason, "the phone expects another home");
+        }
+        other => panic!("expected the seal's refusal, got {:?}", other.err()),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_door_redials_a_dropped_line_on_the_next_request() {
+    let home = Home::start();
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
+    let door = proxy::open(keeper.clone()).await.unwrap();
+    let address = door.address.to_string();
+    let (status, _, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 200);
+    /* The line drops — the phone walked out of coverage. */
+    let line = keeper.line().await.unwrap();
+    line.close();
+    assert!(!keeper.alive().await);
+    /* The next request finds it dead and dials again behind the same door. */
+    let (status, _, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 200);
+    assert!(keeper.alive().await);
+    /* A home that is gone for good: a plain 502, not a hang. */
+    drop(home);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let (status, _, body) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 502, "{body}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn closing_the_door_retires_an_already_accepted_keep_alive_socket() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let home = Home::start();
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
+    let door = proxy::open(keeper.clone()).await.unwrap();
+    let mut client = tokio::net::TcpStream::connect(door.address).await.unwrap();
+    client.write_all(b"GET /v1/nothing HTTP/1.1\r\nHost: localhost\r\n\r\n").await.unwrap();
+    let mut head = Vec::new();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !head.ends_with(b"\r\n\r\n") {
+            head.push(client.read_u8().await.unwrap());
+        }
+    }).await.expect("the accepted connection answers its first request");
+    assert!(String::from_utf8_lossy(&head).starts_with("HTTP/1.1 204"));
+
+    door.close();
+    // Closing the listener must close its accepted sockets too, even while
+    // the old home remains available and its keeper could answer requests.
+    if client.write_all(b"GET /v1/health HTTP/1.1\r\nHost: localhost\r\n\r\n").await.is_ok() {
+        let mut next = [0; 1];
+        let received = tokio::time::timeout(Duration::from_secs(1), client.read(&mut next))
+            .await.expect("retirement closes the accepted socket promptly");
+        assert!(matches!(received, Ok(0) | Err(_)), "a retired socket answered another request: {received:?}");
+    }
+    keeper.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retired_keeper_cannot_redial_its_previous_home() {
+    let home = Home::start();
+    let keeper = LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone());
+    keeper.line().await.unwrap();
+    keeper.close().await;
+    assert!(!keeper.alive().await);
+    assert!(matches!(keeper.line().await, Err(LineError::Closed { .. })), "retirement must be permanent");
+    assert!(!keeper.alive().await);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_webview_that_stops_reading_stops_the_home() {
+    let home = Home::start();
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
+    let door = proxy::open(keeper.clone()).await.unwrap();
+    let address = door.address.to_string();
+
+    /* An answer that never ends: read its first chunk, then walk away. */
+    let mut stream = TcpStream::connect(&address).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    stream
+        .write_all(format!("GET /v1/forever HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n").as_bytes())
+        .unwrap();
+    let mut seen = String::new();
+    while !seen.contains("first") {
+        let mut piece = [0u8; 256];
+        let read = stream.read(&mut piece).expect("the answer's first chunk");
+        assert!(read > 0, "the door closed before the first chunk: {seen:?}");
+        seen.push_str(&String::from_utf8_lossy(&piece[..read]));
+    }
+    drop(stream);
+
+    /* The home is told to stop, and cancels the stream it was serving. */
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        let (_, _, body) = http(&address, &format!("GET /v1/aborted HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+        let counted: serde_json::Value = serde_json::from_str(&body).unwrap();
+        if counted["aborted"] == 1 {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the home was never told to stop: {body}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_answer_nobody_reads_is_dropped_and_the_line_carries_on() {
+    let home = Home::start();
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
+    let door = proxy::open(keeper.clone()).await.unwrap();
+    let address = door.address.to_string();
+
+    /* Ask for a flood and never read a byte of it. The socket stays open the
+       whole way through: this must be the full buffer talking, not a body
+       dropped by a client that went away. */
+    let mut flood = TcpStream::connect(&address).unwrap();
+    flood
+        .write_all(format!("GET /v1/flood HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n").as_bytes())
+        .unwrap();
+
+    /* The buffer fills, that answer is dropped, and the home is told to stop.
+       Every poll below rides the same line the flood is on — a line that had
+       stalled could not answer them at all. */
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let (_, _, body) = http(&address, &format!("GET /v1/aborted HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+        let counted: serde_json::Value = serde_json::from_str(&body).unwrap();
+        if counted["aborted"] == 1 {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the flood was never stopped: {body}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    let (status, _, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 200);
+    drop(flood);
+}
+
+/// A big answer must cross the seal whole: the line carried ~18 MB before it
+/// broke, so this drives well past that and counts what arrived.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_large_answer_crosses_the_seal_whole() {
+    let home = Home::start();
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
+    let door = proxy::open(keeper.clone()).await.unwrap();
+    let address = door.address.to_string();
+
+    let megabytes = 64;
+    let mut stream = TcpStream::connect(&address).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+    stream
+        .write_all(
+            format!("GET /v1/bulk?mb={megabytes} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n").as_bytes(),
+        )
+        .unwrap();
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).unwrap();
+    let head_end = raw.windows(4).position(|w| w == b"\r\n\r\n").expect("a head") + 4;
+    let head = String::from_utf8_lossy(&raw[..head_end]).to_string();
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    /* Chunked framing costs a little; the body must still be all of it. */
+    let body = raw.len() - head_end;
+    let want = megabytes * 1024 * 1024;
+    assert!(body >= want, "only {body} of {want} bytes crossed the seal");
+
+    let (status, _, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 200, "the line did not survive the bulk answer");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_native_proxy_carries_uploads_and_bounds_ordinary_bodies() {
+    use base64::Engine;
+    let home = Home::start();
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
+    let door = proxy::open(keeper).await.unwrap();
+    let address = door.address.to_string();
+    let body = serde_json::json!({
+        "machine": "local", "name": "sample.pdf",
+        "base64": base64::engine::general_purpose::STANDARD.encode(vec![0; 10 * 1024 * 1024])
+    }).to_string();
+    let request = format!("POST /v1/rpc/machines.upload HTTP/1.1\r\nHost: {address}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    let (status, _, answer) = http(&address, &request);
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&answer).unwrap()["bytes"], body.len());
+
+    let (status, _, _) = http(&address, &format!("POST /v1/echo HTTP/1.1\r\nHost: {address}\r\nContent-Length: 65537\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 413);
+    let (status, _, _) = http(&address, &format!("POST /v1/rpc/machines.upload HTTP/1.1\r\nHost: {address}\r\nContent-Length: 16777217\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 413);
+    let chunk = "x".repeat(65537);
+    let (status, _, _) = http(&address, &format!("POST /v1/echo HTTP/1.1\r\nHost: {address}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n10001\r\n{chunk}\r\n0\r\n\r\n"));
+    assert_eq!(status, 413);
+    door.close();
+}

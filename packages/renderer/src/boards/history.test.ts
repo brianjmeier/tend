@@ -1,0 +1,108 @@
+/**
+ * Undo and redo, driven with plain ops: every stroke's inverse is exact
+ * against the board it was made on, an undo goes to the redo stack with
+ * its halves swapped, a stroke empties redo, an entry another hand made
+ * moot is dropped rather than retried, and the depth is bounded.
+ */
+
+import { describe, expect, test } from "bun:test"
+
+import type { BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
+import { applyOpsLocally } from "./apply-ops"
+import { applies, dropRefused, EMPTY_HISTORY, HISTORY_DEPTH, inverseOf, record, takeRedo, takeUndo } from "./history"
+
+const a: BoardShape = { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "a" }
+const b: BoardShape = { id: "b", kind: "ellipse", x: 200, y: 0, w: 80, h: 40, link: { session: "sess-w" } }
+const c: BoardShape = { id: "c", kind: "text", x: 0, y: 100, text: "c" }
+const board: BoardRecord = { revision: 3, shapes: [a, b, c], selection: ["a"] }
+
+describe("the history", () => {
+  test("every stroke has its exact inverse; select and rename have none", () => {
+    expect(inverseOf(board, [{ op: "add", shape: { id: "d", kind: "rect", x: 0, y: 0, w: 1, h: 1 } }, { op: "select", ids: ["d"] }])).toEqual([
+      { op: "remove", id: "d" },
+    ])
+    expect(inverseOf(board, [{ op: "set", id: "a", fields: { x: 50, text: "moved" } }])).toEqual([{ op: "replace", shape: a }])
+    expect(inverseOf(board, [{ op: "replace", shape: { ...a, kind: "diamond" } }])).toEqual([{ op: "replace", shape: a }])
+    expect(inverseOf(board, [{ op: "remove", id: "b" }])).toEqual([{ op: "add", shape: b, at: 1 }])
+    expect(inverseOf(board, [{ op: "link", id: "a", session: "sess-x" }])).toEqual([{ op: "unlink", id: "a" }])
+    expect(inverseOf(board, [{ op: "link", id: "b", session: "sess-x" }])).toEqual([{ op: "link", id: "b", session: "sess-w" }])
+    expect(inverseOf(board, [{ op: "unlink", id: "b" }])).toEqual([{ op: "link", id: "b", session: "sess-w" }])
+    expect(inverseOf(board, [{ op: "unlink", id: "a" }])).toEqual([])
+    expect(inverseOf(board, [{ op: "clear" }])).toEqual([
+      { op: "add", shape: c, at: 2 },
+      { op: "add", shape: b, at: 1 },
+      { op: "add", shape: a, at: 0 },
+    ])
+    expect(inverseOf(board, [{ op: "select", ids: [] }, { op: "rename", name: "x" }])).toEqual([])
+    /* A patch of several strokes inverts in reverse, each against the board
+       as the ones before it left it. */
+    const inverse = inverseOf(board, [
+      { op: "remove", id: "a" },
+      { op: "set", id: "b", fields: { x: 300 } },
+      { op: "add", shape: { id: "d", kind: "rect", x: 0, y: 0, w: 1, h: 1 } },
+    ])
+    expect(inverse).toEqual([
+      { op: "remove", id: "d" },
+      { op: "replace", shape: b },
+      { op: "add", shape: a, at: 0 },
+    ])
+    /* Applying the stroke then its inverse returns the shapes exactly. */
+    const after = applyOpsLocally(board, [{ op: "remove", id: "a" }, { op: "set", id: "b", fields: { x: 300 } }])!
+    expect(applyOpsLocally(after, inverseOf(board, [{ op: "remove", id: "a" }, { op: "set", id: "b", fields: { x: 300 } }]))?.shapes).toEqual(board.shapes)
+  })
+
+  test("undo sends the inverse and moves the entry to redo; redo sends it back; a stroke empties redo", () => {
+    const stroke = [{ op: "remove" as const, id: "a" }]
+    let history = record(EMPTY_HISTORY, board, stroke)
+    expect(history.undo).toHaveLength(1)
+    const removed = applyOpsLocally(board, stroke)!
+    const undone = takeUndo(history, removed)
+    expect(undone.ops).toEqual([{ op: "add", shape: a, at: 0 }])
+    expect(undone.history.undo).toEqual([])
+    expect(undone.history.redo).toHaveLength(1)
+    history = undone.history
+    const restored = applyOpsLocally(removed, undone.ops!)!
+    const redone = takeRedo(history, restored)
+    expect(redone.ops).toEqual(stroke)
+    expect(redone.history.redo).toEqual([])
+    expect(redone.history.undo).toHaveLength(1)
+    /* A fresh stroke forgets what could have been redone. */
+    const branched = record(undone.history, restored, [{ op: "add", shape: { id: "z", kind: "text", x: 0, y: 0, text: "z" } }])
+    expect(branched.redo).toEqual([])
+    /* Nothing to undo: nothing to send. */
+    expect(takeUndo(EMPTY_HISTORY, board)).toEqual({ history: EMPTY_HISTORY })
+    /* A select is not a stroke. */
+    expect(record(EMPTY_HISTORY, board, [{ op: "select", ids: ["b"] }])).toBe(EMPTY_HISTORY)
+  })
+
+  test("an entry another hand made moot is dropped, not retried; a refused one leaves the stacks", () => {
+    const history = record(EMPTY_HISTORY, board, [{ op: "remove", id: "a" }])
+    /* Someone put `a` back already: the inverse add would collide. */
+    const dropped = takeUndo(history, board)
+    expect(dropped.ops).toBeUndefined()
+    expect(dropped.dropped).toBeDefined()
+    expect(dropped.history.undo).toEqual([])
+    /* A replace whose shape lost its link since does not apply either. */
+    expect(applies(board, [{ op: "replace", shape: { ...b, link: undefined } as BoardShape }])).toBe(false)
+    expect(applies(board, [{ op: "replace", shape: { ...b, x: 1 } }])).toBe(true)
+    expect(applies(board, [{ op: "add", shape: a }])).toBe(false)
+    expect(applies(board, [{ op: "set", id: "zz", fields: {} }])).toBe(false)
+    const twice = record(record(EMPTY_HISTORY, board, [{ op: "remove", id: "a" }]), board, [{ op: "remove", id: "b" }])
+    const refused = takeUndo(twice, applyOpsLocally(board, [{ op: "remove", id: "a" }, { op: "remove", id: "b" }])!)
+    const after = dropRefused(refused.history, refused.entry!)
+    expect(after.redo).toEqual([])
+    expect(after.undo).toHaveLength(1)
+  })
+
+  test("the depth is bounded", () => {
+    let history = EMPTY_HISTORY
+    let held = board
+    for (let index = 0; index < HISTORY_DEPTH + 5; index += 1) {
+      const ops = [{ op: "add" as const, shape: { id: `n${index}`, kind: "text" as const, x: 0, y: 0, text: "" } }]
+      history = record(history, held, ops)
+      held = applyOpsLocally(held, ops)!
+    }
+    expect(history.undo).toHaveLength(HISTORY_DEPTH)
+    expect(history.undo[0]?.forward[0]).toMatchObject({ shape: { id: "n5" } })
+  })
+})

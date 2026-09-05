@@ -1,0 +1,862 @@
+import { describe, expect, test } from "bun:test"
+import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import type { LinkSocket } from "./home-link"
+import { digestSecret } from "./device-sessions"
+import { mintSealKey } from "./seal"
+
+import {
+  createPhoneGateway,
+  gatewayDocumentAt,
+  createLivePairingCode,
+  DEFAULT_GATEWAY_PORT,
+  decodeGatewayDocument,
+  discoverGatewayAddresses,
+  encodeGatewayDocument,
+  explicitBindAddress,
+  type ArmListen,
+  type ArmRoutes,
+  LAST_SEEN_WRITE_INTERVAL_MS,
+  mintDeviceToken,
+  mintPairingCode,
+  normalizePairingCode,
+  PAIRING_CODE_ALPHABET,
+  PAIRING_CODE_MAX_ATTEMPTS,
+  PAIRING_CODE_TTL_MS,
+  parseGatewayDocument,
+} from "./phone-gateway"
+
+const fixedRandom = (fill: number) => (bytes: number) =>
+  new Uint8Array(bytes).fill(fill)
+
+/** A document that already holds its keys never saves at first read. */
+const TEST_SEAL = await mintSealKey(crypto.subtle)
+
+describe("codes and tokens", () => {
+  test("a pairing code is XXXX-XXXX over the unambiguous alphabet", () => {
+    const code = mintPairingCode()
+    expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/)
+    for (const letter of code.replace("-", "")) {
+      expect(PAIRING_CODE_ALPHABET).toContain(letter)
+    }
+    expect(PAIRING_CODE_ALPHABET).not.toMatch(/[01OIL]/)
+  })
+
+  test("bytes past the rejection line are skipped, never folded", () => {
+    let calls = 0
+    const random = (bytes: number) =>
+      calls++ === 0 ? new Uint8Array(bytes).fill(255) : new Uint8Array(bytes).fill(3)
+    expect(mintPairingCode(random)).toBe("DDDD-DDDD")
+  })
+
+  test("a typed code is read case-folded, without its dash or spaces", () => {
+    expect(normalizePairingCode(" 7kq4 - m2xd ")).toBe("7KQ4M2XD")
+  })
+
+  test("a device token is 48 hex and stored only as its digest", () => {
+    const token = mintDeviceToken(fixedRandom(0xab))
+    expect(token).toBe("ab".repeat(24))
+    expect(digestSecret(token)).toMatch(/^[0-9a-f]{64}$/)
+    expect(digestSecret(token)).not.toContain(token)
+  })
+})
+
+describe("the pairing desk", () => {
+  test("a minted code pairs once, then is gone", () => {
+    const desk = createLivePairingCode({ now: () => 1_000, random: fixedRandom(3) })
+    expect(desk.current()).toBeNull()
+    const { code, expiresAt } = desk.mint()
+    expect(code).toBe("DDDD-DDDD")
+    expect(expiresAt).toBe(new Date(1_000 + PAIRING_CODE_TTL_MS).toISOString())
+    expect(desk.attempt("dddd dddd")).toBe("paired")
+    expect(desk.current()).toBeNull()
+    expect(desk.attempt("DDDD-DDDD")).toBe("refused")
+  })
+
+  test("five wrong guesses burn the desk until a new code is minted", () => {
+    const desk = createLivePairingCode({ random: fixedRandom(3) })
+    desk.mint()
+    for (let guess = 1; guess < PAIRING_CODE_MAX_ATTEMPTS; guess += 1) {
+      expect(desk.attempt("AAAA-AAAA")).toBe("refused")
+    }
+    expect(desk.attempt("AAAA-AAAA")).toBe("burnt")
+    expect(desk.current()).toBeNull()
+    /* The right code no longer helps: burnt is burnt. */
+    expect(desk.attempt("DDDD-DDDD")).toBe("burnt")
+    desk.mint()
+    expect(desk.attempt("DDDD-DDDD")).toBe("paired")
+  })
+
+  test("a code dies at ten minutes", () => {
+    let clock = 0
+    const desk = createLivePairingCode({ now: () => clock, random: fixedRandom(3) })
+    desk.mint()
+    clock = PAIRING_CODE_TTL_MS - 1
+    expect(desk.current()).not.toBeNull()
+    clock = PAIRING_CODE_TTL_MS
+    expect(desk.current()).toBeNull()
+    expect(desk.attempt("DDDD-DDDD")).toBe("refused")
+  })
+})
+
+describe("the document", () => {
+  test("encodes the validated phone grants as one canonical private snapshot", () => {
+    const publicKey = {
+      kty: "EC",
+      crv: "P-256",
+      x: "f83OJ3D2xF4rHf4f4xQx8anQ2hQZrSG7Vg1wA1pM4uE",
+      y: "x_FEzRu9KQ4Tqj6lCfYFNqcQEFXqQ-PeYnDYdx5KkqA",
+    }
+    const decoded = decodeGatewayDocument({
+      enabled: true,
+      port: 7420,
+      devices: [{
+        id: "phone-key",
+        name: "Brian's phone",
+        credential: { kind: "publicKey", jwk: publicKey },
+        pairedAt: "2026-09-01T00:00:00.000Z",
+        privateKey: "must-not-cross",
+      }],
+      home: { id: "a".repeat(26), secret: "s".repeat(32) },
+      untrusted: "must-not-cross",
+    })
+
+    const encoded = encodeGatewayDocument(decoded)
+    expect(encoded.endsWith("\n")).toBe(true)
+    expect(JSON.parse(encoded)).toEqual(decoded)
+    expect(encoded).not.toContain("must-not-cross")
+    expect(encodeGatewayDocument(parseGatewayDocument(encoded))).toBe(encoded)
+  })
+
+  test("decodes tolerantly: malformed is the default, a bad device is dropped", () => {
+    expect(parseGatewayDocument("not json")).toEqual({
+      enabled: false,
+      port: DEFAULT_GATEWAY_PORT,
+      devices: [],
+    })
+    expect(decodeGatewayDocument([])).toEqual(decodeGatewayDocument(null))
+    const decoded = decodeGatewayDocument({
+      enabled: true,
+      port: 70000,
+      devices: [
+        { id: "a", name: "phone", tokenDigest: "f".repeat(64), pairedAt: "2026-08-29T00:00:00.000Z" },
+        { id: "b", name: "bad", tokenDigest: "short", pairedAt: "2026-08-29T00:00:00.000Z" },
+        { id: "", name: "bad", tokenDigest: "f".repeat(64), pairedAt: "2026-08-29T00:00:00.000Z" },
+        "junk",
+      ],
+    })
+    expect(decoded.enabled).toBe(true)
+    expect(decoded.port).toBe(DEFAULT_GATEWAY_PORT)
+    expect(decoded.devices.map((device) => device.id)).toEqual(["a"])
+  })
+
+  test("the store writes 0600, whole, and reads back what it wrote", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-"))
+    const store = gatewayDocumentAt(directory)
+    expect(await store.load()).toEqual({ enabled: false, port: DEFAULT_GATEWAY_PORT, devices: [] })
+    await store.save({ enabled: true, port: 7421, devices: [] })
+    const mode = (await stat(join(directory, "gateway.json"))).mode & 0o777
+    expect(mode).toBe(0o600)
+    expect(await store.load()).toEqual({ enabled: true, port: 7421, devices: [] })
+    await writeFile(join(directory, "gateway.json"), "{{{")
+    expect(await store.load()).toEqual({ enabled: false, port: DEFAULT_GATEWAY_PORT, devices: [] })
+  })
+})
+
+describe("addresses", () => {
+  test("the overlay address comes first; loopback and link-local never", () => {
+    expect(
+      discoverGatewayAddresses({
+        lo0: [{ family: "IPv4", internal: true, address: "127.0.0.1" }],
+        en0: [
+          { family: "IPv6", internal: false, address: "fe80::1" },
+          { family: "IPv4", internal: false, address: "192.168.0.217" },
+        ],
+        awdl0: [{ family: "IPv4", internal: false, address: "169.254.10.2" }],
+        utun4: [{ family: 4, internal: false, address: "100.101.102.103" }],
+      }),
+    ).toEqual([
+      { kind: "tailscale", address: "100.101.102.103" },
+      { kind: "lan", address: "192.168.0.217" },
+    ])
+    expect(discoverGatewayAddresses({})).toEqual([])
+  })
+})
+
+describe("an explicit bind", () => {
+  test("names one address, never the wildcard", async () => {
+    expect(explicitBindAddress(undefined)).toBeUndefined()
+    expect(explicitBindAddress("  ")).toBeUndefined()
+    expect(explicitBindAddress(" 127.0.0.1 ")).toBe("127.0.0.1")
+    expect(() => explicitBindAddress("0.0.0.0")).toThrow(/never every address/)
+    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-"))
+    const sockets = fakeSockets()
+    const bound = await createPhoneGateway({
+      document: gatewayDocumentAt(directory),
+      addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
+      bind: "127.0.0.1",
+      listen: sockets.listen,
+    })
+    await bound.open(fakeRoutes())
+    expect((await bound.setEnabled(true)).url).toBe("http://127.0.0.1:7420")
+    /* Loopback IS the address: one door, not two. */
+    expect(sockets.calls).toEqual([{ hostname: "127.0.0.1", port: 7420 }])
+    await bound.stop()
+  })
+})
+
+/** The arm's sockets, faked: what was bound, in order, and a refusal
+ *  armed for the next bind. Port 0 answers 49152 as an ephemeral port would. */
+const fakeSockets = () => {
+  const calls: Array<{ hostname: string; port: number } | "stop"> = []
+  let refuse = false
+  const listen: ArmListen = (binding) => {
+    calls.push({ hostname: binding.hostname, port: binding.port })
+    if (refuse) throw new Error("EADDRINUSE")
+    return {
+      port: binding.port === 0 ? 49152 : binding.port,
+      stop: async () => {
+        calls.push("stop")
+      },
+    }
+  }
+  return { calls, listen, refuseNext: () => (refuse = true) }
+}
+
+const fakeRoutes = (): ArmRoutes => ({
+  wire: async () => new Response("wired"),
+  health: () => Response.json({ status: "ready" }),
+})
+
+describe("the host", () => {
+  const host = async (options: { document?: object; now?: () => number } = {}) => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-"))
+    if (options.document !== undefined) {
+      await writeFile(join(directory, "gateway.json"), JSON.stringify(options.document))
+    }
+    const sockets = fakeSockets()
+    const reports: string[] = []
+    const created = await createPhoneGateway({
+      document: gatewayDocumentAt(directory),
+      addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
+      ...(options.now === undefined ? {} : { now: options.now }),
+      random: fixedRandom(3),
+      report: (message) => reports.push(message),
+      listen: sockets.listen,
+    })
+    return { directory, host: created, sockets, reports }
+  }
+  const bothDoors = (port: number) => [
+    { hostname: "192.168.0.217", port },
+    { hostname: "127.0.0.1", port },
+  ]
+
+  test("off by default: no url, no code, nothing bound", async () => {
+    const { host: gateway, sockets } = await host()
+    await gateway.open(fakeRoutes())
+    expect(sockets.calls).toEqual([])
+    expect(gateway.status()).toEqual({
+      enabled: false,
+      listening: false,
+      port: DEFAULT_GATEWAY_PORT,
+      address: "192.168.0.217",
+      url: null,
+      addresses: [{ kind: "lan", address: "192.168.0.217" }],
+      away: null,
+      devices: [],
+      code: null,
+      fingerprint: expect.stringMatching(/^[a-z2-7]{32}$/),
+      lines: [],
+      relayUrl: null,
+    })
+    expect(() => gateway.mintCode()).toThrow("Turn the phone gateway on first.")
+  })
+
+  test("enabling binds the preferred address and loopback beside it, and persists; disabling unbinds", async () => {
+    const { directory, host: gateway, sockets } = await host()
+    await gateway.open(fakeRoutes())
+    const on = await gateway.setEnabled(true)
+    expect(sockets.calls).toEqual(bothDoors(DEFAULT_GATEWAY_PORT))
+    expect(on.url).toBe(`http://192.168.0.217:${DEFAULT_GATEWAY_PORT}`)
+    expect(on.listening).toBe(true)
+    /* The switch mints: a code is there the moment the gateway is on. */
+    expect(on.code).toEqual({
+      code: "DDDD-DDDD",
+      expiresAt: expect.any(String),
+      /* No home link: a phone is never handed the private address. */
+      url: null,
+    })
+    expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).enabled).toBe(true)
+    const off = await gateway.setEnabled(false)
+    expect(sockets.calls.slice(-2)).toEqual(["stop", "stop"])
+    expect(off.url).toBeNull()
+    expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).enabled).toBe(false)
+  })
+
+  test("before the daemon's routes are handed over, the switch persists and nothing binds", async () => {
+    const { host: gateway, sockets } = await host()
+    const on = await gateway.setEnabled(true)
+    expect(on.enabled).toBe(true)
+    expect(on.listening).toBe(false)
+    expect(sockets.calls).toEqual([])
+    await gateway.open(fakeRoutes())
+    expect(sockets.calls).toEqual(bothDoors(DEFAULT_GATEWAY_PORT))
+    expect(gateway.status().listening).toBe(true)
+  })
+
+  test("a port that refuses leaves the document off and speaks", async () => {
+    const { directory, host: gateway, sockets } = await host()
+    await gateway.open(fakeRoutes())
+    sockets.refuseNext()
+    await expect(gateway.setEnabled(true)).rejects.toThrow(
+      /could not listen on 192\.168\.0\.217:7420 — EADDRINUSE/,
+    )
+    expect(gateway.status().enabled).toBe(false)
+    expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).enabled).toBe(false)
+  })
+
+  test("a document that says enabled binds at boot, and a refused port is not fatal", async () => {
+    const { host: gateway, sockets } = await host({ document: { enabled: true, port: 0 } })
+    await gateway.open(fakeRoutes())
+    expect(sockets.calls).toEqual([
+      { hostname: "192.168.0.217", port: 0 },
+      { hostname: "127.0.0.1", port: 49152 },
+    ])
+    expect(gateway.status().port).toBe(49152)
+    expect(gateway.status().url).toBe("http://192.168.0.217:49152")
+
+    const refused = await host({ document: { enabled: true, port: 7420 } })
+    refused.sockets.refuseNext()
+    await refused.host.open(fakeRoutes())
+    expect(refused.host.status()).toMatchObject({ enabled: true, listening: false, url: null })
+    expect(refused.reports).toEqual([
+      "[tend] The phone gateway could not listen on 192.168.0.217:7420:",
+    ])
+  })
+
+  test("retrying an already-enabled gateway reconnects its away link after boot bind failure", async () => {
+    const calls: string[] = []
+    let refuse = true
+    const sockets = fakeSockets()
+    const gateway = await createPhoneGateway({
+      document: {
+        load: async () => ({
+          enabled: true,
+          port: DEFAULT_GATEWAY_PORT,
+          devices: [],
+          home: { id: "abcdefghijklmnopqrstuvwxyz", secret: "0".repeat(64) },
+          seal: TEST_SEAL,
+        }),
+        save: async () => {},
+      },
+      addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
+      listen: (binding) => {
+        if (refuse) {
+          refuse = false
+          throw new Error("EADDRINUSE")
+        }
+        return sockets.listen(binding)
+      },
+      relay: { url: "wss://relay.test/hosts", dial: fakeRelay(calls).dial },
+      report: () => {},
+    })
+    await gateway.open(fakeRoutes())
+    expect(gateway.status().listening).toBe(false)
+    await gateway.setEnabled(true)
+    await settled()
+    expect(calls).toEqual(["dial wss://relay.test/hosts", "auth"])
+    await gateway.stop()
+  })
+
+  test("stop waits for an admitted enable before tearing its listener down", async () => {
+    let saveStarted!: () => void
+    const saving = new Promise<void>((resolve) => { saveStarted = resolve })
+    let releaseSave!: () => void
+    const saveRelease = new Promise<void>((resolve) => { releaseSave = resolve })
+    const sockets = fakeSockets()
+    const gateway = await createPhoneGateway({
+      document: {
+        load: async () => ({
+          enabled: false,
+          port: DEFAULT_GATEWAY_PORT,
+          devices: [],
+          home: { id: "abcdefghijklmnopqrstuvwxyz", secret: "0".repeat(64) },
+          seal: TEST_SEAL,
+        }),
+        save: async () => {
+          saveStarted()
+          await saveRelease
+        },
+      },
+      addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
+      listen: sockets.listen,
+    })
+    await gateway.open(fakeRoutes())
+    const enabling = gateway.setEnabled(true)
+    await saving
+    const stopping = gateway.stop()
+    releaseSave()
+    await Promise.all([enabling, stopping])
+    expect(gateway.status().listening).toBe(false)
+    expect(sockets.calls.slice(-2)).toEqual(["stop", "stop"])
+    await expect(gateway.setEnabled(true)).rejects.toThrow(/stopped/)
+  })
+
+  test("the door answers the daemon's routes as the phone the door resolved", async () => {
+    const { host: gateway } = await host({ document: { enabled: true, port: 0 } })
+    const seen: unknown[] = []
+    await gateway.open({
+      wire: async (_request, pathname, phone) => {
+        seen.push({ pathname, phone })
+        return Response.json({ ok: true })
+      },
+      health: () => Response.json({ status: "ready" }),
+    })
+    gateway.mintCode()
+    const paired = await gateway.pair("DDDD-DDDD", "Brian's phone")
+    if (paired.kind !== "paired") throw new Error("expected a pairing")
+    const answer = await gateway.answerFromAway(
+      new Request("http://home/v1/rpc/tools", {
+        method: "POST",
+        headers: { authorization: `Bearer ${paired.token}`, "content-type": "application/json" },
+        body: "{}",
+      }),
+    )
+    expect(answer.status).toBe(200)
+    expect(seen).toEqual([{ pathname: "/v1/rpc/tools", phone: { deviceId: paired.deviceId, name: "Brian's phone" } }])
+    const stranger = await gateway.answerFromAway(new Request("http://home/v1/rpc/tools", { method: "POST" }))
+    expect(stranger.status).toBe(401)
+    await gateway.stop()
+  })
+
+  test("the code, the pair, the device, the revoke", async () => {
+    let clock = 1_000
+    const { directory, host: gateway } = await host({ now: () => clock })
+    await gateway.open(fakeRoutes())
+    await gateway.setEnabled(true)
+    const minted = gateway.mintCode()
+    expect(minted.code).toEqual({
+      code: "DDDD-DDDD",
+      expiresAt: new Date(1_000 + PAIRING_CODE_TTL_MS).toISOString(),
+      url: null,
+    })
+    expect(await gateway.pair("AAAA-AAAA", "Brian's phone")).toEqual({ kind: "refused" })
+    const paired = await gateway.pair("dddd-dddd", "Brian's phone")
+    expect(paired.kind).toBe("paired")
+    if (paired.kind !== "paired") throw new Error("unreachable")
+    expect(paired.token!).toMatch(/^[0-9a-f]{48}$/)
+    expect(gateway.status().code).toBeNull()
+    expect(gateway.status().devices).toEqual([
+      { id: paired.deviceId, name: "Brian's phone", pairedAt: new Date(1_000).toISOString(), connected: false },
+    ])
+    const onDisk = await readFile(join(directory, "gateway.json"), "utf8")
+    /* The device holds only its digest on disk — never the raw token. */
+    const stored = JSON.parse(onDisk) as { devices: Array<{ credential: { kind: string; digest?: string } }> }
+    expect(stored.devices[0]?.credential).toEqual({ kind: "secret", digest: expect.stringMatching(/^[0-9a-f]{64}$/) })
+    expect(stored.devices[0]?.credential.digest).not.toBe(paired.token)
+    expect(onDisk).toContain(digestSecret(paired.token!))
+
+    expect(gateway.authorizeDevice(paired.token!)?.id).toBe(paired.deviceId)
+    expect(gateway.authorizeDevice("0".repeat(48))).toBeUndefined()
+    expect(gateway.authorizeDevice("not a token")).toBeUndefined()
+
+    /* Seen: written once, then not again inside the minute. */
+    clock = 5_000
+    await gateway.touch(paired.deviceId)
+    expect(gateway.status().devices[0]!.lastSeenAt).toBe(new Date(5_000).toISOString())
+    clock = 5_000 + LAST_SEEN_WRITE_INTERVAL_MS - 1
+    await gateway.touch(paired.deviceId)
+    expect(gateway.status().devices[0]!.lastSeenAt).toBe(new Date(5_000).toISOString())
+    clock = 5_000 + LAST_SEEN_WRITE_INTERVAL_MS
+    await gateway.touch(paired.deviceId)
+    expect(gateway.status().devices[0]!.lastSeenAt).toBe(new Date(clock).toISOString())
+
+    /* Opening a session does not claim the phone is present. Its first
+       authenticated heartbeat does, without touching the daemon wire. */
+    const opened = await gateway.answerFromAway(new Request("http://home/v1/session", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        deviceId: paired.deviceId,
+        proof: { kind: "secret", secret: paired.token },
+      }),
+    }))
+    expect(opened.status).toBe(200)
+    expect(gateway.status().devices[0]?.connected).toBe(false)
+    const cookie = opened.headers.get("set-cookie")?.split(";")[0]
+    const heartbeat = await gateway.answerFromAway(new Request("http://home/v1/session/heartbeat", {
+      method: "POST",
+      headers: { cookie: cookie ?? "" },
+    }))
+    expect(heartbeat.status).toBe(204)
+    expect(gateway.status().devices[0]?.connected).toBe(true)
+
+    await expect(gateway.revoke("nope")).rejects.toThrow("No paired phone carries that id.")
+    const revoked = await gateway.revoke(paired.deviceId)
+    expect(revoked.devices).toEqual([])
+    expect(gateway.authorizeDevice(paired.token!)).toBeUndefined()
+    await gateway.stop()
+    expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).devices).toEqual([])
+  })
+})
+
+/** The relay, faked at the socket: greets a home that says who it is with
+ *  the origin a phone would reach it at; the calls list what the link did. */
+const fakeRelay = (calls: string[], codes: Array<string | null> = []) => {
+  const dial = (url: string): LinkSocket => {
+    calls.push(`dial ${url}`)
+    const listeners: Record<string, Array<(event: never) => void>> = {}
+    const emit = (type: string, event?: unknown) => {
+      for (const listener of listeners[type] ?? []) (listener as (event: unknown) => void)(event)
+    }
+    return {
+      binaryType: "arraybuffer",
+      readyState: 1,
+      send: (data) => {
+        const control = JSON.parse(String(data)) as { t: string; hostId?: string; digest?: string | null }
+        if (control.t === "code") codes.push(control.digest ?? null)
+        if (control.t === "auth") {
+          calls.push("auth")
+          queueMicrotask(() =>
+            emit("message", { data: JSON.stringify({ t: "hello", origin: `https://relay.test/h/${control.hostId}` }) }),
+          )
+        }
+      },
+      close: (code) => {
+        calls.push(`close ${code}`)
+        emit("close", { code: code ?? 1000, reason: "" })
+      },
+      addEventListener: (type: string, listener: (event: never) => void) => {
+        ;(listeners[type] ??= []).push(listener)
+        if (type === "open") queueMicrotask(() => emit("open"))
+      },
+    } as LinkSocket
+  }
+  return { dial }
+}
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+describe("the home link on the host", () => {
+  test("relay-only refuses to mint a replacement home when staging is missing", async () => {
+    let saves = 0
+    await expect(
+      createPhoneGateway({
+        placement: "relay-only",
+        relay: { url: "wss://relay.test/hosts" },
+        document: {
+          load: async () => ({
+            enabled: true,
+            port: DEFAULT_GATEWAY_PORT,
+            devices: [],
+          }),
+          save: async () => {
+            saves += 1
+          },
+        },
+      }),
+    ).rejects.toThrow(
+      "A relay-only phone home needs its staged gateway identity.",
+    )
+    expect(saves).toBe(0)
+  })
+
+  test("a machine-carried phone door uses public grants without owning a home secret", async () => {
+    const keys = await crypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["sign", "verify"],
+    )
+    const publicKey = await crypto.subtle.exportKey("jwk", keys.publicKey)
+    let saves = 0
+    const gateway = await createPhoneGateway({
+      placement: "relay-only",
+      document: {
+        load: async () => ({
+          enabled: true,
+          port: DEFAULT_GATEWAY_PORT,
+          devices: [{
+            id: "phone-key",
+            name: "Brian's phone",
+            credential: { kind: "publicKey", jwk: publicKey },
+            pairedAt: "2026-09-01T00:00:00.000Z",
+          }],
+        }),
+        save: async () => {
+          saves += 1
+        },
+      },
+    })
+
+    expect(() => gateway.home()).toThrow(
+      "This phone gateway does not own a home identity.",
+    )
+    await gateway.open(fakeRoutes())
+    expect(
+      (
+        await gateway.answerFromAway(
+          new Request("http://home/v1/session/nonce", {
+            headers: {
+              "sec-fetch-site": "same-origin",
+              "x-forwarded-host": "relay.test",
+              "x-forwarded-proto": "https",
+              "x-tend-base": `/i/${"a".repeat(26)}/m/${"b".repeat(26)}`,
+            },
+          }),
+        )
+      ).status,
+    ).toBe(200)
+    expect(saves).toBe(0)
+    await gateway.stop()
+  })
+
+  test("an identity is minted at first read and kept; the QR carries the away link or nothing", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-home-"))
+    const first = await createPhoneGateway({
+      document: gatewayDocumentAt(directory),
+      addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
+    })
+    const identity = first.home()
+    expect(identity.id).toMatch(/^[a-z2-7]{26}$/)
+    expect(identity.secret).toMatch(/^[0-9a-f]{64}$/)
+    await first.stop()
+    const calls: string[] = []
+    const codes: Array<string | null> = []
+    const again = await createPhoneGateway({
+      document: gatewayDocumentAt(directory),
+      addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
+      random: fixedRandom(3),
+      listen: fakeSockets().listen,
+      relay: { url: "wss://relay.test/hosts", dial: fakeRelay(calls, codes).dial },
+    })
+    expect(again.home()).toEqual(identity)
+    await again.open(fakeRoutes())
+    expect(calls).toEqual([])
+    const on = await again.setEnabled(true)
+    await settled()
+    expect(calls).toEqual(["dial wss://relay.test/hosts", "auth"])
+    expect(again.status().away?.state).toBe("connected")
+    expect(on.code?.code).toBe("DDDD-DDDD")
+    /* The QR names the home and carries the code and the seal's fingerprint. */
+    const fingerprint = again.status().fingerprint
+    expect(fingerprint).toMatch(/^[a-z2-7]{32}$/)
+    expect(again.status().code?.url).toBe(`https://relay.test/h/${identity.id}/#pair=DDDD-DDDD&key=${fingerprint}`)
+    /* The relay's pipe is a line while the link stands. */
+    expect(again.status().lines).toContainEqual({ kind: "relay", url: `wss://relay.test/h/${identity.id}/pipe` })
+    /* The relay hears the live code as a digest — never the code itself. */
+    expect(codes.at(-1)).toBe(digestSecret(normalizePairingCode("DDDD-DDDD")))
+    expect(codes.at(-1)).not.toContain("DDDD")
+    const off = await again.setEnabled(false)
+    expect(codes.at(-1)).toBeNull()
+    expect(calls.at(-1)).toBe("close 1000")
+    expect(off.away?.state).toBe("off")
+    expect(off.code).toBeNull()
+    await again.stop()
+  })
+
+  test("relay-only placement answers through the outbound link without opening a listener", async () => {
+    const relayCalls: string[] = []
+    const reports: string[] = []
+    let listenerCalls = 0
+    let addressDiscoveryCalls = 0
+    const identity = {
+      id: "abcdefghijklmnopqrstuvwxyz",
+      secret: "0".repeat(64),
+    }
+    const gateway = await createPhoneGateway({
+      placement: "relay-only",
+      document: {
+        load: async () => ({
+          enabled: true,
+          port: DEFAULT_GATEWAY_PORT,
+          devices: [],
+          home: identity,
+        }),
+        save: async () => {},
+      },
+      addresses: () => {
+        addressDiscoveryCalls += 1
+        return [{ kind: "lan", address: "192.168.0.217" }]
+      },
+      listen: () => {
+        listenerCalls += 1
+        throw new Error("relay-only tried to listen")
+      },
+      relay: {
+        url: "wss://relay.test/hosts",
+        dial: fakeRelay(relayCalls).dial,
+      },
+      random: fixedRandom(3),
+      report: (message) => reports.push(message),
+    })
+
+    await gateway.open({
+      wire: async () => new Response("wired"),
+      health: () => Response.json({ status: "ready", machineId: "brian@dev.internal" }),
+    })
+    await settled()
+    const paired = gateway.mintCode()
+    await settled()
+
+    expect(listenerCalls).toBe(0)
+    expect(addressDiscoveryCalls).toBe(0)
+    expect(reports).toEqual([])
+    expect(relayCalls.slice(0, 2)).toEqual([
+      "dial wss://relay.test/hosts",
+      "auth",
+    ])
+    expect(paired).toMatchObject({
+      enabled: true,
+      listening: false,
+      address: null,
+      url: null,
+      addresses: [],
+      away: { state: "connected" },
+      code: {
+        code: "DDDD-DDDD",
+        /* A relay-only home with a staged identity mints its own seal key,
+           so its QR carries the fingerprint like the Mac's. */
+        url: expect.stringMatching(
+          new RegExp(`^https://relay\\.test/h/${identity.id}/#pair=DDDD-DDDD&key=[a-z2-7]{32}$`),
+        ),
+      },
+    })
+    const health = await gateway.answerFromAway(
+      new Request("https://relay.test/v1/health"),
+    )
+    expect(await health.json()).toEqual({
+      status: "ready",
+      machineId: "brian@dev.internal",
+    })
+    await gateway.stop()
+    expect(relayCalls.at(-1)).toBe("close 1001")
+  })
+
+  test("another relay is one field: dialed at once, kept in the document, null brings the default back", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-relay-"))
+    const calls: string[] = []
+    const gateway = await createPhoneGateway({
+      document: gatewayDocumentAt(directory),
+      addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
+      listen: fakeSockets().listen,
+      relay: { url: "wss://relay.test/hosts", dial: fakeRelay(calls).dial },
+    })
+    await gateway.open(fakeRoutes())
+    await gateway.setEnabled(true)
+    await settled()
+    expect(calls).toEqual(["dial wss://relay.test/hosts", "auth"])
+    expect(gateway.status().relayUrl).toBeNull()
+    await expect(gateway.setRelayUrl("https://not-a-socket.example")).rejects.toThrow("WebSocket URL")
+    const mine = await gateway.setRelayUrl("wss://mine.example/hosts ")
+    await settled()
+    expect(mine.relayUrl).toBe("wss://mine.example/hosts")
+    expect(mine.away?.relay).toBe("wss://mine.example/hosts")
+    expect(calls.slice(2)).toEqual(["close 1001", "dial wss://mine.example/hosts", "auth"])
+    expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).relayUrl).toBe("wss://mine.example/hosts")
+    /* The choice outlives the daemon. */
+    await gateway.stop()
+    const again = await createPhoneGateway({
+      document: gatewayDocumentAt(directory),
+      addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
+      listen: fakeSockets().listen,
+      relay: { url: "wss://relay.test/hosts", dial: fakeRelay(calls).dial },
+    })
+    await again.open(fakeRoutes())
+    await settled()
+    expect(calls.at(-2)).toBe("dial wss://mine.example/hosts")
+    const back = await again.setRelayUrl(null)
+    await settled()
+    expect(back.relayUrl).toBeNull()
+    expect(back.away?.relay).toBe("wss://relay.test/hosts")
+    expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).relayUrl).toBeUndefined()
+    await again.stop()
+  })
+
+  test("a new key unpairs every phone, mints a fresh code, and redials with the new fingerprint", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-rekey-"))
+    const calls: string[] = []
+    const gateway = await createPhoneGateway({
+      document: gatewayDocumentAt(directory),
+      addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
+      listen: fakeSockets().listen,
+      relay: { url: "wss://relay.test/hosts", dial: fakeRelay(calls).dial },
+    })
+    await gateway.open(fakeRoutes())
+    const on = await gateway.setEnabled(true)
+    await settled()
+    const paired = await gateway.pair(on.code!.code, "Brian's phone")
+    expect(paired.kind).toBe("paired")
+    expect(gateway.status().devices).toHaveLength(1)
+    const before = gateway.status()
+    const answered = await gateway.rekey()
+    expect(answered.devices).toEqual([])
+    /* The link redials; once greeted, the QR carries the new fingerprint. */
+    await settled()
+    const after = gateway.status()
+    expect(after.fingerprint).toMatch(/^[a-z2-7]{32}$/)
+    expect(after.fingerprint).not.toBe(before.fingerprint)
+    expect(after.devices).toEqual([])
+    expect(after.code?.code).not.toBe(before.code?.code)
+    expect(after.code?.url ?? "").toContain(`&key=${after.fingerprint}`)
+    expect(calls.slice(-3)).toEqual(["close 1001", "dial wss://relay.test/hosts", "auth"])
+    const saved = JSON.parse(await readFile(join(directory, "gateway.json"), "utf8"))
+    expect(saved.devices).toEqual([])
+    expect(saved.seal.publicJwk).not.toEqual(JSON.parse(JSON.stringify(TEST_SEAL.publicJwk)))
+    /* The old token is a stranger now. */
+    if (paired.kind === "paired") expect(gateway.authorizeDevice(paired.token!)).toBeUndefined()
+    await gateway.stop()
+  })
+})
+
+describe("the doors", () => {
+  test("a device's door is remembered: home, then away, written at once on a change", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-doors-"))
+    const sockets = fakeSockets()
+    const gateway = await createPhoneGateway({
+      document: gatewayDocumentAt(directory),
+      addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
+      random: fixedRandom(3),
+      listen: sockets.listen,
+    })
+    await gateway.open(fakeRoutes())
+    expect(sockets.calls).toEqual([])
+    await gateway.setEnabled(true)
+    /* Two doors on one port: the address, and loopback for what forwards. */
+    expect(sockets.calls).toEqual([
+      { hostname: "192.168.0.217", port: DEFAULT_GATEWAY_PORT },
+      { hostname: "127.0.0.1", port: DEFAULT_GATEWAY_PORT },
+    ])
+    const paired = await gateway.pair("DDDD-DDDD", "Brian's phone")
+    if (paired.kind !== "paired") throw new Error("expected a pairing")
+    await gateway.touch(paired.deviceId, "home")
+    expect(gateway.status().devices[0]?.lastSeenVia).toBe("home")
+    /* Inside the minute, the same door waits; another door does not. */
+    await gateway.touch(paired.deviceId, "home")
+    await gateway.touch(paired.deviceId, "away")
+    expect(gateway.status().devices[0]?.lastSeenVia).toBe("away")
+    await gateway.stop()
+  })
+})
+
+
+test("a failed gateway change stays unpublished and retry must save again", async () => {
+  let saves = 0
+  const gateway = await createPhoneGateway({
+    document: {
+      load: async () => ({ enabled: false, port: DEFAULT_GATEWAY_PORT, devices: [],
+        home: { id: "a".repeat(26), secret: "s".repeat(32) }, seal: TEST_SEAL }),
+      save: async () => {
+        saves += 1
+        if (saves === 1) throw new Error("disk refused")
+      },
+    },
+  })
+  await expect(gateway.setRelayUrl("wss://relay.example/hosts")).rejects.toThrow("disk refused")
+  expect(gateway.status().relayUrl).toBeNull()
+  await gateway.setRelayUrl("wss://relay.example/hosts")
+  expect(saves).toBe(2)
+  expect(gateway.status().relayUrl).toBe("wss://relay.example/hosts")
+  await gateway.stop()
+})

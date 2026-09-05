@@ -1,0 +1,721 @@
+/**
+ * The Inbox (Stage 2, h6): one feed of everything that needs you or came
+ * back, across contexts and machines, derived by the daemon from what it
+ * already knows and never from a verb a context calls:
+ *
+ *   1. a session waiting on a question (its conversation glance says so);
+ *   2. mail an agent or a context sent to a session (the user's own is not
+ *      news to the user);
+ *   3. rows its explicit authored inbox projection commits with a draw.
+ *
+ * What the document keeps is small and per user: when a question was first
+ * seen (the item's own age, h6), which items were read and when, and the
+ * body of every read item so it can still print for seven days after its
+ * source leaves. Items ride the snapshot; `inbox.list / read / readAll` are
+ * the verbs. Pure over the document, apart from the host at the end.
+ */
+
+import { expectKeys, type Refuse } from "../../../../packages/boards/src/board-geometry"
+import { isInboxKind, isRecord, type InboxKind,
+  isIsoStamp,
+  JOIN_KEY_NAME,
+} from "../../../../packages/protocol/src/wire-vocabulary"
+import type {
+  ContextRecord,
+  SessionRecord,
+  StateDocument,
+  WireSnapshot,
+} from "../state/state-document"
+import { emptyRecord } from "../state/state-records"
+import type { ContextInboxItem } from "../../../../packages/tend/src/index"
+import type { StateWriter } from "../state/state-writer"
+import type { SnapshotSource } from "../state/snapshot-merge"
+
+export type InboxTarget =
+  | { kind: "session"; id: string }
+  | { kind: "desk"; contextId: string; key: string }
+  | { kind: "page"; contextId: string }
+
+export type WireInboxItem = {
+  id: string
+  kind: InboxKind
+  title: string
+  what: string
+  source: string
+  contextId: string
+  /** When the ITEM arrived — never the session's age. */
+  at: string
+  read: boolean
+  /** kind needs | pr — h6's 'M need you'. */
+  needsYou: boolean
+  target: InboxTarget
+  /** A failed launch's Retry (ledger 190 / 101 b): the action to dispatch
+   *  again, with what was asked. Only on `failed` rows born of a refused
+   *  action invocation. */
+  retry?: { action: string; input: unknown }
+}
+
+export type WireInbox = { items: WireInboxItem[]; unread: number }
+
+/** A read item as the document keeps it: everything but the two facts the
+ *  projection derives. */
+export type KeptInboxItem = Omit<WireInboxItem, "read" | "needsYou">
+
+/** The one user's inbox state (the wire has one user today). */
+export type InboxRecord = {
+  /** A question's first sighting, by item id — the age the row prints. */
+  seen: Record<string, string>
+  /** Read marks, by item id: when it was read. */
+  read: Record<string, string>
+  /** Read items whole, so a source that left still prints for a while. */
+  kept: Record<string, KeptInboxItem>
+}
+
+/** A read item leaves seven days after its mark (h6). */
+export const INBOX_READ_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
+
+export const emptyInboxRecord = (): InboxRecord => ({
+  seen: emptyRecord(),
+  read: emptyRecord(),
+  kept: emptyRecord(),
+})
+
+export const needsYouOf = (kind: InboxKind): boolean =>
+  kind === "needs" || kind === "pr"
+
+/** `worker:9f1c… · Fix PR #3129` → `Fix PR #3129`: a display name still
+ *  wearing its join key speaks its goal (the same rule the renderer's
+ *  `goalOfName` applies); an unnamed session speaks its id. */
+export const spokenNameOf = (session: {
+  id: string
+  displayName: string
+}): string => {
+  const name = session.displayName.length > 0 ? session.displayName : session.id
+  const match = JOIN_KEY_NAME.exec(name)
+  return match === null ? name : match[1]!
+}
+
+const WHAT_CLIP = 120
+
+const firstLineOf = (body: string): string => {
+  const line = body.split(/\r?\n/, 1)[0]?.trim() ?? ""
+  return line.length > WHAT_CLIP ? `${line.slice(0, WHAT_CLIP - 1)}…` : line
+}
+
+
+/* ——— the sources ——— */
+
+const isWaiting = (session: SessionRecord): boolean =>
+  session.run?.kind === "conversation" &&
+  (session.run.summary.pendingRequests > 0 ||
+    session.run.summary.status === "waiting")
+
+export const needsItemIdOf = (session: SessionRecord): string | null =>
+  session.run?.kind === "conversation" && isWaiting(session)
+    ? `needs:${session.id}:${session.run.summary.epoch}`
+    : null
+
+const needsItemOf = (
+  context: ContextRecord,
+  session: SessionRecord,
+  seen: Record<string, string>,
+): KeptInboxItem | null => {
+  const id = needsItemIdOf(session)
+  if (id === null || session.run?.kind !== "conversation") return null
+  /* The age is the first sighting; until the host records one there is
+     nothing honest to print, and the host records it on the next commit. */
+  const at = seen[id]
+  if (at === undefined) return null
+  const statusLine = session.run.summary.statusLine
+  const parent = context.sessions.find((candidate) =>
+    candidate.id === session.parentId && candidate.id !== session.id,
+  )
+  return {
+    id,
+    kind: "needs",
+    title: spokenNameOf(session),
+    what:
+      statusLine === undefined || statusLine.length === 0
+        ? "asks a question"
+        : `asks: ${statusLine}`,
+    source:
+      parent === undefined
+        ? context.title
+        : `${context.title} · ${spokenNameOf(parent)} › ${spokenNameOf(session)}`,
+    contextId: context.id,
+    at,
+    target: { kind: "session", id: session.id },
+  }
+}
+
+/** Mail is news only when a hand addressed the PERSON (`to: user`): a note
+ *  from one hand to another — a worker's report to its supervisor, the
+ *  contexts' own mailing — is internal and never listed (rulings 2). */
+const mailItemsOf = (
+  context: ContextRecord,
+  session: SessionRecord,
+): KeptInboxItem[] =>
+  (session.mail?.messages ?? []).flatMap((message) =>
+    message.from.kind === "user" || message.to?.kind !== "user"
+      ? []
+      : [
+          {
+            id: `mail:${session.id}:${message.revision}`,
+            kind: "mail" as const,
+            title: spokenNameOf(session),
+            what: `sent a note: ${firstLineOf(message.body)}`,
+            source: context.title,
+            contextId: context.id,
+            at: message.createdAt,
+            target: { kind: "session" as const, id: session.id },
+          },
+        ],
+  )
+
+const targetOf = (value: unknown, context: ContextRecord): InboxTarget | null => {
+  if (value === undefined) return { kind: "page", contextId: context.id }
+  if (!isRecord(value)) return null
+  if (value.kind === "page") return { kind: "page", contextId: context.id }
+  if (value.kind === "session" && typeof value.id === "string") {
+    return { kind: "session", id: value.id }
+  }
+  if (value.kind === "desk" && typeof value.key === "string") {
+    return { kind: "desk", contextId: context.id, key: value.key }
+  }
+  return null
+}
+
+/** Only explicit materialized rows are projected; the draw is never read. */
+const publishedItemsOf = (context: ContextRecord): KeptInboxItem[] => {
+  return (context.inboxItems ?? []).flatMap((row: unknown): KeptInboxItem[] => {
+    if (
+      !isRecord(row) ||
+      typeof row.id !== "string" ||
+      row.id.length === 0 ||
+      !isInboxKind(row.kind) ||
+      typeof row.title !== "string" ||
+      typeof row.what !== "string" ||
+      !isIsoStamp(row.at)
+    ) {
+      return []
+    }
+    const target = targetOf(row.target, context)
+    if (target === null) return []
+    return [
+      {
+        id: `ctx:${context.id}:${row.id}`,
+        kind: row.kind,
+        title: row.title,
+        what: row.what,
+        source: typeof row.source === "string" ? row.source : context.title,
+        contextId: context.id,
+        at: row.at,
+        target,
+      },
+    ]
+  })
+}
+
+const ACTION_VERB = /^actions\.([^.]+)\.([^.]+)$/
+
+/** A refused action from ANY caller — the intake, ⌘K, the CLI, an agent —
+ *  is a failed launch (ledger 190): the invocation record keeps the verb,
+ *  the input and the instant, and the row's Retry dispatches it again. */
+const failedLaunchItemsOf = (document: StateDocument): KeptInboxItem[] =>
+  Object.entries(document.invocations).flatMap(([invocationId, answer]) => {
+    if (answer.outcome !== "error" || answer.failed === undefined) return []
+    const match = ACTION_VERB.exec(answer.failed.verb)
+    if (match === null) return []
+    const context = document.contexts.find((candidate) => candidate.id === match[1])
+    if (context === undefined) return []
+    const action = match[2]!
+    const input = answer.failed.input
+    const title = context.actions?.find((entry) => entry.name === action)?.title ?? action
+    return [
+      {
+        id: `failed:${invocationId}`,
+        kind: "failed" as const,
+        title,
+        what: `launch failed: ${firstLineOf(answer.message)}`,
+        source: context.title,
+        contextId: context.id,
+        at: answer.failed.at,
+        target: { kind: "page" as const, contextId: context.id },
+        retry: { action, input },
+      },
+    ]
+  })
+
+/** Every item a source stands behind right now. */
+export const liveInboxItemsOf = (document: StateDocument): KeptInboxItem[] => {
+  const seen = document.inbox?.seen ?? emptyRecord<string>()
+  return [
+    ...document.contexts.flatMap((context) => [
+      ...context.sessions.flatMap((session) => {
+        const needs = needsItemOf(context, session, seen)
+        return [...(needs === null ? [] : [needs]), ...mailItemsOf(context, session)]
+      }),
+      ...publishedItemsOf(context),
+    ]),
+    ...failedLaunchItemsOf(document),
+  ]
+}
+
+/* ——— the projection ——— */
+
+const byNewest = (left: WireInboxItem, right: WireInboxItem): number => {
+  const delta = Date.parse(right.at) - Date.parse(left.at)
+  if (Number.isNaN(delta) || delta === 0) return left.id < right.id ? -1 : left.id > right.id ? 1 : 0
+  return delta
+}
+
+const toInbox = (items: WireInboxItem[]): WireInbox => {
+  const sorted = [...items].sort(byNewest)
+  return {
+    items: sorted,
+    unread: sorted.filter((item) => !item.read).length,
+  }
+}
+
+/** The feed as the snapshot carries it: live items, plus the read ones
+ *  whose source has left (kept until the host prunes them), each with its
+ *  read mark applied. */
+export const projectInbox = (document: StateDocument): WireInbox => {
+  const record = document.inbox ?? emptyInboxRecord()
+  const byId = new Map<string, KeptInboxItem>()
+  for (const item of liveInboxItemsOf(document)) byId.set(item.id, item)
+  for (const [id, kept] of Object.entries(record.kept)) {
+    if (!byId.has(id)) byId.set(id, kept)
+  }
+  return toInbox(
+    [...byId.values()].map((item) => ({
+      ...cloneKept(item),
+      read: Object.hasOwn(record.read, item.id),
+      needsYou: needsYouOf(item.kind),
+    })),
+  )
+}
+
+/* ——— the writes ——— */
+
+const sameStrings = (
+  left: Record<string, string>,
+  right: Record<string, string>,
+): boolean => {
+  const leftKeys = Object.keys(left)
+  return (
+    leftKeys.length === Object.keys(right).length &&
+    leftKeys.every((key) => right[key] === left[key])
+  )
+}
+
+/**
+ * What the host commits after every document: a first sighting for every
+ * question now waiting, no sighting for one that stopped, and the read marks
+ * and kept bodies of items whose source left dropped once they are older
+ * than the retention. `undefined` when the record already says all that.
+ */
+export const reconcileInbox = (
+  document: StateDocument,
+  now: number,
+): StateDocument | undefined => {
+  const record = document.inbox ?? emptyInboxRecord()
+  const stamp = new Date(now).toISOString()
+  const waiting = new Set(
+    document.contexts.flatMap((context) =>
+      context.sessions.flatMap((session) => {
+        const id = needsItemIdOf(session)
+        return id === null ? [] : [id]
+      }),
+    ),
+  )
+  const seen = emptyRecord<string>()
+  for (const id of waiting) seen[id] = record.seen[id] ?? stamp
+  const live = new Set(liveInboxItemsOf(document).map((item) => item.id))
+  const read = emptyRecord<string>()
+  const kept = emptyRecord<KeptInboxItem>()
+  for (const [id, readAt] of Object.entries(record.read)) {
+    /* A question's id is its session + epoch: once the ask is answered the
+       mark goes with it, or the next question in the same epoch would be
+       born read and never reach Needs you. */
+    if (id.startsWith("needs:") && !waiting.has(id)) continue
+    const standing = live.has(id) || waiting.has(id)
+    const body = record.kept[id]
+    const fresh = now - Date.parse(readAt) < INBOX_READ_RETENTION_MS
+    /* A mark with a source keeps; one without needs a kept body and a
+       fresh mark to go on printing. */
+    if (!standing && (body === undefined || !fresh)) continue
+    read[id] = readAt
+    if (body !== undefined) kept[id] = body
+  }
+  if (
+    sameStrings(seen, record.seen) &&
+    sameStrings(read, record.read) &&
+    Object.keys(kept).length === Object.keys(record.kept).length
+  ) {
+    return undefined
+  }
+  return { ...document, inbox: { seen, read, kept } }
+}
+
+/** Mark items read, keeping each one's body; `undefined` when every one
+ *  already was. */
+export const markInboxRead = (
+  document: StateDocument,
+  items: readonly WireInboxItem[],
+  now: number,
+): StateDocument | undefined => {
+  const record = document.inbox ?? emptyInboxRecord()
+  const unread = items.filter((item) => !Object.hasOwn(record.read, item.id))
+  if (unread.length === 0) return undefined
+  const stamp = new Date(now).toISOString()
+  const read = { ...record.read }
+  const kept = { ...record.kept }
+  for (const item of unread) {
+    const { read: _read, needsYou: _needsYou, ...body } = item
+    read[item.id] = stamp
+    kept[item.id] = cloneKept(body)
+  }
+  return { ...document, inbox: { seen: { ...record.seen }, read, kept } }
+}
+
+/* ——— the merge ——— */
+
+/** The reading daemon's feed: its own items as projected, then every
+ *  remote daemon's, wearing THIS daemon's read marks — the marks are the
+ *  reader's, wherever the item is held. An id the local feed already
+ *  carries (a kept copy of a remote item) wins. */
+export const mergeInbox = (
+  local: WireInbox | undefined,
+  remotes: readonly (WireInbox | undefined)[],
+  readMarks: ReadonlySet<string>,
+): WireInbox => {
+  const byId = new Map<string, WireInboxItem>()
+  for (const item of local?.items ?? []) byId.set(item.id, item)
+  for (const remote of remotes) {
+    for (const item of remote?.items ?? []) {
+      if (!byId.has(item.id)) byId.set(item.id, { ...item, read: readMarks.has(item.id) })
+    }
+  }
+  return toInbox([...byId.values()])
+}
+
+const sameTarget = (left: InboxTarget, right: InboxTarget): boolean =>
+  left.kind === right.kind &&
+  (left.kind === "session" ? left.id === (right as { id: string }).id : left.contextId === (right as { contextId: string }).contextId) &&
+  (left.kind !== "desk" || left.key === (right as { key: string }).key)
+
+const sameRetry = (
+  left: WireInboxItem["retry"],
+  right: WireInboxItem["retry"],
+): boolean =>
+  left === right ||
+  (left !== undefined &&
+    right !== undefined &&
+    left.action === right.action &&
+    JSON.stringify(left.input) === JSON.stringify(right.input))
+
+const sameItem = (left: WireInboxItem, right: WireInboxItem): boolean =>
+  left.id === right.id &&
+  sameRetry(left.retry, right.retry) &&
+  left.kind === right.kind &&
+  left.title === right.title &&
+  left.what === right.what &&
+  left.source === right.source &&
+  left.contextId === right.contextId &&
+  left.at === right.at &&
+  left.read === right.read &&
+  left.needsYou === right.needsYou &&
+  sameTarget(left.target, right.target)
+
+export const sameInbox = (
+  left: WireInbox | undefined,
+  right: WireInbox | undefined,
+): boolean =>
+  left === right ||
+  (left !== undefined &&
+    right !== undefined &&
+    left.unread === right.unread &&
+    left.items.length === right.items.length &&
+    left.items.every((item, index) => sameItem(item, right.items[index]!)))
+
+const cloneKept = <Item extends KeptInboxItem>(item: Item): Item => ({
+  ...item,
+  target: { ...item.target },
+  ...(item.retry === undefined
+    ? {}
+    : { retry: { action: item.retry.action, input: structuredClone(item.retry.input) } }),
+})
+
+export const cloneInbox = (inbox: WireInbox): WireInbox => ({
+  items: inbox.items.map(cloneKept),
+  unread: inbox.unread,
+})
+
+/* ——— the decoders ——— */
+
+export const INBOX_ITEM_KEYS = Object.freeze([
+  "id",
+  "kind",
+  "title",
+  "what",
+  "source",
+  "contextId",
+  "at",
+  "read",
+  "needsYou",
+  "target",
+] as const)
+
+/** `retry` rides only a failed launch born of a refused action. */
+export const INBOX_ITEM_OPTIONAL_KEYS = Object.freeze(["retry"] as const)
+
+const expectExact = (
+  value: unknown,
+  keys: readonly string[],
+  where: string,
+  refuse: Refuse,
+  optional: readonly string[] = [],
+): Record<string, unknown> => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectKeys(value, keys, optional, where, refuse)
+  return value
+}
+
+const decodeRetry = (
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+): NonNullable<WireInboxItem["retry"]> => {
+  const record = expectExact(value, ["action", "input"], where, refuse)
+  return { action: expectString(record.action, `${where}.action`, refuse), input: record.input }
+}
+
+const expectString = (value: unknown, where: string, refuse: Refuse): string => {
+  if (typeof value !== "string") refuse(`${where} must be a string`)
+  return value
+}
+
+/** The author's explicit boundary is strict; malformed output rejects its
+ * draw before either the paint or notifications can be published. */
+export const decodeContextInboxItems = (
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+): ContextInboxItem[] => {
+  if (!Array.isArray(value)) refuse(`${where} must be an array`)
+  const ids = new Set<string>()
+  return value.map((item: unknown, index: number): ContextInboxItem => {
+    const at = `${where}[${index}]`
+    const row = expectExact(item, ["id", "kind", "title", "what", "at"], at, refuse, ["source", "target"])
+    const id = expectString(row.id, `${at}.id`, refuse)
+    if (id.length === 0 || ids.has(id)) refuse(`${at}.id must be nonempty and unique`)
+    ids.add(id)
+    if (!isInboxKind(row.kind)) refuse(`${at}.kind must be an inbox kind`)
+    if (!isIsoStamp(row.at)) refuse(`${at}.at must be a date`)
+    let target: ContextInboxItem["target"]
+    if (row.target !== undefined) {
+      if (!isRecord(row.target)) refuse(`${at}.target must be an object`)
+      if (row.target.kind === "page") {
+        expectExact(row.target, ["kind"], `${at}.target`, refuse)
+        target = { kind: "page" }
+      } else if (row.target.kind === "session") {
+        expectExact(row.target, ["kind", "id"], `${at}.target`, refuse)
+        target = { kind: "session", id: expectString(row.target.id, `${at}.target.id`, refuse) }
+      } else if (row.target.kind === "desk") {
+        expectExact(row.target, ["kind", "key"], `${at}.target`, refuse)
+        target = { kind: "desk", key: expectString(row.target.key, `${at}.target.key`, refuse) }
+      } else refuse(`${at}.target.kind must be session, page, or desk`)
+    }
+    return {
+      id,
+      kind: row.kind,
+      title: expectString(row.title, `${at}.title`, refuse),
+      what: expectString(row.what, `${at}.what`, refuse),
+      at: row.at,
+      ...(row.source === undefined ? {} : { source: expectString(row.source, `${at}.source`, refuse) }),
+      ...(target === undefined ? {} : { target }),
+    }
+  })
+}
+
+const decodeTarget = (value: unknown, where: string, refuse: Refuse): InboxTarget => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  if (value.kind === "session") {
+    expectExact(value, ["kind", "id"], where, refuse)
+    return { kind: "session", id: expectString(value.id, `${where}.id`, refuse) }
+  }
+  if (value.kind === "desk") {
+    expectExact(value, ["kind", "contextId", "key"], where, refuse)
+    return {
+      kind: "desk",
+      contextId: expectString(value.contextId, `${where}.contextId`, refuse),
+      key: expectString(value.key, `${where}.key`, refuse),
+    }
+  }
+  if (value.kind === "page") {
+    expectExact(value, ["kind", "contextId"], where, refuse)
+    return { kind: "page", contextId: expectString(value.contextId, `${where}.contextId`, refuse) }
+  }
+  refuse(`${where}.kind must be "session", "desk", or "page"`)
+}
+
+const decodeKept = (value: unknown, where: string, refuse: Refuse): KeptInboxItem => {
+  const record = expectExact(
+    value,
+    INBOX_ITEM_KEYS.filter((key) => key !== "read" && key !== "needsYou"),
+    where,
+    refuse,
+    INBOX_ITEM_OPTIONAL_KEYS,
+  )
+  const kind = expectString(record.kind, `${where}.kind`, refuse)
+  if (!isInboxKind(kind)) refuse(`${where}.kind "${kind}" is not an inbox kind`)
+  const at = expectString(record.at, `${where}.at`, refuse)
+  if (!isIsoStamp(at)) refuse(`${where}.at must be a date`)
+  return {
+    id: expectString(record.id, `${where}.id`, refuse),
+    kind,
+    title: expectString(record.title, `${where}.title`, refuse),
+    what: expectString(record.what, `${where}.what`, refuse),
+    source: expectString(record.source, `${where}.source`, refuse),
+    contextId: expectString(record.contextId, `${where}.contextId`, refuse),
+    at,
+    target: decodeTarget(record.target, `${where}.target`, refuse),
+    ...(Object.hasOwn(record, "retry")
+      ? { retry: decodeRetry(record.retry, `${where}.retry`, refuse) }
+      : {}),
+  }
+}
+
+/** One wire item, exactly — the shape the renderer and the reading daemon
+ *  both refuse anything else of. */
+export const decodeWireInboxItem = (
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+): WireInboxItem => {
+  const record = expectExact(value, INBOX_ITEM_KEYS, where, refuse, INBOX_ITEM_OPTIONAL_KEYS)
+  const { read, needsYou, ...rest } = record
+  if (typeof read !== "boolean") refuse(`${where}.read must be a boolean`)
+  if (typeof needsYou !== "boolean") refuse(`${where}.needsYou must be a boolean`)
+  return { ...decodeKept(rest, where, refuse), read, needsYou }
+}
+
+export const decodeWireInbox = (
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+): WireInbox => {
+  const record = expectExact(value, ["items", "unread"], where, refuse)
+  if (!Array.isArray(record.items)) refuse(`${where}.items must be an array`)
+  if (
+    typeof record.unread !== "number" ||
+    !Number.isSafeInteger(record.unread) ||
+    record.unread < 0
+  ) {
+    refuse(`${where}.unread must be a non-negative integer`)
+  }
+  return {
+    items: record.items.map((item: unknown, index: number) =>
+      decodeWireInboxItem(item, `${where}.items[${index}]`, refuse),
+    ),
+    unread: record.unread,
+  }
+}
+
+const decodeStamps = (
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+): Record<string, string> => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  const stamps = emptyRecord<string>()
+  for (const [id, stamp] of Object.entries(value)) {
+    const at = expectString(stamp, `${where}["${id}"]`, refuse)
+    if (!isIsoStamp(at)) refuse(`${where}["${id}"] must be a date`)
+    stamps[id] = at
+  }
+  return stamps
+}
+
+/** The document's record, hostile like every other. */
+export const decodeInboxRecord = (
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+): InboxRecord => {
+  const record = expectExact(value, ["seen", "read", "kept"], where, refuse)
+  if (!isRecord(record.kept)) refuse(`${where}.kept must be an object`)
+  const kept = emptyRecord<KeptInboxItem>()
+  for (const [id, item] of Object.entries(record.kept)) {
+    kept[id] = decodeKept(item, `${where}.kept["${id}"]`, refuse)
+  }
+  return {
+    seen: decodeStamps(record.seen, `${where}.seen`, refuse),
+    read: decodeStamps(record.read, `${where}.read`, refuse),
+    kept,
+  }
+}
+
+/* ——— the host ——— */
+
+export type InboxHost = {
+  /** `inbox.list`: the feed as the reading daemon shows it. */
+  list(): WireInbox
+  /** `inbox.read`: one item, idempotent; an id the feed does not carry
+   *  refuses speakably. */
+  read(id: string): Promise<void>
+  /** `inbox.readAll`: every unread item; answers how many it marked. */
+  readAll(): Promise<{ read: number }>
+  stop(): void
+}
+
+const speakably: (message: string) => never = (message) => {
+  throw new Error(message)
+}
+
+/**
+ * Keeps the record honest behind every commit (first sightings, prunes) and
+ * answers the three verbs off the snapshot this daemon shows — the merged
+ * one on the desktop, so a remote item is read here, where the reader is.
+ */
+export const createInboxHost = (options: {
+  readonly writer: StateWriter
+  readonly snapshots: SnapshotSource
+  readonly now?: () => number
+}): InboxHost => {
+  const now = options.now ?? Date.now
+  const reconcile = (): void => {
+    options.writer
+      .writeIfChanged((document) => reconcileInbox(document, now()))
+      .catch((error: unknown) => {
+        console.error("[tend] the inbox could not record its sightings:", error)
+      })
+  }
+  const unsubscribe = options.writer.subscribe(() => reconcile())
+  reconcile()
+  const items = (): readonly WireInboxItem[] =>
+    options.snapshots.current().inbox?.items ?? []
+  return {
+    list: () => options.snapshots.current().inbox ?? { items: [], unread: 0 },
+    read: async (id) => {
+      const item = items().find((candidate) => candidate.id === id)
+      if (item === undefined) speakably(`The inbox has no item "${id}".`)
+      await options.writer.writeIfChanged((document) =>
+        markInboxRead(document, [item], now()),
+      )
+    },
+    readAll: async () => {
+      const unread = items().filter((item) => !item.read)
+      await options.writer.writeIfChanged((document) =>
+        markInboxRead(document, unread, now()),
+      )
+      return { read: unread.length }
+    },
+    stop: () => unsubscribe(),
+  }
+}
+
+/* The type the merger's `current` carries; re-exported so callers need not
+   reach into state-document for it. */
+export type { WireSnapshot }

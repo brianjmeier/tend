@@ -1,18 +1,30 @@
 node_modules/
 dist/
-src-tauri/target/
-src-tauri/binaries/tend-daemon-*
-src-tauri/binaries/tend-*-apple-darwin
-src-tauri/binaries/tend-bun-*.gz
-src-tauri/binaries/tend-linux-*.artifact.json
+native/tend-shell/target/
+native/tend-shell/binaries/tend-daemon-*
+native/tend-shell/binaries/tend-*-apple-darwin
+native/tend-shell/binaries/tend-bun-*.gz
+native/tend-shell/binaries/tend-linux-*.artifact.json
 .*.bun-build
 *.log
 .DS_Store
 .playwright-cli/
 .playwright-mcp/
-site/.vercel/
-src-tauri/resources/tend-daemon-*
-ui/dist-mobile/
+apps/site/.vercel/
+native/tend-shell/resources/tend-daemon-*
+apps/mobile/web/dist/
 
-# The harness builds the contexts' views here (scripts/fixture-views.ts); throwaway.
-ui/public/fixture-views/
+# The harness builds the contexts' views here (tooling/visual/fixture-views.ts); throwaway.
+packages/renderer/public/fixture-views/
+
+# Generated artifacts never participate in source/test discovery.
+.cache/
+
+native/tend-shell/gen/android/
+native/tend-shell/gen/apple/
+native/tend-shell/gen/schemas/
+
+# Local visual proposal embeds private live-workspace data.
+.scratch/proposals/proposals/views.html
+
+apps/relay/.wrangler/

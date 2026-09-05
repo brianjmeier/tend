@@ -1,0 +1,440 @@
+/**
+ * Mail (§5): durable, bounded speech addressed to a session.
+ *
+ * One verb and two reads live here. `send` commits through the one writer
+ * like every other write in Tend — the author is stamped by the caller's
+ * boundary and handed in, never read from a body. `messages` is a page in
+ * revision order. `await` parks: it never polls and never holds the writer,
+ * because the only thing that can satisfy it is a committed document, and
+ * committed documents arrive on `writer.subscribe`.
+ *
+ * Delivery wakes a resting recipient only after its message is durable. It
+ * grants no capability. The bounds are explicit and refuse rather than drop
+ * — a full mailbox is a conversation someone has to read, not a log to
+ * rotate, so reading never frees space.
+ */
+
+import type { Caller } from "../transport/caller"
+import type {
+  MailboxRecord,
+  SessionRecord,
+  StateDocument,
+} from "../state/state-document"
+import type { StateWriter } from "../state/state-writer"
+import { realTimers, type Timers } from "../contexts/loop-host"
+import type {
+  MessageAuthor,
+  SessionAwaitAnswer,
+  SessionAwaitState,
+  SessionMessage,
+  SessionMessagesAnswer,
+} from "../../../../packages/tend/src/index"
+import { decodeTendToolInput } from "../../../../packages/tend/src/index"
+
+/** A body is at most 16 KiB; a mailbox retains at most 1,000 messages and
+ *  1 MiB. Over any of the three, `send` refuses speakably (§5). */
+export const MAIL_MAX_BODY_BYTES = 16 * 1024
+export const MAIL_MAX_MESSAGES = 1_000
+export const MAIL_MAX_BYTES = 1024 * 1024
+/** A page is at most 32 messages (§5); asking for nothing asks for 32. */
+export const MAIL_MAX_PAGE = 32
+export const MAIL_DEFAULT_TIMEOUT_MS = 10 * 60 * 1000
+export const MAIL_MAX_TIMEOUT_MS = 2 * 60 * 60 * 1000
+
+export const MAIL_SHUTDOWN_MESSAGE =
+  "The Tend daemon is stopping; this wait ended without an answer."
+export const MAIL_CANCELLED_MESSAGE =
+  "The wait was cancelled before it had an answer."
+export const MAIL_OWN_INBOX_MESSAGE =
+  "A session credential reads only its own inbox."
+export const MAIL_NO_INBOX_MESSAGE =
+  "A mail wait belongs to a session's own inbox; only a session credential holds one."
+
+const speakably: (message: string) => never = (message) => {
+  throw new Error(message)
+}
+
+const encoder = new TextEncoder()
+
+export const messageBodyBytes = (body: string): number =>
+  encoder.encode(body).length
+
+/** Who is calling, as the mail reads and the wait need to know it (caller.ts):
+ *  an agent carries its own session id; a person — the user, a paired
+ *  phone — or context code carries none the mail scopes by. */
+export type MailCaller = Caller
+
+export type SessionMail = {
+  /** Verb: commit one message to a session's mailbox. */
+  send(
+    input: { id: string; body: string; to?: "user" },
+    author: MessageAuthor,
+    options?: { assertLive?: () => void },
+  ): Promise<void>
+  /** Read: one page of a mailbox, ascending. */
+  messages(
+    input: unknown,
+    caller: MailCaller,
+  ): Promise<SessionMessagesAnswer>
+  /** Read: park until mail, lifecycle, or the bounded timeout answers. */
+  await(
+    input: unknown,
+    caller: MailCaller,
+    options?: { signal?: AbortSignal },
+  ): Promise<SessionAwaitAnswer>
+  /** Waiters parked right now — the leak check every exit path owes. */
+  parkedWaiters(): number
+  /** End every parked wait without blocking retirement. */
+  drain(): void
+}
+
+const findLive = (
+  document: StateDocument,
+  id: string,
+): SessionRecord | undefined => {
+  for (const context of document.contexts) {
+    const session = context.sessions.find((candidate) => candidate.id === id)
+    if (session !== undefined) return session
+  }
+  return undefined
+}
+
+const findArchived = (
+  document: StateDocument,
+  id: string,
+): SessionRecord | undefined =>
+  document.archived.find((entry) => entry.session.id === id)?.session
+
+const emptyPage = (afterRevision: number): SessionMessagesAnswer => ({
+  messages: [],
+  nextRevision: afterRevision,
+})
+
+/* The document's values are frozen and the writer's own; a read hands back
+   copies, so nothing a caller holds is the document. */
+const copyAuthor = (from: MessageAuthor): MessageAuthor =>
+  from.kind === "agent"
+    ? { kind: "agent", sessionId: from.sessionId }
+    : from.kind === "context"
+      ? { kind: "context", contextId: from.contextId }
+      : { kind: "user" }
+
+const copyMessage = (message: SessionMessage): SessionMessage => ({
+  ...message,
+  from: copyAuthor(message.from),
+  ...(message.to === undefined ? {} : { to: { ...message.to } }),
+})
+
+/** The pure mailbox update — bounds and revision live here so the writer's
+ *  serialized queue is what makes revisions monotonic. */
+export const appendToMailbox = (
+  mailbox: MailboxRecord | undefined,
+  message: Omit<SessionMessage, "revision">,
+  sessionId: string,
+): MailboxRecord => {
+  const standing = mailbox ?? { revision: 0, bytes: 0, messages: [] }
+  const bytes = messageBodyBytes(message.body)
+  if (standing.messages.length >= MAIL_MAX_MESSAGES) {
+    speakably(
+      `The mailbox for "${sessionId}" is full at ${MAIL_MAX_MESSAGES} messages; mail is bounded conversation, not a log.`,
+    )
+  }
+  if (standing.bytes + bytes > MAIL_MAX_BYTES) {
+    speakably(
+      `The mailbox for "${sessionId}" is full at 1 MiB; mail is bounded conversation, not a log.`,
+    )
+  }
+  const revision = standing.revision + 1
+  return {
+    revision,
+    bytes: standing.bytes + bytes,
+    messages: [...standing.messages, { ...message, revision }],
+  }
+}
+
+/** The lifecycle state a session stands in right now, as `await` names it:
+ *  `gone` is off the board — killed or archived, either way not there. */
+const stateOf = (
+  document: StateDocument,
+  id: string,
+): SessionAwaitState => {
+  const live = findLive(document, id)
+  if (live === undefined) return "gone"
+  return live.alive ? "alive" : "resting"
+}
+
+const expectCount = (
+  value: unknown,
+  what: string,
+  minimum: number,
+): number => {
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value < minimum
+  ) {
+    speakably(`${what} must be an integer of at least ${minimum}.`)
+  }
+  return value
+}
+
+export const createSessionMail = (options: {
+  writer: StateWriter
+  timers?: Timers
+  /** The clock a message's `createdAt` is stamped from. */
+  now?: () => Date
+  /** Wake the recipient after delivery commits. SessionHost supplies the
+   *  lifecycle implementation; mail keeps persistence independent of it. */
+  wake?: (id: string) => Promise<void>
+}): SessionMail => {
+  const { writer } = options
+  const timers = options.timers ?? realTimers
+  const now = options.now ?? (() => new Date())
+
+  type Waiter = {
+    /** Answer once the document satisfies this wait, or undefined to park on. */
+    readonly answerIn: (document: StateDocument) => SessionAwaitAnswer | undefined
+    readonly settle: (
+      outcome:
+        | { kind: "answer"; answer: SessionAwaitAnswer }
+        | { kind: "error"; error: Error },
+    ) => void
+  }
+  const waiters = new Set<Waiter>()
+  const wakes = new Map<string, Promise<void>>()
+  let draining = false
+
+  const wake = async (id: string): Promise<void> => {
+    if (options.wake === undefined) return
+    const standing = wakes.get(id)
+    if (standing !== undefined) return standing
+    const started = options.wake(id).finally(() => {
+      if (wakes.get(id) === started) wakes.delete(id)
+    })
+    wakes.set(id, started)
+    await started
+  }
+
+  const unsubscribe = writer.subscribe((document) => {
+    if (waiters.size === 0) return
+    for (const waiter of [...waiters]) {
+      if (!waiters.has(waiter)) continue
+      const answer = waiter.answerIn(document)
+      if (answer !== undefined) waiter.settle({ kind: "answer", answer })
+    }
+  })
+
+  const send: SessionMail["send"] = async (input, author, callOptions) => {
+    const decoded = decodeTendToolInput("sessions.send", input)
+    const id = decoded.id as string
+    const body = decoded.body as string
+    const bytes = messageBodyBytes(body)
+    if (bytes > MAIL_MAX_BODY_BYTES) {
+      speakably(
+        `A message body is at most 16 KiB; this one is ${bytes} bytes.`,
+      )
+    }
+    const message = {
+      id: `msg-${crypto.randomUUID().slice(0, 13)}`,
+      from: author,
+      body,
+      createdAt: now().toISOString(),
+      /* Addressed to the person: the one mail the Inbox lists (rulings 2). */
+      ...(decoded.to === "user" ? { to: { kind: "user" as const } } : {}),
+    }
+    await writer.write((document: StateDocument) => {
+      callOptions?.assertLive?.()
+      if (findLive(document, id) === undefined) {
+        if (findArchived(document, id) !== undefined) {
+          speakably(
+            `The session "${id}" is archived; mail is only delivered to a session on the board.`,
+          )
+        }
+        speakably(`The session "${id}" does not exist.`)
+      }
+      return {
+        ...document,
+        contexts: document.contexts.map((context) => ({
+          ...context,
+          sessions: context.sessions.map((session) =>
+            session.id === id
+              ? { ...session, mail: appendToMailbox(session.mail, message, id) }
+              : session,
+          ),
+        })),
+      }
+    })
+    /* The mailbox must stand before a fresh process can read it. Concurrent
+       sends share one revive; ordinary explicit revive deliberately keeps
+       its stricter competing-incarnation behavior. */
+    await wake(id)
+  }
+
+  const messages: SessionMail["messages"] = async (input, caller) => {
+    const decoded = decodeTendToolInput("sessions.messages", input ?? {})
+    const asked = decoded.id as string | undefined
+    let id: string
+    if (caller.kind === "agent") {
+      if (asked !== undefined && asked !== caller.sessionId) {
+        speakably(MAIL_OWN_INBOX_MESSAGE)
+      }
+      id = caller.sessionId
+    } else {
+      if (asked === undefined) {
+        speakably(
+          "sessions.messages needs the id of the session whose mailbox to read.",
+        )
+      }
+      id = asked
+    }
+    const afterRevision =
+      decoded.afterRevision === undefined
+        ? 0
+        : expectCount(decoded.afterRevision, "afterRevision", 0)
+    const limit =
+      decoded.limit === undefined
+        ? MAIL_MAX_PAGE
+        : Math.min(expectCount(decoded.limit, "limit", 1), MAIL_MAX_PAGE)
+    const document = writer.current()
+    /* Archive keeps the record whole (§5), so what was said to a shelved
+       session is still readable — the Session-history drawer will want it. */
+    const record = findLive(document, id) ?? findArchived(document, id)
+    if (record === undefined) speakably(`The session "${id}" does not exist.`)
+    const mailbox = record.mail
+    if (mailbox === undefined) return emptyPage(afterRevision)
+    const page = mailbox.messages
+      .filter((message) => message.revision > afterRevision)
+      .slice(0, limit)
+      .map(copyMessage)
+    return {
+      messages: page,
+      nextRevision: page[page.length - 1]?.revision ?? afterRevision,
+    }
+  }
+
+  const decodeAwaitInput = (
+    input: unknown,
+  ): {
+    readonly message?: { afterRevision: number }
+    readonly session?: { id: string; until: SessionAwaitState }
+    readonly timeoutMs: number
+  } => {
+    const decoded = decodeTendToolInput("sessions.await", input ?? {})
+    const message = decoded.message as
+      | { afterRevision: number }
+      | undefined
+    const session = decoded.session as
+      | { id: string; until: SessionAwaitState }
+      | undefined
+    if ((message === undefined) === (session === undefined)) {
+      speakably("sessions.await needs exactly one of message or session.")
+    }
+    const timeoutMs =
+      decoded.timeoutMs === undefined
+        ? MAIL_DEFAULT_TIMEOUT_MS
+        : Math.min(
+            expectCount(decoded.timeoutMs, "timeoutMs", 1),
+            MAIL_MAX_TIMEOUT_MS,
+          )
+    return {
+      ...(message === undefined
+        ? {}
+        : {
+            message: {
+              afterRevision: expectCount(
+                message.afterRevision,
+                "message.afterRevision",
+                0,
+              ),
+            },
+          }),
+      ...(session === undefined ? {} : { session }),
+      timeoutMs,
+    }
+  }
+
+  const awaitChange: SessionMail["await"] = async (
+    input,
+    caller,
+    callOptions,
+  ) => {
+    const decoded = decodeAwaitInput(input)
+    let answerIn: (document: StateDocument) => SessionAwaitAnswer | undefined
+    if (decoded.message !== undefined) {
+      /* The law binds a mail wait to the caller's OWN inbox, and only a
+         session credential has one; the user and context code hold the
+         socket, not a mailbox. */
+      if (caller.kind !== "agent") speakably(MAIL_NO_INBOX_MESSAGE)
+      const sessionId = caller.sessionId
+      const afterRevision = decoded.message.afterRevision
+      answerIn = (document) => {
+        const mailbox = findLive(document, sessionId)?.mail
+        return mailbox !== undefined && mailbox.revision > afterRevision
+          ? { kind: "message", revision: mailbox.revision }
+          : undefined
+      }
+    } else {
+      const { id, until } = decoded.session!
+      answerIn = (document) =>
+        stateOf(document, id) === until
+          ? { kind: "session", state: until }
+          : undefined
+    }
+
+    const standing = answerIn(writer.current())
+    if (standing !== undefined) return standing
+    if (draining) speakably(MAIL_SHUTDOWN_MESSAGE)
+    const signal = callOptions?.signal
+    if (signal?.aborted === true) speakably(MAIL_CANCELLED_MESSAGE)
+
+    return await new Promise<SessionAwaitAnswer>((resolve, reject) => {
+      let timer: unknown
+      let settled = false
+      const waiter: Waiter = {
+        answerIn,
+        settle: (outcome) => {
+          if (settled) return
+          settled = true
+          waiters.delete(waiter)
+          if (timer !== undefined) timers.clearTimeout(timer)
+          signal?.removeEventListener("abort", onAbort)
+          if (outcome.kind === "answer") resolve(outcome.answer)
+          else reject(outcome.error)
+        },
+      }
+      function onAbort(): void {
+        waiter.settle({
+          kind: "error",
+          error: new Error(MAIL_CANCELLED_MESSAGE),
+        })
+      }
+      waiters.add(waiter)
+      timer = timers.setTimeout(
+        () => waiter.settle({ kind: "answer", answer: { kind: "timeout" } }),
+        decoded.timeoutMs,
+      )
+      signal?.addEventListener("abort", onAbort, { once: true })
+      /* A commit between the standing read and this registration would
+         otherwise be missed — re-read once now that the waiter is listed. */
+      const raced = answerIn(writer.current())
+      if (raced !== undefined) waiter.settle({ kind: "answer", answer: raced })
+    })
+  }
+
+  return {
+    send,
+    messages,
+    await: awaitChange,
+    parkedWaiters: () => waiters.size,
+    drain: () => {
+      draining = true
+      unsubscribe()
+      for (const waiter of [...waiters]) {
+        waiter.settle({
+          kind: "error",
+          error: new Error(MAIL_SHUTDOWN_MESSAGE),
+        })
+      }
+    },
+  }
+}

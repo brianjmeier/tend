@@ -1,0 +1,3 @@
+# Keep native artifacts outside Bun test discovery.
+[build]
+target-dir = ".cache/cargo"

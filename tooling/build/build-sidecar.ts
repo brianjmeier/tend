@@ -1,0 +1,131 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { dirname, join, resolve } from "node:path"
+import { embeddedPhoneAppPlugin } from "./embedded-phone-app"
+
+import {
+  buildLinuxArtifactDescriptor,
+  compressLinuxRuntime,
+  sidecarArtifacts,
+  type DaemonCompileTarget,
+} from "./sidecar-artifacts"
+
+if (typeof Bun.Terminal !== "function") {
+  throw new Error("Building Tend requires Bun 1.3.5 or newer with PTY support. Run this build with an updated Bun executable.")
+}
+
+const projectRoot = resolve(import.meta.dir, "../..")
+const entrypoint = resolve(import.meta.dir, "../../apps/daemon/src/bootstrap/sidecar-entry.ts")
+const cliEntrypoint = resolve(import.meta.dir, "../../apps/cli/src/cli-entry.ts")
+const linuxRuntimeEntrypoint = resolve(import.meta.dir, "./linux-runtime-launcher.ts")
+
+const mobileAssets = await embeddedPhoneAppPlugin(
+  resolve(import.meta.dir, "../../apps/mobile/web/dist"),
+  resolve(import.meta.dir, "../../apps/daemon/src/phone/phone-app.embedded.ts"),
+)
+
+const buildDaemon = async (
+  source: string,
+  compileTarget: DaemonCompileTarget,
+  outfile: string,
+) => {
+  await mkdir(dirname(outfile), { recursive: true })
+  const result = await Bun.build({
+    entrypoints: [source],
+    plugins: [mobileAssets],
+    compile: {
+      /* Bun 1.3.5 accepts and documents the baseline glibc spelling, while
+         its Target template literal omits that shorthand. */
+      target: compileTarget as Bun.Build.Target,
+      outfile,
+    },
+    minify: true,
+    sourcemap: "none",
+  })
+  if (!result.success) {
+    for (const message of result.logs) {
+      console.error(message)
+    }
+    throw new Error("The Tend daemon sidecar could not be compiled.")
+  }
+  console.log(outfile)
+}
+
+const buildDaemonBundle = async (): Promise<Uint8Array<ArrayBuffer>> => {
+  const result = await Bun.build({
+    entrypoints: [entrypoint],
+    plugins: [mobileAssets],
+    format: "esm",
+    minify: true,
+    sourcemap: "none",
+    target: "bun",
+  })
+  if (!result.success || result.outputs.length !== 1) {
+    for (const message of result.logs) {
+      console.error(message)
+    }
+    throw new Error("The Tend Linux daemon bundle could not be built.")
+  }
+  return new Uint8Array(await result.outputs[0]!.arrayBuffer())
+}
+
+const targetTripleResult = Bun.spawnSync({
+  cmd: ["rustc", "--print", "host-tuple"],
+  cwd: projectRoot,
+  stderr: "pipe",
+  stdout: "pipe",
+})
+
+if (targetTripleResult.exitCode !== 0) {
+  throw new Error("Rust could not determine the native target triple.")
+}
+
+const targetTriple = targetTripleResult.stdout.toString().trim()
+const artifacts = sidecarArtifacts(
+  projectRoot,
+  targetTriple,
+  process.platform,
+  process.arch,
+)
+
+await buildDaemon(
+  entrypoint,
+  artifacts.nativeDaemon.compileTarget,
+  artifacts.nativeDaemon.outfile,
+)
+await buildDaemon(
+  cliEntrypoint,
+  artifacts.nativeCli.compileTarget,
+  artifacts.nativeCli.outfile,
+)
+
+const temporaryDirectory = await mkdtemp(join(tmpdir(), "tend-sidecar-build-"))
+try {
+  const runtimeOutfile = join(temporaryDirectory, "tend-bun-linux-x64")
+  await buildDaemon(
+    linuxRuntimeEntrypoint,
+    artifacts.linuxRuntime.compileTarget,
+    runtimeOutfile,
+  )
+  const runtime = new Uint8Array(await Bun.file(runtimeOutfile).arrayBuffer())
+  const runtimeArchive = compressLinuxRuntime(runtime)
+  const daemonBundle = await buildDaemonBundle()
+  const artifactDescriptor = buildLinuxArtifactDescriptor({
+    runtimeArchive,
+    runtime,
+    daemonBundle,
+  })
+  await mkdir(dirname(artifacts.linuxRuntime.archiveOutfile), {
+    recursive: true,
+  })
+  await Promise.all([
+    writeFile(artifacts.linuxRuntime.archiveOutfile, runtimeArchive),
+    writeFile(artifacts.linuxDaemonBundle.outfile, daemonBundle),
+    writeFile(artifacts.linuxArtifactDescriptor.outfile, artifactDescriptor),
+  ])
+  console.log(artifacts.linuxRuntime.archiveOutfile)
+  console.log(artifacts.linuxDaemonBundle.outfile)
+  console.log(artifacts.linuxArtifactDescriptor.outfile)
+} finally {
+  await rm(temporaryDirectory, { recursive: true })
+}

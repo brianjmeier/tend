@@ -1,0 +1,182 @@
+/**
+ * The sidebar, read off the snapshot (h2): one section per context —
+ * chevron · icon · name · machine · count · + — and rows that are
+ * sessions or the navigation rows their authored view supplies.
+ * Pure: a snapshot and this person's folds go in, sections come out.
+ *
+ * Row order is the page's (needs you, then live, then resting); a section
+ * shows up to `budget` top-level rows and counts the rest as '+ N more'.
+ */
+
+import { ICONS, type IconName, type LifeState } from "../../../kit/src/index"
+import type {
+  TendBoardContext,
+  TendBoardMachinePin,
+  TendBoardSession,
+  TendContextAction,
+} from "../../../protocol/src/client"
+import { goalOfName } from "../sessions/names"
+import { ageOf, childrenIndexOf } from "../sessions/subagents"
+import { deskTab, sessionTab } from "./tab-id"
+
+export const SIDEBAR_ROW_BUDGET = 6
+/** h2: 'up to 6 top-level rows on desktop, 4 on phone' (M2, ledger 243). */
+export const PHONE_SIDEBAR_ROW_BUDGET = 4
+
+export type SidebarRowModel = {
+  /** The tab the row opens. */
+  readonly tab: string
+  readonly name: string
+  readonly state: LifeState
+  /** '5h' · '41m' — the session's age off the wire (ledger 18 a); empty
+   *  for an authored row and for a record without its clock. */
+  readonly age?: string
+  /** The clocks, for the row's tooltip. */
+  readonly title?: string
+  /** The session behind a session row; absent on a desk row. */
+  readonly sessionId?: string
+  /** shapes while the session has a board; external while it is detached. */
+  readonly glyph?: "shapes" | "external"
+  /** Background workers under this session, folded as indented rows (h2). */
+  readonly children?: readonly SidebarRowModel[]
+}
+
+export type SidebarSectionModel = {
+  readonly contextId: string
+  readonly title: string
+  readonly icon: IconName
+  readonly machine?: string
+  readonly count: number
+  readonly rows: readonly SidebarRowModel[]
+  /** Top-level rows past the budget, folded behind '+ N more'. */
+  readonly hidden: number
+  /** Only a declared primary action provides a +. */
+  readonly add: boolean
+  readonly pending: boolean
+  readonly frame: TendBoardContext["frame"]
+  readonly open: boolean
+  readonly expanded: boolean
+}
+
+export { sessionState } from "../sessions/session-state"
+import { sessionState } from "../sessions/session-state"
+
+/** The words a state prints beside its dot. */
+export const stateWord = (state: LifeState): string =>
+  state === "needs" ? "needs you" : state
+
+const STATE_RANK: Readonly<Record<LifeState, number>> = {
+  needs: 0,
+  working: 1,
+  settled: 1,
+  queued: 1,
+  returned: 1,
+  broken: 1,
+  lost: 1,
+  resting: 2,
+  gone: 2,
+}
+
+/** The declared icon, with a neutral fallback for missing or unknown names. */
+export const contextIcon = (context: Pick<TendBoardContext, "id" | "title" | "icon">): IconName => {
+  if (context.icon !== undefined && Object.hasOwn(ICONS, context.icon)) return context.icon as IconName
+  return "leaf"
+}
+
+/** The context's + (ledger 177): the action it declares primary. */
+export const primaryActionOf = (context: Pick<TendBoardContext, "actions">): TendContextAction | undefined =>
+  context.actions?.find((action) => action.primary === true)
+
+/** The declared primary title, or the generic session affordance. */
+export const addVerbOf = (context: Pick<TendBoardContext, "id" | "title" | "icon" | "actions">): string => {
+  const primary = primaryActionOf(context)
+  if (primary !== undefined) return primary.title
+  return "New session…"
+}
+
+/* ——— sections ——— */
+
+export const sidebarSections = ({
+  contexts,
+  machinePins,
+  folded,
+  expanded,
+  detachedSessionIds = new Set(),
+  budget = SIDEBAR_ROW_BUDGET,
+  now,
+}: {
+  readonly contexts: readonly TendBoardContext[]
+  readonly machinePins: ReadonlyMap<string, TendBoardMachinePin>
+  /** Sections folded shut. */
+  readonly folded: ReadonlySet<string>
+  /** Sections whose '+ N more' is open. */
+  readonly expanded: ReadonlySet<string>
+  readonly detachedSessionIds?: ReadonlySet<string>
+  readonly budget?: number
+  /** The clock, for the rows' ages. */
+  readonly now?: number
+}): readonly SidebarSectionModel[] =>
+  contexts.map((context) => {
+    const navigation = context.presentation?.navigation
+    /* The wire’s parentId (and explicit presentation, for older sessions) names each
+       child's parent: a live child rides under it and does not count (h2);
+       a returned one leaves the tree (page 1). */
+    const tree = childrenIndexOf(context.presentation, context.sessions)
+    const known = new Set(context.sessions.map((session) => session.id))
+    const clock = now ?? Date.now()
+    const rowOf = (session: TendBoardSession): SidebarRowModel => ({
+      tab: sessionTab(session.id),
+      name: session.displayName.length > 0 ? goalOfName(session.displayName) : session.id,
+      state: sessionState(session),
+      sessionId: session.id,
+      ...(session.createdAt === undefined ? {} : { age: ageOf(session.createdAt, clock) }),
+      ...(session.createdAt === undefined
+        ? {}
+        : {
+            title: `since ${ageOf(session.createdAt, clock)}${session.lastActiveAt === undefined ? "" : ` · active ${ageOf(session.lastActiveAt, clock)} ago`}`,
+          }),
+      ...(session.conversation?.boards !== undefined && Object.keys(session.conversation.boards).length > 0
+        ? { glyph: detachedSessionIds.has(session.id) ? "external" : "shapes" }
+        : {}),
+    })
+    const isChild = (session: TendBoardSession): boolean => {
+      const parent = tree.get(session.id)?.parent
+      return parent !== undefined && parent !== session.id && known.has(parent)
+    }
+    const rows: SidebarRowModel[] =
+      navigation === undefined
+        ? context.sessions
+            .filter((session) => !isChild(session))
+            .map((session) => {
+              const children = context.sessions
+                .filter((child) => isChild(child) && tree.get(child.id)?.parent === session.id && tree.get(child.id)?.live === true)
+                .map(rowOf)
+              return children.length === 0 ? rowOf(session) : { ...rowOf(session), children }
+            })
+        : navigation.rows.map((row) => ({
+            tab: "session" in row.target ? sessionTab(row.target.session) : deskTab(context.id, row.target.desk),
+            name: row.title,
+            state: row.state ?? "settled",
+            ...("session" in row.target ? { sessionId: row.target.session } : {}),
+          }))
+    const ordered = [...rows].sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state])
+    const isExpanded = expanded.has(context.id)
+    const shown = isExpanded ? ordered : ordered.slice(0, budget)
+    const pin = machinePins.get(context.id)
+    return {
+      contextId: context.id,
+      title: context.title,
+      icon: contextIcon(context),
+      ...(pin === undefined ? {} : { machine: pin.pinned }),
+      count: rows.length,
+      rows: shown,
+      hidden: ordered.length - shown.length,
+      /* Only the author declares which action opens the intake. */
+      add: primaryActionOf(context) !== undefined,
+      pending: context.pendingVersion !== null,
+      frame: context.frame,
+      /* An empty section draws folded (page 1): there is nothing under it. */
+      open: !folded.has(context.id) && rows.length > 0,
+      expanded: isExpanded,
+    }
+  })

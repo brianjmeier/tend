@@ -1,7 +1,0 @@
-{
-  "$schema": "../gen/schemas/mobile-schema.json",
-  "identifier": "default",
-  "description": "The launcher page can consume one pending native launch URL.",
-  "windows": ["main"],
-  "permissions": ["core:default"]
-}

@@ -1,18 +1,18 @@
+import { sharedUiProbeRootsFor } from "../../apps/daemon/src/contexts/context-view-resolution"
 import { afterEach, describe, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve, sep } from "node:path"
 
-import { buildContextBundle } from "../../src/context-build"
+import { buildContextBundle } from "../../apps/daemon/src/contexts/context-build"
 import {
   buildContextViewModule,
-  sharedUiProbeRootsFor,
   sharedUiResolvePlugin,
-} from "../../src/context-view"
-import { startContextHosting } from "../../src/context-hosting"
-import { createSessionHost } from "../../src/session-host"
-import { openStateWriter } from "../../src/state-writer"
+} from "../../apps/daemon/src/contexts/context-view"
+import { startContextHosting } from "../../apps/daemon/src/contexts/context-hosting"
+import { createSessionHost } from "../../apps/daemon/src/sessions/session-host"
+import { openStateWriter } from "../../apps/daemon/src/state/state-writer"
 
 const templates = [
   ["shells", "Shells"],
@@ -33,8 +33,8 @@ const userOnlyActions: Readonly<Record<string, string>> = {
 
 /* The shared component layer these templates import as `@ui/…`: the `ui`
    directory beside this contexts root, the same derivation the view build
-   makes (`src/context-view.ts`). */
-const sharedUi = join(import.meta.dir, "..", "ui")
+   makes (`apps/daemon/src/contexts/context-view.ts`). */
+const sharedUi = join(import.meta.dir, "../ui")
 
 const hosted: Array<() => Promise<void>> = []
 afterEach(async () => {

@@ -7,22 +7,21 @@ them see each other. Tend renders the workflow; it never defines one — so no
 workflow concept ever earns a Tend code path.
 
 **Read `docs/rebuild-plan.md` before planning or implementing anything.** It is
-the law: six verbs, one SDK held by humans and agents alike, framework-calls-
+the law: one catalogued SDK held by humans and agents alike, framework-calls-
 you, shadcn-style droppable components, plain `async`/`await` on the authoring
 surface, and Tend interpreting nothing it is handed. Everything below is
 subordinate to it.
 
 ## Where the tree stands
 
-The rebuild is underway; `.scratch/rebuild/` is the charter and the ledger
-(spec + one file per ticket, statuses current). The walking skeleton stands:
-`src/` holds the real daemon — the state document and its one writer, the
-wire (health, the coalescing board stream, `POST /v1/rpc/<name>` with the
-invocation store), the `tend` authoring surface, discovery/build/hot-reload
-hosting, and the loop host. `ui/` renders the new snapshot (regions, frames,
-session facts); `src-tauri/` stands whole with its allowlist re-cut to
-health + the rpc namespace. Sessions, cards/views, agents, machines, and the
-daily driver are the remaining arcs.
+The runtime and feature layout is in `docs/architecture.md`. `apps/daemon/src/`
+owns daemon features; `apps/desktop/` and `apps/mobile/` own platform entries and
+adapters. `packages/renderer/`, `packages/kit/`, `packages/protocol/`,
+`packages/boards/`, and `packages/tend/` are shared code. One Rust crate in
+`native/tend-shell/` holds desktop-only supervision and the shared sealed
+connection. `tooling/` owns development/build tools; `tests/acceptance/` owns
+cross-feature scenarios. The implementation ledger is
+`.scratch/architecture-cleanup/`.
 
 - Do not restore deleted machinery by copying it out of git history. The old
   implementation (branch `claude/two-props-daily-driver` @ `da96f33b`) is an
@@ -36,14 +35,20 @@ daily driver are the remaining arcs.
   schedules, or streams are real. Ordinary TypeScript for plain data and pure
   transformations — and never on the authoring surface.
 - React renders plain daemon-client view models and owns only ephemeral state.
-- UI styling is Tailwind v4: tokens in `@theme`, named text voices
-  (`@utility type-*`), semantic component classes `@apply`ing them in
-  `ui/src/styles.css`. Selectors are frozen (tests and copied userland views
-  depend on the names); declarations gated by `styles.test.ts` /
-  `appearance.test.ts` stay literal. See `docs/design-system.md`.
-  Context-authored views may use Tailwind utilities: the daemon compiles a
-  content-fingerprinted, cached sheet per contexts root against the shared
-  tokens and embeds it in each view bundle (`src/context-view-styles.ts`).
+- UI styling is Tailwind v4: tokens and named text voices live in
+  `packages/kit/src/design-system.css`; presentational kit components compose
+  utilities. Shared fonts live in `packages/renderer/public/fonts/`. Keep the
+  design-system and contrast tests green; see `docs/design-system.md`.
+  Context views receive a content-fingerprinted sheet from
+  `apps/daemon/src/contexts/context-view-styles.ts` using these same tokens.
+- Authored draws remain opaque. Context `inbox(draw)` supplies generic durable
+  inbox rows; view `present(ctx)` supplies renderer-local navigation and actions.
+  Core must not infer PR, worker, or ticket semantics from arbitrary JSON.
+- Shared packages may not import application implementations. Native API calls
+  belong in desktop adapters. Run `bun run check-deps` after changing boundaries.
+- Rust and generated outputs live under ignored `.cache/` or native generated
+  directories. Never restore a root `target/` tree: Bun discovery can exhaust
+  directory descriptors while traversing native outputs.
 - Tauri is limited to window, attachment, settings, and daemon lifecycle.
 - Zellij is the first session transport.
 - Context-specific behavior belongs in trusted context code, never Tend core.

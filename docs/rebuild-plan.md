@@ -133,34 +133,49 @@ exactly.
 
 ## 3. The tree today
 
-- **`ui/`** — the renderer: `tend-ui.tsx` and every component (Tend's own
-  design system — the source users receive, §9), styles, client decoders,
-  tauri client, visual fixtures + harness (`bun run dev`, then
-  `visual.html?state=<name>`), tests.
-- **`src-tauri/`** — the native shell: window, attachment terminal (PTY —
-  take-over), settings, daemon ensure/probe/retirement (the upgrade
-  handshake), wire-vocabulary ratchets — a ratchet is a test pinning a
-  fact so drift fails loudly. 67 cargo tests.
-- **`src/`** — the real daemon (the stub is long gone): the state
-  document + one writer, the wire (health / board stream / rpc with
-  stored answers), the `tend` and `tend/terminals` authoring modules,
-  discovery/build/hosting with hot reload, the loop host, the session
-  host (the verbs), the action schema language, and the §8 view
-  bundler. `wire-vocabulary.ts` and `context-view-surface.ts` remain
-  the cross-language vocabulary (Rust reads them at compile time).
-  Progress ledger: `.scratch/rebuild/` (progress.md, tickets, gates).
-- Branch `claude/fresh-canvas`. Reference implementations for salvage
-  (§13) live at `claude/two-props-daily-driver` @ `da96f33b` — **the
-  archive**; the installed 0.1.7 app was built from that commit and
-  stays untouched (`~/.config/tend/` is out of bounds) until the daily
-  driver ships (§13).
-  The rebuild's inputs are this plan, the tree, and the archive:
-  salvage items — paths, formats, adapters — are specified by their
-  archive implementations, trimmed to this plan.
-- **Gates:** `bun test` (0 fail) · `bun run check-types` ·
-  `bun run build:sidecar && bun run build` · `cargo test` from
-  `src-tauri/` (0 fail). Judge by 0 fail, never by totals — one hung
-  test file poisons every later file's count.
+The runtime layout is explicit. `apps/daemon/src/` groups daemon code by
+feature; `apps/desktop/` and `apps/mobile/` own their entry points and platform
+adapters. `apps/cli/`, `apps/relay/`, and `apps/site/` own other executables.
+Shared code lives in `packages/{renderer,kit,protocol,boards,tend}/`. One native
+crate lives in `native/tend-shell/`, with `desktop/` supervision and a shared
+`connection/` module. `tooling/` contains build/visual/maintenance programs and
+`tests/acceptance/` contains cross-feature scenarios. Unit tests are colocated.
+See `architecture.md` for the detailed map and dependency rules.
+
+Gates: plain `bun test`, `bun run check-types`, `bun run check-deps`, desktop,
+mobile and sidecar builds, and Cargo tests in `native/tend-shell/`. Generated
+native output stays in ignored `.cache/`; it must not enter Bun discovery.
+The rebuild archive (`claude/two-props-daily-driver` at `da96f33b`) remains for
+deliberate salvage only. Never touch the installed `~/.config/tend/` tree.
+
+### Architecture amendment — 2026-09-04
+
+The architecture cleanup implements the existing contract with explicit owners:
+
+- A durable document owner serializes writes, publishes only after durable save,
+  and fences uncertain commits. Equal normalized region/card draws skip disk I/O
+  after serialized authority checks; changed authored inbox rows still commit.
+- A context activation owns its handle, loop, and managed work. Terminal runtime
+  owns spawn/commit/retirement and bounded cleanup; session policy keeps custody
+  and credentials. Remote context ownership owns generations and receipts.
+- An optional context `inbox(draw)` projector materializes validated generic
+  inbox rows atomically with the draw. It runs outside the writer. No core code
+  inspects workflow-specific fields in the draw to invent inbox items.
+- An optional `present(ctx)` export from the existing context view supplies generic
+  navigation, subtitle, menu actions, related sessions, and board intake mapping.
+  It is pure renderer-local projection, never persisted wire state. Missing or
+  invalid projection falls back to the generic view. Public types ship through
+  the existing author surface; neither extension adds an SDK verb.
+- Explicit session `parentId` is generic lineage. It never implies a worker role;
+  the wire relationship takes precedence over authored related-session grouping.
+- M6 uses one Rust shell. Desktop supervision stays platform-scoped; the sealed
+  connection and request budgets are shared with mobile. The daemon still owns
+  the TypeScript end of the seal.
+- Mobile terminal take-over uses a daemon-owned PTY attachment transport. It
+  resolves the existing recorded `sessions.attach` command, including SSH when
+  needed; the phone only renders output and sends input/resize. Device-bound
+  ephemeral leases own bounded streams and attach-client cleanup. This adds no
+  durable SDK verb and never restricts an authored shell to Tend files.
 
 ## 4. Architecture
 
@@ -829,11 +844,11 @@ One snapshot document, complete and immutable, revision-monotonic:
   finish or cancellation so ordering cannot move a target under the pointer.
   Within a context, `sessions` is spawn order; a moved session appends to its
   new context.
-- The renderer's client layer (`ui/src/client.ts` / `board-stream.ts` /
+- The renderer's client layer (`packages/protocol/src/client.ts` / `board-stream.ts` /
   `tauri-client.ts`) is re-cut to this shape. Components stay; App's
   data wiring adapts; the cards-and-views work grows the default card
   and the view pipeline on top.
-- Every route the app calls gets its `src-tauri/src/uds.rs` allowlist
+- Every route the app calls gets its `native/tend-shell/src/desktop/uds.rs` allowlist
   arm (§12); daemon-to-daemon routes (§10) ride the tunnel, never the
   bridge. The bridge's size caps are bridge properties; the canvas
   stream is exempt.
@@ -1315,7 +1330,7 @@ complete aggregate finishes.
 - **Roles are userland** (amendment, 2026-08-12). Worker roles,
   hierarchy, rosters, delegation and workspace policy, and every other
   orchestration meaning live in per-context user configuration. Core
-  carries no Worker registry, no role enum, no parent field, no generic
+  carries no Worker registry, no role enum, no inferred workflow hierarchy, no generic
   authored-metadata bag, and no capacity enforcement — its contribution
   to collaboration is exactly the authenticated action caller, the mail
   verbs and reads, and the session lifecycle dispatch, all generic.
@@ -1347,7 +1362,7 @@ complete aggregate finishes.
   doesn't exist. A user-written adapter should keep its universe private
   the same way.
 - The wire vocabulary is pinned across two languages: `TEND_BUILD_ID` in
-  `src/wire-vocabulary.ts` and the versions in `src-tauri/Cargo.toml` and
+  `packages/protocol/src/wire-vocabulary.ts` and the versions in `native/tend-shell/Cargo.toml` and
   `tauri.conf.json` agree; Rust reads the TypeScript at compile time to
   say so. Bump all three together, and always before an install —
   same-version builds are indistinguishable to the handshake.

@@ -1,0 +1,107 @@
+import "../../test-support/test-dom"
+
+import { useState } from "react"
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+
+import { CommandPalette } from "./CommandPalette"
+import type { PaletteEntry, PaletteSectionModel } from "./palette-index"
+
+afterEach(cleanup)
+
+const entry = (id: string, label: string, kbd?: string): PaletteEntry => ({
+  id,
+  icon: "split",
+  label,
+  ...(kbd === undefined ? {} : { kbd }),
+  run: { kind: "save-home" },
+})
+
+const keyed = [
+  { entry: entry("split-right", "Split right", "⌘\\"), key: "\\", shiftKey: false },
+  { entry: entry("split-down", "Split down", "⌘⇧\\"), key: "|", shiftKey: true },
+  { entry: entry("reload", "Reload contexts", "⌘⇧R"), key: "R", shiftKey: true },
+  { entry: entry("settings", "Settings", "⌘,"), key: ",", shiftKey: false },
+] as const
+
+const sections: readonly PaletteSectionModel[] = [
+  {
+    label: "Actions",
+    rows: [
+      keyed[0].entry,
+      keyed[1].entry,
+      ...Array.from({ length: 14 }, (_, index) => entry(`filler-${index}`, `Filler ${index}`)),
+      keyed[2].entry,
+      keyed[3].entry,
+    ],
+  },
+]
+
+function PaletteHarness({ ran, shown = sections }: { readonly ran: string[]; readonly shown?: readonly PaletteSectionModel[] }) {
+  const [open, setOpen] = useState(true)
+  return open ? (
+    <CommandPalette
+      query=""
+      sections={shown}
+      onQuery={() => {}}
+      onRun={(chosen) => {
+        ran.push(chosen.id)
+        setOpen(false)
+      }}
+      onClose={() => setOpen(false)}
+    />
+  ) : null
+}
+
+describe("⌘K's printed shortcuts", () => {
+  for (const shortcut of keyed) {
+    test(`${shortcut.entry.kbd} scrolls to and presses ${shortcut.entry.label}, through the row's click path`, async () => {
+      const ran: string[] = []
+      const view = render(<PaletteHarness ran={ran} />)
+      const row = document.getElementById(`palette-${shortcut.entry.id}`)
+      if (row === null) throw new Error(`Missing ${shortcut.entry.label} row`)
+      let scrolled = false
+      let clickedWhileSelected = false
+      row.scrollIntoView = () => {
+        scrolled = true
+      }
+      row.addEventListener("click", () => {
+        clickedWhileSelected = row.getAttribute("aria-selected") === "true"
+      })
+
+      fireEvent.keyDown(view.getByRole("combobox", { name: "Jump to" }), {
+        key: shortcut.key,
+        metaKey: true,
+        shiftKey: shortcut.shiftKey,
+      })
+
+      await waitFor(() => expect(view.queryByRole("dialog", { name: "Jump to" }) === null).toBe(true))
+      expect(scrolled).toBe(true)
+      expect(clickedWhileSelected).toBe(true)
+      expect(ran).toEqual([shortcut.entry.id])
+    })
+  }
+
+  test("a disabled printed shortcut receives the same inert click as its row", async () => {
+    const ran: string[] = []
+    const reload = { ...keyed[2].entry, disabled: true }
+    const view = render(<PaletteHarness ran={ran} shown={[{ label: "Actions", rows: [reload] }]} />)
+    const row = document.getElementById("palette-reload")
+    if (row === null) throw new Error("Missing Reload contexts row")
+    let clicked = false
+    row.addEventListener("click", () => {
+      clicked = true
+    })
+
+    fireEvent.keyDown(view.getByRole("combobox", { name: "Jump to" }), {
+      key: "R",
+      metaKey: true,
+      shiftKey: true,
+    })
+
+    await waitFor(() => expect(clicked).toBe(true))
+    expect(row.getAttribute("aria-disabled")).toBe("true")
+    expect(view.queryByRole("dialog", { name: "Jump to" }) === null).toBe(false)
+    expect(ran).toEqual([])
+  })
+})

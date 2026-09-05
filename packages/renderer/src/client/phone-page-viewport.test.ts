@@ -1,0 +1,70 @@
+import "../../test-support/test-dom"
+
+import { expect, test } from "bun:test"
+import { installPhonePageViewport } from "./phone-page-viewport"
+
+const pageAt = (width: number) => {
+  const page = document.implementation.createHTMLDocument()
+  const root = page.createElement("div")
+  page.body.append(root)
+  Object.defineProperty(page.documentElement, "clientWidth", { configurable: true, value: width })
+  return { page, root }
+}
+
+const visualAt = (height: number, offsetTop = 0) => Object.assign(new window.EventTarget(), { height, offsetTop }) as unknown as VisualViewport
+
+test("the mobile page refuses Safari page gestures and follows the layout viewport width", () => {
+  const { page, root } = pageAt(390)
+  const viewport = visualAt(844)
+  const stop = installPhonePageViewport(root, page, viewport)
+  try {
+    expect(root.style.getPropertyValue("--phone-layout-width")).toBe("390px")
+    const gesture = new window.Event("gesturestart", { cancelable: true })
+    page.dispatchEvent(gesture)
+    expect(gesture.defaultPrevented).toBe(true)
+
+    Object.defineProperty(page.documentElement, "clientWidth", { configurable: true, value: 375 })
+    viewport.dispatchEvent(new window.Event("resize"))
+    expect(root.style.getPropertyValue("--phone-layout-width")).toBe("375px")
+  } finally { stop() }
+  const released = new window.Event("gesturestart", { cancelable: true })
+  page.dispatchEvent(released)
+  expect(released.defaultPrevented).toBe(false)
+  expect(root.style.getPropertyValue("--phone-layout-width")).toBe("")
+})
+
+test("keyboard opening, panning, and closing keep the terminal above the keyboard", () => {
+  const { page, root } = pageAt(820)
+  const viewport = visualAt(1180)
+  const stop = installPhonePageViewport(root, page, viewport)
+  try {
+    expect(root.style.getPropertyValue("--phone-layout-height")).toBe("1180px")
+    Reflect.set(viewport, "height", 700)
+    viewport.dispatchEvent(new window.Event("resize"))
+    expect(root.style.getPropertyValue("--phone-layout-height")).toBe("700px")
+    expect(root.style.getPropertyValue("--phone-layout-width")).toBe("820px")
+
+    Reflect.set(viewport, "offsetTop", 85)
+    viewport.dispatchEvent(new window.Event("scroll"))
+    expect(root.style.getPropertyValue("--phone-layout-top")).toBe("85px")
+    Reflect.set(viewport, "height", 1180)
+    Reflect.set(viewport, "offsetTop", 0)
+    viewport.dispatchEvent(new window.Event("resize"))
+    expect(root.style.getPropertyValue("--phone-layout-height")).toBe("1180px")
+    expect(root.style.getPropertyValue("--phone-layout-top")).toBe("0px")
+  } finally { stop() }
+  viewport.dispatchEvent(new window.Event("resize"))
+  viewport.dispatchEvent(new window.Event("scroll"))
+  expect(root.style.getPropertyValue("--phone-layout-height")).toBe("")
+  expect(root.style.getPropertyValue("--phone-layout-top")).toBe("")
+})
+
+test("without a visual viewport the page retains its CSS height and top fallback", () => {
+  const { page, root } = pageAt(390)
+  const stop = installPhonePageViewport(root, page, undefined)
+  try {
+    expect(root.style.getPropertyValue("--phone-layout-width")).toBe("390px")
+    expect(root.style.getPropertyValue("--phone-layout-height")).toBe("")
+    expect(root.style.getPropertyValue("--phone-layout-top")).toBe("")
+  } finally { stop() }
+})

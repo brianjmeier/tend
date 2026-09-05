@@ -1,0 +1,23 @@
+/**
+ * The workspace is called Home (Brian, 2026-08-28): the visible copy says
+ * so, while the code names, the selectors and the `tend board` verb keep
+ * the old word — those are wire and frozen surface, not copy.
+ */
+
+import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+
+const source = (file: string): string => readFileSync(join(import.meta.dir, file), "utf8")
+
+describe("Home", () => {
+  test("no visible copy calls the workspace the Board", () => {
+    const sidebar = source("Sidebar.tsx")
+    expect(sidebar).toContain('label="Home"')
+    for (const file of ["../app/App.tsx", "Shell.tsx", "Sidebar.tsx", "../boards/Stage.tsx"]) {
+      expect(source(file)).not.toMatch(
+        /Back to the Board|aria-label="Tend board"|An empty board\.|<span>Board<\/span>|returns to the Board/,
+      )
+    }
+  })
+})

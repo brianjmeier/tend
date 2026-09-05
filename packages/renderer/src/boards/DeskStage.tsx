@@ -1,0 +1,235 @@
+/**
+ * The desk: a context's view taking the stage for one of its own keys — a
+ * pull request, a ticket — at working size. The region beside it is the
+ * same module's default export; this is its `Desk` export, handed the same
+ * §8 props plus the key and the shell's conversation surface.
+ *
+ * Shell furniture like the Stage: the view never imports this. What it is
+ * lent — `Conversation` — is the chat panel the shell already draws for a
+ * staged conversation, placed where the view says, keyed on the session so
+ * a desk that changes its mind opens a fresh stream.
+ */
+
+import {
+  Component,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
+
+import { BoardCanvas } from "./LazyBoardCanvas"
+import { DESKTOP_HAND } from "./BoardHands"
+import type { TendBoardContext, TendBoardMachinePin, TendClientPort, TendModelRef } from "../../../protocol/src/client"
+import { useContextView, type DeskProps, type RegionStage } from "../../../kit/src/index"
+import { loadView, regionPropsOf, type ViewModule } from "../contexts/RegionView"
+import { SessionSurface } from "../sessions/SessionSurface"
+
+const speakable = (error: unknown): string =>
+  error instanceof Error && error.message.length > 0
+    ? error.message
+    : "The failure did not say why."
+
+function DeskNote({ children }: { readonly children: ReactNode }) {
+  return (
+    <p className="m-0 px-4 py-3 text-row-title text-muted" role="status">
+      {children}
+    </p>
+  )
+}
+
+/* A crash inside the desk's render leaves the stage standing with the
+   sentence, the rail live beside it; the next key mounts a fresh boundary. */
+class DeskErrorBoundary extends Component<
+  { readonly children: ReactNode },
+  { readonly message: string | null }
+> {
+  override state: { readonly message: string | null } = { message: null }
+
+  static getDerivedStateFromError(error: unknown) {
+    return { message: speakable(error) }
+  }
+
+  override render() {
+    if (this.state.message !== null) {
+      return (
+        <DeskNote>This context’s desk crashed — {this.state.message}</DeskNote>
+      )
+    }
+    return this.props.children
+  }
+}
+
+/** The conversation surface a desk may place: the shell's ordinary chat
+ *  panel for any session on the board. The session's owning context matters
+ *  here — model defaults and other context facts must follow the worker, not
+ *  the desk that happens to be showing it. */
+const conversationFor = (
+  client: TendClientPort,
+  contexts: () => readonly TendBoardContext[],
+  stage: RegionStage,
+  recents: () => readonly TendModelRef[] | undefined,
+  machinePins: () => ReadonlyMap<string, TendBoardMachinePin> | undefined,
+  active: () => boolean,
+): DeskProps["Conversation"] =>
+  function Conversation({ sessionId, attach }) {
+    const deskContext = useContextView()
+    const owner = deskContext.sessions.some(
+      (candidate) => candidate.id === sessionId,
+    )
+      ? deskContext
+      : contexts().find((candidate) =>
+          candidate.sessions.some((session) => session.id === sessionId),
+        )
+    const session = owner?.sessions.find((candidate) => candidate.id === sessionId)
+    if (owner === undefined || session === undefined) return null
+    const all = contexts()
+    const sshHost = machinePins()?.get(owner.id)?.declared ?? undefined
+    return (
+      <SessionSurface
+        key={session.id}
+        client={client}
+        session={session}
+        context={owner}
+        active={active()}
+        {...(sshHost === undefined ? {} : { sshHost })}
+        sessions={new Map(all.flatMap((candidate) => candidate.sessions).map((candidate) => [candidate.id, candidate] as const))}
+        {...(attach === undefined ? {} : { attach })}
+        {...(stage.openSession === undefined ? {} : { onOpenSession: stage.openSession })}
+        {...(recents() === undefined ? {} : { recents: recents()! })}
+      />
+    )
+  }
+
+/** The board surface a desk may place: the same canvas the stage splits
+ *  beside a chat, addressed to a conversation's boards or a context's own.
+ *  A context board reads from the snapshot's contexts and links through the
+ *  same picker; a session board finds its session the way Conversation does. */
+export const boardsFor = (
+  client: TendClientPort,
+  contexts: () => readonly TendBoardContext[],
+): DeskProps["Boards"] =>
+  function Boards({ address, boardId }) {
+    const all = contexts()
+    const session =
+      "session" in address
+        ? all.flatMap((candidate) => candidate.sessions).find((candidate) => candidate.id === address.session)
+        : undefined
+    if ("session" in address && session === undefined) return null
+    const resolveSession = (id: string) =>
+      all.flatMap((candidate) => candidate.sessions).find((candidate) => candidate.id === id)
+    const key = "session" in address ? `session-${address.session}` : `context-${address.context}`
+    return (
+      <div className="relative flex min-h-0 min-w-0 flex-1" data-desk-boards={key}>
+        <BoardCanvas
+          key={`${key}-${boardId ?? ""}`}
+          client={client}
+          address={address}
+          contexts={all}
+          viewer={DESKTOP_HAND}
+          resolveSession={resolveSession}
+          {...(session === undefined ? {} : { session })}
+          {...(boardId === undefined ? {} : { initialBoardId: boardId })}
+        />
+      </div>
+    )
+  }
+
+export function DeskStage({
+  recents,
+  client,
+  context,
+  contexts,
+  machinePins,
+  staged,
+  stage,
+  active,
+}: {
+  readonly client: TendClientPort
+  /** The context whose view holds the desk, as the snapshot holds it. */
+  readonly context: TendBoardContext
+  /** Every context on the same board, so a desk may show an ordinary worker
+   *  conversation without pretending that the desk owns the worker. */
+  readonly contexts: readonly TendBoardContext[]
+  /** Where each context is held (the authored SSH alias rides a chat's file links). */
+  readonly machinePins?: ReadonlyMap<string, TendBoardMachinePin>
+  /** The key on the stage. */
+  readonly staged: string
+  /** The region's hand on the stage, lent through to the desk. */
+  readonly stage: RegionStage
+  /** Whether the desk's tab is selected in its pane. */
+  readonly active: boolean
+  /** The composer's model recents off the snapshot (ledger 59). */
+  readonly recents?: readonly TendModelRef[]
+}) {
+  const href = context.view?.href ?? null
+  const [module, setModule] = useState<{
+    readonly href: string
+    readonly module: ViewModule
+  } | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+  useEffect(() => {
+    if (href === null) return
+    let cancelled = false
+    loadView(href, client.fetchViewBundle).then(
+      (loaded) => {
+        if (!cancelled) setModule({ href, module: loaded })
+      },
+      (error) => {
+        if (!cancelled) setFailure(speakable(error))
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [href, client])
+  const contextsRef = useRef(contexts)
+  const recentsRef = useRef(recents)
+  const machinePinsRef = useRef(machinePins)
+  const activeRef = useRef(active)
+  recentsRef.current = recents
+  contextsRef.current = contexts
+  machinePinsRef.current = machinePins
+  activeRef.current = active
+  /* Keep the component type stable across snapshots. Replacing it whenever
+     the board updates would remount ChatPanel and break the live stream. */
+  const Conversation = useMemo(
+    () => conversationFor(client, () => contextsRef.current, stage, () => recentsRef.current, () => machinePinsRef.current, () => activeRef.current),
+    [client],
+  )
+  const Boards = useMemo(
+    () => boardsFor(client, () => contextsRef.current),
+    [client],
+  )
+
+  const label = `${context.title} · ${staged} on stage`
+  const body = (() => {
+    if (href === null) {
+      return <DeskNote>This context has no view, so nothing opens on a desk.</DeskNote>
+    }
+    if (failure !== null) {
+      return <DeskNote>This context’s desk failed — {failure}</DeskNote>
+    }
+    if (module === null || module.href !== href) return null
+    const Desk = module.module.Desk
+    if (Desk === null) {
+      return <DeskNote>This context’s view exports no desk.</DeskNote>
+    }
+    const props = regionPropsOf(
+      context,
+      (action, input) => client.dispatchAction(context.id, action, input),
+      stage,
+    )
+    return (
+      <DeskErrorBoundary key={`${href}:${staged}`}>
+        <Desk {...props} staged={staged} Conversation={Conversation} Boards={Boards} />
+      </DeskErrorBoundary>
+    )
+  })()
+  return (
+    <section className="flex h-full min-h-0 min-w-0 flex-auto flex-col overflow-hidden" aria-label={label} data-desk="">
+      {body}
+    </section>
+  )
+}

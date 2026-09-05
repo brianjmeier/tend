@@ -1,0 +1,1146 @@
+import { afterEach, describe, expect, spyOn, test } from "bun:test"
+import * as fsPromises from "node:fs/promises"
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { basename, dirname, join } from "node:path"
+
+import { startContextHosting, type ContextHost } from "../contexts/context-hosting"
+import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
+import { startRemoteHostingController } from "./remote-hosting"
+import { createSessionHost } from "../sessions/session-host"
+import { openStateWriter, type StateWriter } from "../state/state-writer"
+
+const running: Array<{ host: ContextHost; writer: StateWriter; root: string }> = []
+
+afterEach(async () => {
+  for (const entry of running.splice(0)) {
+    await entry.host.stop()
+    await entry.writer.close()
+    await rm(entry.root, { recursive: true, force: true })
+  }
+})
+
+const source = (title: string) => `
+import { defineContext, ssh, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("remote-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake", "attach"] }),
+}
+export default defineContext({
+  id: "workers",
+  title: ${JSON.stringify(title)},
+  machine: ssh({ host: "dev-brian", terminal }),
+})
+`
+
+const openWorld = async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-remote-host-rpc-"))
+  const stateDirectory = join(root, "state")
+  const contextsRoot = join(stateDirectory, "hosted-contexts")
+  await mkdir(contextsRoot, { mode: 0o700, recursive: true })
+  const writer = await openStateWriter({ stateDirectory })
+  const machineId = "brian@dev.internal"
+  const sessions = createSessionHost({
+    writer,
+    socketPath: join(stateDirectory, "tend.sock"),
+    machineId,
+  })
+  const host = startContextHosting({
+    contextsRoot,
+    stateDirectory,
+    writer,
+    sessions,
+    machineId,
+    pollIntervalMs: 0,
+  })
+  sessions.wireHosting(host)
+  const controller = startRemoteHostingController({
+    stateDirectory,
+    contextsRoot,
+    machineId,
+    hosting: host,
+    writer,
+  })
+  running.push({ root, host, writer })
+  return { root, stateDirectory, contextsRoot, writer, host, controller, machineId }
+}
+
+const syncInput = (machineId: string, fingerprint: string, title: string) => {
+  const files = [
+    {
+      path: "tend.context.ts",
+      contents: Buffer.from(source(title)).toString("base64"),
+    },
+  ]
+  return {
+    machineId,
+    contextId: "workers",
+    fingerprint,
+    transferDigest: digestEncodedContextTransferFiles(files),
+    files,
+  }
+}
+
+const activationInput = (input: ReturnType<typeof syncInput>) => ({
+  machineId: input.machineId,
+  contextId: input.contextId,
+  fingerprint: input.fingerprint,
+  transferDigest: input.transferDigest,
+})
+
+const failNextDirectorySync = (directory: string, error: Error) => {
+  const realOpen = fsPromises.open.bind(fsPromises)
+  let failed = false
+  const openSpy = spyOn(fsPromises, "open").mockImplementation(
+    async (path, flags, mode) => {
+      const handle = await realOpen(path, flags, mode)
+      if (failed || String(path) !== directory || flags !== "r") return handle
+      return {
+        sync: async () => {
+          failed = true
+          throw error
+        },
+        close: () => handle.close(),
+      } as unknown as typeof handle
+    },
+  )
+  return {
+    failed: () => failed,
+    restore: () => openSpy.mockRestore(),
+  }
+}
+
+describe("remote host.sync + host.activate", () => {
+  test("a complete fingerprinted directory activates exactly once and replay is idempotent", async () => {
+    const { writer, host, controller, machineId } = await openWorld()
+    const input = syncInput(machineId, "fp-1", "Remote workers")
+
+    expect(await controller.sync(input)).toEqual({
+      fingerprint: "fp-1",
+      transferDigest: input.transferDigest,
+      activeFingerprint: null,
+    })
+    const first = await controller.activate({
+      machineId,
+      contextId: "workers",
+      fingerprint: "fp-1",
+      transferDigest: input.transferDigest,
+    })
+    expect(writer.current().contexts[0]?.title).toBe("Remote workers")
+    expect(host.declaredFacts("workers")).toEqual({
+      machine: machineId,
+      terminal: "fake",
+    })
+
+    expect(await controller.sync(input)).toEqual({
+      fingerprint: "fp-1",
+      transferDigest: input.transferDigest,
+      activeFingerprint: "fp-1",
+    })
+    const replay = await controller.activate({
+      machineId,
+      contextId: "workers",
+      fingerprint: "fp-1",
+      transferDigest: input.transferDigest,
+    })
+    expect(replay).toEqual(first)
+    expect(writer.current().revision).toBe(first.revision)
+  })
+
+  test("sync and activation share the same inclusive 4,096-file bound", async () => {
+    const { controller, machineId } = await openWorld()
+    const files = [
+      {
+        path: "tend.context.ts",
+        contents: Buffer.from(source("Boundary workers")).toString("base64"),
+      },
+      ...Array.from({ length: 4_095 }, (_, index) => ({
+        path: `fixture-${index.toString().padStart(4, "0")}.txt`,
+        contents: "",
+      })),
+    ]
+    const input = {
+      machineId,
+      contextId: "workers",
+      fingerprint: "fp-boundary",
+      transferDigest: digestEncodedContextTransferFiles(files),
+      files,
+    }
+
+    await expect(controller.sync(input)).resolves.toEqual({
+      fingerprint: input.fingerprint,
+      transferDigest: input.transferDigest,
+      activeFingerprint: null,
+    })
+    await expect(controller.activate(activationInput(input))).resolves.toEqual({
+      fingerprint: input.fingerprint,
+      transferDigest: input.transferDigest,
+      revision: expect.any(Number),
+    })
+
+    const overBoundFiles = [
+      ...files,
+      { path: "one-too-many.txt", contents: "" },
+    ]
+    await expect(
+      controller.sync({
+        ...input,
+        fingerprint: "fp-over-bound",
+        transferDigest: digestEncodedContextTransferFiles(overBoundFiles),
+        files: overBoundFiles,
+      }),
+    ).rejects.toThrow("The hosted context transfer was refused.")
+  }, 30_000)
+
+  test("sync stops decoding before an aggregate byte overflow", async () => {
+    const { controller, machineId } = await openWorld()
+    const realFrom = Buffer.from.bind(Buffer)
+    const decoded: string[] = []
+    const fullBudget = new Proxy(Buffer.alloc(0), {
+      get: (target, property, receiver) =>
+        property === "byteLength"
+          ? 64 * 1024 * 1024
+          : Reflect.get(target, property, receiver),
+    })
+    const fromSpy = spyOn(Buffer, "from").mockImplementation(
+      ((value: unknown, encoding?: BufferEncoding) => {
+        if (typeof value === "string" && encoding === "base64") {
+          decoded.push(value)
+          if (value === "AAAA") return fullBudget
+        }
+        return realFrom(value as string, encoding)
+      }) as typeof Buffer.from,
+    )
+
+    try {
+      await expect(
+        controller.sync({
+          machineId,
+          contextId: "workers",
+          fingerprint: "fp-over-byte-bound",
+          transferDigest: "0".repeat(64),
+          files: [
+            { path: "tend.context.ts", contents: "AAAA" },
+            { path: "one-too-many.bin", contents: "AA==" },
+          ],
+        }),
+      ).rejects.toThrow("The hosted context transfer was refused.")
+      expect(decoded).toEqual(["AAAA"])
+    } finally {
+      fromSpy.mockRestore()
+    }
+  })
+
+  test("host.sync refuses bytes whose canonical digest does not match the declared transfer", async () => {
+    const { contextsRoot, controller, machineId } = await openWorld()
+    const input = syncInput(machineId, "fp-1", "Remote workers")
+
+    await expect(
+      controller.sync({
+        ...input,
+        transferDigest: "0".repeat(64),
+      }),
+    ).rejects.toThrow("The hosted context transfer was refused.")
+    expect(await readdir(contextsRoot)).toEqual([])
+  })
+
+  test("host.activate refuses staged bytes changed after sync", async () => {
+    const { stateDirectory, contextsRoot, writer, controller, machineId } =
+      await openWorld()
+    const input = syncInput(machineId, "fp-1", "Authorized")
+    await controller.sync(input)
+    const [stagedName] = await readdir(join(stateDirectory, "hosted-staging"))
+    if (stagedName === undefined) throw new Error("expected a staged generation")
+    await writeFile(
+      join(stateDirectory, "hosted-staging", stagedName, "tend.context.ts"),
+      source("Tampered"),
+    )
+
+    await expect(controller.activate(activationInput(input))).rejects.toThrow(
+      "The hosted context transfer was refused.",
+    )
+    expect(await readdir(contextsRoot)).toEqual([])
+    expect(writer.current().contexts).toEqual([])
+  })
+
+  test("host.activate refuses an inode switched between validation and read", async () => {
+    const { root, stateDirectory, contextsRoot, writer, controller, machineId } =
+      await openWorld()
+    const input = syncInput(machineId, "fp-1", "Authorized")
+    await controller.sync(input)
+    const [stagedName] = await readdir(join(stateDirectory, "hosted-staging"))
+    if (stagedName === undefined) throw new Error("expected a staged generation")
+    const stagedFile = join(
+      stateDirectory,
+      "hosted-staging",
+      stagedName,
+      "tend.context.ts",
+    )
+    const victim = join(root, "same-bytes-victim.ts")
+    await writeFile(victim, source("Authorized"), { mode: 0o600 })
+    let switched = false
+    const open = fsPromises.open.bind(fsPromises)
+    const openSpy = spyOn(fsPromises, "open").mockImplementation(
+      async (path, flags, mode) => {
+        if (!switched && String(path) === stagedFile) {
+          switched = true
+          await rm(stagedFile)
+          await symlink(victim, stagedFile)
+        }
+        return open(path, flags, mode)
+      },
+    )
+    let activationError: unknown
+    try {
+      await controller.activate(activationInput(input))
+    } catch (error) {
+      activationError = error
+    } finally {
+      openSpy.mockRestore()
+    }
+
+    expect(switched).toBe(true)
+    expect(activationError).toBeInstanceOf(Error)
+    expect((activationError as Error).message).toBe(
+      "The hosted context transfer was refused.",
+    )
+    expect(await readdir(contextsRoot)).toEqual([])
+    expect(writer.current().contexts).toEqual([])
+    expect(await readFile(victim, "utf8")).toBe(source("Authorized"))
+  })
+
+  test("host.activate rolls back when the staged root is swapped at promotion", async () => {
+    const world = await openWorld()
+    const first = syncInput(world.machineId, "fp-1", "Version one")
+    const second = syncInput(world.machineId, "fp-2", "Version two")
+    await world.controller.sync(first)
+    await world.controller.activate(activationInput(first))
+    await world.controller.sync(second)
+
+    const stagingRoot = join(world.stateDirectory, "hosted-staging")
+    const stagedName = (await readdir(stagingRoot)).find((name) =>
+      /^[0-9a-f]{64}$/.test(name),
+    )
+    if (stagedName === undefined) throw new Error("expected a staged generation")
+    const staged = join(stagingRoot, stagedName)
+    const substituted = join(world.root, "substituted-generation")
+    const inspected = join(world.root, "inspected-generation")
+    const active = join(world.contextsRoot, "workers")
+    await cp(staged, substituted, { recursive: true })
+    await writeFile(
+      join(substituted, "tend.context.ts"),
+      source("Substituted"),
+      { mode: 0o600 },
+    )
+
+    let swapped = false
+    const realRename = fsPromises.rename.bind(fsPromises)
+    const renameSpy = spyOn(fsPromises, "rename").mockImplementation(
+      async (from, to) => {
+        if (!swapped && String(from) === staged && String(to) === active) {
+          swapped = true
+          await realRename(staged, inspected)
+          await realRename(substituted, staged)
+        }
+        return realRename(from, to)
+      },
+    )
+    let activationError: unknown
+    try {
+      await world.controller.activate(activationInput(second))
+    } catch (error) {
+      activationError = error
+    } finally {
+      renameSpy.mockRestore()
+    }
+
+    expect(swapped).toBe(true)
+    expect(activationError).toBeInstanceOf(Error)
+    expect((activationError as Error).message).toBe(
+      "The hosted context transfer was refused.",
+    )
+    expect(world.writer.current().contexts[0]?.title).toBe("Version one")
+    expect(await readFile(join(active, "tend.context.ts"), "utf8")).toBe(
+      source("Version one"),
+    )
+  })
+
+  test("a previous-generation cleanup fsync failure preserves the promoted generation", async () => {
+    const world = await openWorld()
+    const first = syncInput(world.machineId, "fp-1", "Version one")
+    const second = syncInput(world.machineId, "fp-2", "Version two")
+    await world.controller.sync(first)
+    await world.controller.activate(activationInput(first))
+    await world.controller.sync(second)
+
+    const stagingRoot = join(world.stateDirectory, "hosted-staging")
+    const realOpen = fsPromises.open.bind(fsPromises)
+    let stagingSyncs = 0
+    const openSpy = spyOn(fsPromises, "open").mockImplementation(
+      async (path, flags, mode) => {
+        const handle = await realOpen(path, flags, mode)
+        if (String(path) !== stagingRoot) return handle
+        return {
+          sync: async () => {
+            stagingSyncs += 1
+            if (stagingSyncs === 3) {
+              throw new Error("injected previous cleanup fsync failure")
+            }
+            await handle.sync()
+          },
+          close: () => handle.close(),
+        } as typeof handle
+      },
+    )
+    let activationError: unknown
+    try {
+      await world.controller.activate(activationInput(second))
+    } catch (error) {
+      activationError = error
+    } finally {
+      openSpy.mockRestore()
+    }
+
+    expect(activationError).toBeInstanceOf(Error)
+    expect((activationError as Error).message).toBe(
+      "injected previous cleanup fsync failure",
+    )
+    expect(stagingSyncs).toBe(3)
+    expect(
+      await readFile(
+        join(world.contextsRoot, "workers", "tend.context.ts"),
+        "utf8",
+      ),
+    ).toBe(source("Version two"))
+    expect(world.writer.current().contexts[0]?.title).toBe("Version two")
+  })
+
+  test("a first activation receipt failure restores staging for an immediate retry", async () => {
+    const world = await openWorld()
+    const input = syncInput(world.machineId, "fp-1", "First generation")
+    await world.controller.sync(input)
+
+    const receiptFailure = new Error("injected activation manifest failure")
+    const activeManifest = join(
+      world.contextsRoot,
+      "workers",
+      ".tend-host.json",
+    )
+    const realRename = fsPromises.rename.bind(fsPromises)
+    let failedReceipt = false
+    const renameSpy = spyOn(fsPromises, "rename").mockImplementation(
+      async (from, to) => {
+        if (!failedReceipt && String(to) === activeManifest) {
+          failedReceipt = true
+          throw receiptFailure
+        }
+        return realRename(from, to)
+      },
+    )
+    try {
+      await expect(
+        world.controller.activate(activationInput(input)),
+      ).rejects.toBe(receiptFailure)
+    } finally {
+      renameSpy.mockRestore()
+    }
+
+    expect(failedReceipt).toBe(true)
+    expect(await readdir(world.contextsRoot)).toEqual([])
+    expect(world.writer.current().contexts).toEqual([])
+    await expect(
+      world.controller.activate(activationInput(input)),
+    ).resolves.toEqual({
+      fingerprint: "fp-1",
+      transferDigest: input.transferDigest,
+      revision: expect.any(Number),
+    })
+    expect(world.writer.current().contexts[0]?.title).toBe("First generation")
+  })
+
+  test("a first receipt directory-sync failure is acknowledged by an exact retry", async () => {
+    const world = await openWorld()
+    const input = syncInput(world.machineId, "fp-1", "First generation")
+    await world.controller.sync(input)
+
+    const active = join(world.contextsRoot, "workers")
+    const receiptSyncFailure = new Error(
+      "injected first activation receipt directory-sync failure",
+    )
+    const injected = failNextDirectorySync(active, receiptSyncFailure)
+    try {
+      await expect(
+        world.controller.activate(activationInput(input)),
+      ).rejects.toBe(receiptSyncFailure)
+    } finally {
+      injected.restore()
+    }
+
+    expect(injected.failed()).toBe(true)
+    expect(world.writer.current().contexts[0]?.title).toBe("First generation")
+    await expect(world.controller.sync(input)).resolves.toEqual({
+      fingerprint: "fp-1",
+      transferDigest: input.transferDigest,
+      activeFingerprint: "fp-1",
+    })
+    await expect(
+      world.controller.activate(activationInput(input)),
+    ).resolves.toEqual({
+      fingerprint: "fp-1",
+      transferDigest: input.transferDigest,
+      revision: expect.any(Number),
+    })
+  })
+
+  test("a replacement receipt directory-sync failure preserves the last good generation and remains retryable", async () => {
+    const world = await openWorld()
+    const first = syncInput(world.machineId, "fp-1", "Version one")
+    const second = syncInput(world.machineId, "fp-2", "Version two")
+    await world.controller.sync(first)
+    await world.controller.activate(activationInput(first))
+    await world.controller.sync(second)
+
+    const active = join(world.contextsRoot, "workers")
+    const receiptSyncFailure = new Error(
+      "injected activation receipt directory-sync failure",
+    )
+    const injected = failNextDirectorySync(active, receiptSyncFailure)
+    try {
+      await expect(
+        world.controller.activate(activationInput(second)),
+      ).rejects.toBe(receiptSyncFailure)
+    } finally {
+      injected.restore()
+    }
+
+    expect(injected.failed()).toBe(true)
+    expect(world.writer.current().contexts[0]?.title).toBe("Version one")
+    expect(await readFile(join(active, "tend.context.ts"), "utf8")).toBe(
+      source("Version one"),
+    )
+    await expect(world.controller.sync(second)).resolves.toEqual({
+      fingerprint: "fp-2",
+      transferDigest: second.transferDigest,
+      activeFingerprint: "fp-1",
+    })
+    await expect(
+      world.controller.activate(activationInput(second)),
+    ).resolves.toEqual({
+      fingerprint: "fp-2",
+      transferDigest: second.transferDigest,
+      revision: expect.any(Number),
+    })
+    expect(world.writer.current().contexts[0]?.title).toBe("Version two")
+  })
+
+  test("restart repairs a receipt-bearing replacement stranded in staging during rollback", async () => {
+    const world = await openWorld()
+    const first = syncInput(world.machineId, "fp-1", "Version one")
+    const second = syncInput(world.machineId, "fp-2", "Version two")
+    await world.controller.sync(first)
+    await world.controller.activate(activationInput(first))
+    await world.controller.sync(second)
+
+    const stagingRoot = join(world.stateDirectory, "hosted-staging")
+    const stagedName = (await readdir(stagingRoot)).find((name) =>
+      /^[0-9a-f]{64}$/.test(name),
+    )
+    if (stagedName === undefined) throw new Error("expected a staged generation")
+    const staged = join(stagingRoot, stagedName)
+    const active = join(world.contextsRoot, "workers")
+    const previous = join(
+      stagingRoot,
+      ".previous-00000000-0000-4000-8000-000000000012",
+    )
+    await rename(active, previous)
+    await rename(staged, active)
+    const manifestPath = join(active, ".tend-host.json")
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8"))
+    await writeFile(
+      manifestPath,
+      JSON.stringify({ ...manifest, activatedRevision: 42 }),
+    )
+    await rename(active, staged)
+
+    const restarted = startRemoteHostingController({
+      stateDirectory: world.stateDirectory,
+      contextsRoot: world.contextsRoot,
+      machineId: world.machineId,
+      hosting: world.host,
+      writer: world.writer,
+    })
+    await restarted.ready()
+
+    expect(world.writer.current().contexts[0]?.title).toBe("Version one")
+    expect(
+      JSON.parse(await readFile(join(staged, ".tend-host.json"), "utf8"))
+        .activatedRevision,
+    ).toBeUndefined()
+    await expect(restarted.sync(second)).resolves.toEqual({
+      fingerprint: "fp-2",
+      transferDigest: second.transferDigest,
+      activeFingerprint: "fp-1",
+    })
+    await expect(restarted.activate(activationInput(second))).resolves.toEqual({
+      fingerprint: "fp-2",
+      transferDigest: second.transferDigest,
+      revision: expect.any(Number),
+    })
+    expect(world.writer.current().contexts[0]?.title).toBe("Version two")
+  })
+
+  test("stop closes admission and drains already-admitted sync and activation", async () => {
+    const world = await openWorld()
+    const input = syncInput(world.machineId, "fp-1", "Managed shutdown")
+    const stagingRoot = join(world.stateDirectory, "hosted-staging")
+    let releasePromotion!: () => void
+    const promotionReleased = new Promise<void>((resolve) => {
+      releasePromotion = resolve
+    })
+    let promotionStarted!: () => void
+    const promotionHeld = new Promise<void>((resolve) => {
+      promotionStarted = resolve
+    })
+    const realRename = fsPromises.rename.bind(fsPromises)
+    let held = false
+    const renameSpy = spyOn(fsPromises, "rename").mockImplementation(
+      async (from, to) => {
+        if (
+          !held &&
+          dirname(String(from)) === stagingRoot &&
+          basename(String(from)).startsWith(".incoming-") &&
+          dirname(String(to)) === stagingRoot &&
+          /^[0-9a-f]{64}$/.test(basename(String(to)))
+        ) {
+          held = true
+          promotionStarted()
+          await promotionReleased
+        }
+        return realRename(from, to)
+      },
+    )
+    try {
+      const syncing = world.controller.sync(input)
+      await promotionHeld
+      const activating = world.controller.activate(activationInput(input))
+      const stopping = world.controller.stop()
+
+      expect(world.controller.stop()).toBe(stopping)
+      await expect(world.controller.sync(input)).rejects.toThrow(
+        "The hosted context transfer was refused.",
+      )
+      await expect(
+        Promise.race([stopping.then(() => "stopped"), Bun.sleep(20)]),
+      ).resolves.toBeUndefined()
+
+      releasePromotion()
+      await expect(syncing).resolves.toEqual({
+        fingerprint: "fp-1",
+        transferDigest: input.transferDigest,
+        activeFingerprint: null,
+      })
+      await expect(activating).resolves.toEqual({
+        fingerprint: "fp-1",
+        transferDigest: input.transferDigest,
+        revision: expect.any(Number),
+      })
+      await stopping
+    } finally {
+      renameSpy.mockRestore()
+      releasePromotion()
+    }
+  })
+
+  test("an updated directory stays staged until exact activation", async () => {
+    const { writer, controller, machineId } = await openWorld()
+    const first = syncInput(machineId, "fp-1", "Version one")
+    const second = syncInput(machineId, "fp-2", "Version two")
+    await controller.sync(first)
+    await controller.activate(activationInput(first))
+    expect(
+      await controller.sync(second),
+    ).toEqual({
+      fingerprint: "fp-2",
+      transferDigest: second.transferDigest,
+      activeFingerprint: "fp-1",
+    })
+
+    expect(writer.current().contexts[0]?.title).toBe("Version one")
+    await expect(
+      controller.activate({
+        machineId,
+        contextId: "workers",
+        fingerprint: "wrong",
+        transferDigest: second.transferDigest,
+      }),
+    ).rejects.toThrow(/fingerprint|synced/i)
+    expect(writer.current().contexts[0]?.title).toBe("Version one")
+
+    await controller.activate(activationInput(second))
+    expect(writer.current().contexts[0]?.title).toBe("Version two")
+  })
+
+  test("a changed transfer digest cannot masquerade as the active source fingerprint", async () => {
+    const { writer, controller, machineId } = await openWorld()
+    const first = syncInput(machineId, "fp-same", "Version one")
+    const corrected = syncInput(machineId, "fp-same", "Corrected bytes")
+    await controller.sync(first)
+    await controller.activate(activationInput(first))
+
+    expect(await controller.sync(corrected)).toEqual({
+      fingerprint: "fp-same",
+      transferDigest: corrected.transferDigest,
+      activeFingerprint: null,
+    })
+    await controller.activate(activationInput(corrected))
+
+    expect(writer.current().contexts[0]?.title).toBe("Corrected bytes")
+  })
+
+  test("a newer pending fingerprint replaces the one context-owned stage", async () => {
+    const { stateDirectory, controller, machineId } = await openWorld()
+    const first = syncInput(machineId, "fp-1", "Version one")
+    const second = syncInput(machineId, "fp-2", "Version two")
+    await controller.sync(first)
+    await controller.sync(second)
+
+    expect(await readdir(join(stateDirectory, "hosted-staging"))).toHaveLength(1)
+
+    await controller.activate(activationInput(second))
+    expect(await readdir(join(stateDirectory, "hosted-staging"))).toEqual([])
+  })
+
+  test("restart restores the last activated generation after promotion is interrupted", async () => {
+    const world = await openWorld()
+    const first = syncInput(world.machineId, "fp-1", "Version one")
+    const second = syncInput(world.machineId, "fp-2", "Version two")
+    await world.controller.sync(first)
+    await world.controller.activate(activationInput(first))
+    await world.controller.sync(second)
+
+    const stagingRoot = join(world.stateDirectory, "hosted-staging")
+    const stagedName = (await readdir(stagingRoot)).find((name) =>
+      /^[0-9a-f]{64}$/.test(name),
+    )!
+    const active = join(world.contextsRoot, "workers")
+    const previous = join(
+      stagingRoot,
+      ".previous-00000000-0000-4000-8000-000000000001",
+    )
+    await rename(active, previous)
+    await rename(join(stagingRoot, stagedName), active)
+
+    const restarted = startRemoteHostingController({
+      stateDirectory: world.stateDirectory,
+      contextsRoot: world.contextsRoot,
+      machineId: world.machineId,
+      hosting: world.host,
+      writer: world.writer,
+    })
+    await restarted.ready()
+
+    expect(
+      JSON.parse(
+        await readFile(join(world.contextsRoot, "workers", ".tend-host.json"), "utf8"),
+      ).fingerprint,
+    ).toBe("fp-1")
+    expect(await readdir(stagingRoot)).toEqual([stagedName])
+  })
+
+  test("restart returns an interrupted first promotion to its exact staged slot", async () => {
+    const world = await openWorld()
+    const input = syncInput(world.machineId, "fp-1", "Version one")
+    await world.controller.sync(input)
+
+    const stagingRoot = join(world.stateDirectory, "hosted-staging")
+    const stagedName = (await readdir(stagingRoot)).find((name) =>
+      /^[0-9a-f]{64}$/.test(name),
+    )!
+    await rename(
+      join(stagingRoot, stagedName),
+      join(world.contextsRoot, "workers"),
+    )
+
+    const restarted = startRemoteHostingController({
+      stateDirectory: world.stateDirectory,
+      contextsRoot: world.contextsRoot,
+      machineId: world.machineId,
+      hosting: world.host,
+      writer: world.writer,
+    })
+    await restarted.ready()
+
+    expect(await readdir(world.contextsRoot)).toEqual([])
+    expect(await readdir(stagingRoot)).toEqual([stagedName])
+  })
+
+  test("restart replaces an invalid active manifest only from a validated previous generation", async () => {
+    const world = await openWorld()
+    const input = syncInput(world.machineId, "fp-1", "Version one")
+    await world.controller.sync(input)
+    await world.controller.activate(activationInput(input))
+
+    const stagingRoot = join(world.stateDirectory, "hosted-staging")
+    const active = join(world.contextsRoot, "workers")
+    const previous = join(
+      stagingRoot,
+      ".previous-00000000-0000-4000-8000-000000000002",
+    )
+    await cp(active, previous, { recursive: true })
+    await writeFile(join(active, ".tend-host.json"), "{")
+
+    const restarted = startRemoteHostingController({
+      stateDirectory: world.stateDirectory,
+      contextsRoot: world.contextsRoot,
+      machineId: world.machineId,
+      hosting: world.host,
+      writer: world.writer,
+    })
+    await restarted.ready()
+
+    const manifest = JSON.parse(
+      await readFile(join(active, ".tend-host.json"), "utf8"),
+    )
+    expect(manifest.fingerprint).toBe("fp-1")
+    expect(await readdir(stagingRoot)).toEqual([])
+  })
+
+  test("restart bounds validated transaction generations and ignores non-Tend names", async () => {
+    const world = await openWorld()
+    const input = syncInput(world.machineId, "fp-1", "Version one")
+    await world.controller.sync(input)
+    await world.controller.activate(activationInput(input))
+
+    const stagingRoot = join(world.stateDirectory, "hosted-staging")
+    const active = join(world.contextsRoot, "workers")
+    for (const suffix of [
+      "00000000-0000-4000-8000-000000000003",
+      "00000000-0000-4000-8000-000000000004",
+      "00000000-0000-4000-8000-000000000005",
+    ]) {
+      await cp(active, join(stagingRoot, ".previous-" + suffix), {
+        recursive: true,
+      })
+    }
+    const incomplete = join(
+      stagingRoot,
+      ".incoming-00000000-0000-4000-8000-000000000006",
+    )
+    await mkdir(incomplete, { mode: 0o700 })
+    await writeFile(join(incomplete, "partial"), "safe partial bytes", {
+      mode: 0o600,
+    })
+    await writeFile(
+      join(
+        incomplete,
+        ".tend-host.json.incoming-00000000-0000-4000-8000-000000000010",
+      ),
+      "{",
+      { mode: 0o600 },
+    )
+    const unrelated = join(stagingRoot, ".incoming-not-a-tend-transaction")
+    await mkdir(unrelated, { mode: 0o700 })
+    await writeFile(join(unrelated, "sentinel"), "untouched", { mode: 0o600 })
+
+    const restarted = startRemoteHostingController({
+      stateDirectory: world.stateDirectory,
+      contextsRoot: world.contextsRoot,
+      machineId: world.machineId,
+      hosting: world.host,
+      writer: world.writer,
+    })
+    await restarted.ready()
+
+    expect(await readdir(stagingRoot)).toEqual([
+      ".incoming-not-a-tend-transaction",
+    ])
+    expect(await readFile(join(unrelated, "sentinel"), "utf8")).toBe(
+      "untouched",
+    )
+  })
+
+  test("restart promotes a valid atomic manifest over a truncated durable manifest", async () => {
+    const world = await openWorld()
+    const input = syncInput(world.machineId, "fp-1", "Version one")
+    await world.controller.sync(input)
+
+    const stagingRoot = join(world.stateDirectory, "hosted-staging")
+    const stagedName = (await readdir(stagingRoot)).find((name) =>
+      /^[0-9a-f]{64}$/.test(name),
+    )!
+    const staged = join(stagingRoot, stagedName)
+    const manifest = join(staged, ".tend-host.json")
+    const incomingManifest = join(
+      staged,
+      ".tend-host.json.incoming-00000000-0000-4000-8000-000000000007",
+    )
+    await rename(manifest, incomingManifest)
+    await writeFile(manifest, "{", { mode: 0o600 })
+
+    const restarted = startRemoteHostingController({
+      stateDirectory: world.stateDirectory,
+      contextsRoot: world.contextsRoot,
+      machineId: world.machineId,
+      hosting: world.host,
+      writer: world.writer,
+    })
+    await restarted.ready()
+    await restarted.ready()
+
+    expect(JSON.parse(await readFile(manifest, "utf8")).transferDigest).toBe(
+      input.transferDigest,
+    )
+    expect(await readdir(staged)).not.toContain(
+      ".tend-host.json.incoming-00000000-0000-4000-8000-000000000007",
+    )
+  })
+
+  test("restart reads private generation files through fixed-size descriptor reads", async () => {
+    const world = await openWorld()
+    const input = syncInput(world.machineId, "fp-1", "Version one")
+    await world.controller.sync(input)
+
+    const stagingRoot = join(world.stateDirectory, "hosted-staging")
+    const stagedName = (await readdir(stagingRoot)).find((name) =>
+      /^[0-9a-f]{64}$/.test(name),
+    )!
+    const entryPath = join(stagingRoot, stagedName, "tend.context.ts")
+    const realOpen = fsPromises.open.bind(fsPromises)
+    let unboundedRead = false
+    const openSpy = spyOn(fsPromises, "open").mockImplementation(
+      async (path, flags, mode) => {
+        const handle = await realOpen(path, flags, mode)
+        if (String(path) !== entryPath) return handle
+        return new Proxy(handle, {
+          get(target, property, receiver) {
+            if (property === "readFile") {
+              return async () => {
+                unboundedRead = true
+                return target.readFile()
+              }
+            }
+            const value = Reflect.get(target, property, receiver)
+            return typeof value === "function" ? value.bind(target) : value
+          },
+        })
+      },
+    )
+    const restarted = startRemoteHostingController({
+      stateDirectory: world.stateDirectory,
+      contextsRoot: world.contextsRoot,
+      machineId: world.machineId,
+      hosting: world.host,
+      writer: world.writer,
+    })
+
+    try {
+      await restarted.ready()
+      expect(unboundedRead).toBe(false)
+    } finally {
+      openSpy.mockRestore()
+    }
+  })
+
+  test("restart validates an exact Tend transaction name before its filesystem type", async () => {
+    const world = await openWorld()
+    await world.controller.ready()
+    const stagingRoot = join(world.stateDirectory, "hosted-staging")
+    const collision = join(
+      stagingRoot,
+      ".incoming-00000000-0000-4000-8000-000000000011",
+    )
+    await writeFile(collision, "wrong shape", { mode: 0o600 })
+    const restarted = startRemoteHostingController({
+      stateDirectory: world.stateDirectory,
+      contextsRoot: world.contextsRoot,
+      machineId: world.machineId,
+      hosting: world.host,
+      writer: world.writer,
+    })
+
+    await expect(restarted.ready()).rejects.toThrow(
+      "The hosted context transfer was refused.",
+    )
+    expect(await readFile(collision, "utf8")).toBe("wrong shape")
+  })
+
+  test("restart never removes an interrupted generation before its tree is safe", async () => {
+    const world = await openWorld()
+    const stagingRoot = join(world.stateDirectory, "hosted-staging")
+    const incoming = join(
+      stagingRoot,
+      ".incoming-00000000-0000-4000-8000-000000000008",
+    )
+    const victim = join(world.root, "victim")
+    await mkdir(stagingRoot, { mode: 0o700 })
+    await mkdir(incoming, { mode: 0o700 })
+    await mkdir(victim, { mode: 0o700 })
+    await writeFile(join(victim, "sentinel"), "untouched", { mode: 0o600 })
+    await writeFile(
+      join(
+        incoming,
+        ".tend-host.json.incoming-00000000-0000-4000-8000-000000000009",
+      ),
+      "{",
+      { mode: 0o600 },
+    )
+    await symlink(victim, join(incoming, "unsafe"))
+
+    const restarted = startRemoteHostingController({
+      stateDirectory: world.stateDirectory,
+      contextsRoot: world.contextsRoot,
+      machineId: world.machineId,
+      hosting: world.host,
+      writer: world.writer,
+    })
+
+    await expect(restarted.ready()).rejects.toThrow(
+      "The hosted context transfer was refused.",
+    )
+    expect(await readFile(join(victim, "sentinel"), "utf8")).toBe("untouched")
+    expect(await readdir(incoming)).toContain("unsafe")
+  })
+
+  test("reverting to the active fingerprint discards its obsolete pending stage", async () => {
+    const { stateDirectory, controller, machineId } = await openWorld()
+    const active = syncInput(machineId, "fp-1", "Version one")
+    await controller.sync(active)
+    await controller.activate(activationInput(active))
+    await controller.sync(syncInput(machineId, "fp-2", "Version two"))
+
+    await controller.sync(active)
+
+    expect(await readdir(join(stateDirectory, "hosted-staging"))).toEqual([])
+  })
+
+  test("an activated tombstone retires a removed remote context", async () => {
+    const { writer, host, controller, machineId } = await openWorld()
+    const active = syncInput(machineId, "fp-1", "Remote workers")
+    await controller.sync(active)
+    await controller.activate(activationInput(active))
+
+    const removed = {
+      machineId,
+      contextId: "workers",
+      fingerprint: "removed-fp-1",
+      transferDigest: digestEncodedContextTransferFiles([]),
+      removed: true as const,
+    }
+    expect(
+      await controller.sync(removed),
+    ).toEqual({
+      fingerprint: "removed-fp-1",
+      transferDigest: removed.transferDigest,
+      activeFingerprint: "fp-1",
+    })
+    expect(host.declaredFacts("workers")?.machine).toBe(machineId)
+
+    await controller.activate({
+      machineId,
+      contextId: "workers",
+      fingerprint: "removed-fp-1",
+      transferDigest: removed.transferDigest,
+    })
+
+    expect(host.declaredFacts("workers")).toBeUndefined()
+    expect(writer.current().contexts).toEqual([])
+  })
+
+  test("a complete transfer preserves an empty ordinary file", async () => {
+    const { contextsRoot, controller, machineId } = await openWorld()
+    const input = syncInput(machineId, "fp-empty", "Empty file")
+    const files = [...input.files, { path: "empty.txt", contents: "" }]
+    const complete = {
+      ...input,
+      transferDigest: digestEncodedContextTransferFiles(files),
+      files,
+    }
+
+    await controller.sync(complete)
+    await controller.activate(activationInput(complete))
+
+    expect(await readFile(join(contextsRoot, "workers", "empty.txt"))).toEqual(
+      Buffer.alloc(0),
+    )
+  })
+
+  test("machine mismatch and traversal are refused without changing active bytes", async () => {
+    const { contextsRoot, controller, machineId } = await openWorld()
+    const active = syncInput(machineId, "fp-1", "Safe")
+    await controller.sync(active)
+    await controller.activate(activationInput(active))
+    const activePath = join(contextsRoot, "workers", "tend.context.ts")
+    const before = await readFile(activePath, "utf8")
+
+    await expect(
+      controller.sync({
+        ...syncInput("root@other", "fp-2", "Wrong"),
+        files: [{ path: "../victim", contents: Buffer.from("bad").toString("base64") }],
+      }),
+    ).rejects.toThrow()
+    expect(await readFile(activePath, "utf8")).toBe(before)
+  })
+
+  test("a symlink-substituted hosted root is refused without touching its victim", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-remote-host-hostile-"))
+    const stateDirectory = join(root, "state")
+    const victim = join(root, "victim")
+    const contextsRoot = join(stateDirectory, "hosted-contexts")
+    await mkdir(stateDirectory, { mode: 0o700 })
+    await mkdir(victim, { mode: 0o700 })
+    await writeFile(join(victim, "sentinel"), "untouched")
+    await symlink(victim, contextsRoot)
+    const writer = await openStateWriter({ stateDirectory })
+    const machineId = "brian@dev.internal"
+    const host = startContextHosting({
+      contextsRoot,
+      stateDirectory,
+      writer,
+      machineId,
+      pollIntervalMs: 0,
+    })
+    running.push({ root, host, writer })
+    const controller = startRemoteHostingController({
+      stateDirectory,
+      contextsRoot,
+      machineId,
+      hosting: host,
+      writer,
+    })
+
+    await expect(controller.sync(syncInput(machineId, "fp-1", "Bad"))).rejects.toThrow()
+    expect(await readFile(join(victim, "sentinel"), "utf8")).toBe("untouched")
+  })
+
+  test("a symlink-substituted active generation is refused without touching its victim", async () => {
+    const { root, contextsRoot, controller, machineId } = await openWorld()
+    const input = syncInput(machineId, "fp-1", "Safe")
+    await controller.sync(input)
+    await controller.activate(activationInput(input))
+
+    const active = join(contextsRoot, "workers")
+    const victim = join(root, "victim")
+    await cp(active, victim, { recursive: true })
+    await writeFile(join(victim, "sentinel"), "untouched", { mode: 0o600 })
+    await rm(active, { recursive: true })
+    await symlink(victim, active)
+
+    await expect(controller.sync(input)).rejects.toThrow(
+      "The hosted context transfer was refused.",
+    )
+    expect(await readFile(join(victim, "sentinel"), "utf8")).toBe("untouched")
+  })
+})

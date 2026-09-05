@@ -1,0 +1,186 @@
+/**
+ * The board delta that rides a user's message (Q20b): what changed on the
+ * conversation's boards since the agent last saw them, as a few lines of
+ * plain text under a fixed header — transport, never interpretation. The
+ * renderer keeps what it last sent per board (renderer state, per session)
+ * and diffs against it; nothing kept means "list it all".
+ */
+
+import type { BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
+
+/** Pinned equal to the daemon's `TEND_BOARD_DELTA_HEADER` by test. */
+export const BOARD_DELTA_HEADER = "[tend board]"
+
+export type BoardSeen = {
+  readonly revision: number
+  readonly shapes: ReadonlyMap<string, string>
+}
+
+/** What the renderer remembers per board: the revision it last sent and a
+ *  fingerprint per shape, so a moved box prints and an untouched one
+ *  does not. */
+export type BoardsSeen = ReadonlyMap<string, BoardSeen>
+
+export type BoardDeltaRow = {
+  readonly board: string
+  readonly label: string
+  readonly revision: number
+  readonly changes: number
+  readonly unchanged: boolean
+}
+
+export type BoardDelta = {
+  /** The whole block, header included; empty when no board changed. */
+  readonly text: string
+  readonly rows: readonly BoardDeltaRow[]
+  /** What to remember once the message is accepted. */
+  readonly next: BoardsSeen
+}
+
+const fingerprint = (shape: BoardShape): string => JSON.stringify(shape)
+
+const num = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(1))
+
+const quote = (text: string): string => JSON.stringify(text.length > 80 ? `${text.slice(0, 77)}…` : text)
+
+const anchor = (value: unknown): string =>
+  typeof value === "string" ? value : isPoint(value) ? `${num(value.x)},${num(value.y)}` : "?"
+
+const isPoint = (value: unknown): value is { x: number; y: number } =>
+  typeof value === "object" && value !== null && "x" in value && "y" in value
+
+/** One shape as one line. */
+export const shapeLine = (shape: BoardShape): string => {
+  const link = shape.link === undefined ? "" : ` link ${shape.link.session}`
+  switch (shape.kind) {
+    case "rect":
+    case "ellipse":
+    case "diamond":
+      return `${shape.id} ${shape.kind} ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${link}`
+    case "text":
+      return `${shape.id} text ${num(shape.x)},${num(shape.y)} ${quote(shape.text)}${link}`
+    case "arrow": {
+      const via = shape.points === undefined || shape.points.length === 0
+        ? ""
+        : ` via ${shape.points.length} point${shape.points.length === 1 ? "" : "s"}`
+      return `${shape.id} arrow ${anchor(shape.from)} → ${anchor(shape.to)}${via}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${link}`
+    }
+    case "line":
+      return `${shape.id} line ${anchor(shape.from)} → ${anchor(shape.to)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${link}`
+    case "path": {
+      const xs = shape.points.map((p) => p.x)
+      const ys = shape.points.map((p) => p.y)
+      const bbox =
+        shape.points.length === 0
+          ? ""
+          : ` (bbox ${num(Math.min(...xs))},${num(Math.min(...ys))} ${num(Math.max(...xs) - Math.min(...xs))}×${num(Math.max(...ys) - Math.min(...ys))})`
+      return `${shape.id} path ${shape.points.length} points${bbox}${link}`
+    }
+  }
+}
+
+export const describeBoards = (
+  boards: Readonly<Record<string, BoardRecord>> | undefined,
+  seen: BoardsSeen,
+): BoardDelta => {
+  const next = new Map<string, BoardSeen>()
+  const rows: BoardDeltaRow[] = []
+  const lines: string[] = []
+  for (const [id, board] of Object.entries(boards ?? {})) {
+    const label = board.name === undefined || board.name === "" ? id : board.name
+    const before = seen.get(id)
+    const current = new Map(board.shapes.map((shape) => [shape.id, fingerprint(shape)]))
+    next.set(id, { revision: board.revision, shapes: current })
+    if (before !== undefined && before.revision === board.revision) {
+      rows.push({ board: id, label, revision: board.revision, changes: 0, unchanged: true })
+      continue
+    }
+    const changed: string[] = []
+    for (const shape of board.shapes) {
+      if (before?.shapes.get(shape.id) !== fingerprint(shape)) changed.push(shapeLine(shape))
+    }
+    const removed = before === undefined ? [] : [...before.shapes.keys()].filter((held) => !current.has(held))
+    const changes = changed.length + removed.length
+    rows.push({ board: id, label, revision: board.revision, changes, unchanged: false })
+    lines.push(`board ${label} @${board.revision}`)
+    lines.push(...changed)
+    lines.push(...removed.map((held) => `- ${held}`))
+    if (board.selection !== undefined && board.selection.length > 0) {
+      lines.push(`selection: ${board.selection.join(", ")}`)
+    }
+  }
+  return {
+    text: lines.length === 0 ? "" : [BOARD_DELTA_HEADER, ...lines].join("\n"),
+    rows,
+    next,
+  }
+}
+
+/** The message as it rides the wire: the user's words, a blank line, the
+ *  block. Nothing appended when there is nothing to say. */
+export const withBoardDelta = (message: string, delta: BoardDelta): string =>
+  delta.text === "" ? message : `${message}\n\n${delta.text}`
+
+/** What every conversation's agent has seen of its boards, keyed by session
+ *  — renderer state for the renderer's life. A fresh window lists every
+ *  board whole once, which is the honest first delta. */
+export type BoardsMemory = Map<string, BoardsSeen>
+
+/** A message about to be spoken, with the boards' delta riding it. The
+ *  memory moves only through `remember`, called once the prompt is
+ *  accepted — a refused prompt leaves the agent's view where it was. */
+export const speakWithBoards = (
+  memory: BoardsMemory,
+  sessionId: string,
+  boards: Readonly<Record<string, BoardRecord>> | undefined,
+  message: string,
+): { spoken: string; delta: BoardDelta; remember: () => void } => {
+  const delta = describeBoards(boards, memory.get(sessionId) ?? new Map())
+  return {
+    spoken: withBoardDelta(message, delta),
+    delta,
+    remember: () => {
+      memory.set(sessionId, delta.next)
+    },
+  }
+}
+
+/** The renderer's side of the split: the user's own words, and the block
+ *  if one rode along — so a bubble prints the words and folds the rest. */
+export const splitBoardDelta = (
+  text: string,
+): { words: string; delta: string | null; summary: string } => {
+  const marker = `\n\n${BOARD_DELTA_HEADER}\n`
+  const at = text.indexOf(marker)
+  if (at < 0) {
+    return text.startsWith(`${BOARD_DELTA_HEADER}\n`)
+      ? { words: "", delta: text, summary: summaryOf(text) }
+      : { words: text, delta: null, summary: "" }
+  }
+  const delta = text.slice(at + 2)
+  return { words: text.slice(0, at), delta, summary: summaryOf(delta) }
+}
+
+/** "board pipeline @2 · 3 changes" — one clause per board line. */
+const summaryOf = (delta: string): string => {
+  const parts: string[] = []
+  const lines = delta.split("\n").slice(1)
+  let index = 0
+  while (index < lines.length) {
+    const line = lines[index]!
+    const head = /^board (.+) @(\d+)( unchanged)?$/.exec(line)
+    index += 1
+    if (head === null) continue
+    if (head[3] !== undefined) {
+      parts.push(`board ${head[1]} @${head[2]} unchanged`)
+      continue
+    }
+    let changes = 0
+    while (index < lines.length && !lines[index]!.startsWith("board ")) {
+      if (!lines[index]!.startsWith("selection:")) changes += 1
+      index += 1
+    }
+    parts.push(`board ${head[1]} @${head[2]} · ${changes} change${changes === 1 ? "" : "s"}`)
+  }
+  return parts.join(" · ")
+}

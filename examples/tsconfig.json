@@ -3,19 +3,34 @@
   "compilerOptions": {
     "baseUrl": "..",
     "jsx": "react-jsx",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "paths": {
-      "tend": ["src/tend/index.ts"],
-      "tend/terminals": ["src/tend/terminals.ts"],
-      "tend/agents": ["src/tend/agents.ts"],
-      "tend/kit": ["ui/src/kit/index.ts"],
-      /* The shared component layer, as a context meets it: `@ui/…` resolves
-         into the `ui` directory beside the contexts root — here
-         `examples/ui`, the same derivation the build performs
-         (`src/context-view.ts`) and the installed types declare
-         (`src/install-context-types.ts`). */
-      "@ui/*": ["examples/ui/*"]
+      "@ui/*": [
+        "examples/ui/*"
+      ],
+      "tend": [
+        "./packages/tend/src/index.ts"
+      ],
+      "tend/terminals": [
+        "./packages/tend/src/terminals.ts"
+      ],
+      "tend/agents": [
+        "./packages/tend/src/agents.ts"
+      ],
+      "tend/kit": [
+        "./packages/kit/src/index.ts"
+      ],
+      "tend/testing": [
+        "./packages/tend/src/testing.ts"
+      ]
     }
   },
-  "include": ["**/*.ts", "**/*.tsx"]
+  "include": [
+    "**/*.ts",
+    "**/*.tsx"
+  ]
 }

@@ -1,0 +1,31 @@
+{
+  "$schema": "../../node_modules/@tauri-apps/cli/config.schema.json",
+  "version": "0.0.1",
+  "identifier": "dev.michiadas.tend.mobile",
+  "build": {
+    "beforeDevCommand": null,
+    "beforeBuildCommand": null,
+    "devUrl": null,
+    "frontendDist": "../../apps/mobile/bootstrap"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Tend",
+        "label": "main"
+      }
+    ],
+    "security": {
+      "csp": null
+    },
+    "withGlobalTauri": true
+  },
+  "bundle": {
+    "targets": "all",
+    "externalBin": null,
+    "resources": null,
+    "android": {
+      "versionCode": 1097
+    }
+  }
+}

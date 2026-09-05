@@ -1,0 +1,154 @@
+/**
+ * The S10 stream relay: a conversation hosted by one daemon, read through
+ * another. The reading daemon resolves the owner and pipes bytes whole —
+ * the hello, epoch, and revisions inside are the HOSTING daemon's.
+ */
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { mkdtempSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { createDaemonChannelClient } from "../transport/daemon-channel-client"
+import { startDaemonServer, type DaemonServer } from "../transport/daemon-server"
+import { openStateWriter, type StateWriter } from "../state/state-writer"
+import type { StateDocument } from "../state/state-document"
+import { createMachineFileStore } from "../machines/machine-files"
+import {
+  createConversationHost,
+  type ConversationHost,
+} from "./conversation-host"
+
+const FAKE_PI = new URL("../../../../tests/acceptance/agents/fake-pi.ts", import.meta.url)
+  .pathname
+
+const cleanups: { label: string; run: () => Promise<void> }[] = []
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) {
+    const timer = setTimeout(
+      () => console.error(`[proxy-test] slow teardown: ${cleanup.label}`),
+      2_000,
+    )
+    await cleanup.run()
+    clearTimeout(timer)
+  }
+}, 30_000)
+
+const hostingWorld = async (): Promise<{
+  socketPath: string
+  host: ConversationHost
+  writer: StateWriter
+  sessionId: string
+}> => {
+  const directory = mkdtempSync(join(tmpdir(), "tend-proxy-hosting-"))
+  const writer = await openStateWriter({ stateDirectory: directory })
+  cleanups.push({ label: "hosting writer", run: () => writer.close() })
+  await writer.write((document: StateDocument) => ({
+    ...document,
+    contexts: [
+      {
+        id: "workers",
+        title: "Workers",
+        updatedRevision: 0,
+        draw: null,
+        view: null,
+        pendingVersion: null,
+        conditions: [],
+        sessions: [],
+      },
+    ],
+  }))
+  const socketPath = join(directory, "hosting.sock")
+  const host = createConversationHost({
+    writer,
+    socketPath,
+    conversationsDirectory: join(directory, "conversations"),
+    files: createMachineFileStore({
+      machineId: "local",
+      directory: join(directory, "files"),
+    }),
+  })
+  cleanups.push({ label: "hosting host", run: () => host.stop() })
+  const server: DaemonServer = await startDaemonServer({
+    socketPath,
+    writer,
+    procedures: {},
+    conversations: host,
+  })
+  cleanups.push({ label: "hosting server", run: () => server.stop() })
+  const { id } = await host.spawnInto("workers", {
+    displayName: "Hosted far away",
+    program: {
+      id: "fake-pi",
+      command: ({ sessionFile }) => ({
+        executable: "bun",
+        args: [FAKE_PI, "--mode", "rpc", "--session", sessionFile],
+      }),
+    },
+    prompt: "hello from the other machine",
+  })
+  return { socketPath, host, writer, sessionId: id }
+}
+
+describe("the conversation stream relay (S10)", () => {
+  test("a remote session's stream pipes whole through the reading daemon", async () => {
+    const hosting = await hostingWorld()
+
+    const readingDirectory = mkdtempSync(join(tmpdir(), "tend-proxy-reading-"))
+    const readingWriter = await openStateWriter({
+      stateDirectory: readingDirectory,
+    })
+    cleanups.push({ label: "reading writer", run: () => readingWriter.close() })
+    const readingSocket = join(readingDirectory, "reading.sock")
+    const channel = createDaemonChannelClient({
+      socketPath: hosting.socketPath,
+      machineId: "brian@dev.internal",
+    })
+    const readingServer = await startDaemonServer({
+      socketPath: readingSocket,
+      writer: readingWriter,
+      procedures: {},
+      /* The sidecar resolves the owner from the merged snapshot; the relay
+         itself is what this test owns. */
+      conversationStreamProxy: (sessionId) =>
+        channel.openConversationStream(sessionId),
+    })
+    cleanups.push({ label: "reading server", run: () => readingServer.stop() })
+
+    const missing = await fetch(
+      "http://tend.local/v1/sessions/sess-nobody/conversation/stream",
+      { unix: readingSocket },
+    )
+    /* The relay reaches the hosting daemon, which owns the refusal. */
+    expect(missing.status).toBe(404)
+    await missing.arrayBuffer()
+
+    const response = await fetch(
+      `http://tend.local/v1/sessions/${hosting.sessionId}/conversation/stream`,
+      { unix: readingSocket },
+    )
+    expect(response.status).toBe(200)
+    const reader = response.body!.getReader()
+    const decoder = new TextDecoder()
+    let received = ""
+    const deadline = Date.now() + 8_000
+    while (
+      !received.includes("You said: hello from the other machine") &&
+      Date.now() < deadline
+    ) {
+      const next = await Promise.race([
+        reader.read(),
+        new Promise<"late">((resolve) => setTimeout(() => resolve("late"), 8_200)),
+      ])
+      if (next === "late" || next.done) break
+      received += decoder.decode(next.value, { stream: true })
+    }
+    await reader.cancel().catch(() => {})
+
+    /* The greeting is the HOSTING daemon's — epoch and all — and the settle
+       reconcile's authoritative snapshot crossed both sockets intact. */
+    expect(received).toContain('"type":"hello"')
+    expect(received).toContain('"epoch":1')
+    expect(received).toContain("You said: hello from the other machine")
+  }, 30_000)
+})

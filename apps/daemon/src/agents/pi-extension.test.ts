@@ -1,0 +1,1174 @@
+import { describe, expect, test } from "bun:test"
+import { mkdtemp, rmdir, unlink } from "node:fs/promises"
+import { join } from "node:path"
+
+import { resolve } from "node:path"
+
+import {
+  createTendPiExtension,
+  replayActionInvocation,
+  TEND_TOOL_NAME,
+  type PiCommandDefinition,
+  type PiExtensionApi,
+  type PiToolDefinition,
+  type TendPiWire,
+} from "./pi-extension"
+
+/** The one tool's commands — the palette's table of contents, spelled in the
+ *  description (never a schema enum, whose refusal names nothing). */
+const commandsOf = (tool: PiToolDefinition): string[] =>
+  tool.description
+    .split("\n")
+    .flatMap((line) => {
+      const match = /^- ([^:]+):/.exec(line)
+      return match === null ? [] : [match[1]!]
+    })
+
+/** The checkout's own `tend` (bun over src/cli-entry.ts): the real wrapper
+ *  path, end to end, against a fake daemon on a real socket. */
+const TEND_FROM_CHECKOUT = resolve(import.meta.dir, "../../../cli/bin/tend")
+
+type PiHandlers = {
+  session_start?: () => void | Promise<void>
+  session_shutdown?: () => void | Promise<void>
+}
+
+type PiCommandRegistration = PiCommandDefinition & { readonly name: string }
+
+const flush = async () => {
+  for (let index = 0; index < 12; index += 1) await Promise.resolve()
+}
+
+const fakeTimers = () => {
+  type Timer = {
+    readonly run: () => void
+    readonly delayMs: number
+    cleared: boolean
+    fired: boolean
+  }
+  const timers: Timer[] = []
+  return {
+    timers,
+    api: {
+      setTimeout: (run: () => void, delayMs: number) => {
+        const timer: Timer = { run, delayMs, cleared: false, fired: false }
+        timers.push(timer)
+        return timer
+      },
+      clearTimeout: (handle: unknown) => {
+        const timer = handle as Timer
+        timer.cleared = true
+      },
+    },
+    fireNext: () => {
+      const timer = timers.find(({ cleared, fired }) => !cleared && !fired)
+      if (timer === undefined) throw new Error("no retry timer is pending")
+      timer.fired = true
+      timer.run()
+      return timer.delayMs
+    },
+    pending: () =>
+      timers.filter(({ cleared, fired }) => !cleared && !fired),
+  }
+}
+
+const fakePi = (
+  handlers: PiHandlers,
+  registrations: PiToolDefinition[],
+  active: string[][],
+  commands: PiCommandRegistration[] = [],
+): PiExtensionApi => {
+  const tools = new Map<string, PiToolDefinition>()
+  return {
+    registerTool: (tool) => {
+      registrations.push(tool)
+      tools.set(tool.name, tool)
+    },
+    getAllTools: () => [
+      { name: "read" },
+      { name: "bash" },
+      ...[...tools].map(([name]) => ({ name })),
+    ],
+    getActiveTools: () => active.at(-1) ?? ["read", "bash"],
+    setActiveTools: (names) => active.push([...names]),
+    registerCommand: (name, command) => {
+      commands.push({ name, ...command })
+    },
+    on: (event, handler) => {
+      handlers[event] = handler
+    },
+  }
+}
+
+const rejectedMessage = async (promise: Promise<unknown>): Promise<string> => {
+  try {
+    await promise
+  } catch (error) {
+    expect(error).toBeInstanceOf(Error)
+    return (error as Error).message
+  }
+  throw new Error("expected the Pi tool call to reject")
+}
+
+const withDefaultWireTool = async (
+  run: (
+    tool: PiToolDefinition,
+    controls: {
+      reply(status: number, body: string): void
+      stopServer(): Promise<void>
+    },
+  ) => Promise<void>,
+) => {
+  const directory = await mkdtemp("/tmp/tend-pi-extension-")
+  const socketPath = join(directory, "tend.sock")
+  let response = { status: 200, body: "{}" }
+  let stopped = false
+  const server = Bun.serve({
+    unix: socketPath,
+    fetch: (request) => {
+      const path = new URL(request.url).pathname
+      if (path === "/v1/health") {
+        return Response.json({ status: "ready" })
+      }
+      if (path === "/v1/rpc/tools") {
+        return Response.json({
+          tools: [
+            {
+              name: "sessions.kill",
+              description: "Kill this session.",
+              input: { type: "object", additionalProperties: false },
+            },
+          ],
+        })
+      }
+      if (path === "/v1/rpc/sessions.kill") {
+        return new Response(response.body, {
+          status: response.status,
+          headers: { "content-type": "application/json" },
+        })
+      }
+      return new Response(null, { status: 404 })
+    },
+  })
+  const handlers: PiHandlers = {}
+  const registrations: PiToolDefinition[] = []
+  createTendPiExtension({
+    environment: {
+      TEND_SOCKET: socketPath,
+      TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+    },
+    tendExecutable: TEND_FROM_CHECKOUT,
+  })(fakePi(handlers, registrations, [["read"]]))
+
+  const stopServer = async () => {
+    if (stopped) return
+    stopped = true
+    await server.stop(true)
+  }
+
+  try {
+    await handlers.session_start?.()
+    expect(registrations).toHaveLength(1)
+    await run(registrations[0]!, {
+      reply: (status, body) => {
+        response = { status, body }
+      },
+      stopServer,
+    })
+  } finally {
+    await handlers.session_shutdown?.()
+    await stopServer()
+    await unlink(socketPath).catch(() => undefined)
+    await rmdir(directory)
+  }
+}
+
+describe("the shipped Pi program adapter", () => {
+  test("registers /reload as an in-place Pi resource reload", async () => {
+    const handlers: PiHandlers = {}
+    const commands: PiCommandRegistration[] = []
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => ({
+        listTools: async () => ({ tools: [] }),
+        invoke: async () => ({}),
+        watch: () => () => {},
+      }),
+    })(fakePi(handlers, [], [["read"]], commands))
+
+    expect(commands.map(({ name }) => name)).toContain("reload")
+    let reloads = 0
+    await commands.find(({ name }) => name === "reload")!.handler("", {
+      reload: async () => {
+        reloads += 1
+      },
+    })
+    expect(reloads).toBe(1)
+  })
+
+  test("reads the injected credential, registers the scoped schemas, and calls the exact procedure", async () => {
+    const token = "0123456789abcdef0123456789abcdef"
+    const calls: unknown[] = []
+    let watched: (() => void) | undefined
+    const descriptors = [
+      {
+        name: "sessions.kill",
+        description: "Kill this session.",
+        input: {
+          type: "object",
+          properties: {},
+          required: [],
+          additionalProperties: false,
+        },
+      },
+      {
+        name: "actions.workers.work",
+        description: "Do the assigned work.",
+        input: {
+          type: "object",
+          properties: { note: { type: "string" } },
+          required: ["note"],
+          additionalProperties: false,
+        },
+      },
+    ]
+    const wire: TendPiWire = {
+      listTools: async () => ({ tools: descriptors }),
+      invoke: async (name, input, invocationId) => {
+        calls.push({ name, input, invocationId })
+        return { accepted: true }
+      },
+      watch: (changed) => {
+        watched = changed
+        return () => {
+          watched = undefined
+        }
+      },
+    }
+    const credentials: unknown[] = []
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    const active = [["read", "bash"]]
+    const extension = createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: token,
+      },
+      connect: (credential) => {
+        credentials.push(credential)
+        return wire
+      },
+    })
+
+    extension(fakePi(handlers, registrations, active))
+    await handlers.session_start?.()
+
+    expect(credentials).toEqual([
+      { socketPath: "/tmp/tend.sock", token },
+    ])
+    expect(watched).toBeDefined()
+    /* One tool, every catalogue entry a command, each command's own input
+       schema spelled beside it. */
+    expect(registrations.map(({ name, label }) => [name, label])).toEqual([
+      [TEND_TOOL_NAME, TEND_TOOL_NAME],
+    ])
+    expect(commandsOf(registrations[0]!)).toEqual(
+      descriptors.map(({ name }) => name),
+    )
+    expect(registrations[0]!.parameters).toMatchObject({
+      type: "object",
+      required: ["command"],
+      additionalProperties: false,
+    })
+    for (const descriptor of descriptors) {
+      expect(registrations[0]!.description).toContain(
+        `- ${descriptor.name}: ${descriptor.description} Input schema: ${JSON.stringify(descriptor.input)}`,
+      )
+    }
+    expect(active.at(-1)).toEqual(["read", "bash", TEND_TOOL_NAME])
+
+    const result = await registrations[0]!.execute(
+      "pi-call-7",
+      { command: "actions.workers.work", input: { note: "ship it" } },
+      undefined,
+    )
+    expect(calls).toEqual([
+      {
+        name: "actions.workers.work",
+        input: { note: "ship it" },
+        invocationId: "pi-call-7",
+      },
+    ])
+    expect(result).toEqual({
+      content: [{ type: "text", text: JSON.stringify({ accepted: true }) }],
+      details: { accepted: true },
+    })
+    expect(JSON.stringify({ registrations, result })).not.toContain(token)
+
+    await handlers.session_shutdown?.()
+    expect(watched).toBeUndefined()
+  })
+
+  test("surfaces an exact speakable daemon refusal from an invoke", async () => {
+    await withDefaultWireTool(async (tool, { reply }) => {
+      reply(
+        400,
+        JSON.stringify({
+          error: { message: "The worker model route is invalid." },
+        }),
+      )
+
+      expect(
+        await rejectedMessage(
+          tool.execute("pi-refusal-1", { command: "sessions.kill" }, undefined),
+        ),
+      ).toBe("The worker model route is invalid.")
+    })
+  })
+
+  test("an obsolete self-kill guess teaches the durable archive path", async () => {
+    const asked: string[] = []
+    const wire: TendPiWire = {
+      listTools: async () => ({
+        tools: [
+          {
+            name: "sessions.archive",
+            description: "Archive this session and preserve its record.",
+            input: { type: "object", additionalProperties: false },
+          },
+          {
+            name: "sessions.send",
+            description: "Send mail to another session.",
+            input: { type: "object", additionalProperties: false },
+          },
+        ],
+      }),
+      invoke: async (name) => {
+        asked.push(name)
+        throw Object.assign(new Error("not in reach"), {
+          name: "TendPiRefusal",
+        })
+      },
+      watch: () => () => {},
+    }
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+    })(fakePi(handlers, registrations, [["read"]]))
+    await handlers.session_start?.()
+
+    expect(
+      await rejectedMessage(
+        registrations[0]!.execute(
+          "obsolete-self-kill",
+          { command: "sessions.kill", input: {} },
+          undefined,
+        ),
+      ),
+    ).toBe(
+      'No command "sessions.kill" in this session\'s catalogue. To finish without discarding its record, call sessions.archive with {}. To wake another resting session, send it mail with sessions.send.',
+    )
+    expect(asked).toEqual(["sessions.kill"])
+  })
+
+  test("keeps malformed daemon refusal bodies opaque", async () => {
+    await withDefaultWireTool(async (tool, { reply }) => {
+      const malformed = [
+        "not JSON",
+        JSON.stringify({
+          error: { message: "hostile detail", secret: "must not cross" },
+        }),
+        JSON.stringify({ error: { message: "x".repeat(513) } }),
+        JSON.stringify({ error: { message: "invalid\nroute" } }),
+      ]
+
+      for (const [index, body] of malformed.entries()) {
+        reply(400, body)
+        expect(
+          await rejectedMessage(
+            tool.execute(
+              `pi-malformed-${index}`,
+              { command: "sessions.kill" },
+              undefined,
+            ),
+          ),
+        ).toBe("Tend's agent tools are unavailable.")
+      }
+    })
+  })
+
+  test("keeps server and network failures opaque", async () => {
+    await withDefaultWireTool(async (tool, { reply, stopServer }) => {
+      reply(
+        500,
+        JSON.stringify({
+          error: { message: "The worker model route is invalid." },
+        }),
+      )
+      expect(
+        await rejectedMessage(
+          tool.execute("pi-server-failure", { command: "sessions.kill" }, undefined),
+        ),
+      ).toBe("Tend's agent tools are unavailable.")
+
+      await stopServer()
+      expect(
+        await rejectedMessage(
+          tool.execute("pi-network-failure", { command: "sessions.kill" }, undefined),
+        ),
+      ).toBe("Tend's agent tools are unavailable.")
+    })
+  })
+
+  test("the wrapper is the CLI: a call through the real \`tend\` reaches the daemon with its credential and replay key", async () => {
+    await withDefaultWireTool(async (tool, { reply }) => {
+      reply(200, JSON.stringify({ killed: true }))
+      const result = await tool.execute(
+        "pi-call-9",
+        { command: "sessions.kill", input: {} },
+        undefined,
+      )
+      expect(result.details).toEqual({ killed: true })
+      expect(commandsOf(tool)).toEqual(["sessions.kill"])
+    })
+  })
+
+  test("an action replays a lost acknowledgement with the same invocation id", async () => {
+    const invocationId = "pi-delegate-1"
+    const calls: string[] = []
+    const delays: number[] = []
+    const retryable = new Error("acknowledgement lost")
+    const result = await replayActionInvocation(
+      "actions.workers.delegate",
+      undefined,
+      async () => {
+        calls.push(invocationId)
+        if (calls.length === 1) throw retryable
+        return { status: "accepted", slot: "slot-1" }
+      },
+      {
+        retryable: (error) => error === retryable,
+        wait: async (delayMs) => {
+          delays.push(delayMs)
+        },
+      },
+    )
+
+    expect(result).toEqual({ status: "accepted", slot: "slot-1" })
+    expect(calls).toEqual([invocationId, invocationId])
+    expect(delays).toEqual([250])
+  })
+
+  test("a command outside the session's reach is the daemon's refusal, never the tool's acceptance", async () => {
+    const descriptors = [
+      {
+        name: "actions.workers.work",
+        description: "Do the assigned work.",
+        input: { type: "object", additionalProperties: false },
+      },
+    ]
+    const asked: string[] = []
+    const wire: TendPiWire = {
+      listTools: async () => ({ tools: descriptors }),
+      invoke: async (name) => {
+        asked.push(name)
+        /* What the daemon says to a credential that cannot reach a
+           procedure (\`agentMayCall\`), verbatim. */
+        throw Object.assign(
+          new Error("The Tend session credential cannot reach that procedure."),
+          { name: "TendPiRefusal" },
+        )
+      },
+      watch: () => () => {},
+    }
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+    })(fakePi(handlers, registrations, [["read"]]))
+    await handlers.session_start?.()
+
+    const tool = registrations[0]!
+    expect(commandsOf(tool)).toEqual(["actions.workers.work"])
+    expect(
+      (tool.parameters as { properties: { command: Record<string, unknown> } })
+        .properties.command.enum,
+    ).toBeUndefined()
+    expect(
+      (tool.parameters as { properties: { command: { description: string } } })
+        .properties.command.description,
+    ).toContain("actions.workers.work")
+    /* The tool passes the ask through — it holds no permission of its own.
+       Once the daemon has said no to a command the catalogue never listed,
+       the sentence the model hears is the catalogue. */
+    expect(
+      await rejectedMessage(
+        tool.execute("pi-reach-1", { command: "sessions.spawn", input: {} }, undefined),
+      ),
+    ).toBe(
+      'No command "sessions.spawn" in this session\'s catalogue. The commands are: actions.workers.work.',
+    )
+    expect(asked).toEqual(["sessions.spawn"])
+    /* A listed command's refusal stays the daemon's own. */
+    expect(
+      await rejectedMessage(
+        tool.execute("pi-reach-1b", { command: "actions.workers.work", input: {} }, undefined),
+      ),
+    ).toBe("Tend's agent tools are unavailable.")
+    expect(
+      await rejectedMessage(tool.execute("pi-reach-2", {}, undefined)),
+    ).toBe("The tend tool needs a command.")
+    expect(
+      await rejectedMessage(
+        tool.execute("pi-reach-3", { command: "actions.workers.work", input: 4 }, undefined),
+      ),
+    ).toBe("The tend tool's input must be an object.")
+  })
+
+  test("a stream revision replaces the active owned tools after a move", async () => {
+    let descriptors = [
+      {
+        name: "sessions.kill",
+        description: "Kill this session.",
+        input: { type: "object", additionalProperties: false },
+      },
+      {
+        name: "actions.workers.work",
+        description: "Work here.",
+        input: { type: "object", additionalProperties: false },
+      },
+    ]
+    let changed: (() => void) | undefined
+    const wire: TendPiWire = {
+      listTools: async () => ({ tools: descriptors }),
+      invoke: async () => ({}),
+      watch: (onChange) => {
+        changed = onChange
+        return () => {}
+      },
+    }
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    const active = [["read"]]
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+    })(fakePi(handlers, registrations, active))
+    await handlers.session_start?.()
+
+    descriptors = [
+      descriptors[0]!,
+      {
+        name: "sessions.draw",
+        description: "Draw this session's card.",
+        input: { type: "object", additionalProperties: false },
+      },
+      {
+        name: "actions.reviewers.review",
+        description: "Review here.",
+        input: { type: "object", additionalProperties: false },
+      },
+    ]
+    changed?.()
+    await flush()
+
+    expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
+    /* The surface changed, so the one tool was registered again — with the
+       new commands and without the old context's. */
+    expect(registrations).toHaveLength(2)
+    expect(commandsOf(registrations.at(-1)!)).toEqual([
+      "sessions.kill",
+      "sessions.draw",
+      "actions.reviewers.review",
+    ])
+  })
+
+  test("a successful action does not resolve before its current scoped tools are visible", async () => {
+    let descriptors = [
+      {
+        name: "actions.intake.advance",
+        description: "Advance from Intake.",
+        input: { type: "object", additionalProperties: false },
+      },
+    ]
+    let listCalls = 0
+    const wire: TendPiWire = {
+      listTools: async () => {
+        listCalls += 1
+        return { tools: descriptors }
+      },
+      invoke: async () => {
+        descriptors = [
+          {
+            name: "actions.inspect.advance",
+            description: "Advance from Inspect.",
+            input: { type: "object", additionalProperties: false },
+          },
+        ]
+        return {}
+      },
+      watch: () => () => {},
+    }
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    const active = [["read"]]
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+    })(fakePi(handlers, registrations, active))
+    await handlers.session_start?.()
+
+    expect(commandsOf(registrations[0]!)).toEqual(["actions.intake.advance"])
+    await registrations[0]!.execute(
+      "move-alpha",
+      { command: "actions.intake.advance" },
+      undefined,
+    )
+
+    expect(listCalls).toBe(2)
+    expect(commandsOf(registrations.at(-1)!)).toEqual(["actions.inspect.advance"])
+    expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
+  })
+
+  test("coalesces stream revisions while a tool refresh is in flight", async () => {
+    let descriptors = [
+      {
+        name: "sessions.kill",
+        description: "Kill this session.",
+        input: { type: "object", additionalProperties: false },
+      },
+      {
+        name: "actions.workers.work",
+        description: "Work here.",
+        input: { type: "object", additionalProperties: false },
+      },
+    ]
+    let changed: (() => void) | undefined
+    let releaseRefresh: (() => void) | undefined
+    const heldRefresh = new Promise<void>((resolve) => {
+      releaseRefresh = resolve
+    })
+    let listCalls = 0
+    const wire: TendPiWire = {
+      listTools: async () => {
+        listCalls += 1
+        if (listCalls === 2) await heldRefresh
+        return { tools: descriptors }
+      },
+      invoke: async () => ({}),
+      watch: (onChange) => {
+        changed = onChange
+        return () => {}
+      },
+    }
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+    })(fakePi(handlers, registrations, [["read"]]))
+    await handlers.session_start?.()
+
+    descriptors = [
+      descriptors[0]!,
+      {
+        name: "actions.reviewers.review",
+        description: "Review here.",
+        input: { type: "object", additionalProperties: false },
+      },
+    ]
+    changed?.()
+    await flush()
+    expect(listCalls).toBe(2)
+    for (let index = 0; index < 20; index += 1) changed?.()
+    releaseRefresh?.()
+    await Bun.sleep(0)
+    await flush()
+
+    expect(listCalls).toBe(3)
+    /* Twenty revisions, one refresh: the tool was re-registered once. */
+    expect(registrations).toHaveLength(2)
+    expect(commandsOf(registrations.at(-1)!)).toEqual([
+      "sessions.kill",
+      "actions.reviewers.review",
+    ])
+  })
+
+  test("a transient move refresh failure keeps the standing surface up and retries to the new one", async () => {
+    let descriptors = [
+      {
+        name: "sessions.kill",
+        description: "Kill this session.",
+        input: { type: "object", additionalProperties: false },
+      },
+      {
+        name: "actions.workers.work",
+        description: "Work here.",
+        input: { type: "object", additionalProperties: false },
+      },
+    ]
+    let changed: (() => void) | undefined
+    let listCalls = 0
+    const wire: TendPiWire = {
+      listTools: async () => {
+        listCalls += 1
+        if (listCalls === 2) throw new Error("transient move refresh")
+        return { tools: descriptors }
+      },
+      invoke: async () => ({}),
+      watch: (onChange) => {
+        changed = onChange
+        return () => {}
+      },
+    }
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    const active = [["read"]]
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+    })(fakePi(handlers, registrations, active))
+    await handlers.session_start?.()
+
+    descriptors = [
+      descriptors[0]!,
+      {
+        name: "actions.reviewers.review",
+        description: "Review here.",
+        input: { type: "object", additionalProperties: false },
+      },
+    ]
+    changed?.()
+    await flush()
+
+    /* The failed read took nothing away: the old palette stands until the
+       new one is read, because the daemon — not the palette — scopes calls. */
+    expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
+    expect(commandsOf(registrations.at(-1)!)).toEqual([
+      "sessions.kill",
+      "actions.workers.work",
+    ])
+    const deadline = Date.now() + 1_000
+    while (listCalls < 3 && Date.now() < deadline) await Bun.sleep(10)
+    expect(listCalls).toBe(3)
+    await flush()
+    expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
+    expect(commandsOf(registrations.at(-1)!)).toEqual([
+      "sessions.kill",
+      "actions.reviewers.review",
+    ])
+    await handlers.session_shutdown?.()
+  })
+
+  test("a board revision never takes the tool away while the catalogue is re-read", async () => {
+    const descriptors = [
+      {
+        name: "actions.prs.report",
+        description: "Report the pass.",
+        input: { type: "object", additionalProperties: false },
+      },
+    ]
+    let changed: (() => void) | undefined
+    let releaseRefresh: (() => void) | undefined
+    const heldRefresh = new Promise<void>((resolve) => {
+      releaseRefresh = resolve
+    })
+    let listCalls = 0
+    const invoked: string[] = []
+    const wire: TendPiWire = {
+      listTools: async () => {
+        listCalls += 1
+        if (listCalls === 2) await heldRefresh
+        return { tools: descriptors }
+      },
+      invoke: async (name) => {
+        invoked.push(name)
+        return { ok: true }
+      },
+      watch: (onChange) => {
+        changed = onChange
+        return () => {}
+      },
+    }
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    const active = [["read"]]
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+    })(fakePi(handlers, registrations, active))
+    await handlers.session_start?.()
+    const activations = active.length
+
+    /* The board redrew; the `tend tools` read is in flight. */
+    changed?.()
+    await flush()
+    expect(listCalls).toBe(2)
+    expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
+    expect(active.length).toBe(activations)
+
+    /* The agent's call in that window lands; its answer waits for the
+       palette read already in flight, as any action's does. */
+    const pending = registrations[0]!.execute(
+      "pi-mid-refresh",
+      { command: "actions.prs.report", input: {} },
+      undefined,
+    )
+    await flush()
+    expect(invoked).toEqual(["actions.prs.report"])
+
+    releaseRefresh?.()
+    const result = await pending
+    expect(result.details).toEqual({ ok: true })
+    await flush()
+    expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
+    expect(registrations).toHaveLength(1)
+    await handlers.session_shutdown?.()
+  })
+
+  test("repeated refresh failures use one capped backoff timer and coalesce bursts", async () => {
+    const clock = fakeTimers()
+    let changed: (() => void) | undefined
+    let listCalls = 0
+    let concurrent = 0
+    let maximumConcurrent = 0
+    let failRefresh = true
+    const descriptors = [
+      {
+        name: "actions.reviewers.review",
+        description: "Review here.",
+        input: { type: "object", additionalProperties: false },
+      },
+    ]
+    const wire: TendPiWire = {
+      listTools: async () => {
+        listCalls += 1
+        concurrent += 1
+        maximumConcurrent = Math.max(maximumConcurrent, concurrent)
+        try {
+          if (listCalls > 1 && failRefresh) {
+            throw new Error("still transient")
+          }
+          return { tools: descriptors }
+        } finally {
+          concurrent -= 1
+        }
+      },
+      invoke: async () => ({}),
+      watch: (onChange) => {
+        changed = onChange
+        return () => {}
+      },
+    }
+    const handlers: PiHandlers = {}
+    const active = [["read", "bash"]]
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+      timers: clock.api,
+    })(fakePi(handlers, [], active))
+    await handlers.session_start?.()
+
+    changed?.()
+    await flush()
+    /* Failing reads never take the standing tool away. */
+    expect(active.at(-1)).toEqual(["read", "bash", TEND_TOOL_NAME])
+    expect(listCalls).toBe(2)
+    expect(clock.pending()).toHaveLength(1)
+    for (let index = 0; index < 20; index += 1) changed?.()
+    expect(listCalls).toBe(2)
+    expect(clock.pending()).toHaveLength(1)
+
+    const delays: number[] = []
+    for (const expected of [250, 500, 1_000, 2_000, 4_000, 5_000]) {
+      delays.push(clock.fireNext())
+      await flush()
+      expect(clock.pending()).toHaveLength(1)
+      expect(clock.pending()[0]!.delayMs).toBe(
+        Math.min(expected * 2, 5_000),
+      )
+    }
+    failRefresh = false
+    delays.push(clock.fireNext())
+    await flush()
+
+    expect(delays).toEqual([250, 500, 1_000, 2_000, 4_000, 5_000, 5_000])
+    expect(maximumConcurrent).toBe(1)
+    expect(clock.pending()).toEqual([])
+    expect(active.at(-1)).toEqual(["read", "bash", TEND_TOOL_NAME])
+
+    failRefresh = true
+    changed?.()
+    await flush()
+    expect(clock.pending()[0]!.delayMs).toBe(250)
+    await handlers.session_shutdown?.()
+    expect(clock.pending()).toEqual([])
+  })
+
+  test("shutdown aborts an in-flight refresh and cancels its retry ownership", async () => {
+    const clock = fakeTimers()
+    let changed: (() => void) | undefined
+    let refreshSignal: AbortSignal | undefined
+    let listCalls = 0
+    let stoppedWatching = false
+    const wire: TendPiWire = {
+      listTools: (signal) => {
+        listCalls += 1
+        if (listCalls === 1) {
+          return Promise.resolve({
+            tools: [
+              {
+                name: "actions.workers.work",
+                description: "Work here.",
+                input: { type: "object", additionalProperties: false },
+              },
+            ],
+          })
+        }
+        refreshSignal = signal
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => reject(new Error("refresh aborted")),
+            { once: true },
+          )
+        })
+      },
+      invoke: async () => ({}),
+      watch: (onChange) => {
+        changed = onChange
+        return () => {
+          stoppedWatching = true
+        }
+      },
+    }
+    const handlers: PiHandlers = {}
+    const active = [["read"]]
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+      timers: clock.api,
+    })(fakePi(handlers, [], active))
+    await handlers.session_start?.()
+
+    changed?.()
+    await flush()
+    expect(refreshSignal).toBeInstanceOf(AbortSignal)
+    expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
+    await handlers.session_shutdown?.()
+    await flush()
+
+    expect(refreshSignal?.aborted).toBe(true)
+    expect(stoppedWatching).toBe(true)
+    expect(clock.pending()).toEqual([])
+    expect(listCalls).toBe(2)
+    expect(active.at(-1)).toEqual(["read"])
+  })
+
+  test("a refresh that settles after shutdown cannot register tools", async () => {
+    let releaseTools: (() => void) | undefined
+    const toolsReady = new Promise<void>((resolve) => {
+      releaseTools = resolve
+    })
+    const wire: TendPiWire = {
+      listTools: async () => {
+        await toolsReady
+        return {
+          tools: [
+            {
+              name: "sessions.kill",
+              description: "Kill this session.",
+              input: { type: "object", additionalProperties: false },
+            },
+          ],
+        }
+      },
+      invoke: async () => ({}),
+      watch: () => () => {},
+    }
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+    })(fakePi(handlers, registrations, [["read"]]))
+
+    const starting = handlers.session_start?.()
+    await flush()
+    await handlers.session_shutdown?.()
+    releaseTools?.()
+    await starting
+
+    expect(registrations).toEqual([])
+  })
+
+  test("restart aborts the old connection and ignores its stale discovery settlement", async () => {
+    let releaseOld: (() => void) | undefined
+    let oldSignal: AbortSignal | undefined
+    const oldReady = new Promise<void>((resolve) => {
+      releaseOld = resolve
+    })
+    const oldWire: TendPiWire = {
+      listTools: async (signal) => {
+        oldSignal = signal
+        await oldReady
+        return {
+          tools: [
+            {
+              name: "actions.workers.work",
+              description: "Stale work.",
+              input: { type: "object", additionalProperties: false },
+            },
+          ],
+        }
+      },
+      invoke: async () => ({}),
+      watch: () => () => {},
+    }
+    const newWire: TendPiWire = {
+      listTools: async () => ({
+        tools: [
+          {
+            name: "actions.reviewers.review",
+            description: "Current review.",
+            input: { type: "object", additionalProperties: false },
+          },
+        ],
+      }),
+      invoke: async () => ({}),
+      watch: () => () => {},
+    }
+    let connections = 0
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    const active = [["read"]]
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => (connections++ === 0 ? oldWire : newWire),
+    })(fakePi(handlers, registrations, active))
+
+    const firstStart = handlers.session_start?.()
+    await flush()
+    await handlers.session_start?.()
+    expect(oldSignal?.aborted).toBe(true)
+    expect(active.at(-1)).toEqual(["read", TEND_TOOL_NAME])
+
+    releaseOld?.()
+    await firstStart
+    expect(registrations.map(({ name }) => name)).toEqual([TEND_TOOL_NAME])
+    expect(commandsOf(registrations[0]!)).toEqual(["actions.reviewers.review"])
+    await handlers.session_shutdown?.()
+  })
+
+  test("shutdown aborts an owned discovery request and settles session_start", async () => {
+    let observedSignal: AbortSignal | undefined
+    let releaseWithoutAbort: (() => void) | undefined
+    let aborted = false
+    const wire: TendPiWire = {
+      listTools: (signal) =>
+        new Promise((resolve, reject) => {
+          observedSignal = signal
+          releaseWithoutAbort = () => resolve({ tools: [] })
+          signal?.addEventListener(
+            "abort",
+            () => {
+              aborted = true
+              reject(new Error("injected discovery aborted"))
+            },
+            { once: true },
+          )
+        }),
+      invoke: async () => ({}),
+      watch: () => () => {},
+    }
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+    })(fakePi(handlers, registrations, [["read"]]))
+
+    const starting = handlers.session_start?.()
+    await flush()
+    try {
+      expect(observedSignal).toBeInstanceOf(AbortSignal)
+      expect(observedSignal?.aborted).toBe(false)
+      await handlers.session_shutdown?.()
+      await starting
+      expect(aborted).toBe(true)
+      expect(observedSignal?.aborted).toBe(true)
+      expect(registrations).toEqual([])
+    } finally {
+      releaseWithoutAbort?.()
+      await starting?.catch(() => {})
+    }
+  })
+
+  test("malformed credential environments fail without disclosing their values", async () => {
+    const secret = "not-a-valid-secret"
+    const handlers: PiHandlers = {}
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "relative.sock",
+        TEND_SESSION_TOKEN: secret,
+      },
+      connect: () => {
+        throw new Error("must not connect")
+      },
+    })(fakePi(handlers, [], [["read"]]))
+
+    let refusal: unknown
+    try {
+      await handlers.session_start?.()
+    } catch (error) {
+      refusal = error
+    }
+    expect(refusal).toBeInstanceOf(Error)
+    expect((refusal as Error).message).toBe(
+      "Tend's agent tools are unavailable.",
+    )
+    expect(String(refusal)).not.toContain(secret)
+  })
+})

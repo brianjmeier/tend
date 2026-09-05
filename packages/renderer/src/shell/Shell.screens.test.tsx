@@ -1,0 +1,284 @@
+/**
+ * ONE code path across the screens (h7, ledger 178): the same TendApp at
+ * 390px is the phone — the sidebar as the Home screen, a row opens the
+ * page with its bar and ‹ ›, the back chevron walks the pane's trail and
+ * lands on Home; at 820px the tablet's portrait — one pane, the sidebar
+ * a slide-over behind its handle; at 1180px the compact desktop folds the
+ * sidebar to the rail while a session pane is open (T1). And the trail
+ * itself (page 5 G21): ‹ › in the strip, ⌘[ ⌘], persisted with the tree.
+ */
+
+import "../../test-support/test-dom"
+import { setScreenWidth } from "../../test-support/test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, render, waitFor, within, type RenderResult } from "@testing-library/react"
+
+import { TendApp } from "../app/App"
+import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"
+import { createFakeTendClient, type TendAttachmentPort, type TendBoardContext, type TendBoardSession, type TendClientState } from "../../../protocol/src/client"
+
+afterEach(cleanup)
+afterEach(() => {
+  window.localStorage.clear()
+  reloadBoardPreferences()
+  setScreenWidth(1440)
+  delete document.documentElement.dataset.shell
+})
+
+const session = (id: string, displayName: string): TendBoardSession => ({
+  id,
+  displayName,
+  alive: true,
+  machine: "dev-brian",
+  terminal: "zellij",
+  mail: { revision: 0, count: 0 },
+  card: { context: null, agent: null },
+  conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
+})
+
+const context = (id: string, title: string, sessions: readonly TendBoardSession[] = []): TendBoardContext => ({
+  id,
+  title,
+  updatedRevision: 0,
+  draw: null,
+  view: null,
+  pendingVersion: null,
+  sessions,
+  frame: null,
+})
+
+const world = (): TendClientState => ({
+  status: "ready",
+  settings: { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" },
+  snapshot: {
+    revision: 1,
+    contexts: [context("workers", "Workers", [session("w1", "Extract Sprint"), session("w2", "Assess Deadline")]), context("planner", "Planner")],
+    machinePins: [{ contextId: "workers", pinned: "dev-brian", declared: "dev-brian" }],
+  },
+})
+
+const leftAs = (workspace: unknown) => {
+  window.localStorage.setItem("tend.board", JSON.stringify({ workspace }))
+  reloadBoardPreferences()
+}
+
+const mount = () => render(<TendApp client={createFakeTendClient(world())} />)
+const home = (view: RenderResult) => view.container.querySelector("[data-phone-home]")
+const header = (view: RenderResult) => view.container.querySelector("[data-page-header]") as HTMLElement
+const back = (view: RenderResult) => within(header(view)).getByRole("button", { name: "Back" })
+const forward = (view: RenderResult) => within(header(view)).getByRole("button", { name: "Forward" })
+/* The sidebar's row (the first in DOM order; a page's kit Row is a button too). */
+const rowOf = (view: RenderResult, name: string) => view.getAllByRole("button", { name: new RegExp(`^${name}( |$)`) })[0]!
+
+describe("the phone (390px)", () => {
+  test("Home is the sidebar as a screen; a row opens the page under its bar with ‹ ›; ‹ walks back and lands on Home", () => {
+    setScreenWidth(390)
+    const view = mount()
+    expect(home(view)).not.toBeNull()
+    expect(view.container.querySelector("[data-pane-path]")).toBeNull()
+    /* 44px rows with chevrons; the bar's archive and settings. */
+    expect(rowOf(view, "Extract Sprint").className).toContain("h-11")
+    expect(view.getByRole("button", { name: "Archive" })).toBeDefined()
+
+    fireEvent.click(rowOf(view, "Extract Sprint"))
+    expect(home(view)).toBeNull()
+    /* No strip on the phone: the header is the bar, with the trail. */
+    expect(view.container.querySelector("[data-pane-strip]")).toBeNull()
+    expect(header(view).textContent).toContain("Extract Sprint")
+    expect(back(view).getAttribute("title")).toBe("Home · ⌘[")
+    expect((forward(view) as HTMLButtonElement).disabled).toBe(true)
+
+    fireEvent.click(back(view))
+    expect(home(view)).not.toBeNull()
+    /* Home is the stack's base: a second page opened from Home walks back
+       to Home, never to the page before it. */
+    fireEvent.click(rowOf(view, "Assess Deadline"))
+    expect(back(view).getAttribute("title")).toBe("Home · ⌘[")
+    fireEvent.click(back(view))
+    expect(home(view)).not.toBeNull()
+    /* The bar's search press opens the Home PAGE (rulings 4, G19-C). */
+    fireEvent.click(view.getByRole("button", { name: "Jump to…" }))
+    expect(view.container.querySelector("[data-home-page]")).not.toBeNull()
+    expect(view.getByRole("combobox", { name: "Jump to" })).toBeDefined()
+  })
+
+  test("every open is in place: no split press, one pane, and the pane's ⋯ is a sheet", () => {
+    setScreenWidth(390)
+    const view = mount()
+    fireEvent.click(rowOf(view, "Extract Sprint"))
+    fireEvent.click(back(view))
+    fireEvent.click(rowOf(view, "Assess Deadline"))
+    const tree = readBoardPreferences().workspace?.tree
+    expect(tree?.kind).toBe("tile")
+    expect(view.queryByRole("button", { name: "Split right" })).toBeNull()
+    fireEvent.click(within(header(view)).getByRole("button", { name: "More" }))
+    expect(document.querySelector("[data-menu-sheet]")).not.toBeNull()
+  })
+})
+
+describe("the tablet's portrait (820px)", () => {
+  test("the installed mobile shell keeps the stage and slide-over below iOS's status bar", () => {
+    document.documentElement.dataset.shell = "mobile"
+    setScreenWidth(820)
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = mount()
+
+    const shell = view.container.querySelector("[data-shell]") as HTMLElement
+    expect(shell.className).toContain("pt-[env(safe-area-inset-top)]")
+    fireEvent.click(view.getByRole("button", { name: "Sidebar" }))
+    expect(view.getByRole("complementary", { name: "Sidebar" }).className).toContain(
+      "top-[env(safe-area-inset-top)]",
+    )
+  })
+
+  test("one pane with its strip; the sidebar slides over from its handle and closes on a row", () => {
+    setScreenWidth(820)
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = mount()
+    expect(view.container.querySelector("[data-pane-strip]")).not.toBeNull()
+    expect(view.queryByRole("complementary", { name: "Sidebar" })?.tagName).toBeUndefined()
+    fireEvent.click(view.getByRole("button", { name: "Sidebar" }))
+    const sidebar = view.getByRole("complementary", { name: "Sidebar" })
+    expect(sidebar.getAttribute("data-slide-over")).toBe("")
+    fireEvent.click(within(sidebar).getByRole("button", { name: /^Extract Sprint/ }))
+    expect(view.queryByRole("complementary", { name: "Sidebar" })?.tagName).toBeUndefined()
+    expect(readBoardPreferences().workspace?.active).toBe("s:w1")
+  })
+})
+
+describe("the compact desktop (1180px)", () => {
+  test("the sidebar folds to the rail as soon as a session pane opens (T1)", () => {
+    setScreenWidth(1180)
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = mount()
+    expect(view.getByRole("complementary", { name: "Sidebar" }).getAttribute("data-rail")).toBeNull()
+    fireEvent.click(view.getAllByRole("button", { name: /^Extract Sprint/ })[0]!)
+    expect(view.getByRole("complementary", { name: "Sidebar" }).getAttribute("data-rail")).toBe("")
+  })
+})
+
+describe("the pane's trail (G21)", () => {
+  test("‹ › in the strip walk what the pane showed; ⌘[ ⌘] too; the trail persists with the tree", () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = mount()
+    const strip = () => view.container.querySelector("[data-pane-strip]") as HTMLElement
+    const stripBack = () => within(strip()).getByRole("button", { name: "Back" }) as HTMLButtonElement
+    const stripForward = () => within(strip()).getByRole("button", { name: "Forward" }) as HTMLButtonElement
+    expect(stripBack().disabled).toBe(true)
+
+    fireEvent.click(view.getAllByRole("button", { name: /^Extract Sprint/ })[0]!)
+    fireEvent.click(view.getAllByRole("button", { name: /^Assess Deadline/ })[0]!)
+    /* The trail: a session replaced the session before it — the trail keeps both. */
+    expect(stripBack().disabled).toBe(false)
+    expect(stripBack().getAttribute("title")).toBe("Extract Sprint · ⌘[")
+    fireEvent.click(stripBack())
+    expect(readBoardPreferences().workspace?.active).toBe("s:w1")
+    expect(stripForward().getAttribute("title")).toBe("Assess Deadline · ⌘]")
+    fireEvent.keyDown(window, { key: "]", metaKey: true })
+    expect(readBoardPreferences().workspace?.active).toBe("s:w2")
+    fireEvent.keyDown(window, { key: "[", metaKey: true })
+    fireEvent.keyDown(window, { key: "[", metaKey: true })
+    expect(readBoardPreferences().workspace?.active).toBe("workers")
+    expect(stripBack().disabled).toBe(true)
+    const tree = readBoardPreferences().workspace?.tree
+    expect(tree?.kind === "tile" ? tree.history : null).toEqual({ entries: ["workers", "s:w1", "s:w2"], at: 0 })
+  })
+})
+
+/* The browser's own event class (happy-dom refuses bun's global Event). */
+const popstate = (state: unknown): Event => Object.assign(new window.Event("popstate"), { state })
+
+describe("the phone's mirrors and budgets (slice 5 review, ledger 243 / 247 / 252 / 257)", () => {
+  test("every step is pushed into the browser's history with the shell's stamp; a pop walks the trail back to Home", async () => {
+    setScreenWidth(390)
+    const pushed: unknown[] = []
+    /* happy-dom's history methods are accessor-defined: a plain assignment
+       is swallowed, so the spy is defined onto the object. */
+    const prototype = Object.getPrototypeOf(window.history) as Record<string, unknown>
+    const original = Object.getOwnPropertyDescriptor(prototype, "pushState")
+    Object.defineProperty(prototype, "pushState", { configurable: true, writable: true, value: (state: unknown) => void pushed.push(state) })
+    try {
+      const view = mount()
+      fireEvent.click(rowOf(view, "Extract Sprint"))
+      expect(pushed).toHaveLength(1)
+      const first = pushed[0] as { readonly tend: number; readonly shell: string }
+      expect(first.tend).toBe(1)
+      expect(typeof first.shell).toBe("string")
+      /* The browser went back one entry (index 0): the shell lands on Home. */
+      window.dispatchEvent(popstate({ tend: 0, shell: first.shell }))
+      await waitFor(() => expect(home(view)).not.toBeNull())
+      /* A pop carrying another shell's stamp reads as the trail's start. */
+      fireEvent.click(rowOf(view, "Assess Deadline"))
+      expect(pushed).toHaveLength(2)
+      window.dispatchEvent(popstate({ tend: 7, shell: "someone-else" }))
+      await waitFor(() => expect(home(view)).not.toBeNull())
+    } finally {
+      if (original !== undefined) Object.defineProperty(prototype, "pushState", original)
+    }
+  })
+
+  test("Home shows four top-level rows and '+ N more' on the phone (h2, M2), six on the desktop", () => {
+    const many = context("workers", "Workers", ["a", "b", "c", "d", "e", "f"].map((id) => session(id, `Goal ${id}`)))
+    const state: TendClientState = { ...world(), snapshot: { ...world().snapshot!, contexts: [many] } }
+    setScreenWidth(390)
+    const phone = render(<TendApp client={createFakeTendClient(state)} />)
+    expect(phone.queryByRole("button", { name: /^Goal d/ })).toBeDefined()
+    expect(phone.queryByRole("button", { name: /^Goal e/ })).toBeNull()
+    expect(phone.getByRole("button", { name: "+ 2 more" })).toBeDefined()
+    cleanup()
+    setScreenWidth(1440)
+    const desktop = render(<TendApp client={createFakeTendClient(state)} />)
+    expect(desktop.getByRole("button", { name: /^Goal f/ })).toBeDefined()
+    expect(desktop.queryByRole("button", { name: /more$/ })).toBeNull()
+  })
+
+  test("a Settings section is a tab on the trail: the index, a section under its bar, ‹ back to the index (G16)", () => {
+    setScreenWidth(390)
+    const view = mount()
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    expect(readBoardPreferences().workspace?.active).toBe("p:settings")
+    expect(view.container.querySelector("[data-settings-index]")).not.toBeNull()
+    fireEvent.click(view.getByRole("button", { name: /^Appearance/ }))
+    expect(readBoardPreferences().workspace?.active).toBe("p:settings/appearance")
+    expect(header(view).textContent).toContain("Appearance")
+    expect(view.container.querySelector("[data-settings-section='appearance']")).not.toBeNull()
+    fireEvent.click(back(view))
+    expect(readBoardPreferences().workspace?.active).toBe("p:settings")
+    expect(view.container.querySelector("[data-settings-index]")).not.toBeNull()
+  })
+
+  test("a shell whose attach fails wears red 'lost' on its tab and header, over the kept scrollback (G8, ledger 247)", async () => {
+    setScreenWidth(1440)
+    const shell: TendBoardSession = { ...session("sh1", "Shell"), conversation: undefined } as unknown as TendBoardSession
+    const { conversation: _gone, ...bare } = shell
+    const state: TendClientState = { ...world(), snapshot: { ...world().snapshot!, contexts: [context("shells", "Shells", [bare as TendBoardSession])] } }
+    const lostPort: TendAttachmentPort = {
+      attach: async ({ onEvent }) => {
+        onEvent({ kind: "chunk", bytes: [...new TextEncoder().encode("$ tail -f log")] })
+        onEvent({ kind: "failed", issue: { code: "attachment-unavailable", message: "The relay closed." } })
+      },
+      write: async () => {},
+      resize: async () => {},
+      detach: async () => {},
+    }
+    const view = render(<TendApp client={createFakeTendClient(state, { attachment: lostPort })} />)
+    fireEvent.click(rowOf(view, "Shell"))
+    await waitFor(() => expect(view.getByRole("alert").textContent).toContain("attach failed"))
+    const tab = view.container.querySelector("[data-tab-id='s:sh1']") as HTMLElement
+    expect(tab.querySelector("[data-state]")?.getAttribute("data-state")).toBe("lost")
+    expect(within(header(view)).getByText("lost")).toBeDefined()
+    expect(view.getByRole("log", { name: "Live session terminal" }).className).toContain("opacity-50")
+  })
+})
+
+test("shrinking an empty desktop workspace to phone keeps Home reachable", () => {
+  setScreenWidth(1440)
+  const client = createFakeTendClient(world())
+  const view = render(<TendApp client={client} />)
+  expect(home(view)).toBeNull()
+  setScreenWidth(390)
+  view.rerender(<TendApp client={client} />)
+  expect(home(view)).not.toBeNull()
+  expect(rowOf(view, "Extract Sprint")).toBeDefined()
+})

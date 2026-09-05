@@ -1,0 +1,1032 @@
+/**
+ * The daemon's wire: RPC semantics, HTTP framing — not REST (§7).
+ *
+ * Three routes exist. `GET /v1/health` answers the shell's probe.
+ * `GET /v1/board/stream` is NDJSON — hello, status, then every committed
+ * snapshot, coalesced to the latest when the consumer lags, because a
+ * snapshot is complete state and an old one has nothing the new one lacks.
+ * `POST /v1/rpc/<name>` calls a procedure: JSON message in, JSON answer
+ * out, and an error is status 400 carrying the speakable message, nothing
+ * more.
+ *
+ * The procedure table is handed in, not owned: verbs, actions, and reads
+ * join it as they are built, and this module stays what it is — framing.
+ * What it does own is the invocation store (§6): a call carrying an
+ * `invocationId` has its answer written into the state document before the
+ * caller hears it, a repeated id answers the stored result without
+ * re-running anything, errors replay like results, and a duplicate arriving
+ * mid-run waits for the first answer. Retries are safe everywhere because
+ * this middleware wraps every procedure alike.
+ */
+
+import { createHash } from "node:crypto"
+import { unlink } from "node:fs/promises"
+import { createAttachmentRoutes } from "./attachment-routes"
+import type { AttachmentBackend } from "../sessions/terminal-attachments"
+import { ATTACHMENT_ROUTE_PREFIX } from "../../../../packages/protocol/src/attachment-wire"
+
+import type { ConversationStreamLine } from "../conversations/conversation-host"
+import type { ConversationState } from "../conversations/conversation-state"
+import { createConversationStreamSource } from "../conversations/conversation-stream"
+import { createStateSnapshotSource } from "../state/daemon-snapshot-projections"
+import {
+  type StoredInvocationAnswer,
+  type WireSnapshot,
+} from "../state/state-document"
+import type { StateWriter } from "../state/state-writer"
+import type { SnapshotSource } from "../state/snapshot-merge"
+import { CONTEXT_VIEW_ROUTE_PATTERN } from "../../../../packages/protocol/src/context-view-surface"
+import type { ViewStore } from "../contexts/context-view-store"
+import type { PairedPhone } from "./caller"
+import type { ArmRoutes } from "../phone/phone-gateway"
+import { decodeForwardedAgent } from "./daemon-forwarded-agent"
+import { TEND_TOOL_DEFINITIONS } from "../../../../packages/tend/src/index"
+import {
+  isRecord,
+  TEND_BUILD_ID,
+  type ArtifactGeneration,
+} from "../../../../packages/protocol/src/wire-vocabulary"
+
+const WIRE_PROTOCOL_VERSION = 1
+
+/**
+ * The replay window (§6's stored answers). The plan sets no bound, but an
+ * adapter stamping an id on every tool call would otherwise grow the
+ * document without end — so the store keeps the newest answers and lets
+ * the oldest go. A retry older than the window re-runs its procedure;
+ * within it, retries are safe everywhere.
+ */
+const MAX_STORED_INVOCATIONS = 512
+const contextViewRoutePattern = new RegExp(CONTEXT_VIEW_ROUTE_PATTERN)
+/** Which listener a request came in on: the private socket, or the phone
+ *  gateway (phone-gateway.ts), whose door hands the daemon a paired phone. */
+type WireArm = "socket" | "gateway"
+export type { PairedPhone } from "./caller"
+const globallyOpenReadProcedures = new Set([
+  "sessions.archived",
+  "sessions.attach",
+])
+const ACTION_PROCEDURE = /^actions\.[^.]+\.[^.]+$/
+
+/** Invocation metadata validated and removed from procedure input by the
+ * generic RPC envelope. It is daemon-internal, never SDK input. */
+export type ProcedureExecutionContext = {
+  /** Stable, daemon-namespaced identity for every replay-capable call. */
+  readonly invocationId?: string
+  readonly retainedInvocationId?: string
+  readonly caller?: ProcedureCaller
+  /** The caller's own cancellation: a bounded wait (§5) ends when the
+   *  connection behind it goes away rather than parking for nobody. */
+  readonly signal?: AbortSignal
+}
+
+type ProcedureAuthorization =
+  | { readonly kind: "user" }
+  | ({ readonly kind: "device" } & PairedPhone)
+  | {
+      readonly kind: "agent"
+      /** Internal commit authority. Never serialized or interpolated. */
+      readonly token: string
+      /** A one-way credential epoch, prepared only for replay-capable calls. */
+      readonly credentialEpoch?: string
+    }
+  | {
+      readonly kind: "forwarded-agent"
+      readonly sessionId: string
+      readonly contextId: string
+      readonly credentialEpoch?: string
+    }
+
+/** Who is calling: the user at the socket, a paired phone (which acts with
+ *  the user's authority, named by its pairing), or an agent identity verified
+ *  locally or forwarded by the daemon that verified its credential. */
+export type ProcedureCaller =
+  | { readonly kind: "user" }
+  | ({ readonly kind: "device" } & PairedPhone)
+  | {
+      readonly kind: "agent"
+      readonly sessionId: string
+      readonly contextId: string
+      /** Internal commit authority. Never serialized or interpolated. */
+      readonly token: string
+      /** The prepared epoch is present on replay-capable calls. */
+      readonly credentialEpoch?: string
+    }
+  | {
+      readonly kind: "agent"
+      readonly sessionId: string
+      readonly contextId: string
+      readonly forwarded: true
+      readonly credentialEpoch?: string
+    }
+
+export type Procedure = (
+  input: unknown,
+  execution?: ProcedureExecutionContext,
+) => Promise<unknown>
+
+/** A procedure reached another daemon but could not know its outcome. The
+ *  generic invocation layer must answer 500 and retain nothing so the exact
+ *  invocation can safely re-enter recovery. */
+export class ProcedureInfrastructureFailure extends Error {}
+
+export type DaemonServer = {
+  stop(): Promise<void>
+  /** The daemon's routes as the phone gateway answers them on its arm
+   *  (phone-gateway.ts `open`): the same handlers, the same envelope, the
+   *  same invocation store — a paired phone at the door instead of the
+   *  socket's holder. */
+  arm: ArmRoutes
+}
+
+const speakable = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error)
+
+/** The one refusal envelope; a code and a status only where a caller
+ *  branches on them (the phone gateway's doors). */
+export const errorResponse = (
+  message: string,
+  refusal?: { status: number; code: string },
+): Response =>
+  Response.json(
+    { error: refusal === undefined ? { message } : { code: refusal.code, message } },
+    { status: refusal?.status ?? 400 },
+  )
+
+const infrastructureResponse = (): Response => new Response(null, { status: 500 })
+
+const answerResponse = (answer: StoredInvocationAnswer): Response =>
+  answer.outcome === "result"
+    ? Response.json(answer.result)
+    : errorResponse(answer.message)
+
+const invocationRecord = (
+  entries: ReadonlyArray<readonly [string, StoredInvocationAnswer]>,
+): Record<string, StoredInvocationAnswer> => {
+  const record = Object.create(null) as Record<string, StoredInvocationAnswer>
+  for (const [id, answer] of entries) record[id] = answer
+  return record
+}
+
+export const startDaemonServer = async (options: {
+  socketPath: string
+  /** Present only for a daemon launched from a validated Linux active pair. */
+  artifactGeneration?: ArtifactGeneration
+  writer: StateWriter
+  /** The reading daemon may project a merged multi-machine board. The writer
+   *  remains the invocation/durability owner; only snapshot publication is
+   *  replaceable. */
+  snapshots?: SnapshotSource
+  /** The relay-facing arm may expose a narrower, machine-owned projection.
+   *  Omit it to preserve the same projection on both arms. */
+  gatewaySnapshots?: SnapshotSource
+  procedures: Record<string, Procedure>
+  /** PTY process seam; production uses the daemon's Bun terminal runtime. */
+  attachmentBackend?: AttachmentBackend
+  views?: ViewStore
+  /** Consulted when the static table misses — actions live and die with
+   *  their contexts, so their arms resolve at call time. */
+  resolveProcedure?: (name: string) => Procedure | undefined
+  /** The conversation host's stream surface (chat-surface S5): absent on a
+   *  daemon without conversations, and the route answers 404 there. */
+  conversations?: {
+    subscribe(
+      id: string,
+      listener: (line: ConversationStreamLine) => void,
+    ): () => void
+    transcript(id: string): ConversationState | undefined
+  }
+  /** The reading daemon's relay (chat-surface S10): a session another
+   *  machine hosts answers with THAT daemon's stream, bytes piped whole.
+   *  Undefined answers fall through to 404. */
+  conversationStreamProxy?: (
+    sessionId: string,
+  ) => Promise<ReadableStream<Uint8Array> | undefined>
+  /** A session id two machines claim has no honest stream — refused BEFORE
+   *  the local record is even consulted, exactly like the merged board's
+   *  own collision handling. */
+  refuseConversationStream?: (sessionId: string) => boolean
+  /** Resolve only against the durable current document. A supplied but
+   *  invalid credential never falls back to user identity. */
+  resolveAgent?: (
+    token: string,
+  ) => { sessionId: string; contextId: string } | undefined
+  /** Ephemeral process-start identity for read-only tool discovery. Every
+   *  authority-bearing call waits for its always-resolving publication
+   *  barrier and then returns to resolveAgent's durable truth. */
+  resolveStartingAgent?: (
+    token: string,
+  ) =>
+    | {
+        sessionId: string
+        contextId: string
+        publication: Promise<void>
+      }
+    | undefined
+  /** How often a quiet stream on the arm says it is still there, so a
+   *  proxy's idle limit never cuts it (the away link's edge closes after
+   *  100 s of silence). Default a minute; tests shorten it. */
+  keepaliveMs?: number
+}): Promise<DaemonServer> => {
+  const { socketPath, writer, procedures } = options
+  const snapshots: SnapshotSource =
+    options.snapshots ?? createStateSnapshotSource(writer)
+  const gatewaySnapshots = options.gatewaySnapshots ?? snapshots
+  const daemonInstanceId = crypto.randomUUID()
+  const deploymentIdentity =
+    options.artifactGeneration === undefined
+      ? {}
+      : { artifactGeneration: options.artifactGeneration }
+  const inFlightInvocations = new Map<string, Promise<StoredInvocationAnswer>>()
+  const attachmentRoutes = createAttachmentRoutes({
+    command: async id => {
+      const attach = procedures["sessions.attach"]
+      if (attach === undefined) throw new Error("Terminal attachments are unavailable on this daemon.")
+      return attach({ id }, { caller: { kind: "user" } })
+    },
+    ...(options.attachmentBackend === undefined ? {} : { spawn: options.attachmentBackend }),
+  })
+  /* A completed procedure owns its answer even when persistence fails. */
+  const completedInvocations = new Map<string, StoredInvocationAnswer>()
+  const agentDirectProcedures = new Set<string>(
+    TEND_TOOL_DEFINITIONS.filter((definition) => "agent" in definition).map(
+      ({ name }) => name,
+    ),
+  )
+
+  const authorizationFor = (
+    name: string,
+    request: Request,
+    needsCredentialEpoch: boolean,
+  ): ProcedureAuthorization => {
+    const authorization = request.headers.get("authorization")
+    if (authorization?.startsWith("Tend-Forwarded ")) {
+      const caller = decodeForwardedAgent(authorization)
+      if (
+        caller === undefined ||
+        !ACTION_PROCEDURE.test(name) ||
+        (caller.credentialEpoch !== undefined) !== needsCredentialEpoch
+      ) {
+        throw new Error("The forwarded agent identity is invalid.")
+      }
+      return { kind: "forwarded-agent", ...caller }
+    }
+    /* §7: these reads belong to the private socket, not to a caller. Their
+       route is classified before looking at an irrelevant bearer, and their
+       retries therefore share the open/user invocation namespace too. */
+    if (globallyOpenReadProcedures.has(name)) return { kind: "user" }
+    if (authorization === null) return { kind: "user" }
+    const match = /^Bearer ([0-9a-f]{32})$/.exec(authorization)
+    if (match === null) {
+      throw new Error("The Tend session credential is invalid.")
+    }
+    const token = match[1]!
+    /* The one-way epoch is needed only for an invocation namespace. Finish
+       that work before the durable identity read, then return synchronously
+       into dispatch so ownership cannot change in an await gap. */
+    const credentialEpoch = needsCredentialEpoch
+      ? createHash("sha256").update(token).digest("hex")
+      : undefined
+    return {
+      kind: "agent",
+      token,
+      ...(credentialEpoch === undefined ? {} : { credentialEpoch }),
+    }
+  }
+
+  const activeCallerFor = (
+    authorization: ProcedureAuthorization,
+  ): ProcedureCaller | undefined => {
+    if (authorization.kind === "forwarded-agent") {
+      return {
+        kind: "agent",
+        sessionId: authorization.sessionId,
+        contextId: authorization.contextId,
+        forwarded: true,
+        ...(authorization.credentialEpoch === undefined
+          ? {}
+          : { credentialEpoch: authorization.credentialEpoch }),
+      }
+    }
+    if (authorization.kind !== "agent") return authorization
+    const identity = options.resolveAgent?.(authorization.token)
+    if (identity === undefined) {
+      return undefined
+    }
+    return {
+      ...authorization,
+      ...identity,
+    }
+  }
+
+  const callerForUnstoredCall = async (
+    authorization: ProcedureAuthorization,
+    allowStartingIdentity: boolean,
+  ): Promise<ProcedureCaller | undefined> => {
+    const active = activeCallerFor(authorization)
+    if (active !== undefined || authorization.kind !== "agent") return active
+    const starting = options.resolveStartingAgent?.(authorization.token)
+    if (starting === undefined) {
+      /* Publication may have completed between the durable read and the
+         ephemeral lookup. Close that handoff window with one final read. */
+      return activeCallerFor(authorization)
+    }
+    if (allowStartingIdentity) {
+      /* A concurrent settle may remove this entry after the lookup. Finishing
+         this one read remains safe: it cannot invoke or retain anything. */
+      return {
+        ...authorization,
+        sessionId: starting.sessionId,
+        contextId: starting.contextId,
+      }
+    }
+    await starting.publication
+    return activeCallerFor(authorization)
+  }
+
+  const awaitStartingPublication = async (
+    authorization: ProcedureAuthorization,
+  ): Promise<void> => {
+    if (authorization.kind !== "agent") return
+    await options.resolveStartingAgent?.(authorization.token)?.publication
+  }
+
+  const agentMayCall = (name: string, caller: ProcedureCaller): boolean => {
+    if (caller.kind !== "agent") return true
+    if ("forwarded" in caller) return ACTION_PROCEDURE.test(name)
+    if (name === "tools" || agentDirectProcedures.has(name)) {
+      return true
+    }
+    const segments = name.split(".")
+    return (
+      segments.length === 3 &&
+      segments[0] === "actions"
+    )
+  }
+
+  /* A dead socket file from a daemon that never got to clean up would make
+     this one fail to bind. Only "already gone" is the outcome asked for —
+     anything else (a permission problem, a directory in the way) must speak
+     now, where the message is clear, not at the bind. */
+  await unlink(socketPath).catch((error: NodeJS.ErrnoException) => {
+    if (error?.code !== "ENOENT") throw error
+  })
+
+  const keepaliveMs = options.keepaliveMs ?? 60_000
+  /** A stream that says "still here" whenever it has been quiet for `ms`:
+   *  the line rides the stream's own envelope, so sequence discipline holds.
+   *  Every arm gets one — the socket too: a reading daemon reads a remote
+   *  daemon's socket through an SSH tunnel and drops a stream that stays
+   *  silent for five minutes (daemon-channel-client.ts), so a quiet board
+   *  must say so or the link is torn down on a healthy line. */
+  const keptAlive = (
+    stream: ReadableStream<Uint8Array>,
+    keepalive: () => Uint8Array,
+    ms: number,
+  ): ReadableStream<Uint8Array> => {
+    let handle: ReturnType<typeof setTimeout> | undefined
+    let out: TransformStreamDefaultController<Uint8Array> | undefined
+    const clear = () => {
+      if (handle !== undefined) clearTimeout(handle)
+      handle = undefined
+    }
+    const arm = () => {
+      clear()
+      handle = setTimeout(() => {
+        handle = undefined
+        try {
+          out?.enqueue(keepalive())
+          arm()
+        } catch {
+          /* The consumer left; the next chunk (none) would have told us. */
+        }
+      }, ms)
+    }
+    return stream.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        start(controller) {
+          out = controller
+          arm()
+        },
+        transform(chunk, controller) {
+          controller.enqueue(chunk)
+          arm()
+        },
+        flush() {
+          clear()
+        },
+      }),
+    )
+  }
+
+  const boardStream = (source: SnapshotSource) => {
+    const streamId = crypto.randomUUID()
+    const encoder = new TextEncoder()
+    let sequence = 0
+    let pending: WireSnapshot | null = null
+    let unsubscribe = () => {}
+    /* Set by cancel() before unsubscribing, so a write landing in the same
+       tick cannot enqueue into a controller the consumer already left. The
+       flag makes the race unrepresentable; there is nothing to catch. */
+    let cancelled = false
+    const line = (event: Record<string, unknown>) =>
+      encoder.encode(
+        `${JSON.stringify({
+          protocolVersion: WIRE_PROTOCOL_VERSION,
+          daemonInstanceId,
+          streamId,
+          sequence: sequence++,
+          ...event,
+        })}\n`,
+      )
+    const enqueueSnapshot = (
+      controller: ReadableStreamDefaultController<Uint8Array>,
+      snapshot: WireSnapshot,
+    ) => {
+      controller.enqueue(
+        line({ type: "snapshot", snapshot }),
+      )
+    }
+    return keptAlive(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          line({
+            type: "hello",
+            buildId: TEND_BUILD_ID,
+            ...deploymentIdentity,
+          }),
+        )
+        controller.enqueue(line({ type: "status", status: "ready" }))
+        enqueueSnapshot(controller, source.current())
+        unsubscribe = source.subscribe((snapshot) => {
+          if (cancelled) return
+          if ((controller.desiredSize ?? 0) > 0) {
+            enqueueSnapshot(controller, snapshot)
+          } else {
+            pending = snapshot
+          }
+        })
+      },
+      pull(controller) {
+        if (pending !== null && !cancelled) {
+          const snapshot = pending
+          pending = null
+          enqueueSnapshot(controller, snapshot)
+        }
+      },
+      cancel() {
+        cancelled = true
+        unsubscribe()
+      },
+    }), () => line({ type: "keepalive" }), keepaliveMs)
+  }
+
+  /** One conversation's stream (chat-surface S5): the same envelope
+   *  discipline as the board stream, the coalescing law in
+   *  `conversation-stream.ts`. Answers undefined when the session is not a
+   *  conversation on this daemon's board — the route 404s. */
+  const conversationStream = (sessionId: string): ReadableStream<Uint8Array> | undefined => {
+    const conversations = options.conversations
+    if (conversations === undefined) return undefined
+    const record = writer
+      .current()
+      .contexts.flatMap((context) => context.sessions)
+      .find((session) => session.id === sessionId)
+    if (record?.run?.kind !== "conversation") return undefined
+    const streamId = crypto.randomUUID()
+    const encoder = new TextEncoder()
+    let sequence = 0
+    const encode = (line: Record<string, unknown>) =>
+      encoder.encode(
+        `${JSON.stringify({
+          protocolVersion: WIRE_PROTOCOL_VERSION,
+          daemonInstanceId,
+          streamId,
+          sequence: sequence++,
+          /* Build identity travels once, on the greeting — like the
+             board stream's hello. */
+          ...(line.type === "hello" ? { buildId: TEND_BUILD_ID } : {}),
+          ...line,
+        })}\n`,
+      )
+    return keptAlive(
+      createConversationStreamSource({
+        subscribe: (listener) => conversations.subscribe(sessionId, listener),
+        current: () => conversations.transcript(sessionId),
+        /* A resting session greets with its durable epoch, never null. */
+        fallbackEpoch: record.run.summary.epoch,
+        encode,
+      }),
+      () => encode({ type: "keepalive" }),
+      keepaliveMs,
+    )
+  }
+
+  const storeAnswer = async (
+    invocationId: string,
+    answer: StoredInvocationAnswer,
+    retainAnswer: boolean,
+  ) => {
+    const current = writer.current()
+    if (
+      Object.hasOwn(current.invocations, invocationId) &&
+      current.invocations[invocationId] === answer &&
+      (!retainAnswer || current.retainedInvocations.includes(invocationId))
+    ) {
+      return
+    }
+    await writer.writeIfChanged((document) => {
+      const retained = new Set(document.retainedInvocations)
+      if (
+        Object.hasOwn(document.invocations, invocationId) &&
+        document.invocations[invocationId] === answer &&
+        (!retainAnswer || retained.has(invocationId))
+      ) {
+        return undefined
+      }
+      if (retainAnswer) retained.add(invocationId)
+      const entries = Object.entries(document.invocations).filter(
+        ([id]) => id !== invocationId,
+      )
+      const retainedEntries = entries.filter(([id]) => retained.has(id))
+      const ordinaryEntries = entries.filter(([id]) => !retained.has(id))
+      const ordinaryLimit = retained.has(invocationId)
+        ? MAX_STORED_INVOCATIONS
+        : MAX_STORED_INVOCATIONS - 1
+      return {
+        ...document,
+        invocations: invocationRecord([
+          ...retainedEntries,
+          ...ordinaryEntries.slice(-ordinaryLimit),
+          [invocationId, answer],
+        ]),
+        retainedInvocations: [...retained],
+      }
+    })
+  }
+
+  const acknowledgeStoredAnswer = async (
+    invocationId: string,
+  ): Promise<StoredInvocationAnswer | undefined> => {
+    let answer: StoredInvocationAnswer | undefined
+    await writer.writeIfChanged((document) => {
+      answer = Object.hasOwn(document.invocations, invocationId)
+        ? document.invocations[invocationId]
+        : undefined
+      if (answer === undefined) return undefined
+      if (!document.retainedInvocations.includes(invocationId)) return undefined
+      const retainedInvocations = document.retainedInvocations.filter(
+        (id) => id !== invocationId,
+      )
+      const retained = new Set(retainedInvocations)
+      const entries = Object.entries(document.invocations)
+      const retainedEntries = entries.filter(([id]) => retained.has(id))
+      const ordinaryEntries = entries.filter(
+        ([id]) => !retained.has(id),
+      )
+      return {
+        ...document,
+        invocations: invocationRecord([
+          ...retainedEntries,
+          ...ordinaryEntries.slice(-MAX_STORED_INVOCATIONS),
+        ]),
+        retainedInvocations,
+      }
+    })
+    return answer
+  }
+
+  const runProcedure = async (
+    procedure: Procedure,
+    input: unknown,
+    execution?: ProcedureExecutionContext,
+  ): Promise<StoredInvocationAnswer> => {
+    try {
+      const result = await procedure(input, execution)
+      return { outcome: "result", result: result === undefined ? {} : result }
+    } catch (error) {
+      if (error instanceof ProcedureInfrastructureFailure) throw error
+      return { outcome: "error", message: speakable(error) }
+    }
+  }
+
+  const executionFor = (
+    caller: ProcedureCaller,
+    signal: AbortSignal | undefined,
+    invocationId?: string,
+    retainAnswer = false,
+  ): ProcedureExecutionContext | undefined => {
+    const cancellation = signal === undefined ? {} : { signal }
+    if (caller.kind === "user") {
+      return invocationId === undefined && signal === undefined
+        ? undefined
+        : {
+            ...cancellation,
+            ...(invocationId === undefined ? {} : { invocationId }),
+            ...(retainAnswer && invocationId !== undefined
+              ? { retainedInvocationId: invocationId }
+              : {}),
+          }
+    }
+    return {
+      caller,
+      ...cancellation,
+      ...(invocationId === undefined ? {} : { invocationId }),
+      ...(retainAnswer ? { retainedInvocationId: invocationId } : {}),
+    }
+  }
+
+  const invocationKeyFor = (
+    authorization: ProcedureAuthorization,
+    name: string,
+    invocationId: string,
+  ): string => {
+    if (authorization.kind === "user") {
+      return JSON.stringify(["user", invocationId])
+    }
+    if (authorization.kind === "device") {
+      return JSON.stringify(["device", authorization.deviceId, invocationId])
+    }
+    if (authorization.credentialEpoch === undefined) {
+      throw new Error("The agent credential epoch is unavailable.")
+    }
+    return JSON.stringify([
+      "agent",
+      authorization.credentialEpoch,
+      name,
+      invocationId,
+    ])
+  }
+
+  const callProcedure = async (
+    name: string,
+    body: Record<string, unknown>,
+    authorization: ProcedureAuthorization,
+    signal: AbortSignal | undefined,
+  ): Promise<Response> => {
+    const { invocationId, retainAnswer, acknowledgeAnswer, ...input } = body
+    const hasRetainAnswer = Object.hasOwn(body, "retainAnswer")
+    const hasAcknowledgeAnswer = Object.hasOwn(body, "acknowledgeAnswer")
+    if (
+      (hasRetainAnswer && retainAnswer !== true) ||
+      (hasAcknowledgeAnswer && acknowledgeAnswer !== true) ||
+      (hasRetainAnswer && hasAcknowledgeAnswer)
+    ) {
+      return errorResponse("The invocationId must be a non-empty string.")
+    }
+    if (invocationId === undefined) {
+      if (hasRetainAnswer || hasAcknowledgeAnswer) {
+        return errorResponse("The invocationId must be a non-empty string.")
+      }
+      const caller = await callerForUnstoredCall(
+        authorization,
+        name === "tools" && Object.keys(input).length === 0,
+      )
+      if (caller === undefined) {
+        return errorResponse("The Tend session credential is invalid.")
+      }
+      if (!agentMayCall(name, caller)) {
+        return errorResponse(
+          "The Tend session credential cannot reach that procedure.",
+        )
+      }
+      const procedure = Object.hasOwn(procedures, name)
+        ? procedures[name]
+        : options.resolveProcedure?.(name)
+      if (procedure === undefined) {
+        return errorResponse(`The procedure "${name}" does not exist.`)
+      }
+      const answer = await runProcedure(procedure, input, executionFor(caller, signal))
+      /* A refused action from a caller that stamps no invocation (the phone)
+         is a failed launch all the same (ledger 190): kept under a minted id
+         so the inbox lists it with its Retry. */
+      if (answer.outcome === "error" && ACTION_PROCEDURE.test(name)) {
+        await storeAnswer(crypto.randomUUID(), { ...answer, failed: { verb: name, input, at: new Date().toISOString() } }, false)
+      }
+      return answerResponse(answer)
+    }
+    if (typeof invocationId !== "string" || invocationId.length === 0) {
+      return errorResponse("The invocationId must be a non-empty string.")
+    }
+    /* Exact stored replay semantics remain unchanged for durable and stale
+       tokens. Only a positively pending token waits before it can touch the
+       invocation machinery; publication failure then leaves no residue. */
+    await awaitStartingPublication(authorization)
+    const storedInvocationId = invocationKeyFor(
+      authorization,
+      name,
+      invocationId,
+    )
+    if (hasAcknowledgeAnswer) {
+      const acknowledged = await acknowledgeStoredAnswer(storedInvocationId)
+      if (acknowledged !== undefined) return answerResponse(acknowledged)
+      const caller = activeCallerFor(authorization)
+      if (caller === undefined) {
+        return errorResponse("The Tend session credential is invalid.")
+      }
+      return agentMayCall(name, caller)
+        ? Response.json({})
+        : errorResponse(
+            "The Tend session credential cannot reach that procedure.",
+          )
+    }
+    const document = writer.current()
+    const stored = Object.hasOwn(document.invocations, storedInvocationId)
+      ? document.invocations[storedInvocationId]
+      : undefined
+    if (stored !== undefined) {
+      if (hasRetainAnswer) await storeAnswer(storedInvocationId, stored, true)
+      return answerResponse(stored)
+    }
+    const inFlight = inFlightInvocations.get(storedInvocationId)
+    if (inFlight !== undefined) {
+      const answer = await inFlight
+      if (hasRetainAnswer) await storeAnswer(storedInvocationId, answer, true)
+      return answerResponse(answer)
+    }
+    const completed = completedInvocations.get(storedInvocationId)
+    if (completed !== undefined) {
+      const recovering = (async () => {
+        await storeAnswer(storedInvocationId, completed, hasRetainAnswer)
+        completedInvocations.delete(storedInvocationId)
+        return completed
+      })().finally(() => {
+        inFlightInvocations.delete(storedInvocationId)
+      })
+      inFlightInvocations.set(storedInvocationId, recovering)
+      return answerResponse(await recovering)
+    }
+    /* An exact replay is safe from its credential epoch + procedure + id.
+       A miss must resolve current durable identity and scope immediately
+       before any new procedure lookup or execution. */
+    const caller = activeCallerFor(authorization)
+    if (caller === undefined) {
+      return errorResponse("The Tend session credential is invalid.")
+    }
+    if (!agentMayCall(name, caller)) {
+      return errorResponse(
+        "The Tend session credential cannot reach that procedure.",
+      )
+    }
+    const procedure = Object.hasOwn(procedures, name)
+      ? procedures[name]
+      : options.resolveProcedure?.(name)
+    if (procedure === undefined) {
+      return errorResponse(`The procedure "${name}" does not exist.`)
+    }
+    const running = (async () => {
+      let answer = await runProcedure(
+        procedure,
+        input,
+        executionFor(
+          caller,
+          signal,
+          storedInvocationId,
+          hasRetainAnswer,
+        ),
+      )
+      /* A refused ACTION keeps what was asked and when (ledger 190): the
+         inbox lists it as a failed launch and its Retry re-dispatches. */
+      if (answer.outcome === "error" && ACTION_PROCEDURE.test(name)) {
+        answer = { ...answer, failed: { verb: name, input, at: new Date().toISOString() } }
+      }
+      if (hasRetainAnswer) {
+        const current = writer.current()
+        if (
+          current.retainedInvocations.includes(storedInvocationId) &&
+          Object.hasOwn(current.invocations, storedInvocationId)
+        ) {
+          /* A retained answer that appeared while this invocation was the
+             sole in-flight owner is the procedure's atomic commit. Make
+             that persisted answer authoritative; no second writer call or
+             payload-identity convention is needed. */
+          answer = current.invocations[storedInvocationId]!
+        }
+      }
+      completedInvocations.set(storedInvocationId, answer)
+      /* No eviction here: an evicted answer would make a retried
+         invocationId miss and re-run its procedure, duplicating external
+         side effects. The exact-replay contract keeps every completed
+         answer until its store succeeds; a persistently failing writer is
+         fatal by its own law, which ends the wait. */
+      await storeAnswer(storedInvocationId, answer, hasRetainAnswer)
+      completedInvocations.delete(storedInvocationId)
+      return answer
+    })()
+      .finally(() => {
+        inFlightInvocations.delete(storedInvocationId)
+      })
+    inFlightInvocations.set(storedInvocationId, running)
+    /* A caller that disconnects must not park this handler — and the
+       shutdown drain with it — until the procedure finishes. The work
+       itself keeps running: its answer still becomes the durable replay
+       for duplicates and retries. Only the wait is raced. */
+    if (signal !== undefined) {
+      const disconnected = new Promise<never>((_, reject) => {
+        signal!.addEventListener(
+          "abort",
+          () =>
+            reject(
+              new ProcedureInfrastructureFailure(
+                "The Tend caller left before the answer arrived.",
+              ),
+            ),
+          { once: true },
+        )
+      })
+      return answerResponse(await Promise.race([running, disconnected]))
+    }
+    return answerResponse(await running)
+  }
+
+  let acceptingRpc = true
+  const admittedRpcHandlers = new Set<Promise<void>>()
+  const handleRpc = async (
+    request: Request,
+    name: string,
+    phone?: PairedPhone,
+  ): Promise<Response> => {
+    let body: unknown
+    try {
+      body = await request.json()
+    } catch {
+      return errorResponse("The request body is not valid JSON.")
+    }
+    if (!isRecord(body)) {
+      return errorResponse("The request body must be a JSON object.")
+    }
+    let authorization: ProcedureAuthorization
+    if (phone !== undefined) {
+      /* The phone was checked at the arm's door: every call it makes is
+         the phone's, by name; an agent bearer never gets this far. */
+      authorization = { kind: "device", ...phone }
+    } else {
+      try {
+        /* Parse the body and prepare the one-way replay namespace before
+           exact-answer recovery or the final durable identity read. */
+        const hasInvocationId =
+          typeof body.invocationId === "string" && body.invocationId.length > 0
+        authorization = authorizationFor(name, request, hasInvocationId)
+      } catch {
+        return errorResponse("The Tend session credential is invalid.")
+      }
+    }
+    /* Procedure refusals are exact stored answers. Infrastructure that
+       prevents storing one stays transport-ambiguous. */
+    return callProcedure(name, body, authorization, request.signal).catch(
+      infrastructureResponse,
+    )
+  }
+
+  const admitRpc = (
+    request: Request,
+    name: string,
+    phone?: PairedPhone,
+  ): Promise<Response> => {
+    if (!acceptingRpc) return Promise.resolve(infrastructureResponse())
+    const response = handleRpc(request, name, phone)
+    const tracked = response
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => admittedRpcHandlers.delete(tracked))
+    admittedRpcHandlers.add(tracked)
+    return response
+  }
+
+  const healthResponse = (arm: WireArm): Response =>
+    Response.json({
+      protocolVersion: WIRE_PROTOCOL_VERSION,
+      daemonInstanceId,
+      buildId: TEND_BUILD_ID,
+      ...deploymentIdentity,
+      status: "ready",
+      ...(arm === "gateway" ? { gateway: true } : {}),
+    })
+
+  /** The routes both arms share, after the arm's own door. */
+  const serveWire = async (
+    request: Request,
+    pathname: string,
+    arm: WireArm,
+    phone?: PairedPhone,
+  ): Promise<Response> => {
+    if (pathname.startsWith(ATTACHMENT_ROUTE_PREFIX)) {
+      if (!acceptingRpc) return infrastructureResponse()
+      // The network arm has already authenticated the device. On the private
+      // socket only the user may attach: agent and forwarded bearers cannot.
+      const owner = arm === "gateway"
+        ? phone === undefined ? undefined : `device:${phone.deviceId}`
+        : request.headers.has("authorization") ? undefined : "user"
+      return attachmentRoutes.answer(request, pathname, owner)
+    }
+    if (request.method === "GET") {
+      if (pathname === "/v1/health") return healthResponse(arm)
+      /* GET /v1/views/<contextId>/<fingerprint> — the context's own React,
+         browser-built, immutable per fingerprint (§8). */
+      const viewMatch = pathname.match(contextViewRoutePattern)
+      if (viewMatch !== null) {
+        const source = options.views?.get(viewMatch[1]!, viewMatch[2]!)
+        if (source === undefined) return new Response(null, { status: 404 })
+        return new Response(source, {
+          headers: {
+            "cache-control": `${arm === "gateway" ? "private" : "public"}, max-age=31536000, immutable`,
+            "content-type": "text/javascript; charset=utf-8",
+          },
+        })
+      }
+      if (pathname === "/v1/board/stream") {
+        const source = arm === "gateway" ? gatewaySnapshots : snapshots
+        /* Every arm keeps its stream alive, the socket too: a reading daemon
+           reads a remote daemon through an SSH tunnel and drops a stream
+           silent for five minutes (daemon-channel-client.ts). */
+        return new Response(
+          boardStream(source),
+          {
+            headers: {
+              "cache-control": "no-store",
+              "content-type": "application/x-ndjson",
+            },
+          },
+        )
+      }
+      /* GET /v1/sessions/<id>/conversation/stream — one conversation's
+         hello/snapshot/progress feed (chat-surface S5). */
+      const conversationMatch = pathname.match(
+        /^\/v1\/sessions\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/conversation\/stream$/,
+      )
+      if (conversationMatch !== null) {
+        const sessionId = conversationMatch[1]!
+        if (options.refuseConversationStream?.(sessionId) === true) {
+          return new Response(null, { status: 404 })
+        }
+        const local = conversationStream(sessionId)
+        const proxied = local === undefined
+          ? await options.conversationStreamProxy?.(sessionId).catch(() => undefined)
+          : undefined
+        /* The proxy's lines already carry the remote daemon's identity and
+           sequence. A blank NDJSON line keeps the edge alive while remaining
+           outside that envelope; both stream consumers deliberately drain it. */
+        const stream = local ?? (
+          proxied === undefined
+            ? undefined
+            : keptAlive(proxied, () => new Uint8Array([0x0a]), keepaliveMs)
+        )
+        if (stream === undefined) return new Response(null, { status: 404 })
+        return new Response(stream, {
+          headers: {
+            "cache-control": "no-store",
+            "content-type": "application/x-ndjson",
+          },
+        })
+      }
+      return new Response(null, { status: 404 })
+    }
+    if (request.method === "POST" && pathname.startsWith("/v1/rpc/")) {
+      const name = pathname.slice("/v1/rpc/".length)
+      return admitRpc(request, name, phone)
+    }
+    return new Response(null, { status: 404 })
+  }
+
+  const serverOptions = {
+    unix: socketPath,
+    development: false,
+    /* A board response is intentionally quiet between committed snapshots.
+       The private UDS server therefore has no idle timeout; shutdown still
+       force-closes every accepted connection. */
+    idleTimeout: 0,
+    fetch(request: Request) {
+      return serveWire(request, new URL(request.url).pathname, "socket")
+    },
+  } satisfies Bun.Serve.UnixServeOptions<undefined> & {
+    idleTimeout: number
+    fetch(request: Request): Promise<Response>
+  }
+  /* Bun 1.3.5's types omit the runtime-supported Unix idleTimeout field. */
+  const server = Bun.serve(
+    serverOptions as unknown as Bun.Serve.Options<undefined>,
+  )
+
+
+  let stopping: Promise<void> | undefined
+  return {
+    arm: {
+      wire: (request, pathname, phone) => serveWire(request, pathname, "gateway", phone),
+      health: () => healthResponse("gateway"),
+    },
+    stop: () => {
+      if (stopping !== undefined) return stopping
+      acceptingRpc = false
+      stopping = (async () => {
+        /* Streams are intentionally long-lived, so close their connections;
+           RPC work has separate custody and must finish before stop resolves. */
+        await server.stop(true)
+        await attachmentRoutes.stop()
+        await Promise.all([...admittedRpcHandlers])
+      })()
+      return stopping
+    },
+  }
+}

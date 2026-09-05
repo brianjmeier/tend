@@ -1,0 +1,491 @@
+/**
+ * The view runtime a context's `tend.view.tsx` composes against — the half
+ * of the old `tend/ui` that was never a component library: the §8 props
+ * (`RegionProps`, `DeskProps`), the provider the shell wraps a region in,
+ * the hooks that read it (`useContextView`, `useSessionAffordances`,
+ * `useDispatch`), the controls a view runs its verbs through
+ * (`useControls`), a selection over its rows (`useSelection`), and the
+ * three pieces that land in the shell's title slot (`RegionIntake`,
+ * `RegionActions`) or beside a verb (`Switch`, `Refusal`).
+ *
+ * Utilities only (h1 kit-first). Slice 6 moved these here from
+ * `tend-ui.tsx` and deleted the rest of that file with `styles.css`
+ * (ledger 116: tend/ui was legacy; contexts import `tend/kit`).
+ */
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react"
+import { createPortal } from "react-dom"
+
+import type { BoardAddress, TendBoardContext, TendBoardSession, TendMailboxPage } from "../../protocol/src/client"
+import {
+  EMPTY_SELECTION,
+  pickKey,
+  pruneSelection,
+  selectAll,
+  type SelectionGesture,
+  type SelectionState,
+} from "./selection"
+import type { IconName } from "./icons"
+import { Intake } from "./intake"
+import { Loader } from "./loader"
+import { Press } from "./primitives"
+import { useDismiss } from "./use-dismiss"
+
+/* The wire's own shapes a view reads (the same names `tend/ui` served). */
+export type {
+  BoardAddress,
+  TendBoardContext,
+  TendBoardMachinePin,
+  TendBoardSession,
+  TendContextAction,
+  TendMailboxPage,
+  TendSessionMessage,
+} from "../../protocol/src/client"
+export type { FrameKind } from "../../protocol/src/wire-vocabulary"
+
+/* ————— the §8 props ————— */
+
+export type RegionProps<Region = unknown, Card = unknown> = {
+  draw: Region | null
+  sessions: Array<{
+    id: string
+    displayName: string
+    alive: boolean
+    machine: string
+    terminal: string
+    mail: { revision: number; count: number }
+    card: { context: Card | null; agent: unknown }
+    conversation?: {
+      program: string
+      status: "idle" | "running" | "compacting" | "waiting" | "exited"
+      revision: number
+      epoch: number
+      pendingRequests: number
+      model?: string
+      contextPercent?: number
+      statusLine?: string
+    }
+    createdAt?: string
+    lastActiveAt?: string
+    parentId?: string
+  }>
+  frame: { kind: string; detail: string } | null
+  dispatch: (action: string, input: object) => Promise<object>
+  stage: RegionStage
+}
+
+export type SessionOpening = "replace" | "beside" | "tab"
+
+export type IntakePrefill = {
+  readonly goal?: string
+  readonly link?: { readonly session: string; readonly board: string; readonly shape: string }
+}
+export type IntakeRequest = { readonly id: number; readonly prefill?: IntakePrefill }
+
+export type RegionStage = {
+  /** The shell's hands on a session row (h5): open, and the same ⋯ menu the
+   *  session header carries, anchored at the row's press. Absent in a
+   *  harness or on the phone. */
+  readonly openSession?: (sessionId: string, how: SessionOpening) => void
+  readonly sessionMenu?: (sessionId: string, at: { readonly x: number; readonly y: number }) => void
+  /** The session whose ⋯ menu stands open right now — its row keeps the
+   *  hover state (ledger 270); null when none. */
+  readonly menuFor?: string | null
+  /** Standing while the shell asks the page to open its intake (⌘K 'New
+   *  worker…', ledger 33; Delegate… from a shape, h4): the view's
+   *  `RegionIntake` opens on it and consumes it, so a request present at
+   *  mount is never stale (ledger 142). */
+  readonly intakeRequest?: IntakeRequest
+  readonly consumeIntake?: () => void
+  /** The key this region has on the stage, or null while nothing of its
+   *  own is staged. */
+  key: string | null
+  /** Put one of this region's own keys on the stage — a desk tab in the
+   *  focused pane, beside it, or as a new tab there (⌘-click on a PR
+   *  title, h5); absent `how` = the focused pane. */
+  open(key: string, how?: SessionOpening): void
+  /** Leave the stage — the same fold as ← Board and Esc. */
+  close(): void
+}
+
+/**
+ * What a view module's `Desk` export receives: the whole region, exactly as
+ * the region does, plus the key on the stage and the shell's chat surface
+ * for any session on the board — transcript and composer, shell
+ * furniture a view cannot import but may place.
+ */
+export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Card> & {
+  /** The key on the stage — never null inside a Desk. */
+  staged: string
+  /** The shell's conversation for any session on the board; renders nothing
+   *  for an id the board does not hold. Fills its flex parent.
+   *  `attach` is asked at each send for a block to ride the words — a desk's
+   *  selection, under its own `[tend …]` header — the way the board delta
+   *  rides; null attaches nothing. */
+  Conversation: ComponentType<{
+    readonly sessionId: string
+    readonly attach?: () => string | null
+  }>
+  /** The shell's whiteboard for any board on the board: a conversation's
+   *  by session, or a context's own by `{ context }` — a PR's drawing that
+   *  outlives its lanes. `boardId` opens that board, empty until the first
+   *  stroke when it does not exist yet. Fills its flex parent. */
+  Boards: ComponentType<{
+    readonly address: BoardAddress
+    readonly boardId?: string
+  }>
+}
+
+/* ————— the selection ————— */
+
+export { EMPTY_SELECTION, pickKey, pruneSelection, selectAll } from "./selection"
+export type { SelectionGesture, SelectionState } from "./selection"
+
+export type Selection = {
+  readonly keys: ReadonlySet<string>
+  has(key: string): boolean
+  pick(key: string, gesture?: SelectionGesture): void
+  all(): void
+  none(): void
+  /** ⌘A → all, Esc → none (only while something is selected, so an Esc on
+   *  an empty selection still reaches the shell). Call from the list's
+   *  container. */
+  onKeyDown(event: {
+    readonly key: string
+    readonly metaKey: boolean
+    readonly ctrlKey: boolean
+    preventDefault(): void
+  }): void
+}
+
+/** A selection kept in React state over `order`; keys that leave the order
+ *  leave the selection. */
+export function useSelection(order: readonly string[]): Selection {
+  const [state, setState] = useState<SelectionState>(EMPTY_SELECTION)
+  const live = pruneSelection(state, order)
+  return useMemo<Selection>(
+    () => ({
+      keys: live.keys,
+      has: (key) => live.keys.has(key),
+      pick: (key, gesture) => setState((held) => pickKey(pruneSelection(held, order), order, key, gesture)),
+      all: () => setState(selectAll(order)),
+      none: () => setState(EMPTY_SELECTION),
+      onKeyDown: (event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") {
+          event.preventDefault()
+          setState(selectAll(order))
+          return
+        }
+        if (event.key === "Escape" && live.keys.size > 0) {
+          event.preventDefault()
+          setState(EMPTY_SELECTION)
+        }
+      },
+    }),
+    [live, order],
+  )
+}
+
+/* ————— the runtime ————— */
+
+/**
+ * The user's hand on a session (§5): the shipped affordances, wired to the
+ * verbs by the shell. Optional on the runtime so a harness can render a
+ * region with no daemon behind it.
+ */
+export interface SessionAffordances {
+  readonly takeOver: (session: TendBoardSession) => void
+  readonly kill: (session: TendBoardSession) => void
+  readonly revive: (session: TendBoardSession) => void
+  readonly move: (session: TendBoardSession, contextId: string) => void
+  readonly archive: (session: TendBoardSession) => void
+  readonly rename: (session: TendBoardSession, displayName: string) => Promise<void>
+  readonly messages: (session: TendBoardSession, afterRevision: number) => Promise<TendMailboxPage>
+  readonly send: (session: TendBoardSession, body: string) => Promise<void>
+  readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>, session: TendBoardSession) => void
+  readonly isDragging: (session: TendBoardSession) => boolean
+  readonly failureFor: (session: TendBoardSession) => string | undefined
+  readonly openBoard?: (session: TendBoardSession, boardId: string) => void
+}
+
+export interface TendViewRuntime {
+  readonly context: TendBoardContext
+  readonly titleId: string
+  readonly affordances?: SessionAffordances
+  readonly cardOrder?: readonly string[]
+  readonly openExternal?: (href: string) => boolean
+  readonly dispatch?: (action: string, input: object) => Promise<object>
+  readonly titleActions?: HTMLElement | null
+  readonly addsSessions?: boolean
+  readonly onTitleActions?: (element: HTMLElement | null) => void
+  readonly intakeRequest?: IntakeRequest
+  readonly consumeIntake?: () => void
+  /** The shell's hands on a session row, for the default interior (a view
+   *  gets the same on its props). */
+  readonly stage?: RegionStage
+}
+
+const RuntimeContext = createContext<TendViewRuntime | undefined>(undefined)
+
+/** The runtime the region was wrapped in — for the shell's own pieces
+ *  (the default interior); a view reads it through the hooks below. */
+export const useRuntime = (): TendViewRuntime => {
+  const runtime = useContext(RuntimeContext)
+  if (runtime === undefined) {
+    throw new Error("Tend view components must be rendered inside a region.")
+  }
+  return runtime
+}
+
+export function TendViewProvider({ runtime, children }: { readonly runtime: TendViewRuntime; readonly children: ReactNode }) {
+  return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>
+}
+
+export const useContextView = (): TendBoardContext => useRuntime().context
+
+export const useSessionAffordances = (): SessionAffordances | undefined => useRuntime().affordances
+
+export const useDispatch = (): ((action: string, input: object) => Promise<object>) | undefined => useRuntime().dispatch
+
+export const titleOf = (session: TendBoardSession) => (session.displayName.length > 0 ? session.displayName : session.id)
+
+export const REFUSED_SILENTLY = "Tend refused, and did not say why."
+
+export const refusalOf = (failure: unknown, fallback: string = REFUSED_SILENTLY): string =>
+  failure instanceof Error && failure.message.length > 0 ? failure.message : fallback
+
+/* ————— controls: a view's verbs, keyed ————— */
+
+export type ControlState = {
+  readonly busy?: boolean
+  readonly failure?: string
+  readonly note?: string
+}
+
+export type Controls = {
+  readonly state: (key: string) => ControlState
+  readonly run: (key: string, action: string, input: object, answered?: (answer: object) => string) => void
+}
+
+export const controlKey = (kind: string, id: string | number): string => `${kind}:${id}`
+
+export const useControls = (dispatch: (action: string, input: object) => Promise<object>): Controls => {
+  const [states, setStates] = useState<Record<string, ControlState>>({})
+  const patch = (key: string, state: ControlState) => setStates((current) => ({ ...current, [key]: state }))
+  return {
+    state: (key) => states[key] ?? {},
+    run: (key, action, input, answered) => {
+      patch(key, { busy: true })
+      void dispatch(action, input).then(
+        (answer) => patch(key, answered === undefined ? {} : { note: answered(answer) }),
+        (failure: unknown) => patch(key, { failure: refusalOf(failure) }),
+      )
+    },
+  }
+}
+
+export function Refusal({ text }: { readonly text?: string | undefined }) {
+  return text === undefined ? null : (
+    <div className="type-mono-copy text-red" role="alert">
+      {text}
+    </div>
+  )
+}
+
+/* ————— the title slot: the intake and the actions ————— */
+
+/**
+ * The region's + as the page-3 intake card (h5 / g-q6): a primary press in
+ * the shell's title slot that opens the kit's `Intake` under it; the
+ * fields are the view's, the submit lifecycle is here. Nothing renders
+ * where the shell lends no slot, or where the region adds nothing.
+ */
+export function RegionIntake({
+  label,
+  title = label,
+  submitLabel,
+  submitIcon,
+  canSubmit = true,
+  onSubmit,
+  onRequest,
+  openRequest,
+  children,
+}: {
+  readonly label: string
+  readonly title?: string
+  readonly submitLabel: string
+  readonly submitIcon?: IconName
+  readonly canSubmit?: boolean
+  readonly onSubmit: () => Promise<unknown>
+  /** The shell asked for the intake with a prefill (⌘K, Delegate…). */
+  readonly onRequest?: (prefill: IntakePrefill | undefined) => void
+  /** A counter the view bumps to open the intake itself. */
+  readonly openRequest?: number
+  readonly children: ReactNode
+}) {
+  const { titleActions, addsSessions, intakeRequest, consumeIntake } = useRuntime()
+  const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [refusal, setRefusal] = useState<string | undefined>()
+  const card = useRef<HTMLDivElement | null>(null)
+  const press = useRef<HTMLButtonElement | null>(null)
+  /* A standing request opens the intake and is consumed — present at
+     mount or arriving later alike (ledger 142). */
+  const onRequestRef = useRef(onRequest)
+  onRequestRef.current = onRequest
+  const consumeRef = useRef(consumeIntake)
+  consumeRef.current = consumeIntake
+  useEffect(() => {
+    if (intakeRequest === undefined) return
+    setOpen(true)
+    onRequestRef.current?.(intakeRequest.prefill)
+    consumeRef.current?.()
+  }, [intakeRequest])
+  const opened = useRef(openRequest ?? 0)
+  useEffect(() => {
+    if (openRequest !== undefined && openRequest > opened.current) {
+      opened.current = openRequest
+      setOpen(true)
+    }
+  }, [openRequest])
+  const close = useCallback(() => setOpen(false), [])
+  const insideIntake = useCallback(
+    (target: EventTarget | null) =>
+      target instanceof Node && (card.current?.contains(target) === true || press.current?.contains(target) === true),
+    [],
+  )
+  useDismiss(open, insideIntake, close)
+  const submit = () => {
+    if (pending || !canSubmit) return
+    setPending(true)
+    setRefusal(undefined)
+    void onSubmit().then(
+      () => {
+        setPending(false)
+        close()
+      },
+      (failure: unknown) => {
+        setPending(false)
+        setRefusal(refusalOf(failure))
+      },
+    )
+  }
+  if (titleActions === undefined || titleActions === null || addsSessions === false) return null
+  return createPortal(
+    <>
+      <Press ref={press} kind="primary" size="sm" icon="plus" onClick={() => setOpen((held) => !held)}>
+        {label}
+      </Press>
+      {open ? (
+        <div ref={card} className="absolute right-3 top-[56px] z-20" data-intake={label}>
+          <Intake
+            title={title}
+            submitLabel={submitLabel}
+            {...(submitIcon === undefined ? {} : { submitIcon })}
+            canSubmit={canSubmit}
+            busy={pending}
+            {...(refusal === undefined ? {} : { refusal })}
+            onSubmit={submit}
+            onCancel={close}
+          >
+            {children}
+          </Intake>
+        </div>
+      ) : null}
+    </>,
+    titleActions,
+  )
+}
+
+/** The region's own controls, on its title line — the same slot the +
+ *  lands in. A view puts its region-wide presses and switches here, in one
+ *  row; without a slot (a bare harness) nothing renders. On the phone the
+ *  row is the view's own under the bar (M3), so it fills. */
+export function RegionActions({ children }: { readonly children: ReactNode }) {
+  const { titleActions } = useRuntime()
+  if (titleActions === undefined || titleActions === null) return null
+  return createPortal(
+    <span className="inline-flex items-center gap-3 phone:flex-1" data-region-actions="">
+      {children}
+    </span>,
+    titleActions,
+  )
+}
+
+/** A link that leaves Tend: the shell's one door out (`openExternal`) when
+ *  it lends one, the browser's own otherwise. */
+export function ExternalLink({ href, children, className, label }: { readonly href: string; readonly children: ReactNode; readonly className?: string; readonly label?: string }) {
+  const { openExternal } = useRuntime()
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={label}
+      className={className ?? "text-note text-muted underline-offset-2 hover:underline"}
+      onClick={(event) => {
+        if (openExternal?.(href) === true) event.preventDefault()
+      }}
+    >
+      {children}
+    </a>
+  )
+}
+
+/** A switch: the word, then a track and a knob — accent when on. The flip
+ *  is live only while `onFlip` is given; without it the switch is drawn
+ *  where it stands, dimmed and inert. While `busy`, the leaf sways inside
+ *  the fixed-width track and the switch keeps showing the state last
+ *  confirmed until the redraw flips it. */
+export function Switch({
+  label,
+  on,
+  busy,
+  onFlip,
+  title,
+}: {
+  readonly label: string
+  readonly on: boolean
+  readonly busy?: boolean
+  readonly onFlip?: (on: boolean) => void
+  readonly title?: string
+}) {
+  const inert = onFlip === undefined || busy === true
+  return (
+    <label className={`inline-flex items-center gap-2 ${onFlip === undefined ? "opacity-50" : ""} ${inert ? "cursor-default" : "cursor-pointer"}`}>
+      <span className="type-mono-fact text-muted">{label}</span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-busy={busy === true}
+        aria-label={title ?? label}
+        disabled={inert}
+        onClick={() => onFlip?.(!on)}
+        className={`relative h-4 w-[30px] shrink-0 cursor-[inherit] rounded-full border-0 p-0 transition-colors ${on ? "bg-accent" : "bg-line"}`}
+      >
+        {busy === true ? (
+          <span aria-hidden="true" className={`absolute inset-0 grid place-items-center ${on ? "text-paper" : "text-muted"}`}>
+            <Loader size="sm" />
+          </span>
+        ) : (
+          <span
+            aria-hidden="true"
+            className={`absolute left-0.5 top-0.5 size-3 rounded-full bg-paper shadow-[0_1px_2px_rgba(0,0,0,.25)] transition-transform ${on ? "translate-x-3.5" : "translate-x-0"}`}
+          />
+        )}
+      </button>
+    </label>
+  )
+}

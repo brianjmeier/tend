@@ -1,4 +1,0 @@
-#!/bin/sh
-# The `tend` command: the daemon's catalogue from a shell. Runs from the
-# checkout it lives in; put this directory on PATH or symlink the file.
-exec bun "$(cd "$(dirname "$0")/.." && pwd)/src/cli-entry.ts" "$@"

@@ -1,0 +1,589 @@
+/**
+ * The daemon's entry: parse the shell's argv, restore the state document,
+ * serve the wire, and let the next daemon retire this one (§12).
+ *
+ * A local daemon keeps state beside its socket — 0.1.7's paths, kept so the
+ * cutover handshake can retire the installed daemon. A remote daemon may name
+ * a persistent `--state-directory` while retaining its stable runtime socket;
+ * omission preserves the old direct-launch layout. The shell also passes
+ * `--contexts-directory` (and legacy flags this entry ignores); hosting reads
+ * it when discovery lands.
+ */
+
+import { createInboxHost } from "../sessions/inbox"
+import { noteRecentModel } from "../sessions/composer-recents"
+import { backfillSessionClocks } from "../sessions/session-clocks"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+
+import { cliLaunchForThisProcess } from "../../../cli/src/cli-launch"
+import { startContextHosting } from "../contexts/context-hosting"
+import { collectContextTransferSnapshot } from "../contexts/context-discovery"
+import { claimDaemonLock } from "./daemon-lock"
+import {
+  contextTypesInstallSkipReason,
+  installedContextTypesSentence,
+} from "../contexts/install-context-types-plan"
+import {
+  daemonHostingPollInterval,
+  reconcileDaemonBeforeServing,
+} from "./daemon-boot"
+import { isDaemonMachineId, isRemoteMachineId } from "../machines/machine-id"
+import { openMachineEndpoint } from "../machines/machine-endpoint"
+import { loadMachineEndpointCredential } from "../machines/machine-endpoint-credential"
+import {
+  bootDaemonWithRollback,
+  createDaemonShutdown,
+  createPublishedEndpointOwner,
+  isDaemonStartupInterrupted,
+  stopDaemonLifecycle,
+  stopRemoteHostingStack,
+} from "./daemon-sidecar-lifecycle"
+import { reviveRestedByDaemon } from "./boot-revive"
+import { startDaemonServer } from "../transport/daemon-server"
+import { createDaemonSnapshotProjections } from "../state/daemon-snapshot-projections"
+import {
+  createPhoneGateway,
+  gatewayDocumentAt,
+  explicitBindAddress,
+} from "../phone/phone-gateway"
+import { phoneHomePlacement } from "../phone/phone-home-placement"
+import { resolvePhoneApp } from "../phone/phone-app"
+import { EMBEDDED_PHONE_APP } from "../phone/phone-app.embedded"
+import { captureRemoteArtifactGeneration } from "../machines/artifact-generation-capture"
+import {
+  supervisingPidFromArgument,
+  watchSupervisingProcess,
+} from "./daemon-supervisor"
+import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
+import {
+  assertEmbeddedProgramAdapterSources,
+  materializeProgramAdapters,
+} from "../agents/source"
+import { createConversationHost } from "../conversations/conversation-host"
+import { createMachineFileStore } from "../machines/machine-files"
+import { createSessionHost } from "../sessions/session-host"
+import { startRemoteHostingController } from "../machines/remote-hosting"
+import {
+  createRemoteContextCoordinator,
+  createSshMachineGateway,
+} from "../machines/remote-contexts"
+import { createRemoteProcedureRouter } from "../machines/remote-routing"
+import { openStateWriter } from "../state/state-writer"
+import { relayUrlForStateDirectory } from "../phone/relay-url"
+
+/* Arc D ships the exact tested Pi-extension bytes inside this executable;
+   it does not mutate or place files into an installed program profile. */
+assertEmbeddedProgramAdapterSources()
+
+const argumentValue = (flag: string): string | undefined => {
+  const at = Bun.argv.indexOf(flag)
+  return at === -1 ? undefined : Bun.argv[at + 1]
+}
+
+const supervisingPid = supervisingPidFromArgument(
+  argumentValue("--supervising-pid"),
+)
+
+const socketPath = (() => {
+  const value = argumentValue("--socket-path")
+  if (value === undefined || !value.startsWith("/")) {
+    throw new Error("The Tend daemon needs an absolute --socket-path.")
+  }
+  return value
+})()
+
+const contextsRoot = (() => {
+  const value = argumentValue("--contexts-directory")
+  if (value === undefined || !value.startsWith("/")) {
+    throw new Error("The Tend daemon needs an absolute --contexts-directory.")
+  }
+  return value
+})()
+
+const machineId = (() => {
+  const value = argumentValue("--machine-id") ?? "local"
+  if (!isDaemonMachineId(value)) {
+    throw new Error("The Tend daemon received an invalid --machine-id.")
+  }
+  return value
+})()
+
+const selectedRemotePhoneHome = (() => {
+  const value = argumentValue("--phone-home-machine-id")
+  if (value === undefined) return undefined
+  if (!isRemoteMachineId(value)) {
+    throw new Error(
+      "The Tend daemon received an invalid --phone-home-machine-id.",
+    )
+  }
+  return value
+})()
+
+const phoneHome = phoneHomePlacement({
+  machineId,
+  ...(selectedRemotePhoneHome === undefined
+    ? {}
+    : { selectedRemoteMachineId: selectedRemotePhoneHome }),
+})
+
+const artifactManifestPath = (() => {
+  if (machineId === "local") return undefined
+  const value = argumentValue("--artifact-manifest-path")
+  if (value === undefined || !value.startsWith("/")) {
+    throw new Error(
+      "The remote Tend daemon needs an absolute --artifact-manifest-path.",
+    )
+  }
+  return value
+})()
+
+const linuxRuntimePath = (() => {
+  const value = argumentValue("--linux-runtime-path")
+  if (machineId !== "local") return undefined
+  if (value === undefined || !value.startsWith("/")) {
+    throw new Error("The Tend daemon needs an absolute --linux-runtime-path.")
+  }
+  return value
+})()
+
+const linuxDaemonBundlePath = (() => {
+  const value = argumentValue("--linux-daemon-bundle-path")
+  if (machineId !== "local") return undefined
+  if (value === undefined || !value.startsWith("/")) {
+    throw new Error(
+      "The Tend daemon needs an absolute --linux-daemon-bundle-path.",
+    )
+  }
+  return value
+})()
+
+const linuxArtifactDescriptorPath = (() => {
+  const value = argumentValue("--linux-artifact-descriptor-path")
+  if (machineId !== "local") return undefined
+  if (value === undefined || !value.startsWith("/")) {
+    throw new Error(
+      "The Tend daemon needs an absolute --linux-artifact-descriptor-path.",
+    )
+  }
+  return value
+})()
+
+const lockPath = `${socketPath}.lock`
+const stateDirectory = (() => {
+  const value = argumentValue("--state-directory")
+  if (value === undefined) return dirname(socketPath)
+  if (machineId === "local" || !value.startsWith("/")) {
+    throw new Error(
+      "Only a remote Tend daemon may name an absolute --state-directory.",
+    )
+  }
+  return value
+})()
+
+const lockEndpoint = createPublishedEndpointOwner(lockPath)
+const socketEndpoint = createPublishedEndpointOwner(socketPath)
+
+const startupShutdown = new AbortController()
+const shutdown = createDaemonShutdown({
+  stopOwners: async () => {
+    startupShutdown.abort()
+    try {
+      const booted = await boot
+      await stopDaemonLifecycle({
+        server: booted.server,
+        gateway: booted.gateway,
+        machineEndpoint: booted.machineEndpoint,
+        remoteContexts: booted.remoteContexts,
+        remoteHosting: booted.remoteHosting,
+        hosting: booted.hosting,
+        sessions: booted.sessions,
+        conversations: booted.conversations,
+        mergedSnapshots: booted.mergedSnapshots,
+        writer: booted.writer,
+      })
+    } catch (error) {
+      if (!isDaemonStartupInterrupted(error)) throw error
+    }
+  },
+  removeLock: lockEndpoint.removeIfOwned,
+  removeSocket: socketEndpoint.removeIfOwned,
+  report: (error) =>
+    console.error("[tend] shutdown did not finish cleanly:", error),
+  exit: (code) => process.exit(code),
+})
+process.once("SIGTERM", () => {
+  void shutdown()
+})
+process.once("SIGINT", () => {
+  void shutdown()
+})
+watchSupervisingProcess({
+  supervisingPid,
+  intervalMs: 2_000,
+  onSupervisorExit: () => {
+    console.error("[tend] The supervising Tend shell exited; draining daemon.")
+    void shutdown()
+  },
+})
+
+const boot = bootDaemonWithRollback({
+  signal: startupShutdown.signal,
+  removeLock: lockEndpoint.removeIfOwned,
+  removeSocket: socketEndpoint.removeIfOwned,
+  start: async (custody) => {
+    custody.checkpoint()
+    const artifactGeneration =
+      artifactManifestPath === undefined
+        ? undefined
+        : await captureRemoteArtifactGeneration(artifactManifestPath)
+    custody.checkpoint()
+    const writer = await openStateWriter({ stateDirectory })
+    custody.addFinalOwner(() => writer.close())
+    custody.checkpoint()
+
+    await claimDaemonLock({
+      path: lockPath,
+      document: {
+        version: 1,
+        pid: process.pid,
+        uid: process.getuid?.() ?? 0,
+      },
+    })
+    await lockEndpoint.capture()
+    custody.checkpoint()
+
+    const programAdapters = await materializeProgramAdapters({
+      stateDirectory,
+      cliLaunch: cliLaunchForThisProcess(),
+    })
+    custody.checkpoint()
+
+    const sessions = createSessionHost({
+      writer,
+      socketPath,
+      machineId,
+      programAdapterBinDirectory: programAdapters.binDirectory,
+    })
+    if (machineId === "local") custody.addOwner(() => sessions.stop())
+
+    /* The conversation host, beside the terminal registry: pi children as
+       direct daemon children (chat-surface plan §5). A fresh daemon has no
+       children, so every conversation record claiming alive is reconciled
+       to resting before the wire opens. */
+    const machineFiles = createMachineFileStore({
+      machineId,
+      directory: join(stateDirectory, "files"),
+      sessionIds: () => {
+        const document = writer.current()
+        return new Set([
+          ...document.contexts.flatMap((context) =>
+            context.sessions.map((session) => session.id),
+          ),
+          ...document.archived.map(({ session }) => session.id),
+        ])
+      },
+    })
+    await machineFiles.start()
+    custody.addOwner(() => machineFiles.stop())
+    custody.checkpoint()
+    const conversations = createConversationHost({
+      writer,
+      socketPath,
+      machineId,
+      conversationsDirectory: join(stateDirectory, "conversations"),
+      files: machineFiles,
+      programAdapterBinDirectory: programAdapters.binDirectory,
+    })
+    custody.addOwner(() => conversations.stop())
+    await conversations.bootReconcile()
+    sessions.wireConversations(conversations)
+
+    const snapshotProjections = createDaemonSnapshotProjections({
+      machineId,
+      documents: writer,
+    })
+    const { mergedSnapshots } = snapshotProjections
+    if (mergedSnapshots !== undefined) {
+      custody.addOwner(() => mergedSnapshots.stop())
+    }
+
+    const remoteContexts =
+      machineId === "local" &&
+      linuxRuntimePath !== undefined &&
+      linuxDaemonBundlePath !== undefined &&
+      linuxArtifactDescriptorPath !== undefined &&
+      mergedSnapshots !== undefined
+        ? createRemoteContextCoordinator({
+            gateway: createSshMachineGateway({
+              linuxRuntimePath,
+              linuxDaemonBundlePath,
+              linuxArtifactDescriptorPath,
+            }),
+            merger: mergedSnapshots,
+            stateDirectory,
+            collectSnapshot: collectContextTransferSnapshot,
+          })
+        : undefined
+    if (remoteContexts !== undefined) {
+      custody.addOwner(() => remoteContexts.stop())
+    }
+
+    const hosting = startContextHosting({
+      contextsRoot,
+      stateDirectory,
+      writer,
+      sessions,
+      machineId,
+      remoteContexts,
+      ...(mergedSnapshots === undefined ? {} : { machinePins: mergedSnapshots }),
+      ...(daemonHostingPollInterval(machineId) === undefined
+        ? {}
+        : { pollIntervalMs: 0 }),
+    })
+    if (machineId === "local") custody.addOwner(() => hosting.stop())
+
+    const remoteHosting =
+      machineId === "local"
+        ? undefined
+        : startRemoteHostingController({
+            stateDirectory,
+            contextsRoot,
+            machineId,
+            hosting,
+            writer,
+          })
+    if (remoteHosting !== undefined) {
+      custody.addOwner(() =>
+        stopRemoteHostingStack({ remoteHosting, hosting, sessions }),
+      )
+    }
+
+    /* Hosting IS the port (§6): move legality, arrivals and the session
+       lifecycle hooks all read the same activations. */
+    sessions.wireHosting(hosting)
+
+    /* Boot reconciliation, before the wire opens: local discovery and durable
+       remote declarations publish an honest first snapshot while network
+       convergence remains owned by the same host in the background. */
+    await reconcileDaemonBeforeServing({
+      remoteHosting,
+      hosting,
+      sessions,
+    })
+    custody.checkpoint()
+
+    /* The phone gateway (mobile-app-plan.md §3): default placement remains
+       the reading daemon's network arm. Remote placement is an explicit,
+       separately selected capability; daemon identity does not imply it. */
+    const machineCredential =
+      machineId === "local"
+        ? undefined
+        : await loadMachineEndpointCredential({
+            stateDirectory,
+            expectedMachineId: machineId,
+          })
+    const gatewayBind =
+      phoneHome === "local-and-relay"
+        ? explicitBindAddress(process.env.TEND_GATEWAY_BIND)
+        : undefined
+    const gateway =
+      phoneHome !== "off" || machineCredential !== undefined
+        ? await createPhoneGateway({
+            placement: phoneHome === "off" ? "relay-only" : phoneHome,
+            document: gatewayDocumentAt(stateDirectory),
+            ...(gatewayBind === undefined ? {} : { bind: gatewayBind }),
+            phoneApp: resolvePhoneApp({ env: process.env, embedded: EMBEDDED_PHONE_APP }),
+            /* The home link: the outbound line to the Tend relay, so a phone
+               reaches this daemon from anywhere. The relay is the app's own; a
+               developer points a daemon elsewhere with TEND_RELAY_URL or
+               <state>/relay.url. */
+            ...(phoneHome === "off"
+              ? {}
+              : { relay: { url: await relayUrlForStateDirectory(stateDirectory) } }),
+          })
+        : undefined
+    if (gateway !== undefined) custody.addOwner(() => gateway.stop())
+
+    /* The inbox host records first sightings behind every commit and
+       answers the three verbs off the snapshot this daemon shows. */
+    const inbox = createInboxHost({
+      writer,
+      snapshots: snapshotProjections.desktop,
+    })
+    custody.addOwner(() => inbox.stop())
+    /* The session clocks (ledger 18 a): records from before the clocks are
+       stamped with their first sighting, once. */
+    await writer.writeIfChanged((document) => backfillSessionClocks(document, Date.now()))
+    const composer = {
+      note: (model: { provider: string; modelId: string }) =>
+        writer.writeIfChanged((document) => noteRecentModel(document, model)).then(() => undefined),
+    }
+
+    const localProcedures = buildProcedures({
+      sessions,
+      inbox,
+      composer,
+      machineFiles,
+      drawContext: (contextId, view) => hosting.drawContext(contextId, view),
+      actionTools: (audience) => hosting.actionTools(audience),
+      reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
+        hosting.reload(contextId, expectedFingerprint, retainedInvocationId),
+      releaseMachinePin: (contextId) => hosting.releaseMachinePin(contextId),
+      remoteHosting,
+      ...(gateway === undefined || phoneHome === "off" ? {} : { gateway }),
+    })
+    const localActionResolver = makeActionProcedureResolver(
+      hosting.invokeAction,
+    )
+    const routedProcedures =
+      remoteContexts !== undefined && mergedSnapshots !== undefined
+        ? createRemoteProcedureRouter({
+            local: localProcedures,
+            localAction: localActionResolver,
+            view: mergedSnapshots,
+            remote: remoteContexts,
+            localFacts: hosting.declaredFacts,
+          })
+        : undefined
+
+    const server = await startDaemonServer({
+      socketPath,
+      ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
+      writer,
+      snapshots: snapshotProjections.desktop,
+      gatewaySnapshots: snapshotProjections.phone,
+      procedures: routedProcedures?.procedures ?? localProcedures,
+      views: {
+        get: (contextId, fingerprint) => {
+          if (mergedSnapshots?.contextIsAmbiguous(contextId)) return undefined
+          return (
+            hosting.views.get(contextId, fingerprint) ??
+            remoteContexts?.views.get(contextId, fingerprint)
+          )
+        },
+      },
+      conversations,
+      /* The reading daemon's relay (chat-surface S10): a remote session's
+         stream is the hosting daemon's, piped whole. */
+      ...(mergedSnapshots !== undefined && remoteContexts !== undefined
+        ? {
+            /* A collision is refused before EITHER side answers — the
+               local-first route must not short-circuit the guard. */
+            refuseConversationStream: (sessionId: string) =>
+              mergedSnapshots.sessionIsAmbiguous(sessionId),
+            conversationStreamProxy: async (sessionId: string) => {
+              const machineId = mergedSnapshots.machineForSession(sessionId)
+              if (machineId === undefined || machineId === "local") {
+                return undefined
+              }
+              return remoteContexts
+                .clientForMachine(machineId)
+                ?.openConversationStream(sessionId)
+            },
+          }
+        : {}),
+      resolveAgent: (token) => sessions.resolveAgent(token),
+      resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
+      resolveProcedure:
+        routedProcedures?.resolveProcedure ?? localActionResolver,
+    })
+    /* A gateway open can dial or bind. The already-published server enters
+       rollback custody before either operation can fail or be interrupted. */
+    custody.addOwner(() => server.stop())
+    await socketEndpoint.capture()
+    custody.checkpoint()
+    if (gateway !== undefined) await gateway.open(server.arm)
+    custody.checkpoint()
+    const machineEndpoint =
+      machineCredential === undefined || gateway === undefined
+        ? undefined
+        : await openMachineEndpoint({
+            stateDirectory,
+            machineId,
+            relayUrl: await relayUrlForStateDirectory(stateDirectory),
+            answer: gateway.answerFromAway,
+            credential: machineCredential,
+          })
+    if (machineEndpoint !== undefined) {
+      custody.addOwner(() => machineEndpoint.stop())
+    }
+    custody.checkpoint()
+    /* The phone door is open before its carrier advertises the endpoint. */
+    hosting.startPolling()
+    custody.checkpoint()
+
+    /* Connected as it was: the conversations the previous daemon left alive
+       come back on their own, after the wire is open so boot never waits on
+       a child, through a person's own Revive so every owner hears it. A
+       stop mid-sweep ends the sweep between items. */
+    let stopping = false
+    custody.addOwner(() => {
+      stopping = true
+    })
+    void reviveRestedByDaemon({
+      document: writer.current(),
+      revive: (id) => sessions.userVerbs().revive(id),
+      stopped: () => stopping,
+    })
+
+    return {
+      writer,
+      sessions,
+      conversations,
+      mergedSnapshots,
+      remoteContexts,
+      remoteHosting,
+      hosting,
+      server,
+      gateway,
+      machineEndpoint,
+    }
+  },
+})
+
+try {
+  await boot
+  if (machineId === "local") {
+    /* Best-effort editor setup, after the socket is up. The gate is local
+       because only here is dirname(contextsRoot) the user's editor-facing
+       config directory — a remote daemon's contexts root is transfer
+       staging. The skip check costs a few stats; the emission costs
+       seconds, so it runs in a child process and never holds this loop.
+       (Reaching the install path implies a source tree, so the script
+       exists and process.execPath is the real bun.) */
+    const configDirectory = dirname(contextsRoot)
+    const skip = contextTypesInstallSkipReason(configDirectory)
+    if (skip !== null) {
+      console.error(`[tend] ${skip}`)
+    } else {
+      try {
+        const installer = fileURLToPath(
+          new URL("../../../../tooling/build/install-context-types.ts", import.meta.url),
+        )
+        const child = Bun.spawn(
+          [process.execPath, "run", installer, configDirectory],
+          { stdout: "ignore", stderr: "ignore" },
+        )
+        void child.exited.then((code) =>
+          console.error(
+            `[tend] ${
+              code === 0
+                ? installedContextTypesSentence(configDirectory)
+                : `Context types were not installed (installer exited ${code}).`
+            }`,
+          ),
+        )
+      } catch (error) {
+        console.error(
+          `[tend] Context types were not installed: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        )
+      }
+    }
+  }
+} catch (error) {
+  if (startupShutdown.signal.aborted) await shutdown()
+  throw error
+}

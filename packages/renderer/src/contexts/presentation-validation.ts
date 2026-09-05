@@ -1,0 +1,41 @@
+import type { ContextPresentation } from "../../../protocol/src/presentation"
+
+const record = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+const optionalString = (value: unknown): boolean => value === undefined || typeof value === "string"
+const state = (value: unknown): boolean => typeof value === "string" &&
+  ["working", "settled", "queued", "needs", "returned", "resting", "gone", "broken", "lost"].includes(value)
+
+/** The explicit presentation surface is validated once before any shared UI consumes it. */
+export const validPresentation = (value: unknown): value is ContextPresentation => {
+  if (!record(value) || !optionalString(value.subtitle)) return false
+  if (value.boardIntake !== undefined && typeof value.boardIntake !== "function") return false
+  if (value.navigation !== undefined) {
+    const navigation = value.navigation
+    if (!record(navigation) || typeof navigation.label !== "string" || !Array.isArray(navigation.rows)) return false
+    if (!navigation.rows.every((row: unknown) => record(row) && typeof row.id === "string" &&
+      typeof row.title === "string" && (row.state === undefined || state(row.state)) && record(row.target) &&
+      ((typeof row.target.session === "string" && row.target.desk === undefined) ||
+        (typeof row.target.desk === "string" && row.target.session === undefined)))) return false
+  }
+  if (value.relatedSessions !== undefined) {
+    if (!Array.isArray(value.relatedSessions) || !value.relatedSessions.every((row: unknown) => record(row) &&
+      typeof row.id === "string" && typeof row.parent === "string" &&
+      (row.sessionId === null || typeof row.sessionId === "string") && typeof row.title === "string" &&
+      state(row.state) && typeof row.live === "boolean" && optionalString(row.at) &&
+      optionalString(row.summary) && optionalString(row.model))) return false
+  }
+  if (value.menu !== undefined) {
+    if (!Array.isArray(value.menu) || !value.menu.every((action: unknown) => {
+      if (!record(action) || typeof action.id !== "string" || typeof action.label !== "string" ||
+        typeof action.action !== "string" || (action.input !== undefined && !record(action.input))) return false
+      if (action.control === undefined) return true
+      const control = action.control
+      return record(control) && (typeof control.value === "boolean" || typeof control.value === "string") &&
+        typeof control.input === "function" && (control.options === undefined ||
+          (Array.isArray(control.options) && control.options.every((option: unknown) => record(option) &&
+            typeof option.value === "string" && typeof option.label === "string")))
+    })) return false
+  }
+  return true
+}

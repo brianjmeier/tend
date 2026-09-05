@@ -262,18 +262,32 @@ fatal for a network port. The network listener inverts the default:
   `tend-ui.tsx`, same view bundles, which also means authored context
   views render on the phone unchanged.
 
-### 3.4 Terminal take-over (the one genuinely new machinery)
+### 3.4 Terminal take-over (implemented 2026-09-04)
 
-`sessions.attach` answers an argv the *client* spawns in its own PTY
-(`procedures.ts:264-267`, `attachment.rs`); for remote sessions the argv
-arrives pre-wrapped in ssh. A phone cannot spawn argv. Full take-over on
-Mobile therefore needs a daemon-hosted PTY: the daemon runs the attach
-argv itself and streams bytes over a new wire route
-(`/v1/attach/<sessionId>` — bidirectional, so WebSocket or paired
-stream+rpc), with xterm.js rendering in the phone webview. That is a new
-daemon responsibility with real custody questions (who reaps the PTY when
-the phone vanishes mid-stream; the answer will look like the session-host
-orphan ledger).
+The desktop still runs the trusted `sessions.attach` argv in its native PTY.
+The phone's generic attachment transport asks the daemon to resolve that same
+command and hold a PTY using Bun 1.3.5. When the session lives on another
+machine, its existing recorded SSH attach command joins that machine. The
+phone executes no program: xterm renders streamed bytes and sends keystrokes
+and dimensions. A shell retains the user's normal permissions on its owning
+machine, including files and programs outside Tend.
+
+`POST /v1/attachments/open` accepts a session ID, fresh random lease ID and
+terminal dimensions; its response is NDJSON terminal output. The `write`,
+`resize`, and `close` endpoints carry that lease. These are ephemeral attachment
+transport operations, not additional SDK verbs. Gateway authentication and
+origin checks precede every operation, and the lease is bound to the paired
+device. Agent credentials cannot use the attachment transport on the socket.
+No endpoint accepts an executable, argv, environment, or arbitrary shell command.
+
+The daemon owns cancellation and child reaping, including stream disconnect,
+slow readers, pending command resolution, and shutdown. It admits at most 16
+attachments (8 per device), retains admission during process cleanup, bounds
+input to 8 KiB per write and queued output to 256 KiB, and sends a quiet
+heartbeat every 20 seconds through the gateway's revocation guard. Closing the
+viewer terminates only its attach client, preserving the underlying session.
+Touch terminals expose Escape, Tab, interrupt, arrows, a Control modifier, and
+keyboard focus; the existing shared renderer remains the terminal UI.
 
 **Take-over is in v1 (D3, decided).** Interacting with agents — reading
 the live pi conversation and typing into it — is the point of the app,
@@ -311,24 +325,18 @@ implementation, two renderers) rather than as a mobile special.
   earns its keep with whatever the PWA can't reach (richer notification
   actions, share targets, OS-level quick tiles). Sequenced after M3 so
   the shell wraps a feature-complete app.
-- **M6 — one shell (backlog, ruled 2026-09-03; after the sealed line
-  ships and the APK is built).** Today there are two Tauri crates that
-  share nothing: the desktop shell (`src-tauri`, daemon supervision, the
-  Unix-socket bridge, board streaming, attachments) and the phone launcher
-  (`launcher/src-tauri`, seal, line keeper, local proxy). Fold them into one
-  crate that builds for macOS, Android and iOS, with the line keeper and
-  local door inside it, so the away story is the same on every device: a
-  laptop at a café reaches the home Mac through the same sealed line the
-  phone uses. Daemon supervision stays a desktop-only feature. First slice:
-  move the launcher's three files into the desktop crate behind a feature,
-  keep both apps building, only then merge the shells. This deliberately
-  reverses the earlier "retire Rust from the desktop" direction — mobile
-  forced Rust back in, so the one shell may as well be it. What does NOT
-  move: the home end of the seal stays TypeScript in the daemon, where the
-  key and the arm live; the interop tests are its contract.
+- **M6 — one shell (implemented 2026-09-04).** `native/tend-shell/` is one
+  crate for macOS, Android, and iOS. `src/desktop/` owns daemon supervision,
+  the Unix-socket bridge, board streaming, and attachments. `src/connection/`
+  owns the seal, line keeper, and local proxy shared across platforms. Mobile
+  dependencies and capabilities exclude desktop supervision. App-specific
+  configuration and bootstrap pages stay in `apps/desktop/` and `apps/mobile/`.
+  The daemon retains the TypeScript end of the seal and interop tests retain
+  the wire contract. Desktop tests and Android/iOS target compilation pass;
+  this cleanup does not install or publish an APK/IPA or replace the daily driver.
 
 Gates per milestone, as mainline: `bun test`, `bun run check-types`,
-`cargo test` in `src-tauri/`, zero failures. The walking-skeleton
+`cargo test` in `native/tend-shell/`, zero failures. The walking-skeleton
 discipline extends: M2 lands with a test that runs the real network
 listener through the real network client into rendered React, the same way
 `walking-skeleton.test.ts` pins the socket today.

@@ -13,31 +13,46 @@ draw, your context code can draw, and the other way round.
 
 ## Status
 
-The fresh-canvas rebuild is complete at **0.1.8**. Tend is ready for local
-daily-driver use: the native app starts one durable TypeScript daemon, discovers
+**0.0.1-alpha.1** starts Tend's alpha version line. The earlier `0.1.x`
+development builds precede this reset; this is an actively evolving alpha.
+
+Tend supports local daily-driver use: the native app starts one durable TypeScript daemon, discovers
 trusted context directories, renders their views and sessions, and carries the
 same scoped SDK to context code, the app, and agents.
 
-What stands today:
+The source is organized by runtime and ownership:
 
-- `ui/` — the React renderer, context-view runtime, session windows, and the
-  droppable `tend/ui` component source.
-- `src-tauri/` — the deliberately thin native shell: windows, PTY attachment,
-  settings, login startup, and daemon ensure/probe/retire.
-- `src/` — the daemon, SDK, state writer, context hosting, session custody,
-  remote-machine provisioning/routing, and Pi program adapter.
-- `examples/contexts/` — the copy-owned Shells, Planner, PR Babysitters, PR
-  Reviewers, and Workers templates.
+- `apps/daemon/src/` — state, context hosting, sessions, conversations, machines,
+  transport, phone gateway, and agent adapters, grouped by feature.
+- `apps/desktop/` and `apps/mobile/` — separate entries, build configurations,
+  and platform adapters for the shared renderer.
+- `packages/renderer/`, `packages/kit/`, `packages/protocol/`, `packages/boards/`,
+  `packages/tend/` — shared UI, components, wire contracts, board model, and SDK.
+- `native/tend-shell/` — one native crate with desktop-only daemon supervision
+  and a shared sealed connection for desktop, Android, and iOS.
+- `apps/cli/`, `apps/relay/`, `apps/site/` — separate executable/deployment roots.
+- `tooling/`, `tests/acceptance/`, `examples/` — development tools, cross-feature
+  tests, and copy-owned workflow templates. Unit tests stay beside their code.
 
 The product contract is [`docs/rebuild-plan.md`](docs/rebuild-plan.md). The
 implemented architecture and main user flows are in
 [`docs/architecture.md`](docs/architecture.md).
 
-## Tend on a phone
+## Tend on phones and tablets
 
-The Mac is the only place Tend runs. A phone is a window onto it, and the
-daemon serves the phone its page, so the phone app never goes stale against
-the Mac. What changes is how the bytes get there.
+The mobile app is a window onto a home daemon, which serves its matching page.
+A shared native connection reaches that daemon directly or through a relay.
+The daemon can also own sessions on remote Linux machines.
+
+Open **Settings › Connections** on the Mac and generate a pairing code. On the
+mobile device, choose **Scan** to use the camera or **Pair** to enter the code.
+Both choices share the same screen; scanning is the primary action. Cancelling
+the scanner returns to the selected connection.
+
+Mobile Shells use the session's recorded terminal and machine. An SSH-backed
+Shells context opens a terminal on that remote machine, with its ordinary
+filesystem and programs available. The phone or tablet renders the terminal
+and sends input and resize events; it does not run a local shell.
 
 ```
         PHONE                                              HOME MAC
@@ -50,18 +65,19 @@ the Mac. What changes is how the bytes get there.
 │   local door 127.0.0.1   │                     └─────────────────────────┼───┘
 └─────────────┬────────────┘                                               │
               │ sealed bytes                                               │ dials out,
-              │                                                            │ never inbound
+              │                                                            │ outbound relay
    ═══ same network (LAN / IPv6) ═══► straight to the gateway ◄════════════╡
               │                                                            │
    ═══ anywhere ══► wss://<relay>/h/<home>/pipe ══► RELAY ◄════════════════╛
                                                    carries ciphertext only
-                                                   Cloudflare Worker (default, free)
+                                                   Cloudflare Worker (default)
                                                    or the same code on any box (Bun)
 ```
 
 - **Phone gateway** — the daemon's network arm. Pairing is a short code the
   desktop shows; the phone trades it for a credential and proves itself per
-  session from then on. Nothing is ever open inbound on the Mac.
+  session from then on. Direct LAN access uses the gateway listener; remote
+  relay access uses an outbound connection.
 - **Lines** — the ways to reach the gateway. On the same network the phone
   goes straight to it. Away, it goes through a relay the daemon dialled out
   to. The phone tries the nearest line first and redials a dropped one on the
@@ -75,8 +91,8 @@ the Mac. What changes is how the bytes get there.
   serves the daemon's page to its own webview from a local door, so the page
   fetches normally and knows nothing about relays.
 - **Relay** — one TypeScript program in two runtimes. The Cloudflare Worker is
-  the default and costs nothing; the Bun build runs on any machine you own.
-  Settings › Phone is a single URL field, so bringing your own relay is one
+  the default; the Bun build runs on any machine you own.
+  Settings › Connections is a single URL field, so bringing your own relay is one
   edit. A relay remembers nothing and any relay serves any home.
 
 A phone without the launcher can still open `https://<relay>/h/<home>/` in a
@@ -85,10 +101,42 @@ home per phone. The launcher's sealed line is the recommended way.
 
 The detail — doors, frames, identity, bounds — is in
 [`docs/architecture.md` §10](docs/architecture.md#10-the-phone-path-gateway-lines-seal-relay-launcher),
-with deploy recipes in [`relay/README.md`](relay/README.md) and the phone
-build in [`launcher/README.md`](launcher/README.md).
+with deploy recipes in [`apps/relay/README.md`](apps/relay/README.md) and the phone
+build in [`apps/mobile/README.md`](apps/mobile/README.md).
+
+## Versions and installing an older build
+
+The public version is SemVer, beginning with `0.0.1-alpha.1`. Its exact value
+is shared by `TEND_BUILD_ID` in `packages/protocol/src/wire-vocabulary.ts`,
+`native/tend-shell/Cargo.toml` (and its lockfile entry), and the base
+`native/tend-shell/tauri.conf.json`. Keep them aligned for every release.
+
+The app selects the daemon build it carries; it does not select the highest
+version number. A different installed build replaces the local daemon through
+the existing retirement handshake. Remote Linux provisioning likewise selects
+that app's exact build identity and verified artifact digest, including a lower
+version, and retains its guarded cutover and failure rollback. Matching builds
+are reused. This supports the `0.1.96` → `0.0.1-alpha.1` reset without clearing
+sessions or changing protocol/schema version numbers.
+
+For an intentional downgrade, quit Tend, back up the app and consistent daemon
+state/configuration, and install the selected matching app bundle. Its startup
+reconciles local and remote daemons to that build. Keep the matching backup:
+an arbitrary historical binary is not guaranteed to understand data written by
+a later schema. There is no release-feed updater or automatic "latest" selector.
+
+Mobile packaging uses numeric version `0.0.1` and independent build **1097**:
+Android `versionCode` and iOS `CFBundleVersion` keep increasing even when the
+public version decreases. The overrides live in the native Android/iOS Tauri
+configuration files. For future releases, bump both build counters together;
+to distribute older source in place, package it with a fresh higher build
+counter and the same signing identity. Do not uninstall to reset the counter.
 
 ## Running it
+
+Use Bun 1.3.5 or newer when running the daemon or compiling sidecars; mobile
+terminal attachments require its PTY support. The sidecar build checks this
+capability before producing artifacts.
 
 ```sh
 bun install --frozen-lockfile
@@ -103,12 +151,15 @@ Gates:
 bun test                  # from the root
 bun run check-types       # core + ui + examples
 bun run build
-cd src-tauri && cargo test --locked && cargo check --locked
+bun run build:mobile
+bun run build:sidecar
+bun run check-deps        # dependency direction + runtime cycles
+cd native/tend-shell && cargo test --locked && cargo check --locked
 ```
 
 The visual harness needs no daemon — it renders from fixtures. Open
 `visual.html?state=<name>` against `bun run dev`; the states live in
-`ui/src/visual-fixtures.ts`.
+`tooling/visual/src/visual-fixtures.ts`.
 
 ## Terminal interaction
 
@@ -120,7 +171,7 @@ wheel tick into an Up/Down arrow, which agent TUIs read as prompt history.
 
 Two things keep that working, and both are load-bearing:
 
-- **`src-tauri/src/attachment.rs` passes no attach-time mouse flag.** In zellij
+- **`native/tend-shell/src/desktop/attachment.rs` passes no attach-time mouse flag.** In zellij
   0.44.3, `zellij attach <id> options --mouse-mode <value>` disables mouse
   reporting for *any* value — `true` included. Omitting it is what leaves
   reporting on. (A `mouse_mode` line in a creation layout has no effect on
