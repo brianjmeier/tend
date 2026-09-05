@@ -187,3 +187,21 @@ TypeScript projects, dependency boundaries (309 modules), desktop, mobile web
 and sidecar builds pass. The full-suite log is
 `/private/tmp/tend-context-custody-candidate-tests.log`. Independent Astra Medium
 review found no unresolved issues in the exact assembled source and reports.
+
+### Rebased and signed-foundation verification
+
+After PR #2, the isolated candidate's complete suite passes 3,181 tests with
+66 existing environment/platform skips, zero failures and 15,540 assertions
+across 259 files (560.37 seconds). Log:
+`/private/tmp/tend-context-custody-rebased-authorized-tests.log`.
+The source-only sandbox attempt was stopped after temporary socket/process
+permission failures; this successful rerun used the established test environment.
+
+A freshly packaged, signed debug foundation daemon started with empty disposable
+roots, answered `/v1/health`, exited zero on SIGTERM and removed its socket and
+lock. Evidence: `/private/tmp/tend-custody-signed-startup-4pne2lw5/` and
+`/private/tmp/tend-custody-native-build.log`. This proves foundation startup and
+shutdown, not execution of publication FFI under hardened signing. The separate
+public-load integration eagerly exercises that adapter and is blocked on a
+confirmed Bun FFI executable-memory signing requirement; no public-load or
+replacement completion is claimed here.
