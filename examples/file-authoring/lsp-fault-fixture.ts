@@ -17,6 +17,7 @@ process.stdin.on('data', chunk => {
     if (request.method === 'initialize') reply(request.id, { capabilities: { positionEncoding: 'utf-16' } })
     if (request.method === '$/cancelRequest') appendFileSync(events!, 'cancel\n')
     if (request.method === 'textDocument/completion') {
+      appendFileSync(events!, 'completion\n')
       if (mode === 'malformed') process.stdout.write('Content-Length: 4\r\n\r\nnull')
       if (mode === 'oversized') process.stdout.write('Content-Length: 262145\r\n\r\n')
     }

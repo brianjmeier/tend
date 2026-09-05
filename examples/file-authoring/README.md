@@ -84,7 +84,7 @@ file. A post-publication sync failure can report an error after replacement.
 
 Verification: `bun test examples/file-authoring/file-authoring.test.ts
 examples/file-authoring/typescript-completion.test.ts` reports **24 passed, one
-platform-conditional skip, 240 assertions** on Darwin arm64 with Bun 1.3.5.
+platform-conditional skip, 243 assertions** on Darwin arm64 with Bun 1.3.5.
 Coverage includes exact Unicode content, filesystem substitutions, save conflicts,
 competing owners, descriptor closure, retained provenance, stale completion,
 and invalid/oversized edits. Configured executable fault fixtures prove reply
@@ -122,3 +122,16 @@ authored-action acceptance test and its repository-owned harness migration will
 land separately. The acceptance command and result above document that larger
 working-tree proof; they are not runnable acceptance coverage in this PR.
 No production caller or frontend is wired by these helpers alone.
+
+### Final fixture correction
+
+A full-suite run exposed a transient EPERM from the test process-group probe;
+repeated runs also showed the 150 ms fixture budget could expire during startup.
+The test now validates its positive PID and waits for ESRCH to prove absence;
+EPERM remains live/unknown and cannot pass cleanup. A 1.5-second request budget
+allows initialization, while an explicit completion-then-cancel marker proves
+the intended timeout scenario. Strict protocol errors and bounded cleanup remain.
+Ten independent completion-suite runs passed (five tests, 25 assertions each).
+The isolated helper candidate then passed **3,038 tests, 66 skips, zero failures,
+15,007 assertions**; its final focused helper suite passed **24 tests, one platform
+skip, 243 assertions**. Example types passed after the correction.
