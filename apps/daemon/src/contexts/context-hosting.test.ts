@@ -68,7 +68,7 @@ const openWorld = async () => {
   const stateDirectory = join(root, "state")
   await mkdir(contextsRoot, { recursive: true })
   const writer = await openStateWriter({ stateDirectory })
-  const sessions = createSessionHost({
+  const sessions = createSessionHost({ scope: runtime.scope("services"),
     writer,
     socketPath: join(root, "tend.sock"),
   })
@@ -154,7 +154,7 @@ const openFaultWorld = async () => {
     stateDirectory,
     onPublicationFailure: (error) => publicationFailures.push(error),
   })
-  const realSessions = createSessionHost({
+  const realSessions = createSessionHost({ scope: runtime.scope("services"),
     writer,
     socketPath: join(root, "tend.sock"),
   })
@@ -3165,7 +3165,7 @@ describe("the walking skeleton", () => {
     })
     const machineId = "brian@dev.internal"
     const remoteMachine = merger.machine(machineId, "dev-brian")
-    const realSessions = createSessionHost({
+    const realSessions = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: join(root, "tend.sock"),
     })
@@ -3768,7 +3768,7 @@ describe("the walking skeleton", () => {
     await mkdir(contextsRoot, { recursive: true })
     const writer = await openStateWriter({ stateDirectory })
     const machineId = "brian@dev.internal"
-    const sessions = createSessionHost({
+    const sessions = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: join(root, "tend.sock"),
       machineId,

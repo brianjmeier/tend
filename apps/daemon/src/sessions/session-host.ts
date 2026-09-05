@@ -1,3 +1,5 @@
+import { Effect } from "effect"
+import type { DaemonScope } from "../runtime/daemon-runtime"
 import { createTerminalRuntime, type TerminalSpawn } from "./terminal-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
 /**
@@ -365,6 +367,7 @@ export type SessionHost = {
 }
 
 export const createSessionHost = (options: {
+  scope: DaemonScope
   writer: StateWriter
   socketPath: string
   /** `local` on the user's computer; canonical user@hostname on a remotely
@@ -389,23 +392,9 @@ export const createSessionHost = (options: {
     orphanCleanupCapacity: options.orphanCleanupCapacity,
     orphanCleanupMaxAttempts: options.orphanCleanupMaxAttempts,
   })
-  const mail = createSessionMail({
-    writer,
-    timers,
-    /* The closure runs only after createSessionHost has finished installing
-       its lifecycle implementation below. */
-    wake: (id) => reviveSession(id),
-  })
-  const boards = createSessionBoards({ writer })
-  const presence = createBoardPresence({ writer, timers })
-  let byContext = new Map<string, Terminal>()
-  let byTerminalId = new Map<string, Terminal>()
-  let hostingPort: HostingPort | undefined
-  let conversationCustody: ConversationCustody | undefined
-  let pollTimer: unknown
-  let stopped = false
-  let inFlightPoll: Promise<void> | null = null
-  let stopPromise: Promise<void> | null = null
+  let pollingStarted = false
+  let drainMail = () => {}
+  let stopPresence = () => {}
   const startingAgents = new Map<
     string,
     {
@@ -414,6 +403,37 @@ export const createSessionHost = (options: {
       settle(): void
     }
   >()
+  const scope = options.scope.child(() => {
+    terminalRuntime.closeAdmission()
+    // Parked waits end before any asynchronous retirement begins.
+    drainMail()
+    for (const starting of [...startingAgents.values()]) {
+      if (starting.phase === "result") starting.settle()
+    }
+    stopPresence()
+  })
+  const polling = scope.child()
+  scope.own(async () => {
+    try { await polling.close() }
+    finally { await terminalRuntime.stop() }
+  })
+  const mail = createSessionMail({
+    writer,
+    timers,
+    /* The closure runs only after createSessionHost has finished installing
+       its lifecycle implementation below. */
+    wake: (id) => reviveSession(id),
+  })
+  drainMail = () => mail.drain()
+  if (!scope.accepting) { mail.drain(); throw new Error("The daemon scope is closed.") }
+  const boards = createSessionBoards({ writer })
+  const presence = createBoardPresence({ writer, timers })
+  stopPresence = () => presence.stop()
+  if (!scope.accepting) { presence.stop(); throw new Error("The daemon scope is closed.") }
+  let byContext = new Map<string, Terminal>()
+  let byTerminalId = new Map<string, Terminal>()
+  let hostingPort: HostingPort | undefined
+  let conversationCustody: ConversationCustody | undefined
   const programAdapterPaths =
     options.programAdapterBinDirectory === undefined
       ? undefined
@@ -421,7 +441,7 @@ export const createSessionHost = (options: {
   const inheritedPath = options.inheritedPath ?? process.env.PATH
 
   const assertProcessAdmissionOpen = (): void => {
-    if (stopped) throw new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
+    if (!scope.accepting) throw new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
   }
 
   const beginStartingAgent = (
@@ -2145,7 +2165,7 @@ export const createSessionHost = (options: {
   }
 
   const pollOnce = async (): Promise<void> => {
-    if (stopped) return
+    if (!scope.accepting) return
     await terminalRuntime.poll()
     const document = writer.current()
     /* One stable, document-ordered queue makes eight a daemon-wide ceiling,
@@ -2247,21 +2267,26 @@ export const createSessionHost = (options: {
     }
   }
 
-  const schedulePoll = () => {
-    if (stopped) return
-    pollTimer = timers.setTimeout(() => {
-      inFlightPoll = pollOnce().finally(() => {
-        inFlightPoll = null
-        schedulePoll()
-      })
-      /* A poll failure (persistence hiccup, writer closing mid-poll) must
-         not surface as a process-killing unhandled rejection; stop() still
-         observes the original promise. */
-      inFlightPoll.catch((error) => {
+  // The fiber owns cadence and cancellation; this adapter owns the foreign timer.
+  const waitForPoll = Effect.async<void>(resume => {
+    const timer = timers.setTimeout(() => resume(Effect.void), ALIVE_POLL_MS)
+    return Effect.sync(() => timers.clearTimeout(timer))
+  })
+  const ownedPoll = Effect.async<void, unknown>(resume => {
+    const running = pollOnce()
+    void running.then(() => resume(Effect.void), error => resume(Effect.fail(error)))
+    // Interrupting the fiber must still join the adapter results and their commit.
+    return Effect.promise(() => running)
+  })
+  const pollLoop = Effect.gen(function*() {
+    while (scope.accepting) {
+      yield* waitForPoll
+      if (!scope.accepting) return
+      yield* Effect.catchAll(ownedPoll, error => Effect.sync(() => {
         console.error("[tend] alive poll failed:", error)
-      })
-    }, ALIVE_POLL_MS)
-  }
+      }))
+    }
+  })
 
   const resolveAgent = (token: string): AgentIdentity | undefined => {
     for (const context of writer.current().contexts) {
@@ -2383,25 +2408,10 @@ export const createSessionHost = (options: {
     prepareAdapterRegistry,
     pollOnce,
     startPolling: () => {
-      schedulePoll()
+      if (pollingStarted || !scope.accepting) return
+      pollingStarted = true
+      polling.runFork(pollLoop)
     },
-    stop: () => {
-      if (stopPromise !== null) return stopPromise
-      stopPromise = (async () => {
-        stopped = true
-        terminalRuntime.closeAdmission()
-        /* Parked waits end first and synchronously: a bounded wait must
-           never be the reason retirement waits (§5). */
-        mail.drain()
-        for (const starting of [...startingAgents.values()]) {
-          if (starting.phase === "result") starting.settle()
-        }
-        timers.clearTimeout(pollTimer)
-        presence.stop()
-        await (inFlightPoll ?? Promise.resolve())
-        await terminalRuntime.stop()
-      })()
-      return stopPromise
-    },
+    stop: () => scope.close(),
   }
 }

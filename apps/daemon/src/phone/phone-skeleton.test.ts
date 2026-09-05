@@ -118,7 +118,7 @@ const openWorld = async (): Promise<World> => {
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 })
   await writeFile(join(stateDirectory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
   const writer = await openStateWriter({ stateDirectory })
-  const sessions = createSessionHost({ writer, socketPath })
+  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
   const host = startContextHosting({ runtime, contextsRoot, stateDirectory, writer, pollIntervalMs: 0, sessions })
   sessions.wireHosting(host)
   const gateway = await createPhoneGateway({

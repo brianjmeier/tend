@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ManagedWork, Tend } from 'tend'
 import { expect, test } from 'bun:test'
-import { applyCompletion, createTypeScriptCompletion, type CompletionReply, type Draft } from './typescript-completion'
+import { applyCompletion, createTypeScriptCompletion, retireProcessGroup, type CompletionReply, type Draft } from './typescript-completion'
 import { revisionOf } from './file-reference'
 const draft: Draft = { reference: { root: 'project', path: 'a.ts' }, version: 2, text: 'const a = "😀"; a.to' }
 const reply: CompletionReply = { reference: draft.reference, version: 2, draftRevision: revisionOf(Buffer.from(draft.text)), items: [{ label: 'toString', text: 'toString', start: { line: 1, column: 18 }, end: { line: 1, column: 20 } }] }
@@ -58,5 +58,94 @@ for (const mode of ['stall', 'malformed', 'oversized']) nativeTest(`configured e
     await Promise.all(work.map(active => active.teardown()))
     await Promise.allSettled(lifetimes)
     rmSync(directory, { recursive: true, force: true })
+  }
+}, 8000)
+
+
+const nodeExecutable = () => {
+  const node = Bun.which('node')
+  if (!node) throw new Error('Configure the existing Node executable')
+  return node
+}
+/** Read the PID a fixture writes as its first stdout line. */
+const reportedPid = async (stdout: ReadableStream<Uint8Array>, missing: string) => {
+  const reader = stdout.getReader()
+  let line = ''
+  try {
+    while (!line.includes('\n')) {
+      const next = await reader.read()
+      if (next.done) throw new Error(missing)
+      line += new TextDecoder().decode(next.value)
+    }
+  } finally { reader.releaseLock() }
+  const pid = Number(line.trim())
+  expect(Number.isSafeInteger(pid) && pid > 1).toBe(true)
+  return pid
+}
+
+const zombieGroup = async () => {
+  const parent = Bun.spawn([nodeExecutable(), '-e', String.raw`
+    const { spawn } = require('node:child_process')
+    const { readSync } = require('node:fs')
+    const child = spawn(process.execPath, ['-e', 'process.exit(0)'], { detached: true, stdio: 'ignore' })
+    child.on('exit', () => process.exit(0))
+    process.stdout.write(child.pid + '\n')
+    readSync(0, Buffer.alloc(1), 0, 1, null)
+  `], { stdin: 'pipe', stdout: 'pipe', stderr: 'ignore' })
+  const pid = await reportedPid(parent.stdout, 'Zombie fixture exited before its process identity')
+  let releasing: Promise<void> | undefined
+  const release = () => releasing ??= (async () => { parent.stdin.end(); await parent.exited })()
+  try {
+    await until(() => {
+      try { process.kill(-pid, 0); return false }
+      catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM' }
+    })
+    return { pid, release }
+  } catch (error) { await release(); throw error }
+}
+
+nativeTest('process-group retirement waits for real zombie-group disappearance after EPERM', async () => {
+  const group = await zombieGroup()
+  let finished = false
+  const retiring = retireProcessGroup(group.pid, Promise.resolve())
+  void retiring.then(() => { finished = true }, () => { finished = true })
+  try {
+    await Bun.sleep(20)
+    expect(finished).toBe(false)
+    await group.release()
+    await retiring
+    let absence: unknown
+    try { process.kill(-group.pid, 0) } catch (error) { absence = error }
+    expect(absence).toMatchObject({ code: 'ESRCH' })
+  } finally { await group.release(); await retiring.catch(() => {}) }
+}, 8000)
+
+nativeTest('process-group retirement retains EPERM when disappearance cannot be proved', async () => {
+  const group = await zombieGroup()
+  const started = Date.now()
+  try {
+    await expect(retireProcessGroup(group.pid, Promise.resolve())).rejects.toMatchObject({ code: 'EPERM' })
+    expect(Date.now() - started).toBeGreaterThanOrEqual(1900)
+  } finally { await group.release() }
+}, 8000)
+
+
+nativeTest('process-group retirement terminates real live descendants that ignore SIGTERM', async () => {
+  const parent = Bun.spawn([nodeExecutable(), '-e', String.raw`
+    const { spawn } = require('node:child_process')
+    process.on('SIGTERM', () => {})
+    const child = spawn(process.execPath, ['-e', 'process.on("SIGTERM", () => {}); process.stdout.write("ready"); setInterval(() => {}, 1000)'], { stdio: ['ignore', 'pipe', 'ignore'] })
+    child.stdout.once('data', () => process.stdout.write(child.pid + '\n'))
+  `], { detached: true, stdin: 'ignore', stdout: 'pipe', stderr: 'ignore' })
+  const pid = parent.pid
+  try {
+    const descendant = await reportedPid(parent.stdout, 'Descendant fixture exited before readiness')
+    expect(alive(pid)).toBe(true)
+    await retireProcessGroup(pid, parent.exited)
+    expect(alive(pid)).toBe(false)
+    expect(() => process.kill(descendant, 0)).toThrow()
+  } finally {
+    if (alive(pid)) process.kill(-pid, 'SIGKILL')
+    await parent.exited
   }
 }, 8000)

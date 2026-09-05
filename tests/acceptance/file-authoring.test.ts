@@ -167,8 +167,9 @@ export default defineContext({ id: 'editing', title: 'Editing', machine: local({
       rpc(world,'actions.editing.complete',{...recoveryInput,version:4}),
       rpc(world,'actions.editing.complete',{...recoveryInput,version:5}),
     ])
-    expect(obsolete.status).toBe(400)
-    expect(fresh.status).toBe(200)
+    const recoveryReplies = JSON.stringify({ obsolete, fresh })
+    expect(obsolete.status, recoveryReplies).toBe(400)
+    expect(fresh.status, recoveryReplies).toBe(200)
     expect(fresh.body.items.some((item:{label:string})=>item.label==='title')).toBe(true)
     expect(fresh.body.version).toBe(5)
     processId = (await expectOk(world,'actions.editing.process')).pid

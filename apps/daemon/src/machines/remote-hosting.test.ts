@@ -68,7 +68,7 @@ const openWorld = async () => {
   await mkdir(contextsRoot, { mode: 0o700, recursive: true })
   const writer = await openStateWriter({ stateDirectory })
   const machineId = "brian@dev.internal"
-  const sessions = createSessionHost({
+  const sessions = createSessionHost({ scope: runtime.scope("services"),
     writer,
     socketPath: join(stateDirectory, "tend.sock"),
     machineId,

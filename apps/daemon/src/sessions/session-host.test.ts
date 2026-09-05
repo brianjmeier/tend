@@ -1,3 +1,8 @@
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+let runtime: DaemonRuntime
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())
 import { describe, expect, spyOn, test } from "bun:test"
 import { mkdir, mkdtemp, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -90,7 +95,7 @@ const openWorld = async (
     contexts: [bareContext("workers"), bareContext("planner")],
   }))
   const fake = fakeTerminal()
-  const host = createSessionHost({
+  const host = createSessionHost({ scope: runtime.scope("services"),
     writer,
     socketPath: "/tmp/test-tend.sock",
     ...options,
@@ -148,7 +153,7 @@ describe("spawn", () => {
     const [spawned] = fake.spawns
     expect(spawned.env?.TEND_SOCKET).toBe("/tmp/test-tend.sock")
     expect(spawned.env?.TEND_SESSION_TOKEN).toBe(session.token)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a starting credential is discoverable before spawn and becomes durable only at publication", async () => {
@@ -177,7 +182,7 @@ describe("spawn", () => {
       contextId: "workers",
     })
     expect(sessionsOf(writer, "workers")[0]!.token).toBe(token)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("an adapter rejection settles and removes its starting credential", async () => {
@@ -202,7 +207,7 @@ describe("spawn", () => {
     expect(host.resolveAgent(token)).toBeUndefined()
     expect(sessionsOf(writer, "workers")).toEqual([])
     await host.stop()
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a refused durable publication invalidates startup before retiring the orphan", async () => {
@@ -219,7 +224,7 @@ describe("spawn", () => {
       },
     }
     const fake = fakeTerminal()
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
     })
@@ -258,7 +263,7 @@ describe("spawn", () => {
       "One",
       "Two",
     ])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("overlays the private Pi shim path only on the runtime launch", async () => {
@@ -291,7 +296,7 @@ describe("spawn", () => {
       },
     })
     await host.stop()
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a refused adapter PATH consumes no terminal cleanup capacity", async () => {
@@ -320,7 +325,7 @@ describe("spawn", () => {
     ).toBe("spawned")
     expect(fake.spawns).toHaveLength(1)
     await host.stop()
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("refuses a linked PATH spelling that would recurse into the Pi shim", async () => {
@@ -342,7 +347,7 @@ describe("spawn", () => {
     ).rejects.toThrow("Tend's Pi program adapter cannot prepare a safe PATH.")
     expect(fake.spawns).toEqual([])
     await host.stop()
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("refuses empty, relative, repeated, or control-bearing adapter PATH values", async () => {
@@ -367,7 +372,7 @@ describe("spawn", () => {
     }
     expect(fake.spawns).toEqual([])
     await host.stop()
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("does not replace an author's absolute non-Pi executable", async () => {
@@ -391,7 +396,7 @@ describe("spawn", () => {
       `${binDirectory}:/usr/bin:/bin`,
     )
     await host.stop()
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a hosting daemon records its assigned canonical machine identity", async () => {
@@ -402,7 +407,7 @@ describe("spawn", () => {
       contexts: [bareContext("workers")],
     }))
     const fake = fakeTerminal()
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/remote-tend.sock",
       machineId: "brian@dev.internal",
@@ -418,7 +423,7 @@ describe("spawn", () => {
       "brian@dev.internal",
     )
     await host.stop()
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a spawn into a context that is not on the board is refused", async () => {
@@ -429,7 +434,7 @@ describe("spawn", () => {
         launch: { executable: "sh" },
       }),
     ).rejects.toThrow(/gone/)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a malformed display name or launch is refused before the terminal hears anything", async () => {
@@ -454,7 +459,7 @@ describe("spawn", () => {
       }),
     ).rejects.toThrow(/env/)
     expect(fake.spawns.length).toBe(0)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("spawn decodes array items without public hooks or sparse omissions", async () => {
@@ -481,7 +486,7 @@ describe("spawn", () => {
 
     expect(fake.spawns).toHaveLength(1)
     expect(fake.spawns[0]!.args).toEqual(["-lc", "echo ready"])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a failing adapter wears the frame and speaks; the next success clears it", async () => {
@@ -497,7 +502,7 @@ describe("spawn", () => {
     fake.failSpawns(undefined)
     await verbs.spawn({ displayName: "X", launch: { executable: "sh" } })
     expect(conditionsOf(writer, "workers")).toEqual([])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("an adapter call that does not answer fails after 5 seconds", async () => {
@@ -508,7 +513,7 @@ describe("spawn", () => {
       contexts: [bareContext("workers")],
     }))
     const scheduled: Array<{ callback: () => void; delayMs: number }> = []
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -521,7 +526,7 @@ describe("spawn", () => {
     })
     host.registerAdapter("workers", {
       id: "silent",
-      spawn: () => fakeTerminalSpawn(new Promise<string>(() => {})),
+      spawn: () => gatedTerminalSpawn(new Promise<void>(() => {}), () => fakeTerminalSpawn("unused")),
       alive: async () => true,
       kill: async () => {},
       attach: () => ({ argv: ["silent"] }),
@@ -543,7 +548,7 @@ describe("spawn", () => {
         detail: "The terminal adapter did not answer within 5 seconds.",
       },
     ])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a spawn that answers after its timeout is killed instead of orphaned", async () => {
@@ -556,7 +561,7 @@ describe("spawn", () => {
     const scheduled = new Map<unknown, () => void>()
     const killed: string[] = []
     let finishSpawn!: (id: string) => void
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -599,7 +604,7 @@ describe("spawn", () => {
     await Bun.sleep(0)
     expect(killed).toEqual(["late-terminal-1"])
     expect(sessionsOf(writer, "workers")).toEqual([])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 })
 
@@ -614,7 +619,7 @@ describe("kill", () => {
     await verbs.kill(id)
     expect(sessionsOf(writer, "workers")).toEqual([])
     expect(fake.kills).toEqual(["fake-1"])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a context cannot kill another context's session; the user can", async () => {
@@ -626,7 +631,7 @@ describe("kill", () => {
     await expect(host.verbsFor("planner").kill(id)).rejects.toThrow(/workers/)
     await host.userVerbs().kill(id)
     expect(sessionsOf(writer, "workers")).toEqual([])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("killing an unknown session is refused speakably", async () => {
@@ -634,7 +639,7 @@ describe("kill", () => {
     await expect(host.userVerbs().kill("sess-nope")).rejects.toThrow(
       /sess-nope/,
     )
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a kill that answers after its timeout records the irreversible death", async () => {
@@ -647,7 +652,7 @@ describe("kill", () => {
     const scheduled = new Map<unknown, () => void>()
     let blockKill = false
     let finishKill!: () => void
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -689,7 +694,7 @@ describe("kill", () => {
     finishKill()
     while (sessionsOf(writer, "workers")[0]?.alive) await Bun.sleep(0)
     expect(sessionsOf(writer, "workers")[0]?.alive).toBe(false)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 })
 
@@ -716,7 +721,7 @@ describe("revive", () => {
     expect(fake.kills).toEqual(["fake-1"])
     expect(fake.spawns[1].executable).toBe("/bin/zsh")
     expect(fake.spawns[1].env?.TEND_SESSION_TOKEN).toBe(after.token)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a revived credential is discoverable before spawn and replaces the durable token only at publication", async () => {
@@ -750,7 +755,7 @@ describe("revive", () => {
       contextId: "workers",
     })
     expect(sessionsOf(writer, "workers")[0]!.token).toBe(token)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("reviving an alive session is a successful no-op", async () => {
@@ -763,7 +768,7 @@ describe("revive", () => {
     await verbs.revive(id)
     expect(fake.spawns.length).toBe(1)
     expect(fake.kills.length).toBe(0)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 })
 
@@ -815,7 +820,7 @@ describe("the alive poll", () => {
       blocked = false
       for (const release of releases) release()
       await polling
-      await writer.close()
+      await runtime.dispose(); await writer.close()
     }
   })
 
@@ -846,7 +851,7 @@ describe("the alive poll", () => {
       cleared: boolean
     }
     const scheduled: Scheduled[] = []
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -916,7 +921,7 @@ describe("the alive poll", () => {
     expect(
       scheduled.filter((entry) => entry.delayMs === 5_000),
     ).toHaveLength(10)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("alive checks run concurrently under a deliberate cap", async () => {
@@ -952,7 +957,7 @@ describe("the alive poll", () => {
       blocked = false
       for (const release of releases) release()
       await polling
-      await writer.close()
+      await runtime.dispose(); await writer.close()
     }
   })
 
@@ -998,7 +1003,7 @@ describe("the alive poll", () => {
         alive: true,
       }),
     )
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("concurrent adapter failures narrate in stable session order", async () => {
@@ -1023,7 +1028,7 @@ describe("the alive poll", () => {
     expect(conditionsOf(writer, "workers")).toEqual([
       { kind: "adapter-failing", detail: "first failure" },
     ])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a death flips the fact; a healthy pass writes nothing", async () => {
@@ -1040,7 +1045,7 @@ describe("the alive poll", () => {
     await host.pollOnce()
     expect(sessionsOf(writer, "workers")[0].alive).toBe(false)
     expect(writer.current().revision).toBe(settled + 1)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("an adapter that cannot answer wears the frame until it can", async () => {
@@ -1057,7 +1062,7 @@ describe("the alive poll", () => {
     fake.failAlive(undefined)
     await host.pollOnce()
     expect(conditionsOf(writer, "workers")).toEqual([])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a session whose adapter is gone keeps its last-known fact, quietly", async () => {
@@ -1071,7 +1076,7 @@ describe("the alive poll", () => {
     await host.pollOnce()
     expect(sessionsOf(writer, "workers")[0].alive).toBe(true)
     expect(writer.current().revision).toBe(before)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 })
 
@@ -1119,7 +1124,7 @@ describe("move", () => {
     expect(moved.card.agent).toEqual({ hand: "mine" })
     /* Only a move triggers arrival — and this one did. */
     expect(arrivals).toEqual([{ contextId: "planner", sessionId: id }])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a spawn is not an arrival", async () => {
@@ -1129,7 +1134,7 @@ describe("move", () => {
       launch: { executable: "sh" },
     })
     expect(arrivals).toEqual([])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("unlike homes are a labeled error", async () => {
@@ -1142,7 +1147,7 @@ describe("move", () => {
       host.verbsFor("workers").move(id, "elsewhere"),
     ).rejects.toThrow(/terminal|machine/)
     expect(sessionsOf(writer, "workers").length).toBe(1)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("move belongs to the current owner — and to the user", async () => {
@@ -1159,7 +1164,7 @@ describe("move", () => {
     /* The new owner moves it back. */
     await host.verbsFor("planner").move(id, "workers")
     expect(sessionsOf(writer, "workers").length).toBe(1)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a destination that is not running is refused speakably", async () => {
@@ -1171,7 +1176,7 @@ describe("move", () => {
     await expect(host.verbsFor("workers").move(id, "ghost")).rejects.toThrow(
       /ghost/,
     )
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 })
 
@@ -1204,7 +1209,7 @@ describe("the agent's direct self reach", () => {
     const draw = host.agentVerbs(identity.sessionId, token).draw({ hand: "follow me" })
     const outcomes = await Promise.allSettled([move, draw])
     const destination = sessionsOf(writer, "planner")
-    await writer.close()
+    await runtime.dispose(); await writer.close()
 
     expect(outcomes.map(({ status }) => status)).toEqual([
       "fulfilled",
@@ -1252,7 +1257,7 @@ describe("the agent's direct self reach", () => {
       (context) => context.sessions,
     )
     const archived = writer.current().archived
-    await writer.close()
+    await runtime.dispose(); await writer.close()
 
     expect(outcome!.status).toBe("fulfilled")
     expect(fake.kills).toEqual(["fake-1"])
@@ -1295,7 +1300,7 @@ describe("the agent's direct self reach", () => {
     expect(sessionsOf(writer, "workers").some((session) => session.id === id)).toBe(
       true,
     )
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 })
 
@@ -1309,7 +1314,7 @@ describe("attach", () => {
     expect(host.attachCommandFor(id)).toEqual({
       argv: ["fake", "attach", "fake-1"],
     })
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("an unknown session or a gone adapter refuses speakably", async () => {
@@ -1322,7 +1327,7 @@ describe("attach", () => {
     host.unregisterAdapter("workers")
     /* Still reachable: the instance is remembered by Terminal.id. */
     expect(host.attachCommandFor(id).argv[0]).toBe("fake")
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 })
 
@@ -1341,7 +1346,7 @@ describe("archive, restore, rename — amendment 01", () => {
     expect(entry.session.id).toBe(id)
     expect(entry.session.alive).toBe(false)
     expect(entry.session.launch).toEqual({ executable: "sh" })
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("restore returns it to its owner, alive false, revivable", async () => {
@@ -1359,7 +1364,7 @@ describe("archive, restore, rename — amendment 01", () => {
     await host.verbsFor("workers").revive(id)
     expect(sessionsOf(writer, "workers")[0].alive).toBe(true)
     expect(fake.spawns.length).toBe(2)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("restore into a missing owner is refused speakably", async () => {
@@ -1374,7 +1379,7 @@ describe("archive, restore, rename — amendment 01", () => {
       contexts: document.contexts.filter((context) => context.id !== "workers"),
     }))
     await expect(host.userVerbs().restore(id)).rejects.toThrow(/workers/)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("rename validates like spawn and respects the walls", async () => {
@@ -1391,7 +1396,7 @@ describe("archive, restore, rename — amendment 01", () => {
     ).rejects.toThrow(/workers/)
     await host.verbsFor("workers").rename(id, "New name")
     expect(sessionsOf(writer, "workers")[0].displayName).toBe("New name")
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("the archived read answers the drawer's list", async () => {
@@ -1404,7 +1409,7 @@ describe("archive, restore, rename — amendment 01", () => {
     expect(host.userVerbs().archived()).toEqual([
       { contextId: "workers", id, displayName: "Shelved one" },
     ])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("delete removes an archived record with its mailbox and archived boards", async () => {
@@ -1469,7 +1474,7 @@ describe("archive, restore, rename — amendment 01", () => {
 
     expect(writer.current().archived).toEqual([])
     expect(cleaned).toEqual([{ id, sessionFile: `/state/${id}.jsonl` }])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("delete refuses live, unknown, and another context's archived session", async () => {
@@ -1489,7 +1494,7 @@ describe("archive, restore, rename — amendment 01", () => {
       /belongs to "workers".*context deletes only its own archived sessions/,
     )
     expect(writer.current().archived).toHaveLength(1)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("deleteArchived commits every permitted deletion once and counts skips", async () => {
@@ -1535,7 +1540,7 @@ describe("archive, restore, rename — amendment 01", () => {
       "Foreign archive",
       "Live collision",
     ])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("deleteArchived includes an archive committed before its serialized update", async () => {
@@ -1579,7 +1584,7 @@ describe("archive, restore, rename — amendment 01", () => {
       },
     }
     const fake = fakeTerminal()
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
     })
@@ -1624,7 +1629,7 @@ describe("the arc-B review pins", () => {
     await host.userVerbs().kill(id)
     expect(fake.kills).toEqual(["fake-1"])
     expect(other.kills).toEqual([])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a second restore refuses instead of duplicating (F3)", async () => {
@@ -1644,7 +1649,7 @@ describe("the arc-B review pins", () => {
     ])
     expect(sessionsOf(writer, "workers").length).toBe(1)
     expect(writer.current().archived).toEqual([])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a kill winning the archive's adapter window makes the archive refuse (F3a)", async () => {
@@ -1676,7 +1681,7 @@ describe("the arc-B review pins", () => {
     await expect(archive).rejects.toThrow(/mid-archive/)
     expect(writer.current().archived).toEqual([])
     expect(sessionsOf(writer, "workers")).toEqual([])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("move authority is the owner at commit, not at precheck (F4)", async () => {
@@ -1701,7 +1706,7 @@ describe("the arc-B review pins", () => {
     expect(results[0].status).toBe("fulfilled")
     expect(results[1].status).toBe("rejected")
     expect(sessionsOf(writer, "planner").length).toBe(1)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a context card draw rechecks ownership behind a queued move", async () => {
@@ -1727,7 +1732,7 @@ describe("the arc-B review pins", () => {
     expect(moveResult.status).toBe("fulfilled")
     expect(drawResult.status).toBe("rejected")
     expect(sessionsOf(writer, "planner")[0].card.context).toBeNull()
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a move rechecks the destination's current terminal facts at commit", async () => {
@@ -1755,7 +1760,7 @@ describe("the arc-B review pins", () => {
     await expect(moving).rejects.toThrow(/same machine and terminal/)
     expect(sessionsOf(writer, "workers")).toHaveLength(1)
     expect(sessionsOf(writer, "planner")).toHaveLength(0)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("two concurrent revives commit exactly one terminal incarnation", async () => {
@@ -1798,7 +1803,7 @@ describe("the arc-B review pins", () => {
     const recorded = sessionsOf(writer, "workers")[0]
     expect(recorded.alive).toBe(true)
     expect([...fake.living]).toEqual([recorded.terminalSessionId!])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test.each(["kill", "archive"] as const)(
@@ -1845,7 +1850,7 @@ describe("the arc-B review pins", () => {
       expect(sessionsOf(writer, "workers")).toEqual([revived])
       expect(revived.alive).toBe(true)
       expect(fake.living.has(revived.terminalSessionId!)).toBe(true)
-      await writer.close()
+      await runtime.dispose(); await writer.close()
     },
   )
 
@@ -1888,7 +1893,7 @@ describe("the arc-B review pins", () => {
     expect(sessionsOf(writer, "workers")).toEqual([
       expect.objectContaining({ id, alive: false }),
     ])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a revive whose session was killed mid-spawn cleans its orphan (F5)", async () => {
@@ -1917,7 +1922,7 @@ describe("the arc-B review pins", () => {
     /* The freshly spawned terminal session did not leak. */
     expect(fake.kills).toContain("fake-2")
     expect(sessionsOf(writer, "workers")).toEqual([])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("attaching a dead session says to revive it first (F9)", async () => {
@@ -1929,7 +1934,7 @@ describe("the arc-B review pins", () => {
     fake.living.clear()
     await host.pollOnce()
     expect(() => host.attachCommandFor(id)).toThrow(/revive it first/)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 })
 
@@ -1990,7 +1995,7 @@ describe("the arc-C review pins — CAS width", () => {
       } else {
         expect(writer.current().archived).toEqual([])
       }
-      await writer.close()
+      await runtime.dispose(); await writer.close()
     },
   )
 
@@ -2006,7 +2011,7 @@ describe("the arc-C review pins — CAS width", () => {
     const [session] = sessionsOf(writer, "workers")
     expect(session.displayName).toBe("Renamed dead")
     expect(session.alive).toBe(false)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a death queued behind its precheck does not refuse a card draw (F2)", async () => {
@@ -2021,7 +2026,7 @@ describe("the arc-C review pins — CAS width", () => {
     const [session] = sessionsOf(writer, "workers")
     expect(session.card.context).toEqual({ title: "last words" })
     expect(session.alive).toBe(false)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a death queued behind its precheck does not refuse a move — a dead session stays owned and movable (F2)", async () => {
@@ -2046,7 +2051,7 @@ describe("the arc-C review pins — CAS width", () => {
     const [session] = sessionsOf(writer, "planner")
     expect(session.id).toBe(id)
     expect(session.alive).toBe(false)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a failing adapter call under a dead lease still logs the adapter's complaint (F3)", async () => {
@@ -2081,7 +2086,7 @@ describe("the arc-C review pins — CAS width", () => {
     } finally {
       complaints.mockRestore()
     }
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 })
 
@@ -2096,7 +2101,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const scheduled = new Map<unknown, () => void>()
     let finishSpawn!: (id: string) => void
     const errors = spyOn(console, "error").mockImplementation(() => {})
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -2146,7 +2151,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       )).toBe(true)
     } finally {
       errors.mockRestore()
-      await writer.close()
+      await runtime.dispose(); await writer.close()
     }
   })
 
@@ -2164,7 +2169,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const started = new Promise<void>((resolve) => {
       killStarted = resolve
     })
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -2212,7 +2217,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       ])
     } finally {
       releaseKill()
-      await writer.close()
+      await runtime.dispose(); await writer.close()
     }
   })
 
@@ -2229,7 +2234,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const started = new Promise<void>((resolve) => {
       killStarted = resolve
     })
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -2272,7 +2277,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     } finally {
       releaseKill()
       await expect(spawning).rejects.toThrow(/left the board mid-spawn/)
-      await writer.close()
+      await runtime.dispose(); await writer.close()
     }
   })
 
@@ -2287,7 +2292,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       }))
       const killed: string[] = []
       const errors = spyOn(console, "error").mockImplementation(() => {})
-      const host = createSessionHost({
+      const host = createSessionHost({ scope: runtime.scope("services"),
         writer,
         socketPath: "/tmp/test-tend.sock",
       })
@@ -2323,7 +2328,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         ).toBe(outcome === "reject")
       } finally {
         errors.mockRestore()
-        await writer.close()
+        await runtime.dispose(); await writer.close()
       }
     },
   )
@@ -2342,12 +2347,13 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         { callback: () => void; delayMs: number }
       >()
       const errors = spyOn(console, "error").mockImplementation(() => {})
+      const releaseCleanup = Promise.withResolvers<void>()
       let spawnCount = 0
       let cleanupStarted!: () => void
       const started = new Promise<void>((resolve) => {
         cleanupStarted = resolve
       })
-      const host = createSessionHost({
+      const host = createSessionHost({ scope: runtime.scope("services"),
         writer,
         socketPath: "/tmp/test-tend.sock",
         timers: {
@@ -2380,7 +2386,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
             if (outcome === "reject") {
               throw new Error("revive cleanup rejected")
             }
-            if (outcome === "hang") await new Promise<void>(() => {})
+            if (outcome === "hang") await releaseCleanup.promise
           })
         },
         alive: async () => false,
@@ -2388,7 +2394,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
           if (id !== "new-orphan") return
           cleanupStarted()
           if (outcome === "reject") throw new Error("revive cleanup rejected")
-          if (outcome === "hang") await new Promise<void>(() => {})
+          if (outcome === "hang") await releaseCleanup.promise
         },
         attach: () => ({ argv: ["refused-revive"] }),
       })
@@ -2417,8 +2423,9 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
           ),
         ).toBe(outcome !== "resolve")
       } finally {
+        releaseCleanup.resolve()
         errors.mockRestore()
-        await writer.close()
+        await runtime.dispose(); await writer.close()
       }
     },
   )
@@ -2447,7 +2454,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     }))
     const firstKills: string[] = []
     const secondKills: string[] = []
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
     })
@@ -2524,7 +2531,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       ])
     } finally {
       errors.mockRestore()
-      await writer.close()
+      await runtime.dispose(); await writer.close()
     }
   })
 
@@ -2538,7 +2545,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let kills = 0
     let stopCanResolve = false
     const errors = spyOn(console, "error").mockImplementation(() => {})
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       orphanCleanupMaxAttempts: 4,
@@ -2584,7 +2591,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       expect(kills).toBe(5)
     } finally {
       errors.mockRestore()
-      await writer.close()
+      await runtime.dispose(); await writer.close()
     }
   })
 
@@ -2598,7 +2605,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let spawnCalls = 0
     let refuseCommit = true
     const errors = spyOn(console, "error").mockImplementation(() => {})
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       orphanCleanupCapacity: 1,
@@ -2643,7 +2650,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       expect(spawnCalls).toBe(1)
     } finally {
       errors.mockRestore()
-      await writer.close()
+      await runtime.dispose(); await writer.close()
     }
   })
 
@@ -2658,7 +2665,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let hang = false
     let release!: () => void
     const errors = spyOn(console, "error").mockImplementation(() => {})
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
     })
@@ -2704,7 +2711,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       expect(kills).toBe(2)
     } finally {
       errors.mockRestore()
-      await writer.close()
+      await runtime.dispose(); await writer.close()
     }
   })
 
@@ -2724,7 +2731,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let lateCleanupAttempts = 0
     let admissionProbe = false
     const errors = spyOn(console, "error").mockImplementation(() => {})
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -2822,7 +2829,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       expect(lateCleanupAttempts).toBe(attemptsAfterStop)
     } finally {
       errors.mockRestore()
-      await writer.close()
+      await runtime.dispose(); await writer.close()
     }
   })
 
@@ -2842,7 +2849,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
 
     expect([...fake.living]).toEqual([acceptedTerminalSessionId])
     expect(fake.kills).toEqual(["fake-1"])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("stop cannot accept a result-phase operation it already retired", async () => {
@@ -2869,7 +2876,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       finishRetirement = resolve
     })
     let living = true
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
     })
@@ -2910,7 +2917,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     await stopping
     expect(living).toBe(false)
     expect(sessionsOf(writer, "workers")).toEqual([])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("stop cannot publish a result between credential settlement and retirement", async () => {
@@ -2940,7 +2947,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let spawnCount = 0
     let token = ""
     let retired = false
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -2998,7 +3005,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     expect(host.resolveStartingAgent(token)).toBeUndefined()
     expect(host.resolveAgent(token)).toBeUndefined()
     expect(sessionsOf(writer, "workers")).toHaveLength(1)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("stop closes admission across the capacity-reservation yield before spawn starts", async () => {
@@ -3012,7 +3019,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
 
     await expect(spawning).rejects.toThrow(ADAPTER_TIMEOUT)
     expect(fake.spawns).toEqual([])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("stop closes revive admission while its pre-spawn corpse kill is in flight", async () => {
@@ -3045,7 +3052,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
 
     await expect(reviving).rejects.toThrow(ADAPTER_TIMEOUT)
     expect(fake.spawns).toHaveLength(1)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("stop owns a timed-out revive through a hanging late cleanup's bound and final pass", async () => {
@@ -3063,7 +3070,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let spawnCalls = 0
     let lateCleanupAttempts = 0
     const errors = spyOn(console, "error").mockImplementation(() => {})
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -3142,7 +3149,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       expect(lateCleanupAttempts).toBe(2)
     } finally {
       errors.mockRestore()
-      await writer.close()
+      await runtime.dispose(); await writer.close()
     }
   })
 
@@ -3160,7 +3167,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let spawnCalls = 0
     let retireCalls = 0
     const errors = spyOn(console, "error").mockImplementation(() => {})
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -3231,7 +3238,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       expect(scheduled.size).toBe(0)
     } finally {
       errors.mockRestore()
-      await writer.close()
+      await runtime.dispose(); await writer.close()
     }
   })
 
@@ -3246,7 +3253,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let kills = 0
     let hang = false
     const errors = spyOn(console, "error").mockImplementation(() => {})
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
       timers: {
@@ -3318,7 +3325,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       expect(kills).toBe(3)
     } finally {
       errors.mockRestore()
-      await writer.close()
+      await runtime.dispose(); await writer.close()
     }
   })
 })
@@ -3368,7 +3375,7 @@ describe("the user's procedures", () => {
     expect(host.attachCommandFor("survivor")).toEqual({
       argv: ["old", "attach", "old-1"],
     })
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("an unreferenced historical adapter leaves the registry", async () => {
@@ -3403,7 +3410,7 @@ describe("the user's procedures", () => {
     await host.userVerbs().kill("orphan")
 
     expect(old.kills).toEqual([])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("spawnInto reaches any context; the input is validated strictly", async () => {
@@ -3420,7 +3427,7 @@ describe("the user's procedures", () => {
         launch: { executable: "sh", extra: true } as never,
       }),
     ).rejects.toThrow(/extra/)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a conversation spawn that names no model wears the context's default; one that names a model keeps it", async () => {
@@ -3467,7 +3474,7 @@ describe("the user's procedures", () => {
     await expect(
       user.configureContext("planner", { model: { provider: "", modelId: "x" } }),
     ).rejects.toThrow(/provider, modelId/)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a spawn with a link writes the session and the shape's link in one accept; a bad link launches nothing", async () => {
@@ -3538,7 +3545,7 @@ describe("the user's procedures", () => {
     expect(fake.living.size).toBe(living)
     expect(sessionsOf(writer, "workers")).toHaveLength(1)
     expect(writer.current().revision).toBe(before + 1)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a conversation spawn hands its link to the conversation host's one commit", async () => {
@@ -3564,7 +3571,7 @@ describe("the user's procedures", () => {
       }),
     ).rejects.toThrow(/"sess-none" does not exist/)
     expect(spawns).toEqual([])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("revive works for the user on any context's session", async () => {
@@ -3577,7 +3584,7 @@ describe("the user's procedures", () => {
     await host.pollOnce()
     await host.userVerbs().revive(id)
     expect(sessionsOf(writer, "workers")[0].alive).toBe(true)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 })
 
@@ -3680,7 +3687,7 @@ describe("session lifecycle hooks (§6)", () => {
         "lifecycleOwner",
       ),
     ).toBe(false)
-    await world.writer.close()
+    await runtime.dispose(); await world.writer.close()
   })
 
   test("a session with no owner archives and kills exactly as it always did", async () => {
@@ -3696,7 +3703,7 @@ describe("session lifecycle hooks (§6)", () => {
 
     expect(world.hooks.removals).toEqual([])
     expect(world.hooks.restores).toEqual([])
-    await world.writer.close()
+    await runtime.dispose(); await world.writer.close()
   })
 
   test("archive stops custody, runs the owner's remove hook, then commits the disposition", async () => {
@@ -3722,7 +3729,7 @@ describe("session lifecycle hooks (§6)", () => {
     expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
       id,
     ])
-    await world.writer.close()
+    await runtime.dispose(); await world.writer.close()
   })
 
   test("kill runs the same hook with its own reason and then removes the record", async () => {
@@ -3735,7 +3742,7 @@ describe("session lifecycle hooks (§6)", () => {
     expect(world.hooks.removals[0].onBoard).toEqual([id])
     expect(sessionsOf(world.writer, "workers")).toEqual([])
     expect(world.writer.current().archived).toEqual([])
-    await world.writer.close()
+    await runtime.dispose(); await world.writer.close()
   })
 
   test("a hook that throws refuses the verb, leaves the session resting, and lets a retry through", async () => {
@@ -3761,7 +3768,7 @@ describe("session lifecycle hooks (§6)", () => {
       id,
     ])
     expect(world.hooks.removals).toHaveLength(2)
-    await world.writer.close()
+    await runtime.dispose(); await world.writer.close()
   })
 
   test("a hook that outruns its sixty seconds refuses the verb", async () => {
@@ -3796,7 +3803,7 @@ describe("session lifecycle hooks (§6)", () => {
       `The context "workers" could not release "${id}" before the archive: the hook did not answer within 60 seconds`,
     )
     expect(sessionsOf(world.writer, "workers")[0].alive).toBe(false)
-    await world.writer.close()
+    await runtime.dispose(); await world.writer.close()
   })
 
   test("a session whose owner is not running cannot be archived or killed until it returns", async () => {
@@ -3819,7 +3826,7 @@ describe("session lifecycle hooks (§6)", () => {
     world.hooks.running.add("workers")
     await world.host.userVerbs().archive(id)
     expect(world.hooks.removals).toHaveLength(1)
-    await world.writer.close()
+    await runtime.dispose(); await world.writer.close()
   })
 
   test("restore runs the owner's restore hook before the archived record returns", async () => {
@@ -3838,7 +3845,7 @@ describe("session lifecycle hooks (§6)", () => {
     expect(sessionsOf(world.writer, "workers").map((session) => session.id)).toEqual([
       id,
     ])
-    await world.writer.close()
+    await runtime.dispose(); await world.writer.close()
   })
 
   test("a restore hook that fails leaves the record archived", async () => {
@@ -3856,7 +3863,7 @@ describe("session lifecycle hooks (§6)", () => {
       id,
     ])
     expect(sessionsOf(world.writer, "workers")).toEqual([])
-    await world.writer.close()
+    await runtime.dispose(); await world.writer.close()
   })
 
   test("a move keeps the owner, so the original context still cleans up", async () => {
@@ -3879,7 +3886,7 @@ describe("session lifecycle hooks (§6)", () => {
     expect(
       world.writer.current().archived[0]?.session.lifecycleOwner,
     ).toEqual({ contextId: "workers" })
-    await world.writer.close()
+    await runtime.dispose(); await world.writer.close()
   })
 
   test("a move cannot win while the owner is releasing the session", async () => {
@@ -3916,7 +3923,7 @@ describe("session lifecycle hooks (§6)", () => {
     expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
       id,
     ])
-    await world.writer.close()
+    await runtime.dispose(); await world.writer.close()
   })
 
   test("a move already queued when the archive begins refuses at its commit", async () => {
@@ -3942,7 +3949,7 @@ describe("session lifecycle hooks (§6)", () => {
     expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
       id,
     ])
-    await world.writer.close()
+    await runtime.dispose(); await world.writer.close()
   })
 
   test("a restore whose context left the board never reaches the owner's hook", async () => {
@@ -3964,7 +3971,7 @@ describe("session lifecycle hooks (§6)", () => {
     expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
       id,
     ])
-    await world.writer.close()
+    await runtime.dispose(); await world.writer.close()
   })
 
   test("a remove hook may archive the other sessions it owns — nested calls take the same one path", async () => {
@@ -3985,7 +3992,7 @@ describe("session lifecycle hooks (§6)", () => {
     expect(
       world.writer.current().archived.map((entry) => entry.session.id).sort(),
     ).toEqual([first, second].sort())
-    await world.writer.close()
+    await runtime.dispose(); await world.writer.close()
   })
 
   test("a hook that archives the very session it is handling is refused, not recursed", async () => {
@@ -4010,7 +4017,7 @@ describe("session lifecycle hooks (§6)", () => {
     expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
       id,
     ])
-    await world.writer.close()
+    await runtime.dispose(); await world.writer.close()
   })
 })
 
@@ -4025,5 +4032,121 @@ describe("session lifecycle hooks (§6)", () => {
     expect(writer.current()).toBe(committed)
     await expect(host.verbsFor("planner").draw(id, { rows: [1, 2], done: false })).rejects.toThrow()
     expect(writer.current()).toBe(committed)
-  } finally { await host.stop(); await writer.close() }
+  } finally { await host.stop(); await runtime.dispose(); await writer.close() }
+})
+
+
+describe("daemon-owned session polling", () => {
+  test("root shutdown cancels the first poll and repeated starts share one timer", async () => {
+    const owner = createDaemonRuntime()
+    const directory = await mkdtemp(join(tmpdir(), "tend-poll-owner-"))
+    const writer = await openStateWriter({ stateDirectory: directory })
+    await writer.write(document => ({ ...document, contexts: [{ ...bareContext("workers"), sessions: [{
+      id: "worker", displayName: "Worker", alive: true, machine: "local", terminal: "held",
+      terminalSessionId: "live", token: "worker-token", launch: { executable: "sh" },
+      card: { context: null, agent: null },
+    }] }] }))
+    let reenterStop = () => {}
+    let reentrantStop: Promise<void> | undefined
+    const scheduled: Array<{ callback: () => void; delay: number; cleared: boolean }> = []
+    const host = createSessionHost({
+      scope: owner.scope("services"), writer, socketPath: "/tmp/poll-owner.sock",
+      timers: {
+        setTimeout: (callback, delay) => {
+          const timer = { callback, delay, cleared: false }; scheduled.push(timer); return timer
+        },
+        clearTimeout: (timer) => {
+          if (timer) (timer as typeof scheduled[number]).cleared = true
+          reenterStop()
+        },
+      },
+    })
+    reenterStop = () => { reentrantStop ??= host.stop() }
+    const parked = host.mail.await({ session: { id: "worker", until: "gone" } }, { kind: "user" })
+    const waitFailure = parked.catch(error => error)
+    try {
+      host.startPolling()
+      host.startPolling()
+      expect(scheduled.filter(timer => timer.delay === 2_000)).toHaveLength(1)
+      const disposing = owner.dispose()
+      expect(host.mail.parkedWaiters()).toBe(0)
+      expect(reentrantStop).toBe(host.stop())
+      expect(await waitFailure).toMatchObject({ message: "The Tend daemon is stopping; this wait ended without an answer." })
+      await disposing
+      expect(scheduled.filter(timer => timer.delay === 2_000).every(timer => timer.cleared)).toBe(true)
+      const count = scheduled.length
+      host.startPolling()
+      scheduled.find(timer => timer.delay === 2_000)!.callback()
+      expect(scheduled).toHaveLength(count)
+      await expect(host.verbsFor("workers").spawn({ displayName: "Late", launch: { executable: "sh" } })).rejects.toThrow()
+    } finally { await host.stop(); await owner.dispose(); await writer.close() }
+  })
+
+  test("root shutdown joins the accepted alive result and its state commit", async () => {
+    const owner = createDaemonRuntime()
+    const directory = await mkdtemp(join(tmpdir(), "tend-poll-commit-"))
+    const writer = await openStateWriter({ stateDirectory: directory })
+    await writer.write(document => ({ ...document, contexts: [bareContext("workers")] }))
+    const alive = Promise.withResolvers<boolean>()
+    const enteredAlive = Promise.withResolvers<void>()
+    const enteredCommit = Promise.withResolvers<void>()
+    const commit = Promise.withResolvers<void>()
+    const pendingResult = Promise.withResolvers<string>()
+    const enteredSpawn = Promise.withResolvers<void>()
+    let retired = false
+    let holdWrites = false
+    let poll: (() => void) | undefined
+    const host = createSessionHost({
+      scope: owner.scope("services"), socketPath: "/tmp/poll-commit.sock",
+      writer: {
+        ...writer,
+        write: async (update, beforePublish) => {
+          if (holdWrites) { enteredCommit.resolve(); await commit.promise }
+          return writer.write(update, beforePublish)
+        },
+      },
+      timers: {
+        setTimeout: (callback, delay) => { if (delay === 2_000) poll = callback; return undefined },
+        clearTimeout: () => {},
+      },
+    })
+    host.registerAdapter("workers", {
+      id: "held",
+      spawn: () => {
+        enteredSpawn.resolve()
+        return { result: pendingResult.promise, retire: async () => { retired = true; pendingResult.reject(new Error("retired")) } }
+      },
+      kill: async () => {},
+      attach: () => ({ argv: ["held"] }),
+      alive: () => { if (!holdWrites) return Promise.resolve(true); enteredAlive.resolve(); return alive.promise },
+    })
+    try {
+      await writer.write(document => ({ ...document, contexts: [{ ...bareContext("workers"), sessions: [{
+        id: "worker", displayName: "Worker", alive: true, machine: "local", terminal: "held",
+        terminalSessionId: "live", token: "worker-token", launch: { executable: "sh" },
+        card: { context: null, agent: null },
+      }] }] }))
+      const spawning = host.verbsFor("workers").spawn({ displayName: "Pending", launch: { executable: "sh" } })
+      const spawnFailure = spawning.catch(error => error)
+      await enteredSpawn.promise
+      holdWrites = true
+      host.startPolling(); poll!()
+      await enteredAlive.promise
+      let disposed = false
+      const disposing = owner.dispose().then(() => { disposed = true })
+      await Bun.sleep(0)
+      expect(disposed).toBe(false)
+      expect(retired).toBe(false)
+      alive.resolve(false)
+      await enteredCommit.promise
+      await Bun.sleep(0)
+      expect(disposed).toBe(false)
+      expect(retired).toBe(false)
+      commit.resolve()
+      await disposing
+      expect(retired).toBe(true)
+      expect(await spawnFailure).toBeInstanceOf(Error)
+      expect(sessionsOf(writer, "workers")[0].alive).toBe(false)
+    } finally { alive.resolve(false); commit.resolve(); await host.stop(); await owner.dispose(); await writer.close() }
+  })
 })

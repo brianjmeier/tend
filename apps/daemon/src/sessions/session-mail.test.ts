@@ -1,3 +1,8 @@
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+let runtime: DaemonRuntime
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())
 import { describe, expect, test } from "bun:test"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -91,13 +96,14 @@ type World = {
 const openWorld = async (): Promise<World> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-mail-"))
   const writer = await openStateWriter({ stateDirectory: directory })
+  runtime.own(() => writer.close(), "writer")
   await writer.write((document) => ({
     ...document,
     contexts: [bareContext("workers"), bareContext("planner")],
   }))
   const fake = fakeTerminal()
   const { timers, scheduled } = fakeTimers()
-  const host = createSessionHost({
+  const host = createSessionHost({ scope: runtime.scope("services"),
     writer,
     socketPath: "/tmp/test-tend-mail.sock",
     timers,
@@ -765,12 +771,13 @@ describe("the mailbox rides its session's life", () => {
   test("the mailbox survives a replacement daemon", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-mail-restart-"))
     const writer = await openStateWriter({ stateDirectory: directory })
+    runtime.own(() => writer.close(), "writer")
     await writer.write((document) => ({
       ...document,
       contexts: [bareContext("workers")],
     }))
     const fake = fakeTerminal()
-    const host = createSessionHost({
+    const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend-mail.sock",
     })

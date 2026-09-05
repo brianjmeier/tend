@@ -213,7 +213,7 @@ const openWorld = async (): Promise<World> => {
   const socketPath = join(root, "tend.sock")
   await mkdir(contextsRoot, { recursive: true })
   const writer = await openStateWriter({ stateDirectory })
-  const sessions = createSessionHost({ writer, socketPath })
+  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
   const host = startContextHosting({ runtime,
     contextsRoot,
     stateDirectory,

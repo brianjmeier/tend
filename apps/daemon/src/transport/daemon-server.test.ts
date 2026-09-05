@@ -220,7 +220,7 @@ const startSessionDaemon = async (
             return backingWriter.write(update, beforePublish)
           },
         }
-  const sessions = createSessionHost({ writer, socketPath })
+  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
   sessions.registerAdapter("workers", terminal)
   let observePendingLookup!: () => void
   const pendingLookup = new Promise<void>((resolve) => {
@@ -1738,7 +1738,7 @@ describe("when the answer cannot be stored", () => {
     let successfulReloads = 0
 
     const openWorld = async (writer: StateWriter): Promise<RealWorld> => {
-      const sessions = createSessionHost({ writer, socketPath })
+      const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
       const host = startContextHosting({ runtime,
         contextsRoot,
         stateDirectory,

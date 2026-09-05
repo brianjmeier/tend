@@ -1,3 +1,8 @@
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+let runtime: DaemonRuntime
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())
 /**
  * The phone gateway on the wire: the same routes on a network address,
  * behind a device token — the socket's trust inverted (mobile-app-plan.md
@@ -39,7 +44,7 @@ const running: Array<{
 afterEach(async () => {
   for (const { server, writer, sessions, gateway } of running.splice(0)) {
     await Promise.all([server.stop(), sessions.stop(), gateway.stop()])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   }
 })
 
@@ -56,7 +61,7 @@ const world = async (
   /* Port 0: the arm binds an ephemeral port and the status names it. */
   await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
   const writer = await openStateWriter({ stateDirectory: directory })
-  const sessions = createSessionHost({ writer, socketPath })
+  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
   let phoneApp
   if (options.phoneApp === true) {
     const dist = join(directory, "dist-mobile")

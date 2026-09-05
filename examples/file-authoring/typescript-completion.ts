@@ -41,8 +41,30 @@ export function applyCompletion(draft: Draft, reply: CompletionReply, index: num
   return { ...draft, version: draft.version + 1, text }
 }
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
-const groupAlive = (pid: number) => { try { process.kill(-pid, 0); return true } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false; throw error } }
-const signalGroup = (pid: number, signal: NodeJS.Signals) => { try { process.kill(-pid, signal) } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error } }
+/** Retire an owned detached process group and join its actual exit. */
+export async function retireProcessGroup(pid: number, exited: Promise<unknown>): Promise<void> {
+  if (!Number.isSafeInteger(pid) || pid <= 1) throw new Error('Invalid owned process group')
+  let permissionFailure: unknown
+  const signal = (value: NodeJS.Signals | 0): boolean => {
+    try { process.kill(-pid, value); return true }
+    catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'ESRCH') return false
+      if (code !== 'EPERM') throw error
+      // Darwin can retain an exited, zombie-only group. Only ESRCH proves
+      // disappearance; permission ambiguity also forbids further termination signals.
+      permissionFailure ??= error
+      return true
+    }
+  }
+  const started = Date.now()
+  let present = signal('SIGTERM')
+  while (present && Date.now() < started + 500) { await sleep(10); present = signal(0) }
+  if (present && permissionFailure === undefined) present = signal('SIGKILL')
+  while (present && Date.now() < started + 2000) { await sleep(10); present = signal(0) }
+  if (present) throw permissionFailure ?? new Error('TypeScript descendants did not exit')
+  await exited
+}
 // Context-owned, deliberately limited to full-document UTF-16 TS/TSX completion.
 // One process survives multiple requests; no SDK or per-request process wrapper.
 export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: TypeScriptConfiguration) {
@@ -56,6 +78,7 @@ export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: T
     let owned: any
     const lifetime = tend.manage(() => {
     const child = Bun.spawn([config.executable, ...config.args], { cwd: root, detached: true, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
+    const pid = child.pid
     let closed = false; let stopPromise: Promise<void> | undefined; let nextId = 0
     const pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void; method: string; timer: ReturnType<typeof setTimeout> }>()
     const documents = new Map<string, { version: number; text: string }>()
@@ -108,14 +131,7 @@ export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: T
     const exited = child.exited.then(() => { closed = true; rejectPending(new Error('TypeScript server exited')) })
     const stop = () => stopPromise ??= (async () => {
       closed = true; rejectPending(new Error('TypeScript server retired'))
-      signalGroup(child.pid, 'SIGTERM')
-      const deadline = Date.now() + 500
-      while (groupAlive(child.pid) && Date.now() < deadline) await sleep(10)
-      if (groupAlive(child.pid)) signalGroup(child.pid, 'SIGKILL')
-      await child.exited
-      const reapingDeadline = Date.now() + 1500
-      while (groupAlive(child.pid) && Date.now() < reapingDeadline) await sleep(10)
-      if (groupAlive(child.pid)) throw new Error('TypeScript descendants did not exit')
+      await retireProcessGroup(pid, child.exited)
       await Promise.all([stdout, stderr])
     })()
     const ready = request('initialize', {
@@ -127,7 +143,7 @@ export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: T
       send({ jsonrpc: '2.0', method: 'initialized', params: {} })
     })
     void ready.catch(fail)
-    owned = { child, ready, documents, request, send, closed: () => closed, stop,
+    owned = { pid, ready, documents, request, send, closed: () => closed, stop,
       cancelCompletion: () => {
         for (const [id, entry] of pending) if (entry.method === 'textDocument/completion') {
           pending.delete(id); clearTimeout(entry.timer); entry.reject(new Error('Completion is stale'))
@@ -198,6 +214,6 @@ export function createTypeScriptCompletion(tend: Pick<Tend, 'manage'>, config: T
       latest.set(draft.reference.path, { version: draft.version, text: draft.text })
       current?.cancelCompletion()
     },
-    get processId(): number | undefined { return current?.child.pid },
+    get processId(): number | undefined { return current?.pid },
   }
 }

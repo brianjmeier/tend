@@ -1,3 +1,8 @@
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+let runtime: DaemonRuntime
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())
 import { describe, expect, test } from "bun:test"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -42,7 +47,7 @@ const openWorld = async () => {
     ...document,
     contexts: [bareContext("workers")],
   }))
-  const sessions = createSessionHost({ writer, socketPath: "/tmp/x.sock" })
+  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock" })
   sessions.registerAdapter("workers", quietTerminal)
   const reloads: Array<{
     contextId: string
@@ -203,7 +208,7 @@ describe("the user's session procedures", () => {
     for (const inherited of ["__proto__", "constructor", "toString"]) {
       expect(Object.hasOwn(procedures, inherited)).toBe(false)
     }
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("spawn, kill, revive round-trip through the table", async () => {
@@ -216,7 +221,7 @@ describe("the user's session procedures", () => {
     expect(writer.current().contexts[0].sessions[0].id).toBe(spawned.id)
     await procedures["sessions.kill"]({ id: spawned.id })
     expect(writer.current().contexts[0].sessions).toEqual([])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("delete and deleteArchived round-trip archived sessions through the table", async () => {
@@ -246,7 +251,7 @@ describe("the user's session procedures", () => {
     ).rejects.toThrow(
       "sessions.deleteArchived takes no input; call it with {}.",
     )
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("sessions.draft carries the exact replacement to conversation custody", async () => {
@@ -295,7 +300,7 @@ describe("the user's session procedures", () => {
         surprise: true,
       }),
     ).rejects.toThrow(/surprise/)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("unknown keys and missing targets are refused speakably", async () => {
@@ -312,7 +317,7 @@ describe("the user's session procedures", () => {
     await expect(
       procedures["sessions.revive"]({ id: "sess-nope" }),
     ).rejects.toThrow(/sess-nope/)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("sessions.spawn refuses an env array advertised as an object", async () => {
@@ -326,7 +331,7 @@ describe("the user's session procedures", () => {
       }),
     ).rejects.toThrow(/env/)
     expect(writer.current().contexts[0]!.sessions).toEqual([])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test.each([
@@ -347,7 +352,7 @@ describe("the user's session procedures", () => {
       procedures["sessions.spawn"]({ contextId: "workers", ...spawn }),
     ).rejects.toThrow(message)
     expect(writer.current().contexts[0]!.sessions).toEqual([])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("sessions.spawn keeps prototype-named env keys as inert string data", async () => {
@@ -365,7 +370,7 @@ describe("the user's session procedures", () => {
     expect(Object.keys(stored)).toEqual(["__proto__", "constructor", "toString"])
     expect(Object.getPrototypeOf(stored)).toBeNull()
     expect({}.constructor).toBe(Object)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test.each([
@@ -381,7 +386,7 @@ describe("the user's session procedures", () => {
     await expect(
       procedures["sessions.spawn"]({ contextId: "workers", ...spawn }),
     ).rejects.toThrow(message)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("card is an explicit draw choice: omission refuses and null clears", async () => {
@@ -399,7 +404,7 @@ describe("the user's session procedures", () => {
       procedures["sessions.draw"]({ id: spawned.id, card: null }),
     ).resolves.toBeUndefined()
     expect(writer.current().contexts[0].sessions[0].card.context).toBeNull()
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 })
 
@@ -420,7 +425,7 @@ describe("machine file procedures", () => {
       ...input,
     })
     expect(machineUploads).toEqual([input])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("discard releases an uploaded machine file without naming a session", async () => {
@@ -437,7 +442,7 @@ describe("machine file procedures", () => {
     await procedures["machines.discard"]!(uploaded)
 
     expect(machineDiscards).toEqual([uploaded])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 })
 
@@ -484,7 +489,7 @@ describe("the mail procedures", () => {
       ["from a session", { kind: "agent", sessionId: second }],
     ])
     expect(page.nextRevision).toBe(2)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("an agent's inbox read needs no id and refuses another's", async () => {
@@ -501,7 +506,7 @@ describe("the mail procedures", () => {
     await expect(
       procedures["sessions.messages"]({ id: yours }, agentCaller(mine)),
     ).rejects.toThrow("A session credential reads only its own inbox.")
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("a wait answers what already stands and refuses a mail wait without an inbox", async () => {
@@ -525,7 +530,7 @@ describe("the mail procedures", () => {
     ).rejects.toThrow(
       "A mail wait belongs to a session's own inbox; only a session credential holds one.",
     )
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 })
 
@@ -569,7 +574,7 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["host.reload"]({ contextId: "workers" }),
     ).rejects.toThrow(/expectedFingerprint/)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("host.release carries one strict contextId and is the user's alone", async () => {
@@ -589,7 +594,7 @@ describe("the hosting procedures", () => {
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     expect(releases).toEqual(["workers"])
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("contexts.configure writes the user's default model onto the context, and null clears it", async () => {
@@ -626,7 +631,7 @@ describe("the hosting procedures", () => {
         { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("board.patch draws on a conversation for the user and the agent alike, scoped by identity", async () => {
@@ -701,7 +706,7 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["board.patch"]!({ board: "plan", ops: [{ op: "clear" }] }),
     ).rejects.toThrow(/needs the session/)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 
   test("host.sync and host.activate strictly carry machine identity and exact bytes", async () => {
@@ -798,7 +803,7 @@ describe("the hosting procedures", () => {
         newest: true,
       }),
     ).rejects.toThrow(/newest/)
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 })
 
@@ -863,6 +868,6 @@ describe("the board read", () => {
     ).toEqual({
       boards: [{ sessionId: "sess-plan", boardId: "plan" }],
     })
-    await writer.close()
+    await runtime.dispose(); await writer.close()
   })
 })

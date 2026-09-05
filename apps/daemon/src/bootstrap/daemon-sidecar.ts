@@ -243,12 +243,12 @@ const boot = bootDaemonWithRollback({
     runtime.checkpoint()
 
     const sessions = createSessionHost({
+      scope: runtime.scope(machineId === "local" ? "services" : "sessions"),
       writer,
       socketPath,
       machineId,
       programAdapterBinDirectory: programAdapters.binDirectory,
     })
-    runtime.own(() => sessions.stop(), machineId === "local" ? "services" : "sessions")
 
     /* The conversation host, beside the terminal registry: pi children as
        direct daemon children (chat-surface plan §5). A fresh daemon has no

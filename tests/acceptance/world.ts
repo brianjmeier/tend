@@ -79,8 +79,7 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
   try {
     const writer = await openStateWriter({ stateDirectory: world.stateDirectory })
     runtime.own(() => writer.close(), "writer")
-    const sessions = createSessionHost({ writer, socketPath: world.socketPath })
-    runtime.own(() => sessions.stop())
+    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: world.socketPath })
     const machineFiles = createMachineFileStore({
       machineId: "local",
       directory: join(world.stateDirectory, "files"),

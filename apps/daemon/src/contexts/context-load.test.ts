@@ -419,7 +419,7 @@ test("an agent-facing authored action and user RPC share load receipts; direct a
   const owner = await setup.open()
   const receipt = await owner.hosting.invokeAction("author", "version", {}, { sessionId: "agent-session", contextId: "author" })
   const socketPath = join(setup.root, "rpc.sock")
-  const sessions = createSessionHost({ writer: owner.writer, socketPath }); owner.runtime.own(() => sessions.stop())
+  const sessions = createSessionHost({ scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
   const procedures = buildProcedures({ sessions, loadContext: input => owner.loads.load(user, input),
     drawContext: (id, draw) => owner.hosting.drawContext(id, draw), actionTools: audience => owner.hosting.actionTools(audience),
     releaseMachinePin: async () => {}, reloadContext: async () => ({ fingerprint: "unused", revision: 0 }) })
@@ -464,7 +464,7 @@ test.each(["create", "replace"] as const)("an RPC retry with the same invocation
     } }
   }
   const socketPath = join(setup.root, "retry.sock")
-  const sessions = createSessionHost({ writer: owner.writer, socketPath }); owner.runtime.own(() => sessions.stop())
+  const sessions = createSessionHost({ scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
   const procedures = buildProcedures({ sessions, loadContext: input => owner.loads.load(user, input),
     drawContext: async () => {}, actionTools: () => [], releaseMachinePin: async () => {},
     reloadContext: async () => ({ fingerprint: "unused", revision: 0 }) })
