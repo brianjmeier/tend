@@ -12,7 +12,7 @@ test("the relay Docker filesystem contains every runtime import", async () => {
     }))
   const included = async (source: string) => {
     const path = relative(repository, source) + ((await stat(source)).isDirectory() ? "/" : "")
-    return rules.findLast(rule => rule.glob.match(path))?.include ?? true
+    return rules.reduce((include, rule) => rule.glob.match(path) ? rule.include : include, true)
   }
   const root = await mkdtemp(join(tmpdir(), "tend-relay-image-"))
   let working = root

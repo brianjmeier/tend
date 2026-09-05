@@ -14,19 +14,26 @@ const token = (block, name) => {
   return value;
 };
 
-test("the shared Android and iOS launcher uses the current Tend dark palette", async () => {
+test.each(["light", "dark"])("the launcher uses the current Tend %s palette without accent controls", async appearance => {
   const [page, design] = await Promise.all([
     readFile(new URL("../bootstrap/index.html", import.meta.url), "utf8"),
     readFile(new URL("../../../packages/kit/src/design-system.css", import.meta.url), "utf8"),
   ]);
-  const launcher = blockAfter(page, ":root {");
-  const dark = blockAfter(design, ':root[data-appearance="dark"] {');
+  const launcher = blockAfter(page, appearance === "light" ? ":root {" : ':root[data-appearance="dark"] {');
+  const shared = blockAfter(design, appearance === "light" ? "@theme {" : ':root[data-appearance="dark"] {');
+  for (const name of ["paper", "surface", "ink", "muted"]) {
+    expect(token(launcher, name)).toBe(token(shared, `color-${name}`));
+  }
+  expect(token(launcher, "line")).toBe(token(shared, "color-line-strong"));
+  expect(page).not.toContain("var(--accent");
+});
 
-  expect(token(launcher, "paper")).toBe(token(dark, "color-paper"));
-  expect(token(launcher, "surface")).toBe(token(dark, "color-surface"));
-  expect(token(launcher, "ink")).toBe(token(dark, "color-ink"));
-  expect(token(launcher, "muted")).toBe(token(dark, "color-muted"));
-  expect(token(launcher, "accent")).toBe(token(dark, "color-accent"));
-  expect(token(launcher, "accent-hover")).toBe(token(dark, "color-accent-text"));
-  expect(token(launcher, "danger")).toBe(token(dark, "color-red"));
+test("launcher fonts are the renderer's exact bundled faces", async () => {
+  for (const face of ["caveat", "geist"]) {
+    const [launcher, renderer] = await Promise.all([
+      readFile(new URL(`../bootstrap/fonts/${face}-latin.woff2`, import.meta.url)),
+      readFile(new URL(`../../../packages/renderer/public/fonts/${face}-latin.woff2`, import.meta.url)),
+    ]);
+    expect(launcher.equals(renderer)).toBe(true);
+  }
 });

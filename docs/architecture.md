@@ -412,7 +412,9 @@ scripts select packaging, rather than maintaining a second native crate.
 The bundled mobile launcher registers its selected HTTP(S) origin with the
 native pairing plugin before navigating to a relay, LAN page, or sealed local
 proxy. That origin receives only `pairing:allow-open-scanner`, which navigates
-to a fixed bundled scanner URL. Camera access, origin registration, and the
+to a fixed bundled scanner URL, carrying only a bounded draft code and the
+light/dark appearance. The bundled-only context getter exposes these UI values
+without the captured return URL. Camera access, origin registration, and the
 return command remain bundled-only. Returning restores the captured URL
 exactly, including the local proxy port that owns the device credential.
 This plugin has its own ACL manifest and does not change the desktop

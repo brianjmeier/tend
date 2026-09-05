@@ -107,7 +107,7 @@ describe("boot", () => {
     const view = render(<Host store={memoryStore()} fetch={refuses} />)
     await view.findByRole("textbox", { name: "Pairing code" })
     expect(view.queryByRole("alert")).toBeNull()
-    expect((view.getByRole("button", { name: "Pair" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(view.queryByRole("button", { name: "Pair" })).toBeNull()
   })
 
   test("a #pair= fragment is exchanged once, stripped, and remembered", async () => {
@@ -140,26 +140,24 @@ describe("boot", () => {
 })
 
 describe("the screen", () => {
-  test("formats the code as it is typed and arms Pair only when whole", async () => {
-    const view = render(<Host store={memoryStore()} fetch={refuses} />)
-    const field = (await view.findByRole("textbox", {
-      name: "Pairing code",
-    })) as HTMLInputElement
+  test("formats a partial code without sending it, then submits the complete code", async () => {
+    const exchange = pairsWith(answer)
+    const view = render(<Host store={memoryStore()} fetch={exchange.fetch} />)
+    const field = await view.findByRole("textbox", { name: "Pairing code" }) as HTMLInputElement
     fireEvent.input(field, { target: { value: "7kq4m2" } })
     expect(field.value).toBe("7KQ4-M2")
-    expect((view.getByRole("button", { name: "Pair" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(exchange.bodies).toEqual([])
     fireEvent.input(field, { target: { value: "7kq4m2xd" } })
-    expect(field.value).toBe("7KQ4-M2XD")
-    expect((view.getByRole("button", { name: "Pair" }) as HTMLButtonElement).disabled).toBe(false)
+    await view.findByText("paired as dev-1")
+    expect(exchange.bodies).toEqual([{ code: "7KQ4-M2XD", name: "Android device" }])
   })
 
-  test("Pair exchanges the typed code and the app takes over", async () => {
+  test("a pasted code connects without another button press", async () => {
     const store = memoryStore()
     const exchange = pairsWith(answer)
     const view = render(<Host store={store} fetch={exchange.fetch} />)
     const field = await view.findByRole("textbox", { name: "Pairing code" })
     fireEvent.input(field, { target: { value: "7KQ4-M2XD" } })
-    fireEvent.submit(field.closest("form")!)
     await view.findByText("paired as dev-1")
     expect(exchange.bodies).toEqual([{ code: "7KQ4-M2XD", name: "Android device" }])
     expect(store.held()).toEqual(credential)
@@ -169,10 +167,11 @@ describe("the screen", () => {
     const view = render(<Host store={memoryStore()} fetch={refuses} />)
     const field = await view.findByRole("textbox", { name: "Pairing code" })
     fireEvent.input(field, { target: { value: "7KQ4-M2XD" } })
-    fireEvent.submit(field.closest("form")!)
     await waitFor(() =>
       expect(view.getByRole("alert").textContent).toBe("That code was refused."),
     )
-    expect((view.getByRole("textbox", { name: "Pairing code" }) as HTMLButtonElement).disabled).toBe(false)
+    expect((view.getByRole("textbox", { name: "Pairing code" }) as HTMLInputElement).disabled).toBe(false)
+    fireEvent.submit(field.closest("form")!)
+    await waitFor(() => expect(view.getByRole("alert").textContent).toBe("That code was refused."))
   })
 })

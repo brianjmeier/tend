@@ -13,7 +13,7 @@ draw, your context code can draw, and the other way round.
 
 ## Status
 
-**0.0.1-alpha.1** starts Tend's alpha version line. The earlier `0.1.x`
+**0.0.1-alpha.2** is the current alpha. The earlier `0.1.x`
 development builds precede this reset; this is an actively evolving alpha.
 
 Tend supports local daily-driver use: the native app starts one durable TypeScript daemon, discovers
@@ -45,9 +45,11 @@ A shared native connection reaches that daemon directly or through a relay.
 The daemon can also own sessions on remote Linux machines.
 
 Open **Settings › Connections** on the Mac and generate a pairing code. On the
-mobile device, choose **Scan** to use the camera or **Pair** to enter the code.
-Both choices share the same screen; scanning is the primary action. Cancelling
-the scanner returns to the selected connection.
+mobile device, enter the code directly or choose **Scan** beside the input.
+A complete code connects automatically; Enter retries a refused code. The
+iPad/tablet camera opens below the same form, while phones use a full-screen
+preview. Cancel restores the original form and its draft, with the same palette
+and typography throughout.
 
 Mobile Shells use the session's recorded terminal and machine. An SSH-backed
 Shells context opens a terminal on that remote machine, with its ordinary
@@ -125,7 +127,7 @@ reconciles local and remote daemons to that build. Keep the matching backup:
 an arbitrary historical binary is not guaranteed to understand data written by
 a later schema. There is no release-feed updater or automatic "latest" selector.
 
-Mobile packaging uses numeric version `0.0.1` and independent build **1097**:
+Mobile packaging uses numeric version `0.0.1` and independent build **1098**:
 Android `versionCode` and iOS `CFBundleVersion` keep increasing even when the
 public version decreases. The overrides live in the native Android/iOS Tauri
 configuration files. For future releases, bump both build counters together;

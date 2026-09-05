@@ -10,6 +10,7 @@
   ],
   "permissions": [
     "pairing:allow-open-scanner",
+    "pairing:allow-scanner-context",
     "pairing:allow-allow-connection",
     "pairing:allow-return-to-connection"
   ]

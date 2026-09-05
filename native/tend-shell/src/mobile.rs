@@ -36,12 +36,53 @@ fn take_opened_url(opened: State<'_, OpenedUrl>) -> Option<String> {
     opened.take()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+enum ScannerAppearance {
+    Light,
+    Dark,
+}
+
+#[derive(Clone, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ScannerContext {
+    initial_code: String,
+    appearance: Option<ScannerAppearance>,
+}
+
+struct ScannerReturn {
+    target: tauri::Url,
+    context: ScannerContext,
+}
+
 #[derive(Default)]
-struct PairingReturn(std::sync::Mutex<Option<tauri::Url>>);
+struct PairingReturn(std::sync::Mutex<Option<ScannerReturn>>);
 
 impl PairingReturn {
-    fn remember(&self, current: tauri::Url) -> Result<(), String> {
-        *self.0.lock().map_err(|error| error.to_string())? = Some(current);
+    fn remember(
+        &self,
+        current: tauri::Url,
+        initial_code: Option<String>,
+        appearance: Option<ScannerAppearance>,
+    ) -> Result<(), String> {
+        let initial_code = initial_code.unwrap_or_default();
+        if initial_code.len() > 32
+            || !initial_code
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b' ' | b'-'))
+        {
+            return Err(
+                "The pairing draft must be at most 32 letters, digits, spaces or hyphens."
+                    .to_owned(),
+            );
+        }
+        *self.0.lock().map_err(|error| error.to_string())? = Some(ScannerReturn {
+            target: current,
+            context: ScannerContext {
+                initial_code,
+                appearance,
+            },
+        });
         Ok(())
     }
 
@@ -49,8 +90,19 @@ impl PairingReturn {
         self.0
             .lock()
             .map_err(|error| error.to_string())?
-            .clone()
+            .as_ref()
+            .map(|returning| returning.target.clone())
             .ok_or_else(|| "There is no connection to return to.".to_owned())
+    }
+
+    fn context(&self) -> Result<ScannerContext, String> {
+        Ok(self
+            .0
+            .lock()
+            .map_err(|error| error.to_string())?
+            .as_ref()
+            .map(|returning| returning.context.clone())
+            .unwrap_or_default())
     }
 }
 
@@ -114,11 +166,22 @@ fn scanner_url(android: bool) -> tauri::Url {
 fn open_scanner(
     window: tauri::WebviewWindow,
     returning: State<'_, PairingReturn>,
+    initial_code: Option<String>,
+    appearance: Option<ScannerAppearance>,
 ) -> Result<(), String> {
-    returning.remember(window.url().map_err(|error| error.to_string())?)?;
+    returning.remember(
+        window.url().map_err(|error| error.to_string())?,
+        initial_code,
+        appearance,
+    )?;
     window
         .navigate(scanner_url(cfg!(target_os = "android")))
         .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn scanner_context(returning: State<'_, PairingReturn>) -> Result<ScannerContext, String> {
+    returning.context()
 }
 
 #[tauri::command]
@@ -150,6 +213,7 @@ pub fn run() {
             tauri::plugin::Builder::<_, ()>::new("pairing")
                 .invoke_handler(tauri::generate_handler![
                     open_scanner,
+                    scanner_context,
                     return_to_connection,
                     allow_connection
                 ])
@@ -176,7 +240,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{connection_capability, connection_origin, scanner_url, OpenedUrl, PairingReturn};
+    use super::{OpenedUrl, PairingReturn, connection_capability, connection_origin, scanner_url};
 
     fn pairing_authority() -> tauri::ipc::RuntimeAuthority {
         use std::collections::BTreeMap;
@@ -233,6 +297,7 @@ mod tests {
             for command in [
                 "plugin:barcode-scanner|scan",
                 "plugin:pairing|return_to_connection",
+                "plugin:pairing|scanner_context",
                 "plugin:pairing|allow_connection",
                 "native_read_file",
                 "open_line",
@@ -268,6 +333,7 @@ mod tests {
         for command in [
             "plugin:pairing|allow_connection",
             "plugin:pairing|return_to_connection",
+            "plugin:pairing|scanner_context",
         ] {
             assert!(
                 authority
@@ -313,9 +379,73 @@ mod tests {
         let returning = PairingReturn::default();
         assert!(returning.target().is_err());
         let original = "http://127.0.0.1:41873/?reading=work#session=one";
-        returning.remember(original.parse().unwrap()).unwrap();
+        returning
+            .remember(original.parse().unwrap(), None, None)
+            .unwrap();
         assert_eq!(returning.target().unwrap().as_str(), original);
         assert_eq!(returning.target().unwrap().port(), Some(41873));
+    }
+
+    #[test]
+    fn scanner_context_carries_the_draft_and_appearance_without_the_return_url() {
+        let returning = PairingReturn::default();
+        let original = "https://relay.example/h/machine/#pair=private";
+        returning
+            .remember(
+                original.parse().unwrap(),
+                Some("7KQ4-M2".into()),
+                Some(super::ScannerAppearance::Light),
+            )
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(returning.context().unwrap()).unwrap(),
+            serde_json::json!({"initialCode":"7KQ4-M2","appearance":"light"})
+        );
+        assert_eq!(returning.target().unwrap().as_str(), original);
+
+        returning
+            .remember(original.parse().unwrap(), None, None)
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(returning.context().unwrap()).unwrap(),
+            serde_json::json!({"initialCode":"","appearance":null})
+        );
+    }
+
+    #[test]
+    fn invalid_scanner_drafts_cannot_replace_the_existing_handoff() {
+        let returning = PairingReturn::default();
+        let original = "http://127.0.0.1:41873/#original";
+        returning
+            .remember(
+                original.parse().unwrap(),
+                Some("ABCD-12".into()),
+                Some(super::ScannerAppearance::Dark),
+            )
+            .unwrap();
+        for invalid in [
+            "X".repeat(33),
+            "AB\nCD".into(),
+            "AB_CD".into(),
+            "你好".into(),
+        ] {
+            assert!(
+                returning
+                    .remember(
+                        "https://other.example/".parse().unwrap(),
+                        Some(invalid),
+                        None
+                    )
+                    .is_err()
+            );
+            assert_eq!(returning.target().unwrap().as_str(), original);
+            assert_eq!(returning.context().unwrap().initial_code, "ABCD-12");
+            assert_eq!(
+                returning.context().unwrap().appearance,
+                Some(super::ScannerAppearance::Dark)
+            );
+        }
+        assert!(serde_json::from_str::<super::ScannerAppearance>("\"automatic\"").is_err());
     }
 
     #[test]
