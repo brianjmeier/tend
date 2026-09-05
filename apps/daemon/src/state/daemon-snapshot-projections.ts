@@ -20,28 +20,40 @@ export type StateDocumentSource = {
   subscribe(subscriber: (document: StateDocument) => void): () => void
 }
 
-export const createStateSnapshotSource = (
-  documents: StateDocumentSource,
+type RevisionedSource<T extends { revision: number }> = {
+  current(): T
+  subscribe(subscriber: (value: T) => void): () => void
+}
+
+/** A snapshot source derived from another, re-projected once per upstream
+ *  revision so `current()` readers and subscribers share one object. */
+const deriveSnapshotSource = <Upstream extends { revision: number }>(
+  upstream: RevisionedSource<Upstream>,
+  project: (value: Upstream) => WireSnapshot,
 ): SnapshotSource => {
   let projectedRevision = -1
   let projectedSnapshot: WireSnapshot | undefined
-  const snapshotFor = (document: StateDocument): WireSnapshot => {
+  const snapshotFor = (value: Upstream): WireSnapshot => {
     if (
-      document.revision !== projectedRevision ||
+      value.revision !== projectedRevision ||
       projectedSnapshot === undefined
     ) {
-      projectedSnapshot = projectSnapshot(document)
-      projectedRevision = document.revision
+      projectedSnapshot = project(value)
+      projectedRevision = value.revision
     }
     return projectedSnapshot
   }
 
   return {
-    current: () => snapshotFor(documents.current()),
+    current: () => snapshotFor(upstream.current()),
     subscribe: (subscriber) =>
-      documents.subscribe((document) => subscriber(snapshotFor(document))),
+      upstream.subscribe((value) => subscriber(snapshotFor(value))),
   }
 }
+
+export const createStateSnapshotSource = (
+  documents: StateDocumentSource,
+): SnapshotSource => deriveSnapshotSource(documents, projectSnapshot)
 
 export type DaemonSnapshotProjections = {
   readonly desktop: SnapshotSource
@@ -64,9 +76,36 @@ export const createDaemonSnapshotProjections = (options: {
         })
       : undefined
 
+  /* Phone routes serve this daemon's local views, pinned only where this
+     machine is the one owner. A configuration host asks its installation
+     ledger — a remote or ambiguous claim takes no pin — and carries the
+     ledger's declaration once it has published one. Before that first
+     publication, and on a daemon without a ledger, an owned context is pinned
+     to this machine's own id with nothing declared. */
+  const ownsContext = (contextId: string): boolean => {
+    if (mergedSnapshots === undefined) return true
+    const owner = mergedSnapshots.contextOwner(contextId)
+    return owner.kind === "machine" && owner.machineId === options.machineId
+  }
+  const phoneUpdates: SnapshotSource = mergedSnapshots ?? local
+  const phone = deriveSnapshotSource(phoneUpdates, (authority) => {
+    const snapshot = local.current()
+    const machinePins = snapshot.contexts
+      .filter((context) => ownsContext(context.id))
+      .map(
+        (context) =>
+          authority.machinePins?.find((pin) => pin.contextId === context.id) ?? {
+            contextId: context.id,
+            pinned: options.machineId,
+            declared: null,
+          },
+      )
+    return { ...snapshot, revision: authority.revision, machinePins }
+  })
+
   return {
     desktop: mergedSnapshots ?? local,
-    phone: local,
+    phone,
     ...(mergedSnapshots === undefined ? {} : { mergedSnapshots }),
   }
 }
