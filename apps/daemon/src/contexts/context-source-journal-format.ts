@@ -38,6 +38,12 @@ export type ReplacementEvidence = {
   readonly original: TreeEvidence
   readonly generation: { readonly buildId: string; readonly fingerprints: { readonly whole: string; readonly activation: string } }
 }
+export type ReplacementRejectionReason = "expected-context" | "expected-source" | "ownership"
+export type ReplacementRejection = { readonly status: "rejected"; readonly reason: ReplacementRejectionReason }
+export type RejectionEvidence = { readonly stage: TreeEvidence } & (
+  | { readonly from: "staged" }
+  | ({ readonly from: "intent" } & Omit<ReplacementEvidence, "stage">)
+)
 export type ProgressBase = { readonly version: 1; readonly requestKey: string; readonly inputDigest: string; readonly facts: PreparedFacts }
 export type Progress = ProgressBase & (
   | { readonly phase: "prepared" }
@@ -48,6 +54,7 @@ export type Progress = ProgressBase & (
   | { readonly phase: "canonical-move-intent"; readonly stage: TreeEvidence }
   | { readonly phase: "published"; readonly tree: TreeEvidence }
   | { readonly phase: "completed"; readonly receipt: CreatedReceipt }
+  | (RejectionEvidence & { readonly phase: "replacement-rejected"; readonly reason: ReplacementRejectionReason })
   | (ReplacementEvidence & { readonly phase: "replacement-intent" | "replacement-exchanged" })
   | (ReplacementEvidence & { readonly phase: "replacement-completed"; readonly receipt: ReplacedReceipt })
 )
@@ -125,6 +132,21 @@ export const progress = (v: unknown, admitted: Omit<Admission, "capture">): Prog
     const { raw, header } = receipt(o.receipt, "private-stage"), receiptTree = tree(raw.tree)
     if (receiptTree.name !== ready) return invalid()
     return Object.freeze({ ...base, phase: "staged", receipt: Object.freeze({ ...header, tree: receiptTree }) })
+  }
+  if (o.phase === "replacement-rejected") {
+    if (admitted.input.operation.kind !== "replace" || base.facts.machine.transport !== "local" ||
+        !["expected-context", "expected-source", "ownership"].includes(o.reason as string)) return invalid()
+    const stage = tree(o.stage)
+    if (stage.name !== ready) return invalid()
+    const rejection = { ...base, phase: "replacement-rejected" as const, reason: o.reason as ReplacementRejectionReason, stage }
+    if (o.from === "staged") {
+      if (o.original !== undefined || o.generation !== undefined) return invalid()
+      return Object.freeze({ ...rejection, from: "staged" })
+    }
+    if (o.from !== "intent") return invalid()
+    const intent = progress({ ...o, phase: "replacement-intent" }, admitted)
+    if (intent.phase !== "replacement-intent") return invalid()
+    return Object.freeze({ ...rejection, from: "intent", original: intent.original, generation: intent.generation })
   }
   if (admitted.input.operation.kind === "replace" && base.facts.machine.transport === "local") {
     const original = tree(o.original), stage = tree(o.stage), generation = object(o.generation), fingerprints = object(generation.fingerprints)

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, mkdir, readdir, rm, readFile, writeFile, truncate, rename } from "node:fs/promises"
+import { mkdtemp, mkdir, readdir, rm, readFile, writeFile, truncate, rename, lstat } from "node:fs/promises"
 import { realpathSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -716,16 +716,22 @@ test("replacement restart restores an externally reversed exact pair before exch
   expect("pin" in pin && pin.pin.fingerprint).toBe(answer.receipt.activation.fingerprint)
 }, 30_000)
 
-test("replacement recovery revalidates the prior activated identity when intent never passed hosting", async () => {
+test.each(["identity", "digest"] as const)("a rejected replacement %s releases the destination and replays after restart", async mismatch => {
   const world = await replacementWorld()
-  const wrong = { ...world.input, operation: { ...world.input.operation, expectedContextId: "not-the-old-context" } }
-  expect((await world.owner.journal.replace(world.owner.journal.scope, "replacement", wrong, world.replacement)).status).toBe("pending")
+  const wrong = { ...world.input, operation: { ...world.input.operation,
+    ...(mismatch === "identity" ? { expectedContextId: "not-the-old-context" } : { expectedSourceDigest: "f".repeat(64) }) } }
+  const rejected = await world.owner.journal.replace(world.owner.journal.scope, "rejected", wrong, world.replacement)
+  expect(rejected).toMatchObject({ status: "rejected" })
+  expect(await world.owner.hosting.invokeAction("captured", "version", {})).toEqual({ evaluation: 1 })
+  expect(await readFile(join(world.setup.canonical, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.setup.source.files[0]!.contents, "base64").toString())
+  expect((await world.owner.journal.replace(world.owner.journal.scope, "corrected", world.input, world.replacement)).status).toBe("completed")
   await world.owner.runtime.dispose()
   const next = await world.setup.open()
   await bootCanonical(next)
-  expect(await next.journal.resumeReplace(next.journal.scope, "replacement")).toMatchObject({ status: "pending", reason: "activation" })
-  expect(await readFile(join(world.setup.canonical, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.setup.source.files[0]!.contents, "base64").toString())
-  expect(next.writer.current().contexts.find(context => context.id === "captured")?.title).toBe("Original")
+  expect(await next.journal.resumeReplace(next.journal.scope, "rejected")).toEqual(rejected)
+  expect(next.preparations()).toBe(0)
+  const input = { ...world.input, operation: { ...world.input.operation, expectedSourceDigest: world.replacement.sourceDigest } }
+  expect((await next.journal.replace(next.journal.scope, "after-restart", input, world.replacement)).status).toBe("completed")
 }, 30_000)
 
 test("ID-changing replacement immediately removes an empty old region", async () => {
@@ -808,4 +814,139 @@ test("replacement restart refuses a byte-identical competing displaced tree with
   expect(await readFile(join(world.setup.canonical, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.replacement.files[0]!.contents, "base64").toString())
   expect(await readFile(join(saved, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.setup.source.files[0]!.contents, "base64").toString())
   expect(await readFile(join(displaced, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.setup.source.files[0]!.contents, "base64").toString())
+}, 30_000)
+
+
+test.each(["before", "after"] as const)("rejection settlement interrupted %s durability retains custody until recovery", async timing => {
+  const world = await replacementWorld({ write: interruptOnce("replacement-rejected", timing, "rejection settlement interrupted") })
+  const wrong = { ...world.input, operation: { ...world.input.operation, expectedContextId: "wrong" } }
+  expect((await world.owner.journal.replace(world.owner.journal.scope, "rejected", wrong, world.replacement)).status).toBe("pending")
+  await expect(world.owner.hosting.reserveSourcePublication(world.owner.hosting.createSourcePublicationOwner(), {
+    directoryName: world.input.destinationName, contextId: "captured", requestKey: "f".repeat(64), parentIdentity: world.setup.options.authority.destinationRoot.identity,
+  })).rejects.toThrow("already reserved")
+  expect((await world.owner.journal.replace(world.owner.journal.scope, "corrected", world.input, world.replacement)).status).toBe("pending")
+  expect(await readFile(join(world.setup.canonical, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.setup.source.files[0]!.contents, "base64").toString())
+  await world.owner.runtime.dispose()
+  const next = await world.setup.open()
+  await bootCanonical(next)
+  expect(await next.journal.resumeReplace(next.journal.scope, "rejected")).toEqual({ status: "rejected", reason: "expected-context" })
+  expect((await next.journal.replace(next.journal.scope, "corrected", world.input, world.replacement)).status).toBe("completed")
+}, 30_000)
+
+test("durable rejection survives failed reservation release and never reacquires after restart", async () => {
+  let refuseRelease = false
+  const world = await replacementWorld({ host: hosting => ({ ...hosting, releaseSourcePublication: async (owner, handle) => {
+    if (refuseRelease) throw new Error("release interrupted")
+    return hosting.releaseSourcePublication(owner, handle)
+  } }) })
+  refuseRelease = true
+  const wrong = { ...world.input, operation: { ...world.input.operation, expectedContextId: "wrong" } }
+  expect((await world.owner.journal.replace(world.owner.journal.scope, "rejected", wrong, world.replacement)).status).toBe("pending")
+  await expect(world.owner.hosting.reserveSourcePublication(world.owner.hosting.createSourcePublicationOwner(), {
+    directoryName: world.input.destinationName, contextId: "captured", requestKey: "f".repeat(64), parentIdentity: world.setup.options.authority.destinationRoot.identity,
+  })).rejects.toThrow("already reserved")
+  refuseRelease = false
+  expect(await world.owner.journal.resumeReplace(world.owner.journal.scope, "rejected")).toEqual({ status: "rejected", reason: "expected-context" })
+  expect(await world.owner.hosting.invokeAction("captured", "version", {})).toEqual({ evaluation: 1 })
+  await world.owner.runtime.dispose()
+  const next = await world.setup.open({ host: hosting => ({ ...hosting, reserveSourcePublication: async (owner, claim) => {
+    if (claim.expectedContextId === "wrong") throw new Error("terminal rejection reacquired exclusion")
+    return hosting.reserveSourcePublication(owner, claim)
+  } }) })
+  await bootCanonical(next)
+  expect(await next.journal.resumeReplace(next.journal.scope, "rejected")).toEqual({ status: "rejected", reason: "expected-context" })
+  expect((await next.journal.replace(next.journal.scope, "corrected", world.input, world.replacement)).status).toBe("completed")
+}, 30_000)
+
+test("a proven host refusal cannot settle an exchanged or competing pair", async () => {
+  const world = await replacementWorld({ host: hosting => ({ ...hosting, installPreparedReplacement: async input => {
+    input.publishSource()
+    return { status: "rejected", reason: "ownership" }
+  } }) })
+  expect(await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)).toMatchObject({ status: "pending", reason: "activation" })
+  await world.owner.journal.reconcile()
+  expect(await world.owner.journal.resumeReplace(world.owner.journal.scope, "replacement")).toMatchObject({ status: "pending", reason: "activation" })
+  await expect(world.owner.hosting.reserveSourcePublication(world.owner.hosting.createSourcePublicationOwner(), {
+    directoryName: world.input.destinationName, contextId: "captured", requestKey: "f".repeat(64), parentIdentity: world.setup.options.authority.destinationRoot.identity,
+  })).rejects.toThrow("already reserved")
+}, 30_000)
+
+
+test.each(["same-process", "restart"] as const)("a claim racing preflight settles rejection before %s correction", async recovery => {
+  let compete = true
+  const world = await replacementWorld({ host: hosting => ({ ...hosting, installPreparedReplacement: async input => {
+    if (compete) {
+      compete = false
+      const competitor = join(world.setup.options.authority.destinationRoot.directory, "competitor")
+      await mkdir(competitor)
+      for (const file of world.replacement.files) await writeFile(join(competitor, file.path), Buffer.from(file.contents, "base64"))
+    }
+    return hosting.installPreparedReplacement(input)
+  } }) })
+  const filesystem = openContextSourceFilesystem()
+  try {
+    expect(await world.owner.hosting.preflightReplacement({ directoryName: world.input.destinationName,
+      expectedContextId: "captured", expectedSourceDigest: world.setup.source.sourceDigest,
+      expectedParentIdentity: world.setup.options.authority.destinationRoot.identity, filesystem })).toEqual({ status: "ready" })
+  } finally { filesystem.close() }
+  const inode = (await lstat(world.setup.canonical)).ino
+  const rejected = await world.owner.journal.replace(world.owner.journal.scope, "rejected", world.input, world.replacement)
+  expect(rejected).toEqual({ status: "rejected", reason: "ownership" })
+  expect((await lstat(world.setup.canonical)).ino).toBe(inode)
+  expect(await readFile(join(world.setup.canonical, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.setup.source.files[0]!.contents, "base64").toString())
+  expect(Object.keys(world.owner.writer.current().invocations).some(key => key.includes("context-source-replacement"))).toBe(false)
+  await rm(join(world.setup.options.authority.destinationRoot.directory, "competitor"), { recursive: true })
+  let owner = world.owner
+  if (recovery === "restart") { await owner.runtime.dispose(); owner = await world.setup.open(); await bootCanonical(owner) }
+  expect(await owner.journal.resumeReplace(owner.journal.scope, "rejected")).toEqual(rejected)
+  expect((await owner.journal.replace(owner.journal.scope, "corrected", world.input, world.replacement)).status).toBe("completed")
+}, 30_000)
+
+
+test("failed discovery after durable rejection retries without reacquiring source custody", async () => {
+  const world = await replacementWorld({ write: interruptOnce("replacement-rejected", "before", "settlement interrupted") })
+  const wrong = { ...world.input, operation: { ...world.input.operation, expectedContextId: "wrong" } }
+  expect((await world.owner.journal.replace(world.owner.journal.scope, "rejected", wrong, world.replacement)).status).toBe("pending")
+  await world.owner.runtime.dispose()
+  const entered = Promise.withResolvers<void>(), proceed = Promise.withResolvers<void>()
+  let terminal = false, failDiscovery = true
+  const next = await world.setup.open({ host: hosting => ({ ...hosting,
+    reserveSourcePublication: async (owner, claim) => {
+      if (terminal && claim.expectedContextId === "wrong") throw new Error("terminal rejection reacquired custody")
+      return hosting.reserveSourcePublication(owner, claim)
+    },
+    reconcileReleasedSource: async directory => {
+      terminal = true
+      if (failDiscovery) { entered.resolve(); await proceed.promise; failDiscovery = false; throw new Error("discovery interrupted") }
+      return hosting.reconcileReleasedSource(directory)
+    },
+  }) })
+  await bootCanonical(next)
+  const pending = next.journal.resumeReplace(next.journal.scope, "rejected")
+  await entered.promise
+  const owner = next.hosting.createSourcePublicationOwner()
+  const handle = await next.hosting.reserveSourcePublication(owner, { directoryName: world.input.destinationName,
+    contextId: "captured", requestKey: "f".repeat(64), parentIdentity: world.setup.options.authority.destinationRoot.identity })
+  await next.hosting.releaseSourcePublication(owner, handle)
+  proceed.resolve()
+  expect((await pending).status).toBe("pending")
+  expect(await next.journal.resumeReplace(next.journal.scope, "rejected")).toEqual({ status: "rejected", reason: "expected-context" })
+  expect((await next.journal.replace(next.journal.scope, "corrected", world.input, world.replacement)).status).toBe("completed")
+}, 30_000)
+
+test("rejection records validate their reason, stage evidence and replacement admission", async () => {
+  const world = await replacementWorld()
+  const wrong = { ...world.input, operation: { ...world.input.operation, expectedContextId: "wrong" } }
+  expect((await world.owner.journal.replace(world.owner.journal.scope, "rejected", wrong, world.replacement)).status).toBe("rejected")
+  const records = await Promise.all((await readdir(world.setup.options.journalDirectory)).map(async name => JSON.parse(await readFile(join(world.setup.options.journalDirectory, name), "utf8"))))
+  const record = records.find(record => record.phase === "replacement-rejected")
+  const admission = records.find(record => record.requestId === "rejected")
+  const format = await import("./context-source-journal-format")
+  expect(format.progress(record, admission)).toEqual(record)
+  for (const invalid of [{ ...record, reason: "anything" }, { ...record, from: "unknown" },
+    { ...record, stage: { ...record.stage, name: "another-stage" } },
+    { ...record, original: { ...record.original, treeIdentity: record.stage.treeIdentity } }]) {
+    expect(() => format.progress(invalid, admission)).toThrow("invalid")
+  }
+  expect(() => format.progress(record, { ...admission, input: { ...admission.input, operation: { kind: "create" } } })).toThrow("invalid")
 }, 30_000)

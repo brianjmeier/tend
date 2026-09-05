@@ -17,8 +17,8 @@ type Prepared = Awaited<ReturnType<typeof prepareCapturedContextSource>>
 type Pending = { readonly status: "pending"; readonly reason: "preparation" | "io" | "conflict" | "shutdown" | "activation"; readonly error?: unknown }
 export type StagingResult = { readonly status: "staged"; readonly receipt: format.StagedReceipt } | Pending
 export type CreationResult = { readonly status: "completed"; readonly receipt: format.CreatedReceipt } | Pending
-export type ReplacementResult = { readonly status: "completed"; readonly receipt: format.ReplacedReceipt } | Pending
-type ReplacementProgress = Extract<format.Progress, format.ReplacementEvidence>
+export type ReplacementResult = { readonly status: "completed"; readonly receipt: format.ReplacedReceipt } | format.ReplacementRejection | Pending
+type ReplacementProgress = Extract<format.Progress, { readonly phase: "replacement-intent" | "replacement-exchanged" | "replacement-completed" }>
 const isReplacementProgress = (progress: format.Progress | undefined): progress is ReplacementProgress =>
   progress?.phase === "replacement-intent" || progress?.phase === "replacement-exchanged" || progress?.phase === "replacement-completed"
 const liveRoots = new Set<string>()
@@ -79,7 +79,7 @@ export const openContextSourceJournal = async (options: {
   readonly prepare?: typeof prepareCapturedContextSource
   readonly write?: typeof writeOwnerFile
   readonly syncDirectory?: typeof syncOwnerDirectory
-  readonly hosting?: Pick<ContextHost, "createSourcePublicationOwner" | "reserveSourcePublication" | "releaseSourcePublication" | "installPreparedCreate"> & Partial<Pick<ContextHost, "installPreparedReplacement">>
+  readonly hosting?: Pick<ContextHost, "createSourcePublicationOwner" | "reserveSourcePublication" | "releaseSourcePublication" | "installPreparedCreate"> & Partial<Pick<ContextHost, "installPreparedReplacement" | "reconcileReleasedSource">>
 }) => {
   const authority = format.authority(options.authority), journalPath = format.canonicalPath(options.journalDirectory), stagePath = format.canonicalPath(options.stageDirectory)
   const artifactGeneration = options.artifactGeneration === undefined ? null : format.digest(options.artifactGeneration)
@@ -265,7 +265,7 @@ export const openContextSourceJournal = async (options: {
             entry.progress?.phase === "replacement-intent" || entry.progress?.phase === "replacement-exchanged") {
           assertRunning()
           await reserve(key, entry)
-        } else if (entry.progress?.phase === "completed" || entry.progress?.phase === "replacement-completed") await release(entry)
+        } else if (entry.progress?.phase === "completed" || entry.progress?.phase === "replacement-completed" || entry.progress?.phase === "replacement-rejected") await release(entry)
       }
     }
     const openDestination = () => {
@@ -399,9 +399,30 @@ export const openContextSourceJournal = async (options: {
       if (inspectReplacement(progress, capture, expectedDigest).layout !== "exchanged") throw new Error("The replacement pair changed before acknowledgment.")
       return await save(key, entry, { ...progress, phase: "replacement-exchanged" }) as ReplacementProgress
     }
+    const releaseRejectedReplacement = async (entry: Entry) => {
+      await release(entry)
+      await options.hosting?.reconcileReleasedSource?.(entry.metadata.admission.input.destinationName)
+    }
+    const rejectReplacement = async (key: string, entry: Entry, progress: format.Progress, reason: format.ReplacementRejectionReason): Promise<ReplacementResult> => {
+      const base = { version: 1 as const, requestKey: key, inputDigest: entry.metadata.admission.inputDigest, facts: progress.facts,
+        phase: "replacement-rejected" as const, reason }
+      const next: format.Progress = progress.phase === "staged"
+        ? { ...base, from: "staged", stage: progress.receipt.tree }
+        : progress.phase === "replacement-intent"
+          ? { ...base, from: "intent", stage: progress.stage, original: progress.original, generation: progress.generation }
+          : (() => { throw new Error("The replacement cannot settle a rejection after publication.") })()
+      await save(key, entry, next)
+      entry.hostUncertain = false
+      await releaseRejectedReplacement(entry)
+      return { status: "rejected", reason }
+    }
     const executeReplace = async (key: string, entry: Entry): Promise<ReplacementResult> => {
       const admitted = entry.metadata.admission
       if (admitted.input.operation.kind !== "replace" || !options.hosting?.installPreparedReplacement) throw new Error("The replacement request is not admitted.")
+      if (entry.progress?.phase === "replacement-rejected") {
+        await releaseRejectedReplacement(entry)
+        return { status: "rejected", reason: entry.progress.reason }
+      }
       if (entry.progress?.phase === "replacement-completed") {
         await release(entry)
         return { status: "completed", receipt: entry.progress.receipt }
@@ -422,17 +443,20 @@ export const openContextSourceJournal = async (options: {
       catch (error) { return { status: "pending", reason: closed || stopped ? "shutdown" : "preparation", error } }
       assertRunning()
       assertDeclaration(prepared, progress.facts)
+      const inspectOriginal = () => {
+        const parent = openDestination()
+        try { return inspectAt(parent, admitted.input.destinationName) } finally { parent.close() }
+      }
+      if (progress.phase === "staged") {
+        const original = inspectOriginal()
+        if (!original || original.source.sourceDigest !== admitted.input.operation.expectedSourceDigest) return rejectReplacement(key, entry, progress, "expected-source")
+      }
       const reservation = await reserve(key, entry)
       assertRunning()
       if (!same(await inspectPrivateDirectory(stagePath, "The source stage root changed."), stageIdentity)) throw new Error("The source stage root changed.")
       if (progress.phase === "staged") {
-        const parent = openDestination()
-        let original: RecordedSourceTree
-        try {
-          const found = inspectAt(parent, admitted.input.destinationName)
-          if (!found || found.source.sourceDigest !== admitted.input.operation.expectedSourceDigest) throw new Error("The expected replacement source digest changed.")
-          original = found
-        } finally { parent.close() }
+        const original = inspectOriginal()
+        if (!original || original.source.sourceDigest !== admitted.input.operation.expectedSourceDigest) return rejectReplacement(key, entry, progress, "expected-source")
         const [fingerprints] = await fingerprintContextDirectories([join(stagePath, progress.receipt.tree.name)], { runtime: options.runtime })
         if (!fingerprints) throw new Error("The replacement has no ordinary fingerprints.")
         progress = await save(key, entry, { version: 1, requestKey: key, inputDigest: admitted.inputDigest, facts: progress.facts,
@@ -477,12 +501,17 @@ export const openContextSourceJournal = async (options: {
       entry.hostUncertain = true
       let activation: { fingerprint: string; revision: number } | undefined, hostError: unknown, failed = false
       try {
-        activation = await options.hosting.installPreparedReplacement({ directoryName: admitted.input.destinationName,
+        const result = await options.hosting.installPreparedReplacement({ directoryName: admitted.input.destinationName,
           source: capture, filesystem, expectedParentIdentity: authority.destinationRoot.identity, reservation, requestKey: key,
           expectedContextId: admitted.input.operation.expectedContextId, expectedSource: original,
           preparedSource: staged, preparedDirectory: join(stagePath, staged.name), publishSource,
           ...(recovering ? { recovery: { layout: pair.layout } } : {}),
           generation: { ...progress.generation, config: prepared.config, contextSource: Buffer.from(prepared.controllerSource, "base64"), view: prepared.view } })
+        if ("status" in result) {
+          if (inspectReplacement(progress, capture, admitted.input.operation.expectedSourceDigest).layout !== "unchanged") throw new Error("A refused replacement has uncertain publication evidence.")
+          return await rejectReplacement(key, entry, progress, result.reason)
+        }
+        activation = result
       } catch (error) { failed = true; hostError = error }
       try {
         pair = inspectReplacement(progress, capture, admitted.input.operation.expectedSourceDigest)
