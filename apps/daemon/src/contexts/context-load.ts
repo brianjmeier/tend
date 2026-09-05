@@ -9,7 +9,7 @@ import type { ContextHost } from "./context-hosting"
 import { prepareCapturedContextSource } from "./context-source-build"
 import { openContextSourceFilesystem } from "./context-source-filesystem"
 import type { CapturedContextSource } from "./context-source-snapshot"
-import { openContextSourceJournal, readContextSourceJournalAdmissions, type ContextSourceAdmissionSummary, type CreationResult } from "./context-source-journal"
+import { openContextSourceJournal, readContextSourceJournalAdmissions, type ContextSourceAdmissionSummary, type CreationResult, type ReplacementResult } from "./context-source-journal"
 import * as format from "./context-source-journal-format"
 
 export type ContextLoadOrigin = { readonly kind: "user" } | { readonly kind: "context"; readonly contextId: string }
@@ -23,7 +23,7 @@ export const createContextLoadService = (options: {
   runtime: DaemonRuntime
   stateDirectory: string
   contextsRoot: string
-  hosting: Pick<ContextHost, "createSourcePublicationOwner" | "reserveSourcePublication" | "releaseSourcePublication" | "installPreparedCreate">
+  hosting: Pick<ContextHost, "createSourcePublicationOwner" | "reserveSourcePublication" | "releaseSourcePublication" | "installPreparedCreate" | "installPreparedReplacement" | "preflightReplacement" | "reconcileReleasedSource">
   /** Fault and capacity seams; limits may only reduce the production bounds. */
   limits?: Partial<Limits>
   prepare?: typeof prepareCapturedContextSource
@@ -87,7 +87,7 @@ export const createContextLoadService = (options: {
     if (format.hash(admission.requestId) !== folder || authority.scopeId !== folder || authority.sourceMachineId !== "local" ||
         authority.sourceRoot !== admission.input.source.directory || authority.destinationRoot.directory !== contextsRoot ||
         format.hash(authority.destinationRoot.identity) !== format.hash(destinationIdentity) ||
-        format.hash(authority.allowedOperations) !== format.hash(["create"]) || admission.input.operation.kind !== "create" ||
+        format.hash(authority.allowedOperations) !== format.hash([admission.input.operation.kind]) ||
         (authority.originScope !== null && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(authority.originScope))) throw new Error("The context load admission authority is invalid.")
     if (entries.has(admission.requestId)) throw new Error("The context load request ID is ambiguous.")
   }
@@ -155,7 +155,8 @@ export const createContextLoadService = (options: {
       return captured.source
     } finally { directory.close() }
   })
-  const resultReceipt = (result: CreationResult, input: ContextLoadInput): ContextLoadReceipt => {
+  const resultReceipt = (result: CreationResult | ReplacementResult, input: ContextLoadInput): ContextLoadReceipt => {
+    if (result.status === "rejected") throw new Error(`Context load ${input.requestId} was refused: ${result.reason}.`)
     if (result.status === "pending") {
       if (result.error instanceof UnsupportedContextLoad) throw result.error
       const detail = result.error instanceof Error ? result.error.message : result.reason
@@ -169,9 +170,14 @@ export const createContextLoadService = (options: {
     if (origin.kind === "context" && (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(origin.contextId) || !lease)) throw new Error("A trusted context load needs its live activation.")
     lease?.assertLive()
     const input = decodeTendToolInput("contexts.load", raw) as ContextLoadInput
-    if (input.operation.kind !== "create") throw new UnsupportedContextLoad("Replacement is not supported by contexts.load yet.")
     if (input.source.machine !== "local") throw new UnsupportedContextLoad("Remote source loading is not supported by contexts.load yet.")
-    if (Object.keys(input.operation).length !== 1) throw new Error("Context creation takes no replacement expectations.")
+    if (input.operation.kind === "create" && Object.keys(input.operation).length !== 1) throw new Error("Context creation takes no replacement expectations.")
+    if (input.operation.kind === "replace" && (!Object.hasOwn(input.operation, "expectedContextId") || !Object.hasOwn(input.operation, "expectedSourceDigest"))) {
+      throw new Error("Context replacement requires expectedContextId and expectedSourceDigest.")
+    }
+    const operation = input.operation.kind === "create" ? input.operation : {
+      kind: "replace" as const, expectedContextId: format.identifier(input.operation.expectedContextId), expectedSourceDigest: format.digest(input.operation.expectedSourceDigest),
+    }
     format.identifier(input.requestId); format.canonicalPath(input.source.directory)
     if (input.destinationName.toLowerCase().endsWith(".bak")) throw new Error("The context destination name is invalid.")
     assertOpen()
@@ -184,18 +190,25 @@ export const createContextLoadService = (options: {
       if (entry) {
         const prior = entry.summary.admission
         if (origin.kind === "context" && prior.authority.originScope !== origin.contextId) throw new Error("The context load request belongs to another context or the user.")
-        if (prior.input.source.machineId !== input.source.machine || prior.input.source.directory !== input.source.directory || prior.input.destinationName !== input.destinationName || prior.input.operation.kind !== input.operation.kind) throw new Error("The context load request ID was already admitted with different input.")
+        if (prior.input.source.machineId !== input.source.machine || prior.input.source.directory !== input.source.directory || prior.input.destinationName !== input.destinationName || format.hash(prior.input.operation) !== format.hash(operation)) throw new Error("The context load request ID was already admitted with different input.")
         try { await entry.journal.reconcile() }
         catch (error) { throw new ContextLoadPendingError(`Context load recovery is pending: ${error instanceof Error ? error.message : String(error)}`) }
       } else {
         const folder = format.hash(input.requestId)
         if (!folders.has(folder) && folders.size >= limits.records) throw new Error("The context load capacity is exhausted; no admissions were evicted.")
         assertCapacity()
+        if (operation.kind === "replace") {
+          const preflight = await options.hosting.preflightReplacement({ directoryName: input.destinationName,
+            expectedContextId: operation.expectedContextId, expectedSourceDigest: operation.expectedSourceDigest,
+            expectedParentIdentity: destinationIdentity!, filesystem })
+          if (preflight.status === "rejected") throw new Error(`Context load ${input.requestId} was refused: ${preflight.reason}.`)
+          assertOpen(); lease?.assertLive()
+        }
         const source = await capture(input.source.directory)
         assertOpen(); lease?.assertLive()
         const authority = format.authority({ scopeId: folder, originScope: origin.kind === "user" ? null : origin.contextId,
-          sourceMachineId: "local", sourceRoot: input.source.directory, destinationRoot: { directory: contextsRoot, identity: destinationIdentity }, allowedOperations: ["create"] })
-        const normalized = format.input({ source: { machineId: "local", directory: input.source.directory }, destinationName: input.destinationName, sourceDigest: source.sourceDigest, operation: input.operation }, authority)
+          sourceMachineId: "local", sourceRoot: input.source.directory, destinationRoot: { directory: contextsRoot, identity: destinationIdentity }, allowedOperations: [operation.kind] })
+        const normalized = format.input({ source: { machineId: "local", directory: input.source.directory }, destinationName: input.destinationName, sourceDigest: source.sourceDigest, operation }, authority)
         const admitted = format.admission({ version: 1, authority, requestId: input.requestId, input: normalized, inputDigest: format.hash(normalized), capture: source })
         const { capture: _, ...admission } = admitted
         const summary = { admission, encodedBytes: Buffer.byteLength(JSON.stringify(admitted)), decodedBytes: source.manifest.files.reduce((sum, file) => sum + file.byteLength, 0) }
@@ -211,11 +224,14 @@ export const createContextLoadService = (options: {
           throw error
         }
       }
-      let result: CreationResult
+      let result: CreationResult | ReplacementResult
       try {
+        const create = entry.summary.admission.input.operation.kind === "create"
+        const publish = create ? entry.journal.create : entry.journal.replace
+        const resume = create ? entry.journal.resumeCreate : entry.journal.resumeReplace
         result = entry.pendingCapture
-          ? await entry.journal.create(entry.journal.scope, input.requestId, entry.summary.admission.input, entry.pendingCapture)
-          : await entry.journal.resumeCreate(entry.journal.scope, input.requestId)
+          ? await publish(entry.journal.scope, input.requestId, entry.summary.admission.input, entry.pendingCapture)
+          : await resume(entry.journal.scope, input.requestId)
         if (result.status === "completed") entry.pendingCapture = undefined
         else if (entry.pendingCapture) {
           const held = await readContextSourceJournalAdmissions(join(requestDirectory(input.requestId), "journal"))

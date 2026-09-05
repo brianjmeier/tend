@@ -126,3 +126,16 @@ remote source and SSH execution explicitly refuse. Tests cover actual compiler,
 hosting, SDK/action/RPC, lease retirement and restart recovery. This does not
 close this ticket: coordinated multi-file authoring, replacement, remote
 publication, worker continuation and actual client workflows remain unproved.
+
+2026-09-05 — Bounded backend local replacement now uses the existing
+`contexts.load` operation with `expectedContextId` and `expectedSourceDigest`.
+The public service preserves full request binding, boot reservations, historical
+receipts, origin ownership, and one shared admission budget. Tests cover real
+replacement and no-op activation, failed builds/views, interruption and pin
+repair, authored self-replacement with handle revocation, and retry through the
+same user RPC invocation. Fresh expectation mismatches refuse before source
+capture/admission; raced proven refusals retain their terminal result and release
+custody for corrected requests, including after restart. Direct agent calls
+remain refused. See the [local replacement proof](../../research/2026-09-05-context-load-local-replacement.md).
+CB-02 remains open: coordinated multi-file authoring, remote publication,
+move/spawn continuation, and actual client workflows still need their own proof.
