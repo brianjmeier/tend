@@ -41,6 +41,8 @@ import type {
   ConversationSpawnDetails,
   ConversationTranscriptAnswer,
   ContextConfig,
+  ContextLoadInput,
+  ContextLoadReceipt,
   Launch,
   SessionAwaitAnswer,
   SessionAwaitInput,
@@ -291,6 +293,7 @@ export const makeTendHandle = (options: {
   revoked?: () => boolean
   managedWork?: ManagedWorkScope
   inbox?: ContextConfig["inbox"]
+  loadContext?: (input: ContextLoadInput, lease: MutationLease) => Promise<ContextLoadReceipt>
 }): Tend => {
   const { contextId, writer } = options
   const manage: ManagedWorkScope["manage"] = start => options.managedWork === undefined
@@ -348,6 +351,13 @@ export const makeTendHandle = (options: {
   return {
     manage,
     draw: drawRegion,
+    contexts: {
+      load: async input => {
+        assertLive()
+        if (!options.loadContext) throw new Error("Context loading is unavailable on this daemon.")
+        return options.loadContext(input, lease)
+      },
+    },
     board: {
       patch: async (input) => {
         assertLive()

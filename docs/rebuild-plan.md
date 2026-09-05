@@ -233,6 +233,37 @@ procedure. It lets context code register an operation synchronously so hosting
 owns the operation before it can race a reload. It does not add a capability to
 the canvas or cross the wire.
 
+**Context loading** (approved 2026-09-05). `tend.contexts.load` is a
+catalogued write available to the user and trusted context code; direct agent
+tools omit it. An authored action may expose it under that action's ordinary
+authority. Its input is `{ requestId, source: { machine, directory },
+destinationName, operation: { kind: "create" } }`. The current bounded
+implementation accepts canonical absolute local source directories and creates
+one new directory under the configuration owner's contexts root. Replacement,
+remote source, and SSH execution explicitly refuse; their approved broader
+contract remains CB-02 work.
+
+The daemon captures and retains source bytes before publication, checks the
+canonical destination and context identity through hosting, and returns
+`{ requestId, contextId, sourceDigest, destinationName, activation: { machine,
+fingerprint, revision }, viewStatus }` only after the activation receipt is
+durable. `viewStatus` is `absent`, `built`, or `failed`; it does not attest to
+mounting a view in a client. A pending infrastructure outcome tells the caller
+to retry the same request ID. Retries resolve the original admission before
+reading source again, including across daemon restart. Changed inputs and
+another context's request ID refuse; the user can recover any admission. An
+activation lease is required before admission, after which the daemon owns the
+operation independently of its originating context's retirement.
+
+The journal is the only durable admission inventory. One daemon admits at most
+64 retained requests, 256 MiB of decoded source and 384 MiB of admission JSON
+across all source scopes; capacity refuses new work without eviction. One load
+runs at a time; concurrent calls retry. Boot restores canonical publication
+reservations before discovery can activate an interrupted operation. This local
+slice does not establish a coordinated multi-file authoring snapshot while
+another writer edits the source, remote publication, replacement, or the full
+worker-created-context scenario.
+
 **A draw is yours end to end.** Rendering is user code: your
 `tend.view.tsx` is plain React with full liberty over the region — any
 component, any layout, `tend/ui` optional (§8–9). A draw's shape is

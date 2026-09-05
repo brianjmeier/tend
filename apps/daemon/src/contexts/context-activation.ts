@@ -22,6 +22,7 @@ export const prepareContextActivation = (options: {
   writer: Parameters<typeof makeTendHandle>[0]["writer"]
   sessionVerbs?: Parameters<typeof makeTendHandle>[0]["sessionVerbs"]
   inbox?: Parameters<typeof makeTendHandle>[0]["inbox"]
+  loadContext?: Parameters<typeof makeTendHandle>[0]["loadContext"]
   prepareLoop?: (handle: Tend, scope: DaemonScope) => { host: LoopHost; prepareStart(): () => void }
   trackRetirement?: (drain: Promise<void>) => void
 }): ContextActivationLifetime => {
@@ -34,6 +35,7 @@ export const prepareContextActivation = (options: {
     writer: options.writer,
     sessionVerbs: options.sessionVerbs,
     inbox: options.inbox,
+    loadContext: options.loadContext,
     revoked: () => !installed || !scope.accepting,
     managedWork,
   })

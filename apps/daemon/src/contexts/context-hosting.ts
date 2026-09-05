@@ -34,7 +34,8 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
  * replaces only its own kinds, so nobody erases anybody's narration.
  */
 
-import { lstat, stat } from "node:fs/promises"
+import { realpathSync } from "node:fs"
+import { lstat, realpath, stat } from "node:fs/promises"
 import { join } from "node:path"
 
 import {
@@ -380,6 +381,7 @@ export const startContextHosting = (options: {
   contextsRoot: string
   stateDirectory: string
   writer: StateWriter
+  loadContext?: (contextId: string, input: import("../../../../packages/tend/src/index").ContextLoadInput, lease: import("../sessions/tend-handle").MutationLease) => Promise<import("../../../../packages/tend/src/index").ContextLoadReceipt>
   /** `local` for discovery on the user's computer; a canonical user@hostname
    *  when this daemon is hosting directories synced to that machine. */
   machineId?: string
@@ -542,6 +544,7 @@ export const startContextHosting = (options: {
       contextId: config.id,
       writer,
       inbox: config.inbox,
+      loadContext: options.loadContext === undefined ? undefined : (input, lease) => options.loadContext!(config.id, input, lease),
       sessionVerbs:
         options.sessions === undefined
           ? undefined
@@ -1324,6 +1327,7 @@ export const startContextHosting = (options: {
     reloadTarget?: ReloadTarget,
     remoteHandoff?: DirectoryState,
     deferredRemoteStates?: ReadonlySet<DirectoryState>,
+    beforePersist?: () => void,
   ): Promise<{
     document: StateDocument
     receipt?: ContextReloadReceipt
@@ -1474,6 +1478,7 @@ export const startContextHosting = (options: {
             registryUpdate,
             nextDocument,
           )
+          beforePersist?.()
           return nextDocument
         },
         () => {
@@ -2190,9 +2195,10 @@ export const startContextHosting = (options: {
     const expectedParent = { ...input.expectedParentIdentity }
     const suppliedReservation = input.reservation === undefined ? undefined : { ...input.reservation }
     const publishedSource = input.publishedSource === undefined ? undefined : structuredClone(input.publishedSource)
-    const destination = join(contextsRoot, directoryName)
     return admitHosting(async () => {
       assertOpen()
+      const canonicalContextsRoot = await realpath(contextsRoot)
+      const destination = join(canonicalContextsRoot, directoryName)
       if (machineId !== "local" || generation.config.machine.transport !== "local") refuse("only local creation is supported")
       if (!isValidDirectoryName(directoryName)) refuse("the directory name is invalid")
       if (generation.buildId !== TEND_BUILD_ID) refuse("the generation belongs to another build")
@@ -2212,7 +2218,7 @@ export const startContextHosting = (options: {
       const sameFiles = (left: CapturedContextSource["files"], right: CapturedContextSource["files"]) =>
         left.length === right.length && left.every((file, index) => file.path === right[index]!.path && file.contents === right[index]!.contents)
       const inspectParent = () => {
-        const parent = filesystem.openRoot(contextsRoot)
+        const parent = filesystem.openRoot(realpathSync(contextsRoot))
         try { if (!sameIdentity(filesystem.identity(parent), expectedParent)) refuse("the destination parent changed") }
         catch (error) { parent.close(); throw error }
         return parent
@@ -2292,7 +2298,7 @@ export const startContextHosting = (options: {
       discoveredNames.add(directoryName)
       installingReservedSource = directoryName
       try {
-        const published = await publishWorld()
+        const published = await publishWorld(undefined, undefined, undefined, () => assertDestination(record))
         if (state.activation?.config !== generation.config || state.activation.versionFingerprint !== actual.whole) refuse("the retained generation did not activate")
         return { fingerprint: actual.whole, revision: published.document.revision }
       } catch (error) {

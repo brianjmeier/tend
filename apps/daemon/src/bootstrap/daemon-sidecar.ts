@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url"
 
 import { cliLaunchForThisProcess } from "../../../cli/src/cli-launch"
 import { startContextHosting } from "../contexts/context-hosting"
+import { createContextLoadService } from "../contexts/context-load"
 import { collectContextTransferSnapshot } from "../contexts/context-discovery"
 import { claimDaemonLock } from "./daemon-lock"
 import {
@@ -313,6 +314,7 @@ const boot = bootDaemonWithRollback({
       runtime.own(() => remoteContexts.stop())
     }
 
+    let contextLoads: ReturnType<typeof createContextLoadService> | undefined
     const hosting = startContextHosting({
       runtime,
       contextsRoot,
@@ -321,12 +323,17 @@ const boot = bootDaemonWithRollback({
       sessions,
       machineId,
       remoteContexts,
+      loadContext: (contextId, input, lease) => {
+        if (!contextLoads) return Promise.reject(new Error("Remote context loading is not supported yet."))
+        return contextLoads.load({ kind: "context", contextId }, input, lease)
+      },
       ...(mergedSnapshots === undefined ? {} : { machinePins: mergedSnapshots }),
       ...(daemonHostingPollInterval(machineId) === undefined
         ? {}
         : { pollIntervalMs: 0 }),
     })
     runtime.own(() => hosting.stop(), machineId === "local" ? "services" : "hosting")
+    if (machineId === "local") contextLoads = createContextLoadService({ runtime, contextsRoot, stateDirectory, hosting })
 
     const remoteHosting =
       machineId === "local"
@@ -350,6 +357,7 @@ const boot = bootDaemonWithRollback({
        remote declarations publish an honest first snapshot while network
        convergence remains owned by the same host in the background. */
     await reconcileDaemonBeforeServing({
+      sourcePublications: contextLoads,
       remoteHosting,
       hosting,
       sessions,
@@ -405,6 +413,10 @@ const boot = bootDaemonWithRollback({
 
     const localProcedures = buildProcedures({
       sessions,
+      loadContext: input => {
+        if (!contextLoads) return Promise.reject(new Error("Remote context loading is not supported yet."))
+        return contextLoads.load({ kind: "user" }, input)
+      },
       inbox,
       composer,
       machineFiles,

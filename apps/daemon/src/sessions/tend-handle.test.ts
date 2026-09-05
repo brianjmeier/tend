@@ -720,3 +720,20 @@ test("a drawing-only handle refuses managed work without starting an unowned res
     await expect(handle.draw({ title: "still a drawing" })).resolves.toBeUndefined()
   } finally { await writer.close() }
 })
+
+
+test("contexts.load hands admitted work to its daemon owner while retired handles cannot start another", async () => {
+  const writer = await openSeededWriter(), release = Promise.withResolvers<import("../../../../packages/tend/src/index").ContextLoadReceipt>()
+  let retired = false, calls = 0
+  const tend = makeTendHandle({ contextId: "pr-babysitters", writer, revoked: () => retired,
+    loadContext: async (_input, lease) => { lease.assertLive(); calls++; return release.promise } })
+  const input = { requestId: "one", source: { machine: "local", directory: "/tmp/source" }, destinationName: "new", operation: { kind: "create" as const } }
+  const receipt = { requestId: "one", contextId: "new", sourceDigest: "a".repeat(64), destinationName: "new", activation: { machine: "local", fingerprint: "version", revision: 1 }, viewStatus: "absent" as const }
+  try {
+    const loading = tend.contexts.load(input)
+    retired = true; release.resolve(receipt)
+    expect(await loading).toEqual(receipt)
+    await expect(tend.contexts.load(input)).rejects.toThrow("retired")
+    expect(calls).toBe(1)
+  } finally { release.resolve(receipt); await writer.close() }
+})

@@ -234,6 +234,24 @@ export type ConversationAgentInfoAnswer = {
   stats: unknown
 }
 
+export type ContextLoadInput = {
+  /** Stable operation identity; reuse it to recover the original captured source. */
+  requestId: string
+  source: { machine: string; directory: string }
+  destinationName: string
+  /** Replacement is explicitly refused until its canonical transaction is implemented. */
+  operation: { kind: "create" } | { kind: "replace"; expectedContextId: string; expectedSourceDigest: string }
+}
+
+export type ContextLoadReceipt = {
+  requestId: string
+  contextId: string
+  sourceDigest: string
+  destinationName: string
+  activation: { machine: string; fingerprint: string; revision: number }
+  viewStatus: "absent" | "built" | "failed"
+}
+
 /**
  * The one handle, generic over YOUR draw shapes. Declare the region and
  * card types once in your context dir; both the context and the view
@@ -248,6 +266,13 @@ export interface Tend<Region = unknown, Card = unknown> {
   manage<T>(start: () => ManagedWork<T>): Promise<T>
   /** Verb: draw to the context — the region's interior. */
   draw(view: Region): Promise<void>
+
+  contexts: {
+    /** Verb: publish captured source and return its accepted activation. Local
+     * creation is supported; replacement and remote loading currently refuse.
+     * Trusted context code and the user hold this power; agents need an authored action. */
+    load(input: ContextLoadInput): Promise<ContextLoadReceipt>
+  }
 
   board: {
     /** Verb: draw on a conversation's whiteboard — geometry only, ops in
@@ -521,7 +546,7 @@ const revisionToolSchema = {
 } as const satisfies ToolJsonSchema
 
 /**
- * The SDK's schemas, written once beside its interface (§5) — the nineteen
+ * The SDK's schemas, written once beside its interface (§5) — the twenty
  * verbs and the five reads, each wearing its `kind`. The procedure table and the
  * `tools` read both consume this one list; agent scope only filters it and
  * removes targets already implied by the credential.
@@ -986,6 +1011,27 @@ export const TEND_TOOL_DEFINITIONS = [
       },
     },
     agent: { omit: [] },
+  },
+  {
+    name: "contexts.load",
+    kind: "verb",
+    description: "Publish a local context source directory under an explicit destination name and activate it. Reuse requestId for recovery. Replacement and remote loading currently refuse.",
+    input: {
+      type: "object", additionalProperties: false,
+      required: ["requestId", "source", "destinationName", "operation"],
+      properties: {
+        requestId: { type: "string", minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9_-]+$" },
+        source: { type: "object", additionalProperties: false, required: ["machine", "directory"], properties: {
+          machine: { type: "string", minLength: 1, maxLength: 512 }, directory: { type: "string", minLength: 1, maxLength: 4096 },
+        } },
+        destinationName: { type: "string", minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9_-][A-Za-z0-9_.-]*$" },
+        operation: { type: "object", additionalProperties: false, required: ["kind"], properties: {
+          kind: { type: "string", enum: ["create", "replace"] },
+          expectedContextId: { type: "string", minLength: 1 },
+          expectedSourceDigest: { type: "string", pattern: "^[0-9a-f]{64}$" },
+        } },
+      },
+    },
   },
 ] as const satisfies readonly TendToolDefinition[]
 

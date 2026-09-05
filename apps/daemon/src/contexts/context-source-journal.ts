@@ -28,6 +28,44 @@ const inspectPrivateDirectory = async (path: string, message: string): Promise<S
   return { device: stat.dev.toString(), inode: stat.ino.toString() }
 }
 
+const readJournalRecord = async (journalPath: string, name: string, limit: number): Promise<{ value: unknown; bytes: number }> => {
+      const file = await open(join(journalPath, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+      try {
+        const stat = await file.stat()
+        if (!stat.isFile() || stat.uid !== process.getuid?.() || (stat.mode & 0o777) !== 0o600 || stat.size > limit) throw new Error("The source journal file is invalid or oversized.")
+        const bytes = Buffer.alloc(stat.size)
+        let offset = 0
+        while (offset < bytes.length) { const result = await file.read(bytes, offset, bytes.length - offset, offset); if (!result.bytesRead) throw new Error("The source journal file changed."); offset += result.bytesRead }
+        if ((await file.stat()).size !== bytes.length) throw new Error("The source journal file changed.")
+        return { value: JSON.parse(bytes.toString("utf8")), bytes: bytes.length }
+      } finally { await file.close() }
+    }
+
+export type ContextSourceAdmissionSummary = {
+  readonly admission: Omit<format.Admission, "capture">
+  readonly encodedBytes: number
+  readonly decodedBytes: number
+}
+
+/** Read the existing journal inventory without retaining its source payloads. */
+export const readContextSourceJournalAdmissions = async (directory: string): Promise<ContextSourceAdmissionSummary[]> => {
+  const path = format.canonicalPath(directory)
+  const identity = await inspectPrivateDirectory(path, "The source journal root is not private.")
+  const result: ContextSourceAdmissionSummary[] = []
+  const entries = await opendir(path)
+  let count = 0
+  for await (const entry of entries) {
+    if (++count > 128 || !/^(admission|progress)-[0-9a-f]{64}\.json$/.test(entry.name)) throw new Error("The source journal inventory is unknown or exceeds capacity.")
+    if (!entry.name.startsWith("admission-")) continue
+    const data = await readJournalRecord(path, entry.name, format.journalLimits.admissionBytes)
+    const { capture, ...admission } = format.admission(data.value)
+    if (entry.name !== `admission-${format.requestKey(admission.authority, admission.requestId)}.json`) throw new Error("The source admission key changed.")
+    result.push({ admission, encodedBytes: data.bytes, decodedBytes: capture.manifest.files.reduce((sum, file) => sum + file.byteLength, 0) })
+  }
+  if (!same(identity, await inspectPrivateDirectory(path, "The source journal root changed."))) throw new Error("The source journal root changed.")
+  return result
+}
+
 export const openContextSourceJournal = async (options: {
   readonly runtime: DaemonRuntime
   readonly authority: format.ScopeAuthority
@@ -90,18 +128,7 @@ export const openContextSourceJournal = async (options: {
     let fenced = false, active: Promise<void> | undefined, closed: Promise<void> | undefined
     const keyFor = (requestId: string) => format.requestKey(authority, format.identifier(requestId))
     const guardRoot = async () => { if (!same(await inspectPrivateDirectory(journalPath, "The source journal root changed."), journalIdentity)) throw new Error("The source journal root changed.") }
-    const read = async (name: string, limit: number): Promise<{ value: unknown; bytes: number }> => {
-      const file = await open(join(journalPath, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
-      try {
-        const stat = await file.stat()
-        if (!stat.isFile() || stat.uid !== process.getuid?.() || (stat.mode & 0o777) !== 0o600 || stat.size > limit) throw new Error("The source journal file is invalid or oversized.")
-        const bytes = Buffer.alloc(stat.size)
-        let offset = 0
-        while (offset < bytes.length) { const result = await file.read(bytes, offset, bytes.length - offset, offset); if (!result.bytesRead) throw new Error("The source journal file changed."); offset += result.bytesRead }
-        if ((await file.stat()).size !== bytes.length) throw new Error("The source journal file changed.")
-        return { value: JSON.parse(bytes.toString("utf8")), bytes: bytes.length }
-      } finally { await file.close() }
-    }
+    const read = (name: string, limit: number) => readJournalRecord(journalPath, name, limit)
     const load = async () => {
       await guardRoot()
       const names: string[] = []
@@ -378,6 +405,13 @@ export const openContextSourceJournal = async (options: {
         if (!admitted) return { status: "pending", reason: "io" }
         try { return await executeCreate(admitted.key, admitted.entry) }
         catch (error) { return { status: "pending", reason: closed || stopped ? "shutdown" : fenced ? "io" : admitted.entry.hostUncertain ? "activation" : "conflict", error } }
+      }),
+      resumeCreate: (given: AdmittedSourceScope, requestId: string): Promise<CreationResult> => serialize(async () => {
+        assertScope(given)
+        const key = keyFor(requestId), entry = entries.get(key)
+        if (!entry || entry.metadata.admission.input.operation.kind !== "create" || !options.hosting) throw new Error("The canonical request is not admitted.")
+        try { return await executeCreate(key, entry) }
+        catch (error) { return { status: "pending", reason: closed || stopped ? "shutdown" : fenced ? "io" : entry.hostUncertain ? "activation" : "conflict", error } }
       }),
       rebuildForUse: (given: AdmittedSourceScope, requestId: string) => serialize(async () => {
         assertScope(given)

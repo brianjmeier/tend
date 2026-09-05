@@ -1,6 +1,6 @@
 /** Retained-generation boundary proof; no journal or canonical publisher. */
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { tmpdir } from "node:os"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
@@ -664,4 +664,23 @@ test.each(["stop", "root"] as const)("%s joins a held poll before refusing queue
   gate.released.resolve()
   await poll; await stop
   expect(await reservation).toBeInstanceOf(Error)
+}, 30_000)
+
+test("prepared create rechecks the configured parent while its write is queued", async () => {
+  const setup = await installWorld()
+  const gate = setup.holdNextWrite()
+  const pending = setup.host.installPreparedCreate(setup.input)
+  await gate.entered.promise
+  const saved = `${setup.paths.contextsRoot}-saved`
+  const competing = join(setup.paths.root, "competing-contexts")
+  await materialize(join(competing, "destination"), setup.source)
+  await rename(setup.paths.contextsRoot, saved)
+  await symlink(competing, setup.paths.contextsRoot)
+  try {
+    gate.released.resolve()
+    await expect(pending).rejects.toThrow("destination parent changed")
+    expect(contextRecord(setup.writer)).toBeUndefined()
+    expect(await readFile(join(saved, "destination", "facts.json"), "utf8")).toBe('{"title":"Captured"}')
+    expect(await readFile(join(competing, "destination", "facts.json"), "utf8")).toBe('{"title":"Captured"}')
+  } finally { await rm(setup.paths.contextsRoot); await rename(saved, setup.paths.contextsRoot) }
 }, 30_000)

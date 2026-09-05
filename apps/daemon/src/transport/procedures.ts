@@ -12,6 +12,8 @@
 
 import { callerOf } from "./caller"
 import type { Procedure, ProcedureCaller } from "./daemon-server"
+import { ProcedureInfrastructureFailure } from "./daemon-server"
+import { ContextLoadPendingError } from "../contexts/context-load"
 import type { PhoneGateway } from "../phone/phone-gateway"
 import type {
   ActionTool,
@@ -37,6 +39,8 @@ import {
   type ConversationPromptInput,
   type ConversationRespondInput,
   type ConversationSpawnDetails,
+  type ContextLoadInput,
+  type ContextLoadReceipt,
   type Launch,
   type SpawnLink,
   type TendReadName,
@@ -204,6 +208,7 @@ const gatewayProcedures = (
 
 export const buildProcedures = (options: {
   sessions: SessionHost
+  loadContext?: (input: ContextLoadInput) => Promise<ContextLoadReceipt>
   machineFiles?: Pick<MachineFileStore, "upload" | "discard">
   drawContext(contextId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
@@ -253,6 +258,15 @@ export const buildProcedures = (options: {
     }
   }
   const verbs = {
+    "contexts.load": async (input, execution) => {
+      requireUser(execution)
+      if (!options.loadContext) throw new Error("Context loading is unavailable on this daemon.")
+      try { return await options.loadContext(input as ContextLoadInput) }
+      catch (error) {
+        if (error instanceof ContextLoadPendingError) throw new ProcedureInfrastructureFailure(error.message)
+        throw error
+      }
+    },
     draw: async (input, execution) => {
       requireUser(execution)
       const body = input as Record<string, unknown>
