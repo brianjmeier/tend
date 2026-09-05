@@ -1,11 +1,12 @@
 /**
- * A1–A3 of the live-acceptance runbook, automated.
+ * A1–A3 of the case map in `tests/acceptance/README.md`.
  *
- * Brian's Planner and PR Reviewers contexts run for real against fixture `gh`
- * and `linear` binaries. What is being proved is the negative: objects appear
- * on the board and nothing else does — no session, no clone, no process —
- * until a user action asks for one, and even then only after the point-read
- * agrees.
+ * The shipped Planner and PR Reviewers sources run for real, with
+ * `fixtures/services.ts` answering their `gh` and `linear` commands through
+ * the examples' own command-runner dependency. What is being proved is the
+ * negative: objects appear on the board and nothing else does — no session,
+ * no clone, no process — until a user action asks for one, and even then only
+ * after the point-read agrees.
  */
 
 import { afterEach, describe, expect, test } from "bun:test"
@@ -55,8 +56,8 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await setTickets(world, [
         { identifier: "TEN-2135", title: "Plan the thing", project: "Tend", url: "https://linear.app/tend/issue/TEN-2135" },
       ])
-      await installContext(world, "pr-reviewers", { sourceRoot: EXAMPLE_CONTEXTS })
-      await installContext(world, "planner", { sourceRoot: EXAMPLE_CONTEXTS })
+      await installContext(world, "pr-reviewers")
+      await installContext(world, "planner")
 
       await until("the review requests to be drawn", () => {
         const drawn = region(world, "pr-reviewers")
@@ -66,20 +67,17 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         const drawn = region(world, "planner")
         return drawn?.sections?.length === 1 ? drawn : undefined
       })
-      const readsAfterOneTurn = (kind: string): number =>
-        events(world).filter((event) => event.kind === kind).length
-      const firstTurn = {
-        gh: readsAfterOneTurn("gh"),
-        linear: readsAfterOneTurn("linear"),
+      const serviceReads = (): { gh: number; linear: number } => {
+        const kinds = events(world).map((event) => event.kind)
+        return { gh: kinds.filter((kind) => kind === "gh").length, linear: kinds.filter((kind) => kind === "linear").length }
       }
+      const firstTurn = serviceReads()
       await reloadContext(world, "pr-reviewers")
       await reloadContext(world, "planner")
-      await until("both loops to take a second turn", () =>
-        readsAfterOneTurn("gh") > firstTurn.gh &&
-        readsAfterOneTurn("linear") > firstTurn.linear
-          ? true
-          : undefined,
-      )
+      await until("both loops to take a second turn", () => {
+        const reads = serviceReads()
+        return reads.gh > firstTurn.gh && reads.linear > firstTurn.linear ? true : undefined
+      })
 
       /* The objects are there, with their CI state, and the closed one is
          not — the search only ever asked for what is open. */
@@ -122,7 +120,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     test("review point-reads, clones, spawns in that order, and re-invoking reuses the session", async () => {
       const world = await openWorld()
       await setPullRequests(world, [openPullRequest])
-      await installContext(world, "pr-reviewers", { sourceRoot: EXAMPLE_CONTEXTS })
+      await installContext(world, "pr-reviewers")
       await until("the review requests to be drawn", () => {
         const drawn = region(world, "pr-reviewers")
         return drawn?.pullRequests?.length === 1 ? drawn : undefined
@@ -175,7 +173,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await setPullRequests(world, [
         { ...openPullRequest, number: 103, title: "Already merged", state: "MERGED" },
       ])
-      await installContext(world, "pr-reviewers", { sourceRoot: EXAMPLE_CONTEXTS })
+      await installContext(world, "pr-reviewers")
       await until("the empty region to be drawn", () =>
         region(world, "pr-reviewers") === null ? undefined : true,
       )
@@ -196,12 +194,13 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   describe("the fixture contexts are the shipped templates", () => {
     test("the installed source is byte-identical to the shipped template and only the machine is the suite's", async () => {
       const world = await openWorld()
-      await installContext(world, "pr-reviewers", { sourceRoot: EXAMPLE_CONTEXTS })
+      await installContext(world, "pr-reviewers")
       const installed = join(world.contextsRoot, "pr-reviewers")
 
       const entry = await Bun.file(join(installed, "tend.context.ts")).text()
-      expect(entry).toContain('import real from "./source/tend.context"')
-      expect(entry).toContain("machine: local({ terminal: acceptanceTerminal(), agent })")
+      expect(entry).toContain('from "./source/tend.context"')
+      expect(entry).toContain("fixtureCommands")
+      expect(entry).toContain("startReview(tend, ctx, input.number, workspaces(tend)")
 
       for (const relative of [
         "tend.context.ts",

@@ -78,6 +78,38 @@ afterEach(async () => {
 })
 
 describe("spawnPiRpc against fake-pi", () => {
+  test("abort leaves a queued follow-up for the next normal turn", async () => {
+    const client = await spawnFake(sessionPath())
+    const events = eventCollector(client)
+    await client.request({ type: "prompt", message: "sleep" })
+    await client.request({ type: "prompt", message: "queued answer", streamingBehavior: "followUp" })
+    await client.request({ type: "abort" })
+
+    // The response follows all synchronous abort events in the RPC stream.
+    const stopped = await client.request({ type: "get_messages" })
+    expect(JSON.stringify(stopped.data)).toContain("(aborted)")
+    expect(JSON.stringify(stopped.data)).not.toContain("queued answer")
+    expect(events.seen.filter(event => event.type === "agent_start")).toHaveLength(1)
+
+    await client.request({ type: "prompt", message: "resume normally" })
+    const resumed = await client.request({ type: "get_messages" })
+    expect(JSON.stringify(resumed.data)).toContain("You said: resume normally")
+    expect(JSON.stringify(resumed.data)).toContain("You said: queued answer")
+  })
+
+  test("direct follow_up while idle queues until an ordinary prompt runs", async () => {
+    const client = await spawnFake(sessionPath())
+    const events = eventCollector(client)
+    await client.request({ type: "follow_up", message: "queued while idle" })
+    const idle = await client.request({ type: "get_messages" })
+    expect(idle.data).toEqual({ messages: [] })
+    expect(events.seen.some(event => event.type === "agent_start")).toBe(false)
+
+    await client.request({ type: "prompt", message: "start normally" })
+    const completed = await client.request({ type: "get_messages" })
+    expect(JSON.stringify(completed.data)).toContain("You said: queued while idle")
+  })
+
   test("one prompt end-to-end: ack, streamed events, settle, transcript", async () => {
     const session = sessionPath()
     const client = await spawnFake(session)

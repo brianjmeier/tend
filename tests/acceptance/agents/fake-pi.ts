@@ -19,7 +19,6 @@
 
 import { appendFileSync, writeFileSync } from "node:fs"
 import { basename, dirname, extname, join } from "node:path"
-import { registerWorker, runWorker, workerMarker } from "./worker-runtime"
 
 type Json = Record<string, unknown>
 
@@ -31,13 +30,11 @@ const readFlag = (name: string): string | undefined => {
 const initialSessionFile = readFlag("--session")
 const oldPi = argv.includes("--old")
 const compactDelayMs = Number(readFlag("--compact-delay-ms") ?? "0")
-const acceptanceWorker = argv.includes("--acceptance-worker")
 if (initialSessionFile === undefined) {
   process.stderr.write("fake-pi: --session <path> is required\n")
   process.exit(64)
 }
 let sessionFile = initialSessionFile
-if (acceptanceWorker) registerWorker(sessionFile)
 
 /* ————— the session file: JSONL entries, id/parentId like pi's ————— */
 
@@ -130,6 +127,11 @@ let pendingConfirm: { id: string; answer: Json } | null = null
 let confirmCounter = 0
 let currentModel = { id: "fake/fake-pi", name: "Fake Pi", provider: "fake" }
 let currentThinkingLevel = "high"
+const queued: Array<{ message: string; mode: "steer" | "followUp" }> = []
+const queueUpdate = () => emit({ type: "queue_update",
+  steeringMessages: queued.filter(entry => entry.mode === "steer").map(entry => entry.message),
+  followUpMessages: queued.filter(entry => entry.mode === "followUp").map(entry => entry.message),
+})
 
 const settle = (assistant: Json): void => {
   emit({ type: "message_end", message: assistant })
@@ -137,21 +139,13 @@ const settle = (assistant: Json): void => {
   emit({ type: "agent_end" })
   streaming = false
   if (!oldPi) emit({ type: "agent_settled" })
-}
-
-let workerStarted = false
-const playWorker = (message: string, resumed = false): void => {
-  if (workerStarted) return
-  workerStarted = true
-  streaming = true
-  emit({ type: "agent_start" })
-  void runWorker(message, sessionFile, resumed).then(
-    () => process.exit(0),
-    (error: unknown) => {
-      process.stderr.write(`acceptance worker failed: ${String(error)}\n`)
-      process.exit(3)
-    },
-  )
+  if (assistant.stopReason === "aborted" || assistant.stopReason === "error") return
+  const next = queued.shift()
+  if (next) {
+    queueUpdate()
+    appendMessage({ role: "user", content: next.message })
+    playTurn(next.message)
+  }
 }
 
 const playTurn = (message: string): void => {
@@ -264,30 +258,27 @@ const handle = (command: Json): void => {
   switch (type) {
     case "prompt": {
       if (streaming) {
+        if (command.streamingBehavior === "steer" || command.streamingBehavior === "followUp") {
+          queued.push({ message: String(command.message ?? ""), mode: command.streamingBehavior })
+          queueUpdate()
+          respond(command, { success: true })
+          return
+        }
         respond(command, { success: false, error: "already streaming; use steer or follow_up" })
         return
       }
       const message = String(command.message ?? "")
-      if (acceptanceWorker && workerMarker(message).agent === "refuse") {
-        respond(command, { success: false, error: "The acceptance agent refused this prompt." })
-        return
-      }
       appendMessage({ role: "user", content: message })
       respond(command, { success: true })
-      if (acceptanceWorker) playWorker(message)
-      else playTurn(message)
+      playTurn(message)
       return
     }
     case "steer":
     case "follow_up": {
       const message = String(command.message ?? "")
-      appendMessage({ role: "user", content: message })
+      queued.push({ message, mode: type === "steer" ? "steer" : "followUp" })
       respond(command, { success: true })
-      emit({
-        type: "queue_update",
-        steeringMessages: type === "steer" ? [message] : [],
-        followUpMessages: type === "follow_up" ? [message] : [],
-      })
+      queueUpdate()
       return
     }
     case "abort": {
@@ -320,10 +311,6 @@ const handle = (command: Json): void => {
           sessionFile,
         },
       })
-      if (acceptanceWorker && !workerStarted) {
-        const prompt = entries.find((entry) => entry.type === "message" && entry.message.role === "user")
-        if (prompt?.type === "message") playWorker(String(prompt.message.content ?? ""), true)
-      }
       return
     case "get_messages": {
       let compactionIndex = -1

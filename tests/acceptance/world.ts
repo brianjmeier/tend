@@ -1,25 +1,7 @@
+/** Real daemon acceptance world with explicit programs, state and service adapters. */
 import { createDaemonRuntime, type DaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
-/**
- * The acceptance world: a real daemon, on a real unix socket, over real state.
- *
- * This is `apps/daemon/src/test-support/walking-skeleton.test.ts`'s harness — the same `openStateWriter`
- * / `createSessionHost` / `startContextHosting` / `startDaemonServer` wiring,
- * the same raw-wire RPC — extracted so the acceptance suite can share it and
- * given the three things the runbook needs that the skeleton did not:
- *
- * - a daemon **restart** on the same state directory (A14);
- * - a private `XDG_STATE_HOME`, so Brian's roster, cleanup queue and managed
- *   clones land in real files at the runbook's real paths;
- * - fixture `gh`/`linear` binaries and a local git transport, so his readers
- *   and his clones run for real without a network or an account.
- *
- * Nothing here fakes Tend. The only doubles in the suite are the model
- * (deterministic bun agent scripts), the machine (a local terminal), and the
- * two external services.
- */
-
 import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
-import { chmodSync, existsSync, rmSync } from "node:fs"
+import { existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
@@ -32,194 +14,67 @@ import { startDaemonServer, type DaemonServer } from "../../apps/daemon/src/tran
 import { buildProcedures, makeActionProcedureResolver } from "../../apps/daemon/src/transport/procedures"
 import { createMachineFileStore } from "../../apps/daemon/src/machines/machine-files"
 import { createSessionHost, type SessionHost } from "../../apps/daemon/src/sessions/session-host"
+import type { SessionRecord } from "../../apps/daemon/src/state/state-document"
 import { openStateWriter, type StateWriter } from "../../apps/daemon/src/state/state-writer"
-import type { Terminal } from "../../packages/tend/src/index"
-import {
-  acceptanceTerminal,
-  readEvents,
-  stopEveryProcess,
-  type AcceptanceEvent,
-} from "./terminal"
+import { readEvents, type AcceptanceEvent } from "./fixtures/events"
+import { stopEveryProcess } from "./terminal"
 
-/** The adapter is copied into each context directory, where it cannot import
- *  the SDK. This is the pin that it still implements the SDK's interface. */
-const terminalImplementsTheAdapter: (options?: { id?: string }) => Terminal =
-  acceptanceTerminal
-void terminalImplementsTheAdapter
+import { lifecycleStore, type Worker } from "./fixtures/lifecycle/store"
+import type { Scenario } from "./fixtures/lifecycle/scenario-program"
 
 const HERE = dirname(Bun.fileURLToPath(import.meta.url))
-
-export const BRIAN_SETUP_ROOT =
-  process.env.BRIAN_SETUP_ROOT ?? "/Users/brianmeier/dev/ai-sharing/brian-setup"
-
-/** Where Brian's contexts live, as the fixture context files import them. */
-export const BRIAN_CONTEXTS = join(BRIAN_SETUP_ROOT, "tend", "contexts")
 export const EXAMPLE_CONTEXTS = join(HERE, "../../examples/contexts")
-
 export const FIXTURE_BRANCH = "feature/pr-101"
-
 export type RawAnswer = { status: number; body: any }
-
+export type WorldDependencies = {
+  runtimeExecutable: string
+  gitExecutable: string
+  scenarioRunner: string
+  startServer: typeof startDaemonServer
+}
 export type World = {
-  readonly root: string
-  readonly contextsRoot: string
-  readonly stateDirectory: string
-  readonly stateHome: string
-  readonly home: string
-  readonly socketPath: string
-  runtime: DaemonRuntime
-  writer: StateWriter
-  host: ContextHost
-  server: DaemonServer
-  sessions: SessionHost
-  conversations: ConversationHost
-  /** Stop the daemon and boot a new one on the same durable state. */
+  readonly root: string; readonly contextsRoot: string; readonly stateDirectory: string
+  readonly stateHome: string; readonly home: string; readonly socketPath: string; readonly repository: string
+  readonly dependencies: WorldDependencies
+  runtime: DaemonRuntime; writer: StateWriter; host: ContextHost; server: DaemonServer
+  sessions: SessionHost; conversations: ConversationHost
   restart(): Promise<void>
 }
-
+/** A coordinator scenario minus its identity: the lanes it drives and how it ends. */
+export type CoordinatorPlan = Omit<Extract<Scenario, { kind: "coordinator" }>, "kind" | "tag">
 const running: World[] = []
-const environmentStack: Array<Array<[string, string | undefined]>> = []
-
-/**
- * Bun resolves a spawn's executable against the PATH it started with, not the
- * one in `process.env` now, so a fixture `gh` placed on the path at test time
- * would never be found. This makes children inherit the environment as it
- * actually stands — nothing more; a spawn that already names its own `env`
- * keeps it. Applied only inside the acceptance suite.
- */
-let spawnPatched = false
-let originalSpawn: typeof Bun.spawn | undefined
-const inheritCurrentEnvironment = (): void => {
-  if (spawnPatched) return
-  spawnPatched = true
-  originalSpawn = Bun.spawn
-  const native = Bun.spawn.bind(Bun)
-  ;(Bun as { spawn: unknown }).spawn = (
-    argv: unknown,
-    options: { env?: unknown } = {},
-  ) =>
-    (native as (a: unknown, o: unknown) => unknown)(argv, {
-      ...options,
-      env: options.env ?? { ...process.env },
-    })
-}
-
-const setEnvironment = (values: Record<string, string>): void => {
-  const restored: Array<[string, string | undefined]> = []
-  for (const [key, value] of Object.entries(values)) {
-    restored.push([key, process.env[key]])
-    process.env[key] = value
-  }
-  environmentStack.push(restored)
-}
-
-/** Tear every world down: children first, then the daemon, then the env. */
 export const closeWorlds = async (): Promise<void> => {
+  const failures: unknown[] = []
   for (const world of running.splice(0)) {
-    stopEveryProcess(world.home)
-    await world.runtime.dispose()
-    await rm(world.root, { recursive: true, force: true })
+    try { await world.runtime.dispose() } catch (error) { failures.push(error) }
+    try { stopEveryProcess(world.home) } catch (error) { failures.push(error) }
+    try { await rm(world.root, { recursive: true, force: true }) } catch (error) { failures.push(error) }
   }
-  for (const restored of environmentStack.splice(0).reverse()) {
-    for (const [key, value] of restored) {
-      if (value === undefined) delete process.env[key]
-      else process.env[key] = value
-    }
-  }
-  if (originalSpawn !== undefined) {
-    Bun.spawn = originalSpawn
-    originalSpawn = undefined
-    spawnPatched = false
-  }
+  if (failures.length) throw new AggregateError(failures, "Acceptance world cleanup failed.")
 }
-
-const git = async (
-  argv: readonly string[],
-  cwd: string,
-): Promise<void> => {
-  const child = Bun.spawn(["git", ...argv], {
-    cwd,
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  })
-  const [code, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stderr).text(),
-  ])
-  if (code !== 0) {
-    throw new Error(`git ${argv.join(" ")} failed: ${stderr.trim()}`)
-  }
+const runGit = async (executable: string, args: string[], cwd: string): Promise<void> => {
+  const child = Bun.spawn([executable, ...args], { cwd, stdin: "ignore", stdout: "ignore", stderr: "pipe" })
+  const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
+  if (exitCode !== 0) throw new Error(stderr)
 }
-
-/**
- * Two bare repositories standing in for the two origins Brian's contexts
- * manage. They are read-only and identical for every test, so one pair per
- * process keeps the suite's clone cost to the clones themselves.
- */
-let fixtureRepositories: Promise<{ monorepo: string; aiSharing: string }> | undefined
-
-const buildFixtureRepositories = async (): Promise<{
-  monorepo: string
-  aiSharing: string
-}> => {
-  const root = await mkdtemp(join(tmpdir(), "tend-acceptance-origins-"))
-  /* They outlive every world in this process, so the process itself owns
-     their removal — the suite leaves nothing in the temp directory. */
-  process.on("exit", () => rmSync(root, { recursive: true, force: true }))
-  const make = async (name: string): Promise<string> => {
-    const source = join(root, `${name}-source`)
-    await mkdir(source, { recursive: true })
-    await git(["init", "-q", "-b", "main", "."], source)
-    await writeFile(join(source, "README.md"), `${name}\n`)
-    await git(["add", "-A"], source)
-    await git(
-      ["-c", "user.email=a@b.c", "-c", "user.name=tend", "commit", "-qm", "main"],
-      source,
-    )
-    await git(["checkout", "-q", "-b", FIXTURE_BRANCH], source)
-    await writeFile(join(source, "CHANGE.md"), "the pull request\n")
-    await git(["add", "-A"], source)
-    await git(
-      ["-c", "user.email=a@b.c", "-c", "user.name=tend", "commit", "-qm", "pr"],
-      source,
-    )
-    const bare = join(root, `${name}.git`)
-    await git(["clone", "-q", "--bare", source, bare], root)
-    /* `--filter=blob:none` is a partial clone: the checkout then fetches the
-       blobs it needs by object id, which an ordinary server refuses. */
-    await git(["config", "uploadpack.allowFilter", "true"], bare)
-    await git(["config", "uploadpack.allowAnySHA1InWant", "true"], bare)
-    return bare
-  }
-  return { monorepo: await make("monorepo"), aiSharing: await make("ai-sharing") }
+const prepareRepository = async (root: string, executable: string): Promise<string> => {
+  const source = join(root, "source"), repository = join(root, "monorepo.git")
+  await mkdir(source)
+  const git = (args: string[]) => runGit(executable, args, source)
+  await git(["init", "-q", "-b", "main", "."])
+  await writeFile(join(source, "README.md"), "fixture repository\n")
+  await git(["add", "."])
+  await git(["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "main"])
+  await git(["checkout", "-qb", FIXTURE_BRANCH])
+  await writeFile(join(source, "CHANGE.md"), "the pull request\n")
+  await git(["add", "."])
+  await git(["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "PR"])
+  await git(["checkout", "-q", "main"])
+  await git(["clone", "-q", "--bare", source, repository])
+  return repository
 }
-
-const originRepositories = (): Promise<{ monorepo: string; aiSharing: string }> => {
-  fixtureRepositories ??= buildFixtureRepositories()
-  return fixtureRepositories
-}
-
-const writeShim = async (path: string, target: string): Promise<void> => {
-  await writeFile(
-    path,
-    `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(target)} "$@"\n`,
-  )
-  chmodSync(path, 0o755)
-}
-
-const boot = async (world: {
-  contextsRoot: string
-  stateDirectory: string
-  socketPath: string
-}): Promise<{
-  runtime: DaemonRuntime
-  writer: StateWriter
-  host: ContextHost
-  server: DaemonServer
-  sessions: SessionHost
-  conversations: ConversationHost
-}> => {
+type Booted = Pick<World, "runtime" | "writer" | "host" | "server" | "sessions" | "conversations">
+const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "socketPath" | "dependencies">): Promise<Booted> => {
   const runtime = createDaemonRuntime()
   try {
     const writer = await openStateWriter({ stateDirectory: world.stateDirectory })
@@ -250,7 +105,7 @@ const boot = async (world: {
     })
     runtime.own(() => host.stop())
     sessions.wireHosting(host)
-    const server = await startDaemonServer({
+    const server = await world.dependencies.startServer({
       socketPath: world.socketPath,
       writer,
       procedures: buildProcedures({
@@ -277,74 +132,23 @@ const boot = async (world: {
   }
 }
 
-export const openWorld = async (): Promise<World> => {
-  inheritCurrentEnvironment()
-  /* Canonical: Brian's managed roots resolve their own real paths before
-     recording them, and the test's expectations must speak the same one. */
+export const openWorld = async (overrides: Partial<WorldDependencies> = {}): Promise<World> => {
+  const dependencies: WorldDependencies = { runtimeExecutable: process.execPath, gitExecutable: Bun.which("git")!,
+    scenarioRunner: join(HERE, "fixtures/lifecycle/scenario-runner.ts"), startServer: startDaemonServer, ...overrides }
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-acceptance-")))
-  const contextsRoot = join(root, "contexts")
-  const stateDirectory = join(root, "state")
-  const stateHome = join(root, "state-home")
-  const home = join(root, "home")
-  const binDirectory = join(root, "bin")
-  const socketPath = join(root, "tend.sock")
-  for (const directory of [contextsRoot, stateHome, home, binDirectory]) {
-    await mkdir(directory, { recursive: true, mode: 0o700 })
-  }
-
-  const origins = await originRepositories()
-  await writeShim(join(binDirectory, "gh"), join(HERE, "bin", "gh.ts"))
-  await writeShim(join(binDirectory, "linear"), join(HERE, "bin", "linear.ts"))
-  await writeShim(join(binDirectory, "git-ssh"), join(HERE, "bin", "git-ssh.ts"))
-  await writeShim(join(binDirectory, "pi"), join(HERE, "bin", "pi.ts"))
-  await writeFile(join(home, "github.json"), JSON.stringify({ pullRequests: [] }))
-  await writeFile(join(home, "linear.json"), JSON.stringify({ tickets: [] }))
-
-  setEnvironment({
-    /* Brian's roster, cleanup queue and managed clones land here — the
-       runbook's `$STATE`, in a directory this test owns. */
-    XDG_STATE_HOME: stateHome,
-    PATH: `${binDirectory}:${process.env.PATH ?? ""}`,
-    TEND_A_HOME: home,
-    TEND_A_AGENTS: join(HERE, "agents"),
-    TEND_A_GITHUB: join(home, "github.json"),
-    TEND_A_LINEAR: join(home, "linear.json"),
-    TEND_A_MONOREPO: origins.monorepo,
-    TEND_A_AI_SHARING: origins.aiSharing,
-    GIT_SSH_COMMAND: join(binDirectory, "git-ssh"),
-  })
-
-  const started = await boot({ contextsRoot, stateDirectory, socketPath })
-  const world: World = {
-    root,
-    contextsRoot,
-    stateDirectory,
-    stateHome,
-    home,
-    socketPath,
-    ...started,
-    restart: async () => {
-      await world.runtime.dispose()
-      const rebooted = await boot({ contextsRoot, stateDirectory, socketPath })
-      world.runtime = rebooted.runtime
-      world.writer = rebooted.writer
-      world.host = rebooted.host
-      world.server = rebooted.server
-      world.sessions = rebooted.sessions
-      world.conversations = rebooted.conversations
-      await world.host.tick()
-    },
-  }
-  running.push(world)
-  return world
+  try {
+    const contextsRoot = join(root, "contexts"), stateDirectory = join(root, "state"), stateHome = join(root, "state-home"), home = join(root, "home"), socketPath = join(root, "tend.sock")
+    for (const directory of [contextsRoot, stateHome, home]) await mkdir(directory)
+    await writeFile(join(home, "github.json"), JSON.stringify({ pullRequests: [] }))
+    await writeFile(join(home, "linear.json"), JSON.stringify({ tickets: [] }))
+    const repository = await prepareRepository(root, dependencies.gitExecutable)
+    const started = await boot({ contextsRoot, stateDirectory, socketPath, dependencies })
+    const world: World = { root, contextsRoot, stateDirectory, stateHome, home, socketPath, repository, dependencies, ...started,
+      restart: async () => { await world.runtime.dispose(); Object.assign(world, await boot(world)); await world.host.tick() } }
+    running.push(world)
+    return world
+  } catch (error) { await rm(root, { recursive: true, force: true }); throw error }
 }
-
-// ---------------------------------------------------------------------------
-// The wire
-// ---------------------------------------------------------------------------
-
-/** One RPC over the real socket: no credential is the user, a token is that
- *  session's agent — exactly the runbook's two callers. */
 export const rpc = async (
   world: World,
   name: string,
@@ -378,77 +182,83 @@ export const expectOk = async (
   return answer.body
 }
 
-// ---------------------------------------------------------------------------
-// Fixture contexts — Brian's contexts, on a local machine
-// ---------------------------------------------------------------------------
+/** A mailbox page, in revision order. */
+export const mailbox = async (world: World, id: string): Promise<any[]> =>
+  (await expectOk(world, "sessions.messages", { id })).messages
 
-/**
- * One of Brian's real context directories, installed the way he installs it —
- * whole, with its vendored `lib/` — and re-declared onto this suite's
- * terminal. A context's import graph must stay inside its own directory, so
- * the copy is not a convenience: it is the shape of a real installation.
- *
- * Only the machine line is the suite's. The loop, the actions, the arrival
- * and lifecycle hooks and every controller they close over are his modules,
- * bundled and evaluated by the daemon's own context builder.
- */
-const FIXTURE_ENTRY = `import { defineContext, local } from "tend"
-import real from "./source/tend.context"
-import { acceptanceTerminal } from "./terminal"
-
-const agent = {
-  id: "acceptance-worker",
-  command: ({ sessionFile }: { sessionFile: string }) => ({
-    executable: ${JSON.stringify(process.execPath)},
-    args: [${JSON.stringify(join(HERE, "agents", "fake-pi.ts"))}, "--mode", "rpc", "--session", sessionFile, "--acceptance-worker"],
-  }),
+export type ContextName = "workers" | "pr-reviewers" | "planner" | "shells"
+/** Copy the suite's terminal into a context directory; the returned source is how the context declares it. */
+export const installTerminal = async (world: World, directory: string): Promise<{ import: string; terminal: string }> => {
+  await mkdir(join(directory, "fixtures"), { recursive: true })
+  await Promise.all([
+    cp(join(HERE, "terminal.ts"), join(directory, "terminal.ts")),
+    cp(join(HERE, "fixtures/events.ts"), join(directory, "fixtures/events.ts")),
+  ])
+  return { import: `import { acceptanceTerminal } from "./terminal"\n`, terminal: `acceptanceTerminal({ home: ${JSON.stringify(world.home)} })` }
 }
-
-export default defineContext({
-  ...real,
-  machine: local({ terminal: acceptanceTerminal(), agent }),
-})
-`
-
-export type ContextName =
-  | "workers"
-  | "pr-reviewers"
-  | "planner"
-  | "pr-babysitters"
-  | "shells"
-
-export const installContext = async (
-  world: World,
-  name: ContextName,
-  options: { sourceRoot?: string } = {},
-): Promise<void> => {
+export const installContext = async (world: World, name: ContextName): Promise<void> => {
   const directory = join(world.contextsRoot, name)
-  await mkdir(directory, { recursive: true })
-  /* His `lib` is a symlink to the one shared copy; an install resolves it,
-     and so does this — the context's graph must live inside the context. */
-  await cp(join(options.sourceRoot ?? BRIAN_CONTEXTS, name), join(directory, "source"), {
-    recursive: true,
-    dereference: true,
-  })
-  await cp(join(HERE, "terminal.ts"), join(directory, "terminal.ts"))
-  await writeFile(join(directory, "tend.context.ts"), FIXTURE_ENTRY)
+  const { import: terminalImport, terminal } = await installTerminal(world, directory)
+  const program = `scenarioProgram(${JSON.stringify(world.dependencies.runtimeExecutable)}, ${JSON.stringify(world.dependencies.scenarioRunner)})`
+  const prelude = `import { defineContext, local } from "tend"\n` + terminalImport
+  const lifecycleFiles = (files: string[]) => files.map((file) => cp(join(HERE, "fixtures/lifecycle", file), join(directory, file)))
+  const shipped = `
+import { fixtureCommands } from "./fixtures/services"
+import { createCommandRunner } from "./source/command"
+const commands = tend => fixtureCommands({ home: ${JSON.stringify(world.home)}, repository: ${JSON.stringify(world.repository)}, gitExecutable: ${JSON.stringify(world.dependencies.gitExecutable)}, commands: createCommandRunner(tend) })
+const launch = (item, prepared) => ({ executable: ${JSON.stringify(world.dependencies.runtimeExecutable)}, args: [${JSON.stringify(join(HERE, "fixtures/idle-process.ts"))}], ...(prepared ? { cwd: prepared.checkout } : {}) })
+`
+  const installShipped = () => Promise.all([
+    cp(join(EXAMPLE_CONTEXTS, name), join(directory, "source"), { recursive: true }),
+    cp(join(HERE, "fixtures/services.ts"), join(directory, "fixtures/services.ts")),
+  ])
+  const recipes: Record<ContextName, { copy: () => Promise<unknown>; body: string }> = {
+    shells: { copy: () => Promise.all(lifecycleFiles(["scenario-program.ts"])), body: `
+import { scenarioProgram } from "./scenario-program"
+export default defineContext({ id: "shells", title: "Shells", machine: local({ terminal: ${terminal}, agent: ${program} }) })
+` },
+    workers: {
+      copy: () => Promise.all([
+        ...lifecycleFiles(["context.ts", "store.ts", "workspaces.ts", "scenario-program.ts"]),
+        cp(join(EXAMPLE_CONTEXTS, "pr-reviewers/command.ts"), join(directory, "command.ts")),
+      ]),
+      body: `
+import { lifecycleContext } from "./context"
+import { lifecycleStore } from "./store"
+import { lifecycleWorkspaces } from "./workspaces"
+import { scenarioProgram, scenarioEnvironment } from "./scenario-program"
+import { createCommandRunner } from "./command"
+export default lifecycleContext({
+  store: lifecycleStore(${JSON.stringify(statePath(world, "workers", "roster.json"))}),
+  terminal: ${terminal}, program: ${program}, scenarioEnvironment: scenarioEnvironment(${JSON.stringify(world.home)}),
+  workspaces: tend => lifecycleWorkspaces({ stateHome: ${JSON.stringify(statePath(world))}, repository: ${JSON.stringify(world.repository)}, gitExecutable: ${JSON.stringify(world.dependencies.gitExecutable)}, commands: createCommandRunner(tend) }),
+})
+` },
+    "pr-reviewers": { copy: installShipped, body: shipped + `
+import real, { observeReviewRequests, startReview, removeReviewCheckout, restoreReviewCheckout } from "./source/tend.context"
+import { incomingPullRequests, pullRequestByNumber } from "./source/github"
+import { createReviewWorkspaces } from "./source/workspaces"
+const workspaces = tend => createReviewWorkspaces({ runner: commands(tend), environment: { XDG_STATE_HOME: ${JSON.stringify(world.stateHome)} } })
+export default defineContext({ ...real, machine: local({ terminal: ${terminal} }),
+  loop: { ...real.loop, run: (tend, ctx) => observeReviewRequests(tend, ctx, () => incomingPullRequests(commands(tend)), number => pullRequestByNumber(number, commands(tend))) },
+  actions: { ...real.actions, review: { ...real.actions.review, run: (tend, input, ctx) => startReview(tend, ctx, input.number, workspaces(tend), number => pullRequestByNumber(number, commands(tend)), launch) } },
+  sessionLifecycle: { remove: (tend, event) => removeReviewCheckout(tend, event.session, workspaces(tend)), restore: (tend, session) => restoreReviewCheckout(tend, session, workspaces(tend)) },
+})
+` },
+    planner: { copy: installShipped, body: shipped + `
+import real, { refreshPlanner, planTicket } from "./source/tend.context"
+import { assignedLinearTickets } from "./source/linear"
+export default defineContext({ ...real, machine: local({ terminal: ${terminal} }),
+  loop: { ...real.loop, run: (tend, ctx) => refreshPlanner(tend, ctx, () => assignedLinearTickets(commands(tend))) },
+  actions: { ...real.actions, plan: { ...real.actions.plan, run: (tend, input, ctx) => planTicket(tend, ctx, input.identifier, () => assignedLinearTickets(commands(tend)), launch) } },
+})
+` },
+  }
+  const recipe = recipes[name]
+  await recipe.copy()
+  await writeFile(join(directory, "tend.context.ts"), prelude + recipe.body)
   await world.host.tick()
 }
-
-/**
- * An instruction for an agent script, written into the goal it is delegated
- * with. Base64 so a plan may itself contain a plan without closing the outer
- * brackets — the goal is the only channel a delegated Worker really has.
- */
-export const instruct = (name: string, value: unknown): string =>
-  `[[${name}:${Buffer.from(JSON.stringify(value)).toString("base64")}]]`
-
-/**
- * Another real loop turn. An edit only makes a new version *pending* — Tend
- * never swaps running code behind the author's back — so this takes the same
- * explicit reload the app's affordance takes, and the reactivated context
- * runs its loop again.
- */
 export const reloadContext = async (
   world: World,
   name: ContextName,
@@ -469,22 +279,8 @@ export const reloadContext = async (
 // Reading the world
 // ---------------------------------------------------------------------------
 
-export type LiveSession = {
-  id: string
-  displayName: string
-  alive: boolean
-  token: string
-  contextId: string
-  launch: { executable: string; args?: string[]; cwd?: string }
-  terminalSessionId: string | null
-  run?: {
-    kind: "conversation"
-    sessionFile: string
-    configured?: { model?: { provider: string; modelId: string } }
-  }
-  card: Record<string, unknown>
-  lifecycleOwner?: { contextId: string } | null
-}
+/** The document's own session record, stamped with the context it sits under. */
+export type LiveSession = SessionRecord & { contextId: string }
 
 /** What a context most recently drew into its region. */
 export const region = (world: World, contextId: string): any =>
@@ -495,14 +291,14 @@ export const liveSessions = (world: World): LiveSession[] =>
   world.writer
     .current()
     .contexts.flatMap((context) =>
-      context.sessions.map((session) => ({
-        ...(session as unknown as LiveSession),
-        contextId: context.id,
-      })),
+      context.sessions.map((session) => ({ ...session, contextId: context.id })),
     )
 
+export const findSession = (world: World, id: string): LiveSession | undefined =>
+  liveSessions(world).find((session) => session.id === id)
+
 export const sessionById = (world: World, id: string): LiveSession => {
-  const found = liveSessions(world).find((session) => session.id === id)
+  const found = findSession(world, id)
   if (found === undefined) throw new Error(`no live session ${id}`)
   return found
 }
@@ -510,10 +306,7 @@ export const sessionById = (world: World, id: string): LiveSession => {
 export const archivedSessions = (world: World): LiveSession[] =>
   world.writer
     .current()
-    .archived.map((entry) => ({
-      ...(entry.session as unknown as LiveSession),
-      contextId: entry.contextId,
-    }))
+    .archived.map((entry) => ({ ...entry.session, contextId: entry.contextId }))
 
 export const events = (world: World): AcceptanceEvent[] => readEvents(world.home)
 
@@ -555,51 +348,50 @@ export const agentLog = (world: World, tag?: string): AcceptanceEvent[] =>
     (event) => event.kind === "agent" && (tag === undefined || event.tag === tag),
   )
 
+/** The `count`-th time the agent logged `step` — one, unless a revive made it repeat. */
 export const waitForAgent = (
   world: World,
   tag: string,
   step: string,
+  count = 1,
+  timeoutMs?: number,
 ): Promise<AcceptanceEvent> =>
-  until(`agent ${tag} to reach ${step}`, () =>
-    agentLog(world, tag).find((event) => event.step === step),
-  )
+  until(`agent ${tag} to reach ${step}${count > 1 ? ` ${count} time(s)` : ""}`, () =>
+    agentLog(world, tag).filter((event) => event.step === step)[count - 1],
+  timeoutMs)
 
-/** Managed state on disk, at the runbook's own paths. */
+/** The daemon's own poll must see the process gone before `alive` may be believed. */
+export const waitForRest = (world: World, sessionId: string): Promise<true> =>
+  until(`session ${sessionId} to be observed resting`, async () => {
+    await world.sessions.pollOnce()
+    return sessionById(world, sessionId).alive ? undefined : true
+  })
+
+/** Managed state on disk, at the paths the lifecycle fixture declares. */
 export const statePath = (world: World, ...parts: string[]): string =>
   join(world.stateHome, "tend", ...parts)
 
+/** A Worker's isolated workspace directory, or a path beneath it. */
+export const workspacePath = (world: World, slot: string, ...parts: string[]): string =>
+  statePath(world, "workers", "workspaces", slot, ...parts)
+
 export const exists = (path: string): boolean => existsSync(path)
 
-const readJson = async <T>(path: string): Promise<T> =>
-  JSON.parse(await Bun.file(path).text()) as T
-
-export const rosterEntries = async (world: World): Promise<any[]> => {
-  const file = statePath(world, "workers", "roster.json")
-  if (!existsSync(file)) return []
-  return (await readJson<{ entries: any[] }>(file)).entries
-}
-
-/** Admission acknowledges a durable slot; its session arrives asynchronously. */
-export const delegateWorker = async (
-  world: World,
-  input: Record<string, unknown>,
-): Promise<{ sessionId: string; slot: string }> => {
-  const accepted = await expectOk(world, "actions.workers.delegate", input)
-  if (accepted.status !== "accepted" || typeof accepted.slot !== "string") {
-    throw new Error(`Worker delegation was not admitted: ${JSON.stringify(accepted)}`)
-  }
+const roster = (world: World) => lifecycleStore(statePath(world, "workers", "roster.json")).read()
+export const rosterEntries = async (world: World): Promise<Worker[]> => (await roster(world)).entries
+export const cleanupIntents = async (world: World) => (await roster(world)).cleanup
+export const delegateWorker = async (world: World, input: {
+  role: "frontline" | "background"; goal: string; scenario: Scenario; model?: string
+  workspace?: { mode: "isolated" | "shared"; branch?: string }
+}): Promise<{ sessionId: string; slot: string }> => {
+  const accepted = await expectOk(world, "actions.workers.delegate", { ...input, scenario: JSON.stringify(input.scenario) })
   return until(`accepted Worker ${accepted.slot} to launch`, async () => {
     const inspected = await expectOk(world, "actions.workers.inspect", {})
     const worker = inspected.workers.find((entry: any) => entry.slot === accepted.slot)
-    if (worker?.failure !== undefined) throw new Error(worker.failure.message)
-    return typeof worker?.sessionId === "string"
-      ? { slot: accepted.slot, sessionId: worker.sessionId }
-      : undefined
+    if (worker?.failure) throw new Error(worker.failure.message)
+    return typeof worker?.sessionId === "string" ? { slot: accepted.slot, sessionId: worker.sessionId } : undefined
   })
 }
-
-export const cleanupIntents = async (world: World): Promise<any[]> => {
-  const file = statePath(world, "workers", "cleanup.json")
-  if (!existsSync(file)) return []
-  return (await readJson<{ intents: any[] }>(file)).intents
+export const seedLostIntent = async (world: World, slot: string): Promise<void> => {
+  await expectOk(world, "actions.workers.admitPending", { slot })
 }

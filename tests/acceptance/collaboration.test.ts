@@ -1,5 +1,5 @@
 /**
- * A8–A11 of the live-acceptance runbook, automated.
+ * A8–A11 of the case map in `tests/acceptance/README.md`.
  *
  * Peer inspection, bidirectional mail with a wait that really parks, the
  * report → rest → dismiss end state, and the whole tend-mode review
@@ -23,15 +23,17 @@ import {
   exists,
   expectOk,
   installContext,
-  instruct,
   liveSessions,
+  mailbox,
   openWorld,
   rosterEntries,
   rpc,
   sessionById,
-  statePath,
   until,
   waitForAgent,
+  waitForRest,
+  workspacePath,
+  type CoordinatorPlan,
 } from "./world"
 
 if (process.env.TEND_ACCEPTANCE !== "1") {
@@ -46,12 +48,12 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       const peer = await delegateWorker(world, {
         role: "frontline",
-        goal: "Hold a workspace open [agent:idle#peer]",
+        goal: "Hold a workspace open", scenario: { kind: "idle", tag: "peer" },
       })
       await waitForAgent(world, "peer", "start")
       const inspector = await delegateWorker(world, {
         role: "frontline",
-        goal: `Look at my peers [agent:inspector#eyes] ${instruct("inspect", {})}`,
+        goal: "Look at my peers", scenario: { kind: "inspector", tag: "eyes", inspect: {} },
       })
       const observed = await waitForAgent(world, "eyes", "inspected")
 
@@ -71,7 +73,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         state: "running",
         workspace: {
           mode: "isolated",
-          cwd: statePath(world, "workers", "workspaces", peer.slot, "checkout"),
+          cwd: workspacePath(world, peer.slot, "checkout"),
           repository: "monorepo",
           branch: "main",
         },
@@ -91,11 +93,11 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       const alpha = await delegateWorker(world, {
         role: "frontline",
-        goal: "Speak with beta [agent:mailer#alpha]",
+        goal: "Speak with beta", scenario: { kind: "mailer", tag: "alpha" },
       })
       const beta = await delegateWorker(world, {
         role: "frontline",
-        goal: "Speak with alpha [agent:mailer#beta]",
+        goal: "Speak with alpha", scenario: { kind: "mailer", tag: "beta" },
       })
       await waitForAgent(world, "alpha", "start")
       await waitForAgent(world, "beta", "start")
@@ -128,16 +130,14 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         expect((synced.at as number) - (sent.at as number)).toBeLessThan(5_000)
       }
       const inboxOf = async (id: string): Promise<string[]> =>
-        (await expectOk(world, "sessions.messages", { id })).messages.map(
-          (message: any) => `${(message.from as any).kind}:${message.body}`,
-        )
+        (await mailbox(world, id)).map((message) => `${message.from.kind}:${message.body}`)
       expect(await inboxOf(alpha.sessionId)).toEqual([
         `user:peer:${beta.sessionId}`,
-        "agent:hello from Speak with alpha [agent:mailer#beta]",
+        "agent:hello from Speak with alpha",
       ])
       expect(await inboxOf(beta.sessionId)).toEqual([
         `user:peer:${alpha.sessionId}`,
-        "agent:hello from Speak with beta [agent:mailer#alpha]",
+        "agent:hello from Speak with beta",
       ])
 
       /* Now the park. Its mailbox is drained, so nothing standing can answer
@@ -172,15 +172,15 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       const world = await openWorld()
       await installContext(world, "workers")
 
-      const plan = {
-        lanes: [{ tag: "lane", agent: "reporter", goal: "One bounded lane" }],
+      const plan: CoordinatorPlan = {
+        lanes: [{ scenario: { tag: "lane", kind: "reporter" }, goal: "One bounded lane" }],
         brief: true,
         synthesize: true,
         rest: true,
       }
       const coordinator = await delegateWorker(world, {
         role: "frontline",
-        goal: `Drive one lane [agent:coordinator#coord] ${instruct("plan", plan)}`,
+        goal: "Drive one lane", scenario: { kind: "coordinator", tag: "coord", ...plan },
       })
       await waitForAgent(world, "lane", "reported")
       const lane = await until("the lane to be rostered", async () =>
@@ -189,10 +189,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       /* Rest is the process exiting, not an archive: the card, the mail and
          the roster entry are all still there. */
-      await until("the lane to come to rest", async () => {
-        await world.sessions.pollOnce()
-        return sessionById(world, lane.sessionId).alive ? undefined : true
-      })
+      await waitForRest(world, lane.sessionId!)
       const projected = await expectOk(world, "actions.workers.inspect", {
         sessionId: lane.sessionId,
       })
@@ -202,9 +199,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         supervisor: coordinator.sessionId,
       })
       expect(archivedSessions(world)).toEqual([])
-      expect(
-        exists(statePath(world, "workers", "workspaces", lane.slot, "checkout")),
-      ).toBe(true)
+      expect(exists(workspacePath(world, lane.slot, "checkout"))).toBe(true)
 
       /* The coordinator really received it and synthesized from it. */
       const synthesis = await waitForAgent(world, "coord", "synthesized")
@@ -229,9 +224,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       expect(
         liveSessions(world).map((session) => session.id),
       ).not.toContain(lane.sessionId)
-      expect(
-        exists(statePath(world, "workers", "workspaces", lane.slot)),
-      ).toBe(false)
+      expect(exists(workspacePath(world, lane.slot))).toBe(false)
       expect(await cleanupIntents(world)).toEqual([])
       expect(
         (await rosterEntries(world)).find((entry) => entry.slot === lane.slot),
@@ -239,7 +232,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       /* The evidence survives the archive: its mailbox rides the record. */
       const archived = archivedSessions(world)
-      expect(archived.map((session) => session.id)).toEqual([lane.sessionId])
+      expect(archived.map((session) => session.id)).toEqual([lane.sessionId!])
       expect(
         (archived[0] as any).mail.messages.map((message: any) => message.body),
       ).toEqual([expect.stringContaining("brief(lane)")])
@@ -251,18 +244,16 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       const world = await openWorld()
       await installContext(world, "workers")
 
-      const plan = {
+      const plan: CoordinatorPlan = {
         lanes: [
           {
-            tag: "code",
-            agent: "reporter",
+            scenario: { tag: "code", kind: "reporter" },
             goal: "Correctness of the diff",
             model: "openai/gpt-5.6-sol",
             workspace: { mode: "shared", branch: FIXTURE_BRANCH },
           },
           {
-            tag: "adr",
-            agent: "reporter",
+            scenario: { tag: "adr", kind: "reporter" },
             goal: "ADR impact of the diff",
             model: "anthropic/claude-fable-5",
             workspace: { mode: "shared", branch: FIXTURE_BRANCH },
@@ -274,7 +265,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       }
       await delegateWorker(world, {
         role: "frontline",
-        goal: `Review PR #101 with ai-pr-review [agent:coordinator#coord] ${instruct("plan", plan)}`,
+        goal: "Review PR #101 with ai-pr-review", scenario: { kind: "coordinator", tag: "coord", ...plan },
       })
 
       const synthesis = await waitForAgent(world, "coord", "synthesized")

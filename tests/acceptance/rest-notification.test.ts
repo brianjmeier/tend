@@ -10,17 +10,17 @@ import { afterEach, describe, expect, test } from "bun:test"
 
 import {
   TEST_TIMEOUT_MS,
-  agentLog,
   closeWorlds,
   delegateWorker,
   expectOk,
   installContext,
-  instruct,
+  mailbox,
   openWorld,
   rosterEntries,
   sessionById,
   until,
   waitForAgent,
+  waitForRest,
   type World,
 } from "./world"
 
@@ -29,15 +29,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 } else {
   afterEach(closeWorlds)
 
-  type Mail = {
-    from: { kind: string; sessionId?: string }
-    body: string
-  }
-
-  const mailbox = async (world: World, sessionId: string): Promise<Mail[]> =>
-    (await expectOk(world, "sessions.messages", { id: sessionId })).messages
-
-  const notificationBodies = (messages: readonly Mail[]): string[] =>
+  const notificationBodies = (messages: readonly { body: string }[]): string[] =>
     messages
       .map((message) => message.body)
       .filter(
@@ -55,9 +47,9 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   }> => {
     const supervisor = await delegateWorker(world, {
       role: "frontline",
-      goal: `Supervise ${input.tag} [agent:coordinator#supervisor-${input.tag}] ${instruct("plan", {
-        lanes: [input],
-      })}`,
+      goal: `Supervise ${input.tag}`, scenario: { kind: "coordinator", tag: `supervisor-${input.tag}`,
+        lanes: [{ goal: input.goal, scenario: { tag: input.tag, kind: input.agent } }],
+      },
     })
     await waitForAgent(world, input.tag, "start")
     const lane = await until(`${input.tag} to be rostered`, async () =>
@@ -67,7 +59,8 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
           entry.supervisor === supervisor.sessionId,
       ),
     )
-    return { supervisor, lane }
+    if (!lane.sessionId) throw new Error("The started lane must retain its session identity.")
+    return { supervisor, lane: { ...lane, sessionId: lane.sessionId } }
   }
 
   const observeRest = async (
@@ -75,23 +68,11 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     tag: string,
     sessionId: string,
     restCount = 1,
-    timeoutMs?: number,
   ): Promise<void> => {
-    await until(
-      `${tag} to announce rest ${restCount} time(s)`,
-      () =>
-        agentLog(world, tag).filter((event) => event.step === "rest").length >=
-        restCount
-          ? true
-          : undefined,
-      /* A revived lane re-runs its whole launch before it can rest again —
-         that wait legitimately outlives the default bound on a loaded host. */
-      timeoutMs ?? 60_000,
-    )
-    await until(`${tag} to be observed resting`, async () => {
-      await world.sessions.pollOnce()
-      return sessionById(world, sessionId).alive ? undefined : true
-    })
+    /* A revived lane re-runs its whole launch before it can rest again —
+       that wait legitimately outlives the default bound on a loaded host. */
+    await waitForAgent(world, tag, "rest", restCount, 60_000)
+    await waitForRest(world, sessionId)
   }
 
   describe("background Worker completion signaling", () => {
@@ -162,12 +143,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       expect(notificationBodies(firstRest)).toEqual([])
 
       await expectOk(world, "sessions.revive", { id: lane.sessionId })
-      await until("the revived lane to start again", () =>
-        agentLog(world, "returning").filter((event) => event.step === "start")
-          .length === 2
-          ? true
-          : undefined,
-      )
+      await waitForAgent(world, "returning", "start", 2)
       await expectOk(world, "actions.workers.inspect", {
         sessionId: lane.sessionId,
       })
@@ -202,7 +178,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       const worker = await delegateWorker(world, {
         role: "frontline",
-        goal: "Finish without a supervisor [agent:once#frontline-rest]",
+        goal: "Finish without a supervisor", scenario: { kind: "once", tag: "frontline-rest" },
       })
       await waitForAgent(world, "frontline-rest", "start")
       await observeRest(world, "frontline-rest", worker.sessionId)

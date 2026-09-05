@@ -80,6 +80,7 @@ export const planTicket = async (
   identifier: string,
   readTickets: () => Promise<LinearTicket[]> = () =>
     assignedLinearTickets(createCommandRunner(tend)),
+  buildLaunch: (ticket: LinearTicket) => Launch = launchFor,
 ): Promise<{ id: string }> => {
   const pending = pendingPlans.get(identifier)
   if (pending !== undefined) return pending
@@ -107,7 +108,7 @@ export const planTicket = async (
 
     return tend.sessions.spawn({
       displayName,
-      launch: launchFor(ticket),
+      launch: buildLaunch(ticket),
     })
   })()
   pendingPlans.set(identifier, plan)

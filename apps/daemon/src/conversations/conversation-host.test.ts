@@ -147,6 +147,18 @@ afterEach(async () => {
 })
 
 describe("the conversation host", () => {
+  test("follow-up mode queues during a held turn and starts normally once idle", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Atomic queue", program: fakeProgram, prompt: "ask me" })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
+    await host.prompt(id, { message: "queued answer", mode: "followUp" })
+    expect(JSON.stringify(host.transcript(id)?.messages)).not.toContain("You said: queued answer")
+    await host.respond(id, request.id, { confirmed: true })
+    await until(() => JSON.stringify(host.transcript(id)?.messages).includes("You said: queued answer") ? true : undefined, "queued execution")
+    await host.prompt(id, { message: "idle follow-up", mode: "followUp" })
+    await until(() => JSON.stringify(host.transcript(id)?.messages).includes("You said: idle follow-up") ? true : undefined, "idle execution")
+  })
+
   test("a staged file can be the whole prompt and is stable before pi reads it", async () => {
     const { host, directory, files } = await world()
     const { id } = await host.spawnInto("workers", {
