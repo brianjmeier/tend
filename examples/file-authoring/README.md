@@ -1,0 +1,124 @@
+# File-authoring backend proof
+
+These droppable helpers let trusted authored code read an explicitly configured
+source file, complete a small TypeScript draft, save it with an expected revision,
+and freeze an excerpt for later readback. This proof
+has no board integration, session binding, automatic working-directory grants,
+or new Tend SDK operations.
+
+```ts
+import { openRoots } from './rooted-read'
+import { readReference } from './file-reference'
+import { openExcerptStore } from './excerpt-store'
+
+const roots = openRoots({ project: '/absolute/canonical/project' })
+try {
+  const store = openExcerptStore('/absolute/private/excerpt-store')
+  try {
+    const reference = { root: 'project', path: 'src/example.ts' }
+    const source = readReference(roots, reference)
+    const excerpt = store.freeze(roots, reference, source.revision, {
+      start: { line: 1, column: 0 },
+      end: { line: 1, column: 3 },
+    })
+    const retained = store.read(excerpt.id)
+  } finally {
+    store.close()
+  }
+} finally {
+  roots.close()
+}
+```
+
+The store directory must already exist. Root names are explicit local-owner
+configuration, not machine identities or inferred session capabilities. Source
+paths are relative to those roots. Descriptor-relative traversal rejects
+symlinks and observed binding changes, requires a regular leaf, and reads at
+most 1 MiB. Revisions are SHA-256 hashes of exact source bytes.
+
+Input must be valid UTF-8. BOM and CRLF bytes are preserved. Lines are 1-based;
+columns are 0-based UTF-16 code units excluding line terminators. Ranges include
+the start and exclude the end; positions splitting surrogate pairs are invalid.
+Excerpts allow at most 32 KiB and 500 endpoint-inclusive lines, counting an empty
+final endpoint line. A stale expected revision refuses freezing.
+
+Storage is a trusted private directory. Default capacity is 128 excerpts and
+4 MiB of persisted JSON, including metadata; admission refuses overflow without
+eviction. Readback validates the complete stored shape and excerpt consistency.
+It does not authenticate malicious but well-formed provenance against missing
+source bytes. Frozen content survives source changes and normal store reopening.
+
+One owner holds a nonblocking OS `flock`; synchronous admissions serialize under
+that owner. Close and process death release the lock automatically. The reusable
+`.owner` inode stays in place and must not be deleted to bypass ownership. There
+are no PID heuristics or force-unlock operations. Publication syncs the file and
+store directory; this proof does not include interrupted-write recovery.
+
+Support is explicitly **Darwin arm64 only**. Native constants and descriptor
+close-on-exec behavior were verified locally. Linux is unsupported and unexecuted;
+other platforms register API-refusal tests instead of native filesystem tests.
+
+The optional `typescript-completion.ts` helper owns one configured Node /
+TypeScript language-server process through `tend.manage`; its entire process
+group is stopped and joined when the context retires. It supports existing `.ts`
+and `.tsx` files under one explicit root, two open drafts, four queued requests,
+and plain completion edits. Executable, server arguments, and `tsserverPath` are
+local owner configuration. Automatic typing acquisition is disabled. This is
+trusted project code: the language server may follow project imports/configuration
+beyond the selected file, so a source root is not a language-server sandbox.
+
+Drafts are at most 8 KiB of exact UTF-8, with monotonic versions and UTF-16
+positions. Replies carry the draft version and content revision; `applyCompletion`
+rejects a reply for different text, version, or reference. `acceptDraft` records
+a subsequent authored edit before saving and invalidates pending completion.
+Requests time out after five seconds by default, frames and output are bounded,
+and an exited helper is reaped before the next request starts a replacement.
+
+`roots.save(reference, expectedRevision, text)` stages a bounded sibling file,
+preserves permission bits, syncs it, revalidates the source revision and held path
+bindings, and atomically renames it into place. A parent-directory lock excludes
+other participating saves. This is optimistic concurrency: an arbitrary external
+writer can still race between final validation and rename; it is not a filesystem
+compare-and-swap. Observed conflicts refuse publication and remove the temporary
+file. A post-publication sync failure can report an error after replacement.
+
+Verification: `bun test examples/file-authoring/file-authoring.test.ts
+examples/file-authoring/typescript-completion.test.ts` reports **24 passed, one
+platform-conditional skip, 240 assertions** on Darwin arm64 with Bun 1.3.5.
+Coverage includes exact Unicode content, filesystem substitutions, save conflicts,
+competing owners, descriptor closure, retained provenance, stale completion,
+and invalid/oversized edits. Configured executable fault fixtures prove reply
+timeout cancellation and malformed/oversized-frame refusal, including bounded
+process-group cleanup when the peer ignores SIGTERM.
+
+In the larger integration working tree, `tests/acceptance/file-authoring.test.ts`
+(not included in this helper-only change) copies these helpers into temporary
+authored contexts and drives ordinary actions through the real daemon RPC. It
+proves real TypeScript `apple` and TSX `title` completions, caller-side application,
+revision-checked save, exact subsequent excerpts, stale draft and external edit
+refusals, process reuse, crash/restart, and process-group retirement. The local
+`typescript-language-server` executable and repository TypeScript server must
+already be present; no dependencies are installed by the test.
+
+`BRIAN_SETUP_ROOT=/private/tmp/tend-no-private-setup TEND_ACCEPTANCE=1 bun test
+tests/acceptance/file-authoring.test.ts` reports **two passed, 43 assertions**
+on Darwin arm64 with Bun 1.3.5 and the configured language-server CLI on `PATH`.
+The acceptance proof requires permission to bind its temporary local Unix socket.
+Isolated strict TypeScript checks pass. No shared harness, SDK, board, or
+session-binding behavior is added. Linux remains unsupported and unexecuted.
+
+The bounded backend pass completed scoped cleanup and independent review.
+Coordinator verification reproduced 24 passed, one platform-conditional skip
+and 240 assertions, then two real acceptance tests with 43 assertions. The first
+acceptance attempt was refused by sandbox socket permissions; the authorized
+local-socket rerun passed. Logs: `/private/tmp/tend-ss04-root-verification.log`
+and `/private/tmp/tend-ss04-root-acceptance.log`. SS-04 remains open for the
+frontend, board/session integration and required device evidence.
+
+## Helper-only PR boundary
+
+This change ships the eight files in `examples/file-authoring/` only. The
+authored-action acceptance test and its repository-owned harness migration will
+land separately. The acceptance command and result above document that larger
+working-tree proof; they are not runnable acceptance coverage in this PR.
+No production caller or frontend is wired by these helpers alone.
