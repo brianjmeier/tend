@@ -2,6 +2,7 @@ import type { LoopHost } from "./loop-host"
 import { createManagedWorkScope } from "./managed-work"
 import { makeTendHandle, retiredActivationError } from "../sessions/tend-handle"
 import type { Tend } from "../../../../packages/tend/src/index"
+import type { DaemonScope } from "../runtime/daemon-runtime"
 
 export type ContextActivationLifetime = {
   readonly handle: Tend
@@ -16,47 +17,50 @@ export type ContextActivationLifetime = {
 /** Construction and start preparation may refuse before publication. Once
  * prepared, the handle, managed scope, and loop have one lifetime owner. */
 export const prepareContextActivation = (options: {
+  scope: DaemonScope
   contextId: string
   writer: Parameters<typeof makeTendHandle>[0]["writer"]
   sessionVerbs?: Parameters<typeof makeTendHandle>[0]["sessionVerbs"]
   inbox?: Parameters<typeof makeTendHandle>[0]["inbox"]
-  prepareLoop?: (handle: Tend) => { host: LoopHost; prepareStart(): () => void }
-  trackRetirement: (drain: Promise<void>) => void
+  prepareLoop?: (handle: Tend, scope: DaemonScope) => { host: LoopHost; prepareStart(): () => void }
+  trackRetirement?: (drain: Promise<void>) => void
 }): ContextActivationLifetime => {
   let installed = false
-  let revoked = false
-  let retirement: Promise<void> | undefined
-  const managedWork = createManagedWorkScope()
+  let tracked = false
+  const scope = options.scope.child()
+  const managedWork = createManagedWorkScope({ scope, retirementError: retiredActivationError(options.contextId) })
   const handle = makeTendHandle({
     contextId: options.contextId,
     writer: options.writer,
     sessionVerbs: options.sessionVerbs,
     inbox: options.inbox,
-    revoked: () => !installed || revoked,
+    revoked: () => !installed || !scope.accepting,
     managedWork,
   })
-  const loop = options.prepareLoop?.(handle)
-  const start = loop?.prepareStart()
+  let loop: ReturnType<NonNullable<typeof options.prepareLoop>> | undefined
+  let start: (() => void) | undefined
+  try {
+    loop = options.prepareLoop?.(handle, scope)
+    scope.own(() => loop?.host.stop())
+    start = loop?.prepareStart()
+  } catch (error) {
+    const drain = scope.close()
+    options.trackRetirement?.(drain)
+    throw error
+  }
   return {
     handle,
     install: () => { installed = true },
-    start: () => { if (installed && !revoked) start?.() },
+    start: () => { if (installed && scope.accepting) start?.() },
     retire: () => {
-      if (retirement !== undefined) return retirement
-      revoked = true
-      const managedDrain = managedWork.retire(retiredActivationError(options.contextId))
-      let loopDrain: Promise<void>
-      try {
-        loopDrain = Promise.resolve(loop?.host.stop())
-      } catch (error) {
-        loopDrain = Promise.reject(error)
+      // scope.close() is memoized before any teardown can reenter retire();
+      // only the tracking hand-off must be guarded to happen once.
+      const drain = scope.close()
+      if (!tracked) {
+        tracked = true
+        options.trackRetirement?.(drain)
       }
-      retirement = Promise.allSettled([managedDrain, loopDrain]).then((results) => {
-        const failed = results.find((result) => result.status === "rejected")
-        if (failed?.status === "rejected") throw failed.reason
-      })
-      options.trackRetirement(retirement)
-      return retirement
+      return drain
     },
   }
 }

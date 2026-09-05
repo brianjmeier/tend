@@ -48,10 +48,7 @@ import type {
   SessionMessagesInput,
   Tend,
 } from "../../../../packages/tend/src/index"
-import {
-  createManagedWorkScope,
-  type ManagedWorkScope,
-} from "../contexts/managed-work"
+import type { ManagedWorkScope } from "../contexts/managed-work"
 
 const notBoxedPrimitive = Symbol("not a boxed JSON primitive")
 const numberValueOf = Number.prototype.valueOf
@@ -296,7 +293,9 @@ export const makeTendHandle = (options: {
   inbox?: ContextConfig["inbox"]
 }): Tend => {
   const { contextId, writer } = options
-  const managedWork = options.managedWork ?? createManagedWorkScope()
+  const manage: ManagedWorkScope["manage"] = start => options.managedWork === undefined
+    ? Promise.reject(new Error("This handle has no activation owner for managed work."))
+    : options.managedWork.manage(start)
 
   const assertLive = () => {
     if (options.revoked?.() === true) {
@@ -347,7 +346,7 @@ export const makeTendHandle = (options: {
   }
 
   return {
-    manage: managedWork.manage,
+    manage,
     draw: drawRegion,
     board: {
       patch: async (input) => {
@@ -447,7 +446,7 @@ export const makeTendHandle = (options: {
          instead of leaving a waiter parked for a version that is gone. */
       await: async (input) => {
         assertLive()
-        return managedWork.manage(() => {
+        return manage(() => {
           const cancellation = new AbortController()
           return {
             result: sessionVerbs.await(input, {

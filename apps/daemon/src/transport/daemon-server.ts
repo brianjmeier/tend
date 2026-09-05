@@ -379,44 +379,105 @@ export const startDaemonServer = async (options: {
    *  daemon's socket through an SSH tunnel and drops a stream that stays
    *  silent for five minutes (daemon-channel-client.ts), so a quiet board
    *  must say so or the link is torn down on a healthy line. */
+  const streamStops = new Set<() => Promise<void>>()
+  const admittedStreams = new Set<Promise<void>>()
   const keptAlive = (
     stream: ReadableStream<Uint8Array>,
     keepalive: () => Uint8Array,
     ms: number,
   ): ReadableStream<Uint8Array> => {
+    const reader = stream.getReader()
     let handle: ReturnType<typeof setTimeout> | undefined
-    let out: TransformStreamDefaultController<Uint8Array> | undefined
+    let out!: ReadableStreamDefaultController<Uint8Array>
+    let reading: ReturnType<typeof reader.read> | undefined
+    let awaitingSource = false
+    let finishing: Promise<void> | undefined
+    let stopped = false
+    let sourceClosed = false
     const clear = () => {
       if (handle !== undefined) clearTimeout(handle)
       handle = undefined
     }
+    const finish = (kind: "cancel" | "close" | "error" | "source-error", reason?: unknown) => {
+      if (finishing !== undefined) return finishing
+      const completion = Promise.withResolvers<void>()
+      finishing = completion.promise
+      stopped = true
+      clear()
+      if (kind === "close") out.close()
+      if (kind === "error" || kind === "source-error") out.error(reason)
+      void (async () => {
+        try {
+          // An errored source already carries its primary failure to the wire.
+          // Cancelling that source would only reject with the same failure.
+          if (kind !== "source-error") await reader.cancel(reason)
+        } finally {
+          await reading?.catch(() => undefined)
+          reader.releaseLock()
+          streamStops.delete(stop)
+        }
+      })().then(completion.resolve, completion.reject)
+      void finishing.catch(() => undefined)
+      return finishing
+    }
+    const stop = () => finish("close")
     const arm = () => {
       clear()
+      if (stopped || sourceClosed) return
       handle = setTimeout(() => {
         handle = undefined
         try {
-          out?.enqueue(keepalive())
+          // Do not allocate a new envelope ahead of buffered source frames.
+          if (awaitingSource && (out.desiredSize ?? 0) > 0) out.enqueue(keepalive())
           arm()
-        } catch {
-          /* The consumer left; the next chunk (none) would have told us. */
+        } catch (error) {
+          void finish("error", error)
         }
       }, ms)
     }
-    return stream.pipeThrough(
-      new TransformStream<Uint8Array, Uint8Array>({
-        start(controller) {
-          out = controller
-          arm()
-        },
-        transform(chunk, controller) {
-          controller.enqueue(chunk)
-          arm()
-        },
-        flush() {
-          clear()
-        },
-      }),
+    streamStops.add(stop)
+    const output = new ReadableStream<Uint8Array>({
+      start(controller) {
+        out = controller
+        arm()
+      },
+      async pull(controller) {
+        if (stopped) return
+        awaitingSource = true
+        reading = reader.read()
+        try {
+          const { done, value } = await reading
+          awaitingSource = false
+          if (stopped) return
+          if (done) {
+            await finish("close")
+          } else {
+            controller.enqueue(value)
+            arm()
+          }
+        } catch (error) {
+          awaitingSource = false
+          await finish("source-error", error)
+        }
+      },
+      cancel(reason) {
+        return finish("cancel", reason)
+      },
+    })
+    void reader.closed.then(
+      () => { sourceClosed = true; clear() },
+      (error: unknown) => { void finish("source-error", error) },
     )
+    return output
+  }
+
+  const admitStream = (create: () => Promise<Response>): Promise<Response> => {
+    if (!acceptingRpc) return Promise.resolve(infrastructureResponse())
+    const response = create()
+    const tracked = response.then(() => undefined).finally(() => admittedStreams.delete(tracked))
+    admittedStreams.add(tracked)
+    void tracked.catch(() => undefined)
+    return response
   }
 
   const boardStream = (source: SnapshotSource) => {
@@ -937,19 +998,21 @@ export const startDaemonServer = async (options: {
         })
       }
       if (pathname === "/v1/board/stream") {
-        const source = arm === "gateway" ? gatewaySnapshots : snapshots
-        /* Every arm keeps its stream alive, the socket too: a reading daemon
-           reads a remote daemon through an SSH tunnel and drops a stream
-           silent for five minutes (daemon-channel-client.ts). */
-        return new Response(
-          boardStream(source),
-          {
-            headers: {
-              "cache-control": "no-store",
-              "content-type": "application/x-ndjson",
+        return admitStream(async () => {
+          const source = arm === "gateway" ? gatewaySnapshots : snapshots
+          /* Every arm keeps its stream alive, the socket too: a reading daemon
+             reads a remote daemon through an SSH tunnel and drops a stream
+             silent for five minutes (daemon-channel-client.ts). */
+          return new Response(
+            boardStream(source),
+            {
+              headers: {
+                "cache-control": "no-store",
+                "content-type": "application/x-ndjson",
+              },
             },
-          },
-        )
+          )
+        })
       }
       /* GET /v1/sessions/<id>/conversation/stream — one conversation's
          hello/snapshot/progress feed (chat-surface S5). */
@@ -957,28 +1020,34 @@ export const startDaemonServer = async (options: {
         /^\/v1\/sessions\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/conversation\/stream$/,
       )
       if (conversationMatch !== null) {
-        const sessionId = conversationMatch[1]!
-        if (options.refuseConversationStream?.(sessionId) === true) {
-          return new Response(null, { status: 404 })
-        }
-        const local = conversationStream(sessionId)
-        const proxied = local === undefined
-          ? await options.conversationStreamProxy?.(sessionId).catch(() => undefined)
-          : undefined
-        /* The proxy's lines already carry the remote daemon's identity and
-           sequence. A blank NDJSON line keeps the edge alive while remaining
-           outside that envelope; both stream consumers deliberately drain it. */
-        const stream = local ?? (
-          proxied === undefined
-            ? undefined
-            : keptAlive(proxied, () => new Uint8Array([0x0a]), keepaliveMs)
-        )
-        if (stream === undefined) return new Response(null, { status: 404 })
-        return new Response(stream, {
-          headers: {
-            "cache-control": "no-store",
-            "content-type": "application/x-ndjson",
-          },
+        return admitStream(async () => {
+          const sessionId = conversationMatch[1]!
+          if (options.refuseConversationStream?.(sessionId) === true) {
+            return new Response(null, { status: 404 })
+          }
+          const local = conversationStream(sessionId)
+          const proxied = local === undefined
+            ? await options.conversationStreamProxy?.(sessionId).catch(() => undefined)
+            : undefined
+          if (!acceptingRpc) {
+            await proxied?.cancel()
+            return infrastructureResponse()
+          }
+          /* The proxy's lines already carry the remote daemon's identity and
+             sequence. A blank NDJSON line keeps the edge alive while remaining
+             outside that envelope; both stream consumers deliberately drain it. */
+          const stream = local ?? (
+            proxied === undefined
+              ? undefined
+              : keptAlive(proxied, () => new Uint8Array([0x0a]), keepaliveMs)
+          )
+          if (stream === undefined) return new Response(null, { status: 404 })
+          return new Response(stream, {
+            headers: {
+              "cache-control": "no-store",
+              "content-type": "application/x-ndjson",
+            },
+          })
         })
       }
       return new Response(null, { status: 404 })
@@ -1019,13 +1088,26 @@ export const startDaemonServer = async (options: {
     stop: () => {
       if (stopping !== undefined) return stopping
       acceptingRpc = false
-      stopping = (async () => {
-        /* Streams are intentionally long-lived, so close their connections;
-           RPC work has separate custody and must finish before stop resolves. */
-        await server.stop(true)
-        await attachmentRoutes.stop()
-        await Promise.all([...admittedRpcHandlers])
-      })()
+      const completion = Promise.withResolvers<void>()
+      stopping = completion.promise
+      const serverStopping = (async () => server.stop(true))()
+      const streams = [...streamStops].map((stop) => stop())
+      void (async () => {
+        /* Close stream admission synchronously, then join both current readers
+           and proxies whose acquisition was already admitted. */
+        const outcomes = await Promise.allSettled([
+          ...streams,
+          ...admittedStreams,
+          (async () => {
+            await serverStopping
+            await attachmentRoutes.stop()
+            await Promise.all([...admittedRpcHandlers])
+          })(),
+        ])
+        const failures = outcomes.flatMap((outcome) =>
+          outcome.status === "rejected" ? [outcome.reason] : [])
+        if (failures.length) throw new AggregateError(failures, "Daemon stream drain failed.")
+      })().then(completion.resolve, completion.reject)
       return stopping
     },
   }

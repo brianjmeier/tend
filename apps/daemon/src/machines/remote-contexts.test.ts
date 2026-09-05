@@ -1,3 +1,16 @@
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+let runtime: DaemonRuntime
+let expectedRuntimeFailure: unknown
+beforeRuntime(() => { runtime = createDaemonRuntime(); expectedRuntimeFailure = undefined })
+afterRuntime(async () => {
+  if (expectedRuntimeFailure === undefined) await runtime.dispose()
+  else {
+    const error = await runtime.dispose().then(() => undefined, error => error)
+    expect(error).toBeInstanceOf(AggregateError)
+    expect(error.errors).toContain(expectedRuntimeFailure)
+  }
+})
 import { expect, test } from "bun:test"
 import {
   chmod,
@@ -18,6 +31,7 @@ import {
   collectContextTransferFiles,
   collectContextTransferSnapshot,
   makeDirectoryFingerprinter,
+  type ContextTransferFile,
 } from "../contexts/context-discovery"
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
 import type { RemoteMachineHandle, RemoteMachineGateway } from "./remote-contexts"
@@ -44,7 +58,7 @@ import {
 } from "./remote-ownership"
 import { MachineUnavailable } from "./machine-failures"
 import { createSnapshotMerger, type SnapshotSource } from "../state/snapshot-merge"
-import type { WireSnapshot } from "../state/state-document"
+import type { WireContext, WireSnapshot } from "../state/state-document"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
 const empty: SnapshotSource = {
@@ -52,15 +66,65 @@ const empty: SnapshotSource = {
   subscribe: () => () => {},
 }
 
+const remoteContext = (id: string, title: string, machine: string): WireContext => ({
+  id, title, updatedRevision: 0, draw: null, view: null, pendingVersion: null, frame: null,
+  sessions: [{
+    id: `${id}-session`, displayName: title, alive: true, machine, terminal: "fake",
+    mail: { revision: 0, count: 0 }, card: { context: null, agent: null },
+  }],
+})
+
 const sshAnswer = (exitCode: number, stdout = ""): SshCommandResult => ({
   exitCode,
   stdout,
   stderr: "",
 })
 
+/** A gateway over the carried Linux artifacts with a test-owned SSH runner. */
+const carriedGateway = (options: {
+  readonly runner: SshProcessRunner
+  readonly runtimeDirectory: string
+  readonly sleep?: (milliseconds: number) => Promise<void>
+}) =>
+  createSshMachineGateway({
+    runtime,
+    linuxRuntimePath: "/carried/runtime.gz",
+    linuxDaemonBundlePath: "/carried/daemon.mjs",
+    linuxArtifactDescriptorPath: "/carried/artifact.json",
+    uid: process.getuid?.() ?? 0,
+    ...options,
+  })
+
+/** A runner whose only canonical lookup stays held until the test releases it. */
+const heldLookupRunner = () => {
+  const lookupStarted = Promise.withResolvers<void>()
+  const abortObserved = Promise.withResolvers<void>()
+  const lookup = Promise.withResolvers<SshCommandResult>()
+  const runner: SshProcessRunner = {
+    run: async (argv, options) => {
+      if (argv[1] !== "-G") {
+        throw new Error(`unexpected SSH command: ${argv.join(" ")}`)
+      }
+      lookupStarted.resolve()
+      options?.signal?.addEventListener("abort", () => abortObserved.resolve(), { once: true })
+      return lookup.promise
+    },
+    spawn: () => {
+      throw new Error("a stopped lookup must not publish a machine")
+    },
+  }
+  return {
+    runner,
+    lookupStarted: lookupStarted.promise,
+    abortObserved: abortObserved.promise,
+    finishLookup: lookup.resolve,
+  }
+}
+
 test("SSH gateway drains every canonical provisioner before stopping its pool", async () => {
   const runtimeDirectory = await mkdtemp("/tmp/tend-gateway-stop-")
   const order: string[] = []
+  let reenteredStop: Promise<void> | undefined
   const masters = new Map<string, (exitCode: number) => void>()
   let deploymentsStarted = 0
   let allDeploymentsStarted!: () => void
@@ -89,6 +153,7 @@ test("SSH gateway drains every canonical provisioner before stopping its pool", 
           options?.signal?.addEventListener(
             "abort",
             () => {
+              reenteredStop = gateway.stop()
               order.push(`provisioner:${remoteHost}`)
               reject(options.signal?.reason)
             },
@@ -111,15 +176,7 @@ test("SSH gateway drains every canonical provisioner before stopping its pool", 
       }
     },
   }
-  const gateway = createSshMachineGateway({
-    linuxRuntimePath: "/carried/runtime.gz",
-    linuxDaemonBundlePath: "/carried/daemon.mjs",
-    linuxArtifactDescriptorPath: "/carried/artifact.json",
-    runner,
-    uid: process.getuid?.() ?? 0,
-    runtimeDirectory,
-    sleep: async () => {},
-  })
+  const gateway = carriedGateway({ runner, runtimeDirectory, sleep: async () => {} })
   try {
     const zulu = await gateway.resolve("zulu")
     const alpha = await gateway.resolve("alpha")
@@ -131,6 +188,7 @@ test("SSH gateway drains every canonical provisioner before stopping its pool", 
 
     const firstStop = gateway.stop()
     expect(gateway.stop()).toBe(firstStop)
+    expect(reenteredStop).toBe(firstStop)
     await expect(firstStop).resolves.toBeUndefined()
     await Promise.all(deploymentFailures)
 
@@ -193,15 +251,7 @@ test("SSH gateway reaches pool shutdown to release admitted master startup", asy
       kill: () => masterExit?.(0),
     }),
   }
-  const gateway = createSshMachineGateway({
-    linuxRuntimePath: "/carried/runtime.gz",
-    linuxDaemonBundlePath: "/carried/daemon.mjs",
-    linuxArtifactDescriptorPath: "/carried/artifact.json",
-    runner,
-    uid: process.getuid?.() ?? 0,
-    runtimeDirectory,
-    sleep: async () => {},
-  })
+  const gateway = carriedGateway({ runner, runtimeDirectory, sleep: async () => {} })
   try {
     const machine = await gateway.resolve("master-start")
     const deployment = machine.deployDaemon().catch((error: unknown) => error)
@@ -220,13 +270,17 @@ test("SSH gateway reaches pool shutdown to release admitted master startup", asy
   }
 })
 
-test("SSH gateway preserves provision release and pool custody failures in phase order", async () => {
+test.each([[false, false], [false, true], [true, false], [true, true]])("SSH gateway preserves held provision release failures with root disposal=%s and pool failure=%s", async (fromRoot, poolFails) => {
   const runtimeDirectory = await mkdtemp("/tmp/tend-gateway-failures-")
+  let masterExit: ((code: number) => void) | undefined
   const releaseFailure = new Error("exact provision release failed")
   let mutationEntered!: () => void
   const mutationStarted = new Promise<void>((resolve) => {
     mutationEntered = resolve
   })
+  const releaseStarted = Promise.withResolvers<void>()
+  const finishRelease = Promise.withResolvers<void>()
+  let poolStopped = false
   let mutationCancelled = false
   let holderExit: ((exitCode: number) => void) | undefined
   const runner: SshProcessRunner = {
@@ -236,7 +290,10 @@ test("SSH gateway preserves provision release and pool custody failures in phase
         return sshAnswer(0, "hostname failed.internal\nuser brian\n")
       }
       if (argv.includes("-O") && argv.includes("check")) return sshAnswer(0)
-      if (argv.includes("-O") && argv.includes("exit")) return sshAnswer(255)
+      if (argv.includes("-O") && argv.includes("exit")) {
+        poolStopped = true
+        return sshAnswer(poolFails ? 255 : 0)
+      }
       if (command.includes("'uname' '-s'")) return sshAnswer(0, "Linux\n")
       if (command.includes("'uname' '-m'")) return sshAnswer(0, "x86_64\n")
       if (command.includes("'id' '-u'")) return sshAnswer(0, "1000\n")
@@ -253,7 +310,11 @@ test("SSH gateway preserves provision release and pool custody failures in phase
       if (command.includes("tend-root-inspect")) return sshAnswer(0)
       if (command.includes("tend-gate-inspect")) return sshAnswer(0)
       if (command.includes("tend-lock-inspect")) {
-        if (mutationCancelled) throw releaseFailure
+        if (mutationCancelled) {
+          releaseStarted.resolve()
+          await finishRelease.promise
+          throw releaseFailure
+        }
         return sshAnswer(0, "mine\n")
       }
       if (command.includes("tend-recovery-mutation-check")) {
@@ -285,35 +346,45 @@ test("SSH gateway preserves provision release and pool custody failures in phase
         }
       }
       return {
-        exited: new Promise<number>(() => {}),
-        kill: () => {},
+        exited: new Promise<number>((resolve) => { masterExit = resolve }),
+        kill: () => { if (!poolFails) masterExit?.(0) },
       }
     },
   }
-  const gateway = createSshMachineGateway({
-    linuxRuntimePath: "/carried/runtime.gz",
-    linuxDaemonBundlePath: "/carried/daemon.mjs",
-    linuxArtifactDescriptorPath: "/carried/artifact.json",
-    runner,
-    uid: process.getuid?.() ?? 0,
-    runtimeDirectory,
-    sleep: async () => {},
-  })
+  const gateway = carriedGateway({ runner, runtimeDirectory, sleep: async () => {} })
   try {
     const machine = await gateway.resolve("failed")
     const deployment = machine.deployDaemon().catch((error: unknown) => error)
     await mutationStarted
 
-    const failure = await gateway.stop().catch((error: unknown) => error)
-    expect(failure).toBeInstanceOf(AggregateError)
-    const errors = (failure as AggregateError).errors
-    expect(errors[0]).toBe(releaseFailure)
-    expect(errors[1]).toBeInstanceOf(Error)
-    expect((errors[1] as Error).message).toBe(
-      "An SSH process could not be stopped.",
-    )
+    const shutdown = (fromRoot ? runtime.dispose() : gateway.stop()).catch((error: unknown) => error)
+    await releaseStarted.promise
+    await Bun.sleep(0)
+    expect(poolStopped).toBe(false)
+    finishRelease.resolve()
+    const shutdownFailure = await shutdown
+    if (fromRoot) {
+      expect(shutdownFailure).toBeInstanceOf(AggregateError)
+      expect((shutdownFailure as AggregateError).errors).toHaveLength(1)
+    }
+    const failure = fromRoot ? (shutdownFailure as AggregateError).errors[0] : shutdownFailure
+    expect(poolStopped).toBe(true)
+    expectedRuntimeFailure = failure
+    if (poolFails) {
+      expect(failure).toBeInstanceOf(AggregateError)
+      const errors = (failure as AggregateError).errors
+      expect(errors).toHaveLength(2)
+      expect(errors[0]).toBe(releaseFailure)
+      expect(errors[1]).toBeInstanceOf(Error)
+      expect((errors[1] as Error).message).toBe(
+        "An SSH process could not be stopped.",
+      )
+    } else {
+      expect(failure).toBe(releaseFailure)
+    }
     expect(await deployment).toBe(releaseFailure)
   } finally {
+    finishRelease.resolve()
     await gateway.stop().catch(() => undefined)
     await rm(runtimeDirectory, { recursive: true, force: true })
   }
@@ -321,11 +392,11 @@ test("SSH gateway preserves provision release and pool custody failures in phase
 
 test("SSH gateway advances to pool shutdown to release an admitted forward", async () => {
   const runtimeDirectory = await mkdtemp("/tmp/tend-gateway-forward-")
-  const runtime = new Uint8Array([1])
-  const runtimeArchive = Bun.gzipSync(runtime)
+  const runtimeBytes = new Uint8Array([1])
+  const runtimeArchive = Bun.gzipSync(runtimeBytes)
   const daemonBundle = new TextEncoder().encode("daemon")
   const descriptor = describeLinuxArtifact({
-    runtime,
+    runtime: runtimeBytes,
     runtimeArchive,
     daemonBundle,
   })
@@ -436,6 +507,7 @@ test("SSH gateway advances to pool shutdown to release an admitted forward", asy
     },
   }
   const gateway = createSshMachineGateway({
+    runtime,
     linuxRuntimePath: join(runtimeDirectory, "runtime.gz"),
     linuxDaemonBundlePath: join(runtimeDirectory, "daemon.mjs"),
     linuxArtifactDescriptorPath: descriptorPath,
@@ -464,39 +536,8 @@ test("SSH gateway advances to pool shutdown to release an admitted forward", asy
 
 test("SSH gateway closes resolve admission across a held canonical lookup", async () => {
   const runtimeDirectory = await mkdtemp("/tmp/tend-gateway-race-")
-  let lookupEntered!: () => void
-  const lookupStarted = new Promise<void>((resolve) => {
-    lookupEntered = resolve
-  })
-  let lookupAborted!: () => void
-  const abortObserved = new Promise<void>((resolve) => {
-    lookupAborted = resolve
-  })
-  let finishLookup!: (answer: SshCommandResult) => void
-  const lookup = new Promise<SshCommandResult>((resolve) => {
-    finishLookup = resolve
-  })
-  const runner: SshProcessRunner = {
-    run: async (argv, options) => {
-      if (argv[1] !== "-G") {
-        throw new Error(`unexpected SSH command: ${argv.join(" ")}`)
-      }
-      lookupEntered()
-      options?.signal?.addEventListener("abort", lookupAborted, { once: true })
-      return lookup
-    },
-    spawn: () => {
-      throw new Error("a stopped lookup must not publish a machine")
-    },
-  }
-  const gateway = createSshMachineGateway({
-    linuxRuntimePath: "/carried/runtime.gz",
-    linuxDaemonBundlePath: "/carried/daemon.mjs",
-    linuxArtifactDescriptorPath: "/carried/artifact.json",
-    runner,
-    uid: process.getuid?.() ?? 0,
-    runtimeDirectory,
-  })
+  const { runner, lookupStarted, abortObserved, finishLookup } = heldLookupRunner()
+  const gateway = carriedGateway({ runner, runtimeDirectory })
 
   try {
     const resolution = gateway.resolve("raced").catch((error: unknown) => error)
@@ -509,11 +550,11 @@ test("SSH gateway closes resolve admission across a held canonical lookup", asyn
     await Promise.resolve()
     expect(stopSettled).toBe(false)
 
-    finishLookup(
-      sshAnswer(0, "hostname raced.internal\nuser brian\n"),
-    )
     expect(await resolution).toEqual(
       new MachineUnavailable({ machineId: "raced" }),
+    )
+    finishLookup(
+      sshAnswer(0, "hostname raced.internal\nuser brian\n"),
     )
     await stopping
     expect(stopSettled).toBe(true)
@@ -521,6 +562,44 @@ test("SSH gateway closes resolve admission across a held canonical lookup", asyn
       'The machine "raced" is unreachable.',
     )
   } finally {
+    await gateway.stop().catch(() => undefined)
+    await rm(runtimeDirectory, { recursive: true, force: true })
+  }
+})
+
+test("SSH gateway root disposal cancels and joins a held canonical lookup", async () => {
+  const runtimeDirectory = await mkdtemp("/tmp/tend-gateway-race-")
+  const { runner, lookupStarted, abortObserved, finishLookup } = heldLookupRunner()
+  const gateway = carriedGateway({ runner, runtimeDirectory })
+
+  try {
+    const resolution = gateway.resolve("raced").catch((error: unknown) => error)
+    await lookupStarted
+    let stopSettled = false
+    const stopping = runtime.dispose().then(() => {
+      stopSettled = true
+    })
+    let refused = false
+    void resolution.then(() => { refused = true })
+    for (let turn = 0; turn < 20; turn += 1) await Promise.resolve()
+    expect(refused).toBe(true)
+    await abortObserved
+    await Promise.resolve()
+    expect(stopSettled).toBe(false)
+
+    expect(await resolution).toEqual(
+      new MachineUnavailable({ machineId: "raced" }),
+    )
+    finishLookup(
+      sshAnswer(0, "hostname raced.internal\nuser brian\n"),
+    )
+    await stopping
+    expect(stopSettled).toBe(true)
+    await expect(gateway.resolve("raced")).rejects.toThrow(
+      'The machine "raced" is unreachable.',
+    )
+  } finally {
+    finishLookup(sshAnswer(0, "hostname raced.internal\nuser brian\n"))
     await gateway.stop().catch(() => undefined)
     await rm(runtimeDirectory, { recursive: true, force: true })
   }
@@ -538,14 +617,7 @@ test("SSH gateway preserves a canonical lookup failure settled before stop", asy
       throw new Error("a failed lookup must not publish a machine")
     },
   }
-  const gateway = createSshMachineGateway({
-    linuxRuntimePath: "/carried/runtime.gz",
-    linuxDaemonBundlePath: "/carried/daemon.mjs",
-    linuxArtifactDescriptorPath: "/carried/artifact.json",
-    runner,
-    uid: process.getuid?.() ?? 0,
-    runtimeDirectory,
-  })
+  const gateway = carriedGateway({ runner, runtimeDirectory })
 
   try {
     let stopping: Promise<void> | undefined
@@ -658,7 +730,10 @@ const transferredFiles = [
 ] as const
 const transferredDigest = digestEncodedContextTransferFiles(transferredFiles)
 
-const fakeWorld = (activeFingerprints: Array<string | null>) => {
+const fakeWorld = (
+  activeFingerprints: Array<string | null>,
+  options?: { collectFiles?: () => Promise<ContextTransferFile[]> },
+) => {
   const calls: Array<{ name: string; input: Record<string, unknown> }> = []
   const client: DaemonChannelClient = {
     openConversationStream: async () => {
@@ -703,10 +778,10 @@ const fakeWorld = (activeFingerprints: Array<string | null>) => {
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway,
     merger,
-    collectFiles: async () => [...transferredFiles],
+    collectFiles: options?.collectFiles ?? (async () => [...transferredFiles]),
     sleep: async () => {},
   })
   return { calls, coordinator, merger }
@@ -751,6 +826,254 @@ test("first remote discovery syncs complete bytes and explicitly activates on th
   await world.coordinator.stop()
 })
 
+test("suspending a remote declaration is local-only and leaves no active claim", async () => {
+  const world = fakeWorld([null])
+  await world.coordinator.syncContext({
+    directoryName: "workers-home",
+    directory: "/contexts/workers-home",
+    contextId: "workers",
+    title: "Workers",
+    host: "dev-brian",
+    terminalId: "fake",
+    fingerprint: "fp-1",
+  })
+  const before = world.calls.length
+  await world.coordinator.suspendContext("workers")
+  expect(world.calls).toHaveLength(before)
+  expect(world.coordinator.ownershipForSource("workers-home")).toBeUndefined()
+  expect(world.coordinator.ownershipClaims()).toEqual([])
+  expect(world.coordinator.clientForContext("workers")).toBeUndefined()
+  await world.coordinator.stop()
+})
+
+test("suspended ownership readiness succeeds while its unreachable machine reconnects in the background", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-remote-suspended-"))
+  try {
+    const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+    await ledger.replace([{
+      contextId: "workers",
+      machineId: "brian@dev.internal",
+      host: "dev-brian",
+      sourceDirectory: "/contexts/workers-home",
+      sourceName: "workers-home",
+      fingerprint: "fp-1",
+      title: "Workers",
+      terminalId: "fake",
+      confirmed: true,
+      suspended: true,
+    }])
+    let resolves = 0
+    const coordinator = createRemoteContextCoordinator({ runtime,
+      gateway: {
+        resolve: async () => { resolves += 1; throw new MachineUnavailable({ machineId: "brian@dev.internal" }) },
+        stop: async () => {},
+      },
+      merger: createSnapshotMerger({ local: empty }),
+      stateDirectory,
+      collectFiles: async () => [...transferredFiles],
+    })
+    await expect(coordinator.ready()).resolves.toBeUndefined()
+    await awaitRetained(() => resolves > 0)
+    expect(coordinator.clientForMachine("brian@dev.internal")).toBeUndefined()
+    expect(coordinator.ownershipClaims()).toEqual([])
+    await coordinator.stop()
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a suspended generation fences an in-flight sync before it can restore a context target", async () => {
+  let releaseSync!: () => void
+  let enteredSync!: () => void
+  const syncEntered = new Promise<void>((resolve) => { enteredSync = resolve })
+  const syncReleased = new Promise<void>((resolve) => { releaseSync = resolve })
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("unused") },
+    rpc: async (name, input) => {
+      if (name !== "host.sync") throw new Error(`unexpected ${name}`)
+      enteredSync()
+      await syncReleased
+      return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: "fp-1" }
+    },
+    view: async () => "",
+    readSnapshots: async () => {},
+  }
+  const machine: RemoteMachineHandle = {
+    id: "brian@dev.internal", label: "dev-brian", deployDaemon: async () => client,
+    wrapAttach: (command) => command,
+  }
+  const merger = createSnapshotMerger({ local: empty })
+  const coordinator = createRemoteContextCoordinator({ runtime,
+    gateway: { resolve: async () => machine, stop: async () => {} },
+    merger,
+    collectFiles: async () => [...transferredFiles],
+  })
+  const syncing = coordinator.syncContext({
+    directoryName: "workers-home", directory: "/contexts/workers-home", contextId: "workers",
+    title: "Workers", host: "dev-brian", terminalId: "fake", fingerprint: "fp-1",
+  })
+  await syncEntered
+  merger.machine(machine.id, machine.label).beginStream("daemon", "stream").publish({
+    revision: 1,
+    contexts: [{ ...remoteContext("workers", "Workers", machine.id), draw: { remote: true } }],
+  })
+  await coordinator.suspendContext("workers")
+  releaseSync()
+  await syncing
+  expect(coordinator.clientForContext("workers")).toBeUndefined()
+  expect(coordinator.ownershipClaims()).toEqual([])
+  expect(merger.machineForContext("workers")).toBeUndefined()
+  expect(merger.machineForSession("workers-session")).toBe(machine.id)
+  await coordinator.stop()
+})
+
+test("suspension invalidates a sync paused before remote ownership is published", async () => {
+  let collectCalls = 0
+  let releaseCollection!: () => void
+  let enteredCollection!: () => void
+  const collectionEntered = new Promise<void>((resolve) => { enteredCollection = resolve })
+  const collectionReleased = new Promise<void>((resolve) => { releaseCollection = resolve })
+  const world = fakeWorld([null, null], {
+    collectFiles: async () => {
+      collectCalls += 1
+      if (collectCalls === 1) return [...transferredFiles]
+      enteredCollection()
+      await collectionReleased
+      return [...transferredFiles]
+    },
+  })
+  const input = {
+    directoryName: "workers-home", directory: "/contexts/workers-home", contextId: "workers",
+    title: "Workers", host: "dev-brian", terminalId: "fake",
+  }
+  /* Establish an ordinary active remote declaration with the fake world's
+     client, then start a newer source collection under this coordinator. */
+  await world.coordinator.syncContext({ ...input, fingerprint: "fp-1" })
+  const syncing = world.coordinator.syncContext({ ...input, fingerprint: "fp-2" })
+  await collectionEntered
+  await world.coordinator.suspendContext("workers")
+  const callsBefore = world.calls.length
+  releaseCollection()
+  await syncing
+  expect(world.coordinator.ownershipClaims()).toEqual([])
+  expect(world.coordinator.clientForContext("workers")).toBeUndefined()
+  expect(world.calls).toHaveLength(callsBefore)
+  await world.coordinator.stop()
+})
+
+test("a later Work sync intentionally resumes a suspended same-id declaration", async () => {
+  const world = fakeWorld([null, null])
+  const input = {
+    directoryName: "workers-home", directory: "/contexts/workers-home", contextId: "workers",
+    title: "Workers", host: "dev-brian", terminalId: "fake",
+  }
+  await world.coordinator.syncContext({ ...input, fingerprint: "fp-1" })
+  await world.coordinator.suspendContext("workers")
+  await world.coordinator.syncContext({ ...input, fingerprint: "fp-2" })
+  expect(world.coordinator.ownershipClaims()).toEqual([
+    { contextId: "workers", sourceName: "workers-home" },
+  ])
+  expect(world.coordinator.clientForContext("workers")).toBeDefined()
+  expect(world.merger.current().contexts.filter(({ id }) => id === "workers")).toHaveLength(1)
+  await world.coordinator.stop()
+})
+
+test("a suspended generation fences an in-flight explicit activation", async () => {
+  let releaseActivation!: () => void
+  let enteredActivation!: () => void
+  const activationEntered = new Promise<void>((resolve) => { enteredActivation = resolve })
+  const activationReleased = new Promise<void>((resolve) => { releaseActivation = resolve })
+  let activationCalls = 0
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("unused") },
+    rpc: async (name, input) => {
+      if (name === "host.sync") return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: "fp-1" }
+      if (name !== "host.activate") throw new Error(`unexpected ${name}`)
+      activationCalls += 1
+      enteredActivation()
+      await activationReleased
+      return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 }
+    },
+    view: async () => "",
+    readSnapshots: async () => {},
+  }
+  const machine: RemoteMachineHandle = {
+    id: "brian@dev.internal", label: "dev-brian", deployDaemon: async () => client,
+    wrapAttach: (command) => command,
+  }
+  const coordinator = createRemoteContextCoordinator({ runtime,
+    gateway: { resolve: async () => machine, stop: async () => {} },
+    merger: createSnapshotMerger({ local: empty }),
+    collectFiles: async () => [...transferredFiles],
+  })
+  await coordinator.syncContext({
+    directoryName: "workers-home", directory: "/contexts/workers-home", contextId: "workers",
+    title: "Workers", host: "dev-brian", terminalId: "fake", fingerprint: "fp-1",
+  })
+  const activating = coordinator.activate("workers", "fp-1")
+  await activationEntered
+  await coordinator.suspendContext("workers")
+  releaseActivation()
+  await expect(activating).rejects.toThrow('The context "workers" has no update ready to reload.')
+  expect(activationCalls).toBe(1)
+  expect(coordinator.clientForContext("workers")).toBeUndefined()
+  await coordinator.stop()
+})
+
+test("a suspended then resumed source cannot complete its older activation as history", async () => {
+  let releaseActivation!: () => void
+  let enteredActivation!: () => void
+  const activationEntered = new Promise<void>((resolve) => { enteredActivation = resolve })
+  const activationReleased = new Promise<void>((resolve) => { releaseActivation = resolve })
+  const acknowledgements: string[] = []
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("unused") },
+    rpc: async (name, input) => {
+      if (name === "host.sync") {
+        return {
+          fingerprint: input.fingerprint,
+          transferDigest: input.transferDigest,
+          activeFingerprint: "fp-1",
+        }
+      }
+      if (name !== "host.activate") throw new Error(`unexpected ${name}`)
+      if (input.acknowledgeAnswer === true) {
+        acknowledgements.push(String(input.invocationId))
+        return { fingerprint: "fp-1", transferDigest: input.transferDigest, revision: 1 }
+      }
+      if (input.fingerprint === "fp-1") {
+        enteredActivation()
+        await activationReleased
+      }
+      return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 }
+    },
+    view: async () => "",
+    readSnapshots: async () => {},
+  }
+  const machine: RemoteMachineHandle = {
+    id: "brian@dev.internal", label: "dev-brian", deployDaemon: async () => client,
+    wrapAttach: (command) => command,
+  }
+  const coordinator = createRemoteContextCoordinator({ runtime,
+    gateway: { resolve: async () => machine, stop: async () => {} },
+    merger: createSnapshotMerger({ local: empty }),
+    collectFiles: async () => [...transferredFiles],
+  })
+  const input = {
+    directoryName: "workers-home", directory: "/contexts/workers-home", contextId: "workers",
+    title: "Workers", host: "dev-brian", terminalId: "fake",
+  }
+  await coordinator.syncContext({ ...input, fingerprint: "fp-1" })
+  const activating = coordinator.activate("workers", "fp-1", "old-activation")
+  await activationEntered
+  await coordinator.suspendContext("workers")
+  await coordinator.syncContext({ ...input, fingerprint: "fp-2" })
+  releaseActivation()
+  await expect(activating).rejects.toThrow('The context "workers" has no update ready to reload.')
+  expect(acknowledgements).toEqual([])
+  await coordinator.stop()
+})
+
 test("confirmed unchanged ownership restores an active generation lost with the remote hosted root", async () => {
   let activeFingerprint: string | null = null
   let stagedFingerprint: string | null = null
@@ -793,7 +1116,7 @@ test("confirmed unchanged ownership restores an active generation lost with the 
       )
     },
   }
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -887,10 +1210,10 @@ test("an untransferable local graph is refused before remote ownership or machin
     },
     stop: async () => {},
   }
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway,
     merger: createSnapshotMerger({ local: empty }),
-    collectFiles: collectContextTransferFiles,
+    collectFiles: (directory) => collectContextTransferFiles(directory, runtime),
   })
 
   try {
@@ -921,7 +1244,7 @@ test("remote sync refuses collected bytes that do not produce the authored finge
   await mkdir(directory)
   const entry = join(directory, "tend.context.ts")
   await writeFile(entry, `export default "authored"\n`)
-  const authored = await makeDirectoryFingerprinter()(directory)
+  const authored = await makeDirectoryFingerprinter(runtime)(directory)
   await writeFile(entry, `export default "changed-during-collection"\n`)
 
   const calls: Array<{ name: string; input: Record<string, unknown> }> = []
@@ -964,12 +1287,12 @@ test("remote sync refuses collected bytes that do not produce the authored finge
     },
     stop: async () => {},
   }
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway,
     merger: createSnapshotMerger({ local: empty }),
     collectSnapshot: async () => {
       collections += 1
-      return collectContextTransferSnapshot(directory)
+      return collectContextTransferSnapshot(directory, runtime)
     },
   })
   const input = {
@@ -1002,7 +1325,7 @@ test("an ABA retry sends the fingerprint and digest of the one accepted byte sna
   const entry = join(directory, "tend.context.ts")
   const authoredSource = `export default "authored"\n`
   await writeFile(entry, authoredSource)
-  const authored = await collectContextTransferSnapshot(directory)
+  const authored = await collectContextTransferSnapshot(directory, runtime)
   await writeFile(entry, `export default "temporary-edit"\n`)
 
   const calls: Array<{ name: string; input: Record<string, unknown> }> = []
@@ -1035,7 +1358,7 @@ test("an ABA retry sends the fingerprint and digest of the one accepted byte sna
       )
     },
   }
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -1048,7 +1371,7 @@ test("an ABA retry sends the fingerprint and digest of the one accepted byte sna
     merger: createSnapshotMerger({ local: empty }),
     collectSnapshot: async () => {
       collections += 1
-      const snapshot = await collectContextTransferSnapshot(directory)
+      const snapshot = await collectContextTransferSnapshot(directory, runtime)
       if (collections === 1) {
         await writeFile(entry, authoredSource)
       } else {
@@ -1173,7 +1496,7 @@ test("a delegated context keeps its remote record and overlays a failed local re
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway,
     merger,
     collectFiles: async () => [...transferredFiles],
@@ -1278,7 +1601,7 @@ test("a rejected initial ownership write publishes no remote claim and an exact 
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -1390,7 +1713,7 @@ test("a rejected replacement ownership write preserves the exact durable generat
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -1526,7 +1849,7 @@ test("a failed ownership removal keeps the retired claim authoritative until an 
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -1634,7 +1957,7 @@ test("a restart retires a remotely owned context whose source disappeared while 
     stop: async () => {},
   }
   const open = () =>
-    createRemoteContextCoordinator({
+    createRemoteContextCoordinator({ runtime,
       gateway,
       merger: createSnapshotMerger({ local: empty }),
       collectFiles: async () => [...transferredFiles],
@@ -1715,7 +2038,7 @@ test("an unreachable retirement stays durable across restart and retries on reco
     stop: async () => {},
   }
   const open = () =>
-    createRemoteContextCoordinator({
+    createRemoteContextCoordinator({ runtime,
       gateway,
       merger: createSnapshotMerger({ local: empty }),
       collectFiles: async () => [...transferredFiles],
@@ -1807,7 +2130,7 @@ test("reconciliation drains every removed source before reporting the first reti
       )
     },
   }
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -1901,7 +2224,7 @@ test("same-id same-machine directory renames are ownership-only across live and 
     stop: async () => {},
   }
   const open = () =>
-    createRemoteContextCoordinator({
+    createRemoteContextCoordinator({ runtime,
       gateway,
       merger: createSnapshotMerger({ local: empty }),
       collectFiles: async () => [...transferredFiles],
@@ -1978,7 +2301,7 @@ test("source ownership rejects a second directory before side effects and permit
       )
     },
   }
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => {
         resolutions += 1
@@ -2079,7 +2402,7 @@ test("a pending remote edit survives coordinator restart and remains activatable
   }
   const open = (merger = createSnapshotMerger({ local: empty })) => ({
     merger,
-    coordinator: createRemoteContextCoordinator({
+    coordinator: createRemoteContextCoordinator({ runtime,
       gateway,
       merger,
       collectFiles: async () => [...transferredFiles],
@@ -2183,7 +2506,7 @@ test("a lost activation response is exactly re-confirmed after restart", async (
     const merger = createSnapshotMerger({ local: empty })
     return {
       merger,
-      coordinator: createRemoteContextCoordinator({
+      coordinator: createRemoteContextCoordinator({ runtime,
         gateway,
         merger,
         collectFiles: async () => [...transferredFiles],
@@ -2315,7 +2638,7 @@ test("retained reload retries replay the exact remote activation invocation", as
       )
     },
   }
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -2433,7 +2756,7 @@ test("an obsolete activation receipt cannot confirm or clear a newer generation"
     const merger = createSnapshotMerger({ local: empty })
     return {
       merger,
-      coordinator: createRemoteContextCoordinator({
+      coordinator: createRemoteContextCoordinator({ runtime,
         gateway,
         merger,
         collectFiles: async () => [...transferredFiles],
@@ -2588,7 +2911,7 @@ test("an acknowledged retained activation cannot be regressed by a queued owners
     postConfirmationWriteStarted = resolve
   })
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -2727,7 +3050,7 @@ test("retained reload persists confirmation before publication and acknowledgeme
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -2830,7 +3153,7 @@ test("restart ownership reconnects by canonical machine when the authored alias 
     stop: async () => {},
   }
   const open = () =>
-    createRemoteContextCoordinator({
+    createRemoteContextCoordinator({ runtime,
       gateway,
       merger: createSnapshotMerger({ local: empty }),
       collectFiles: async () => [...transferredFiles],
@@ -2910,7 +3233,7 @@ test("relocating a context retires its old machine before syncing the new one", 
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway,
     merger,
     collectFiles: async () => [
@@ -3059,7 +3382,7 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
           : `${frame.kind}:${frame.detail}`
     if (narration.at(-1) !== next) narration.push(next)
   })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -3209,7 +3532,7 @@ test("concurrent aliases for one canonical machine share one deployment and one 
       )
     },
   }
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async (host) => {
         resolvedAliases += 1
@@ -3272,7 +3595,7 @@ test("coordinator starts gateway cancellation before joining an in-flight deploy
       reject(new MachineUnavailable({ machineId }))
     }
   })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -3368,7 +3691,7 @@ test("an initially unreachable declaration stays durable and heals in the backgr
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway,
     merger,
     collectFiles: async () => [...transferredFiles],
@@ -3471,7 +3794,7 @@ test("a multi-cause provisioning failure is preserved instead of presented as ma
     }),
     stop: async () => {},
   }
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway,
     merger: createSnapshotMerger({ local: empty }),
     collectFiles: async () => [...transferredFiles],
@@ -3534,7 +3857,7 @@ test("an ambiguous first activation is re-synced instead of cached as complete",
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway,
     merger,
     collectFiles: async () => [
@@ -3609,7 +3932,7 @@ test("remote snapshots cache their immutable view before publication", async () 
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway,
     merger,
     collectFiles: async () => [
@@ -3682,7 +4005,7 @@ test("remote view custody retains only semantic references and clears on retirem
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -3837,7 +4160,7 @@ test("remote view custody includes machine identity across relocation", async ()
       wrapAttach: (command) => command,
     })
   }
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async (host) => handles.get(host)!,
       stop: async () => {},
@@ -3942,7 +4265,7 @@ test("coordinator stop aborts a view fetch before draining its machine stream", 
       gatewayStopped = true
     },
   }
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway,
     merger: createSnapshotMerger({ local: empty }),
     collectFiles: async () => [...transferredFiles],
@@ -3996,7 +4319,7 @@ test("coordinator stop reports an accepted stream that could not be released", a
       throw cleanupFailure
     },
   }
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -4024,6 +4347,7 @@ test("coordinator stop reports an accepted stream that could not be released", a
   await started
 
   await expect(coordinator.stop()).rejects.toBe(cleanupFailure)
+  expectedRuntimeFailure = cleanupFailure
   expect(gatewayStopped).toBe(true)
 })
 
@@ -4054,7 +4378,7 @@ test("coordinator stop aggregates supervisor custody and gateway release failure
       throw cleanupFailure
     },
   }
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -4082,6 +4406,7 @@ test("coordinator stop aggregates supervisor custody and gateway release failure
   await started
 
   const failure = await coordinator.stop().catch((error: unknown) => error)
+  expectedRuntimeFailure = failure
   expect(failure).toBeInstanceOf(AggregateError)
   expect((failure as AggregateError).errors).toEqual([
     cleanupFailure,
@@ -4098,7 +4423,7 @@ test("concurrent coordinator stops share the complete gateway drain", async () =
   const gatewayReleased = new Promise<void>((resolve) => {
     releaseGateway = resolve
   })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => {
         throw new Error("no machine should be resolved")
@@ -4128,7 +4453,7 @@ test("concurrent coordinator stops share the complete gateway drain", async () =
   ])
 })
 
-test("coordinator shutdown joins an admitted durable-ownership restore", async () => {
+test.each(["coordinator", "root"] as const)("coordinator shutdown joins an admitted durable-ownership restore (%s)", async mode => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-stop-"))
   const ledger = await openRemoteOwnershipLedger({ stateDirectory })
   await ledger.replace([
@@ -4154,7 +4479,7 @@ test("coordinator shutdown joins an admitted durable-ownership restore", async (
   })
   let gatewayStopped = false
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => {
         resolveStarted()
@@ -4180,7 +4505,7 @@ test("coordinator shutdown joins an admitted durable-ownership restore", async (
   try {
     await enteredResolve
     let stopSettled = false
-    const stopping = coordinator.stop().finally(() => {
+    const stopping = (mode === "root" ? runtime.dispose() : coordinator.stop()).finally(() => {
       stopSettled = true
     })
     await Bun.sleep(0)
@@ -4229,7 +4554,7 @@ test("coordinator stop drains an admitted sync before any post-stop RPC or owner
     view: async () => "",
     readSnapshots: async () => {},
   }
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -4281,6 +4606,7 @@ test("coordinator stop cancels an admitted sync RPC before activation", async ()
   const syncReleased = new Promise<void>((resolve) => {
     releaseSync = resolve
   })
+  let reentered: Promise<void> | undefined
   let syncSignal: AbortSignal | undefined
   const rpcCalls: string[] = []
   const client: DaemonChannelClient = {
@@ -4291,6 +4617,7 @@ test("coordinator stop cancels an admitted sync RPC before activation", async ()
       rpcCalls.push(name)
       if (name === "host.sync") {
         syncSignal = request?.signal
+        syncSignal?.addEventListener("abort", () => { reentered = coordinator.stop() }, { once: true })
         syncStarted()
         await syncReleased
         if (request?.signal?.aborted) {
@@ -4315,7 +4642,7 @@ test("coordinator stop cancels an admitted sync RPC before activation", async ()
       )
     },
   }
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -4340,6 +4667,7 @@ test("coordinator stop cancels an admitted sync RPC before activation", async ()
   })
   await enteredSync
   const stopping = coordinator.stop()
+  expect(reentered).toBe(stopping)
   releaseSync()
   await admitted
   await stopping
@@ -4348,7 +4676,7 @@ test("coordinator stop cancels an admitted sync RPC before activation", async ()
   expect(rpcCalls).toEqual(["host.sync"])
 })
 
-test("coordinator stop joins an admitted ownership write and forbids its later RPC", async () => {
+test.each(["coordinator", "root"] as const)("coordinator stop joins an admitted ownership write and forbids its later RPC (%s)", async mode => {
   let writeStarted!: () => void
   const enteredWrite = new Promise<void>((resolve) => {
     writeStarted = resolve
@@ -4380,7 +4708,7 @@ test("coordinator stop joins an admitted ownership write and forbids its later R
     readSnapshots: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -4412,7 +4740,7 @@ test("coordinator stop joins an admitted ownership write and forbids its later R
     fingerprint: "fp-1",
   })
   await enteredWrite
-  const stopping = coordinator.stop()
+  const stopping = (mode === "root" ? runtime.dispose() : coordinator.stop())
   expect(
     await Promise.race([
       stopping.then(() => "stopped" as const),
@@ -4475,7 +4803,7 @@ test("coordinator stop cancels and joins an admitted activation without publishi
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -4564,7 +4892,7 @@ test("coordinator stop cancels and joins an admitted removal without forgetting 
       )
     },
   }
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -4661,7 +4989,7 @@ const pinnedWorld = async (options: {
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteContextCoordinator({
+  const coordinator = createRemoteContextCoordinator({ runtime,
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -4787,4 +5115,227 @@ test("a release names the contexts no pin holds instead of quietly passing", asy
   await expect(world.coordinator.releaseContext("workers")).rejects.toThrow(
     /is not held by another machine/,
   )
+})
+
+const suspendedOwnership: RemoteContextOwnership = {
+  contextId: "workers", machineId: "brian@old.internal", host: "old",
+  sourceDirectory: "/contexts/workers-home", sourceName: "workers-home",
+  fingerprint: "fp-1", title: "Workers", terminalId: "fake", confirmed: true,
+  suspended: true,
+}
+
+const awaitRetained = async (condition: () => boolean) => {
+  const deadline = performance.now() + 1000
+  while (!condition() && performance.now() < deadline) await Bun.sleep(1)
+  expect(condition()).toBe(true)
+}
+
+test("suspended-only restart recovers session routing without awaiting lookup or restoring authority", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-suspended-routing-"))
+  const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+  await ledger.replace([suspendedOwnership])
+  let releaseLookup!: () => void
+  const lookup = new Promise<void>(resolve => { releaseLookup = resolve })
+  const calls: string[] = []
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("unexpected conversation") },
+    rpc: async name => { calls.push(name); return {} },
+    view: async () => "",
+    readSnapshots: async handlers => {
+      handlers.onOpen({ daemonInstanceId: "old-daemon", streamId: "retained" })
+      await handlers.onSnapshot({ revision: 1, contexts: [remoteContext("workers", "Remote workers", suspendedOwnership.machineId)] })
+      await new Promise<void>(resolve => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  const merger = createSnapshotMerger({ local: empty })
+  const coordinator = createRemoteContextCoordinator({ runtime,
+    stateDirectory, merger,
+    gateway: {
+      resolve: async host => {
+        expect(host).toBe(suspendedOwnership.machineId)
+        await lookup
+        return {
+          id: host, label: "old", deployDaemon: async () => client,
+          wrapAttach: command => ({ argv: ["ssh", "old", ...command.argv] }),
+        }
+      },
+      stop: async () => {},
+    },
+  })
+  try {
+    await coordinator.ready()
+    expect(coordinator.machineIds()).toEqual([suspendedOwnership.machineId])
+    expect(coordinator.ownershipClaims()).toEqual([])
+    expect(coordinator.machineForContext("workers")).toBeUndefined()
+    releaseLookup()
+    await awaitRetained(() => merger.machineForSession("workers-session") === suspendedOwnership.machineId)
+    expect(coordinator.clientForMachine(suspendedOwnership.machineId)).toBe(client)
+    expect(coordinator.clientForContext("workers")).toBeUndefined()
+    expect(coordinator.wrapAttach(suspendedOwnership.machineId, { argv: ["attach"] })).toEqual({ argv: ["ssh", "old", "attach"] })
+    expect(merger.machineForContext("workers")).toBeUndefined()
+    expect(calls).toEqual([])
+  } finally {
+    releaseLookup()
+    await coordinator.stop()
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
+
+for (const operation of ["delete", "relocate", "local-identity-change"] as const) {
+  test(`suspended ${operation} preserves unreachable and failed retirement across restart before forgetting custody`, async () => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), `tend-suspended-${operation}-`))
+    const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+    await ledger.replace([suspendedOwnership])
+    const calls: Array<{ machine: string; name: string; removed: boolean }> = []
+    let reachable = false
+    let retirementFails = false
+    let removalPersistenceFails = false
+    const persistenceFailure = new Error("suspended ownership removal failed")
+    const failure = new Error("remote retirement refused")
+    const clients = new Map<string, DaemonChannelClient>()
+    for (const id of [suspendedOwnership.machineId, "brian@next.internal"]) {
+      clients.set(id, {
+        openConversationStream: async () => { throw new Error("unexpected conversation") },
+        view: async () => "",
+        readSnapshots: async ({ signal }) => {
+          await new Promise<void>(resolve => signal?.addEventListener("abort", () => resolve(), { once: true }))
+        },
+        rpc: async (name, input) => {
+          calls.push({ machine: id, name, removed: input.removed === true })
+          if (id === suspendedOwnership.machineId && retirementFails) throw failure
+          return name === "host.sync"
+            ? { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: input.removed === true ? "fp-1" : null }
+            : { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 }
+        },
+      })
+    }
+    const open = () => createRemoteContextCoordinator({ runtime,
+      stateDirectory, merger: createSnapshotMerger({ local: empty }),
+      openOwnershipLedger: async options => {
+        const durable = await openRemoteOwnershipLedger(options)
+        return {
+          entries: durable.entries,
+          replace: async entries => {
+            if (removalPersistenceFails && entries.length === 0) throw persistenceFailure
+            await durable.replace(entries)
+          },
+        }
+      },
+      collectFiles: async () => [...transferredFiles],
+      gateway: {
+        resolve: async host => {
+          const id = host === "next" ? "brian@next.internal" : suspendedOwnership.machineId
+          return {
+            id, label: host,
+            deployDaemon: async () => {
+              if (id === suspendedOwnership.machineId && !reachable) throw new MachineUnavailable({ machineId: id })
+              return clients.get(id)!
+            },
+            wrapAttach: command => command,
+          }
+        },
+        stop: async () => {},
+      },
+    })
+    const apply = (coordinator: ReturnType<typeof open>) => operation === "delete"
+      ? coordinator.reconcileSources([])
+      : operation === "local-identity-change"
+      ? coordinator.reconcileSources(["workers-home"], [{ sourceName: "workers-home", contextId: "reviewers" }])
+      : coordinator.syncContext({
+        directoryName: "next-home", directory: "/contexts/next-home", contextId: "workers",
+        title: "Next workers", host: "next", terminalId: "fake", fingerprint: "fp-2",
+      })
+    let coordinator = open()
+    try {
+      await coordinator.ready()
+      await apply(coordinator)
+      expect((await openRemoteOwnershipLedger({ stateDirectory })).entries).toEqual([suspendedOwnership])
+      expect(calls).toEqual([])
+      await coordinator.stop()
+
+      reachable = true
+      retirementFails = true
+      coordinator = open()
+      await coordinator.ready()
+      await expect(apply(coordinator)).rejects.toBe(failure)
+      expect((await openRemoteOwnershipLedger({ stateDirectory })).entries).toEqual([suspendedOwnership])
+      expect(calls.some(call => call.machine === "brian@next.internal")).toBe(false)
+
+      retirementFails = false
+      removalPersistenceFails = true
+      calls.length = 0
+      await expect(apply(coordinator)).rejects.toBe(persistenceFailure)
+      expect((await openRemoteOwnershipLedger({ stateDirectory })).entries).toEqual([suspendedOwnership])
+      expect(calls).toHaveLength(2)
+      removalPersistenceFails = false
+      await apply(coordinator)
+      expect(calls.slice(0, 2)).toEqual([
+        { machine: suspendedOwnership.machineId, name: "host.sync", removed: true },
+        { machine: suspendedOwnership.machineId, name: "host.activate", removed: false },
+      ])
+      const finalEntries = (await openRemoteOwnershipLedger({ stateDirectory })).entries
+      if (operation !== "relocate") expect(finalEntries).toEqual([])
+      else {
+        expect(finalEntries).toHaveLength(1)
+        expect(finalEntries[0]).toMatchObject({ machineId: "brian@next.internal", sourceName: "next-home" })
+        expect(finalEntries[0]?.suspended).toBeUndefined()
+        expect(calls.slice(2).map(call => call.machine)).toEqual(["brian@next.internal", "brian@next.internal"])
+      }
+    } finally {
+      await coordinator.stop()
+      await rm(stateDirectory, { recursive: true, force: true })
+    }
+  })
+}
+
+test("coordinator startup owns ledger opening before it reenters root shutdown", async () => {
+  const entered = Promise.withResolvers<void>()
+  const released = Promise.withResolvers<void>()
+  let stopping!: Promise<void>
+  let gatewayStops = 0
+  let settled = false
+  const coordinator = createRemoteContextCoordinator({ runtime,
+    stateDirectory: "/unused-startup-ledger", merger: createSnapshotMerger({ local: empty }),
+    gateway: {
+      resolve: async () => { throw new Error("must not resolve after retirement") },
+      stop: async () => { gatewayStops++ },
+    },
+    openOwnershipLedger: async () => {
+      stopping = runtime.dispose().then(() => { settled = true })
+      entered.resolve()
+      await released.promise
+      return { entries: [], replace: async () => {} }
+    },
+  })
+  await entered.promise
+  expect(gatewayStops).toBe(1)
+  expect(settled).toBe(false)
+  released.resolve()
+  await stopping
+  await coordinator.ready()
+  expect(coordinator.ownershipClaims()).toEqual([])
+  await coordinator.stop()
+  expect(gatewayStops).toBe(1)
+})
+
+test("immediate root shutdown settles an admitted sync before readiness resumes", async () => {
+  let collections = 0
+  let gatewayStops = 0
+  const coordinator = createRemoteContextCoordinator({ runtime,
+    merger: createSnapshotMerger({ local: empty }),
+    gateway: {
+      resolve: async () => { throw new Error("must not resolve after retirement") },
+      stop: async () => { gatewayStops++ },
+    },
+    collectFiles: async () => { collections++; return [...transferredFiles] },
+  })
+  const admitted = coordinator.syncContext({
+    directoryName: "workers", directory: "/contexts/workers", contextId: "workers",
+    title: "Workers", host: "dev-brian", terminalId: "fake", fingerprint: "fp-1",
+  })
+  await runtime.dispose()
+  await expect(admitted).resolves.toBeUndefined()
+  expect(collections).toBe(0)
+  expect(gatewayStops).toBe(1)
+  expect(coordinator.ownershipClaims()).toEqual([])
 })

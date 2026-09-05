@@ -1,5 +1,8 @@
 /** Provision and join Tend's daemon implementation on Linux/x64 SSH homes. */
 
+import { Effect } from "effect"
+import type { DaemonScope } from "../runtime/daemon-runtime"
+
 import type {
   SshConnection,
   SshCommandResult,
@@ -1037,6 +1040,7 @@ const homeFromPasswdRecord = (
 }
 
 export const createRemoteDaemonProvisioner = (options: {
+  readonly scope: DaemonScope
   readonly connection: SshConnection
   readonly buildId: string
   readonly bunVersion: string
@@ -1051,7 +1055,10 @@ export const createRemoteDaemonProvisioner = (options: {
 }): RemoteDaemonProvisioner => {
   const sleep = options.sleep ?? Bun.sleep
   let deploying: Promise<RemoteDaemonChannel> | undefined
-  let deploymentDrain: Promise<RemoteDaemonChannel> | undefined
+  type Attempt = {
+    outcome?: { readonly error: unknown } | { readonly channel: RemoteDaemonChannel }
+  }
+  let attempt: Attempt | undefined
   let stopping: Promise<void> | undefined
   let stopped = false
   let retainedMaintenanceFailure: unknown
@@ -2679,12 +2686,41 @@ export const createRemoteDaemonProvisioner = (options: {
     return forwardDaemon(socketPath)
   }
 
+  const scope = options.scope.child(beginShutdown)
+  let stoppingAttempt: Attempt | undefined
+
+  function beginShutdown(): void {
+    if (stopped) return
+    stopped = true
+    stoppingAttempt = attempt
+    if (stopping === undefined) stop()
+    lifetimeAbort.abort(stoppedCancellation)
+  }
+
+  function stop(): Promise<void> {
+    if (stopping !== undefined) return stopping
+    const completion = Promise.withResolvers<void>()
+    stopping = completion.promise
+    void stopping.catch(() => undefined)
+    void scope.close().then(() => {
+      const outcome = stoppingAttempt?.outcome
+      if (
+        outcome !== undefined && "error" in outcome &&
+        !isStoppedCancellation(outcome.error)
+      ) {
+        throw outcome.error
+      }
+    }).then(completion.resolve, completion.reject)
+    return stopping
+  }
+
   return {
     deploy: () => {
-      if (stopped) return Promise.reject(unavailable(options.connection.id))
+      if (!scope.accepting) return Promise.reject(unavailable(options.connection.id))
       if (deploying !== undefined) return deploying
-      const drain = convergeDeployment()
-      const running = drain.catch((error: unknown) => {
+      const current: Attempt = {}
+      const completion = Promise.withResolvers<RemoteDaemonChannel>()
+      const running = completion.promise.catch((error: unknown) => {
         if (isStoppedCancellation(error)) {
           throw unavailable(options.connection.id)
         }
@@ -2699,29 +2735,25 @@ export const createRemoteDaemonProvisioner = (options: {
         }
         throw error
       })
-      deploymentDrain = drain
+      attempt = current
       deploying = running
       const clearDeployment = () => {
         if (deploying === running) deploying = undefined
-        if (deploymentDrain === drain) deploymentDrain = undefined
+        if (attempt === current) attempt = undefined
       }
       void running.then(clearDeployment, clearDeployment)
+      scope.runFork(Effect.uninterruptible(Effect.promise(async () => {
+        try {
+          const channel = await convergeDeployment()
+          current.outcome = { channel }
+          completion.resolve(channel)
+        } catch (error) {
+          current.outcome = { error }
+          completion.reject(error)
+        }
+      })))
       return running
     },
-    stop: () => {
-      if (stopping !== undefined) return stopping
-      stopped = true
-      lifetimeAbort.abort(stoppedCancellation)
-      const drain = deploymentDrain
-      stopping = (async () => {
-        if (drain === undefined) return
-        try {
-          await drain
-        } catch (error) {
-          if (!isStoppedCancellation(error)) throw error
-        }
-      })()
-      return stopping
-    },
+    stop,
   }
 }

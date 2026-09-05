@@ -1,3 +1,4 @@
+import type { DaemonRuntime } from "../runtime/daemon-runtime"
 /**
  * Discovery and the fingerprint (§6): which directories are contexts, and
  * has one changed.
@@ -733,7 +734,12 @@ export const collectContextTransferSnapshotInProcess = async (
                 targets.set(realPath, candidate)
               }
             } catch (error) {
-              if (!isMissingOrLinkCycle(error)) throw error
+              if (
+                !isMissingOrLinkCycle(error) &&
+                (error as NodeJS.ErrnoException)?.code !== "ENOTDIR"
+              ) {
+                throw error
+              }
             }
           }
           if (targets.size !== 1) continue
@@ -1211,7 +1217,7 @@ const decodeSnapshot = (value: unknown): ContextTransferSnapshot => {
  *  remains the stable directory order and every byte still participates. */
 export const fingerprintContextDirectories = async (
   directories: readonly string[],
-  options?: { readonly timeoutMs?: number },
+  options: { readonly runtime: DaemonRuntime; readonly timeoutMs?: number },
 ): Promise<readonly DirectoryFingerprint[]> => {
   if (directories.length === 0) return Object.freeze([])
   const value = await invokeContextDiscoveryWorker(
@@ -1231,17 +1237,19 @@ export const fingerprintContextDirectories = async (
 
 export const collectContextTransferSnapshot = async (
   directory: string,
+  runtime: DaemonRuntime,
 ): Promise<ContextTransferSnapshot> =>
   decodeSnapshot(
-    await invokeContextDiscoveryWorker({ kind: "snapshot", directory }),
+    await invokeContextDiscoveryWorker({ kind: "snapshot", directory }, { runtime }),
   )
 
 export const collectContextTransferFiles = async (
   directory: string,
+  runtime: DaemonRuntime,
 ): Promise<ContextTransferFile[]> => [
-  ...(await collectContextTransferSnapshot(directory)).files,
+  ...(await collectContextTransferSnapshot(directory, runtime)).files,
 ]
 
-export const makeDirectoryFingerprinter = (): DirectoryFingerprinter =>
+export const makeDirectoryFingerprinter = (runtime: DaemonRuntime): DirectoryFingerprinter =>
   async (directory) =>
-    (await fingerprintContextDirectories([directory]))[0]!
+    (await fingerprintContextDirectories([directory], { runtime }))[0]!

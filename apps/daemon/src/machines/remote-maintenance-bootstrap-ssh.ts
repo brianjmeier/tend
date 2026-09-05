@@ -1,6 +1,7 @@
 /** Production SSH adapter for the explicit D037 maintenance bootstrap. */
 
 import { readFile } from "node:fs/promises"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
 
 import {
   decodeLinuxArtifactDescriptor,
@@ -284,15 +285,22 @@ export const bootstrapRemoteOverSsh = async (options: {
   url: string
 }>> => {
   const artifacts = await loadArtifacts(options.artifacts)
-  const pool = createSshConnectionPool({ runner: createBunSshProcessRunner() })
-  const connection = await pool.connection(options.host)
+  const runtime = createDaemonRuntime()
+  const scope = runtime.scope("services")
+  let provisioner: ReturnType<typeof createRemoteDaemonProvisioner> | undefined
+  const pool = createSshConnectionPool({
+    scope,
+    runner: createBunSshProcessRunner(),
+    beforeStop: async () => { await provisioner?.stop().catch(() => undefined) },
+  })
+  scope.own(() => pool.stop())
   const sleep = options.sleep ?? Bun.sleep
   const report = options.report ?? (() => {})
   const fetch = options.fetch ?? globalThis.fetch
   const localSocketPath = `/tmp/tend-bootstrap-${process.pid}-${token().slice(0, 8)}.sock`
-  let provisioner: ReturnType<typeof createRemoteDaemonProvisioner> | undefined
 
   try {
+    const connection = await pool.connection(options.host)
     await connection.ensureMaster()
     const account = await remoteAccount(connection)
     const legacy = createRemoteDaemonPlan({
@@ -377,6 +385,7 @@ export const bootstrapRemoteOverSsh = async (options: {
       enrolled: intent.enrolled,
       convergeLegacy: async () => {
         provisioner = createRemoteDaemonProvisioner({
+          scope,
           connection,
           buildId: TEND_BUILD_ID,
           bunVersion: Bun.version,
@@ -529,7 +538,6 @@ export const bootstrapRemoteOverSsh = async (options: {
     report("phone endpoint: app, session door, and daemon route are ready")
     return { status: "ready", machineId: connection.id, url }
   } finally {
-    await provisioner?.stop().catch(() => undefined)
-    await pool.stop()
+    await runtime.dispose()
   }
 }

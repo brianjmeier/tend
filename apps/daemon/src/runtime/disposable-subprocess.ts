@@ -1,3 +1,4 @@
+import type { DaemonRuntime } from "./daemon-runtime"
 import { Data, Effect } from "effect"
 
 /** A wedged subprocess is a spoken failure with its budget named — never a
@@ -35,7 +36,7 @@ export const useBoundedSubprocess = <A, E>(
       (owned) =>
         Effect.promise(async () => {
           owned.kill()
-          await owned.exited.catch(() => undefined)
+          await owned.exited
         }),
     )
     return yield* use(child)
@@ -46,3 +47,12 @@ export const useBoundedSubprocess = <A, E>(
       Effect.fail(new SubprocessExceededBudget({ timeoutMs })),
     ),
   )
+
+
+/** The post-boot installer has no deadline but shares the daemon's drain. */
+export const startOwnedSubprocess = (runtime: DaemonRuntime, spawn: () => QuietSubprocess): QuietSubprocess => {
+  runtime.checkpoint()
+  const child = spawn()
+  runtime.own(async () => { child.kill(); await child.exited })
+  return child
+}

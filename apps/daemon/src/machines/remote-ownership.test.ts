@@ -92,6 +92,19 @@ test("remote ownership replaces atomically as a private 0600 file", async () => 
   }
 })
 
+test("remote ownership accepts an optional suspended marker without weakening old entries", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-suspended-"))
+  try {
+    const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+    await ledger.replace([{ ...ownership(), suspended: true }])
+    expect((await openRemoteOwnershipLedger({ stateDirectory })).entries).toEqual([
+      { ...ownership(), suspended: true },
+    ])
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
+
 test("a rejected directory sync restores the prior durable ownership generation", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-sync-"))
   try {

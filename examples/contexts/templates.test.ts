@@ -1,3 +1,8 @@
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
+let runtime: DaemonRuntime
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())
 import { sharedUiProbeRootsFor } from "../../apps/daemon/src/contexts/context-view-resolution"
 import { afterEach, describe, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
@@ -6,10 +11,7 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve, sep } from "node:path"
 
 import { buildContextBundle } from "../../apps/daemon/src/contexts/context-build"
-import {
-  buildContextViewModule,
-  sharedUiResolvePlugin,
-} from "../../apps/daemon/src/contexts/context-view"
+import { sharedUiResolvePlugin } from "../../apps/daemon/src/contexts/context-view"
 import { startContextHosting } from "../../apps/daemon/src/contexts/context-hosting"
 import { createSessionHost } from "../../apps/daemon/src/sessions/session-host"
 import { openStateWriter } from "../../apps/daemon/src/state/state-writer"
@@ -35,6 +37,30 @@ const userOnlyActions: Readonly<Record<string, string>> = {
    directory beside this contexts root, the same derivation the view build
    makes (`apps/daemon/src/contexts/context-view.ts`). */
 const sharedUi = join(import.meta.dir, "../ui")
+
+/* Browser tests import CSS as an asset. Bun caches that value even when the
+   daemon compiler later asks for text. A child preserves the real separation
+   between those runtimes, including the compiler's actual stylesheet output. */
+const buildTemplateView = async (viewPath: string): Promise<string> => {
+  const child = Bun.spawn({
+    cmd: [process.execPath, join(import.meta.dir, "../test-support/build-template-view.ts"), viewPath],
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+  try {
+    const [exitCode, output, errors] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ])
+    if (exitCode !== 0) throw new Error(`Template view compilation exited ${exitCode}: ${errors}`)
+    return output
+  } finally {
+    if (child.exitCode === null) child.kill()
+    await child.exited
+  }
+}
 
 const hosted: Array<() => Promise<void>> = []
 afterEach(async () => {
@@ -111,7 +137,7 @@ describe("the copied context templates", () => {
     /* The loops declare seconds-long cadences and defer their first run, so
        hosting these real templates activates them without letting a loop
        reach GitHub or Linear inside this test. */
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -151,7 +177,7 @@ describe("the copied context templates", () => {
         await cp(join(import.meta.dir, id), copiedDirectory, { recursive: true })
         await cp(sharedUi, join(isolated, "ui"), { recursive: true })
         const context = (
-          await buildContextBundle({
+          await buildContextBundle({ runtime,
             entryPath: join(copiedDirectory, "tend.context.ts"),
             directoryName: id,
             stateDirectory,
@@ -162,7 +188,7 @@ describe("the copied context templates", () => {
            exists it must build through the real pipeline. */
         const viewPath = join(copiedDirectory, "tend.view.tsx")
         const view = existsSync(viewPath)
-          ? await buildContextViewModule(viewPath)
+          ? await buildTemplateView(viewPath)
           : null
         const sourceFiles = await Array.fromAsync(
           new Bun.Glob("**/*.{ts,tsx}").scan({

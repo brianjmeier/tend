@@ -304,7 +304,7 @@ test("an unregistered remote context retains machine reconnect and recovery stat
   expect(merger.machineForContext("workers")).toBeUndefined()
 })
 
-test("a retained remote session keeps its context claim until the session leaves", () => {
+test("an ordinarily removed remote context remains a claimant until its retained sessions disappear", () => {
   const local = mutableSource({ revision: 0, contexts: [] })
   const merger = createSnapshotMerger({ local: local.source })
   const remote = merger.machine("brian@dev.internal", "dev-brian")
@@ -325,6 +325,24 @@ test("a retained remote session keeps its context claim until the session leaves
     ],
   })
   remote.unregisterContext("workers")
+  stream.publish({
+    revision: 2,
+    contexts: [
+      {
+        ...context("workers", "Remote workers", "brian@dev.internal"),
+        frame: {
+          kind: "context-unavailable",
+          detail: 'No directory declares "workers" anymore.',
+        },
+        sessions: [
+          {
+            ...context("remote", "Remote", "brian@dev.internal").sessions[0]!,
+            id: "remote-session",
+          },
+        ],
+      },
+    ],
+  })
 
   local.publish({
     revision: 1,
@@ -343,17 +361,68 @@ test("a retained remote session keeps its context claim until the session leaves
 
   expect(merger.contextIsAmbiguous("workers")).toBe(true)
   expect(merger.machineForContext("workers")).toBeUndefined()
-  expect(merger.current().contexts[0]?.sessions.map(({ id }) => id)).toEqual([
-    "local-session",
-  ])
   expect(merger.current().contexts[0]?.frame?.kind).toBe("duplicate-id")
-  expect(merger.current().contexts[0]?.frame?.detail).toBe(
-    'The context "workers" has duplicate declarations.',
-  )
+  expect(merger.machineForSession("remote-session")).toBeUndefined()
 
-  stream.publish({ revision: 2, contexts: [] })
+  stream.publish({ revision: 3, contexts: [] })
   expect(merger.contextIsAmbiguous("workers")).toBe(false)
   expect(merger.machineForContext("workers")).toBe("local")
+})
+
+test("a suspended remote context cannot replace a local profile after stale stream updates", () => {
+  const local = mutableSource({ revision: 0, contexts: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const remote = merger.machine("brian@dev.internal", "dev-brian")
+  remote.registerContext("workers", "Remote workers")
+  const stream = remote.beginStream("daemon", "stream")
+  stream.publish({
+    revision: 1,
+    contexts: [{
+      ...context("workers", "Remote workers", "brian@dev.internal"),
+      draw: { owner: "remote-first" },
+    }],
+  })
+  remote.suspendContext("workers")
+  /* A local source can still fail to build after suspension. The retained
+     remote record stays visible as history but never resumes ownership. */
+  expect(merger.machineForContext("workers")).toBeUndefined()
+  expect(merger.current().contexts[0]).toMatchObject({
+    id: "workers",
+    frame: { kind: "context-unavailable" },
+  })
+  stream.publish({
+    revision: 2,
+    contexts: [{
+      ...context("workers", "Stale before local", "brian@dev.internal"),
+      draw: { owner: "remote-stale-before-local" },
+    }],
+  })
+  expect(merger.machineForContext("workers")).toBeUndefined()
+  local.publish({
+    revision: 1,
+    contexts: [{
+      ...context("workers", "Local workers"),
+      sessions: [],
+      draw: { owner: "local" },
+    }],
+  })
+  stream.publish({
+    revision: 3,
+    contexts: [{
+      ...context("workers", "Stale remote", "brian@dev.internal"),
+      draw: { owner: "remote-stale" },
+    }],
+  })
+
+  expect(merger.contextIsAmbiguous("workers")).toBe(false)
+  expect(merger.machineForContext("workers")).toBe("local")
+  expect(merger.current().contexts[0]).toMatchObject({
+    id: "workers",
+    title: "Local workers",
+    draw: { owner: "local" },
+    sessions: [expect.objectContaining({ id: "workers-session" })],
+  })
+  expect(merger.machineForSession("workers-session")).toBe("brian@dev.internal")
 })
 
 test("a retired local context keeps its sessions while an ssh declaration owns the context", () => {
@@ -764,4 +833,27 @@ test("the inbox merges: remote items wear the reader's marks, a kept local copy 
     ["local-1", false],
   ])
   expect(merger.current().inbox?.unread).toBe(1)
+})
+
+
+test("ordinary removed remote custody conflicts with a distinct remote declaration", () => {
+  const merger = createSnapshotMerger({ local: mutableSource({ revision: 0, contexts: [] }).source })
+  const retained = merger.machine("brian@old.internal", "old")
+  retained.beginStream("old", "stream").publish({
+    revision: 1,
+    contexts: [{
+      ...context("workers", "Old workers", "brian@old.internal"),
+      frame: { kind: "context-unavailable", detail: "The source was removed." },
+    }],
+  })
+  const next = merger.machine("brian@next.internal", "next")
+  next.registerContext("workers", "New workers")
+  expect(merger.contextIsAmbiguous("workers")).toBe(true)
+  expect(merger.machineForContext("workers")).toBeUndefined()
+  expect(merger.machineForSession("workers-session")).toBeUndefined()
+
+  retained.suspendContext("workers")
+  expect(merger.contextIsAmbiguous("workers")).toBe(false)
+  expect(merger.machineForContext("workers")).toBe("brian@next.internal")
+  expect(merger.machineForSession("workers-session")).toBe("brian@old.internal")
 })

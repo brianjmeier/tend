@@ -1,3 +1,4 @@
+import type { DaemonRuntime } from "../runtime/daemon-runtime"
 /**
  * How a context directory's source becomes a running module (§6).
  *
@@ -235,6 +236,7 @@ export const buildContextSourceInProcess = async (
  *  via the globalThis symbol registry both sides share), and an
  *  activation means the top level runs where the activation lives. */
 export const buildContextBundle = async (options: {
+  readonly runtime: DaemonRuntime
   entryPath: string
   directoryName: string
   stateDirectory: string
@@ -247,7 +249,7 @@ export const buildContextBundle = async (options: {
   const answer = await invokeContextDiscoveryWorker({
     kind: "build",
     entryPath: options.entryPath,
-  })
+  }, { runtime: options.runtime })
   if (
     typeof answer !== "object" ||
     answer === null ||

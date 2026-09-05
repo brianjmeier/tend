@@ -33,6 +33,9 @@ export type RemoteSnapshotStream = {
 export type RemoteSnapshotMachine = {
   registerContext(contextId: string, title: string): void
   unregisterContext(contextId: string): void
+  /** Keep a remote context's last-good sessions routable as history while a
+   * local declaration owns its id. Incoming remote snapshots stay masked. */
+  suspendContext(contextId: string): void
   setPending(contextId: string, fingerprint: string | null): void
   setCondition(
     contextId: string,
@@ -80,6 +83,7 @@ type MachineState = {
   readonly declarations: Map<string, string>
   readonly pending: Map<string, string>
   readonly conditions: Map<string, Map<FrameKind, string>>
+  readonly suspended: Set<string>
   snapshot?: WireSnapshot
   generation: number
   latestRevision: number
@@ -253,49 +257,86 @@ export const createSnapshotMerger = (options: {
         continue
       }
       const projected = cloneContext(remote)
+      if (machine.suspended.has(remote.id)) {
+        projected.frame = {
+          kind: "context-unavailable",
+          detail: `The context "${remote.id}" is retained on ${machine.label}.`,
+        }
+      }
       projected.frame = standingFrame(projected.frame, contextFrame(machine))
       contexts.push(projected)
     }
     return contexts
   }
 
-  const isDelegatedLocalSessionHistory = (context: WireContext): boolean =>
-    context.sessions.length > 0 &&
-    context.frame?.kind === "context-unavailable" &&
-    [...machines.values()].some((machine) =>
-      machine.declarations.has(context.id),
-    )
+  /** A stopped context carrying sessions is history only while another
+   * machine actively declares the same id. Without that replacement it is
+   * still the sole, routable owner of its sessions. */
+  const isHistoricalSessionRecord = (
+    machineId: string,
+    context: WireContext,
+  ): boolean => {
+    if (machineId !== "local" && machines.get(machineId)?.suspended.has(context.id)) {
+      return true
+    }
+    if (
+      context.sessions.length === 0 ||
+      context.frame?.kind !== "context-unavailable"
+    ) {
+      return false
+    }
+    if (machineId === "local") {
+      return [...machines.values()].some((machine) =>
+        machine.declarations.has(context.id),
+      )
+    }
+    // A missing remote declaration does not surrender its retained custody.
+    // Only explicit suspension permits another machine to claim this id.
+    return false
+  }
 
   const project = (): WireContext[] => {
     const localContexts = local.contexts.map(cloneContext)
     const remoteContexts = [...machines.values()]
       .sort((left, right) => left.id.localeCompare(right.id))
-      .flatMap(contextsFor)
-    const all = [...localContexts, ...remoteContexts]
-    const byId = new Map<string, WireContext[]>()
-    for (const context of all) {
-      byId.set(context.id, [...(byId.get(context.id) ?? []), context])
+      .flatMap((machine) =>
+        contextsFor(machine).map((context) => ({
+          machineId: machine.id,
+          context,
+        })),
+      )
+    const all = [
+      ...localContexts.map((context) => ({ machineId: "local", context })),
+      ...remoteContexts,
+    ]
+    const byId = new Map<string, typeof all>()
+    for (const candidate of all) {
+      byId.set(candidate.context.id, [
+        ...(byId.get(candidate.context.id) ?? []),
+        candidate,
+      ])
     }
     const projected: WireContext[] = []
     const seen = new Set<string>()
-    for (const context of all) {
+    for (const { context } of all) {
       if (seen.has(context.id)) continue
       seen.add(context.id)
-      const candidates = byId.get(context.id) ?? [context]
+      const candidates = byId.get(context.id)!
       const collision = contextCollisions.get(context.id)
       const declaredCollision = contextMachines(context.id).size > 1
       if (collision === undefined && !declaredCollision) {
-        const claimantSource = isDelegatedLocalSessionHistory(context)
-          ? (remoteContexts.find((candidate) => candidate.id === context.id) ??
-            context)
-          : context
-        const claimant = cloneContext(claimantSource)
+        const claimantSource =
+          candidates.find(
+            (candidate) =>
+              !isHistoricalSessionRecord(candidate.machineId, candidate.context),
+          ) ?? candidates[0]!
+        const claimant = cloneContext(claimantSource.context)
         const sessionIds = new Set(
           claimant.sessions.map((session) => session.id),
         )
         for (const retained of candidates) {
           if (retained === claimantSource) continue
-          for (const session of retained.sessions) {
+          for (const session of retained.context.sessions) {
             if (!sessionIds.has(session.id)) {
               sessionIds.add(session.id)
               claimant.sessions.push({
@@ -314,7 +355,8 @@ export const createSnapshotMerger = (options: {
       }
       const claimant = cloneContext(
         collision?.frozen ??
-          candidates.find((candidate) => candidate.sessions.length > 0) ??
+          candidates.find((candidate) => candidate.context.sessions.length > 0)
+            ?.context ??
           context,
       )
       claimant.frame = standingFrame(claimant.frame, {
@@ -332,7 +374,7 @@ export const createSnapshotMerger = (options: {
       local.contexts.some(
         (context) =>
           context.id === contextId &&
-          !isDelegatedLocalSessionHistory(context),
+          !isHistoricalSessionRecord("local", context),
       )
     ) {
       owners.add("local")
@@ -342,7 +384,9 @@ export const createSnapshotMerger = (options: {
         machine.declarations.has(contextId) ||
         machine.snapshot?.contexts.some(
           (context) =>
-            context.id === contextId && context.sessions.length > 0,
+            context.id === contextId &&
+            context.sessions.length > 0 &&
+            !isHistoricalSessionRecord(machine.id, context),
         )
       ) {
         owners.add(machine.id)
@@ -504,6 +548,7 @@ export const createSnapshotMerger = (options: {
           declarations: new Map(),
           pending: new Map(),
           conditions: new Map(),
+          suspended: new Set(),
           generation: 0,
           latestRevision: -1,
           observedDeclarations: new Set(),
@@ -521,7 +566,8 @@ export const createSnapshotMerger = (options: {
       const state = machine
       return {
         registerContext: (contextId, title) => {
-          if (state.declarations.get(contextId) === title) return
+          const resumed = state.suspended.delete(contextId)
+          if (state.declarations.get(contextId) === title && !resumed) return
           const firstDeclaration = !state.observedDeclarations.has(contextId)
           state.observedDeclarations.add(contextId)
           state.declarations.set(contextId, title)
@@ -531,6 +577,13 @@ export const createSnapshotMerger = (options: {
           const removed = state.declarations.delete(contextId)
           const clearedPending = state.pending.delete(contextId)
           if (removed || clearedPending) publishIfChanged()
+        },
+        suspendContext: (contextId) => {
+          const removed = state.declarations.delete(contextId)
+          const clearedPending = state.pending.delete(contextId)
+          if (state.suspended.has(contextId) && !removed && !clearedPending) return
+          state.suspended.add(contextId)
+          publishIfChanged()
         },
         setPending: (contextId, fingerprint) => {
           if (fingerprint === null) {

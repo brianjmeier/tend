@@ -1,3 +1,8 @@
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+let runtime: DaemonRuntime
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())
 import { describe, expect, test } from "bun:test"
 import {
   chmod,
@@ -151,7 +156,7 @@ const createRecoverableHostedStage = async (input: {
     force: true,
   })
   const writer = await openStateWriter({ stateDirectory: input.stateDirectory })
-  const controller = startRemoteHostingController({
+  const controller = startRemoteHostingController({ runtime,
     stateDirectory: input.stateDirectory,
     contextsRoot: input.contextsRoot,
     machineId: "brian@dev.internal",
@@ -459,7 +464,7 @@ describe("remote durable-state migration", () => {
 
       await rename(world.legacy, retiredLegacy)
       const writer = await openStateWriter({ stateDirectory: target })
-      const hosted = startRemoteHostingController({
+      const hosted = startRemoteHostingController({ runtime,
         stateDirectory: target,
         contextsRoot: join(target, "contexts"),
         machineId: "brian@dev.internal",

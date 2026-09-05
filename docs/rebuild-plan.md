@@ -1202,8 +1202,10 @@ Remote ownership ends through the same internal hosting protocol that creates
 it. When a discovered directory disappears, changes id, or resolves to a
 different canonical machine, the reading daemon syncs and activates a
 tombstone on the old host before it forgets that declaration or activates the
-replacement. An unreachable old host keeps the retirement pending under
-`reconnecting`; calls do not fall through to the local daemon. A removed remote
+replacement, except for the explicit same-ID SSH-to-local suspension rule
+below. An unreachable old host keeps ordinary retirement pending under
+`reconnecting`; that rule alone permits local activation without remote RPC.
+A removed remote
 context remains visible only while its retained sessions still exist, keeps
 the owning machine's `reconnecting` frame while unreachable, then leaves the
 merged canvas. Reconciliation starts every independently removed source
@@ -1227,6 +1229,15 @@ collides with a remote declaration and routes nowhere. Once the handoff is
 committed locally, an ambiguous remote failure does not resurrect the local
 activation: the next pass retries the remote handoff, preventing local and
 remote generations from becoming live together.
+
+A same-ID SSH-to-local declaration change while the remote machine is
+unavailable persists suspended remote custody before local activation. Suspension
+does not retire or release the remote controller, call the remote host, or alter
+its terminal sessions. Later remote snapshots remain session history rather
+than authority for the selected local draw/actions; session-targeted operations
+continue through their recorded machine. A later local-to-SSH selection retires
+the local controller and resumes remote authority through the ordinary authored
+SSH path. Genuine duplicate declarations and session IDs remain fail-closed.
 
 Confirmed remote ownership is durable reading-daemon state, not an inference
 from the latest discovery pass. A bounded versioned ledger lives as a mode-0600
@@ -1341,7 +1352,11 @@ complete aggregate finishes.
   permission for a loop to auto-spawn.
 - **Where Effect lives.** Inside the daemon, where concurrency, typed
   failure, resources and streams are real; plain TypeScript for plain
-  data. The authoring surface never sees it.
+  data. The authoring surface never sees it. The
+  [2026-09-05 runtime decision](adr/2026-09-05-daemon-effect-runtime.md)
+  selects one daemon-owned runtime with scoped feature lifetimes and joined
+  foreign-resource cleanup. EFF-02–05 complete that adoption; the supervisor
+  proof alone does not establish the common runtime.
 - **Context identity is declared, not located.** Moving or renaming a
   directory changes nothing; changing the declared id removes one context
   and adds another.

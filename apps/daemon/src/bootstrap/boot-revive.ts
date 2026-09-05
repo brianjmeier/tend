@@ -16,6 +16,7 @@
  * daemon stopping mid-sweep ends the sweep between items.
  */
 
+import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { StateDocument } from "../state/state-document"
 
 export const BOOT_REVIVE_CONCURRENCY = 2
@@ -84,4 +85,15 @@ export const reviveRestedByDaemon = async ({
     Array.from({ length: Math.max(1, concurrency) }, () => lane()),
   )
   return { attempted, failed }
+}
+
+export const startBootRevive = (
+  runtime: DaemonRuntime,
+  options: Omit<Parameters<typeof reviveRestedByDaemon>[0], "stopped">,
+) => {
+  runtime.checkpoint()
+  let stopping = false
+  const running = reviveRestedByDaemon({ ...options, stopped: () => stopping })
+  runtime.own(() => { stopping = true; return running.then(() => undefined) })
+  return running
 }

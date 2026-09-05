@@ -132,3 +132,26 @@ describe("the boot revive sweep", () => {
     expect(result).toEqual({ attempted: [], failed: [] })
   })
 })
+
+test("runtime shutdown joins an admitted revive and refuses the remaining sweep", async () => {
+  const { createDaemonRuntime } = await import("../runtime/daemon-runtime")
+  const { startBootRevive } = await import("./boot-revive")
+  const runtime = createDaemonRuntime()
+  const entered = Promise.withResolvers<void>()
+  const released = Promise.withResolvers<void>()
+  const seen: string[] = []
+  const sweep = startBootRevive(runtime, {
+    document: documentWith([conversation("a", { restedByDaemon: true }), conversation("b", { restedByDaemon: true })]),
+    concurrency: 1, gapMs: 0,
+    revive: async (id) => { seen.push(id); entered.resolve(); await released.promise },
+  })
+  await entered.promise
+  let stopped = false
+  const stopping = runtime.dispose().then(() => { stopped = true })
+  await Promise.resolve()
+  expect(stopped).toBe(false)
+  released.resolve()
+  await stopping
+  expect((await sweep).attempted).toEqual(["a"])
+  expect(seen).toEqual(["a"])
+})

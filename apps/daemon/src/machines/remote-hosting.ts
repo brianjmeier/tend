@@ -18,6 +18,9 @@ import {
 import { constants } from "node:fs"
 import { join } from "node:path"
 
+import { Effect, Queue } from "effect"
+import type { DaemonRuntime } from "../runtime/daemon-runtime"
+
 import type { ContextHost } from "../contexts/context-hosting"
 import { digestContextTransferBytes } from "../contexts/context-transfer"
 import type { StateWriter } from "../state/state-writer"
@@ -359,6 +362,7 @@ const readManifest = async (
 }
 
 export const startRemoteHostingController = (options: {
+  runtime: DaemonRuntime
   stateDirectory: string
   contextsRoot: string
   machineId: string
@@ -368,18 +372,21 @@ export const startRemoteHostingController = (options: {
 }): RemoteHostingController => {
   const uid = options.uid ?? process.getuid?.() ?? 0
   const stagingRoot = join(options.stateDirectory, "hosted-staging")
-  let tail: Promise<void> = Promise.resolve()
-  let accepting = true
-  let stopping: Promise<void> | undefined
+  type Request = { execute(): Promise<void> } | "stop"
+  const requests = options.runtime.runSync(Queue.unbounded<Request>())
+  const scope = options.runtime.scope("services").child(beginShutdown)
   const serialized = <Result>(operation: () => Promise<Result>): Promise<Result> => {
-    if (!accepting) return Promise.reject(refused())
-    const previous = tail
-    const result = Promise.all([ready(), previous]).then(operation)
-    tail = result.then(
-      () => undefined,
-      () => undefined,
-    )
-    return result
+    if (!scope.accepting) return Promise.reject(refused())
+    ready()
+    const reply = Promise.withResolvers<Result>()
+    void reply.promise.catch(() => undefined)
+    Queue.unsafeOffer(requests, { execute: async () => {
+      try {
+        await recovery
+        reply.resolve(await operation())
+      } catch (error) { reply.reject(error) }
+    } })
+    return reply.promise
   }
 
   const locations = (contextId: string) => {
@@ -721,7 +728,32 @@ export const startRemoteHostingController = (options: {
   }
 
   let recovery: Promise<void> | undefined
-  const ready = (): Promise<void> => (recovery ??= recover())
+  const ready = (): Promise<void> => {
+    if (recovery !== undefined) return recovery
+    const completion = Promise.withResolvers<void>()
+    recovery = completion.promise
+    void recovery.catch(() => undefined)
+    Queue.unsafeOffer(requests, { execute: async () => {
+      try { await recover(); completion.resolve() }
+      catch (error) { completion.reject(error) }
+    } })
+    return recovery
+  }
+
+  // Register the protected producer before recovery or any filesystem call.
+  scope.runFork(Effect.gen(function*() {
+    for (;;) {
+      const request = yield* Queue.take(requests)
+      if (request === "stop") return
+      yield* Effect.promise(() => request.execute())
+    }
+  }).pipe(Effect.uninterruptible, Effect.ensuring(Queue.shutdown(requests))))
+  scope.own(() => recovery!)
+
+  function beginShutdown(): void {
+    ready()
+    Queue.unsafeOffer(requests, "stop")
+  }
 
   const sync = (
     input: HostSyncInput,
@@ -1131,12 +1163,9 @@ export const startRemoteHostingController = (options: {
       }
     })
 
-  const stop = (): Promise<void> => {
-    if (stopping !== undefined) return stopping
-    accepting = false
-    stopping = Promise.all([ready(), tail]).then(() => undefined)
-    return stopping
-  }
+  // The scope memoizes its closing Promise before running the admission
+  // callback, so explicit and root-driven stops observe the same one.
+  const stop = (): Promise<void> => scope.close()
 
   return { ready, sync, activate, stop }
 }

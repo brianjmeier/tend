@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -8,6 +9,10 @@ import type { ContextRecord, StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { makeTendHandle } from "../sessions/tend-handle"
 import type { ContextProps, Tend } from "../../../../packages/tend/src/index"
+
+let runtime: DaemonRuntime
+beforeEach(() => { runtime = createDaemonRuntime() })
+afterEach(() => runtime.dispose())
 
 const bareContext = (id: string): ContextRecord => ({
   id,
@@ -70,11 +75,27 @@ const fireNext = async (
 }
 
 describe("startLoopHost", () => {
+  test("a deferred first turn is inert when root shutdown has already closed admission", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    let release!: () => void
+    runtime.own(() => new Promise<void>(resolve => { release = resolve }))
+    let runs = 0
+    const host = startLoopHost({ scope: runtime.scope("hosting"), contextId: "c", everyMs: 100,
+      run: () => { runs++ }, handle, writer, contextProps: props, deferFirstRun: true,
+    })
+    const disposal = runtime.dispose()
+    expect(() => host.start()).not.toThrow()
+    await host.settled()
+    expect(runs).toBe(0)
+    release()
+    await disposal
+    await writer.close()
+  })
   test("a deferred host schedules its first turn only when publication releases it", async () => {
     const { writer, handle, props } = await openLoopWorld()
     let runs = 0
     const { timers, scheduled } = fakeTimers()
-    const host = startLoopHost({
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
       contextId: "c",
       everyMs: 30_000,
       run: async () => {
@@ -102,7 +123,7 @@ describe("startLoopHost", () => {
     const { timers: backingTimers, scheduled } = fakeTimers()
     let scheduleAttempts = 0
     let runs = 0
-    const host = startLoopHost({
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
       contextId: "c",
       everyMs: 1,
       run: async () => {
@@ -144,7 +165,7 @@ describe("startLoopHost", () => {
   test("stop cancels scheduler recovery without a retry spin", async () => {
     const { writer, handle, props } = await openLoopWorld()
     let scheduleAttempts = 0
-    const host = startLoopHost({
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
       contextId: "c",
       everyMs: 1,
       run: async () => {},
@@ -174,7 +195,7 @@ describe("startLoopHost", () => {
     const { writer, handle, props } = await openLoopWorld()
     let runs = 0
     const { timers } = fakeTimers()
-    const host = startLoopHost({
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
       contextId: "c",
       everyMs: 30_000,
       run: async (tend: Tend) => {
@@ -197,7 +218,7 @@ describe("startLoopHost", () => {
     const { writer, handle, props } = await openLoopWorld()
     let runs = 0
     const { timers, scheduled } = fakeTimers()
-    const host = startLoopHost({
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
       contextId: "c",
       everyMs: 30_000,
       run: async () => {
@@ -223,7 +244,7 @@ describe("startLoopHost", () => {
     const { writer, handle, props } = await openLoopWorld()
     let shouldFail = true
     const { timers, scheduled } = fakeTimers()
-    const host = startLoopHost({
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
       contextId: "c",
       everyMs: 30_000,
       run: async () => {
@@ -259,7 +280,7 @@ describe("startLoopHost", () => {
   test("an every above the five-minute cap is its own cap", async () => {
     const { writer, handle, props } = await openLoopWorld()
     const { timers, scheduled } = fakeTimers()
-    const host = startLoopHost({
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
       contextId: "c",
       everyMs: 600_000,
       run: async () => {
@@ -280,7 +301,7 @@ describe("startLoopHost", () => {
     const { writer, handle, props } = await openLoopWorld()
     let release: (() => void) | undefined
     const { timers, scheduled } = fakeTimers()
-    const host = startLoopHost({
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
       contextId: "c",
       everyMs: 30_000,
       run: () =>
@@ -312,7 +333,7 @@ describe("startLoopHost", () => {
     }))
     let shouldFail = true
     const { timers, scheduled } = fakeTimers()
-    const host = startLoopHost({
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
       contextId: "c",
       everyMs: 30_000,
       run: async () => {
@@ -340,7 +361,7 @@ describe("startLoopHost", () => {
   test("a healthy pass writes no snapshot churn — the revision stands still", async () => {
     const { writer, handle, props } = await openLoopWorld()
     const { timers, scheduled } = fakeTimers()
-    const host = startLoopHost({
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
       contextId: "c",
       everyMs: 30_000,
       run: async () => {},
@@ -357,7 +378,7 @@ describe("startLoopHost", () => {
     await writer.close()
   })
 
-  test("stop before a queued failure narration commits leaves no loop condition", async () => {
+  test.each(["run", "scheduler"])("stop joins queued %s failure narration and fences its commit", async (failureAt) => {
     const { writer, handle, props } = await openLoopWorld()
     let releaseWrite!: () => void
     let narrationEntered!: () => void
@@ -381,20 +402,23 @@ describe("startLoopHost", () => {
         block(() => writer.writeIfChanged(update)),
     }
     const { timers } = fakeTimers()
-    const host = startLoopHost({
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
       contextId: "c",
       everyMs: 30_000,
       run: async () => {
-        throw new Error("obsolete failure")
+        if (failureAt === "run") throw new Error("obsolete failure")
       },
       handle,
       writer: blockedWriter,
       contextProps: props,
-      timers,
+      timers: failureAt === "run" ? timers : { ...timers, setTimeout: () => { throw new Error("scheduler failed") } },
     })
 
     await entered
-    const stopping = host.stop()
+    let stopped = false
+    const stopping = host.stop().then(() => { stopped = true })
+    await Bun.sleep(0)
+    expect(stopped).toBe(false)
     releaseWrite()
     await stopping
 
@@ -406,7 +430,7 @@ describe("startLoopHost", () => {
     const { writer, handle } = await openLoopWorld()
     let seen: ContextProps | undefined
     const { timers } = fakeTimers()
-    const host = startLoopHost({
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
       contextId: "c",
       everyMs: 30_000,
       run: async (_tend: Tend, ctx: ContextProps) => {

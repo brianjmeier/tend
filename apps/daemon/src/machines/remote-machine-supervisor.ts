@@ -1,5 +1,8 @@
 /** One lifecycle owner for a canonical remote machine. */
 
+import { Cause, Effect, Either, Exit, Option, Queue } from "effect"
+
+import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import {
   DaemonStreamCleanupError,
   type DaemonChannelClient,
@@ -9,62 +12,24 @@ import { convergenceBackoff } from "../runtime/backoff-schedules"
 import type { RemoteSnapshotMachine } from "../state/snapshot-merge"
 import type { WireSnapshot } from "../state/state-document"
 
-type Attempt = {
+type AttemptResult =
+  | { readonly client: DaemonChannelClient | undefined }
+  | { readonly error: unknown }
+
+type Request = {
   readonly promise: Promise<DaemonChannelClient | undefined>
-  observed: boolean
-  settled: boolean
-  resolve(client: DaemonChannelClient | undefined): void
-  reject(error: unknown): void
+  complete(result: AttemptResult): void
 }
 
-const createAttempt = (observed: boolean): Attempt => {
-  let resolvePromise!: (client: DaemonChannelClient | undefined) => void
-  let rejectPromise!: (error: unknown) => void
-  const promise = new Promise<DaemonChannelClient | undefined>(
-    (resolve, reject) => {
-      resolvePromise = resolve
-      rejectPromise = reject
-    },
-  )
+// Only public callers need a Promise. Automatic attempts have no result waiter.
+const createRequest = (): Request => {
+  const { promise, resolve, reject } = Promise.withResolvers<DaemonChannelClient | undefined>()
   void promise.catch(() => undefined)
-  const attempt: Attempt = {
+  return {
     promise,
-    observed,
-    settled: false,
-    resolve: (client) => {
-      if (attempt.settled) return
-      attempt.settled = true
-      resolvePromise(client)
-    },
-    reject: (error) => {
-      if (attempt.settled) return
-      attempt.settled = true
-      rejectPromise(error)
-    },
+    complete: (result) => "error" in result ? reject(result.error) : resolve(result.client),
   }
-  return attempt
 }
-
-const defaultWait = (
-  milliseconds: number,
-  signal: AbortSignal,
-): Promise<void> =>
-  new Promise<void>((resolve) => {
-    if (signal.aborted) {
-      resolve()
-      return
-    }
-    const finish = () => {
-      clearTimeout(timer)
-      signal.removeEventListener("abort", finish)
-      resolve()
-    }
-    const timer = setTimeout(finish, milliseconds)
-    signal.addEventListener("abort", finish, { once: true })
-  })
-
-const isUnavailable = (machineId: string, error: unknown): boolean =>
-  isMachineUnavailable(error, machineId)
 
 export type RemoteMachineSupervisor = {
   currentClient(): DaemonChannelClient | undefined
@@ -73,6 +38,7 @@ export type RemoteMachineSupervisor = {
 }
 
 export const createRemoteMachineSupervisor = (options: {
+  readonly runtime: DaemonRuntime
   readonly machine: {
     readonly id: string
     deployDaemon(): Promise<DaemonChannelClient>
@@ -88,223 +54,215 @@ export const createRemoteMachineSupervisor = (options: {
     signal: AbortSignal,
   ) => Promise<void>
 }): RemoteMachineSupervisor => {
-  const wait = options.wait ?? defaultWait
-  const lifecycleAbort = new AbortController()
+  const requests = options.runtime.runSync(Queue.sliding<Request>(1))
+  let requested: Request | undefined
+  let deploying = false
   let adoptedClient: DaemonChannelClient | undefined
-  let action: "converge" | "stream" | undefined
-  let currentAttempt: Attempt | undefined
-  let pendingAttempt: Attempt | undefined
   let parked:
     | { readonly error: unknown; observed: boolean; readonly cleanup: boolean }
     | undefined
-  let backoffAbort: AbortController | undefined
+  let abortStream: (() => void) | undefined
+  let abortWait: (() => void) | undefined
   let failedOpens = 0
   const backoff = convergenceBackoff()
-  let wakeLifecycle: (() => void) | undefined
   let stopped = false
   let stopping: Promise<void> | undefined
   let cleanupFailure: unknown
 
-  const wake = (): void => {
-    const release = wakeLifecycle
-    wakeLifecycle = undefined
-    release?.()
+  const completeRequest = (result: AttemptResult): void => {
+    const request = requested
+    requested = undefined
+    request?.complete(result)
   }
 
-  const awaitWake = (): Promise<void> =>
-    new Promise<void>((resolve) => {
-      wakeLifecycle = resolve
-      if (stopped || action !== undefined) wake()
+  // Settle at the public Promise boundary before admitting automatic work.
+  const deliver = (result: AttemptResult) => requested === undefined
+    ? Effect.void
+    : Effect.promise(async () => { completeRequest(result) })
+
+  // Foreign promises may ignore cancellation. Interruption aborts their resource
+  // and joins its actual completion before the owning fiber can finish.
+  const owned = <A>(
+    start: (signal: AbortSignal) => Promise<A>,
+    install?: (abort: (() => void) | undefined) => void,
+    onInterruptedFailure?: (error: unknown) => void,
+  ): Effect.Effect<A, unknown> => Effect.async<A, unknown>((resume) => {
+    const controller = new AbortController()
+    install?.(() => controller.abort())
+    let running: Promise<A>
+    try {
+      running = start(controller.signal)
+    } catch (error) {
+      install?.(undefined)
+      resume(Effect.fail(error))
+      return
+    }
+    void running.then(
+      (value) => { install?.(undefined); resume(Effect.succeed(value)) },
+      (error: unknown) => { install?.(undefined); resume(Effect.fail(error)) },
+    )
+    return Effect.promise(async () => {
+      controller.abort()
+      try {
+        await running
+      } catch (error) {
+        onInterruptedFailure?.(error)
+      } finally {
+        install?.(undefined)
+      }
     })
+  })
 
   const reconnecting = (): void => {
-    if (!stopped && !lifecycleAbort.signal.aborted) {
-      options.snapshots.setState("reconnecting")
-    }
+    if (!stopped) options.snapshots.setState("reconnecting")
   }
 
-  const pause = async (): Promise<void> => {
-    const controller = new AbortController()
-    backoffAbort = controller
-    try {
-      await wait(backoff.peek(), controller.signal)
-      if (!controller.signal.aborted) {
-        backoff.commit()
+  const pause = options.wait === undefined
+    ? Effect.suspend(() => Effect.sleep(backoff.peek()).pipe(
+      Effect.tap(() => Effect.sync(() => backoff.commit())),
+    ))
+    : Effect.suspend(() => owned(async (signal) => {
+      try {
+        await options.wait!(backoff.peek(), signal)
+        if (!signal.aborted) backoff.commit()
+      } catch (error) {
+        if (!signal.aborted) throw error
       }
-    } catch (error) {
-      if (!controller.signal.aborted) throw error
-    } finally {
-      if (backoffAbort === controller) backoffAbort = undefined
-    }
-  }
+    }, (abort) => { abortWait = abort }))
 
-  /** Preserve a failure for the caller that asked, then decide the loop's
-   *  next move. A cleanup failure parks the machine for good: the remote
-   *  holder's state is unknown and only an explicit connect may re-prove it.
-   *  Any other failure keeps converging after the backoff — a tunnel that
-   *  rejected once is the usual case, and autossh would not give up on it.
-   *  Returns whether the loop should pause before its next attempt. */
-  const park = (error: unknown, attempt: Attempt): boolean => {
+  const nextRequest = Effect.gen(function*() {
+    for (;;) {
+      const request = yield* Queue.take(requests)
+      if (request === requested) return
+    }
+  })
+
+  const retry = Effect.gen(function*() {
+    const queued = yield* Queue.poll(requests)
+    if (Option.isSome(queued) && queued.value === requested) return
+    // A request interrupts the scoped wait, including its foreign cleanup.
+    yield* Effect.raceFirst(nextRequest, pause)
+  })
+
+  /** Unknown cleanup custody parks permanently, including explicit connects. */
+  const park = (error: unknown): void => {
     adoptedClient = undefined
     reconnecting()
-    attempt.reject(error)
     const cleanup = error instanceof DaemonStreamCleanupError
-    parked = { error, observed: attempt.observed, cleanup }
-    if (cleanup) {
-      cleanupFailure = error
-      action = undefined
-      return false
-    }
-    action = "converge"
-    return true
+    parked = { error, observed: requested !== undefined, cleanup }
+    if (cleanup) cleanupFailure = error
   }
 
-  const converge = async (attempt: Attempt): Promise<boolean> => {
-    let client: DaemonChannelClient
-    try {
-      client = await options.machine.deployDaemon()
-    } catch (error) {
-      if (stopped) {
-        attempt.resolve(undefined)
-        return false
+  const converge = Effect.gen(function*() {
+    deploying = true
+    const deployed = yield* Effect.either(owned(() => options.machine.deployDaemon())).pipe(
+      Effect.ensuring(Effect.sync(() => { deploying = false })),
+    )
+    if (stopped) return
+    if (Either.isLeft(deployed)) {
+      if (isMachineUnavailable(deployed.left, options.machine.id)) {
+        reconnecting()
+        yield* deliver({ client: undefined })
+      } else {
+        park(deployed.left)
+        yield* deliver({ error: deployed.left })
       }
-      if (!isUnavailable(options.machine.id, error)) {
-        return park(error, attempt)
-      }
-      reconnecting()
-      attempt.resolve(undefined)
-      action = "converge"
-      return true
+      return
     }
-    if (stopped) {
-      attempt.resolve(undefined)
-      return false
-    }
-    adoptedClient = client
+    adoptedClient = deployed.right
     parked = undefined
     failedOpens = 0
     backoff.reset()
-    attempt.resolve(client)
-    action = "stream"
-    return false
-  }
+    yield* deliver({ client: deployed.right })
+  })
 
-  const stream = async (attempt: Attempt): Promise<boolean> => {
+  const stream = Effect.gen(function*() {
     const client = adoptedClient
-    if (client === undefined) {
-      attempt.resolve(undefined)
-      action = "converge"
-      return false
-    }
+    if (client === undefined) return
     let opened = false
     let publisher: ReturnType<RemoteSnapshotMachine["beginStream"]> | undefined
-    try {
-      await client.readSnapshots({
-        signal: lifecycleAbort.signal,
-        onOpen: ({ daemonInstanceId, streamId }) => {
-          if (stopped || lifecycleAbort.signal.aborted) return
-          opened = true
-          failedOpens = 0
-          backoff.reset()
-          publisher = options.snapshots.beginStream(daemonInstanceId, streamId)
-        },
-        onSnapshot: async (snapshot) => {
-          if (stopped || lifecycleAbort.signal.aborted) return
-          const activePublisher = publisher
-          if (activePublisher === undefined) {
-            throw new MachineUnavailable({ machineId: options.machine.id })
-          }
-          const afterPublish = await options.prepareSnapshot(
-            client,
-            snapshot,
-            lifecycleAbort.signal,
-          )
-          if (stopped || lifecycleAbort.signal.aborted) return
-          activePublisher.publish(snapshot)
-          afterPublish?.()
-        },
-        onClosed: reconnecting,
-      })
-    } catch (error) {
-      if (error instanceof DaemonStreamCleanupError) {
-        park(error, attempt)
-        return false
-      }
-    } finally {
-      publisher = undefined
+    const result = yield* Effect.either(owned((signal) => client.readSnapshots({
+      signal,
+      onOpen: ({ daemonInstanceId, streamId }) => {
+        if (stopped || signal.aborted) return
+        opened = true
+        failedOpens = 0
+        backoff.reset()
+        publisher = options.snapshots.beginStream(daemonInstanceId, streamId)
+      },
+      onSnapshot: async (snapshot) => {
+        if (stopped || signal.aborted) return
+        const activePublisher = publisher
+        if (activePublisher === undefined) {
+          throw new MachineUnavailable({ machineId: options.machine.id })
+        }
+        const afterPublish = await options.prepareSnapshot(client, snapshot, signal)
+        if (stopped || signal.aborted) return
+        activePublisher.publish(snapshot)
+        afterPublish?.()
+      },
+      onClosed: reconnecting,
+    }), (abort) => { abortStream = abort }, (error) => {
+      if (error instanceof DaemonStreamCleanupError) cleanupFailure = error
+    }))
+    publisher = undefined
+    if (Either.isLeft(result) && result.left instanceof DaemonStreamCleanupError) {
+      park(result.left)
+      return
     }
-    if (stopped) {
-      attempt.resolve(undefined)
-      return false
-    }
+    if (stopped) return
     reconnecting()
     if (!opened) failedOpens += 1
-    action = failedOpens >= 3 ? "converge" : "stream"
-    // Stream attempts are lifecycle-internal; connect already returns adoptedClient.
-    attempt.resolve(client)
-    return true
+  })
+
+  const closeAdmission = () => {
+    stopped = true
+    abortStream?.()
+    abortWait?.()
+    completeRequest({ client: undefined })
   }
 
-  const lifecycle = (async () => {
+  const lifecycle = options.runtime.runFork(Effect.gen(function*() {
+    yield* nextRequest
     while (!stopped) {
-      if (action === undefined) {
-        await awaitWake()
+      const needsDeployment = adoptedClient === undefined || failedOpens >= 3
+      yield* (needsDeployment ? converge : stream).pipe(
+        Effect.catchAllCause((cause) => {
+          if (Cause.isInterruptedOnly(cause)) return Effect.failCause(cause)
+          return Effect.gen(function*() {
+            if (stopped) return
+            const error = Cause.squash(cause)
+            park(error)
+            yield* deliver({ error })
+          })
+        }),
+      )
+      if (stopped) break
+      if (parked?.cleanup) {
+        yield* Effect.never
+      } else if (needsDeployment && adoptedClient !== undefined) {
+        // Successful deployment flows directly into its first stream.
         continue
-      }
-      const attempt = pendingAttempt ?? createAttempt(false)
-      pendingAttempt = undefined
-      currentAttempt = attempt
-      const nextAction = action
-      let shouldPause = false
-      try {
-        shouldPause =
-          nextAction === "converge"
-            ? await converge(attempt)
-            : await stream(attempt)
-      } catch (error) {
-        if (stopped) attempt.resolve(undefined)
-        else shouldPause = park(error, attempt)
-      } finally {
-        if (currentAttempt === attempt) currentAttempt = undefined
-      }
-      if (shouldPause && !stopped && pendingAttempt === undefined) {
-        try {
-          await pause()
-        } catch (error) {
-          /* The wait itself failed: no timer to lean on, so this one parks
-             outright rather than spinning through convergence unpaused. */
-          if (!stopped) {
-            park(error, createAttempt(false))
-            action = undefined
-          }
+      } else {
+        const paused = yield* Effect.either(retry)
+        if (Either.isLeft(paused) && !stopped) {
+          park(paused.left)
+          yield* deliver({ error: paused.left })
+          yield* nextRequest
         }
       }
     }
-  })().finally(() => {
+  }).pipe(Effect.ensuring(Effect.zipRight(Effect.sync(() => {
+    stopped = true
     adoptedClient = undefined
-    action = undefined
     parked = undefined
-    backoffAbort = undefined
-    currentAttempt?.resolve(undefined)
-    pendingAttempt?.resolve(undefined)
-    currentAttempt = undefined
-    pendingAttempt = undefined
-    wakeLifecycle = undefined
-  })
-
-  const requestConvergence = (): Promise<DaemonChannelClient | undefined> => {
-    if (currentAttempt !== undefined && !currentAttempt.settled) {
-      currentAttempt.observed = true
-      return currentAttempt.promise
-    }
-    if (pendingAttempt !== undefined) return pendingAttempt.promise
-    const attempt = createAttempt(true)
-    pendingAttempt = attempt
-    action = "converge"
-    backoffAbort?.abort()
-    wake()
-    return attempt.promise
-  }
+    abortStream = undefined
+    abortWait = undefined
+    completeRequest({ client: undefined })
+  }), Queue.shutdown(requests))),
+    Effect.ensuring(Effect.suspend(() => cleanupFailure === undefined
+      ? Effect.void : Effect.die(cleanupFailure))),
+  ), closeAdmission)
 
   return {
     currentClient: () => adoptedClient,
@@ -318,20 +276,24 @@ export const createRemoteMachineSupervisor = (options: {
         }
         parked = undefined
       }
-      return requestConvergence()
+      if (requested !== undefined) return requested.promise
+      const request = createRequest()
+      requested = request
+      if (!deploying) {
+        // Foreign adapters retain the existing synchronous abort notification.
+        Queue.unsafeOffer(requests, request)
+        abortWait?.()
+      }
+      return request.promise
     },
     stop: () => {
       if (stopping !== undefined) return stopping
-      stopped = true
-      lifecycleAbort.abort()
-      backoffAbort?.abort()
-      currentAttempt?.resolve(undefined)
-      pendingAttempt?.resolve(undefined)
-      wake()
-      stopping = lifecycle.then(() => {
-        const failure = cleanupFailure
-        cleanupFailure = undefined
-        if (failure !== undefined) throw failure
+      closeAdmission()
+      stopping = lifecycle.interrupt().then((exit) => {
+        if (Exit.isFailure(exit) && !Cause.isInterruptedOnly(exit.cause)) {
+          throw Cause.squash(exit.cause)
+        }
+        if (cleanupFailure !== undefined) throw cleanupFailure
       })
       return stopping
     },

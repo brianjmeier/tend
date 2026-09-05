@@ -10,6 +10,8 @@
  * it when discovery lands.
  */
 
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createInboxHost } from "../sessions/inbox"
 import { noteRecentModel } from "../sessions/composer-recents"
 import { backfillSessionClocks } from "../sessions/session-clocks"
@@ -36,10 +38,8 @@ import {
   createDaemonShutdown,
   createPublishedEndpointOwner,
   isDaemonStartupInterrupted,
-  stopDaemonLifecycle,
-  stopRemoteHostingStack,
 } from "./daemon-sidecar-lifecycle"
-import { reviveRestedByDaemon } from "./boot-revive"
+import { startBootRevive } from "./boot-revive"
 import { startDaemonServer } from "../transport/daemon-server"
 import { createDaemonSnapshotProjections } from "../state/daemon-snapshot-projections"
 import {
@@ -184,28 +184,9 @@ const stateDirectory = (() => {
 const lockEndpoint = createPublishedEndpointOwner(lockPath)
 const socketEndpoint = createPublishedEndpointOwner(socketPath)
 
-const startupShutdown = new AbortController()
+const runtime = createDaemonRuntime()
 const shutdown = createDaemonShutdown({
-  stopOwners: async () => {
-    startupShutdown.abort()
-    try {
-      const booted = await boot
-      await stopDaemonLifecycle({
-        server: booted.server,
-        gateway: booted.gateway,
-        machineEndpoint: booted.machineEndpoint,
-        remoteContexts: booted.remoteContexts,
-        remoteHosting: booted.remoteHosting,
-        hosting: booted.hosting,
-        sessions: booted.sessions,
-        conversations: booted.conversations,
-        mergedSnapshots: booted.mergedSnapshots,
-        writer: booted.writer,
-      })
-    } catch (error) {
-      if (!isDaemonStartupInterrupted(error)) throw error
-    }
-  },
+  stopOwners: runtime.dispose,
   removeLock: lockEndpoint.removeIfOwned,
   removeSocket: socketEndpoint.removeIfOwned,
   report: (error) =>
@@ -219,6 +200,7 @@ process.once("SIGINT", () => {
   void shutdown()
 })
 watchSupervisingProcess({
+  runtime,
   supervisingPid,
   intervalMs: 2_000,
   onSupervisorExit: () => {
@@ -228,19 +210,19 @@ watchSupervisingProcess({
 })
 
 const boot = bootDaemonWithRollback({
-  signal: startupShutdown.signal,
+  runtime,
   removeLock: lockEndpoint.removeIfOwned,
   removeSocket: socketEndpoint.removeIfOwned,
-  start: async (custody) => {
-    custody.checkpoint()
+  start: async () => {
+    runtime.checkpoint()
     const artifactGeneration =
       artifactManifestPath === undefined
         ? undefined
         : await captureRemoteArtifactGeneration(artifactManifestPath)
-    custody.checkpoint()
+    runtime.checkpoint()
     const writer = await openStateWriter({ stateDirectory })
-    custody.addFinalOwner(() => writer.close())
-    custody.checkpoint()
+    runtime.own(() => writer.close(), "writer")
+    runtime.checkpoint()
 
     await claimDaemonLock({
       path: lockPath,
@@ -251,13 +233,13 @@ const boot = bootDaemonWithRollback({
       },
     })
     await lockEndpoint.capture()
-    custody.checkpoint()
+    runtime.checkpoint()
 
     const programAdapters = await materializeProgramAdapters({
       stateDirectory,
       cliLaunch: cliLaunchForThisProcess(),
     })
-    custody.checkpoint()
+    runtime.checkpoint()
 
     const sessions = createSessionHost({
       writer,
@@ -265,7 +247,7 @@ const boot = bootDaemonWithRollback({
       machineId,
       programAdapterBinDirectory: programAdapters.binDirectory,
     })
-    if (machineId === "local") custody.addOwner(() => sessions.stop())
+    runtime.own(() => sessions.stop(), machineId === "local" ? "services" : "sessions")
 
     /* The conversation host, beside the terminal registry: pi children as
        direct daemon children (chat-surface plan §5). A fresh daemon has no
@@ -284,9 +266,9 @@ const boot = bootDaemonWithRollback({
         ])
       },
     })
+    runtime.own(() => machineFiles.stop())
     await machineFiles.start()
-    custody.addOwner(() => machineFiles.stop())
-    custody.checkpoint()
+    runtime.checkpoint()
     const conversations = createConversationHost({
       writer,
       socketPath,
@@ -295,7 +277,7 @@ const boot = bootDaemonWithRollback({
       files: machineFiles,
       programAdapterBinDirectory: programAdapters.binDirectory,
     })
-    custody.addOwner(() => conversations.stop())
+    runtime.own(() => conversations.stop())
     await conversations.bootReconcile()
     sessions.wireConversations(conversations)
 
@@ -305,7 +287,7 @@ const boot = bootDaemonWithRollback({
     })
     const { mergedSnapshots } = snapshotProjections
     if (mergedSnapshots !== undefined) {
-      custody.addOwner(() => mergedSnapshots.stop())
+      runtime.own(() => mergedSnapshots.stop(), "merger")
     }
 
     const remoteContexts =
@@ -315,21 +297,24 @@ const boot = bootDaemonWithRollback({
       linuxArtifactDescriptorPath !== undefined &&
       mergedSnapshots !== undefined
         ? createRemoteContextCoordinator({
+            runtime,
             gateway: createSshMachineGateway({
+              runtime,
               linuxRuntimePath,
               linuxDaemonBundlePath,
               linuxArtifactDescriptorPath,
             }),
             merger: mergedSnapshots,
             stateDirectory,
-            collectSnapshot: collectContextTransferSnapshot,
+            collectSnapshot: (directory) => collectContextTransferSnapshot(directory, runtime),
           })
         : undefined
     if (remoteContexts !== undefined) {
-      custody.addOwner(() => remoteContexts.stop())
+      runtime.own(() => remoteContexts.stop())
     }
 
     const hosting = startContextHosting({
+      runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -341,12 +326,12 @@ const boot = bootDaemonWithRollback({
         ? {}
         : { pollIntervalMs: 0 }),
     })
-    if (machineId === "local") custody.addOwner(() => hosting.stop())
+    runtime.own(() => hosting.stop(), machineId === "local" ? "services" : "hosting")
 
     const remoteHosting =
       machineId === "local"
         ? undefined
-        : startRemoteHostingController({
+        : startRemoteHostingController({ runtime,
             stateDirectory,
             contextsRoot,
             machineId,
@@ -354,9 +339,7 @@ const boot = bootDaemonWithRollback({
             writer,
           })
     if (remoteHosting !== undefined) {
-      custody.addOwner(() =>
-        stopRemoteHostingStack({ remoteHosting, hosting, sessions }),
-      )
+      runtime.own(() => remoteHosting.stop())
     }
 
     /* Hosting IS the port (§6): move legality, arrivals and the session
@@ -371,7 +354,7 @@ const boot = bootDaemonWithRollback({
       hosting,
       sessions,
     })
-    custody.checkpoint()
+    runtime.checkpoint()
 
     /* The phone gateway (mobile-app-plan.md §3): default placement remains
        the reading daemon's network arm. Remote placement is an explicit,
@@ -403,7 +386,7 @@ const boot = bootDaemonWithRollback({
               : { relay: { url: await relayUrlForStateDirectory(stateDirectory) } }),
           })
         : undefined
-    if (gateway !== undefined) custody.addOwner(() => gateway.stop())
+    if (gateway !== undefined) runtime.own(() => gateway.stop())
 
     /* The inbox host records first sightings behind every commit and
        answers the three verbs off the snapshot this daemon shows. */
@@ -411,7 +394,7 @@ const boot = bootDaemonWithRollback({
       writer,
       snapshots: snapshotProjections.desktop,
     })
-    custody.addOwner(() => inbox.stop())
+    runtime.own(() => inbox.stop())
     /* The session clocks (ledger 18 a): records from before the clocks are
        stamped with their first sighting, once. */
     await writer.writeIfChanged((document) => backfillSessionClocks(document, Date.now()))
@@ -490,11 +473,11 @@ const boot = bootDaemonWithRollback({
     })
     /* A gateway open can dial or bind. The already-published server enters
        rollback custody before either operation can fail or be interrupted. */
-    custody.addOwner(() => server.stop())
+    runtime.own(() => server.stop())
     await socketEndpoint.capture()
-    custody.checkpoint()
+    runtime.checkpoint()
     if (gateway !== undefined) await gateway.open(server.arm)
-    custody.checkpoint()
+    runtime.checkpoint()
     const machineEndpoint =
       machineCredential === undefined || gateway === undefined
         ? undefined
@@ -506,25 +489,20 @@ const boot = bootDaemonWithRollback({
             credential: machineCredential,
           })
     if (machineEndpoint !== undefined) {
-      custody.addOwner(() => machineEndpoint.stop())
+      runtime.own(() => machineEndpoint.stop())
     }
-    custody.checkpoint()
+    runtime.checkpoint()
     /* The phone door is open before its carrier advertises the endpoint. */
     hosting.startPolling()
-    custody.checkpoint()
+    runtime.checkpoint()
 
     /* Connected as it was: the conversations the previous daemon left alive
        come back on their own, after the wire is open so boot never waits on
        a child, through a person's own Revive so every owner hears it. A
        stop mid-sweep ends the sweep between items. */
-    let stopping = false
-    custody.addOwner(() => {
-      stopping = true
-    })
-    void reviveRestedByDaemon({
+    void startBootRevive(runtime, {
       document: writer.current(),
       revive: (id) => sessions.userVerbs().revive(id),
-      stopped: () => stopping,
     })
 
     return {
@@ -544,6 +522,7 @@ const boot = bootDaemonWithRollback({
 
 try {
   await boot
+  runtime.checkpoint()
   if (machineId === "local") {
     /* Best-effort editor setup, after the socket is up. The gate is local
        because only here is dirname(contextsRoot) the user's editor-facing
@@ -561,10 +540,10 @@ try {
         const installer = fileURLToPath(
           new URL("../../../../tooling/build/install-context-types.ts", import.meta.url),
         )
-        const child = Bun.spawn(
+        const child = startOwnedSubprocess(runtime, () => Bun.spawn(
           [process.execPath, "run", installer, configDirectory],
-          { stdout: "ignore", stderr: "ignore" },
-        )
+          { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
+        ))
         void child.exited.then((code) =>
           console.error(
             `[tend] ${
@@ -584,6 +563,6 @@ try {
     }
   }
 } catch (error) {
-  if (startupShutdown.signal.aborted) await shutdown()
+  if (isDaemonStartupInterrupted(error)) await shutdown()
   throw error
 }
