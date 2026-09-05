@@ -167,7 +167,8 @@ exit 23
       downstreamPi,
       `#!/bin/sh
 trap 'printf "%s\\n" signal-received; exit 42' TERM
-printf '%s' "$$" > "$PID_FILE"
+printf '%s' "$$" > "$PID_FILE.pending"
+/bin/mv "$PID_FILE.pending" "$PID_FILE"
 while :; do /bin/sleep 1; done
 `,
     )
