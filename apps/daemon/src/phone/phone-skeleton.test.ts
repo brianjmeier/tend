@@ -1,3 +1,8 @@
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+let runtime: DaemonRuntime
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())
 import { setScreenWidth } from "../../../../packages/renderer/test-support/test-dom"
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
@@ -114,7 +119,7 @@ const openWorld = async (): Promise<World> => {
   await writeFile(join(stateDirectory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
   const writer = await openStateWriter({ stateDirectory })
   const sessions = createSessionHost({ writer, socketPath })
-  const host = startContextHosting({ contextsRoot, stateDirectory, writer, pollIntervalMs: 0, sessions })
+  const host = startContextHosting({ runtime, contextsRoot, stateDirectory, writer, pollIntervalMs: 0, sessions })
   sessions.wireHosting(host)
   const gateway = await createPhoneGateway({
     document: gatewayDocumentAt(stateDirectory),

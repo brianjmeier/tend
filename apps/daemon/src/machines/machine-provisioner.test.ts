@@ -1,4 +1,16 @@
-import { describe, expect, test } from "bun:test"
+import { beforeEach, afterEach, describe, expect, test } from "bun:test"
+import {
+  createDaemonRuntime,
+  type DaemonRuntime,
+  type DaemonScope,
+} from "../runtime/daemon-runtime"
+let runtime: DaemonRuntime
+let provisionerScope: DaemonScope
+beforeEach(() => {
+  runtime = createDaemonRuntime()
+  provisionerScope = runtime.scope("services")
+})
+afterEach(() => runtime.dispose())
 import { existsSync } from "node:fs"
 import {
   chmod,
@@ -233,6 +245,7 @@ const options = (
       }
     })())
   return {
+    scope: provisionerScope,
     connection,
     buildId: "0.1.8",
     bunVersion: "1.3.5",
@@ -1198,6 +1211,7 @@ describe("remote Tend daemon provisioning", () => {
       },
     }
     const pool = createSshConnectionPool({
+      scope: provisionerScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,
       runtimeDirectory,

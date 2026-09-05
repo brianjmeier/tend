@@ -1,3 +1,8 @@
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+let runtime: DaemonRuntime
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())
 import { expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { hostname as machineHostname, tmpdir } from "node:os"
@@ -210,6 +215,115 @@ const world = (options?: {
   })
   return { localCalls, merger, remoteCalls, routed }
 }
+
+test("an explicitly suspended remote owner keeps session routing while a local replacement owns new work", async () => {
+  const local: SnapshotSource = {
+    current: () => ({
+      revision: 1,
+      contexts: [{ ...contextForRouting("workers", "Local workers", "local"), sessions: [] }],
+    }),
+    subscribe: () => () => {},
+  }
+  const view = createInstallationView({ local })
+  const remoteMachine = view.machine("brian@dev.internal", "dev-brian")
+  remoteMachine.registerContext("workers", "Remote workers")
+  const stream = remoteMachine.beginStream("daemon", "stream")
+  stream.publish({
+    revision: 1,
+    contexts: [
+      {
+        ...contextForRouting("workers", "Remote workers", "brian@dev.internal"),
+        frame: {
+          kind: "context-unavailable",
+          detail: 'No directory declares "workers" anymore.',
+        },
+      },
+    ],
+  })
+  remoteMachine.suspendContext("workers")
+
+  const localCalls: string[] = []
+  const remoteCalls: string[] = []
+  const localProcedure = (name: string): Procedure => async () => {
+    localCalls.push(name)
+    return { local: name }
+  }
+  const remoteClient: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
+    rpc: async (name) => {
+      remoteCalls.push(name)
+      return name === "sessions.archived" ? { sessions: [] } : { remote: name }
+    },
+    view: async () => "",
+    readSnapshots: async () => {},
+  }
+  const routed = createRemoteProcedureRouter({
+    local: {
+      "sessions.spawn": localProcedure("sessions.spawn"),
+      "sessions.kill": localProcedure("sessions.kill"),
+      "sessions.archived": async () => ({ sessions: [] }),
+    },
+    localAction: (name) => name === "actions.workers.run"
+      ? localProcedure(name)
+      : undefined,
+    view,
+    remote: {
+      activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
+      clientForContext: () => undefined,
+      clientForMachine: (machineId) =>
+        machineId === "brian@dev.internal" ? remoteClient : undefined,
+      terminalForContext: () => undefined,
+      machineIds: () => ["brian@dev.internal"],
+      wrapAttach: (_machineId, command) => command,
+    },
+    localFacts: (contextId) =>
+      contextId === "workers" ? { machine: "local", terminal: "fake" } : undefined,
+  })
+
+  expect(view.contextOwner("workers")).toEqual({ kind: "machine", machineId: "local" })
+  expect(view.sessionOwner("workers-session")).toEqual({
+    kind: "machine",
+    machineId: "brian@dev.internal",
+  })
+
+  await routed.procedures["sessions.spawn"]!({
+    contextId: "workers",
+    displayName: "New local work",
+    launch: { executable: "sh" },
+  })
+  await routed.resolveProcedure("actions.workers.run")!({})
+  await routed.procedures["sessions.kill"]!({ id: "workers-session" })
+
+  expect(localCalls).toEqual(["sessions.spawn", "actions.workers.run"])
+  expect(remoteCalls).toEqual(["sessions.archived", "sessions.kill"])
+})
+
+const contextForRouting = (
+  id: string,
+  title: string,
+  machine: string,
+) => ({
+  id,
+  title,
+  updatedRevision: 1,
+  draw: null,
+  view: null,
+  pendingVersion: null,
+  sessions: [
+    {
+      id: `${id}-session`,
+      displayName: title,
+      alive: true,
+      machine,
+      terminal: "fake",
+      mail: { revision: 0, count: 0 },
+      card: { context: null, agent: null },
+    },
+  ],
+  frame: null,
+})
 
 const expectLostResponseReplay = async (options: {
   readonly name: "sessions.spawn" | "sessions.kill" | "actions.workers.run"
@@ -1008,7 +1122,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
     stop: async () => {},
   }
   const ownershipDirectory = join(root, "ownership")
-  const remote = createRemoteContextCoordinator({
+  const remote = createRemoteContextCoordinator({ runtime,
     gateway,
     merger,
     stateDirectory: ownershipDirectory,

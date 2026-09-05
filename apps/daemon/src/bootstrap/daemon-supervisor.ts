@@ -5,6 +5,8 @@
  * lifetime; `kill(pid, 0)` observes without delivering a signal.
  */
 
+import type { DaemonRuntime } from "../runtime/daemon-runtime"
+
 export const supervisingPidFromArgument = (
   value: string | undefined,
 ): number | undefined => {
@@ -14,10 +16,12 @@ export const supervisingPidFromArgument = (
 }
 
 export const watchSupervisingProcess = (options: {
+  runtime: DaemonRuntime
   supervisingPid: number | undefined
   intervalMs: number
   onSupervisorExit(): void
 }): (() => void) | undefined => {
+  options.runtime.checkpoint()
   const { supervisingPid, intervalMs, onSupervisorExit } = options
   if (
     supervisingPid === undefined ||
@@ -46,8 +50,10 @@ export const watchSupervisingProcess = (options: {
     }
   }, intervalMs)
 
-  return () => {
+  const stop = () => {
     stopped = true
     clearInterval(timer)
   }
+  options.runtime.own(stop)
+  return stop
 }

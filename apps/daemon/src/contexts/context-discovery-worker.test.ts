@@ -1,11 +1,16 @@
-import { expect, test, setDefaultTimeout } from "bun:test"
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+let runtime: DaemonRuntime
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())
+import { expect, test, setDefaultTimeout, spyOn } from "bun:test"
 
 /* Worker-per-call tests spawn real processes; under a loaded machine the
    default 5s per-test bound flakes. The bound is about hangs, not speed. */
 setDefaultTimeout(30_000)
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import { fingerprintContextDirectories } from "./context-discovery"
 
@@ -33,11 +38,11 @@ test("one worker preserves stable input order across a discovery pass", async ()
     const [alphaFirst, betaSecond] = await fingerprintContextDirectories([
       alpha,
       beta,
-    ])
+    ], { runtime })
     const [betaFirst, alphaSecond] = await fingerprintContextDirectories([
       beta,
       alpha,
-    ])
+    ], { runtime })
 
     expect(alphaFirst).toEqual(alphaSecond)
     expect(betaFirst).toEqual(betaSecond)
@@ -78,7 +83,7 @@ test("a worker over its time budget is killed and speaks, not parked on", async 
     /* A real worker needs far more than one millisecond to boot; the
        deadline fires first, the bracket kills the child, and the caller
        hears the budget named. */
-    const error = await fingerprintContextDirectories([root], {
+    const error = await fingerprintContextDirectories([root], { runtime,
       timeoutMs: 1,
     }).then(
       () => undefined,
@@ -87,6 +92,39 @@ test("a worker over its time budget is killed and speaks, not parked on", async 
     expect(error).toBeInstanceOf(Error)
     expect((error as Error).message).toContain("budget")
   } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+
+test("runtime disposal kills the actual discovery child and removes its scratch directory", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-discovery-runtime-"))
+  let spawned!: () => void
+  const started = new Promise<void>((resolve) => { spawned = resolve })
+  const nativeSpawn = Bun.spawn
+  let child!: Bun.Subprocess
+  let scratch!: string
+  const spawn = spyOn(Bun, "spawn").mockImplementation((...args: any[]) => {
+    child = Reflect.apply(nativeSpawn, Bun, args)
+    scratch = dirname(args[0].cmd.at(-2))
+    spawned()
+    return child as any
+  })
+  try {
+    const directory = await createContext(root, "owned", "Owned")
+    const work = fingerprintContextDirectories([directory], { runtime })
+    void work.catch(() => undefined)
+    await started
+    expect(child.exitCode).toBeNull()
+    await runtime.dispose()
+    await expect(work).rejects.toThrow()
+    expect(child.exitCode !== null || child.signalCode !== null).toBe(true)
+    expect(await child.exited).toBeNumber()
+    await expect(access(scratch)).rejects.toThrow()
+    expect(() => process.kill(child.pid, 0)).toThrow()
+  } finally {
+    spawn.mockRestore()
+    await runtime.dispose()
     await rm(root, { recursive: true, force: true })
   }
 })

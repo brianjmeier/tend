@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm"
 
 import type { ContextRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { createManagedWorkScope } from "../contexts/managed-work"
 import {
   makeTendHandle,
@@ -13,6 +14,14 @@ import {
   toJsonPaint,
   type SessionVerbs,
 } from "./tend-handle"
+
+const managedRuntimes: DaemonRuntime[] = []
+afterEach(async () => { for (const runtime of managedRuntimes.splice(0)) await runtime.dispose() })
+const managedScope = () => {
+  const runtime = createDaemonRuntime()
+  managedRuntimes.push(runtime)
+  return createManagedWorkScope({ scope: runtime.scope("hosting") })
+}
 
 /** Every verb refuses; the mail tests replace only what they exercise. */
 const sessionVerbsRefusing = (): SessionVerbs => {
@@ -168,7 +177,7 @@ describe("tend.draw", () => {
 describe("tend.manage", () => {
   test("starts synchronously and tears fulfilled work down exactly once", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ contextId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ contextId: "pr-babysitters", writer, managedWork: managedScope() })
     let started = false
     let teardowns = 0
 
@@ -545,7 +554,7 @@ describe("the shared JSON carrying boundary", () => {
 describe("session verbs before sessions land", () => {
   test("each answers honestly that it is not built", async () => {
     const writer = await openSeededWriter()
-    const tend = makeTendHandle({ contextId: "pr-babysitters", writer })
+    const tend = makeTendHandle({ contextId: "pr-babysitters", writer, managedWork: managedScope() })
     await expect(
       tend.sessions.spawn({ displayName: "PR #15", launch: { executable: "sh" } }),
     ).rejects.toThrow(/not built/)
@@ -588,7 +597,7 @@ describe("the mail reads on the handle", () => {
 
   test("a retired activation's parked wait is cancelled with the activation", async () => {
     const writer = await openSeededWriter()
-    const managedWork = createManagedWorkScope()
+    const managedWork = managedScope()
     const { verbs, cancellations } = parkingVerbs()
     const tend = makeTendHandle({
       contextId: "pr-babysitters",
@@ -698,4 +707,16 @@ describe("explicit authored inbox projection", () => {
     }
     await writer.close()
   })
+})
+
+
+test("a drawing-only handle refuses managed work without starting an unowned resource", async () => {
+  const writer = await openSeededWriter()
+  try {
+    const handle = makeTendHandle({ contextId: "pr-babysitters", writer })
+    let started = false
+    await expect(handle.manage(() => { started = true; throw new Error("must not start") })).rejects.toThrow("no activation owner")
+    expect(started).toBe(false)
+    await expect(handle.draw({ title: "still a drawing" })).resolves.toBeUndefined()
+  } finally { await writer.close() }
 })

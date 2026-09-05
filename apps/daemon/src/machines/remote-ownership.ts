@@ -34,6 +34,9 @@ export type RemoteContextOwnership = {
   /** The declared fingerprint was observed active, so an unchanged restart
    *  may reconnect without re-sending its source tree. */
   readonly confirmed: boolean
+  /** A local profile temporarily owns this id. The remote daemon and its
+   * sessions remain untouched; this is not an active routing claim. */
+  readonly suspended?: true
 }
 
 const invalidLedger = (): never => {
@@ -43,8 +46,7 @@ const invalidLedger = (): never => {
 const decodeEntry = (value: unknown): RemoteContextOwnership => {
   if (!isRecord(value)) invalidLedger()
   const entry = value as Record<string, unknown>
-  if (
-    !hasExactKeys(entry, [
+  const keys = [
       "contextId",
       "machineId",
       "host",
@@ -54,7 +56,10 @@ const decodeEntry = (value: unknown): RemoteContextOwnership => {
       "title",
       "terminalId",
       "confirmed",
-    ]) ||
+      ...(entry.suspended === undefined ? [] : ["suspended"]),
+    ]
+  if (
+    !hasExactKeys(entry, keys) ||
     typeof entry.contextId !== "string" ||
     !NAME.test(entry.contextId) ||
     !isRemoteMachineId(entry.machineId) ||
@@ -81,7 +86,8 @@ const decodeEntry = (value: unknown): RemoteContextOwnership => {
     /[\r\n]/.test(entry.title) ||
     typeof entry.terminalId !== "string" ||
     !NAME.test(entry.terminalId) ||
-    typeof entry.confirmed !== "boolean"
+    typeof entry.confirmed !== "boolean" ||
+    (entry.suspended !== undefined && entry.suspended !== true)
   ) {
     invalidLedger()
   }

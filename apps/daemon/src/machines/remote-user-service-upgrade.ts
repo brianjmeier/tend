@@ -1,5 +1,7 @@
 /** Versioned, maintenance-only evolution of an already-persistent user unit. */
 
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+
 import {
   createBunSshProcessRunner,
   createSshConnectionPool,
@@ -128,11 +130,14 @@ export const upgradeRemoteUserServiceOverSsh = async (options: {
   }) => Promise<void>
   readonly report?: (message: string) => void
 }): Promise<Readonly<{ status: "ready"; machineId: string }>> => {
-  const pool = createSshConnectionPool({ runner: createBunSshProcessRunner() })
-  const connection = await pool.connection(options.host)
+  const runtime = createDaemonRuntime()
+  const scope = runtime.scope("services")
+  const pool = createSshConnectionPool({ scope, runner: createBunSshProcessRunner() })
+  scope.own(() => pool.stop())
   const report = options.report ?? (() => {})
 
   try {
+    const connection = await pool.connection(options.host)
     await connection.ensureMaster()
     const account = await remoteAccount(connection)
     const planInput = {
@@ -203,6 +208,6 @@ export const upgradeRemoteUserServiceOverSsh = async (options: {
     report(`user service: standing daemon ${result.mainPid} preserved`)
     return { status: "ready", machineId: connection.id }
   } finally {
-    await pool.stop()
+    await runtime.dispose()
   }
 }

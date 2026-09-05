@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -13,10 +14,14 @@ import { createCommandRunner as plannerRunner } from "./planner/command"
 import { createCommandRunner as babysittersRunner } from "./pr-babysitters/command"
 import { createCommandRunner as reviewersRunner } from "./pr-reviewers/command"
 
+let runtime: DaemonRuntime
+beforeEach(() => { runtime = createDaemonRuntime() })
+
 const temporary: string[] = []
 const writers: StateWriter[] = []
 
 afterEach(async () => {
+  await runtime.dispose()
   await Promise.all(writers.splice(0).map((writer) => writer.close()))
   await Promise.all(temporary.splice(0).map((path) => rm(path, { recursive: true, force: true })))
 })
@@ -41,7 +46,7 @@ const loopWorld = async () => {
     ...document,
     contexts: [contextRecord()],
   }))
-  const managedWork = createManagedWorkScope()
+  const managedWork = createManagedWorkScope({ scope: runtime.scope("hosting") })
   return {
     writer,
     managedWork,
@@ -84,7 +89,7 @@ describe("the independently copied command runners", () => {
       timeoutMs: 30,
       termGraceMs: 20,
     })
-    const old = startLoopHost({
+    const old = startLoopHost({ scope: runtime.scope("hosting"),
       contextId: "bounded",
       everyMs: 30_000,
       run: async () => {
@@ -95,7 +100,7 @@ describe("the independently copied command runners", () => {
       contextProps: world.contextProps,
     })
     let replacementRuns = 0
-    const replacement = startLoopHost({
+    const replacement = startLoopHost({ scope: runtime.scope("hosting"),
       contextId: "bounded",
       everyMs: 30_000,
       run: async () => {

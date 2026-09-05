@@ -68,6 +68,7 @@ export default defineContext({ id: "sample", title: "Sample", machine: local({ t
     await writeFile(
       entryPath,
       [
+        `import { createDaemonRuntime } from ${JSON.stringify(new URL("../../apps/daemon/src/runtime/daemon-runtime.ts", import.meta.url).pathname)}`,
         `import { fingerprintContextDirectories } from ${JSON.stringify(new URL("../../apps/daemon/src/contexts/context-discovery.ts", import.meta.url).pathname)}`,
         `import { runContextDiscoveryWorker } from ${JSON.stringify(new URL("../../apps/daemon/src/contexts/context-discovery-worker-entry.ts", import.meta.url).pathname)}`,
         `import { CONTEXT_DISCOVERY_WORKER_FLAG, SIDECAR_ENTRY_SYMBOL_KEY } from ${JSON.stringify(new URL("../../apps/daemon/src/contexts/context-discovery-worker-protocol.ts", import.meta.url).pathname)}`,
@@ -76,8 +77,11 @@ export default defineContext({ id: "sample", title: "Sample", machine: local({ t
         "if (workerFlag >= 0) {",
         "  await runContextDiscoveryWorker(Bun.argv[workerFlag + 1], Bun.argv[workerFlag + 2])",
         "} else {",
-        "  const fingerprints = await fingerprintContextDirectories([Bun.argv[3]!])",
+        "  const runtime = createDaemonRuntime()",
+        "  try {",
+        "  const fingerprints = await fingerprintContextDirectories([Bun.argv[3]!], { runtime })",
         "  await Bun.write(Bun.argv[4]!, JSON.stringify(fingerprints))",
+        "  } finally { await runtime.dispose() }",
         "}",
       ].join("\n"),
     )

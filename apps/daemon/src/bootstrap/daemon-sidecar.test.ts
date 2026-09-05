@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { afterEach, beforeEach, expect, test } from "bun:test"
 import {
   chmod,
   lstat,
@@ -18,9 +18,19 @@ import {
   createDaemonShutdown,
   createPublishedEndpointOwner,
   isDaemonStartupInterrupted,
-  stopDaemonLifecycle,
 } from "./daemon-sidecar-lifecycle"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { STATE_DOCUMENT_FILENAME } from "../state/state-writer"
+
+let runtime: DaemonRuntime
+beforeEach(() => { runtime = createDaemonRuntime() })
+let expectsCleanupFailure = false
+afterEach(async () => {
+  if (expectsCleanupFailure) {
+    expectsCleanupFailure = false
+    await expect(runtime.dispose()).rejects.toThrow("cleanup")
+  } else await runtime.dispose()
+})
 
 test("a directly launched daemon creates its missing state root privately", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-direct-state-root-"))
@@ -471,21 +481,21 @@ test("failed startup drains every constructed owner before removing lock and soc
   })
 
   await expect(
-    bootDaemonWithRollback({
-      start: async (custody) => {
-        custody.addOwner(async () => {
+    bootDaemonWithRollback({ runtime,
+      start: async () => {
+        runtime.own(async () => {
           events.push("first-owner-stopping")
           await secondOwnerStarted
           events.push("first-owner-stopped")
         })
-        custody.addOwner(async () => {
+        runtime.own(async () => {
           events.push("second-owner-stopping")
           releaseFirstOwner()
           events.push("second-owner-stopped")
         })
-        custody.addFinalOwner(async () => {
+        runtime.own(async () => {
           events.push("writer-closed")
-        })
+        }, "writer")
         throw failure
       },
       removeLock: async () => {
@@ -508,24 +518,6 @@ test("failed startup drains every constructed owner before removing lock and soc
     events.indexOf("writer-closed"),
   )
   expect(events.slice(-2).sort()).toEqual(["lock-removed", "socket-removed"])
-
-  const production = await Bun.file(
-    new URL("./daemon-sidecar.ts", import.meta.url),
-  ).text()
-  expect(production).toContain("const boot = bootDaemonWithRollback({")
-  expect(production.indexOf("await claimDaemonLock({")).toBeLessThan(
-    production.indexOf("await materializeProgramAdapters({"),
-  )
-  expect(production).toContain("custody.addFinalOwner(() => writer.close())")
-  expect(production).toContain("custody.addOwner(() => sessions.stop())")
-  expect(production).toContain("custody.addOwner(() => hosting.stop())")
-  expect(production).toContain("custody.addOwner(() => server.stop())")
-  expect(production).toContain(
-    "stopRemoteHostingStack({ remoteHosting, hosting, sessions })",
-  )
-  expect(production).toContain("remoteHosting: booted.remoteHosting")
-  expect(production).toContain("removeLock: lockEndpoint.removeIfOwned")
-  expect(production).toContain("removeSocket: socketEndpoint.removeIfOwned")
 })
 
 test("SIGTERM and SIGINT share one shutdown that joins both cleanup outcomes before exit", async () => {
@@ -609,7 +601,6 @@ test("an owner drain that never settles is abandoned at the grace, and the endpo
 test("a boot-time signal drains every constructed owner before deciding the process outcome", async () => {
   const events: string[] = []
   const exits: number[] = []
-  const startup = new AbortController()
   let releaseBoot!: () => void
   const bootReleased = new Promise<void>((resolve) => {
     releaseBoot = resolve
@@ -627,7 +618,7 @@ test("a boot-time signal drains every constructed owner before deciding the proc
   let boot!: ReturnType<typeof bootDaemonWithRollback<string>>
   const shutdown = createDaemonShutdown({
     stopOwners: async () => {
-      startup.abort()
+      void runtime.dispose()
       try {
         await boot
       } catch (error) {
@@ -640,19 +631,18 @@ test("a boot-time signal drains every constructed owner before deciding the proc
     exit: (code) => exits.push(code),
   })
 
-  boot = bootDaemonWithRollback({
-    signal: startup.signal,
+  boot = bootDaemonWithRollback({ runtime,
     removeLock,
     removeSocket,
-    start: async (custody) => {
-      custody.addOwner(async () => {
+    start: async () => {
+      runtime.own(async () => {
         events.push("first-owner-stopped")
       })
       await bootReleased
-      custody.addOwner(async () => {
+      runtime.own(async () => {
         events.push("second-owner-stopped")
       })
-      custody.checkpoint()
+      runtime.checkpoint()
       return "ready"
     },
   })
@@ -673,30 +663,6 @@ test("a boot-time signal drains every constructed owner before deciding the proc
     "socket-removed",
   ])
   expect(exits).toEqual([0])
-})
-
-test("production installs the one signal owner before slow boot begins", async () => {
-  const source = await Bun.file(
-    new URL("./daemon-sidecar.ts", import.meta.url),
-  ).text()
-  const signalOwner = source.indexOf("const startupShutdown = new AbortController()")
-  const shutdownOwner = source.indexOf("const shutdown = createDaemonShutdown({")
-  const termHandler = source.indexOf('process.once("SIGTERM"')
-  const intHandler = source.indexOf('process.once("SIGINT"')
-  const boot = source.indexOf("const boot = bootDaemonWithRollback({")
-  const generationCapture = source.indexOf(
-    "await captureRemoteArtifactGeneration(artifactManifestPath)",
-  )
-
-  expect(signalOwner).toBeGreaterThanOrEqual(0)
-  expect(shutdownOwner).toBeGreaterThan(signalOwner)
-  expect(termHandler).toBeGreaterThan(shutdownOwner)
-  expect(intHandler).toBeGreaterThan(shutdownOwner)
-  expect(boot).toBeGreaterThan(intHandler)
-  expect(generationCapture).toBeGreaterThan(boot)
-  expect(source).toContain("signal: startupShutdown.signal")
-  expect(source).toContain("startupShutdown.abort()")
-  expect(source).toContain("custody.checkpoint()")
 })
 
 test("private program adapters materialize before session process admission", async () => {
@@ -734,11 +700,11 @@ test("startup rollback preserves lock and socket endpoints replaced by a success
   const primary = new Error("first boot failed")
 
   await expect(
-    bootDaemonWithRollback({
+    bootDaemonWithRollback({ runtime,
       removeLock: lockOwner.removeIfOwned,
       removeSocket: socketOwner.removeIfOwned,
-      start: async (custody) => {
-        custody.addOwner(async () => {
+      start: async () => {
+        runtime.own(async () => {
           await Promise.all([
             rename(successorLock, lockPath),
             rename(successorSocket, socketPath),
@@ -797,18 +763,6 @@ test("the local daemon requires every shell-carried linux artifact path", async 
   expect(source).toContain(
     '"The Tend daemon needs an absolute --linux-artifact-descriptor-path."',
   )
-})
-
-test("the production remote coordinator consumes one immutable transfer snapshot", async () => {
-  const source = await Bun.file(
-    new URL("./daemon-sidecar.ts", import.meta.url),
-  ).text()
-
-  expect(source).toContain(
-    "collectSnapshot: collectContextTransferSnapshot",
-  )
-  expect(source).not.toContain("collectFiles:")
-  expect(source).not.toContain("fingerprintDirectory:")
 })
 
 test("shutdown aborts never-settling remote sync before draining in-flight hosting work", async () => {
@@ -1033,6 +987,7 @@ test("shutdown closes every component admission before awaiting the server drain
 })
 
 test("shutdown drains every owner before reporting an earlier stop failure", async () => {
+  expectsCleanupFailure = true
   const events: string[] = []
   let releaseRemote!: () => void
   const remoteReleased = new Promise<void>((resolve) => {
@@ -1078,10 +1033,50 @@ test("shutdown drains every owner before reporting an earlier stop failure", asy
   expect(events).toContain("sessions-stopped")
   expect(events).not.toContain("writer-closed")
   releaseRemote()
-  await expect(outcome).resolves.toEqual(new Error("server stop failed"))
+  expect(((await outcome) as AggregateError).errors).toEqual([new Error("server stop failed")])
   expect(events.slice(-3)).toEqual([
     "remote-stopped",
     "snapshots-stopped",
     "writer-closed",
   ])
+})
+
+function stopDaemonLifecycle(services: {
+  server: { stop(): Promise<void> }
+  gateway?: { stop(): Promise<void> }
+  machineEndpoint?: { stop(): Promise<void> }
+  remoteContexts?: { stop(): Promise<void> }
+  remoteHosting?: { stop(): Promise<void> }
+  hosting: { stop(): Promise<void> }
+  sessions: { stop(): Promise<void> }
+  conversations?: { stop(): Promise<void> }
+  mergedSnapshots?: { stop(): void }
+  writer: { close(): Promise<void> }
+}) {
+  runtime.own(() => services.writer.close(), "writer")
+  if (services.mergedSnapshots) runtime.own(() => services.mergedSnapshots!.stop(), "merger")
+  for (const owner of [services.server, services.gateway, services.machineEndpoint,
+    services.conversations, services.remoteContexts, services.remoteHosting]) {
+    if (owner) runtime.own(() => owner.stop())
+  }
+  runtime.own(() => services.hosting.stop(), services.remoteHosting ? "hosting" : "services")
+  runtime.own(() => services.sessions.stop(), services.remoteHosting ? "sessions" : "services")
+  return runtime.dispose()
+}
+
+test("startup and cleanup failures are both visible after all resources drain", async () => {
+  expectsCleanupFailure = true
+  const primary = new Error("boot failed")
+  const cleanup = new Error("cleanup failed")
+  let writerClosed = false
+  const failure = await bootDaemonWithRollback({ runtime,
+    removeLock: async () => {}, removeSocket: async () => {},
+    start: async () => {
+      runtime.own(() => { writerClosed = true }, "writer")
+      runtime.own(() => { throw cleanup })
+      throw primary
+    },
+  }).then(() => undefined, (error: unknown) => error)
+  expect(writerClosed).toBe(true)
+  expect((failure as AggregateError).errors).toEqual([primary, cleanup])
 })

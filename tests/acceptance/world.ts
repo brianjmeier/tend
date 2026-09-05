@@ -1,3 +1,4 @@
+import { createDaemonRuntime, type DaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
 /**
  * The acceptance world: a real daemon, on a real unix socket, over real state.
  *
@@ -66,6 +67,7 @@ export type World = {
   readonly stateHome: string
   readonly home: string
   readonly socketPath: string
+  runtime: DaemonRuntime
   writer: StateWriter
   host: ContextHost
   server: DaemonServer
@@ -115,10 +117,7 @@ const setEnvironment = (values: Record<string, string>): void => {
 export const closeWorlds = async (): Promise<void> => {
   for (const world of running.splice(0)) {
     stopEveryProcess(world.home)
-    await world.server.stop()
-    await world.conversations.stop()
-    await world.host.stop()
-    await world.writer.close()
+    await world.runtime.dispose()
     await rm(world.root, { recursive: true, force: true })
   }
   for (const restored of environmentStack.splice(0).reverse()) {
@@ -214,53 +213,68 @@ const boot = async (world: {
   stateDirectory: string
   socketPath: string
 }): Promise<{
+  runtime: DaemonRuntime
   writer: StateWriter
   host: ContextHost
   server: DaemonServer
   sessions: SessionHost
   conversations: ConversationHost
 }> => {
-  const writer = await openStateWriter({ stateDirectory: world.stateDirectory })
-  const sessions = createSessionHost({ writer, socketPath: world.socketPath })
-  const machineFiles = createMachineFileStore({
-    machineId: "local",
-    directory: join(world.stateDirectory, "files"),
-  })
-  const conversations = createConversationHost({
-    writer,
-    socketPath: world.socketPath,
-    conversationsDirectory: join(world.stateDirectory, "conversations"),
-    files: machineFiles,
-  })
-  await conversations.bootReconcile()
-  sessions.wireConversations(conversations)
-  const host = startContextHosting({
-    contextsRoot: world.contextsRoot,
-    stateDirectory: world.stateDirectory,
-    writer,
-    pollIntervalMs: 0,
-    sessions,
-  })
-  sessions.wireHosting(host)
-  const server = await startDaemonServer({
-    socketPath: world.socketPath,
-    writer,
-    procedures: buildProcedures({
+  const runtime = createDaemonRuntime()
+  try {
+    const writer = await openStateWriter({ stateDirectory: world.stateDirectory })
+    runtime.own(() => writer.close(), "writer")
+    const sessions = createSessionHost({ writer, socketPath: world.socketPath })
+    runtime.own(() => sessions.stop())
+    const machineFiles = createMachineFileStore({
+      machineId: "local",
+      directory: join(world.stateDirectory, "files"),
+    })
+    runtime.own(() => machineFiles.stop())
+    const conversations = createConversationHost({
+      writer,
+      socketPath: world.socketPath,
+      conversationsDirectory: join(world.stateDirectory, "conversations"),
+      files: machineFiles,
+    })
+    runtime.own(() => conversations.stop())
+    await conversations.bootReconcile()
+    sessions.wireConversations(conversations)
+    const host = startContextHosting({
+      runtime,
+      contextsRoot: world.contextsRoot,
+      stateDirectory: world.stateDirectory,
+      writer,
+      pollIntervalMs: 0,
       sessions,
-      machineFiles,
-      drawContext: (contextId, view) => host.drawContext(contextId, view),
-      actionTools: (audience) => host.actionTools(audience),
-      releaseMachinePin: async () => {},
-      reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
-        host.reload(contextId, expectedFingerprint, retainedInvocationId),
-    }),
-    views: host.views,
-    conversations,
-    resolveAgent: (token) => sessions.resolveAgent(token),
-    resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
-    resolveProcedure: makeActionProcedureResolver(host.invokeAction),
-  })
-  return { writer, host, server, sessions, conversations }
+    })
+    runtime.own(() => host.stop())
+    sessions.wireHosting(host)
+    const server = await startDaemonServer({
+      socketPath: world.socketPath,
+      writer,
+      procedures: buildProcedures({
+        sessions,
+        machineFiles,
+        drawContext: (contextId, view) => host.drawContext(contextId, view),
+        actionTools: (audience) => host.actionTools(audience),
+        releaseMachinePin: async () => {},
+        reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
+          host.reload(contextId, expectedFingerprint, retainedInvocationId),
+      }),
+      views: host.views,
+      conversations,
+      resolveAgent: (token) => sessions.resolveAgent(token),
+      resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
+      resolveProcedure: makeActionProcedureResolver(host.invokeAction),
+    })
+    runtime.own(() => server.stop())
+    return { runtime, writer, host, server, sessions, conversations }
+  } catch (error) {
+    try { await runtime.dispose() }
+    catch (cleanup) { throw new AggregateError([error, cleanup], "Acceptance boot and cleanup failed.") }
+    throw error
+  }
 }
 
 export const openWorld = async (): Promise<World> => {
@@ -310,11 +324,9 @@ export const openWorld = async (): Promise<World> => {
     socketPath,
     ...started,
     restart: async () => {
-      await world.server.stop()
-      await world.conversations.stop()
-      await world.host.stop()
-      await world.writer.close()
+      await world.runtime.dispose()
       const rebooted = await boot({ contextsRoot, stateDirectory, socketPath })
+      world.runtime = rebooted.runtime
       world.writer = rebooted.writer
       world.host = rebooted.host
       world.server = rebooted.server

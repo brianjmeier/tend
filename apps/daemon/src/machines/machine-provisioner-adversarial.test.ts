@@ -1,4 +1,16 @@
-import { describe, expect, test } from "bun:test"
+import { beforeEach, afterEach, describe, expect, test } from "bun:test"
+import {
+  createDaemonRuntime,
+  type DaemonRuntime,
+  type DaemonScope,
+} from "../runtime/daemon-runtime"
+let runtime: DaemonRuntime
+let provisionerScope: DaemonScope
+beforeEach(() => {
+  runtime = createDaemonRuntime()
+  provisionerScope = runtime.scope("services")
+})
+afterEach(() => runtime.dispose())
 import {
   chmod,
   link,
@@ -188,6 +200,7 @@ const provisionerFor = (
 ) => {
   const artifacts = testArtifacts()
   return createRemoteDaemonProvisioner({
+    scope: provisionerScope,
     connection,
     buildId: "0.1.8",
     bunVersion: "1.3.5",
@@ -288,7 +301,8 @@ const retainedRemoteHolderFixture = (
   return { fake, sharedLock, forwards: () => forwards }
 }
 
-const heldMutationDuringStop = () => {
+const heldMutationDuringStop = (onAbort: () => void = () => {}) => {
+  let releaseHasStarted = false
   let mutationEntered!: () => void
   const mutationStarted = new Promise<void>((resolve) => {
     mutationEntered = resolve
@@ -330,6 +344,7 @@ const heldMutationDuringStop = () => {
           "abort",
           () => {
             mutationFinished = true
+            onAbort()
             reject(options.signal?.reason)
           },
           { once: true },
@@ -338,6 +353,7 @@ const heldMutationDuringStop = () => {
     }
     if (mutationFinished && argv[3] === "tend-lock-inspect") {
       releaseSignal = options?.signal
+      releaseHasStarted = true
       releaseEntered()
       return release
     }
@@ -357,11 +373,63 @@ const heldMutationDuringStop = () => {
       rejectMutation?.(error)
     },
     releaseSignal: () => releaseSignal,
+    releaseHasStarted: () => releaseHasStarted,
     forwards: () => forwards,
   }
 }
 
 describe("remote provision transaction invariants", () => {
+  test.each([false, true])("immediate root disposal joins the registered deployment with first-call reentry=%s", async (reenter) => {
+    let ensured = 0
+    const fake = connectionWith(() => { throw new Error("SSH work started after shutdown") })
+    fake.connection.ensureMaster = async () => {
+      ensured += 1
+      if (reenter) void runtime.dispose()
+    }
+    const provisioner = provisionerFor(fake.connection)
+    const first = provisioner.deploy()
+    if (!reenter) expect(provisioner.deploy()).toBe(first)
+    const failure = first.catch(error => error)
+    await runtime.dispose()
+    expect(await failure).toBeInstanceOf(Error)
+    expect(ensured).toBe(1)
+    await expect(provisioner.deploy()).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
+    await provisioner.stop()
+  })
+
+  test("root closes a provisioner even without an explicit stop finalizer", async () => {
+    const fixture = heldMutationDuringStop()
+    const deploying = fixture.provisioner.deploy().catch(error => error)
+    await fixture.mutationStarted
+    let disposed = false
+    const stopping = runtime.dispose().then(() => { disposed = true })
+    try {
+      await Bun.sleep(0)
+      expect(fixture.releaseHasStarted()).toBe(true)
+      expect(disposed).toBe(false)
+    } finally {
+      fixture.finishRelease(answer(0, "missing\n"))
+      await fixture.provisioner.stop()
+      await deploying
+      await stopping
+    }
+  })
+
+  test("stop is memoized before abort listeners can reenter it", async () => {
+    let reentered: Promise<void> | undefined
+    const fixture = heldMutationDuringStop(() => { reentered = fixture.provisioner.stop() })
+    const deploying = fixture.provisioner.deploy().catch(error => error)
+    await fixture.mutationStarted
+    const stopping = fixture.provisioner.stop()
+    try {
+      expect(reentered).toBe(stopping)
+    } finally {
+      fixture.finishRelease(answer(0, "missing\n"))
+      await stopping
+      await deploying
+    }
+  })
+
   test("stop aborts an admitted mutation but drains exact holder release before settling", async () => {
     const fixture = heldMutationDuringStop()
     const deploying = fixture.provisioner.deploy()
@@ -646,6 +714,7 @@ describe("remote provision transaction invariants", () => {
         throw new Error(`unexpected remote command: ${argv.join(" ")}`)
       })
       const provisioner = createRemoteDaemonProvisioner({
+        scope: provisionerScope,
         connection: fake.connection,
         buildId: "0.1.8",
         bunVersion: "1.3.5",
@@ -694,6 +763,7 @@ describe("remote provision transaction invariants", () => {
       answer(0, "wrong-but-successful\n"),
     )
     const provisioner = createRemoteDaemonProvisioner({
+      scope: provisionerScope,
       connection: fake.connection,
       buildId: "0.1.8",
       bunVersion: "1.3.5",
@@ -3206,6 +3276,7 @@ done
     })
     let bundleRead = false
     const provisioner = createRemoteDaemonProvisioner({
+      scope: provisionerScope,
       connection: fake.connection,
       buildId: "0.1.8",
       bunVersion: "1.3.5",
@@ -3335,6 +3406,7 @@ done
       const artifacts = testArtifacts(buildId)
       artifactsByBuild.set(buildId, artifacts)
       return createRemoteDaemonProvisioner({
+        scope: provisionerScope,
         connection,
         buildId,
         bunVersion: "1.3.5",

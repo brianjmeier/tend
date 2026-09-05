@@ -23,23 +23,16 @@ import { openStateWriter } from "../state/state-writer"
 const runSidecar = async (
   argv: readonly string[],
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> => {
-  const built = await Bun.build({
-    entrypoints: [new URL("../bootstrap/sidecar-entry.ts", import.meta.url).pathname],
-    format: "esm",
-    minify: true,
-    sourcemap: "none",
-    target: "bun",
-  })
-  if (!built.success || built.outputs.length !== 1) {
-    throw new Error("The migration test could not build the sidecar bundle.")
-  }
   const directory = await mkdtemp(join(tmpdir(), "tend-entry-bundle-"))
   const bundle = join(directory, "daemon.mjs")
   try {
-    await writeFile(
-      bundle,
-      new Uint8Array(await built.outputs[0]!.arrayBuffer()),
-    )
+    // Compile in a disposable process, matching the daemon's compiler custody.
+    const build = spawnSync(process.execPath, [
+      "build", new URL("../bootstrap/sidecar-entry.ts", import.meta.url).pathname,
+      "--target=bun", "--format=esm", "--minify", "--outfile", bundle,
+    ], { encoding: "utf8" })
+    if (build.error !== undefined) throw build.error
+    if (build.status !== 0) throw new Error(`The migration test could not build the sidecar bundle: ${build.stderr}`)
     const child = spawnSync(process.execPath, [bundle, ...argv], {
       encoding: "utf8",
     })

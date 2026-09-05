@@ -1,0 +1,215 @@
+import { describe, expect, test } from "bun:test"
+import { Effect } from "effect"
+import { createDaemonRuntime } from "./daemon-runtime"
+
+describe("daemon runtime ownership", () => {
+  test("closes independent admission immediately and joins dependency layers in order", async () => {
+    const runtime = createDaemonRuntime()
+    const gate = Promise.withResolvers<void>()
+    const events: string[] = []
+    runtime.own(() => { events.push("writer") }, "writer")
+    runtime.own(() => { events.push("merger") }, "merger")
+    runtime.own(() => { events.push("sessions") }, "sessions")
+    runtime.own(() => { events.push("hosting") }, "hosting")
+    runtime.own(() => { events.push("remote"); return gate.promise })
+    runtime.own(() => { events.push("server") })
+    const stopping = runtime.dispose()
+    expect(events).toEqual(["remote", "server"])
+    expect(runtime.dispose()).toBe(stopping)
+    gate.resolve()
+    await stopping
+    expect(events).toEqual(["remote", "server", "hosting", "sessions", "merger", "writer"])
+  })
+
+  test("joins boot and retires late acquisition before releasing its writer", async () => {
+    const runtime = createDaemonRuntime()
+    const acquired = Promise.withResolvers<void>()
+    const retired = Promise.withResolvers<void>()
+    const events: string[] = []
+    const boot = runtime.boot(async () => {
+      runtime.own(() => { events.push("writer") }, "writer")
+      await acquired.promise
+      runtime.own(() => { events.push("late"); return retired.promise })
+      runtime.checkpoint()
+    })
+    void boot.catch(() => undefined)
+    const stopping = runtime.dispose()
+    acquired.resolve()
+    await Promise.resolve()
+    expect(events).toEqual(["late"])
+    retired.resolve()
+    await expect(boot).rejects.toThrow("interrupted")
+    await stopping
+    expect(events).toEqual(["late", "writer"])
+  })
+
+  test("keeps every cleanup failure and still closes the writer", async () => {
+    const runtime = createDaemonRuntime()
+    const failureA = new Error("service failure")
+    const failureB = new Error("writer failure")
+    runtime.own(() => { throw failureA })
+    runtime.own(async () => { throw failureB }, "writer")
+    try { await runtime.dispose(); throw new Error("unexpected success") }
+    catch (error) { expect((error as AggregateError).errors).toEqual([failureA, failureB]) }
+  })
+
+  test("refuses work after admission closes and joins interrupted work", async () => {
+    const runtime = createDaemonRuntime()
+    const entered = Promise.withResolvers<void>()
+    const released = Promise.withResolvers<void>()
+    const work = runtime.runPromise(Effect.acquireUseRelease(
+      Effect.sync(() => { entered.resolve(); return undefined }),
+      () => Effect.never,
+      () => Effect.promise(() => released.promise),
+    ))
+    void work.catch(() => undefined)
+    await entered.promise
+    let done = false
+    const stopping = runtime.dispose().then(() => { done = true })
+    await expect(runtime.runPromise(Effect.void)).rejects.toThrow("stopping")
+    await Promise.resolve()
+    expect(done).toBe(false)
+    released.resolve()
+    await stopping
+    await expect(work).rejects.toThrow()
+  })
+})
+
+test("a stop callback reentering disposal sees the same joined promise", async () => {
+  const runtime = createDaemonRuntime()
+  let reentered: Promise<void> | undefined
+  runtime.own(() => { reentered = runtime.dispose() })
+  const disposed = runtime.dispose()
+  expect(reentered).toBe(disposed)
+  await disposed
+})
+
+test("interrupted job cleanup failure remains owned until root disposal observes it", async () => {
+  const runtime = createDaemonRuntime()
+  const failure = new Error("child cleanup failed")
+  const work = runtime.runPromise(Effect.never.pipe(Effect.ensuring(Effect.die(failure))))
+  void work.catch(() => undefined)
+  const outcome = await runtime.dispose().then(() => undefined, (error: unknown) => error)
+  expect(outcome).toBeInstanceOf(AggregateError)
+  expect(String(outcome)).toContain("cleanup")
+  await expect(work).rejects.toThrow("child cleanup failed")
+})
+
+test("hosting child scopes close admission and join foreign cleanup before the writer", async () => {
+  const runtime = createDaemonRuntime()
+  const events: string[] = []
+  const release = Promise.withResolvers<void>()
+  const hosting = runtime.scope("hosting")
+  const activation = hosting.child(() => { events.push("revoked") })
+  activation.own(() => { events.push("cleanup"); return release.promise })
+  runtime.own(() => { events.push("writer") }, "writer")
+  const drain = runtime.dispose()
+  await Promise.resolve()
+  while (!events.includes("revoked")) await Promise.resolve()
+  expect(events).toEqual(["revoked", "cleanup"])
+  expect(() => activation.child()).toThrow("closed")
+  release.resolve()
+  await drain
+  expect(events).toEqual(["revoked", "cleanup", "writer"])
+})
+
+test("a scope close is one joined promise for every caller, including a reentrant stop", async () => {
+  const runtime = createDaemonRuntime()
+  const scope = runtime.scope("hosting")
+  let reentered: Promise<void> | undefined
+  scope.own(() => { reentered = scope.close() })
+  const closing = scope.close()
+  expect(reentered).toBe(closing)
+  expect(scope.close()).toBe(closing)
+  await closing
+  await runtime.dispose()
+})
+
+test("completed child scopes detach while failed cleanup remains owned", async () => {
+  const runtime = createDaemonRuntime()
+  const hosting = runtime.scope("hosting")
+  for (let index = 0; index < 100; index++) {
+    const activation = hosting.child()
+    activation.own(() => {})
+    await activation.close()
+  }
+  expect(hosting.activeChildren).toBe(0)
+  const failed = hosting.child()
+  const primary = new Error("retired loop cleanup failed")
+  failed.own(() => { throw primary })
+  await expect(failed.close()).rejects.toBe(primary)
+  expect(hosting.activeChildren).toBe(1)
+  await expect(runtime.dispose()).rejects.toThrow("cleanup")
+})
+
+test("root shutdown refuses child acquisition while an earlier dependency layer drains", async () => {
+  const runtime = createDaemonRuntime()
+  const hosting = runtime.scope("hosting")
+  const release = Promise.withResolvers<void>()
+  runtime.own(() => release.promise)
+  const disposal = runtime.dispose()
+  try {
+    expect(() => hosting.child()).toThrow("interrupted")
+    expect(() => hosting.own(() => {})).toThrow("interrupted")
+    expect(() => hosting.runFork(Effect.void)).toThrow("interrupted")
+  } finally { release.resolve(); await disposal }
+})
+
+test("parent retirement immediately closes descendant admission before cleanup callbacks", async () => {
+  const runtime = createDaemonRuntime()
+  const parent = runtime.scope("hosting")
+  let child!: ReturnType<typeof parent.child>
+  let ran = false
+  parent.own(() => {
+    expect(child.accepting).toBe(false)
+    expect(() => child.child()).toThrow("closed")
+    expect(() => child.own(() => {})).toThrow("closed")
+    expect(() => child.runFork(Effect.sync(() => { ran = true }))).toThrow("closed")
+  })
+  child = parent.child().child()
+  try { await parent.close(); expect(ran).toBe(false) }
+  finally { await runtime.dispose().catch(() => undefined) }
+})
+
+test("a synchronously started fiber can retire its owner without escaping custody", async () => {
+  const runtime = createDaemonRuntime()
+  const owner = runtime.scope("hosting")
+  let closing!: Promise<void>
+  let cleaned = false
+  expect(() => owner.runFork(Effect.sync(() => { closing = owner.close() }).pipe(
+    Effect.zipRight(Effect.never),
+    Effect.ensuring(Effect.sync(() => { cleaned = true })),
+  ))).not.toThrow()
+  await closing
+  expect(cleaned).toBe(true)
+  await runtime.dispose()
+})
+
+test("child cleanup preserves every sibling failure through parent disposal", async () => {
+  const runtime = createDaemonRuntime()
+  const scope = runtime.scope("hosting")
+  const a = new Error("first cleanup")
+  const b = new Error("second cleanup")
+  scope.own(() => { throw a })
+  scope.own(() => { throw b })
+  const error = await scope.close().then(() => undefined, error => error)
+  expect(error).toBeInstanceOf(AggregateError)
+  expect(error.errors).toEqual([a, b])
+  const rootError = await runtime.dispose().then(() => undefined, error => error)
+  expect(rootError.errors).toEqual([error])
+})
+
+test("an interrupted child fiber preserves multiple failing release finalizers", async () => {
+  const runtime = createDaemonRuntime()
+  const owner = runtime.scope("hosting")
+  const a = new Error("first fiber release")
+  const b = new Error("second fiber release")
+  owner.runFork(Effect.never.pipe(Effect.ensuring(Effect.die(a)), Effect.ensuring(Effect.die(b))))
+  const error = await owner.close().then(() => undefined, error => error)
+  expect(error).toBeInstanceOf(AggregateError)
+  expect(error.errors).toHaveLength(2)
+  expect(error.errors).toContain(a)
+  expect(error.errors).toContain(b)
+  const rootError = await runtime.dispose().then(() => undefined, error => error)
+  expect(rootError.errors).toEqual([error])
+})

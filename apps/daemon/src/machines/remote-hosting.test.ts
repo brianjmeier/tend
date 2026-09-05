@@ -1,3 +1,18 @@
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+let runtime: DaemonRuntime
+let expectedRecoveryFailures = 0
+beforeRuntime(() => { runtime = createDaemonRuntime(); expectedRecoveryFailures = 0 })
+afterRuntime(async () => {
+  if (expectedRecoveryFailures === 0) return runtime.dispose()
+  const failure = await runtime.dispose().catch(error => error)
+  expect(failure).toBeInstanceOf(AggregateError)
+  const flatten = (error: unknown): unknown[] => error instanceof AggregateError
+    ? error.errors.flatMap(flatten) : [error]
+  const failures = flatten(failure)
+  expect(failures).toHaveLength(expectedRecoveryFailures)
+  for (const error of failures) expect(error).toMatchObject({ message: "The hosted context transfer was refused." })
+})
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import * as fsPromises from "node:fs/promises"
 import {
@@ -58,7 +73,7 @@ const openWorld = async () => {
     socketPath: join(stateDirectory, "tend.sock"),
     machineId,
   })
-  const host = startContextHosting({
+  const host = startContextHosting({ runtime,
     contextsRoot,
     stateDirectory,
     writer,
@@ -67,7 +82,7 @@ const openWorld = async () => {
     pollIntervalMs: 0,
   })
   sessions.wireHosting(host)
-  const controller = startRemoteHostingController({
+  const controller = startRemoteHostingController({ runtime,
     stateDirectory,
     contextsRoot,
     machineId,
@@ -77,6 +92,16 @@ const openWorld = async () => {
   running.push({ root, host, writer })
   return { root, stateDirectory, contextsRoot, writer, host, controller, machineId }
 }
+
+/** A second controller over the same durable world, as after a daemon restart. */
+const restart = (world: Awaited<ReturnType<typeof openWorld>>) =>
+  startRemoteHostingController({ runtime,
+    stateDirectory: world.stateDirectory,
+    contextsRoot: world.contextsRoot,
+    machineId: world.machineId,
+    hosting: world.host,
+    writer: world.writer,
+  })
 
 const syncInput = (machineId: string, fingerprint: string, title: string) => {
   const files = [
@@ -575,13 +600,7 @@ describe("remote host.sync + host.activate", () => {
     )
     await rename(active, staged)
 
-    const restarted = startRemoteHostingController({
-      stateDirectory: world.stateDirectory,
-      contextsRoot: world.contextsRoot,
-      machineId: world.machineId,
-      hosting: world.host,
-      writer: world.writer,
-    })
+    const restarted = restart(world)
     await restarted.ready()
 
     expect(world.writer.current().contexts[0]?.title).toBe("Version one")
@@ -602,7 +621,114 @@ describe("remote host.sync + host.activate", () => {
     expect(world.writer.current().contexts[0]?.title).toBe("Version two")
   })
 
-  test("stop closes admission and drains already-admitted sync and activation", async () => {
+  test("recovery is lazy, cached, and shared by stopped queued callers on failure", async () => {
+    const world = await openWorld()
+    const ownedRuntime = createDaemonRuntime()
+    const failure = new Error("held recovery failed")
+    const entered = Promise.withResolvers<void>()
+    const released = Promise.withResolvers<void>()
+    const realReaddir = fsPromises.readdir.bind(fsPromises)
+    let reads = 0
+    const readdirSpy = spyOn(fsPromises, "readdir").mockImplementation((async (...args: Parameters<typeof fsPromises.readdir>) => {
+      if (String(args[0]) === join(world.stateDirectory, "hosted-staging")) {
+        reads++
+        entered.resolve()
+        await released.promise
+        throw failure
+      }
+      return realReaddir(...args)
+    }) as typeof fsPromises.readdir)
+    try {
+      const controller = startRemoteHostingController({ runtime: ownedRuntime,
+        stateDirectory: world.stateDirectory, contextsRoot: world.contextsRoot,
+        machineId: world.machineId, hosting: world.host, writer: world.writer,
+      })
+      for (let turn = 0; turn < 20; turn++) await Promise.resolve()
+      expect(reads).toBe(0)
+      const ready = controller.ready()
+      expect(controller.ready()).toBe(ready)
+      const input = syncInput(world.machineId, "fp-1", "Failed recovery")
+      const syncing = controller.sync(input)
+      const activating = controller.activate(activationInput(input))
+      await entered.promise
+      const stopping = controller.stop()
+      expect(controller.stop()).toBe(stopping)
+      expect(controller.ready()).toBe(ready)
+      released.resolve()
+      const outcomes = await Promise.allSettled([ready, syncing, activating, stopping])
+      for (const outcome of outcomes) {
+        expect(outcome.status).toBe("rejected")
+        if (outcome.status === "rejected") expect(outcome.reason).toBe(failure)
+      }
+      expect(reads).toBe(1)
+      expect(await readdir(world.contextsRoot)).toEqual([])
+      await expect(ownedRuntime.dispose()).rejects.toBeInstanceOf(AggregateError)
+    } finally {
+      released.resolve()
+      readdirSpy.mockRestore()
+      await ownedRuntime.dispose().catch(() => undefined)
+    }
+  })
+
+  test("a failed accepted operation does not poison the next operation or stop", async () => {
+    const world = await openWorld()
+    const input = syncInput(world.machineId, "fp-1", "After failure")
+    const invalid = world.controller.activate(activationInput(input))
+    const syncing = world.controller.sync(input)
+    const stopping = world.controller.stop()
+    await expect(invalid).rejects.toThrow("The requested context fingerprint has not been synced.")
+    await expect(syncing).resolves.toMatchObject({ fingerprint: "fp-1" })
+    await stopping
+    const ready = world.controller.ready()
+    expect(world.controller.ready()).toBe(ready)
+    await ready
+  })
+
+  test("root shutdown immediately closes hosting admission before the worker starts", async () => {
+    const world = await openWorld()
+    const input = syncInput(world.machineId, "fp-1", "Immediate shutdown")
+    const syncing = world.controller.sync(input)
+    const disposing = runtime.dispose()
+    await expect(world.controller.sync(input)).rejects.toThrow("The hosted context transfer was refused.")
+    await expect(syncing).resolves.toMatchObject({ fingerprint: "fp-1" })
+    await disposing
+    expect(world.controller.ready()).toBe(world.controller.ready())
+    await world.controller.ready()
+  })
+
+  test("root shutdown joins a held staging promotion", async () => {
+    const world = await openWorld()
+    const input = syncInput(world.machineId, "fp-1", "Root shutdown")
+    const entered = Promise.withResolvers<void>()
+    const released = Promise.withResolvers<void>()
+    const realRename = fsPromises.rename.bind(fsPromises)
+    let held = false
+    const renameSpy = spyOn(fsPromises, "rename").mockImplementation(async (from, to) => {
+      if (!held && basename(String(from)).startsWith(".incoming-")) {
+        held = true
+        entered.resolve()
+        await released.promise
+      }
+      return realRename(from, to)
+    })
+    try {
+      const syncing = world.controller.sync(input)
+      await entered.promise
+      let disposed = false
+      const disposing = runtime.dispose().then(() => { disposed = true })
+      for (let turn = 0; turn < 20; turn++) await Promise.resolve()
+      expect(disposed).toBe(false)
+      await expect(world.controller.activate(activationInput(input))).rejects.toThrow("The hosted context transfer was refused.")
+      released.resolve()
+      await expect(syncing).resolves.toMatchObject({ fingerprint: "fp-1" })
+      await disposing
+    } finally {
+      released.resolve()
+      renameSpy.mockRestore()
+    }
+  })
+
+  test.each(["explicit", "root"] as const)("%s stop drains already-admitted sync and activation", async (shutdown) => {
     const world = await openWorld()
     const input = syncInput(world.machineId, "fp-1", "Managed shutdown")
     const stagingRoot = join(world.stateDirectory, "hosted-staging")
@@ -615,6 +741,7 @@ describe("remote host.sync + host.activate", () => {
       promotionStarted = resolve
     })
     const realRename = fsPromises.rename.bind(fsPromises)
+    let stopFromPromotion: Promise<void> | undefined
     let held = false
     const renameSpy = spyOn(fsPromises, "rename").mockImplementation(
       async (from, to) => {
@@ -628,6 +755,7 @@ describe("remote host.sync + host.activate", () => {
           held = true
           promotionStarted()
           await promotionReleased
+          stopFromPromotion = world.controller.stop()
         }
         return realRename(from, to)
       },
@@ -636,9 +764,10 @@ describe("remote host.sync + host.activate", () => {
       const syncing = world.controller.sync(input)
       await promotionHeld
       const activating = world.controller.activate(activationInput(input))
-      const stopping = world.controller.stop()
+      const stopping = shutdown === "root" ? runtime.dispose() : world.controller.stop()
+      const controllerStopping = world.controller.stop()
 
-      expect(world.controller.stop()).toBe(stopping)
+      expect(world.controller.stop()).toBe(controllerStopping)
       await expect(world.controller.sync(input)).rejects.toThrow(
         "The hosted context transfer was refused.",
       )
@@ -652,12 +781,22 @@ describe("remote host.sync + host.activate", () => {
         transferDigest: input.transferDigest,
         activeFingerprint: null,
       })
-      await expect(activating).resolves.toEqual({
-        fingerprint: "fp-1",
-        transferDigest: input.transferDigest,
-        revision: expect.any(Number),
-      })
+      if (shutdown === "explicit") {
+        await expect(activating).resolves.toEqual({
+          fingerprint: "fp-1",
+          transferDigest: input.transferDigest,
+          revision: expect.any(Number),
+        })
+      } else {
+        // The real host cannot admit a compiler once the root is stopping.
+        // The accepted transaction still finishes its rollback before disposal.
+        await expect(activating).rejects.toThrow()
+        expect(await readdir(world.contextsRoot)).toEqual([])
+        expect((await readdir(stagingRoot)).filter(name => /^[0-9a-f]{64}$/.test(name))).toHaveLength(1)
+      }
       await stopping
+      await controllerStopping
+      expect(stopFromPromotion).toBe(controllerStopping)
     } finally {
       renameSpy.mockRestore()
       releasePromotion()
@@ -743,13 +882,7 @@ describe("remote host.sync + host.activate", () => {
     await rename(active, previous)
     await rename(join(stagingRoot, stagedName), active)
 
-    const restarted = startRemoteHostingController({
-      stateDirectory: world.stateDirectory,
-      contextsRoot: world.contextsRoot,
-      machineId: world.machineId,
-      hosting: world.host,
-      writer: world.writer,
-    })
+    const restarted = restart(world)
     await restarted.ready()
 
     expect(
@@ -774,13 +907,7 @@ describe("remote host.sync + host.activate", () => {
       join(world.contextsRoot, "workers"),
     )
 
-    const restarted = startRemoteHostingController({
-      stateDirectory: world.stateDirectory,
-      contextsRoot: world.contextsRoot,
-      machineId: world.machineId,
-      hosting: world.host,
-      writer: world.writer,
-    })
+    const restarted = restart(world)
     await restarted.ready()
 
     expect(await readdir(world.contextsRoot)).toEqual([])
@@ -802,13 +929,7 @@ describe("remote host.sync + host.activate", () => {
     await cp(active, previous, { recursive: true })
     await writeFile(join(active, ".tend-host.json"), "{")
 
-    const restarted = startRemoteHostingController({
-      stateDirectory: world.stateDirectory,
-      contextsRoot: world.contextsRoot,
-      machineId: world.machineId,
-      hosting: world.host,
-      writer: world.writer,
-    })
+    const restarted = restart(world)
     await restarted.ready()
 
     const manifest = JSON.parse(
@@ -855,13 +976,7 @@ describe("remote host.sync + host.activate", () => {
     await mkdir(unrelated, { mode: 0o700 })
     await writeFile(join(unrelated, "sentinel"), "untouched", { mode: 0o600 })
 
-    const restarted = startRemoteHostingController({
-      stateDirectory: world.stateDirectory,
-      contextsRoot: world.contextsRoot,
-      machineId: world.machineId,
-      hosting: world.host,
-      writer: world.writer,
-    })
+    const restarted = restart(world)
     await restarted.ready()
 
     expect(await readdir(stagingRoot)).toEqual([
@@ -890,13 +1005,7 @@ describe("remote host.sync + host.activate", () => {
     await rename(manifest, incomingManifest)
     await writeFile(manifest, "{", { mode: 0o600 })
 
-    const restarted = startRemoteHostingController({
-      stateDirectory: world.stateDirectory,
-      contextsRoot: world.contextsRoot,
-      machineId: world.machineId,
-      hosting: world.host,
-      writer: world.writer,
-    })
+    const restarted = restart(world)
     await restarted.ready()
     await restarted.ready()
 
@@ -938,13 +1047,7 @@ describe("remote host.sync + host.activate", () => {
         })
       },
     )
-    const restarted = startRemoteHostingController({
-      stateDirectory: world.stateDirectory,
-      contextsRoot: world.contextsRoot,
-      machineId: world.machineId,
-      hosting: world.host,
-      writer: world.writer,
-    })
+    const restarted = restart(world)
 
     try {
       await restarted.ready()
@@ -955,6 +1058,7 @@ describe("remote host.sync + host.activate", () => {
   })
 
   test("restart validates an exact Tend transaction name before its filesystem type", async () => {
+    expectedRecoveryFailures = 1
     const world = await openWorld()
     await world.controller.ready()
     const stagingRoot = join(world.stateDirectory, "hosted-staging")
@@ -963,13 +1067,7 @@ describe("remote host.sync + host.activate", () => {
       ".incoming-00000000-0000-4000-8000-000000000011",
     )
     await writeFile(collision, "wrong shape", { mode: 0o600 })
-    const restarted = startRemoteHostingController({
-      stateDirectory: world.stateDirectory,
-      contextsRoot: world.contextsRoot,
-      machineId: world.machineId,
-      hosting: world.host,
-      writer: world.writer,
-    })
+    const restarted = restart(world)
 
     await expect(restarted.ready()).rejects.toThrow(
       "The hosted context transfer was refused.",
@@ -978,6 +1076,7 @@ describe("remote host.sync + host.activate", () => {
   })
 
   test("restart never removes an interrupted generation before its tree is safe", async () => {
+    expectedRecoveryFailures = 2
     const world = await openWorld()
     const stagingRoot = join(world.stateDirectory, "hosted-staging")
     const incoming = join(
@@ -999,13 +1098,7 @@ describe("remote host.sync + host.activate", () => {
     )
     await symlink(victim, join(incoming, "unsafe"))
 
-    const restarted = startRemoteHostingController({
-      stateDirectory: world.stateDirectory,
-      contextsRoot: world.contextsRoot,
-      machineId: world.machineId,
-      hosting: world.host,
-      writer: world.writer,
-    })
+    const restarted = restart(world)
 
     await expect(restarted.ready()).rejects.toThrow(
       "The hosted context transfer was refused.",
@@ -1095,6 +1188,7 @@ describe("remote host.sync + host.activate", () => {
   })
 
   test("a symlink-substituted hosted root is refused without touching its victim", async () => {
+    expectedRecoveryFailures = 1
     const root = await mkdtemp(join(tmpdir(), "tend-remote-host-hostile-"))
     const stateDirectory = join(root, "state")
     const victim = join(root, "victim")
@@ -1105,7 +1199,7 @@ describe("remote host.sync + host.activate", () => {
     await symlink(victim, contextsRoot)
     const writer = await openStateWriter({ stateDirectory })
     const machineId = "brian@dev.internal"
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -1113,7 +1207,7 @@ describe("remote host.sync + host.activate", () => {
       pollIntervalMs: 0,
     })
     running.push({ root, host, writer })
-    const controller = startRemoteHostingController({
+    const controller = startRemoteHostingController({ runtime,
       stateDirectory,
       contextsRoot,
       machineId,

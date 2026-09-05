@@ -3,9 +3,8 @@
  * author writes none of this.
  *
  * The first run fires at activation; the next is scheduled `every` after a
- * run *completes* — the loop never overlaps itself, structurally: there is
- * no interval here, only a chain of one-shot timers each set by the
- * completion before it. A failure doubles the next wait (2×`every`, then
+ * run *completes* — one scoped fiber sequences runs and waits without
+ * overlap. A failure doubles the next wait (2×`every`, then
  * 4×…), capped at five minutes or `every`, whichever is larger; a success
  * resets it.
  *
@@ -19,6 +18,8 @@
  * ones.
  */
 
+import { Cause, Effect, Either, Exit } from "effect"
+import type { DaemonScope } from "../runtime/daemon-runtime"
 import { narrateCondition } from "./condition-narration"
 import { loopFailureBackoff, schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import type { StateWriter } from "../state/state-writer"
@@ -34,13 +35,13 @@ export const realTimers: Timers = {
   clearTimeout: (handle) => clearTimeout(handle as Parameters<typeof clearTimeout>[0]),
 }
 
-/** The one line of a failure that fits on a frame; the fallback is the
- *  caller's own sentence, because "The loop failed." is wrong on an
- *  adapter's or an arrival's condition. */
 /** The one line a recorded detail may fill. Anything composing a message
  *  that must survive `clampDetail` whole budgets against this bound. */
 export const MAXIMUM_DETAIL_LENGTH = 240
 
+/** The one line of a failure that fits on a frame; the fallback is the
+ *  caller's own sentence, because "The loop failed." is wrong on an
+ *  adapter's or an arrival's condition. */
 export const clampDetail = (
   message: string,
   emptyFallback = "The loop failed.",
@@ -52,6 +53,9 @@ export const clampDetail = (
       : line
   return bounded.length === 0 ? emptyFallback : bounded
 }
+
+const failureDetail = (error: unknown): string =>
+  clampDetail(error instanceof Error ? error.message : String(error))
 
 export type LoopHost = {
   /** Begin a deliberately deferred first turn. Ordinary loop hosts start at
@@ -69,6 +73,7 @@ export type LoopHost = {
 }
 
 export type LoopHostOptions = {
+  scope: DaemonScope
   contextId: string
   everyMs: number
   run: (tend: Tend, ctx: ContextProps) => Promise<void> | void
@@ -85,94 +90,85 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
   const timers = options.timers ?? realTimers
   const schedulerBackoff = schedulerRetryBackoff()
   const failureBackoff = loopFailureBackoff(everyMs)
-  let stopped = false
-  let consecutiveFailures = 0
-  let pendingTimer: unknown
-  let schedulerRetryTimer: unknown
-  let currentRun: Promise<void> = Promise.resolve()
-  let started = !options.deferFirstRun
-
-  /** The loop's own kind on the shared condition list — nobody else's. */
+  let started = false
+  let turn = Promise.withResolvers<void>()
+  turn.resolve()
+  // Own stop and root shutdown both close admission here; that is the one
+  // "stopped" this host consults.
+  const scope = options.scope.child()
+  const nextTurn = () => {
+    turn = Promise.withResolvers<void>()
+    void turn.promise.catch(() => undefined)
+  }
   const narrate = (failure: string | null) =>
-    narrateCondition(
-      writer,
-      contextId,
-      "loop-failing",
-      failure,
-      () => !stopped,
-    )
+    narrateCondition(writer, contextId, "loop-failing", failure, () => scope.accepting)
 
-  /* An injected/native scheduler is an adapter boundary too. A throw here
-     must never escape deferred start after an activation has published.
-     Recovery rides one real, cancellable timer with capped backoff; it is
-     neither recursive nor a hot microtask loop. */
-  const schedule = async (delayMs: number): Promise<void> => {
-    if (stopped) return
+  const owned = <A>(start: () => Promise<A>): Effect.Effect<A, unknown> => Effect.async(resume => {
+    let running: Promise<A>
+    try { running = start() } catch (error) { resume(Effect.fail(error)); return }
+    void running.then(value => resume(Effect.succeed(value)), error => resume(Effect.fail(error)))
+    // Both authored work and narration retain their actual Promise on stop.
+    return Effect.promise(async () => { await running })
+  })
+
+  // This adapter owns only a foreign timer. The fiber owns sequencing,
+  // cancellation and recovery; no pending-timer registry stands beside it.
+  const wait = (delayMs: number): Effect.Effect<void, unknown> => Effect.async(resume => {
     try {
-      pendingTimer = timers.setTimeout(() => {
-        pendingTimer = undefined
-        runOnce()
+      const timer = timers.setTimeout(() => {
+        if (!scope.accepting) return
+        nextTurn()
+        resume(Effect.void)
       }, delayMs)
       schedulerBackoff.reset()
-    } catch (error) {
-      pendingTimer = undefined
-      await narrate(
-        clampDetail(
-          error instanceof Error ? error.message : String(error),
-        ),
-      )
-      if (stopped) return
-      const retryDelay = Math.min(
-        schedulerBackoff.next(),
-        Math.max(1, everyMs),
-      )
-      schedulerRetryTimer = realTimers.setTimeout(() => {
-        schedulerRetryTimer = undefined
-        if (stopped) return
-        currentRun = schedule(delayMs)
-      }, retryDelay)
+      turn.resolve()
+      return Effect.sync(() => timers.clearTimeout(timer))
+    } catch (error) { resume(Effect.fail(error)) }
+  })
+  // A throwing scheduler is narrated and retried on capped backoff, one
+  // frame per attempt rather than a growing chain of recoveries.
+  const schedule = (delayMs: number): Effect.Effect<void, unknown> => Effect.gen(function*() {
+    while (scope.accepting) {
+      const waited = yield* Effect.either(wait(delayMs))
+      if (Either.isRight(waited)) return
+      yield* owned(() => narrate(failureDetail(waited.left)))
+      turn.resolve()
+      yield* Effect.sleep(Math.min(schedulerBackoff.next(), Math.max(1, everyMs)))
     }
-  }
+  })
 
-  const runOnce = () => {
-    currentRun = (async () => {
-      try {
-        await options.run(options.handle, options.contextProps())
-        if (stopped) return
-        consecutiveFailures = 0
-        failureBackoff.reset()
-        await narrate(null)
-        await schedule(everyMs)
-      } catch (error) {
-        if (stopped) return
-        consecutiveFailures += 1
-        const message = error instanceof Error ? error.message : String(error)
-        await narrate(clampDetail(message))
-        await schedule(failureBackoff.next())
+  const run = (): Effect.Effect<number, unknown> => owned(async () => {
+    try {
+      await options.run(options.handle, options.contextProps())
+      if (!scope.accepting) return everyMs
+      failureBackoff.reset()
+      await narrate(null)
+      return everyMs
+    } catch (error) {
+      if (!scope.accepting) return everyMs
+      await narrate(failureDetail(error))
+      return failureBackoff.next()
+    }
+  })
+  const launch = (deferred: boolean) => {
+    if (started || !scope.accepting) return
+    started = true
+    nextTurn()
+    scope.runFork(Effect.gen(function*() {
+      if (deferred) yield* schedule(0)
+      while (scope.accepting) {
+        const delay = yield* run()
+        if (scope.accepting) yield* schedule(delay)
       }
-    })()
+    }).pipe(Effect.onExit(exit => Effect.sync(() => {
+      if (Exit.isSuccess(exit) || Cause.isInterruptedOnly(exit.cause)) turn.resolve()
+      else turn.reject(Cause.squash(exit.cause))
+    }))))
   }
-
-  if (started) runOnce()
-
+  if (!options.deferFirstRun) launch(false)
   return {
-    start: () => {
-      if (started || stopped) return
-      started = true
-      /* A zero-delay turn deliberately yields past the accepted reload's
-         subscriber notification and receipt. User code never runs inside
-         the publication handoff. */
-      currentRun = schedule(0)
-    },
-    stop: async () => {
-      stopped = true
-      try {
-        timers.clearTimeout(pendingTimer)
-      } finally {
-        realTimers.clearTimeout(schedulerRetryTimer)
-      }
-      await currentRun
-    },
-    settled: () => currentRun,
+    start: () => launch(true),
+    stop: () => scope.close(),
+    settled: () => turn.promise,
   }
 }

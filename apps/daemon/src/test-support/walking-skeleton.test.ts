@@ -1,3 +1,8 @@
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+let runtime: DaemonRuntime
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())
 import "../../../../packages/renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
@@ -209,7 +214,7 @@ const openWorld = async (): Promise<World> => {
   await mkdir(contextsRoot, { recursive: true })
   const writer = await openStateWriter({ stateDirectory })
   const sessions = createSessionHost({ writer, socketPath })
-  const host = startContextHosting({
+  const host = startContextHosting({ runtime,
     contextsRoot,
     stateDirectory,
     writer,

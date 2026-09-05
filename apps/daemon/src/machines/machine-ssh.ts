@@ -5,6 +5,8 @@
  * canonical `user@hostname`. No SSH configuration parser is duplicated here.
  */
 
+import { Cause, Effect, Exit } from "effect"
+import type { DaemonScope } from "../runtime/daemon-runtime"
 import { lstat, mkdir, unlink } from "node:fs/promises"
 import { createConnection } from "node:net"
 
@@ -459,6 +461,9 @@ export const remoteUserCommand = (
  * resolved before this map is consulted, so contexts spelling the same host
  * differently converge on one ControlMaster and one later daemon tunnel. */
 export const createSshConnectionPool = (options: {
+  scope: DaemonScope
+  /** Keep existing transport usable until dependent owners release it. */
+  beforeStop?: () => Promise<void>
   runner: SshProcessRunner
   uid?: number
   runtimeDirectory?: string
@@ -481,11 +486,12 @@ export const createSshConnectionPool = (options: {
   const resolutionAborts = new Set<AbortController>()
   const resolutionRuns = new Set<Promise<void>>()
   const retireProcess = createSshProcessRetirer(sleep)
+  let stopRequested = false
   let closed = false
   let stopping: Promise<void> | undefined
 
   const resolveIdentity = (host: string): Promise<string> => {
-    if (closed) return Promise.reject(resolutionError())
+    if (stopRequested) return Promise.reject(resolutionError())
     const cached = identityCache.get(host)
     if (cached !== undefined) return cached
     const call = trackedCall<string>({
@@ -1175,33 +1181,73 @@ export const createSshConnectionPool = (options: {
     return connection
   }
 
+  const requested = Promise.withResolvers<void>()
+  let shutdownFailure: { readonly error: unknown } | undefined
+  const scope = options.scope.child(() => { void stop() })
+
+  const closeTransport = (): void => {
+    if (closed) return
+    closed = true
+    identityCache.clear()
+    for (const controller of resolutionAborts) controller.abort()
+  }
+
+  scope.runFork(Effect.gen(function*() {
+    yield* Effect.promise(() => requested.promise)
+    if (options.beforeStop !== undefined) {
+      const barrier = yield* Effect.exit(Effect.tryPromise({
+        try: options.beforeStop,
+        catch: error => error,
+      }))
+      if (Exit.isFailure(barrier)) {
+        shutdownFailure = { error: Cause.squash(barrier.cause) }
+      }
+    }
+    closeTransport()
+    const drains = [
+      ...[...connections.values()].map(entry => () => entry.close()),
+      ...[...resolutionRuns].map(run => () => run),
+    ]
+    const results = yield* Effect.forEach(drains, drain => Effect.exit(Effect.tryPromise({
+      try: drain,
+      catch: error => error,
+    })), { concurrency: "unbounded" })
+    const failure = results.find(Exit.isFailure)
+    if (failure !== undefined) {
+      const error = Cause.squash(failure.cause)
+      shutdownFailure = {
+        error: shutdownFailure === undefined ? error : new AggregateError(
+          [shutdownFailure.error, error], "SSH pool shutdown failed.",
+        ),
+      }
+    }
+  }).pipe(Effect.uninterruptible))
+
+  function stop(): Promise<void> {
+    if (stopping !== undefined) return stopping
+    const completion = Promise.withResolvers<void>()
+    stopping = completion.promise
+    void stopping.catch(() => undefined)
+    stopRequested = true
+    if (options.beforeStop === undefined) closeTransport()
+    requested.resolve()
+    void scope.close().then(() => {
+      if (shutdownFailure !== undefined) throw shutdownFailure.error
+    }).then(completion.resolve, completion.reject)
+    return stopping
+  }
+
   return {
     connection: async (host) => {
-      if (closed) throw resolutionError()
+      if (stopRequested) throw resolutionError()
       const id = await resolveIdentity(host)
-      if (closed) throw machineUnavailable(id)
+      if (stopRequested) throw machineUnavailable(id)
       const existing = connections.get(id)
       if (existing !== undefined) return existing
       const created = makeConnection(id, host)
       connections.set(id, created)
       return created
     },
-    stop: () => {
-      if (stopping !== undefined) return stopping
-      closed = true
-      identityCache.clear()
-      for (const controller of resolutionAborts) controller.abort()
-      stopping = Promise.allSettled([
-        ...[...connections.values()].map((entry) => entry.close()),
-        ...resolutionRuns,
-      ]).then((results) => {
-        const failure = results.find(
-          (result): result is PromiseRejectedResult =>
-            result.status === "rejected",
-        )
-        if (failure !== undefined) throw failure.reason
-      })
-      return stopping
-    },
+    stop,
   }
 }

@@ -1,3 +1,4 @@
+import type { DaemonRuntime } from "../runtime/daemon-runtime"
 /**
  * Hosting (§2): a daemon discovering, running, supervising, and
  * hot-reloading context files. All machinery, never authored.
@@ -214,7 +215,13 @@ export type RemoteContextDelegate = {
     detail: string | null,
     frozenOwner?: "local" | "remote",
   ): void
-  reconcileSources(directoryNames: readonly string[]): Promise<void>
+  reconcileSources(
+    directoryNames: readonly string[],
+    localSources?: readonly { sourceName: string; contextId: string }[],
+  ): Promise<void>
+  /** Optional only to keep standalone host fixtures source-compatible; the
+   * production coordinator always provides it. */
+  suspendContext?(contextId: string): Promise<void>
 }
 
 type ReloadTarget = {
@@ -314,6 +321,7 @@ export type ContextHost = {
 }
 
 export const startContextHosting = (options: {
+  readonly runtime: DaemonRuntime
   contextsRoot: string
   stateDirectory: string
   writer: StateWriter
@@ -341,6 +349,7 @@ export const startContextHosting = (options: {
   reportReconciliationFailure?: (error: unknown) => void
 }): ContextHost => {
   const { contextsRoot, stateDirectory, writer } = options
+  const hostingScope = options.runtime.scope("hosting")
   const machineId = options.machineId ?? "local"
   const timers = options.timers ?? realTimers
   const pollIntervalMs = options.pollIntervalMs ?? 500
@@ -348,23 +357,6 @@ export const startContextHosting = (options: {
   /** Removed directories remain callable until their document removal and
    *  registry retirement commit as one publication handoff. */
   const retirements = new Set<DirectoryState>()
-  /** Completed lifetimes remain reachable after their directory pointer moves.
-   * Shutdown joins every pending drain and reports bounded settled failures. */
-  const activationRetirements = new Set<Promise<void>>()
-  const activationRetirementFailures: unknown[] = []
-  const RETIREMENT_FAILURE_BUDGET = 16
-  const trackRetirement = (drain: Promise<void>): void => {
-    activationRetirements.add(drain)
-    void drain.then(
-      () => activationRetirements.delete(drain),
-      (error) => {
-        activationRetirements.delete(drain)
-        if (activationRetirementFailures.length < RETIREMENT_FAILURE_BUDGET) {
-          activationRetirementFailures.push(error)
-        }
-      },
-    )
-  }
   let stopped = false
   let stopPromise: Promise<void> | undefined
   let inFlight: Promise<void> | null = null
@@ -432,6 +424,7 @@ export const startContextHosting = (options: {
     startNext(): void
     /** Old loop draining may await user code, so it begins after publish. */
     drainPrevious(): void
+    discard(): Promise<void>
   }
 
   /** Prepare every operation that can refuse before the writer persists.
@@ -455,6 +448,7 @@ export const startContextHosting = (options: {
         },
         startNext: () => {},
         drainPrevious: () => {},
+        discard: async () => {},
       }
     }
 
@@ -463,29 +457,6 @@ export const startContextHosting = (options: {
        before the document can be accepted. */
     const everyMs =
       config.loop === undefined ? undefined : parseEvery(config.loop.every)
-    const lifetime = prepareContextActivation({
-      contextId: config.id,
-      writer,
-      inbox: config.inbox,
-      sessionVerbs:
-        options.sessions === undefined
-          ? undefined
-          : (lease) => options.sessions!.verbsFor(config.id, lease),
-      prepareLoop:
-        config.loop === undefined || everyMs === undefined
-          ? undefined
-          : (handle) => prepareLoopHost({
-              contextId: config.id,
-              everyMs,
-              run: config.loop!.run,
-              handle,
-              writer,
-              contextProps: contextProps(config),
-              timers,
-              deferFirstRun: true,
-            }),
-      trackRetirement,
-    })
     /* Every projection is decided once from the same declaration the boundary
        refusal reads: user-only actions reach no agent, while all-access
        actions are the context's deliberate cross-context exports (§6). */
@@ -502,6 +473,30 @@ export const startContextHosting = (options: {
       if (action.access !== "user") agentActionTools.push(tool)
       if (action.access === "all") globalAgentActionTools.push(tool)
     }
+    const lifetime = prepareContextActivation({
+      scope: hostingScope,
+      contextId: config.id,
+      writer,
+      inbox: config.inbox,
+      sessionVerbs:
+        options.sessions === undefined
+          ? undefined
+          : (lease) => options.sessions!.verbsFor(config.id, lease),
+      prepareLoop:
+        config.loop === undefined || everyMs === undefined
+          ? undefined
+          : (handle, scope) => prepareLoopHost({
+              scope,
+              contextId: config.id,
+              everyMs,
+              run: config.loop!.run,
+              handle,
+              writer,
+              contextProps: contextProps(config),
+              timers,
+              deferFirstRun: true,
+            }),
+    })
     const next: Activation = {
       activationFingerprint: ready.activationFingerprint,
       versionFingerprint: ready.versionFingerprint,
@@ -522,6 +517,7 @@ export const startContextHosting = (options: {
       ...lifetime,
     }
     return {
+      discard: () => lifetime.retire(),
       commit: () => {
         /* Revoke before swapping the pointer: a straggler from the old loop
            cannot paint over the new pair. Registry methods are concrete Map
@@ -746,6 +742,7 @@ export const startContextHosting = (options: {
   const evaluate = async (state: DirectoryState, fingerprint: string) => {
     try {
       const bundle = await buildContextBundle({
+        runtime: options.runtime,
         entryPath: state.entryPath,
         directoryName: state.name,
         stateDirectory,
@@ -1238,181 +1235,187 @@ export const startContextHosting = (options: {
       reloadTarget,
       deferredRemoteStates,
     )
-    const prepared = actions.map((action) =>
-      prepareActivationCommit(action.state, action.ready),
-    )
-    const pinActivations = actions.filter(
-      ({ state, ready }) => state.restored !== ready,
-    )
-    // New controller code owns a new projection. Retain the old opaque draw,
-    // but let its next draw publish fresh rows; kept read history is separate.
-    const resetInbox = new Set(actions.filter(({ state, ready }) =>
-      ready.config.inbox === undefined ||
-      (state.activation !== undefined && state.activation.activationFingerprint !== ready.activationFingerprint),
-    ).map(({ ready }) => ready.config.id))
-    const retiring = [...retirements]
-    const remoteRetiring =
-      remoteHandoff?.activation === undefined
-        ? []
-        : [{ state: remoteHandoff, activation: remoteHandoff.activation }]
-    const registryUpdate: AdapterRegistryUpdate = {
-      removeContextIds: [
-        ...retiring.flatMap((state) =>
-          state.activation === undefined ? [] : [state.activation.config.id],
-        ),
-        ...remoteRetiring.map(({ activation }) => activation.config.id),
-        ...prepared.flatMap((activation) =>
-          activation.removeContextId === undefined
-            ? []
-            : [activation.removeContextId],
-        ),
-      ],
-      replacements: prepared.flatMap((activation) =>
-        activation.registryReplacement === undefined
+    const prepared: PreparedActivationCommit[] = []
+    let committed = false
+    try {
+      for (const action of actions) prepared.push(prepareActivationCommit(action.state, action.ready))
+      const pinActivations = actions.filter(
+        ({ state, ready }) => state.restored !== ready,
+      )
+      // New controller code owns a new projection. Retain the old opaque draw,
+      // but let its next draw publish fresh rows; kept read history is separate.
+      const resetInbox = new Set(actions.filter(({ state, ready }) =>
+        ready.config.inbox === undefined ||
+        (state.activation !== undefined && state.activation.activationFingerprint !== ready.activationFingerprint),
+      ).map(({ ready }) => ready.config.id))
+      const retiring = [...retirements]
+      const remoteRetiring =
+        remoteHandoff?.activation === undefined
           ? []
-          : [activation.registryReplacement],
-      ),
-    }
-    let registry: PreparedAdapterRegistry | undefined
-    let receipt: ContextReloadReceipt | undefined
+          : [{ state: remoteHandoff, activation: remoteHandoff.activation }]
+      const registryUpdate: AdapterRegistryUpdate = {
+        removeContextIds: [
+          ...retiring.flatMap((state) =>
+            state.activation === undefined ? [] : [state.activation.config.id],
+          ),
+          ...remoteRetiring.map(({ activation }) => activation.config.id),
+          ...prepared.flatMap((activation) =>
+            activation.removeContextId === undefined
+              ? []
+              : [activation.removeContextId],
+          ),
+        ],
+        replacements: prepared.flatMap((activation) =>
+          activation.registryReplacement === undefined
+            ? []
+            : [activation.registryReplacement],
+        ),
+      }
+      let registry: PreparedAdapterRegistry | undefined
+      let receipt: ContextReloadReceipt | undefined
 
-    const published = await writer.writeIfChanged(
-      (document: StateDocument): StateDocument | undefined => {
-        const existing = new Map(
-          document.contexts.map((context) => [context.id, context]),
-        )
-        const next: ContextRecord[] = desired.map((entry) => {
-          /* EVERY entry preserves what the document already holds for its id —
-             placeholders included: a duplicate-id standoff over a dormant
-             record must not erase its sessions (§11 keeps them), its draw, or
-             its title. Display regions (dir:*) never collide with real ids,
-             so this is a no-op for them. */
-          const record = existing.get(entry.id)
-          const preserved = (record?.conditions ?? []).filter(
-            (condition) =>
-              !RECONCILER_KINDS.includes(condition.kind) &&
-              /* A loop-failing narration whose owner no longer exists could
-                 never be taken back — the loop-less version has no run to
-                 succeed. It ends with the loop that raised it. */
-              !(condition.kind === "loop-failing" && !entry.hasLoop) &&
-              !(condition.kind === "arrival-failing" && !entry.hasArrival),
+      const published = await writer.writeIfChanged(
+        (document: StateDocument): StateDocument | undefined => {
+          const existing = new Map(
+            document.contexts.map((context) => [context.id, context]),
           )
-          const icon = entry.real ? entry.icon : record?.icon
-          const actions = entry.real ? entry.actions : record?.actions
-          return {
-            id: entry.id,
-            title: entry.real ? entry.title : (record?.title ?? entry.title),
-            ...(icon === undefined ? {} : { icon }),
-            ...(actions === undefined ? {} : { actions }),
-            updatedRevision: record?.updatedRevision ?? 0,
-            /* The user's defaults are the record's, not the version's: a
-               reload or a standoff never resets what a context's sessions
-               wear. */
-            ...(record?.defaults === undefined
-              ? {}
-              : { defaults: record.defaults }),
-            draw: record?.draw ?? null,
-            ...(record?.inboxItems === undefined || resetInbox.has(entry.id)
-              ? {}
-              : { inboxItems: record.inboxItems }),
-            view: entry.real ? entry.view : null,
-            pendingVersion: entry.real ? entry.pendingVersion : null,
-            conditions: [...preserved, ...entry.conditions],
-            sessions: record?.sessions ?? [],
-          }
-        })
-        /* Records nothing on disk speaks for anymore: sessions keep them
-           alive under context-unavailable; empty ones leave with their code. */
-        for (const context of document.contexts) {
-          if (seenIds.has(context.id)) continue
-          if (context.sessions.length === 0) continue
-          next.push({
-            ...context,
-            view: null,
-            pendingVersion: null,
-            conditions: [
-              ...context.conditions.filter(
-                (condition) =>
-                  !RECONCILER_KINDS.includes(condition.kind) &&
-                  /* The removed context's code is stopped; a loop narration
-                     with no loop behind it would stand forever. */
-                  condition.kind !== "loop-failing" &&
-                  condition.kind !== "arrival-failing",
-              ),
-              {
-                kind: "context-unavailable",
-                detail: `No directory declares "${context.id}" anymore.`,
-              },
-            ],
+          const next: ContextRecord[] = desired.map((entry) => {
+            /* EVERY entry preserves what the document already holds for its id —
+               placeholders included: a duplicate-id standoff over a dormant
+               record must not erase its sessions (§11 keeps them), its draw, or
+               its title. Display regions (dir:*) never collide with real ids,
+               so this is a no-op for them. */
+            const record = existing.get(entry.id)
+            const preserved = (record?.conditions ?? []).filter(
+              (condition) =>
+                !RECONCILER_KINDS.includes(condition.kind) &&
+                /* A loop-failing narration whose owner no longer exists could
+                   never be taken back — the loop-less version has no run to
+                   succeed. It ends with the loop that raised it. */
+                !(condition.kind === "loop-failing" && !entry.hasLoop) &&
+                !(condition.kind === "arrival-failing" && !entry.hasArrival),
+            )
+            const icon = entry.real ? entry.icon : record?.icon
+            const actions = entry.real ? entry.actions : record?.actions
+            return {
+              id: entry.id,
+              title: entry.real ? entry.title : (record?.title ?? entry.title),
+              ...(icon === undefined ? {} : { icon }),
+              ...(actions === undefined ? {} : { actions }),
+              updatedRevision: record?.updatedRevision ?? 0,
+              /* The user's defaults are the record's, not the version's: a
+                 reload or a standoff never resets what a context's sessions
+                 wear. */
+              ...(record?.defaults === undefined
+                ? {}
+                : { defaults: record.defaults }),
+              draw: record?.draw ?? null,
+              ...(record?.inboxItems === undefined || resetInbox.has(entry.id)
+                ? {}
+                : { inboxItems: record.inboxItems }),
+              view: entry.real ? entry.view : null,
+              pendingVersion: entry.real ? entry.pendingVersion : null,
+              conditions: [...preserved, ...entry.conditions],
+              sessions: record?.sessions ?? [],
+            }
           })
-        }
-        const unchanged =
-          JSON.stringify(next) === JSON.stringify(document.contexts)
-        if (
-          unchanged &&
-          prepared.length === 0 &&
-          retiring.length === 0 &&
-          remoteRetiring.length === 0
-        ) {
-          return undefined
-        }
-        let nextDocument = unchanged
-          ? document
-          : { ...document, contexts: next }
-        if (reloadTarget?.retainedInvocationId !== undefined) {
-          receipt = {
-            fingerprint: reloadTarget.ready.versionFingerprint,
-            revision: document.revision + 1,
+          /* Records nothing on disk speaks for anymore: sessions keep them
+             alive under context-unavailable; empty ones leave with their code. */
+          for (const context of document.contexts) {
+            if (seenIds.has(context.id)) continue
+            if (context.sessions.length === 0) continue
+            next.push({
+              ...context,
+              view: null,
+              pendingVersion: null,
+              conditions: [
+                ...context.conditions.filter(
+                  (condition) =>
+                    !RECONCILER_KINDS.includes(condition.kind) &&
+                    /* The removed context's code is stopped; a loop narration
+                       with no loop behind it would stand forever. */
+                    condition.kind !== "loop-failing" &&
+                    condition.kind !== "arrival-failing",
+                ),
+                {
+                  kind: "context-unavailable",
+                  detail: `No directory declares "${context.id}" anymore.`,
+                },
+              ],
+            })
           }
-          nextDocument = withAtomicReloadReceipt(
+          const unchanged =
+            JSON.stringify(next) === JSON.stringify(document.contexts)
+          if (
+            unchanged &&
+            prepared.length === 0 &&
+            retiring.length === 0 &&
+            remoteRetiring.length === 0
+          ) {
+            return undefined
+          }
+          let nextDocument = unchanged
+            ? document
+            : { ...document, contexts: next }
+          if (reloadTarget?.retainedInvocationId !== undefined) {
+            receipt = {
+              fingerprint: reloadTarget.ready.versionFingerprint,
+              revision: document.revision + 1,
+            }
+            nextDocument = withAtomicReloadReceipt(
+              nextDocument,
+              reloadTarget.retainedInvocationId,
+              receipt,
+            )
+          }
+          /* This callback runs inside the writer's serialization, before
+             persistence. Prepare against the exact document being accepted so a
+             session write already ahead of this publication cannot lose its
+             historical adapter. */
+          registry = options.sessions?.prepareAdapterRegistry(
+            registryUpdate,
             nextDocument,
-            reloadTarget.retainedInvocationId,
-            receipt,
           )
-        }
-        /* This callback runs inside the writer's serialization, before
-           persistence. Prepare against the exact document being accepted so a
-           session write already ahead of this publication cannot lose its
-           historical adapter. */
-        registry = options.sessions?.prepareAdapterRegistry(
-          registryUpdate,
-          nextDocument,
-        )
-        return nextDocument
-      },
-      () => {
-        /* Persistence is complete and writer.current() is the new document,
-           but stream subscribers have not seen it yet. Switch every action,
-           arrival, adapter and loop lookup in this synchronous handoff. */
-        registry?.commit()
-        for (const state of retiring) {
-          void state.activation?.retire()
-          retirements.delete(state)
-        }
-        for (const { state, activation } of remoteRetiring) {
-          if (state.activation !== activation) continue
+          return nextDocument
+        },
+        () => {
+          /* Persistence is complete and writer.current() is the new document,
+             but stream subscribers have not seen it yet. Switch every action,
+             arrival, adapter and loop lookup in this synchronous handoff. */
+          registry?.commit()
+          for (const state of retiring) {
+            void state.activation?.retire()
+            retirements.delete(state)
+          }
+          for (const { state, activation } of remoteRetiring) {
+            if (state.activation !== activation) continue
+            void activation.retire()
+            state.activation = undefined
+          }
+          for (const activation of prepared) activation.commit()
+          committed = true
+        },
+      )
+      /* The receipt is written between the pointer committing and the loops
+         starting: later would let a loop's first publication race the reload's
+         own receipt (pinned by the scheduler-throw reload test). */
+      await persistActivatedPins(pinActivations)
+      for (const activation of prepared) activation.startNext()
+      for (const activation of prepared) activation.drainPrevious()
+      for (const state of retiring) {
+        const activation = state.activation
+        if (activation !== undefined) {
           void activation.retire()
-          state.activation = undefined
         }
-        for (const activation of prepared) activation.commit()
-      },
-    )
-    /* The receipt is written between the pointer committing and the loops
-       starting: later would let a loop's first publication race the reload's
-       own receipt (pinned by the scheduler-throw reload test). */
-    await persistActivatedPins(pinActivations)
-    for (const activation of prepared) activation.startNext()
-    for (const activation of prepared) activation.drainPrevious()
-    for (const state of retiring) {
-      const activation = state.activation
-      if (activation !== undefined) {
+      }
+      for (const { activation } of remoteRetiring) {
         void activation.retire()
       }
+      return { document: published, receipt }
+    } catch (error) {
+      if (!committed) await Promise.allSettled(prepared.map(activation => activation.discard()))
+      throw error
     }
-    for (const { activation } of remoteRetiring) {
-      void activation.retire()
-    }
-    return { document: published, receipt }
   }
 
   /* Every publication computes its whole-board projection inside this
@@ -1495,7 +1498,6 @@ export const startContextHosting = (options: {
       pinsPruned = true
     }
     durableOwnershipClaims = options.remoteContexts?.ownershipClaims() ?? []
-    const durableClaims = durableOwnershipClaims
 
     /* Local removal can be admitted immediately (and must invalidate a
        queued reload promptly). Remote removal waits for the full discovery
@@ -1516,6 +1518,7 @@ export const startContextHosting = (options: {
        reloads as soon as discovery proves their directory is gone. */
     const fingerprints = await fingerprintContextDirectories(
       found.map((entry) => entry.directory),
+      { runtime: options.runtime },
     )
     if (stopped) return
 
@@ -1554,6 +1557,9 @@ export const startContextHosting = (options: {
         await restorePinnedActivation(state)
       }
     }
+
+    durableOwnershipClaims = options.remoteContexts?.ownershipClaims() ?? []
+    const durableClaims = durableOwnershipClaims
 
     const claims = new Map<string, Set<string>>()
     const addClaim = (contextId: string, sourceName: string): void => {
@@ -1621,6 +1627,27 @@ export const startContextHosting = (options: {
     activeCollisions.clear()
     for (const contextId of collisions.keys()) activeCollisions.add(contextId)
 
+    /* An authored context can move one stable id from SSH to local while the
+       remote host is down. Retain its remote sessions as history first; do
+       not retire, release, or contact that host. This runs in local-only
+       reconciliation too, so the local activation is never deferred. */
+    for (const state of directories.values()) {
+      const config = state.evaluated?.config
+      if (
+        state.delegatedContextId !== undefined &&
+        config?.machine.transport === "local" &&
+        config.id === state.delegatedContextId &&
+        !collisions.has(config.id)
+      ) {
+        const suspend = options.remoteContexts?.suspendContext
+        if (suspend === undefined) continue
+        await suspend(config.id)
+        if (stopped) return
+        state.delegatedContextId = undefined
+      }
+    }
+    durableOwnershipClaims = options.remoteContexts?.ownershipClaims() ?? []
+
     for (const entry of found) {
       const state = directories.get(entry.name)!
       const fingerprint = state.fingerprint!
@@ -1644,6 +1671,8 @@ export const startContextHosting = (options: {
         evaluatedConfig !== undefined &&
         (evaluatedConfig.machine.transport !== "ssh" ||
         evaluatedConfig.id !== state.delegatedContextId) &&
+        !collisions.has(state.delegatedContextId) &&
+        !collisions.has(evaluatedConfig.id) &&
         options.remoteContexts !== undefined
       ) {
         if (localOnly) {
@@ -1854,7 +1883,15 @@ export const startContextHosting = (options: {
       }
     }
     if (!localOnly) {
-      await options.remoteContexts?.reconcileSources(reconciledSources)
+      const localSources = [...directories.values()].flatMap(state => {
+        const config = state.evaluated?.fingerprint === state.fingerprint?.activation
+          ? state.evaluated?.config
+          : undefined
+        return present.has(state.name) && config?.machine.transport === "local" && !collisions.has(config.id)
+          ? [{ sourceName: state.name, contextId: config.id }]
+          : []
+      })
+      await options.remoteContexts?.reconcileSources(reconciledSources, localSources)
       if (stopped) return
     }
     await syncDocument(
@@ -2101,31 +2138,17 @@ export const startContextHosting = (options: {
         })
       /* Retirement synchronously closes admission before returning its
          complete drain. No active handle admits managed work after stop(). */
-      const initiallyRetiring = beginRetirement()
+      beginRetirement()
       stopPromise = (async () => {
         await (inFlight ?? Promise.resolve())
         await publicationTail
         /* An already-admitted publication may have installed a replacement
            while stop drained its queue. Retire that final set before waiting
            for the complete bounded drain. */
-        const finallyRetiring = beginRetirement()
-        const results = await Promise.allSettled([
-          ...initiallyRetiring,
-          ...finallyRetiring,
-          ...activationRetirements,
-        ])
-        const failure =
-          results.find(
-            (result): result is PromiseRejectedResult =>
-              result.status === "rejected",
-          ) ??
-          (activationRetirementFailures.length > 0
-            ? {
-                status: "rejected" as const,
-                reason: activationRetirementFailures[0],
-              }
-            : undefined)
-        if (failure !== undefined) throw failure.reason
+        beginRetirement()
+        // Scopes retain replaced generations until their actual cleanup ends,
+        // including failed drains whose error shutdown must still observe.
+        await hostingScope.close()
       })()
       return stopPromise
     },

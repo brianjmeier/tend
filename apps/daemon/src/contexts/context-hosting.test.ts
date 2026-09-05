@@ -1,3 +1,14 @@
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+let runtime: DaemonRuntime
+let expectedRuntimeCleanupFailure: Error | undefined
+beforeRuntime(() => { runtime = createDaemonRuntime(); expectedRuntimeCleanupFailure = undefined })
+afterRuntime(async () => {
+  if (expectedRuntimeCleanupFailure === undefined) return runtime.dispose()
+  const error = await runtime.dispose().then(() => undefined, error => error)
+  expect(error).toBeInstanceOf(AggregateError)
+  expect(error.errors).toContain(expectedRuntimeCleanupFailure)
+})
 import { afterEach, describe, expect, test, setDefaultTimeout } from "bun:test"
 
 /* Discovery rides a worker process per call; a loaded machine can blow
@@ -61,7 +72,7 @@ const openWorld = async () => {
     writer,
     socketPath: join(root, "tend.sock"),
   })
-  const host = startContextHosting({
+  const host = startContextHosting({ runtime,
     contextsRoot,
     stateDirectory,
     writer,
@@ -106,7 +117,7 @@ const openGatedWorld = async () => {
       return persistedWriter.write(update, beforePublish)
     },
   }
-  const host = startContextHosting({
+  const host = startContextHosting({ runtime,
     contextsRoot,
     stateDirectory,
     writer,
@@ -160,7 +171,7 @@ const openFaultWorld = async () => {
       return realSessions.prepareAdapterRegistry(update, document)
     },
   }
-  const host = startContextHosting({
+  const host = startContextHosting({ runtime,
     contextsRoot,
     stateDirectory,
     writer,
@@ -331,7 +342,7 @@ const restartWorld = async (input: {
   stateDirectory: string
 }) => {
   const writer = await openStateWriter({ stateDirectory: input.stateDirectory })
-  const host = startContextHosting({
+  const host = startContextHosting({ runtime,
     contextsRoot: input.contextsRoot,
     stateDirectory: input.stateDirectory,
     writer,
@@ -795,7 +806,7 @@ describe("the walking skeleton", () => {
       staticContextSource("workers", "Workers one"),
     )
     await host.tick()
-    const activeFingerprint = (await makeDirectoryFingerprinter()(directory))
+    const activeFingerprint = (await makeDirectoryFingerprinter(runtime)(directory))
       .whole
 
     const held = holdNextWrite()
@@ -860,12 +871,13 @@ describe("the walking skeleton", () => {
     await mkdir(contextsRoot, { recursive: true })
     const writer = await openStateWriter({ stateDirectory })
     const failure = new Error("alpha loop stop failed")
+    expectedRuntimeCleanupFailure = failure
     let releaseBeta!: () => void
     const betaReleased = new Promise<void>((resolve) => {
       releaseBeta = resolve
     })
     const stopByContext = new Map<string, Promise<void>>()
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -1089,12 +1101,13 @@ describe("the walking skeleton", () => {
     await mkdir(contextsRoot, { recursive: true })
     const writer = await openStateWriter({ stateDirectory })
     const retiredFailure = new Error("retired loop stop failed")
+    expectedRuntimeCleanupFailure = retiredFailure
     let rejectRetired!: () => void
     const retiredStop = new Promise<void>((_resolve, reject) => {
       rejectRetired = () => reject(retiredFailure)
     })
     let created = 0
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -1226,7 +1239,7 @@ describe("the walking skeleton", () => {
       staticContextSource("alpha", "Alpha three"),
     )
     const alphaThree = (
-      await makeDirectoryFingerprinter()(alpha)
+      await makeDirectoryFingerprinter(runtime)(alpha)
     ).whole
     const discovering = host.tick()
     await eventually(() => {
@@ -1331,7 +1344,7 @@ describe("the walking skeleton", () => {
       staticContextSource("shared", "Beta shared"),
     )
     const betaShared = (
-      await makeDirectoryFingerprinter()(beta)
+      await makeDirectoryFingerprinter(runtime)(beta)
     ).whole
     const discovering = host.tick()
     await eventually(() => {
@@ -1486,7 +1499,7 @@ describe("the walking skeleton", () => {
       staticContextSource("newest", "Newest"),
     )
     const newestFingerprint = (
-      await makeDirectoryFingerprinter()(alpha)
+      await makeDirectoryFingerprinter(runtime)(alpha)
     ).whole
     const discovering = host.tick()
     await eventually(() => {
@@ -1579,7 +1592,7 @@ describe("the walking skeleton", () => {
     await mkdir(contextsRoot, { recursive: true })
     const writer = await openStateWriter({ stateDirectory })
     const scheduled: Array<() => void> = []
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -1595,12 +1608,15 @@ describe("the walking skeleton", () => {
     running.push({ host, writer })
     const events: string[] = []
     const gateKey = `tend-loop-order-${crypto.randomUUID()}`
+    let noteRunEntered!: () => void
+    const runEntered = new Promise<void>(resolve => { noteRunEntered = resolve })
     let releaseRun!: () => void
     const runGate = new Promise<void>((resolve) => {
       releaseRun = resolve
     })
     Reflect.set(globalThis, Symbol.for(gateKey), () => {
       events.push("loop-entered")
+      noteRunEntered()
       return runGate
     })
     try {
@@ -1644,6 +1660,7 @@ describe("the walking skeleton", () => {
       expect(publishedAnswer).toEqual({ outcome: "result", result: receipt })
       expect(scheduled).toHaveLength(1)
       scheduled[0]!()
+      await runEntered
       expect(events).toEqual(["subscriber", "receipt", "loop-entered"])
       releaseRun()
     } finally {
@@ -1660,7 +1677,7 @@ describe("the walking skeleton", () => {
     const writer = await openStateWriter({ stateDirectory })
     const scheduled: Array<() => void> = []
     let scheduleAttempts = 0
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -2399,7 +2416,7 @@ describe("the walking skeleton", () => {
       contextId: string
       detail: string | null
     }> = []
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -2531,7 +2548,7 @@ describe("the walking skeleton", () => {
       releaseSync = resolve
     })
     let syncCompleted = false
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -2587,7 +2604,7 @@ describe("the walking skeleton", () => {
     const writer = await openStateWriter({ stateDirectory })
     const collisions: Array<{ contextId: string; detail: string | null }> = []
     let syncs = 0
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -2636,21 +2653,16 @@ describe("the walking skeleton", () => {
     await host.tick()
   })
 
-  test("pre-wire reconciliation keeps durable remote ownership while a local transition waits", async () => {
+  test("pre-wire reconciliation activates a local replacement while remote ownership is suspended", async () => {
     const root = await mkdtemp(join(tmpdir(), "tend-pre-wire-transition-"))
     const contextsRoot = join(root, "contexts")
     const stateDirectory = join(root, "state")
     await mkdir(contextsRoot, { recursive: true })
     const writer = await openStateWriter({ stateDirectory })
-    let noteRemovalEntered!: () => void
-    let releaseRemoval!: () => void
-    const removalEntered = new Promise<void>((resolve) => {
-      noteRemovalEntered = resolve
-    })
-    const removalHeld = new Promise<void>((resolve) => {
-      releaseRemoval = resolve
-    })
-    const host = startContextHosting({
+    let suspended = false
+    let removals = 0
+    const localIdentities: Array<readonly { sourceName: string; contextId: string }[]> = []
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -2658,20 +2670,17 @@ describe("the walking skeleton", () => {
       remoteContexts: {
         ready: async () => {},
         ownershipForSource: (sourceName) =>
-          sourceName === "shared-home" ? { contextId: "shared" } : undefined,
-        ownershipClaims: () => [
+          !suspended && sourceName === "shared-home" ? { contextId: "shared" } : undefined,
+        ownershipClaims: () => suspended ? [] : [
           { contextId: "shared", sourceName: "shared-home" },
         ],
         syncContext: async () => {},
         releaseContext: async () => {},
-        removeContext: async () => {
-          noteRemovalEntered()
-          await removalHeld
-          return true
-        },
+        removeContext: async () => { removals += 1; return false },
+        suspendContext: async () => { suspended = true },
         setReloadFailure: () => {},
         setCollision: () => {},
-        reconcileSources: async () => {},
+        reconcileSources: async (_names, sources) => { localIdentities.push(sources ?? []) },
       },
     })
     running.push({ host, writer })
@@ -2683,11 +2692,51 @@ describe("the walking skeleton", () => {
 
     await host.reconcileBeforeServing()
 
-    expect(host.declaredFacts("shared")).toBeUndefined()
-    expect(contextsOf(writer)).toEqual([])
-    await removalEntered
-    releaseRemoval()
+    expect(suspended).toBe(true)
+    expect(removals).toBe(0)
+    expect(host.declaredFacts("shared")).toBeDefined()
+    await writeContextDirectory(contextsRoot, "shared-home", staticContextSource("changed", "Changed local identity"))
     await host.tick()
+    expect(localIdentities.at(-1)).toEqual([{ sourceName: "shared-home", contextId: "changed" }])
+    expect(host.declaredFacts("shared")).toBeDefined()
+  })
+
+  test("an SSH-to-local edit with a simultaneous duplicate freezes its durable remote owner before suspension", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-suspend-duplicate-"))
+    const contextsRoot = join(root, "contexts")
+    const stateDirectory = join(root, "state")
+    await mkdir(contextsRoot, { recursive: true })
+    const writer = await openStateWriter({ stateDirectory })
+    let suspended = false
+    const sideEffects: string[] = []
+    const collisions: Array<{ detail: string | null; owner?: "local" | "remote" }> = []
+    const host = startContextHosting({ runtime,
+      contextsRoot, stateDirectory, writer, pollIntervalMs: 0,
+      remoteContexts: {
+        ready: async () => {},
+        ownershipForSource: name => !suspended && name === "shared-home" ? { contextId: "shared" } : undefined,
+        ownershipClaims: () => suspended ? [] : [{ contextId: "shared", sourceName: "shared-home" }],
+        syncContext: async () => { sideEffects.push("sync") },
+        releaseContext: async () => { sideEffects.push("release") },
+        removeContext: async () => { sideEffects.push("remove"); return false },
+        suspendContext: async () => { sideEffects.push("suspend"); suspended = true },
+        setReloadFailure: () => {},
+        setCollision: (_id, detail, owner) => { collisions.push({ detail, owner }) },
+        reconcileSources: async () => {},
+      },
+    })
+    running.push({ host, writer })
+    await writeContextDirectory(contextsRoot, "shared-home", staticContextSource("shared", "Local replacement"))
+    const duplicate = await writeContextDirectory(contextsRoot, "duplicate-home", staticContextSource("shared", "Competitor"))
+    await host.reconcileBeforeServing()
+    await host.tick()
+    expect(sideEffects).toEqual([])
+    expect(collisions.at(-1)).toEqual({ detail: 'The context "shared" has duplicate declarations.', owner: "remote" })
+    expect(host.declaredFacts("shared")).toBeUndefined()
+
+    await rm(duplicate, { recursive: true, force: true })
+    await host.tick()
+    expect(sideEffects).toEqual(["suspend"])
     expect(host.declaredFacts("shared")).toBeDefined()
   })
 
@@ -2707,7 +2756,7 @@ describe("the walking skeleton", () => {
     })
     let reconciliations = 0
     let scheduledPolls = 0
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -2772,7 +2821,7 @@ describe("the walking skeleton", () => {
       detail: string | null
     }> = []
     const scheduled: Array<() => void> = []
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -2898,14 +2947,14 @@ describe("the walking skeleton", () => {
       }),
       stop: async () => {},
     }
-    const coordinator = createRemoteContextCoordinator({
+    const coordinator = createRemoteContextCoordinator({ runtime,
       gateway,
       merger,
       collectFiles: async () => [
         { path: "tend.context.ts", contents: "Ynl0ZXM=" },
       ],
     })
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -2996,7 +3045,7 @@ describe("the walking skeleton", () => {
       singleContextRecord: boolean
     }> = []
     let syncAttempts = 0
-    host = startContextHosting({
+    host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -3202,7 +3251,7 @@ describe("the walking skeleton", () => {
     const writer = await openStateWriter({ stateDirectory })
     const syncs: string[] = []
     const collisions: Array<{ contextId: string; detail: string | null }> = []
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -3273,7 +3322,7 @@ describe("the walking skeleton", () => {
     }> = []
     const removals: string[] = []
     const reconciliations: string[][] = []
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -3330,7 +3379,7 @@ describe("the walking skeleton", () => {
     const writer = await openStateWriter({ stateDirectory })
     const syncs: string[] = []
     const collisions: Array<{ contextId: string; detail: string | null }> = []
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -3385,7 +3434,7 @@ describe("the walking skeleton", () => {
     const writer = await openStateWriter({ stateDirectory })
     const syncs: string[] = []
     const collisions: Array<{ contextId: string; detail: string | null }> = []
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -3445,7 +3494,7 @@ describe("the walking skeleton", () => {
       detail: string | null
       frozenOwner?: "local" | "remote"
     }> = []
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -3512,7 +3561,7 @@ describe("the walking skeleton", () => {
       detail: string | null
       frozenOwner?: "local" | "remote"
     }> = []
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -3574,7 +3623,7 @@ describe("the walking skeleton", () => {
       socketPath: join(root, "tend.sock"),
       machineId,
     })
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -4341,7 +4390,7 @@ describe("the walking skeleton", () => {
     let pinnedRemotely = true
     /* The pin outlives an unreachable machine: removal keeps failing, which
        is exactly the standoff the release verb exists to end. */
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
@@ -4418,7 +4467,7 @@ describe("the walking skeleton", () => {
     const stateDirectory = join(root, "state")
     await mkdir(contextsRoot, { recursive: true })
     const writer = await openStateWriter({ stateDirectory })
-    const host = startContextHosting({
+    const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,

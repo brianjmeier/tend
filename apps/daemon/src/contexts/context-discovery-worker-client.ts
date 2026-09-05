@@ -3,6 +3,7 @@ import { tmpdir } from "node:os"
 import { isAbsolute, join } from "node:path"
 
 import { Effect } from "effect"
+import type { DaemonRuntime } from "../runtime/daemon-runtime"
 
 import { useBoundedSubprocess, SubprocessExceededBudget } from "../runtime/disposable-subprocess"
 import {
@@ -97,9 +98,7 @@ const workerJob = (
       }),
       (owned) =>
         Effect.promise(async () => {
-          await rm(owned, { recursive: true, force: true }).catch(
-            () => undefined,
-          )
+          await rm(owned, { recursive: true, force: true })
         }),
     )
     const requestPath = join(directory, "request.json")
@@ -162,8 +161,8 @@ const workerJob = (
  */
 export const invokeContextDiscoveryWorker = (
   request: ContextDiscoveryWorkerRequest,
-  options?: { readonly timeoutMs?: number },
+  options: { readonly runtime: DaemonRuntime; readonly timeoutMs?: number },
 ): Promise<unknown> =>
-  Effect.runPromise(
-    workerJob(request, options?.timeoutMs ?? DEFAULT_WORKER_TIMEOUT_MS),
+  options.runtime.runPromise(
+    workerJob(request, options.timeoutMs ?? DEFAULT_WORKER_TIMEOUT_MS),
   )

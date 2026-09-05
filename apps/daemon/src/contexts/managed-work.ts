@@ -1,3 +1,6 @@
+import { Effect, Exit } from "effect"
+import type { DaemonScope } from "../runtime/daemon-runtime"
+import type { Timers } from "./loop-host"
 import type { ManagedWork } from "../../../../packages/tend/src/index"
 
 export const MANAGED_WORK_TEARDOWN_TIMEOUT_MS = 5_000
@@ -8,26 +11,9 @@ export const MANAGED_WORK_TEARDOWN_ERROR =
 export const MANAGED_WORK_TEARDOWN_DIAGNOSTIC =
   "[tend] managed work teardown failed or exceeded its bound."
 
-type Timers = {
-  setTimeout(callback: () => void, delayMs: number): unknown
-  clearTimeout(handle: unknown): void
-}
-
-const realTimers: Timers = {
-  setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-  clearTimeout: (handle) =>
-    clearTimeout(handle as Parameters<typeof clearTimeout>[0]),
-}
-
 type Outcome<T> =
   | { readonly kind: "fulfilled"; readonly value: T }
   | { readonly kind: "rejected"; readonly error: unknown }
-  | { readonly kind: "retired"; readonly error: Error }
-
-type ActiveWork = {
-  retire(error: Error): void
-  readonly drained: Promise<void>
-}
 
 export type ManagedWorkScope = {
   manage<T>(start: () => ManagedWork<T>): Promise<T>
@@ -63,154 +49,131 @@ const promised = <T>(value: unknown): Promise<T> => {
   })
 }
 
+/** Invalid starts can still have created rejected native Promises. Observe
+ * those handles across realms without calling arbitrary `then` properties. */
+const observeInvalidPromise = (value: unknown): void => {
+  try { Reflect.apply(Promise.prototype.then, value, [() => undefined, () => undefined]) }
+  catch { /* Non-Promises have no native rejection to observe. */ }
+}
+
 export const createManagedWorkScope = ({
+  scope: parent,
+  retirementError: defaultRetirementError = new Error("This managed-work scope is retired."),
   timeoutMs = MANAGED_WORK_TEARDOWN_TIMEOUT_MS,
-  timers = realTimers,
+  timers,
   diagnose = (message: string) => console.error(message),
 }: {
+  scope: DaemonScope
+  retirementError?: Error
   timeoutMs?: number
   timers?: Timers
   diagnose?: (message: string) => void
-} = {}): ManagedWorkScope => {
-  const active = new Set<ActiveWork>()
-  let closed = false
-  let retirement: Promise<void> | undefined
+}): ManagedWorkScope => {
   let retirementError: Error | undefined
-  let starting = 0
-  let finishStarting: (() => void) | undefined
+  /** The one retirement reason: whichever of retire() or admission closing
+   *  arrives first fixes it. */
+  const retired = () => retirementError ??= defaultRetirementError
+  const scope = parent.child(retired)
 
   const reportTeardownFailure = (): void => {
     try {
-      void Promise.resolve(diagnose(MANAGED_WORK_TEARDOWN_DIAGNOSTIC)).catch(
-        () => {},
-      )
+      void Promise.resolve(diagnose(MANAGED_WORK_TEARDOWN_DIAGNOSTIC)).catch(() => {})
     } catch {
-      // Diagnostics are secondary and must never replace the primary outcome.
+      // Diagnostics must never replace or delay the primary outcome.
     }
   }
-
-  const runTeardown = async (teardown: () => void | Promise<void>) => {
-    let timer: unknown
-    let cleanup: void | Promise<void>
-    try {
-      /* The call itself is synchronous: retirement triggers teardown before
-         it yields, while the returned cleanup may take the bounded window. */
-      cleanup = teardown()
-    } catch {
-      return false
-    }
-    try {
-      const outcome = await Promise.race([
-        Promise.resolve(cleanup).then(
-          () => "complete" as const,
-          () => "failed" as const,
-        ),
-        new Promise<"timed-out">((resolve) => {
-          timer = timers.setTimeout(() => resolve("timed-out"), timeoutMs)
-        }),
-      ])
-      return outcome === "complete"
-    } catch {
-      return false
-    } finally {
-      if (timer !== undefined) timers.clearTimeout(timer)
-    }
-  }
+  const delay = timers === undefined ? Effect.sleep(timeoutMs) : Effect.async<void>(resume => {
+    const timer = timers.setTimeout(() => resume(Effect.void), timeoutMs)
+    return Effect.sync(() => timers.clearTimeout(timer))
+  })
+  const timedOut = delay.pipe(Effect.as(false), Effect.interruptible)
 
   const manage = <T>(start: () => ManagedWork<T>): Promise<T> => {
-    if (closed) {
-      return Promise.reject(
-        retirementError ?? new Error("This managed-work scope is retired."),
-      )
+    if (!scope.accepting) return Promise.reject(retired())
+    const managed = Promise.withResolvers<T>()
+    // The drain owns rejection even if the author has not resumed to observe it.
+    void managed.promise.catch(() => undefined)
+    const ready = Promise.withResolvers<
+      | { kind: "started"; outcome: Outcome<T>; cleanup: Promise<boolean> }
+      | { kind: "invalid"; error: unknown }
+    >()
+    let work: { teardown(): void | Promise<void> } | undefined
+    let winner: Outcome<T> | undefined
+    let teardownStarted = false
+    const beginTeardown = () => {
+      if (!work || !winner || teardownStarted) return
+      teardownStarted = true
+      let cleanup: Promise<boolean>
+      try {
+        // Start synchronously at the winning callback, even during retirement.
+        cleanup = Promise.resolve(work.teardown()).then(() => true, () => false)
+      } catch { cleanup = Promise.resolve(false) }
+      ready.resolve({ kind: "started", outcome: winner, cleanup })
     }
-
-    starting += 1
-    let work: ManagedWork<T>
-    let result: Promise<T>
+    const claim = (outcome: Outcome<T>) => {
+      if (winner !== undefined) return
+      winner = outcome
+      beginTeardown()
+    }
+    const driver = Effect.gen(function*() {
+      const slot = yield* Effect.promise(() => ready.promise)
+      if (slot.kind === "invalid") { managed.reject(slot.error); return }
+      // Parent cancellation joins this bounded driver. Only the two foreign
+      // waits are interruptible, so the losing wait never holds the timeout up.
+      const cleaned = yield* Effect.exit(Effect.raceFirst(
+        Effect.interruptible(Effect.promise(() => slot.cleanup)),
+        timedOut,
+      ))
+      const succeeded = Exit.isSuccess(cleaned) && cleaned.value
+      if (!succeeded && slot.outcome.kind === "fulfilled") {
+        managed.reject(new Error(MANAGED_WORK_TEARDOWN_ERROR))
+      } else {
+        if (!succeeded) reportTeardownFailure()
+        if (slot.outcome.kind === "fulfilled") managed.resolve(slot.outcome.value)
+        else managed.reject(slot.outcome.error)
+      }
+    }).pipe(Effect.uninterruptible)
+    // runFork registers its child custody before entering the waiting driver;
+    // both precede arbitrary synchronous start code.
+    scope.runFork(driver, () => claim({ kind: "rejected", error: retired() }))
+    let candidate: unknown
+    let rawResult: unknown
     try {
-      const candidate = start()
+      candidate = start()
       if (!isObjectLike(candidate)) throw new Error(MANAGED_WORK_START_ERROR)
       const teardown = Reflect.get(candidate, "teardown")
-      if (typeof teardown !== "function") {
-        throw new Error(MANAGED_WORK_START_ERROR)
-      }
-      result = promised<T>(Reflect.get(candidate, "result"))
-      work = {
-        result,
-        teardown: () => Reflect.apply(teardown, candidate, []),
-      }
+      if (typeof teardown !== "function") throw new Error(MANAGED_WORK_START_ERROR)
+      rawResult = Reflect.get(candidate, "result")
+      const result = promised<T>(rawResult)
+      work = { teardown: () => Reflect.apply(teardown, candidate, []) }
+      beginTeardown()
+      void result.then(
+        value => claim({ kind: "fulfilled", value }),
+        error => claim({ kind: "rejected", error }),
+      )
     } catch (error) {
-      starting -= 1
-      if (closed && starting === 0) finishStarting?.()
-      return Promise.reject(error)
+      observeInvalidPromise(candidate)
+      if (rawResult !== undefined) observeInvalidPromise(rawResult)
+      else if (isObjectLike(candidate)) {
+        // A bad teardown can precede reading result. Observe an already
+        // returned data property, without invoking another authored getter.
+        try {
+          const result = Reflect.getOwnPropertyDescriptor(candidate, "result")
+          if (result && "value" in result) observeInvalidPromise(result.value)
+        } catch { /* Secondary inspection cannot replace the shape refusal. */ }
+      }
+      ready.resolve({ kind: "invalid", error })
     }
-
-    let resolveManaged!: (value: T) => void
-    let rejectManaged!: (error: unknown) => void
-    const managed = new Promise<T>((resolve, reject) => {
-      resolveManaged = resolve
-      rejectManaged = reject
-    })
-    let claimed = false
-    const claim = (settled: Outcome<T>): void => {
-      if (claimed) return
-      claimed = true
-      void (async () => {
-        const teardownSucceeded = await runTeardown(work.teardown)
-        if (!teardownSucceeded) {
-          if (settled.kind === "fulfilled") {
-            rejectManaged(new Error(MANAGED_WORK_TEARDOWN_ERROR))
-            return
-          }
-          reportTeardownFailure()
-        }
-        if (settled.kind === "fulfilled") resolveManaged(settled.value)
-        else rejectManaged(settled.error)
-      })()
-    }
-    const entry: ActiveWork = {
-      retire: (error) => claim({ kind: "retired", error }),
-      drained: managed.then(
-        () => undefined,
-        () => undefined,
-      ),
-    }
-    active.add(entry)
-    starting -= 1
-    if (closed) {
-      entry.retire(retirementError!)
-      if (starting === 0) finishStarting?.()
-    }
-    void result.then(
-      (value) => claim({ kind: "fulfilled", value }),
-      (error) => claim({ kind: "rejected", error }),
-    )
-
-    return managed.finally(() => active.delete(entry))
+    return managed.promise
   }
 
   return {
     manage,
-    retire: (error) => {
-      if (retirement !== undefined) return retirement
-      closed = true
-      retirementError = error
-      for (const entry of active) entry.retire(error)
-      if (starting === 0) {
-        retirement = Promise.all(
-          [...active].map(({ drained }) => drained),
-        ).then(() => undefined)
-      } else {
-        const startsDrained = new Promise<void>((resolve) => {
-          finishStarting = resolve
-        })
-        retirement = startsDrained.then(() =>
-          Promise.all([...active].map(({ drained }) => drained)).then(
-            () => undefined,
-          ),
-        )
-      }
-      return retirement
+    // scope.close() is memoized before it runs any teardown, so a reentrant
+    // retire() from inside one observes this same drain.
+    retire: error => {
+      retirementError ??= error
+      return scope.close()
     },
   }
 }

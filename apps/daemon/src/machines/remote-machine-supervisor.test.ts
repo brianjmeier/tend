@@ -1,6 +1,16 @@
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+let runtime: DaemonRuntime
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())
 import { expect, test } from "bun:test"
+import { mkdtemp, rmdir, unlink } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
 import {
+  createDaemonChannelClient,
   DaemonStreamCleanupError,
   type DaemonChannelClient,
 } from "../transport/daemon-channel-client"
@@ -100,7 +110,7 @@ test("first contact adopts one client but stays provisioning until its prepared 
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machine.id, machine.label)
   snapshots.registerContext("workers", "Workers")
-  const supervisor = createRemoteMachineSupervisor({
+  const supervisor = createRemoteMachineSupervisor({ runtime,
     machine,
     snapshots,
     prepareSnapshot: async (_client, next) => {
@@ -143,7 +153,7 @@ test("an unavailable first convergence returns promptly and heals in the backgro
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machineId, "dev-brian")
   snapshots.registerContext("workers", "Workers")
-  const supervisor = createRemoteMachineSupervisor({
+  const supervisor = createRemoteMachineSupervisor({ runtime,
     machine: {
       id: machineId,
       deployDaemon: async () => {
@@ -186,7 +196,7 @@ test("an explicit connect cancels unavailable backoff and shares the next attemp
       )
     },
   }
-  const supervisor = createRemoteMachineSupervisor({
+  const supervisor = createRemoteMachineSupervisor({ runtime,
     machine: {
       id: machineId,
       deployDaemon: async () => {
@@ -229,7 +239,7 @@ test("an immediate connect after unavailable skips a backoff not yet installed",
       )
     },
   }
-  const supervisor = createRemoteMachineSupervisor({
+  const supervisor = createRemoteMachineSupervisor({ runtime,
     machine: {
       id: machineId,
       deployDaemon: async () => {
@@ -274,7 +284,7 @@ test("a fatal convergence is preserved for its caller and retried after the back
       )
     },
   }
-  const supervisor = createRemoteMachineSupervisor({
+  const supervisor = createRemoteMachineSupervisor({ runtime,
     machine: {
       id: machineId,
       deployDaemon: async () => {
@@ -320,7 +330,7 @@ test("a cleanup failure parks the machine: no retry of its own, every connect re
       )
     },
   }
-  const supervisor = createRemoteMachineSupervisor({
+  const supervisor = createRemoteMachineSupervisor({ runtime,
     machine: {
       id: machineId,
       deployDaemon: async () => {
@@ -384,7 +394,7 @@ test("three consecutive pre-open failures escalate once and both deployment and 
       )
     },
   }
-  const supervisor = createRemoteMachineSupervisor({
+  const supervisor = createRemoteMachineSupervisor({ runtime,
     machine: {
       id: machineId,
       deployDaemon: async () => {
@@ -422,7 +432,7 @@ test("three consecutive pre-open failures escalate once and both deployment and 
 test("unavailable convergence uses the bounded retry schedule", async () => {
   const waits = controlledWait()
   let deployments = 0
-  const supervisor = createRemoteMachineSupervisor({
+  const supervisor = createRemoteMachineSupervisor({ runtime,
     machine: {
       id: machineId,
       deployDaemon: async () => {
@@ -461,7 +471,7 @@ test("unavailable convergence uses the bounded retry schedule", async () => {
 test("stop cancels a held backoff without a manual release and freezes attempts", async () => {
   const waits = controlledWait()
   let deployments = 0
-  const supervisor = createRemoteMachineSupervisor({
+  const supervisor = createRemoteMachineSupervisor({ runtime,
     machine: {
       id: machineId,
       deployDaemon: async () => {
@@ -507,7 +517,7 @@ test("stop propagates a stream cleanup failure while dropping the adopted client
       throw cleanup
     },
   }
-  const supervisor = createRemoteMachineSupervisor({
+  const supervisor = createRemoteMachineSupervisor({ runtime,
     machine: {
       id: machineId,
       deployDaemon: async () => client,
@@ -523,4 +533,420 @@ test("stop propagates a stream cleanup failure while dropping the adopted client
   await started
   await expect(supervisor.stop()).rejects.toBe(cleanup)
   expect(supervisor.currentClient()).toBeUndefined()
+})
+
+const deferred = <A>() => {
+  let resolve!: (value: A) => void
+  const promise = new Promise<A>((done) => { resolve = done })
+  return { promise, resolve }
+}
+
+const fixtureClient = (
+  readSnapshots: DaemonChannelClient["readSnapshots"],
+): DaemonChannelClient => ({
+  rpc: inertRpc,
+  view: async () => "",
+  openConversationStream: async () => { throw new Error("unexpected conversation") },
+  readSnapshots,
+})
+
+type SupervisorOptions = Parameters<typeof createRemoteMachineSupervisor>[0]
+
+const fixtureSupervisor = (
+  deployDaemon: () => Promise<DaemonChannelClient>,
+  overrides: {
+    readonly snapshots?: SupervisorOptions["snapshots"]
+    readonly wait?: NonNullable<SupervisorOptions["wait"]>
+  } = {},
+) =>
+  createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon },
+    snapshots: createSnapshotMerger({ local: empty }).machine(machineId, "dev"),
+    prepareSnapshot: async () => {},
+    ...overrides,
+  })
+
+test("stop joins an admitted deployment but promptly releases its shared callers", async () => {
+  const deployment = deferred<DaemonChannelClient>()
+  let deployments = 0
+  let streams = 0
+  const client = fixtureClient(async () => { streams += 1 })
+  const supervisor = fixtureSupervisor(() => {
+    deployments += 1
+    return deployment.promise
+  })
+  const first = supervisor.connect()
+  const second = supervisor.connect()
+  await waitFor(() => deployments === 1)
+  let drained = false
+  const stopping = supervisor.stop()
+  expect(supervisor.stop()).toBe(stopping)
+  void stopping.then(() => { drained = true })
+  await expect(Promise.all([first, second])).resolves.toEqual([undefined, undefined])
+  await Bun.sleep(0)
+  expect(drained).toBe(false)
+  deployment.resolve(client)
+  await stopping
+  expect(streams).toBe(0)
+  expect(supervisor.currentClient()).toBeUndefined()
+})
+
+test("stop aborts the stream immediately and joins its actual resource drain", async () => {
+  const release = deferred<void>()
+  let signal: AbortSignal | undefined
+  let readers = 0
+  const client = fixtureClient(async (handlers) => {
+    signal = handlers.signal
+    readers += 1
+    await release.promise
+    readers -= 1
+  })
+  const supervisor = fixtureSupervisor(async () => client)
+  await supervisor.connect()
+  await waitFor(() => readers === 1)
+  let drained = false
+  const stopping = supervisor.stop()
+  void stopping.then(() => { drained = true })
+  expect(signal?.aborted).toBe(true)
+  await Bun.sleep(0)
+  expect(drained).toBe(false)
+  release.resolve()
+  await stopping
+  expect(readers).toBe(0)
+})
+
+test("a snapshot prepared after stop cannot publish or run its post-publication action", async () => {
+  const preparation = deferred<void>()
+  let preparing = false
+  let publishedAction = 0
+  let handlers: Parameters<DaemonChannelClient["readSnapshots"]>[0] | undefined
+  const client = fixtureClient(async (next) => {
+    handlers = next
+    await new Promise<void>((resolve) => next.signal?.addEventListener("abort", () => resolve(), { once: true }))
+  })
+  const merger = createSnapshotMerger({ local: empty })
+  const snapshots = merger.machine(machineId, "dev")
+  snapshots.registerContext("workers", "Workers")
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => client },
+    snapshots,
+    prepareSnapshot: async () => {
+      preparing = true
+      await preparation.promise
+      return () => { publishedAction += 1 }
+    },
+  })
+  await supervisor.connect()
+  await waitFor(() => handlers !== undefined)
+  handlers!.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
+  const preparingSnapshot = handlers!.onSnapshot(snapshot())
+  await waitFor(() => preparing)
+  const stopping = supervisor.stop()
+  preparation.resolve()
+  await preparingSnapshot
+  await stopping
+  expect(publishedAction).toBe(0)
+  expect(merger.current().contexts[0]?.draw).not.toEqual({ revision: 1 })
+})
+
+test("runtime disposal waits for an actual child process exit owned by the snapshot reader", async () => {
+  let child: ReturnType<typeof Bun.spawn> | undefined
+  let exited = false
+  const ready = deferred<void>()
+  const client = fixtureClient(async ({ signal }) => {
+    const processChild = Bun.spawn([process.execPath, "-e", 'process.on("SIGTERM", () => setTimeout(() => process.exit(0), 20)); console.log("ready"); setInterval(() => {}, 1000)'], { stdout: "pipe", stderr: "ignore" })
+    child = processChild
+    const output = processChild.stdout.getReader()
+    await output.read()
+    output.releaseLock()
+    ready.resolve()
+    const abort = () => child!.kill()
+    signal?.addEventListener("abort", abort, { once: true })
+    try {
+      await child.exited
+      exited = true
+    } finally {
+      signal?.removeEventListener("abort", abort)
+    }
+  })
+  const supervisor = fixtureSupervisor(async () => client)
+  await supervisor.connect()
+  await ready.promise
+  const stopping = runtime.dispose()
+  await expect(supervisor.connect()).resolves.toBeUndefined()
+  await stopping
+  expect(exited).toBe(true)
+  expect(child!.exitCode !== null || child!.signalCode !== null).toBe(true)
+})
+
+test("repeated reconnect and stop leave no readers or waits, with no idle retries", async () => {
+  const cycles = process.env.TEND_SUPERVISOR_COMPARE === "1"
+    ? Number(process.env.TEND_SUPERVISOR_CYCLES ?? 300)
+    : 20
+  const idleMs = process.env.TEND_SUPERVISOR_COMPARE === "1" ? 1000 : 10
+  let readers = 0
+  let deployments = 0
+  let totalStreams = 0
+  if (process.env.TEND_SUPERVISOR_COMPARE === "1") Bun.gc(true)
+  const memoryBeforeChurn = process.memoryUsage()
+  const started = performance.now()
+  const cpu = process.cpuUsage()
+  const stopDurations: number[] = []
+  const reconnectDurations: number[] = []
+  for (let cycle = 0; cycle < cycles; cycle += 1) {
+    let attempts = 0
+    const client = fixtureClient(async ({ signal }) => {
+      totalStreams += 1
+      attempts += 1
+      if (attempts <= 3) throw unavailable()
+      readers += 1
+      await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve(), { once: true }))
+      readers -= 1
+    })
+    const supervisor = createRemoteMachineSupervisor({ runtime,
+      machine: { id: machineId, deployDaemon: async () => { deployments += 1; return client } },
+      snapshots: createSnapshotMerger({ local: empty }).machine(machineId, "dev"),
+      prepareSnapshot: async () => {},
+      wait: async () => {},
+    })
+    const beforeReconnect = performance.now()
+    await supervisor.connect()
+    await waitFor(() => readers === 1)
+    reconnectDurations.push(performance.now() - beforeReconnect)
+    await expect(supervisor.connect()).resolves.toBe(client)
+    const beforeStop = performance.now()
+    await supervisor.stop()
+    stopDurations.push(performance.now() - beforeStop)
+    expect(readers).toBe(0)
+  }
+  const activeMs = performance.now() - started
+  const activeCpu = process.cpuUsage(cpu)
+  let idleStreams = 0
+  const idleClient = fixtureClient(async ({ signal }) => {
+    idleStreams += 1
+    readers += 1
+    await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve(), { once: true }))
+    readers -= 1
+  })
+  const idleSupervisor = fixtureSupervisor(async () => idleClient)
+  await idleSupervisor.connect()
+  await waitFor(() => readers === 1)
+  if (process.env.TEND_SUPERVISOR_COMPARE === "1") Bun.gc(true)
+  const memoryBeforeIdle = process.memoryUsage()
+  const idleCpuSamples: ReturnType<typeof process.cpuUsage>[] = []
+  const beforeIdle = deployments
+  const idleWindows = process.env.TEND_SUPERVISOR_COMPARE === "1" ? 3 : 1
+  for (let window = 0; window < idleWindows; window += 1) {
+    const idleCpu = process.cpuUsage()
+    await Bun.sleep(idleMs)
+    idleCpuSamples.push(process.cpuUsage(idleCpu))
+  }
+  expect(deployments).toBe(beforeIdle)
+  expect(deployments).toBe(cycles * 2)
+  expect(totalStreams).toBe(cycles * 4)
+  const idleCpuUsed = idleCpuSamples[idleCpuSamples.length - 1]
+  expect(readers).toBe(1)
+  expect(idleStreams).toBe(1)
+  await idleSupervisor.stop()
+  expect(readers).toBe(0)
+  if (process.env.TEND_SUPERVISOR_COMPARE === "1") {
+    Bun.gc(true)
+    stopDurations.sort((a, b) => a - b)
+    reconnectDurations.sort((a, b) => a - b)
+    console.log(JSON.stringify({ cycles, activeMs, activeCpu, idleMs, idleCpu: idleCpuUsed, idleCpuSamples,
+      stopP95Ms: stopDurations[Math.floor(cycles * .95)], readers, deployments, totalStreams,
+      reconnectP95Ms: reconnectDurations[Math.floor(cycles * .95)],
+      memoryBeforeChurn, memoryBeforeIdle, memory: process.memoryUsage() }))
+  }
+})
+
+
+test("stop joins the real channel reader's asynchronous body cancellation", async () => {
+  const release = deferred<void>()
+  const cancelling = deferred<void>()
+  let cancellations = 0
+  let released = false
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("invalid protocol\n"))
+    },
+    async cancel() {
+      cancellations += 1
+      cancelling.resolve()
+      await release.promise
+      released = true
+    },
+  })
+  const client = createDaemonChannelClient({
+    machineId,
+    socketPath: "/unused-supervisor-fixture.sock",
+    fetch: async () => new Response(body, {
+      headers: { "content-type": "application/x-ndjson" },
+    }),
+  })
+  const supervisor = fixtureSupervisor(async () => client)
+  await supervisor.connect()
+  await cancelling.promise
+  let stopped = false
+  const stopping = supervisor.stop().then(() => { stopped = true })
+  await Bun.sleep(0)
+  expect(stopped).toBe(false)
+  release.resolve()
+  await stopping
+  expect(released).toBe(true)
+  expect(cancellations).toBe(1)
+})
+
+
+test("stop aborts an actual Unix socket fetch and releases its server stream", async () => {
+  const waitForTransport = async (condition: () => boolean) => {
+    const deadline = performance.now() + 1000
+    while (!condition() && performance.now() < deadline) await Bun.sleep(5)
+    expect(condition()).toBe(true)
+  }
+  const directory = await mkdtemp(join(tmpdir(), "tend-supervisor-"))
+  const socketPath = join(directory, "daemon.sock")
+  let opened = false
+  let cancelled = false
+  const server = Bun.serve({
+    unix: socketPath,
+    fetch: () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        const identity = { protocolVersion: 1, daemonInstanceId: "fixture", streamId: "stream" }
+        controller.enqueue(new TextEncoder().encode([
+          { ...identity, sequence: 0, type: "hello", buildId: TEND_BUILD_ID },
+          { ...identity, sequence: 1, type: "status", status: "ready" },
+        ].map(line => JSON.stringify(line)).join("\n") + "\n"))
+      },
+      cancel() { cancelled = true },
+    }), { headers: { "content-type": "application/x-ndjson" } }),
+  })
+  const client = createDaemonChannelClient({ machineId, socketPath })
+  const supervisor = fixtureSupervisor(async () => ({
+    ...client,
+    readSnapshots: (handlers) => client.readSnapshots({
+      ...handlers,
+      onOpen: (identity) => { opened = true; handlers.onOpen(identity) },
+    }),
+  }))
+  try {
+    await supervisor.connect()
+    await waitForTransport(() => opened)
+    await supervisor.stop()
+    await waitForTransport(() => cancelled)
+    expect(supervisor.currentClient()).toBeUndefined()
+  } finally {
+    await supervisor.stop()
+    await server.stop(true)
+    await unlink(socketPath).catch(() => {})
+    await rmdir(directory)
+  }
+})
+
+test("stop preserves an unexpected lifecycle failure instead of reporting a clean drain", async () => {
+  const failure = new Error("snapshot owner failed")
+  const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev")
+  const outcome = deferred<unknown>()
+  let failures = 0
+  const supervisor = fixtureSupervisor(async () => { throw unavailable() }, {
+    snapshots: { ...snapshots, setState: () => {
+      failures += 1
+      if (failures === 2) {
+        // Observe the failed owner before a native rejected Promise is reported
+        // as unhandled; stopping before the second throw would mask the defect.
+        queueMicrotask(() => {
+          void supervisor.stop().then(
+            () => outcome.resolve(undefined),
+            error => outcome.resolve(error),
+          )
+        })
+      }
+      throw failure
+    } },
+  })
+  void supervisor.connect()
+  expect(await outcome.promise).toBe(failure)
+})
+
+test("an explicit request consumed during cancelled backoff does not trigger a second retry", async () => {
+  const waits = controlledWait()
+  let deployments = 0
+  const supervisor = fixtureSupervisor(
+    async () => { deployments += 1; throw unavailable() },
+    { wait: waits.wait },
+  )
+  await supervisor.connect()
+  await waitFor(() => waits.waits.length === 1)
+  await supervisor.connect()
+  await waitFor(() => waits.waits.length === 2)
+  expect(deployments).toBe(2)
+  expect(waits.waits.map(wait => wait.milliseconds)).toEqual([100, 100])
+  await supervisor.stop()
+})
+
+test("a caller joins an automatic deployment already in progress", async () => {
+  const waits = controlledWait()
+  const deployment = deferred<DaemonChannelClient>()
+  let deployments = 0
+  const client = fixtureClient(async ({ signal }) => {
+    await new Promise<void>(resolve => signal?.addEventListener("abort", () => resolve(), { once: true }))
+  })
+  const supervisor = fixtureSupervisor(async () => {
+    deployments += 1
+    if (deployments === 1) throw unavailable()
+    return deployment.promise
+  }, { wait: waits.wait })
+  await supervisor.connect()
+  await waitFor(() => waits.waits.length === 1)
+  waits.waits[0]!.release()
+  await waitFor(() => deployments === 2)
+  const first = supervisor.connect()
+  expect(supervisor.connect()).toBe(first)
+  deployment.resolve(client)
+  await expect(first).resolves.toBe(client)
+  expect(deployments).toBe(2)
+  await supervisor.stop()
+})
+
+test("unexpected lifecycle termination closes admission for later connect calls", async () => {
+  const failure = new Error("snapshot owner failed")
+  let failures = 0
+  const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev")
+  const supervisor = fixtureSupervisor(async () => { throw unavailable() }, {
+    snapshots: { ...snapshots, setState: () => { failures += 1; throw failure } },
+  })
+  void supervisor.connect()
+  try {
+    await waitFor(() => failures === 2)
+    await Bun.sleep(0)
+    const answer = await Promise.race([
+      supervisor.connect().then(() => "settled"),
+      Bun.sleep(20).then(() => "stranded"),
+    ])
+    expect(answer).toBe("settled")
+  } finally {
+    await supervisor.stop().catch(() => undefined)
+  }
+})
+
+
+test("the production retry timer is interrupted by explicit connect and stop", async () => {
+  let deployments = 0
+  const supervisor = fixtureSupervisor(async () => { deployments += 1; throw unavailable() })
+  try {
+    await supervisor.connect()
+    await Bun.sleep(0)
+    const before = deployments
+    await supervisor.connect()
+    expect(deployments).toBe(before + 1)
+    await Bun.sleep(0)
+    await supervisor.stop()
+    const stoppedAt = deployments
+    await Bun.sleep(150)
+    expect(deployments).toBe(stoppedAt)
+    await expect(supervisor.connect()).resolves.toBeUndefined()
+    expect(deployments).toBe(stoppedAt)
+  } finally {
+    await supervisor.stop()
+  }
 })

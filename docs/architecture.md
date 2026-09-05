@@ -38,6 +38,15 @@ loads the long-lived `apps/daemon/src/bootstrap/daemon-sidecar.ts`; its other mo
 short-lived discovery worker described below. The reading and hosting custody
 roles are detailed in §6.
 
+The [daemon runtime decision](adr/2026-09-05-daemon-effect-runtime.md) selects
+consistent internal Effect ownership after the bounded supervisor comparison.
+Bootstrap supplies one common runtime, with owned scopes for supervision,
+discovery, activation, loops and managed work. The remote coordinator, hosting
+queue, gateway and pool also use its joined ownership. EFF-04–05 track the
+remaining session, conversation, stream and persistence owner inventory.
+No authored API, pure data transform,
+external Pi extension or native Rust owner is converted by this decision.
+
 ## 2. Modules, seams, and sources of truth
 
 The modules below are deep where a small interface provides leverage to many
@@ -519,8 +528,8 @@ workflow visible. This is architectural composition, not a sixth product flow:
 Tend stored no workflow graph, stage kind, or coordinator concept. The
 disposable context code supplied those meanings using sessions, moves,
 arrivals, and opaque draws. The demonstration predates the forward-endpoint
-repair; final live acceptance is tracked in
-[the rebuild progress log](../.scratch/rebuild/progress.md).
+repair; the final live acceptance record remains in Git history
+(`.scratch/rebuild/progress.md`, before the September 2026 backlog cleanup).
 
 All external feeds in the shipped templates paginate to exhaustion within a
 1,000-page bound and fail the whole refresh closed on a partial read. Their

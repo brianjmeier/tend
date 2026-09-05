@@ -1,5 +1,7 @@
 /** Local discovery delegated to the machine daemon that will actually host it. */
 
+import { Effect } from "effect"
+import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import { createDaemonChannelClient } from "../transport/daemon-channel-client"
 import type { ViewStore } from "../contexts/context-view-store"
@@ -28,6 +30,7 @@ import { MachineUnavailable, isMachineUnavailable } from "./machine-failures"
 import type { SnapshotMerger, RemoteSnapshotMachine } from "../state/snapshot-merge"
 import {
   openRemoteOwnershipLedger,
+  type RemoteContextOwnership,
 } from "./remote-ownership"
 import {
   createRemoteMachineSupervisor,
@@ -42,6 +45,7 @@ import type {
   HostedContext,
   RemoteActivationGeneration,
   RemoteContextInput,
+  RemoteDeclaration,
   RemoteMachineGateway,
   RemoteMachineHandle,
 } from "./remote-context-types"
@@ -143,6 +147,7 @@ const sharedPackagedBytesReader = (
 /** Production gateway: identity, ControlMaster, carried daemon and tunneled
  * client collapse behind the public Machine-shaped boundary. */
 export const createSshMachineGateway = (options: {
+  readonly runtime: DaemonRuntime
   readonly linuxRuntimePath: string
   readonly linuxDaemonBundlePath: string
   readonly linuxArtifactDescriptorPath: string
@@ -170,15 +175,7 @@ export const createSshMachineGateway = (options: {
     options.linuxDaemonBundlePath,
     LINUX_DAEMON_BUNDLE_MAX_BYTES,
   )
-  const pool = createSshConnectionPool({
-    runner: options.runner ?? createBunSshProcessRunner(),
-    ...(options.uid === undefined ? {} : { uid: options.uid }),
-    ...(options.runtimeDirectory === undefined
-      ? {}
-      : { runtimeDirectory: options.runtimeDirectory }),
-    ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
-    onState: options.onState,
-  })
+
   const machines = new Map<
     string,
     {
@@ -187,127 +184,154 @@ export const createSshMachineGateway = (options: {
     }
   >()
   let stopped = false
-  let stopping: Promise<void> | undefined
-  const resolutionAbort = new AbortController()
+  let shutdownDrain: Promise<void> | undefined
+  const scope = options.runtime.scope("services").child(beginShutdown)
+  const resolutions = scope.child()
+  let provisionerStops: Promise<ShutdownOutcome[]> | undefined
+  function stopProvisioners() {
+    if (provisionerStops !== undefined) return provisionerStops
+    const completion = Promise.withResolvers<ShutdownOutcome[]>()
+    provisionerStops = completion.promise
+    void Promise.all([...machines.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([, { provisioner }]) => settleShutdown(() => provisioner.stop())))
+      .then(completion.resolve, completion.reject)
+    return provisionerStops
+  }
+
+  const pool = createSshConnectionPool({
+    scope,
+    beforeStop: async () => { await stopProvisioners() },
+    runner: options.runner ?? createBunSshProcessRunner(),
+    ...(options.uid === undefined ? {} : { uid: options.uid }),
+    ...(options.runtimeDirectory === undefined
+      ? {}
+      : { runtimeDirectory: options.runtimeDirectory }),
+    ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
+    onState: options.onState,
+  })
+
+  // The scope memoizes its closing Promise before running this admission
+  // callback, so every explicit or root-driven stop observes the same one.
+  function stop(): Promise<void> {
+    return scope.close()
+  }
+
+  function beginShutdown(): void {
+    const completion = Promise.withResolvers<void>()
+    shutdownDrain = completion.promise
+    void shutdownDrain.catch(() => undefined)
+    stopped = true
+    const resolving = settleShutdown(() => resolutions.close())
+    const provisioners = stopProvisioners()
+    void (async () => {
+      const provisionerOutcomes = await provisioners
+      // Pool cancellation releases connection-owned calls before we join
+      // lookup producers. Provisioners must relinquish that custody first.
+      const poolOutcome = await settleShutdown(() => pool.stop())
+      const resolverOutcome = await resolving
+      throwShutdownFailures(
+        [...provisionerOutcomes, poolOutcome, resolverOutcome],
+        "Remote machine shutdown failed.",
+      )
+    })().then(completion.resolve, completion.reject)
+  }
+  scope.own(() => shutdownDrain!)
 
   const unavailable = (machine: string): Error =>
     new MachineUnavailable({ machineId: machine })
 
-  return {
-    resolve: async (host) => {
-      if (stopped) throw unavailable(host)
-      let stopLookup!: () => void
-      const stoppedLookup = new Promise<never>((_resolve, reject) => {
-        stopLookup = () => reject(unavailable(host))
-        resolutionAbort.signal.addEventListener("abort", stopLookup, {
-          once: true,
-        })
-      })
-      let connection: Awaited<ReturnType<typeof pool.connection>>
-      try {
-        connection = await Promise.race([
-          pool.connection(host),
-          stoppedLookup,
-        ])
-      } finally {
-        resolutionAbort.signal.removeEventListener("abort", stopLookup)
-      }
-      if (stopped) throw unavailable(connection.id)
-      const existing = machines.get(connection.id)
-      if (existing !== undefined) return existing.handle
-      const localSocketPath = connection.controlPath.replace(/\.ctl$/, ".sock")
-      const provisioner = createRemoteDaemonProvisioner({
-        connection,
-        buildId: TEND_BUILD_ID,
-        bunVersion: Bun.version,
-        localSocketPath,
-        ...(options.remoteRoot === undefined
-          ? {}
-          : { remoteRoot: options.remoteRoot }),
-        readArtifactDescriptor,
-        readRuntimeArchive,
-        readDaemonBundle,
-        ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
-      })
-      let client: DaemonChannelClient | undefined
-      const machine: RemoteMachineHandle = {
-        id: connection.id,
-        label: host,
-        deployDaemon: async () => {
-          let channel: Awaited<ReturnType<typeof provisioner.deploy>>
-          try {
-            channel = await provisioner.deploy()
-          } catch (error) {
-            /* The frame prints one sentence; the reason lives here, on
-               stderr, for whoever runs the daemon by hand — the app's own
-               launch discards it. Each cause is one line. */
-            const lines: string[] = []
-            const describe = (value: unknown, depth: number): void => {
-              if (depth > 4 || value === undefined || value === null) return
-              const text =
-                value instanceof Error
-                  ? `${value.name}: ${value.message}${value.stack === undefined ? "" : `\n${value.stack.split("\n").slice(1, 6).join("\n")}`}`
-                  : String(value)
-              lines.push(`${"  ".repeat(depth)}${text}`)
-              if (value instanceof AggregateError) {
-                for (const inner of value.errors) describe(inner, depth + 1)
-              }
-              if (value instanceof Error && value.cause !== undefined) {
-                describe(value.cause, depth + 1)
-              }
+  const resolve = async (host: string): Promise<RemoteMachineHandle> => {
+    const connection = await pool.connection(host)
+    if (stopped) throw unavailable(connection.id)
+    const existing = machines.get(connection.id)
+    if (existing !== undefined) return existing.handle
+    const localSocketPath = connection.controlPath.replace(/\.ctl$/, ".sock")
+    const provisioner = createRemoteDaemonProvisioner({
+      scope,
+      connection,
+      buildId: TEND_BUILD_ID,
+      bunVersion: Bun.version,
+      localSocketPath,
+      ...(options.remoteRoot === undefined
+        ? {}
+        : { remoteRoot: options.remoteRoot }),
+      readArtifactDescriptor,
+      readRuntimeArchive,
+      readDaemonBundle,
+      ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
+    })
+    let client: DaemonChannelClient | undefined
+    const machine: RemoteMachineHandle = {
+      id: connection.id,
+      label: host,
+      deployDaemon: async () => {
+        let channel: Awaited<ReturnType<typeof provisioner.deploy>>
+        try {
+          channel = await provisioner.deploy()
+        } catch (error) {
+          /* The frame prints one sentence; the reason lives here, on
+             stderr, for whoever runs the daemon by hand — the app's own
+             launch discards it. Each cause is one line. */
+          const lines: string[] = []
+          const describe = (value: unknown, depth: number): void => {
+            if (depth > 4 || value === undefined || value === null) return
+            const text =
+              value instanceof Error
+                ? `${value.name}: ${value.message}${value.stack === undefined ? "" : `\n${value.stack.split("\n").slice(1, 6).join("\n")}`}`
+                : String(value)
+            lines.push(`${"  ".repeat(depth)}${text}`)
+            if (value instanceof AggregateError) {
+              for (const inner of value.errors) describe(inner, depth + 1)
             }
-            describe(error, 0)
-            console.error(
-              `[tend] deploying the daemon to "${connection.id}" failed:\n${lines.join("\n")}`,
-            )
-            throw error
+            if (value instanceof Error && value.cause !== undefined) {
+              describe(value.cause, depth + 1)
+            }
           }
-          client ??= createDaemonChannelClient({
-            socketPath: channel.socketPath,
-            machineId: connection.id,
-            ...(connection.transportRecovery === undefined
-              ? {}
-              : {
-                  transportFailure: {
-                    snapshot: connection.transportRecovery.snapshot,
-                    report: (generation: number) => {
-                      void connection.transportRecovery
-                        ?.invalidate(generation)
-                        .catch(() => undefined)
-                    },
+          describe(error, 0)
+          console.error(
+            `[tend] deploying the daemon to "${connection.id}" failed:\n${lines.join("\n")}`,
+          )
+          throw error
+        }
+        client ??= createDaemonChannelClient({
+          socketPath: channel.socketPath,
+          machineId: connection.id,
+          ...(connection.transportRecovery === undefined
+            ? {}
+            : {
+                transportFailure: {
+                  snapshot: connection.transportRecovery.snapshot,
+                  report: (generation: number) => {
+                    void connection.transportRecovery
+                      ?.invalidate(generation)
+                      .catch(() => undefined)
                   },
-                }),
-          })
-          return client
-        },
-        wrapAttach: (command) => connection.wrapAttach(command),
-      }
-      machines.set(connection.id, { handle: machine, provisioner })
-      return machine
+                },
+              }),
+        })
+        return client
+      },
+      wrapAttach: (command) => connection.wrapAttach(command),
+    }
+    machines.set(connection.id, { handle: machine, provisioner })
+    return machine
+  }
+
+  return {
+    resolve: (host) => {
+      if (!scope.accepting) return Promise.reject(unavailable(host))
+      const reply = Promise.withResolvers<RemoteMachineHandle>()
+      void reply.promise.catch(() => undefined)
+      // Register before entering the pool. Public refusal is prompt, while the
+      // uninterruptible producer retains the actual lookup through settlement.
+      resolutions.runFork(Effect.promise(async () => {
+        try { reply.resolve(await resolve(host)) }
+        catch (error) { reply.reject(error) }
+      }).pipe(Effect.uninterruptible), () => reply.reject(unavailable(host)))
+      return reply.promise
     },
-    stop: () => {
-      if (stopping !== undefined) return stopping
-      stopped = true
-      resolutionAbort.abort()
-      const owned = [...machines.entries()].sort(([left], [right]) =>
-        left.localeCompare(right),
-      )
-      stopping = (async () => {
-        const provisionerOutcomes = await Promise.all(
-          owned.map(([, { provisioner }]) =>
-            settleShutdown(() => provisioner.stop()),
-          ),
-        )
-        /* Provisioners relinquish connection-owned pending work; the pool must
-           therefore remain the final phase that aborts and joins that custody. */
-        const poolOutcome = await settleShutdown(() => pool.stop())
-        throwShutdownFailures(
-          [...provisionerOutcomes, poolOutcome],
-          "Remote machine shutdown failed.",
-        )
-      })()
-      return stopping
-    },
+    stop,
   }
 }
 
@@ -322,7 +346,13 @@ export type RemoteContextCoordinator = {
     readonly sourceName: string
   }[]
   syncContext(input: RemoteContextInput): Promise<void>
-  reconcileSources(directoryNames: readonly string[]): Promise<void>
+  reconcileSources(
+    directoryNames: readonly string[],
+    localSources?: readonly { sourceName: string; contextId: string }[],
+  ): Promise<void>
+  /** Retain the remote machine's last-good sessions as history while a local
+   * profile activates the same context id. Never contacts the remote host. */
+  suspendContext(contextId: string): Promise<void>
   /** Retire the hosting activation before local discovery forgets it. False
    *  keeps the declaration eligible for the next reconciliation attempt. */
   removeContext(contextId: string): Promise<boolean>
@@ -401,6 +431,7 @@ const decodeActivation = (
 }
 
 export const createRemoteContextCoordinator = (options: {
+  readonly runtime: DaemonRuntime
   readonly gateway: RemoteMachineGateway
   readonly merger: SnapshotMerger
   readonly collectSnapshot?: (
@@ -424,26 +455,66 @@ export const createRemoteContextCoordinator = (options: {
     }
   >()
   const viewSources = new Map<string, string>()
-  const activeOperations = new Set<Promise<unknown>>()
-  const operationAbort = new AbortController()
+  /* Source discovery can be paused before it owns a declaration. A local
+   * handoff invalidates that admission synchronously, so it cannot later
+   * publish a fresh remote claim when its bytes or machine lookup arrive. */
+  const sourceIntents = new Map<string, number>()
   let stopped = false
-  let stopping: Promise<void> | undefined
+  let shutdownDrain: Promise<void> | undefined
+  const readyCompletion = Promise.withResolvers<void>()
+  const ready = readyCompletion.promise
+  void ready.catch(() => undefined)
+  const scope = options.runtime.scope("services").child(beginShutdown)
+  const operations = scope.child()
+
+  // The scope memoizes its closing Promise before running this admission
+  // callback, so every explicit or root-driven stop observes the same one.
+  function stop(): Promise<void> {
+    return scope.close()
+  }
+
+  function beginShutdown(): void {
+    const completion = Promise.withResolvers<void>()
+    shutdownDrain = completion.promise
+    void shutdownDrain.catch(() => undefined)
+    stopped = true
+    const supervisorStops = [...machines.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([, { supervisor }]) => settleShutdown(() => supervisor.stop()))
+    const gatewayStopping = settleShutdown(() => options.gateway.stop())
+    void (async () => {
+      const supervisorOutcomes = await Promise.all(supervisorStops)
+      const producers = await settleShutdown(async () => {
+        await ready.catch(() => undefined)
+        await operations.close()
+      })
+      const ledger = await settleShutdown(() => ownership.close())
+      const gateway = await gatewayStopping
+      viewSources.clear()
+      throwShutdownFailures([...supervisorOutcomes, gateway, producers, ledger], "Remote context shutdown failed.")
+    })().then(completion.resolve, completion.reject)
+  }
+  scope.own(() => shutdownDrain!)
 
   const admit = <T>(
-    operation: () => Promise<T>,
+    operation: (signal: AbortSignal) => Promise<T>,
     afterStop: () => Promise<T>,
   ): Promise<T> => {
-    if (stopped) return afterStop()
-    const admitted = operation()
-    activeOperations.add(admitted)
-    void admitted.then(
-      () => activeOperations.delete(admitted),
-      () => activeOperations.delete(admitted),
-    )
-    return admitted
+    if (!scope.accepting) return afterStop()
+    const controller = new AbortController()
+    const reply = Promise.withResolvers<T>()
+    void reply.promise.catch(() => undefined)
+    // The child is registered before the foreign call. Cancellation starts
+    // synchronously, but its actual Promise remains owned through settlement.
+    operations.runFork(Effect.promise(async () => {
+      try { reply.resolve(await operation(controller.signal)) }
+      catch (error) { reply.reject(error) }
+    }).pipe(Effect.uninterruptible), () => controller.abort())
+    return reply.promise
   }
 
   const ownership = createRemoteContextOwnership({
+    runtime: options.runtime, scope,
     gateway: options.gateway,
     merger: options.merger,
     stateDirectory: options.stateDirectory,
@@ -455,7 +526,6 @@ export const createRemoteContextCoordinator = (options: {
       pruneViewSources(declaration.machine.id, declaration.contextId)
     },
   })
-  const ready = ownership.ready()
   const rejectDuplicateSource = (): never => {
     throw new Error("The remote context ownership ledger is invalid.")
   }
@@ -529,6 +599,7 @@ export const createRemoteContextCoordinator = (options: {
     if (existing !== undefined) return existing
     const snapshots = options.merger.machine(machine.id, machine.label)
     const supervisor = createRemoteMachineSupervisor({
+      runtime: options.runtime,
       machine,
       snapshots,
       prepareSnapshot: async (client, snapshot, signal) => {
@@ -563,6 +634,27 @@ export const createRemoteContextCoordinator = (options: {
     return managed
   }
 
+  const supervisorForSuspended = (entry: RemoteContextOwnership) => {
+    const existing = machines.get(entry.machineId)
+    if (existing !== undefined) return existing
+    let resolved: RemoteMachineHandle | undefined
+    return supervisorFor({
+      id: entry.machineId,
+      label: entry.host,
+      deployDaemon: async () => {
+        const machine = resolved ?? await options.gateway.resolve(entry.machineId)
+        if (stopped) throw new MachineUnavailable({ machineId: entry.machineId })
+        if (machine.id !== entry.machineId) rejectDuplicateSource()
+        resolved = machine
+        return machine.deployDaemon()
+      },
+      wrapAttach: command => {
+        if (resolved === undefined) throw new MachineUnavailable({ machineId: entry.machineId })
+        return resolved.wrapAttach(command)
+      },
+    })
+  }
+
   const noUpdate = (contextId: string): Error =>
     new Error(`The context "${contextId}" has no update ready to reload.`)
 
@@ -583,14 +675,16 @@ export const createRemoteContextCoordinator = (options: {
   const resolveMachine = async (
     input: RemoteContextInput,
     resolvedMachine?: RemoteMachineHandle,
+    current: () => boolean = () => true,
   ): Promise<{
     machine: RemoteMachineHandle
     client: DaemonChannelClient
     snapshots: RemoteSnapshotMachine
+    declaration: RemoteDeclaration
   } | undefined> => {
     const machine =
       resolvedMachine ?? (await options.gateway.resolve(input.host))
-    if (stopped) return undefined
+    if (stopped || !current()) return undefined
     const sourceOwner = ownership.forSourceName(input.directoryName)
     if (
       sourceOwner !== undefined &&
@@ -601,7 +695,7 @@ export const createRemoteContextCoordinator = (options: {
     const running = supervisorFor(machine)
     const snapshots = running.snapshots
     const declaration = await ownership.publish(input, machine, snapshots)
-    if (declaration === undefined) return undefined
+    if (declaration === undefined || !current()) return undefined
     if (stopped) return undefined
     /* The boot restore names a machine by its canonical id — the only
        durable spelling — so the merger may still be wearing it as the
@@ -611,7 +705,7 @@ export const createRemoteContextCoordinator = (options: {
     options.merger.machine(machine.id, input.host)
     const client = await running.supervisor.connect()
     if (stopped || client === undefined) return undefined
-    return { machine, client, snapshots }
+    return { machine, client, snapshots, declaration }
   }
 
   const removalFingerprint = (
@@ -622,55 +716,74 @@ export const createRemoteContextCoordinator = (options: {
       .update(`removed\0${contextId}\0${fingerprint}`)
       .digest("hex")
 
-  const retireContext = async (contextId: string): Promise<boolean> => {
+  const retireContext = async (contextId: string, signal: AbortSignal): Promise<boolean> => {
     if (stopped) return false
     const declaration = ownership.get(contextId)
-    if (declaration === undefined) return true
+    const retained = ownership.suspended(contextId)
+    const generation = declaration ?? retained
+    if (generation === undefined) return true
+    const current = () => declaration === undefined
+      ? ownership.suspended(contextId) === retained
+      : ownership.get(contextId) === declaration
+    const managed = declaration === undefined
+      ? supervisorForSuspended(retained!)
+      : supervisorFor(declaration.machine)
     const hosted = contexts.get(contextId)
-    if (!ownership.wasRetired(declaration)) {
-      const managed = supervisorFor(declaration.machine)
+    if (!ownership.wasRetired(generation)) {
       const client = hosted?.client ?? (await managed.supervisor.connect())
-      if (stopped || client === undefined) return false
+      if (stopped || !current() || client === undefined) return false
       const fingerprint = removalFingerprint(
         contextId,
-        hosted?.activeFingerprint ?? hosted?.fingerprint ?? declaration.fingerprint,
+        hosted?.activeFingerprint ?? hosted?.fingerprint ?? generation.fingerprint,
       )
       const transferDigest = digestEncodedContextTransferFiles([])
       try {
         decodeSync(
           await client.rpc("host.sync", {
-            machineId: declaration.machine.id,
+            machineId: managed.machine.id,
             contextId,
             fingerprint,
             transferDigest,
             removed: true,
-          }, { signal: operationAbort.signal }),
+          }, { signal }),
           fingerprint,
           transferDigest,
         )
-        if (stopped) return false
+        if (stopped || !current()) return false
         decodeActivation(
           await client.rpc("host.activate", {
-            machineId: declaration.machine.id,
+            machineId: managed.machine.id,
             contextId,
             fingerprint,
             transferDigest,
-          }, { signal: operationAbort.signal }),
+          }, { signal }),
           fingerprint,
           transferDigest,
         )
       } catch (error) {
-        if (stopped) return false
-        if (!isUnavailable(declaration.machine.id, error)) throw error
-        declaration.snapshots.setState("reconnecting")
+        if (stopped || !current()) return false
+        if (!isUnavailable(managed.machine.id, error)) throw error
+        managed.snapshots.setState("reconnecting")
         return false
       }
-      ownership.recordRetirement(declaration)
+      ownership.recordRetirement(generation)
     }
-    if (stopped) return false
-    return ownership.forget(contextId, declaration)
+    if (stopped || !current()) return false
+    if (declaration !== undefined) return ownership.forget(contextId, declaration)
+    const forgotten = await ownership.forgetSuspended(contextId, retained!)
+    if (forgotten) pruneViewSources(managed.machine.id, contextId)
+    return forgotten
   }
 
+
+  void ownership.ready().then(() => {
+    if (stopped) return
+    for (const entry of ownership.suspendedValues()) {
+      // Restoration owns the machine immediately, but connectivity never gates
+      // local readiness or grants the suspended context an active declaration.
+      void supervisorForSuspended(entry).supervisor.connect().catch(() => undefined)
+    }
+  }).then(readyCompletion.resolve, readyCompletion.reject)
 
   return {
     ready: () => ready,
@@ -691,9 +804,12 @@ export const createRemoteContextCoordinator = (options: {
             left.contextId.localeCompare(right.contextId) ||
             left.sourceName.localeCompare(right.sourceName),
         ),
-    syncContext: (input) => admit(async () => {
+    syncContext: (input) => {
+      const intent = sourceIntents.get(input.contextId) ?? 0
+      const current = () => (sourceIntents.get(input.contextId) ?? 0) === intent
+      return admit(async signal => {
       await ready
-      if (stopped) return
+      if (stopped || !current()) return
       let files: ContextTransferFile[] | undefined
       let transferDigest: string | undefined
       if (options.collectSnapshot !== undefined) {
@@ -727,6 +843,7 @@ export const createRemoteContextCoordinator = (options: {
       if (files === undefined || transferDigest === undefined) {
         throw new Error("The hosted context transfer was refused.")
       }
+      if (!current()) return
       const sourceOwner = ownership.forSourceName(input.directoryName)
       if (
         sourceOwner !== undefined &&
@@ -735,10 +852,24 @@ export const createRemoteContextCoordinator = (options: {
         if (sourceOwner.directory !== input.directory) {
           rejectDuplicateSource()
         }
-        if (!(await retireContext(sourceOwner.contextId))) return
+        if (!(await retireContext(sourceOwner.contextId, signal))) return
+      }
+      const retainedSource = ownership.suspendedForSourceName(input.directoryName)
+      if (retainedSource !== undefined && retainedSource.contextId !== input.contextId) {
+        if (retainedSource.sourceDirectory !== input.directory) rejectDuplicateSource()
+        if (!(await retireContext(retainedSource.contextId, signal))) return
       }
       const candidateMachine = await options.gateway.resolve(input.host)
-      if (stopped) return
+      if (stopped || !current()) return
+      const retained = ownership.suspended(input.contextId)
+      if (retained !== undefined && (
+        retained.machineId !== candidateMachine.id ||
+        retained.sourceDirectory !== input.directory ||
+        retained.sourceName !== input.directoryName
+      )) {
+        if (!(await retireContext(input.contextId, signal))) return
+        if (stopped || !current()) return
+      }
       const existing = contexts.get(input.contextId)
       const previous = ownership.get(input.contextId)
       const ownershipOnlyMove =
@@ -748,9 +879,13 @@ export const createRemoteContextCoordinator = (options: {
         (previous.directory !== input.directory ||
           previous.directoryName !== input.directoryName)
       if (ownershipOnlyMove) {
-        const resolved = await resolveMachine(input, candidateMachine)
+        const resolved = await resolveMachine(input, candidateMachine, current)
         if (stopped) return
-        if (resolved !== undefined && existing !== undefined) {
+        if (
+          resolved !== undefined &&
+          existing !== undefined &&
+          ownership.get(input.contextId) === resolved.declaration
+        ) {
           contexts.set(input.contextId, {
             ...existing,
             ...input,
@@ -765,7 +900,7 @@ export const createRemoteContextCoordinator = (options: {
         previous.fingerprint === input.fingerprint &&
         previous.machine.id === candidateMachine.id
       if (confirmedUnchanged) {
-        const resolved = await resolveMachine(input, candidateMachine)
+        const resolved = await resolveMachine(input, candidateMachine, current)
         if (stopped || resolved === undefined) return
         try {
           decodeActivation(
@@ -774,11 +909,12 @@ export const createRemoteContextCoordinator = (options: {
               contextId: input.contextId,
               fingerprint: input.fingerprint,
               transferDigest,
-            }, { signal: operationAbort.signal }),
+            }, { signal }),
             input.fingerprint,
             transferDigest,
           )
           if (stopped) return
+          if (ownership.get(input.contextId) !== resolved.declaration) return
           contexts.set(input.contextId, {
             ...input,
             machine: resolved.machine,
@@ -808,14 +944,14 @@ export const createRemoteContextCoordinator = (options: {
       if (
         previous !== undefined &&
         previous.machine.id !== candidateMachine.id &&
-        !(await retireContext(input.contextId))
+        !(await retireContext(input.contextId, signal))
       ) {
         return
       }
       if (stopped) return
-      const resolved = await resolveMachine(input, candidateMachine)
+      const resolved = await resolveMachine(input, candidateMachine, current)
       if (resolved === undefined) return
-      const { machine, client, snapshots } = resolved
+      const { machine, client, snapshots, declaration } = resolved
       let sync: {
         fingerprint: string
         transferDigest: string
@@ -829,7 +965,7 @@ export const createRemoteContextCoordinator = (options: {
             fingerprint: input.fingerprint,
             transferDigest,
             files,
-          }, { signal: operationAbort.signal }),
+          }, { signal }),
           input.fingerprint,
           transferDigest,
         )
@@ -841,6 +977,7 @@ export const createRemoteContextCoordinator = (options: {
         }
         throw error
       }
+      if (ownership.get(input.contextId) !== declaration) return
       if (stopped) return
       const hosted: HostedContext = {
         ...input,
@@ -850,7 +987,6 @@ export const createRemoteContextCoordinator = (options: {
         transferDigest: sync.transferDigest,
         activeFingerprint: sync.activeFingerprint,
       }
-      const declaration = ownership.get(input.contextId)
       let confirmationReceived = false
       if (sync.activeFingerprint === null) {
         let activated: {
@@ -865,7 +1001,7 @@ export const createRemoteContextCoordinator = (options: {
               contextId: input.contextId,
               fingerprint: input.fingerprint,
               transferDigest,
-            }, { signal: operationAbort.signal }),
+            }, { signal }),
             input.fingerprint,
             transferDigest,
           )
@@ -876,6 +1012,7 @@ export const createRemoteContextCoordinator = (options: {
           return
         }
         if (stopped) return
+        if (ownership.get(input.contextId) !== declaration) return
         hosted.activeFingerprint = activated.fingerprint
         confirmationReceived = true
         snapshots.setPending(input.contextId, null)
@@ -901,24 +1038,43 @@ export const createRemoteContextCoordinator = (options: {
       }
       if (stopped) return
       pruneViewSources(machine.id, input.contextId)
-    }, async () => {}),
-    reconcileSources: (directoryNames) => admit(async () => {
+      }, async () => {})
+    },
+    reconcileSources: (directoryNames, localSources = []) => admit(async signal => {
       await ready
       if (stopped) return
       const present = new Set(directoryNames)
       const removed = [...ownership.values()].filter(
         (declaration) => !present.has(declaration.directoryName),
       )
+      const retainedRemoved = [...ownership.suspendedValues()].filter(
+        entry => !present.has(entry.sourceName) || localSources.some(
+          source => source.sourceName === entry.sourceName && source.contextId !== entry.contextId,
+        ),
+      )
       const outcomes = await Promise.allSettled(
-        removed.map((declaration) => retireContext(declaration.contextId)),
+        [...removed, ...retainedRemoved].map(entry => retireContext(entry.contextId, signal)),
       )
       for (const outcome of outcomes) {
         if (outcome.status === "rejected") throw outcome.reason
       }
-    }, async () => {}),
+      }, async () => {}),
+    suspendContext: (contextId) => {
+      sourceIntents.set(contextId, (sourceIntents.get(contextId) ?? 0) + 1)
+      return admit(async () => {
+      await ready
+      const declaration = await ownership.suspend(contextId)
+      if (declaration === undefined) return
+      /* The ledger now fences stale confirmations before the presentation
+       * changes. Keep the supervisor alive for retained session routing. */
+      contexts.delete(contextId)
+      declaration.snapshots.suspendContext(contextId)
+      pruneViewSources(declaration.machine.id, contextId)
+      }, async () => {})
+    },
     removeContext: (contextId) =>
-      admit(() => retireContext(contextId), async () => false),
-    releaseContext: (contextId) => admit(async () => {
+      admit(signal => retireContext(contextId, signal), async () => false),
+    releaseContext: (contextId) => admit(async signal => {
       await ready
       const declaration = ownership.get(contextId)
       if (declaration === undefined) throw notHeld(contextId)
@@ -930,7 +1086,7 @@ export const createRemoteContextCoordinator = (options: {
       /* Told first, forgotten second: a machine that answers stops running
          the context, and one that cannot be reached is exactly the case
          this verb exists for — the pin goes either way. */
-      if (await retireContext(contextId)) return
+      if (await retireContext(contextId, signal)) return
       if (stopped) throw notHeld(contextId)
       await ownership.forget(contextId, declaration)
     }, async () => {
@@ -964,7 +1120,11 @@ export const createRemoteContextCoordinator = (options: {
       contextId,
       expectedFingerprint,
       retainedInvocationId,
-    ) => admit(async () => {
+    ) => {
+      const intent = sourceIntents.get(contextId) ?? 0
+      const currentIntent = () =>
+        (sourceIntents.get(contextId) ?? 0) === intent
+      return admit(async signal => {
       const hosted = contexts.get(contextId)
       const declaration = ownership.get(contextId)
       if (
@@ -995,26 +1155,52 @@ export const createRemoteContextCoordinator = (options: {
                 invocationId: retainedInvocationId,
                 retainAnswer: true,
               }),
-        }, { signal: operationAbort.signal }),
+        }, { signal }),
         expectedFingerprint,
         hosted.transferDigest,
       )
-      if (stopped) throw noUpdate(contextId)
+      if (stopped || !currentIntent()) throw noUpdate(contextId)
+      const currentDeclaration = ownership.get(contextId)
+      if (currentDeclaration !== declaration) {
+        const historicalCompletion =
+          declaration !== undefined &&
+          currentDeclaration !== undefined &&
+          currentDeclaration.machine.id === declaration.machine.id &&
+          currentDeclaration.directory === declaration.directory &&
+          currentDeclaration.directoryName === declaration.directoryName
+        if (!historicalCompletion) throw noUpdate(contextId)
+        if (retainedInvocationId !== undefined) {
+          decodeActivation(
+            await hosted.client.rpc("host.activate", {
+              invocationId: retainedInvocationId,
+              acknowledgeAnswer: true,
+            }, { signal }),
+            expectedFingerprint,
+            hosted.transferDigest,
+          )
+          if (stopped || !currentIntent()) throw noUpdate(contextId)
+        }
+        return { fingerprint: receipt.fingerprint, revision: receipt.revision }
+      }
       const confirmed =
         declaration === undefined
           ? false
           : await ownership.confirm(generation)
-      if (stopped) throw noUpdate(contextId)
+      if (stopped || !currentIntent()) throw noUpdate(contextId)
+      const confirmedDeclaration = ownership.get(contextId)
+      if (confirmedDeclaration !== declaration) throw noUpdate(contextId)
       if (retainedInvocationId !== undefined) {
         decodeActivation(
           await hosted.client.rpc("host.activate", {
             invocationId: retainedInvocationId,
             acknowledgeAnswer: true,
-          }, { signal: operationAbort.signal }),
+          }, { signal }),
           expectedFingerprint,
           hosted.transferDigest,
         )
-        if (stopped) throw noUpdate(contextId)
+        if (stopped || !currentIntent()) throw noUpdate(contextId)
+        const acknowledgedDeclaration = ownership.get(contextId)
+        if (acknowledgedDeclaration !== declaration) throw noUpdate(contextId)
       }
       if (confirmed && ownership.isCurrentGeneration(generation)) {
         hosted.activeFingerprint = receipt.fingerprint
@@ -1025,9 +1211,10 @@ export const createRemoteContextCoordinator = (options: {
         fingerprint: receipt.fingerprint,
         revision: receipt.revision,
       }
-    }, async () => {
-      throw noUpdate(contextId)
-    }),
+      }, async () => {
+        throw noUpdate(contextId)
+      })
+    },
     clientForContext: (contextId) => {
       const hosted = contexts.get(contextId)
       if (hosted !== undefined) return hosted.client
@@ -1042,13 +1229,12 @@ export const createRemoteContextCoordinator = (options: {
     terminalForContext: (contextId) => {
       return ownership.get(contextId)?.terminalId
     },
-    machineIds: () =>
-      [
-        ...new Set([
-          ...machines.keys(),
-          ...[...ownership.values()].map(({ machine }) => machine.id),
-        ]),
-      ].sort((left, right) => left.localeCompare(right)),
+    machineIds: () => {
+      const ids = new Set(machines.keys())
+      for (const { machine } of ownership.values()) ids.add(machine.id)
+      for (const entry of ownership.suspendedValues()) ids.add(entry.machineId)
+      return [...ids].sort((left, right) => left.localeCompare(right))
+    },
     wrapAttach: (machineId, command) => {
       const machine = machines.get(machineId)?.machine
       if (machine === undefined) {
@@ -1065,32 +1251,6 @@ export const createRemoteContextCoordinator = (options: {
           : viewSources.get(viewKey(machineId, contextId, fingerprint))
       },
     },
-    stop: () => {
-      if (stopping !== undefined) return stopping
-      stopped = true
-      operationAbort.abort()
-      stopping = (async () => {
-        const supervisorStops = [...machines.entries()]
-          .sort(([left], [right]) => left.localeCompare(right))
-          .map(([, { supervisor }]) =>
-            settleShutdown(() => supervisor.stop()),
-          )
-        const gatewayStopping = settleShutdown(() => options.gateway.stop())
-        const supervisorOutcomes = await Promise.all(supervisorStops)
-        await ready.catch(() => undefined)
-        await Promise.allSettled([...activeOperations])
-        await ownership.drain()
-        try {
-          const outcome = await gatewayStopping
-          throwShutdownFailures(
-            [...supervisorOutcomes, outcome],
-            "Remote context shutdown failed.",
-          )
-        } finally {
-          viewSources.clear()
-        }
-      })()
-      return stopping
-    },
+    stop,
   }
 }
