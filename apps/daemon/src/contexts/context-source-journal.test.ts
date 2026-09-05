@@ -24,8 +24,8 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true })
   for (const key of globalKeys.splice(0)) delete globals[key]
 })
-const capture = (title = "Original") => {
-  const source = `import {defineContext,local} from "tend"; const terminal={id:"fake",spawn:()=>({result:Promise.resolve("one"),retire:async()=>{}}),alive:async()=>true,kill:async()=>{},attach:()=>({argv:["fake"]})}; export default defineContext({id:"captured",title:${JSON.stringify(title)},machine:local({terminal})})`
+const capture = (title = "Original", id = "captured") => {
+  const source = `import {defineContext,local} from "tend"; const terminal={id:"fake",spawn:()=>({result:Promise.resolve("one"),retire:async()=>{}}),alive:async()=>true,kill:async()=>{},attach:()=>({argv:["fake"]})}; export default defineContext({id:${JSON.stringify(id)},title:${JSON.stringify(title)},machine:local({terminal})})`
   const raw = [{ path: "tend.context.ts", bytes: Buffer.from(source) }], files = raw.map(file => ({ path: file.path, contents: file.bytes.toString("base64") }))
   return { manifest: createContextSourceManifest(raw), files, sourceDigest: digestEncodedContextTransferFiles(files) }
 }
@@ -501,3 +501,311 @@ test("shutdown joins a held rebuild and does not return a prepared config", asyn
   expect(await answer).toContain("closed during preparation")
   await closing
 })
+
+const replacementWorld = async (overrides: Parameters<Awaited<ReturnType<typeof canonicalWorld>>["open"]>[0] = {}, replacement = capture("Replacement")) => {
+  const setup = await canonicalWorld(), owner = await setup.open(overrides)
+  const created = await owner.journal.create(owner.journal.scope, "original", setup.input, setup.source)
+  if (created.status !== "completed") throw created
+  const input = { ...setup.input, sourceDigest: replacement.sourceDigest,
+    operation: { kind: "replace" as const, expectedContextId: "captured", expectedSourceDigest: setup.source.sourceDigest } }
+  return { setup, owner, replacement, input }
+}
+
+test("replacement intent is durable before hosting exchanges the old and captured trees", async () => {
+  let calls = 0
+  const world = await replacementWorld({ host: hosting => ({ ...hosting, installPreparedReplacement: async input => {
+    calls++
+    const names = await readdir(world.setup.options.journalDirectory)
+    const records = await Promise.all(names.filter(name => name.startsWith("progress-")).map(async name => JSON.parse(await readFile(join(world.setup.options.journalDirectory, name), "utf8"))))
+    expect(records.some(record => record.phase === "replacement-intent")).toBe(true)
+    expect(await readFile(join(world.setup.canonical, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.setup.source.files[0]!.contents, "base64").toString())
+    return hosting.installPreparedReplacement(input)
+  } }) })
+  const answer = await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)
+  expect(answer.status).toBe("completed")
+  expect(calls).toBe(1)
+  expect(world.owner.writer.current().contexts.find(context => context.id === "captured")?.title).toBe("Replacement")
+  expect(await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, capture("Ignored later bytes"))).toEqual(answer)
+  expect(calls).toBe(1)
+}, 30_000)
+
+test.each(["before", "after"] as const)("replacement intent write interrupted %s durability leaves original source and runtime intact", async timing => {
+  let calls = 0
+  const world = await replacementWorld({ write: interruptOnce("replacement-intent", timing, "intent interrupted"),
+    host: hosting => ({ ...hosting, installPreparedReplacement: async input => { calls++; return hosting.installPreparedReplacement(input) } }) })
+  expect(await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)).toMatchObject({ status: "pending", reason: "io" })
+  expect(calls).toBe(0)
+  expect(world.owner.writer.current().contexts.find(context => context.id === "captured")?.title).toBe("Original")
+  expect(await readFile(join(world.setup.canonical, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.setup.source.files[0]!.contents, "base64").toString())
+}, 30_000)
+
+test("an exchanged replacement with a rejected handoff stays fenced across journal reconciliation", async () => {
+  let calls = 0
+  const world = await replacementWorld({ host: hosting => ({ ...hosting, installPreparedReplacement: async input => {
+    calls++
+    return hosting.installPreparedReplacement({ ...input, publishSource: () => {
+      input.publishSource()
+      throw new Error("interrupted after exchange")
+    } })
+  } }) })
+  expect(await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)).toMatchObject({ status: "pending", reason: "activation" })
+  expect(world.owner.writer.current().contexts.find(context => context.id === "captured")?.title).toBe("Original")
+  expect(await readFile(join(world.setup.canonical, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.replacement.files[0]!.contents, "base64").toString())
+  await world.owner.journal.reconcile()
+  expect(await world.owner.journal.resumeReplace(world.owner.journal.scope, "replacement")).toMatchObject({ status: "pending", reason: "activation" })
+  expect(calls).toBe(1)
+  const progress = await Promise.all((await readdir(world.setup.options.journalDirectory)).filter(name => name.startsWith("progress-")).map(async name => JSON.parse(await readFile(join(world.setup.options.journalDirectory, name), "utf8"))))
+  expect(progress.find(record => record.phase === "replacement-exchanged")).toBeDefined()
+}, 30_000)
+
+const expectReplacementCustodyFenced = async (world: Awaited<ReturnType<typeof replacementWorld>>) => {
+  await world.owner.journal.reconcile()
+  expect(await world.owner.journal.resumeReplace(world.owner.journal.scope, "replacement")).toMatchObject({ status: "pending", reason: "activation" })
+  await world.owner.runtime.dispose()
+  const names = await readdir(world.setup.options.journalDirectory)
+  const records = await Promise.all(names.filter(name => name.startsWith("progress-")).map(async name => JSON.parse(await readFile(join(world.setup.options.journalDirectory, name), "utf8"))))
+  const progress = records.find(record => record.phase === "replacement-intent" || record.phase === "replacement-exchanged")
+  expect(progress).toBeDefined()
+  expect(await readFile(join(world.setup.canonical, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.replacement.files[0]!.contents, "base64").toString())
+  expect(await readFile(join(world.setup.options.stageDirectory, progress.stage.name, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.setup.source.files[0]!.contents, "base64").toString())
+}
+
+test.each(["error", "undefined"] as const)("replacement preserves an %s exchange rejection alongside custody release failures", async kind => {
+  const primary = kind === "error" ? new Error("exchange outcome unavailable") : undefined
+  const world = await replacementWorld({ host: hosting => ({ ...hosting, installPreparedReplacement: async input => {
+    const exchange = input.filesystem.exchangeOwnedTrees
+    input.filesystem.exchangeOwnedTrees = (left, right) => { exchange(left, right); throw primary }
+    try { return await hosting.installPreparedReplacement(input) }
+    finally { input.filesystem.exchangeOwnedTrees = exchange }
+  } }) })
+  const result = await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)
+  expect(result.status).toBe("pending")
+  if (result.status !== "pending") throw result
+  expect(result.error).toBeInstanceOf(AggregateError)
+  const failure = result.error as AggregateError
+  expect(failure.errors).toHaveLength(3)
+  expect(failure.errors[0]).toBe(primary)
+  expect(failure.errors.slice(1).every(error => error instanceof Error && error.message.includes("release"))).toBe(true)
+  expect(failure.cause).toBe(primary)
+  await expectReplacementCustodyFenced(world)
+}, 30_000)
+
+for (const boundary of ["inspection", "acknowledgment"] as const) test.each(["error", "undefined"] as const)(`replacement preserves an %s host rejection alongside ${boundary} failure`, async kind => {
+  const primary = kind === "error" ? new Error("host acceptance uncertain") : undefined
+  const secondary = new Error(`${boundary} failed after host rejection`)
+  const world = await replacementWorld({
+    write: async (path, contents, mode) => {
+      if (boundary === "acknowledgment" && JSON.parse(contents).phase === "replacement-exchanged") throw secondary
+      return writeOwnerFile(path, contents, mode)
+    },
+    host: hosting => ({ ...hosting, installPreparedReplacement: async input => {
+      await hosting.installPreparedReplacement(input)
+      if (boundary === "inspection") {
+        const inspect = input.filesystem.inspectTree
+        input.filesystem.inspectTree = directory => { input.filesystem.inspectTree = inspect; throw secondary }
+      }
+      throw primary
+    } }),
+  })
+  const result = await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)
+  expect(result.status).toBe("pending")
+  if (result.status !== "pending") throw result
+  expect(result.error).toBeInstanceOf(AggregateError)
+  expect((result.error as AggregateError).errors).toEqual([primary, secondary])
+  expect((result.error as AggregateError).cause).toBe(primary)
+  await expectReplacementCustodyFenced(world)
+}, 30_000)
+
+test.each(["replacement-exchanged", "replacement-completed"] as const)("a failed %s acknowledgment resumes without repeating an accepted activation", async phase => {
+  let calls = 0
+  const world = await replacementWorld({ write: interruptOnce(phase, "before", "acknowledgment interrupted"),
+    host: hosting => ({ ...hosting, installPreparedReplacement: async input => { calls++; return hosting.installPreparedReplacement(input) } }) })
+  expect(await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)).toMatchObject({ status: "pending", reason: "io" })
+  const revision = world.owner.writer.current().revision
+  expect(world.owner.writer.current().contexts.find(context => context.id === "captured")?.title).toBe("Replacement")
+  await world.owner.journal.reconcile()
+  expect((await world.owner.journal.resumeReplace(world.owner.journal.scope, "replacement")).status).toBe("completed")
+  expect(calls).toBe(1)
+  expect(world.owner.writer.current().revision).toBe(revision)
+}, 30_000)
+
+test.each([
+  ["replacement-intent", "after"], ["replacement-exchanged", "before"],
+  ["replacement-exchanged", "after"], ["replacement-completed", "before"],
+] as const)("replacement restart reconciles %s interrupted %s durability into a verified active pin", async (phase, timing) => {
+  const world = await replacementWorld({ write: interruptOnce(phase, timing, "replacement crash boundary") })
+  await world.owner.writer.write(document => ({ ...document, contexts: document.contexts.map(context => ({ ...context,
+    draw: { kept: true }, defaults: { model: { provider: "test", modelId: "retained" } } })) }))
+  expect((await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)).status).toBe("pending")
+  await world.owner.runtime.dispose()
+  const next = await world.setup.open()
+  await bootCanonical(next)
+  const answer = await next.journal.resumeReplace(next.journal.scope, "replacement")
+  expect(answer.status).toBe("completed")
+  expect(next.writer.current().contexts.find(context => context.id === "captured")?.title).toBe("Replacement")
+  expect(next.writer.current().contexts.find(context => context.id === "captured")?.draw).toEqual({ kept: true })
+  expect(next.writer.current().contexts.find(context => context.id === "captured")?.defaults).toEqual({ model: { provider: "test", modelId: "retained" } })
+  if (answer.status !== "completed") throw answer
+  const { readContextPin } = await import("./context-pin")
+  const pin = await readContextPin({ stateDirectory: join(world.setup.options.authority.destinationRoot.directory, "state"), directoryName: "example" })
+  expect("pin" in pin && pin.pin.fingerprint).toBe(answer.receipt.activation.fingerprint)
+  expect(await next.journal.resumeReplace(next.journal.scope, "replacement")).toEqual(answer)
+}, 30_000)
+
+test("replacement crash after exchange but before state acceptance recovers without swapping back", async () => {
+  let exchanges = 0
+  const world = await replacementWorld({ host: hosting => ({ ...hosting, installPreparedReplacement: input => hosting.installPreparedReplacement({ ...input,
+    publishSource: () => { exchanges++; input.publishSource(); throw new Error("crash before state acceptance") },
+  }) }) })
+  expect(await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)).toMatchObject({ status: "pending", reason: "activation" })
+  expect(world.owner.writer.current().contexts.find(context => context.id === "captured")?.title).toBe("Original")
+  await world.owner.runtime.dispose()
+  const next = await world.setup.open({ host: hosting => ({ ...hosting, installPreparedReplacement: input => hosting.installPreparedReplacement({ ...input,
+    publishSource: () => { exchanges++; return input.publishSource() },
+  }) }) })
+  await bootCanonical(next)
+  expect((await next.journal.resumeReplace(next.journal.scope, "replacement")).status).toBe("completed")
+  expect(exchanges).toBe(1)
+  expect(next.writer.current().contexts.find(context => context.id === "captured")?.title).toBe("Replacement")
+}, 30_000)
+
+test.each(["replacement-exchanged", "replacement-completed"] as const)("cached replacement acceptance refuses an externally reversed source pair after %s interruption", async phase => {
+  const world = await replacementWorld({ write: interruptOnce(phase, "before", "acknowledgment interrupted") })
+  expect((await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)).status).toBe("pending")
+  const names = await readdir(world.setup.options.journalDirectory)
+  const records = await Promise.all(names.filter(name => name.startsWith("progress-")).map(async name => JSON.parse(await readFile(join(world.setup.options.journalDirectory, name), "utf8"))))
+  const progress = records.find(record => record.phase === "replacement-intent" || record.phase === "replacement-exchanged")
+  const displaced = join(world.setup.options.stageDirectory, progress.stage.name), temporary = `${displaced}-swap`
+  await rename(world.setup.canonical, temporary)
+  await rename(displaced, world.setup.canonical)
+  await rename(temporary, displaced)
+  await world.owner.journal.reconcile()
+  expect(await world.owner.journal.resumeReplace(world.owner.journal.scope, "replacement")).toMatchObject({ status: "pending", reason: "conflict" })
+  expect(await readFile(join(world.setup.canonical, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.setup.source.files[0]!.contents, "base64").toString())
+  expect(await readFile(join(displaced, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.replacement.files[0]!.contents, "base64").toString())
+}, 30_000)
+
+test("replacement restart restores an externally reversed exact pair before exchange acknowledgment", async () => {
+  let exchanges = 0
+  const host = (hosting: ContextHost): ContextHost => ({ ...hosting, installPreparedReplacement: input => hosting.installPreparedReplacement({ ...input,
+    publishSource: () => { exchanges++; return input.publishSource() },
+  }) })
+  const world = await replacementWorld({ host, write: interruptOnce("replacement-exchanged", "before", "exchange acknowledgment interrupted") })
+  expect((await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)).status).toBe("pending")
+  const revision = world.owner.writer.current().revision
+  await world.owner.runtime.dispose()
+  const names = await readdir(world.setup.options.journalDirectory)
+  const records = await Promise.all(names.filter(name => name.startsWith("progress-")).map(async name => JSON.parse(await readFile(join(world.setup.options.journalDirectory, name), "utf8"))))
+  const progress = records.find(record => record.phase === "replacement-intent")
+  const displaced = join(world.setup.options.stageDirectory, progress.stage.name), temporary = `${displaced}-swap`
+  await rename(world.setup.canonical, temporary)
+  await rename(displaced, world.setup.canonical)
+  await rename(temporary, displaced)
+  const next = await world.setup.open({ host })
+  await bootCanonical(next)
+  const answer = await next.journal.resumeReplace(next.journal.scope, "replacement")
+  expect(answer.status).toBe("completed")
+  if (answer.status !== "completed") throw answer
+  expect(answer.receipt.activation.revision).toBe(revision)
+  expect(exchanges).toBe(2)
+  expect(next.writer.current().contexts.find(context => context.id === "captured")?.title).toBe("Replacement")
+  expect(await readFile(join(world.setup.canonical, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.replacement.files[0]!.contents, "base64").toString())
+  expect(await readFile(join(displaced, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.setup.source.files[0]!.contents, "base64").toString())
+  const { readContextPin } = await import("./context-pin")
+  const pin = await readContextPin({ stateDirectory: join(world.setup.options.authority.destinationRoot.directory, "state"), directoryName: "example" })
+  expect("pin" in pin && pin.pin.fingerprint).toBe(answer.receipt.activation.fingerprint)
+}, 30_000)
+
+test("replacement recovery revalidates the prior activated identity when intent never passed hosting", async () => {
+  const world = await replacementWorld()
+  const wrong = { ...world.input, operation: { ...world.input.operation, expectedContextId: "not-the-old-context" } }
+  expect((await world.owner.journal.replace(world.owner.journal.scope, "replacement", wrong, world.replacement)).status).toBe("pending")
+  await world.owner.runtime.dispose()
+  const next = await world.setup.open()
+  await bootCanonical(next)
+  expect(await next.journal.resumeReplace(next.journal.scope, "replacement")).toMatchObject({ status: "pending", reason: "activation" })
+  expect(await readFile(join(world.setup.canonical, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.setup.source.files[0]!.contents, "base64").toString())
+  expect(next.writer.current().contexts.find(context => context.id === "captured")?.title).toBe("Original")
+}, 30_000)
+
+test("ID-changing replacement immediately removes an empty old region", async () => {
+  const world = await replacementWorld({}, capture("Successor", "successor"))
+  expect((await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)).status).toBe("completed")
+  expect(world.owner.writer.current().contexts.find(context => context.id === "captured")).toBeUndefined()
+  expect(world.owner.writer.current().contexts.find(context => context.id === "successor")?.title).toBe("Successor")
+}, 30_000)
+
+test("ID-changing replacement recovery preserves historical session identity", async () => {
+  const world = await replacementWorld({ write: interruptOnce("replacement-completed", "before", "completion crash") }, capture("Successor", "successor"))
+  const session = { id: "survivor", displayName: "Survivor", alive: true, machine: "local", terminal: "historical-terminal",
+    terminalSessionId: "historical-session", token: "historical-token", launch: { executable: "sh" }, card: { context: null, agent: null } }
+  await world.owner.writer.write(document => ({ ...document, contexts: document.contexts.map(context => ({ ...context, sessions: [session] })) }))
+  expect((await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)).status).toBe("pending")
+  await world.owner.runtime.dispose()
+  const next = await world.setup.open()
+  await bootCanonical(next)
+  expect((await next.journal.resumeReplace(next.journal.scope, "replacement")).status).toBe("completed")
+  const prior = next.writer.current().contexts.find(context => context.id === "captured")
+  expect(prior?.sessions).toEqual([session])
+  expect(prior?.conditions.map(condition => condition.kind)).toContain("context-unavailable")
+  expect(next.writer.current().contexts.find(context => context.id === "successor")?.sessions).toEqual([])
+}, 30_000)
+
+test("an accepted no-op replacement resumes without exchanging its identical trees", async () => {
+  let exchanges = 0
+  const wrap = (hosting: ContextHost): ContextHost => ({ ...hosting, installPreparedReplacement: input => hosting.installPreparedReplacement({ ...input,
+    publishSource: () => { exchanges++; return input.publishSource() },
+  }) })
+  const world = await replacementWorld({ write: interruptOnce("replacement-completed", "before", "no-op acknowledgment interrupted"), host: wrap })
+  const input = { ...world.input, sourceDigest: world.setup.source.sourceDigest }
+  expect((await world.owner.journal.replace(world.owner.journal.scope, "replacement", input, world.setup.source)).status).toBe("pending")
+  expect(exchanges).toBe(0)
+  await world.owner.runtime.dispose()
+  const next = await world.setup.open({ host: wrap })
+  await bootCanonical(next)
+  expect((await next.journal.resumeReplace(next.journal.scope, "replacement")).status).toBe("completed")
+  expect(exchanges).toBe(0)
+}, 30_000)
+
+test("replacement recovery repairs a rejected pin write before acknowledging the retained activation", async () => {
+  const world = await replacementWorld({ host: hosting => ({ ...hosting, installPreparedReplacement: async input => {
+    const pins = join(world.setup.options.authority.destinationRoot.directory, "state", "context-pins"), saved = `${pins}-saved`
+    await rename(pins, saved)
+    await writeFile(pins, "blocked pin directory")
+    try { return await hosting.installPreparedReplacement(input) }
+    finally { await rm(pins); await rename(saved, pins) }
+  } }) })
+  expect(await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)).toMatchObject({ status: "pending", reason: "activation" })
+  const acceptedRevision = world.owner.writer.current().revision
+  await world.owner.runtime.dispose()
+  const next = await world.setup.open()
+  await bootCanonical(next)
+  const answer = await next.journal.resumeReplace(next.journal.scope, "replacement")
+  expect(answer.status).toBe("completed")
+  if (answer.status !== "completed") throw answer
+  expect(answer.receipt.activation.revision).toBe(acceptedRevision)
+  const { readContextPin } = await import("./context-pin")
+  const pin = await readContextPin({ stateDirectory: join(world.setup.options.authority.destinationRoot.directory, "state"), directoryName: "example" })
+  expect("pin" in pin && pin.pin.fingerprint).toBe(answer.receipt.activation.fingerprint)
+  expect("pin" in pin && pin.pin.view.status).toBe("absent")
+  expect(next.writer.current().contexts.find(context => context.id === "captured")?.title).toBe("Replacement")
+}, 30_000)
+
+test("replacement restart refuses a byte-identical competing displaced tree without releasing its reservation", async () => {
+  const world = await replacementWorld({ write: interruptOnce("replacement-completed", "before", "completion interrupted") })
+  expect((await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)).status).toBe("pending")
+  await world.owner.runtime.dispose()
+  const records = await Promise.all((await readdir(world.setup.options.journalDirectory)).filter(name => name.startsWith("progress-")).map(async name => JSON.parse(await readFile(join(world.setup.options.journalDirectory, name), "utf8"))))
+  const progress = records.find(record => record.phase === "replacement-exchanged")
+  const displaced = join(world.setup.options.stageDirectory, progress.stage.name), saved = `${displaced}-saved`
+  await rename(displaced, saved)
+  await mkdir(displaced, { mode: 0o700 })
+  for (const file of world.setup.source.files) await writeFile(join(displaced, file.path), Buffer.from(file.contents, "base64"))
+  const next = await world.setup.open()
+  await bootCanonical(next)
+  expect(await next.journal.resumeReplace(next.journal.scope, "replacement")).toMatchObject({ status: "pending", reason: "conflict" })
+  await expect(next.hosting.reload("captured", progress.generation.fingerprints.whole)).rejects.toThrow()
+  expect(await readFile(join(world.setup.canonical, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.replacement.files[0]!.contents, "base64").toString())
+  expect(await readFile(join(saved, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.setup.source.files[0]!.contents, "base64").toString())
+  expect(await readFile(join(displaced, "tend.context.ts"), "utf8")).toBe(Buffer.from(world.setup.source.files[0]!.contents, "base64").toString())
+}, 30_000)

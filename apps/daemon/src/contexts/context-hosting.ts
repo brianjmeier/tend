@@ -34,9 +34,9 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
  * replaces only its own kinds, so nobody erases anybody's narration.
  */
 
-import { realpathSync } from "node:fs"
 import { lstat, realpath, stat } from "node:fs/promises"
-import { join } from "node:path"
+import { realpathSync } from "node:fs"
+import { basename, dirname, join } from "node:path"
 
 import {
   discoverContextDirectories,
@@ -124,6 +124,13 @@ const isValidDirectoryName = (name: string): boolean =>
 const sameIdentity = (left: SourceDirectoryIdentity, right: SourceDirectoryIdentity): boolean =>
   left.device === right.device && left.inode === right.inode
 
+const sameList = (left: readonly string[], right: readonly string[]): boolean =>
+  left.length === right.length && left.every((entry, index) => entry === right[index])
+
+/** Pairwise path and encoded contents: the whole-tree byte check every prepared admission shares. */
+const sameFiles = (left: CapturedContextSource["files"], right: CapturedContextSource["files"]): boolean =>
+  left.length === right.length && left.every((file, index) => file.path === right[index]!.path && file.contents === right[index]!.contents)
+
 type Activation =ContextActivationLifetime & {
   /** The entry import graph this code came from. */
   activationFingerprint: string
@@ -166,6 +173,8 @@ export type SourcePublicationReservation = { readonly [publicationReservationBra
 export type SourcePublicationClaim = {
   readonly directoryName: string
   readonly contextId: string
+  /** A replacement retains the prior ID through cold-start reconciliation. */
+  readonly expectedContextId?: string
   readonly requestKey: string
   readonly parentIdentity: SourceDirectoryIdentity
 }
@@ -191,6 +200,19 @@ export type PreparedContextCreate = {
       readonly publishedSource: RecordedSourceTree; readonly publishSource?: never
       readonly reservation: { readonly owner: SourcePublicationOwner; readonly handle: SourcePublicationReservation } }
 )
+
+/** Internal replacement admission; source custody and recovery remain with the caller. */
+export type PreparedContextReplacement = Omit<PreparedContextCreate, "reservation" | "publishedSource" | "publishSource"> & {
+  readonly reservation: { readonly owner: SourcePublicationOwner; readonly handle: SourcePublicationReservation }
+  readonly requestKey: string
+  readonly expectedContextId: string
+  readonly expectedSource: RecordedSourceTree
+  readonly preparedSource: RecordedSourceTree
+  readonly preparedDirectory: string
+  readonly publishSource: () => RecordedSourceTree
+  /** Journal-only recovery after it has reconciled the durable exchange intent. */
+  readonly recovery?: { readonly layout: "unchanged" | "exchanged" }
+}
 
 export type ActionTool = {
   readonly name: string
@@ -280,6 +302,7 @@ type ReloadTarget = {
   readonly directory: string
   readonly ready: ReadyVersion
   readonly retainedInvocationId?: string
+  readonly retainedBinding?: string
 }
 
 /** What hosting needs from the session host — wired by the daemon entry,
@@ -305,6 +328,7 @@ export type ContextHost = {
   /** The owning journal must reconcile evidence before releasing its exclusion. */
   releaseSourcePublication(owner: SourcePublicationOwner, reservation: SourcePublicationReservation): Promise<void>
   installPreparedCreate(input: PreparedContextCreate): Promise<ContextReloadReceipt>
+  installPreparedReplacement(input: PreparedContextReplacement): Promise<ContextReloadReceipt>
   /** Publish the network-free local/durable world, then keep the first remote
    *  convergence pass owned in the background. The daemon awaits only this
    *  milestone before opening its wire. */
@@ -1020,7 +1044,10 @@ export const startContextHosting = (options: {
       add(state.restored?.config.id, state.name)
     }
     for (const claim of durableOwnershipClaims) add(claim.contextId, claim.sourceName)
-    for (const { claim } of sourceReservations.values()) add(claim.contextId, claim.directoryName)
+    for (const { claim } of sourceReservations.values()) {
+      add(claim.contextId, claim.directoryName)
+      add(claim.expectedContextId, claim.directoryName)
+    }
     if (claimant !== undefined) add(claimant.contextId, claimant.sourceName)
     return claims
   }
@@ -1281,6 +1308,7 @@ export const startContextHosting = (options: {
     document: StateDocument,
     invocationId: string,
     receipt: ContextReloadReceipt,
+    binding?: string,
   ): StateDocument => {
     const invocations = Object.create(null) as Record<
       string,
@@ -1291,7 +1319,7 @@ export const startContextHosting = (options: {
     }
     invocations[invocationId] = {
       outcome: "result",
-      result: receipt,
+      result: binding === undefined ? receipt : { ...receipt, binding },
     }
     return {
       ...document,
@@ -1328,15 +1356,23 @@ export const startContextHosting = (options: {
     remoteHandoff?: DirectoryState,
     deferredRemoteStates?: ReadonlySet<DirectoryState>,
     beforePersist?: () => void,
+    retainedPublication?: { readonly invocationId: string; readonly binding: string; readonly fingerprint: string; readonly receipt?: ContextReloadReceipt },
   ): Promise<{
     document: StateDocument
     receipt?: ContextReloadReceipt
   }> => {
     if (reloadTarget !== undefined) assertReloadTarget(reloadTarget)
+    const retained = retainedPublication ?? (reloadTarget?.retainedInvocationId === undefined ? undefined : {
+      invocationId: reloadTarget.retainedInvocationId, binding: reloadTarget.retainedBinding,
+      fingerprint: reloadTarget.ready.versionFingerprint, receipt: undefined,
+    })
     const { desired, actions, seenIds } = computeWorld(
       reloadTarget,
       deferredRemoteStates,
     )
+    const reservedContextIds = new Set([...sourceReservations.values()].flatMap(({ claim }) =>
+      claim.expectedContextId === undefined || installingReservedSource === claim.directoryName
+        ? [] : [claim.expectedContextId, claim.contextId]))
     const prepared: PreparedActivationCommit[] = []
     let committed = false
     try {
@@ -1425,7 +1461,7 @@ export const startContextHosting = (options: {
              alive under context-unavailable; empty ones leave with their code. */
           for (const context of document.contexts) {
             if (seenIds.has(context.id)) continue
-            if (context.sessions.length === 0) continue
+            if (context.sessions.length === 0 && !reservedContextIds.has(context.id)) continue
             next.push({
               ...context,
               view: null,
@@ -1441,7 +1477,7 @@ export const startContextHosting = (options: {
                 ),
                 {
                   kind: "context-unavailable",
-                  detail: `No directory declares "${context.id}" anymore.`,
+                  detail: reservedContextIds.has(context.id) ? "The context source is reserved for publication." : `No directory declares "${context.id}" anymore.`,
                 },
               ],
             })
@@ -1452,22 +1488,24 @@ export const startContextHosting = (options: {
             unchanged &&
             prepared.length === 0 &&
             retiring.length === 0 &&
-            remoteRetiring.length === 0
+            remoteRetiring.length === 0 &&
+            retained === undefined
           ) {
             return undefined
           }
           let nextDocument = unchanged
             ? document
             : { ...document, contexts: next }
-          if (reloadTarget?.retainedInvocationId !== undefined) {
-            receipt = {
-              fingerprint: reloadTarget.ready.versionFingerprint,
+          if (retained !== undefined) {
+            receipt = retained.receipt ?? {
+              fingerprint: retained.fingerprint,
               revision: document.revision + 1,
             }
             nextDocument = withAtomicReloadReceipt(
               nextDocument,
-              reloadTarget.retainedInvocationId,
+              retained.invocationId,
               receipt,
+              retained.binding,
             )
           }
           /* This callback runs inside the writer's serialization, before
@@ -2152,11 +2190,12 @@ export const startContextHosting = (options: {
       if (machineId !== "local") throw new Error("Source publication reservations require local hosting.")
       if (!isValidDirectoryName(claim.directoryName) ||
           !/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(claim.contextId) || !isVersionFingerprint(claim.requestKey) ||
+          (claim.expectedContextId !== undefined && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(claim.expectedContextId)) ||
           ![claim.parentIdentity.device, claim.parentIdentity.inode].every(value => /^(0|[1-9][0-9]{0,19})$/.test(value))) throw new Error("The source publication reservation claim is invalid.")
       const previous = sourceReservations.get(claim.directoryName)
       if (previous !== undefined) {
         const prior = previous.claim
-        if (previous.owner === owner && prior.contextId === claim.contextId && prior.requestKey === claim.requestKey &&
+        if (previous.owner === owner && prior.contextId === claim.contextId && prior.expectedContextId === claim.expectedContextId && prior.requestKey === claim.requestKey &&
             sameIdentity(prior.parentIdentity, claim.parentIdentity)) return previous.handle
         throw new Error("The source destination is already reserved.")
       }
@@ -2213,10 +2252,6 @@ export const startContextHosting = (options: {
         if (sourceReservations.get(directoryName) !== permittedReservation) refuse("the destination is reserved or its reservation was released")
       }
       assertReservation()
-      const sameList = (left: readonly string[], right: readonly string[]) =>
-        left.length === right.length && left.every((entry, index) => entry === right[index])
-      const sameFiles = (left: CapturedContextSource["files"], right: CapturedContextSource["files"]) =>
-        left.length === right.length && left.every((file, index) => file.path === right[index]!.path && file.contents === right[index]!.contents)
       const inspectParent = () => {
         const parent = filesystem.openRoot(realpathSync(contextsRoot))
         try { if (!sameIdentity(filesystem.identity(parent), expectedParent)) refuse("the destination parent changed") }
@@ -2314,11 +2349,184 @@ export const startContextHosting = (options: {
     })
   }
 
+  const installPreparedReplacement = async (input: PreparedContextReplacement): Promise<ContextReloadReceipt> => {
+    const { directoryName, filesystem, expectedContextId, preparedDirectory, publishSource, requestKey } = input
+    const source = decodeCapturedContextSource(input.source)
+    const expected = structuredClone(input.expectedSource)
+    const oldSource = decodeCapturedContextSource(expected.source)
+    const preparedSource = structuredClone(input.preparedSource)
+    const recovery = input.recovery === undefined ? undefined : { ...input.recovery }
+    const parentIdentity = { ...input.expectedParentIdentity }
+    const reservation = { ...input.reservation }
+    const generation = { ...input.generation, contextSource: Buffer.from(input.generation.contextSource),
+      view: { ...input.generation.view }, fingerprints: { ...input.generation.fingerprints } }
+    const key = JSON.stringify(["context-source-replacement", requestKey])
+    const binding = JSON.stringify([directoryName, expectedContextId, expected.name,
+      expected.parentIdentity.device, expected.parentIdentity.inode, expected.treeIdentity.device, expected.treeIdentity.inode,
+      oldSource.sourceDigest, expected.directories, parentIdentity.device, parentIdentity.inode, source.sourceDigest,
+      generation.config.id, generation.buildId, generation.fingerprints.whole, generation.fingerprints.activation])
+    const refuse = (detail: string): never => { throw new Error(`The prepared context cannot be replaced: ${detail}.`) }
+    return admitHosting(async () => {
+      assertHostingOpen()
+      if (machineId !== "local" || generation.config.machine.transport !== "local") refuse("only local replacement is supported")
+      if (!isValidDirectoryName(directoryName) || generation.buildId !== TEND_BUILD_ID) refuse("the directory or build is invalid")
+      if (generation.view.status === "failed") refuse("the replacement view did not build")
+      if (recovery !== undefined && recovery.layout !== "unchanged" && recovery.layout !== "exchanged") refuse("the recovery layout is invalid")
+      if (!isVersionFingerprint(generation.fingerprints.whole) || !isVersionFingerprint(generation.fingerprints.activation)) refuse("ordinary fingerprints are invalid")
+      const held = ownedReservation(reservation.owner, reservation.handle)
+      if (held.claim.directoryName !== directoryName || held.claim.contextId !== generation.config.id ||
+          held.claim.requestKey !== requestKey || !sameIdentity(held.claim.parentIdentity, parentIdentity) ||
+          (held.claim.expectedContextId !== undefined && held.claim.expectedContextId !== expectedContextId) ||
+          (recovery !== undefined && held.claim.expectedContextId === undefined)) refuse("the reservation does not match")
+      const prior = writer.current().invocations[key]
+      let retainedReceipt: ContextReloadReceipt | undefined
+      if (prior !== undefined) {
+        const result = prior.outcome === "result" && typeof prior.result === "object" && prior.result !== null &&
+          !Array.isArray(prior.result) ? prior.result as Record<string, unknown> : undefined
+        if (result?.binding !== binding || result?.fingerprint !== generation.fingerprints.whole ||
+            typeof result?.revision !== "number" || !Number.isSafeInteger(result.revision) || result.revision < 1) return refuse("the retained witness does not match")
+        retainedReceipt = { fingerprint: result.fingerprint, revision: result.revision }
+        if (recovery === undefined) return retainedReceipt
+      }
+      const priorState = directories.get(directoryName)
+      const existing: DirectoryState = priorState ?? { name: directoryName,
+        directory: join(realpathSync(contextsRoot), directoryName), entryPath: join(realpathSync(contextsRoot), directoryName, CONTEXT_ENTRY_FILENAME), pinInspected: true }
+      const oldActivation = existing.activation
+      if (oldActivation?.config.id !== expectedContextId &&
+          !(recovery !== undefined && retainedReceipt !== undefined && oldActivation?.config.id === generation.config.id &&
+            oldActivation.versionFingerprint === generation.fingerprints.whole)) {
+        if (recovery === undefined || oldActivation !== undefined) refuse("the expected context is not active here")
+      }
+      if (recovery !== undefined && oldActivation === undefined && retainedReceipt === undefined) {
+        const inspected = await readContextPin({ stateDirectory, directoryName })
+        if (!("pin" in inspected)) return refuse("recovery has no prior activated pin or retained witness")
+        const config = await loadContextBundle({ bundlePath: inspected.pin.contextPath })
+        if (config.machine.transport !== "local" || config.id !== expectedContextId) refuse("the prior activated pin does not match the expected context")
+      }
+      let inserted = false
+      const assertClaims = () => {
+        assertHostingOpen()
+        if (sourceReservations.get(directoryName) !== held || directories.get(directoryName) !== (inserted ? existing : priorState) ||
+            existing.activation !== oldActivation) refuse("the active owner changed")
+        if (options.remoteContexts?.ownershipForSource(directoryName) !== undefined ||
+            durableOwnershipClaims.some(claim => claim.sourceName === directoryName)) refuse("the destination has remote custody")
+        const claims = collectClaims({ sourceName: directoryName, contextId: generation.config.id })
+        for (const id of new Set([expectedContextId, generation.config.id])) {
+          if ([...(claims.get(id) ?? [])].some(name => name !== directoryName)) throw new Error(duplicateContextMessage(id))
+        }
+      }
+      const exchanged = recovery?.layout === "exchanged"
+      const canonicalRecord = exchanged ? { ...preparedSource, name: expected.name, parentIdentity: expected.parentIdentity } : expected
+      const stagedRecord = exchanged ? { ...expected, name: preparedSource.name, parentIdentity: preparedSource.parentIdentity } : preparedSource
+      const canonicalSource = exchanged ? source : oldSource
+      const stagedSource = exchanged ? oldSource : source
+      const inspectCanonical = (record: RecordedSourceTree, contents: CapturedContextSource) => {
+        const parent = filesystem.openRoot(realpathSync(contextsRoot))
+        try {
+          if (record.name !== directoryName || !sameIdentity(record.parentIdentity, parentIdentity) ||
+              !sameIdentity(filesystem.identity(parent), parentIdentity)) refuse("the destination parent changed")
+          const directory = filesystem.openDirectory(parent, directoryName)
+          try {
+            const inspected = filesystem.inspectTree(directory)
+            if (!sameIdentity(inspected.identity, record.treeIdentity) ||
+                !sameFiles(inspected.source.files, contents.files) ||
+                !sameFiles(record.source.files, contents.files) ||
+                !sameList(inspected.directories, record.directories)) refuse("the destination tree or contents changed")
+          } finally { directory.close() }
+        } finally { parent.close() }
+      }
+      /* The staged tree must still be the recorded one, at its recorded place,
+         holding exactly the captured bytes: checked before fingerprinting and
+         again immediately before exchange. */
+      const assertPrepared = () => {
+        const parent = filesystem.openRoot(dirname(preparedDirectory))
+        try {
+          if (basename(preparedDirectory) !== stagedRecord.name ||
+              !sameIdentity(filesystem.identity(parent), stagedRecord.parentIdentity)) refuse("the prepared source parent changed")
+        } finally { parent.close() }
+        const directory = filesystem.openRoot(preparedDirectory)
+        try {
+          const inspected = filesystem.inspectTree(directory)
+          if (!sameIdentity(inspected.identity, stagedRecord.treeIdentity) ||
+              !sameList(inspected.directories, stagedRecord.directories) ||
+              !sameFiles(inspected.source.files, stagedSource.files)) refuse("the prepared source changed")
+        } finally { directory.close() }
+      }
+      if (!sameFiles(preparedSource.source.files, source.files)) refuse("the prepared source changed")
+      inspectCanonical(canonicalRecord, canonicalSource)
+      await discoverDeclarations(directoryName)
+      assertClaims()
+      assertPrepared()
+      const fingerprintDirectory = exchanged ? join(realpathSync(contextsRoot), directoryName) : preparedDirectory
+      const [actual] = await fingerprintContextDirectories([fingerprintDirectory], { runtime: options.runtime })
+      if (actual?.whole !== generation.fingerprints.whole || actual.activation !== generation.fingerprints.activation) refuse("ordinary fingerprints changed")
+      assertClaims()
+      assertPrepared()
+      inspectCanonical(canonicalRecord, canonicalSource)
+      if (oldActivation?.versionFingerprint === actual.whole && oldActivation.config.id === generation.config.id &&
+          (recovery !== undefined || oldSource.sourceDigest === source.sourceDigest)) {
+        if (recovery !== undefined) {
+          await persistActivatedPins([{ state: existing, ready: { versionFingerprint: actual.whole, activationFingerprint: actual.activation,
+            config: oldActivation.config, contextSource: oldActivation.contextSource } }])
+          assertClaims(); inspectCanonical(canonicalRecord, canonicalSource); assertPrepared()
+          if (retainedReceipt !== undefined) return retainedReceipt
+        }
+        let receipt!: ContextReloadReceipt
+        await writer.write(document => {
+          assertClaims(); inspectCanonical(canonicalRecord, canonicalSource); assertPrepared()
+          receipt = { fingerprint: actual.whole, revision: document.revision + 1 }
+          return withAtomicReloadReceipt(document, key, receipt, binding)
+        })
+        return receipt
+      }
+      const previous = { fingerprint: existing.fingerprint, evaluated: existing.evaluated, ready: existing.ready,
+        views: existing.views, failed: existing.failed, restored: existing.restored }
+      const controllerUnchanged = oldActivation?.activationFingerprint === actual.activation && oldActivation.config.id === generation.config.id
+      const ready: ReadyVersion = Object.freeze({ versionFingerprint: actual.whole, activationFingerprint: actual.activation,
+        config: controllerUnchanged ? oldActivation!.config : generation.config,
+        contextSource: controllerUnchanged ? oldActivation!.contextSource : generation.contextSource })
+      existing.fingerprint = actual
+      existing.evaluated = { fingerprint: actual.activation, config: ready.config, source: ready.contextSource }
+      existing.ready = ready
+      existing.failed = undefined
+      existing.restored = undefined
+      existing.views = [...(existing.views ?? []).filter(view => view.fingerprint !== actual.whole),
+        { fingerprint: actual.whole, activationFingerprint: actual.activation, view: generation.view }]
+      if (priorState === undefined) {
+        directories.set(directoryName, existing)
+        discoveredNames.add(directoryName)
+        inserted = true
+      }
+      installingReservedSource = directoryName
+      try {
+        const target: ReloadTarget | undefined = oldActivation === undefined ? undefined : { contextId: oldActivation.config.id,
+          state: existing, directory: existing.directory, ready, retainedInvocationId: key, retainedBinding: binding }
+        const published = await publishWorld(target, undefined, undefined, () => {
+          assertClaims(); inspectCanonical(canonicalRecord, canonicalSource); assertPrepared()
+          if (exchanged || (retainedReceipt !== undefined && oldSource.sourceDigest === source.sourceDigest)) return
+          const record = publishSource()
+          if (!sameIdentity(record.treeIdentity, preparedSource.treeIdentity)) refuse("publication returned another prepared tree")
+          inspectCanonical(record, source)
+        }, { invocationId: key, binding, fingerprint: actual.whole, receipt: retainedReceipt })
+        return published.receipt!
+      } catch (error) {
+        if (existing.activation === oldActivation && oldActivation?.versionFingerprint !== ready.versionFingerprint) {
+          Object.assign(existing, previous)
+          if (inserted) { directories.delete(directoryName); discoveredNames.delete(directoryName) }
+        }
+        // No source rollback follows a rejected write: disk may already contain
+        // the retained witness. The reservation stays with the recovery owner.
+        throw error
+      } finally { installingReservedSource = undefined }
+    })
+  }
+
   return {
     createSourcePublicationOwner,
     reserveSourcePublication,
     releaseSourcePublication,
     installPreparedCreate,
+    installPreparedReplacement,
     reconcileBeforeServing,
     startPolling,
     tick,
@@ -2410,7 +2618,7 @@ export const startContextHosting = (options: {
         const remoteClaims = options.remoteContexts!.ownershipClaims()
         if ([...sourceReservations.values()].some(({ claim }) => {
           const state = directories.get(claim.directoryName)
-          return claim.contextId === contextId || state?.activation?.config.id === contextId ||
+          return claim.contextId === contextId || claim.expectedContextId === contextId || state?.activation?.config.id === contextId ||
             state?.delegatedContextId === contextId ||
             options.remoteContexts!.ownershipForSource(claim.directoryName)?.contextId === contextId ||
             remoteClaims.some(remote => remote.sourceName === claim.directoryName && remote.contextId === contextId)

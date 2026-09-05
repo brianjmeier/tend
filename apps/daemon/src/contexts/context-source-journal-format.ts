@@ -32,6 +32,12 @@ export type Admission = { readonly version: 1; readonly authority: ScopeAuthorit
 export type TreeEvidence = Omit<RecordedSourceTree, "source">
 export type StagedReceipt = { readonly kind: "private-stage"; readonly requestId: string; readonly sourceDigest: string; readonly facts: PreparedFacts; readonly tree: TreeEvidence }
 export type CreatedReceipt = { readonly kind: "canonical-create"; readonly requestId: string; readonly sourceDigest: string; readonly facts: PreparedFacts; readonly tree: TreeEvidence; readonly activation: { readonly fingerprint: string; readonly revision: number } }
+export type ReplacedReceipt = Omit<CreatedReceipt, "kind"> & { readonly kind: "canonical-replace" }
+export type ReplacementEvidence = {
+  readonly stage: TreeEvidence
+  readonly original: TreeEvidence
+  readonly generation: { readonly buildId: string; readonly fingerprints: { readonly whole: string; readonly activation: string } }
+}
 export type ProgressBase = { readonly version: 1; readonly requestKey: string; readonly inputDigest: string; readonly facts: PreparedFacts }
 export type Progress = ProgressBase & (
   | { readonly phase: "prepared" }
@@ -42,6 +48,8 @@ export type Progress = ProgressBase & (
   | { readonly phase: "canonical-move-intent"; readonly stage: TreeEvidence }
   | { readonly phase: "published"; readonly tree: TreeEvidence }
   | { readonly phase: "completed"; readonly receipt: CreatedReceipt }
+  | (ReplacementEvidence & { readonly phase: "replacement-intent" | "replacement-exchanged" })
+  | (ReplacementEvidence & { readonly phase: "replacement-completed"; readonly receipt: ReplacedReceipt })
 )
 const invalid = (): never => { throw new Error("The source journal record is invalid.") }
 const object = (v: unknown): Record<string, unknown> => { if (!v || typeof v !== "object" || Array.isArray(v)) return invalid(); return v as Record<string, unknown> }
@@ -53,6 +61,7 @@ export const identifier = (v: unknown): string => { const s = string(v, 128); if
 export const canonicalPath = (v: unknown): string => { const s = string(v); if (!isAbsolute(s) || normalize(s) !== s) return invalid(); return s }
 const filename = (v: unknown): string => { const s = string(v, 255); if (!/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(s) || s.toLowerCase().endsWith(".bak")) return invalid(); return s }
 const identity = (v: unknown): SourceDirectoryIdentity => { const o = object(v); return Object.freeze({ device: decimal(o.device), inode: decimal(o.inode) }) }
+const sameIdentity = (a: SourceDirectoryIdentity, b: SourceDirectoryIdentity) => a.device === b.device && a.inode === b.inode
 export const hash = (v: unknown): string => createHash("sha256").update(JSON.stringify(v)).digest("hex")
 /** The durable key binding a request to its scope authority, and the stage names derived from it. The
  * journal writes these; `progress` verifies them, so both sides must share one derivation. */
@@ -116,6 +125,25 @@ export const progress = (v: unknown, admitted: Omit<Admission, "capture">): Prog
     const { raw, header } = receipt(o.receipt, "private-stage"), receiptTree = tree(raw.tree)
     if (receiptTree.name !== ready) return invalid()
     return Object.freeze({ ...base, phase: "staged", receipt: Object.freeze({ ...header, tree: receiptTree }) })
+  }
+  if (admitted.input.operation.kind === "replace" && base.facts.machine.transport === "local") {
+    const original = tree(o.original), stage = tree(o.stage), generation = object(o.generation), fingerprints = object(generation.fingerprints)
+    if (original.name !== admitted.input.destinationName || !sameIdentity(original.parentIdentity, admitted.authority.destinationRoot.identity) ||
+        stage.name !== ready || sameIdentity(original.treeIdentity, stage.treeIdentity) ||
+        !isVersionFingerprint(fingerprints.whole) || !isVersionFingerprint(fingerprints.activation)) return invalid()
+    const replacement: ReplacementEvidence = { original, stage, generation: Object.freeze({ buildId: string(generation.buildId, 512),
+      fingerprints: Object.freeze({ whole: fingerprints.whole, activation: fingerprints.activation }) }) }
+    if (o.phase === "replacement-intent" || o.phase === "replacement-exchanged") return Object.freeze({ ...base, ...replacement, phase: o.phase })
+    if (o.phase === "replacement-completed") {
+      const { raw, header } = receipt(o.receipt, "canonical-replace"), activation = object(raw.activation), canonical = tree(raw.tree)
+      if (canonical.name !== original.name || !sameIdentity(canonical.parentIdentity, original.parentIdentity) ||
+          (hash(canonical) !== hash({ ...stage, parentIdentity: original.parentIdentity, name: original.name }) &&
+           !(admitted.input.sourceDigest === admitted.input.operation.expectedSourceDigest && hash(canonical) === hash(original))) ||
+          activation.fingerprint !== replacement.generation.fingerprints.whole || !Number.isSafeInteger(activation.revision) || (activation.revision as number) < 1) return invalid()
+      return Object.freeze({ ...base, ...replacement, phase: "replacement-completed", receipt: Object.freeze({ ...header, tree: canonical,
+        activation: Object.freeze({ fingerprint: activation.fingerprint, revision: activation.revision as number }) }) })
+    }
+    return invalid()
   }
   if (admitted.input.operation.kind !== "create" || base.facts.machine.transport !== "local") return invalid()
   if (o.phase === "canonical-move-intent") {

@@ -3,16 +3,16 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, lstatSync, renameS
 import { dlopen } from "bun:ffi"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { openContextSourceFilesystem, SourceTreeCreationError, SourceTreeMoveError, SourceTreeReleaseError, type ContextSourceFilesystem, type RecordedSourceTree } from "./context-source-filesystem"
+import { openContextSourceFilesystem, SourceTreeCreationError, SourceTreeMoveError, SourceTreeReleaseError, type ContextSourceFilesystem, type RecordedSourceTree, type SourceTreeExchangeIntent } from "./context-source-filesystem"
 import { createContextSourceManifest } from "./context-source-snapshot"
 import { digestEncodedContextTransferFiles } from "./context-transfer"
 
 const owners: ContextSourceFilesystem[] = []
 const roots: string[] = []
-const world = () => {
+const world = (io?: Parameters<typeof openContextSourceFilesystem>[0]) => {
   const path = mkdtempSync(join(realpathSync(tmpdir()), "tend-source-fs-"))
   roots.push(path)
-  const fs = openContextSourceFilesystem()
+  const fs = openContextSourceFilesystem(io)
   owners.push(fs)
   return { fs, path, root: fs.openRoot(path) }
 }
@@ -348,4 +348,240 @@ test("retained source directory capabilities are atomically close-on-exec", () =
     expect(descriptors).toHaveLength(2)
     for (const fd of descriptors) expect(library.symbols.fcntl(fd, 1) & 1).toBe(1)
   } finally { library.close() }
+})
+
+
+const exchangePair = (io?: Parameters<typeof openContextSourceFilesystem>[0]) => {
+  const setup = world(io)
+  mkdirSync(join(setup.path, "private")); mkdirSync(join(setup.path, "canonical"))
+  const privateRoot = setup.fs.openDirectory(setup.root, "private"), canonicalRoot = setup.fs.openDirectory(setup.root, "canonical")
+  const left = setup.fs.createTree(privateRoot, "ready", captured({ "tend.context.ts": "new", "lib/value.ts": "new value" }))
+  const right = setup.fs.createTree(canonicalRoot, "context", captured({ "tend.context.ts": "old", "lib/value.ts": "old value" }))
+  const intent = { left: setup.fs.describeOwnedTree(left), right: setup.fs.describeOwnedTree(right) }
+  const attempt = (): unknown => {
+    try { setup.fs.exchangeOwnedTrees(left, right) } catch (error) { return error }
+    throw new Error("The exchange unexpectedly succeeded.")
+  }
+  return { ...setup, left, right, privateRoot, canonicalRoot, intent, attempt }
+}
+/** The receipt an exchange of `intent` yields: each record at its peer's location. */
+const exchanged = (intent: SourceTreeExchangeIntent): SourceTreeExchangeIntent => ({
+  left: { ...intent.left, parentIdentity: intent.right.parentIdentity, name: intent.right.name },
+  right: { ...intent.right, parentIdentity: intent.left.parentIdentity, name: intent.left.name },
+})
+
+test("atomic exchange keeps both generations and transfers each tree's exact custody", () => {
+  const { fs, path, left, right, intent } = exchangePair()
+  expect(intent.left.parentIdentity.device).toBe(intent.right.parentIdentity.device)
+  const result = fs.exchangeOwnedTrees(left, right)
+  expect(result).toEqual(exchanged(intent))
+  expect(fs.describeOwnedTree(left)).toEqual(result.left)
+  expect(fs.describeOwnedTree(right)).toEqual(result.right)
+  expect(readFileSync(join(path, "canonical/context/tend.context.ts"), "utf8")).toBe("new")
+  expect(readFileSync(join(path, "private/ready/tend.context.ts"), "utf8")).toBe("old")
+  fs.removeOwnedTree(right)
+  expect(readFileSync(join(path, "canonical/context/tend.context.ts"), "utf8")).toBe("new")
+})
+
+test("atomic exchange also supports distinct entries in one anchored parent", () => {
+  const { fs, path, root } = world()
+  const left = fs.createTree(root, "left", captured({ "tend.context.ts": "left" })), right = fs.createTree(root, "right", captured({ "tend.context.ts": "right" }))
+  expect(() => fs.exchangeOwnedTrees(left, left)).toThrow("distinct")
+  const result = fs.exchangeOwnedTrees(left, right)
+  expect(result.left.name).toBe("right")
+  expect(readFileSync(join(path, "left/tend.context.ts"), "utf8")).toBe("right")
+})
+
+for (const side of ["left", "right"] as const) test(`exchange refuses changed ${side} contents before touching either name`, () => {
+  const setup = exchangePair()
+  const target = side === "left" ? "private/ready" : "canonical/context"
+  writeFileSync(join(setup.path, target, "tend.context.ts"), "competitor")
+  expect(setup.attempt()).toMatchObject({ intent: setup.intent, outcome: "unchanged", cleanupDisposition: "disarmed" })
+  expect(() => setup.fs.close()).toThrow("cleanup failed")
+  expect(readFileSync(join(setup.path, target, "tend.context.ts"), "utf8")).toBe("competitor")
+  expect(readFileSync(join(setup.path, side === "left" ? "canonical/context" : "private/ready", "tend.context.ts"), "utf8")).toBe(side === "left" ? "old" : "new")
+})
+
+for (const phase of ["before", "after", "first-sync", "second-sync"] as const) test(`interrupted ${phase} exchange retains both trees for explicit recovery`, () => {
+  let enabled = false, barriers = 0
+  const primary = new Error(`exchange ${phase}`)
+  const setup = exchangePair({
+    beforeExchange() { if (enabled && phase === "before") throw primary },
+    afterExchange() { if (enabled && phase === "after") throw primary },
+    sync(fd) { if (enabled && (++barriers === (phase === "first-sync" ? 1 : phase === "second-sync" ? 2 : -1))) throw primary; fsyncSync(fd) },
+  })
+  enabled = true
+  expect(setup.attempt()).toMatchObject({ cause: primary, intent: setup.intent, outcome: phase === "before" ? "unchanged" : phase === "after" ? "ambiguous" : "exchanged" })
+  expect(() => setup.fs.removeOwnedTree(setup.left)).toThrow()
+  expect(() => setup.fs.removeOwnedTree(setup.right)).toThrow()
+  expect(() => setup.fs.close()).toThrow("cleanup failed")
+  const recovery = openContextSourceFilesystem(); owners.push(recovery)
+  const { left: leftRecord, right: rightRecord } = phase === "before" ? setup.intent : exchanged(setup.intent)
+  const leftParent = recovery.openRoot(join(setup.path, phase === "before" ? "private" : "canonical"))
+  const rightParent = recovery.openRoot(join(setup.path, phase === "before" ? "canonical" : "private"))
+  recovery.sync(leftParent); recovery.sync(rightParent)
+  expect(recovery.describeOwnedTree(recovery.adoptTree(leftParent, leftRecord))).toEqual(leftRecord)
+  expect(recovery.describeOwnedTree(recovery.adoptTree(rightParent, rightRecord))).toEqual(rightRecord)
+})
+
+
+for (const phase of ["before", "after"] as const) for (const side of ["left", "right"] as const) test(`${phase}-exchange ${side} inode substitution preserves every tree and fences both handles`, () => {
+  let inject = () => {}
+  const setup = exchangePair({ beforeExchange: () => { if (phase === "before") inject() }, afterExchange: () => { if (phase === "after") inject() } })
+  const selected = side === "left" ? "private/ready" : "canonical/context"
+  inject = () => {
+    renameSync(join(setup.path, selected), join(setup.path, "saved"))
+    mkdirSync(join(setup.path, selected))
+    writeFileSync(join(setup.path, selected, "tend.context.ts"), "competitor")
+  }
+  expect(setup.attempt()).toMatchObject({ intent: setup.intent, outcome: "ambiguous", cleanupDisposition: "disarmed" })
+  expect(() => setup.fs.removeOwnedTree(setup.left)).toThrow()
+  expect(() => setup.fs.removeOwnedTree(setup.right)).toThrow()
+  expect(() => setup.fs.close()).toThrow("cleanup failed")
+  const all = ["private/ready", "canonical/context", "saved"].map(location => readFileSync(join(setup.path, location, "tend.context.ts"), "utf8")).sort()
+  expect(all).toEqual(["competitor", "new", "old"])
+})
+
+for (const phase of ["before", "after", "sync"] as const) test(`an in-place edit during ${phase} exchange cannot acquire cleanup rights`, () => {
+  let inject = () => {}, barriers = 0
+  const setup = exchangePair({
+    beforeExchange: () => { if (phase === "before") inject() }, afterExchange: () => { if (phase === "after") inject() },
+    sync(fd) { fsyncSync(fd); if (phase === "sync" && ++barriers === 1) inject() },
+  })
+  barriers = 0
+  inject = () => writeFileSync(join(setup.path, phase === "before" ? "private/ready" : "canonical/context", "lib/value.ts"), "concurrent edit")
+  expect(setup.attempt()).toMatchObject({ outcome: "ambiguous", cleanupDisposition: "disarmed" })
+  expect(() => setup.fs.close()).toThrow("cleanup failed")
+  expect(readFileSync(join(setup.path, "canonical/context/lib/value.ts"), "utf8")).toBe("concurrent edit")
+  expect(readFileSync(join(setup.path, "private/ready/lib/value.ts"), "utf8")).toBe("old value")
+})
+
+test("exchange holds parent descriptors when an ancestor path is replaced", () => {
+  let inject = () => {}
+  const setup = exchangePair({ beforeExchange: () => inject() })
+  inject = () => {
+    renameSync(join(setup.path, "canonical"), join(setup.path, "saved-parent"))
+    mkdirSync(join(setup.path, "canonical")); writeFileSync(join(setup.path, "canonical/competitor"), "keep")
+  }
+  const receipt = setup.fs.exchangeOwnedTrees(setup.left, setup.right)
+  expect(receipt.left.parentIdentity).toEqual(setup.intent.right.parentIdentity)
+  expect(readFileSync(join(setup.path, "saved-parent/context/tend.context.ts"), "utf8")).toBe("new")
+  setup.fs.close()
+  expect(readFileSync(join(setup.path, "canonical/competitor"), "utf8")).toBe("keep")
+})
+
+test("exchange attempts both parent barriers and retains their stable failure order", () => {
+  let enabled = false
+  const failures = [new Error("first parent sync"), new Error("second parent sync")], synced: string[] = []
+  const setup = exchangePair({ sync(fd) { if (!enabled) return fsyncSync(fd); synced.push(fstatSync(fd).ino.toString()); throw failures[synced.length - 1] } })
+  enabled = true
+  const failure = setup.attempt()
+  expect(synced).toEqual([setup.intent.left.parentIdentity.inode, setup.intent.right.parentIdentity.inode])
+  expect(failure).toMatchObject({ outcome: "exchanged", cause: { errors: failures } })
+  expect(() => setup.fs.close()).toThrow("cleanup failed")
+})
+
+test("a separate reader never observes a missing canonical entry during repeated exchanges", async () => {
+  const setup = exchangePair()
+  const paths = [join(setup.path, "private/ready"), join(setup.path, "canonical/context"), join(setup.path, "stop")]
+  const observer = Bun.spawn({ cmd: [process.execPath, "-e", String.raw`
+    const {lstatSync, existsSync} = require("node:fs");
+    const [left,right,stop] = process.argv.slice(-3);
+    process.stdout.write("ready\n");
+    let observations = 0;
+    const deadline = Date.now() + 5000;
+    while (!existsSync(stop) && Date.now() < deadline) {
+      if (!lstatSync(left).isDirectory() || !lstatSync(right).isDirectory()) throw new Error("entry disappeared");
+      observations++;
+    }
+    process.stdout.write(JSON.stringify({observations}));
+  `, ...paths], stdout: "pipe", stderr: "pipe" })
+  const reader = observer.stdout.getReader(), decode = new TextDecoder()
+  try {
+    expect(decode.decode((await reader.read()).value)).toBe("ready\n")
+    for (let index = 0; index < 100; index++) setup.fs.exchangeOwnedTrees(setup.left, setup.right)
+    writeFileSync(paths[2]!, "stop")
+    let report = ""
+    for (;;) { const next = await reader.read(); if (next.done) break; report += decode.decode(next.value) }
+    expect(await observer.exited).toBe(0)
+    expect(await new Response(observer.stderr).text()).toBe("")
+    expect(JSON.parse(report).observations).toBeGreaterThan(0)
+  } finally {
+    observer.kill("SIGKILL"); await observer.exited; reader.releaseLock()
+  }
+}, 8000)
+
+
+test("a native exchange refusal never falls back to moving into the missing destination", () => {
+  let inject = () => {}
+  const setup = exchangePair({ beforeExchange: () => inject() })
+  inject = () => renameSync(join(setup.path, "canonical/context"), join(setup.path, "saved"))
+  expect(setup.attempt()).toMatchObject({ outcome: "ambiguous", cleanupDisposition: "disarmed" })
+  expect(() => setup.fs.close()).toThrow("cleanup failed")
+  expect(readdirSync(join(setup.path, "canonical"))).toEqual([])
+  expect(readFileSync(join(setup.path, "private/ready/tend.context.ts"), "utf8")).toBe("new")
+  expect(readFileSync(join(setup.path, "saved/tend.context.ts"), "utf8")).toBe("old")
+})
+
+for (const phase of ["before", "after", "first-sync", "second-sync"] as const) test(`a process exit at ${phase} exchange leaves exact evidence for a fresh owner`, async () => {
+  const { path } = world()
+  const child = Bun.spawn({ cmd: [process.execPath, "-e", `
+    import {openContextSourceFilesystem} from ${JSON.stringify(new URL("./context-source-filesystem.ts", import.meta.url).pathname)};
+    import {createContextSourceManifest} from ${JSON.stringify(new URL("./context-source-snapshot.ts", import.meta.url).pathname)};
+    import {digestEncodedContextTransferFiles} from ${JSON.stringify(new URL("./context-transfer.ts", import.meta.url).pathname)};
+    import {writeFileSync,fsyncSync} from "node:fs";
+    const [directory,phase] = process.argv.slice(-2);
+    let armed = false, barriers = 0;
+    const fs = openContextSourceFilesystem({
+      beforeExchange() { if(armed && phase === "before") process.exit(0) },
+      afterExchange() { if(armed && phase === "after") process.exit(0) },
+      sync(fd) { fsyncSync(fd); if(armed && ++barriers === (phase === "first-sync" ? 1 : phase === "second-sync" ? 2 : -1)) process.exit(0) },
+    });
+    const source = text => {
+      const bytes = Buffer.from(text), files = [{path:"tend.context.ts",contents:bytes.toString("base64")}];
+      return {manifest:createContextSourceManifest([{path:"tend.context.ts",bytes}]),files,sourceDigest:digestEncodedContextTransferFiles(files)};
+    };
+    const root = fs.openRoot(directory), left = fs.createTree(root,"left",source("left")), right = fs.createTree(root,"right",source("right"));
+    writeFileSync(directory+"/intent",JSON.stringify({left:fs.describeOwnedTree(left),right:fs.describeOwnedTree(right)}));
+    armed = true; fs.exchangeOwnedTrees(left,right); process.exit(2);
+  `, path, phase], stdout: "pipe", stderr: "pipe" })
+  try {
+    expect(await child.exited).toBe(0)
+    expect(await new Response(child.stderr).text()).toBe("")
+    const intent = JSON.parse(readFileSync(join(path, "intent"), "utf8")) as SourceTreeExchangeIntent
+    const recovery = openContextSourceFilesystem(); owners.push(recovery)
+    const root = recovery.openRoot(path)
+    const { left: leftRecord, right: rightRecord } = phase === "before" ? intent : exchanged(intent)
+    recovery.sync(root)
+    const left = recovery.adoptTree(root, leftRecord), right = recovery.adoptTree(root, rightRecord)
+    expect(recovery.describeOwnedTree(left)).toEqual(leftRecord)
+    expect(recovery.describeOwnedTree(right)).toEqual(rightRecord)
+  } finally { child.kill("SIGKILL"); await child.exited }
+})
+
+
+for (const side of ["left", "right"] as const) test(`a ${side} root substitution before exchange preserves its peer during owner shutdown`, () => {
+  const setup = exchangePair()
+  const target = side === "left" ? "private/ready" : "canonical/context"
+  renameSync(join(setup.path, target), join(setup.path, "saved"))
+  mkdirSync(join(setup.path, target)); writeFileSync(join(setup.path, target, "tend.context.ts"), "competitor")
+  expect(setup.attempt()).toMatchObject({ outcome: "unchanged", intent: setup.intent })
+  expect(() => setup.fs.close()).toThrow("cleanup failed")
+  expect(["private/ready", "canonical/context", "saved"].map(location => readFileSync(join(setup.path, location, "tend.context.ts"), "utf8")).sort()).toEqual(["competitor", "new", "old"])
+})
+
+
+test("exchange refuses an ancestor pair without entering the native operation", () => {
+  let entered = false
+  const { fs, path, root } = world({ beforeExchange() { entered = true } })
+  const outer = fs.createTree(root, "outer", captured({ "tend.context.ts": "outer", "inner/tend.context.ts": "inner" }))
+  const parent = fs.openDirectory(root, "outer"), directory = fs.openDirectory(parent, "inner")
+  const inspected = fs.inspectTree(directory)
+  const inner = fs.adoptTree(parent, { parentIdentity: fs.identity(parent), name: "inner", treeIdentity: inspected.identity, source: inspected.source, directories: inspected.directories })
+  let failure: unknown
+  try { fs.exchangeOwnedTrees(outer, inner) } catch (error) { failure = error }
+  expect(failure).toMatchObject({ outcome: "unchanged", cause: { message: "Source exchange cannot exchange an ancestor with its descendant." } })
+  expect(entered).toBe(false)
+  expect(() => fs.close()).toThrow("cleanup failed")
+  expect(readFileSync(join(path, "outer/inner/tend.context.ts"), "utf8")).toBe("inner")
 })

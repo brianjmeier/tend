@@ -10,10 +10,11 @@ import { prepareCapturedContextSource } from "./context-source-build"
 import { fingerprintContextDirectories } from "./context-discovery"
 import { buildContextViewModule } from "./context-view"
 import { readContextPin, writeContextPin, type ContextPinView } from "./context-pin"
-import { startContextHosting, type ContextHost, type RemoteContextDelegate } from "./context-hosting"
+import { startContextHosting, type ContextHost, type RemoteContextDelegate, type PreparedContextReplacement } from "./context-hosting"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { openContextSourceFilesystem, type ContextSourceFilesystem } from "./context-source-filesystem"
+import { OwnerFileCommitUncertainError } from "../state/owner-file"
 
 let runtime: DaemonRuntime
 const roots: string[] = []
@@ -70,12 +71,15 @@ const view = 'import { title } from "./lib"; export default function View() { re
 const prepare = (source: CapturedContextSource, stateDirectory: string) => prepareCapturedContextSource({ runtime, source, stateDirectory })
 const fingerprints = (paths: string[]) => fingerprintContextDirectories(paths, { runtime })
 /** A daemon (re)start over the same state; every host is stopped by afterEach. */
-const startHost = (paths: { contextsRoot: string; stateDirectory: string }, writer: StateWriter, options: { machineId?: string; remoteContexts?: RemoteContextDelegate } = {}) => {
+type HostOverrides = Pick<Parameters<typeof startContextHosting>[0], "sessions" | "loadContext">
+const startHost = (paths: { contextsRoot: string; stateDirectory: string }, writer: StateWriter, options: { machineId?: string; remoteContexts?: RemoteContextDelegate } & HostOverrides = {}) => {
   const host = startContextHosting({ runtime, writer, ...options, contextsRoot: paths.contextsRoot, stateDirectory: paths.stateDirectory, pollIntervalMs: 0 })
   hosts.push(host)
   return host
 }
 const contextRecord = (writer: StateWriter, id = "generation") => writer.current().contexts.find(context => context.id === id)
+/** The title the running controller answers with: which code/view pair is live. */
+const activeTitle = async (host: ContextHost, id = "generation") => (await host.invokeAction(id, "version", {}) as { title: string }).title
 const builtSource = (prepared: { view: ContextPinView }) => {
   if (prepared.view.status !== "built") throw new Error("the fixture view did not build")
   return prepared.view.source
@@ -218,7 +222,7 @@ test("ordinary ambient package resolution cannot be mistaken for a captured depe
 
 type Gate = ReturnType<typeof Promise.withResolvers<void>>
 
-const installWorld = async (files: Record<string, string> = sourceFiles, machineId = "local", remoteContexts?: RemoteContextDelegate) => {
+const installWorld = async (files: Record<string, string> = sourceFiles, machineId = "local", remoteContexts?: RemoteContextDelegate, overrides: HostOverrides = {}) => {
   const paths = await world()
   const source = capture(files)
   const prepared = await prepare(source, paths.stateDirectory)
@@ -229,16 +233,26 @@ const installWorld = async (files: Record<string, string> = sourceFiles, machine
   const parent = filesystem.openRoot(paths.contextsRoot)
   const persisted = await openStateWriter({ stateDirectory: paths.stateDirectory }); writers.push(persisted)
   let held: { entered: Gate; released: Gate } | undefined
+  let writeFailure: "before-persist" | "accepted-before-handoff" | undefined
   const enter = async () => {
     const gate = held; held = undefined
     if (gate) { gate.entered.resolve(); await gate.released.promise }
   }
   const writer: StateWriter = { ...persisted,
-    writeIfChanged: async (update, beforePublish) => { await enter(); return persisted.writeIfChanged(update, beforePublish) },
+    writeIfChanged: async (update, beforePublish) => {
+      await enter()
+      const failure = writeFailure; writeFailure = undefined
+      if (failure === "before-persist") { update(persisted.current()); throw new Error("write refused before persistence") }
+      if (failure === "accepted-before-handoff") {
+        await persisted.writeIfChanged(update)
+        throw new OwnerFileCommitUncertainError("test-state-document", new Error("injected unconfirmed handoff"))
+      }
+      return persisted.writeIfChanged(update, beforePublish)
+    },
     write: async (update, beforePublish) => { await enter(); return persisted.write(update, beforePublish) },
   }
   const holdNextWrite = () => { held = { entered: Promise.withResolvers<void>(), released: Promise.withResolvers<void>() }; return held }
-  const host = startHost(paths, writer, { machineId, remoteContexts })
+  const host = startHost(paths, writer, { machineId, remoteContexts, ...overrides })
   const input = {
     directoryName: "destination", source, filesystem,
     expectedParentIdentity: filesystem.identity(parent),
@@ -254,7 +268,8 @@ const installWorld = async (files: Record<string, string> = sourceFiles, machine
       } finally { directory.close() }
     },
   }
-  return { paths, source, prepared, parent, filesystem, writer, host, input, holdNextWrite }
+  return { paths, source, prepared, parent, filesystem, writer, host, input, holdNextWrite,
+    failNextWrite: (failure: typeof writeFailure) => { writeFailure = failure } }
 }
 type InstallWorld = Awaited<ReturnType<typeof installWorld>>
 /** A create whose publication parks until the test releases it. */
@@ -666,6 +681,172 @@ test.each(["stop", "root"] as const)("%s joins a held poll before refusing queue
   expect(await reservation).toBeInstanceOf(Error)
 }, 30_000)
 
+const replacementWorld = async (files: Record<string, string> = { ...sourceFiles, "facts.json": '{"title":"Replacement"}', "tend.view.tsx": view }, overrides: HostOverrides = {}, originalController = controller) => {
+  const setup = await installWorld({ ...sourceFiles, "tend.context.ts": originalController, "tend.view.tsx": view }, "local", undefined, overrides)
+  const oldReceipt = await setup.host.installPreparedCreate(setup.input)
+  const source = capture(files)
+  const prepared = await prepare(source, setup.paths.stateDirectory)
+  const staging = join(setup.paths.root, "replacement")
+  await mkdir(staging)
+  const stagingParent = setup.filesystem.openRoot(staging)
+  const tree = setup.filesystem.createTree(stagingParent, "ready", source)
+  const preparedDirectory = join(staging, "ready")
+  const [fingerprint] = await fingerprints([preparedDirectory])
+  const oldDirectory = setup.filesystem.openDirectory(setup.parent, "destination")
+  const inspected = setup.filesystem.inspectTree(oldDirectory); oldDirectory.close()
+  const expectedSource = { name: "destination", parentIdentity: setup.filesystem.identity(setup.parent),
+    treeIdentity: inspected.identity, source: inspected.source, directories: inspected.directories }
+  const oldTree = setup.filesystem.adoptTree(setup.parent, expectedSource)
+  const owner = setup.host.createSourcePublicationOwner()
+  const requestKey = "e".repeat(64)
+  const handle = await setup.host.reserveSourcePublication(owner, { ...publicationClaim(setup, "destination", prepared.config.id, requestKey), expectedContextId: "generation" })
+  let exchanges = 0
+  const replacement: PreparedContextReplacement = {
+    directoryName: "destination", filesystem: setup.filesystem, expectedParentIdentity: setup.input.expectedParentIdentity,
+    expectedContextId: "generation", expectedSource, preparedSource: setup.filesystem.describeOwnedTree(tree), preparedDirectory, source, requestKey, reservation: { owner, handle },
+    generation: { buildId: TEND_BUILD_ID, config: prepared.config, contextSource: Buffer.from(prepared.controllerSource, "base64"),
+      view: prepared.view, fingerprints: fingerprint! },
+    publishSource: () => { exchanges++; return setup.filesystem.exchangeOwnedTrees(tree, oldTree).left },
+  }
+  return { ...setup, replacement, oldReceipt, preparedReplacement: prepared, exchanges: () => exchanges }
+}
+
+test("prepared replacement keeps the old whole pair callable until the accepted handoff and retains one receipt", async () => {
+  const setup = await replacementWorld()
+  const gate = setup.holdNextWrite()
+  const pending = setup.host.installPreparedReplacement(setup.replacement)
+  await gate.entered.promise
+  expect(setup.exchanges()).toBe(0)
+  expect(await activeTitle(setup.host)).toBe("Captured")
+  expect(contextRecord(setup.writer)?.view?.fingerprint).toBe(setup.oldReceipt.fingerprint)
+  gate.released.resolve()
+  const receipt = await pending
+  expect(setup.exchanges()).toBe(1)
+  expect(await activeTitle(setup.host)).toBe("Replacement")
+  expect(setup.host.views.get("generation", receipt.fingerprint)).toBe(builtSource(setup.preparedReplacement))
+  expect(await setup.host.installPreparedReplacement(setup.replacement)).toEqual(receipt)
+  expect(setup.exchanges()).toBe(1)
+  await setup.host.releaseSourcePublication(setup.replacement.reservation.owner, setup.replacement.reservation.handle)
+  await setup.host.tick()
+  expect(contextRecord(setup.writer)?.pendingVersion).toBeNull()
+  expect(contextRecord(setup.writer)?.title).toBe("Replacement")
+}, 30_000)
+
+test.each(["view", "cadence", "id", "source", "parent", "stage"] as const)("prepared replacement refuses invalid %s before exchange and preserves its old pair", async defect => {
+  const setup = await replacementWorld(defect === "view" ? { ...sourceFiles, "tend.view.tsx": "export default function (" } : undefined)
+  const input = setup.replacement
+  if (defect === "cadence") Object.assign(input.generation, { config: { ...input.generation.config, loop: { every: "invalid", run: async () => {} } } })
+  if (defect === "id") Object.assign(input, { expectedContextId: "different" })
+  if (defect === "source") await writeFile(join(setup.paths.canonical, "facts.json"), '{"title":"External"}')
+  if (defect === "parent") Object.assign(input, { expectedParentIdentity: { ...input.expectedParentIdentity, inode: "0" } })
+  if (defect === "stage") await writeFile(join(input.preparedDirectory, "facts.json"), '{"title":"External"}')
+  await expect(setup.host.installPreparedReplacement(input)).rejects.toThrow()
+  expect(setup.exchanges()).toBe(0)
+  expect(await activeTitle(setup.host)).toBe("Captured")
+  expect(contextRecord(setup.writer)?.view?.fingerprint).toBe(setup.oldReceipt.fingerprint)
+  if (defect === "source") await writeFile(join(setup.paths.canonical, "facts.json"), '{"title":"Captured"}')
+  if (defect === "stage") await writeFile(join(input.preparedDirectory, "facts.json"), '{"title":"Replacement"}')
+}, 30_000)
+
+test.each(["before-persist", "accepted-before-handoff"] as const)("prepared replacement leaves exchanged source fenced after %s failure", async failure => {
+  const setup = await replacementWorld()
+  setup.failNextWrite(failure)
+  await expect(setup.host.installPreparedReplacement(setup.replacement)).rejects.toThrow()
+  expect(setup.exchanges()).toBe(1)
+  expect(await readFile(join(setup.paths.canonical, "facts.json"), "utf8")).toBe('{"title":"Replacement"}')
+  expect(await activeTitle(setup.host)).toBe("Captured")
+  const key = JSON.stringify(["context-source-replacement", setup.replacement.requestKey])
+  expect(setup.writer.current().retainedInvocations.includes(key)).toBe(failure === "accepted-before-handoff")
+  await expect(setup.host.reload("generation")).rejects.toThrow()
+  await setup.host.tick()
+  expect(setup.exchanges()).toBe(1)
+  expect(await activeTitle(setup.host)).toBe("Captured")
+}, 30_000)
+
+test("prepared replacement rejects adapter preparation against the latest document before exchange", async () => {
+  let reject = false
+  let latestSessions: unknown
+  const setup = await replacementWorld(undefined, { sessions: {
+    verbsFor: () => new Proxy({} as import("../sessions/tend-handle").SessionVerbs, { get: () => () => { throw new Error("unused session verb") } }),
+    prepareAdapterRegistry: (_update, document) => {
+      if (reject) {
+        latestSessions = document.contexts.find(context => context.id === "generation")?.sessions
+        throw new Error("registry refused")
+      }
+      return { commit() {} }
+    },
+  } })
+  const gate = setup.holdNextWrite()
+  const pending = setup.host.installPreparedReplacement(setup.replacement)
+  await gate.entered.promise
+  await setup.writer.write(document => ({ ...document, contexts: document.contexts.map(context =>
+    context.id === "generation" ? { ...context, sessions: [historicalSession] } : context) }))
+  reject = true; gate.released.resolve()
+  await expect(pending).rejects.toThrow("registry refused")
+  expect(latestSessions).toEqual([historicalSession])
+  expect(setup.exchanges()).toBe(0)
+  expect(await activeTitle(setup.host)).toBe("Captured")
+}, 30_000)
+
+test("prepared view-only replacement preserves the running controller closure", async () => {
+  const key = `replacement_${crypto.randomUUID().replaceAll("-", "")}`
+  const counted = controller.replace('export default defineContext', `const evaluated = globalThis[${JSON.stringify(key)}] = (globalThis[${JSON.stringify(key)}] ?? 0) + 1;\nexport default defineContext`)
+    .replace("return { title, loadedFrom: import.meta.url }", "return { title, evaluated }")
+  const setup = await replacementWorld({ ...sourceFiles, "tend.context.ts": counted, "tend.view.tsx": view.replace("37px", "41px") }, {}, counted)
+  expect((globalThis as Record<string, unknown>)[key]).toBe(2)
+  const before = await setup.host.invokeAction("generation", "version", {})
+  const receipt = await setup.host.installPreparedReplacement(setup.replacement)
+  expect(await setup.host.invokeAction("generation", "version", {})).toEqual(before)
+  expect(setup.host.views.get("generation", receipt.fingerprint)).toBe(builtSource(setup.preparedReplacement))
+  delete (globalThis as Record<string, unknown>)[key]
+}, 30_000)
+
+test("an authored action can replace its own activation without waiting for its own retirement", async () => {
+  let setup: Awaited<ReturnType<typeof replacementWorld>>
+  const self = controller.replace("async run() { return { title, loadedFrom: import.meta.url } }", `async run(tend) { return await tend.contexts.load({ requestId: "self", source: { machine: "local", directory: "/unused" }, destinationName: "destination", operation: { kind: "create" } }) }`)
+  setup = await replacementWorld(undefined, { loadContext: async () => {
+    const receipt = await setup.host.installPreparedReplacement(setup.replacement)
+    return { requestId: "self", contextId: "generation", sourceDigest: setup.replacement.source.sourceDigest,
+      destinationName: "destination", activation: { machine: "local", ...receipt }, viewStatus: "built" }
+  } }, self)
+  const answer = await setup.host.invokeAction("generation", "version", {}) as { requestId: string }
+  expect(answer.requestId).toBe("self")
+  expect(await activeTitle(setup.host)).toBe("Replacement")
+}, 30_000)
+
+const historicalSession = { id: "survivor", displayName: "Survivor", alive: true, machine: "local", terminal: "old-terminal",
+  terminalSessionId: "old-session", token: "historical-token", launch: { executable: "sh" }, card: { context: null, agent: null } }
+
+test("prepared replacement changing ID preserves historical sessions and the old unavailable region", async () => {
+  const setup = await replacementWorld({ ...sourceFiles, "tend.context.ts": controller.replace('id: "generation"', 'id: "successor"'), "tend.view.tsx": view })
+  await setup.writer.write(document => ({ ...document, contexts: document.contexts.map(context => ({ ...context,
+    sessions: [historicalSession], draw: { retained: true }, defaults: { model: { provider: "test", modelId: "old" } } })) }))
+  await setup.host.installPreparedReplacement(setup.replacement)
+  expect(contextRecord(setup.writer)?.sessions).toEqual([historicalSession])
+  expect(contextRecord(setup.writer)?.draw).toEqual({ retained: true })
+  expect(contextRecord(setup.writer)?.conditions.map(condition => condition.kind)).toContain("context-unavailable")
+  expect(contextRecord(setup.writer, "successor")?.sessions).toEqual([])
+  await expect(setup.host.invokeAction("generation", "version", {})).rejects.toThrow()
+  expect(await activeTitle(setup.host, "successor")).toBe("Captured")
+}, 30_000)
+
+test("prepared replacement refuses a competing directory and preserves both source trees", async () => {
+  const setup = await replacementWorld({ ...sourceFiles, "tend.context.ts": controller.replace('id: "generation"', 'id: "competing"') })
+  await materialize(join(setup.paths.contextsRoot, "competitor"), setup.replacement.source)
+  await expect(setup.host.installPreparedReplacement(setup.replacement)).rejects.toThrow("duplicate declarations")
+  expect(setup.exchanges()).toBe(0)
+  expect(await activeTitle(setup.host)).toBe("Captured")
+}, 30_000)
+
+test("identical prepared replacement is an accepted no-op with one bound witness", async () => {
+  const setup = await replacementWorld({ ...sourceFiles, "tend.view.tsx": view })
+  const receipt = await setup.host.installPreparedReplacement(setup.replacement)
+  expect(receipt.fingerprint).toBe(setup.oldReceipt.fingerprint)
+  expect(setup.exchanges()).toBe(0)
+  expect(await setup.host.installPreparedReplacement(setup.replacement)).toEqual(receipt)
+  await expect(setup.host.installPreparedReplacement({ ...setup.replacement, expectedContextId: "rebound" })).rejects.toThrow("reservation")
+}, 30_000)
+
 test("prepared create rechecks the configured parent while its write is queued", async () => {
   const setup = await installWorld()
   const gate = setup.holdNextWrite()
@@ -683,4 +864,86 @@ test("prepared create rechecks the configured parent while its write is queued",
     expect(await readFile(join(saved, "destination", "facts.json"), "utf8")).toBe('{"title":"Captured"}')
     expect(await readFile(join(competing, "destination", "facts.json"), "utf8")).toBe('{"title":"Captured"}')
   } finally { await rm(setup.paths.contextsRoot); await rename(saved, setup.paths.contextsRoot) }
+}, 30_000)
+
+test.each(["canonical", "prepared"] as const)("prepared replacement rechecks %s inode immediately before exchange", async target => {
+  const setup = await replacementWorld()
+  const gate = setup.holdNextWrite()
+  const pending = setup.host.installPreparedReplacement(setup.replacement)
+  await gate.entered.promise
+  const path = target === "canonical" ? setup.paths.canonical : setup.replacement.preparedDirectory
+  const saved = `${path}-saved`
+  await rename(path, saved)
+  await materialize(path, target === "canonical" ? setup.source : setup.replacement.source)
+  try {
+    gate.released.resolve()
+    await expect(pending).rejects.toThrow()
+    expect(setup.exchanges()).toBe(0)
+    expect(await activeTitle(setup.host)).toBe("Captured")
+  } finally { await rm(path, { recursive: true }); await rename(saved, path) }
+}, 30_000)
+
+test("prepared replacement keeps its accepted witness when pin persistence fails", async () => {
+  const setup = await replacementWorld()
+  const pins = join(setup.paths.stateDirectory, "context-pins")
+  const saved = `${pins}-saved`
+  await rename(pins, saved)
+  await writeFile(pins, "blocked")
+  try {
+    await expect(setup.host.installPreparedReplacement(setup.replacement)).rejects.toThrow()
+    expect(setup.exchanges()).toBe(1)
+    expect(await activeTitle(setup.host)).toBe("Replacement")
+    const key = JSON.stringify(["context-source-replacement", setup.replacement.requestKey])
+    expect(setup.writer.current().retainedInvocations).toContain(key)
+    const replay = await setup.host.installPreparedReplacement(setup.replacement)
+    expect(replay.fingerprint).toBe(setup.replacement.generation.fingerprints.whole)
+    expect(setup.exchanges()).toBe(1)
+  } finally { await rm(pins); await rename(saved, pins) }
+}, 30_000)
+
+test("prepared replacement serializes queued poll, reload and reservation release", async () => {
+  const setup = await replacementWorld()
+  const gate = setup.holdNextWrite()
+  const pending = setup.host.installPreparedReplacement(setup.replacement)
+  await gate.entered.promise
+  let polled = false, released = false
+  const poll = setup.host.tick().then(() => { polled = true })
+  const reload = setup.host.reload("generation", setup.replacement.generation.fingerprints.whole).then(() => "accepted", () => "refused")
+  const release = setup.host.releaseSourcePublication(setup.replacement.reservation.owner, setup.replacement.reservation.handle).then(() => { released = true })
+  await Promise.resolve()
+  expect(polled).toBe(false)
+  expect(released).toBe(false)
+  gate.released.resolve()
+  await pending
+  await poll
+  expect(await reload).toBe("refused")
+  await release
+  expect(await activeTitle(setup.host)).toBe("Replacement")
+  expect(setup.exchanges()).toBe(1)
+}, 30_000)
+
+test("replacement recovery repairs an accepted document without a runtime handoff before returning its witness", async () => {
+  const setup = await replacementWorld()
+  setup.failNextWrite("accepted-before-handoff")
+  await expect(setup.host.installPreparedReplacement(setup.replacement)).rejects.toThrow()
+  expect((await setup.host.invokeAction("generation", "version", {}) as { title: string }).title).toBe("Captured")
+  const acceptedRevision = setup.writer.current().revision
+  const receipt = await setup.host.installPreparedReplacement({ ...setup.replacement, recovery: { layout: "exchanged" } })
+  expect(receipt.revision).toBe(acceptedRevision)
+  expect(setup.writer.current().revision).toBeGreaterThan(acceptedRevision)
+  expect((await setup.host.invokeAction("generation", "version", {}) as { title: string }).title).toBe("Replacement")
+  expect(setup.exchanges()).toBe(1)
+  const pin = await readContextPin({ stateDirectory: setup.paths.stateDirectory, directoryName: "destination" })
+  expect("pin" in pin && pin.pin.fingerprint).toBe(receipt.fingerprint)
+}, 30_000)
+
+test("replacement recovery refuses changed displaced source despite a retained acceptance witness", async () => {
+  const setup = await replacementWorld()
+  await setup.host.installPreparedReplacement(setup.replacement)
+  const path = join(setup.replacement.preparedDirectory, "facts.json")
+  await writeFile(path, '{"title":"Changed displaced source"}')
+  try {
+    await expect(setup.host.installPreparedReplacement({ ...setup.replacement, recovery: { layout: "exchanged" } })).rejects.toThrow("prepared source changed")
+    expect(setup.exchanges()).toBe(1)
+  } finally { await writeFile(path, '{"title":"Captured"}') }
 }, 30_000)

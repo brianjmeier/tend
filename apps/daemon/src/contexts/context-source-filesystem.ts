@@ -27,6 +27,18 @@ export class SourceTreeMoveError extends Error {
     super(outcome === "ambiguous" ? "Source movement is ambiguous; cleanup custody is unavailable and both locations require recovery." : "Source moved, but its directory barriers were not confirmed.", { cause })
   }
 }
+export type SourceTreeExchangeIntent = { readonly left: RecordedSourceTree; readonly right: RecordedSourceTree }
+/** Each record follows its original tree identity into the opposite location. */
+export type SourceTreeExchangeReceipt = SourceTreeExchangeIntent
+export class SourceTreeExchangeError extends Error {
+  readonly cleanupDisposition = "disarmed" as const
+  /** `unchanged` means no native exchange was attempted, not that an external
+   * writer left either tree unchanged. `exchanged` retains a verified pair
+   * without confirmed barriers; `ambiguous` cannot attest to the final pair. */
+  constructor(readonly intent: SourceTreeExchangeIntent, readonly outcome: "unchanged" | "exchanged" | "ambiguous", cause: unknown) {
+    super("Source exchange requires explicit recovery; automatic cleanup of both trees is disarmed.", { cause })
+  }
+}
 export class SourceTreeReleaseError extends Error {
   readonly cleanupDisposition = "disarmed" as const
   constructor(readonly record: RecordedSourceTree | undefined, readonly location: { readonly name: string; readonly treeIdentity?: SourceDirectoryIdentity }, cause: unknown) {
@@ -55,6 +67,9 @@ export type ContextSourceFilesystem = {
   describeOwnedTree(tree: OwnedSourceTree): RecordedSourceTree
   adoptTree(parent: ContextSourceDirectory, record: RecordedSourceTree): OwnedSourceTree
   moveOwnedTree(tree: OwnedSourceTree, parent: ContextSourceDirectory, name: string): RecordedSourceTree
+  /** Atomically swaps two owned trees, verifies both bindings and contents, and
+   * syncs both parents. It is not inode-CAS against concurrent external edits. */
+  exchangeOwnedTrees(left: OwnedSourceTree, right: OwnedSourceTree): SourceTreeExchangeReceipt
   /** Internal precondition: a durable owner has acknowledged this record.
    * Calling release irrevocably disarms automatic cleanup, even if it throws.
    * The filesystem does not prove that acknowledgement or write a journal. */
@@ -93,7 +108,7 @@ const withCleanup = <Value>(run: () => Value, cleanup: () => void): Value => {
   return result
 }
 
-export const openContextSourceFilesystem = (io: { write?: (fd: number, bytes: Buffer, offset: number, length: number, position: number) => number; sync?: typeof fsyncSync; beforeMove?: () => void; closeReleased?: typeof closeSync } = {}): ContextSourceFilesystem => {
+export const openContextSourceFilesystem = (io: { write?: (fd: number, bytes: Buffer, offset: number, length: number, position: number) => number; sync?: typeof fsyncSync; beforeMove?: () => void; beforeExchange?: () => void; afterExchange?: () => void; closeReleased?: typeof closeSync } = {}): ContextSourceFilesystem => {
   if (process.platform !== "darwin" && process.platform !== "linux") {
     throw new Error("Atomic source moves are unsupported on this platform.")
   }
@@ -232,7 +247,7 @@ export const openContextSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
     walk(root, "", 1)
     return entries
   }
-  type Custody = { parent: number; name: string; fd?: number; identity?: SourceDirectoryIdentity; entries: Map<string, Entry>; complete: boolean; removed: boolean; phase?: "ambiguous" | "released"; moveIntent?: SourceTreeMoveIntent }
+  type Custody = { parent: number; name: string; fd?: number; identity?: SourceDirectoryIdentity; entries: Map<string, Entry>; complete: boolean; removed: boolean; phase?: "ambiguous" | "released"; moveIntent?: SourceTreeMoveIntent; exchangeIntent?: SourceTreeExchangeIntent }
   const trees = new Map<OwnedSourceTree, Custody>()
   const inspected = (fd: number, entries = inspect(fd)): InspectedSourceTree => {
     const files = entries.filter(entry => entry.bytes !== undefined).map(entry => ({ path: entry.path, bytes: entry.bytes! }))
@@ -277,6 +292,11 @@ export const openContextSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
       if (!expected || !sameIdentity(entry.identity, expected.identity) || (entry.bytes === undefined) !== (expected.bytes === undefined) || (entry.bytes && !(held.complete ? entry.bytes.equals(expected.bytes!) : entry.bytes.equals(expected.bytes!.subarray(0, entry.bytes.length))))) throw new Error("The owned source tree changed.")
     }
   }
+  /** The record custody expects, from retained entries rather than a fresh inspection. */
+  const expectedRecord = (held: Custody): RecordedSourceTree => {
+    const snapshot = inspected(held.fd!, [...held.entries.values()])
+    return Object.freeze({ parentIdentity: identity(held.parent), name: held.name, treeIdentity: held.identity!, source: snapshot.source, directories: snapshot.directories })
+  }
   const describe = (tree: OwnedSourceTree): RecordedSourceTree => {
     const held = owned(tree); assertActive(held)
     const current = openChild(held.parent, held.name, directoryFlags)
@@ -289,6 +309,7 @@ export const openContextSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
   const remove = (tree: OwnedSourceTree): void => {
     requireEnumeration(); checkOpen()
     const held = owned(tree)
+    if (held.phase === "ambiguous" && held.exchangeIntent) throw new SourceTreeExchangeError(held.exchangeIntent, "ambiguous", new Error("The exchanged pair has not been reconciled."))
     if (held.phase === "ambiguous" && held.moveIntent) throw new SourceTreeMoveError(held.moveIntent, "ambiguous", new Error("The moved generation has not been reconciled."))
     if (held.phase !== undefined) throw new Error("The source tree's cleanup custody is unavailable.")
     if (held.removed) { (io.sync ?? fsyncSync)(held.parent); closeSync(held.parent); trees.delete(tree); return }
@@ -477,21 +498,77 @@ export const openContextSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
         return Object.freeze({ ...source, parentIdentity: intent.destination.parentIdentity, name })
       }, () => { if (!retained) closeSync(nextParent) })
     },
+    exchangeOwnedTrees(left, right) {
+      requireEnumeration()
+      if (left === right) throw new Error("Source exchange needs two distinct trees.")
+      const a = owned(left), b = owned(right)
+      assertActive(a); assertActive(b)
+      const leftRecord = expectedRecord(a), rightRecord = expectedRecord(b)
+      if (sameIdentity(leftRecord.treeIdentity, rightRecord.treeIdentity)) throw new Error("Source exchange needs two distinct tree identities.")
+      const intent = Object.freeze({ left: leftRecord, right: rightRecord })
+      const receipt = Object.freeze({
+        left: Object.freeze({ ...leftRecord, parentIdentity: rightRecord.parentIdentity, name: rightRecord.name }),
+        right: Object.freeze({ ...rightRecord, parentIdentity: leftRecord.parentIdentity, name: leftRecord.name }),
+      })
+      const binding = (held: Custody, parent: number, record: RecordedSourceTree, contents: boolean) => {
+        if (!sameIdentity(identity(parent), record.parentIdentity)) throw new Error("The exchange parent changed.")
+        const fd = openChild(parent, record.name, directoryFlags)
+        withCleanup(() => {
+          if (!sameIdentity(identity(fd), record.treeIdentity)) throw new Error("An exchange tree was replaced.")
+          if (contents) checkEntries(held, inspect(fd))
+        }, () => closeSync(fd))
+      }
+      const verify = (exchanged: boolean) => {
+        const leftParent = exchanged ? b.parent : a.parent, rightParent = exchanged ? a.parent : b.parent
+        const records = exchanged ? receipt : intent
+        binding(a, leftParent, records.left, true); binding(b, rightParent, records.right, true)
+        binding(a, leftParent, records.left, false); binding(b, rightParent, records.right, false)
+      }
+      // From this point either failure path retains both names for the caller's
+      // durable owner. Neither shutdown nor a later remove may infer custody.
+      a.phase = b.phase = "ambiguous"; a.exchangeIntent = b.exchangeIntent = intent
+      let outcome: SourceTreeExchangeError["outcome"] = "unchanged"
+      try {
+        if ([leftRecord.treeIdentity, rightRecord.treeIdentity, leftRecord.parentIdentity, rightRecord.parentIdentity].some(value => value.device !== leftRecord.parentIdentity.device)) throw new Error("Source exchange requires one filesystem.")
+        if ([...a.entries.values()].some(entry => entry.bytes === undefined && sameIdentity(entry.identity, rightRecord.treeIdentity)) ||
+            [...b.entries.values()].some(entry => entry.bytes === undefined && sameIdentity(entry.identity, leftRecord.treeIdentity))) throw new Error("Source exchange cannot exchange an ancestor with its descendant.")
+        verify(false)
+        io.beforeExchange?.()
+        outcome = "ambiguous"
+        // Darwin RENAME_SWAP and Linux RENAME_EXCHANGE both use bit 1. No
+        // fallback renames: unsupported filesystems must refuse the exchange.
+        if (rename(a.parent, ptr(Buffer.from(a.name + "\0")), b.parent, ptr(Buffer.from(b.name + "\0")), 2) === -1) failed("renameExchange")
+        io.afterExchange?.()
+        verify(true)
+        outcome = "exchanged"
+        const failures: unknown[] = []
+        for (const parent of [a.parent, b.parent]) {
+          try { (io.sync ?? fsyncSync)(parent) } catch (error) { failures.push(error) }
+        }
+        try { verify(true) } catch (error) { outcome = "ambiguous"; failures.push(error) }
+        if (failures.length === 1) throw failures[0]
+        if (failures.length) throw new AggregateError(failures, "Source exchange barriers and verification failed.")
+        const aParent = a.parent
+        a.parent = b.parent; a.name = receipt.left.name
+        b.parent = aParent; b.name = receipt.right.name
+        a.phase = b.phase = undefined; a.exchangeIntent = b.exchangeIntent = undefined
+        return receipt
+      } catch (cause) { throw new SourceTreeExchangeError(intent, outcome, cause) }
+    },
     releaseOwnedTree(tree, input) {
       const held = owned(tree)
       // This comes before fallible validation/I/O: once the caller has handed
       // custody to its durable owner, shutdown must never reclaim that tree.
       held.phase = "released"
-      let expectedRecord: RecordedSourceTree | undefined
+      let expected: RecordedSourceTree | undefined
       try {
         if (held.removed || !held.complete || held.fd === undefined || !held.identity) throw new Error("The source tree has no complete custody to release.")
-        const expected = inspected(held.fd, [...held.entries.values()])
-        expectedRecord = Object.freeze({ parentIdentity: identity(held.parent), name: held.name, treeIdentity: held.identity, source: expected.source, directories: expected.directories })
+        expected = expectedRecord(held)
         const record = decodeRecord(input)
-        if (held.name !== record.name || !sameIdentity(expectedRecord.parentIdentity, record.parentIdentity) || !sameIdentity(held.identity, record.treeIdentity) || expected.source.sourceDigest !== record.source.sourceDigest || JSON.stringify(expected.directories) !== JSON.stringify(record.directories)) throw new Error("The released source record does not match custody.")
+        if (held.name !== record.name || !sameIdentity(expected.parentIdentity, record.parentIdentity) || !sameIdentity(held.identity, record.treeIdentity) || expected.source.sourceDigest !== record.source.sourceDigest || JSON.stringify(expected.directories) !== JSON.stringify(record.directories)) throw new Error("The released source record does not match custody.")
         trees.delete(tree)
         withCleanup(() => (io.closeReleased ?? closeSync)(held.fd!), () => (io.closeReleased ?? closeSync)(held.parent))
-      } catch (cause) { throw new SourceTreeReleaseError(expectedRecord, Object.freeze({ name: held.name, treeIdentity: held.identity }), cause) }
+      } catch (cause) { throw new SourceTreeReleaseError(expected, Object.freeze({ name: held.name, treeIdentity: held.identity }), cause) }
     },
     removeOwnedTree: remove,
     close() {
