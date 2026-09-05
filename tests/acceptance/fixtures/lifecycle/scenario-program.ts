@@ -1,0 +1,22 @@
+import type { AgentProgram } from "tend"
+
+export type Lane = {
+  goal: string; scenario: Scenario; model?: string
+  workspace?: { mode: "isolated" | "shared"; branch?: string }
+}
+export type Scenario = { tag: string } & (
+  | { kind: "idle" | "once" | "reporter" | "mailer" | "refuse" }
+  | { kind: "inspector"; inspect?: { root?: string; sessionId?: string } }
+  | { kind: "coordinator"; lanes: Lane[]; brief?: boolean; synthesize?: boolean; rest?: boolean }
+)
+export type ScenarioConfiguration = { scenario: Scenario; goal: string; supervisor: string | null; home: string }
+
+export const scenarioProgram = (runtimeExecutable: string, runnerPath: string): AgentProgram => ({
+  id: "lifecycle-scenario",
+  command: ({ sessionFile }) => ({ executable: runtimeExecutable, args: [runnerPath, "--session", sessionFile] }),
+})
+export const scenarioEnvironment = (home: string) => (
+  scenario: Scenario, goal: string, supervisor: string | null,
+): Record<string, string> => ({
+  TEND_LIFECYCLE_SCENARIO: JSON.stringify({ scenario, goal, supervisor, home } satisfies ScenarioConfiguration),
+})

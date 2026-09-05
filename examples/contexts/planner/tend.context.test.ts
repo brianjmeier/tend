@@ -148,6 +148,24 @@ describe("the Planner context", () => {
     ).rejects.toThrow("TEN-99 is no longer an assigned ticket.")
   })
 
+  test("Plan passes the refetched ticket to the supplied launch builder", async () => {
+    const recording = recordingTend()
+    const current = { ...ticket, title: "Current planning scope" }
+    await planTicket(
+      recording.tend,
+      { id: "planner", title: "Planner", sessions: [] },
+      ticket.identifier,
+      async () => [current],
+      (found) => ({ executable: "/runtime/bun", args: ["/owned/plan.ts", found.identifier, found.title],
+        cwd: "/work/planning", env: { PLAN_SOURCE: found.url } }),
+    )
+    expect(recording.spawned).toEqual([{
+      displayName: "TEN-16 · Current planning scope",
+      launch: { executable: "/runtime/bun", args: ["/owned/plan.ts", "TEN-16", "Current planning scope"],
+        cwd: "/work/planning", env: { PLAN_SOURCE: current.url } },
+    }])
+  })
+
   test("Plan revives the stable dead ticket session instead of duplicating it", async () => {
     const recording = recordingTend()
     await expect(

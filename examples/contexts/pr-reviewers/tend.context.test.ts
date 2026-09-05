@@ -171,6 +171,26 @@ describe("the PR Reviewers context", () => {
     expect(recording.spawned).toEqual([])
   })
 
+  test("Review builds the supplied launch from the point-read and prepared checkout", async () => {
+    const recording = recordingTend()
+    const workspace = recordingWorkspaces()
+    const current = { ...pullRequest, title: "Current review scope" }
+    await startReview(
+      recording.tend,
+      { id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+      current.number,
+      workspace.workspaces,
+      async () => current,
+      (found, prepared) => ({ executable: "/runtime/bun", args: ["/owned/review.ts", found.url],
+        cwd: prepared.checkout, env: { REVIEW_TITLE: found.title } }),
+    )
+    expect(recording.spawned).toEqual([{
+      displayName: "#42 · Current review scope",
+      launch: { executable: "/runtime/bun", args: ["/owned/review.ts", current.url],
+        cwd: "/state/pr-42", env: { REVIEW_TITLE: "Current review scope" } },
+    }])
+  })
+
   test("Review refuses a pull request number GitHub cannot be asked for", async () => {
     const recording = recordingTend()
     const workspace = recordingWorkspaces()

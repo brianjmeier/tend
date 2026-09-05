@@ -1,5 +1,5 @@
 /**
- * A4–A7 of the live-acceptance runbook, automated.
+ * A4–A7 of the case map in `tests/acceptance/README.md`.
  *
  * A user delegates a frontline Worker; that Worker — a real process holding a
  * real Tend credential — delegates its own background lanes on named model
@@ -21,7 +21,6 @@ import {
   exists,
   expectOk,
   installContext,
-  instruct,
   liveSessions,
   openWorld,
   rosterEntries,
@@ -30,6 +29,8 @@ import {
   statePath,
   until,
   waitForAgent,
+  workspacePath,
+  type CoordinatorPlan,
 } from "./world"
 
 if (process.env.TEND_ACCEPTANCE !== "1") {
@@ -42,18 +43,16 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   const MODEL_ROUTE_ERROR =
     "The worker model route is invalid: expected provider/model, e.g. fireworks/accounts/fireworks/routers/kimi-k3-us."
 
-  const reviewPlan = {
+  const reviewPlan: CoordinatorPlan = {
     lanes: [
       {
-        tag: "code",
-        agent: "reporter",
+        scenario: { tag: "code", kind: "reporter" },
         goal: "Read the diff for correctness",
         model: CODE_MODEL,
         workspace: { mode: "shared", branch: FIXTURE_BRANCH },
       },
       {
-        tag: "adr",
-        agent: "reporter",
+        scenario: { tag: "adr", kind: "reporter" },
         goal: "Check the ADR impact",
         model: ADR_MODEL,
         workspace: { mode: "shared", branch: FIXTURE_BRANCH },
@@ -88,7 +87,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       const started = await delegateWorker(world, {
         role: "frontline",
-        goal: "Run ai-pr-review on PR #101. [agent:idle#front]",
+        goal: "Run ai-pr-review on PR #101.", scenario: { kind: "idle", tag: "front" },
       })
       expect(started).toEqual({
         sessionId: expect.any(String),
@@ -104,9 +103,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         chips: ["monorepo", "main"],
         tone: "active",
       })
-      expect(
-        exists(statePath(world, "workers", "workspaces", started.slot, "checkout", ".git")),
-      ).toBe(true)
+      expect(exists(workspacePath(world, started.slot, "checkout", ".git"))).toBe(true)
 
       const entries = await rosterEntries(world)
       expect(entries).toHaveLength(1)
@@ -121,7 +118,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
           mode: "isolated",
           repository: "monorepo",
           branch: "main",
-          cwd: statePath(world, "workers", "workspaces", started.slot, "checkout"),
+          cwd: workspacePath(world, started.slot, "checkout"),
         },
       })
     }, TEST_TIMEOUT_MS)
@@ -134,7 +131,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       const coordinator = await delegateWorker(world, {
         role: "frontline",
-        goal: `Review PR #101 with ai-pr-review. [agent:coordinator#coord] ${instruct("plan", reviewPlan)}`,
+        goal: "Review PR #101 with ai-pr-review.", scenario: { kind: "coordinator", tag: "coord", ...reviewPlan },
       })
       await waitForAgent(world, "code", "start")
       await waitForAgent(world, "adr", "start")
@@ -157,16 +154,19 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       /* Configuration is durable conversation state, while the goal rides
          the transcript. Both are independently observable over the wire. */
+      const configuredModel = (sessionId: string) => {
+        const run = sessionById(world, sessionId).run
+        return run?.kind === "conversation" ? run.configured?.model : undefined
+      }
       for (const [fragment, route] of [["correctness", CODE_MODEL], ["ADR impact", ADR_MODEL]]) {
         const lane = lanes.find((entry) => entry.goal.includes(fragment!))!
-        const session = sessionById(world, lane.sessionId)
         const [provider, ...model] = route!.split("/")
-        expect(session.run?.configured?.model).toEqual({ provider, modelId: model.join("/") })
+        expect(configuredModel(lane.sessionId!)).toEqual({ provider, modelId: model.join("/") })
         const transcript = await expectOk(world, "sessions.transcript", { id: lane.sessionId })
         expect(JSON.stringify(transcript.items)).toContain(lane.goal)
         expect(JSON.stringify(transcript.items)).toContain(`Supervisor session: ${coordinator.sessionId}`)
       }
-      expect(sessionById(world, coordinator.sessionId).run?.configured?.model).toBeUndefined()
+      expect(configuredModel(coordinator.sessionId)).toBeUndefined()
 
       /* Nested visibility: one tree, headed by the frontline peer, both
          lanes hanging beneath it at depth one. */
@@ -210,7 +210,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       await delegateWorker(world, {
         role: "frontline",
-        goal: `Review PR #101. [agent:coordinator#coord] ${instruct("plan", reviewPlan)}`,
+        goal: "Review PR #101.", scenario: { kind: "coordinator", tag: "coord", ...reviewPlan },
       })
       await waitForAgent(world, "code", "start")
       await waitForAgent(world, "adr", "start")
@@ -232,7 +232,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
          failed slot and preserves the shared checkout for its live siblings. */
       const accepted = await rpc(world, "actions.workers.delegate", {
         role: "background",
-        goal: "A lane that cannot start [agent:refuse#gone]",
+        goal: "A lane that cannot start", scenario: JSON.stringify({ kind: "refuse", tag: "gone" }),
         workspace: { mode: "shared", branch: FIXTURE_BRANCH },
       })
       expect(accepted.status).toBe(200)
@@ -240,7 +240,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       const failed = await until("the admitted lane to record its failure", async () =>
         (await rosterEntries(world)).find((entry) => entry.slot === accepted.body.slot && entry.launchFailure !== undefined),
       )
-      expect(failed.launchFailure.message).toContain("The acceptance agent refused this prompt.")
+      expect(failed.launchFailure!.message).toContain("The acceptance agent refused this prompt.")
       expect(exists(join(shared, ".git"))).toBe(true)
       expect(
         readdirSync(sharedRoot).filter((entry) => !entry.startsWith(".")),

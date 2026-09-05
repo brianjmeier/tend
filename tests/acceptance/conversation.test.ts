@@ -6,15 +6,19 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdir, writeFile, cp } from "node:fs/promises"
+import { writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 
 import type { AgentProgramSpawn } from "../../apps/daemon/src/conversations/conversation-host"
 import {
   TEST_TIMEOUT_MS,
+  archivedSessions,
   closeWorlds,
   expectOk,
+  findSession,
   openWorld,
+  installTerminal,
+  region,
   rpc,
   until,
   type World,
@@ -26,27 +30,26 @@ const FAKE_PI = join(HERE, "agents", "fake-pi.ts")
 const fakeProgram: AgentProgramSpawn = {
   id: "fake-pi",
   command: ({ sessionFile }) => ({
-    executable: "bun",
+    executable: process.execPath,
     args: [FAKE_PI, "--mode", "rpc", "--session", sessionFile],
   }),
 }
 
 /** A context with no source tree behind it — a place to spawn into, its
  *  machine declaring both halves: the acceptance terminal and the fake
- *  agent program (chat-surface S6). */
-const installBareContext = async (world: World, id: string): Promise<void> => {
+ *  agent program (chat-surface S6). `sections` adds optional context
+ *  sections, e.g. a loop, beside the machine. */
+const installBareContext = async (world: World, id: string, sections = ""): Promise<void> => {
   const directory = join(world.contextsRoot, id)
-  await mkdir(directory, { recursive: true })
-  await cp(join(HERE, "terminal.ts"), join(directory, "terminal.ts"))
+  const { import: terminalImport, terminal } = await installTerminal(world, directory)
   await writeFile(
     join(directory, "tend.context.ts"),
     `import { defineContext, local, type AgentProgram } from "tend"
-import { acceptanceTerminal } from "./terminal"
-
+${terminalImport}
 const fakePi: AgentProgram = {
   id: "fake-pi",
   command: ({ sessionFile }: { sessionFile: string }) => ({
-    executable: "bun",
+    executable: ${JSON.stringify(process.execPath)},
     args: [${JSON.stringify(FAKE_PI)}, "--mode", "rpc", "--session", sessionFile],
   }),
 }
@@ -54,21 +57,23 @@ const fakePi: AgentProgram = {
 export default defineContext({
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(id)},
-  machine: local({ terminal: acceptanceTerminal(), agent: fakePi }),
+  machine: local({ terminal: ${terminal}, agent: fakePi }),${sections}
 })
 `,
   )
   await world.host.tick()
 }
 
-const conversationRecord = (world: World, id: string) =>
-  world.writer
-    .current()
-    .contexts.flatMap((context) => context.sessions)
-    .find((session) => session.id === id)
+const conversationRecord = (world: World, id: string) => findSession(world, id)
 
 const transcriptOf = async (world: World, id: string): Promise<any> =>
   expectOk(world, "sessions.transcript", { id })
+
+/** The transcript's pull-read shows the settle whose text this is. */
+const awaitSaid = (world: World, id: string, text: string): Promise<true> =>
+  until(`the settle saying ${JSON.stringify(text)}`, async () =>
+    JSON.stringify((await transcriptOf(world, id)).items).includes(text) ? true : undefined,
+  )
 
 if (process.env.TEND_ACCEPTANCE !== "1") {
   test.skip("acceptance suite: set TEND_ACCEPTANCE=1", () => {})
@@ -88,13 +93,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
         /* prompt → the settle lands in the pull-read. */
         await expectOk(world, "sessions.prompt", { id, message: "hello wire" })
-        await until("the first settle", async () =>
-          JSON.stringify((await transcriptOf(world, id)).items).includes(
-            "You said: hello wire",
-          )
-            ? true
-            : undefined,
-        )
+        await awaitSaid(world, id, "You said: hello wire")
 
         /* a dialog blocks; respond releases it. */
         await expectOk(world, "sessions.prompt", { id, message: "ask me now" })
@@ -110,13 +109,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
           requestId: waiting.pendingRequests[0].id,
           response: { confirmed: true },
         })
-        await until("the answered settle", async () =>
-          JSON.stringify((await transcriptOf(world, id)).items).includes(
-            "You said yes.",
-          )
-            ? true
-            : undefined,
-        )
+        await awaitSaid(world, id, "You said yes.")
         /* a malformed response is refused with the exact sentence. */
         const twoShapes = await rpc(world, "sessions.respond", {
           id,
@@ -166,13 +159,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
           program: fakeProgram,
           prompt: "remember the wire",
         })
-        await until("the pre-restart settle", async () =>
-          JSON.stringify((await transcriptOf(world, id)).items).includes(
-            "You said: remember the wire",
-          )
-            ? true
-            : undefined,
-        )
+        await awaitSaid(world, id, "You said: remember the wire")
 
         await world.restart()
 
@@ -199,26 +186,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       "a context's own loop reads the conversation glance on its sessions",
       async () => {
         const world = await openWorld()
-        const directory = join(world.contextsRoot, "glances")
-        await mkdir(directory, { recursive: true })
-        await cp(join(HERE, "terminal.ts"), join(directory, "terminal.ts"))
-        await writeFile(
-          join(directory, "tend.context.ts"),
-          `import { defineContext, local, type AgentProgram } from "tend"
-import { acceptanceTerminal } from "./terminal"
-
-const fakePi: AgentProgram = {
-  id: "fake-pi",
-  command: ({ sessionFile }: { sessionFile: string }) => ({
-    executable: "bun",
-    args: [${JSON.stringify(FAKE_PI)}, "--mode", "rpc", "--session", sessionFile],
-  }),
-}
-
-export default defineContext({
-  id: "glances",
-  title: "Glances",
-  machine: local({ terminal: acceptanceTerminal(), agent: fakePi }),
+        await installBareContext(world, "glances", `
   loop: {
     every: "30s",
     async run(tend, ctx) {
@@ -228,23 +196,13 @@ export default defineContext({
         conversation: session.conversation ?? null,
       })) })
     },
-  },
-})
-`,
-        )
-        await world.host.tick()
+  },`)
         const { id } = await world.conversations.spawnInto("glances", {
           displayName: "Glanced",
           program: fakeProgram,
           prompt: "hello glance",
         })
-        await until("the settle", async () =>
-          JSON.stringify((await transcriptOf(world, id)).items).includes(
-            "You said: hello glance",
-          )
-            ? true
-            : undefined,
-        )
+        await awaitSaid(world, id, "You said: hello glance")
 
         /* The record's summary lands on the coarse write behind the
            in-memory transcript, and the loop redraws on its own 30s
@@ -252,16 +210,14 @@ export default defineContext({
         const glance = await until(
           "the settled glance",
           async () => {
-          const drawn = world.writer
-            .current()
-            .contexts.find((context) => context.id === "glances")?.draw as
+          const drawn = region(world, "glances") as
             | {
                 glances: {
                   id: string
                   conversation: Record<string, unknown> | null
                 }[]
               }
-            | undefined
+            | null
           const found = drawn?.glances.find((entry) => entry.id === id)
           return found?.conversation?.status === "idle" &&
             (found.conversation.revision as number) > 0
@@ -371,13 +327,7 @@ export default defineContext({
           displayName: "Declared conversation",
           conversation: { prompt: "hello union" },
         })
-        await until("the spawned settle", async () =>
-          JSON.stringify(
-            (await transcriptOf(world, conversation.id)).items,
-          ).includes("You said: hello union")
-            ? true
-            : undefined,
-        )
+        await awaitSaid(world, conversation.id, "You said: hello union")
         const record = conversationRecord(world, conversation.id)
         expect(record?.run?.kind).toBe("conversation")
         expect(record?.terminal).toBe("fake-pi")
@@ -420,21 +370,13 @@ export default defineContext({
           program: fakeProgram,
           prompt: "remember the shelf",
         })
-        await until("the settle", async () =>
-          JSON.stringify((await transcriptOf(world, id)).items).includes(
-            "You said: remember the shelf",
-          )
-            ? true
-            : undefined,
-        )
+        await awaitSaid(world, id, "You said: remember the shelf")
 
         await expectOk(world, "sessions.archive", { id })
         expect(conversationRecord(world, id)).toBeUndefined()
-        const archived = world.writer
-          .current()
-          .archived.find((entry) => entry.session.id === id)
-        expect(archived?.session.alive).toBe(false)
-        if (archived?.session.run?.kind !== "conversation") {
+        const archived = archivedSessions(world).find((session) => session.id === id)
+        expect(archived?.alive).toBe(false)
+        if (archived?.run?.kind !== "conversation") {
           throw new Error("the archived record lost its run")
         }
 

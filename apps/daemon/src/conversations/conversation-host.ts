@@ -1376,16 +1376,13 @@ export const createConversationHost = (options: {
         : [promptWords, `[tend attachments]\n${attachmentLines.join("\n")}`]
             .filter((part) => part !== "")
             .join("\n\n")
-    const command: PiCommand =
-      input.mode === "steer"
-        ? { type: "steer", message }
-        : input.mode === "followUp"
-          ? { type: "follow_up", message }
-          : {
-              type: "prompt",
-              message,
-              ...(images.length === 0 ? {} : { images }),
-            }
+    // Pi decides against its current turn atomically; a stale streaming view
+    // must not enqueue into an already idle agent's queue-only command.
+    const command: PiCommand = {
+      type: "prompt", message,
+      ...(input.mode === undefined ? {} : { streamingBehavior: input.mode }),
+      ...(images.length === 0 ? {} : { images }),
+    }
     requireAnswer(await entry.client.request(command))
   }
 

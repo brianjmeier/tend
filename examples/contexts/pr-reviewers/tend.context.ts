@@ -117,6 +117,7 @@ export const startReview = async (
   }),
   readPullRequest: (number: number) => Promise<PullRequest> = (candidate) =>
     pullRequestByNumber(candidate, createCommandRunner(tend)),
+  buildLaunch: (pullRequest: PullRequest, prepared: PreparedReview) => Launch = launchFor,
 ): Promise<{ id: string }> => {
   if (!Number.isSafeInteger(number) || number < 1) {
     throw new Error("The pull request number is invalid.")
@@ -140,7 +141,7 @@ export const startReview = async (
   const prepared = await workspaces.prepare(number)
   const spawned = await tend.sessions.spawn({
     displayName,
-    launch: launchFor(pullRequest, prepared),
+    launch: buildLaunch(pullRequest, prepared),
   })
   await tend.sessions.draw(spawned.id, cardFor(pullRequest))
   return { id: spawned.id }
