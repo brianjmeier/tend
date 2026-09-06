@@ -2470,3 +2470,52 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
     clock.restore()
   }
 })
+
+test("publication custody accepts only its private owner header and bounds request bytes", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-publication-wire-")), socketPath = join(directory, "tend.sock")
+  const writer = await openStateWriter({ stateDirectory: directory })
+  let calls = 0
+  const credential = "b".repeat(64)
+  const server = await startDaemonServer({ socketPath, writer, procedures: {}, publicationRpc: async (method, supplied) => {
+    if (supplied !== credential) throw new Error("wrong owner")
+    calls++; return { method }
+  } })
+  running.push({ server, writer })
+  const request = (authorization: string | undefined, body = "{}") => call(socketPath, "/v1/rpc/source-publications.list", {
+    method: "POST", headers: authorization === undefined ? {} : { authorization }, body,
+  })
+  expect((await request(undefined, '{"ownerId":"claimed"}')).status).toBe(400)
+  expect((await request(`Bearer ${"a".repeat(32)}`)).status).toBe(400)
+  const accepted = await request(`Tend-Publication ${credential}`)
+  expect(accepted.status).toBe(200); expect(await accepted.json()).toEqual({ method: "list" })
+  expect((await request(`Tend-Publication ${credential}`, JSON.stringify({ data: "x".repeat(17_000) }))).status).toBe(400)
+  expect(calls).toBe(1)
+})
+
+test("publication timeout refuses a valid JSON prefix whose request body never finished", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-publication-timeout-")), socketPath = join(directory, "tend.sock")
+  const writer = await openStateWriter({ stateDirectory: directory })
+  const deadline = Promise.withResolvers<() => void>()
+  let deadlineCancelled = false
+  let calls = 0, source: ReadableStreamDefaultController<Uint8Array> | undefined
+  const server = await startDaemonServer({ socketPath, writer, procedures: {}, publicationRpc: async () => { calls++; return {} },
+    schedulePublicationBodyTimeout: (expired, milliseconds) => {
+      expect(milliseconds).toBe(5_000)
+      deadline.resolve(expired)
+      return () => { deadlineCancelled = true }
+    },
+  })
+  running.push({ server, writer })
+  try {
+    const response = fetch("http://tend.local/v1/rpc/source-publications.list", { unix: socketPath, method: "POST",
+      headers: { authorization: `Tend-Publication ${"b".repeat(64)}` },
+      body: new ReadableStream<Uint8Array>({ start(controller) { source = controller; controller.enqueue(new TextEncoder().encode("{}")) } }) })
+    const expire = await deadline.promise
+    expect(deadlineCancelled).toBe(false)
+    expire()
+    const refused = await response
+    expect(refused.status).toBe(400); await refused.arrayBuffer()
+    expect(calls).toBe(0)
+    expect(deadlineCancelled).toBe(true)
+  } finally { try { source?.close() } catch {} }
+})

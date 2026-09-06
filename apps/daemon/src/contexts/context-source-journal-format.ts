@@ -2,8 +2,9 @@ import { createHash } from "node:crypto"
 import { isAbsolute, normalize, relative } from "node:path"
 import type { ContextConfig } from "../../../../packages/tend/src/index"
 import { isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeCapturedContextSource, type CapturedContextSource } from "./context-source-snapshot"
+import { decodeCapturedContextSource, decodeContextSourceManifest, type CapturedContextSource, type ContextSourceManifest } from "./context-source-snapshot"
 import type { RecordedSourceTree, SourceDirectoryIdentity } from "./context-source-filesystem"
+import { decodePublicationRequest, validatePublicationCapture, type PublicationRequest } from "../machines/remote-source-publication-protocol"
 
 export const journalLimits = { records: 64, decodedBytes: 256 * 1024 * 1024, admissionBytes: 96 * 1024 * 1024, totalAdmissionBytes: 384 * 1024 * 1024, progressBytes: 1024 * 1024 } as const
 export type ScopeAuthority = {
@@ -13,9 +14,10 @@ export type ScopeAuthority = {
   readonly sourceRoot: string
   readonly destinationRoot: { readonly directory: string; readonly identity: SourceDirectoryIdentity }
   readonly allowedOperations: readonly ("create" | "replace")[]
+  readonly publication?: PublicationRequest
 }
 export type NormalizedPublicationInput = {
-  readonly source: { readonly machineId: string; readonly directory: string }
+  readonly source: { readonly machineId: string; readonly directory: string; readonly expectedManifest?: ContextSourceManifest }
   readonly destinationName: string
   readonly sourceDigest: string
   readonly operation: { readonly kind: "create" } | { readonly kind: "replace"; readonly expectedContextId: string; readonly expectedSourceDigest: string }
@@ -31,7 +33,7 @@ export type Admission = { readonly version: 1; readonly authority: ScopeAuthorit
 /** The durable description of a recorded tree: everything but the source payload. */
 export type TreeEvidence = Omit<RecordedSourceTree, "source">
 export type StagedReceipt = { readonly kind: "private-stage"; readonly requestId: string; readonly sourceDigest: string; readonly facts: PreparedFacts; readonly tree: TreeEvidence }
-export type CreatedReceipt = { readonly kind: "canonical-create"; readonly requestId: string; readonly sourceDigest: string; readonly facts: PreparedFacts; readonly tree: TreeEvidence; readonly activation: { readonly fingerprint: string; readonly revision: number } }
+export type CreatedReceipt = { readonly kind: "canonical-create"; readonly requestId: string; readonly sourceDigest: string; readonly facts: PreparedFacts; readonly tree: TreeEvidence; readonly activation: { readonly fingerprint: string; readonly revision: number; readonly machine?: string; readonly viewStatus?: "absent" | "built" | "failed" } }
 export type ReplacedReceipt = Omit<CreatedReceipt, "kind"> & { readonly kind: "canonical-replace" }
 export type ReplacementEvidence = {
   readonly stage: TreeEvidence
@@ -77,19 +79,30 @@ export const stageName = (phase: "building" | "ready", key: string): string => `
 export const authority = (v: unknown): ScopeAuthority => {
   const o = object(v), destination = object(o.destinationRoot)
   if (!Array.isArray(o.allowedOperations) || !o.allowedOperations.length || o.allowedOperations.length > 2 || o.allowedOperations.some(v => v !== "create" && v !== "replace")) return invalid()
-  return Object.freeze({ scopeId: identifier(o.scopeId), originScope: o.originScope === null ? null : identifier(o.originScope), sourceMachineId: string(o.sourceMachineId, 512), sourceRoot: canonicalPath(o.sourceRoot), destinationRoot: Object.freeze({ directory: canonicalPath(destination.directory), identity: identity(destination.identity) }), allowedOperations: Object.freeze([...new Set(o.allowedOperations)].sort()) as ScopeAuthority["allowedOperations"] })
+  const publication = o.publication === undefined ? undefined : decodePublicationRequest(o.publication)
+  if (publication && (o.originScope !== publication.grant.contextId || o.sourceMachineId !== publication.input.source.machine ||
+      o.sourceRoot !== publication.input.source.directory || hash(o.allowedOperations) !== hash([publication.input.operation.kind]))) return invalid()
+  return Object.freeze({ scopeId: identifier(o.scopeId), originScope: o.originScope === null ? null : identifier(o.originScope), sourceMachineId: string(o.sourceMachineId, 512), sourceRoot: canonicalPath(o.sourceRoot), destinationRoot: Object.freeze({ directory: canonicalPath(destination.directory), identity: identity(destination.identity) }), allowedOperations: Object.freeze([...new Set(o.allowedOperations)].sort()) as ScopeAuthority["allowedOperations"], ...(publication === undefined ? {} : { publication }) })
 }
 export const input = (v: unknown, scope: ScopeAuthority): NormalizedPublicationInput => {
   const o = object(v), source = object(o.source), operation = object(o.operation), directory = canonicalPath(source.directory)
   const rel = relative(scope.sourceRoot, directory)
   if (source.machineId !== scope.sourceMachineId || rel === ".." || rel.startsWith("../") || isAbsolute(rel) || !scope.allowedOperations.includes(operation.kind as "create" | "replace")) return invalid()
   const selected = operation.kind === "create" ? { kind: "create" as const } : operation.kind === "replace" ? { kind: "replace" as const, expectedContextId: identifier(operation.expectedContextId), expectedSourceDigest: digest(operation.expectedSourceDigest) } : invalid()
-  return Object.freeze({ source: Object.freeze({ machineId: scope.sourceMachineId, directory }), destinationName: filename(o.destinationName), sourceDigest: digest(o.sourceDigest), operation: Object.freeze(selected) })
+  return Object.freeze({ source: Object.freeze({ machineId: scope.sourceMachineId, directory,
+    ...(source.expectedManifest === undefined ? {} : { expectedManifest: decodeContextSourceManifest(source.expectedManifest) }) }), destinationName: filename(o.destinationName), sourceDigest: digest(o.sourceDigest), operation: Object.freeze(selected) })
 }
 export const admission = (v: unknown): Admission => {
   const o = object(v); if (o.version !== 1) return invalid()
   const scope = authority(o.authority), normalized = input(o.input, scope), inputDigest = hash(normalized), capture = decodeCapturedContextSource(o.capture)
   if (capture.sourceDigest !== normalized.sourceDigest || o.inputDigest !== inputDigest) return invalid()
+  if (normalized.source.expectedManifest && hash(normalized.source.expectedManifest) !== hash(capture.manifest)) throw new Error("The captured source does not match the intended manifest.")
+  if (scope.publication) {
+    const request = scope.publication
+    if (o.requestId !== `publication-${request.key}` || normalized.source.directory !== request.input.source.directory ||
+        normalized.destinationName !== request.input.destinationName || hash(normalized.operation) !== hash(request.input.operation)) return invalid()
+    validatePublicationCapture(request, capture)
+  }
   return Object.freeze({ version: 1, authority: scope, requestId: identifier(o.requestId), input: normalized, inputDigest, capture })
 }
 export const preparedFacts = (config: ContextConfig, viewStatus: PreparedFacts["viewStatus"], artifactGeneration: string | null): PreparedFacts => facts({ id: config.id, title: config.title, machine: { transport: config.machine.transport, host: config.machine.transport === "ssh" ? config.machine.host : null, terminalId: config.machine.terminal.id, agentId: config.machine.agent?.id ?? null }, viewStatus, build: { bunVersion: Bun.version, artifactGeneration } })
@@ -114,6 +127,13 @@ export const progress = (v: unknown, admitted: Omit<Admission, "capture">): Prog
   const key = requestKey(admitted.authority, admitted.requestId), building = stageName("building", key), ready = stageName("ready", key)
   const o = object(v); if (o.version !== 1 || o.inputDigest !== admitted.inputDigest || o.requestKey !== key) return invalid()
   const base: ProgressBase = { version: 1, requestKey: key, inputDigest: admitted.inputDigest, facts: facts(o.facts) }
+  const activationReceipt = (raw: unknown): CreatedReceipt["activation"] => {
+    const activation = object(raw), remote = base.facts.machine.transport === "ssh"
+    if (!isVersionFingerprint(activation.fingerprint) || !Number.isSafeInteger(activation.revision) || (activation.revision as number) < 1) return invalid()
+    if (remote && (activation.machine === "local" || typeof activation.machine !== "string" || !["absent", "built", "failed"].includes(activation.viewStatus as string))) return invalid()
+    return Object.freeze({ fingerprint: activation.fingerprint, revision: activation.revision as number,
+      ...(remote ? { machine: string(activation.machine, 512), viewStatus: activation.viewStatus as PreparedFacts["viewStatus"] } : {}) })
+  }
   /** Every receipt restates the admission and the prepared facts; the phase-specific evidence follows. */
   const receipt = <K extends string>(v: unknown, kind: K) => {
     const r = object(v)
@@ -134,7 +154,7 @@ export const progress = (v: unknown, admitted: Omit<Admission, "capture">): Prog
     return Object.freeze({ ...base, phase: "staged", receipt: Object.freeze({ ...header, tree: receiptTree }) })
   }
   if (o.phase === "replacement-rejected") {
-    if (admitted.input.operation.kind !== "replace" || base.facts.machine.transport !== "local" ||
+    if (admitted.input.operation.kind !== "replace" ||
         !["expected-context", "expected-source", "ownership"].includes(o.reason as string)) return invalid()
     const stage = tree(o.stage)
     if (stage.name !== ready) return invalid()
@@ -148,7 +168,7 @@ export const progress = (v: unknown, admitted: Omit<Admission, "capture">): Prog
     if (intent.phase !== "replacement-intent") return invalid()
     return Object.freeze({ ...rejection, from: "intent", original: intent.original, generation: intent.generation })
   }
-  if (admitted.input.operation.kind === "replace" && base.facts.machine.transport === "local") {
+  if (admitted.input.operation.kind === "replace") {
     const original = tree(o.original), stage = tree(o.stage), generation = object(o.generation), fingerprints = object(generation.fingerprints)
     if (original.name !== admitted.input.destinationName || !sameIdentity(original.parentIdentity, admitted.authority.destinationRoot.identity) ||
         stage.name !== ready || sameIdentity(original.treeIdentity, stage.treeIdentity) ||
@@ -163,11 +183,11 @@ export const progress = (v: unknown, admitted: Omit<Admission, "capture">): Prog
            !(admitted.input.sourceDigest === admitted.input.operation.expectedSourceDigest && hash(canonical) === hash(original))) ||
           activation.fingerprint !== replacement.generation.fingerprints.whole || !Number.isSafeInteger(activation.revision) || (activation.revision as number) < 1) return invalid()
       return Object.freeze({ ...base, ...replacement, phase: "replacement-completed", receipt: Object.freeze({ ...header, tree: canonical,
-        activation: Object.freeze({ fingerprint: activation.fingerprint, revision: activation.revision as number }) }) })
+        activation: activationReceipt(activation) }) })
     }
     return invalid()
   }
-  if (admitted.input.operation.kind !== "create" || base.facts.machine.transport !== "local") return invalid()
+  if (admitted.input.operation.kind !== "create") return invalid()
   if (o.phase === "canonical-move-intent") {
     const stage = tree(o.stage)
     if (stage.name !== ready) return invalid()
@@ -183,7 +203,7 @@ export const progress = (v: unknown, admitted: Omit<Admission, "capture">): Prog
     const { raw, header } = receipt(o.receipt, "canonical-create"), activation = object(raw.activation)
     if (!isVersionFingerprint(activation.fingerprint) || !Number.isSafeInteger(activation.revision) || (activation.revision as number) < 1) return invalid()
     return Object.freeze({ ...base, phase: "completed", receipt: Object.freeze({ ...header,
-      tree: canonicalTree(raw.tree), activation: Object.freeze({ fingerprint: activation.fingerprint, revision: activation.revision as number }) }) })
+      tree: canonicalTree(raw.tree), activation: activationReceipt(activation) }) })
   }
   return invalid()
 }

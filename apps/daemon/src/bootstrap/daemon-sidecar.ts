@@ -16,11 +16,13 @@ import { createInboxHost } from "../sessions/inbox"
 import { noteRecentModel } from "../sessions/composer-recents"
 import { backfillSessionClocks } from "../sessions/session-clocks"
 import { dirname, join } from "node:path"
+import { realpath } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 
 import { cliLaunchForThisProcess } from "../../../cli/src/cli-launch"
 import { startContextHosting } from "../contexts/context-hosting"
 import { createContextLoadService } from "../contexts/context-load"
+import { openSourcePublicationAuthority, openSourcePublicationOrigin, createSourcePublicationRelay } from "../machines/remote-source-publication-relay"
 import { collectContextTransferSnapshot } from "../contexts/context-discovery"
 import { claimDaemonLock } from "./daemon-lock"
 import {
@@ -291,6 +293,9 @@ const boot = bootDaemonWithRollback({
       runtime.own(() => mergedSnapshots.stop(), "merger")
     }
 
+    const publicationStateDirectory = await realpath(stateDirectory)
+    const publicationAuthority = await openSourcePublicationAuthority({ runtime, stateDirectory: publicationStateDirectory, machineId })
+    const publicationOrigin = machineId === "local" ? undefined : await openSourcePublicationOrigin({ runtime, stateDirectory: publicationStateDirectory, machineId, authority: publicationAuthority })
     const remoteContexts =
       machineId === "local" &&
       linuxRuntimePath !== undefined &&
@@ -307,6 +312,7 @@ const boot = bootDaemonWithRollback({
             }),
             merger: mergedSnapshots,
             stateDirectory,
+            issuePublication: publicationAuthority.issue,
             collectSnapshot: (directory) => collectContextTransferSnapshot(directory, runtime),
           })
         : undefined
@@ -323,8 +329,9 @@ const boot = bootDaemonWithRollback({
       sessions,
       machineId,
       remoteContexts,
-      loadContext: (contextId, input, lease) => {
-        if (!contextLoads) return Promise.reject(new Error("Remote context loading is not supported yet."))
+      loadContext: (contextId, input, lease, generation) => {
+        if (publicationOrigin) return publicationOrigin.load(contextId, generation, input, lease)
+        if (!contextLoads) return Promise.reject(new Error("Context loading is unavailable during startup."))
         return contextLoads.load({ kind: "context", contextId }, input, lease)
       },
       ...(mergedSnapshots === undefined ? {} : { machinePins: mergedSnapshots }),
@@ -333,7 +340,10 @@ const boot = bootDaemonWithRollback({
         : { pollIntervalMs: 0 }),
     })
     runtime.own(() => hosting.stop(), machineId === "local" ? "services" : "hosting")
-    if (machineId === "local") contextLoads = createContextLoadService({ runtime, contextsRoot, stateDirectory, hosting })
+    if (machineId === "local") contextLoads = createContextLoadService({ runtime, contextsRoot, stateDirectory, hosting,
+      verifyPublication: publicationAuthority.verify, remoteExecution: remoteContexts !== undefined })
+    const publicationRelay = remoteContexts && contextLoads ? createSourcePublicationRelay({ runtime, authority: publicationAuthority,
+      machines: remoteContexts, loads: contextLoads }) : undefined
 
     const remoteHosting =
       machineId === "local"
@@ -344,6 +354,7 @@ const boot = bootDaemonWithRollback({
             machineId,
             hosting,
             writer,
+            acceptPublication: publicationAuthority.accept,
           })
     if (remoteHosting !== undefined) {
       runtime.own(() => remoteHosting.stop())
@@ -362,6 +373,7 @@ const boot = bootDaemonWithRollback({
       hosting,
       sessions,
     })
+    publicationRelay?.start()
     runtime.checkpoint()
 
     /* The phone gateway (mobile-app-plan.md §3): default placement remains
@@ -444,6 +456,7 @@ const boot = bootDaemonWithRollback({
 
     const server = await startDaemonServer({
       socketPath,
+      ...(publicationOrigin === undefined ? {} : { publicationRpc: publicationOrigin.dispatch }),
       ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
       writer,
       snapshots: snapshotProjections.desktop,

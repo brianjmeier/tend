@@ -165,6 +165,9 @@ export type ContextReloadReceipt = {
   fingerprint: string
   /** The committed snapshot revision carrying that active pair. */
   revision: number
+  /** Present only for canonical publication executed by a remote host. */
+  machine?: string
+  viewStatus?: "absent" | "built" | "failed"
 }
 
 declare const publicationOwnerBrand: unique symbol
@@ -304,6 +307,11 @@ export type RemoteContextDelegate = {
   /** Optional only to keep standalone host fixtures source-compatible; the
    * production coordinator always provides it. */
   suspendContext?(contextId: string): Promise<void>
+  publicationReceipt?(contextId: string, fingerprint: string, invocationId: string): Promise<ContextReloadReceipt & {
+    machine: string; viewStatus: "absent" | "built" | "failed"
+  }>
+  publicationOwnershipForSource?(directoryName: string): { contextId: string; sourceDirectory: string; machineId: string; fingerprint: string } | undefined
+  retirePublication?(contextId: string): Promise<void>
 }
 
 type ReloadTarget = {
@@ -379,6 +387,7 @@ export type ContextHost = {
   actionTools(audience: ActionToolAudience): ActionTool[]
   /** A running context's declared facts, for move legality (§5). `agent`
    *  is the declared agent program's id, when one is declared. */
+  publicationGeneration(contextId: string): { fingerprint: string; viewStatus: "absent" | "built" | "failed" } | undefined
   declaredFacts(
     contextId: string,
   ): { machine: string; terminal: string; agent?: string } | undefined
@@ -417,7 +426,7 @@ export const startContextHosting = (options: {
   contextsRoot: string
   stateDirectory: string
   writer: StateWriter
-  loadContext?: (contextId: string, input: import("../../../../packages/tend/src/index").ContextLoadInput, lease: import("../sessions/tend-handle").MutationLease) => Promise<import("../../../../packages/tend/src/index").ContextLoadReceipt>
+  loadContext?: (contextId: string, input: import("../../../../packages/tend/src/index").ContextLoadInput, lease: import("../sessions/tend-handle").MutationLease, generation: string) => Promise<import("../../../../packages/tend/src/index").ContextLoadReceipt>
   /** `local` for discovery on the user's computer; a canonical user@hostname
    *  when this daemon is hosting directories synced to that machine. */
   machineId?: string
@@ -580,7 +589,12 @@ export const startContextHosting = (options: {
       contextId: config.id,
       writer,
       inbox: config.inbox,
-      loadContext: options.loadContext === undefined ? undefined : (input, lease) => options.loadContext!(config.id, input, lease),
+      loadContext: options.loadContext === undefined ? undefined : (input, lease) => {
+        lease.assertLive()
+        const active = activationOf(config.id)
+        if (!active || active.config !== config) throw new Error("The originating context activation changed.")
+        return options.loadContext!(config.id, input, lease, active.versionFingerprint)
+      },
       sessionVerbs:
         options.sessions === undefined
           ? undefined
@@ -2250,12 +2264,14 @@ export const startContextHosting = (options: {
       assertOpen()
       const canonicalContextsRoot = await realpath(contextsRoot)
       const destination = join(canonicalContextsRoot, directoryName)
-      if (machineId !== "local" || generation.config.machine.transport !== "local") refuse("only local creation is supported")
+      const remote = generation.config.machine.transport === "ssh"
+      if (machineId !== "local" || (remote && !options.remoteContexts?.publicationReceipt)) refuse("the declared execution host is unavailable")
       if (!isValidDirectoryName(directoryName)) refuse("the directory name is invalid")
       if (generation.buildId !== TEND_BUILD_ID) refuse("the generation belongs to another build")
       if (!isVersionFingerprint(generation.fingerprints.whole) || !isVersionFingerprint(generation.fingerprints.activation)) refuse("ordinary fingerprints are invalid")
       if (generation.view.status === "failed" && generation.view.detail.length > MAXIMUM_PIN_VIEW_DETAIL_LENGTH) refuse("the view diagnostic exceeds its limit")
       const permittedReservation = suppliedReservation === undefined ? undefined : ownedReservation(suppliedReservation.owner, suppliedReservation.handle)
+      if (remote && permittedReservation === undefined) refuse("remote publication requires its reservation")
       if (publishedSource !== undefined && permittedReservation === undefined) refuse("recorded publication requires its reservation")
       if (permittedReservation !== undefined &&
           (permittedReservation.claim.directoryName !== directoryName || permittedReservation.claim.contextId !== generation.config.id ||
@@ -2286,9 +2302,11 @@ export const startContextHosting = (options: {
          uncontested once this generation claims it. */
       const assertClaims = () => {
         assertReservation()
+        const remoteOwner = options.remoteContexts?.ownershipForSource(directoryName)
+        const resumedRemote = remote && publishedSource !== undefined && permittedReservation !== undefined && remoteOwner?.contextId === generation.config.id
         if (directories.has(directoryName) ||
-            options.remoteContexts?.ownershipForSource(directoryName) !== undefined ||
-            durableOwnershipClaims.some(claim => claim.sourceName === directoryName)) refuse("the destination is already owned")
+            (remoteOwner !== undefined && !resumedRemote) ||
+            durableOwnershipClaims.some(claim => claim.sourceName === directoryName && (!resumedRemote || claim.contextId !== generation.config.id))) refuse("the destination is already owned")
         const claims = collectClaims({ contextId: generation.config.id, sourceName: directoryName })
         if (contested(claims, generation.config.id)) throw new Error(duplicateContextMessage(generation.config.id))
       }
@@ -2345,6 +2363,18 @@ export const startContextHosting = (options: {
       discoveredNames.add(directoryName)
       installingReservedSource = directoryName
       try {
+        if (generation.config.machine.transport === "ssh") {
+          state.remote = true; state.delegatedContextId = generation.config.id
+          await options.remoteContexts!.syncContext({ directoryName, directory: destination, contextId: generation.config.id,
+            title: generation.config.title, host: generation.config.machine.host, terminalId: generation.config.machine.terminal.id, fingerprint: actual.whole })
+          assertOpen(); assertDestination(record); assertReservation()
+          const key = permittedReservation!.claim.requestKey
+          const receipt = await options.remoteContexts!.publicationReceipt!(generation.config.id, actual.whole, `publication-${key}`)
+          assertOpen(); assertDestination(record); assertReservation()
+          if (receipt.fingerprint !== actual.whole || receipt.machine === "local" || !receipt.machine || !Number.isSafeInteger(receipt.revision) || receipt.revision < 1 ||
+              !["absent", "built", "failed"].includes(receipt.viewStatus)) refuse("the declared host returned an invalid receipt")
+          return receipt
+        }
         const published = await publishWorld(undefined, undefined, undefined, () => assertDestination(record))
         if (state.activation?.config !== generation.config || state.activation.versionFingerprint !== actual.whole) refuse("the retained generation did not activate")
         return { fingerprint: actual.whole, revision: published.document.revision }
@@ -2377,8 +2407,10 @@ export const startContextHosting = (options: {
       if (machineId !== "local" || !isValidDirectoryName(directoryName) ||
           !/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(expectedContextId) || !/^[0-9a-f]{64}$/.test(expectedSourceDigest)) throw new Error("The replacement preflight is invalid.")
       if (sourceReservations.has(directoryName)) throw new Error("The source destination is already reserved.")
-      if (directories.get(directoryName)?.activation?.config.id !== expectedContextId) return { status: "rejected", reason: "expected-context" }
-      if (options.remoteContexts?.ownershipForSource(directoryName) !== undefined || durableOwnershipClaims.some(claim => claim.sourceName === directoryName)) return { status: "rejected", reason: "ownership" }
+      const remoteOwner = options.remoteContexts?.publicationOwnershipForSource?.(directoryName)
+      if (directories.get(directoryName)?.activation?.config.id !== expectedContextId && remoteOwner?.contextId !== expectedContextId) return { status: "rejected", reason: "expected-context" }
+      if (remoteOwner && remoteOwner.sourceDirectory !== join(realpathSync(contextsRoot), directoryName)) return { status: "rejected", reason: "ownership" }
+      if (!remoteOwner && (options.remoteContexts?.ownershipForSource(directoryName) !== undefined || durableOwnershipClaims.some(claim => claim.sourceName === directoryName))) return { status: "rejected", reason: "ownership" }
       const parent = filesystem.openRoot(realpathSync(contextsRoot))
       try {
         if (!sameIdentity(filesystem.identity(parent), parentIdentity)) throw new Error("The replacement destination root changed.")
@@ -2416,7 +2448,8 @@ export const startContextHosting = (options: {
     }
     return admitHosting(async () => {
       assertHostingOpen()
-      if (machineId !== "local" || generation.config.machine.transport !== "local") refuse("only local replacement is supported")
+      const remote = generation.config.machine.transport === "ssh"
+      if (machineId !== "local" || (remote && !options.remoteContexts?.publicationReceipt)) refuse("the declared execution host is unavailable")
       if (!isValidDirectoryName(directoryName) || generation.buildId !== TEND_BUILD_ID) refuse("the directory or build is invalid")
       if (generation.view.status === "failed") refuse("the replacement view did not build")
       if (recovery !== undefined && recovery.layout !== "unchanged" && recovery.layout !== "exchanged") refuse("the recovery layout is invalid")
@@ -2434,6 +2467,10 @@ export const startContextHosting = (options: {
         if (result?.binding !== binding || result?.fingerprint !== generation.fingerprints.whole ||
             typeof result?.revision !== "number" || !Number.isSafeInteger(result.revision) || result.revision < 1) return refuse("the retained witness does not match")
         retainedReceipt = { fingerprint: result.fingerprint, revision: result.revision }
+        if (remote) {
+          if (typeof result.machine !== "string" || result.machine === "local" || !["absent", "built", "failed"].includes(result.viewStatus as string)) return refuse("the retained remote witness is invalid")
+          retainedReceipt = { ...retainedReceipt, machine: result.machine, viewStatus: result.viewStatus as "absent" | "built" | "failed" }
+        }
         if (recovery === undefined) return retainedReceipt
       }
       canReject = prior === undefined && recovery?.layout !== "exchanged"
@@ -2441,12 +2478,16 @@ export const startContextHosting = (options: {
       const existing: DirectoryState = priorState ?? { name: directoryName,
         directory: join(realpathSync(contextsRoot), directoryName), entryPath: join(realpathSync(contextsRoot), directoryName, CONTEXT_ENTRY_FILENAME), pinInspected: true }
       const oldActivation = existing.activation
+      const oldRemote = options.remoteContexts?.publicationOwnershipForSource?.(directoryName)
+      if (oldRemote && (oldRemote.sourceDirectory !== existing.directory || !options.remoteContexts?.retirePublication)) reject("ownership", "the previous execution host cannot be retired")
       if (oldActivation?.config.id !== expectedContextId &&
+          oldRemote?.contextId !== expectedContextId &&
+          !(recovery?.layout === "exchanged" && oldRemote?.contextId === generation.config.id && oldRemote.fingerprint === generation.fingerprints.whole) &&
           !(recovery !== undefined && retainedReceipt !== undefined && oldActivation?.config.id === generation.config.id &&
             oldActivation.versionFingerprint === generation.fingerprints.whole)) {
         if (recovery === undefined || oldActivation !== undefined) reject("expected-context", "the expected context is not active here")
       }
-      if (recovery !== undefined && oldActivation === undefined && retainedReceipt === undefined) {
+      if (recovery !== undefined && oldActivation === undefined && oldRemote === undefined && retainedReceipt === undefined) {
         const inspected = await readContextPin({ stateDirectory, directoryName })
         if (!("pin" in inspected)) return refuse("recovery has no prior activated pin or retained witness")
         const config = await loadContextBundle({ bundlePath: inspected.pin.contextPath })
@@ -2457,8 +2498,10 @@ export const startContextHosting = (options: {
         assertHostingOpen()
         if (sourceReservations.get(directoryName) !== held || directories.get(directoryName) !== (inserted ? existing : priorState) ||
             existing.activation !== oldActivation) refuse("the active owner changed")
-        if (options.remoteContexts?.ownershipForSource(directoryName) !== undefined ||
-            durableOwnershipClaims.some(claim => claim.sourceName === directoryName)) reject("ownership", "the destination has remote custody")
+        const currentRemote = options.remoteContexts?.publicationOwnershipForSource?.(directoryName)
+        if (JSON.stringify(currentRemote) !== JSON.stringify(oldRemote)) refuse("the remote owner changed")
+        if (!oldRemote && (options.remoteContexts?.ownershipForSource(directoryName) !== undefined ||
+            durableOwnershipClaims.some(claim => claim.sourceName === directoryName))) reject("ownership", "the destination has remote custody")
         const claims = collectClaims({ sourceName: directoryName, contextId: generation.config.id })
         for (const id of new Set([expectedContextId, generation.config.id])) {
           if ([...(claims.get(id) ?? [])].some(name => name !== directoryName)) reject("ownership", duplicateContextMessage(id))
@@ -2530,7 +2573,7 @@ export const startContextHosting = (options: {
         return receipt
       }
       const previous = { fingerprint: existing.fingerprint, evaluated: existing.evaluated, ready: existing.ready,
-        views: existing.views, failed: existing.failed, restored: existing.restored }
+        views: existing.views, failed: existing.failed, restored: existing.restored, remote: existing.remote, delegatedContextId: existing.delegatedContextId }
       const controllerUnchanged = oldActivation?.activationFingerprint === actual.activation && oldActivation.config.id === generation.config.id
       const ready: ReadyVersion = Object.freeze({ versionFingerprint: actual.whole, activationFingerprint: actual.activation,
         config: controllerUnchanged ? oldActivation!.config : generation.config,
@@ -2549,6 +2592,44 @@ export const startContextHosting = (options: {
       }
       installingReservedSource = directoryName
       try {
+        if (remote) {
+          let publishedRecord = canonicalRecord
+          const publishCanonical = () => {
+            assertClaims(); inspectCanonical(canonicalRecord, canonicalSource); assertPrepared()
+            if (!exchanged && oldSource.sourceDigest !== source.sourceDigest) publishedRecord = publishSource()
+            inspectCanonical(publishedRecord, source)
+          }
+          existing.remote = true
+          existing.delegatedContextId = generation.config.id
+          if (oldActivation) {
+            await publishWorld(undefined, existing, undefined, publishCanonical)
+            await oldActivation.retire()
+          } else publishCanonical()
+          const assertPublished = () => {
+            assertHostingOpen()
+            if (sourceReservations.get(directoryName) !== held || directories.get(directoryName) !== existing || existing.activation !== undefined) refuse("the publication owner changed")
+            inspectCanonical(publishedRecord, source)
+          }
+          assertPublished()
+          const machine = generation.config.machine
+          if (machine.transport !== "ssh") return refuse("the declared execution host changed")
+          await options.remoteContexts!.syncContext({ directoryName, directory: existing.directory, contextId: generation.config.id,
+            title: generation.config.title, host: machine.host, terminalId: machine.terminal.id, fingerprint: actual.whole })
+          assertPublished()
+          const activated = await options.remoteContexts!.publicationReceipt!(generation.config.id, actual.whole, `publication-${requestKey}`)
+          assertPublished()
+          if (activated.fingerprint !== actual.whole || !activated.machine || activated.machine === "local" || !Number.isSafeInteger(activated.revision) || activated.revision < 1 ||
+              !["absent", "built", "failed"].includes(activated.viewStatus)) refuse("the execution host returned an invalid receipt")
+          if (retainedReceipt && JSON.stringify(retainedReceipt) !== JSON.stringify(activated)) refuse("the retained execution receipt changed")
+          await writer.write(document => { assertPublished(); return withAtomicReloadReceipt(document, key, activated, binding) })
+          return activated
+        }
+        if (oldRemote) {
+          await options.remoteContexts!.retirePublication!(oldRemote.contextId)
+          assertClaims(); inspectCanonical(canonicalRecord, canonicalSource); assertPrepared()
+          existing.remote = false
+          existing.delegatedContextId = undefined
+        }
         const target: ReloadTarget | undefined = oldActivation === undefined ? undefined : { contextId: oldActivation.config.id,
           state: existing, directory: existing.directory, ready, retainedInvocationId: key, retainedBinding: binding }
         const published = await publishWorld(target, undefined, undefined, () => {
@@ -2705,6 +2786,15 @@ export const startContextHosting = (options: {
     },
     actionTools,
     declaredFacts,
+    publicationGeneration: contextId => {
+      for (const state of hostedStates()) {
+        const active = state.activation
+        if (active?.config.id !== contextId) continue
+        const view = viewEntry(state, active.versionFingerprint, active.activationFingerprint)
+        if (view) return { fingerprint: active.versionFingerprint, viewStatus: view.view.status }
+      }
+      return undefined
+    },
     agentProgram,
     runArrival,
     declaresSessionLifecycle,

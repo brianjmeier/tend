@@ -60,6 +60,47 @@ import { MachineUnavailable } from "./machine-failures"
 import { createSnapshotMerger, type SnapshotSource } from "../state/snapshot-merge"
 import type { WireContext, WireSnapshot } from "../state/state-document"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { decodePublicationProvision } from "./remote-source-publication-protocol"
+
+test("publication deployment binds each active generation and returns the actual retained host receipt", async () => {
+  const provisions: unknown[] = [], requests: Record<string, unknown>[] = []
+  const peer = "brian@dev.internal", fingerprint = "a".repeat(64)
+  const provision = decodePublicationProvision({ credential: "b".repeat(64), grant: { ownerId: "c".repeat(64), grantId: "d".repeat(64),
+    peerMachineId: peer, contextId: "builder", generation: fingerprint, sourceRoot: "/", destinationScope: { kind: "contexts-root-children" }, operations: ["create", "replace"] } })
+  let retained: unknown
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("unused") },
+    rpc: async (method, raw) => {
+      const input = raw as Record<string, unknown>; requests.push(input)
+      if (method === "host.sync") return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: null }
+      if (input.acknowledgeAnswer) return retained
+      provisions.push(input.publication)
+      const receipt = { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 41 }
+      if (!input.publicationReceipt) return receipt
+      return retained = { ...receipt, machine: peer, viewStatus: "failed" }
+    },
+    view: async () => "",
+    readSnapshots: async ({ signal }) => { await new Promise<void>(resolve => signal?.aborted ? resolve() : signal?.addEventListener("abort", () => resolve(), { once: true })) },
+  }
+  const coordinator = createRemoteContextCoordinator({ runtime, merger: createSnapshotMerger({ local: empty }),
+    gateway: { resolve: async () => ({ id: peer, label: "DevBox", deployDaemon: async () => client, wrapAttach: command => command }), stop: async () => {} },
+    collectFiles: async () => [{ path: "tend.context.ts", contents: Buffer.from("fixture").toString("base64") }],
+    issuePublication: async (machine, context, generation) => { expect([machine, context, generation]).toEqual([peer, "builder", fingerprint]); return provision },
+  })
+  const declaration = { directoryName: "builder", directory: "/contexts/builder", contextId: "builder", title: "Builder", host: "dev-brian", terminalId: "fake", fingerprint }
+  await coordinator.syncContext(declaration)
+  await coordinator.syncContext(declaration)
+  expect(provisions).toEqual([provision, provision])
+  await expect(coordinator.publicationReceipt("builder", fingerprint, "publication-proof")).resolves.toEqual({ fingerprint, revision: 41, machine: peer, viewStatus: "failed" })
+  expect(requests.at(-2)).toMatchObject({ publicationReceipt: true, publication: provision, invocationId: "publication-proof", retainAnswer: true })
+  expect(requests.at(-1)).toEqual({ invocationId: "publication-proof", acknowledgeAnswer: true })
+  await coordinator.retirePublication("builder")
+  expect(coordinator.ownershipForSource("builder")).toBeUndefined()
+  expect(coordinator.publicationOwnershipForSource("builder")).toEqual({ contextId: "builder", sourceDirectory: "/contexts/builder", machineId: peer, fingerprint })
+  const count = requests.length
+  await coordinator.retirePublication("builder")
+  expect(requests).toHaveLength(count)
+})
 
 const empty: SnapshotSource = {
   current: () => ({ revision: 0, contexts: [] }),

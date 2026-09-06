@@ -14,6 +14,7 @@ import { callerOf } from "./caller"
 import type { Procedure, ProcedureCaller } from "./daemon-server"
 import { ProcedureInfrastructureFailure } from "./daemon-server"
 import { ContextLoadPendingError } from "../contexts/context-load"
+import { decodePublicationProvision } from "../machines/remote-source-publication-protocol"
 import type { PhoneGateway } from "../phone/phone-gateway"
 import type {
   ActionTool,
@@ -149,7 +150,10 @@ export const makeActionProcedureResolver = (
                 contextId: execution.caller.contextId,
               }
             : execution.caller.token,
-      )
+      ).catch(error => {
+        if (error instanceof ContextLoadPendingError) throw new ProcedureInfrastructureFailure(error.message)
+        throw error
+      })
   }
 }
 
@@ -655,12 +659,12 @@ export const buildProcedures = (options: {
     "host.activate": async (input, execution) => {
       requireDesktop(execution, "Remote context deployment")
       const body = expectOnly(input, "host.activate", [
-        "machineId",
-        "contextId",
-        "fingerprint",
-        "transferDigest",
+        "machineId", "contextId", "fingerprint", "transferDigest", "publication", "publicationReceipt",
       ])
+      if (body.publicationReceipt !== undefined && body.publicationReceipt !== true) speakably("The publication receipt selector is invalid.")
       const decoded: HostActivateInput = {
+        ...(body.publication === undefined ? {} : { publication: decodePublicationProvision(body.publication) }),
+        ...(body.publicationReceipt === true ? { publicationReceipt: true as const } : {}),
         machineId: expectString(body.machineId, "machineId"),
         contextId: expectString(body.contextId, "contextId"),
         fingerprint: expectString(body.fingerprint, "fingerprint"),

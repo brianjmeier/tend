@@ -11,10 +11,16 @@ import { openContextSourceFilesystem } from "./context-source-filesystem"
 import type { CapturedContextSource } from "./context-source-snapshot"
 import { openContextSourceJournal, readContextSourceJournalAdmissions, type ContextSourceAdmissionSummary, type CreationResult, type ReplacementResult } from "./context-source-journal"
 import * as format from "./context-source-journal-format"
+import { validatePublicationCapture, type PublicationRequest } from "../machines/remote-source-publication-protocol"
 
 export type ContextLoadOrigin = { readonly kind: "user" } | { readonly kind: "context"; readonly contextId: string }
 export class ContextLoadPendingError extends Error {}
-class UnsupportedContextLoad extends Error {}
+export class ContextLoadRefusedError extends Error {
+  constructor(message: string, readonly code: "conflict" | "unsupported" | "invalid-source" = "conflict") { super(message) }
+}
+class UnsupportedContextLoad extends ContextLoadRefusedError {
+  constructor(message: string) { super(message, "unsupported") }
+}
 type Journal = Awaited<ReturnType<typeof openContextSourceJournal>>
 type Entry = { summary: ContextSourceAdmissionSummary; journal: Journal; pendingCapture?: CapturedContextSource }
 type Limits = { records: number; decodedBytes: number; totalAdmissionBytes: number }
@@ -29,6 +35,9 @@ export const createContextLoadService = (options: {
   prepare?: typeof prepareCapturedContextSource
   write?: Parameters<typeof openContextSourceJournal>[0]["write"]
   capture?: (directory: string) => Promise<CapturedContextSource>
+  verifyPublication?: (peerMachineId: string, raw: unknown) => PublicationRequest
+  /** Enabled only when hosting has the managed remote coordinator. */
+  remoteExecution?: boolean
 }) => {
   let root: string
   const limits: Limits = { records: format.journalLimits.records, decodedBytes: format.journalLimits.decodedBytes, totalAdmissionBytes: format.journalLimits.totalAdmissionBytes }
@@ -78,17 +87,19 @@ export const createContextLoadService = (options: {
     journalDirectory: join(requestDirectory(id), "journal"), stageDirectory: join(requestDirectory(id), "stages"), write: options.write,
     prepare: async input => {
       const prepared = await (options.prepare ?? prepareCapturedContextSource)(input)
-      if (prepared.config.machine.transport !== "local") throw new UnsupportedContextLoad("Remote context execution is not supported by contexts.load yet.")
+      if (prepared.config.machine.transport !== "local" && !options.remoteExecution) throw new UnsupportedContextLoad("Remote context execution requires its managed hosting coordinator.")
       return prepared
     },
   })
   const validateAdmission = (summary: ContextSourceAdmissionSummary, folder: string) => {
     const { admission } = summary, authority = admission.authority
-    if (format.hash(admission.requestId) !== folder || authority.scopeId !== folder || authority.sourceMachineId !== "local" ||
+    if (format.hash(admission.requestId) !== folder || authority.scopeId !== folder ||
+        (authority.publication === undefined && authority.sourceMachineId !== "local") ||
         authority.sourceRoot !== admission.input.source.directory || authority.destinationRoot.directory !== contextsRoot ||
         format.hash(authority.destinationRoot.identity) !== format.hash(destinationIdentity) ||
         format.hash(authority.allowedOperations) !== format.hash([admission.input.operation.kind]) ||
         (authority.originScope !== null && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(authority.originScope))) throw new Error("The context load admission authority is invalid.")
+    if (authority.publication && (!options.verifyPublication || format.hash(options.verifyPublication(authority.sourceMachineId, authority.publication)) !== format.hash(authority.publication))) throw new Error("The context load publication authority is invalid.")
     if (entries.has(admission.requestId)) throw new Error("The context load request ID is ambiguous.")
   }
   const start = () => ready ??= (async () => {
@@ -156,21 +167,24 @@ export const createContextLoadService = (options: {
     } finally { directory.close() }
   })
   const resultReceipt = (result: CreationResult | ReplacementResult, input: ContextLoadInput): ContextLoadReceipt => {
-    if (result.status === "rejected") throw new Error(`Context load ${input.requestId} was refused: ${result.reason}.`)
+    if (result.status === "rejected") throw new ContextLoadRefusedError(`Context load ${input.requestId} was refused: ${result.reason}.`)
     if (result.status === "pending") {
       if (result.error instanceof UnsupportedContextLoad) throw result.error
       const detail = result.error instanceof Error ? result.error.message : result.reason
       throw new ContextLoadPendingError(`Context load ${input.requestId} is pending: ${detail}. Retry the same request ID.`)
     }
-    return { requestId: result.receipt.requestId, contextId: result.receipt.facts.id, sourceDigest: result.receipt.sourceDigest,
-      destinationName: result.receipt.tree.name, activation: { machine: "local", ...result.receipt.activation }, viewStatus: result.receipt.facts.viewStatus }
+    const { receipt } = result, remote = receipt.facts.machine.transport === "ssh"
+    if (remote && (!receipt.activation.machine || receipt.activation.machine === "local" || !receipt.activation.viewStatus)) throw new ContextLoadPendingError("The declared execution host receipt is missing; retry the same request ID.")
+    return { requestId: receipt.requestId, contextId: receipt.facts.id, sourceDigest: receipt.sourceDigest,
+      destinationName: receipt.tree.name, activation: { machine: remote ? receipt.activation.machine! : "local", fingerprint: receipt.activation.fingerprint,
+        revision: receipt.activation.revision }, viewStatus: remote ? receipt.activation.viewStatus! : receipt.facts.viewStatus }
   }
-  const load = async (origin: ContextLoadOrigin, raw: ContextLoadInput, lease?: MutationLease): Promise<ContextLoadReceipt> => {
+  const executeLoad = async (origin: ContextLoadOrigin, raw: ContextLoadInput, lease?: MutationLease, publication?: PublicationRequest, suppliedCapture?: CapturedContextSource): Promise<ContextLoadReceipt> => {
     if (origin.kind !== "user" && origin.kind !== "context") throw new Error("Only the user and trusted context code can load contexts.")
-    if (origin.kind === "context" && (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(origin.contextId) || !lease)) throw new Error("A trusted context load needs its live activation.")
+    if (origin.kind === "context" && (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(origin.contextId) || (!lease && !publication))) throw new Error("A trusted context load needs its live activation.")
     lease?.assertLive()
     const input = decodeTendToolInput("contexts.load", raw) as ContextLoadInput
-    if (input.source.machine !== "local") throw new UnsupportedContextLoad("Remote source loading is not supported by contexts.load yet.")
+    if (input.source.machine !== "local" && !publication) throw new UnsupportedContextLoad("Remote source loading requires its authenticated source daemon.")
     if (input.operation.kind === "create" && Object.keys(input.operation).length !== 1) throw new Error("Context creation takes no replacement expectations.")
     if (input.operation.kind === "replace" && (!Object.hasOwn(input.operation, "expectedContextId") || !Object.hasOwn(input.operation, "expectedSourceDigest"))) {
       throw new Error("Context replacement requires expectedContextId and expectedSourceDigest.")
@@ -189,6 +203,8 @@ export const createContextLoadService = (options: {
       let entry = entries.get(input.requestId)
       if (entry) {
         const prior = entry.summary.admission
+        if (format.hash(prior.authority.publication ?? null) !== format.hash(publication ?? null)) throw new Error("The context load request ID was already admitted with different input.")
+        if (!publication && format.hash(prior.input.source.expectedManifest ?? null) !== format.hash(input.source.expectedManifest ?? null)) throw new Error("The context load request ID was already admitted with different input.")
         if (origin.kind === "context" && prior.authority.originScope !== origin.contextId) throw new Error("The context load request belongs to another context or the user.")
         if (prior.input.source.machineId !== input.source.machine || prior.input.source.directory !== input.source.directory || prior.input.destinationName !== input.destinationName || format.hash(prior.input.operation) !== format.hash(operation)) throw new Error("The context load request ID was already admitted with different input.")
         try { await entry.journal.reconcile() }
@@ -201,14 +217,17 @@ export const createContextLoadService = (options: {
           const preflight = await options.hosting.preflightReplacement({ directoryName: input.destinationName,
             expectedContextId: operation.expectedContextId, expectedSourceDigest: operation.expectedSourceDigest,
             expectedParentIdentity: destinationIdentity!, filesystem })
-          if (preflight.status === "rejected") throw new Error(`Context load ${input.requestId} was refused: ${preflight.reason}.`)
+          if (preflight.status === "rejected") throw new ContextLoadRefusedError(`Context load ${input.requestId} was refused: ${preflight.reason}.`)
           assertOpen(); lease?.assertLive()
         }
-        const source = await capture(input.source.directory)
+        const source = publication
+          ? validatePublicationCapture(publication, suppliedCapture ?? (() => { throw new ContextLoadPendingError("The publication capture is needed before admission; retry the same request ID.") })())
+          : await capture(input.source.directory)
         assertOpen(); lease?.assertLive()
         const authority = format.authority({ scopeId: folder, originScope: origin.kind === "user" ? null : origin.contextId,
-          sourceMachineId: "local", sourceRoot: input.source.directory, destinationRoot: { directory: contextsRoot, identity: destinationIdentity }, allowedOperations: [operation.kind] })
-        const normalized = format.input({ source: { machineId: "local", directory: input.source.directory }, destinationName: input.destinationName, sourceDigest: source.sourceDigest, operation }, authority)
+          sourceMachineId: input.source.machine, sourceRoot: input.source.directory, destinationRoot: { directory: contextsRoot, identity: destinationIdentity }, allowedOperations: [operation.kind], ...(publication === undefined ? {} : { publication }) })
+        const normalized = format.input({ source: { machineId: input.source.machine, directory: input.source.directory,
+          ...(!publication && input.source.expectedManifest ? { expectedManifest: input.source.expectedManifest } : {}) }, destinationName: input.destinationName, sourceDigest: source.sourceDigest, operation }, authority)
         const admitted = format.admission({ version: 1, authority, requestId: input.requestId, input: normalized, inputDigest: format.hash(normalized), capture: source })
         const { capture: _, ...admission } = admitted
         const summary = { admission, encodedBytes: Buffer.byteLength(JSON.stringify(admitted)), decodedBytes: source.manifest.files.reduce((sum, file) => sum + file.byteLength, 0) }
@@ -246,7 +265,14 @@ export const createContextLoadService = (options: {
     try { return await run } finally { active = undefined }
   }
   return {
-    load,
+    load: (origin: ContextLoadOrigin, input: ContextLoadInput, lease?: MutationLease) => executeLoad(origin, input, lease),
+    loadPublication: async (peerMachineId: string, raw: unknown, capture?: CapturedContextSource): Promise<ContextLoadReceipt> => {
+      if (!options.verifyPublication) throw new Error("Publication authority is unavailable.")
+      const publication = options.verifyPublication(peerMachineId, raw)
+      const receipt = await executeLoad({ kind: "context", contextId: publication.grant.contextId },
+        { ...publication.input, requestId: `publication-${publication.key}` }, undefined, publication, capture)
+      return { ...receipt, requestId: publication.input.requestId }
+    },
     stop,
     restoreReservations: async () => { assertOpen(); await start(); for (const { journal } of entries.values()) { assertOpen(); await journal.restoreReservations() } },
   }

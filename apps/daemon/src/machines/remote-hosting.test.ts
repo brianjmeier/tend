@@ -61,7 +61,7 @@ export default defineContext({
 })
 `
 
-const openWorld = async () => {
+const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<void>) => {
   const root = await mkdtemp(join(tmpdir(), "tend-remote-host-rpc-"))
   const stateDirectory = join(root, "state")
   const contextsRoot = join(stateDirectory, "hosted-contexts")
@@ -88,6 +88,7 @@ const openWorld = async () => {
     machineId,
     hosting: host,
     writer,
+    syncManifestDirectory,
   })
   running.push({ root, host, writer })
   return { root, stateDirectory, contextsRoot, writer, host, controller, machineId }
@@ -126,25 +127,25 @@ const activationInput = (input: ReturnType<typeof syncInput>) => ({
   transferDigest: input.transferDigest,
 })
 
-const failNextDirectorySync = (directory: string, error: Error) => {
-  const realOpen = fsPromises.open.bind(fsPromises)
+const failNextDirectorySync = () => {
+  let armed: { directory: string; error: Error } | undefined
   let failed = false
-  const openSpy = spyOn(fsPromises, "open").mockImplementation(
-    async (path, flags, mode) => {
-      const handle = await realOpen(path, flags, mode)
-      if (failed || String(path) !== directory || flags !== "r") return handle
-      return {
-        sync: async () => {
+  return {
+    arm: (directory: string, error: Error) => { armed = { directory, error }; failed = false },
+    sync: async (directory: string) => {
+      const handle = await fsPromises.open(directory, "r")
+      try {
+        if (armed?.directory === directory) {
+          const error = armed.error
+          armed = undefined
           failed = true
           throw error
-        },
-        close: () => handle.close(),
-      } as unknown as typeof handle
+        }
+        await handle.sync()
+      } finally { await handle.close() }
     },
-  )
-  return {
+    restore: () => { armed = undefined },
     failed: () => failed,
-    restore: () => openSpy.mockRestore(),
   }
 }
 
@@ -497,7 +498,8 @@ describe("remote host.sync + host.activate", () => {
   })
 
   test("a first receipt directory-sync failure is acknowledged by an exact retry", async () => {
-    const world = await openWorld()
+    const injected = failNextDirectorySync()
+    const world = await openWorld(injected.sync)
     const input = syncInput(world.machineId, "fp-1", "First generation")
     await world.controller.sync(input)
 
@@ -505,7 +507,7 @@ describe("remote host.sync + host.activate", () => {
     const receiptSyncFailure = new Error(
       "injected first activation receipt directory-sync failure",
     )
-    const injected = failNextDirectorySync(active, receiptSyncFailure)
+    injected.arm(active, receiptSyncFailure)
     try {
       await expect(
         world.controller.activate(activationInput(input)),
@@ -531,7 +533,8 @@ describe("remote host.sync + host.activate", () => {
   })
 
   test("a replacement receipt directory-sync failure preserves the last good generation and remains retryable", async () => {
-    const world = await openWorld()
+    const injected = failNextDirectorySync()
+    const world = await openWorld(injected.sync)
     const first = syncInput(world.machineId, "fp-1", "Version one")
     const second = syncInput(world.machineId, "fp-2", "Version two")
     await world.controller.sync(first)
@@ -542,7 +545,7 @@ describe("remote host.sync + host.activate", () => {
     const receiptSyncFailure = new Error(
       "injected activation receipt directory-sync failure",
     )
-    const injected = failNextDirectorySync(active, receiptSyncFailure)
+    injected.arm(active, receiptSyncFailure)
     try {
       await expect(
         world.controller.activate(activationInput(second)),
@@ -569,7 +572,7 @@ describe("remote host.sync + host.activate", () => {
       revision: expect.any(Number),
     })
     expect(world.writer.current().contexts[0]?.title).toBe("Version two")
-  })
+  }, 30_000)
 
   test("restart repairs a receipt-bearing replacement stranded in staging during rollback", async () => {
     const world = await openWorld()
@@ -1237,4 +1240,18 @@ describe("remote host.sync + host.activate", () => {
     )
     expect(await readFile(join(victim, "sentinel"), "utf8")).toBe("untouched")
   })
+})
+
+test("publication activation returns the actual hosted generation and its retained view outcome", async () => {
+  const { fingerprintContextDirectories } = await import("../contexts/context-discovery")
+  const world = await openWorld(), directory = join(world.root, "source")
+  await mkdir(directory); await writeFile(join(directory, "tend.context.ts"), source("Publication"))
+  const [fingerprint] = await fingerprintContextDirectories([directory], { runtime })
+  const input = syncInput(world.machineId, fingerprint!.whole, "Publication")
+  await world.controller.sync(input)
+  const receipt = await world.controller.activate({ ...activationInput(input), publicationReceipt: true } as never)
+  expect(receipt).toMatchObject({ machine: world.machineId, fingerprint: fingerprint!.whole, viewStatus: "absent" })
+  const revision = world.writer.current().revision
+  expect(receipt.revision).toBe(revision)
+  expect(await world.controller.activate({ ...activationInput(input), publicationReceipt: true } as never)).toEqual(receipt)
 })

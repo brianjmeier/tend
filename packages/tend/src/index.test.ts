@@ -40,6 +40,19 @@ test("the context-load catalogue validates the expected replacement identity", (
   }
 })
 
+test("remote context loading requires the intended manifest and preserves local input compatibility", () => {
+  const localInput = { requestId: "create", source: { machine: "local", directory: "/authoring" }, destinationName: "new-child", operation: { kind: "create" } }
+  const remoteInput = { ...localInput, source: { ...localInput.source, machine: "brian@devbox" } }
+  const expectedManifest = { version: 1, files: [{ path: "tend.context.ts", byteLength: 18, sha256: "a".repeat(64) }] }
+  expect(decodeTendToolInput("contexts.load", localInput)).toEqual(localInput)
+  expect(() => decodeTendToolInput("contexts.load", remoteInput)).toThrow("expectedManifest")
+  const intended = { ...remoteInput, source: { ...remoteInput.source, expectedManifest } }
+  expect(decodeTendToolInput("contexts.load", intended)).toEqual(intended)
+  expect(() => decodeTendToolInput("contexts.load", { ...intended, source: { ...intended.source, ownerId: "claimed" } })).toThrow()
+  expect(() => decodeTendToolInput("contexts.load", { ...intended, source: { ...intended.source,
+    expectedManifest: { ...expectedManifest, files: [{ ...expectedManifest.files[0], sha256: "malformed" }] } } })).toThrow()
+})
+
 const managedWork: ManagedWork<number> = {
   result: Promise.resolve(1),
   teardown: () => {},

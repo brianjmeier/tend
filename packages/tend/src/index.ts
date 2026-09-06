@@ -234,10 +234,15 @@ export type ConversationAgentInfoAnswer = {
   stats: unknown
 }
 
+export type ContextLoadManifest = {
+  readonly version: 1
+  readonly files: readonly { readonly path: string; readonly byteLength: number; readonly sha256: string }[]
+}
+
 export type ContextLoadInput = {
   /** Stable operation identity; reuse it to recover the original captured source. */
   requestId: string
-  source: { machine: string; directory: string }
+  source: { machine: string; directory: string; /** Required for remote source: describes the author's intended bytes. */ expectedManifest?: ContextLoadManifest }
   destinationName: string
   /** Replacement requires the expected canonical source identity and digest. */
   operation: { kind: "create" } | { kind: "replace"; expectedContextId: string; expectedSourceDigest: string }
@@ -1015,7 +1020,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "contexts.load",
     kind: "verb",
-    description: "Publish a local context source directory under an explicit destination name and activate it. Replacement requires the expected canonical context ID and source digest. Reuse requestId for recovery. Remote loading currently refuses.",
+    description: "Publish a context source directory under an explicit destination name and activate its declared machine. Remote source requires source.expectedManifest describing the intended bytes. Replacement requires the expected canonical context ID and source digest. Reuse requestId for recovery.",
     input: {
       type: "object", additionalProperties: false,
       required: ["requestId", "source", "destinationName", "operation"],
@@ -1023,6 +1028,12 @@ export const TEND_TOOL_DEFINITIONS = [
         requestId: { type: "string", minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9_-]+$" },
         source: { type: "object", additionalProperties: false, required: ["machine", "directory"], properties: {
           machine: { type: "string", minLength: 1, maxLength: 512 }, directory: { type: "string", minLength: 1, maxLength: 4096 },
+          expectedManifest: { type: "object", additionalProperties: false, required: ["version", "files"], properties: {
+            version: { type: "number", enum: [1] },
+            files: { type: "array", items: { type: "object", additionalProperties: false, required: ["path", "byteLength", "sha256"], properties: {
+              path: { type: "string", minLength: 1, maxLength: 4096 }, byteLength: { type: "number" }, sha256: { type: "string", pattern: "^[0-9a-f]{64}$" },
+            } } },
+          } },
         } },
         destinationName: { type: "string", minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9_-][A-Za-z0-9_.-]*$" },
         operation: { type: "object", additionalProperties: false, required: ["kind"], properties: {
@@ -1099,8 +1110,14 @@ export const decodeTendToolInput = (
   name: TendToolName,
   input: unknown,
   omit: readonly string[] = [],
-): Record<string, unknown> =>
-  decodeToolInput(tendToolInputSchema(name, omit), input, name)
+): Record<string, unknown> => {
+  const decoded = decodeToolInput(tendToolInputSchema(name, omit), input, name)
+  if (name === "contexts.load") {
+    const source = decoded.source as Record<string, unknown>
+    if (source.machine !== "local" && source.expectedManifest === undefined) throw new Error("Remote context source requires source.expectedManifest describing the intended bytes.")
+  }
+  return decoded
+}
 
 /**
  * The board's glance at a conversation, as a context reads it on its own

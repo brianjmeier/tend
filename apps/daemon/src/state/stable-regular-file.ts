@@ -12,7 +12,7 @@ export const readStableRegularFile = async (options: {
 }): Promise<Uint8Array<ArrayBuffer>> => {
   let handle: Awaited<ReturnType<typeof open>> | undefined
   try {
-    handle = await open(options.path, constants.O_RDONLY | constants.O_NOFOLLOW)
+    handle = await open(options.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
     const before = await handle.stat()
     if (
       !before.isFile() ||

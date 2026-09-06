@@ -297,7 +297,6 @@ export const openContextSourceJournal = async (options: {
         if (staged.status === "pending") return staged
       }
       let progress: format.Progress = entry.progress!
-      if (progress.facts.machine.transport !== "local") return { status: "pending", reason: "conflict", error: new Error("Only local canonical creation is supported.") }
       const base: format.ProgressBase = { version: 1, requestKey: key, inputDigest: admitted.inputDigest, facts: progress.facts }
       if (entry.accepted) return complete(key, entry, base, entry.accepted)
       const capture = await loadCapture(key, entry)
@@ -436,7 +435,7 @@ export const openContextSourceJournal = async (options: {
         if (staged.status === "pending") return staged
       }
       let progress: format.Progress = entry.progress!
-      if (progress.facts.machine.transport !== "local" || progress.facts.viewStatus === "failed") return { status: "pending", reason: "conflict", error: new Error("Replacement requires a passing local generation.") }
+      if (progress.facts.viewStatus === "failed") return { status: "pending", reason: "conflict", error: new Error("Replacement requires a passing generation.") }
       const capture = await loadCapture(key, entry)
       let prepared: Prepared
       try { prepared = entry.prepared ??= await prepareCapture(capture) }
@@ -499,7 +498,7 @@ export const openContextSourceJournal = async (options: {
         }
       }
       entry.hostUncertain = true
-      let activation: { fingerprint: string; revision: number } | undefined, hostError: unknown, failed = false
+      let activation: format.CreatedReceipt["activation"] | undefined, hostError: unknown, failed = false
       try {
         const result = await options.hosting.installPreparedReplacement({ directoryName: admitted.input.destinationName,
           source: capture, filesystem, expectedParentIdentity: authority.destinationRoot.identity, reservation, requestKey: key,

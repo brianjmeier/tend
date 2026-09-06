@@ -21,6 +21,7 @@ import { join } from "node:path"
 import { Effect, Queue } from "effect"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 
+import { decodePublicationProvision, type PublicationProvision } from "./remote-source-publication-protocol"
 import type { ContextHost } from "../contexts/context-hosting"
 import { digestContextTransferBytes } from "../contexts/context-transfer"
 import type { StateWriter } from "../state/state-writer"
@@ -46,6 +47,8 @@ export type HostSyncInput = HostSyncIdentity &
   )
 
 export type HostActivateInput = {
+  readonly publication?: PublicationProvision
+  readonly publicationReceipt?: true
   readonly machineId: string
   readonly contextId: string
   readonly fingerprint: string
@@ -53,6 +56,8 @@ export type HostActivateInput = {
 }
 
 export type HostActivationReceipt = {
+  readonly machine?: string
+  readonly viewStatus?: "absent" | "built" | "failed"
   readonly fingerprint: string
   readonly transferDigest: string
   readonly revision: number
@@ -78,6 +83,7 @@ type HostManifest = {
   readonly transferDigest: string
   readonly removed?: true
   readonly activatedRevision?: number
+  readonly activatedViewStatus?: "absent" | "built" | "failed"
 }
 
 const MANIFEST = ".tend-host.json"
@@ -200,9 +206,10 @@ const syncDirectory = async (path: string): Promise<void> => {
   }
 }
 
-const writeManifestAtomically = async (
+const persistManifest = async (
   directory: string,
   manifest: HostManifest,
+  syncManifestDirectory: (directory: string) => Promise<void> = syncDirectory,
 ): Promise<void> => {
   const incoming = join(
     directory,
@@ -220,7 +227,7 @@ const writeManifestAtomically = async (
   await handle.close()
   try {
     await rename(incoming, join(directory, MANIFEST))
-    await syncDirectory(directory)
+    await syncManifestDirectory(directory)
   } catch (error) {
     await rm(incoming, { force: true }).catch(() => undefined)
     throw error
@@ -310,6 +317,7 @@ const decodeManifest = (value: unknown): HostManifest => {
           "transferDigest",
           "removed",
           "activatedRevision",
+          "activatedViewStatus",
         ].includes(key),
     ) ||
     record.version !== 1 ||
@@ -319,6 +327,7 @@ const decodeManifest = (value: unknown): HostManifest => {
     typeof record.transferDigest !== "string" ||
     !transferDigestValue.test(record.transferDigest) ||
     (record.removed !== undefined && record.removed !== true) ||
+    (record.activatedViewStatus !== undefined && !["absent", "built", "failed"].includes(record.activatedViewStatus as string)) ||
     (record.activatedRevision !== undefined &&
       (!Number.isSafeInteger(record.activatedRevision) ||
         (record.activatedRevision as number) < 0))
@@ -369,7 +378,11 @@ export const startRemoteHostingController = (options: {
   hosting: ContextHost
   writer: StateWriter
   uid?: number
+  syncManifestDirectory?: (directory: string) => Promise<void>
+  acceptPublication?: (provision: PublicationProvision, expected: HostActivateInput) => Promise<void>
 }): RemoteHostingController => {
+  const writeManifestAtomically = (directory: string, manifest: HostManifest) =>
+    persistManifest(directory, manifest, options.syncManifestDirectory)
   const uid = options.uid ?? process.getuid?.() ?? 0
   const stagingRoot = join(options.stateDirectory, "hosted-staging")
   type Request = { execute(): Promise<void> } | "stop"
@@ -920,6 +933,19 @@ export const startRemoteHostingController = (options: {
       }
     })
 
+  const publicationProof = (input: HostActivateInput, manifest: HostManifest): HostActivationReceipt => {
+    const receipt = { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: manifest.activatedRevision! }
+    if (input.publicationReceipt !== true) return receipt
+    const actual = options.hosting.publicationGeneration(input.contextId)
+    if (!actual || actual.fingerprint !== input.fingerprint || manifest.activatedViewStatus === undefined) throw new Error("The actual publication activation receipt is unavailable.")
+    return { ...receipt, machine: options.machineId, viewStatus: manifest.activatedViewStatus }
+  }
+  const acceptPublication = async (input: HostActivateInput) => {
+    if (input.publication === undefined) return
+    if (!options.acceptPublication) throw refused()
+    await options.acceptPublication(decodePublicationProvision(input.publication), input)
+  }
+
   const activate = (input: HostActivateInput): Promise<HostActivationReceipt> =>
     serialized(async () => {
       decodeIdentity(input, options.machineId)
@@ -937,11 +963,8 @@ export const startRemoteHostingController = (options: {
           : options.hosting.declaredFacts(input.contextId)?.machine ===
             input.machineId)
       ) {
-        return {
-          fingerprint: input.fingerprint,
-          transferDigest: input.transferDigest,
-          revision: activeManifest.activatedRevision,
-        }
+        await acceptPublication(input)
+        return publicationProof(input, activeManifest)
       }
       let stagedManifest = await readManifest(staged, uid)
       if (
@@ -953,6 +976,7 @@ export const startRemoteHostingController = (options: {
       ) {
         throw new Error("The requested context fingerprint has not been synced.")
       }
+      await acceptPublication(input)
       const retryableManifest = withoutActivationReceipt(stagedManifest)
 
       const previous = join(stagingRoot, `.previous-${crypto.randomUUID()}`)
@@ -1026,14 +1050,14 @@ export const startRemoteHostingController = (options: {
           transferDigest: input.transferDigest,
           revision: options.writer.current().revision,
         }
-        await writeManifestAtomically(active, {
-          ...stagedManifest,
-          activatedRevision: receipt.revision,
-        } satisfies HostManifest)
+        const actual = options.hosting.publicationGeneration(input.contextId)
+        const completed: HostManifest = { ...stagedManifest, activatedRevision: receipt.revision,
+          ...(actual?.fingerprint === input.fingerprint ? { activatedViewStatus: actual.viewStatus } : {}) }
+        await writeManifestAtomically(active, completed)
         if (hadPrevious) {
           await removeGeneration(previous, stagingRoot)
         }
-        return receipt
+        return publicationProof(input, completed)
       } catch (error) {
         const rollbackFailures: unknown[] = []
         const inspectRollbackDirectory = async (

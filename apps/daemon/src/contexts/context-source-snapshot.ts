@@ -18,7 +18,7 @@ export type CapturedContextSource = {
 const maximumFiles = 4_096
 const maximumBytes = 64 * 1024 * 1024
 const invalid = (): never => { throw new Error("The context source manifest is invalid or exceeds its 4,096-file / 64 MiB limit.") }
-const decodeManifest = (input: unknown): ContextSourceManifest => {
+export const decodeContextSourceManifest = (input: unknown): ContextSourceManifest => {
   if (!input || typeof input !== "object" || !("version" in input) || input.version !== 1 || !("files" in input) || !Array.isArray(input.files) || input.files.length > maximumFiles) return invalid()
   const files: ContextSourceManifest["files"][number][] = []
   const paths = new Set<string>()
@@ -72,7 +72,7 @@ export const createContextSourceManifest = (
     if (total > maximumBytes) invalid()
     return { path: file.path, byteLength: file.bytes.byteLength, sha256: new Bun.CryptoHasher("sha256").update(file.bytes).digest("hex") }
   })
-  return decodeManifest({ version: 1, files: entries })
+  return decodeContextSourceManifest({ version: 1, files: entries })
 }
 
 export const captureContextSource = (
@@ -80,7 +80,7 @@ export const captureContextSource = (
   directory: ContextSourceDirectory,
   expected: unknown,
 ): CapturedContextSource => {
-  const manifest = decodeManifest(expected)
+  const manifest = decodeContextSourceManifest(expected)
   const files = manifest.files.map(file => {
     const bytes = filesystem.readFile(directory, file.path, file.byteLength)
     if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== file.sha256) {
@@ -95,7 +95,7 @@ export const captureContextSource = (
 export const decodeCapturedContextSource = (input: unknown): CapturedContextSource => {
   const refuse = (): never => { throw new Error("The captured source bytes or digest are invalid.") }
   if (!input || typeof input !== "object" || !("manifest" in input) || !("files" in input) || !Array.isArray(input.files) || !("sourceDigest" in input) || typeof input.sourceDigest !== "string" || !/^[0-9a-f]{64}$/.test(input.sourceDigest)) return refuse()
-  const manifest = decodeManifest(input.manifest)
+  const manifest = decodeContextSourceManifest(input.manifest)
   if (input.files.length !== manifest.files.length) return refuse()
   const entries = new Map<string, string>()
   for (const file of input.files) {

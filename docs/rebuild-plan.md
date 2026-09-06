@@ -236,16 +236,19 @@ the canvas or cross the wire.
 **Context loading** (approved 2026-09-05). `tend.contexts.load` is a
 catalogued write available to the user and trusted context code; direct agent
 tools omit it. An authored action may expose it under that action's ordinary
-authority. Its input is `{ requestId, source: { machine, directory },
+authority. Its input is `{ requestId, source: { machine, directory, expectedManifest? },
 destinationName, operation }`. The operation is `{ kind: "create" }` or
 `{ kind: "replace", expectedContextId, expectedSourceDigest }`. The current
-bounded implementation accepts canonical absolute local source directories and
+bounded implementation accepts canonical absolute source directories and
 creates or replaces one directory under the configuration owner's contexts root.
 Replacement requires the expected canonical context identity and source digest;
 the new declaration may return a different identity, while historical sessions
 keep their existing identity and resource facts. An identical active generation
-keeps its running resources. Remote source and SSH execution explicitly refuse;
-their approved broader contract remains CB-02 work.
+keeps its running resources. A trusted action on a remote daemon can publish
+captured source through that daemon's existing managed connection. It names the
+canonical source machine and supplies an `expectedManifest` containing intended
+file paths, byte lengths and SHA-256 hashes, formed before writing those files.
+Direct user calls cannot impersonate this authenticated remote-origin path.
 
 The daemon captures and retains source bytes before publication, checks the
 canonical destination and context identity through hosting, and returns
@@ -254,7 +257,7 @@ fingerprint, revision }, viewStatus }` only after the activation receipt is
 durable. `viewStatus` is `absent`, `built`, or `failed`; it does not attest to
 mounting a view in a client. A failed replacement build or view preserves the
 previous working activation. Fresh replacement expectations are checked through
-hosting before capturing source or admitting a request; an unadmitted request ID
+hosting before local capture or canonical admission; an unadmitted request ID
 can be corrected. A
 proven refusal after admission is retained before releasing its reservation,
 while uncertain publication keeps its recovery barrier. A pending infrastructure
@@ -263,18 +266,36 @@ original admission before reading source again, including across daemon restart.
 Changed inputs and
 another context's request ID refuse; replacement retries bind both expected-old
 fields. Completed retries return their historical receipt even after a later
-replacement. The user can recover any admission. An
+replacement. The user can recover local admissions; the authenticated relay
+recovers remote-origin admissions under their retained generation binding. An
 activation lease is required before admission, after which the daemon owns the
 operation independently of its originating context's retirement.
 
-The journal is the only durable admission inventory. One daemon admits at most
+The configuration daemon provisions a private binding to the remote peer,
+originating context and active generation through ordinary hosting activation.
+Remote custody retains the requested bytes while the configuration daemon is
+offline. Its runtime-owned relay pulls through the existing managed channel,
+admits into the same canonical journal, publishes under the configured root and
+uses ordinary hosting for local or SSH execution. The receipt carries the actual
+execution machine's fingerprint, revision and view outcome. Remote-to-local
+replacement confirms retirement while retaining recovery custody in the existing
+remote ownership ledger; local-to-remote replacement retires the local activation
+before remote activation. No reverse SSH, renderer, per-call transport process or
+second authoritative context-source registry is involved. A terminal result is
+durable at the origin before its captured payload is released.
+
+The canonical journal is the only canonical admission inventory. One daemon admits at most
 64 retained requests, 256 MiB of decoded source and 384 MiB of admission JSON
-across all source scopes; capacity refuses new work without eviction. One load
+across all source scopes; capacity refuses new work without eviction. Remote
+custody has its own 64-request, 256 MiB decoded and 384 MiB encoded bounds. The
+private authority file holds at most 256 issued and 256 received bindings. One load
 runs at a time; concurrent calls retry. Boot restores canonical publication
-reservations before discovery can activate an interrupted operation. This local
-slice does not establish a coordinated multi-file authoring snapshot while
-another writer edits the source, remote publication, or the full
-worker-created-context scenario.
+reservations before discovery can activate an interrupted operation. Remote
+capture verifies and retains the exact manifest bytes; an explicitly supplied
+local manifest is also checked and retained as immutable request input. The isolated two-process
+proof establishes the round trip and replacement/restart behavior, but does not
+establish actual Linux SSH packaging, worker move/spawn continuation or the full
+client scenario.
 
 **A draw is yours end to end.** Rendering is user code: your
 `tend.view.tsx` is plain React with full liberty over the region — any

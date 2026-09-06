@@ -272,6 +272,27 @@ const installWorld = async (files: Record<string, string> = sourceFiles, machine
     failNextWrite: (failure: typeof writeFailure) => { writeFailure = failure } }
 }
 type InstallWorld = Awaited<ReturnType<typeof installWorld>>
+
+test("prepared SSH creation publishes canonical bytes and requires the declared host's actual receipt", async () => {
+  const events: string[] = []
+  let sourceDirectory = "", contextId = "", fingerprint = ""
+  const remote: RemoteContextDelegate = { ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    syncContext: async input => { events.push("sync"); sourceDirectory = input.directory; contextId = input.contextId; fingerprint = input.fingerprint;
+      expect(await readFile(join(input.directory, "facts.json"), "utf8")).toBe(sourceFiles["facts.json"]) },
+    publicationReceipt: async (id, version, key) => { expect([id, version]).toEqual([contextId, fingerprint]); expect(key).toMatch(/^publication-/); events.push("receipt");
+      return { fingerprint, revision: 83, machine: "brian@dev.internal", viewStatus: "failed" } },
+    removeContext: async () => true, releaseContext: async () => {}, setReloadFailure() {}, setCollision() {}, reconcileSources: async () => {},
+  }
+  const files = { ...sourceFiles, "tend.context.ts": controller.replace("defineContext, local", "defineContext, ssh").replace("local({ terminal })", 'ssh({ host: "dev-brian", terminal })') }
+  const setup = await installWorld(files, "local", remote)
+  const owner = setup.host.createSourcePublicationOwner()
+  const handle = await setup.host.reserveSourcePublication(owner, { requestKey: "a".repeat(64), directoryName: "destination", contextId: "generation", parentIdentity: setup.input.expectedParentIdentity })
+  const receipt = await setup.host.installPreparedCreate({ ...setup.input, reservation: { owner, handle } })
+  expect(sourceDirectory).toBe(setup.paths.canonical)
+  expect(events).toEqual(["sync", "receipt"])
+  expect(receipt).toEqual({ fingerprint, revision: 83, machine: "brian@dev.internal", viewStatus: "failed" })
+  await expect(setup.host.invokeAction("generation", "version", {})).rejects.toThrow()
+}, 30_000)
 /** A create whose publication parks until the test releases it. */
 const heldInstall = (setup: InstallWorld) => {
   const entered = Promise.withResolvers<void>(), released = Promise.withResolvers<void>()

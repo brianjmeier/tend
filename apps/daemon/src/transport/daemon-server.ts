@@ -181,6 +181,10 @@ export const startDaemonServer = async (options: {
    *  Omit it to preserve the same projection on both arms. */
   gatewaySnapshots?: SnapshotSource
   procedures: Record<string, Procedure>
+  /** Private managed-channel custody, outside the SDK and invocation ledger. */
+  publicationRpc?: (method: "list" | "read" | "settle", credential: string, input: unknown) => Promise<unknown>
+  /** Own one publication-body deadline and return its timer cancellation. */
+  schedulePublicationBodyTimeout?: (expired: () => void, milliseconds: number) => () => void
   /** PTY process seam; production uses the daemon's Bun terminal runtime. */
   attachmentBackend?: AttachmentBackend
   views?: ViewStore
@@ -907,6 +911,43 @@ export const startDaemonServer = async (options: {
     name: string,
     phone?: PairedPhone,
   ): Promise<Response> => {
+    const publication = /^source-publications\.(list|read|settle)$/.exec(name)
+    if (publication) {
+      const credential = /^Tend-Publication ([0-9a-f]{64})$/.exec(request.headers.get("authorization") ?? "")?.[1]
+      if (phone !== undefined || credential === undefined || options.publicationRpc === undefined) return errorResponse("Source publication ownership is required.")
+      const reader = request.body?.getReader()
+      if (!reader) return errorResponse("A source publication request body is required.")
+      const chunks: Uint8Array[] = []; let size = 0
+      let timedOut = false, invalid = false
+      let cancellation: Promise<boolean> | undefined
+      const cancelBody = () => cancellation ??= reader.cancel().then(() => true, () => false)
+      const expire = () => { timedOut = true; void cancelBody() }
+      const cancelTimeout = options.schedulePublicationBodyTimeout
+        ? options.schedulePublicationBodyTimeout(expire, 5_000)
+        : (() => { const timeout = setTimeout(expire, 5_000); return () => clearTimeout(timeout) })()
+      let input: unknown
+      try {
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          size += value.byteLength
+          if (size > 16 * 1024) throw new Error("The source publication request exceeds its bound.")
+          chunks.push(value)
+        }
+        if (timedOut) throw new Error("The source publication request timed out.")
+        input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size)))
+      } catch {
+        invalid = true; cancelBody()
+      } finally {
+        cancelTimeout()
+        const cancelled = await cancellation
+        reader.releaseLock()
+        if (cancelled === false) return infrastructureResponse()
+      }
+      if (invalid || timedOut) return errorResponse("The source publication request is invalid or exceeds its bound.")
+      try { return Response.json(await options.publicationRpc(publication[1] as "list" | "read" | "settle", credential, input)) }
+      catch (error) { return errorResponse(speakable(error)) }
+    }
     let body: unknown
     try {
       body = await request.json()
@@ -1054,6 +1095,7 @@ export const startDaemonServer = async (options: {
     }
     if (request.method === "POST" && pathname.startsWith("/v1/rpc/")) {
       const name = pathname.slice("/v1/rpc/".length)
+      if (arm !== "socket" && name.startsWith("source-publications.")) return errorResponse("Source publication belongs to the private managed channel.")
       return admitRpc(request, name, phone)
     }
     return new Response(null, { status: 404 })

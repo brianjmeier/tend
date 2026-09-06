@@ -871,3 +871,10 @@ describe("the board read", () => {
     await runtime.dispose(); await writer.close()
   })
 })
+
+test("an authored action's pending context publication remains infrastructure-pending", async () => {
+  const { ContextLoadPendingError } = await import("../contexts/context-load")
+  const { ProcedureInfrastructureFailure } = await import("./daemon-server")
+  const resolve = makeActionProcedureResolver(async () => { throw new ContextLoadPendingError("publication pending") })
+  await expect(resolve("actions.author.publish")!({})).rejects.toBeInstanceOf(ProcedureInfrastructureFailure)
+})

@@ -41,6 +41,7 @@ import type { AttachCommand } from "../../../../packages/tend/src/index"
 import { hasExactKeys, isRecord, TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
 import { createRemoteContextOwnership } from "./remote-context-ownership"
+import type { PublicationProvision } from "./remote-source-publication-protocol"
 import type {
   HostedContext,
   RemoteActivationGeneration,
@@ -341,6 +342,9 @@ export type RemoteContextCoordinator = {
   ownershipForSource(directoryName: string):
     | { readonly contextId: string }
     | undefined
+  publicationOwnershipForSource(directoryName: string): { contextId: string; sourceDirectory: string; machineId: string; fingerprint: string } | undefined
+  /** Confirm remote retirement while retaining the existing ledger's recovery custody. */
+  retirePublication(contextId: string): Promise<void>
   ownershipClaims(): readonly {
     readonly contextId: string
     readonly sourceName: string
@@ -372,6 +376,9 @@ export type RemoteContextCoordinator = {
     expectedFingerprint: string,
     retainedInvocationId?: string,
   ): Promise<{ fingerprint: string; revision: number }>
+  publicationReceipt(contextId: string, fingerprint: string, invocationId: string): Promise<{
+    fingerprint: string; revision: number; machine: string; viewStatus: "absent" | "built" | "failed"
+  }>
   clientForContext(contextId: string): DaemonChannelClient | undefined
   clientForMachine(machineId: string): DaemonChannelClient | undefined
   machineForContext(contextId: string): string | undefined
@@ -439,6 +446,7 @@ export const createRemoteContextCoordinator = (options: {
   ) => Promise<ContextTransferSnapshot>
   readonly collectFiles?: (directory: string) => Promise<ContextTransferFile[]>
   readonly stateDirectory?: string
+  readonly issuePublication?: (machineId: string, contextId: string, generation: string) => Promise<PublicationProvision>
   readonly openOwnershipLedger?: typeof openRemoteOwnershipLedger
   readonly sleep?: (
     milliseconds: number,
@@ -716,7 +724,7 @@ export const createRemoteContextCoordinator = (options: {
       .update(`removed\0${contextId}\0${fingerprint}`)
       .digest("hex")
 
-  const retireContext = async (contextId: string, signal: AbortSignal): Promise<boolean> => {
+  const retireContext = async (contextId: string, signal: AbortSignal, retain = false): Promise<boolean> => {
     if (stopped) return false
     const declaration = ownership.get(contextId)
     const retained = ownership.suspended(contextId)
@@ -769,6 +777,18 @@ export const createRemoteContextCoordinator = (options: {
       ownership.recordRetirement(generation)
     }
     if (stopped || !current()) return false
+    if (retain) {
+      if (declaration !== undefined) {
+        const suspended = await ownership.suspend(contextId)
+        if (stopped || suspended !== declaration) return false
+        contexts.delete(contextId)
+        suspended.snapshots.suspendContext(contextId)
+        pruneViewSources(managed.machine.id, contextId)
+        const retained = ownership.suspended(contextId)
+        if (retained) ownership.recordRetirement(retained)
+      }
+      return true
+    }
     if (declaration !== undefined) return ownership.forget(contextId, declaration)
     const forgotten = await ownership.forgetSuspended(contextId, retained!)
     if (forgotten) pruneViewSources(managed.machine.id, contextId)
@@ -792,6 +812,16 @@ export const createRemoteContextCoordinator = (options: {
       return declaration === undefined
         ? undefined
         : { contextId: declaration.contextId }
+    },
+    publicationOwnershipForSource: directoryName => {
+      const active = ownership.forSourceName(directoryName), retained = ownership.suspendedForSourceName(directoryName)
+      return active ? { contextId: active.contextId, sourceDirectory: active.directory, machineId: active.machine.id, fingerprint: active.fingerprint }
+        : retained ? { contextId: retained.contextId, sourceDirectory: retained.sourceDirectory, machineId: retained.machineId, fingerprint: retained.fingerprint } : undefined
+    },
+    retirePublication: contextId => {
+      sourceIntents.set(contextId, (sourceIntents.get(contextId) ?? 0) + 1)
+      return admit(async signal => { if (!(await retireContext(contextId, signal, true))) throw new Error("The publication's previous execution host is not retired yet.") },
+        async () => { throw new Error("Remote publication retirement is shutting down.") })
     },
     ownershipClaims: () =>
       [...ownership.values()]
@@ -861,6 +891,8 @@ export const createRemoteContextCoordinator = (options: {
       }
       const candidateMachine = await options.gateway.resolve(input.host)
       if (stopped || !current()) return
+      const publication = await options.issuePublication?.(candidateMachine.id, input.contextId, input.fingerprint)
+      if (stopped || !current()) return
       const retained = ownership.suspended(input.contextId)
       if (retained !== undefined && (
         retained.machineId !== candidateMachine.id ||
@@ -909,6 +941,7 @@ export const createRemoteContextCoordinator = (options: {
               contextId: input.contextId,
               fingerprint: input.fingerprint,
               transferDigest,
+              ...(publication === undefined ? {} : { publication }),
             }, { signal }),
             input.fingerprint,
             transferDigest,
@@ -1001,6 +1034,7 @@ export const createRemoteContextCoordinator = (options: {
               contextId: input.contextId,
               fingerprint: input.fingerprint,
               transferDigest,
+              ...(publication === undefined ? {} : { publication }),
             }, { signal }),
             input.fingerprint,
             transferDigest,
@@ -1149,6 +1183,7 @@ export const createRemoteContextCoordinator = (options: {
           contextId,
           fingerprint: expectedFingerprint,
           transferDigest: hosted.transferDigest,
+          ...(options.issuePublication === undefined ? {} : { publication: await options.issuePublication(hosted.machine.id, contextId, expectedFingerprint) }),
           ...(retainedInvocationId === undefined
             ? {}
             : {
@@ -1215,6 +1250,31 @@ export const createRemoteContextCoordinator = (options: {
         throw noUpdate(contextId)
       })
     },
+    publicationReceipt: (contextId, fingerprint, invocationId) => admit(async signal => {
+      const hosted = contexts.get(contextId), declaration = ownership.get(contextId)
+      if (!hosted || !declaration || hosted.syncedFingerprint !== fingerprint) throw noUpdate(contextId)
+      const generation: RemoteActivationGeneration = { contextId, machineId: hosted.machine.id, sourceDirectory: hosted.directory,
+        sourceName: hosted.directoryName, fingerprint, transferDigest: hosted.transferDigest }
+      const decode = (value: unknown) => {
+        if (!isRecord(value) || !hasExactKeys(value, ["fingerprint", "transferDigest", "revision", "machine", "viewStatus"]) ||
+            value.machine !== hosted.machine.id || !["absent", "built", "failed"].includes(value.viewStatus as string)) throw new Error("The hosted publication receipt was refused.")
+        const activation = decodeActivation({ fingerprint: value.fingerprint, transferDigest: value.transferDigest, revision: value.revision }, fingerprint, hosted.transferDigest)
+        if (activation.revision < 1) throw new Error("The hosted publication receipt was refused.")
+        return { fingerprint, revision: activation.revision, machine: hosted.machine.id, viewStatus: value.viewStatus as "absent" | "built" | "failed" }
+      }
+      const publication = await options.issuePublication?.(hosted.machine.id, contextId, fingerprint)
+      const receipt = decode(await hosted.client.rpc("host.activate", { machineId: hosted.machine.id, contextId, fingerprint,
+        transferDigest: hosted.transferDigest, publicationReceipt: true, invocationId, retainAnswer: true,
+        ...(publication === undefined ? {} : { publication }) }, { signal }))
+      if (stopped || ownership.get(contextId) !== declaration) throw noUpdate(contextId)
+      if (!(await ownership.confirm(generation)) || !ownership.isCurrentGeneration(generation)) throw noUpdate(contextId)
+      const acknowledged = decode(await hosted.client.rpc("host.activate", { invocationId, acknowledgeAnswer: true }, { signal }))
+      if (stopped || ownership.get(contextId) !== declaration || JSON.stringify(acknowledged) !== JSON.stringify(receipt)) throw noUpdate(contextId)
+      hosted.activeFingerprint = fingerprint
+      machines.get(hosted.machine.id)?.snapshots.setPending(contextId, null)
+      pruneViewSources(hosted.machine.id, contextId)
+      return receipt
+    }, async () => { throw noUpdate(contextId) }),
     clientForContext: (contextId) => {
       const hosted = contexts.get(contextId)
       if (hosted !== undefined) return hosted.client

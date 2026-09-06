@@ -45,6 +45,8 @@ export type DaemonChannelClient = {
       /** Verified by the reading daemon and accepted by the hosting daemon
        *  only for an action crossing their trusted channel. */
       readonly forwardedAgent?: ForwardedAgent
+      readonly publicationCredential?: string
+      readonly maximumResponseBytes?: number
     },
   ): Promise<unknown>
   view(
@@ -436,6 +438,11 @@ export const createDaemonChannelClient = (options: {
       ) {
         throw unavailable()
       }
+      const publicationCredential = callOptions?.publicationCredential, maximumResponseBytes = callOptions?.maximumResponseBytes
+      if (publicationCredential !== undefined && (!/^source-publications\.(list|read|settle)$/.test(name) ||
+          !/^[0-9a-f]{64}$/.test(publicationCredential) || callOptions?.forwardedAgent !== undefined)) throw unavailable()
+      if (maximumResponseBytes !== undefined && (!Number.isSafeInteger(maximumResponseBytes) || maximumResponseBytes < 1 ||
+          maximumResponseBytes > 100 * 1024 * 1024)) throw unavailable()
       const deadlineMs = callOptions?.deadlineMs
       if (
         deadlineMs !== undefined &&
@@ -451,6 +458,7 @@ export const createDaemonChannelClient = (options: {
             method: "POST",
             headers: {
               "content-type": "application/json",
+              ...(publicationCredential === undefined ? {} : { authorization: `Tend-Publication ${publicationCredential}` }),
               ...(callOptions?.forwardedAgent === undefined
                 ? {}
                 : {
@@ -466,7 +474,25 @@ export const createDaemonChannelClient = (options: {
           const body = await readResponseBody(
             signal,
             transportGeneration,
-            () => response.text(),
+            async () => {
+              if (maximumResponseBytes === undefined) return response.text()
+              const reader = response.body?.getReader()
+              if (!reader) return ""
+              const chunks: Uint8Array[] = []; let size = 0
+              try {
+                for (;;) {
+                  const { value, done } = await reader.read()
+                  if (done) break
+                  size += value.byteLength
+                  if (size > maximumResponseBytes) throw new Error("The publication response exceeds its bound.")
+                  chunks.push(value)
+                }
+                return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size))
+              } catch (error) {
+                try { await reader.cancel() } catch (cleanup) { throw new AggregateError([error, cleanup], "Publication response and cleanup failed.") }
+                throw error
+              } finally { reader.releaseLock() }
+            },
           )
           let answer: unknown
           try {

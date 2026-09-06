@@ -875,3 +875,17 @@ test("a context's own boards ride the wire exactly, and a stray key inside them 
   expect(await read({})).toEqual([undefined])
   await expect(read({ boards: { "pr:3075": { ...board, extra: 1 } } })).rejects.toThrow(/unreachable/)
 })
+
+test("publication reads bound streamed source bytes and keep the owner secret out of SDK requests", async () => {
+  const credential = "b".repeat(64)
+  let canceled = false, calls = 0
+  const client = createDaemonChannelClient({ socketPath: "/tmp/publication.sock", machineId: "brian@devbox", fetch: async (_url, init) => {
+    calls++
+    expect(new Headers(init.headers).get("authorization")).toBe(`Tend-Publication ${credential}`)
+    return new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('"' + "x".repeat(100))); }, cancel() { canceled = true } }), { headers: { "content-type": "application/json" } })
+  }, requestTimeoutMs: 100 })
+  await expect(client.rpc("source-publications.read", { key: "a".repeat(64) }, { publicationCredential: credential, maximumResponseBytes: 32 })).rejects.toThrow()
+  expect(canceled).toBe(true)
+  await expect(client.rpc("contexts.load", {}, { publicationCredential: credential, maximumResponseBytes: 32 })).rejects.toThrow()
+  expect(calls).toBe(1)
+})

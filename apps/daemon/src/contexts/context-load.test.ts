@@ -16,6 +16,59 @@ import { startContextHosting, type ContextHost } from "./context-hosting"
 import { createContextLoadService, ContextLoadPendingError } from "./context-load"
 import { reconcileDaemonBeforeServing } from "../bootstrap/daemon-boot"
 import type { ContextLoadInput } from "../../../../packages/tend/src/index"
+import { openSourcePublicationAuthority } from "../machines/remote-source-publication-relay"
+import { createPublicationRequest } from "../machines/remote-source-publication-protocol"
+
+test("authenticated remote capture uses the canonical journal and replays after both source and service disappear", async () => {
+  const setup = await world(), runtime = createDaemonRuntime(); runtimes.push(runtime)
+  const authority = await openSourcePublicationAuthority({ runtime, stateDirectory: setup.stateDirectory, machineId: "local" })
+  const provision = await authority.issue("brian@dev.internal", "author", "a".repeat(64))
+  const filesystem = openContextSourceFilesystem(), directory = filesystem.openRoot(setup.source)
+  const capture = filesystem.inspectTree(directory).source; directory.close(); filesystem.close()
+  const input = { ...setup.input, source: { machine: "brian@dev.internal", directory: "/remote/unknown-at-deployment", expectedManifest: capture.manifest } }
+  const request = createPublicationRequest(provision.grant, input, capture)
+  const options = { verifyPublication: authority.verify, capture: async () => { throw new Error("A received publication must never read its remote path locally.") } }
+  const owner = await setup.open(options)
+  await expect(owner.loads.loadPublication("foreign@host", request, capture)).rejects.toThrow("authority")
+  const receipt = await owner.loads.loadPublication("brian@dev.internal", request, capture)
+  expect(receipt).toMatchObject({ requestId: input.requestId, contextId: "loaded", sourceDigest: capture.sourceDigest, activation: { machine: "local" } })
+  expect(await owner.hosting.invokeAction("loaded", "version", {})).toBe("loaded")
+  await rm(setup.source, { recursive: true })
+  await owner.runtime.dispose()
+  const next = await setup.open(options)
+  expect(await next.loads.loadPublication("brian@dev.internal", request)).toEqual(receipt)
+  await expect(next.loads.loadPublication("brian@dev.internal", createPublicationRequest(provision.grant, { ...input, destinationName: "other" }, capture), capture)).rejects.toThrow("different input")
+}, 30_000)
+
+test("canonical SSH publication retains the execution host receipt across restart", async () => {
+  const setup = await world()
+  await writeFile(join(setup.source, "tend.context.ts"), controller().replace('{defineContext,local}', '{defineContext,ssh}').replace('machine:local({terminal})', 'machine:ssh({host:"dev-brian",terminal})'))
+  const owner = await setup.open({ remoteExecution: true }, hosting => ({ ...hosting, installPreparedCreate: async input => {
+    await input.publishSource?.()
+    return { fingerprint: input.generation.fingerprints.whole, revision: 83, machine: "brian@dev.internal", viewStatus: "failed" }
+  } }))
+  const receipt = await owner.loads.load(user, setup.input)
+  expect(receipt.activation).toMatchObject({ machine: "brian@dev.internal", revision: 83 })
+  expect(receipt.viewStatus).toBe("failed")
+  await owner.runtime.dispose(); await rm(setup.source, { recursive: true })
+  const next = await setup.open({ remoteExecution: true })
+  expect(await next.loads.load(user, setup.input)).toEqual(receipt)
+}, 30_000)
+
+test("an explicitly supplied local manifest remains intended input through capture and replay", async () => {
+  const setup = await world(), owner = await setup.open()
+  const filesystem = openContextSourceFilesystem(), directory = filesystem.openRoot(setup.source)
+  const expectedManifest = filesystem.inspectTree(directory).source.manifest; directory.close(); filesystem.close()
+  const valid = { ...setup.input, source: { ...setup.input.source, expectedManifest } }
+  const changedManifest = { ...expectedManifest, files: expectedManifest.files.map((file, index) => index === 0 ? { ...file, sha256: "f".repeat(64) } : file) }
+  const invalid = { ...valid, source: { ...valid.source, expectedManifest: changedManifest } }
+  await expect(owner.loads.load(user, invalid)).rejects.toThrow("manifest")
+  const receipt = await owner.loads.load(user, valid)
+  await rm(setup.source, { recursive: true }); await owner.runtime.dispose()
+  const next = await setup.open()
+  expect(await next.loads.load(user, valid)).toEqual(receipt)
+  await expect(next.loads.load(user, invalid)).rejects.toThrow("different input")
+}, 30_000)
 
 const roots: string[] = [], runtimes: ReturnType<typeof createDaemonRuntime>[] = []
 afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose(); for (const root of roots.splice(0)) await rm(root, { recursive: true }) })

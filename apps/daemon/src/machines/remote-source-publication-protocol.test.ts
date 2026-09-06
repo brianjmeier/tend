@@ -1,0 +1,76 @@
+import { expect, test } from "bun:test"
+import { createContextSourceManifest } from "../contexts/context-source-snapshot"
+import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
+import { createPublicationRequest, decodePublicationGrant, decodePublicationSettlement, type PublicationSettlement } from "./remote-source-publication-protocol"
+import * as journal from "../contexts/context-source-journal-format"
+
+const bytes = [{ path: "tend.context.ts", bytes: Buffer.from("export default {}") }]
+const files = bytes.map(file => ({ path: file.path, contents: file.bytes.toString("base64") }))
+const source = { manifest: createContextSourceManifest(bytes), files, sourceDigest: digestEncodedContextTransferFiles(files) }
+const grant = { ownerId: "owner", grantId: "grant", peerMachineId: "brian@devbox", contextId: "author", generation: "a".repeat(64), sourceRoot: "/authoring", destinationScope: { kind: "contexts-root-children" }, operations: ["create", "replace"] }
+const input = { requestId: "request", source: { machine: "brian@devbox", directory: "/authoring/new", expectedManifest: source.manifest }, destinationName: "new-context", operation: { kind: "create" } }
+
+test("canonical admission retains the verified publication binding and rejects changed capture intent", () => {
+  const publication = createPublicationRequest(grant, input, source)
+  const authority = journal.authority({ scopeId: "scope", originScope: grant.contextId, sourceMachineId: input.source.machine, sourceRoot: input.source.directory,
+    destinationRoot: { directory: "/contexts", identity: { device: "1", inode: "2" } }, allowedOperations: ["create"], publication })
+  expect(authority.publication).toEqual(publication)
+  const normalized = journal.input({ source: { machineId: input.source.machine, directory: input.source.directory }, destinationName: input.destinationName,
+    sourceDigest: source.sourceDigest, operation: input.operation }, authority)
+  const admitted = { version: 1, requestId: `publication-${publication.key}`, authority, input: normalized, inputDigest: journal.hash(normalized), capture: source }
+  expect(journal.admission(admitted).authority.publication).toEqual(publication)
+  expect(() => journal.authority({ ...authority, originScope: "another" })).toThrow()
+  const changed = { ...normalized, destinationName: "other" }
+  expect(() => journal.admission({ ...admitted, input: changed, inputDigest: journal.hash(changed) })).toThrow()
+  const facts = { id: "child", title: "Child", machine: { transport: "ssh", host: "dev-brian", terminalId: "fake", agentId: null },
+    viewStatus: "built", build: { bunVersion: Bun.version, artifactGeneration: null } } satisfies journal.PreparedFacts
+  const receipt = { kind: "canonical-create", requestId: admitted.requestId, sourceDigest: source.sourceDigest, facts,
+    tree: { parentIdentity: authority.destinationRoot.identity, name: input.destinationName, treeIdentity: { device: "1", inode: "3" }, directories: [] },
+    activation: { fingerprint: "b".repeat(64), revision: 83, machine: "brian@devbox", viewStatus: "failed" } } satisfies journal.CreatedReceipt
+  const completed = { version: 1, requestKey: journal.requestKey(authority, admitted.requestId), inputDigest: admitted.inputDigest, facts, phase: "completed", receipt } satisfies journal.Progress
+  expect(journal.progress(completed, journal.admission(admitted))).toEqual(completed)
+  expect(() => journal.progress({ ...completed, receipt: { ...receipt, activation: { fingerprint: "b".repeat(64), revision: 83 } } }, journal.admission(admitted))).toThrow()
+})
+
+test("publication input cannot exceed its verified grant or replace intended bytes", () => {
+  const request = createPublicationRequest(grant, input, source)
+  expect(request.sourceDigest).toBe(source.sourceDigest)
+  for (const invalid of [
+    { ...input, source: { ...input.source, machine: "another@machine" } },
+    { ...input, source: { ...input.source, directory: "/outside" } },
+    { ...input, destinationName: "nested/child" },
+    { ...input, operation: { kind: "replace" } },
+    { ...input, source: { ...input.source, expectedManifest: { ...source.manifest, files: [{ ...source.manifest.files[0], sha256: "f".repeat(64) }] } } },
+  ]) expect(() => createPublicationRequest(grant, invalid, source)).toThrow()
+})
+
+test("grant codec refuses public-looking identities and unbounded authority", () => {
+  for (const invalid of [{ ...grant, ownerId: "" }, { ...grant, generation: "bad generation!" },
+    { ...grant, destinationScope: { kind: "filesystem" } }, { ...grant, operations: ["delete"] }, { ...grant, user: true }]) {
+    expect(() => decodePublicationGrant(invalid)).toThrow()
+  }
+})
+
+test("terminal acknowledgement binds the exact request and canonical publication facts", () => {
+  const request = createPublicationRequest(grant, input, source)
+  const settlement = { version: 1, key: request.key, inputDigest: request.inputDigest, outcome: { status: "completed", receipt: {
+    requestId: "request", contextId: "new-id", sourceDigest: source.sourceDigest, destinationName: "new-context",
+    activation: { machine: "brian@devbox", fingerprint: "b".repeat(64), revision: 7 }, viewStatus: "built",
+  } } } satisfies PublicationSettlement
+  expect(decodePublicationSettlement(settlement, request)).toEqual(settlement)
+  expect(() => decodePublicationSettlement({ ...settlement, key: "f".repeat(64) }, request)).toThrow()
+  expect(() => decodePublicationSettlement({ ...settlement, outcome: { ...settlement.outcome, receipt: { ...settlement.outcome.receipt, sourceDigest: "f".repeat(64) } } }, request)).toThrow()
+})
+
+test("a daemon-issued child namespace permits a new name but no scope substitution", () => {
+  const { destinationScope: _, ...binding } = grant
+  const scoped = { ...binding, destinationScope: { kind: "contexts-root-children" } }
+  const chosen = { ...input, destinationName: "not-known-at-deployment" }
+  expect(createPublicationRequest(scoped, chosen, source).input.destinationName).toBe(chosen.destinationName)
+  for (const destinationScope of [{ kind: "filesystem" }, { kind: "contexts-root-children", directory: "/another-owner" }]) {
+    expect(() => createPublicationRequest({ ...scoped, destinationScope }, chosen, source)).toThrow()
+  }
+  for (const destinationName of ["../outside", "nested/child", "deployment.bak"]) {
+    expect(() => createPublicationRequest(scoped, { ...chosen, destinationName }, source)).toThrow()
+  }
+})

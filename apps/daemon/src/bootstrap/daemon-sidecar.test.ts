@@ -83,6 +83,7 @@ test("a directly launched daemon creates its missing state root privately", asyn
     expect(health?.ok).toBe(true)
     expect(await health?.json()).not.toHaveProperty("artifactGeneration")
     expect((await lstat(stateDirectory)).mode & 0o777).toBe(0o700)
+    expect((await lstat(join(stateDirectory, "source-publication-authority.json"))).mode & 0o777).toBe(0o600)
   } finally {
     child.kill("SIGTERM")
     await child.exited
@@ -147,6 +148,8 @@ test("a remote daemon keeps durable state separate from its stable runtime socke
 
     expect(health?.ok).toBe(true)
     expect((await lstat(stateDirectory)).mode & 0o777).toBe(0o700)
+    expect((await lstat(join(stateDirectory, "source-publication-authority.json"))).mode & 0o777).toBe(0o600)
+    expect((await lstat(join(stateDirectory, "source-publications"))).mode & 0o777).toBe(0o700)
     expect(
       await Bun.file(join(stateDirectory, "program-adapters-v1", "pi-extension.ts")).exists(),
     ).toBe(true)

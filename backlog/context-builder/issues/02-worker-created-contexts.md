@@ -139,3 +139,15 @@ custody for corrected requests, including after restart. Direct agent calls
 remain refused. See the [local replacement proof](../../research/2026-09-05-context-load-local-replacement.md).
 CB-02 remains open: coordinated multi-file authoring, remote publication,
 move/spawn continuation, and actual client workflows still need their own proof.
+
+2026-09-05 — The approved remote round trip now has an isolated two-process
+backend proof using a real remote sidecar and a configuration daemon over the
+existing managed channel abstraction. Trusted remote actions supply an intended
+manifest; origin custody survives an offline configuration owner and source
+removal. The canonical journal publishes the retained bytes and records the
+actual execution host receipt. Tests cover lost acknowledgement, both daemon
+restarts, changed intent/bytes, SSH→SSH replacement, identical-generation reuse,
+SSH→local→SSH handoff, and recovery after remote retirement before source exchange.
+See [the round-trip evidence](../../research/2026-09-05-remote-source-publication-round-trip.md).
+CB-02 remains open: this is not actual Linux SSH/packaged-artifact proof, a real
+worker move/spawn demonstration, or the phone/iPad/desktop authoring workflow.
