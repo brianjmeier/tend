@@ -1,3 +1,4 @@
+import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { TendAttachmentEvent } from "../../../../packages/protocol/src/client"
 import { ATTACHMENT_INPUT_BOUND, ATTACHMENT_OUTPUT_BOUND } from "../../../../packages/protocol/src/attachment-wire"
 
@@ -83,44 +84,43 @@ export const attachmentSize = (rows: unknown, cols: unknown): { rows: number; co
 
 type Lease = {
   owner: string
-  id: string
   ended: boolean
   process?: AttachmentProcess
   stream?: ReadableStreamDefaultController<Uint8Array>
   heartbeat?: ReturnType<typeof setInterval>
-  retirement?: Promise<void>
+  scope: DaemonScope
+  cancelLookup(): void
   unlisten(): void
 }
 
 /** One ephemeral lease per viewing surface, bound to its authenticated device.
  * A stream owns the attach client, never the durable terminal session. */
 export const createTerminalAttachments = (options: {
+  scope: DaemonScope
   command(sessionId: string): Promise<unknown>
   spawn?: AttachmentBackend
+  onCleanupError?: (error: unknown) => void
 }) => {
   const leases = new Map<string, Lease>()
-  const retiring = new Set<Promise<void>>()
-  let closed = false
+  const scope = options.scope.child()
   const key = (owner: string, id: string) => JSON.stringify([owner, id])
   const encoder = new TextEncoder()
-  const retire = (lease: Lease, event?: TendAttachmentEvent) => {
+  const endOutput = (lease: Lease, event?: TendAttachmentEvent) => {
     if (lease.ended) return
     lease.ended = true
+    lease.cancelLookup()
     lease.unlisten()
     clearInterval(lease.heartbeat)
     try {
       if (event !== undefined) lease.stream?.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
       lease.stream?.close()
     } catch { /* A cancelled reader has already closed its stream. */ }
-    if (lease.process !== undefined) {
-      const stopping = Promise.resolve().then(() => lease.process!.stop()).finally(() => {
-        retiring.delete(stopping)
-        leases.delete(key(lease.owner, lease.id))
-      })
-      lease.retirement = stopping
-      retiring.add(stopping)
-      void stopping.catch(error => console.error("[tend] terminal attachment cleanup failed", error))
-    } else leases.delete(key(lease.owner, lease.id))
+  }
+  // A scope's close() never leaves its rejection unobserved, so fire-and-forget
+  // callers are safe while awaiting callers still see a failed retirement.
+  const retire = (lease: Lease, event?: TendAttachmentEvent) => {
+    endOutput(lease, event)
+    return lease.scope.close()
   }
   const send = (lease: Lease, bytes: Uint8Array) => {
     if (lease.ended || lease.stream === undefined) return
@@ -141,23 +141,42 @@ export const createTerminalAttachments = (options: {
       attachmentSize(rows, cols)
       if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id) ||
         !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(sessionId)) throw failure()
-      if (closed || signal.aborted || leases.has(key(owner, id)) || leases.size >= MAX_ATTACHMENTS ||
+      if (!scope.accepting || signal.aborted || leases.has(key(owner, id)) || leases.size >= MAX_ATTACHMENTS ||
         [...leases.values()].filter(lease => lease.owner === owner).length >= 8) throw failure()
-      const lease: Lease = { owner, id, ended: false, unlisten: () => {} }
+      const acquired = Promise.withResolvers<AttachmentProcess | undefined>()
+      const cancelled = Promise.withResolvers<never>()
+      void cancelled.promise.catch(() => undefined)
+      const lease: Lease = {
+        owner, ended: false, unlisten: () => {},
+        cancelLookup: () => cancelled.reject(failure()),
+        scope: scope.child(() => endOutput(lease)),
+      }
+      lease.scope.own(async () => {
+        const process = await acquired.promise
+        try { await process?.stop() }
+        catch (error) {
+          try {
+            if (options.onCleanupError) options.onCleanupError(error)
+            else console.error("[tend] terminal attachment cleanup failed", error)
+          } finally { throw error }
+        }
+        leases.delete(key(owner, id))
+      })
       leases.set(key(owner, id), lease)
-      const abort = () => retire(lease)
+      const abort = () => { retire(lease) }
       signal.addEventListener("abort", abort, { once: true })
       lease.unlisten = () => signal.removeEventListener("abort", abort)
       let timeout: ReturnType<typeof setTimeout> | undefined
       try {
         const command = commandOf(await Promise.race([
           options.command(sessionId),
+          cancelled.promise,
           new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(failure()), DEADLINE_MS) }),
-        ]))
-        if (lease.ended || closed || signal.aborted) throw failure()
+        ]).finally(() => clearTimeout(timeout)))
+        if (lease.ended || !scope.accepting || signal.aborted) throw failure()
         const stream = new ReadableStream<Uint8Array>({
           start(controller) { lease.stream = controller },
-          cancel() { retire(lease) },
+          cancel() { return retire(lease) },
         }, { highWaterMark: ATTACHMENT_OUTPUT_BOUND, size: bytes => bytes?.byteLength ?? 0 })
         lease.process = (options.spawn ?? spawnAttachmentPty)({
           command, rows, cols,
@@ -166,10 +185,12 @@ export const createTerminalAttachments = (options: {
               send(lease, encoder.encode(`${JSON.stringify({ kind: "chunk", bytes: Array.from(bytes.subarray(offset, offset + 8192)) })}\n`))
             }
           },
-          end: () => retire(lease, { kind: "closed" }),
+          end: () => { retire(lease, { kind: "closed" }) },
         })
-        // A synchronous backend failure/end still owns its returned process.
-        if (lease.ended) await lease.process.stop()
+        // Settle acquisition before joining retirement: the finalizer waits on it,
+        // and a synchronous backend end or reentrant shutdown still owns this process.
+        acquired.resolve(lease.process)
+        if (lease.ended) await retire(lease)
         else {
           send(lease, encoder.encode("\n"))
           lease.heartbeat = setInterval(() => send(lease, encoder.encode("\n")), 20_000)
@@ -179,7 +200,8 @@ export const createTerminalAttachments = (options: {
         retire(lease)
         throw error
       } finally {
-        clearTimeout(timeout)
+        // A lookup or spawn failure releases the finalizer with no process.
+        acquired.resolve(lease.process)
       }
     },
     write: (owner: string, id: string, bytes: unknown) => {
@@ -195,13 +217,8 @@ export const createTerminalAttachments = (options: {
     },
     close: async (owner: string, id: string) => {
       const lease = leases.get(key(owner, id))
-      if (lease !== undefined) retire(lease)
-      await lease?.retirement
+      if (lease !== undefined) await retire(lease)
     },
-    stop: async () => {
-      closed = true
-      for (const lease of leases.values()) retire(lease)
-      await Promise.allSettled([...retiring])
-    },
+    stop: () => scope.close(),
   }
 }

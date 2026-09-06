@@ -60,7 +60,7 @@ loads=createContextLoadService({runtime,stateDirectory:paths.state,contextsRoot:
 const relay=createSourcePublicationRelay({runtime,authority,machines:remote,loads,pollIntervalMs:50});
 await reconcileDaemonBeforeServing({sourcePublications:loads,hosting,remoteHosting:undefined,sessions});await hosting.tick();
 const procedures=buildProcedures({sessions,loadContext:input=>loads.load({kind:"user"},input),drawContext:hosting.drawContext,actionTools:hosting.actionTools,reloadContext:hosting.reload,releaseMachinePin:hosting.releaseMachinePin});
-const server=await startDaemonServer({socketPath:paths.socket,writer,snapshots:merger,procedures,resolveProcedure:makeActionProcedureResolver(hosting.invokeAction)});runtime.own(()=>server.stop());
+const server=await startDaemonServer({scope:runtime.scope("services"),socketPath:paths.socket,writer,snapshots:merger,procedures,resolveProcedure:makeActionProcedureResolver(hosting.invokeAction)});runtime.own(()=>server.stop());
 relay.start();console.log("ready");
 let stopping;process.on("SIGTERM",()=>{stopping??=runtime.dispose().then(()=>process.exit(0),error=>{console.error(error);process.exit(1)})});
 `

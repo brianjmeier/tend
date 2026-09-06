@@ -454,6 +454,7 @@ const boot = bootDaemonWithRollback({
         : undefined
 
     const server = await startDaemonServer({
+      scope: runtime.scope("services"),
       socketPath,
       ...(publicationOrigin === undefined ? {} : { publicationRpc: publicationOrigin.dispatch }),
       ...(artifactGeneration === undefined ? {} : { artifactGeneration }),

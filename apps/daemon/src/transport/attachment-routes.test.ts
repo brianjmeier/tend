@@ -1,3 +1,4 @@
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { expect, test } from "bun:test"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -12,7 +13,9 @@ test("terminal HTTP routes require a user or paired device and isolate lease con
   let spawned = 0
   let stopped = 0
   const writes: number[][] = []
+  const runtime = createDaemonRuntime()
   const server = await startDaemonServer({
+    scope: runtime.scope("services"),
     socketPath: join(directory, "daemon.sock"), writer,
     procedures: { "sessions.attach": async ({ id }: any) => { resolved = id; return { argv: ["ssh", "recorded-devbox", "attach"] } } },
     attachmentBackend: ({ command }) => {
@@ -49,6 +52,6 @@ test("terminal HTTP routes require a user or paired device and isolate lease con
     const oversized = await server.arm.wire(request("write", { id: open.id, bytes: new Array(70_000).fill(1) }), "/v1/attachments/write", deviceA)
     expect(oversized.status).toBe(413)
     await opened.body!.cancel()
-  } finally { await server.stop(); await writer.close() }
+  } finally { await server.stop(); await runtime.dispose(); await writer.close() }
   expect(stopped).toBe(1)
 })

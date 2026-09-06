@@ -76,6 +76,7 @@ const world = async (
     ...(phoneApp === undefined ? {} : { phoneApp }),
   })
   const server = await startDaemonServer({
+    scope: runtime.scope("services"),
     socketPath,
     writer,
     procedures: {

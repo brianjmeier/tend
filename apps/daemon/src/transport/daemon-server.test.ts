@@ -65,6 +65,7 @@ const startTestDaemon = async (
   const socketPath = join(directory, "tend.sock")
   const writer = await openStateWriter({ stateDirectory: directory })
   const server = await startDaemonServer({
+    scope: runtime.scope("services"),
     socketPath,
     writer,
     procedures,
@@ -227,6 +228,7 @@ const startSessionDaemon = async (
     observePendingLookup = resolve
   })
   const server = await startDaemonServer({
+    scope: runtime.scope("services"),
     socketPath,
     writer,
     procedures: buildProcedures({
@@ -676,6 +678,61 @@ const readStreamLinesKeepOpen = async (response: Response, count: number) => {
 }
 
 describe("POST /v1/rpc/<name>", () => {
+  test("failed attachment retirement still joins an admitted gateway RPC before shutdown rejects", async () => {
+    const failingRuntime = createDaemonRuntime()
+    const directory = await mkdtemp(join(tmpdir(), "tend-attachment-rpc-drain-"))
+    const writer = await openStateWriter({ stateDirectory: directory })
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const retirementAttempted = Promise.withResolvers<void>()
+    const cleanupError = new Error("attach process exit could not be observed")
+    let handlerFinished = false
+    const server = await startDaemonServer({
+      scope: failingRuntime.scope("services"), socketPath: join(directory, "tend.sock"), writer,
+      procedures: {
+        "sessions.attach": async () => ({ argv: ["owned-fixture"] }),
+        held: async () => {
+          entered.resolve()
+          await release.promise
+          handlerFinished = true
+          return { done: true }
+        },
+      },
+      attachmentBackend: () => ({ write() {}, resize() {}, stop: async () => {
+        retirementAttempted.resolve()
+        throw cleanupError
+      } }),
+    })
+    const phone = { deviceId: "phone", name: "Test" }
+    const request = (path: string, body: object) => new Request(`http://tend.local${path}`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    })
+    let held: Promise<Response> | undefined
+    try {
+      const opened = await server.arm.wire(request("/v1/attachments/open", {
+        id: "viewer", sessionId: "recorded", rows: 24, cols: 80,
+      }), "/v1/attachments/open", phone)
+      expect(opened.status).toBe(200)
+      held = server.arm.wire(request("/v1/rpc/held", {}), "/v1/rpc/held", phone)
+      await entered.promise
+      let shutdownFinished = false
+      const stopping = server.stop().catch((error: unknown) => error).finally(() => { shutdownFinished = true })
+      await retirementAttempted.promise
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(shutdownFinished).toBe(false)
+      expect(handlerFinished).toBe(false)
+      release.resolve()
+      expect(await (await held).json()).toEqual({ done: true })
+      const error = await stopping
+      expect(handlerFinished).toBe(true)
+      expect((error as AggregateError).errors).toEqual([cleanupError])
+    } finally {
+      release.resolve()
+      await Promise.allSettled([held, server.stop(), failingRuntime.dispose()])
+      await writer.close()
+    }
+  })
+
   test("stop closes streams and admission but drains an admitted procedure", async () => {
     let entered!: () => void
     let release!: () => void
@@ -1159,6 +1216,7 @@ describe("invocation ids", () => {
     let reloads = 0
     let archives = 0
     const server = await startDaemonServer({
+      scope: runtime.scope("services"),
       socketPath,
       writer,
       procedures: {
@@ -1234,6 +1292,7 @@ describe("invocation ids", () => {
     }
     const token = "0123456789abcdef0123456789abcdef"
     const server = await startDaemonServer({
+      scope: runtime.scope("services"),
       socketPath,
       writer,
       procedures: {},
@@ -1489,6 +1548,7 @@ describe("invocation ids", () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-daemon-retain-race-"))
     const socketPath = join(directory, "tend.sock")
     const server = await startDaemonServer({
+      scope: runtime.scope("services"),
       socketPath,
       writer,
       procedures: { echo: async () => ({ wrong: true }) },
@@ -1548,6 +1608,7 @@ describe("invocation ids", () => {
       const token = "abcdef0123456789abcdef0123456789"
       let runs = 0
       const server = await startDaemonServer({
+        scope: runtime.scope("services"),
         socketPath,
         writer,
         procedures: {
@@ -1663,6 +1724,7 @@ describe("when the answer cannot be stored", () => {
     }
     let runs = 0
     const server = await startDaemonServer({
+      scope: runtime.scope("services"),
       socketPath,
       writer,
       procedures: {
@@ -1770,6 +1832,7 @@ describe("when the answer cannot be stored", () => {
       })
       procedures.noise = async (input) => input
       const server = await startDaemonServer({
+        scope: runtime.scope("services"),
         socketPath,
         writer,
         procedures,
@@ -1998,6 +2061,7 @@ describe("the invocation store's bound", () => {
       return { fingerprint: "ready-v1", revision: 4 }
     }
     const firstServer = await startDaemonServer({
+      scope: runtime.scope("services"),
       socketPath,
       writer: firstWriter,
       procedures: { "host.reload": procedure },
@@ -2013,6 +2077,7 @@ describe("the invocation store's bound", () => {
 
     const secondWriter = await openStateWriter({ stateDirectory: directory })
     const secondServer = await startDaemonServer({
+      scope: runtime.scope("services"),
       socketPath,
       writer: secondWriter,
       procedures: { "host.reload": procedure },
@@ -2476,7 +2541,7 @@ test("publication custody accepts only its private owner header and bounds reque
   const writer = await openStateWriter({ stateDirectory: directory })
   let calls = 0
   const credential = "b".repeat(64)
-  const server = await startDaemonServer({ socketPath, writer, procedures: {}, publicationRpc: async (method, supplied) => {
+  const server = await startDaemonServer({ scope: runtime.scope("services"), socketPath, writer, procedures: {}, publicationRpc: async (method, supplied) => {
     if (supplied !== credential) throw new Error("wrong owner")
     calls++; return { method }
   } })
@@ -2498,7 +2563,7 @@ test("publication timeout refuses a valid JSON prefix whose request body never f
   const deadline = Promise.withResolvers<() => void>()
   let deadlineCancelled = false
   let calls = 0, source: ReadableStreamDefaultController<Uint8Array> | undefined
-  const server = await startDaemonServer({ socketPath, writer, procedures: {}, publicationRpc: async () => { calls++; return {} },
+  const server = await startDaemonServer({ scope: runtime.scope("services"), socketPath, writer, procedures: {}, publicationRpc: async () => { calls++; return {} },
     schedulePublicationBodyTimeout: (expired, milliseconds) => {
       expect(milliseconds).toBe(5_000)
       deadline.resolve(expired)

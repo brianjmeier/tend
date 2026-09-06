@@ -223,6 +223,7 @@ const openWorld = async (): Promise<World> => {
   })
   sessions.wireHosting(host)
   const server = await startDaemonServer({
+    scope: runtime.scope("services"),
     socketPath,
     writer,
     procedures: buildProcedures({

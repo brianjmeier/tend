@@ -344,6 +344,7 @@ const expectLostResponseReplay = async (options: {
   let runs = 0
   const mutate: Procedure = async () => ({ run: ++runs })
   const hostingServer = await startDaemonServer({
+    scope: runtime.scope("services"),
     socketPath: hostingSocket,
     writer: hostingWriter,
     procedures: {
@@ -428,6 +429,7 @@ const expectLostResponseReplay = async (options: {
     localFacts: () => undefined,
   })
   const readingServer = await startDaemonServer({
+    scope: runtime.scope("services"),
     socketPath: readingSocket,
     writer: readingWriter,
     procedures: routed.procedures,
@@ -612,6 +614,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
     stateDirectory: join(root, "reading"),
   })
   const hostingServer = await startDaemonServer({
+    scope: runtime.scope("services"),
     socketPath: hostingSocket,
     writer: hostingWriter,
     procedures: {},
@@ -674,6 +677,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
   })
   const token = "a".repeat(32)
   const readingServer = await startDaemonServer({
+    scope: runtime.scope("services"),
     socketPath: readingSocket,
     writer: readingWriter,
     procedures: routed.procedures,
@@ -1152,6 +1156,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
     localFacts: () => undefined,
   })
   const server = await startDaemonServer({
+    scope: runtime.scope("services"),
     socketPath,
     writer,
     procedures: { "host.reload": routed.procedures["host.reload"]! },

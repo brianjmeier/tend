@@ -74,6 +74,7 @@ const hostingWorld = async (): Promise<{
   })
   cleanups.push({ label: "hosting host", run: () => host.stop() })
   const server: DaemonServer = await startDaemonServer({
+    scope: runtime.scope("services"),
     socketPath,
     writer,
     procedures: {},
@@ -108,7 +109,10 @@ describe("the conversation stream relay (S10)", () => {
       socketPath: hosting.socketPath,
       machineId: "brian@dev.internal",
     })
+    const readingRuntime = createDaemonRuntime()
+    cleanups.push({ label: "reading runtime", run: () => readingRuntime.dispose() })
     const readingServer = await startDaemonServer({
+      scope: readingRuntime.scope("services"),
       socketPath: readingSocket,
       writer: readingWriter,
       procedures: {},

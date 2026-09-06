@@ -104,6 +104,7 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
     runtime.own(() => host.stop())
     sessions.wireHosting(host)
     const server = await world.dependencies.startServer({
+      scope: runtime.scope("services"),
       socketPath: world.socketPath,
       writer,
       procedures: buildProcedures({

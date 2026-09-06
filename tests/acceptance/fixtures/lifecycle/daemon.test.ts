@@ -76,7 +76,7 @@ export default lifecycleContext({
     const conversations = createConversationHost({ scope: runtime.scope("services"), writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files })
     await conversations.bootReconcile(); sessions.wireConversations(conversations)
     const host = startContextHosting({ runtime, contextsRoot, stateDirectory, writer, pollIntervalMs: 0, sessions }); runtime.own(() => host.stop()); sessions.wireHosting(host)
-    const server = await startDaemonServer({ socketPath, writer, views: host.views, conversations,
+    const server = await startDaemonServer({ scope: runtime.scope("services"), socketPath, writer, views: host.views, conversations,
       procedures: buildProcedures({ sessions, machineFiles: files, drawContext: host.drawContext, actionTools: host.actionTools, releaseMachinePin: async () => {}, reloadContext: host.reload }),
       resolveAgent: sessions.resolveAgent, resolveStartingAgent: sessions.resolveStartingAgent,
       resolveProcedure: makeActionProcedureResolver(host.invokeAction),

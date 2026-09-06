@@ -476,7 +476,7 @@ test("an agent-facing authored action and user RPC share load receipts; direct a
   const procedures = buildProcedures({ sessions, loadContext: input => owner.loads.load(user, input),
     drawContext: (id, draw) => owner.hosting.drawContext(id, draw), actionTools: audience => owner.hosting.actionTools(audience),
     releaseMachinePin: async () => {}, reloadContext: async () => ({ fingerprint: "unused", revision: 0 }) })
-  const server = await startDaemonServer({ writer: owner.writer, socketPath, procedures,
+  const server = await startDaemonServer({ scope: owner.runtime.scope("services"), writer: owner.writer, socketPath, procedures,
     resolveAgent: token => token === "a".repeat(32) ? { sessionId: "agent-session", contextId: "author" } : undefined })
   owner.runtime.own(() => server.stop())
   const call = (token?: string) => fetch("http://tend.local/v1/rpc/contexts.load", { unix: socketPath, method: "POST",
@@ -522,7 +522,7 @@ test.each(["create", "replace"] as const)("an RPC retry with the same invocation
     drawContext: async () => {}, actionTools: () => [], releaseMachinePin: async () => {},
     reloadContext: async () => ({ fingerprint: "unused", revision: 0 }) })
   const token = "a".repeat(32)
-  const server = await startDaemonServer({ writer: owner.writer, socketPath, procedures,
+  const server = await startDaemonServer({ scope: owner.runtime.scope("services"), writer: owner.writer, socketPath, procedures,
     resolveAgent: supplied => supplied === token ? { sessionId: "agent-session", contextId: "loaded" } : undefined })
   owner.runtime.own(() => server.stop())
   const call = (authorization?: string) => fetch("http://tend.local/v1/rpc/contexts.load", { unix: socketPath, method: "POST",

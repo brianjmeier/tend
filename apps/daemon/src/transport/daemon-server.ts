@@ -19,6 +19,7 @@
  * this middleware wraps every procedure alike.
  */
 
+import type { DaemonScope } from "../runtime/daemon-runtime"
 import { createHash } from "node:crypto"
 import { unlink } from "node:fs/promises"
 import { createAttachmentRoutes } from "./attachment-routes"
@@ -169,6 +170,7 @@ const invocationRecord = (
 }
 
 export const startDaemonServer = async (options: {
+  scope: DaemonScope
   socketPath: string
   /** Present only for a daemon launched from a validated Linux active pair. */
   artifactGeneration?: ArtifactGeneration
@@ -243,6 +245,7 @@ export const startDaemonServer = async (options: {
       : { artifactGeneration: options.artifactGeneration }
   const inFlightInvocations = new Map<string, Promise<StoredInvocationAnswer>>()
   const attachmentRoutes = createAttachmentRoutes({
+    scope: options.scope,
     command: async id => {
       const attach = procedures["sessions.attach"]
       if (attach === undefined) throw new Error("Terminal attachments are unavailable on this daemon.")
@@ -1140,11 +1143,9 @@ export const startDaemonServer = async (options: {
         const outcomes = await Promise.allSettled([
           ...streams,
           ...admittedStreams,
-          (async () => {
-            await serverStopping
-            await attachmentRoutes.stop()
-            await Promise.all([...admittedRpcHandlers])
-          })(),
+          serverStopping,
+          attachmentRoutes.stop(),
+          ...admittedRpcHandlers,
         ])
         const failures = outcomes.flatMap((outcome) =>
           outcome.status === "rejected" ? [outcome.reason] : [])

@@ -126,6 +126,7 @@ const openWorld = async (): Promise<World> => {
     addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
   })
   const server = await startDaemonServer({
+    scope: runtime.scope("services"),
     socketPath,
     writer,
     procedures: buildProcedures({
