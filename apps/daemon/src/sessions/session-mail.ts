@@ -15,6 +15,7 @@
  */
 
 import type { Caller } from "../transport/caller"
+import type { DaemonScope } from "../runtime/daemon-runtime"
 import type {
   MailboxRecord,
   SessionRecord,
@@ -179,6 +180,7 @@ const expectCount = (
 }
 
 export const createSessionMail = (options: {
+  scope: DaemonScope
   writer: StateWriter
   timers?: Timers
   /** The clock a message's `createdAt` is stamped from. */
@@ -191,18 +193,17 @@ export const createSessionMail = (options: {
   const timers = options.timers ?? realTimers
   const now = options.now ?? (() => new Date())
 
+  type WaitOutcome =
+    | { kind: "answer"; answer: SessionAwaitAnswer }
+    | { kind: "error"; error: unknown }
   type Waiter = {
     /** Answer once the document satisfies this wait, or undefined to park on. */
     readonly answerIn: (document: StateDocument) => SessionAwaitAnswer | undefined
-    readonly settle: (
-      outcome:
-        | { kind: "answer"; answer: SessionAwaitAnswer }
-        | { kind: "error"; error: Error },
-    ) => void
+    readonly settle: (outcome: WaitOutcome) => void
   }
   const waiters = new Set<Waiter>()
   const wakes = new Map<string, Promise<void>>()
-  let draining = false
+  const scope = options.scope.child()
 
   const wake = async (id: string): Promise<void> => {
     if (options.wake === undefined) return
@@ -215,7 +216,9 @@ export const createSessionMail = (options: {
     await started
   }
 
-  const unsubscribe = writer.subscribe((document) => {
+  let unsubscribe = () => {}
+  scope.own(() => unsubscribe())
+  unsubscribe = writer.subscribe((document) => {
     if (waiters.size === 0) return
     for (const waiter of [...waiters]) {
       if (!waiters.has(waiter)) continue
@@ -383,42 +386,52 @@ export const createSessionMail = (options: {
 
     const standing = answerIn(writer.current())
     if (standing !== undefined) return standing
-    if (draining) speakably(MAIL_SHUTDOWN_MESSAGE)
+    if (!scope.accepting) speakably(MAIL_SHUTDOWN_MESSAGE)
     const signal = callOptions?.signal
     if (signal?.aborted === true) speakably(MAIL_CANCELLED_MESSAGE)
 
-    return await new Promise<SessionAwaitAnswer>((resolve, reject) => {
-      let timer: unknown
-      let settled = false
-      const waiter: Waiter = {
-        answerIn,
-        settle: (outcome) => {
-          if (settled) return
-          settled = true
-          waiters.delete(waiter)
-          if (timer !== undefined) timers.clearTimeout(timer)
-          signal?.removeEventListener("abort", onAbort)
-          if (outcome.kind === "answer") resolve(outcome.answer)
-          else reject(outcome.error)
-        },
-      }
-      function onAbort(): void {
-        waiter.settle({
-          kind: "error",
-          error: new Error(MAIL_CANCELLED_MESSAGE),
-        })
-      }
-      waiters.add(waiter)
-      timer = timers.setTimeout(
+    const completion = Promise.withResolvers<SessionAwaitAnswer>()
+    let outcome: WaitOutcome | undefined
+    let timer: unknown
+    const waiting = scope.child(() => {
+      outcome ??= { kind: "error", error: new Error(MAIL_SHUTDOWN_MESSAGE) }
+      waiters.delete(waiter)
+      if (outcome.kind === "answer") completion.resolve(outcome.answer)
+      else completion.reject(outcome.error)
+    })
+    const waiter: Waiter = {
+      answerIn,
+      settle: (answer) => {
+        if (outcome !== undefined) return
+        outcome = answer
+        void waiting.close()
+      },
+    }
+    const onAbort = () => waiter.settle({ kind: "error", error: new Error(MAIL_CANCELLED_MESSAGE) })
+    waiting.own(() => signal?.removeEventListener("abort", onAbort))
+    waiting.own(() => { if (timer !== undefined) timers.clearTimeout(timer) })
+    waiters.add(waiter)
+    const result = completion.promise.finally(() => waiting.close())
+    try {
+      const acquired = timers.setTimeout(
         () => waiter.settle({ kind: "answer", answer: { kind: "timeout" } }),
         decoded.timeoutMs,
       )
-      signal?.addEventListener("abort", onAbort, { once: true })
-      /* A commit between the standing read and this registration would
-         otherwise be missed — re-read once now that the waiter is listed. */
-      const raced = answerIn(writer.current())
-      if (raced !== undefined) waiter.settle({ kind: "answer", answer: raced })
-    })
+      // A foreign timer can settle or close its owner before returning its handle.
+      if (outcome !== undefined) timers.clearTimeout(acquired)
+      else {
+        timer = acquired
+        signal?.addEventListener("abort", onAbort, { once: true })
+        if (signal?.aborted) onAbort()
+        /* A commit between the standing read and this registration would
+           otherwise be missed — re-read once now that the waiter is listed. */
+        const raced = answerIn(writer.current())
+        if (raced !== undefined) waiter.settle({ kind: "answer", answer: raced })
+      }
+    } catch (error) {
+      waiter.settle({ kind: "error", error })
+    }
+    return await result
   }
 
   return {
@@ -426,15 +439,6 @@ export const createSessionMail = (options: {
     messages,
     await: awaitChange,
     parkedWaiters: () => waiters.size,
-    drain: () => {
-      draining = true
-      unsubscribe()
-      for (const waiter of [...waiters]) {
-        waiter.settle({
-          kind: "error",
-          error: new Error(MAIL_SHUTDOWN_MESSAGE),
-        })
-      }
-    },
+    drain: () => { void scope.close() },
   }
 }

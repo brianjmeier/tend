@@ -416,6 +416,7 @@ export const createSessionHost = (options: {
     orphanCleanupMaxAttempts: options.orphanCleanupMaxAttempts,
   })
   const mail = createSessionMail({
+    scope,
     writer,
     timers,
     /* The closure runs only after createSessionHost has finished installing

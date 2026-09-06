@@ -409,8 +409,12 @@ describe("the conversation host", () => {
     })
 
     await until(
-      () => host.transcript(id)?.pendingRequests[0],
-      "the confirm dialog",
+      () => {
+        const run = recordOf(writer, id)?.run
+        return run?.kind === "conversation" && run.summary.status === "waiting"
+          ? host.transcript(id)?.pendingRequests[0] : undefined
+      },
+      "the durable confirm dialog",
     )
     const waiting = recordOf(writer, id)
     if (waiting?.run?.kind !== "conversation") throw new Error("unreachable")

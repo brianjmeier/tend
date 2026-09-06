@@ -10,6 +10,9 @@ import { join } from "node:path"
 
 import { createSessionHost, type SessionHost } from "./session-host"
 import {
+  createSessionMail,
+  MAIL_SHUTDOWN_MESSAGE,
+  MAIL_CANCELLED_MESSAGE,
   MAIL_MAX_TIMEOUT_MS,
   MAIL_DEFAULT_TIMEOUT_MS,
   MAIL_MAX_BODY_BYTES,
@@ -799,5 +802,144 @@ describe("the mailbox rides its session's life", () => {
       "durable",
     ])
     await restored.close()
+  })
+})
+
+
+describe("mail wait ownership", () => {
+  test("root disposal retires directly owned waits before returning to its caller", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    const owner = runtime.scope("services")
+    const { timers, scheduled } = fakeTimers()
+    const mail = createSessionMail({ scope: owner, writer: world.writer, timers })
+    const pending = mail.await({ session: { id, until: "gone" } }, asUser)
+    const outcome = pending.catch(error => error)
+    try {
+      expect(mail.parkedWaiters()).toBe(1)
+      const disposing = runtime.dispose()
+      expect(mail.parkedWaiters()).toBe(0)
+      expect(scheduled.every(timer => timer.cleared)).toBe(true)
+      expect(await outcome).toMatchObject({ message: MAIL_SHUTDOWN_MESSAGE })
+      await disposing
+      expect(owner.activeChildren).toBe(0)
+    } finally { mail.drain(); await outcome }
+  })
+
+  test("standing answers precede closed admission and caller cancellation without a timer", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    const owner = runtime.scope("services")
+    const { timers, scheduled } = fakeTimers()
+    const mail = createSessionMail({ scope: owner, writer: world.writer, timers })
+    mail.drain()
+    expect(await mail.await({ session: { id, until: "alive" } }, asUser,
+      { signal: AbortSignal.abort() })).toEqual({ kind: "session", state: "alive" })
+    await expect(mail.await({ session: { id, until: "gone" } }, asUser,
+      { signal: AbortSignal.abort() })).rejects.toThrow(MAIL_SHUTDOWN_MESSAGE)
+    expect(scheduled).toHaveLength(0)
+    await owner.close()
+  })
+
+  const endings = ["message", "timeout", "abort", "drain"] as const
+  for (const first of endings) {
+    for (const second of endings.filter(ending => ending !== first)) {
+      test(`${first} settles a wait before ${second}, including stale timeout callbacks`, async () => {
+        const world = await openWorld()
+        const id = await spawn(world)
+        const owner = runtime.scope("services")
+        const { timers, scheduled } = fakeTimers()
+        const mail = createSessionMail({ scope: owner, writer: world.writer, timers })
+        const caller = new AbortController()
+        const outcome = mail.await({ message: { afterRevision: 0 } },
+          { kind: "agent", sessionId: id }, { signal: caller.signal }).then(
+          answer => answer, error => ({ error: (error as Error).message }))
+        const timeout = scheduled.at(-1)!
+        const finish = async (ending: typeof endings[number]) => {
+          if (ending === "message") await mail.send({ id, body: "committed answer" }, asUser)
+          else if (ending === "timeout") timeout.callback()
+          else if (ending === "abort") caller.abort()
+          else mail.drain()
+        }
+        try {
+          await finish(first)
+          await finish(second)
+          timeout.callback()
+          expect(await outcome).toEqual(first === "message" ? { kind: "message", revision: 1 }
+            : first === "timeout" ? { kind: "timeout" }
+            : { error: first === "abort" ? MAIL_CANCELLED_MESSAGE : MAIL_SHUTDOWN_MESSAGE })
+          expect(mail.parkedWaiters()).toBe(0)
+          expect(timeout.cleared).toBe(true)
+        } finally { mail.drain(); await owner.close() }
+        expect(owner.activeChildren).toBe(0)
+      })
+    }
+  }
+
+  for (const ending of ["abort", "timeout", "shutdown"] as const) {
+    test(`${ending} during timer acquisition retires its late handle without parking`, async () => {
+      const world = await openWorld()
+      const id = await spawn(world)
+      const owner = runtime.scope("services")
+      const caller = new AbortController()
+      const { timers, scheduled } = fakeTimers()
+      const mail = createSessionMail({ scope: owner, writer: world.writer, timers: {
+        ...timers,
+        setTimeout(callback, delayMs) {
+          const handle = timers.setTimeout(callback, delayMs)
+          if (ending === "abort") caller.abort()
+          else if (ending === "timeout") callback()
+          else void owner.close()
+          return handle
+        },
+      } })
+      const outcome = mail.await({ session: { id, until: "gone" } }, asUser,
+        { signal: caller.signal }).then(answer => answer, error => ({ error: (error as Error).message }))
+      try {
+        expect(mail.parkedWaiters()).toBe(0)
+        expect(scheduled).toHaveLength(1)
+        expect(scheduled[0]!.cleared).toBe(true)
+        expect(await outcome).toEqual(ending === "timeout" ? { kind: "timeout" }
+          : { error: ending === "abort" ? MAIL_CANCELLED_MESSAGE : MAIL_SHUTDOWN_MESSAGE })
+      } finally { mail.drain(); await owner.close(); await outcome }
+    })
+  }
+
+  test("repeated mail owners release every completed wait and timer", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    const owner = runtime.scope("services")
+    const { timers, scheduled } = fakeTimers()
+    for (let round = 0; round < 20; round++) {
+      const activation = owner.child()
+      const mail = createSessionMail({ scope: activation, writer: world.writer, timers })
+      for (let wait = 0; wait < 10; wait++) {
+        const answer = mail.await({ session: { id, until: "gone" }, timeoutMs: 1 }, asUser)
+        scheduled.at(-1)!.callback()
+        expect(await answer).toEqual({ kind: "timeout" })
+      }
+      mail.drain()
+      await activation.close()
+      expect(mail.parkedWaiters()).toBe(0)
+      expect(owner.activeChildren).toBe(0)
+    }
+    expect(scheduled).toHaveLength(200)
+    expect(scheduled.every(timer => timer.cleared)).toBe(true)
+    await owner.close()
+  })
+
+  test("a timer acquisition failure settles and releases the partially admitted wait", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    const owner = runtime.scope("services")
+    const failure = new Error("timer unavailable")
+    const mail = createSessionMail({ scope: owner, writer: world.writer, timers: {
+      setTimeout() { throw failure }, clearTimeout() {},
+    } })
+    try {
+      await expect(mail.await({ session: { id, until: "gone" } }, asUser)).rejects.toBe(failure)
+      expect(mail.parkedWaiters()).toBe(0)
+    } finally { mail.drain(); await owner.close() }
+    expect(owner.activeChildren).toBe(0)
   })
 })
