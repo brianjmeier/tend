@@ -4,7 +4,9 @@ type Phase = "services" | "hosting" | "sessions" | "merger" | "writer"
 const phases: readonly Phase[] = ["services", "hosting", "sessions", "merger", "writer"]
 
 export type DaemonScope = {
-  child(closeAdmission?: () => void): DaemonScope
+  /** Close admission immediately; an optional gate precedes this scope's
+   * descendant drain, without delaying an explicitly closed descendant. */
+  child(closeAdmission?: () => void, beforeDrain?: () => void | Promise<void>): DaemonScope
   own(stop: () => void | Promise<void>): void
   runFork<A, E>(effect: Effect.Effect<A, E>, closeAdmission?: () => void): Fiber.RuntimeFiber<A, E>
   close(): Promise<void>
@@ -91,6 +93,7 @@ export const createDaemonRuntime = () => {
     closeAdmission?: () => void,
     detached?: () => void,
     parentAccepting: () => boolean = () => true,
+    beforeDrain?: () => void | Promise<void>,
   ): DaemonScope => {
     // Keep the registration open until the actual drain finishes. Scope.close
     // alone is idempotent, but a second close does not join its first execution.
@@ -108,16 +111,25 @@ export const createDaemonRuntime = () => {
       try { closeAdmission?.() } catch (error) {
         sync(Scope.addFinalizer(state.scope, Effect.die(error)))
       }
-      for (const begin of state.begin) begin()
-      parent.begin.delete(begin)
-      void runPromiseExit(Scope.close(state.scope, Exit.void)).then(async exit => {
-        if (Exit.isFailure(exit)) throw scopeFailure(exit.cause)
-        // Release the registration only after its resource drain is complete.
-        drained.resolve()
-        await runPromise(Scope.close(registration, Exit.void))
-        detached?.()
-        completion.resolve()
-      }).catch(error => { drained.reject(error); completion.reject(error) })
+      const drain = () => {
+        for (const begin of state.begin) begin()
+        parent.begin.delete(begin)
+        void runPromiseExit(Scope.close(state.scope, Exit.void)).then(async exit => {
+          if (Exit.isFailure(exit)) throw scopeFailure(exit.cause)
+          // Release the registration only after its resource drain is complete.
+          drained.resolve()
+          await runPromise(Scope.close(registration, Exit.void))
+          detached?.()
+          completion.resolve()
+        }).catch(error => { drained.reject(error); completion.reject(error) })
+      }
+      if (beforeDrain === undefined) drain()
+      else void (async () => {
+        try { await beforeDrain() } catch (error) {
+          sync(Scope.addFinalizer(state.scope, Effect.die(error)))
+        }
+        drain()
+      })()
       return closing
     }
     const begin = () => { void close() }
@@ -131,9 +143,9 @@ export const createDaemonRuntime = () => {
       if (!parentAccepting()) throw new Error("The daemon scope is closed.")
     }
     const owner: DaemonScope = {
-      child: (onClose) => {
+      child: (onClose, beforeDrain) => {
         admit()
-        const child = makeScope(state, onClose, () => children.delete(child), () => owner.accepting)
+        const child = makeScope(state, onClose, () => children.delete(child), () => owner.accepting, beforeDrain)
         children.add(child)
         return child
       },

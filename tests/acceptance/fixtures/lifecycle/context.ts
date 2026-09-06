@@ -45,7 +45,7 @@ export const lifecycleContext = (ports: {
     tend.sessions.draw(worker.sessionId, {
       title: `${worker.role} worker`, chips: [worker.workspace.repository, worker.workspace.branch], tone: "active",
     })
-  const reconcile = async (tend: Tend, ctx: ContextProps) => {
+  const reconcileNow = async (tend: Tend, ctx: ContextProps) => {
     const sessions = new Map(ctx.sessions.map((session) => [session.id, session]))
     const current = await ports.store.update((state) => {
       const entries = state.entries.filter((entry) => !entry.archived)
@@ -87,6 +87,12 @@ export const lifecycleContext = (ports: {
       }
       if (claimed && sessions.get(entry.supervisor)?.alive === false) await tend.sessions.revive(entry.supervisor)
     }
+  }
+  let reconciliation: Promise<void> = Promise.resolve()
+  const reconcile = (tend: Tend, ctx: ContextProps): Promise<void> => {
+    const result = reconciliation.then(() => reconcileNow(tend, ctx))
+    reconciliation = result.catch(() => {})
+    return result
   }
   const inspect = async (tend: Tend, input: { root?: string; sessionId?: string }, ctx: ContextProps) => {
     await reconcile(tend, ctx)

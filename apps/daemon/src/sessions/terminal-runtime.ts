@@ -1,5 +1,6 @@
 import type { Launch, RetirableTerminalSpawn, Terminal } from "../../../../packages/tend/src/index"
 import type { Timers } from "../contexts/loop-host"
+import type { DaemonScope } from "../runtime/daemon-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
 
 export interface TerminalSpawn {
@@ -19,13 +20,15 @@ const messageOf = (error: unknown): string => error instanceof Error ? error.mes
 /** Owns terminal deadlines, unaccepted spawns and bounded orphan reconciliation.
  * Session policy sees an adoption/retirement handle, never its internal phases. */
 export const createTerminalRuntime = (options: {
+  scope: DaemonScope
+  beforeDrain?: () => Promise<void>
   timers: Timers
   orphanCleanupCapacity?: number
   orphanCleanupMaxAttempts?: number
 }) => {
   const { timers } = options
-  let closed = false
-  let stopping: Promise<void> | undefined
+  const scope = options.scope.child(undefined, options.beforeDrain)
+  const operations = scope.child()
   /** Bound every asynchronous Terminal seam. A call that answers after its
    *  caller timed out still gets reconciled when the verb supplied a
    *  compensation — especially spawn/revive, whose late process would
@@ -226,31 +229,32 @@ export const createTerminalRuntime = (options: {
   }
 
   type OwnedTerminalSpawn = {
+    readonly scope: DaemonScope
     readonly terminal: Terminal
     readonly operation: RetirableTerminalSpawn
     readonly releaseCleanupCapacity: () => void
-    readonly lifecycle: Promise<void>
-    settleLifecycle(): void
     phase: "result" | "committing" | "retiring" | "retirement-failed" | "accepted"
     terminalSessionId?: string
     lastFailure?: unknown
-    retirementAttempt?: Promise<void>
+    retirement?: Promise<void>
+    commitDecision?: ReturnType<typeof Promise.withResolvers<void>>
   }
-  const ownedTerminalSpawns = new Set<OwnedTerminalSpawn>()
+  // Only inconclusive retirement without an identity remains here. This is
+  // resource evidence for diagnostics and a late result, not a drain registry.
+  const unidentifiedRetirements = new Set<OwnedTerminalSpawn>()
 
   const acceptTerminalSpawn = (owned: OwnedTerminalSpawn): void => {
     if (owned.phase !== "committing") return
     owned.phase = "accepted"
-    ownedTerminalSpawns.delete(owned)
     owned.releaseCleanupCapacity()
-    owned.settleLifecycle()
+    owned.commitDecision?.resolve()
+    void owned.scope.close()
   }
 
   const finishTerminalSpawnRetirement = (owned: OwnedTerminalSpawn): void => {
     if (owned.phase === "accepted") return
-    ownedTerminalSpawns.delete(owned)
+    unidentifiedRetirements.delete(owned)
     owned.releaseCleanupCapacity()
-    owned.settleLifecycle()
   }
 
   const concludeTerminalSpawnRetirement = (owned: OwnedTerminalSpawn): void => {
@@ -281,49 +285,60 @@ export const createTerminalRuntime = (options: {
     finishTerminalSpawnRetirement(owned)
   }
 
+  const beginTerminalSpawnRetirement = (owned: OwnedTerminalSpawn): void => {
+    if (owned.phase !== "result" && owned.phase !== "committing") return
+    owned.phase = "retiring"
+    // Invoke the foreign admission closure in this call, before awaiting the
+    // operation scope or racing its already-admitted cleanup against a bound.
+    try { owned.retirement = Promise.resolve(owned.operation.retire()) }
+    catch (error) { owned.retirement = Promise.reject(error) }
+    void owned.retirement.catch(() => undefined)
+    owned.commitDecision?.resolve()
+  }
+
+  const drainTerminalSpawn = async (owned: OwnedTerminalSpawn): Promise<void> => {
+    if (owned.phase === "committing") await owned.commitDecision!.promise
+    if (owned.phase === "accepted") return
+    beginTerminalSpawnRetirement(owned)
+    try {
+      await timedAdapterCall(() => owned.retirement!, {
+        compensateLate: async () => {
+          concludeTerminalSpawnRetirement(owned)
+        },
+      })
+      concludeTerminalSpawnRetirement(owned)
+    } catch (error) {
+      owned.lastFailure = error
+      owned.phase = "retirement-failed"
+      console.error(
+        "[tend] a retired adapter call could not be reconciled:",
+        owned.terminal.id,
+        messageOf(error),
+      )
+      /* A failed retirement is itself the initial cleanup attempt. When
+         its result already revealed an identity, retain that exact orphan
+         for the ordinary bounded retry schedule without issuing a second
+         overlapping kill immediately. */
+      if (owned.terminalSessionId !== undefined) {
+        retainFailedTerminalSpawnRetirement(owned, error)
+      } else {
+        /* retire() has synchronously closed materialization admission by
+           contract. Its rejected/timed-out completion is diagnosed and
+           retained, but it cannot hold shutdown open without a process
+           identity on which bounded orphan reconciliation can operate. */
+        unidentifiedRetirements.add(owned)
+      }
+    }
+  }
+
   const retireTerminalSpawn = (owned: OwnedTerminalSpawn): Promise<void> => {
     if (owned.phase === "accepted") return Promise.resolve()
-    if (owned.retirementAttempt !== undefined) return owned.retirementAttempt
-    owned.phase = "retiring"
-    owned.retirementAttempt = (async () => {
-      try {
-        /* The public law closes materialization admission in the retire()
-           call itself. Invoke it before entering the asynchronous timeout
-           race; the returned promise reports already-admitted cleanup. */
-        const retirement = owned.operation.retire()
-        await timedAdapterCall(() => retirement, {
-          compensateLate: async () => {
-            concludeTerminalSpawnRetirement(owned)
-          },
-        })
-        concludeTerminalSpawnRetirement(owned)
-      } catch (error) {
-        owned.lastFailure = error
-        owned.phase = "retirement-failed"
-        console.error(
-          "[tend] a retired adapter call could not be reconciled:",
-          owned.terminal.id,
-          messageOf(error),
-        )
-        /* A failed retirement is itself the initial cleanup attempt. When
-           its result already revealed an identity, retain that exact orphan
-           for the ordinary bounded retry schedule without issuing a second
-           overlapping kill immediately. */
-        if (owned.terminalSessionId !== undefined) {
-          retainFailedTerminalSpawnRetirement(owned, error)
-        } else {
-          /* retire() has synchronously closed materialization admission by
-             contract. Its rejected/timed-out completion is diagnosed and
-             retained, but it cannot hold shutdown open without a process
-             identity on which bounded orphan reconciliation can operate. */
-          owned.settleLifecycle()
-        }
-      }
-    })()
-    return owned.retirementAttempt
+    beginTerminalSpawnRetirement(owned)
+    return owned.scope.close()
   }
 
   const ownTerminalSpawn = (
+    scope: DaemonScope,
     terminal: Terminal,
     operation: RetirableTerminalSpawn,
     releaseCleanupCapacity: () => void,
@@ -336,24 +351,13 @@ export const createTerminalRuntime = (options: {
     ) {
       throw new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
     }
-    let settleLifecycle!: () => void
-    let lifecycleSettled = false
-    const lifecycle = new Promise<void>((resolve) => {
-      settleLifecycle = () => {
-        if (lifecycleSettled) return
-        lifecycleSettled = true
-        resolve()
-      }
-    })
     const owned: OwnedTerminalSpawn = {
+      scope,
       terminal,
       operation,
       releaseCleanupCapacity,
-      lifecycle,
-      settleLifecycle,
       phase: "result",
     }
-    ownedTerminalSpawns.add(owned)
     void operation.result.then(
       (terminalSessionId) => {
         owned.terminalSessionId = terminalSessionId
@@ -373,14 +377,31 @@ export const createTerminalRuntime = (options: {
     launch: Launch,
     releaseCleanupCapacity: () => void,
   ): OwnedTerminalSpawn => {
+    let owned: OwnedTerminalSpawn | undefined
+    let acquisition: ReturnType<typeof Promise.withResolvers<OwnedTerminalSpawn | undefined>> | undefined
+    let operationScope: DaemonScope | undefined
     try {
-      if (closed) throw new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
-      return ownTerminalSpawn(
+      if (!scope.accepting) throw new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
+      acquisition = Promise.withResolvers<OwnedTerminalSpawn | undefined>()
+      operationScope = operations.child(() => {
+        if (owned?.phase === "result") beginTerminalSpawnRetirement(owned)
+      })
+      const acquired = acquisition.promise
+      operationScope.own(async () => {
+        const operation = await acquired
+        if (operation !== undefined) await drainTerminalSpawn(operation)
+      })
+      owned = ownTerminalSpawn(
+        operationScope,
         terminal,
         terminal.spawn(launch),
         releaseCleanupCapacity,
       )
+      acquisition.resolve(owned)
+      return owned
     } catch (error) {
+      acquisition?.resolve(undefined)
+      void operationScope?.close()
       releaseCleanupCapacity()
       throw error
     }
@@ -398,7 +419,39 @@ export const createTerminalRuntime = (options: {
       throw new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
     }
     owned.phase = "committing"
+    owned.commitDecision = Promise.withResolvers<void>()
   }
+
+  scope.own(async () => {
+    try { await operations.close() }
+    finally {
+      await Promise.all(
+        cleanupObligations().flatMap((obligation) =>
+          obligation.inFlight === undefined ? [] : [obligation.inFlight],
+        ),
+      )
+      await mapConcurrent(
+        cleanupObligations(),
+        ALIVE_POLL_CONCURRENCY,
+        (obligation) => attemptOrphanCleanup(obligation, "shutdown"),
+      )
+      for (const obligation of cleanupObligations()) {
+        console.error(
+          "[tend] a retired adapter call could not be reconciled:",
+          obligation.terminal.id,
+          obligation.terminalSessionId,
+          messageOf(obligation.lastFailure),
+        )
+      }
+      for (const owned of unidentifiedRetirements) {
+        console.error(
+          "[tend] a retired adapter call could not be reconciled:",
+          owned.terminal.id,
+          messageOf(owned.lastFailure),
+        )
+      }
+    }
+  })
 
   return {
     call: timedAdapterCall,
@@ -412,55 +465,16 @@ export const createTerminalRuntime = (options: {
         retire: () => retireTerminalSpawn(owned),
       }
     },
-    closeAdmission: () => { closed = true },
     poll: async () => {
-    cleanupPoll += 1
-    await mapConcurrent(
-      cleanupObligations(),
-      ALIVE_POLL_CONCURRENCY,
-      async (obligation) => {
-        await attemptOrphanCleanup(obligation, "routine")
-      },
-    )
+      cleanupPoll += 1
+      await mapConcurrent(
+        cleanupObligations(),
+        ALIVE_POLL_CONCURRENCY,
+        async (obligation) => {
+          await attemptOrphanCleanup(obligation, "routine")
+        },
+      )
     },
-    stop: (): Promise<void> => {
-      closed = true
-      return stopping ??= (async () => {
-        const ownedAtStop = [...ownedTerminalSpawns]
-        await Promise.all(
-          ownedAtStop.map(async (owned) => {
-            if (owned.phase !== "committing") {
-              await retireTerminalSpawn(owned)
-            }
-            await owned.lifecycle
-          }),
-        )
-        await Promise.all(
-          cleanupObligations().flatMap((obligation) =>
-            obligation.inFlight === undefined ? [] : [obligation.inFlight],
-          ),
-        )
-        await mapConcurrent(
-          cleanupObligations(),
-          ALIVE_POLL_CONCURRENCY,
-          (obligation) => attemptOrphanCleanup(obligation, "shutdown"),
-        )
-        for (const obligation of cleanupObligations()) {
-          console.error(
-            "[tend] a retired adapter call could not be reconciled:",
-            obligation.terminal.id,
-            obligation.terminalSessionId,
-            messageOf(obligation.lastFailure),
-          )
-        }
-        for (const owned of ownedTerminalSpawns) {
-          console.error(
-            "[tend] a retired adapter call could not be reconciled:",
-            owned.terminal.id,
-            messageOf(owned.lastFailure),
-          )
-        }
-      })()
-    },
+    stop: () => scope.close(),
   }
 }

@@ -213,3 +213,79 @@ test("an interrupted child fiber preserves multiple failing release finalizers",
   const rootError = await runtime.dispose().then(() => undefined, error => error)
   expect(rootError.errors).toEqual([error])
 })
+
+test("a drain gate closes descendant admission while explicit child retirement stays independent", async () => {
+  const runtime = createDaemonRuntime()
+  const gate = Promise.withResolvers<void>()
+  const released = Promise.withResolvers<void>()
+  const events: string[] = []
+  let reentered: Promise<void> | undefined
+  const parent = runtime.scope("services").child(
+    () => { events.push("closed") },
+    () => { reentered = parent.close(); events.push("gate"); return gate.promise },
+  )
+  const explicit = parent.child()
+  const descendant = explicit.child()
+  const sibling = parent.child()
+  explicit.own(() => { events.push("explicit"); return released.promise })
+  sibling.own(() => { events.push("sibling") })
+  try {
+    const closing = parent.close()
+    expect(parent.close()).toBe(closing)
+    expect(reentered).toBe(closing)
+    expect(events).toEqual(["closed", "gate"])
+    expect(descendant.accepting).toBe(false)
+    expect(() => descendant.child()).toThrow("closed")
+    expect(() => descendant.own(() => {})).toThrow("closed")
+    expect(() => descendant.runFork(Effect.void)).toThrow("closed")
+    const retiring = explicit.close()
+    expect(events).toEqual(["closed", "gate", "explicit"])
+    released.resolve()
+    await retiring
+    expect(events).not.toContain("sibling")
+    gate.resolve()
+    await closing
+    expect(events).toEqual(["closed", "gate", "explicit", "sibling"])
+    expect(parent.activeChildren).toBe(0)
+  } finally { released.resolve(); gate.resolve(); await runtime.dispose() }
+})
+
+test("a rejected drain gate still joins real child cleanup and preserves both failures", async () => {
+  const runtime = createDaemonRuntime()
+  const gate = Promise.withResolvers<void>()
+  const entered = Promise.withResolvers<void>()
+  const released = Promise.withResolvers<void>()
+  const gateError = new Error("poll drain failed")
+  const cleanupError = new Error("terminal retirement failed")
+  const parent = runtime.scope("services").child(undefined, () => gate.promise)
+  parent.child().own(async () => {
+    entered.resolve()
+    await released.promise
+    throw cleanupError
+  })
+  let finished = false
+  const closing = parent.close().then(() => undefined, error => { finished = true; return error })
+  gate.reject(gateError)
+  try {
+    await entered.promise
+    expect(finished).toBe(false)
+    released.resolve()
+    const error = await closing
+    expect(error).toBeInstanceOf(AggregateError)
+    expect(error.errors).toHaveLength(2)
+    expect(error.errors).toContain(gateError)
+    expect(error.errors).toContain(cleanupError)
+  } finally { released.resolve(); await runtime.dispose().catch(() => undefined) }
+})
+
+test("a synchronously throwing drain gate preserves its failure after successful cleanup", async () => {
+  const runtime = createDaemonRuntime()
+  const failure = new Error("gate failed before awaiting")
+  let cleaned = false
+  const parent = runtime.scope("services").child(undefined, () => { throw failure })
+  parent.child().own(() => { cleaned = true })
+  try {
+    await expect(parent.close()).rejects.toBe(failure)
+    expect(cleaned).toBe(true)
+  } finally { await runtime.dispose().catch(() => undefined) }
+})

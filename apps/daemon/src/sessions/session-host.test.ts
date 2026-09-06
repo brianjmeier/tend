@@ -4149,4 +4149,54 @@ describe("daemon-owned session polling", () => {
       expect(sessionsOf(writer, "workers")[0].alive).toBe(false)
     } finally { alive.resolve(false); commit.resolve(); await host.stop(); await owner.dispose(); await writer.close() }
   })
+
+  test.each(["accept", "refuse"] as const)("root shutdown preserves a spawn's held durable %s decision", async decision => {
+    const owner = createDaemonRuntime()
+    const directory = await mkdtemp(join(tmpdir(), "tend-spawn-commit-"))
+    const writer = await openStateWriter({ stateDirectory: directory })
+    await writer.write(document => ({ ...document, contexts: [bareContext("workers")] }))
+    const entered = Promise.withResolvers<void>()
+    const publication = Promise.withResolvers<void>()
+    const fake = fakeTerminal("held-publication")
+    const host = createSessionHost({
+      scope: owner.scope("services"), socketPath: "/tmp/spawn-commit.sock",
+      writer: {
+        ...writer,
+        write: async (update, beforePublish) => {
+          if (beforePublish !== undefined) { entered.resolve(); await publication.promise }
+          return writer.write(update, beforePublish)
+        },
+      },
+    })
+    host.registerAdapter("workers", fake.terminal)
+    try {
+      const spawning = host.verbsFor("workers").spawn({ displayName: "Held", launch: { executable: "sh" } })
+      const outcome = spawning.then(value => value, error => error)
+      await entered.promise
+      const token = fake.spawns[0].env!.TEND_SESSION_TOKEN!
+      let disposed = false
+      const disposing = owner.dispose().then(() => { disposed = true })
+      await Bun.sleep(0)
+      expect(disposed).toBe(false)
+      expect(fake.living.size).toBe(1)
+      expect(host.resolveStartingAgent(token)).toBeDefined()
+      expect(host.resolveAgent(token)).toBeUndefined()
+      if (decision === "refuse") await writer.write(document => ({ ...document, contexts: [] }))
+      publication.resolve()
+      const result = await outcome
+      await disposing
+      expect(host.resolveStartingAgent(token)).toBeUndefined()
+      if (decision === "accept") {
+        expect(result).toEqual({ id: sessionsOf(writer, "workers")[0].id })
+        expect(fake.living.size).toBe(1)
+        expect(fake.kills).toEqual([])
+        expect(host.resolveAgent(token)).toBeDefined()
+      } else {
+        expect(result).toEqual(expect.objectContaining({ message: 'The context "workers" left the board mid-spawn.' }))
+        expect(fake.living.size).toBe(0)
+        expect(fake.kills).toHaveLength(1)
+        expect(host.resolveAgent(token)).toBeUndefined()
+      }
+    } finally { publication.resolve(); await host.stop(); await owner.dispose(); await writer.close() }
+  })
 })

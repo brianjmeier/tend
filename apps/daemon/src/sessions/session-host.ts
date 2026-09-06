@@ -388,10 +388,6 @@ export const createSessionHost = (options: {
   const { writer, socketPath } = options
   const machineId = options.machineId ?? LOCAL_MACHINE_ID
   const timers = options.timers ?? realTimers
-  const terminalRuntime = createTerminalRuntime({ timers,
-    orphanCleanupCapacity: options.orphanCleanupCapacity,
-    orphanCleanupMaxAttempts: options.orphanCleanupMaxAttempts,
-  })
   let pollingStarted = false
   let drainMail = () => {}
   let stopPresence = () => {}
@@ -404,7 +400,6 @@ export const createSessionHost = (options: {
     }
   >()
   const scope = options.scope.child(() => {
-    terminalRuntime.closeAdmission()
     // Parked waits end before any asynchronous retirement begins.
     drainMail()
     for (const starting of [...startingAgents.values()]) {
@@ -413,9 +408,12 @@ export const createSessionHost = (options: {
     stopPresence()
   })
   const polling = scope.child()
-  scope.own(async () => {
-    try { await polling.close() }
-    finally { await terminalRuntime.stop() }
+  const terminalRuntime = createTerminalRuntime({
+    scope,
+    beforeDrain: () => polling.close(),
+    timers,
+    orphanCleanupCapacity: options.orphanCleanupCapacity,
+    orphanCleanupMaxAttempts: options.orphanCleanupMaxAttempts,
   })
   const mail = createSessionMail({
     writer,

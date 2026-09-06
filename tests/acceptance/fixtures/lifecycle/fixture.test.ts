@@ -5,6 +5,8 @@ import { join } from "node:path"
 import { lifecycleStore } from "./store"
 import { lifecycleWorkspaces } from "./workspaces"
 import { scenarioEnvironment, scenarioProgram } from "./scenario-program"
+import { lifecycleContext } from "./context"
+import type { ContextProps, SessionMessage, Tend } from "tend"
 
 test("admitted intents survive reopening and concurrent updates preserve every slot", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-lifecycle-store-"))
@@ -18,6 +20,98 @@ test("admitted intents survive reopening and concurrent updates preserve every s
     await expect(store.update(() => { throw new Error("refused transition") })).rejects.toThrow("refused transition")
     expect((await store.read()).cleanup).toHaveLength(20)
   } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+const reconciliationFixture = async (send: () => Promise<void>) => {
+  const root = await mkdtemp(join(tmpdir(), "tend-lifecycle-reconcile-"))
+  const store = lifecycleStore(join(root, "roster.json"))
+  await store.update(state => {
+    state.entries.push({ slot: "lane", sessionId: "lane", role: "background", goal: "Quiet lane",
+      origin: { kind: "session", sessionId: "supervisor" }, supervisor: "supervisor", root: "supervisor",
+      workspace: { mode: "shared", repository: root, branch: "main", cwd: root } })
+    state.observedAlive = { lane: true }
+  })
+  const messages: SessionMessage[] = []
+  const tend = { sessions: {
+    messages: async () => ({ messages, nextRevision: messages.length }),
+    send: async ({ body }: { id: string; body: string }) => {
+      await send()
+      messages.push({ id: String(messages.length + 1), revision: messages.length + 1,
+        from: { kind: "context", contextId: "workers" }, body, createdAt: new Date().toISOString() })
+    },
+  } } as Tend
+  const ports = {
+    store, workspaces: () => { throw new Error("Reconciliation does not acquire a workspace.") },
+    terminal: { id: "unused", spawn: () => { throw new Error("Reconciliation does not spawn a terminal.") },
+      alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["unused"] }) },
+    program: scenarioProgram(process.execPath, join(root, "unused.ts")), scenarioEnvironment: () => ({}),
+  }
+  const props = (alive: boolean): ContextProps => ({ id: "workers", title: "Workers", sessions: [
+    { id: "supervisor", displayName: "Supervisor", alive: true },
+    { id: "lane", displayName: "Lane", alive },
+  ] })
+  return { owner: () => lifecycleContext(ports), tend, props, store, messages,
+    close: () => rm(root, { recursive: true, force: true }) }
+}
+
+test("inspect joins an entered loop notification before reconciling its own newer snapshot", async () => {
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+  const fixture = await reconciliationFixture(() => { entered.resolve(); return release.promise })
+  const owner = fixture.owner()
+  const looping = owner.loop!.run(fixture.tend, fixture.props(false))
+  await entered.promise
+  const inspecting = Promise.resolve(owner.actions!.inspect!.run(fixture.tend, { sessionId: "lane" } as never,
+    { ...fixture.props(true), caller: { kind: "user" } }))
+  try {
+    expect(await Promise.race([inspecting.then(() => "returned"), Bun.sleep(50).then(() => "waiting")])).toBe("waiting")
+    expect(fixture.messages).toHaveLength(0)
+    release.resolve()
+    await looping
+    expect(await inspecting).toMatchObject({ workers: [{ sessionId: "lane", state: "running" }] })
+    expect(fixture.messages).toHaveLength(1)
+    expect(fixture.messages[0].body).toContain("came to rest without reporting")
+    const state = await fixture.store.read()
+    expect(state.observedAlive?.lane).toBe(true)
+    expect(state.entries[0].restNotifiedAt).toBeUndefined()
+  } finally { release.resolve(); await looping; await inspecting; await fixture.close() }
+})
+
+test("a failed reconciliation keeps its caller's failure and does not poison queued work", async () => {
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+  const failure = new Error("notification send failed")
+  let sends = 0
+  const fixture = await reconciliationFixture(async () => {
+    if (++sends === 1) { entered.resolve(); await release.promise; throw failure }
+  })
+  const owner = fixture.owner()
+  const failed = Promise.resolve(owner.loop!.run(fixture.tend, fixture.props(false))).catch(error => error)
+  await entered.promise
+  const inspecting = Promise.resolve(owner.actions!.inspect!.run(fixture.tend, { sessionId: "lane" } as never,
+    { ...fixture.props(true), caller: { kind: "user" } }))
+  try {
+    release.resolve()
+    expect(await failed).toBe(failure)
+    expect(await inspecting).toMatchObject({ workers: [{ sessionId: "lane", state: "running" }] })
+    await owner.loop!.run(fixture.tend, fixture.props(false))
+    expect(fixture.messages).toHaveLength(1)
+    expect(sends).toBe(2)
+  } finally { release.resolve(); await failed; await Promise.resolve(inspecting).catch(() => {}); await fixture.close() }
+})
+
+test("a replacement fixture owner does not inherit the previous owner's held reconciliation", async () => {
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+  const fixture = await reconciliationFixture(() => { entered.resolve(); return release.promise })
+  const previous = fixture.owner()
+  const looping = previous.loop!.run(fixture.tend, fixture.props(false))
+  await entered.promise
+  const replacement = fixture.owner()
+  const inspecting = Promise.resolve(replacement.actions!.inspect!.run(fixture.tend, { sessionId: "lane" } as never,
+    { ...fixture.props(true), caller: { kind: "user" } }))
+  try {
+    expect(await Promise.race([inspecting.then(() => "returned"), Bun.sleep(1_000).then(() => "blocked")])).toBe("returned")
+    expect(fixture.messages).toHaveLength(0)
+    expect(await inspecting).toMatchObject({ workers: [{ sessionId: "lane", state: "running" }] })
+  } finally { release.resolve(); await looping; await inspecting; await fixture.close() }
 })
 
 test("real Git workspaces share by branch, isolate by slot, and retain a refused cleanup for retry", async () => {
