@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtempSync } from "node:fs"
+import { beforeEach, afterEach, describe, expect, test } from "bun:test"
+import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -10,6 +10,10 @@ import {
   type PiRpcClient,
 } from "./pi-rpc-client"
 
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+let runtime: DaemonRuntime
+beforeEach(() => { runtime = createDaemonRuntime() })
+
 const FAKE_PI = new URL("../../../../tests/acceptance/agents/fake-pi.ts", import.meta.url)
   .pathname
 
@@ -17,6 +21,13 @@ const scratch = mkdtempSync(join(tmpdir(), "tend-pi-rpc-"))
 let sessionCounter = 0
 const sessionPath = (): string =>
   join(scratch, `session-${(sessionCounter += 1)}.jsonl`)
+
+const fixtureDirectories: string[] = []
+const fixtureDirectory = (prefix: string) => {
+  const directory = mkdtempSync(join(tmpdir(), prefix))
+  fixtureDirectories.push(directory)
+  return directory
+}
 
 const clients: PiRpcClient[] = []
 const spawnFake = async (
@@ -26,7 +37,7 @@ const spawnFake = async (
   const client = await spawnPiRpc({
     executable: "bun",
     args: [FAKE_PI, "--mode", "rpc", "--session", session, ...extra],
-  })
+  }, { scope: runtime.scope("services") })
   clients.push(client)
   return client
 }
@@ -72,9 +83,10 @@ const eventCollector = (client: PiRpcClient) => {
 
 afterEach(async () => {
   for (const client of clients.splice(0)) {
-    client.kill()
-    await client.exited
+    await client.close()
   }
+  await runtime.dispose()
+  for (const directory of fixtureDirectories.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
 
 describe("spawnPiRpc against fake-pi", () => {
@@ -241,12 +253,12 @@ describe("spawnPiRpc against fake-pi", () => {
     const attempt = spawnPiRpc({
       executable: "bun",
       args: [FAKE_PI, "--session", sessionPath(), "--old"],
-    })
+    }, { scope: runtime.scope("services") })
     await expect(attempt).rejects.toThrow(PiRpcRefusal)
     const again = spawnPiRpc({
       executable: "bun",
       args: [FAKE_PI, "--session", sessionPath(), "--old"],
-    })
+    }, { scope: runtime.scope("services") })
     await expect(again).rejects.toThrow(/0\.84/)
   })
 
@@ -255,7 +267,7 @@ describe("spawnPiRpc against fake-pi", () => {
       spawnPiRpc({
         executable: "/nonexistent/definitely-not-pi",
         args: [],
-      }),
+      }, { scope: runtime.scope("services") }),
     ).rejects.toThrow(PiRpcRefusal)
   })
 
@@ -294,11 +306,262 @@ describe("spawnPiRpc against the real pi", () => {
       const client = await spawnPiRpc({
         executable: piPath!,
         args: ["--mode", "rpc", "--session", sessionPath(), "--model-profile", "sub"],
-      })
+      }, { scope: runtime.scope("services") })
       clients.push(client)
       const commands = await client.request({ type: "get_commands" })
       expect(commands.success).toBe(true)
     },
     20_000,
   )
+})
+
+
+describe("Pi RPC scope ownership", () => {
+  const fixture = new URL("./test-support/pi-lifecycle-child.ts", import.meta.url).pathname
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
+  const waitFile = async (path: string) => {
+    const deadline = Date.now() + 5_000
+    while (!await Bun.file(path).exists()) {
+      if (Date.now() > deadline) throw new Error(`Fixture did not create ${path}`)
+      await Bun.sleep(5)
+    }
+    return Bun.file(path).text()
+  }
+
+  const commandFor = (directory: string, ...extra: string[]) => ({ executable: process.execPath,
+    args: [fixture, "--control-directory", directory, ...extra] })
+  const actualChild = (input: import("./pi-rpc-client").PiRpcSpawn) => Bun.spawn([input.executable, ...input.args], {
+    cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe",
+  })
+  const flatten = (error: unknown): unknown[] => error instanceof AggregateError ? error.errors.flatMap(flatten) : [error]
+
+  test("death settles correlated requests before joined IO cleanup finishes", async () => {
+    const directory = fixtureDirectory("tend-pi-flush-owner-")
+    const owner = runtime.scope("services")
+    const flushed = Promise.withResolvers<void>()
+    let hold = false
+    let processChild!: ReturnType<typeof actualChild>
+    const client = await spawnPiRpc(commandFor(directory, "--hold-messages"), { scope: owner, spawn: input => {
+      processChild = actualChild(input)
+      return { stdout: processChild.stdout, stderr: processChild.stderr, exited: processChild.exited,
+        kill: signal => processChild.kill(signal), stdin: {
+          write: input => processChild.stdin.write(input), end: () => processChild.stdin.end(),
+          flush: async () => { const size = await processChild.stdin.flush(); if (hold) await flushed.promise; return size },
+        } }
+    } })
+    clients.push(client)
+    hold = true
+    const order: string[] = []
+    void client.exited.then(() => { order.push("exit") })
+    const pending = client.request({ type: "get_messages" })
+    void pending.then(() => { order.push("answer") })
+    await waitFile(join(directory, "held"))
+    const closing = client.close()
+    let joined = false
+    void closing.then(() => { joined = true })
+    try {
+      await client.exited
+      expect((await pending).success).toBe(false)
+      expect(order).toEqual(["exit", "answer"])
+      expect(joined).toBe(false)
+      expect(await processChild.exited).not.toBeNull()
+    } finally { flushed.resolve(); await closing }
+    await client.closed
+    expect(processChild.stdout.locked).toBe(false)
+    expect(processChild.stderr.locked).toBe(false)
+    expect(owner.activeChildren).toBe(0)
+  })
+
+  test("a request timeout frees only that request and late replies remain events", async () => {
+    const directory = fixtureDirectory("tend-pi-request-owner-")
+    const client = await spawnPiRpc(commandFor(directory, "--hold-messages"), { scope: runtime.scope("services") })
+    clients.push(client)
+    const events: PiEvent[] = []
+    client.events(event => events.push(event))
+    const answer = await client.request({ type: "get_messages" }, { timeoutMs: 20 })
+    expect(answer.success).toBe(false)
+    expect(answer.error).toContain("did not answer")
+    expect((await client.request({ type: "get_state" })).success).toBe(true)
+    await Bun.write(join(directory, "release"), "release")
+    const deadline = Date.now() + 5_000
+    while (!events.some(event => event.id === answer.id)) {
+      if (Date.now() > deadline) throw new Error("The late response was not delivered")
+      await Bun.sleep(5)
+    }
+    expect(events.find(event => event.id === answer.id)?.type).toBe("response")
+  })
+
+  test("natural exit drains final LF-only and unterminated event bytes before closed", async () => {
+    const directory = fixtureDirectory("tend-pi-final-lines-")
+    const client = await spawnPiRpc(commandFor(directory), { scope: runtime.scope("services") })
+    clients.push(client)
+    const events: PiEvent[] = []
+    client.events(event => events.push(event))
+    await client.request({ type: "bash", command: "framing" })
+    await client.closed
+    expect(events).toEqual([{ type: "fixture_line", text: "first\u2028second\u2029third" },
+      { type: "fixture_last", text: "unterminated" }])
+  })
+
+  test("root retirement during the foreign spawn call still owns the returned child", async () => {
+    const directory = fixtureDirectory("tend-pi-reentrant-acquire-")
+    let processChild!: ReturnType<typeof actualChild>
+    let closing!: Promise<void>
+    const attempt = spawnPiRpc(commandFor(directory), { scope: runtime.scope("services"), spawn: input => {
+      closing = runtime.dispose()
+      processChild = actualChild(input)
+      return processChild
+    } })
+    await expect(attempt).rejects.toThrow()
+    await closing
+    expect(await processChild.exited).not.toBeNull()
+    expect(processChild.stdout.locked).toBe(false)
+    expect(processChild.stderr.locked).toBe(false)
+  })
+
+  test("reader cancellation is joined and its failure cannot become clean shutdown", async () => {
+    const local = createDaemonRuntime()
+    const directory = fixtureDirectory("tend-pi-reader-owner-")
+    const cancelling = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+    const failure = new Error("fixture cancellation failure")
+    let processChild!: ReturnType<typeof actualChild>
+    const client = await spawnPiRpc(commandFor(directory), { scope: local.scope("services"), spawn: input => {
+      processChild = actualChild(input)
+      const reader = processChild.stdout.getReader()
+      const stdout = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          const next = await reader.read()
+          if (next.done) controller.close()
+          else controller.enqueue(next.value)
+        },
+        async cancel() {
+          cancelling.resolve()
+          try { await reader.cancel(); await release.promise; throw failure }
+          finally { reader.releaseLock() }
+        },
+      }, { highWaterMark: 0 })
+      return { stdout, stderr: processChild.stderr, stdin: processChild.stdin, exited: processChild.exited,
+        kill: signal => processChild.kill(signal) }
+    } })
+    const closing = client.close()
+    void closing.catch(() => {})
+    let joined = false
+    void closing.then(() => { joined = true }, () => { joined = true })
+    await cancelling.promise
+    await client.exited
+    expect(joined).toBe(false)
+    release.resolve()
+    expect(flatten(await closing.catch(error => error))).toEqual([failure])
+    expect(flatten(await local.dispose().catch(error => error))).toEqual([failure])
+    expect(processChild.stdout.locked).toBe(false)
+    expect(processChild.stderr.locked).toBe(false)
+  })
+
+  test("successful repeated child retirement releases every completed scope and reader", async () => {
+    const owner = runtime.scope("services")
+    for (let iteration = 0; iteration < 8; iteration += 1) {
+      const directory = fixtureDirectory("tend-pi-repeat-owner-")
+      let processChild!: ReturnType<typeof actualChild>
+      const client = await spawnPiRpc(commandFor(directory), { scope: owner, spawn: input => processChild = actualChild(input) })
+      await client.close()
+      expect(owner.activeChildren).toBe(0)
+      expect(processChild.stdout.locked).toBe(false)
+      expect(processChild.stderr.locked).toBe(false)
+    }
+  })
+
+  test("a failed write preserves its primary error before stdin cleanup failure", async () => {
+    const local = createDaemonRuntime()
+    const directory = fixtureDirectory("tend-pi-write-failure-")
+    const primary = new Error("fixture write failed"), cleanup = new Error("fixture stdin end failed")
+    let fail = false
+    let processChild!: ReturnType<typeof actualChild>
+    const client = await spawnPiRpc(commandFor(directory), { scope: local.scope("services"), spawn: input => {
+      processChild = actualChild(input)
+      return { stdout: processChild.stdout, stderr: processChild.stderr, exited: processChild.exited,
+        kill: signal => processChild.kill(signal), stdin: {
+          write: input => { if (fail) throw primary; return processChild.stdin.write(input) },
+          flush: () => processChild.stdin.flush(),
+          end: () => { processChild.stdin.end(); throw cleanup },
+        } }
+    } })
+    fail = true
+    const answer = await client.request({ type: "get_state" })
+    expect(answer.success).toBe(false)
+    expect(flatten(await client.closed.catch(error => error))).toEqual([primary, cleanup])
+    expect(flatten(await local.dispose().catch(error => error))).toEqual([primary, cleanup])
+    expect(await processChild.exited).not.toBeNull()
+    expect(processChild.stdout.locked).toBe(false)
+    expect(processChild.stderr.locked).toBe(false)
+  })
+
+  test("failed exit observation joins readers and remains a failed close", async () => {
+    const local = createDaemonRuntime()
+    const directory = fixtureDirectory("tend-pi-exit-failure-")
+    const failure = new Error("fixture exit observation failed")
+    let processChild!: ReturnType<typeof actualChild>
+    const client = await spawnPiRpc(commandFor(directory), { scope: local.scope("services"), spawn: input => {
+      processChild = actualChild(input)
+      return { stdout: processChild.stdout, stderr: processChild.stderr, stdin: processChild.stdin,
+        kill: signal => processChild.kill(signal), exited: processChild.exited.then(() => { throw failure }) }
+    } })
+    const answer = await client.request({ type: "bash", command: "exit" })
+    expect(answer.success).toBe(false)
+    await expect(client.exited).rejects.toBe(failure)
+    expect(flatten(await client.closed.catch(error => error))).toEqual([failure])
+    expect(flatten(await local.dispose().catch(error => error))).toEqual([failure])
+    expect(processChild.stdout.locked).toBe(false)
+    expect(processChild.stderr.locked).toBe(false)
+  })
+
+  test("a corrupt oversized line retires its child and releases both readers", async () => {
+    const directory = fixtureDirectory("tend-pi-overflow-")
+    let processChild!: ReturnType<typeof actualChild>
+    const client = await spawnPiRpc(commandFor(directory), { scope: runtime.scope("services"), spawn: input => processChild = actualChild(input) })
+    expect((await client.request({ type: "bash", command: "overflow" })).success).toBe(false)
+    expect((await client.exited).stderrTail).toContain("exceeded 32 MiB")
+    await client.closed
+    expect(processChild.stdout.locked).toBe(false)
+    expect(processChild.stderr.locked).toBe(false)
+  })
+
+  test("root shutdown takes custody of a child while its first probe is held", async () => {
+    const { createDaemonRuntime } = await import("../runtime/daemon-runtime")
+    const runtime = createDaemonRuntime()
+    const directory = fixtureDirectory("tend-pi-probe-owner-")
+    const attempt = spawnPiRpc({ executable: process.execPath, args: [fixture, "--control-directory", directory, "--hold-probe"] },
+      { scope: runtime.scope("services"), probeTimeoutMs: 10_000 })
+    void attempt.catch(() => {})
+    const pid = Number(await waitFile(join(directory, "pid")))
+    await waitFile(join(directory, "held"))
+    try {
+      await runtime.dispose()
+      expect(alive(pid)).toBe(false)
+      await expect(attempt).rejects.toThrow(/stopp|exit|closed/i)
+    } finally {
+      await Bun.write(join(directory, "release"), "release")
+      const client = await attempt.catch(() => undefined)
+      client?.kill()
+      await client?.exited
+      await runtime.dispose()
+    }
+  }, 15_000)
+
+  test("probe refusal joins a TERM-resistant child before returning the refusal", async () => {
+    const { createDaemonRuntime } = await import("../runtime/daemon-runtime")
+    const runtime = createDaemonRuntime()
+    const directory = fixtureDirectory("tend-pi-refusal-owner-")
+    const attempt = spawnPiRpc({ executable: process.execPath, args: [fixture, "--control-directory", directory, "--refuse-probe", "--ignore-term"] },
+      { scope: runtime.scope("services") })
+    void attempt.catch(() => {})
+    const pid = Number(await waitFile(join(directory, "pid")))
+    try {
+      await expect(attempt).rejects.toThrow(/fixture refusal/)
+      expect(alive(pid)).toBe(false)
+      expect(await Bun.file(join(directory, "term")).text()).toBe("received")
+    } finally {
+      if (alive(pid)) process.kill(pid, 9)
+      await runtime.dispose()
+    }
+  }, 15_000)
 })

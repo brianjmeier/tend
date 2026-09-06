@@ -272,7 +272,7 @@ const boot = bootDaemonWithRollback({
     runtime.own(() => machineFiles.stop())
     await machineFiles.start()
     runtime.checkpoint()
-    const conversations = createConversationHost({
+    const conversations = createConversationHost({ scope: runtime.scope("services"),
       writer,
       socketPath,
       machineId,
@@ -280,7 +280,6 @@ const boot = bootDaemonWithRollback({
       files: machineFiles,
       programAdapterBinDirectory: programAdapters.binDirectory,
     })
-    runtime.own(() => conversations.stop())
     await conversations.bootReconcile()
     sessions.wireConversations(conversations)
 

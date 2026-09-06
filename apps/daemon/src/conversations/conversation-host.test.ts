@@ -1,7 +1,7 @@
 import { unlinkSessionInDocument } from "../sessions/session-boards"
 import { afterEach, describe, expect, test } from "bun:test"
 import { chmod } from "node:fs/promises"
-import { mkdtempSync, readdirSync } from "node:fs"
+import { mkdtempSync, readdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
@@ -16,6 +16,8 @@ import {
   type AgentProgramSpawn,
   type ConversationHost,
 } from "./conversation-host"
+
+import { createDaemonRuntime, type DaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
 
 const FAKE_PI = new URL("../../../../tests/acceptance/agents/fake-pi.ts", import.meta.url)
   .pathname
@@ -60,18 +62,29 @@ const longCompactProgram: AgentProgramSpawn = {
   }),
 }
 
-const worlds: { host: ConversationHost; writer: StateWriter }[] = []
+const fixtureDirectories: string[] = []
+const fixtureDirectory = (prefix: string) => {
+  const directory = mkdtempSync(join(tmpdir(), prefix))
+  fixtureDirectories.push(directory)
+  return directory
+}
+
+const worlds: { host: ConversationHost; writer: StateWriter; runtime: DaemonRuntime }[] = []
 
 const world = async (fileOptions: {
   now?: () => number
   temporaryLeaseMs?: number
+  spawnProcess?: Parameters<typeof createConversationHost>[0]["spawnProcess"]
 } = {}): Promise<{
   host: ConversationHost
   writer: StateWriter
+  runtime: DaemonRuntime
+  owner: DaemonScope
   directory: string
   files: MachineFileStore
 }> => {
   const directory = mkdtempSync(join(tmpdir(), "tend-conversation-"))
+  const runtime = createDaemonRuntime()
   const writer = await openStateWriter({ stateDirectory: directory })
   await writer.write((document: StateDocument) => ({
     ...document,
@@ -93,32 +106,37 @@ const world = async (fileOptions: {
     directory: join(directory, "files"),
     ...fileOptions,
   })
+  const owner = runtime.scope("services")
   const host = createConversationHost({
+    scope: owner,
+    spawnProcess: fileOptions.spawnProcess,
     writer,
     socketPath: join(directory, "daemon.sock"),
     conversationsDirectory: join(directory, "conversations"),
     files,
   })
-  worlds.push({ host, writer })
-  return { host, writer, directory, files }
+  worlds.push({ host, writer, runtime })
+  return { host, writer, runtime, owner, directory, files }
 }
 
 /** Reopen the same state directory as a fresh daemon would. */
 const rebootedWorld = async (
   directory: string,
 ): Promise<{ host: ConversationHost; writer: StateWriter }> => {
+  const runtime = createDaemonRuntime()
   const writer = await openStateWriter({ stateDirectory: directory })
   const files = createMachineFileStore({
     machineId: "local",
     directory: join(directory, "files"),
   })
   const host = createConversationHost({
+    scope: runtime.scope("services"),
     writer,
     socketPath: join(directory, "daemon.sock"),
     conversationsDirectory: join(directory, "conversations"),
     files,
   })
-  worlds.push({ host, writer })
+  worlds.push({ host, writer, runtime })
   return { host, writer }
 }
 
@@ -143,13 +161,26 @@ const recordOf = (writer: StateWriter, id: string) =>
     .find((session) => session.id === id)
 
 afterEach(async () => {
-  for (const { host, writer } of worlds.splice(0)) {
-    await host.stop()
+  for (const { runtime, writer } of worlds.splice(0)) {
+    await runtime.dispose()
     await writer.close()
   }
+  for (const directory of fixtureDirectories.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
 
 describe("the conversation host", () => {
+  test("shutdown has one joined drain and refuses writes to a resting conversation", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Closed owner", program: fakeProgram })
+    await host.rest(id)
+    const first = host.stop(), second = host.stop()
+    await Promise.all([first, second])
+    expect(second).toBe(first)
+    const revision = writer.current().revision
+    await expect(host.draft(id, "too late")).rejects.toThrow(/stopping|closed/i)
+    expect(writer.current().revision).toBe(revision)
+  })
+
   test("follow-up mode queues during a held turn and starts normally once idle", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Atomic queue", program: fakeProgram, prompt: "ask me" })
@@ -180,14 +211,14 @@ describe("the conversation host", () => {
   })
 
   test("an uncertain state replacement keeps source files that the next writer restores", async () => {
-    const { writer, directory, files } = await world()
+    const { writer, directory, files, runtime } = await world()
     const durable = createDurableDocument({
       initial: writer.current(),
       save: (next: StateDocument) => writeOwnerFile(join(directory, "state-document.json"), JSON.stringify(next), 0o600,
         async () => { throw new Error("directory sync failed") }),
     })
     const uncertainWriter: StateWriter = { ...writer, current: durable.current, write: durable.update, writeIfChanged: durable.update, close: durable.close }
-    const host = createConversationHost({ writer: uncertainWriter, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
+    const host = createConversationHost({ scope: runtime.scope("services"), writer: uncertainWriter, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
     let source = ""
     await expect(host.spawnInto("workers", {
       displayName: "Uncertain source",
@@ -201,7 +232,14 @@ describe("the conversation host", () => {
     const restored = await openStateWriter({ stateDirectory: directory })
     expect(restored.current().contexts[0]?.sessions[0]?.run).toMatchObject({ files: { "source.md": expect.any(String) } })
     await restored.close()
-    await expect(host.stop()).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
+    const stopFailure = await host.stop().catch(error => error)
+    expect(stopFailure).toBeInstanceOf(OwnerFileCommitUncertainError)
+    const rootFailure = await runtime.dispose().catch(error => error)
+    const failures = (error: unknown): unknown[] => error instanceof AggregateError ? error.errors.flatMap(failures) : [error]
+    expect(rootFailure).toBeInstanceOf(AggregateError)
+    expect(failures(rootFailure)).toEqual([stopFailure])
+    worlds.splice(worlds.findIndex(entry => entry.runtime === runtime), 1)
+    await writer.close()
     await durable.close()
   })
 
@@ -279,7 +317,7 @@ describe("the conversation host", () => {
     sources["instructions.md"] = "later context edit"
     await host.stop()
     await writer.close()
-    worlds.splice(0)
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const restarted = await rebootedWorld(directory)
     await restarted.host.bootReconcile()
     await restarted.host.revive(id)
@@ -456,7 +494,7 @@ describe("the conversation host", () => {
 
     await host.stop()
     await writer.close()
-    worlds.splice(0)
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
     const resting = recordOf(rebooted.writer, id)?.run
@@ -517,7 +555,7 @@ describe("the conversation host", () => {
 
     await host.stop()
     await writer.close()
-    worlds.splice(0)
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
     await rebooted.host.revive(id)
@@ -723,7 +761,7 @@ describe("the conversation host", () => {
     /* The daemon dies: children go with it, the document stays. */
     await host.stop()
     await writer.close()
-    worlds.splice(0)
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
 
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
@@ -805,7 +843,7 @@ describe("the conversation host", () => {
        profile default a fresh child boots with. */
     await host.stop()
     await writer.close()
-    worlds.splice(0)
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
     await rebooted.host.revive(id)
@@ -842,7 +880,7 @@ describe("the conversation host", () => {
     expect(runOf(survivor).restedByDaemon).toBe(true)
     expect(runOf(sleeper).restedByDaemon).toBeUndefined()
     await writer.close()
-    worlds.splice(0)
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
 
     /* The next daemon's reconcile changes nothing about either. */
     const rebooted = await rebootedWorld(directory)
@@ -1047,5 +1085,127 @@ describe("the conversation host", () => {
     )
     expect(lines).toContain("progress")
     unsubscribe()
+  })
+})
+
+
+describe("conversation scope ownership", () => {
+  const child = new URL("./test-support/pi-lifecycle-child.ts", import.meta.url).pathname
+  const program = (directory: string, ...flags: string[]): AgentProgramSpawn => ({ id: "lifecycle-fixture",
+    command: () => ({ executable: process.execPath, args: [child, "--control-directory", directory, ...flags] }) })
+  const waitFile = async (path: string) => {
+    const deadline = Date.now() + 5_000
+    while (!await Bun.file(path).exists()) { if (Date.now() > deadline) throw new Error(`Missing fixture evidence: ${path}`); await Bun.sleep(5) }
+    return Bun.file(path).text()
+  }
+  test.each(["host stop", "root close"] as const)("subscription churn retires cancelled listeners while standing listeners follow revive epochs through %s", async retirement => {
+    const { host, runtime, owner } = await world()
+    expect(owner.activeChildren).toBeGreaterThan(0)
+    const { id } = await host.spawnInto("workers", { displayName: "Subscriptions", program: fakeProgram })
+    const cancelled: string[] = []
+    for (let iteration = 0; iteration < 20; iteration += 1) {
+      const unsubscribe = host.subscribe(id, line => cancelled.push(line.type))
+      unsubscribe()
+      unsubscribe()
+    }
+    const greetings = cancelled.length
+    const lines: Parameters<Parameters<typeof host.subscribe>[1]>[0][] = []
+    host.subscribe(id, line => lines.push(line))
+    await host.rest(id)
+    await host.revive(id)
+    expect(lines.filter(line => line.type === "hello")).toEqual([{ type: "hello", epoch: 1 }, { type: "hello", epoch: 2 }])
+    expect(cancelled).toHaveLength(greetings)
+    if (retirement === "host stop") await host.stop()
+    else await runtime.dispose()
+    expect(lines.some(line => line.type === "end")).toBe(false)
+    expect(() => host.subscribe(id, () => {})).toThrow(/stopp/i)
+    expect(owner.activeChildren).toBe(0)
+  })
+  test("root shutdown joins an unadopted probe and rolls back its published record", async () => {
+    const { host, writer, runtime, directory } = await world()
+    const control = fixtureDirectory("tend-conversation-pending-")
+    const pending = host.spawnInto("workers", { displayName: "Pending probe", program: program(control, "--hold-probe") })
+    void pending.catch(() => {})
+    const pid = Number(await waitFile(join(control, "pid")))
+    await waitFile(join(control, "held"))
+    expect(writer.current().contexts[0]?.sessions).toHaveLength(1)
+    await runtime.dispose()
+    await expect(pending).rejects.toThrow(/exit|stopp/i)
+    expect(() => process.kill(pid, 0)).toThrow()
+    expect(writer.current().contexts[0]?.sessions).toEqual([])
+    expect(readdirSync(join(directory, "conversations"))).toEqual([])
+  })
+
+  test("failed child custody drains other children and keeps the uncertain session record", async () => {
+    const failure = new Error("fixture exit observation failed")
+    const children: Bun.Subprocess<"pipe", "pipe", "pipe">[] = []
+    const { host, writer, runtime } = await world({ spawnProcess: input => {
+      const child = Bun.spawn([input.executable, ...input.args], { cwd: input.cwd, env: input.env,
+        stdin: "pipe", stdout: "pipe", stderr: "pipe" })
+      children.push(child)
+      return children.length === 1 ? { stdin: child.stdin, stdout: child.stdout, stderr: child.stderr,
+        kill: signal => child.kill(signal), exited: child.exited.then(() => { throw failure }) } : child
+    } })
+    const first = await host.spawnInto("workers", { displayName: "Uncertain custody", program: fakeProgram })
+    await host.spawnInto("workers", { displayName: "Other child", program: fakeProgram })
+    const flatten = (error: unknown): unknown[] => error instanceof AggregateError ? error.errors.flatMap(flatten) : [error]
+    expect(flatten(await host.stop().catch(error => error))).toEqual([failure])
+    expect(flatten(await runtime.dispose().catch(error => error))).toEqual([failure])
+    expect(recordOf(writer, first.id)?.alive).toBe(true)
+    for (const child of children) {
+      expect(await child.exited).not.toBeNull()
+      expect(child.stdout.locked).toBe(false)
+      expect(child.stderr.locked).toBe(false)
+    }
+    worlds.splice(worlds.findIndex(world => world.runtime === runtime), 1)
+    await writer.close()
+  })
+
+  test("per-session FIFO leaves other sessions and abort outside the held control gate", async () => {
+    const { host, writer } = await world()
+    const control = fixtureDirectory("tend-conversation-fifo-")
+    const { id } = await host.spawnInto("workers", { displayName: "Held control", program: program(control, "--hold-compact") })
+    const compact = host.configure(id, { compact: true })
+    await waitFile(join(control, "held"))
+    const first = host.draft(id, "first"), second = host.draft(id, "second")
+    const other = await host.spawnInto("workers", { displayName: "Independent", program: fakeProgram })
+    expect(other.id).not.toBe(id)
+    await host.abort(id)
+    await Promise.all([compact, first, second])
+    expect(await Bun.file(join(control, "release")).text()).toBe("abort")
+    const run = recordOf(writer, id)?.run
+    expect(run?.kind === "conversation" ? run.draft : undefined).toBe("second")
+    expect(host.transcript(id)?.status).toBe("idle")
+  })
+
+  test("shutdown refuses queued controls and joins the active compaction before resting", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Closing control", program: longCompactProgram })
+    const compact = host.configure(id, { compact: true })
+    void compact.catch(() => {})
+    await until(() => host.transcript(id)?.status === "compacting" ? true : undefined, "compaction")
+    const draft = host.draft(id, "must not commit")
+    void draft.catch(() => {})
+    await host.stop()
+    await expect(compact).rejects.toThrow()
+    await expect(draft).rejects.toThrow(/stopp/i)
+    const record = recordOf(writer, id)!
+    expect(record.alive).toBe(false)
+    expect(record.run?.kind === "conversation" ? record.run.draft : undefined).not.toBe("must not commit")
+    expect(record.run?.kind === "conversation" ? record.run.restedByDaemon : undefined).toBe(true)
+  })
+
+  test("a late reconciliation cannot replace the newer whole transcript", async () => {
+    const { host } = await world()
+    const control = fixtureDirectory("tend-conversation-reconcile-")
+    const { id } = await host.spawnInto("workers", { displayName: "Reconcile order", program: program(control, "--ordered-reconcile") })
+    await host.prompt(id, { message: "double-settle" })
+    await waitFile(join(control, "held"))
+    await until(() => JSON.stringify(host.transcript(id)?.messages).includes("read-3") ? true : undefined, "newer reconcile")
+    await Bun.write(join(control, "release"), "release")
+    await waitFile(join(control, "old-replied"))
+    await host.agentInfo(id)
+    expect(JSON.stringify(host.transcript(id)?.messages)).toContain("read-3")
+    expect(JSON.stringify(host.transcript(id)?.messages)).not.toContain("read-2")
   })
 })

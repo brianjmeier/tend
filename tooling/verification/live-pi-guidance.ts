@@ -54,12 +54,12 @@ export default defineContext({id:'guidance',title:'Guidance',machine:local({term
       const root = join(world.root, name)
       await mkdir(root, { mode: 0o700 })
       const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("TEND_")))
-      const client = await spawnPiRpc({ executable: binary, args: [...isolatedArgs, "--mode", "rpc", "--no-session"], cwd: root, env: { ...env, ...extra, PI_CODING_AGENT_DIR: root, PI_OFFLINE: "1" } }, { probeTimeoutMs: 15_000 })
+      const client = await spawnPiRpc({ executable: binary, args: [...isolatedArgs, "--mode", "rpc", "--no-session"], cwd: root, env: { ...env, ...extra, PI_CODING_AGENT_DIR: root, PI_OFFLINE: "1" } }, { scope: world.runtime.scope("services"), probeTimeoutMs: 15_000 })
       try {
         const answer = await client.request({ type: "get_commands" })
         assert.equal(answer.success, true)
         return skills(answer.data)
-      } finally { client.kill(); await client.exited }
+      } finally { await client.close() }
     }
     assert.deepEqual(await raw(executable, "plain-before"), [])
     const adapters = await materializeProgramAdapters({ stateDirectory: world.stateDirectory })

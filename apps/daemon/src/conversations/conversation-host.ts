@@ -56,6 +56,8 @@ import type {
   SessionRecord,
   StateDocument,
 } from "../state/state-document"
+import type { DaemonScope } from "../runtime/daemon-runtime"
+import { Effect } from "effect"
 import type { StateWriter } from "../state/state-writer"
 import { OwnerFileCommitUncertainError } from "../state/owner-file"
 import {
@@ -440,6 +442,7 @@ export type ConversationHost = {
 // ---------------------------------------------------------------------------
 
 type Running = {
+  readonly scope: DaemonScope
   readonly sessionId: string
   epoch: number
   client: PiRpcClient
@@ -486,6 +489,7 @@ const mapConversationRecord = (
 }
 
 export const createConversationHost = (options: {
+  scope: DaemonScope
   writer: StateWriter
   socketPath: string
   conversationsDirectory: string
@@ -493,6 +497,8 @@ export const createConversationHost = (options: {
   machineId?: string
   programAdapterBinDirectory?: string
   inheritedPath?: string
+  /** Foreign process boundary for lifecycle verification. */
+  spawnProcess?: Parameters<typeof spawnPiRpc>[1]["spawn"]
 }): ConversationHost => {
   const { writer, socketPath, conversationsDirectory } = options
   const machineFiles = options.files
@@ -504,14 +510,42 @@ export const createConversationHost = (options: {
   const inheritedPath = options.inheritedPath ?? process.env.PATH
 
   const running = new Map<string, Running>()
+  const scope = options.scope.child(() => { running.clear() })
+  const operations = scope.child()
+  const incarnations = scope.child()
+  const subscriptions = scope.child()
+  const assertOpen = () => { if (!scope.accepting) speakably("The daemon is stopping.") }
+
+  const admit = <Value>(work: () => Promise<Value>): Promise<Value> => {
+    const reply = Promise.withResolvers<Value>()
+    const finished = Promise.withResolvers<void>()
+    try {
+      assertOpen()
+      operations.runFork(Effect.promise(() => finished.promise).pipe(Effect.uninterruptible))
+      // Register custody before entering the existing synchronous async boundary.
+      Promise.resolve(work()).then(reply.resolve, reply.reject).finally(() => finished.resolve())
+    } catch (error) { reply.reject(error); finished.resolve() }
+    return reply.promise
+  }
+  const admitted = <Args extends unknown[], Value>(work: (...args: Args) => Promise<Value>) =>
+    (...args: Args): Promise<Value> => admit(() => work(...args))
+  const report = (owner: DaemonScope, work: () => Promise<void>, label: string) => {
+    if (!owner.accepting) return
+    const finished = Promise.withResolvers<void>()
+    owner.runFork(Effect.promise(() => finished.promise).pipe(Effect.uninterruptible))
+    const failed = (error: unknown) => { console.error(label, messageOf(error)) }
+    try { Promise.resolve(work()).catch(failed).finally(() => finished.resolve()) }
+    catch (error) { failed(error); finished.resolve() }
+  }
+
   /** Subscribers by session — deliberately OUTSIDE Running, so a stream
    *  opened on a resting session hears the revive, and one opened on a
    *  running session survives its exit. */
-  const subscribers = new Map<string, Set<(line: ConversationStreamLine) => void>>()
+  type Subscriber = { listen(line: ConversationStreamLine): void; scope: DaemonScope }
+  const subscribers = new Map<string, Set<Subscriber>>()
   /** One verb at a time per session: spawn/kill/revive interleavings are
    *  unrepresentable rather than CAS-caught after the fact. */
   const gates = new Map<string, Promise<void>>()
-  let stopped = false
 
   const withGate = async <Value>(
     id: string,
@@ -526,6 +560,7 @@ export const createConversationHost = (options: {
     gates.set(id, queued)
     await previous
     try {
+      assertOpen()
       return await work()
     } finally {
       release()
@@ -577,7 +612,7 @@ export const createConversationHost = (options: {
   const broadcast = (id: string, line: ConversationStreamLine): void => {
     for (const listener of [...(subscribers.get(id) ?? [])]) {
       try {
-        listener(line)
+        listener.listen(line)
       } catch {
         /* a subscriber's bug is its own */
       }
@@ -614,12 +649,9 @@ export const createConversationHost = (options: {
 
   const writeSummaryReported = (entry: Running): void => {
     entry.summaryWrittenAt = Date.now()
-    void writeSummary(entry).catch((error) => {
-      console.error(
-        `[tend] a conversation summary write failed for "${entry.sessionId}":`,
-        messageOf(error),
-      )
-    })
+    report(entry.scope, () => writeSummary(entry),
+      `[tend] a conversation summary write failed for "${entry.sessionId}":`)
+
   }
 
   /** Match pi's active-context messages back to their durable session
@@ -778,12 +810,9 @@ export const createConversationHost = (options: {
       writeSummaryReported(entry)
     }
     if (event.type === "agent_settled") {
-      void reconcile(entry).catch((error) => {
-        console.error(
-          `[tend] a settle reconcile failed for "${entry.sessionId}":`,
-          messageOf(error),
-        )
-      })
+      report(entry.scope, () => reconcile(entry),
+        `[tend] a settle reconcile failed for "${entry.sessionId}":`)
+
     }
   }
 
@@ -819,6 +848,8 @@ export const createConversationHost = (options: {
     cwd?: string
     env?: Record<string, string>
   }): Promise<Running> => {
+    assertOpen()
+    const childScope = incarnations.child()
     let client: PiRpcClient
     try {
       client = await spawnPiRpc({
@@ -826,12 +857,15 @@ export const createConversationHost = (options: {
         args: input.args,
         ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
         env: credentialedEnv(input.env, input.token),
-      })
+      }, { scope: childScope, spawn: options.spawnProcess })
     } catch (error) {
+      try { await childScope.close() }
+      catch (cleanup) { throw new AggregateError([error, cleanup], "Conversation startup and cleanup failed.") }
       if (error instanceof PiRpcRefusal) speakably(error.message)
       throw error
     }
     const entry: Running = {
+      scope: childScope,
       sessionId: input.sessionId,
       epoch: input.epoch,
       client,
@@ -844,9 +878,16 @@ export const createConversationHost = (options: {
     /* Seed the transcript and facts from the session file pi just opened —
        for a fresh session this is empty; for a revive it is the whole
        history, returned without a model call. */
-    const facts = await readAgentFacts(client)
-    entry.state = withReconciled(entry.state, facts)
-    return entry
+    try {
+      const facts = await readAgentFacts(client)
+      assertOpen()
+      entry.state = withReconciled(entry.state, facts)
+      return entry
+    } catch (error) {
+      try { await childScope.close() }
+      catch (cleanup) { throw new AggregateError([error, cleanup], "Conversation seeding and cleanup failed.") }
+      throw error
+    }
   }
 
   /** Registry first, handlers second: `events()` replays everything the
@@ -854,27 +895,23 @@ export const createConversationHost = (options: {
    *  or boot-time dialogs would be dropped on the floor. */
   const adopt = (entry: Running): void => {
     running.set(entry.sessionId, entry)
-    entry.client.events((event) => handleEvent(entry, event))
-    void entry.client.exited
-      .then((exit) => handleExit(entry, exit))
-      .catch((error) => {
-        console.error(
-          `[tend] a conversation exit could not be recorded for "${entry.sessionId}":`,
-          messageOf(error),
-        )
-      })
+    entry.scope.own(entry.client.events(event => handleEvent(entry, event)))
+    report(entry.scope, async () => {
+      try {
+        const exit = await entry.client.exited
+        await entry.client.closed
+        await handleExit(entry, exit)
+      } finally { void entry.scope.close().catch(() => {}) }
+    }, `[tend] a conversation exit could not be recorded for "${entry.sessionId}":`)
   }
 
-  const takeChild = async (entry: Running): Promise<void> => {
-    entry.client.kill()
-    await entry.client.exited
-  }
+  const takeChild = (entry: Running): Promise<void> => entry.scope.close()
 
   const spawnInto = async (
     contextId: string,
     input: ConversationSpawnInput,
   ): Promise<{ id: string }> => {
-    if (stopped) speakably("The daemon is stopping.")
+    if (!scope.accepting) speakably("The daemon is stopping.")
     if (typeof input.displayName !== "string" || input.displayName === "") {
       speakably("A conversation needs a display name.")
     }
@@ -1007,7 +1044,7 @@ export const createConversationHost = (options: {
           ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
           ...(launchEnv === undefined ? {} : { env: launchEnv }),
         })
-        if (stopped) {
+        if (!scope.accepting) {
           await takeChild(entry)
           speakably("The daemon is stopping.")
         }
@@ -1122,6 +1159,7 @@ export const createConversationHost = (options: {
       /* An open stream on a killed conversation would otherwise wait
          forever on a socket with no idle timeout — say goodbye first. */
       broadcast(id, { type: "end" })
+      for (const subscriber of subscribers.get(id) ?? []) void subscriber.scope.close().catch(() => {})
       subscribers.delete(id)
       await writer.write((document: StateDocument) => {
         for (const context of document.contexts) {
@@ -1185,6 +1223,7 @@ export const createConversationHost = (options: {
   ): Promise<void> =>
     withGate(id, async () => {
       broadcast(id, { type: "end" })
+      for (const subscriber of subscribers.get(id) ?? []) void subscriber.scope.close().catch(() => {})
       subscribers.delete(id)
       const transcriptCleanup =
         resolve(dirname(sessionFile)) === resolve(conversationsDirectory)
@@ -1209,7 +1248,7 @@ export const createConversationHost = (options: {
 
   const revive = async (id: string): Promise<void> =>
     withGate(id, async () => {
-      if (stopped) speakably("The daemon is stopping.")
+      if (!scope.accepting) speakably("The daemon is stopping.")
       const found = requireConversation(id)
       /* §5: reviving an alive session is a successful no-op. */
       if (found.session.alive || running.has(id)) return
@@ -1302,7 +1341,7 @@ export const createConversationHost = (options: {
             ? {}
             : { env: found.session.launch.env }),
         })
-        if (stopped) {
+        if (!scope.accepting) {
           await takeChild(entry)
           await restRecord()
           speakably("The daemon is stopping.")
@@ -1771,22 +1810,24 @@ export const createConversationHost = (options: {
     id: string,
     listener: (line: ConversationStreamLine) => void,
   ): (() => void) => {
+    assertOpen()
     let listeners = subscribers.get(id)
-    if (listeners === undefined) {
-      listeners = new Set()
-      subscribers.set(id, listeners)
-    }
-    listeners.add(listener)
-    const state = transcript(id)
-    if (state !== undefined) {
-      listener({ type: "hello", epoch: state.epoch })
-      listener({ type: "snapshot", state })
-    }
-    return () => {
+    if (listeners === undefined) { listeners = new Set(); subscribers.set(id, listeners) }
+    const subscription: Subscriber = { listen: listener, scope: subscriptions.child(() => {
       const standing = subscribers.get(id)
-      standing?.delete(listener)
+      standing?.delete(subscription)
       if (standing?.size === 0) subscribers.delete(id)
-    }
+    }) }
+    listeners.add(subscription)
+    const unsubscribe = () => { void subscription.scope.close().catch(() => {}) }
+    const state = transcript(id)
+    try {
+      if (state !== undefined) {
+        listener({ type: "hello", epoch: state.epoch })
+        listener({ type: "snapshot", state })
+      }
+    } catch (error) { unsubscribe(); throw error }
+    return unsubscribe
   }
 
   const bootReconcile = async (): Promise<void> => {
@@ -1830,43 +1871,32 @@ export const createConversationHost = (options: {
     })
   }
 
-  const stop = async (): Promise<void> => {
-    stopped = true
-    /* Compaction is the one gated control that may wait on model work for
-       minutes. End that child first so an upgrade cannot wait for its whole
-       request timeout before the gate drains. The request and gate settle
-       through the ordinary child-exit path. */
-    for (const entry of running.values()) {
-      if (entry.state.status === "compacting") entry.client.kill()
-    }
-    /* Drain the verbs: an in-flight spawn or revive finishes (and sees
-       `stopped` before adopting) before custody is taken. */
-    await Promise.all([...gates.values()].map((gate) => gate.catch(() => {})))
-    const entries = [...running.values()]
-    running.clear()
-    await Promise.all(entries.map((entry) => takeChild(entry)))
-    /* The records rest honestly even before the next boot reconciles; a
-       failure here fails the stop — lifecycle reports it. */
+  scope.own(async () => {
+    const results = await Promise.allSettled([operations.close(), incarnations.close(), subscriptions.close()])
+    const failures = results.flatMap(result => result.status === "rejected" ? [result.reason] : [])
+    // Unproved process custody must not be published as a successful rest.
+    if (failures.length) return // The failed child scopes retain and report these outcomes.
     await bootReconcile()
-  }
+  })
+  const stop = (): Promise<void> => scope.close()
 
   return {
-    spawnInto,
-    kill,
-    revive,
-    rest,
-    deleteArchived,
-    prompt,
-    draft,
-    fork,
-    readRestingTranscript,
-    abort,
-    respond,
-    configure,
-    agentInfo,
+    spawnInto: admitted(spawnInto),
+    kill: admitted(kill),
+    revive: admitted(revive),
+    rest: admitted(rest),
+    deleteArchived: admitted(deleteArchived),
+    prompt: admitted(prompt),
+    draft: admitted(draft),
+    fork: admitted(fork),
+    readRestingTranscript: admitted(readRestingTranscript),
+    abort: admitted(abort),
+    respond: admitted(respond),
+    configure: admitted(configure),
+    agentInfo: admitted(agentInfo),
     transcript,
     subscribe,
-    bootReconcile,
+    bootReconcile: admitted(bootReconcile),
     stop,
   }
 }

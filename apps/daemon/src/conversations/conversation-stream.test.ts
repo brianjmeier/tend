@@ -162,4 +162,15 @@ describe("the conversation stream source", () => {
     await w.cancel()
     expect(w.unsubscribed()).toBe(1)
   })
+
+  test("cancel discards a queued epoch change and ignores later paint", async () => {
+    const w = world({ greeting: [{ type: "hello", epoch: 1 }] })
+    w.emit({ type: "hello", epoch: 2 })
+    w.emit({ type: "snapshot", state: stateAt(1, 2) })
+    await w.cancel()
+    await w.cancel()
+    w.emit({ type: "snapshot", state: stateAt(10, 2) })
+    expect(await w.readDone()).toBe(true)
+    expect(w.unsubscribed()).toBe(1)
+  })
 })

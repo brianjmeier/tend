@@ -17,6 +17,9 @@
  * rather than resynchronized by guesswork.
  */
 
+import { Effect } from "effect"
+import type { DaemonScope } from "../runtime/daemon-runtime"
+
 /* One JSON event per line. A resumed session replays its whole transcript,
    and one tool result in it can run past a megabyte — that is a big line,
    not a corrupt stream. The bound is for a stream that has lost its framing
@@ -138,6 +141,9 @@ export type PiRpcClient = {
   /** Resolves exactly once, however the child ends. */
   readonly exited: Promise<PiRpcExit>
   kill(): void
+  /** Joined resource cleanup, distinct from the immediate death notification. */
+  readonly closed: Promise<void>
+  close(): Promise<void>
 }
 
 /** A pi that cannot host a conversation — wrong version, dead at boot,
@@ -152,95 +158,90 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * `REQUIRED_PI_COMMANDS` must succeed, or the child is killed and the
  * refusal names what to do about it. A resolved promise is a usable pi.
  */
+export type PiRpcProcess = Pick<Bun.Subprocess<"pipe", "pipe", "pipe">, "exited" | "kill"> & {
+  stdout: ReadableStream<Uint8Array>
+  stderr: ReadableStream<Uint8Array>
+  stdin: Pick<Bun.Subprocess<"pipe", "pipe", "pipe">["stdin"], "write" | "flush" | "end">
+}
+
 export const spawnPiRpc = async (
   spawn: PiRpcSpawn,
-  options?: { probeTimeoutMs?: number },
+  options: {
+    scope: DaemonScope
+    probeTimeoutMs?: number
+    /** The foreign process boundary; production always starts one Bun child. */
+    spawn?: (input: PiRpcSpawn) => PiRpcProcess
+  },
 ): Promise<PiRpcClient> => {
+  const acquired = Promise.withResolvers<PiRpcProcess | undefined>()
+  const death = Promise.withResolvers<PiRpcExit>()
+  const closed = Promise.withResolvers<void>()
+  void death.promise.catch(() => {})
+  void closed.promise.catch(() => {})
+  const killRequested = Promise.withResolvers<void>()
   const stderrChunks: string[] = []
   let stderrBytes = 0
-
-  let resolveExit: (exit: PiRpcExit) => void
-  const exited = new Promise<PiRpcExit>((resolve) => {
-    resolveExit = resolve
-  })
-
-  let child: Bun.Subprocess<"pipe", "pipe", "pipe">
-  try {
-    child = Bun.spawn([spawn.executable, ...spawn.args], {
-      cwd: spawn.cwd,
-      env: spawn.env,
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "pipe",
-      onExit(_proc, exitCode) {
-        settleExit(exitCode)
-      },
-    })
-  } catch (error) {
-    throw new PiRpcRefusal(
-      `The agent program could not start: ${error instanceof Error ? error.message : String(error)}.`,
-    )
+  let child: PiRpcProcess | undefined
+  let stopping = false, exitSettled = false, killing = false
+  let stdinEnd: Promise<void> | undefined
+  const failures = new Map<"stdout" | "stderr" | "stdin", unknown>()
+  const recordFailure = (name: "stdout" | "stderr" | "stdin", error: unknown) => {
+    const previous = failures.get(name)
+    if (previous !== error) failures.set(name, previous === undefined ? error : new AggregateError([previous, error], `Pi ${name} failed before cleanup completed.`))
   }
-
-  const waiters = new Map<
-    string,
-    {
-      command: string
-      resolve: (response: PiResponse) => void
-      timer: ReturnType<typeof setTimeout>
-    }
-  >()
+  const readers = new Map<"stdout" | "stderr", { cancel(): Promise<void> }>()
+  const waiters = new Map<string, { command: string; resolve(response: PiResponse): void }>()
   const listeners = new Set<(event: PiEvent) => void>()
-  /** Events that arrive before anyone subscribes — pi speaks during boot
-   *  (extension errors, even blocking dialogs) and the probe runs before
-   *  the host can attach. Replayed whole to the first listener; bounded so
-   *  a subscriber that never comes cannot become a leak. */
   let replay: PiEvent[] | null = []
   let requestCounter = 0
-  let exitSettled = false
-  let escalation: ReturnType<typeof setTimeout> | null = null
 
-  const stderrTail = (): string => stderrChunks.join("").slice(-STDERR_TAIL_BYTES)
+  const kill = (): void => {
+    if (killing || exitSettled || !child) return
+    killing = true
+    try { child.kill() } catch { /* The observed exit, not the signal, decides custody. */ }
+    killRequested.resolve()
+  }
+  const beginShutdown = () => {
+    stopping = true
+    kill()
+    listeners.clear()
+    replay = null
+    for (const reader of readers.values()) void reader.cancel().catch(() => {})
+    if (child && stdinEnd === undefined) {
+      try { stdinEnd = Promise.resolve(child.stdin.end()).then(() => {}) }
+      catch (error) { stdinEnd = Promise.reject(error) }
+      stdinEnd = stdinEnd.catch(error => {
+        if ((error as NodeJS.ErrnoException)?.code !== "EPIPE") recordFailure("stdin", error)
+      })
+    }
+  }
+  const scope = options.scope.child(() => {
+    beginShutdown()
+    queueMicrotask(() => { void scope.close().then(closed.resolve, closed.reject) })
+  }, async () => {
+    if (await acquired.promise) await death.promise
+  })
+  const writes = scope.child()
+  scope.own(async () => {
+    await writes.close()
+    await Promise.all([stdout, stderr])
+    await stdinEnd
+    if (failures.size) throw new AggregateError([...failures.values()], "Pi process IO did not close cleanly.")
+  })
+  scope.runFork(Effect.zipRight(Effect.promise(() => killRequested.promise),
+    Effect.zipRight(Effect.sleep(KILL_ESCALATION_MS), Effect.sync(() => {
+      if (!exitSettled) { try { child?.kill(9) } catch { /* Custody still requires observed exit. */ } }
+    }))))
 
   const settleExit = (code: number | null): void => {
     if (exitSettled) return
     exitSettled = true
-    if (escalation !== null) clearTimeout(escalation)
-    const exit: PiRpcExit = { code, stderrTail: stderrTail() }
-    /* The exit resolves FIRST: anyone racing a request against `exited`
-       must see the death, not a fabricated non-answer. */
-    resolveExit(exit)
-    for (const [id, waiter] of waiters) {
-      clearTimeout(waiter.timer)
-      waiter.resolve({
-        id,
-        command: waiter.command,
-        success: false,
-        error: `pi exited (${String(code)}) before answering.`,
-      })
-    }
+    // Death must win a race against the fabricated failed request answers.
+    death.resolve({ code, stderrTail: stderrChunks.join("").slice(-STDERR_TAIL_BYTES) })
+    for (const [id, waiter] of waiters) waiter.resolve({ id, command: waiter.command, success: false,
+      error: `pi exited (${String(code)}) before answering.` })
     waiters.clear()
   }
-
-  const kill = (): void => {
-    try {
-      child.kill()
-    } catch {
-      /* already gone — onExit settles */
-    }
-    /* Custody is bounded: a child that shrugs at TERM meets KILL. */
-    if (escalation === null && !exitSettled) {
-      escalation = setTimeout(() => {
-        try {
-          child.kill(9)
-        } catch {
-          /* already gone */
-        }
-      }, KILL_ESCALATION_MS)
-      ;(escalation as { unref?: () => void }).unref?.()
-    }
-  }
-
   const receive = (line: string): void => {
     let parsed: unknown
     try {
@@ -254,8 +255,6 @@ export const spawnPiRpc = async (
     if (parsed.type === "response" && typeof parsed.id === "string") {
       const waiter = waiters.get(parsed.id)
       if (waiter !== undefined) {
-        waiters.delete(parsed.id)
-        clearTimeout(waiter.timer)
         waiter.resolve({
           id: parsed.id,
           command: typeof parsed.command === "string" ? parsed.command : "",
@@ -283,162 +282,166 @@ export const spawnPiRpc = async (
     }
   }
 
-  /* The splitter — LF only, optional trailing CR, bounded per line. The
-     bound applies to a single line (complete or still-partial), never to
-     the whole buffer: several short lines in one chunk are innocent. On
-     overflow the stream is corrupt — kill, and read nothing further. */
-  void (async () => {
+  const pump = (name: "stdout" | "stderr", consume: (reader: ReadableStreamDefaultReader<Uint8Array>) => Promise<void>) => {
+    const completed = Promise.withResolvers<void>()
+    scope.runFork(Effect.promise(async () => {
+      let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+      let cancellation: Promise<void> | undefined
+      const cancel = () => cancellation ??= Promise.resolve().then(() => reader?.cancel()).catch(error => { recordFailure(name, error) })
+      try {
+        const owned = await acquired.promise
+        if (!owned) return
+        reader = owned[name].getReader()
+        readers.set(name, { cancel })
+        if (stopping) void cancel()
+        await consume(reader)
+      } catch (error) {
+        if (!stopping && !killing && !exitSettled) { recordFailure(name, error); kill() }
+      } finally {
+        await cancel()
+        try { reader?.releaseLock() } catch (error) { recordFailure(name, error) }
+        readers.delete(name)
+        completed.resolve()
+      }
+    }).pipe(Effect.uninterruptible))
+    return completed.promise
+  }
+
+  // LF alone delimits lines; a corrupt line stops parsing and retires its child.
+  const stdout = pump("stdout", async reader => {
     const decoder = new TextDecoder()
-    const reader = child.stdout.getReader()
-    let buffered = ""
-    let corrupt = false
-    const corrupted = (): void => {
+    let buffered = "", corrupt = false
+    const corrupted = () => {
       corrupt = true
       stderrChunks.push("[tend] a stream line exceeded 32 MiB; killing pi")
       kill()
     }
-    try {
-      read: for (;;) {
-        const { done, value } = await reader.read()
-        if (done) break
-        buffered += decoder.decode(value, { stream: true })
-        let newline = buffered.indexOf("\n")
-        while (newline !== -1) {
-          let line = buffered.slice(0, newline)
-          buffered = buffered.slice(newline + 1)
-          if (line.endsWith("\r")) line = line.slice(0, -1)
-          if (Buffer.byteLength(line) > MAX_STREAM_LINE_BYTES) {
-            corrupted()
-            break read
-          }
-          if (line !== "") receive(line)
-          newline = buffered.indexOf("\n")
-        }
-        if (Buffer.byteLength(buffered) > MAX_STREAM_LINE_BYTES) {
-          corrupted()
-          break
-        }
+    read: for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffered += decoder.decode(value, { stream: true })
+      let newline = buffered.indexOf("\n")
+      while (newline !== -1) {
+        let line = buffered.slice(0, newline)
+        buffered = buffered.slice(newline + 1)
+        if (line.endsWith("\r")) line = line.slice(0, -1)
+        if (Buffer.byteLength(line) > MAX_STREAM_LINE_BYTES) { corrupted(); break read }
+        if (line !== "") receive(line)
+        newline = buffered.indexOf("\n")
       }
-      if (!corrupt) {
-        buffered += decoder.decode()
-        if (buffered !== "" && Buffer.byteLength(buffered) <= MAX_STREAM_LINE_BYTES) {
-          receive(buffered)
-        }
-      }
-    } catch {
-      /* stream torn by exit — onExit carries the verdict */
+      if (Buffer.byteLength(buffered) > MAX_STREAM_LINE_BYTES) { corrupted(); break }
     }
-  })()
-
-  void (async () => {
+    if (!corrupt) {
+      buffered += decoder.decode()
+      if (buffered !== "" && Buffer.byteLength(buffered) <= MAX_STREAM_LINE_BYTES) receive(buffered)
+    }
+  })
+  const stderr = pump("stderr", async reader => {
     const decoder = new TextDecoder()
-    const reader = child.stderr.getReader()
-    try {
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) break
-        const text = decoder.decode(value, { stream: true })
-        stderrChunks.push(text)
-        stderrBytes += text.length
-        while (stderrBytes > STDERR_TAIL_BYTES * 4 && stderrChunks.length > 1) {
-          stderrBytes -= stderrChunks.shift()!.length
-        }
-      }
-    } catch {
-      /* same */
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      const text = decoder.decode(value, { stream: true })
+      stderrChunks.push(text)
+      stderrBytes += text.length
+      while (stderrBytes > STDERR_TAIL_BYTES * 4 && stderrChunks.length > 1) stderrBytes -= stderrChunks.shift()!.length
     }
-  })()
+  })
+  scope.runFork(Effect.promise(async () => {
+    const owned = await acquired.promise
+    if (!owned) return
+    try { settleExit(await owned.exited) }
+    catch (error) {
+      death.reject(error)
+      for (const [id, waiter] of waiters) waiter.resolve({ id, command: waiter.command, success: false, error: "pi exit could not be observed." })
+      waiters.clear()
+      beginShutdown()
+    }
+    await Promise.all([stdout, stderr])
+    // Do not join our own scope from one of its fibers.
+    void scope.close().catch(() => {})
+  }).pipe(Effect.uninterruptible))
 
   const write = (payload: Record<string, unknown>): void => {
+    if (!scope.accepting || !child || exitSettled) return
+    const flushed = Promise.withResolvers<void>()
+    writes.runFork(Effect.promise(() => flushed.promise).pipe(Effect.uninterruptible))
+    const failed = (error: unknown) => {
+      if (!stopping || (error as NodeJS.ErrnoException)?.code !== "EPIPE") recordFailure("stdin", error)
+      kill()
+      flushed.resolve()
+    }
     try {
       child.stdin.write(`${JSON.stringify(payload)}\n`)
-      void child.stdin.flush()
-    } catch {
-      /* a dead stdin settles through onExit */
-    }
+      Promise.resolve(child.stdin.flush()).then(() => flushed.resolve(), failed)
+    } catch (error) { failed(error) }
   }
 
-  const request = (
-    command: PiCommand,
-    requestOptions?: { timeoutMs?: number },
-  ): Promise<PiResponse> => {
+  const request = (command: PiCommand, requestOptions?: { timeoutMs?: number }): Promise<PiResponse> => {
     const id = `tend-rpc-${(requestCounter += 1)}`
-    return new Promise<PiResponse>((resolve) => {
-      if (exitSettled) {
-        resolve({
-          id,
-          command: command.type,
-          success: false,
-          error: "pi has exited.",
-        })
-        return
-      }
-      const timeoutMs = requestOptions?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
-      const timer = setTimeout(() => {
-        waiters.delete(id)
-        resolve({
-          id,
-          command: command.type,
-          success: false,
-          error: `pi did not answer "${command.type}" within ${String(Math.round(timeoutMs / 1000))} seconds.`,
-        })
-      }, timeoutMs)
-      waiters.set(id, { command: command.type, resolve, timer })
-      write({ ...command, id })
-    })
+    if (exitSettled || !scope.accepting) return Promise.resolve({ id, command: command.type, success: false,
+      error: exitSettled ? "pi has exited." : "pi is stopping." })
+    const answer = Promise.withResolvers<PiResponse>()
+    const requestScope = scope.child()
+    const resolve = (response: PiResponse) => {
+      if (!waiters.delete(id)) return
+      answer.resolve(response)
+      void requestScope.close().catch(() => {})
+    }
+    waiters.set(id, { command: command.type, resolve })
+    const timeoutMs = requestOptions?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
+    requestScope.runFork(Effect.zipRight(Effect.sleep(timeoutMs), Effect.sync(() => resolve({ id, command: command.type, success: false,
+      error: `pi did not answer "${command.type}" within ${String(Math.round(timeoutMs / 1000))} seconds.` }))))
+    write({ ...command, id })
+    return answer.promise
   }
 
   const client: PiRpcClient = {
     request,
-    notify: (notification) => {
-      write({ ...notification })
-    },
-    events: (listener) => {
+    notify: notification => write({ ...notification }),
+    events: listener => {
+      if (!scope.accepting) return () => {}
       const buffered = replay
       replay = null
       listeners.add(listener)
-      if (buffered !== null) {
-        /* Boot-time events reach the first subscriber whole, in order. */
-        for (const event of buffered) {
-          try {
-            listener(event)
-          } catch {
-            /* same isolation as live delivery */
-          }
-        }
-      }
-      return () => {
-        listeners.delete(listener)
-      }
+      for (const event of buffered ?? []) { try { listener(event) } catch { /* Isolate each listener. */ } }
+      return () => { listeners.delete(listener) }
     },
-    exited,
+    exited: death.promise,
+    closed: closed.promise,
     kill,
+    close: () => scope.close(),
+  }
+  try {
+    child = (options.spawn ?? (input => Bun.spawn([input.executable, ...input.args], {
+      cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe",
+    })))(spawn)
+    acquired.resolve(child)
+    if (!scope.accepting) beginShutdown()
+  } catch (error) {
+    acquired.resolve(undefined)
+    await scope.close()
+    throw new PiRpcRefusal(`The agent program could not start: ${error instanceof Error ? error.message : String(error)}.`)
   }
 
-  /* The probe. Sequential on purpose: a pi that dies on the first command
-     should be reported dead, not doubly refused. */
-  for (const probe of REQUIRED_PI_COMMANDS) {
-    const answer = await Promise.race([
-      request({ type: probe }, { timeoutMs: options?.probeTimeoutMs ?? PROBE_TIMEOUT_MS }),
-      exited.then((exit) => exit),
-    ])
-    if ("stderrTail" in answer || exitSettled) {
-      /* A pi that died during the probe is dead, not old — auth failures
-         and broken configs must not masquerade as version skew. */
-      const exit = "stderrTail" in answer ? answer : await exited
-      throw new PiRpcRefusal(
-        `The agent program exited (${String(exit.code)}) before it could be probed.` +
-          (exit.stderrTail === "" ? "" : ` It said: ${exit.stderrTail.slice(-300)}`),
-      )
-    }
-    if (!answer.success) {
-      kill()
-      throw new PiRpcRefusal(
+  try {
+    for (const probe of REQUIRED_PI_COMMANDS) {
+      const answer = await Promise.race([
+        request({ type: probe }, { timeoutMs: options.probeTimeoutMs ?? PROBE_TIMEOUT_MS }), death.promise,
+      ])
+      if ("stderrTail" in answer || exitSettled) {
+        const exit = "stderrTail" in answer ? answer : await death.promise
+        throw new PiRpcRefusal(`The agent program exited (${String(exit.code)}) before it could be probed.` +
+          (exit.stderrTail === "" ? "" : ` It said: ${exit.stderrTail.slice(-300)}`))
+      }
+      if (!answer.success) throw new PiRpcRefusal(
         `This pi does not speak the RPC surface Tend requires ("${probe}" failed: ${answer.error ?? "no answer"}). ` +
-          "Upgrade to @earendil-works/pi-coding-agent 0.84 or newer.",
-      )
+        "Upgrade to @earendil-works/pi-coding-agent 0.84 or newer.")
     }
+    return client
+  } catch (error) {
+    try { await client.close() }
+    catch (cleanup) { throw new AggregateError([error, cleanup], "Pi startup and cleanup failed.") }
+    throw error
   }
-
-  return client
 }

@@ -73,7 +73,7 @@ export default lifecycleContext({
     const writer = await openStateWriter({ stateDirectory }); runtime.own(() => writer.close(), "writer")
     const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
     const files = createMachineFileStore({ machineId: "local", directory: join(stateDirectory, "files") }); runtime.own(() => files.stop())
-    const conversations = createConversationHost({ writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files }); runtime.own(() => conversations.stop())
+    const conversations = createConversationHost({ scope: runtime.scope("services"), writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files })
     await conversations.bootReconcile(); sessions.wireConversations(conversations)
     const host = startContextHosting({ runtime, contextsRoot, stateDirectory, writer, pollIntervalMs: 0, sessions }); runtime.own(() => host.stop()); sessions.wireHosting(host)
     const server = await startDaemonServer({ socketPath, writer, views: host.views, conversations,

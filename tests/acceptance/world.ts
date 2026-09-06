@@ -85,13 +85,12 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
       directory: join(world.stateDirectory, "files"),
     })
     runtime.own(() => machineFiles.stop())
-    const conversations = createConversationHost({
+    const conversations = createConversationHost({ scope: runtime.scope("services"),
       writer,
       socketPath: world.socketPath,
       conversationsDirectory: join(world.stateDirectory, "conversations"),
       files: machineFiles,
     })
-    runtime.own(() => conversations.stop())
     await conversations.bootReconcile()
     sessions.wireConversations(conversations)
     const host = startContextHosting({

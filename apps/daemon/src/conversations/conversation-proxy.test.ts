@@ -9,6 +9,7 @@ import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createDaemonChannelClient } from "../transport/daemon-channel-client"
 import { startDaemonServer, type DaemonServer } from "../transport/daemon-server"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
@@ -59,7 +60,10 @@ const hostingWorld = async (): Promise<{
     ],
   }))
   const socketPath = join(directory, "hosting.sock")
+  const runtime = createDaemonRuntime()
+  cleanups.push({ label: "hosting runtime", run: () => runtime.dispose() })
   const host = createConversationHost({
+    scope: runtime.scope("services"),
     writer,
     socketPath,
     conversationsDirectory: join(directory, "conversations"),
@@ -143,12 +147,45 @@ describe("the conversation stream relay (S10)", () => {
       if (next === "late" || next.done) break
       received += decoder.decode(next.value, { stream: true })
     }
-    await reader.cancel().catch(() => {})
+    await reader.cancel()
 
     /* The greeting is the HOSTING daemon's — epoch and all — and the settle
        reconcile's authoritative snapshot crossed both sockets intact. */
     expect(received).toContain('"type":"hello"')
     expect(received).toContain('"epoch":1')
     expect(received).toContain("You said: hello from the other machine")
+
+    const reconnected = await fetch(
+      `http://tend.local/v1/sessions/${hosting.sessionId}/conversation/stream`,
+      { unix: readingSocket },
+    )
+    const nextReader = reconnected.body!.getReader()
+    const nextDecoder = new TextDecoder()
+    let nextBytes = ""
+    const readUntil = async (accepted: () => boolean) => {
+      const deadline = Promise.withResolvers<never>()
+      const timer = setTimeout(() => deadline.reject(new Error("Relay evidence did not arrive")), 8_000)
+      try {
+        while (!accepted()) {
+          const next = await Promise.race([nextReader.read(), deadline.promise])
+          if (next.done) throw new Error("Relay ended before its final event")
+          nextBytes += nextDecoder.decode(next.value, { stream: true })
+        }
+      } finally { clearTimeout(timer) }
+    }
+    try {
+      await readUntil(() => nextBytes.includes('"type":"snapshot"'))
+      await hosting.host.rest(hosting.sessionId)
+      await hosting.host.revive(hosting.sessionId)
+      await readUntil(() => nextBytes.includes('"type":"hello","epoch":2'))
+      await hosting.host.kill(hosting.sessionId)
+      await readUntil(() => nextBytes.includes('"type":"end"'))
+      expect((await nextReader.read()).done).toBe(true)
+      const lines = nextBytes.trim().split("\n").map(line => JSON.parse(line))
+      const epochs = lines.filter(line => line.type === "hello").map(line => line.epoch)
+      expect(epochs[0]).toBe(1)
+      expect(epochs.slice(1).every(epoch => epoch === 2)).toBe(true)
+      expect(lines.at(-1)).toMatchObject({ type: "end" })
+    } finally { await nextReader.cancel() }
   }, 30_000)
 })
