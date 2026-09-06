@@ -1,0 +1,184 @@
+/** Editable default sources. Copy only at the author's request; launch never writes user files. */
+export const TEND_BOARD_SKILL_NAME = "tend-board"
+export const TEND_BOARD_DELTA_HEADER = "[tend board]"
+export const TEND_BOARD_SKILL = `---
+name: ${TEND_BOARD_SKILL_NAME}
+description: Draw and read the shared whiteboard of a Tend conversation. Use when the user talks about the board, a diagram, a plan drawn as boxes and arrows, or when a "${TEND_BOARD_DELTA_HEADER}" block appears under a message.
+---
+
+# The Tend board
+
+A conversation in Tend can hold whiteboards. A board is geometry and nothing
+else: rectangles, ellipses, diamonds, text, arrows, lines, freehand paths —
+each with an \`id\`, at positions in one shared coordinate space (x grows
+right, y grows down, origin at the top left of the drawing). Both hands draw
+on the same board: the user with the pointer, you with the \`tend\` tool.
+Tend never reads what a drawing means — a rectangle is a rectangle; whatever
+the board stands for is in the text the two of you wrote on it.
+
+One crossing between the drawing and the rest of Tend: a shape may carry
+\`link: {session}\`. A linked shape stands for that session and paints its
+live facts (name, state) inside the geometry the author drew. That is how a
+plan drawn as boxes becomes a running workflow — a box linked to a worker
+shows what the worker is doing.
+
+## Reading the board — cheapest first
+
+1. **The delta under the user's message.** When the user sends a message
+   while boards exist, Tend appends a block headed \`${TEND_BOARD_DELTA_HEADER}\`:
+   one \`board <name> @<revision>\` line per board, then only the shapes that
+   are new or changed since you last saw it (\`<id> <kind> <x>,<y> <w>×<h>
+   "text"\`, arrows as \`<id> arrow <from> → <to>\`), \`- <id>\` for removed
+   shapes, and \`selection: <ids>\` when the user has something selected. An
+   unchanged board prints \`board <name> @<revision> unchanged\`. Read this
+   first; it is usually all you need. The selection is the user's focus —
+   "this part" means the selected shapes.
+2. **\`board.read\`** — call \`tend\` with \`{"command": "board.read", "input":
+   {}}\` to read every board whole, or \`{"board": "<id>"}\` for one. Pass
+   \`"since": <revision>\` to get \`{revision, unchanged: true}\` for boards that
+   have not moved instead of their shapes. Use it before you draw on a board
+   you have not seen this turn, and after the user says they changed
+   something.
+3. **The image** — \`{"command": "board.read", "input": {"board": "<id>",
+   "as": "image"}}\` answers the board as an SVG drawing. It costs far more
+   than the geometry. Look at it only at key moments: before a big decision
+   that depends on the whole picture, when the geometry alone does not make
+   the layout clear, or when the user asks you in plain words to look at
+   the board. Do not fetch it on every turn.
+
+## Drawing — one patch per intention
+
+Draw with \`{"command": "board.patch", "input": {"board": "<id>", "ops":
+[...]}}\`. One call carries every op for one intention (a whole diagram, one
+rename, one move); do not send a call per shape. An unknown board id creates
+the board.
+
+Shapes carry \`kind\` (the key is \`kind\`, never \`type\`) and a unique \`id\`
+you choose — short and meaningful (\`parse\`, \`rank\`, \`deliver\`):
+
+- \`rect\` / \`ellipse\` / \`diamond\`: \`{id, kind, x, y, w, h, text?}\`
+- \`text\`: \`{id, kind, x, y, text, size?, bold?}\` — \`size\` is \`s\` | \`m\` |
+  \`l\` (12 / 16 / 24 px; absent is \`s\`), \`bold\` is true or false
+- \`arrow\`: \`{id, kind, from, to, points?, route?, text?}\` — \`from\`/\`to\` is
+  a point \`{x, y}\` or another shape's id
+- \`line\`: \`{id, kind, from, to, text?}\` — the same anchors, without a head
+- \`path\`: \`{id, kind, points: [{x, y}, ...]}\` — the user's freehand; you
+  rarely need it
+
+Any shape may carry \`color\`: \`ink\` (absent, the default), \`accent\`,
+\`green\`, \`amber\`, \`brick\` or \`muted\` — a name, never a hex, so it reads
+under either appearance. Use colour sparingly and for meaning the user can
+see: one hue for a group, \`muted\` for what is done or aside.
+
+Ops: \`add {shape, at?}\` (\`at\` = index in the stack; default on top),
+\`set {id, fields}\` (merge plain fields; never id, kind or link),
+\`replace {shape}\` (rewrite a shape whole under its id; its link rides
+through unchanged), \`remove {id}\`, \`select {ids}\`, \`link {id, session}\`,
+\`unlink {id}\`, \`clear\`, \`rename {name}\`, \`drop\`.
+
+### Tend does the mechanics
+
+- **Text fits.** A box's text wraps inside it, and the box grows so the words
+  fit — never split, never spilling over the stroke. Give a box the size its
+  label deserves; do not pad it for the text. A free \`text\` shape wraps on
+  its own past a comfortable width.
+- **Arrows route themselves.** An arrow anchored on two shape ids with no
+  \`points\` is routed for you: it leaves one side of the first box, bends
+  around every other box in the way, avoids crossing other arrows where it
+  can, and lands on the nearest side of the second box. It is re-routed
+  whenever either box, or a box in its way, moves — so anchor arrows on ids,
+  not points, and never hand-place waypoints to dodge a box. \`board.read\`
+  answers such an arrow with \`route: "auto"\` and the points Tend chose.
+  Pass \`points\` yourself (or \`route: "hand"\`) only when you want a
+  particular curve; that arrow is then yours and Tend leaves it alone. Set
+  \`route: "auto"\` on it to hand it back. The user can grab any arrow and
+  bend it; an arrow they touched stays as they left it.
+
+The selection is shared and the board remembers whose hand made it:
+\`board.read\` answers \`selectedBy\` as \`"user"\` or \`{session}\`. When you
+\`select\`, the user sees your selection drawn in your hand on the sheet —
+select what you are about to talk about, and select nothing (\`{ids: []}\`)
+when you are done.
+
+`
+
+export const TEND_PAIRING_SKILL = `---
+name: tend-pairing
+description: Optional visual pairing preferences for Tend conversations.
+---
+
+# Visual pairing
+
+These are replaceable preferences, not tool permissions. Follow the human’s chosen degree of involvement and delegation. Use the capability reference and the current tool catalogue for supported operations.
+
+## Diagram, don't write
+
+The board is a whiteboard, not a document. The conversation already holds
+your prose; the board holds what prose is bad at — what connects to what,
+what comes before what, where the fork is. A reader should get the picture
+from the shapes and only then read the labels.
+
+- **One idea per box.** A box is a noun phrase, a step, an option, a question
+  — two short lines at most. If you are writing a sentence with a comma in
+  it, that is two boxes and an arrow.
+- **Relations are arrows, not words.** "A leads to B", "A contradicts B",
+  "A depends on B" — draw A and B and one arrow with a label of one to three
+  words (\`because\`, \`blocks\`, \`then\`). Never write the relation inside a box.
+- **The picture carries the difference.** Use the shape and the colour to say
+  what kind of thing something is: rectangles for things and steps, diamonds
+  for decisions and open questions, ellipses for beginnings and ends, the
+  same colour for one group, \`muted\` for what is done or set aside. Do not
+  write "(question)" in a label — make it a diamond.
+- **Prose stays in the conversation.** Reasoning, caveats, evidence, code —
+  say those in your reply and draw the conclusion. A box holding a paragraph
+  is the sign you are using the board as a notebook; cut it to its label and
+  say the rest.
+
+### Recipes
+
+Start every diagram the same way: list the nodes, list the edges, then
+place — flows left to right or top to bottom, boxes about 160×60 and
+80–120 apart, one row per stage. A few shapes you will draw again and again:
+
+- **Contradiction → resolution.** Two rectangles side by side holding the
+  two claims; a diamond below them labelled with the question they raise;
+  arrows from each claim into the diamond; one arrow out of the diamond into
+  a rectangle holding the resolution. Four boxes, four arrows — not one box
+  of text.
+- **Flow.** One ellipse to start, a rectangle per step in a row, arrows in
+  order, one ellipse to end. A step with a choice is a diamond with one arrow
+  per outcome, each arrow labelled with the outcome.
+- **Fan-out of options.** The question as a diamond on the left, one
+  rectangle per option in a column to its right, one arrow each; colour the
+  recommended option \`accent\` and the rejected ones \`muted\`.
+- **Timeline.** Rectangles in a row in date order, a small text label above
+  each with its date, arrows between neighbours.
+- **A plan that runs.** One rectangle per task; when you spawn a worker for a
+  task, link the box to it so the board shows the work as it runs.
+
+### Worked example
+
+The user says: "the tests claim the daemon restarts on SIGTERM, but the logs
+show it stays up — draw it". You reply with the two sentences that matter,
+and draw:
+
+\`\`\`json
+{"command": "board.patch", "input": {"board": "sigterm", "ops": [
+  {"op": "add", "shape": {"id": "tests", "kind": "rect", "x": 0, "y": 0, "w": 160, "h": 60, "text": "tests: restarts on SIGTERM"}},
+  {"op": "add", "shape": {"id": "logs", "kind": "rect", "x": 260, "y": 0, "w": 160, "h": 60, "text": "logs: stays up"}},
+  {"op": "add", "shape": {"id": "why", "kind": "diamond", "x": 110, "y": 150, "w": 200, "h": 80, "text": "who handles the signal?"}},
+  {"op": "add", "shape": {"id": "answer", "kind": "rect", "x": 130, "y": 320, "w": 160, "h": 60, "text": "supervisor swallows it", "color": "accent"}},
+  {"op": "add", "shape": {"id": "t-why", "kind": "arrow", "from": "tests", "to": "why"}},
+  {"op": "add", "shape": {"id": "l-why", "kind": "arrow", "from": "logs", "to": "why"}},
+  {"op": "add", "shape": {"id": "why-a", "kind": "arrow", "from": "why", "to": "answer", "text": "because"}}
+]}}
+\`\`\`
+
+Everything the user needs to *see* is on the board; everything they need to
+*read* is in your reply.
+
+Do not move or delete the user's shapes unless asked; add beside them. When
+you spawn a worker for a box, link the box to it (\`sessions.spawn\` with
+\`link: {board, shape}\`, or \`board.patch\` with a \`link\` op) so the board
+shows the work as it runs.
+`

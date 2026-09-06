@@ -597,6 +597,12 @@ describe("decodeStateDocument", () => {
       sessionFile: "/state/c.jsonl",
       summary,
     }
+    const sources = { "guide.md": "a".repeat(64) }
+    const decodedSources = decodeStateDocument(withRun({ ...conversation, files: sources }))
+    expect(decodedSources.contexts[0]?.sessions[0]?.run).toMatchObject({ files: sources })
+    expect(() => decodeStateDocument(withRun({ ...conversation, files: {} }))).not.toThrow()
+    expect(() => decodeStateDocument(withRun({ ...conversation, files: { "../guide": "a".repeat(64) } }))).toThrow(/files/)
+    expect(() => decodeStateDocument(withRun({ ...conversation, files: { "guide.md": "not a digest" } }))).toThrow(/files/)
 
     expect(() => decodeStateDocument(withRun({ kind: "screensaver" }))).toThrow(
       /"terminal" or "conversation"/,

@@ -1,10 +1,13 @@
 import { unlinkSessionInDocument } from "../sessions/session-boards"
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtempSync } from "node:fs"
+import { chmod } from "node:fs/promises"
+import { mkdtempSync, readdirSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { createDurableDocument } from "../state/durable-document"
+import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
 import type { StateDocument } from "../state/state-document"
 import { createMachineFileStore, type MachineFileStore } from "../machines/machine-files"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../../packages/tend/src/index"
@@ -157,6 +160,132 @@ describe("the conversation host", () => {
     await until(() => JSON.stringify(host.transcript(id)?.messages).includes("You said: queued answer") ? true : undefined, "queued execution")
     await host.prompt(id, { message: "idle follow-up", mode: "followUp" })
     await until(() => JSON.stringify(host.transcript(id)?.messages).includes("You said: idle follow-up") ? true : undefined, "idle execution")
+  })
+
+  test("accepted kill stays successful when source cleanup fails and reconciliation retries it", async () => {
+    const { host, writer } = await world()
+    let source = ""
+    const { id } = await host.spawnInto("workers", { displayName: "Cleanup retry", program: {
+      ...fakeProgram, files: { "guide.md": "keep until removed" }, command: input => { source = input.files!["guide.md"]!; return fakeProgram.command(input) },
+    } })
+    await chmod(dirname(source), 0)
+    try {
+      await expect(host.kill(id)).resolves.toBeUndefined()
+      expect(recordOf(writer, id)).toBeUndefined()
+      await chmod(dirname(source), 0o700)
+      expect(await Bun.file(source).exists()).toBe(true)
+    } finally { await chmod(dirname(source), 0o700) }
+    await host.bootReconcile()
+    expect(await Bun.file(source).exists()).toBe(false)
+  })
+
+  test("an uncertain state replacement keeps source files that the next writer restores", async () => {
+    const { writer, directory, files } = await world()
+    const durable = createDurableDocument({
+      initial: writer.current(),
+      save: (next: StateDocument) => writeOwnerFile(join(directory, "state-document.json"), JSON.stringify(next), 0o600,
+        async () => { throw new Error("directory sync failed") }),
+    })
+    const uncertainWriter: StateWriter = { ...writer, current: durable.current, write: durable.update, writeIfChanged: durable.update, close: durable.close }
+    const host = createConversationHost({ writer: uncertainWriter, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
+    let source = ""
+    await expect(host.spawnInto("workers", {
+      displayName: "Uncertain source",
+      program: { ...fakeProgram, files: { "source.md": "preserved" }, command: input => {
+        source = input.files!["source.md"]!
+        return fakeProgram.command(input)
+      } },
+    })).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
+    expect(uncertainWriter.current().contexts[0]?.sessions).toEqual([])
+    expect(await Bun.file(source).text()).toBe("preserved")
+    const restored = await openStateWriter({ stateDirectory: directory })
+    expect(restored.current().contexts[0]?.sessions[0]?.run).toMatchObject({ files: { "source.md": expect.any(String) } })
+    await restored.close()
+    await expect(host.stop()).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
+    await durable.close()
+  })
+
+  test("source reconciliation removes only abandoned source directories and preserves active sources", async () => {
+    const { host, writer, directory } = await world()
+    let active = ""
+    const { id } = await host.spawnInto("workers", { displayName: "Retained source", program: {
+      ...fakeProgram, files: { "guide.md": "keep" }, command: input => { active = input.files!["guide.md"]!; return fakeProgram.command(input) },
+    } })
+    const orphan = join(directory, "conversations", "sess-orphan.launch-files")
+    await import("node:fs/promises").then(fs => fs.mkdir(orphan, { mode: 0o700 }))
+    await Bun.write(join(orphan, "leftover.md"), "orphan")
+    await host.bootReconcile()
+    expect(await Bun.file(join(orphan, "leftover.md")).exists()).toBe(false)
+    expect(await Bun.file(active).text()).toBe("keep")
+    await host.rest(id)
+    const record = recordOf(writer, id)!
+    await writer.write(document => ({ ...document,
+      contexts: document.contexts.map(context => ({ ...context, sessions: context.sessions.filter(session => session.id !== id) })),
+      archived: [{ contextId: "workers", session: record }],
+    }))
+    await host.bootReconcile()
+    expect(await Bun.file(active).text()).toBe("keep")
+    await writer.write(document => ({ ...document, archived: [] }))
+    await host.bootReconcile()
+    expect(await Bun.file(active).exists()).toBe(false)
+  })
+
+  test("a refused program command leaves no prepared sources and no session", async () => {
+    const { host, writer, directory } = await world()
+    await expect(host.spawnInto("workers", {
+      displayName: "Refused program",
+      program: { id: "refused", files: { "source.md": "authored" }, command: () => { throw new Error("command refused") } },
+    })).rejects.toThrow("command refused")
+    expect(readdirSync(join(directory, "conversations"))).toEqual([])
+    expect(writer.current().contexts[0]?.sessions).toEqual([])
+  })
+
+  test("missing or changed prepared source refuses revive instead of silently losing instructions", async () => {
+    const { host } = await world()
+    let path = ""
+    const { id } = await host.spawnInto("workers", {
+      displayName: "Source custody",
+      program: { ...fakeProgram, files: { "source.md": "original" }, command: input => {
+        path = input.files!["source.md"]!
+        return fakeProgram.command(input)
+      } },
+    })
+    await host.rest(id)
+    await Bun.write(path, "changed")
+    await expect(host.revive(id)).rejects.toThrow("changed")
+    await host.kill(id)
+  })
+
+  test("program source files and environment are pinned to a session across restart and revive", async () => {
+    const { host, writer, directory } = await world()
+    const sources = { "instructions.md": "the original instructions" }
+    let supplied: string | undefined
+    const { id } = await host.spawnInto("workers", {
+      displayName: "Configured program",
+      program: {
+        ...fakeProgram,
+        files: sources,
+        command: ({ sessionFile, files }) => {
+          supplied = files?.["instructions.md"]
+          return { ...fakeProgram.command({ sessionFile }), env: { PROGRAM_SOURCE: supplied!, SELECTED: "program" } }
+        },
+      },
+      env: { SELECTED: "spawn" },
+    })
+    expect(supplied).toBeString()
+    expect(await Bun.file(supplied!).text()).toBe("the original instructions")
+    expect(recordOf(writer, id)?.launch.env?.PROGRAM_SOURCE).toBe(supplied)
+    expect(recordOf(writer, id)?.launch.env?.SELECTED).toBe("spawn")
+    sources["instructions.md"] = "later context edit"
+    await host.stop()
+    await writer.close()
+    worlds.splice(0)
+    const restarted = await rebootedWorld(directory)
+    await restarted.host.bootReconcile()
+    await restarted.host.revive(id)
+    expect(await Bun.file(supplied!).text()).toBe("the original instructions")
+    await restarted.host.kill(id)
+    expect(await Bun.file(supplied!).exists()).toBe(false)
   })
 
   test("a staged file can be the whole prompt and is stable before pi reads it", async () => {

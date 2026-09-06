@@ -129,6 +129,8 @@ export type RunRecord =
       program: string
       /** The pi session JSONL path — the durable transcript, revive reaches. */
       sessionFile: string
+      /** Private immutable program source manifest: basename to SHA-256. */
+      files?: Readonly<Record<string, string>>
       summary: ConversationSummary
       /** The user's unsent composer words. Private record state: it rides
        *  the conversation stream, never the board snapshot. Absent = empty. */
@@ -783,6 +785,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
       [
         "draft",
         "configured",
+        "files",
         "boards",
         "archivedBoards",
         "boardViewers",
@@ -799,6 +802,19 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
     const draft = Object.hasOwn(record, "draft")
       ? expectString(record.draft, `${where}.draft`)
       : undefined
+    let files: Record<string, string> | undefined
+    if (record.files !== undefined) {
+      if (!isRecord(record.files)) refuse(`${where}.files must be an object`)
+      const source = record.files as Record<string, unknown>
+      files = {}
+      if (Object.keys(source).length > 16) refuse(`${where}.files has too many program sources`)
+      for (const [name, value] of Object.entries(source)) {
+        if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(name) || typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value)) {
+          refuse(`${where}.files needs simple filenames and SHA-256 digests`)
+        }
+        files[name] = value as string
+      }
+    }
     if (
       draft !== undefined &&
       new TextEncoder().encode(draft).byteLength > CONVERSATION_DRAFT_MAX_BYTES
@@ -809,6 +825,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
       kind: "conversation",
       program: expectString(record.program, `${where}.program`),
       sessionFile: expectString(record.sessionFile, `${where}.sessionFile`),
+      ...(files === undefined ? {} : { files }),
       summary: decodeConversationSummary(record.summary, `${where}.summary`),
       ...(draft === undefined ? {} : { draft }),
       ...(record.restedByDaemon === true ? { restedByDaemon: true as const } : {}),

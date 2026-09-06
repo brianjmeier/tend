@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { TEND_BOARD_DELTA_HEADER, TEND_BOARD_SKILL } from "./tend-board-skill"
+import { TEND_BOARD_DELTA_HEADER, TEND_BOARD_SKILL, TEND_PAIRING_SKILL } from "./tend-board-skill"
 
 import {
   assertEmbeddedProgramAdapterSources,
@@ -21,6 +21,20 @@ import {
 } from "./source"
 
 describe("the internal program-adapter source seam", () => {
+  test("prepared guidance suppresses only the shim default and removes its private marker", async () => {
+    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-guidance-shim-"))
+    const downstream = mkdtempSync(join(tmpdir(), "tend-guidance-pi-"))
+    const adapters = await materializeProgramAdapters({ stateDirectory })
+    writeFileSync(join(downstream, "pi"), '#!/bin/sh\nprintf "marker=<%s>\\n" "${TEND_PI_GUIDANCE_SUPPLIED-unset}"\nprintf "arg=<%s>\\n" "$@"\n')
+    chmodSync(join(downstream, "pi"), 0o700)
+    const child = Bun.spawnSync([join(adapters.binDirectory, "pi"), "--skill", "/authored/custom.md"], {
+      env: { PATH: `${adapters.binDirectory}:${downstream}`, TEND_PI_PARENT_PATH: downstream, TEND_PI_GUIDANCE_SUPPLIED: "1" },
+      timeout: 10_000, killSignal: "SIGKILL",
+    })
+    expect(child.exitCode).toBe(0)
+    expect(child.stdout.toString()).toBe(`marker=<unset>\narg=<--extension>\narg=<${adapters.piExtensionPath}>\narg=<--skill>\narg=</authored/custom.md>\n`)
+  })
+
   test("materializes the exact Pi extension and a private executable shim in Tend's state root", async () => {
     const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
 
@@ -148,6 +162,8 @@ exit 23
         `arg=<${materialized.piExtensionPath}>`,
         "arg=<--skill>",
         `arg=<${materialized.boardSkillDirectory}>`,
+        "arg=<--skill>",
+        `arg=<${join(materialized.boardSkillDirectory, "../tend-pairing")}>`,
         "arg=<--no-extensions>",
         "arg=<work now>",
         "stdin=<from-stdin>",
@@ -296,8 +312,6 @@ describe("the tend-board skill", () => {
       "link",
       /* The diagramming contract: the rule, the mechanics Tend owns, and
          the field an agent uses to hand a route back. */
-      "Diagram, don't write",
-      "One idea per box",
       "Text fits",
       "Arrows route themselves",
       'route: "auto"',
@@ -307,5 +321,10 @@ describe("the tend-board skill", () => {
     }
     expect(written).toMatch(/Look at it only at key moments/)
     expect(written).toMatch(/when the user asks you in plain words/)
+    expect(written).not.toContain("Diagram, don't write")
+    const pairing = readFileSync(join(materialized.boardSkillDirectory, "../tend-pairing/SKILL.md"), "utf8")
+    expect(pairing).toBe(TEND_PAIRING_SKILL)
+    expect(pairing).toContain("Diagram, don't write")
+    expect(pairing).toContain("One idea per box")
   })
 })

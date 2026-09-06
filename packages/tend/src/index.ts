@@ -1212,9 +1212,12 @@ export interface Terminal {
  */
 export interface AgentProgram {
   readonly id: string
-  command(input: { sessionFile: string }): {
+  /** Source data copied to private immutable files for this session's launch. */
+  readonly files?: Readonly<Record<string, string>>
+  command(input: { sessionFile: string; files?: Readonly<Record<string, string>> }): {
     executable: string
     args: string[]
+    env?: Record<string, string>
   }
 }
 

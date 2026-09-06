@@ -1,0 +1,93 @@
+import { createHash } from "node:crypto"
+import { constants } from "node:fs"
+import { lstat, mkdir, open, readdir, rm } from "node:fs/promises"
+import { join } from "node:path"
+import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
+
+const digest = (source: string | Uint8Array) => createHash("sha256").update(source).digest("hex")
+const filename = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/
+const directoryFor = (root: string, id: string) => {
+  if (!/^sess-[a-zA-Z0-9-]+$/.test(id)) throw new Error("The program source session identity is invalid.")
+  return join(root, `${id}.launch-files`)
+}
+const invalid = () => new Error("Program files need simple filenames and UTF-8 source strings (at most 16 files and 256 KiB total).")
+
+export const prepareLaunchFiles = async (
+  root: string,
+  id: string,
+  sources?: Readonly<Record<string, string>>,
+  syncParentDirectory: typeof syncOwnerDirectory = syncOwnerDirectory,
+) => {
+  if (sources !== undefined && (typeof sources !== "object" || sources === null || Array.isArray(sources))) throw invalid()
+  const entries = Object.entries(sources ?? {})
+  if (entries.length > 16 || entries.some(([name, text]) => !filename.test(name) || typeof text !== "string") ||
+    entries.reduce((bytes, [, text]) => bytes + Buffer.byteLength(text), 0) > 256 * 1024) throw invalid()
+  const files: Record<string, string> = {}
+  const hashes: Record<string, string> = {}
+  if (entries.length) {
+    const directory = directoryFor(root, id)
+    await mkdir(directory, { mode: 0o700 })
+    try {
+      for (const [name, source] of entries) {
+        const hash = digest(source)
+        const path = join(directory, `${hash}-${name}`)
+        await writeOwnerFile(path, source, 0o600)
+        files[name] = path
+        hashes[name] = hash
+      }
+      await syncParentDirectory(root)
+    } catch (error) {
+      try { await removeLaunchFiles(root, id) }
+      catch (cleanup) { throw new AggregateError([error, cleanup], "Program source preparation cleanup failed.") }
+      throw error
+    }
+  }
+  return { files: Object.freeze(files), manifest: Object.freeze(hashes) }
+}
+
+export const verifyLaunchFiles = async (root: string, id: string, manifest: Readonly<Record<string, string>> | undefined) => {
+  if (manifest === undefined) return // Existing recorded launches predate source files.
+  const hashes = manifest
+  if (typeof hashes !== "object" || hashes === null || Array.isArray(hashes)) throw invalid()
+  const entries = Object.entries(hashes)
+  if (!entries.length) return
+  if (entries.length > 16 || entries.some(([name, hash]) => !filename.test(name) || typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash))) throw invalid()
+  const directory = directoryFor(root, id)
+  const owned = await open(directory, constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_RDONLY)
+    .catch(() => { throw new Error("The recorded program source directory is missing or unsafe; restore its original files before reviving.") })
+  try {
+    const status = await owned.stat()
+    if (status.uid !== process.getuid?.() || (status.mode & 0o077) !== 0) throw invalid()
+    for (const [name, hash] of entries) {
+      const file = await open(join(directory, `${hash}-${name}`), constants.O_NOFOLLOW | constants.O_RDONLY)
+        .catch(() => { throw new Error(`The recorded program source "${name}" is missing or unsafe; restore it before reviving.`) })
+      try {
+        const stat = await file.stat()
+        if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0 || stat.size > 256 * 1024 || digest(await file.readFile()) !== hash) {
+          throw new Error(`The recorded program source "${name}" changed; restore its original contents before reviving.`)
+        }
+      } finally { await file.close() }
+    }
+  } finally { await owned.close() }
+}
+
+export const removeLaunchFiles = (root: string, id: string) => rm(directoryFor(root, id), { recursive: true, force: true })
+
+/** Only this feature's private, unreferenced directories are recovery candidates. */
+export const reconcileLaunchFiles = async (root: string, retained: ReadonlySet<string>) => {
+  const names = await readdir(root).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return []
+    throw error
+  })
+  for (const name of names) {
+    const match = /^(sess-[a-zA-Z0-9-]+)\.launch-files$/.exec(name)
+    if (!match || retained.has(match[1]!)) continue
+    const path = join(root, name)
+    const status = await lstat(path)
+    if (!status.isDirectory() || status.isSymbolicLink() || status.uid !== process.getuid?.() || (status.mode & 0o077) !== 0) {
+      console.error(`[tend] unsafe program source cleanup candidate retained: ${name}`)
+      continue
+    }
+    await removeLaunchFiles(root, match[1]!)
+  }
+}

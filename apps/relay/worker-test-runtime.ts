@@ -44,6 +44,7 @@ export class LocalWorkerRuntime {
       }
       const args = [
         "bunx",
+        ...(process.env.TEND_TEST_NO_INSTALL === "1" ? ["--no-install"] : []),
         "wrangler",
         "dev",
         "--port",

@@ -1007,6 +1007,14 @@ a safe default in Tend's shipped source, not a hidden runtime restriction:
 after copying, the source is the user's, and an author may deliberately run raw
 unmanaged work when they choose to own its lifetime outside the activation.
 
+Program guidance follows the same copy-owned deal. `pi()` selects shipped pairing
+preferences, authored skill source, or no pairing preferences, separately from
+the neutral capability reference. Optional generic `AgentProgram.files` source
+data becomes private immutable launch files; the recorded digest manifest and
+argv survive restart/revive. Context code owns any response to later source edits.
+No guidance grants tools or adds a workflow policy. See the
+[program guidance decision](adr/2026-09-05-program-guidance-sources.md).
+
 ## 10. Machines and terminals
 
 A context writes where it runs and how its sessions live there:

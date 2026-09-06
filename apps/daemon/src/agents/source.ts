@@ -9,7 +9,7 @@ import {
 } from "node:fs/promises"
 import { isAbsolute, join, normalize } from "node:path"
 
-import { TEND_BOARD_SKILL, TEND_BOARD_SKILL_NAME } from "./tend-board-skill"
+import { TEND_BOARD_SKILL, TEND_BOARD_SKILL_NAME, TEND_PAIRING_SKILL } from "./tend-board-skill"
 
 import { writeOwnerFile } from "../state/owner-file"
 
@@ -37,7 +37,12 @@ fi
 PATH=$TEND_PI_PARENT_PATH
 unset TEND_PI_PARENT_PATH
 export PATH
-exec pi --extension "$adapter_directory/pi-extension.ts" --skill "$adapter_directory/skills/${TEND_BOARD_SKILL_NAME}" "$@"
+if [ "\${TEND_PI_GUIDANCE_SUPPLIED-}" = "1" ]; then
+  unset TEND_PI_GUIDANCE_SUPPLIED
+  exec pi --extension "$adapter_directory/pi-extension.ts" "$@"
+fi
+unset TEND_PI_GUIDANCE_SUPPLIED
+exec pi --extension "$adapter_directory/pi-extension.ts" --skill "$adapter_directory/skills/${TEND_BOARD_SKILL_NAME}" --skill "$adapter_directory/skills/tend-pairing" "$@"
 `
 
 export type MaterializedProgramAdapters = {
@@ -198,6 +203,12 @@ export const materializeProgramAdapters = async (options: {
   const boardSkillPath = join(boardSkillDirectory, "SKILL.md")
   if (!(await hasExactPrivateContents(boardSkillPath, TEND_BOARD_SKILL, 0o600))) {
     await writeOwnerFile(boardSkillPath, TEND_BOARD_SKILL, 0o600)
+  }
+  const pairingDirectory = join(skillsDirectory, "tend-pairing")
+  await ensurePrivateDirectory(pairingDirectory)
+  const pairingPath = join(pairingDirectory, "SKILL.md")
+  if (!(await hasExactPrivateContents(pairingPath, TEND_PAIRING_SKILL, 0o600))) {
+    await writeOwnerFile(pairingPath, TEND_PAIRING_SKILL, 0o600)
   }
   /* `tend` beside `pi`: the agent's hands and the shell's, one launcher. The
      adapter reaches it by this path; the pi shim resets PATH, so it is

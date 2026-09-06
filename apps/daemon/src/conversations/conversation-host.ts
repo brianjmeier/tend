@@ -33,6 +33,7 @@
 
 import { linkShapeInDocument, unlinkSessionInDocument } from "../sessions/session-boards"
 import type {
+  AgentProgram,
   ConversationControlChange,
   ConversationForkAnswer,
   ConversationForkMessage,
@@ -47,6 +48,7 @@ import { dirname, join, resolve } from "node:path"
 import type { MachineFileStore } from "../machines/machine-files"
 
 import { createProgramAdapterPathPolicy } from "../agents/source"
+import { prepareLaunchFiles, verifyLaunchFiles, removeLaunchFiles, reconcileLaunchFiles } from "./launch-files"
 import type {
   ConversationConfigured,
   ConversationSummary,
@@ -55,6 +57,7 @@ import type {
   StateDocument,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
+import { OwnerFileCommitUncertainError } from "../state/owner-file"
 import {
   initialConversationState,
   reduceConversationEvent,
@@ -329,16 +332,7 @@ const restingSummary = (summary: ConversationSummary): ConversationSummary => {
 // The authoring-side spawn shape (S6's AgentProgram plugs in here verbatim)
 // ---------------------------------------------------------------------------
 
-export type AgentProgramSpawn = {
-  /** The program's self-declared id — recorded on `run.program` and shown
-   *  where a terminal session would show its terminal. */
-  id: string
-  /** The launch for one session file. The host owns the file's path. */
-  command(input: { sessionFile: string }): {
-    executable: string
-    args: string[]
-  }
-}
+export type AgentProgramSpawn = AgentProgram
 
 export type ConversationSpawnInput = {
   displayName: string
@@ -894,8 +888,11 @@ export const createConversationHost = (options: {
     const id = `sess-${crypto.randomUUID().slice(0, 13)}`
     const token = mintToken()
     const sessionFile = join(conversationsDirectory, `${id}.jsonl`)
-    const launch = input.program.command({ sessionFile })
     return withGate(id, async () => {
+      const prepared = await prepareLaunchFiles(conversationsDirectory, id, input.program.files)
+      try {
+      const launch = input.program.command({ sessionFile, files: prepared.files })
+      const launchEnv = launch.env === undefined && input.env === undefined ? undefined : { ...launch.env, ...input.env }
       /* Record FIRST: pi resolves its credential against the durable
          document at boot, so the token must be published before the child
          exists. A child that fails to stand takes the record back below. */
@@ -933,7 +930,7 @@ export const createConversationHost = (options: {
                         executable: launch.executable,
                         args: launch.args,
                         ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
-                        ...(input.env === undefined ? {} : { env: input.env }),
+                        ...(launchEnv === undefined ? {} : { env: launchEnv }),
                       },
                       card: { context: null, agent: null },
                       ...(input.lifecycleOwner === undefined
@@ -950,6 +947,7 @@ export const createConversationHost = (options: {
                         kind: "conversation",
                         program: input.program.id,
                         sessionFile,
+                        ...(Object.keys(prepared.manifest).length ? { files: prepared.manifest } : {}),
                         summary: summarizeConversation(
                           initialConversationState(1),
                         ),
@@ -1007,7 +1005,7 @@ export const createConversationHost = (options: {
           executable: launch.executable,
           args: launch.args,
           ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
-          ...(input.env === undefined ? {} : { env: input.env }),
+          ...(launchEnv === undefined ? {} : { env: launchEnv }),
         })
         if (stopped) {
           await takeChild(entry)
@@ -1056,6 +1054,14 @@ export const createConversationHost = (options: {
         }
       }
       return { id }
+      } catch (error) {
+        // A failed durable removal keeps its source files with the retained record.
+        if (!(error instanceof OwnerFileCommitUncertainError) && !writer.current().contexts.some(context => context.sessions.some(session => session.id === id))) {
+          try { await removeLaunchFiles(conversationsDirectory, id) }
+          catch (cleanup) { throw new AggregateError([error, cleanup], "Program launch cleanup failed.") }
+        }
+        throw error
+      }
     })
   }
 
@@ -1153,6 +1159,9 @@ export const createConversationHost = (options: {
           error,
         )
       })
+      await removeLaunchFiles(conversationsDirectory, id).catch((error: unknown) => {
+        console.error(`[tend] program source cleanup for deleted session "${id}" failed; the next reconciliation will retry:`, error)
+      })
     })
 
   const rest = async (id: string): Promise<void> =>
@@ -1190,6 +1199,7 @@ export const createConversationHost = (options: {
       const cleanup = await Promise.allSettled([
         transcriptCleanup,
         machineFiles.releaseSession(id),
+        removeLaunchFiles(conversationsDirectory, id),
       ])
       const failure = cleanup.find(
         (result): result is PromiseRejectedResult => result.status === "rejected",
@@ -1277,6 +1287,7 @@ export const createConversationHost = (options: {
       try {
         /* The recorded launch is the author's word, re-run verbatim — the
            session file inside it is what makes the resume whole. */
+        await verifyLaunchFiles(conversationsDirectory, id, run.files)
         entry = await standUpChild({
           sessionId: id,
           epoch,
@@ -1808,6 +1819,14 @@ export const createConversationHost = (options: {
         })),
       }
       return changed ? next : undefined
+    })
+    const document = writer.current()
+    await reconcileLaunchFiles(conversationsDirectory, new Set([
+      ...gates.keys(),
+      ...document.contexts.flatMap(context => context.sessions.map(session => session.id)),
+      ...document.archived.map(candidate => candidate.session.id),
+    ])).catch((error: unknown) => {
+      console.error("[tend] program source reconciliation failed; unreferenced sources retained for retry:", error)
     })
   }
 

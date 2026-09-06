@@ -16,6 +16,8 @@
  */
 
 import type { AgentProgram } from "./index"
+import { TEND_BOARD_SKILL, TEND_PAIRING_SKILL } from "./agent-guidance"
+export { TEND_BOARD_SKILL, TEND_PAIRING_SKILL } from "./agent-guidance"
 
 const speakably = (message: string): never => {
   throw new Error(message)
@@ -32,12 +34,14 @@ const speakably = (message: string): never => {
 export const pi = (options?: {
   executable?: string
   args?: string[]
+  /** Default pairing preferences, replacement skill source, or false to omit preferences. */
+  guidance?: false | { source: string }
 }): AgentProgram => {
   if (options !== undefined && (typeof options !== "object" || options === null)) {
     speakably("pi(...) takes an options object.")
   }
   for (const key of Object.keys(options ?? {})) {
-    if (key !== "executable" && key !== "args") {
+    if (key !== "executable" && key !== "args" && key !== "guidance") {
       speakably(`pi(...) does not know the key "${key}".`)
     }
   }
@@ -49,11 +53,40 @@ export const pi = (options?: {
   if (!Array.isArray(extra) || extra.some((arg) => typeof arg !== "string")) {
     speakably("pi(...) args must be an array of strings.")
   }
+  const selection = options?.guidance
+  if (selection !== undefined && selection !== false && (
+    typeof selection !== "object" || selection === null || Object.keys(selection).some(key => key !== "source") ||
+    typeof selection.source !== "string" || new TextEncoder().encode(selection.source).byteLength > 128 * 1024
+  )) speakably("pi(...) guidance needs a Markdown skill source with name and description frontmatter (at most 128 KiB).")
+  if (selection && typeof selection.source === "string") {
+    const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(selection.source)?.[1] ?? ""
+    const names = [...header.matchAll(/^name: ([a-z0-9]+(?:-[a-z0-9]+)*)[ \t]*\r?$/gm)]
+    if (names.length !== 1 || names[0]![1] === "tend-board" || !/^description: \S.+$/m.test(header)) {
+      speakably("pi(...) guidance needs name and description in its frontmatter; name must be unique and cannot be tend-board.")
+    }
+  }
+  const files = Object.freeze({
+    "tend-board.md": TEND_BOARD_SKILL,
+    ...(selection === false ? {} : { "tend-pairing.md": selection?.source ?? TEND_PAIRING_SKILL }),
+  })
   return Object.freeze({
     id: "pi",
-    command: ({ sessionFile }: { sessionFile: string }) => ({
+    files,
+    command: ({ sessionFile, files: prepared }: Parameters<AgentProgram["command"]>[0]) => {
+      if (prepared === undefined) {
+        if (selection !== undefined) speakably("Custom Pi guidance needs prepared program files; launch through the context's agent program.")
+        return { executable, args: ["--mode", "rpc", "--session", sessionFile, ...extra] }
+      }
+      const skills = Object.keys(files).flatMap(name => {
+        const path = prepared[name]
+        if (!path) speakably(`Pi guidance source "${name}" was not prepared.`)
+        return ["--skill", path]
+      })
+      return {
       executable,
-      args: ["--mode", "rpc", "--session", sessionFile, ...extra],
-    }),
+      args: ["--mode", "rpc", "--session", sessionFile, ...skills, ...extra],
+      env: { TEND_PI_GUIDANCE_SUPPLIED: "1" },
+      }
+    },
   })
 }
