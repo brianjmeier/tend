@@ -223,8 +223,7 @@ const boot = bootDaemonWithRollback({
         ? undefined
         : await captureRemoteArtifactGeneration(artifactManifestPath)
     runtime.checkpoint()
-    const writer = await openStateWriter({ stateDirectory })
-    runtime.own(() => writer.close(), "writer")
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     runtime.checkpoint()
 
     await claimDaemonLock({
@@ -392,6 +391,7 @@ const boot = bootDaemonWithRollback({
     const gateway =
       phoneHome !== "off" || machineCredential !== undefined
         ? await createPhoneGateway({
+            scope: runtime.scope("services"),
             placement: phoneHome === "off" ? "relay-only" : phoneHome,
             document: gatewayDocumentAt(stateDirectory),
             ...(gatewayBind === undefined ? {} : { bind: gatewayBind }),
@@ -405,7 +405,6 @@ const boot = bootDaemonWithRollback({
               : { relay: { url: await relayUrlForStateDirectory(stateDirectory) } }),
           })
         : undefined
-    if (gateway !== undefined) runtime.own(() => gateway.stop())
 
     /* The inbox host records first sightings behind every commit and
        answers the three verbs off the snapshot this daemon shows. */
@@ -507,15 +506,13 @@ const boot = bootDaemonWithRollback({
       machineCredential === undefined || gateway === undefined
         ? undefined
         : await openMachineEndpoint({
+            scope: runtime.scope("services"),
             stateDirectory,
             machineId,
             relayUrl: await relayUrlForStateDirectory(stateDirectory),
             answer: gateway.answerFromAway,
             credential: machineCredential,
           })
-    if (machineEndpoint !== undefined) {
-      runtime.own(() => machineEndpoint.stop())
-    }
     runtime.checkpoint()
     /* The phone door is open before its carrier advertises the endpoint. */
     hosting.startPolling()

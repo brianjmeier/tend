@@ -9,6 +9,7 @@
 import { decodeChunk, encodeChunk, parseControl, type RelayControl } from "../../../../packages/protocol/src/frames"
 
 import { createFrameAnswerer, ANSWER_SEND_CEILING_BYTES, ANSWER_SEND_STALL_MS } from "../transport/answer-frames"
+import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { SealKey } from "./seal"
 import { openSealedDoor, type SealedDoor } from "./sealed-door"
 
@@ -34,6 +35,7 @@ export type LinkSocket = {
   readonly bufferedAmount?: number
   send(data: string | Uint8Array): void
   close(code?: number, reason?: string): void
+  removeEventListener?(type: string, listener: (...args: never[]) => void): void
   addEventListener(type: "open", listener: () => void): void
   addEventListener(type: "close", listener: (event: { code: number; reason: string }) => void): void
   addEventListener(type: "error", listener: () => void): void
@@ -63,6 +65,7 @@ type RelayLinkAuthentication = Extract<
 type PairingCodeControl = Extract<RelayControl, { t: "code" }>
 
 const createRelayLink = (options: {
+  scope: DaemonScope
   relayUrl?: string
   authentication: RelayLinkAuthentication
   /** The arm's door, in process: the relayed request as the arm would see it. */
@@ -106,15 +109,18 @@ const createRelayLink = (options: {
   let heartbeat: unknown
   let heartbeatDeadline: unknown
   let heartbeatNonce = 0
-  /** The answers in flight, by request id — cancelled on abort or a drop. */
-  const answerer = createFrameAnswerer({ answer: options.answer, timers, now, report })
-  /** The sealed pipes on the live socket, by the id the relay gave each. */
-  let pipes = new Map<number, SealedDoor>()
-
-  const closePipes = () => {
-    for (const [, door] of pipes) door.close()
-    pipes = new Map()
+  type Generation = {
+    owner: DaemonScope
+    answerer: ReturnType<typeof createFrameAnswerer>
+    pipes: Map<number, SealedDoor>
+    requestClose(code: number, reason: string): void
   }
+  let generation: Generation | undefined
+  let stopped = false
+  const scope = options.scope.child(() => {
+    stopped = true
+    disconnect(1001, "the daemon is stopping")
+  })
 
   const clearRedial = () => {
     if (redial !== undefined) timers.clearTimeout(redial)
@@ -138,13 +144,14 @@ const createRelayLink = (options: {
     }, wait)
   }
 
-  const dropAll = () => {
-    answerer.abortAll()
-    closePipes()
+  const retire = () => {
+    const retiring = generation
+    generation = undefined
+    if (retiring !== undefined) void retiring.owner.close().catch(() => undefined)
   }
 
   const send = (live: LinkSocket, frame: RelayControl | Uint8Array): boolean => {
-    if (socket !== live) return false
+    if (!scope.accepting || socket !== live) return false
     try {
       live.send(frame instanceof Uint8Array ? frame : JSON.stringify(frame))
       return true
@@ -157,7 +164,8 @@ const createRelayLink = (options: {
     if (socket !== live) return
     socket = undefined
     clearHeartbeat()
-    dropAll()
+    if (close) generation?.requestClose(4408, "relay liveness timed out")
+    retire()
     origin = undefined
     since = undefined
     options.onDisconnected?.()
@@ -169,13 +177,7 @@ const createRelayLink = (options: {
     state = "failed"
     detail = failureDetail
     scheduleRedial()
-    if (close) {
-      try {
-        live.close(4408, "relay liveness timed out")
-      } catch {
-        /* already gone */
-      }
-    }
+
   }
 
   const scheduleHeartbeat = (live: LinkSocket) => {
@@ -206,8 +208,13 @@ const createRelayLink = (options: {
       send(live, { t: "pipe-close", id })
       return
     }
+    const current = generation
+    if (current === undefined) return
+    const pipes = current.pipes
+    void pipes.get(id)?.close().catch(() => undefined)
     const mine = new Map<number, SealedDoor>()
     const door = openSealedDoor({
+      scope: current.owner,
       key: options.sealKey,
       ...(options.subtle === undefined ? {} : { subtle: options.subtle }),
       answer: options.answer,
@@ -230,14 +237,14 @@ const createRelayLink = (options: {
   }
 
   const serve = (live: LinkSocket, control: Extract<RelayControl, { t: "req" }>) =>
-    answerer.serve(control, {
+    generation?.answerer.serve(control, {
       control: frame => send(live, frame),
       chunk: (id, bytes) => send(live, encodeChunk(id, bytes)),
       buffered: () => live.bufferedAmount,
     })
 
   const open = () => {
-    if (!wanted || socket !== undefined) return
+    if (stopped || !scope.accepting || !wanted || socket !== undefined) return
     state = "connecting"
     let live: LinkSocket
     try {
@@ -250,13 +257,37 @@ const createRelayLink = (options: {
       return
     }
     socket = live
-    live.binaryType = "arraybuffer"
-    live.addEventListener("open", () => {
-      if (socket !== live) return
-      live.send(JSON.stringify(options.authentication))
+    const closed = Promise.withResolvers<void>()
+    let closingSocket = false
+    const requestClose = (code: number, reason: string) => {
+      if (closingSocket) return
+      closingSocket = true
+      try { live.close(code, reason) }
+      catch (error) { closed.reject(error) }
+    }
+    const owner = scope.child(() => requestClose(1001, "the carrier is retiring"))
+    const current: Generation = {
+      owner, requestClose, pipes: new Map(),
+      answerer: createFrameAnswerer({ scope: owner, answer: options.answer, timers, now, report }),
+    }
+    generation = current
+    owner.own(async () => {
+      try { await closed.promise }
+      finally {
+        live.removeEventListener?.("open", onOpen)
+        live.removeEventListener?.("message", onMessage)
+        live.removeEventListener?.("error", onError)
+        live.removeEventListener?.("close", onClose)
+        current.pipes.clear()
+      }
     })
-    live.addEventListener("message", (event) => {
-      if (socket !== live) return
+    live.binaryType = "arraybuffer"
+    const onOpen = () => {
+      if (!scope.accepting || socket !== live) return
+      live.send(JSON.stringify(options.authentication))
+    }
+    const onMessage = (event: { data: unknown }) => {
+      if (!scope.accepting || socket !== live) return
       if (typeof event.data === "string") {
         const control = parseControl(event.data)
         if (control === undefined) return
@@ -284,16 +315,16 @@ const createRelayLink = (options: {
             void serve(live, control)
             return
           case "abort": {
-            answerer.abort(control.id)
+            void current.answerer.abort(control.id).catch(() => undefined)
             return
           }
           case "pipe-open":
             if (typeof control.id === "number") openPipe(live, control.id)
             return
           case "pipe-close": {
-            const door = pipes.get(control.id)
-            pipes.delete(control.id)
-            door?.close()
+            const door = current.pipes.get(control.id)
+            current.pipes.delete(control.id)
+            void door?.close().catch(() => undefined)
             return
           }
           case "refused":
@@ -316,23 +347,42 @@ const createRelayLink = (options: {
       if (bytes === undefined) return
       const chunk = decodeChunk(bytes)
       if (chunk === undefined) return
-      pipes.get(chunk.id)?.receive(chunk.data)
-    })
-    live.addEventListener("error", () => {
+      current.pipes.get(chunk.id)?.receive(chunk.data)
+    }
+    const onError = () => {
       /* close follows; nothing to say twice. */
-    })
-    live.addEventListener("close", (event) => {
+    }
+    const onClose = (event: { code: number; reason: string }) => {
+      closingSocket = true
+      closed.resolve()
       lose(
         live,
         detail ?? (event.reason.length > 0 ? event.reason : `the relay closed (${event.code})`),
         false,
       )
-    })
+    }
+    live.addEventListener("open", onOpen)
+    live.addEventListener("message", onMessage)
+    live.addEventListener("error", onError)
+    live.addEventListener("close", onClose)
+  }
+
+  const disconnect = (code: number, reason: string) => {
+    wanted = false
+    clearRedial()
+    clearHeartbeat()
+    socket = undefined
+    origin = undefined
+    since = undefined
+    state = "off"
+    options.onDisconnected?.()
+    generation?.requestClose(code, reason)
+    retire()
   }
 
   return {
     get pipes() {
-      return pipes.size
+      return generation?.pipes.size ?? 0
     },
     status: () => ({
       state,
@@ -342,43 +392,13 @@ const createRelayLink = (options: {
       ...(detail === undefined || state === "connected" ? {} : { detail }),
     }),
     connect: () => {
-      if (wanted) return
+      if (stopped || !scope.accepting || wanted) return
       wanted = true
       failures = 0
       open()
     },
-    disconnect: () => {
-      wanted = false
-      clearRedial()
-      clearHeartbeat()
-      const live = socket
-      socket = undefined
-      dropAll()
-      origin = undefined
-      since = undefined
-      state = "off"
-      options.onDisconnected?.()
-      try {
-        live?.close(1000, options.disconnectReason)
-      } catch {
-        /* already gone */
-      }
-    },
-    stop: async () => {
-      wanted = false
-      clearRedial()
-      clearHeartbeat()
-      const live = socket
-      socket = undefined
-      dropAll()
-      state = "off"
-      options.onDisconnected?.()
-      try {
-        live?.close(1001, "the daemon is stopping")
-      } catch {
-        /* already gone */
-      }
-    },
+    disconnect: () => disconnect(1000, options.disconnectReason),
+    stop: () => scope.close(),
   }
 }
 
@@ -393,6 +413,7 @@ export type LegacyHomeRelayLink = RelayLink & {
 
 /** The legacy adapter alone can advertise a pairing code. */
 export const createLegacyHomeRelayLink = (options: {
+  scope: DaemonScope
   relayUrl?: string
   identity: LegacyHomeLinkIdentity
   answer: (request: Request) => Promise<Response>
@@ -416,6 +437,7 @@ export const createLegacyHomeRelayLink = (options: {
     })
   }
   const link = createRelayLink({
+    scope: options.scope,
     ...(options.relayUrl === undefined ? {} : { relayUrl: options.relayUrl }),
     authentication: {
       t: "auth",
@@ -464,6 +486,7 @@ export type MachineLink = RelayLink
 
 /** The machine adapter structurally has no pairing-code control. */
 export const createMachineLink = (options: {
+  scope: DaemonScope
   relayUrl?: string
   identity: MachineLinkIdentity
   answer: (request: Request) => Promise<Response>
@@ -473,6 +496,7 @@ export const createMachineLink = (options: {
   report?: (message: string) => void
 }): MachineLink =>
   createRelayLink({
+    scope: options.scope,
     ...(options.relayUrl === undefined ? {} : { relayUrl: options.relayUrl }),
     authentication: {
       t: "machine-auth",

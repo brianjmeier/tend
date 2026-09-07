@@ -14,6 +14,8 @@
  */
 
 import { parseControl, type RelayControl } from "../../../../packages/protocol/src/frames"
+import type { DaemonScope } from "../runtime/daemon-runtime"
+import { Effect, Queue } from "effect"
 
 import { createFrameAnswerer, type FrameOut } from "../transport/answer-frames"
 import { type HomeLinkTimers, systemHomeLinkTimers } from "./home-link-timers"
@@ -30,12 +32,13 @@ export type SealedDoor = {
   /** A frame from the carrier — the hello first, sealed frames after. */
   receive(bytes: Uint8Array): void
   /** The carrier is gone: every answer in flight stops. Idempotent. */
-  close(): void
+  close(): Promise<void>
   /** True once the hello opened. */
   readonly sealed: boolean
 }
 
 export const openSealedDoor = (options: {
+  scope: DaemonScope
   key: SealKey
   subtle?: SubtleCrypto
   /** The arm's door, in process. */
@@ -55,22 +58,23 @@ export const openSealedDoor = (options: {
 }): SealedDoor => {
   const subtle = options.subtle ?? crypto.subtle
   const report = options.report ?? ((message) => console.error(message))
+  let gone = false
+  const scope = options.scope.child(() => { gone = true })
   const answerer = createFrameAnswerer({
+    scope,
     answer: options.answer,
     timers: options.timers ?? systemHomeLinkTimers,
     now: options.now ?? Date.now,
     report,
   })
   let seal: Seal | undefined
-  let gone = false
-  /* Frames in and frames out each keep their order behind a chain. */
-  let receiving: Promise<void> = Promise.resolve()
-  let sending: Promise<void> = Promise.resolve()
+  let receiving!: Queue.Queue<Uint8Array>
+  let sending!: Queue.Queue<Uint8Array>
 
   const finish = (code: number, reason: string) => {
-    if (gone) return
+    if (gone || !scope.accepting) return
     gone = true
-    answerer.abortAll()
+    void scope.close()
     try {
       options.close(code, reason)
     } catch {
@@ -85,12 +89,15 @@ export const openSealedDoor = (options: {
   let owed = 0
 
   const enqueue = (plain: Uint8Array): boolean => {
-    if (gone || seal === undefined) return false
-    const line = seal
+    if (gone || !scope.accepting || seal === undefined) return false
     owed += plain.byteLength
-    sending = sending.then(async () => {
+    return Queue.unsafeOffer(sending, plain)
+  }
+
+  const send = async (plain: Uint8Array) => {
+      const line = seal
       try {
-        if (gone) return
+        if (gone || !scope.accepting || line === undefined) return
         let sealed: Uint8Array
         try {
           sealed = await line.seal(plain)
@@ -99,6 +106,7 @@ export const openSealedDoor = (options: {
           finish(SEAL_BROKEN_CODE, "the seal is broken")
           return
         }
+        if (gone || !scope.accepting) return
         try {
           if (!options.send(sealed)) finish(1011, "the carrier stopped accepting frames")
         } catch {
@@ -107,8 +115,6 @@ export const openSealedDoor = (options: {
       } finally {
         owed -= plain.byteLength
       }
-    })
-    return true
   }
 
   const out: FrameOut = {
@@ -149,7 +155,7 @@ export const openSealedDoor = (options: {
         return
       }
       case "abort":
-        if (typeof control.id === "number") answerer.abort(control.id)
+        if (typeof control.id === "number") void answerer.abort(control.id).catch(() => undefined)
         return
       default:
         /* A phone has nothing else to say; the rest is the home's vocabulary. */
@@ -158,16 +164,16 @@ export const openSealedDoor = (options: {
   }
 
   const open = async (bytes: Uint8Array) => {
-    if (gone) return
+    if (gone || !scope.accepting) return
     if (seal === undefined) {
       const outcome = await homeSeal(subtle, options.key, bytes)
-      if (gone) return
+      if (gone || !scope.accepting) return
       if (outcome.kind === "refused") {
         finish(SEAL_REFUSED_CODE, outcome.why)
         return
       }
       seal = outcome.seal
-      if (!options.send(outcome.welcome)) gone = true
+      if (!options.send(outcome.welcome)) finish(1011, "the carrier stopped accepting frames")
       return
     }
     const read = await readSealed(seal, bytes)
@@ -175,7 +181,7 @@ export const openSealedDoor = (options: {
       finish(SEAL_BROKEN_CODE, read.why)
       return
     }
-    if (gone) return
+    if (gone || !scope.accepting) return
     if (read.frame.kind === "control") {
       const control = parseControl(read.frame.text)
       if (control === undefined) {
@@ -188,18 +194,27 @@ export const openSealedDoor = (options: {
        to do with one — and nothing to break over. */
   }
 
-  return {
-    receive: (bytes) => {
-      receiving = receiving.then(() => open(bytes)).catch((error) => {
+  scope.runFork(Effect.gen(function*() {
+    receiving = yield* Queue.unbounded<Uint8Array>()
+    yield* Effect.forever(Queue.take(receiving).pipe(Effect.flatMap(bytes => Effect.promise(async () => {
+      try { await open(bytes) }
+      catch (error) {
         report(`[tend seal] a frame failed: ${error instanceof Error ? error.message : String(error)}`)
         finish(SEAL_BROKEN_CODE, "the seal is broken")
-      })
+      }
+    }).pipe(Effect.uninterruptible)))).pipe(Effect.ensuring(Queue.shutdown(receiving)))
+  }))
+  scope.runFork(Effect.gen(function*() {
+    sending = yield* Queue.unbounded<Uint8Array>()
+    yield* Effect.forever(Queue.take(sending).pipe(Effect.flatMap(bytes => Effect.promise(() => send(bytes)).pipe(Effect.uninterruptible))))
+      .pipe(Effect.ensuring(Queue.shutdown(sending)), Effect.ensuring(Effect.sync(() => { owed = 0 })))
+  }))
+
+  return {
+    receive: (bytes) => {
+      if (!gone && scope.accepting) Queue.unsafeOffer(receiving, bytes)
     },
-    close: () => {
-      if (gone) return
-      gone = true
-      answerer.abortAll()
-    },
+    close: () => scope.close(),
     get sealed() {
       return seal !== undefined
     },

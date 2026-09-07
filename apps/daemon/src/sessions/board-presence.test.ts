@@ -1,3 +1,5 @@
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { describe, expect, test } from "bun:test"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -60,7 +62,7 @@ const fakeTimers = () => {
 
 const world = async (options?: { seedViewers?: boolean }) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-presence-"))
-  const writer = await openStateWriter({ stateDirectory: directory })
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   const context: ContextRecord = {
     id: "planner",
     title: "Planner",
@@ -309,7 +311,7 @@ describe("the document remembers, exactly", () => {
   test("a reopened writer restores the hands it wrote", async () => {
     const w = await world()
     await w.presence.present(look(), user)
-    const reopened: StateWriter = await openStateWriter({ stateDirectory: w.directory })
+    const reopened: StateWriter = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: w.directory })
     const session = reopened.current().contexts[0]!.sessions[0]!
     expect(session.run?.kind === "conversation" ? session.run.boardViewers : undefined).toEqual(
       w.viewersOf("sess-plan"),
@@ -379,3 +381,7 @@ describe("two hands wearing one face", () => {
     ).rejects.toThrow("viewer.id")
   })
 })
+
+let runtime: ReturnType<typeof createDaemonRuntime>
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())

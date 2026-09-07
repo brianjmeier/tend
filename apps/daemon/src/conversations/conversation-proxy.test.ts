@@ -42,7 +42,8 @@ const hostingWorld = async (): Promise<{
   sessionId: string
 }> => {
   const directory = mkdtempSync(join(tmpdir(), "tend-proxy-hosting-"))
-  const writer = await openStateWriter({ stateDirectory: directory })
+  const runtime = createDaemonRuntime()
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   cleanups.push({ label: "hosting writer", run: () => writer.close() })
   await writer.write((document: StateDocument) => ({
     ...document,
@@ -60,7 +61,6 @@ const hostingWorld = async (): Promise<{
     ],
   }))
   const socketPath = join(directory, "hosting.sock")
-  const runtime = createDaemonRuntime()
   cleanups.push({ label: "hosting runtime", run: () => runtime.dispose() })
   const host = createConversationHost({
     scope: runtime.scope("services"),
@@ -100,7 +100,8 @@ describe("the conversation stream relay (S10)", () => {
     const hosting = await hostingWorld()
 
     const readingDirectory = mkdtempSync(join(tmpdir(), "tend-proxy-reading-"))
-    const readingWriter = await openStateWriter({
+    const readingRuntime = createDaemonRuntime()
+    const readingWriter = await openStateWriter({ scope: readingRuntime.scope("writer"),
       stateDirectory: readingDirectory,
     })
     cleanups.push({ label: "reading writer", run: () => readingWriter.close() })
@@ -109,7 +110,6 @@ describe("the conversation stream relay (S10)", () => {
       socketPath: hosting.socketPath,
       machineId: "brian@dev.internal",
     })
-    const readingRuntime = createDaemonRuntime()
     cleanups.push({ label: "reading runtime", run: () => readingRuntime.dispose() })
     const readingServer = await startDaemonServer({
       scope: readingRuntime.scope("services"),

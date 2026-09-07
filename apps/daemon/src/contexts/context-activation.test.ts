@@ -9,7 +9,7 @@ import { createDaemonRuntime } from "../runtime/daemon-runtime"
 
 test("one retirement closes admission and joins managed work and the loop exactly once", async () => {
   const runtime = createDaemonRuntime()
-  const writer = await openStateWriter({
+  const writer = await openStateWriter({ scope: runtime.scope("writer"),
     stateDirectory: await mkdtemp(join(tmpdir(), "tend-activation-")),
   })
   let releaseManaged!: () => void
@@ -66,7 +66,7 @@ test("one retirement closes admission and joins managed work and the loop exactl
 test("failed start preparation disposes its candidate without running authored code", async () => {
   const runtime = createDaemonRuntime()
   const parent = runtime.scope("hosting")
-  const writer = await openStateWriter({ stateDirectory: await mkdtemp(join(tmpdir(), "tend-activation-failed-")) })
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: await mkdtemp(join(tmpdir(), "tend-activation-failed-")) })
   const drains: Promise<void>[] = []
   let starts = 0
   let stops = 0
@@ -89,7 +89,7 @@ test("failed start preparation disposes its candidate without running authored c
 test("repeated completed activations detach from their hosting parent", async () => {
   const runtime = createDaemonRuntime()
   const parent = runtime.scope("hosting")
-  const writer = await openStateWriter({ stateDirectory: await mkdtemp(join(tmpdir(), "tend-activation-cycles-")) })
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: await mkdtemp(join(tmpdir(), "tend-activation-cycles-")) })
   for (let index = 0; index < 50; index++) {
     const activation = prepareContextActivation({
       scope: parent, contextId: "work", writer, trackRetirement: () => {},

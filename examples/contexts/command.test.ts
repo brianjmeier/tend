@@ -6,7 +6,7 @@ import { join } from "node:path"
 
 import { startLoopHost } from "../../apps/daemon/src/contexts/loop-host"
 import type { ContextRecord } from "../../apps/daemon/src/state/state-document"
-import { openStateWriter, type StateWriter } from "../../apps/daemon/src/state/state-writer"
+import { openStateWriter } from "../../apps/daemon/src/state/state-writer"
 import { makeTendHandle } from "../../apps/daemon/src/sessions/tend-handle"
 import { createManagedWorkScope } from "../../apps/daemon/src/contexts/managed-work"
 import { createCommandRunner as workersRunner } from "./workers/command"
@@ -18,11 +18,9 @@ let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
 
 const temporary: string[] = []
-const writers: StateWriter[] = []
 
 afterEach(async () => {
   await runtime.dispose()
-  await Promise.all(writers.splice(0).map((writer) => writer.close()))
   await Promise.all(temporary.splice(0).map((path) => rm(path, { recursive: true, force: true })))
 })
 
@@ -40,8 +38,7 @@ const contextRecord = (): ContextRecord => ({
 const loopWorld = async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-command-loop-"))
   temporary.push(directory)
-  const writer = await openStateWriter({ stateDirectory: directory })
-  writers.push(writer)
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
     contexts: [contextRecord()],

@@ -1,3 +1,5 @@
+import { afterEach } from "bun:test"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { describe, expect, test } from "bun:test"
 import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -194,6 +196,7 @@ describe("an explicit bind", () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-"))
     const sockets = fakeSockets()
     const bound = await createPhoneGateway({
+    scope: fixtureScope(),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       bind: "127.0.0.1",
@@ -239,6 +242,7 @@ describe("the host", () => {
     const sockets = fakeSockets()
     const reports: string[] = []
     const created = await createPhoneGateway({
+    scope: fixtureScope(),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       ...(options.now === undefined ? {} : { now: options.now }),
@@ -341,6 +345,7 @@ describe("the host", () => {
     let refuse = true
     const sockets = fakeSockets()
     const gateway = await createPhoneGateway({
+    scope: fixtureScope(),
       document: {
         load: async () => ({
           enabled: true,
@@ -377,6 +382,7 @@ describe("the host", () => {
     const saveRelease = new Promise<void>((resolve) => { releaseSave = resolve })
     const sockets = fakeSockets()
     const gateway = await createPhoneGateway({
+    scope: fixtureScope(),
       document: {
         load: async () => ({
           enabled: false,
@@ -544,6 +550,7 @@ describe("the home link on the host", () => {
     let saves = 0
     await expect(
       createPhoneGateway({
+    scope: fixtureScope(),
         placement: "relay-only",
         relay: { url: "wss://relay.test/hosts" },
         document: {
@@ -572,6 +579,7 @@ describe("the home link on the host", () => {
     const publicKey = await crypto.subtle.exportKey("jwk", keys.publicKey)
     let saves = 0
     const gateway = await createPhoneGateway({
+    scope: fixtureScope(),
       placement: "relay-only",
       document: {
         load: async () => ({
@@ -615,6 +623,7 @@ describe("the home link on the host", () => {
   test("an identity is minted at first read and kept; the QR carries the away link or nothing", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-home-"))
     const first = await createPhoneGateway({
+    scope: fixtureScope(),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
     })
@@ -625,6 +634,7 @@ describe("the home link on the host", () => {
     const calls: string[] = []
     const codes: Array<string | null> = []
     const again = await createPhoneGateway({
+    scope: fixtureScope(),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       random: fixedRandom(3),
@@ -666,6 +676,7 @@ describe("the home link on the host", () => {
       secret: "0".repeat(64),
     }
     const gateway = await createPhoneGateway({
+    scope: fixtureScope(),
       placement: "relay-only",
       document: {
         load: async () => ({
@@ -738,6 +749,7 @@ describe("the home link on the host", () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-relay-"))
     const calls: string[] = []
     const gateway = await createPhoneGateway({
+    scope: fixtureScope(),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       listen: fakeSockets().listen,
@@ -758,6 +770,7 @@ describe("the home link on the host", () => {
     /* The choice outlives the daemon. */
     await gateway.stop()
     const again = await createPhoneGateway({
+    scope: fixtureScope(),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       listen: fakeSockets().listen,
@@ -778,6 +791,7 @@ describe("the home link on the host", () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-rekey-"))
     const calls: string[] = []
     const gateway = await createPhoneGateway({
+    scope: fixtureScope(),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       listen: fakeSockets().listen,
@@ -815,6 +829,7 @@ describe("the doors", () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-doors-"))
     const sockets = fakeSockets()
     const gateway = await createPhoneGateway({
+    scope: fixtureScope(),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       random: fixedRandom(3),
@@ -844,6 +859,7 @@ describe("the doors", () => {
 test("a failed gateway change stays unpublished and retry must save again", async () => {
   let saves = 0
   const gateway = await createPhoneGateway({
+    scope: fixtureScope(),
     document: {
       load: async () => ({ enabled: false, port: DEFAULT_GATEWAY_PORT, devices: [],
         home: { id: "a".repeat(26), secret: "s".repeat(32) }, seal: TEST_SEAL }),
@@ -859,4 +875,93 @@ test("a failed gateway change stays unpublished and retry must save again", asyn
   expect(saves).toBe(2)
   expect(gateway.status().relayUrl).toBe("wss://relay.example/hosts")
   await gateway.stop()
+})
+
+const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
+afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose() })
+const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime.scope("services") }
+
+test("gateway stop joins accepted late headers and held body cancellation", async () => {
+  const gateway = await createPhoneGateway({
+    scope: fixtureScope(), random: fixedRandom(3), listen: fakeSockets().listen,
+    document: { load: async () => ({ enabled: true, port: 0, devices: [], home: { id: "abcdefghijklmnopqrstuvwxyz", secret: "0".repeat(64) }, seal: TEST_SEAL }), save: async () => {} },
+  })
+  const headers = Promise.withResolvers<Response>()
+  const admitted = Promise.withResolvers<void>()
+  const cancelled = Promise.withResolvers<void>()
+  const cancel = Promise.withResolvers<void>()
+  const body = new ReadableStream<Uint8Array>({ cancel() { cancelled.resolve(); return cancel.promise } })
+  await gateway.open({ health: () => Response.json({}), wire: () => { admitted.resolve(); return headers.promise } })
+  gateway.mintCode()
+  const paired = await gateway.pair("DDDD-DDDD", "phone")
+  if (paired.kind !== "paired") throw new Error("expected pairing")
+  const answering = gateway.answerFromAway(new Request("http://home/v1/board/stream", { headers: { authorization: `Bearer ${paired.token}` } }))
+  await admitted.promise
+  let stopped = false
+  const stopping = gateway.stop().then(() => { stopped = true })
+  await Bun.sleep(0)
+  const beforeHeaders = stopped
+  headers.resolve(new Response(body, { headers: { "content-type": "application/x-ndjson" } }))
+  const cancellation = answering.then(response => response.body?.cancel())
+  await cancelled.promise
+  await Bun.sleep(0)
+  const beforeCancel = stopped
+  cancel.resolve()
+  await Promise.all([cancellation, stopping])
+  expect(beforeHeaders).toBe(false)
+  expect(beforeCancel).toBe(false)
+  expect(body.locked).toBe(false)
+  expect((await gateway.answerFromAway(new Request("http://home/v1/health"))).status).toBe(503)
+})
+
+test("gateway retirement drains the second listener when the first cleanup fails", async () => {
+  const runtime = createDaemonRuntime()
+  const second = Promise.withResolvers<void>()
+  const failure = new Error("first listener close failed")
+  let listened = 0
+  let closes = 0
+  const gateway = await createPhoneGateway({
+    scope: runtime.scope("services"),
+    addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
+    document: { load: async () => ({ enabled: true, port: 0, devices: [], home: { id: "abcdefghijklmnopqrstuvwxyz", secret: "0".repeat(64) }, seal: TEST_SEAL }), save: async () => {} },
+    listen: () => {
+      const index = listened++
+      return { port: 49152, stop: async () => { closes++; if (index === 0) throw failure; await second.promise } }
+    },
+  })
+  await gateway.open(fakeRoutes())
+  let stopped = false
+  const stopping = gateway.stop().catch(error => { stopped = true; return error })
+  await Bun.sleep(0)
+  const beforeSibling = stopped
+  second.resolve()
+  const error = await stopping
+  await runtime.dispose().catch(() => undefined)
+  expect(beforeSibling).toBe(false)
+  expect(closes).toBe(2)
+  expect(error).toBeInstanceOf(AggregateError)
+  const errors = (error: unknown): unknown[] => error instanceof AggregateError ? error.errors.flatMap(errors) : [error]
+  expect(errors(error)).toContain(failure)
+})
+
+test("gateway stop cancels and unlocks an admitted unfinished request body", async () => {
+  const gateway = await createPhoneGateway({
+    scope: fixtureScope(), listen: fakeSockets().listen,
+    document: { load: async () => ({ enabled: true, port: 0, devices: [], home: { id: "abcdefghijklmnopqrstuvwxyz", secret: "0".repeat(64) }, seal: TEST_SEAL }), save: async () => {} },
+  })
+  await gateway.open(fakeRoutes())
+  const read = Promise.withResolvers<void>()
+  let controller!: ReadableStreamDefaultController<Uint8Array>
+  let cancelled = false
+  const body = new ReadableStream<Uint8Array>({ start(value) { controller = value }, pull() { read.resolve() }, cancel() { cancelled = true } })
+  const request = new Request("http://home/v1/rpc/tools", { method: "POST", body, headers: { "content-type": "application/json" } })
+  const answering = gateway.answerFromAway(request)
+  await read.promise
+  const stopping = gateway.stop()
+  await Bun.sleep(0)
+  const cancelledByStop = cancelled
+  if (!cancelled) controller.close()
+  await Promise.all([answering, stopping])
+  expect(cancelledByStop).toBe(true)
+  expect(body.locked).toBe(false)
 })

@@ -1,3 +1,4 @@
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { afterEach, expect, test } from "bun:test"
 
 import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
@@ -33,6 +34,7 @@ test("the live installation home enrolls the exact staged endpoint for Mac-off r
   })
   running.push(relay)
   const home = createHomeLink({
+    scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: { id: INSTALLATION, secret: HOME_SECRET },
     answer: async () => new Response(null, { status: 404 }),
@@ -61,6 +63,7 @@ test("the live installation home enrolls the exact staged endpoint for Mac-off r
 
   await home.stop()
   const machine = createMachineLink({
+    scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: {
       installationId: INSTALLATION,
@@ -80,3 +83,7 @@ test("the live installation home enrolls the exact staged endpoint for Mac-off r
   expect(response.status).toBe(200)
   expect(await response.json()).toEqual({ owner: "devbox" })
 })
+
+const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
+afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose() })
+const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime.scope("services") }

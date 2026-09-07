@@ -68,7 +68,7 @@ const canonicalWorld = async () => {
   await mkdir(stateDirectory, { mode: 0o700 })
   const open = async (overrides: { write?: typeof writeOwnerFile; host?: (host: ContextHost) => ContextHost } = {}) => {
     const runtime = createDaemonRuntime(); runtimes.push(runtime)
-    const writer = await openStateWriter({ stateDirectory }); runtime.own(() => writer.close(), "writer")
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const hosting = startContextHosting({ runtime, writer, stateDirectory, contextsRoot: setup.options.authority.destinationRoot.directory, pollIntervalMs: 0 })
     runtime.own(() => hosting.stop())
     let preparations = 0, prepared: Awaited<ReturnType<typeof prepareSource>> | undefined

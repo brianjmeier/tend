@@ -98,8 +98,8 @@ type World = {
 
 const openWorld = async (): Promise<World> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-mail-"))
-  const writer = await openStateWriter({ stateDirectory: directory })
-  runtime.own(() => writer.close(), "writer")
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+
   await writer.write((document) => ({
     ...document,
     contexts: [bareContext("workers"), bareContext("planner")],
@@ -773,8 +773,8 @@ describe("the mailbox rides its session's life", () => {
 
   test("the mailbox survives a replacement daemon", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-mail-restart-"))
-    const writer = await openStateWriter({ stateDirectory: directory })
-    runtime.own(() => writer.close(), "writer")
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+
     await writer.write((document) => ({
       ...document,
       contexts: [bareContext("workers")],
@@ -792,7 +792,7 @@ describe("the mailbox rides its session's life", () => {
     await host.stop()
     await writer.close()
 
-    const restored = await openStateWriter({ stateDirectory: directory })
+    const restored = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     const session = restored
       .current()
       .contexts.flatMap((context) => context.sessions)

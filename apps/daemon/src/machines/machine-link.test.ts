@@ -1,3 +1,4 @@
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
 /**
  * A pre-enrolled devbox reaches its own relay route without borrowing the
  * Mac's legacy home identity or opening an inbound listener.
@@ -83,6 +84,7 @@ const relaySocket = () => {
 test("a machine emits only its exact authentication frame after opening", async () => {
   const relay = relaySocket()
   const link = createMachineLink({
+    scope: fixtureScope(),
     identity: {
       installationId: INSTALLATION,
       machineRouteId: MACHINE_ROUTE,
@@ -120,6 +122,7 @@ test("a machine redials when an open relay socket stops acknowledging liveness",
   const relays = [relaySocket(), relaySocket()]
   let dialed = 0
   const link = createMachineLink({
+    scope: fixtureScope(),
     identity: {
       installationId: INSTALLATION,
       machineRouteId: MACHINE_ROUTE,
@@ -160,6 +163,7 @@ test("a machine keeps its relay route when liveness is acknowledged", () => {
   const relay = relaySocket()
   let dialed = 0
   const link = createMachineLink({
+    scope: fixtureScope(),
     identity: {
       installationId: INSTALLATION,
       machineRouteId: MACHINE_ROUTE,
@@ -215,6 +219,7 @@ test("a pre-enrolled machine streams its daemon route straight through the relay
 
   const seen: Request[] = []
   const link = createMachineLink({
+    scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: {
       installationId: INSTALLATION,
@@ -271,6 +276,7 @@ test("an unenrolled machine never becomes routable", async () => {
   })
   running.push(relay)
   const link = createMachineLink({
+    scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: {
       installationId: INSTALLATION,
@@ -307,6 +313,7 @@ test("a wrong secret cannot claim an existing machine fence", async () => {
   })
   running.push(relay)
   const link = createMachineLink({
+    scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: {
       installationId: INSTALLATION,
@@ -326,3 +333,7 @@ test("a wrong secret cannot claim an existing machine fence", async () => {
   )
   expect(response.status).toBe(502)
 })
+
+const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
+afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose() })
+const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime.scope("services") }

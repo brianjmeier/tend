@@ -19,13 +19,11 @@ import { OwnerFileCommitUncertainError } from "../state/owner-file"
 let runtime: DaemonRuntime
 const roots: string[] = []
 const hosts: ContextHost[] = []
-const writers: StateWriter[] = []
 const filesystems: ContextSourceFilesystem[] = []
 beforeEach(() => { runtime = createDaemonRuntime() })
 afterEach(async () => {
   for (const host of hosts.splice(0)) await host.stop()
   await runtime.dispose()
-  for (const writer of writers.splice(0)) await writer.close()
   for (const filesystem of filesystems.splice(0)) filesystem.close()
   for (const root of roots.splice(0)) await rm(root, { recursive: true })
 })
@@ -111,7 +109,7 @@ test.each(["absent", "built", "failed"] as const)("retained %s view evidence sur
   const record = JSON.parse(await readFile(join(dirname(pin.pin.contextPath), "pin.json"), "utf8"))
   expect(record.buildId).toBe(TEND_BUILD_ID)
 
-  const writer = await openStateWriter({ stateDirectory: paths.stateDirectory }); writers.push(writer)
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: paths.stateDirectory })
   const host = startHost(paths, writer)
   await host.tick()
   const first = contextRecord(writer)!
@@ -231,7 +229,7 @@ const installWorld = async (files: Record<string, string> = sourceFiles, machine
   await mkdir(paths.contextsRoot, { recursive: true })
   const filesystem = openContextSourceFilesystem(); filesystems.push(filesystem)
   const parent = filesystem.openRoot(paths.contextsRoot)
-  const persisted = await openStateWriter({ stateDirectory: paths.stateDirectory }); writers.push(persisted)
+  const persisted = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: paths.stateDirectory })
   let held: { entered: Gate; released: Gate } | undefined
   let writeFailure: "before-persist" | "accepted-before-handoff" | undefined
   const enter = async () => {

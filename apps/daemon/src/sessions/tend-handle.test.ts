@@ -1,3 +1,4 @@
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -66,7 +67,7 @@ const bareContext = (id: string): ContextRecord => ({
 
 const openSeededWriter = async (): Promise<StateWriter> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-handle-"))
-  const writer = await openStateWriter({ stateDirectory: directory })
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
     contexts: [bareContext("pr-babysitters")],
@@ -661,7 +662,7 @@ describe("the mail reads on the handle", () => {
 
 describe("explicit authored inbox projection", () => {
   const setup = async () => {
-    const writer = await openStateWriter({ stateDirectory: await mkdtemp(join(tmpdir(), "tend-inbox-projector-")) })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: await mkdtemp(join(tmpdir(), "tend-inbox-projector-")) })
     await writer.write((document) => ({ ...document, contexts: [bareContext("work")] }))
     return writer
   }
@@ -737,3 +738,7 @@ test("contexts.load hands admitted work to its daemon owner while retired handle
     expect(calls).toBe(1)
   } finally { release.resolve(receipt); await writer.close() }
 })
+
+let runtime: ReturnType<typeof createDaemonRuntime>
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())

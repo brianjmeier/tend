@@ -1,3 +1,5 @@
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { expect, test } from "bun:test"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -20,7 +22,7 @@ const context = (conditions: ContextRecord["conditions"]): ContextRecord => ({
 
 test("condition order is decided inside the writer: clear then same failure leaves the failure standing", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-narration-"))
-  const writer = await openStateWriter({ stateDirectory: directory })
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
     contexts: [
@@ -45,7 +47,7 @@ test("condition order is decided inside the writer: clear then same failure leav
 
 test("a true narration no-op does not advance the board revision", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-narration-"))
-  const writer = await openStateWriter({ stateDirectory: directory })
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
     contexts: [
@@ -59,3 +61,7 @@ test("a true narration no-op does not advance the board revision", async () => {
   expect(writer.current().revision).toBe(revision)
   await writer.close()
 })
+
+let runtime: ReturnType<typeof createDaemonRuntime>
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())

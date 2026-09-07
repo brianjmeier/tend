@@ -42,7 +42,7 @@ const quietTerminal: Terminal = {
 
 const openWorld = async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-procedures-"))
-  const writer = await openStateWriter({ stateDirectory: directory })
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
     ...document,
     contexts: [bareContext("workers")],

@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { decodeChunk, type RelayControl } from "../../../../packages/protocol/src/frames"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { startRelay, type Relay } from "../../../relay/relay"
 import {
   createHomeLink,
@@ -16,9 +17,12 @@ import {
   type LinkSocket,
 } from "./home-link"
 
+const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
+const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime.scope("services") }
 const running: Array<Relay | HomeLink> = []
 afterEach(async () => {
   for (const item of running.splice(0)) await item.stop()
+  for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
 
 const HOME = "abcdefghijklmnopqrstuvwxyz"
@@ -101,6 +105,7 @@ describe("the home link", () => {
     const relay = relayOn()
     const seen: Request[] = []
     const link = createHomeLink({
+      scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       identity,
       answer: async (request) => {
@@ -159,6 +164,7 @@ describe("the home link", () => {
     const clock = manualTimers()
     let cancelled = false
     const link = createHomeLink({
+      scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       identity,
       timers: clock.timers,
@@ -215,6 +221,7 @@ describe("the home link", () => {
     let calls = 0
     let secondCancelled = false
     const link = createHomeLink({
+      scope: fixtureScope(),
       identity,
       dial: () => relay.socket,
       answer: async () => {
@@ -248,6 +255,7 @@ describe("the home link", () => {
     const relay = relaySocket()
     let answered = false
     const link = createHomeLink({
+      scope: fixtureScope(),
       identity,
       dial: () => relay.socket,
       answer: async () => {
@@ -287,6 +295,7 @@ describe("the home link", () => {
     const clock = manualTimers()
     const relay = relaySocket(() => HOME_LINK_SEND_CEILING_BYTES + 1)
     const link = createHomeLink({
+      scope: fixtureScope(),
       identity,
       dial: () => relay.socket,
       timers: clock.timers,
@@ -318,6 +327,7 @@ describe("the home link", () => {
     let bufferedAmount = HOME_LINK_SEND_CEILING_BYTES + 1
     const relay = relaySocket(() => bufferedAmount)
     const link = createHomeLink({
+      scope: fixtureScope(),
       identity,
       dial: () => relay.socket,
       timers: clock.timers,
@@ -347,6 +357,7 @@ describe("the live code on the link", () => {
   test("the greeting carries the stored code; a change or a clearing is told at once", () => {
     const fake = relaySocket()
     const link = createHomeLink({
+      scope: fixtureScope(),
       relayUrl: "wss://relay.test/hosts",
       identity,
       answer: async () => new Response(null, { status: 404 }),
@@ -377,6 +388,7 @@ test("the HTTP relay carries upload JSON above the ordinary request limit", asyn
   const relay = relayOn()
   let received = 0
   const link = createHomeLink({
+      scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`, identity,
     answer: async request => { received = (await request.arrayBuffer()).byteLength; return new Response(null, { status: 204 }) },
   })
@@ -389,4 +401,50 @@ test("the HTTP relay carries upload JSON above the ordinary request limit", asyn
   })
   expect(response.status).toBe(204)
   expect(received).toBe(Buffer.byteLength(body))
+})
+
+
+test("relay stop joins a retired generation's late body and the live socket close", async () => {
+  const clock = manualTimers()
+  const old = relaySocket()
+  const live = relaySocket()
+  const headers = Promise.withResolvers<Response>()
+  const cancelled = Promise.withResolvers<void>()
+  const cancellation = Promise.withResolvers<void>()
+  const closeRequested = Promise.withResolvers<void>()
+  const body = new ReadableStream<Uint8Array>({ cancel() { cancelled.resolve(); return cancellation.promise } })
+  let dials = 0
+  const link = createHomeLink({
+    scope: fixtureScope(), identity, timers: clock.timers,
+    dial: () => ++dials === 1 ? old.socket : { ...live.socket, close() { closeRequested.resolve() } },
+    answer: async request => new URL(request.url).pathname === "/held" ? headers.promise : new Response("fresh"),
+  })
+  link.connect()
+  old.emit("message", { data: JSON.stringify({ t: "req", id: 1, method: "GET", path: "/held", headers: {} }) })
+  old.emit("close", { code: 1006, reason: "lost" })
+  clock.fire()
+  live.emit("message", { data: JSON.stringify({ t: "req", id: 1, method: "GET", path: "/fresh", headers: {} }) })
+  await until(() => live.sent.some(frame => typeof frame === "string" && frame.includes('"t":"end"')))
+  let stopped = false
+  const stopping = link.stop().then(() => { stopped = true })
+  await closeRequested.promise
+  await Bun.sleep(0)
+  const beforeHeaders = stopped
+  headers.resolve(new Response(body))
+  await cancelled.promise
+  await Bun.sleep(0)
+  const beforeCancel = { stopped, locked: body.locked }
+  cancellation.resolve()
+  await Bun.sleep(0)
+  const beforeSocketClose = stopped
+  live.emit("close", { code: 1001, reason: "stopped" })
+  await stopping
+  link.connect()
+  expect(beforeHeaders).toBe(false)
+  expect(beforeCancel).toEqual({ stopped: false, locked: true })
+  expect(beforeSocketClose).toBe(false)
+  expect(body.locked).toBe(false)
+  expect(old.sent).toEqual([])
+  expect(dials).toBe(2)
+  expect(clock.waits()).toEqual([])
 })

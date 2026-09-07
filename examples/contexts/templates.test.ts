@@ -129,7 +129,7 @@ describe("the copied context templates", () => {
         recursive: true,
       })
     }
-    const writer = await openStateWriter({ stateDirectory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const sessions = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: join(isolated, "tend.sock"),

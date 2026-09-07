@@ -1,3 +1,5 @@
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { describe, expect, test } from "bun:test"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -344,7 +346,7 @@ describe("the host", () => {
   const temporary = () => mkdtemp(join(tmpdir(), "tend-inbox-"))
 
   test("records first sightings behind every commit, marks read and readAll, refuses an unknown id", async () => {
-    const writer = await openStateWriter({ stateDirectory: await temporary() })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: await temporary() })
     let clock = NOW
     const host = createInboxHost({
       writer,
@@ -443,3 +445,7 @@ test("draw keys never publish inbox rows or parent relationships", () => {
   expect(rows).toHaveLength(1)
   expect(rows[0]?.source).toBe("Work")
 })
+
+let runtime: ReturnType<typeof createDaemonRuntime>
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())

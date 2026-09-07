@@ -1,3 +1,5 @@
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { describe, expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
 import {
@@ -76,7 +78,7 @@ describe("packaged remote-state migration mode", () => {
       ])
 
       expect(result.exitCode).toBe(0)
-      const writer = await openStateWriter({
+      const writer = await openStateWriter({ scope: runtime.scope("writer"),
         stateDirectory: world.service.daemon.stateDirectory,
       })
       try {
@@ -128,3 +130,7 @@ describe("packaged remote-state migration mode", () => {
     }
   })
 })
+
+let runtime: ReturnType<typeof createDaemonRuntime>
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())

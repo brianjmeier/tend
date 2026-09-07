@@ -1,3 +1,5 @@
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { describe, expect, test } from "bun:test"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -62,7 +64,7 @@ const world = async (): Promise<{
   boardsOf: (id: string) => BoardsRecord | undefined
 }> => {
   const directory = await mkdtemp(join(tmpdir(), "tend-boards-"))
-  const writer = await openStateWriter({ stateDirectory: directory })
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   const context: ContextRecord = {
     id: "planner",
     title: "Planner",
@@ -724,7 +726,7 @@ describe("board.read", () => {
 describe("context boards", () => {
   const twoContexts = async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-context-boards-"))
-    const writer = await openStateWriter({ stateDirectory: directory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     const context = (id: string, sessions: SessionRecord[]): ContextRecord => ({
       id,
       title: id,
@@ -1022,3 +1024,7 @@ describe("fit and routing at patch time", () => {
     await writer.close()
   })
 })
+
+let runtime: ReturnType<typeof createDaemonRuntime>
+beforeRuntime(() => { runtime = createDaemonRuntime() })
+afterRuntime(() => runtime.dispose())

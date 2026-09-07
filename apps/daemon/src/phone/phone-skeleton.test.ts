@@ -117,11 +117,12 @@ const openWorld = async (): Promise<World> => {
   await writeFile(join(contextsRoot, "workers", "tend.context.ts"), contextSource("workers", "Workers"))
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 })
   await writeFile(join(stateDirectory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
-  const writer = await openStateWriter({ stateDirectory })
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
   const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
   const host = startContextHosting({ runtime, contextsRoot, stateDirectory, writer, pollIntervalMs: 0, sessions })
   sessions.wireHosting(host)
   const gateway = await createPhoneGateway({
+    scope: runtime.scope("services"),
     document: gatewayDocumentAt(stateDirectory),
     addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
   })

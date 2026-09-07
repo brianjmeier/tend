@@ -8,12 +8,12 @@ import { startDaemonServer } from "./daemon-server"
 
 test("terminal HTTP routes require a user or paired device and isolate lease control", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-terminal-http-"))
-  const writer = await openStateWriter({ stateDirectory: directory })
+  const runtime = createDaemonRuntime()
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   let resolved = ""
   let spawned = 0
   let stopped = 0
   const writes: number[][] = []
-  const runtime = createDaemonRuntime()
   const server = await startDaemonServer({
     scope: runtime.scope("services"),
     socketPath: join(directory, "daemon.sock"), writer,

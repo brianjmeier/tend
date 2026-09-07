@@ -1,3 +1,4 @@
+import { createDaemonRuntime } from "../daemon/src/runtime/daemon-runtime"
 /**
  * Accountless machine enrollment through an already-authenticated legacy
  * home. These are public-boundary tests: real HTTP, WebSockets, relay
@@ -65,6 +66,7 @@ const connectHome = async (
     new Response(null, { status: 404 }),
 ): Promise<HomeLink> => {
   const home = createHomeLink({
+    scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: { id: INSTALLATION, secret: HOME_SECRET },
     answer,
@@ -122,6 +124,7 @@ test("an exact live home enrolls one idempotent machine that remains reachable a
   await until(() => relay.connectedHomes().length === 0)
 
   const machine = createMachineLink({
+    scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: {
       installationId: INSTALLATION,
@@ -182,6 +185,7 @@ test("the configured relay program preserves an enrolled devbox across a full re
   const restarted = startRelayProgram(environment)
   running.push(restarted)
   const machine = createMachineLink({
+    scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${restarted.port}/hosts`,
     identity: {
       installationId: INSTALLATION,
@@ -443,3 +447,7 @@ test("the private endpoint denies browsers, preflight, wrong media, and a stream
   expect(cancelled).toBe(true)
   core.stop()
 })
+
+const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
+afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose() })
+const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime.scope("services") }

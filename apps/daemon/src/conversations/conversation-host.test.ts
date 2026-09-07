@@ -85,7 +85,7 @@ const world = async (fileOptions: {
 }> => {
   const directory = mkdtempSync(join(tmpdir(), "tend-conversation-"))
   const runtime = createDaemonRuntime()
-  const writer = await openStateWriter({ stateDirectory: directory })
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document: StateDocument) => ({
     ...document,
     contexts: [
@@ -124,7 +124,7 @@ const rebootedWorld = async (
   directory: string,
 ): Promise<{ host: ConversationHost; writer: StateWriter }> => {
   const runtime = createDaemonRuntime()
-  const writer = await openStateWriter({ stateDirectory: directory })
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   const files = createMachineFileStore({
     machineId: "local",
     directory: join(directory, "files"),
@@ -212,7 +212,7 @@ describe("the conversation host", () => {
 
   test("an uncertain state replacement keeps source files that the next writer restores", async () => {
     const { writer, directory, files, runtime } = await world()
-    const durable = createDurableDocument({
+    const durable = createDurableDocument({ scope: runtime.scope("writer"),
       initial: writer.current(),
       save: (next: StateDocument) => writeOwnerFile(join(directory, "state-document.json"), JSON.stringify(next), 0o600,
         async () => { throw new Error("directory sync failed") }),
@@ -229,7 +229,7 @@ describe("the conversation host", () => {
     })).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
     expect(uncertainWriter.current().contexts[0]?.sessions).toEqual([])
     expect(await Bun.file(source).text()).toBe("preserved")
-    const restored = await openStateWriter({ stateDirectory: directory })
+    const restored = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     expect(restored.current().contexts[0]?.sessions[0]?.run).toMatchObject({ files: { "source.md": expect.any(String) } })
     await restored.close()
     const stopFailure = await host.stop().catch(error => error)

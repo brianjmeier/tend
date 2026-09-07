@@ -86,7 +86,7 @@ const world = async () => {
   const input: ContextLoadInput = { requestId: "request", source: { machine: "local", directory: source }, destinationName: "destination", operation: { kind: "create" } }
   const open = async (extra: Partial<Parameters<typeof createContextLoadService>[0]> = {}, host?: (hosting: ContextHost) => ContextHost) => {
     const runtime = createDaemonRuntime(); runtimes.push(runtime)
-    const writer = await openStateWriter({ stateDirectory }); runtime.own(() => writer.close(), "writer")
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     let loads!: ReturnType<typeof createContextLoadService>
     const hosting = startContextHosting({ runtime, writer, contextsRoot: extra.contextsRoot ?? contextsRoot, stateDirectory, pollIntervalMs: 0,
       loadContext: (contextId, input, lease) => loads.load({ kind: "context", contextId }, input, lease) })

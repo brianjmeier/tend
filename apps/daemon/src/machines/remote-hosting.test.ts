@@ -66,7 +66,7 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
   const stateDirectory = join(root, "state")
   const contextsRoot = join(stateDirectory, "hosted-contexts")
   await mkdir(contextsRoot, { mode: 0o700, recursive: true })
-  const writer = await openStateWriter({ stateDirectory })
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
   const machineId = "brian@dev.internal"
   const sessions = createSessionHost({ scope: runtime.scope("services"),
     writer,
@@ -1200,7 +1200,7 @@ describe("remote host.sync + host.activate", () => {
     await mkdir(victim, { mode: 0o700 })
     await writeFile(join(victim, "sentinel"), "untouched")
     await symlink(victim, contextsRoot)
-    const writer = await openStateWriter({ stateDirectory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const machineId = "brian@dev.internal"
     const host = startContextHosting({ runtime,
       contextsRoot,

@@ -1,3 +1,4 @@
+import type { DaemonScope } from "../runtime/daemon-runtime"
 /** A remote daemon's outbound, machine-scoped relay endpoint. */
 
 import {
@@ -9,6 +10,7 @@ import { createMachineLink, type MachineLink } from "../phone/relay-link"
 export type MachineEndpoint = Pick<MachineLink, "status" | "stop">
 
 export const openMachineEndpoint = async (options: {
+  readonly scope: DaemonScope
   readonly stateDirectory: string
   readonly machineId: string
   readonly relayUrl: string
@@ -26,6 +28,7 @@ export const openMachineEndpoint = async (options: {
   if (credential === undefined) return undefined
 
   const link = createMachineLink({
+    scope: options.scope,
     relayUrl: options.relayUrl,
     identity: credential,
     answer: options.answer,

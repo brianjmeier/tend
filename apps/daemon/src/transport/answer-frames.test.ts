@@ -1,10 +1,15 @@
-import { expect, test } from "bun:test"
+import { afterEach, expect, test } from "bun:test"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createFrameAnswerer, type FrameOut } from "./answer-frames"
 import { systemHomeLinkTimers } from "../phone/home-link-timers"
 import type { RelayControl } from "../../../../packages/protocol/src/frames"
 
 const req = { t: "req", id: 1, method: "GET", path: "/v1/board/stream", headers: {} } as const
+const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
+afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose() })
+const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime.scope("services") }
 const answererFor = (answer: (request: Request) => Promise<Response>) => createFrameAnswerer({
+  scope: fixtureScope(),
   answer, timers: systemHomeLinkTimers, now: Date.now, report: () => {},
 })
 
@@ -75,6 +80,30 @@ test("a late response after cancellation is disposed without sending its head", 
   expect(sent).toEqual([])
 })
 
+test("framed abort joins late headers and the accepted body's cancellation", async () => {
+  const headers = Promise.withResolvers<Response>()
+  const cancelled = Promise.withResolvers<void>()
+  const cancellation = Promise.withResolvers<void>()
+  const body = new ReadableStream<Uint8Array>({ cancel() { cancelled.resolve(); return cancellation.promise } })
+  const answerer = answererFor(() => headers.promise)
+  const frames: RelayControl[] = []
+  const serving = answerer.serve(req, { control(frame) { frames.push(frame); return true }, chunk: () => true })
+  let stopped = false
+  const closing = Promise.resolve(answerer.abortAll()).then(() => { stopped = true })
+  await Bun.sleep(0)
+  const beforeHeaders = stopped
+  headers.resolve(new Response(body))
+  await cancelled.promise
+  await Bun.sleep(0)
+  const beforeCancel = { stopped, locked: body.locked }
+  cancellation.resolve()
+  await Promise.all([serving, closing])
+  expect(beforeHeaders).toBe(false)
+  expect(beforeCancel).toEqual({ stopped: false, locked: true })
+  expect(body.locked).toBe(false)
+  expect(frames).toEqual([])
+})
+
 test("phone uploads carry a 10 MiB attachment; ordinary calls retain their small bound", async () => {
   const bytes = new Uint8Array(10 * 1024 * 1024)
   const body = JSON.stringify({ machine: "local", name: "sample.pdf", mimeType: "application/pdf", base64: Buffer.from(bytes).toString("base64") })
@@ -90,4 +119,44 @@ test("phone uploads carry a 10 MiB attachment; ordinary calls retain their small
   await answerer.serve({ ...req, method: "POST", path: "/v1/rpc/tools", body: Buffer.from("x".repeat(65537)).toString("base64") }, out)
   expect(received).toBe("")
   expect(sent[0]).toMatchObject({ status: 413 })
+})
+
+test("framed retirement joins sibling cancellation after an independent cleanup failure", async () => {
+  const runtime = createDaemonRuntime()
+  const release = Promise.withResolvers<void>()
+  const heads = Promise.withResolvers<void>()
+  const failure = new Error("cancel failed")
+  let headed = 0
+  let secondCancelled = false
+  const bodies = [new ReadableStream<Uint8Array>({ cancel() { throw failure } }), new ReadableStream<Uint8Array>({ cancel() { secondCancelled = true; return release.promise } })]
+  let next = 0
+  const answerer = createFrameAnswerer({ scope: runtime.scope("services"), answer: async () => new Response(bodies[next++]!), timers: systemHomeLinkTimers, now: Date.now, report() {} })
+  const out: FrameOut = { control() { if (++headed === 2) heads.resolve(); return true }, chunk: () => true }
+  const flights = [answerer.serve(req, out), answerer.serve({ ...req, id: 2 }, out)]
+  await heads.promise
+  let stopped = false
+  const closing = answerer.close().catch(error => error).finally(() => { stopped = true })
+  await Bun.sleep(0)
+  const beforeSibling = { stopped, secondCancelled }
+  release.resolve()
+  const error = await closing
+  await Promise.allSettled(flights)
+  await runtime.dispose().catch(() => undefined)
+  expect(beforeSibling).toEqual({ stopped: false, secondCancelled: true })
+  expect(error).toBe(failure)
+  expect(bodies.every(body => !body.locked)).toBe(true)
+})
+
+test("framed cancellation recognizes a source's shared abort failure and releases its reader", async () => {
+  const shared = new DOMException("source aborted", "AbortError")
+  let body!: ReadableStream<Uint8Array>
+  const head = Promise.withResolvers<void>()
+  const answerer = answererFor(async request => new Response(body = new ReadableStream<Uint8Array>({
+    start(controller) { request.signal.addEventListener("abort", () => controller.error(shared), { once: true }) },
+  })))
+  const serving = answerer.serve(req, { control() { head.resolve(); return true }, chunk: () => true })
+  await head.promise
+  await answerer.close()
+  await serving
+  expect(body.locked).toBe(false)
 })

@@ -1,6 +1,10 @@
+import { afterEach } from "bun:test"
+import { createDaemonRuntime } from "../daemon/src/runtime/daemon-runtime"
 /** Actual Worker routing parity for the private enrollment control plane. */
 
 import { afterAll, beforeAll, expect, test } from "bun:test"
+
+import { join } from "node:path"
 
 import { sha256Hex } from "../../packages/protocol/src/frames"
 import { RELAY_MACHINE_ENROLL_PATH } from "./relay-core"
@@ -27,8 +31,16 @@ const until = async (condition: () => boolean, ms = 3_000): Promise<void> => {
   expect(condition()).toBe(true)
 }
 
+const wrangler = Bun.which("wrangler", {
+  PATH: [join(import.meta.dir, "node_modules/.bin"), join(import.meta.dir, "../../node_modules/.bin"), process.env.PATH].filter(Boolean).join(":"),
+})
+if (wrangler === null) {
+  console.warn("[worker-machine-enrollment-runtime.test] skipped: local Wrangler is not installed")
+}
 beforeAll(async () => {
+  if (wrangler === null) return
   await runtime.start()
+  if (!runtime.isAvailable()) throw new Error(runtime.unavailableReason() ?? "Local Worker runtime did not start")
 }, 120_000)
 
 afterAll(async () => {
@@ -36,15 +48,10 @@ afterAll(async () => {
   await runtime.stop()
 })
 
-test("the Worker forwards home-authorized enrollment and then routes the machine", async () => {
-  if (!runtime.isAvailable()) {
-    console.warn(
-      `[worker-machine-enrollment-runtime.test] skipped: ${runtime.unavailableReason()}`,
-    )
-    return
-  }
+test.skipIf(wrangler === null)("the Worker forwards home-authorized enrollment and then routes the machine", async () => {
   const relay = runtime.relay()
   const home = createHomeLink({
+    scope: fixtureScope(),
     relayUrl: `${relay.wsUrl}/hosts`,
     identity: { id: INSTALLATION_ID, secret: HOME_SECRET },
     answer: async () => new Response(null, { status: 404 }),
@@ -77,6 +84,7 @@ test("the Worker forwards home-authorized enrollment and then routes the machine
   await home.stop()
   links.splice(links.indexOf(home), 1)
   const machine = createMachineLink({
+    scope: fixtureScope(),
     relayUrl: `${relay.wsUrl}/hosts`,
     identity: {
       installationId: INSTALLATION_ID,
@@ -97,3 +105,7 @@ test("the Worker forwards home-authorized enrollment and then routes the machine
   expect(response.status).toBe(200)
   expect(await response.json()).toEqual({ owner: "Worker devbox" })
 })
+
+const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
+afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose() })
+const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime.scope("services") }

@@ -1,3 +1,5 @@
+import { Effect, Queue } from "effect"
+import { DaemonStartupInterrupted, type DaemonScope } from "../runtime/daemon-runtime"
 /**
  * The phone gateway: the reading daemon's network arm, end to end.
  *
@@ -28,7 +30,7 @@ import { mkdir, readFile } from "node:fs/promises"
 import { networkInterfaces } from "node:os"
 import { join } from "node:path"
 
-import { readBoundedBody } from "../../../../packages/protocol/src/bounded-body"
+import type { BoundedBody } from "../../../../packages/protocol/src/bounded-body"
 import { MACHINE_UPLOAD_REQUEST_BODY_BOUND, REQUEST_FRAME_BOUND, requestBodyBound } from "../../../../packages/protocol/src/request-limits"
 
 import type { PairedPhone } from "../transport/caller"
@@ -463,6 +465,7 @@ export const ARM_PIPE_PATH = "/pipe"
 
 const bunListen: ArmListen = ({ hostname, port, fetch, pipe }) => {
   type Data = { door?: ReturnType<ArmPipe> }
+  const sockets = new Set<Bun.ServerWebSocket<Data>>()
   const server = Bun.serve<Data>({
     hostname,
     port,
@@ -481,13 +484,14 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe }) => {
       // A sealed upload control, AEAD tag, and relay request-id prefix.
       maxPayloadLength: REQUEST_FRAME_BOUND + 16 + 4,
       open(ws) {
+        sockets.add(ws)
         ws.data.door = pipe?.({
           send: (bytes) => {
             if (ws.readyState !== 1) return false
             ws.send(bytes)
             return true
           },
-          close: (code, reason) => ws.close(code, reason),
+          close: (code, reason) => { if (sockets.has(ws)) ws.close(code, reason) },
           buffered: () => ws.getBufferedAmount(),
         })
       },
@@ -499,6 +503,7 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe }) => {
         ws.data.door?.receive(new Uint8Array(message))
       },
       close(ws) {
+        sockets.delete(ws)
         ws.data.door?.close()
       },
     },
@@ -506,11 +511,19 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe }) => {
   return {
     port: server.port ?? port,
     stop: async () => {
-      /* Bun 1.3's stop(true) does not settle while a WebSocket it just
-         closed is still winding down (the relay's own stop says the same);
-         the wait is bounded — a stopping arm owes nobody a long goodbye. */
-      await Bun.sleep(20)
-      await Promise.race([server.stop(true), Bun.sleep(1_000)])
+      let timeout: ReturnType<typeof setTimeout> | undefined
+      try {
+        await Bun.sleep(20)
+        for (const socket of sockets) socket.close(1001, "the daemon is stopping")
+        await Bun.sleep(20)
+        const stopped = server.stop(true)
+        await Promise.race([
+          stopped,
+          new Promise<never>((_, reject) => {
+            timeout = setTimeout(() => reject(new Error("The phone listener did not retire within its close bound.")), 1_000)
+          }),
+        ])
+      } finally { clearTimeout(timeout) }
     },
   }
 }
@@ -547,6 +560,7 @@ export type PhoneGateway = {
 }
 
 export const createPhoneGateway = async (options: {
+  scope: DaemonScope
   /** Which live phone-home doors this daemon owns. `off` has no gateway. */
   placement?: Exclude<PhoneHomePlacement, "off">
   document: GatewayDocumentFile
@@ -563,6 +577,43 @@ export const createPhoneGateway = async (options: {
   /** Where a boot-time bind failure is spoken; the daemon's stderr. */
   report?: (message: string, error: unknown) => void
 }): Promise<PhoneGateway> => {
+  let acceptingTransitions = true
+  let acceptingAnswers = true
+  const initialized = Promise.withResolvers<void>()
+  let shutdown = async () => {}
+  let closePublishers = () => {}
+  const scope = options.scope.child(() => {
+    acceptingTransitions = false
+    acceptingAnswers = false
+    closePublishers()
+  }, async () => {
+    await initialized.promise
+    await shutdown()
+  })
+  const answers = scope.child()
+  const sealedDoors = scope.child()
+  const transitions = scope.child()
+  const durableScope = scope.child()
+  const requests = Effect.runSync(Queue.unbounded<(() => Promise<void>) | "stop">())
+  const transitionWorker = transitions.child(() => { Queue.unsafeOffer(requests, "stop") })
+  transitionWorker.runFork(Effect.gen(function*() {
+    for (;;) {
+      const request = yield* Queue.take(requests)
+      if (request === "stop") return
+      yield* Effect.promise(request)
+    }
+  }).pipe(Effect.uninterruptible, Effect.ensuring(Queue.shutdown(requests))))
+  closePublishers = () => {
+    void transitionWorker.close().catch(() => undefined)
+    void answers.close().catch(() => undefined)
+    void sealedDoors.close().catch(() => undefined)
+  }
+  const bootAwait = async <T>(work: Promise<T>): Promise<T> => {
+    const result = await work
+    if (!scope.accepting) throw new DaemonStartupInterrupted()
+    return result
+  }
+  try {
   const placement = options.placement ?? "local-and-relay"
   const now = options.now ?? Date.now
   const report = options.report ?? ((message, error) => console.error(message, error))
@@ -570,10 +621,11 @@ export const createPhoneGateway = async (options: {
   const listen = options.listen ?? bunListen
   const code = createLivePairingCode({ now, ...(options.random === undefined ? {} : { random: options.random }) })
   const sessions: SessionLedger = createSessionLedger({
+    scope,
     now,
     ...(options.random === undefined ? {} : { random: options.random }),
   })
-  let document = await options.document.load()
+  let document = await bootAwait(options.document.load())
   if (document.home === undefined) {
     if (placement === "relay-only" && options.relay !== undefined) {
       throw new Error(
@@ -585,7 +637,7 @@ export const createPhoneGateway = async (options: {
          A machine-carried gateway has no home link and deliberately owns no
          home secret; its separately fenced machine credential is the carrier. */
       document = { ...document, home: mintHomeIdentity(options.random) }
-      await options.document.save(document)
+      await bootAwait(options.document.save(document))
     }
   }
   if (
@@ -596,14 +648,14 @@ export const createPhoneGateway = async (options: {
        devices. A machine-carried door owns no key of its own, as it owns
        no home secret: its carrier is the machine credential, and a pipe
        to it is closed unopened. */
-    document = { ...document, seal: await mintSealKey(crypto.subtle) }
-    await options.document.save(document)
+    document = { ...document, seal: await bootAwait(mintSealKey(crypto.subtle)) }
+    await bootAwait(options.document.save(document))
   }
   /* Minted above where this placement owns one; only the seal ever changes
      after (rekey). A machine-carried door has neither. */
   let sealKey = document.seal
   let fingerprint =
-    sealKey === undefined ? null : await sealFingerprint(crypto.subtle, sealKey.publicJwk)
+    sealKey === undefined ? null : await bootAwait(sealFingerprint(crypto.subtle, sealKey.publicJwk))
   let routes: ArmRoutes | undefined
   let link: HomeLink | undefined
   /** The link the document asks for: the person's relay, else the app's. */
@@ -612,6 +664,7 @@ export const createPhoneGateway = async (options: {
     const url = document.relayUrl ?? relay?.url
     if (relay === undefined || url === undefined) return undefined
     return createHomeLink({
+      scope,
       relayUrl: url,
       identity: document.home!,
       ...(sealKey === undefined ? {} : { sealKey }),
@@ -643,6 +696,7 @@ export const createPhoneGateway = async (options: {
   let liveAddress: string | undefined
   let lastSeenWritten = new Map<string, number>()
   const durable = createDurableDocument({
+    scope: durableScope,
     initial: document,
     save: (next) => options.document.save(next),
   })
@@ -651,15 +705,13 @@ export const createPhoneGateway = async (options: {
   }
   /* Enable/disable run one at a time: a switch flipped twice never leaves
      the document saying off under a live listener. */
-  let transition: Promise<unknown> = Promise.resolve()
-  let acceptingTransitions = true
   const serialized = <T>(work: () => Promise<T>): Promise<T> => {
-    if (!acceptingTransitions) {
-      return Promise.reject(new Error("The phone gateway has stopped."))
-    }
-    const run = transition.then(work)
-    transition = run.catch(() => {})
-    return run
+    if (!acceptingTransitions) return Promise.reject(new Error("The phone gateway has stopped."))
+    const result = Promise.withResolvers<T>()
+    Queue.unsafeOffer(requests, async () => {
+      try { result.resolve(await work()) } catch (error) { result.reject(error) }
+    })
+    return result.promise
   }
 
   const preferredOf = (known: readonly GatewayAddress[]): GatewayAddress | undefined =>
@@ -729,7 +781,7 @@ export const createPhoneGateway = async (options: {
     const old = link
     link = undefined
     await old?.stop()
-    if (routes === undefined) return
+    if (!acceptingTransitions || routes === undefined) return
     link = buildLink()
     if (link !== undefined && document.enabled) {
       link.connect()
@@ -757,12 +809,17 @@ export const createPhoneGateway = async (options: {
   /** The arm's own sealed door: a phone on the LAN or on the IPv6 door
    *  opens a pipe here, and nothing between them reads a byte. */
   const armPipe: ArmPipe = (socket) => {
+    if (!acceptingAnswers || !sealedDoors.accepting) {
+      socket.close(1001, "the daemon is stopping")
+      return { receive() {}, close() {} }
+    }
     if (sealKey === undefined) {
       /* A door with no key of its own: the pipe is refused unopened. */
       socket.close(SEAL_REFUSED_CODE, "this door has no key")
       return { receive: () => {}, close: () => {}, sealed: false }
     }
     return openSealedDoor({
+      scope: sealedDoors,
       key: sealKey,
       answer,
       send: socket.send,
@@ -807,16 +864,6 @@ export const createPhoneGateway = async (options: {
     })
   }
 
-  const bounded = async (response: Response): Promise<Response> => {
-    /* Streams are unbounded by design; only whole answers are measured. */
-    const type = response.headers.get("content-type") ?? ""
-    if (!type.startsWith("application/json")) return response
-    const bytes = await response.arrayBuffer()
-    if (bytes.byteLength > GATEWAY_RESPONSE_BOUND) {
-      return errorResponse("The answer is larger than the phone gateway carries.")
-    }
-    return new Response(bytes, { status: response.status, headers: response.headers })
-  }
 
   /** Where the phone came in from: https when a TLS terminator in front
    *  says so, plain http on the LAN. The session cookie is marked Secure
@@ -866,6 +913,7 @@ export const createPhoneGateway = async (options: {
   }
 
   const pair: PhoneGateway["pair"] = async (typed, name, publicKey) => {
+    if (!acceptingAnswers) throw new Error("The phone gateway has stopped.")
     const attempt = code.attempt(typed)
     /* A spent or burnt code is no longer anyone's to look up. */
     tellRelayCode()
@@ -957,28 +1005,8 @@ export const createPhoneGateway = async (options: {
     )
   }
 
-  /** A stream opened by a paired phone ends the moment the phone is no
-   *  longer paired: every chunk re-asks before it leaves. A plain answer
-   *  passes untouched. */
-  const endedWhenUnpaired = (response: Response, stillPaired: () => boolean): Response => {
-    if (
-      response.body === null ||
-      !(response.headers.get("content-type") ?? "").startsWith("application/x-ndjson")
-    ) {
-      return response
-    }
-    const guarded = response.body.pipeThrough(
-      new TransformStream<Uint8Array, Uint8Array>({
-        transform(chunk, controller) {
-          if (stillPaired()) controller.enqueue(chunk)
-          else controller.error(new Error("This phone is no longer paired with Tend."))
-        },
-      }),
-    )
-    return new Response(guarded, { status: response.status, headers: response.headers })
-  }
-
   const touch: PhoneGateway["touch"] = async (deviceId, via) => {
+    if (!acceptingAnswers) return
     const at = now()
     const written = lastSeenWritten.get(deviceId)
     const known = document.devices.find((device) => device.id === deviceId)
@@ -1013,7 +1041,12 @@ export const createPhoneGateway = async (options: {
      address, behind a device. The socket's rule — no header is the user —
      is inverted here: no device, no answer. The open doors are the health
      probe, the pairing exchange, and the session handshake. */
-  const answer = async (request: Request): Promise<Response> => {
+  const routeAnswer = async (
+    request: Request,
+    signal: AbortSignal,
+    readInput: (bound: number) => Promise<BoundedBody>,
+    authorized: (deviceId: string, paired: () => boolean, boundJson?: boolean) => void,
+  ): Promise<Response> => {
     const daemon = routes
     if (daemon === undefined) return new Response(null, { status: 404 })
     const { pathname } = new URL(request.url)
@@ -1030,11 +1063,12 @@ export const createPhoneGateway = async (options: {
       if (Number(request.headers.get("content-length") ?? "0") > bound) {
         return errorResponse("The request is larger than the phone gateway carries.", { status: 413, code: "too-large" })
       }
-      const read = await readBoundedBody(request, bound)
+      const read = await readInput(bound)
       if (read.kind === "too-large") return errorResponse("The request is larger than the phone gateway carries.", { status: 413, code: "too-large" })
       if (read.kind === "unreadable") return errorResponse("The request body could not be read.")
-      request = new Request(request, { body: read.bytes as unknown as BodyInit })
+      request = new Request(request.url, { method: request.method, headers: request.headers, body: read.bytes as unknown as BodyInit, signal })
     }
+    if (request.body === null) request = new Request(request, { signal })
     if (request.method === "GET" && pathname === "/v1/health") return daemon.health()
     if (base.startsWith("/i/") && pathname === "/v1/pair") {
       return new Response(null, { status: 404 })
@@ -1066,6 +1100,7 @@ export const createPhoneGateway = async (options: {
         ? errorResponse("This session has ended.", { status: 401, code: SESSION_EXPIRED_CODE })
         : unpairedResponse()
     }
+    authorized(device.id, () => stillPaired() !== undefined)
     if (sessionId !== undefined) sessions.heartbeat(sessionId)
     await touch(device.id, doorOf(request)).catch(() => {})
     if (request.method === "POST" && pathname === "/v1/session/heartbeat") {
@@ -1077,10 +1112,177 @@ export const createPhoneGateway = async (options: {
         headers: { "cache-control": "no-store" },
       })
     }
-    return endedWhenUnpaired(
-      await bounded(await daemon.wire(request, pathname, { deviceId: device.id, name: device.name })),
-      () => stillPaired() !== undefined,
-    )
+    authorized(device.id, () => stillPaired() !== undefined, true)
+    return daemon.wire(request, pathname, { deviceId: device.id, name: device.name })
+  }
+
+  const deviceAnswers = new Map<Request, { deviceId?: string; paired?: () => boolean; boundJson?: boolean; close(): Promise<void> }>()
+  const answer = (request: Request): Promise<Response> => {
+    if (!acceptingAnswers || !answers.accepting) return Promise.resolve(new Response(null, { status: 503 }))
+    let inputReader: ReadableStreamDefaultReader<Uint8Array> | undefined
+    try { inputReader = request.body?.getReader() }
+    catch { return Promise.resolve(errorResponse("The request body could not be read.")) }
+    const reply = Promise.withResolvers<Response>()
+    const settled = Promise.withResolvers<void>()
+    const bodyDone = Promise.withResolvers<void>()
+    const abort = new AbortController()
+    let retired = false
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+    let reading: ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]> | undefined
+    let output: ReadableStreamDefaultController<Uint8Array> | undefined
+    let cleanup: Promise<void> | undefined
+    let primaryFailure: { error: unknown } | undefined
+    let cleanupFailure: { error: unknown } | undefined
+    const finish = (reason?: unknown): Promise<void> => {
+      if (cleanup !== undefined) return cleanup
+      retired = true
+      try { output?.close() } catch { /* The consumer already cancelled or errored. */ }
+      cleanup = (async () => {
+        try { await reader?.cancel(reason) }
+        catch (error) {
+          if (primaryFailure === undefined || primaryFailure.error !== error) {
+            cleanupFailure = { error }
+            throw error
+          }
+        } finally {
+          await reading?.catch(() => undefined)
+          reader?.releaseLock()
+          reader = undefined
+          bodyDone.resolve()
+        }
+      })()
+      void cleanup.catch(() => undefined)
+      return cleanup
+    }
+    let inputReading: ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]> | undefined
+    let inputCleanup: Promise<void> | undefined
+    let inputFailure: { error: unknown } | undefined
+    const cancelInput = (): Promise<void> => {
+      if (inputCleanup !== undefined) return inputCleanup
+      inputCleanup = (async () => {
+        try { await inputReader?.cancel() }
+        catch (error) {
+          if (inputFailure === undefined || inputFailure.error !== error) {
+            cleanupFailure = { error }
+            throw error
+          }
+        } finally {
+          await inputReading?.catch(() => undefined)
+          inputReader?.releaseLock()
+          inputReader = undefined
+        }
+      })()
+      void inputCleanup.catch(() => undefined)
+      return inputCleanup
+    }
+    const readInput = async (bound: number): Promise<BoundedBody> => {
+      const chunks: Uint8Array[] = []
+      let length = 0
+      try {
+        while (inputReader !== undefined && !retired) {
+          inputReading = inputReader.read()
+          const next = await inputReading
+          if (next.done) break
+          if (!(next.value instanceof Uint8Array)) return { kind: "unreadable" }
+          length += next.value.byteLength
+          if (length > bound) return { kind: "too-large" }
+          chunks.push(next.value)
+        }
+        if (retired) return { kind: "unreadable" }
+        return { kind: "read", bytes: new Uint8Array(Buffer.concat(chunks, length)) }
+      } catch (error) {
+        inputFailure = { error }
+        return { kind: "unreadable" }
+      } finally { await cancelInput() }
+    }
+    const retire = () => {
+      retired = true
+      abort.abort()
+      void cancelInput().catch(() => undefined)
+      if (reader !== undefined) void finish().catch(() => undefined)
+    }
+    const owner = answers.child(retire)
+    const authorization: { deviceId?: string; paired?: () => boolean; boundJson?: boolean; close(): Promise<void> } = { close: () => owner.close() }
+    deviceAnswers.set(request, authorization)
+    const onAbort = () => { void owner.close().catch(() => undefined) }
+    request.signal.addEventListener("abort", onAbort, { once: true })
+    owner.runFork(Effect.promise(async () => {
+      try {
+        const response = await routeAnswer(request, abort.signal, readInput, (deviceId, paired, boundJson) => { authorization.deviceId = deviceId; authorization.paired = paired; authorization.boundJson = boundJson })
+        reader = response.body?.getReader()
+        await cancelInput()
+        if (retired) {
+          await finish()
+          reply.resolve(new Response(null, { status: 503 }))
+          return
+        }
+        if (reader === undefined) { reply.resolve(response); return }
+        if (authorization.boundJson && (response.headers.get("content-type") ?? "").startsWith("application/json")) {
+          const chunks: Uint8Array[] = []
+          let length = 0
+          for (;;) {
+            reading = reader.read()
+            const next = await reading
+            if (next.done || retired) break
+            chunks.push(next.value)
+            length += next.value.byteLength
+            if (length > GATEWAY_RESPONSE_BOUND) break
+          }
+          await finish()
+          if (abort.signal.aborted) reply.resolve(new Response(null, { status: 503 }))
+          else if (length > GATEWAY_RESPONSE_BOUND) reply.resolve(errorResponse("The answer is larger than the phone gateway carries."))
+          else {
+            const bytes = new Uint8Array(length)
+            let offset = 0
+            for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength }
+            reply.resolve(new Response(bytes, { status: response.status, headers: response.headers }))
+          }
+          return
+        }
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) { output = controller },
+          async pull(controller) {
+            if (retired || reader === undefined) return
+            try {
+              reading = reader.read()
+              const next = await reading
+              if (retired) return
+              if (next.done) await finish()
+              else if (authorization.paired?.() === false && (response.headers.get("content-type") ?? "").startsWith("application/x-ndjson")) {
+                const error = new Error("This phone is no longer paired with Tend.")
+                controller.error(error)
+                await finish(error)
+              } else controller.enqueue(next.value)
+            } catch (error) {
+              primaryFailure = { error }
+              if (!retired) controller.error(error)
+              await finish(error)
+            }
+          },
+          cancel: reason => finish(reason),
+        })
+        reply.resolve(new Response(body, { status: response.status, headers: response.headers }))
+        await bodyDone.promise
+        await cleanup
+      } catch (error) {
+        primaryFailure ??= { error }
+        reply.reject(error)
+        if (cleanupFailure?.error === error) throw error
+      } finally {
+        try {
+          const results = await Promise.allSettled([cancelInput(), reader === undefined ? Promise.resolve() : finish()])
+          const errors = results.flatMap(result => result.status === "rejected" ? [result.reason] : [])
+          if (errors.length > 0) throw errors.length === 1 ? errors[0] : new AggregateError(errors, "Phone request cleanup failed.")
+        } finally {
+          request.signal.removeEventListener("abort", onAbort)
+          deviceAnswers.delete(request)
+          settled.resolve()
+        }
+      }
+    }).pipe(Effect.uninterruptible))
+    void settled.promise.then(() => owner.close()).catch(() => undefined)
+    if (request.signal.aborted) onAbort()
+    return reply.promise
   }
 
   // --- the listener and the link -----------------------------------------
@@ -1130,7 +1332,9 @@ export const createPhoneGateway = async (options: {
     loopbackDoor = undefined
     ipv6Door = undefined
     liveAddress = undefined
-    await Promise.all(closing.map((socket) => socket?.stop()))
+    const results = await Promise.allSettled(closing.map((socket) => socket?.stop()))
+    const errors = results.flatMap(result => result.status === "rejected" ? [result.reason] : [])
+    if (errors.length > 0) throw new AggregateError(errors, "Phone listeners did not stop cleanly.")
   }
 
   const setEnabled: PhoneGateway["setEnabled"] = (enabled) =>
@@ -1173,25 +1377,43 @@ export const createPhoneGateway = async (options: {
       return status()
     })
 
+  shutdown = async () => {
+    const errors: unknown[] = []
+    const drain = async (work: readonly (() => void | Promise<void>)[]) => {
+      const results = await Promise.allSettled(work.map(run => Promise.resolve().then(run)))
+      for (const result of results) if (result.status === "rejected") errors.push(result.reason)
+    }
+    await drain([() => transitionWorker.close()])
+    await drain([() => link?.stop(), () => stopListening(), () => answers.close()])
+    await drain([() => sessions.stop(), () => durable.close()])
+    lastSeenWritten.clear()
+    if (errors.length > 0) throw new AggregateError(errors, "Phone gateway did not stop cleanly.")
+  }
+
   return {
     status,
     setEnabled,
     mintCode: () => {
+      if (!acceptingTransitions) throw new Error("The phone gateway has stopped.")
       if (!document.enabled) throw new Error("Turn the phone gateway on first.")
       code.mint()
       tellRelayCode()
       return status()
     },
     revoke: async (deviceId) => {
+      if (!acceptingTransitions) throw new Error("The phone gateway has stopped.")
       if (!document.devices.some((device) => device.id === deviceId)) {
         throw new Error("No paired phone carries that id.")
       }
       lastSeenWritten.delete(deviceId)
       sessions.endAllOf(deviceId)
-      await persist((current) => ({
-        ...current,
-        devices: current.devices.filter((device) => device.id !== deviceId),
-      }))
+      const retiring = [...deviceAnswers.values()].filter(answer => answer.deviceId === deviceId).map(answer => answer.close())
+      const outcomes = await Promise.allSettled([
+        ...retiring,
+        persist((current) => ({ ...current, devices: current.devices.filter((device) => device.id !== deviceId) })),
+      ])
+      const errors = outcomes.flatMap(outcome => outcome.status === "rejected" ? [outcome.reason] : [])
+      if (errors.length > 0) throw new AggregateError(errors, "Phone revocation did not finish cleanly.")
       return status()
     },
     home: () => {
@@ -1235,6 +1457,7 @@ export const createPhoneGateway = async (options: {
     pair,
     answerFromAway: answer,
     open: async (daemon) => {
+      if (!acceptingTransitions) throw new Error("The phone gateway has stopped.")
       routes = daemon
       if (link === undefined) {
         /* buildLink answers undefined without a relay option — a
@@ -1252,21 +1475,12 @@ export const createPhoneGateway = async (options: {
         report(`[tend] The phone gateway could not listen on ${bindAddress()}:${document.port}:`, error)
       }
     },
-    stop: (() => {
-      let stopping: Promise<void> | undefined
-      return () => {
-        if (stopping !== undefined) return stopping
-        acceptingTransitions = false
-        stopping = (async () => {
-          await transition
-          await link?.stop()
-          await stopListening()
-          await durable.close()
-          sessions.stop()
-          lastSeenWritten = new Map()
-        })()
-        return stopping
-      }
-    })(),
+    stop: () => scope.close(),
   }
+  } catch (error) {
+    initialized.resolve()
+    try { await scope.close() }
+    catch (cleanup) { throw new AggregateError([error, cleanup], "Phone gateway startup and cleanup failed.") }
+    throw error
+  } finally { initialized.resolve() }
 }

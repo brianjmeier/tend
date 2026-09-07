@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { afterEach, describe, expect, test } from "bun:test"
 import { webcrypto } from "node:crypto"
 
 import {
@@ -48,7 +49,7 @@ const counting = () => {
 describe("device sessions", () => {
   test("a secret proves a secret device and opens an hour-long session", async () => {
     let clock = 10_000
-    const ledger = createSessionLedger({ now: () => clock, random: counting() })
+    const ledger = createSessionLedger({ scope: fixtureScope(), now: () => clock, random: counting() })
     const device = { id: "d1", credential: { kind: "secret" as const, digest: digestSecret("s3cret") } }
     expect(await ledger.open(device, { kind: "secret", secret: "wrong" })).toEqual({ kind: "refused" })
     const opened = await ledger.open(device, { kind: "secret", secret: "s3cret" })
@@ -61,7 +62,7 @@ describe("device sessions", () => {
 
   test("a signature over a fresh nonce proves a key device; the nonce spends itself", async () => {
     let clock = 50_000
-    const ledger = createSessionLedger({ now: () => clock, random: counting() })
+    const ledger = createSessionLedger({ scope: fixtureScope(), now: () => clock, random: counting() })
     const key = await deviceKey()
     const device = { id: "d2", credential: { kind: "publicKey" as const, jwk: key.jwk } }
     const nonce = ledger.nonce()
@@ -90,7 +91,7 @@ describe("device sessions", () => {
 
   test("minting past the nonce cap evicts the oldest while the newest still opens", async () => {
     let sequence = 0
-    const ledger = createSessionLedger({
+    const ledger = createSessionLedger({ scope: fixtureScope(),
       now: () => 50_000,
       random: (count) => {
         const bytes = new Uint8Array(count)
@@ -108,7 +109,7 @@ describe("device sessions", () => {
   })
 
   test("ending a device ends every session it held", async () => {
-    const ledger = createSessionLedger({ now: () => 1, random: counting() })
+    const ledger = createSessionLedger({ scope: fixtureScope(), now: () => 1, random: counting() })
     const device = { id: "d3", credential: { kind: "secret" as const, digest: digestSecret("k") } }
     const a = await ledger.open(device, { kind: "secret", secret: "k" })
     const b = await ledger.open(device, { kind: "secret", secret: "k" })
@@ -124,7 +125,7 @@ describe("device sessions", () => {
   test("a device is connected only while one of its sessions keeps beating", async () => {
     let clock = 1_000
     const pending: Array<() => void> = []
-    const ledger = createSessionLedger({
+    const ledger = createSessionLedger({ scope: fixtureScope(),
       now: () => clock,
       random: counting(),
       timers: {
@@ -185,3 +186,48 @@ describe("device sessions", () => {
     expect(sessionCookieLine(id, true)).toEndWith("; Secure")
   })
 })
+
+for (const retirement of ["revoke", "stop"] as const) {
+  test(`a signed proof admitted before ${retirement} cannot grant a late session`, async () => {
+    const ledger = createSessionLedger({ scope: fixtureScope(), now: () => 50_000, random: counting() })
+    const key = await deviceKey()
+    const device = { id: "retiring", credential: { kind: "publicKey" as const, jwk: key.jwk } }
+    const proof = await key.sign(ledger.nonce(), device.id, 50_000)
+    const opening = ledger.open(device, proof)
+    let settled = false
+    void opening.then(() => { settled = true })
+    if (retirement === "revoke") ledger.endAllOf(device.id)
+    else await ledger.stop()
+    const joinedAtStop = settled
+    const result = await opening
+    expect(result).toEqual({ kind: "refused" })
+    if (retirement === "stop") {
+      expect(joinedAtStop).toBe(true)
+      expect(await ledger.open(device, proof)).toEqual({ kind: "refused" })
+    }
+  })
+}
+
+test("ancestor shutdown refuses a signed proof before the ledger's own drain begins", async () => {
+  const runtime = createDaemonRuntime()
+  const gate = Promise.withResolvers<void>()
+  const parent = runtime.scope("services").child(undefined, () => gate.promise)
+  const ledger = createSessionLedger({ scope: parent, now: () => 50_000, random: counting() })
+  const key = await deviceKey()
+  const device = { id: "retiring", credential: { kind: "publicKey" as const, jwk: key.jwk } }
+  const proof = await key.sign(ledger.nonce(), device.id, 50_000)
+  const opening = ledger.open(device, proof)
+  const stopping = runtime.dispose()
+  try {
+    expect(parent.accepting).toBe(false)
+    expect(await opening).toEqual({ kind: "refused" })
+    expect(await ledger.open(device, proof)).toEqual({ kind: "refused" })
+  } finally {
+    gate.resolve()
+    await stopping
+  }
+})
+
+const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
+afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose() })
+const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime.scope("services") }

@@ -77,8 +77,8 @@ type Booted = Pick<World, "runtime" | "writer" | "host" | "server" | "sessions" 
 const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "socketPath" | "dependencies">): Promise<Booted> => {
   const runtime = createDaemonRuntime()
   try {
-    const writer = await openStateWriter({ stateDirectory: world.stateDirectory })
-    runtime.own(() => writer.close(), "writer")
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
+
     const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: world.socketPath })
     const machineFiles = createMachineFileStore({
       machineId: "local",

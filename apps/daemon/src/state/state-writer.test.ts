@@ -1,3 +1,5 @@
+import { beforeEach, afterEach as afterRuntimeTest } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { describe, expect, test } from "bun:test"
 import {
   chmod,
@@ -18,6 +20,10 @@ import {
   type StateDocument,
 } from "./state-document"
 import { openStateWriter, STATE_DOCUMENT_FILENAME } from "./state-writer"
+
+let runtime: DaemonRuntime
+beforeEach(() => { runtime = createDaemonRuntime() })
+afterRuntimeTest(async () => { await runtime.dispose() })
 
 const temporaryStateDirectory = () => mkdtemp(join(tmpdir(), "tend-state-"))
 
@@ -53,7 +59,7 @@ const withContexts = (
 describe("openStateWriter", () => {
   test("an empty directory opens to the empty document", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ stateDirectory: directory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     expect(writer.current()).toEqual(emptyStateDocument())
     await writer.close()
   })
@@ -62,7 +68,7 @@ describe("openStateWriter", () => {
     const directory = await temporaryStateDirectory()
     await chmod(directory, 0o755)
 
-    await expect(openStateWriter({ stateDirectory: directory })).rejects.toThrow(
+    await expect(openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })).rejects.toThrow(
       "The Tend state directory is not private.",
     )
 
@@ -77,7 +83,7 @@ describe("openStateWriter", () => {
     await mkdir(target, { mode: 0o700 })
     await symlink(target, linked)
 
-    await expect(openStateWriter({ stateDirectory: linked })).rejects.toThrow(
+    await expect(openStateWriter({ scope: runtime.scope("writer"), stateDirectory: linked })).rejects.toThrow(
       "The Tend state directory is not private.",
     )
 
@@ -87,7 +93,7 @@ describe("openStateWriter", () => {
   test("a corrupt state document refuses to open, speakably", async () => {
     const directory = await temporaryStateDirectory()
     await writeFile(join(directory, STATE_DOCUMENT_FILENAME), "not json {")
-    await expect(openStateWriter({ stateDirectory: directory })).rejects.toThrow(
+    await expect(openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })).rejects.toThrow(
       /state document/,
     )
   })
@@ -98,7 +104,7 @@ describe("openStateWriter", () => {
       join(directory, STATE_DOCUMENT_FILENAME),
       JSON.stringify({ revision: 0, contexts: [], invocations: {}, extra: 1 }),
     )
-    await expect(openStateWriter({ stateDirectory: directory })).rejects.toThrow(
+    await expect(openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })).rejects.toThrow(
       /extra/,
     )
   })
@@ -107,7 +113,7 @@ describe("openStateWriter", () => {
 describe("write", () => {
   test("a write applies, bumps the revision by one, and answers the applied document", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ stateDirectory: directory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     const applied = await writer.write((document) =>
       withContexts(document, [bareContext("c")]),
     )
@@ -119,7 +125,7 @@ describe("write", () => {
 
   test("context recency advances only for user-visible context changes", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ stateDirectory: directory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) =>
       withContexts(document, [
         { ...bareContext("a"), sessions: [bareSession()] },
@@ -179,7 +185,7 @@ describe("write", () => {
 
   test("JSON-equivalent opaque draws keep their recency across restore", async () => {
     const directory = await temporaryStateDirectory()
-    const first = await openStateWriter({ stateDirectory: directory })
+    const first = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await first.write((document) =>
       withContexts(document, [
         {
@@ -190,7 +196,7 @@ describe("write", () => {
     )
     await first.close()
 
-    const restored = await openStateWriter({ stateDirectory: directory })
+    const restored = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     const nullPrototypeDetail = Object.assign(Object.create(null), {
       two: 2,
       one: 1,
@@ -213,7 +219,7 @@ describe("write", () => {
 
   test("a resolved write is on disk — accept means committed", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ stateDirectory: directory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => withContexts(document, [bareContext("c")]))
     const onDisk = JSON.parse(
       await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8"),
@@ -228,7 +234,7 @@ describe("write", () => {
     const outside = join(directory, "unrelated")
     await writeFile(outside, "keep me")
     await symlink(outside, join(directory, `${STATE_DOCUMENT_FILENAME}.tmp`))
-    const writer = await openStateWriter({ stateDirectory: directory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => withContexts(document, [bareContext("c")]))
     expect(await readFile(outside, "utf8")).toBe("keep me")
     expect((await lstat(join(directory, STATE_DOCUMENT_FILENAME))).mode & 0o777).toBe(0o600)
@@ -237,7 +243,7 @@ describe("write", () => {
 
   test("the revision is the writer's to bump — an update cannot fake one", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ stateDirectory: directory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     const applied = await writer.write((document) => ({
       ...document,
       revision: 999,
@@ -248,7 +254,7 @@ describe("write", () => {
 
   test("an update can derive the revision that its serialized write will accept", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ stateDirectory: directory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     let serializedRevision = -1
     let derivedRevision = -1
 
@@ -267,7 +273,7 @@ describe("write", () => {
 
   test("concurrent writes apply one at a time, in call order", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ stateDirectory: directory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     const writes = Array.from({ length: 10 }, (_, index) =>
       writer.write((document) =>
         withContexts(document, [
@@ -297,7 +303,7 @@ describe("write", () => {
 
   test("a conditional no-op is serialized without persistence or revision churn", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ stateDirectory: directory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => withContexts(document, [bareContext("c")]))
     const standing = writer.current()
 
@@ -310,7 +316,7 @@ describe("write", () => {
 
   test("the current document is immutable — mutation throws", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ stateDirectory: directory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => withContexts(document, [bareContext("c")]))
     const document = writer.current()
     expect(() => {
@@ -324,7 +330,7 @@ describe("write", () => {
 
   test("a throwing update rejects that write and applies nothing", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ stateDirectory: directory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await expect(
       writer.write(() => {
         throw new Error("The update could not decide.")
@@ -339,7 +345,7 @@ describe("write", () => {
 
   test("a write after close is refused speakably", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ stateDirectory: directory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.close()
     await expect(
       writer.write((document) => document),
@@ -348,7 +354,7 @@ describe("write", () => {
 
   test("persistence leaves no temporary files behind", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ stateDirectory: directory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => withContexts(document, [bareContext("c")]))
     await writer.close()
     expect(await readdir(directory)).toEqual([STATE_DOCUMENT_FILENAME])
@@ -357,7 +363,7 @@ describe("write", () => {
   test("a publication handoff defect cannot reject or hide an accepted write", async () => {
     const directory = await temporaryStateDirectory()
     const failures: unknown[] = []
-    const writer = await openStateWriter({
+    const writer = await openStateWriter({ scope: runtime.scope("writer"),
       stateDirectory: directory,
       onPublicationFailure: (error) => failures.push(error),
     })
@@ -383,7 +389,7 @@ describe("write", () => {
 describe("subscribe", () => {
   test("a subscriber sees every committed document, in order", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ stateDirectory: directory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     const seen: number[] = []
     const unsubscribe = writer.subscribe((document) => {
       seen.push(document.revision)
@@ -401,7 +407,7 @@ describe("subscribe", () => {
 describe("subscribe isolation", () => {
   test("a throwing listener neither rejects the committed write nor starves the rest", async () => {
     const directory = await temporaryStateDirectory()
-    const writer = await openStateWriter({ stateDirectory: directory })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     const seen: number[] = []
     writer.subscribe(() => {
       throw new Error("a broken subscriber")
@@ -421,7 +427,7 @@ describe("subscribe isolation", () => {
 describe("restore", () => {
   test("a replacement writer restores the document — the board survives retirement, draws included", async () => {
     const directory = await temporaryStateDirectory()
-    const first = await openStateWriter({ stateDirectory: directory })
+    const first = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     await first.write((document) =>
       withContexts(document, [
         { ...bareContext("c"), draw: { survives: true } },
@@ -429,7 +435,7 @@ describe("restore", () => {
     )
     await first.close()
 
-    const second = await openStateWriter({ stateDirectory: directory })
+    const second = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
     expect(second.current().revision).toBe(1)
     expect(second.current().contexts[0].draw).toEqual({ survives: true })
 
@@ -437,4 +443,17 @@ describe("restore", () => {
     expect(applied.revision).toBe(2)
     await second.close()
   })
+})
+
+test("an undefined publication failure is reported after all subscribers see the accepted revision", async () => {
+  const failures: unknown[] = []
+  const seen: number[] = []
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: await temporaryStateDirectory(), onPublicationFailure: error => { failures.push(error) } })
+  writer.subscribe(document => { seen.push(document.revision) })
+  const accepted = writer.write(document => document, () => { throw undefined })
+  await writer.close()
+  expect((await accepted).revision).toBe(1)
+  expect(seen).toEqual([1])
+  expect(failures).toHaveLength(1)
+  expect(failures[0]).toBeUndefined()
 })

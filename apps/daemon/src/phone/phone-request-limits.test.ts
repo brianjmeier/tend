@@ -1,8 +1,11 @@
+import { afterEach } from "bun:test"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { expect, test } from "bun:test"
 import { createPhoneGateway } from "./phone-gateway"
 
 test("the direct gateway applies body limits even without content-length", async () => {
   const gateway = await createPhoneGateway({
+    scope: fixtureScope(),
     document: { load: async () => ({ enabled: true, port: 0, devices: [] }), save: async () => {} },
     bind: "127.0.0.1", addresses: () => [],
     listen: () => ({ port: 12345, stop: async () => {} }),
@@ -26,3 +29,7 @@ test("the direct gateway applies body limits even without content-length", async
     expect(received).toBe(0)
   } finally { await gateway.stop() }
 })
+
+const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
+afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose() })
+const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime.scope("services") }

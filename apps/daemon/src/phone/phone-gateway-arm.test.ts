@@ -60,7 +60,7 @@ const world = async (
   const socketPath = join(directory, "tend.sock")
   /* Port 0: the arm binds an ephemeral port and the status names it. */
   await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
-  const writer = await openStateWriter({ stateDirectory: directory })
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
   let phoneApp
   if (options.phoneApp === true) {
@@ -71,6 +71,7 @@ const world = async (
     phoneApp = phoneAppFromDirectory(dist)
   }
   const gateway = await createPhoneGateway({
+    scope: runtime.scope("services"),
     document: gatewayDocumentAt(directory),
     addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
     ...(phoneApp === undefined ? {} : { phoneApp }),
@@ -719,14 +720,97 @@ describe("the gateway arm", () => {
     const first = new TextDecoder().decode((await reader.read()).value)
     expect(first).toContain("hello")
     await reader.cancel()
+    const peerClosed = new Promise<void>((resolve) => (socket as unknown as WebSocket).addEventListener("close", () => resolve(), { once: true }))
     line.close()
+    await peerClosed
+    await it.gateway.stop()
+    expect((socket as unknown as WebSocket).readyState).toBe(WebSocket.CLOSED)
+    await expect(arm(base, "/v1/health")).rejects.toThrow()
+  })
 
-    /* Another home's fingerprint is refused at the door with the seal's code. */
+  for (const kind of ["refused", "live"] as const) test(`a ${kind} sealed pipe retires its native listener and drains siblings`, async () => {
+    const retiringRuntime = createDaemonRuntime()
+    let siblingClosed = false
+    retiringRuntime.scope("services").child(() => { siblingClosed = true })
+    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-refused-"))
+    await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: true, port: 0 }))
+    const gateway = await createPhoneGateway({
+      scope: retiringRuntime.scope("services"),
+      document: gatewayDocumentAt(directory),
+      addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
+    })
+    await gateway.open({ health: () => Response.json({ status: "ready" }), wire: async () => new Response(null, { status: 404 }) })
+    const base = gateway.status().url!
     const other = await mintSealKey(crypto.subtle)
     const wrong = new WebSocket(`${base.replace(/^http/, "ws")}/pipe`) as unknown as SealSocket
-    const refused = await openSealedLine({ socket: wrong, fingerprint: await sealFingerprint(crypto.subtle, other.publicJwk) }).catch(
-      (error: unknown) => error,
-    )
-    expect((refused as LineClosed).code).toBe(SEAL_REFUSED_CODE)
+    try {
+      const refused = await openSealedLine({ socket: wrong, fingerprint: kind === "refused" ? await sealFingerprint(crypto.subtle, other.publicJwk) : gateway.status().fingerprint! }).catch((error: unknown) => error)
+      if (kind === "refused") expect((refused as LineClosed).code).toBe(SEAL_REFUSED_CODE)
+      else expect((await (refused as Awaited<ReturnType<typeof openSealedLine>>).fetch("/v1/health")).status).toBe(200)
+      await expect(retiringRuntime.dispose()).resolves.toBeUndefined()
+      expect(siblingClosed).toBe(true)
+      expect((wrong as unknown as WebSocket).readyState).toBe(WebSocket.CLOSED)
+      await expect(arm(base, "/v1/health")).rejects.toThrow()
+    } finally {
+      // Join cleanup even if a socket assertion fails.
+      await retiringRuntime.dispose().catch(() => undefined)
+    }
+  })
+
+  for (const first of ["timeout", "sibling"] as const) test(`retirement retains listener failures and joins cleanup when ${first} finishes first`, async () => {
+    const retiringRuntime = createDaemonRuntime()
+    const sibling = Promise.withResolvers<void>()
+    const siblingStarted = Promise.withResolvers<void>()
+    const timeoutOutcome = Promise.withResolvers<void>()
+    const timeoutStarted = Promise.withResolvers<void>()
+    const failure = new Error("listener close failed")
+    const timeout = new Error("The phone listener did not retire within its close bound.")
+    let siblingClosed = false
+    retiringRuntime.scope("services").own(async () => {
+      siblingStarted.resolve()
+      await sibling.promise
+      siblingClosed = true
+    })
+    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-failed-"))
+    await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: true, port: 0 }))
+    const gateway = await createPhoneGateway({
+      scope: retiringRuntime.scope("services"),
+      document: gatewayDocumentAt(directory),
+      addresses: () => [{ kind: "lan", address: "192.0.2.1" }],
+      // The listener boundary reports deterministic failure outcomes, independent of Bun's shutdown behavior.
+      listen: ({ hostname }) => ({ port: 49152, stop: async () => {
+        if (hostname !== "127.0.0.1") throw failure
+        timeoutStarted.resolve()
+        await timeoutOutcome.promise
+      } }),
+    })
+    try {
+      await gateway.open({ health: () => Response.json({ status: "ready" }), wire: async () => new Response(null, { status: 404 }) })
+      let settled = false
+      const stopping = retiringRuntime.dispose().then(
+        () => { settled = true; return undefined },
+        (error: unknown) => { settled = true; return error },
+      )
+      await Promise.all([siblingStarted.promise, timeoutStarted.promise])
+      expect(settled).toBe(false)
+      if (first === "timeout") timeoutOutcome.reject(timeout)
+      else sibling.resolve()
+      await Bun.sleep(0)
+      expect(settled).toBe(false)
+      if (first === "timeout") sibling.resolve()
+      else timeoutOutcome.reject(timeout)
+      const result = await stopping
+      const errors = (error: unknown): unknown[] => error instanceof AggregateError
+        ? error.errors.flatMap(errors) : [error]
+      expect(result).toBeInstanceOf(AggregateError)
+      expect(errors(result)).toEqual([failure, timeout])
+      expect(siblingClosed).toBe(true)
+      expect(gateway.status().listening).toBe(false)
+      expect((await gateway.answerFromAway(new Request("http://home/v1/health"))).status).toBe(503)
+    } finally {
+      timeoutOutcome.resolve()
+      sibling.resolve()
+      await retiringRuntime.dispose().catch(() => undefined)
+    }
   })
 })

@@ -40,7 +40,7 @@ import {startDaemonServer} from ${module("transport/daemon-server.ts")};
 import {buildProcedures,makeActionProcedureResolver} from ${module("transport/procedures.ts")};
 import {reconcileDaemonBeforeServing} from ${module("bootstrap/daemon-boot.ts")};
 const paths=${JSON.stringify(paths)},runtime=createDaemonRuntime();
-const writer=await openStateWriter({stateDirectory:paths.state});runtime.own(()=>writer.close(),"writer");
+const writer=await openStateWriter({ scope: runtime.scope("writer"),stateDirectory:paths.state});
 const sessions=createSessionHost({scope:runtime.scope("sessions"),writer,socketPath:paths.socket});
 const merger=createSnapshotMerger({local:writer});runtime.own(()=>merger.stop(),"merger");
 const authority=await openSourcePublicationAuthority({runtime,stateDirectory:paths.state,machineId:"local"});

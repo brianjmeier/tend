@@ -28,6 +28,7 @@
 import { lstat, mkdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 
+import type { DaemonScope } from "../runtime/daemon-runtime"
 import { createDurableDocument } from "./durable-document"
 import { writeOwnerFile } from "./owner-file"
 
@@ -115,6 +116,7 @@ const prepareStateDirectory = async (path: string): Promise<void> => {
 }
 
 export const openStateWriter = async (options: {
+  scope: DaemonScope
   stateDirectory: string
   /** Test seam for a fatal in-process publication handoff defect. Production
    *  rethrows it on the next microtask after publishing the accepted state. */
@@ -144,7 +146,15 @@ export const openStateWriter = async (options: {
     },
   )
 
+  const listeners = new Set<(document: StateDocument) => void>()
+  let closed = false
+  const scope = options.scope.child(undefined, async () => {
+    await durable.close()
+    closed = true
+    listeners.clear()
+  })
   const durable = createDurableDocument({
+    scope,
     initial: deepFreeze(restored),
     save: (document) => writeOwnerFile(
       documentPath,
@@ -152,7 +162,6 @@ export const openStateWriter = async (options: {
       0o600,
     ),
   })
-  const listeners = new Set<(document: StateDocument) => void>()
 
   const reportPublicationFailure = (failure: unknown): void => {
     try {
@@ -190,10 +199,12 @@ export const openStateWriter = async (options: {
         ),
       })
     }, (next) => {
+      let publicationFailed = false
       let publicationFailure: unknown
       try {
         beforePublish?.()
       } catch (error) {
+        publicationFailed = true
         publicationFailure = error
       }
       for (const listener of listeners) {
@@ -206,7 +217,7 @@ export const openStateWriter = async (options: {
           console.error("[tend] a state subscriber failed:", error)
         }
       }
-      if (publicationFailure !== undefined) {
+      if (publicationFailed) {
         reportPublicationFailure(publicationFailure)
       }
     })
@@ -219,11 +230,12 @@ export const openStateWriter = async (options: {
     write: queueUpdate,
     writeIfChanged: queueUpdate,
     subscribe: (listener) => {
+      if (closed) return () => {}
       listeners.add(listener)
       return () => {
         listeners.delete(listener)
       }
     },
-    close: durable.close,
+    close: () => scope.close(),
   }
 }

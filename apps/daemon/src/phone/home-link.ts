@@ -22,6 +22,7 @@ import {
   type LegacyHomeRelayLink,
   type RelayLinkTimers,
 } from "./relay-link"
+import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { SealKey } from "./seal"
 
 export { DEFAULT_RELAY_URL, type LinkSocket }
@@ -36,6 +37,7 @@ export type HomeIdentity = LegacyHomeLinkIdentity
 export type HomeLink = LegacyHomeRelayLink
 
 export const createHomeLink = (options: {
+  scope: DaemonScope
   relayUrl?: string
   identity: HomeIdentity
   answer: (request: Request) => Promise<Response>

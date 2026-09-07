@@ -1,3 +1,4 @@
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
 /**
  * A sealed line end to end: the phone's client (seal-client.ts) against the
  * home's door (sealed-door.ts) — first over a pair of fake sockets, then
@@ -16,6 +17,10 @@ const running: Array<{ stop(): Promise<void> | void }> = []
 afterEach(async () => {
   for (const item of running.splice(0)) await item.stop()
 })
+
+const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
+afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose() })
+const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime.scope("services") }
 
 const subtle = crypto.subtle
 const text = (value: string) => new TextEncoder().encode(value)
@@ -100,7 +105,7 @@ const answerLikeTheArm = async (request: Request): Promise<Response> => {
 let cancelled = 0
 
 const homeDoor = (pair: ReturnType<typeof socketPair>, key: Awaited<ReturnType<typeof mintSealKey>>) => {
-  const door = openSealedDoor({
+  const door = openSealedDoor({ scope: fixtureScope(),
     key,
     answer: answerLikeTheArm,
     send: (bytes) => {
@@ -263,7 +268,7 @@ describe("the door's ceiling sees its own seal chain", () => {
         if (at !== -1) polls.splice(at, 1)
       },
     }
-    const door = openSealedDoor({
+    const door = openSealedDoor({ scope: fixtureScope(),
       key,
       subtle: slowSubtle,
       timers,
@@ -325,6 +330,7 @@ describe("a sealed line through the relay", () => {
     const crossed: string[] = []
     const seenByArm: Array<Record<string, string>> = []
     const link: HomeLink = createHomeLink({
+    scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       identity: { id: HOME, secret: "0".repeat(64) },
       sealKey: key,
@@ -401,6 +407,7 @@ describe("a sealed line through the relay", () => {
   test("a link without a seal key closes a phone's pipe unopened", async () => {
     const relay = relayOn()
     const link = createHomeLink({
+    scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       identity: { id: HOME, secret: "0".repeat(64) },
       answer: answerLikeTheArm,
@@ -420,6 +427,7 @@ describe("a sealed line through the relay", () => {
     const relay = relayOn()
     const key = await mintSealKey(subtle)
     const link = createHomeLink({
+    scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       identity: { id: HOME, secret: "0".repeat(64) },
       sealKey: key,
@@ -453,7 +461,7 @@ test("a sealed upload carries the largest supported attachment", async () => {
   const key = await mintSealKey(subtle)
   const pair = socketPair()
   let received = 0
-  const door = openSealedDoor({
+  const door = openSealedDoor({ scope: fixtureScope(),
     key,
     answer: async request => {
       received = (await request.arrayBuffer()).byteLength
@@ -481,7 +489,7 @@ test("a failed sealed response head cancels an idle upstream stream", async () =
   let cancellations = 0
   let sends = 0
   const upstream = new ReadableStream<Uint8Array>({ cancel() { cancellations++ } })
-  const door = openSealedDoor({
+  const door = openSealedDoor({ scope: fixtureScope(),
     key, answer: async () => new Response(upstream),
     send: bytes => {
       if (++sends > 1) return false
@@ -513,6 +521,7 @@ test("a maximum attachment crosses a real relay's sealed WebSocket", async () =>
   const key = await mintSealKey(subtle)
   let received = 0
   const link = createHomeLink({
+    scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`, identity: { id: HOME, secret: "0".repeat(64) }, sealKey: key,
     answer: async request => { received = (await request.arrayBuffer()).byteLength; return new Response(null, { status: 204 }) },
   })
@@ -529,4 +538,34 @@ test("a maximum attachment crosses a real relay's sealed WebSocket", async () =>
     expect(response.status).toBe(204)
     expect(received).toBe(Buffer.byteLength(body))
   } finally { line.close() }
+})
+
+test('sealed door close joins late answer headers and body cancellation', async () => {
+  const key = await mintSealKey(subtle)
+  const pair = socketPair()
+  const requested = Promise.withResolvers<void>()
+  const headers = Promise.withResolvers<Response>()
+  const cancelled = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const body = new ReadableStream<Uint8Array>({ cancel() { cancelled.resolve(); return release.promise } })
+  const door = openSealedDoor({ scope: fixtureScope(),
+    key, answer: () => { requested.resolve(); return headers.promise },
+    send: bytes => { pair.home.socket.send(bytes); return true },
+    close: (code,reason) => pair.home.socket.close(code,reason),
+  })
+  pair.home.socket.addEventListener('message', event => door.receive(new Uint8Array(event.data as ArrayBuffer)))
+  const line = await openSealedLine({socket:pair.phone.socket,fingerprint:await sealFingerprint(subtle,key.publicJwk)})
+  const response = line.fetch('/v1/board/stream').catch(() => undefined)
+  await requested.promise
+  let closed = false
+  const closing = Promise.resolve(door.close()).then(() => { closed = true })
+  headers.resolve(new Response(body))
+  await cancelled.promise
+  await Bun.sleep(0)
+  const held = {closed,locked:body.locked}
+  release.resolve()
+  await closing
+  line.close(); await response
+  expect(held).toEqual({closed:false,locked:true})
+  expect(body.locked).toBe(false)
 })

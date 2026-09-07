@@ -335,10 +335,10 @@ const expectLostResponseReplay = async (options: {
   const machineId = "brian@dev.internal"
   const hostingSocket = join(root, "hosting.sock")
   const readingSocket = join(root, "reading.sock")
-  const hostingWriter = await openStateWriter({
+  const hostingWriter = await openStateWriter({ scope: runtime.scope("writer"),
     stateDirectory: join(root, "hosting"),
   })
-  const readingWriter = await openStateWriter({
+  const readingWriter = await openStateWriter({ scope: runtime.scope("writer"),
     stateDirectory: join(root, "reading"),
   })
   let runs = 0
@@ -607,10 +607,10 @@ test("a forwarded remote action keeps the originating agent identity", async () 
   const machineId = "brian@dev.internal"
   const hostingSocket = join(root, "hosting.sock")
   const readingSocket = join(root, "reading.sock")
-  const hostingWriter = await openStateWriter({
+  const hostingWriter = await openStateWriter({ scope: runtime.scope("writer"),
     stateDirectory: join(root, "hosting"),
   })
-  const readingWriter = await openStateWriter({
+  const readingWriter = await openStateWriter({ scope: runtime.scope("writer"),
     stateDirectory: join(root, "reading"),
   })
   const hostingServer = await startDaemonServer({
@@ -1054,7 +1054,7 @@ test("a local context reload stays local through the installation view", async (
 test("a retained remote reload replays its exact remote activation after a lost committed response", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-remote-reload-"))
   const socketPath = join(root, "reader.sock")
-  const writer = await openStateWriter({ stateDirectory: join(root, "reader") })
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: join(root, "reader") })
   let activations = 0
   let activeFingerprint: string | null = "fp-1"
   const activationInputs: Record<string, unknown>[] = []

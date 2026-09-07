@@ -19,6 +19,8 @@
  * silently proves itself again on its next request.
  */
 
+import { Effect } from "effect"
+import type { DaemonScope } from "../runtime/daemon-runtime"
 import { createHash, randomBytes, webcrypto } from "node:crypto"
 
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -145,7 +147,7 @@ export type SessionLedger = {
   /** Whether any live session for this device has spoken recently. */
   connected(deviceId: string): boolean
   /** Releases the in-memory liveness clock. */
-  stop(): void
+  stop(): Promise<void>
 }
 
 export type SessionTimers = {
@@ -159,10 +161,11 @@ const systemTimers: SessionTimers = {
 }
 
 export const createSessionLedger = (options: {
+  scope: DaemonScope
   now?: () => number
   random?: RandomBytes
   timers?: SessionTimers
-} = {}): SessionLedger => {
+}): SessionLedger => {
   const now = options.now ?? Date.now
   const random = options.random ?? defaultRandom
   const timers = options.timers ?? systemTimers
@@ -170,8 +173,19 @@ export const createSessionLedger = (options: {
   const sessions = new Map<string, { deviceId: string; expiresAt: number }>()
   const heartbeats = new Map<string, number>()
   let heartbeatReaper: unknown
+  let stopped = false
+  const attempts = new Map<string, { epoch: number; pending: number }>()
+  const scope = options.scope.child(() => {
+    stopped = true
+    timers.clearTimeout(heartbeatReaper)
+    heartbeatReaper = undefined
+    sessions.clear()
+    nonces.clear()
+    heartbeats.clear()
+  })
 
   const armHeartbeatReaper = (): void => {
+    if (stopped) return
     timers.clearTimeout(heartbeatReaper)
     heartbeatReaper = undefined
     let next: number | undefined
@@ -182,6 +196,7 @@ export const createSessionLedger = (options: {
     if (next === undefined) return
     heartbeatReaper = timers.setTimeout(() => {
       heartbeatReaper = undefined
+      if (stopped) return
       const at = now()
       for (const [sessionId, heardAt] of heartbeats) {
         if (heardAt + DEVICE_CONNECTION_TTL_MS <= at || !sessions.has(sessionId)) {
@@ -208,6 +223,7 @@ export const createSessionLedger = (options: {
 
   return {
     nonce: () => {
+      if (stopped || !scope.accepting) throw new Error("The device session ledger has stopped.")
       sweep()
       while (nonces.size >= NONCE_MAX) {
         const oldest = nonces.keys().next().value
@@ -218,7 +234,21 @@ export const createSessionLedger = (options: {
       nonces.set(nonce, now())
       return nonce
     },
-    open: async (device, proof) => {
+    open: (device, proof) => {
+      if (stopped || !scope.accepting) return Promise.resolve({ kind: "refused" })
+      const attempt = attempts.get(device.id) ?? { epoch: 0, pending: 0 }
+      attempts.set(device.id, attempt)
+      attempt.pending++
+      const epoch = attempt.epoch
+      const result = Promise.withResolvers<SessionOutcome>()
+      scope.runFork(Effect.promise(async () => {
+        try { result.resolve(await prove()) }
+        catch (error) { result.reject(error) }
+        finally {
+          if (--attempt.pending === 0) attempts.delete(device.id)
+        }
+      }).pipe(Effect.uninterruptible))
+      async function prove(): Promise<SessionOutcome> {
       sweep()
       let proven = false
       if (proof.kind === "secret") {
@@ -238,11 +268,13 @@ export const createSessionLedger = (options: {
             proof.signature,
           ))
       }
-      if (!proven) return { kind: "refused" }
+      if (!proven || stopped || !scope.accepting || attempt.epoch !== epoch) return { kind: "refused" }
       const sessionId = Buffer.from(random(32)).toString("hex")
       const expiresAt = now() + SESSION_TTL_MS
       sessions.set(sessionId, { deviceId: device.id, expiresAt })
       return { kind: "opened", sessionId, expiresAt }
+      }
+      return result.promise
     },
     deviceOf: (sessionId) => {
       const session = sessions.get(sessionId)
@@ -256,6 +288,8 @@ export const createSessionLedger = (options: {
       return session.deviceId
     },
     endAllOf: (deviceId) => {
+      const attempt = attempts.get(deviceId)
+      if (attempt !== undefined) attempt.epoch++
       for (const [id, session] of sessions) {
         if (session.deviceId === deviceId) {
           sessions.delete(id)
@@ -288,11 +322,7 @@ export const createSessionLedger = (options: {
       }
       return false
     },
-    stop: () => {
-      timers.clearTimeout(heartbeatReaper)
-      heartbeatReaper = undefined
-      heartbeats.clear()
-    },
+    stop: () => scope.close(),
   }
 }
 
