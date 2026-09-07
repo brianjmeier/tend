@@ -450,12 +450,17 @@ export function ExternalLink({ href, children, className, label }: { readonly hr
  *  confirmed until the redraw flips it. */
 export function Switch({
   label,
+  labelClassName = "type-mono-fact text-muted",
   on,
   busy,
   onFlip,
   title,
 }: {
   readonly label: string
+  /** The voice the visible word wears — the mono fact unless a caller sets
+   *  the whole class list (a settings label in ui sans, TDA-19). The spoken
+   *  name, the flip and the busy leaf are untouched by it. */
+  readonly labelClassName?: string
   readonly on: boolean
   readonly busy?: boolean
   readonly onFlip?: (on: boolean) => void
@@ -464,7 +469,7 @@ export function Switch({
   const inert = onFlip === undefined || busy === true
   return (
     <label className={`inline-flex items-center gap-2 ${onFlip === undefined ? "opacity-50" : ""} ${inert ? "cursor-default" : "cursor-pointer"}`}>
-      <span className="type-mono-fact text-muted">{label}</span>
+      <span className={labelClassName}>{label}</span>
       <button
         type="button"
         role="switch"

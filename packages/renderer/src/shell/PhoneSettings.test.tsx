@@ -303,3 +303,231 @@ test("a paired native device can scan another connection without revoking its pa
   await waitFor(() => expect(scanned).toEqual([true]))
   expect(gateway.spoken.every(verb => verb === "status")).toBe(true)
 })
+
+describe("Settings → Phone, the Connections block (TDA-19)", () => {
+  /** The sentence the section is described by: the one under the switch. */
+  const sentence = (view: ReturnType<typeof render>): string => {
+    const section = view.container.querySelector("section[aria-label=\"Connections\"]")!
+    return document.getElementById(section.getAttribute("aria-describedby")!)?.textContent ?? ""
+  }
+  const linkState = (view: ReturnType<typeof render>): string | null =>
+    view.container.querySelector("[data-link-state]")?.getAttribute("data-link-state") ?? null
+  const cardState = (view: ReturnType<typeof render>): string | null =>
+    view.container.querySelector("[data-pairing-card]")?.getAttribute("data-pairing-card") ?? null
+
+  test("before the daemon answers the switch waits, and says so rather than off", async () => {
+    let answer: ((status: TendGatewayStatus) => void) | undefined
+    const gateway: TendGatewayPort = {
+      status: () =>
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+      configure: async () => on,
+      pair: async () => on,
+      revoke: async () => on,
+      relay: async () => on,
+      rekey: async () => on,
+    }
+    const view = render(<PhoneSettings gateway={gateway} />)
+    const toggle = view.getByRole("switch", { name: "Allow connections" }) as HTMLButtonElement
+    expect(toggle.disabled).toBe(true)
+    expect(toggle.getAttribute("aria-busy")).toBe("true")
+    expect(linkState(view)).toBeNull()
+    expect(view.getByText("reading…")).toBeDefined()
+    expect(sentence(view)).toBe("Reading whether connections are allowed…")
+    expect(cardState(view)).toBeNull()
+
+    await waitFor(() => expect(answer).toBeDefined())
+    await act(async () => {
+      answer?.(off)
+      await Promise.resolve()
+    })
+    await waitFor(() =>
+      expect((view.getByRole("switch", { name: "Allow connections" }) as HTMLButtonElement).disabled).toBe(false),
+    )
+    expect(view.getByRole("switch", { name: "Allow connections" }).getAttribute("aria-busy")).toBe("false")
+    expect(linkState(view)).toBe("off")
+    expect(view.queryByText("reading…")).toBeNull()
+    expect(sentence(view)).toBe("Turn on to let paired phones reach this Mac and to make a pairing code.")
+  })
+
+  test("a refused read says unknown, never off", async () => {
+    const gateway: TendGatewayPort = {
+      status: () => Promise.reject(new Error("There is no daemon behind this board.")),
+      configure: () => Promise.reject(new Error("no")),
+      pair: () => Promise.reject(new Error("no")),
+      revoke: () => Promise.reject(new Error("no")),
+      relay: () => Promise.reject(new Error("no")),
+      rekey: () => Promise.reject(new Error("no")),
+    }
+    const view = render(<PhoneSettings gateway={gateway} />)
+    await view.findByRole("alert")
+    const toggle = view.getByRole("switch", { name: "Allow connections" }) as HTMLButtonElement
+    expect(toggle.disabled).toBe(true)
+    expect(toggle.getAttribute("aria-busy")).toBe("false")
+    expect(linkState(view)).toBeNull()
+    expect(view.getByText("unknown")).toBeDefined()
+    expect(sentence(view)).toBe("Connection status is unavailable.")
+    expect(cardState(view)).toBeNull()
+  })
+
+  test("the sentence says the listener and the away link apart, from the fields alone", async () => {
+    const both = render(<PhoneSettings gateway={fakeGateway(on)} />)
+    await waitFor(() =>
+      expect(sentence(both)).toBe("Connections are allowed; the local listener is running and the away link is connected."),
+    )
+    expect(linkState(both)).toBe("connected")
+    cleanup()
+
+    const relayOnly = render(<PhoneSettings gateway={fakeGateway({ ...on, listening: false })} />)
+    await waitFor(() =>
+      expect(sentence(relayOnly)).toBe(
+        "Connections are allowed; the local listener is not running and the away link is connected.",
+      ),
+    )
+    cleanup()
+
+    const noLink = render(
+      <PhoneSettings gateway={fakeGateway({ ...on, away: null, code: { ...on.code!, url: null } })} />,
+    )
+    await waitFor(() =>
+      expect(sentence(noLink)).toBe("Connections are allowed; the local listener is running and there is no away link."),
+    )
+    expect(noLink.getByText("no away link")).toBeDefined()
+    expect(noLink.getByRole("switch", { name: "Allow connections" }).getAttribute("aria-checked")).toBe("true")
+    cleanup()
+
+    const coming = render(<PhoneSettings gateway={fakeGateway(connecting)} />)
+    await waitFor(() =>
+      expect(sentence(coming)).toBe(
+        "Connections are allowed; the local listener is running and the away link is still connecting.",
+      ),
+    )
+    expect(linkState(coming)).toBe("connecting")
+    cleanup()
+
+    const neither = render(
+      <PhoneSettings
+        gateway={fakeGateway({
+          ...connecting,
+          listening: false,
+          away: { state: "failed", url: null, relay: "wss://tend-relay.fly.dev/hosts", detail: "closed" },
+        })}
+      />,
+    )
+    await waitFor(() =>
+      expect(sentence(neither)).toBe(
+        "Connections are allowed; the local listener is not running and the away link is unavailable.",
+      ),
+    )
+    expect(linkState(neither)).toBe("failed")
+  })
+
+  test("a listener on the loopback address alone reads as running, never as reachable on the local network", async () => {
+    /* The daemon binds its preferred address or 127.0.0.1 and reports
+       `listening` either way; the sentence must not read a listener as a
+       reachable Mac. */
+    const loopback = render(
+      <PhoneSettings
+        gateway={fakeGateway({ ...on, address: "127.0.0.1", url: "http://127.0.0.1:7420", addresses: [] })}
+      />,
+    )
+    await waitFor(() =>
+      expect(sentence(loopback)).toBe(
+        "Connections are allowed; the local listener is running and the away link is connected.",
+      ),
+    )
+    expect(sentence(loopback)).not.toContain("reach")
+    expect(sentence(loopback)).not.toContain("local network")
+    expect(linkState(loopback)).toBe("connected")
+  })
+
+  test("the card stands only while on: off it is absent, on it names itself and shows the code", async () => {
+    const gateway = fakeGateway(off)
+    const view = render(<PhoneSettings gateway={gateway} />)
+    const toggle = (await view.findByRole("switch", { name: "Allow connections" })) as HTMLButtonElement
+    await waitFor(() => expect(toggle.disabled).toBe(false))
+    expect(cardState(view)).toBeNull()
+    expect(view.queryByText("Pairing code")).toBeNull()
+
+    fireEvent.click(toggle)
+    await waitFor(() => expect(cardState(view)).toBe("qr"))
+    expect(view.getByText("Pairing code")).toBeDefined()
+    expect(view.getByText("7KQ4-M2XD")).toBeDefined()
+    expect(view.getByText("Scan the QR with the phone, or type the code on its pairing screen.")).toBeDefined()
+
+    await waitFor(() => expect(toggle.disabled).toBe(false))
+    fireEvent.click(toggle)
+    await waitFor(() => expect(cardState(view)).toBeNull())
+    expect(gateway.spoken).toEqual(["status", "configure:true", "configure:false"])
+    expect(sentence(view)).toBe("Turn on to let paired phones reach this Mac and to make a pairing code.")
+  })
+
+  test("on without a code: the card says there is none, offers New code, and never calls it expired", async () => {
+    const gateway = fakeGateway({ ...on, code: null })
+    const view = render(<PhoneSettings gateway={gateway} />)
+    const newCode = await view.findByRole("button", { name: "New code" })
+    expect(cardState(view)).toBe("absent")
+    expect(view.getByText("There is no pairing code right now.")).toBeDefined()
+    expect(view.container.querySelector("[data-pairing-code]")).toBeNull()
+    expect(view.queryByRole("img", { name: "Pairing QR" })).toBeNull()
+    expect(view.container.textContent?.toLowerCase()).not.toContain("expired")
+    expect(linkState(view)).toBe("connected")
+
+    fireEvent.click(newCode)
+    await view.findByText("AAAA-BBBB")
+    expect(cardState(view)).toBe("qr")
+    expect(view.getByRole("img", { name: "Pairing QR" })).toBeDefined()
+    expect(gateway.spoken).toEqual(["status", "pair"])
+  })
+
+  test("a code without a QR says why and still takes New code", async () => {
+    const gateway = fakeGateway(connecting)
+    const view = render(<PhoneSettings gateway={gateway} />)
+    await view.findByText("7KQ4-M2XD")
+    expect(cardState(view)).toBe("manual")
+    expect(view.getByText("Type the code on the phone; the QR needs a connected away link.")).toBeDefined()
+    expect(view.queryByRole("img", { name: "Pairing QR" })).toBeNull()
+
+    fireEvent.click(view.getByRole("button", { name: "New code" }))
+    await view.findByText("AAAA-BBBB")
+    expect(cardState(view)).toBe("qr")
+    expect(view.queryByText("Type the code on the phone; the QR needs a connected away link.")).toBeNull()
+    expect(view.getByRole("img", { name: "Pairing QR" })).toBeDefined()
+    expect(gateway.spoken).toEqual(["status", "pair"])
+  })
+
+  test("while New code is pending the presses hold but the switch stays free (only its own flip holds it); a refusal is said and the old code stands", async () => {
+    let refuse: ((reason: Error) => void) | undefined
+    const gateway: TendGatewayPort = {
+      status: async () => on,
+      configure: async () => on,
+      pair: () =>
+        new Promise((_, reject) => {
+          refuse = reject
+        }),
+      revoke: async () => on,
+      relay: async () => on,
+      rekey: async () => on,
+    }
+    const view = render(<PhoneSettings gateway={gateway} />)
+    const newCode = (await view.findByRole("button", { name: "New code" })) as HTMLButtonElement
+    fireEvent.click(newCode)
+    await waitFor(() => expect(newCode.disabled).toBe(true))
+    /* Busy "other" holds only the presses; the switch wears its loader for
+       its own flip alone, so it stays free here. */
+    expect((view.getByRole("switch", { name: "Allow connections" }) as HTMLButtonElement).disabled).toBe(false)
+    expect(view.queryByRole("alert")).toBeNull()
+
+    await act(async () => {
+      refuse?.(new Error("The daemon refused a new code."))
+      await Promise.resolve()
+    })
+    await view.findByRole("alert")
+    expect(view.getByRole("alert").textContent).toBe("The daemon refused a new code.")
+    await waitFor(() => expect(newCode.disabled).toBe(false))
+    expect((view.getByRole("switch", { name: "Allow connections" }) as HTMLButtonElement).disabled).toBe(false)
+    expect(view.getByText("7KQ4-M2XD")).toBeDefined()
+    expect(cardState(view)).toBe("qr")
+  })
+})

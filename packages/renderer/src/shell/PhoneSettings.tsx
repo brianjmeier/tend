@@ -1,17 +1,17 @@
 /**
  * Settings → Phone (h6; mobile §2, the away link 2026-08-30): the desktop's
- * hand on the daemon's phone gateway. One switch, one line for the link the
- * phone reaches this Mac through, the pairing code beside its QR, and the
- * devices that hold a credential — each with its Revoke behind one confirm
- * (h8). Beneath them the two settings a person has here: which relay to
- * dial, and a new seal key. Every verb answers the whole status, so the
- * section is only ever a redraw of what the daemon last said. Kit pieces
- * and utilities; not drawn (ledger 31).
+ * hand on the daemon's phone gateway. One switch with its state word beside
+ * it and one sentence under it (TDA-19), the pairing code beside its QR,
+ * and the devices that hold a credential — each with its Revoke behind one
+ * confirm (h8). Beneath them the two settings a person has here: which
+ * relay to dial, and a new seal key. Every verb answers the whole status,
+ * so the section is only ever a redraw of what the daemon last said. Kit
+ * pieces and utilities; not drawn (ledger 31).
  */
 
 import qrcode from "qrcode-generator"
 import { pairingScanner } from "../platform/pairing-scanner"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 
 import type { TendGatewayDevice, TendGatewayPort, TendGatewayStatus, TendHomeLink } from "../../../protocol/src/client"
 import { Banner, Chip, Confirm, Press, StateDot, type LifeState } from "../../../kit/src/index"
@@ -71,7 +71,8 @@ export const heldFor = (since: string, now: number): string => {
   return `${Math.floor(hours / 24)}d`
 }
 
-/** The one line for the link: a dot for its state and the fact beside it. */
+/** The one line for the link: a dot for its state and the fact beside it.
+ *  Allowed with no link at all says so, rather than borrowing "off". */
 export function LinkLine({
   link,
   enabled,
@@ -91,13 +92,40 @@ export function LinkLine({
         ? "connecting"
         : state === "failed"
           ? "away link unavailable"
-          : "off"
+          : enabled && link === null
+            ? "no away link"
+            : "off"
   return (
     <span className="inline-flex items-center gap-2 font-mono text-fact text-muted" data-link-state={state}>
       <StateDot state={dot} size={6} />
       {word}
     </span>
   )
+}
+
+/** The one sentence under the switch (TDA-19): what the daemon answered
+ *  and nothing more — `enabled` is the permission, `listening` whether the
+ *  local listener is running (it may be bound to loopback alone, so this
+ *  never says whether phones can reach this Mac), `away` a link with a
+ *  state of its own. Before the first answer it says that it is waiting. */
+function switchSentence(status: TendGatewayStatus | null, issue: string | null): string {
+  if (status === null) {
+    return issue === null
+      ? "Reading whether connections are allowed…"
+      : "Connection status is unavailable."
+  }
+  if (!status.enabled) return "Turn on to let paired phones reach this Mac and to make a pairing code."
+  const awayClause =
+    status.away === null
+      ? "there is no away link"
+      : status.away.state === "connected"
+        ? "the away link is connected"
+        : status.away.state === "connecting"
+          ? "the away link is still connecting"
+          : status.away.state === "failed"
+            ? "the away link is unavailable"
+            : "the away link is off"
+  return `Connections are allowed; the local listener is ${status.listening ? "running" : "not running"} and ${awayClause}.`
 }
 
 /** Every paired phone pinned the key: the sentence asked before a new one. */
@@ -156,6 +184,8 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
   const [askingNewKey, setAskingNewKey] = useState(false)
   const statusTicket = useRef(0)
   const scan = pairingScanner()
+  /** The sentence under the switch, which the section is described by. */
+  const sentenceId = useId()
 
   /* The one read: answers the status, and its refusal only when asked to
      (the opening read prints it; the quiet re-reads do not). The `alive`
@@ -224,10 +254,20 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
     run("other", () => gateway.relay(typed.length === 0 ? null : typed))
   }
 
+  /* The first read is still out: the switch wears its leaf and the state
+     word says so, rather than drawing an "off" nobody has confirmed. */
+  const reading = status === null && issue === null
+
   return (
     /* The form autosaves on every blur; the presses in here move focus
-       without changing a setting, so their blur stops at this edge. */
-    <section aria-label="Connections" className="grid gap-3" onBlur={(event) => event.stopPropagation()}>
+       without changing a setting, so their blur stops at this edge.
+       TDA-19: the block reads at a measure, not across the pane. */
+    <section
+      aria-label="Connections"
+      aria-describedby={sentenceId}
+      className="grid max-w-[560px] gap-3"
+      onBlur={(event) => event.stopPropagation()}
+    >
       {scan === undefined ? null : <div className="grid gap-1">
         <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => {
           setBusy("other")
@@ -236,35 +276,62 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
         }}>Scan pairing code</Press>
         <span className="text-note text-muted">Connect this device to another Tend.</span>
       </div>}
-      <div className="flex items-center justify-between gap-4">
-        <Switch
-          label="Allow connections"
-          on={status?.enabled ?? false}
-          busy={busy === "switch"}
-          onFlip={status === null ? undefined : (on) => run("switch", () => gateway.configure(on))}
-        />
-        <LinkLine link={status?.away ?? null} enabled={enabled} />
-      </div>
-      {status?.enabled === true && status.code === null ? (
-        <div>
-          <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => run("other", () => gateway.pair())}>
-            New code
-          </Press>
-        </div>
-      ) : null}
-      {status?.enabled === true && status.code !== null ? (
-        <div className="flex items-start gap-4">
-          {status.code.url === null ? null : <PairingQr text={status.code.url} />}
-          <div className="grid content-start gap-2">
-            <span className="font-mono text-[22px] tracking-[0.14em] text-ink" data-pairing-code>
-              {status.code.code}
+      <div className="grid gap-1">
+        <div className="flex flex-wrap items-center gap-3">
+          <Switch
+            label="Allow connections"
+            labelClassName="font-sans text-ui text-ink"
+            on={status?.enabled ?? false}
+            busy={busy === "switch" || reading}
+            onFlip={status === null ? undefined : (on) => run("switch", () => gateway.configure(on))}
+          />
+          {status === null ? (
+            <span className="font-mono text-fact text-muted" data-gateway-read={reading ? "pending" : "failed"}>
+              {reading ? "reading…" : "unknown"}
             </span>
-            <div>
-              <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => run("other", () => gateway.pair())}>
-                New code
-              </Press>
+          ) : (
+            <LinkLine link={status.away} enabled={enabled} />
+          )}
+        </div>
+        <p id={sentenceId} className="m-0 text-note text-muted">
+          {switchSentence(status, issue)}
+        </p>
+      </div>
+      {status?.enabled === true ? (
+        <div
+          className="grid gap-2 rounded-card border border-line bg-card p-3 shadow-card"
+          data-pairing-card={status.code === null ? "absent" : status.code.url === null ? "manual" : "qr"}
+        >
+          <span className="text-eyebrow uppercase text-muted">Pairing code</span>
+          {status.code === null ? (
+            <>
+              <span className="text-note text-muted">There is no pairing code right now.</span>
+              <div>
+                <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => run("other", () => gateway.pair())}>
+                  New code
+                </Press>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-start gap-4">
+              {status.code.url === null ? null : <PairingQr text={status.code.url} />}
+              <div className="grid content-start gap-2">
+                <span className="font-mono text-[22px] tracking-[0.14em] text-ink" data-pairing-code>
+                  {status.code.code}
+                </span>
+                <span className="text-note text-muted">
+                  {status.code.url === null
+                    ? "Type the code on the phone; the QR needs a connected away link."
+                    : "Scan the QR with the phone, or type the code on its pairing screen."}
+                </span>
+                <div>
+                  <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => run("other", () => gateway.pair())}>
+                    New code
+                  </Press>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       ) : null}
       {status !== null && status.devices.length > 0 ? (

@@ -204,4 +204,38 @@ describe("the kit's switch", () => {
     expect((control as HTMLButtonElement).disabled).toBe(true)
     expect(control.querySelector("[data-loader] svg")).not.toBeNull()
   })
+
+  test("wears the mono fact on its word by default, and a caller's voice when given one", () => {
+    const plain = render(<Switch label="Reviewing" on onFlip={() => {}} />)
+    expect(plain.getByText("Reviewing").className).toBe("type-mono-fact text-muted")
+    cleanup()
+
+    const flips: boolean[] = []
+    const view = render(
+      <Switch label="Allow connections" labelClassName="font-sans text-ui text-ink" on={false} onFlip={(on) => flips.push(on)} />,
+    )
+    const word = view.getByText("Allow connections")
+    expect(word.className).toBe("font-sans text-ui text-ink")
+    /* The voice is the word's alone: the control keeps its name, sits in
+       the same label, and still flips. */
+    const control = view.getByRole("switch", { name: "Allow connections" })
+    expect(word.closest("label")?.contains(control)).toBe(true)
+    expect(control.getAttribute("aria-checked")).toBe("false")
+    control.click()
+    expect(flips).toEqual([true])
+  })
+
+  test("a styled word changes nothing about busy or inert", () => {
+    const busy = render(<Switch label="Allow connections" labelClassName="font-sans text-ui" on busy onFlip={() => {}} />)
+    const held = busy.getByRole("switch", { name: "Allow connections" })
+    expect(held.getAttribute("aria-busy")).toBe("true")
+    expect((held as HTMLButtonElement).disabled).toBe(true)
+    expect(held.querySelector("[data-loader] svg")).not.toBeNull()
+    cleanup()
+
+    const inert = render(<Switch label="Allow connections" labelClassName="font-sans text-ui" on={false} />)
+    const still = inert.getByRole("switch", { name: "Allow connections" })
+    expect(still.getAttribute("aria-checked")).toBe("false")
+    expect((still as HTMLButtonElement).disabled).toBe(true)
+  })
 })
