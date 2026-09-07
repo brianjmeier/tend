@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import { startContextHosting, type ContextHost } from "../../apps/daemon/src/contexts/context-hosting"
+import { createContextLoadService } from "../../apps/daemon/src/contexts/context-load"
 import {
   createConversationHost,
   type ConversationHost,
@@ -93,6 +94,7 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
     })
     await conversations.bootReconcile()
     sessions.wireConversations(conversations)
+    let loads!: ReturnType<typeof createContextLoadService>
     const host = startContextHosting({
       runtime,
       contextsRoot: world.contextsRoot,
@@ -100,15 +102,20 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
       writer,
       pollIntervalMs: 0,
       sessions,
+      loadContext: (contextId, input, lease) => loads.load({ kind: "context", contextId }, input, lease),
     })
     runtime.own(() => host.stop())
     sessions.wireHosting(host)
+    loads = createContextLoadService({ runtime, stateDirectory: world.stateDirectory, contextsRoot: world.contextsRoot, hosting: host })
+    await loads.restoreReservations()
+    await host.reconcileBeforeServing()
     const server = await world.dependencies.startServer({
       scope: runtime.scope("services"),
       socketPath: world.socketPath,
       writer,
       procedures: buildProcedures({
         sessions,
+        loadContext: input => loads.load({ kind: "user" }, input),
         machineFiles,
         drawContext: (contextId, view) => host.drawContext(contextId, view),
         actionTools: (audience) => host.actionTools(audience),
