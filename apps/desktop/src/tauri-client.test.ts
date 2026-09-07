@@ -15,6 +15,7 @@ import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
 import { WIRE_LINE_BOUND } from "../../../packages/protocol/src/wire-lines"
 import type { TendAttachmentEvent, TendChatStreamLine, TendClientState, TendSettings } from "../../../packages/protocol/src/client"
 import {
+  callProcedure,
   createTauriTendClient,
   LOCAL_BUILD_SKEW_ISSUE,
   type NativeAttachmentChannel,
@@ -241,6 +242,7 @@ const createHarness = (options: HarnessOptions = {}) => {
 
   return {
     client,
+    invoke,
     calls,
     streams,
     attachmentChannels,
@@ -1384,5 +1386,275 @@ describe("explicit reload", () => {
       fingerprint: "ready456",
       revision: 40,
     })
+  })
+})
+
+describe("the explicit diagnostic carrier", () => {
+  /* Synthetic parents establish transport behaviour only: no production
+     caller in the adapter supplies one, and the fake bridge proves nothing
+     about native framing, authority or persistence. The shared decoder's
+     own corpus lives with the decoder; these are representative forms. */
+  const PARENT_A = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+  const PARENT_B = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00"
+  const parentOf = (traceparent: string) => ({ schemaVersion: 1, traceparent })
+  const body = { id: "sess-15", title: "PR #15 — rebased" }
+  const answered = { ok: true }
+
+  interface BridgeRequest {
+    readonly method?: string
+    readonly path: string
+    readonly body?: number[]
+    readonly diagnostics?: unknown
+  }
+
+  const bridgeRequests = (world: ReturnType<typeof createHarness>) =>
+    world.calls
+      .filter((call) => call.command === "native_daemon_request")
+      .map((call) => (call.args as { request: BridgeRequest }).request)
+
+  const bodyOf = (request: BridgeRequest): unknown =>
+    JSON.parse(new TextDecoder().decode(Uint8Array.from(request.body ?? [])))
+
+  test("a supplied parent rides as the outer request's own member, and the body is byte-identical without one", async () => {
+    const world = createHarness({
+      daemonRequest: () => ({ status: 200, body: answered }),
+    })
+
+    await expect(
+      callProcedure(world.invoke, "sessions.rename", body, parentOf(PARENT_A)),
+    ).resolves.toEqual(answered)
+    await expect(
+      callProcedure(world.invoke, "sessions.rename", body),
+    ).resolves.toEqual(answered)
+
+    const [carried, bare] = bridgeRequests(world)
+    expect(Object.keys(carried!)).toEqual(["method", "path", "body", "diagnostics"])
+    expect(carried!.method).toBe("POST")
+    expect(carried!.path).toBe("/v1/rpc/sessions.rename")
+    expect(carried!.diagnostics).toEqual({ schemaVersion: 1, traceparent: PARENT_A })
+    expect(bodyOf(carried!)).toEqual(body)
+    expect(Object.keys(bare!)).toEqual(["method", "path", "body"])
+    expect(bare!.body).toEqual(carried!.body)
+  })
+
+  test("absent, malformed, unsupported and oversized parents are omitted, never refused", async () => {
+    const cases: Array<{ label: string; diagnostics: unknown }> = [
+      { label: "no parent at all", diagnostics: undefined },
+      { label: "a bare traceparent string", diagnostics: PARENT_A },
+      { label: "a missing schema version", diagnostics: { traceparent: PARENT_A } },
+      {
+        label: "an unpromised key",
+        diagnostics: { ...parentOf(PARENT_A), sampled: true },
+      },
+      {
+        label: "an unsupported schema version",
+        diagnostics: { schemaVersion: 2, traceparent: PARENT_A },
+      },
+      {
+        label: "an all-zero trace id",
+        diagnostics: parentOf(`00-${"0".repeat(32)}-00f067aa0ba902b7-01`),
+      },
+      {
+        label: "an over-budget parent",
+        diagnostics: parentOf(`${PARENT_A}${"0".repeat(256)}`),
+      },
+    ]
+    const world = createHarness({
+      daemonRequest: () => ({ status: 200, body: answered }),
+    })
+
+    for (const { diagnostics } of cases) {
+      await expect(
+        callProcedure(world.invoke, "sessions.rename", body, diagnostics),
+      ).resolves.toEqual(answered)
+    }
+
+    const requests = bridgeRequests(world)
+    expect(requests).toHaveLength(cases.length)
+    for (const [index, request] of requests.entries()) {
+      expect({ label: cases[index]!.label, keys: Object.keys(request) }).toEqual({
+        label: cases[index]!.label,
+        keys: ["method", "path", "body"],
+      })
+      expect(bodyOf(request)).toEqual(body)
+    }
+  })
+
+  test("a parent whose accessor or proxy throws is isolated: the call proceeds without it", async () => {
+    const world = createHarness({
+      daemonRequest: () => ({ status: 200, body: answered }),
+    })
+    const throwingAccessor = {
+      schemaVersion: 1,
+      get traceparent(): string {
+        throw new Error("the parent could not be read")
+      },
+    }
+    const throwingProxy = new Proxy(parentOf(PARENT_A), {
+      ownKeys: () => {
+        throw new Error("the parent refused enumeration")
+      },
+    })
+
+    await expect(
+      callProcedure(world.invoke, "sessions.rename", body, throwingAccessor),
+    ).resolves.toEqual(answered)
+    await expect(
+      callProcedure(world.invoke, "sessions.rename", body, throwingProxy),
+    ).resolves.toEqual(answered)
+
+    const requests = bridgeRequests(world)
+    expect(requests).toHaveLength(2)
+    for (const request of requests) {
+      expect(Object.keys(request)).toEqual(["method", "path", "body"])
+      expect(bodyOf(request)).toEqual(body)
+    }
+  })
+
+  test("what rides is a fresh closed copy: the caller's object is neither kept nor changed", async () => {
+    const world = createHarness({
+      daemonRequest: () => ({ status: 200, body: answered }),
+    })
+    const supplied: { schemaVersion: number; traceparent: string } =
+      parentOf(PARENT_A)
+
+    await callProcedure(world.invoke, "sessions.rename", body, supplied)
+
+    const carried = bridgeRequests(world)[0]!.diagnostics as Record<string, unknown>
+    expect(carried).not.toBe(supplied)
+    expect(Object.keys(carried)).toEqual(["schemaVersion", "traceparent"])
+    expect(supplied).toEqual({ schemaVersion: 1, traceparent: PARENT_A })
+    supplied.traceparent = PARENT_B
+    expect(carried).toEqual({ schemaVersion: 1, traceparent: PARENT_A })
+  })
+
+  test("two parents in flight at once each stay with their own request and answer", async () => {
+    const pending: Array<(answer: { status: number; body?: unknown }) => void> = []
+    const world = createHarness({
+      daemonRequest: () =>
+        new Promise<{ status: number; body?: unknown }>((resolve) => {
+          pending.push(resolve)
+        }),
+    })
+
+    const left = callProcedure(
+      world.invoke,
+      "sessions.rename",
+      { id: "sess-left" },
+      parentOf(PARENT_A),
+    )
+    const right = callProcedure(
+      world.invoke,
+      "sessions.rename",
+      { id: "sess-right" },
+      parentOf(PARENT_B),
+    )
+    await settle()
+    expect(pending).toHaveLength(2)
+    pending[1]!({ status: 200, body: { renamed: "sess-right" } })
+    pending[0]!({ status: 200, body: { renamed: "sess-left" } })
+
+    await expect(right).resolves.toEqual({ renamed: "sess-right" })
+    await expect(left).resolves.toEqual({ renamed: "sess-left" })
+    const [first, second] = bridgeRequests(world)
+    expect(bodyOf(first!)).toEqual({ id: "sess-left" })
+    expect(first!.diagnostics).toEqual(parentOf(PARENT_A))
+    expect(bodyOf(second!)).toEqual({ id: "sess-right" })
+    expect(second!.diagnostics).toEqual(parentOf(PARENT_B))
+  })
+
+  test("a later call without a parent, ordinary client verbs, reload and non-unary commands carry none", async () => {
+    const world = await started({
+      daemonRequest: (request) =>
+        request.path === "/v1/rpc/host.reload"
+          ? { status: 200, body: { fingerprint: "ready456", revision: 4 } }
+          : { status: 200, body: {} },
+    })
+
+    await callProcedure(world.invoke, "sessions.rename", body, parentOf(PARENT_A))
+    await callProcedure(world.invoke, "sessions.rename", body)
+    await world.client.sessions.send("sess-15", "use the 3px ring")
+    await world.client.reloadContext("pr-babysitters", "ready456")
+    await settle()
+
+    const requests = bridgeRequests(world)
+    expect(requests.map((request) => request.path)).toEqual([
+      "/v1/rpc/sessions.rename",
+      "/v1/rpc/sessions.rename",
+      "/v1/rpc/sessions.send",
+      "/v1/rpc/host.reload",
+      "/v1/rpc/host.reload",
+    ])
+    expect(requests.map((request) => "diagnostics" in request)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+    ])
+    const otherCommands = world.calls.filter(
+      (call) => call.command !== "native_daemon_request",
+    )
+    expect(otherCommands.map((call) => call.command)).toEqual([
+      "native_bootstrap",
+      "native_board_stream",
+    ])
+    for (const call of otherCommands) {
+      expect(Object.keys(call.args ?? {})).not.toContain("diagnostics")
+    }
+  })
+
+  test("a body that cannot be serialized fails as before and never reaches the bridge", async () => {
+    const world = createHarness()
+    const unreadable = {
+      get id(): string {
+        throw new Error("the body could not be read")
+      },
+    }
+
+    await expect(
+      callProcedure(world.invoke, "sessions.rename", unreadable, parentOf(PARENT_A)),
+    ).rejects.toThrow("the body could not be read")
+    expect(world.calls).toEqual([])
+  })
+
+  test("a refusal keeps the daemon's own sentence and is not retried without the parent", async () => {
+    const world = createHarness({
+      daemonRequest: () => ({
+        status: 400,
+        body: { error: { message: "The session does not exist." } },
+      }),
+    })
+
+    await expect(
+      callProcedure(world.invoke, "sessions.rename", body, parentOf(PARENT_A)),
+    ).rejects.toThrow("The session does not exist.")
+
+    const requests = bridgeRequests(world)
+    expect(requests).toHaveLength(1)
+    expect(requests[0]!.diagnostics).toEqual(parentOf(PARENT_A))
+  })
+
+  test("native ambiguity keeps its sentences and is not retried without the parent", async () => {
+    const malformed = createHarness({
+      daemonRequest: () => ({ status: 200, rawBody: "{" }),
+    })
+    await expect(
+      callProcedure(malformed.invoke, "sessions.rename", body, parentOf(PARENT_A)),
+    ).rejects.toThrow("Tend received an invalid response from its native service.")
+    expect(bridgeRequests(malformed)).toHaveLength(1)
+
+    const unreachableCalls: Array<Record<string, unknown> | undefined> = []
+    const unreachable: NativeInvoke = (_command, args) => {
+      unreachableCalls.push(args)
+      return Promise.reject(new Error("connection refused"))
+    }
+    await expect(
+      callProcedure(unreachable, "sessions.rename", body, parentOf(PARENT_A)),
+    ).rejects.toThrow("Tend’s local service could not be reached. Retry to reconnect.")
+    expect(unreachableCalls).toHaveLength(1)
+    expect(
+      (unreachableCalls[0] as { request: BridgeRequest }).request.diagnostics,
+    ).toEqual(parentOf(PARENT_A))
   })
 })

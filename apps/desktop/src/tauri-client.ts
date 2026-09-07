@@ -20,6 +20,10 @@ import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core"
 
 import { createChatStreamConsumer } from "../../../packages/renderer/src/chat/chat-stream"
 
+import {
+  decodeNativeDiagnosticContext,
+  type DiagnosticContextV1,
+} from "../../../packages/protocol/src/diagnostic-context"
 import { hasExactKeys, isRecord } from "../../../packages/protocol/src/wire-vocabulary"
 import {
   createBoardStreamByteConsumer,
@@ -129,22 +133,50 @@ class AmbiguousProcedureOutcome extends Error {}
 class DefinitiveProcedureRefusal extends Error {}
 
 /**
+ * The optional diagnostic member of one bridge request. Only the shared
+ * decoder's `valid` verdict rides, rebuilt as a fresh closed
+ * `{ schemaVersion: 1, traceparent }` so nothing of the caller's object is
+ * retained or forwarded. Everything else — absent, malformed, an unsupported
+ * version, over budget, or a value whose accessor or proxy throws while the
+ * decoder reads it — is omitted outright: correlation can never fail, delay
+ * or retry the operation it rides with. Native rechecks the member and owns
+ * the header encoding; nothing is encoded here.
+ */
+const acceptedDiagnosticContext = (
+  diagnostics: unknown,
+): DiagnosticContextV1 | undefined => {
+  try {
+    const outcome = decodeNativeDiagnosticContext(diagnostics)
+    return outcome.kind === "valid"
+      ? { schemaVersion: 1, traceparent: outcome.context.traceparent }
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * One request over the shell's unary bridge, its response shape-checked and
  * its bytes decoded to text — the leg every bridge read shares before the
  * caller judges the status. Anything malformed between here and the daemon
- * is named as the native service's problem, not the caller's.
+ * is named as the native service's problem, not the caller's. A parent the
+ * caller supplies explicitly rides as the outer request's own `diagnostics`
+ * member beside the operational request, never inside it.
  */
 const bridgeRequest = async (
   invoke: NativeInvoke,
   request: { method: "GET" | "POST"; path: string; body?: number[] },
+  diagnostics?: unknown,
 ): Promise<{ status: number; text: string }> => {
-  const response = await invoke("native_daemon_request", { request }).catch(
-    () => {
-      throw new AmbiguousProcedureOutcome(
-        "Tend’s local service could not be reached. Retry to reconnect.",
-      )
-    },
-  )
+  const context = acceptedDiagnosticContext(diagnostics)
+  const response = await invoke("native_daemon_request", {
+    request:
+      context === undefined ? request : { ...request, diagnostics: context },
+  }).catch(() => {
+    throw new AmbiguousProcedureOutcome(
+      "Tend’s local service could not be reached. Retry to reconnect.",
+    )
+  })
   if (
     !isRecord(response) ||
     typeof response.status !== "number" ||
@@ -162,18 +194,26 @@ const bridgeRequest = async (
 /**
  * One §7 procedure call over the shell's unary bridge: message in, JSON
  * answer out, a 400's speakable message rethrown as the Error the caller
- * shows.
+ * shows. The optional `diagnostics` parent is this adapter's one internal
+ * entry point for explicit correlation: supplied per invocation by the
+ * caller, never read from ambient state, and omitted by every production
+ * caller in this module.
  */
-const callProcedure = async (
+export const callProcedure = async (
   invoke: NativeInvoke,
   name: string,
   body: Record<string, unknown>,
+  diagnostics?: unknown,
 ): Promise<unknown> => {
-  const { status, text } = await bridgeRequest(invoke, {
-    method: "POST",
-    path: `/v1/rpc/${name}`,
-    body: Array.from(new TextEncoder().encode(JSON.stringify(body))),
-  })
+  const { status, text } = await bridgeRequest(
+    invoke,
+    {
+      method: "POST",
+      path: `/v1/rpc/${name}`,
+      body: Array.from(new TextEncoder().encode(JSON.stringify(body))),
+    },
+    diagnostics,
+  )
   let payload: unknown
   try {
     payload = JSON.parse(text)
