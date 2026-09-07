@@ -219,6 +219,8 @@ export function RegionView({
   addsSessions,
   onPresentationSettled,
   stage = noStage,
+  reloadContexts,
+  applyContextConfiguration,
 }: {
   readonly context: TendBoardContext
   readonly client: Pick<TendClientPort, "fetchViewBundle" | "dispatchAction">
@@ -243,6 +245,8 @@ export function RegionView({
   /** The shell's stage, lent to the view; the region refuses to open a desk
    *  its module does not export. Absent in a harness. */
   readonly stage?: RegionStage
+  readonly reloadContexts?: (contextIds: readonly string[]) => Promise<void>
+  readonly applyContextConfiguration?: (targets: readonly { readonly contextId: string; readonly key: string }[]) => Promise<void>
 }) {
   const href = context.view?.href ?? null
   const [loaded, setLoaded] = useState<{
@@ -398,6 +402,8 @@ export function RegionView({
         ...(addsSessions === undefined ? {} : { addsSessions }),
         ...(stage.intakeRequest === undefined ? {} : { intakeRequest: stage.intakeRequest }),
         ...(stage.consumeIntake === undefined ? {} : { consumeIntake: stage.consumeIntake }),
+        ...(reloadContexts === undefined ? {} : { reloadContexts }),
+        ...(applyContextConfiguration === undefined ? {} : { applyContextConfiguration }),
         /* The shell's one door out, reached module-level; the runtime is
            only how it gets to a kit that may not import it. */
         openExternal: openExternalHref,

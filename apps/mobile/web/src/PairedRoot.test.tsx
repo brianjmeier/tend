@@ -1,0 +1,160 @@
+/**
+ * The phone's real composition, driven end to end with fakes only at the
+ * edges: PairedRoot → usePhoneCredential → the real page client and its
+ * board-stream decoder → TendApp, over a fake `fetch` that plays the
+ * daemon's network arm and a memory credential store. What it proves
+ * (UX-04's empty phone Home): pairing into an empty world keeps the
+ * credential and shows 'No contexts yet'; Add a context… reaches Settings ›
+ * Contexts and ‹ returns Home; the last context leaving keeps the pairing;
+ * only the daemon's own device-unpaired refusal clears it back to the code.
+ */
+
+import "../../../../packages/renderer/test-support/test-dom"
+import { setScreenWidth } from "../../../../packages/renderer/test-support/test-dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { reloadBoardPreferences } from "../../../../packages/renderer/src/boards/board-preferences"
+import { DEVICE_UNPAIRED_CODE, REOPEN_LADDER_MS } from "../../../../packages/renderer/src/client/page-client"
+import {
+  createDeviceCredentialPort,
+  createMemoryKeyVault,
+  type DeviceStore,
+  type StoredDevice,
+} from "../../../../packages/renderer/src/shell/device-credential"
+import type { FetchLike } from "../../../../packages/renderer/src/shell/pairing"
+import { installPairingScanner } from "../../../../packages/renderer/src/platform/pairing-scanner"
+import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { PairedRoot } from "./PairedRoot"
+
+afterEach(() => {
+  cleanup()
+  installPairingScanner()
+  window.localStorage.clear()
+  window.sessionStorage.clear()
+  reloadBoardPreferences()
+  setScreenWidth(1440)
+})
+
+const memoryStore = (): DeviceStore & { readonly held: () => StoredDevice | null } => {
+  let held: StoredDevice | null = null
+  return { held: () => held, read: () => held, write: (device) => { held = device } }
+}
+
+const envelope = (sequence: number) => ({ protocolVersion: 1, daemonInstanceId: "d-1", streamId: "s-1", sequence })
+const snapshotOf = (contexts: readonly { id: string; title: string }[], revision: number) => ({
+  revision,
+  contexts: contexts.map((context) => ({ id: context.id, title: context.title, updatedRevision: revision, draw: null, view: null, pendingVersion: null, sessions: [], frame: null })),
+  machinePins: [],
+})
+
+/** A board stream the test keeps writing into — the arm's live NDJSON. */
+const liveStream = () => {
+  const encoder = new TextEncoder()
+  let controller!: ReadableStreamDefaultController<Uint8Array>
+  let sequence = 0
+  const stream = new ReadableStream<Uint8Array>({ start: (c) => { controller = c } })
+  const line = (payload: object) => controller.enqueue(encoder.encode(`${JSON.stringify({ ...envelope(sequence++), ...payload })}\n`))
+  line({ type: "hello", buildId: TEND_BUILD_ID })
+  line({ type: "status", status: "ready" })
+  return {
+    stream,
+    snapshot: (contexts: readonly { id: string; title: string }[], revision: number) => line({ type: "snapshot", snapshot: snapshotOf(contexts, revision) }),
+    end: () => controller.close(),
+  }
+}
+
+/** The daemon's network arm on plain http: pairing mints a secret, the
+ *  session opens on that secret, the stream is whatever `streams` says. */
+const networkArm = () => {
+  const calls: string[] = []
+  let revoked = false
+  let opened: ReturnType<typeof liveStream> | null = null
+  const fetch: FetchLike = async (path, init) => {
+    calls.push(`${init?.method ?? "GET"} ${path}`)
+    if (path === "/v1/pair") return Response.json({ deviceId: "phone-1", token: "s".repeat(48) })
+    if (revoked) {
+      return new Response(JSON.stringify({ error: { code: DEVICE_UNPAIRED_CODE, message: "This device is not paired with Tend." } }), { status: 401, headers: { "content-type": "application/json" } })
+    }
+    if (path === "/v1/session") return Response.json({ deviceId: "phone-1", expiresAt: new Date(Date.now() + 3_600_000).toISOString() })
+    if (path === "/v1/session/heartbeat") return new Response(null, { status: 204 })
+    if (path === "/v1/board/stream") {
+      opened = liveStream()
+      return new Response(opened.stream)
+    }
+    return new Response("{}", { status: 200 })
+  }
+  return {
+    fetch,
+    calls,
+    /** The open stream — the test writes snapshots into it. */
+    stream: () => {
+      if (opened === null) throw new Error("no stream is open")
+      return opened
+    },
+    /** Revoke the device on the Mac: every authenticated answer is now 401 device-unpaired. */
+    revoke: () => { revoked = true },
+  }
+}
+
+const home = (view: ReturnType<typeof render>) => view.container.querySelector("[data-phone-home]")
+
+test("a phone pairs into an empty world and stays paired: 'No contexts yet', Add a context… to Settings › Contexts and back, the last context leaving, and only revocation clears the credential", async () => {
+  setScreenWidth(390)
+  installPairingScanner()
+  const arm = networkArm()
+  const store = memoryStore()
+  const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store })
+  const view = render(
+    <PairedRoot credential={credential} fetch={arm.fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} />,
+  )
+
+  /* Nothing remembered: the pairing screen; a whole code pairs at once. */
+  const field = await view.findByRole("textbox", { name: "Pairing code" })
+  fireEvent.input(field, { target: { value: "7KQ4-M2XD" } })
+  await waitFor(() => expect(store.held()?.deviceId).toBe("phone-1"))
+
+  /* The daemon authenticates the device and streams a ready, empty world. */
+  await waitFor(() => expect(arm.calls).toContain("GET /v1/board/stream"))
+  await act(async () => {
+    arm.stream().snapshot([], 1)
+  })
+  await waitFor(() => expect(home(view)).not.toBeNull())
+  expect(within(home(view) as HTMLElement).getByText("No contexts yet")).toBeDefined()
+  /* An empty home is not a lost credential. */
+  expect(store.held()?.deviceId).toBe("phone-1")
+  expect(arm.calls).toEqual(expect.arrayContaining(["POST /v1/pair", "POST /v1/session", "GET /v1/board/stream"]))
+
+  /* Add a context… lands on Settings › Contexts, honest about adding; ‹ returns Home. */
+  fireEvent.click(within(home(view) as HTMLElement).getByRole("button", { name: "Add a context…" }))
+  await waitFor(() => expect(view.container.querySelector("[data-settings-section='contexts']")).not.toBeNull())
+  expect((view.getByRole("button", { name: "Add a context…" }) as HTMLButtonElement).disabled).toBe(true)
+  expect(view.getByText(/not available yet/)).toBeDefined()
+  fireEvent.click(within(view.container.querySelector("[data-page-header]") as HTMLElement).getByRole("button", { name: "Back" }))
+  await waitFor(() => expect(home(view)).not.toBeNull())
+
+  /* A context arrives, then leaves again: the pairing rides both. */
+  await act(async () => {
+    arm.stream().snapshot([{ id: "workers", title: "Workers" }], 2)
+  })
+  await waitFor(() => expect(within(home(view) as HTMLElement).queryByText("Workers")).not.toBeNull())
+  await act(async () => {
+    arm.stream().snapshot([], 3)
+  })
+  await waitFor(() => expect(within(home(view) as HTMLElement).queryByText("No contexts yet")).not.toBeNull())
+  expect(store.held()?.deviceId).toBe("phone-1")
+  expect(view.queryByRole("textbox", { name: "Pairing code" })).toBeNull()
+
+  /* The Mac revokes the device: the stream ends, the ladder's first rung
+     reopens it, the arm answers 401 device-unpaired, and the phone forgets
+     the credential and returns to code entry. */
+  arm.revoke()
+  await act(async () => {
+    arm.stream().end()
+  })
+  await waitFor(() => expect(view.queryByRole("textbox", { name: "Pairing code" })).not.toBeNull(), { timeout: REOPEN_LADDER_MS[0]! + 3_000 })
+  expect(store.held()).toBeNull()
+  expect(view.getByText("This device is no longer paired.")).toBeDefined()
+  expect(home(view)).toBeNull()
+})

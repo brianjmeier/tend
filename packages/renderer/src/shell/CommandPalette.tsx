@@ -150,7 +150,7 @@ export function CommandPalette({
   }
   return (
     <div
-      className="absolute inset-0 z-[var(--z-dialog)] bg-dialog-overlay"
+      className="absolute inset-0 z-[var(--z-dialog)] bg-scrim"
       data-palette=""
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose()

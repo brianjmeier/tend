@@ -20,6 +20,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -55,7 +56,9 @@ import {
   Banner,
   Confirm,
   cx,
+  EmptyState,
   FOCUS_RING,
+  Icon,
   IconButton,
   Kbd,
   Menu,
@@ -65,9 +68,9 @@ import {
   Toast,
   type MenuItem,
   type PaneNav,
-  Loader,
 } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
+import { Opening } from "./Opening"
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { linkChipOf } from "../sheet/link-open"
 import type { SheetFacts } from "../boards/Stage"
@@ -104,13 +107,13 @@ import { ContextPage, restingSessionsOf } from "./ContextPage"
 import { splitWord, washRectOf, type DropTarget } from "./drag-target"
 import { escapesOwnedSurface, ownsLetters, shellCommandOf, type ShellCommand } from "./keys"
 import { closingVerbs, contextMenuItems, sessionMenuItems } from "./menus"
-import { paletteSections, type PaletteEntry } from "./palette-index"
+import { DOCS_HREF, paletteSections, type PaletteEntry } from "./palette-index"
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { goalOfName, shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
 import { back as historyBack, backTarget, EMPTY_HISTORY, forward as historyForward, forwardTarget, visit as historyVisit } from "./history"
 import { SessionPane } from "./SessionPane"
-import { SettingsPage, settingsSectionLabel } from "./SettingsPage"
+import { SettingsPage, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
 import { Sidebar } from "./Sidebar"
 import { stripInsetOf, windowInsetOf } from "./window-chrome"
 import { PHONE_SIDEBAR_ROW_BUDGET, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
@@ -209,6 +212,35 @@ const speakable = (error: unknown): string =>
 
 const nonce = (): string => Math.random().toString(36).slice(2, 8)
 
+/** The docs: the shell's door out when one is installed, the browser's own
+ *  window otherwise (the harness). */
+const openDocs = (): void => {
+  if (!openExternalHref(DOCS_HREF)) window.open(DOCS_HREF, "_blank", "noopener,noreferrer")
+}
+
+/** The resting stage's 'Open a context ⌄' is a menu button — the kit's quiet
+ *  press look (primitives: quiet · md / touch), on a button that carries
+ *  what `Press` cannot: the popup semantics and the dismiss hook's trigger
+ *  mark, so the press that opens it also closes it. */
+const MENU_PRESS = "inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border border-line-strong bg-surface font-medium text-ink shadow-card hover:bg-hover"
+const MENU_PRESS_SIZE: Readonly<Record<"md" | "touch", string>> = {
+  md: "h-7 rounded-press px-[10px] text-ui",
+  touch: "h-9 rounded-card px-[14px] text-[14px]",
+}
+
+/** ↑ ↓ Home End walk a menu's items by focus; the rest of the keys are the
+ *  items' own (↵ / Space press the focused one). */
+const stepMenuFocus = (event: ReactKeyboardEvent<HTMLElement>): void => {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") return
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>("[role='menuitem']")]
+  if (items.length === 0) return
+  event.preventDefault()
+  const at = items.indexOf(document.activeElement as HTMLElement)
+  const next =
+    event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (at + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length
+  items[next]?.focus()
+}
+
 /** A page stays beside what opens from it; a session, desk or empty pane
  *  gives its place up (h2, ledger 26). */
 const keepsPlace = (activeId: string): boolean => {
@@ -288,6 +320,8 @@ export function Shell({
   /* Key hints on the tool strip only with a hardware keyboard (h4): a
      coarse pointer (touch) says none. */
   const hardwareKeys = typeof window === "undefined" || typeof window.matchMedia !== "function" ? true : !window.matchMedia("(pointer: coarse)").matches
+  /* A finger gets the 36px press (page 5 ppress); a pointer the 28px. */
+  const pressSize = hardwareKeys ? "md" : "touch"
   /* The lights overflow a folded rail: the first strip and the stage's
      banner open with a gutter (ledger 128). */
   const stripInset = fixed === undefined ? stripInsetOf(typeof document === "undefined" ? undefined : document.documentElement.dataset.shell, preferences.railFolded === true) : 0
@@ -453,11 +487,27 @@ export function Shell({
     readonly tabId: string
     readonly at: { readonly x: number; readonly y: number }
   } | null>(null)
-  const [addMenu, setAddMenu] = useState(false)
+  /* The resting stage's 'Open a context ⌄' (TDA-04): the existing contexts. */
+  const [openMenu, setOpenMenu] = useState(false)
+  const openTrigger = useRef<HTMLButtonElement | null>(null)
+  /* Focus follows the menu: its first item when it opens; the trigger back
+     when it closes with focus dropped (Esc, an outside press) — never when
+     a pick moved focus into the page it opened. */
+  const openMenuWas = useRef(false)
+  useEffect(() => {
+    if (openMenu) {
+      floating.current?.querySelector<HTMLElement>("[role='menuitem']")?.focus()
+    } else if (openMenuWas.current) {
+      const trigger = openTrigger.current
+      if (trigger !== null && (document.activeElement === null || document.activeElement === document.body)) trigger.focus()
+    }
+    openMenuWas.current = openMenu
+  }, [openMenu])
   /* An inbox row held under a finger (g-q4 a): its verbs as a sheet. */
   const [inboxMenu, setInboxMenu] = useState<{ readonly item: TendInboxItem; readonly at: { readonly x: number; readonly y: number } } | null>(null)
-  /* The section Settings opens on (the sidebar's machines press). */
-  const [settingsSection, setSettingsSection] = useState<"machines" | null>(null)
+  /* The section Settings opens on (the sidebar's machines press; ⌘K's
+     'Add a context…' lands on Contexts). */
+  const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null)
   /* Shells whose attachment failed (G8, ledger 247). */
   const [lostTerminals, setLostTerminals] = useState<ReadonlySet<string>>(new Set())
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
@@ -494,11 +544,11 @@ export function Shell({
     setRowMenu(null)
     setPaneMenuPath(null)
     setTabMenu(null)
-    setAddMenu(false)
+    setOpenMenu(false)
     setInboxMenu(null)
   }, [])
   useDismiss(
-    sectionMenu !== null || rowMenu !== null || paneMenuPath !== null || tabMenu !== null || addMenu || inboxMenu !== null,
+    sectionMenu !== null || rowMenu !== null || paneMenuPath !== null || tabMenu !== null || openMenu || inboxMenu !== null,
     insideFloating,
     closeMenus,
   )
@@ -688,6 +738,7 @@ export function Shell({
   }, [phone])
   /* Home restores the SAVED layout (ledger 25 c / 51 b: never derived from
      the contexts' order); with none saved, one empty pane. */
+  const homeSaved = preferences.workspace?.home !== undefined
   const goHome = () => {
     const saved = preferences.workspace?.home
     const next: WorkspaceTree = saved === undefined ? { kind: "tile", tabs: [emptyTab(nonce())], active: emptyTab(nonce()) } : saved
@@ -829,11 +880,19 @@ export function Shell({
     }
   }
 
+  /* Settings, opened on one section: a pane remounts the page there; the
+     phone's section is a tab of its own (ledger 252). */
+  const openSettingsAt = (section: SettingsSection, at?: readonly number[]) => {
+    setSettingsSection(section)
+    openTab(phone ? settingsTab(section) : SETTINGS_TAB, "replace", at)
+  }
+
   /* ————— ⌘K ————— */
   const panes = tree === null ? [] : tilePaths(tree).map((path) => ({ path, label: tabFacts(tileAtPath(tree, path)?.active ?? "").label }))
   const paletteAt = palette?.here ?? focusedPath
   const focusedIndex = paletteAt === null ? 0 : Math.max(0, panes.findIndex((pane) => isPath(pane.path, paletteAt)))
   const pendingIds = contexts.filter((context) => context.pendingVersion !== null).map((context) => context.id)
+  const paletteWorld = { contexts, panes, focused: focusedIndex, pending: pendingIds.length, homeSaved }
   const runPalette = (entry: PaletteEntry, beside: boolean) => {
     /* A pane's + scopes the palette to that pane: every verb acts there. */
     const here = palette?.here
@@ -869,7 +928,12 @@ export function Shell({
         return
       }
       case "add-context":
-        openTab(SETTINGS_TAB, "replace", here)
+        /* Where adding happens — and where the page says what is and is
+           not available yet (TDA-04 / TDA-18). */
+        openSettingsAt("contexts", here)
+        return
+      case "docs":
+        openDocs()
         return
       case "reload":
         onReload(pendingIds)
@@ -1190,7 +1254,7 @@ export function Shell({
           <HomePage
             /* One pane on this screen: no split or move-to-pane rows. */
             sectionsOf={(query) =>
-              paletteSections(query, { contexts, panes, focused: focusedIndex, pending: pendingIds.length }).map((section) =>
+              paletteSections(query, paletteWorld).map((section) =>
                 onePane ? { ...section, rows: section.rows.filter((row) => row.run.kind !== "split" && row.run.kind !== "move-to-pane") } : section,
               )
             }
@@ -1209,9 +1273,13 @@ export function Shell({
             {...(phone ? { section: tabRef.section ?? null, onSection: (section) => openTab(section === null ? SETTINGS_TAB : settingsTab(section), "replace", path) } : {})}
             client={client}
             settings={state.settings}
+            contexts={contexts}
             pins={snapshot?.machinePins ?? []}
+            reloading={reloading}
             releasing={releasing}
+            onReload={(contextId) => onReload([contextId])}
             onRelease={(contextId) => void onRelease(contextId).catch(refuse)}
+            onOpenContext={(contextId) => openTab(pageTab(contextId), "replace", path)}
             {...(directorySuggestions === undefined ? {} : { directorySuggestions })}
             {...barOf(nav)}
             {...(settingsSection === null ? {} : { initialSection: settingsSection })}
@@ -1347,10 +1415,9 @@ export function Shell({
       setSettingsSection(null)
       openTab(SETTINGS_TAB)
     },
-    onMachines: () => {
-      setSettingsSection("machines")
-      openTab(phone ? settingsTab("machines") : SETTINGS_TAB)
-    },
+    onMachines: () => openSettingsAt("machines"),
+    /* The phone's empty Home (TDA-04): where adding is explained. */
+    onAddContext: () => openSettingsAt("contexts"),
     onRow: openRow,
     onRowMenu: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => {
       event.preventDefault()
@@ -1373,7 +1440,13 @@ export function Shell({
         else next.delete(contextId)
         return next
       }),
-    onAdd: (contextId: string) => openTab(pageTab(contextId)),
+    /* The section's + says 'Add to <context>' (ledger 177): the page opens
+       WITH its intake, the same road ⌘K's primary action takes — a press
+       that only opened the page said add and did open (TDA-04's family). */
+    onAdd: (contextId: string) => {
+      openTab(pageTab(contextId))
+      requestIntake(contextId)
+    },
     onOpenPage: (contextId: string) => openTab(pageTab(contextId)),
     onSectionMore: (contextId: string, anchor: HTMLElement) => {
       const opening = sectionMenu?.contextId !== contextId
@@ -1581,6 +1654,11 @@ export function Shell({
 
   const floatingMenu = floatingMenuOf()
   const floatingAt = sectionMenu?.at ?? rowMenu?.at ?? tabMenu?.at ?? inboxMenu?.at ?? null
+  /* No board yet and still connecting: the full-page wait (UX-10, TDA-27).
+     On the phone's Home it stands in for the sidebar-as-Home, so the first
+     connect is never an empty Home. */
+  const opening = snapshot === undefined && state.status === "connecting"
+  const phoneOpening = phone && atHome && opening
 
   return (
     <div
@@ -1602,6 +1680,9 @@ export function Shell({
           folded={!onePane && (preferences.railFolded === true || (screen.compact && sessionPaneOpen))}
           phone={phone}
           slideOver={slideOver}
+          /* The phone's first connect: the Home's bar with the wait under
+             it (Loaders row 02), never an empty Home and never a second bar. */
+          opening={phoneOpening}
           machines={machines}
           {...(unread === 0 ? {} : { inbox: unread })}
           openMenu={sectionMenu?.contextId ?? null}
@@ -1609,7 +1690,7 @@ export function Shell({
         />
       )}
       {slideOver && sidebarOpen ? (
-        <div data-scrim="" aria-hidden="true" className="fixed inset-0 z-[calc(var(--z-menu)-1)] bg-dialog-overlay" onPointerDown={() => setSidebarOpen(false)} />
+        <div data-scrim="" aria-hidden="true" className="fixed inset-0 z-[calc(var(--z-menu)-1)] bg-scrim" onPointerDown={() => setSidebarOpen(false)} />
       ) : null}
       {slideOver && !sidebarOpen ? (
         /* The slide-over's handle (T3): top-left, over the header's inset;
@@ -1634,46 +1715,84 @@ export function Shell({
           onPointerDownCapture={swallow}
         >
         {snapshot === undefined ? (
-          /* No board yet: a status word while connecting; the banner alone
-             once the daemon is lost (h8 — never a centred sentence). */
-          <div className="flex flex-1 items-center justify-center gap-3 text-row-title text-muted" role={state.status === "connecting" ? "status" : undefined}>
-            {state.status === "connecting" ? (
-              <>
-                <Loader size="lg" quiet />
-                Opening Tend…
-              </>
-            ) : null}
-          </div>
+          /* The banner alone once the daemon is lost (h8 — never a centred
+             sentence). */
+          opening ? <Opening /> : <div className="flex-1" />
         ) : tree === null ? (
-          <div className="relative flex flex-1 flex-col items-center justify-center gap-3">
-            <Press kind="primary" icon="plus" onClick={() => setAddMenu((open) => !open)}>
-              Add a context
-            </Press>
-            {addMenu ? (
-              <div ref={floating} className="absolute top-1/2 mt-5">
-                <Menu
-                  items={
-                    contexts.length === 0
-                      ? [{ label: "No contexts yet", disabled: true }]
-                      : contexts.map((context) => ({
+          /* The resting stage (TDA-04, FixEmptyStage): verbs that are true.
+             No contexts: nothing here opens, so the one press goes where
+             adding is explained (Settings › Contexts — it does not add).
+             Otherwise 'Home layout' restores the saved panes and 'Open …'
+             opens an existing context — the one directly, many from a menu.
+             One mono line: the ⌘K hint, or that no Home is saved yet. The
+             docs left for Settings and ⌘K, so nothing is underlined at rest. */
+          contexts.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center" data-resting-stage="empty">
+              <EmptyState
+                icon="leaf"
+                verb={
+                  <Press kind="primary" size={pressSize} icon="plus" onClick={() => openSettingsAt("contexts")}>
+                    Add a context…
+                  </Press>
+                }
+              >
+                No contexts yet
+              </EmptyState>
+            </div>
+          ) : (
+            <div className="relative flex flex-1 flex-col items-center justify-center gap-3" data-resting-stage="contexts">
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Press kind="primary" size={pressSize} icon="home" onClick={goHome}>
+                  Home layout
+                </Press>
+                {/* The open press is the menu's anchor: the list hangs from its
+                    bottom-left edge, the way a section's ⋯ menu does. */}
+                <div className="relative flex">
+                  {contexts.length === 1 ? (
+                    <Press kind="quiet" size={pressSize} onClick={() => openTab(pageTab(contexts[0]!.id))}>
+                      Open {contexts[0]!.title}
+                    </Press>
+                  ) : (
+                    <button
+                      ref={openTrigger}
+                      type="button"
+                      data-menu-trigger=""
+                      aria-haspopup="menu"
+                      aria-expanded={openMenu}
+                      className={cx(MENU_PRESS, MENU_PRESS_SIZE[pressSize], FOCUS_RING)}
+                      onClick={() => setOpenMenu((open) => !open)}
+                      onKeyDown={(event) => {
+                        /* ↓ opens straight into the list; ↵ / Space are the click. */
+                        if (event.key === "ArrowDown") {
+                          event.preventDefault()
+                          setOpenMenu(true)
+                        }
+                      }}
+                    >
+                      Open a context
+                      <Icon name="chevron_d" size={12} />
+                    </button>
+                  )}
+                  {openMenu ? (
+                    <div ref={floating} className="absolute left-0 top-full z-[var(--z-menu)] mt-0.5" onKeyDown={stepMenuFocus}>
+                      <Menu
+                        items={contexts.map((context) => ({
                           label: context.title,
-                          kbd: String(context.sessions.length),
+                          fact: String(context.sessions.length),
                           onSelect: closing(() => openTab(pageTab(context.id))),
-                        }))
-                  }
-                />
+                        }))}
+                      />
+                    </div>
+                  ) : null}
+                </div>
               </div>
-            ) : null}
-            <a
-              href="https://github.com/brianmeier/michiadas/tree/main/tend/docs"
-              className={cx("rounded-chip text-meta text-accent-text hover:underline", FOCUS_RING)}
-              onClick={(event) => {
-                if (openExternalHref(event.currentTarget.href)) event.preventDefault()
-              }}
-            >
-              docs
-            </a>
-          </div>
+              <span className="font-mono text-fact text-muted" data-resting-hint="">
+                {homeSaved
+                  ? hardwareKeys ? "⌘K jumps anywhere" : "Jump to… reaches everything"
+                  : `No Home saved yet · ${hardwareKeys ? "⌘K" : "Jump to…"} › Save layout as Home`}
+              </span>
+            </div>
+          )
         ) : (
           <div className="flex min-h-0 min-w-0 flex-1">
             {/* One pane at a time (h7): the focused tile alone, at its own
@@ -1735,7 +1854,7 @@ export function Shell({
       {palette === null ? null : (
         <CommandPalette
           query={palette.query}
-          sections={paletteSections(palette.query, { contexts, panes, focused: focusedIndex, pending: pendingIds.length })}
+          sections={paletteSections(palette.query, paletteWorld)}
           onQuery={(query) => setPalette({ ...palette, query })}
           onRun={runPalette}
           onClose={() => setPalette(null)}

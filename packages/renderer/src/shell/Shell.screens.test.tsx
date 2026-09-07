@@ -103,6 +103,71 @@ describe("the phone (390px)", () => {
     expect(view.getByRole("combobox", { name: "Jump to" })).toBeDefined()
   })
 
+  test("the phone's Home with no context says so, and its one press lands on Settings › Contexts, which says adding is not available yet (TDA-04)", () => {
+    setScreenWidth(390)
+    const state = world()
+    const view = render(<TendApp client={createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [], machinePins: [] } })} />)
+    const screen = home(view) as HTMLElement
+    expect(screen).not.toBeNull()
+    expect(within(screen).getByText("No contexts yet")).toBeDefined()
+    /* The bar still stands: search, archive, settings. */
+    expect(within(screen).getByRole("button", { name: "Settings" })).toBeDefined()
+    fireEvent.click(within(screen).getByRole("button", { name: "Add a context…" }))
+    expect(home(view)).toBeNull()
+    expect(readBoardPreferences().workspace?.active).toBe("p:settings/contexts")
+    expect((view.getByRole("button", { name: "Add a context…" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(view.getByText(/not available yet/)).toBeDefined()
+    /* ‹ walks back to Home. */
+    fireEvent.click(back(view))
+    expect(home(view)).not.toBeNull()
+  })
+
+  test("the phone's first connect is the Home's bar with the M leaf and one 'Opening Tend…' under it — never an empty Home, never a second bar (UX-10, TDA-26, Loaders row 02)", () => {
+    setScreenWidth(390)
+    const client = createFakeTendClient({ status: "connecting" })
+    const view = render(<TendApp client={client} />)
+    expect(view.getAllByRole("status")).toHaveLength(1)
+    expect(view.getByRole("status").textContent).toBe("Opening Tend…")
+    /* The bar stands (one Home button, one Settings), the Inbox row too, and
+       the wait is a row under them with the M leaf shown at once. */
+    expect(home(view)).not.toBeNull()
+    expect(view.getAllByRole("button", { name: "Home" })).toHaveLength(1)
+    expect(view.getByRole("button", { name: "Inbox" })).toBeDefined()
+    const wait = view.container.querySelector("[data-opening='phone']") as HTMLElement
+    expect(wait).not.toBeNull()
+    expect(wait.querySelector("[data-loader]")?.getAttribute("data-loader")).toBe("md")
+    expect(view.container.querySelector("[data-opening='']")).toBeNull()
+    expect(view.container.querySelector("[data-phone-home-empty]")).toBeNull()
+    client.publish(world())
+    return waitFor(() => {
+      expect(home(view)).not.toBeNull()
+      expect(view.queryByText("Opening Tend…")).toBeNull()
+      expect(view.container.querySelector("[data-opening]")).toBeNull()
+    })
+  })
+
+  test("a sidebar frame row waits with the S leaf in amber beside its word, in its 28px row (Loaders rows 05/16)", () => {
+    setScreenWidth(1440)
+    const provisioning = { ...world(), snapshot: { ...world().snapshot!, contexts: [{ ...context("remote", "Remote"), frame: { kind: "provisioning" as const, detail: "Uploading the Tend daemon to dev-brian…" } }] } }
+    const view = render(<TendApp client={createFakeTendClient(provisioning)} />)
+    const row = view.container.querySelector("[data-sidebar-section='remote'] [role='status']") as HTMLElement
+    expect(row).not.toBeNull()
+    expect(row.className).toContain("h-7")
+    const leaf = row.querySelector("[data-busy] [data-loader]") as HTMLElement
+    expect(leaf.getAttribute("data-loader")).toBe("sm")
+    expect(leaf.parentElement?.className).toContain("text-amber")
+    expect(row.textContent).toContain("Provisioning")
+  })
+
+  test("the desktop's first connect keeps the full-page L wait (Loaders row 01)", () => {
+    setScreenWidth(1440)
+    const client = createFakeTendClient({ status: "connecting" })
+    const view = render(<TendApp client={client} />)
+    expect(view.getAllByRole("status")).toHaveLength(1)
+    const wait = view.container.querySelector("[data-opening='']") as HTMLElement
+    expect(wait.querySelector("[data-loader]")?.getAttribute("data-loader")).toBe("lg")
+  })
+
   test("every open is in place: no split press, one pane, and the pane's ⋯ is a sheet", () => {
     setScreenWidth(390)
     const view = mount()
@@ -246,6 +311,28 @@ describe("the phone's mirrors and budgets (slice 5 review, ledger 243 / 247 / 25
     fireEvent.click(back(view))
     expect(readBoardPreferences().workspace?.active).toBe("p:settings")
     expect(view.container.querySelector("[data-settings-index]")).not.toBeNull()
+  })
+
+  test("the phone's Settings › Contexts lists the contexts with Open, and says adding is not available yet (TDA-18)", () => {
+    setScreenWidth(390)
+    const view = mount()
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    fireEvent.click(view.getByRole("button", { name: /^Contexts/ }))
+    expect(readBoardPreferences().workspace?.active).toBe("p:settings/contexts")
+    expect((view.getByRole("button", { name: "Add a context…" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(view.getByText(/not available yet/)).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Open Planner" }))
+    expect(readBoardPreferences().workspace?.active).toBe("planner")
+    expect(header(view).textContent).toContain("Planner")
+  })
+
+  test("the phone's machines foot opens Settings › Machines as its own tab, one row per machine", () => {
+    setScreenWidth(390)
+    const view = mount()
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    fireEvent.click(view.getByRole("button", { name: /^Machines/ }))
+    expect(readBoardPreferences().workspace?.active).toBe("p:settings/machines")
+    expect([...view.container.querySelectorAll<HTMLElement>("[data-machine-row]")].map((row) => row.dataset.machineRow)).toEqual(["dev-brian"])
   })
 
   test("a shell whose attach fails wears red 'lost' on its tab and header, over the kept scrollback (G8, ledger 247)", async () => {

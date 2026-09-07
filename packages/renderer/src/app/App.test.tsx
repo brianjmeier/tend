@@ -371,11 +371,15 @@ describe("the board", () => {
     expect(sectionCountOf(view, "workers")).toBe("1")
   })
 
-  test("an empty board offers Add a context, with nothing to add yet", () => {
+  test("an empty board says no contexts yet; Add a context… goes to Settings › Contexts, which says adding is not available yet", () => {
     const view = renderBoard(createFakeTendClient(ready([])))
 
-    fireEvent.click(view.getByRole("button", { name: "Add a context" }))
-    expect(view.getByRole("menuitem", { name: "No contexts yet" })).toBeDefined()
+    expect(view.getByText("No contexts yet")).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Add a context…" }))
+    expect(view.container.querySelector("[data-settings-section='contexts']")).not.toBeNull()
+    /* Nothing was added, and the page does not pretend it could be (TDA-04). */
+    expect((view.getByRole("button", { name: "Add a context…" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(view.getByText(/not available yet/)).toBeDefined()
     expect(regionIds(view)).toEqual([])
   })
 
@@ -466,18 +470,20 @@ describe("the workspace tree", () => {
       aContext("planner", "Planner"),
     ])
 
-  test("a fresh workspace is empty: Add a context stands where the panes would", () => {
+  test("a fresh workspace is empty: Home layout and Open a context stand where the panes would (TDA-04)", () => {
     const view = render(<TendApp client={createFakeTendClient(workspaceContexts())} />)
 
     expect(view.container.querySelectorAll("[data-pane-path]")).toHaveLength(0)
     expect(regionIds(view)).toEqual([])
-    expect(view.getByRole("button", { name: "Add a context" })).toBeDefined()
+    expect(view.getByRole("button", { name: "Home layout" })).toBeDefined()
+    expect(view.getByRole("button", { name: "Open a context" })).toBeDefined()
+    expect(view.queryByRole("button", { name: /Add a context/ })).toBeNull()
   })
 
-  test("Add a context places the first page as the first pane", () => {
+  test("Open a context places the first page as the first pane", () => {
     const view = render(<TendApp client={createFakeTendClient(workspaceContexts())} />)
 
-    fireEvent.click(view.getByRole("button", { name: "Add a context" }))
+    fireEvent.click(view.getByRole("button", { name: "Open a context" }))
     fireEvent.click(view.getByRole("menuitem", { name: /Reviewers/ }))
 
     expect(view.container.querySelectorAll("[data-pane-path]")).toHaveLength(1)
@@ -540,7 +546,7 @@ describe("the workspace tree", () => {
     fireEvent.click(view.getByRole("button", { name: "Close Reviewers" }))
     fireEvent.click(view.getByRole("button", { name: "Close Planner" }))
     expect(readBoardPreferences().workspace?.tree).toBeUndefined()
-    expect(view.getByRole("button", { name: "Add a context" })).toBeDefined()
+    expect(view.getByRole("button", { name: "Open a context" })).toBeDefined()
   })
 
   test("activates a tab within its tile without changing the workspace shape", () => {
@@ -1242,7 +1248,9 @@ describe("explicit reload", () => {
     await act(async () => finishRpc())
 
     await waitForReloadToLeave(view)
-    expect(view.getByRole("button", { name: "Add a context" })).toBeDefined()
+    /* No context is left: the resting stage says so, not 'open one'. */
+    expect(view.getByText("No contexts yet")).toBeDefined()
+    expect(view.getByRole("button", { name: "Add a context…" })).toBeDefined()
   })
 
   test("a newer pending default version does not strand the accepted reload", async () => {
@@ -2108,10 +2116,13 @@ describe("settings", () => {
     expect(view.queryByRole("tab", { name: /Settings/ })).toBeNull()
     openSettings(view)
 
-    /* One section at a time (page 5 G15 A): Appearance opens first. */
-    const [light, dark] = view.getAllByRole("radio") as HTMLInputElement[]
-    expect(light?.checked).toBe(true)
-    expect(dark?.checked).toBe(false)
+    /* One section at a time (page 5 G15 A): Appearance opens first — Light
+       · Dark as one choice, the chosen one washed (TDA-20 / TDA-40). */
+    const [light, dark] = view.getAllByRole("radio")
+    expect(light?.getAttribute("aria-checked")).toBe("true")
+    expect(dark?.getAttribute("aria-checked")).toBe("false")
+    /* Every section reads inside the same 560px measure (TDA-20). */
+    expect((view.container.querySelector("[data-settings-measure]") as HTMLElement).style.maxWidth).toBe("560px")
     fireEvent.click(view.getByRole("button", { name: "Contexts" }))
     expect(
       (view.getByLabelText("Contexts directory") as HTMLInputElement).value,
@@ -2185,6 +2196,93 @@ describe("settings", () => {
 })
 
 describe("appearance", () => {
+  /** The OS's colour scheme, under the test's hand: one list for the dark
+   *  query that answers `dark` and tells its listeners when that changes;
+   *  every other query keeps the screen's own answer. */
+  let restoreMatchMedia: () => void = () => {}
+  const installColorScheme = (dark: boolean) => {
+    const base = window.matchMedia
+    restoreMatchMedia = () => {
+      window.matchMedia = base
+    }
+    const listeners = new Set<() => void>()
+    const list = {
+      matches: dark,
+      addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+    }
+    window.matchMedia = ((query: string) => (query === "(prefers-color-scheme: dark)" ? list : base(query))) as typeof window.matchMedia
+    return {
+      set: (next: boolean) => {
+        list.matches = next
+        act(() => {
+          for (const listener of listeners) listener()
+        })
+      },
+    }
+  }
+  afterEach(() => restoreMatchMedia())
+
+  test("System resolves to the OS's face, follows the OS while chosen, and stays the saved choice", async () => {
+    const os = installColorScheme(true)
+    const applied: string[] = []
+    const saved: TendSettings[] = []
+    const client = createFakeTendClient(ready([], { ...someSettings, appearance: "system" }), {
+      updateSettings: async (settings) => {
+        saved.push(settings)
+      },
+    })
+    const view = render(
+      <TendApp
+        client={client}
+        nativeAppearance={{
+          apply: async (appearance) => {
+            applied.push(appearance)
+          },
+        }}
+      />,
+    )
+    /* The document and the board's memory get the resolved face — never the
+       word "system". The native window hears the preference itself, once:
+       System hands the shell back to the OS, and the OS's later changes are
+       the shell's to follow, not something the board relays. */
+    await waitFor(() => expect(document.documentElement.dataset.appearance).toBe("dark"))
+    expect(applied).toEqual(["system"])
+    expect(rememberedBoard().appearance).toBe("dark")
+
+    os.set(false)
+    await waitFor(() => expect(document.documentElement.dataset.appearance).toBe("light"))
+    expect(applied).toEqual(["system"])
+    expect(rememberedBoard().appearance).toBe("light")
+
+    /* Settings still shows System chosen, and choosing it again saves the
+       preference, not a colour. */
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    expect(view.getByRole("radio", { name: "System" }).getAttribute("aria-checked")).toBe("true")
+    fireEvent.click(view.getByRole("radio", { name: "Light" }))
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(saved[0]?.appearance).toBe("light")
+  })
+
+  test("an explicit Light or Dark ignores the OS, before and after a spell of System", async () => {
+    const os = installColorScheme(false)
+    const client = createFakeTendClient(ready([], { ...someSettings, appearance: "dark" }))
+    render(<TendApp client={client} />)
+    await waitFor(() => expect(document.documentElement.dataset.appearance).toBe("dark"))
+    os.set(true)
+    expect(document.documentElement.dataset.appearance).toBe("dark")
+
+    /* Served System follows the OS (now dark); served Light lets it go. */
+    act(() => client.publish(ready([], { ...someSettings, appearance: "system" })))
+    await waitFor(() => expect(document.documentElement.dataset.appearance).toBe("dark"))
+    os.set(false)
+    await waitFor(() => expect(document.documentElement.dataset.appearance).toBe("light"))
+    act(() => client.publish(ready([], { ...someSettings, appearance: "light" })))
+    await waitFor(() => expect(document.documentElement.dataset.appearance).toBe("light"))
+    os.set(true)
+    expect(document.documentElement.dataset.appearance).toBe("light")
+  })
+
   test("dresses the document and the native window in the served appearance", async () => {
     const applied: string[] = []
     const client = createFakeTendClient(
@@ -2213,6 +2311,42 @@ describe("appearance", () => {
       expect(document.documentElement.dataset.appearance).toBe("light"),
     )
     expect(applied).toEqual(["dark", "light"])
+  })
+
+  test("choosing System releases the native pin even while the face stays the same, and an explicit choice pins again", async () => {
+    /* No hand on the OS here: the explicit choice starts on the very face
+       the screen answers for the dark query, so entering System changes
+       nothing the board can see — only what the shell is told. This is the
+       transition a face-keyed native update would miss: the shell would keep
+       the explicit pin and never hear that the OS is in charge again. */
+    const osFace = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+    const otherFace = osFace === "dark" ? "light" : "dark"
+    const applied: string[] = []
+    const client = createFakeTendClient(ready([], { ...someSettings, appearance: osFace }))
+    render(
+      <TendApp
+        client={client}
+        nativeAppearance={{
+          apply: async (preference) => {
+            applied.push(preference)
+          },
+        }}
+      />,
+    )
+    await waitFor(() => expect(document.documentElement.dataset.appearance).toBe(osFace))
+    expect(applied).toEqual([osFace])
+    expect(rememberedBoard().appearance).toBe(osFace)
+
+    act(() => client.publish(ready([], { ...someSettings, appearance: "system" })))
+    await waitFor(() => expect(applied).toEqual([osFace, "system"]))
+    /* The rendered face and the board's memory stay concrete and unchanged. */
+    expect(document.documentElement.dataset.appearance).toBe(osFace)
+    expect(rememberedBoard().appearance).toBe(osFace)
+
+    act(() => client.publish(ready([], { ...someSettings, appearance: otherFace })))
+    await waitFor(() => expect(document.documentElement.dataset.appearance).toBe(otherFace))
+    expect(applied).toEqual([osFace, "system", otherFace])
+    expect(rememberedBoard().appearance).toBe(otherFace)
   })
 })
 
@@ -2872,7 +3006,7 @@ describe("the machine pin", () => {
   test("a board carrying no pins draws no machines", () => {
     const view = renderBoard(createFakeTendClient(ready([aContext("workers", "Workers")])))
 
-    expect(view.container.querySelector('[data-sidebar-section="workers"] .font-mono.text-stamp')).toBeNull()
+    expect(view.container.querySelector('[data-sidebar-section="workers"] [data-machine]')).toBeNull()
     openContextMenu(view)
     expect(view.queryByRole("menuitem", { name: /^Machine/ })).toBeNull()
   })

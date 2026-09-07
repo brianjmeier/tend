@@ -156,7 +156,7 @@ function ObjectRow({ item }: { readonly item: ItemReading }) {
         <Chip key={chip}>{chip}</Chip>
       ))}
       {item.action === undefined || dispatch === undefined ? null : (
-        <Press kind="quiet" size="sm" disabled={control.busy === true} onClick={() => controls.run(item.key ?? item.title, item.action!.name, item.action!.input)}>
+        <Press kind="quiet" size="sm" busy={control.busy === true} disabled={control.busy === true} onClick={() => controls.run(item.key ?? item.title, item.action!.name, item.action!.input)}>
           {item.action.label}
         </Press>
       )}
@@ -189,7 +189,7 @@ export function DefaultContextView({ now = Date.now() }: { readonly now?: number
   const bySession = new Map(context.sessions.map((session) => [session.id, session] as const))
   return (
     <div className="px-2 pb-2 pt-1" data-default-view="">
-      {reading.note === undefined ? null : <p className="m-0 px-[10px] py-2 text-note text-muted">{reading.note}</p>}
+      {reading.note === undefined ? null : <p className="m-0 px-[10px] py-2 text-meta text-muted">{reading.note}</p>}
       {reading.sections.map((section, index) => (
         <div key={section.label ?? index} data-plate={section.label ?? index}>
           {section.label === undefined ? null : <Plate label={section.label} count={section.items.length} />}

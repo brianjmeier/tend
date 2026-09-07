@@ -3,10 +3,9 @@
  * arm, so the app is always the daemon's own build. No shell — the five
  * native ports fall back to the browser's guesses, terminals stream daemon-held PTYs — and
  * one thing the desktop never needs: the phone's credential
- * (use-phone-credential.ts), which this root only composes.
+ * (use-phone-credential.ts), which PairedRoot composes with the page's ports.
  */
 
-import { useEffect } from "react"
 import { createRoot } from "react-dom/client"
 
 import { TendApp } from "../../../../packages/renderer/src/app/App"
@@ -15,18 +14,23 @@ import {
   type DeviceCredentialPort,
   createDeviceCredentialPort,
   createIndexedDbKeyVault,
-  createSessionPort,
   createStorageDeviceStore,
 } from "../../../../packages/renderer/src/shell/device-credential"
 import { createPageTendClient } from "../../../../packages/renderer/src/client/page-client"
-import { MobilePairingScreen } from "./MobilePairingScreen"
 import { nativePairingScanner } from "./native-pairing-scanner"
 import { installPairingScanner } from "../../../../packages/renderer/src/platform/pairing-scanner"
 import { installPhonePageViewport } from "../../../../packages/renderer/src/client/phone-page-viewport"
-import { installPhoneConnection } from "../../../../packages/renderer/src/client/phone-connection"
-import { usePhoneCredential } from "../../../../packages/renderer/src/client/use-phone-credential"
 import { installScreenMark } from "../../../../packages/kit/src/screen"
-import { wirePath } from "../../../../packages/renderer/src/shell/wire-path"
+import { PairedRoot, pagePorts } from "./PairedRoot"
+
+/** The page's credential port: a keypair where the context is secure (the
+ *  tunnel's https), a secret where it is not (plain http on the LAN has no
+ *  `crypto.subtle`). */
+const deviceCredential: DeviceCredentialPort = createDeviceCredentialPort({
+  subtle: window.isSecureContext ? window.crypto.subtle : undefined,
+  vault: createIndexedDbKeyVault(window.indexedDB),
+  store: createStorageDeviceStore(window.localStorage),
+})
 
 function MobileRoot() {
   /* The dev harness only (vite's `dev:mobile`, never a built page): the
@@ -38,74 +42,7 @@ function MobileRoot() {
   ) {
     return <TendApp client={createPageTendClient()} />
   }
-  return <PairedRoot />
-}
-
-/** The page's credential port: a keypair where the context is secure (the
- *  tunnel's https), a secret where it is not (plain http on the LAN has no
- *  `crypto.subtle`). */
-const deviceCredential: DeviceCredentialPort = createDeviceCredentialPort({
-  subtle: window.isSecureContext ? window.crypto.subtle : undefined,
-  vault: createIndexedDbKeyVault(window.indexedDB),
-  store: createStorageDeviceStore(window.localStorage),
-})
-
-function PairedRoot() {
-  const pairing = usePhoneCredential({
-    credential: deviceCredential,
-    fetch: (input, init) => fetch(input, init),
-    openClient: (device) =>
-      createPageTendClient({
-        session: createSessionPort({
-          fetch: (input, init) => fetch(input, init),
-          credential: deviceCredential,
-          device,
-        }),
-      }),
-    reload: () => window.location.reload(),
-    skewStore: window.sessionStorage,
-    hash: window.location.hash,
-    replaceHash: () =>
-      window.history.replaceState(
-        null,
-        "",
-        `${window.location.pathname}${window.location.search}`,
-      ),
-    userAgent: window.navigator.userAgent,
-    maxTouchPoints: window.navigator.maxTouchPoints,
-  })
-  switch (pairing.state.phase) {
-    case "checking":
-      return null
-    case "unpaired":
-      return (
-        <MobilePairingScreen
-          pending={pairing.state.pending}
-          refusal={pairing.state.refusal}
-          onPair={pairing.pair}
-        />
-      )
-    case "paired":
-      return <PairedPhoneApp client={pairing.state.client} />
-  }
-}
-
-function PairedPhoneApp({ client }: { readonly client: ReturnType<typeof createPageTendClient> }) {
-  useEffect(
-    () =>
-      installPhoneConnection({
-        client,
-        heartbeat: async () => {
-          const response = await fetch(wirePath("/v1/session/heartbeat"), {
-            method: "POST",
-            credentials: "include",
-          })
-          if (!response.ok) throw new Error(`the heartbeat answered ${response.status}`)
-        },
-      }),
-    [client],
-  )
-  return <TendApp client={client} />
+  return <PairedRoot credential={deviceCredential} {...pagePorts(window)} />
 }
 
 // The phone marks its shell so the stylesheet can key on it — no overlay

@@ -1,0 +1,228 @@
+/**
+ * Settings › Machines and Settings › Contexts (TDA-17 / TDA-18): the
+ * Machines tab lists machines, each with its state and the contexts on it,
+ * and Release stands beside the context it moves with the sentence saying
+ * so; the Contexts tab lists every discovered context with its standing and
+ * the verbs that exist — and says plainly that adding one is not available
+ * yet. Rendered through the page against the fake client, read as a hand
+ * would read it.
+ */
+
+import "../../test-support/test-dom"
+import { setScreenWidth } from "../../test-support/test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, render, within } from "@testing-library/react"
+
+import { createFakeTendClient, type TendBoardContext, type TendBoardMachinePin, type TendBoardSession } from "../../../protocol/src/client"
+import { DOCS_HREF } from "./palette-index"
+import { ADD_CONTEXT_UNAVAILABLE, contextStanding, machineRows, releaseSentence, SettingsPage } from "./SettingsPage"
+
+afterEach(cleanup)
+afterEach(() => setScreenWidth(1440))
+
+const session = (id: string, alive = true): TendBoardSession => ({
+  id,
+  displayName: id,
+  alive,
+  machine: "dev-brian",
+  terminal: "zellij",
+  mail: { revision: 0, count: 0 },
+  card: { context: null, agent: null },
+})
+
+const context = (id: string, title: string, extra: Partial<TendBoardContext> = {}): TendBoardContext => ({
+  id,
+  title,
+  updatedRevision: 0,
+  draw: null,
+  view: null,
+  pendingVersion: null,
+  sessions: [],
+  frame: null,
+  ...extra,
+})
+
+const contexts: readonly TendBoardContext[] = [
+  context("workers", "Workers", { sessions: [session("w1"), session("w2", false)] }),
+  context("prs", "Pull requests", { pendingVersion: { fingerprint: "prs-next" } }),
+  context("planner", "Planner", { frame: { kind: "reload-failing", detail: "tend.context.ts(12,3): missing machine" } }),
+  context("remote", "Remote box", { frame: { kind: "reconnecting", detail: "ssh: connection reset" } }),
+]
+
+const pins: readonly TendBoardMachinePin[] = [
+  { contextId: "workers", pinned: "dev-brian", declared: "dev-brian" },
+  /* Adrift: pinned here, declared elsewhere — and its sessions are alive. */
+  { contextId: "prs", pinned: "dev-brian", declared: "local" },
+  { contextId: "planner", pinned: "local", declared: "local" },
+  { contextId: "remote", pinned: "brian@devbox", declared: "brian@devbox" },
+]
+
+type Calls = { readonly reloaded: string[]; readonly released: string[]; readonly opened: string[] }
+
+const mount = (
+  section: "machines" | "contexts",
+  facts: { readonly contexts?: readonly TendBoardContext[]; readonly pins?: readonly TendBoardMachinePin[]; readonly reloading?: ReadonlySet<string>; readonly releasing?: ReadonlySet<string>; readonly phone?: boolean } = {},
+) => {
+  const calls: Calls = { reloaded: [], released: [], opened: [] }
+  const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" }, snapshot: { revision: 1, contexts: [] } })
+  const view = render(
+    <SettingsPage
+      client={client}
+      settings={client.getState().settings}
+      contexts={facts.contexts ?? contexts}
+      pins={facts.pins ?? pins}
+      reloading={facts.reloading ?? new Set()}
+      releasing={facts.releasing ?? new Set()}
+      onReload={(id) => calls.reloaded.push(id)}
+      onRelease={(id) => calls.released.push(id)}
+      onOpenContext={(id) => calls.opened.push(id)}
+      {...(facts.phone === true ? { phone: true, section, onSection: () => {} } : { initialSection: section })}
+    />,
+  )
+  return { view, calls }
+}
+
+describe("Machines (TDA-17)", () => {
+  test("groups the pins into one row per machine, in pin order, and claims nothing about the machine itself", () => {
+    const rows = machineRows(pins, contexts)
+    expect(rows.map((row) => [row.machine, row.contexts.map(({ pin }) => pin.contextId)])).toEqual([
+      ["dev-brian", ["workers", "prs"]],
+      ["local", ["planner"]],
+      ["brian@devbox", ["remote"]],
+    ])
+    expect(Object.keys(rows[0]!).sort()).toEqual(["contexts", "machine"])
+  })
+
+  test("lists machines, not contexts: a row per machine with the contexts on it, each printing its own observed standing", () => {
+    const { view } = mount("machines")
+    const machines = [...view.container.querySelectorAll<HTMLElement>("[data-machine-row]")]
+    expect(machines.map((row) => row.dataset.machineRow)).toEqual(["dev-brian", "local", "brian@devbox"])
+    /* The rows' titles are machines; the contexts sit under them. */
+    expect(machines.map((row) => row.firstElementChild?.querySelector("span.font-medium")?.textContent)).toEqual(["dev-brian", "local", "brian@devbox"])
+    /* No health word on a machine row — the wire has none to print. */
+    for (const machine of machines) expect(machine.firstElementChild?.textContent).not.toMatch(/connected|unreachable|reconnecting|provisioning|unknown/)
+    const devBrian = within(machines[0]!)
+    expect(devBrian.getByText("2 contexts")).toBeDefined()
+    expect(devBrian.getByText("Workers")).toBeDefined()
+    expect(devBrian.getByText("Pull requests")).toBeDefined()
+    const standings = [...view.container.querySelectorAll<HTMLElement>("[data-machine-context]")].map((row) => [row.dataset.machineContext, row.dataset.contextStanding])
+    expect(standings).toEqual([["workers", "active"], ["prs", "outdated"], ["planner", "build failed"], ["remote", "reconnecting"]])
+    /* A build failure prints its detail under its context, the machine says nothing. */
+    expect(within(view.container.querySelector("[data-machine-context='planner']") as HTMLElement).getByText("tend.context.ts(12,3): missing machine")).toBeDefined()
+  })
+
+  test("a removed local context is that context's fact, not its machine's: the row says unreachable with the daemon's sentence, and the machine row makes no claim", () => {
+    const removed = context("gone-ctx", "Gone context", {
+      frame: { kind: "context-unavailable", detail: "No directory declares gone-ctx; its sessions are kept." },
+      sessions: [session("g1", false)],
+    })
+    const { view } = mount("machines", {
+      contexts: [contexts[0]!, removed],
+      pins: [pins[0]!, { contextId: "gone-ctx", pinned: "local", declared: "local" }, { contextId: "vanished", pinned: "local", declared: "local" }],
+    })
+    const local = view.container.querySelector("[data-machine-row='local']") as HTMLElement
+    expect(local.firstElementChild?.textContent).toBe("local2 contexts")
+    const gone = within(local.querySelector("[data-machine-context='gone-ctx']") as HTMLElement)
+    expect(gone.getByText("unreachable")).toBeDefined()
+    expect(gone.getByText("No directory declares gone-ctx; its sessions are kept.")).toBeDefined()
+    /* A pin whose context the snapshot no longer carries: the pin is the only evidence. */
+    const vanished = local.querySelector("[data-machine-context='vanished']") as HTMLElement
+    expect(vanished.dataset.contextStanding).toBe("not on the board")
+    expect(within(vanished).getByText("vanished")).toBeDefined()
+    /* And the healthy machine beside it is not painted by its neighbour. */
+    expect((view.container.querySelector("[data-machine-row='dev-brian']") as HTMLElement).textContent).not.toMatch(/unreachable/)
+  })
+
+  test("Release stands beside the adrift context with the sentence saying what it releases; live sessions hold it", () => {
+    const { view, calls } = mount("machines")
+    /* Workers is home (declared = pinned): no Release. */
+    expect(view.queryByRole("button", { name: "Release Workers" })).toBeNull()
+    /* Pull requests is adrift but its context has no live session here… */
+    const release = view.getByRole("button", { name: "Release Pull requests" }) as HTMLButtonElement
+    expect(release.disabled).toBe(false)
+    expect(view.getByText("Releases Pull requests from dev-brian; its next load moves it to local.")).toBeDefined()
+    fireEvent.click(release)
+    expect(calls.released).toEqual(["prs"])
+  })
+
+  test("an adrift context with live sessions prints why Release waits, and the press is held", () => {
+    const live = [contexts[0]!, { ...contexts[1]!, sessions: [session("p1"), session("p2")] }]
+    const { view, calls } = mount("machines", { contexts: live, pins: pins.slice(0, 2) })
+    const release = view.getByRole("button", { name: "Release Pull requests" }) as HTMLButtonElement
+    expect(release.disabled).toBe(true)
+    expect(view.getByText("2 live on dev-brian — kill or archive them first.")).toBeDefined()
+    fireEvent.click(release)
+    expect(calls.released).toEqual([])
+    expect(releaseSentence({ title: "X", machine: "brian@devbox", declared: "local", liveSessions: 0 })).toBe("Releases X from devbox; its next load moves it to local.")
+  })
+
+  test("a release in flight holds its press; no pins is 'No machines yet'", () => {
+    const { view } = mount("machines", { releasing: new Set(["prs"]) })
+    expect((view.getByRole("button", { name: "Release Pull requests" }) as HTMLButtonElement).disabled).toBe(true)
+    cleanup()
+    const empty = mount("machines", { pins: [] })
+    expect(empty.view.getByText("No machines yet")).toBeDefined()
+  })
+})
+
+describe("Contexts (TDA-18)", () => {
+  test("a context's standing: the frame's word, else reloading · outdated · active; failing frames carry their detail", () => {
+    expect(contextStanding(contexts[0]!, false)).toEqual({ dot: "settled", word: "active" })
+    expect(contextStanding(contexts[1]!, false)).toEqual({ dot: "needs", word: "outdated" })
+    expect(contextStanding(contexts[1]!, true)).toEqual({ dot: "working", word: "reloading" })
+    expect(contextStanding(contexts[2]!, false)).toEqual({ dot: "broken", word: "build failed", failure: "tend.context.ts(12,3): missing machine" })
+    expect(contextStanding(contexts[3]!, false)).toEqual({ dot: "needs", word: "reconnecting" })
+  })
+
+  test("every discovered context is a row under the directory field: name · machine · standing · Open, and Reload only while a version waits", () => {
+    const { view, calls } = mount("contexts")
+    expect(view.getByLabelText("Contexts directory")).toBeDefined()
+    const rows = [...view.container.querySelectorAll<HTMLElement>("[data-context-row]")]
+    expect(rows.map((row) => row.dataset.contextRow)).toEqual(["workers", "prs", "planner", "remote"])
+    expect(rows.map((row) => row.dataset.contextStanding)).toEqual(["active", "outdated", "build failed", "reconnecting"])
+    expect(within(rows[3]!).getByText("devbox")).toBeDefined()
+    /* The build failure prints under its row, the loud way. */
+    expect(within(rows[2]!).getByRole("alert").textContent).toContain("tend.context.ts(12,3): missing machine")
+    expect(within(rows[3]!).queryByRole("alert")).toBeNull()
+
+    expect(view.getAllByRole("button", { name: /^Reload / }).map((press) => press.getAttribute("aria-label"))).toEqual(["Reload Pull requests"])
+    fireEvent.click(view.getByRole("button", { name: "Reload Pull requests" }))
+    fireEvent.click(view.getByRole("button", { name: "Open Planner" }))
+    expect(calls.reloaded).toEqual(["prs"])
+    expect(calls.opened).toEqual(["planner"])
+    /* Verbs with nothing behind them are not drawn. */
+    expect(view.queryByRole("button", { name: /Reveal|Remove|Rebuild/ })).toBeNull()
+  })
+
+  test("a reload in flight takes its Reload away and says reloading", () => {
+    const { view } = mount("contexts", { reloading: new Set(["prs"]) })
+    expect(view.queryByRole("button", { name: "Reload Pull requests" })).toBeNull()
+    expect(view.container.querySelector("[data-context-row='prs']")?.getAttribute("data-context-standing")).toBe("reloading")
+  })
+
+  test("adding is discoverable and honest: the press is there, dimmed, with the reason in words and the docs beside it", () => {
+    const { view } = mount("contexts")
+    const add = view.getByRole("button", { name: "Add a context…" }) as HTMLButtonElement
+    expect(add.disabled).toBe(true)
+    expect(view.getByText(new RegExp(ADD_CONTEXT_UNAVAILABLE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))).toBeDefined()
+    expect(view.getByText(/tend\.context\.ts is discovered on its own/)).toBeDefined()
+    expect(view.getByRole("link", { name: "docs" }).getAttribute("href")).toBe(DOCS_HREF)
+  })
+
+  test("no contexts: the list says so, and adding stays where it was", () => {
+    const { view } = mount("contexts", { contexts: [], pins: [] })
+    expect(within(view.container.querySelector("[data-discovered-contexts]") as HTMLElement).getByText("No contexts yet")).toBeDefined()
+    expect((view.getByRole("button", { name: "Add a context…" }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  test("the phone reads the same rows at touch height", () => {
+    setScreenWidth(390)
+    const { view, calls } = mount("contexts", { phone: true })
+    const row = view.container.querySelector("[data-context-row='workers'] > div") as HTMLElement
+    expect(row.className).toContain("min-h-11")
+    fireEvent.click(within(row).getByRole("button", { name: "Open Workers" }))
+    expect(calls.opened).toEqual(["workers"])
+    expect((view.getByRole("button", { name: "Add a context…" }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})

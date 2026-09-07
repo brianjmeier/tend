@@ -6,7 +6,7 @@
 
 import { useState } from "react"
 
-import { Banner, Confirm, cx, FOCUS_RING, Icon, PageHeader, Plate, Press, type PaneNav } from "../../../kit/src/index"
+import { Banner, Confirm, cx, EmptyState, FOCUS_RING, Icon, PageHeader, Plate, Press, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardContext } from "../../../protocol/src/client"
 import { goalOfName } from "../sessions/names"
 import type { ArchiveRow, ArchiveSessionRow, ArchiveSurface } from "./use-archive"
@@ -64,13 +64,13 @@ export function ArchivePage({
     <label
       className={cx(
         "flex items-center rounded-press border border-line text-faint",
-        phone ? "h-10 min-w-0 flex-1 gap-2 rounded-[10px] bg-surface px-3 text-[15px]" : "h-7 w-[180px] gap-[6px] px-2 text-note",
+        phone ? "h-10 min-w-0 flex-1 gap-2 rounded-[10px] bg-surface px-3 text-[15px]" : "h-7 w-[180px] gap-[6px] px-2 text-meta",
       )}
     >
       <Icon name="search" size={phone ? 16 : 13} />
       <input
         aria-label="Search the archive"
-        className={cx("min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-ink outline-none placeholder:text-faint", phone ? "text-[15px]" : "text-note")}
+        className={cx("min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-ink outline-none placeholder:text-faint", phone ? "text-[15px]" : "text-meta")}
         placeholder="Search"
         value={query}
         onInput={(event) => setQuery((event.target as HTMLInputElement).value)}
@@ -109,7 +109,7 @@ export function ArchivePage({
             ))
           : null}
         {surface.phase === "ready" && surface.rows.length === 0 ? (
-          <div className="px-3 py-2 text-row-title text-muted">Nothing archived</div>
+          <EmptyState icon="archive">Nothing archived</EmptyState>
         ) : null}
         {[...groups].map(([label, rows]) => (
           <div key={label}>

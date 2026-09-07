@@ -21,7 +21,8 @@ import { BoardCanvas } from "../boards/LazyBoardCanvas"
 import { DESKTOP_HAND } from "../boards/BoardHands"
 import type { TendBoardSession, TendClientPort } from "../../../protocol/src/client"
 import { openExternalHref } from "../platform/external-links"
-import { Banner, cx, Icon, IconButton, Loader, Press, StateDot } from "../../../kit/src/index"
+import { Banner, cx, Icon, IconButton, Press, StateDot } from "../../../kit/src/index"
+import { Opening } from "../shell/Opening"
 import { detachedWindowPort, type BoardRef } from "../boards/own-window"
 import { goalOfName, shortMachine } from "../sessions/names"
 import { SessionSurface } from "../sessions/SessionSurface"
@@ -149,7 +150,7 @@ export function DetachedBoardWindow({
         </span>
         <span className="flex-1" data-tauri-drag-region="" />
         {session === undefined ? null : (
-          <span className="inline-flex items-center gap-[6px] whitespace-nowrap text-note text-muted">
+          <span className="inline-flex items-center gap-[6px] whitespace-nowrap text-meta text-muted">
             <StateDot state={lifeState} size={7} />
             {stateWord(lifeState)}
           </span>
@@ -160,10 +161,13 @@ export function DetachedBoardWindow({
         <IconButton name="x" label="Close" size={14} onClick={bringBack} />
       </div>
       {state.snapshot === undefined ? (
-        <div className="flex flex-1 items-center justify-center gap-3 text-row-title text-muted" role="status">
-          {state.status === "connecting" ? <Loader size="lg" quiet /> : null}
-          {state.status === "connecting" ? "Opening Tend…" : "The board could not be loaded"}
-        </div>
+        state.status === "connecting" ? (
+          <Opening />
+        ) : (
+          <div className="flex flex-1 items-center justify-center gap-3 text-row-title text-muted" role="status">
+            The board could not be loaded
+          </div>
+        )
       ) : held === undefined || session === undefined || home === undefined ? (
         <Banner tone="lost">This session left the board</Banner>
       ) : session.conversation?.boards === undefined || board === undefined || shownId === undefined ? (

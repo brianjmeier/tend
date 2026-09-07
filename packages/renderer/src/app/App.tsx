@@ -1,4 +1,5 @@
 import { usePresentedContexts } from "../contexts/context-presentation"
+import { outstandingContextConfiguration } from "./context-configuration"
 /**
  * The Tend app: the board, whole.
  *
@@ -224,6 +225,8 @@ function ContextRegion({
   onReloadPresented,
   stage,
   titleActionsHost,
+  reloadContexts,
+  applyContextConfiguration,
 }: {
   readonly context: TendBoardContext
   /** Whether the region offers to add a session — the phone lists what
@@ -244,6 +247,8 @@ function ContextRegion({
   /** The page's header lends the slot the region's + and actions portal
    *  into (the ContextPage's `data-title-actions-for`). */
   readonly titleActionsHost?: HTMLElement | null
+  readonly reloadContexts?: (contextIds: readonly string[]) => Promise<void>
+  readonly applyContextConfiguration?: (targets: readonly { readonly contextId: string; readonly key: string }[]) => Promise<void>
 }) {
   const runtime: TendViewRuntime = {
     context,
@@ -259,6 +264,8 @@ function ContextRegion({
        dispatcher a custom view receives as props (§8) — and the stage's
        hands on its rows. */
     dispatch: (action, input) => client.dispatchAction(context.id, action, input),
+    ...(reloadContexts === undefined ? {} : { reloadContexts }),
+    ...(applyContextConfiguration === undefined ? {} : { applyContextConfiguration }),
     stage,
   }
   /* h8: a failing loop grays the interior; the shell's banner over it says why. */
@@ -345,6 +352,8 @@ function ContextRegion({
               addsSessions={runtime.addsSessions ?? true}
               onPresentationSettled={reloadTarget === undefined ? undefined : presentationSettled}
               stage={stage}
+              reloadContexts={reloadContexts}
+              applyContextConfiguration={applyContextConfiguration}
             />
           )}
         </div>
@@ -358,6 +367,8 @@ type ReloadBatch = {
     readonly contextId: string
     readonly expectedFingerprint: string
   }[]
+  readonly settled?: (error?: unknown) => void
+  readonly requestKey?: string
 }
 
 export function TendApp({
@@ -383,6 +394,15 @@ export function TendApp({
   )
   const presentedContexts = usePresentedContexts(state.snapshot?.contexts, client.fetchViewBundle)
   const snapshot = useMemo(() => state.snapshot === undefined ? undefined : { ...state.snapshot, contexts: presentedContexts }, [state.snapshot, presentedContexts])
+  /* View presenters load independently of the client stream. Configuration
+     application therefore observes this committed presentation reading, not
+     only daemon publications. */
+  const presentedContextsRef = useRef(presentedContexts)
+  const presentationSubscribers = useRef(new Set<() => void>())
+  presentedContextsRef.current = presentedContexts
+  useEffect(() => {
+    for (const notify of presentationSubscribers.current) notify()
+  }, [presentedContexts])
   const availableSettings = state.settings
   /* Dark is Tend's default face; light is the choice; System follows the
      OS (resolved to a concrete face by `useResolvedAppearance`). Until the
@@ -488,6 +508,10 @@ export function TendApp({
     ReadonlyMap<string, TendReloadReceipt>
   >(() => new Map())
   const [reloadFailure, setReloadFailure] = useState<string | null>(null)
+  const reloadRequesting = useRef(false)
+  const configurationRequesting = useRef(false)
+  const reloadCancels = useRef(new Set<() => void>())
+  const reloadRetries = useRef(new Map<string, ReloadBatch["targets"]>())
   const reloadWaiters = useRef(
     new Map<
       string,
@@ -721,14 +745,19 @@ export function TendApp({
           if (current) {
             await waitForReloadPresentation(contextId, receipt)
           }
-          return null
+          return { contextId, expectedFingerprint, error: null as unknown }
         } catch (error) {
-          return error
+          return { contextId, expectedFingerprint, error }
         }
       }),
     ).then((results) => {
       if (!current) return
-      const error = results.find((result) => result !== null)
+      const failures = results.filter((result) => result.error !== null)
+      if (reloadBatch.requestKey !== undefined) {
+        if (failures.length === 0) reloadRetries.current.delete(reloadBatch.requestKey)
+        else reloadRetries.current.set(reloadBatch.requestKey, failures.map(({ contextId, expectedFingerprint }) => ({ contextId, expectedFingerprint })))
+      }
+      const error = failures[0]?.error ?? null
       setReloadFailure(
         error instanceof Error && error.message.length > 0
           ? error.message
@@ -736,13 +765,171 @@ export function TendApp({
             ? error
             : null,
       )
+      reloadBatch.settled?.(error === null ? undefined : error)
+      reloadRequesting.current = false
       setReloadBatch(null)
     })
     return () => {
       current = false
       publication.abort()
+      reloadBatch.settled?.(new Error("The app closed before the context reload completed."))
     }
   }, [client, reloadBatch, waitForReloadPresentation])
+
+  const requestReload = useCallback((contextIds: readonly string[]): Promise<void> => {
+    if (contextIds.length === 0) return Promise.resolve()
+    if (reloadRequesting.current) return Promise.reject(new Error("A context reload is already in progress."))
+    reloadRequesting.current = true
+    const requestKey = [...new Set(contextIds)].sort().join("\u0000")
+    return new Promise<void>((resolve, reject) => {
+      let done = false
+      let unsubscribe: (() => void) | undefined
+      let timeout: ReturnType<typeof setTimeout> | undefined
+      const finish = (error?: unknown) => {
+        if (done) return
+        done = true
+        unsubscribe?.()
+        clearTimeout(timeout)
+        reloadCancels.current.delete(cancel)
+        reloadRequesting.current = false
+        if (error === undefined) resolve(); else reject(error)
+      }
+      const cancel = () => finish(new Error("The app closed before the context reload completed."))
+      reloadCancels.current.add(cancel)
+      const retry = reloadRetries.current.get(requestKey)
+      if (retry !== undefined) {
+        const current = client.getState()
+        if (current.status !== "ready" || current.snapshot === undefined) return finish(new Error("Tend is disconnected."))
+        const targets = retry.map((target) => {
+          const context = current.snapshot?.contexts.find((candidate) => candidate.id === target.contextId)
+          return context?.pendingVersion === null || context === undefined ? target : { contextId: target.contextId, expectedFingerprint: context.pendingVersion.fingerprint }
+        })
+        setReloadBatch({ targets, settled: finish, requestKey })
+        return
+      }
+      const collect = () => {
+        const next = client.getState()
+        if (next.status !== "ready" || next.snapshot === undefined) return finish(new Error("Tend is disconnected."))
+        const targets = [...new Set(contextIds)].map((contextId) => {
+          const context = next.snapshot?.contexts.find((candidate) => candidate.id === contextId)
+          if (context === undefined) return null
+          if (context.frame?.kind === "reload-failing") return null
+          return context.pendingVersion === null ? undefined : { contextId, expectedFingerprint: context.pendingVersion.fingerprint }
+        })
+        if (targets.some((target) => target === null)) return finish(new Error("A requested context is missing or failed to reload."))
+        if (targets.some((target) => target === undefined)) return
+        /* Discovery owns only the pending-version wait. Once it has one
+           target per id, stop it before scheduling the existing batch; a
+           later snapshot must not enqueue a competing batch. */
+        unsubscribe?.()
+        clearTimeout(timeout)
+        setReloadFailure(null)
+        const accepted = targets as ReloadBatch["targets"]
+        reloadRetries.current.set(requestKey, accepted)
+        setReloadBatch({ targets: accepted, settled: finish, requestKey })
+      }
+      timeout = setTimeout(() => finish(new Error("Timed out waiting for contexts to be ready to reload.")), 30_000)
+      unsubscribe = client.subscribe(collect)
+      collect()
+    })
+  }, [client])
+
+  const reloadContexts = useCallback((contextIds: readonly string[]): Promise<void> => {
+    if (configurationRequesting.current) {
+      return Promise.reject(new Error("A context configuration is already being applied."))
+    }
+    return requestReload(contextIds)
+  }, [requestReload])
+
+  const applyContextConfiguration = useCallback((requested: readonly { readonly contextId: string; readonly key: string }[]): Promise<void> => {
+    const targets = new Map<string, string>()
+    for (const target of requested) {
+      if (typeof target.contextId !== "string" || target.contextId.length === 0 || typeof target.key !== "string" || target.key.length === 0) {
+        return Promise.reject(new Error("Each context configuration target needs a context id and a nonempty key."))
+      }
+      const previous = targets.get(target.contextId)
+      if (previous !== undefined && previous !== target.key) {
+        return Promise.reject(new Error(`Context ${target.contextId} was requested with conflicting configuration keys.`))
+      }
+      targets.set(target.contextId, target.key)
+    }
+    if (targets.size === 0) return Promise.resolve()
+    if (configurationRequesting.current || reloadRequesting.current) {
+      return Promise.reject(new Error("A context reload is already in progress."))
+    }
+    configurationRequesting.current = true
+    return new Promise<void>((resolve, reject) => {
+      let done = false
+      let reloading = false
+      let unsubscribeClient: (() => void) | undefined
+      let timeout: ReturnType<typeof setTimeout> | undefined
+      const finish = (error?: unknown) => {
+        if (done) return
+        done = true
+        unsubscribeClient?.()
+        presentationSubscribers.current.delete(advance)
+        clearTimeout(timeout)
+        reloadCancels.current.delete(cancel)
+        configurationRequesting.current = false
+        if (error === undefined) resolve()
+        else reject(error)
+      }
+      const cancel = () => finish(new Error("The app closed before the context configuration completed."))
+      const advance = () => {
+        if (done || reloading) return
+        const current = client.getState()
+        if (current.status !== "ready" || current.snapshot === undefined) {
+          return finish(new Error("Tend is disconnected while applying context configuration."))
+        }
+        const outstanding = outstandingContextConfiguration(targets, presentedContextsRef.current)
+        const outstandingIds = new Set(outstanding.map(({ contextId }) => contextId))
+        for (const contextId of targets.keys()) {
+          const context = current.snapshot.contexts.find((candidate) => candidate.id === contextId)
+          const isOutstanding = outstandingIds.has(contextId)
+          if (context === undefined) {
+            /* An unmatched target can arrive through normal discovery or
+               machine handoff. A matching cached presentation cannot be
+               called active without its ready client declaration. */
+            if (!isOutstanding) return finish(new Error(`Context ${contextId} is unavailable while applying configuration.`))
+            continue
+          }
+          if (["duplicate-id", "reload-failing"].includes(context.frame?.kind ?? "")) {
+            return finish(new Error(`Context ${contextId} failed to load its pending configuration.`))
+          }
+          if (["context-unavailable", "provisioning", "reconnecting"].includes(context.frame?.kind ?? "")) {
+            if (!isOutstanding) return finish(new Error(`Context ${contextId} is unavailable while applying configuration.`))
+          }
+        }
+        if (outstanding.length === 0) return finish()
+        const pending: string[] = []
+        for (const { contextId } of outstanding) {
+          const context = current.snapshot.contexts.find((candidate) => candidate.id === contextId)
+          if (context === undefined || ["context-unavailable", "provisioning", "reconnecting"].includes(context.frame?.kind ?? "")) continue
+          if (context.frame?.kind === "reload-failing" || context.frame?.kind === "duplicate-id") return finish(new Error(`Context ${contextId} failed to load its pending configuration.`))
+          if (context.pendingVersion !== null) pending.push(contextId)
+        }
+        if (pending.length === 0) return
+        reloading = true
+        void requestReload(pending).then(
+          () => {
+            reloading = false
+            advance()
+          },
+          (error) => finish(error),
+        )
+      }
+      reloadCancels.current.add(cancel)
+      timeout = setTimeout(() => finish(new Error("Timed out waiting for the requested context configuration to become active.")), 30_000)
+      presentationSubscribers.current.add(advance)
+      unsubscribeClient = client.subscribe(advance)
+      advance()
+    })
+  }, [client, requestReload])
+
+  useEffect(() => () => {
+    for (const cancel of reloadCancels.current) cancel()
+    reloadCancels.current.clear()
+  }, [])
 
   const releaseContext = (contextId: string) => {
     setReleaseRefusals((current) => {
@@ -1233,6 +1420,8 @@ export function TendApp({
         onReloadPresented={completeReloadPresentation}
         stage={stage}
         titleActionsHost={titleActionsHost}
+        reloadContexts={reloadContexts}
+        applyContextConfiguration={applyContextConfiguration}
       />
     )
   }
@@ -1245,6 +1434,8 @@ export function TendApp({
     affordances: affordancesFor(context),
     openExternal: openExternalHref,
     dispatch: (action, input) => client.dispatchAction(context.id, action, input),
+    reloadContexts,
+    applyContextConfiguration,
   })
 
   return (
@@ -1279,7 +1470,8 @@ export function TendApp({
           {...(directorySuggestions === undefined ? {} : { directorySuggestions })}
           reloading={reloadingContextIds}
           onReload={(contextIds) => {
-            if (reloadBatch !== null || state.status !== "ready") return
+            if (reloadRequesting.current || configurationRequesting.current || state.status !== "ready") return
+            reloadRequesting.current = true
             setReloadFailure(null)
             setReloadBatch({
               targets: contextIds.flatMap((contextId) => {
@@ -1368,7 +1560,7 @@ export function TendApp({
       )}
       {dragVisual === null ? null : (
         <div
-          className="pointer-events-none fixed z-[var(--z-drag)] flex min-h-16 max-w-[min(560px,calc(100vw-32px))] -rotate-[0.35deg] select-none items-center rounded-card border border-accent bg-surface-strong px-[18px] py-3 font-mono text-body text-ink shadow-pop"
+          className="pointer-events-none fixed z-[var(--z-drag)] flex min-h-16 max-w-[min(560px,calc(100vw-32px))] -rotate-[0.35deg] select-none items-center rounded-card border border-accent bg-surface px-[18px] py-3 font-mono text-touch text-ink shadow-pop"
           role="status"
           aria-label={`Moving ${dragVisual.title}`}
           style={{

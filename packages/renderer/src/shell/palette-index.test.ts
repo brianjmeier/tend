@@ -2,7 +2,7 @@ import { presentFixtureContext } from "../../../../tooling/visual/src/presentati
 import { describe, expect, test } from "bun:test"
 
 import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
-import { addVerbOf, paletteSections, type PaletteWorld } from "./palette-index"
+import { addVerbOf, DOCS_HREF, homeLayoutSub, paletteSections, type PaletteWorld } from "./palette-index"
 
 const session = (id: string, displayName: string): TendBoardSession => ({
   id,
@@ -95,16 +95,45 @@ describe("⌘K's index", () => {
     expect(paletteSections("zzz", world())).toEqual([])
   })
 
-  test("the verbs h2 lists are there: New worker…, Add a context, Reload contexts, Restore from archive, Settings", () => {
+  test("the verbs h2 lists are there: New worker…, Add a context…, Reload contexts, Restore from archive, Settings", () => {
     const actions = paletteSections("", world({ pending: 2 }))[0]?.rows.map((row) => row.label)
     expect(actions).toEqual(
-      expect.arrayContaining(["New worker…", "Open shell…", "New plan…", "Add a context", "Reload contexts", "Restore from archive", "Settings"]),
+      expect.arrayContaining(["New worker…", "Open shell…", "New plan…", "Add a context…", "Reload contexts", "Restore from archive", "Settings"]),
     )
+    /* Twelve rows a section (page 1): in this four-context world the
+       untyped list is full and Documentation, last, waits for its word. */
+    expect(actions).toHaveLength(12)
+    expect(paletteSections("documentation", world({ pending: 2 }))[0]?.rows.map((row) => row.label)).toEqual(["Documentation"])
     /* Printed on its row with ⌘⇧R at all times (ledger 213, 249): dimmed
        with the reason while nothing is pending. */
     const [reload] = paletteSections("reload", world({ pending: 0 }))[0]!.rows
     expect(reload).toMatchObject({ label: "Reload contexts", kbd: "⌘⇧R", disabled: true, sub: "Every context is current" })
     expect(addVerbOf({ id: "toolwrights", title: "Toolwrights" })).toBe("New session…")
+  })
+
+  test("rows that reach outside the panes say where they go (TDA-04): Add a context… names Settings › Contexts, Documentation opens the docs", () => {
+    const [add] = paletteSections("add a context", world())[0]!.rows
+    expect(add).toMatchObject({ label: "Add a context…", sub: "Settings › Contexts", run: { kind: "add-context" } })
+    /* 'create' and 'new context' find it too. */
+    expect(paletteSections("create", world())[0]?.rows.map((row) => row.label)).toContain("Add a context…")
+    const [docs] = paletteSections("docs", world())[0]!.rows
+    expect(docs).toMatchObject({ label: "Documentation", run: { kind: "docs" } })
+    expect(DOCS_HREF.startsWith("https://")).toBe(true)
+  })
+
+  test("Home layout says what it restores (ledger 25 c / 51 b): the saved panes, or one empty pane when none is saved", () => {
+    const row = (homeSaved: boolean) => paletteSections("home layout", world({ homeSaved }))[0]!.rows[0]
+    expect(row(true)).toMatchObject({ label: "Home layout", sub: "the saved panes", run: { kind: "home-layout" } })
+    expect(row(false)?.sub).toBe("nothing saved yet · one empty pane")
+    /* Either way the row runs: the ruling keeps the empty pane as Home's fallback. */
+    expect(row(false)?.disabled).toBeUndefined()
+    /* A world that does not say reads as none saved. */
+    expect(paletteSections("home layout", world())[0]!.rows[0]?.sub).toBe(homeLayoutSub(false))
+  })
+
+  test("a context row counts its sessions in the right number", () => {
+    const rows = paletteSections("", world({ contexts: [context("workers", "Workers", [session("w1", "One")]), context("shells", "Shells")] })).find((section) => section.label === "Contexts")!.rows
+    expect(rows.map((row) => row.sub)).toEqual(["1 session", "0 sessions"])
   })
 
   test("Pull requests has no new-session verb", () => {

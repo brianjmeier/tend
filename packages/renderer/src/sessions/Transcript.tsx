@@ -169,7 +169,7 @@ function Thinking({ parts }: { readonly parts: readonly string[] }) {
   if (body === "") return null
   return (
     <Trace kind="think" label="Thinking" open={open} onToggle={() => setOpen((held) => !held)}>
-      <div className="my-1 whitespace-pre-wrap text-note leading-[1.5] text-muted">{body}</div>
+      <div className="my-1 whitespace-pre-wrap text-meta leading-[1.5] text-muted">{body}</div>
     </Trace>
   )
 }
@@ -299,7 +299,7 @@ function EntryRow({ entry, onFork, hostsAsk }: { readonly entry: ChatEntry; read
       return (
         <div data-turn="agent">
           <AgentParts thinkingParts={entry.thinkingParts} textParts={entry.textParts} tools={entry.tools} {...(hostsAsk === undefined ? {} : { hostsAsk })} />
-          {entry.errorMessage !== null ? <p className="my-1 text-note text-red">{entry.errorMessage}</p> : null}
+          {entry.errorMessage !== null ? <p className="my-1 text-meta text-red">{entry.errorMessage}</p> : null}
           {entry.stopReason === "aborted" ? <p className="my-1 font-mono text-fact text-faint">aborted</p> : null}
         </div>
       )
@@ -439,12 +439,14 @@ const nextLeafPhrase = (current: string, random: () => number): string => {
   return LEAF_PHRASES[slot >= currentIndex ? slot + 1 : slot]!
 }
 
+/** The transcript before its first page: one leaf in the wind over three
+ *  STILL bars (UX-10, TDA-27 — the bars used to pulse against the leaf). */
 export function SkeletonRows() {
   return (
     <div role="status" aria-label="Loading" className="flex flex-col gap-3 py-2">
       <Loader size="sm" quiet />
       {[220, 360, 300].map((width) => (
-        <div key={width} className="h-3 animate-pulse rounded-chip bg-hover" style={{ width }} />
+        <div key={width} aria-hidden="true" className="h-3 rounded-chip bg-hover" style={{ width }} />
       ))}
     </div>
   )

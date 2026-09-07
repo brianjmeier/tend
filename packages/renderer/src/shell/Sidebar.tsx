@@ -14,11 +14,12 @@ import { useState, type MouseEvent, type PointerEvent } from "react"
 
 import {
   Chip,
-  ClockBusy,
   cx,
+  EmptyState,
   FOCUS_RING,
   Icon,
   IconButton,
+  Loader,
   Press,
   SidebarRow,
   SidebarSection,
@@ -26,6 +27,7 @@ import {
 } from "../../../kit/src/index"
 import type { TendBoardContext } from "../../../protocol/src/client"
 import { FRAME_WORD, frameBusy } from "./ContextPage"
+import { Opening } from "./Opening"
 import type { SidebarRowModel, SidebarSectionModel } from "./sidebar-model"
 
 export type SidebarHandlers = {
@@ -36,6 +38,9 @@ export type SidebarHandlers = {
   readonly onArchive: () => void
   readonly onSettings: () => void
   readonly onMachines: () => void
+  /** The phone's Home with no context at all (TDA-04): the one press goes
+   *  where adding is explained — it does not add anything itself. */
+  readonly onAddContext: () => void
   readonly onRow: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => void
   readonly onRowMenu: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => void
   readonly onRowPointerDown: (row: SidebarRowModel, event: PointerEvent<HTMLElement>) => void
@@ -68,11 +73,12 @@ function FrameRow({
       title={frame.detail}
       role="status"
     >
-      {/* The same piece as the page's banner: a sweeping clock while busy,
-          the red dot when lost. */}
+      {/* The S leaf in the wind while busy, in the word's amber (Loaders
+          rows 05/16, the LoaderMotion in-context card: a 20px box in the
+          28px row); the red dot when lost. */}
       {busy ? (
         <span aria-hidden="true" className="inline-flex flex-none text-amber" data-busy="">
-          <ClockBusy busy size={12} />
+          <Loader size="sm" quiet />
         </span>
       ) : (
         <StateDot state="broken" size={6} />
@@ -149,6 +155,7 @@ export function Sidebar({
   folded: rail = false,
   phone = false,
   slideOver = false,
+  opening = false,
   handlers: h,
 }: {
   readonly sections: readonly SidebarSectionModel[]
@@ -168,6 +175,8 @@ export function Sidebar({
   readonly phone?: boolean
   /** The tablet's portrait: the sidebar slid over the one pane (T3). */
   readonly slideOver?: boolean
+  /** The phone's Home while the daemon connects: the wait under the bar. */
+  readonly opening?: boolean
   readonly handlers: SidebarHandlers
 }) {
   /* Parents folded by hand (h2: a session with children folds them). */
@@ -283,7 +292,29 @@ export function Sidebar({
         <div className="flex-none pt-[6px]">
           <NavRow icon="inbox" label="Inbox" chip={inbox} onPress={h.onInbox} phone />
         </div>
-        {rows}
+        {/* The first connect (Loaders row 02, TDA-26): the bar and the Inbox
+            row stand, and the M leaf with 'Opening Tend…' waits under them —
+            never an empty Home, never a second bar. */}
+        {opening ? (
+          <Opening phone />
+        ) : sections.length === 0 ? (
+        /* No context at all (TDA-04): the same empty voice as the desktop's
+            resting stage; a populated Home is the sections, untouched. */
+          <div data-phone-home-empty="">
+            <EmptyState
+              icon="leaf"
+              verb={
+                <Press kind="primary" size="touch" icon="plus" onClick={h.onAddContext}>
+                  Add a context…
+                </Press>
+              }
+            >
+              No contexts yet
+            </EmptyState>
+          </div>
+        ) : (
+          rows
+        )}
       </section>
     )
   }

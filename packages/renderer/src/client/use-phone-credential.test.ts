@@ -195,10 +195,10 @@ describe("the phone's credential at boot", () => {
     expect(held.held()).toBeNull()
   })
 
-  test("a ready phone world with no listed machines returns to the connect screen", async () => {
+  test("a ready phone world with no contexts and no machines is still paired: an empty home is not a lost credential", async () => {
     const held = store(remembered)
     const client = createFakeTendClient({ status: "connecting" })
-    const { result } = renderHook(() =>
+    const { result, rerender } = renderHook(() =>
       usePhoneCredential({
         credential: credentialOn(held),
         fetch: async () => Response.json({}, { status: 500 }),
@@ -210,20 +210,38 @@ describe("the phone's credential at boot", () => {
     )
     await waitFor(() => expect(result.current.state.phase).toBe("paired"))
 
+    /* The daemon authenticated this device and streamed a ready, empty world:
+       only the daemon's own refusal (device-unpaired) may forget it. */
     act(() => {
       client.publish({
         status: "ready",
         settings: { appearance: "dark", contextsDirectory: "/contexts" },
         snapshot: { revision: 1, contexts: [], machinePins: [] },
       })
+      rerender()
     })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(result.current.state.phase).toBe("paired")
+    expect(held.held()).toEqual(remembered)
 
-    await waitFor(() => expect(result.current.state.phase).toBe("unpaired"))
-    expect(result.current.state).toEqual({
-      phase: "unpaired",
-      refusal: null,
-      pending: false,
+    /* The last context leaving keeps the pairing too. */
+    act(() => {
+      client.publish({
+        status: "ready",
+        settings: { appearance: "dark", contextsDirectory: "/contexts" },
+        snapshot: { revision: 2, contexts: [], machinePins: [] },
+      })
+      rerender()
     })
+    expect(result.current.state.phase).toBe("paired")
+
+    act(() => {
+      client.publish({ status: "unavailable", issue: { code: "device-unpaired", message: "gone" } })
+      rerender()
+    })
+    await waitFor(() => expect(result.current.state.phase).toBe("unpaired"))
     expect(held.held()).toBeNull()
   })
 

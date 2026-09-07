@@ -14,6 +14,7 @@ import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } f
 
 import { TendApp } from "../app/App"
 import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"
+import { DOCS_HREF } from "./palette-index"
 import {
   createFakeTendClient,
   type TendBoardContext,
@@ -96,6 +97,22 @@ const box = (left: number, top: number, width: number, height: number) =>
   ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect
 
 describe("the sidebar and the panes", () => {
+  test("every supplied context appears in default navigation without a hidden-context control", () => {
+    const workers = context("workers", "Workers", [session("w1", "Extract Sprint")])
+    const remote = context("planner", "Planner", [session("p1", "Remote planning")])
+    const state = world()
+    const snapshot = { ...state.snapshot!, contexts: [workers, remote] }
+    const client = createFakeTendClient({ ...state, status: "connecting", snapshot })
+    leftAs({ active: "s:p1", tree: { kind: "tile", tabs: ["s:p1"], active: "s:p1" } })
+    const view = render(<TendApp client={client} />)
+
+    const sidebar = within(view.getByRole("complementary", { name: "Sidebar" }))
+    expect(view.getByRole("tab", { name: /Remote planning/ })).toBeDefined()
+    expect(sidebar.getByText("Workers")).toBeDefined()
+    expect(sidebar.getByText("Planner")).toBeDefined()
+    expect(sidebar.queryByRole("button", { name: /show (other|selected) contexts/i })).toBeNull()
+  })
+
   test("a row opens the session in the focused pane in front of the page; ⌘-click adds a tab", () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
@@ -574,5 +591,145 @@ describe("the sidebar and the panes", () => {
     fireEvent.click(view.getByText("asks: two scopes — which one?"))
     await waitFor(() => expect(tabIds(view)).toContain("s:w2"))
     await waitFor(() => expect(client.getState().snapshot?.inbox?.unread).toBe(0))
+  })
+})
+
+/* The stage with no panes (TDA-04, FixEmptyStage): every press names what
+   it does — zero contexts, one, many — and the docs left it for Settings
+   and ⌘K, so nothing on it is underlined at rest. */
+describe("the resting stage", () => {
+  const withContexts = (contexts: readonly TendBoardContext[], pins: readonly { contextId: string; pinned: string; declared: string | null }[] = []): TendClientState => {
+    const state = world()
+    return { ...state, snapshot: { ...state.snapshot!, contexts, machinePins: pins } }
+  }
+  const stage = (view: RenderResult) => view.container.querySelector<HTMLElement>("[data-resting-stage]")
+  const hint = (view: RenderResult) => view.container.querySelector("[data-resting-hint]")?.textContent ?? ""
+
+  test("many contexts: Home layout beside Open a context ⌄, whose menu opens an existing page; no link stands on the stage", () => {
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    expect(stage(view)?.dataset.restingStage).toBe("contexts")
+    expect(stage(view)?.querySelector("a")).toBeNull()
+    expect(view.queryByRole("button", { name: /Add a context/ })).toBeNull()
+    /* Nothing saved yet: the line says so instead of implying a layout. */
+    expect(hint(view)).toContain("No Home saved yet")
+
+    fireEvent.click(view.getByRole("button", { name: "Open a context" }))
+    const planner = view.getByRole("menuitem", { name: /Planner/ })
+    /* The row's fact is the session count, never a verb. */
+    expect(planner.textContent).toContain("0")
+    fireEvent.click(planner)
+    expect(tabIds(view)).toEqual(["planner"])
+    expect(view.queryByRole("menu")).toBeNull()
+  })
+
+  test("the Open a context trigger is a menu button: a press (pointer down, then click) toggles once each way", () => {
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    const trigger = view.getByRole("button", { name: "Open a context" })
+    expect(trigger.getAttribute("aria-haspopup")).toBe("menu")
+    expect(trigger.getAttribute("aria-expanded")).toBe("false")
+    /* The dismiss hook sees the pointer land on the trigger and leaves the
+       menu to the click — so a press opens, and the next press closes. */
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+    expect(view.getByRole("menu")).toBeDefined()
+    expect(trigger.getAttribute("aria-expanded")).toBe("true")
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+    expect(view.queryByRole("menu") === null).toBe(true)
+    expect(trigger.getAttribute("aria-expanded")).toBe("false")
+    expect(tabIds(view)).toEqual([])
+    /* An outside press dismissing the menu is proven in the browser, not
+       here: the test DOM registers no `Element` global, so the kit hook's
+       trigger check throws inside its pointerdown listener (see the report). */
+  })
+
+  test("the keyboard: ↓ opens onto the first item, ↓ ↑ walk the items, Esc closes and hands focus back, ↵ on an item opens its page", async () => {
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    const trigger = view.getByRole("button", { name: "Open a context" })
+    trigger.focus()
+    fireEvent.keyDown(trigger, { key: "ArrowDown" })
+    const items = view.getAllByRole("menuitem")
+    await waitFor(() => expect(document.activeElement).toBe(items[0]))
+    fireEvent.keyDown(items[0]!, { key: "ArrowDown" })
+    expect(document.activeElement).toBe(items[1])
+    fireEvent.keyDown(items[1]!, { key: "ArrowUp" })
+    expect(document.activeElement).toBe(items[0])
+    fireEvent.keyDown(items[0]!, { key: "End" })
+    expect(document.activeElement).toBe(items[items.length - 1])
+
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" })
+    await waitFor(() => expect(view.queryByRole("menu")).toBeNull())
+    expect(document.activeElement).toBe(trigger)
+    expect(tabIds(view)).toEqual([])
+
+    /* Open again from the keyboard and take the focused item (↵ on a
+       button is its click). */
+    fireEvent.keyDown(trigger, { key: "ArrowDown" })
+    await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("menuitem"))
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
+    fireEvent.click(document.activeElement!)
+    expect(tabIds(view)).toEqual(["prs"])
+    expect(view.queryByRole("menu")).toBeNull()
+  })
+
+  test("one context: Open <title> opens it straight away, no menu", () => {
+    const view = render(<TendApp client={createFakeTendClient(withContexts([context("workers", "Workers", [session("w1", "Extract Sprint")])]))} />)
+    expect(view.queryByRole("button", { name: "Open a context" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Open Workers" }))
+    expect(tabIds(view)).toEqual(["workers"])
+    expect(view.queryByRole("menu")).toBeNull()
+  })
+
+  test("Home layout restores the saved panes; the one mono line is the ⌘K hint", () => {
+    const saved = { kind: "tile" as const, tabs: ["workers", "prs"], active: "workers" }
+    leftAs({ active: null, home: saved })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    expect(hint(view)).toBe("⌘K jumps anywhere")
+    fireEvent.click(view.getByRole("button", { name: "Home layout" }))
+    expect(readBoardPreferences().workspace?.tree).toEqual(saved)
+    expect(tabIds(view)).toEqual(["workers", "prs"])
+  })
+
+  test("Home layout with nothing saved is one empty pane (ledger 25 c / 51 b), said on the stage first", () => {
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    expect(hint(view)).toBe("No Home saved yet · ⌘K › Save layout as Home")
+    fireEvent.click(view.getByRole("button", { name: "Home layout" }))
+    expect(view.getByRole("tab", { name: /New tab/ })).toBeDefined()
+  })
+
+  test("zero contexts: 'No contexts yet' and Add a context… lands on Settings › Contexts, which says adding is not available and keeps the docs", () => {
+    const view = render(<TendApp client={createFakeTendClient(withContexts([]))} />)
+    expect(stage(view)?.dataset.restingStage).toBe("empty")
+    expect(view.getByText("No contexts yet")).toBeDefined()
+    expect(view.queryByRole("button", { name: /Home layout|Open/ })).toBeNull()
+
+    fireEvent.click(view.getByRole("button", { name: "Add a context…" }))
+    expect(tabIds(view)).toEqual(["p:settings"])
+    expect(view.container.querySelector("[data-settings-section='contexts']")).not.toBeNull()
+    /* The page's own press is printed, dimmed, with the reason in words. */
+    const add = view.getByRole("button", { name: "Add a context…" }) as HTMLButtonElement
+    expect(add.disabled).toBe(true)
+    expect(view.getByText(/Adding a context from here is not available yet/)).toBeDefined()
+    expect(view.getByRole("link", { name: "docs" }).getAttribute("href")).toBe(DOCS_HREF)
+    /* The list under the field is honest about the empty board too. */
+    expect(within(view.container.querySelector("[data-discovered-contexts]") as HTMLElement).getByText("No contexts yet")).toBeDefined()
+  })
+
+  test("⌘K's Add a context… lands on Settings › Contexts as well, and the Home page's Contexts rows open existing pages", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    fireEvent.keyDown(window, { key: "k", metaKey: true })
+    const field = view.getByRole("combobox", { name: "Jump to" })
+    fireEvent.input(field, { target: { value: "add a context" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(tabIds(view)).toEqual(["p:settings", "workers"]))
+    expect(view.container.querySelector("[data-settings-section='contexts']")).not.toBeNull()
+
+    /* Home (the mark's click) lists the contexts; a row opens the page. */
+    fireEvent.click(within(view.getByRole("complementary", { name: "Sidebar" })).getByRole("button", { name: "Home" }))
+    const planner = view.getByRole("option", { name: /^Planner/ })
+    expect(planner.textContent).toContain("0 sessions")
+    fireEvent.click(planner)
+    await waitFor(() => expect(readBoardPreferences().workspace?.active).toBe("planner"))
   })
 })

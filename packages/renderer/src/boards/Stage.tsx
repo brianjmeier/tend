@@ -38,7 +38,8 @@ import { DESKTOP_HAND, handFor } from "./hand"
 import { companionOf, useScreen, type BoardCompanion } from "../../../kit/src/screen"
 import { dockTooltip } from "../sheet/detach"
 import { SheetSplit } from "../sheet/SheetSplit"
-import { Banner, EmptyState, Loader, Press, type SessionOpening } from "../../../kit/src/index"
+import { Banner, EmptyState, Press, type SessionOpening } from "../../../kit/src/index"
+import { Announce } from "../../../kit/src/loader"
 import { TerminalAttachmentPanel } from "../platform/TerminalAttachmentPanel"
 
 /** What the Stage 2 session pane knows of its sheet (h4): out in a window,
@@ -228,25 +229,26 @@ export function Stage({
       <section className="flex min-h-0 min-w-0 flex-auto flex-col bg-paper" aria-label={`${name} on stage`} data-resting-shell="">
         <EmptyState icon="terminal">resting</EmptyState>
         <div className="flex flex-col items-center gap-3 pb-4">
-          {waking ? (
-            <Loader size="sm" label="Waking…" />
-          ) : (
-            <Press
-              kind="primary"
-              size="md"
-              icon="play"
-              onClick={() => {
-                setWaking(true)
-                setRefusal(undefined)
-                client.sessions.revive(session.id).catch((error: unknown) => {
-                  setWaking(false)
-                  setRefusal(error instanceof Error && error.message.length > 0 ? error.message : "Tend could not wake this session. Try again.")
-                })
-              }}
-            >
-              Revive
-            </Press>
-          )}
+          {/* One press, one signal (TDA-28): the leaf takes the icon's slot
+              and the word says what is happening; one announcement. */}
+          <Press
+            kind="primary"
+            size="md"
+            icon="play"
+            busy={waking}
+            disabled={waking}
+            onClick={() => {
+              setWaking(true)
+              setRefusal(undefined)
+              client.sessions.revive(session.id).catch((error: unknown) => {
+                setWaking(false)
+                setRefusal(error instanceof Error && error.message.length > 0 ? error.message : "Tend could not wake this session. Try again.")
+              })
+            }}
+          >
+            {waking ? "Waking…" : "Revive"}
+          </Press>
+          {waking ? <Announce>Waking…</Announce> : null}
           {refusal === undefined ? null : (
             <p className="m-0 max-w-[480px] text-center text-row-title text-red" role="alert">
               {refusal}

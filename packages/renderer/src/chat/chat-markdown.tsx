@@ -47,10 +47,10 @@ export const Markdown = ({ text, machine: own }: { text: string; machine?: ChatL
             return (
               <pre
                 key={key}
-                className="relative my-2 overflow-x-auto rounded-card border border-line bg-paper-deep px-3 py-[10px] font-mono text-note leading-[1.5] text-ink"
+                className="relative my-2 overflow-x-auto rounded-card border border-line bg-paper-deep px-3 py-[10px] font-mono text-meta leading-[1.5] text-ink"
               >
                 {block.language !== "" ? (
-                  <span className="absolute right-2 top-1 font-mono text-stamp text-muted">{block.language}</span>
+                  <span className="absolute right-2 top-1 font-mono text-fact text-muted">{block.language}</span>
                 ) : null}
                 <code className="whitespace-pre">{block.lines.join("\n")}</code>
                 {/* the fence hasn't closed yet — the stream is still writing */}
@@ -84,7 +84,7 @@ export const Markdown = ({ text, machine: own }: { text: string; machine?: ChatL
           case "table":
             return (
               <div className="my-2 max-w-full overflow-x-auto rounded-card border border-line" key={key}>
-                <table className="w-full min-w-[36rem] border-collapse text-note leading-[1.45]">
+                <table className="w-full min-w-[36rem] border-collapse text-meta leading-[1.45]">
                   <thead>
                     <tr>
                       {(block.rows[0] ?? []).map((cell, cellIndex) => (

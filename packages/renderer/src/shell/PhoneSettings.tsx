@@ -274,7 +274,7 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
           setIssue(null)
           void scan().catch(() => setIssue("The camera could not open. Try again.")).finally(() => setBusy(null))
         }}>Scan pairing code</Press>
-        <span className="text-note text-muted">Connect this device to another Tend.</span>
+        <span className="text-meta text-muted">Connect this device to another Tend.</span>
       </div>}
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center gap-3">

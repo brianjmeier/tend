@@ -10,7 +10,8 @@
 import { useMemo, useState } from "react"
 
 import type { TendInboxItem } from "../../../protocol/src/client"
-import { IconButton, InboxRow, PageHeader, Plate, Press, type PaneNav } from "../../../kit/src/index"
+import { EmptyState, IconButton, InboxRow, PageHeader, Plate, Press, type PaneNav } from "../../../kit/src/index"
+import { Segmented } from "../../../kit/src/primitives"
 import { inboxAge, inboxBuckets, inboxEmptyLine, inboxFiltered, inboxSubtitle, type InboxFilter } from "./inbox-model"
 
 export function InboxPage({
@@ -45,19 +46,20 @@ export function InboxPage({
   const [filter, setFilter] = useState<InboxFilter>("all")
   const buckets = useMemo(() => inboxBuckets(inboxFiltered(items, filter), now), [items, filter, now])
   const allRead = useMemo(() => items.every((item) => item.read), [items])
+  /* The chosen filter wears the wash, the other is a quiet word — no
+     bordered press on either (TDA-40). */
   const filters = (
-    <div role="radiogroup" aria-label="Filter" className={phone ? "flex h-[52px] flex-none items-center gap-[6px] px-4" : "flex items-center gap-[10px]"}>
-      {(["needs", "all"] as const).map((each) => (
-        <Press
-          key={each}
-          kind={filter === each ? "quiet" : "ghost"}
-          size={phone ? "touch" : "sm"}
-          onClick={() => setFilter(each)}
-        >
-          {each === "needs" ? "Needs you" : "All"}
-        </Press>
-      ))}
-    </div>
+    <Segmented
+      label="Filter"
+      value={filter}
+      options={[
+        { value: "needs", label: "Needs you" },
+        { value: "all", label: "All" },
+      ]}
+      onChange={setFilter}
+      size={phone ? "touch" : "sm"}
+      className={phone ? "h-[52px] flex-none px-4" : undefined}
+    />
   )
   return (
     <>
@@ -76,7 +78,7 @@ export function InboxPage({
       </PageHeader>
       {phone ? filters : null}
       <div className={phone ? "min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]" : "min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-1"}>
-        {buckets.length === 0 ? <div className="px-3 py-2 text-row-title text-muted">{inboxEmptyLine(filter)}</div> : null}
+        {buckets.length === 0 ? <EmptyState icon="inbox">{inboxEmptyLine(filter)}</EmptyState> : null}
         {buckets.map((bucket) => (
           <div key={bucket.label}>
             <Plate label={bucket.label} count={bucket.items.length} className="sticky top-0 z-[1] bg-surface" />

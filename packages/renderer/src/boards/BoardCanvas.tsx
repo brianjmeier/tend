@@ -184,7 +184,7 @@ const STROKE_OF: Record<BoardColor, string> = {
   ink: "stroke-ink",
   accent: "stroke-accent",
   green: "stroke-green",
-  amber: "stroke-warning-text",
+  amber: "stroke-amber",
   brick: "stroke-brick",
   muted: "stroke-muted",
 }
@@ -192,7 +192,7 @@ const FILL_OF: Record<BoardColor, string> = {
   ink: "fill-ink",
   accent: "fill-accent",
   green: "fill-green",
-  amber: "fill-warning-text",
+  amber: "fill-amber",
   brick: "fill-brick",
   muted: "fill-muted",
 }
@@ -568,7 +568,7 @@ const Label = ({
       dominantBaseline="middle"
       data-label=""
       className={`${fill} font-sans pointer-events-none${bold ? " font-semibold" : ""}${
-        halo ? " [paint-order:stroke] stroke-board-paper stroke-[4]" : " stroke-none"
+        halo ? " [paint-order:stroke] stroke-surface stroke-[4]" : " stroke-none"
       }`}
       style={{ fontSize: px }}
     >
@@ -2141,7 +2141,7 @@ export function BoardCanvas({
         {islandPlace === undefined || editor !== undefined ? null : (
           <div ref={islandRef} className="absolute z-[4]" style={{ left: islandPlace.left, top: islandPlace.top }} data-island="">
             <Island className={(islandWrapped.current = islandPlace.narrow) ? "h-auto max-w-[calc(100vw-16px)] flex-wrap justify-center gap-y-1 py-1" : undefined}>
-              <span className="text-note text-muted">{islandModel.count} selected</span>
+              <span className="text-meta text-muted">{islandModel.count} selected</span>
               <IslandRule />
               <span className="flex items-center gap-[7px]" role="group" aria-label="Colour">
                 {SWATCHES.map((name) => (

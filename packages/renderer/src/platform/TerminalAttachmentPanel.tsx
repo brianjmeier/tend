@@ -15,7 +15,8 @@ import { useEffect, useRef, useState } from "react"
 import type { TendClientPort } from "../../../protocol/src/client"
 import type { TendAppearance } from "./appearance"
 import { reducedMotionIsRequested } from "../shell/a11y"
-import { Banner, cx, Loader } from "../../../kit/src/index"
+import { Banner, cx } from "../../../kit/src/index"
+import { Wait } from "../../../kit/src/loader"
 import { S2_DARK, S2_LIGHT } from "../../../kit/src/tokens"
 import { useScreen } from "../../../kit/src/screen"
 import { shortMachine } from "../sessions/names"
@@ -325,12 +326,11 @@ export function TerminalAttachmentPanel({
           {`closed${where}`}
         </Banner>
       ) : null}
-      {state.status === "connecting" ? (
-        <div className="flex h-8 flex-none items-center gap-2 px-5 text-ui text-muted" role="status">
-          <Loader size="sm" quiet />
-          opening
-        </div>
-      ) : null}
+      {/* The wait IS the row: 32px while the leaf shows, settles and
+          leaves; nothing at all otherwise. */}
+      <Wait busy={state.status === "connecting"} size="sm" className="flex h-8 flex-none items-center px-5 text-ui text-muted">
+        opening
+      </Wait>
       <div
         ref={host}
         className={cx("min-h-0 flex-1 px-5 py-3 [&_.xterm]:h-full", lost && "opacity-50")}
@@ -344,11 +344,11 @@ export function TerminalAttachmentPanel({
             ["Esc", "Escape", "\u001b"], ["Tab", "Tab", "\t"], ["^C", "Interrupt (Ctrl+C)", "\u0003"],
             ["↑", "Arrow up", "\u001b[A"], ["↓", "Arrow down", "\u001b[B"],
           ].map(([label, name, input]) => (
-            <button key={name} type="button" className="min-h-10 min-w-10 rounded px-2 font-mono text-ui text-ink hover:bg-raised disabled:opacity-40"
+            <button key={name} type="button" className="min-h-10 min-w-10 rounded px-2 font-mono text-ui text-ink hover:bg-hover disabled:opacity-40"
               aria-label={name} disabled={state.status !== "ready"} onPointerDown={event => event.preventDefault()}
               onClick={() => { controlRef.current = false; setControlArmed(false); sendInputRef.current(input!) }}>{label}</button>
           ))}
-          <button type="button" className="min-h-10 min-w-10 rounded px-2 font-mono text-ui text-ink aria-pressed:bg-raised"
+          <button type="button" className="min-h-10 min-w-10 rounded px-2 font-mono text-ui text-ink aria-pressed:bg-selected"
             aria-label="Control next key" aria-pressed={controlArmed} onPointerDown={event => event.preventDefault()}
             onClick={() => { setControlArmed(value => !value); terminalRef.current?.focus() }}>Ctrl</button>
           <button type="button" className="ml-auto min-h-10 rounded px-2 text-ui text-ink" aria-label="Show keyboard"

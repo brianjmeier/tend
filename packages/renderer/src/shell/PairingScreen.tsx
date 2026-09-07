@@ -1,6 +1,7 @@
 /** One form: enter a code directly or borrow the native QR camera. */
 import { useState } from "react"
-import { cx, FOCUS_RING, Icon, Loader } from "../../../kit/src/index"
+import { cx, FOCUS_RING, Icon } from "../../../kit/src/index"
+import { Wait } from "../../../kit/src/loader"
 import { formatPairingCode, isCompletePairingCode } from "./pairing"
 
 export function PairingScreen({ pending, refusal, onPair, onScan, initialCode = "", pendingLabel = "Connecting…" }: {
@@ -37,8 +38,8 @@ export function PairingScreen({ pending, refusal, onPair, onScan, initialCode = 
             className={cx("inline-flex h-14 w-[88px] shrink-0 cursor-pointer items-center justify-center rounded-[12px] border-0 bg-ink text-[15px] font-semibold text-paper disabled:cursor-default disabled:opacity-40", FOCUS_RING)}
             disabled={pending} onClick={() => onScan(code)}>Scan</button>}
         </div>
-        {pending ? <p className="m-0 flex items-center justify-center gap-2 text-note text-muted" role="status"><Loader size="sm" quiet />{pendingLabel}</p> : null}
-        {refusal === null ? null : <p className="m-0 text-center text-note text-muted" role="alert">{refusal}</p>}
+        <p className="m-0 flex h-5 items-center justify-center text-meta text-muted"><Wait busy={pending} size="sm">{pendingLabel}</Wait></p>
+        {refusal === null ? null : <p className="m-0 text-center text-meta text-muted" role="alert">{refusal}</p>}
       </form>
       <div className="font-mono text-fact text-faint">Settings › Connections on your Mac</div>
     </main>

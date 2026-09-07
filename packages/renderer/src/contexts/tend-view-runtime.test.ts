@@ -22,6 +22,26 @@ import { publishContextViewRuntime } from "./tend-view-runtime"
  * one list read twice, so neither can quietly promise or hide something.
  */
 describe("the tend/kit surface", () => {
+  test("authored views import the wait, segmented and migration values from the canonical kit", async () => {
+    const names = ["Wait", "useWait", "LOADER_SIZES", "Segmented", "RETIRED_TOKENS", "ClockBusy"]
+    const root = mkdtempSync(join(tmpdir(), "tend-kit-catalogue-"))
+    const directory = join(root, "contexts", "demo")
+    mkdirSync(directory, { recursive: true })
+    const viewPath = join(directory, "tend.view.tsx")
+    writeFileSync(viewPath, [
+      `import { ${names.join(", ")} } from "tend/kit"`,
+      `export default function View() { return [${names.join(", ")}] }`,
+    ].join("\n"))
+    const built = await buildContextViewModule(viewPath)
+    publishContextViewRuntime()
+    const published = Reflect.get(globalThis, Symbol.for("tend.view.tend/kit")) as Record<string, unknown>
+    for (const name of names) {
+      expect(built).toContain(`runtime["${name}"]`)
+      expect(published[name]).toBeDefined()
+      expect(published[name]).toBe((tendKit as Record<string, unknown>)[name])
+    }
+  })
+
   test("every promised name is a real export, and every value export is promised", () => {
     const namespace = tendKit as Record<string, unknown>
     for (const name of CONTEXT_VIEW_MODULES["tend/kit"]) {

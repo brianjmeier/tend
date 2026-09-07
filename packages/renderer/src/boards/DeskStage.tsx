@@ -23,8 +23,11 @@ import { BoardCanvas } from "./LazyBoardCanvas"
 import { DESKTOP_HAND } from "./BoardHands"
 import type { TendBoardContext, TendBoardMachinePin, TendClientPort, TendModelRef } from "../../../protocol/src/client"
 import { useContextView, type DeskProps, type RegionStage } from "../../../kit/src/index"
+import { Wait } from "../../../kit/src/loader"
 import { loadView, regionPropsOf, type ViewModule } from "../contexts/RegionView"
 import { SessionSurface } from "../sessions/SessionSurface"
+
+export const DESK_LOADING_WORDS = "Opening the desk…"
 
 const speakable = (error: unknown): string =>
   error instanceof Error && error.message.length > 0
@@ -33,7 +36,7 @@ const speakable = (error: unknown): string =>
 
 function DeskNote({ children }: { readonly children: ReactNode }) {
   return (
-    <p className="m-0 px-4 py-3 text-row-title text-muted" role="status">
+    <p className="m-0 flex items-center gap-2 px-4 py-3 text-row-title text-muted" role="status">
       {children}
     </p>
   )
@@ -211,7 +214,20 @@ export function DeskStage({
     if (failure !== null) {
       return <DeskNote>This context’s desk failed — {failure}</DeskNote>
     }
-    if (module === null || module.href !== href) return null
+    if (module === null || module.href !== href) {
+      /* The desk before its view (Loaders row 15): the S leaf and the word
+         in the one status the note already is — the word at once, the leaf
+         after the wait's delay; a view that changes underneath shows this
+         again rather than the old desk. The leaf is decorative (a quiet
+         Wait is aria-hidden whole), so the words stand beside it as the
+         status's own content — that is what names the status for a reader. */
+      return (
+        <DeskNote>
+          <Wait busy quiet size="sm" />
+          {DESK_LOADING_WORDS}
+        </DeskNote>
+      )
+    }
     const Desk = module.module.Desk
     if (Desk === null) {
       return <DeskNote>This context’s view exports no desk.</DeskNote>

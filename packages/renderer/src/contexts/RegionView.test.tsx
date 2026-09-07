@@ -102,6 +102,26 @@ const globalsReactSource = (body: string) =>
   ].join("\n")
 
 describe("RegionView", () => {
+  test("the view runtime offers configuration application", async () => {
+    const applyContextConfiguration = () => Promise.resolve()
+    const world = recordingClient(() =>
+      Promise.resolve(
+        globalsReactSource(
+          `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/kit")]
+           export default () => runtime.createElement("p", { "data-context-configuration": "" }, String(typeof ui.useRuntime().applyContextConfiguration))`,
+        ),
+      ),
+    )
+
+    const context = aContext("context-configuration-runtime", "fp1")
+    const view = render(
+      <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+        <RegionView context={context} client={world.client} revision={1} applyContextConfiguration={applyContextConfiguration} />
+      </TendViewProvider>,
+    )
+    await waitFor(() => expect(view.container.querySelector("[data-context-configuration]")?.textContent).toBe("function"))
+  })
+
   test("a bundle the daemon's own bundler built renders through the published globals", async () => {
     const directory = join(
       mkdtempSync(join(tmpdir(), "tend-region-view-")),

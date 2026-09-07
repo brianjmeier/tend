@@ -65,10 +65,13 @@ describe("the Inbox page", () => {
       />,
     )
     expect(view.getByText("b")).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: "Needs you" }))
+    /* The filters are one choice among two (TDA-40): radios, the chosen
+       one washed, neither bordered. */
+    fireEvent.click(view.getByRole("radio", { name: "Needs you" }))
+    expect(view.getByRole("radio", { name: "Needs you" }).getAttribute("aria-checked")).toBe("true")
     expect(view.queryByText("b")).toBeNull()
     expect(view.getByText("Nothing needs you")).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: "All" }))
+    fireEvent.click(view.getByRole("radio", { name: "All" }))
     expect(view.getByText("a")).toBeDefined()
   })
 

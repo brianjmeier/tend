@@ -117,10 +117,10 @@ export const createPageTendClient = (
     options.fetch ?? ((input, init) => fetch(input, init))
   const session = options.session
 
+  /* The page has no settings document of its own: it follows the OS until
+     a choice is made through this client (`updateSettings` below). */
   let settings: TendSettings = {
-    appearance: window.matchMedia("(prefers-color-scheme: light)").matches
-      ? "light"
-      : "dark",
+    appearance: "system",
     contextsDirectory: "~/.config/tend/contexts",
   }
   let state: TendClientState = { status: "connecting", settings }

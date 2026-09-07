@@ -10,6 +10,8 @@ const state = (value: unknown): boolean => typeof value === "string" &&
 export const validPresentation = (value: unknown): value is ContextPresentation => {
   if (!record(value) || !optionalString(value.subtitle)) return false
   if (value.boardIntake !== undefined && typeof value.boardIntake !== "function") return false
+  if (value.configurationKey !== undefined &&
+    (typeof value.configurationKey !== "string" || value.configurationKey.length === 0)) return false
   if (value.navigation !== undefined) {
     const navigation = value.navigation
     if (!record(navigation) || typeof navigation.label !== "string" || !Array.isArray(navigation.rows)) return false

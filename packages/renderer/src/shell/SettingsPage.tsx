@@ -1,18 +1,29 @@
 /**
  * The Settings page (h6; page 5 G9/G10, G15 A, G16): five sections —
- * Appearance · Contexts directory · Phone · Machines · Keyboard shortcuts —
+ * Appearance · Contexts · Connections · Machines · Keyboard shortcuts —
  * behind a navigation (ledger 174): on a pane a 200px section column at
  * the left and ONE panel (G15 A, the lean); on the phone the index list
  * (44px rows: name · mono fact · chevron) with each section one screen
  * deep (G16). Changes apply instantly, no Cancel/Done. The phone and path
  * pieces are today's (PhoneSettings, PathField).
+ *
+ * Contexts (TDA-18) lists every discovered context under the directory
+ * field — dot · name · machine · state · the verbs that exist — and says
+ * plainly that adding one from here is not available yet. Machines (TDA-17)
+ * lists machines, not contexts: one row per machine with its state and the
+ * contexts on it; Release stands beside the context it moves, with the
+ * sentence saying what it releases.
  */
 
 import { useState } from "react"
 
-import { Banner, cx, FOCUS_RING, Icon, Kbd, PageHeader, Plate, Press, type IconName, type PaneNav } from "../../../kit/src/index"
-import type { TendBoardMachinePin, TendClientPort, TendSettings } from "../../../protocol/src/client"
+import { Banner, cx, EmptyState, FOCUS_RING, Icon, Kbd, PageHeader, Plate, Press, Segmented, StateDot, type IconName, type LifeState, type PaneNav } from "../../../kit/src/index"
+import type { TendBoardContext, TendBoardMachinePin, TendClientPort, TendSettings } from "../../../protocol/src/client"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
+import { openExternalHref } from "../platform/external-links"
+import { shortMachine } from "../sessions/names"
+import { FRAME_WORD, frameBusy } from "./ContextPage"
+import { DOCS_HREF } from "./palette-index"
 import { PathField } from "./PathField"
 import { PhoneSettings } from "./PhoneSettings"
 
@@ -26,10 +37,89 @@ const SECTIONS: ReadonlyArray<readonly [SettingsSection, string, IconName]> = [
   ["keyboard", "Keyboard", "command"],
 ]
 
+/** Light · Dark · System (TDA-20): the saved preference; System follows
+ *  the OS and the app resolves it to a concrete face. */
+const APPEARANCES: ReadonlyArray<{ readonly value: TendSettings["appearance"]; readonly label: string }> = [
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "system", label: "System" },
+]
+
+/** A settings panel's reading measure (TDA-20): every section reads at the
+ *  same ~560px, whatever the pane's width. */
+const SETTINGS_MEASURE_PX = 560
+
 /** The tab's label for a section id (ledger 252); the id itself when the
  *  trail holds a section this build does not know. */
 export const settingsSectionLabel = (section: string): string =>
   SECTIONS.find(([id]) => id === section)?.[1] ?? section
+
+/** Adding a context from the app has no verb yet (CB-01 / `contexts.load`
+ *  are approved, not built): the press is printed, dimmed, and this line
+ *  says why — the same sentence for a pointer, a finger and a reader. */
+export const ADD_CONTEXT_UNAVAILABLE = "Adding a context from here is not available yet."
+
+/** What Tend does discover on its own: the honest way to add one today. */
+export const ADD_CONTEXT_HOW = "A directory under the contexts directory holding tend.context.ts is discovered on its own."
+
+/** A discovered context's standing (TDA-18): Tend's own frame word when it
+ *  has one, else reloading · outdated · active. A frame that is failing
+ *  carries its detail, printed under the row the loud way. */
+export const contextStanding = (
+  context: Pick<TendBoardContext, "frame" | "pendingVersion">,
+  reloading: boolean,
+): { readonly dot: LifeState; readonly word: string; readonly failure?: string } => {
+  if (context.frame !== null) {
+    const busy = frameBusy(context.frame.kind)
+    return {
+      dot: busy ? "needs" : "broken",
+      word: (FRAME_WORD[context.frame.kind] ?? context.frame.kind).toLowerCase(),
+      ...(busy ? {} : { failure: context.frame.detail }),
+    }
+  }
+  if (reloading) return { dot: "working", word: "reloading" }
+  if (context.pendingVersion !== null) return { dot: "needs", word: "outdated" }
+  return { dot: "settled", word: "active" }
+}
+
+export type MachineRow = {
+  readonly machine: string
+  /** The contexts pinned here, in pin order; a pin whose context has left
+   *  the board keeps its id for a title. */
+  readonly contexts: readonly { readonly pin: TendBoardMachinePin; readonly context: TendBoardContext | undefined }[]
+}
+
+/** One row per machine (TDA-17), grouped from the pins. The wire says
+ *  nothing about a machine's own reachability — a context's frame is that
+ *  context's fact (a removed local context is 'unreachable' while its
+ *  daemon is fine) — so the row carries no health word; each context under
+ *  it prints its own standing. */
+export const machineRows = (
+  pins: readonly TendBoardMachinePin[],
+  contexts: readonly TendBoardContext[],
+): readonly MachineRow[] => {
+  const byId = new Map(contexts.map((context) => [context.id, context]))
+  const machines = new Map<string, MachineRow["contexts"][number][]>()
+  for (const pin of pins) {
+    const rows = machines.get(pin.pinned) ?? []
+    rows.push({ pin, context: byId.get(pin.contextId) })
+    machines.set(pin.pinned, rows)
+  }
+  return [...machines.entries()].map(([machine, rows]) => ({ machine, contexts: rows }))
+}
+
+/** A pinned context the snapshot no longer carries: the pin is the only
+ *  evidence, so the row says exactly that. */
+export const NOT_ON_BOARD: ReturnType<typeof contextStanding> = { dot: "gone", word: "not on the board" }
+
+/** The sentence beside Release (TDA-17): what it releases and where the
+ *  context goes; or why it cannot yet. */
+export const releaseSentence = (
+  facts: { readonly title: string; readonly machine: string; readonly declared: string; readonly liveSessions: number },
+): string =>
+  facts.liveSessions > 0
+    ? `${facts.liveSessions} live on ${shortMachine(facts.machine)} — kill or archive them first.`
+    : `Releases ${facts.title} from ${shortMachine(facts.machine)}; its next load moves it to ${shortMachine(facts.declared)}.`
 
 /** The Keyboard page (page 5 G10): plates Shell · Session · Sheet ·
  *  Composer, kbd chips (two chips for '⌘Z · ⌘⇧Z'). */
@@ -106,12 +196,32 @@ export const KEYS: ReadonlyArray<readonly [string, ReadonlyArray<readonly [strin
 
 const keyCount = KEYS.reduce((sum, [, rows]) => sum + rows.length, 0)
 
+/** The docs, opened by the shell when one is installed, by the browser
+ *  otherwise (the harness). */
+function DocsLink() {
+  return (
+    <a
+      href={DOCS_HREF}
+      className={cx("rounded-chip text-accent-text hover:underline", FOCUS_RING)}
+      onClick={(event) => {
+        if (openExternalHref(event.currentTarget.href)) event.preventDefault()
+      }}
+    >
+      docs
+    </a>
+  )
+}
+
 export function SettingsPage({
   client,
   settings,
+  contexts,
   pins,
+  reloading,
   releasing,
+  onReload,
   onRelease,
+  onOpenContext,
   directorySuggestions,
   nav,
   phone,
@@ -122,14 +232,22 @@ export function SettingsPage({
 }: {
   readonly client: TendClientPort
   readonly settings: TendSettings | undefined
+  /** The snapshot's contexts: the Contexts list and the machines' tenants. */
+  readonly contexts: readonly TendBoardContext[]
   readonly pins: readonly TendBoardMachinePin[]
+  /** Contexts whose reload is in flight. */
+  readonly reloading: ReadonlySet<string>
   readonly releasing: ReadonlySet<string>
+  /** Promote a context's waiting version — the one rebuild verb there is. */
+  readonly onReload: (contextId: string) => void
   readonly onRelease: (contextId: string) => void
+  readonly onOpenContext: (contextId: string) => void
   readonly directorySuggestions?: DirectorySuggestionsPort
   readonly nav?: PaneNav
   readonly phone?: boolean
   readonly inset?: boolean
-  /** The section the page opens on (the sidebar's machines press). */
+  /** The section the page opens on (the sidebar's machines press, ⌘K's
+   *  'Add a context…'). */
   readonly initialSection?: SettingsSection
   /** The section as the tab names it (ledger 252): the shell owns the step
    *  and ‹ walks the trail; absent, the page keeps its own. */
@@ -147,7 +265,8 @@ export function SettingsPage({
       setFailure(error instanceof Error ? error.message : "Tend could not save these settings."),
     )
   }
-  const machines = [...new Set(pins.map((pin) => pin.pinned))]
+  const machines = machineRows(pins, contexts)
+  const pinsById = new Map(pins.map((pin) => [pin.contextId, pin]))
   const facts: Readonly<Record<SettingsSection, string>> = {
     appearance: settings?.appearance ?? "",
     contexts: settings?.contextsDirectory.replace(/^\/Users\/[^/]+/, "~") ?? "",
@@ -157,54 +276,93 @@ export function SettingsPage({
   }
   const shown = SECTIONS.filter(([id]) => !(phone && id === "keyboard"))
   const current = shown.find(([id]) => id === section)
+  /* One row voice for the two lists: 34px on a pane, the phone's 44px. */
+  const row = cx("flex items-center gap-3 border-b border-line text-ink", phone ? "min-h-11 px-4 py-1 text-[15px]" : "min-h-[34px] py-1 text-ui")
+  const pressSize = phone ? "touch" : "sm"
   const panel = (id: SettingsSection) => {
     switch (id) {
       case "appearance":
+        /* The chosen appearance wears the wash, the rest are quiet words
+           (TDA-20 / TDA-40). */
         return settings === undefined ? null : (
-          <div className={cx("flex gap-1", phone ? "h-[52px] items-center gap-[6px] px-4" : "px-[10px] py-1")} role="radiogroup" aria-label="Appearance">
-            {(["light", "dark"] as const).map((appearance) => (
-              <label
-                key={appearance}
-                className={cx(
-                  "inline-flex cursor-pointer items-center border font-medium capitalize",
-                  phone ? "h-9 rounded-card px-[14px] text-[14px]" : "h-7 rounded-press px-[10px] text-ui",
-                  settings.appearance === appearance
-                    ? "border-line-strong bg-surface text-ink shadow-card"
-                    : "border-transparent text-muted hover:bg-hover",
-                  FOCUS_RING,
-                )}
-              >
-                <input
-                  type="radio"
-                  name="appearance"
-                  value={appearance}
-                  className="sr-only"
-                  checked={settings.appearance === appearance}
-                  onChange={() => save({ ...settings, appearance })}
-                />
-                {appearance}
-              </label>
-            ))}
+          <div className={cx("flex", phone ? "h-[52px] items-center px-4" : "px-[10px] py-1")}>
+            <Segmented label="Appearance" value={settings.appearance} options={APPEARANCES} onChange={(appearance) => save({ ...settings, appearance })} size={phone ? "touch" : "sm"} />
           </div>
         )
       case "contexts":
-        return settings === undefined ? null : (
-          <form
-            className={cx("grid content-start gap-[18px]", phone ? "px-4 py-2" : "px-[10px] py-1")}
-            onSubmit={(event) => event.preventDefault()}
-            onBlur={(event) => {
-              const data = new FormData(event.currentTarget)
-              save({ ...settings, contextsDirectory: String(data.get("contextsDirectory") ?? settings.contextsDirectory) })
-            }}
-          >
-            <PathField
-              label="Contexts directory"
-              name="contextsDirectory"
-              defaultValue={settings.contextsDirectory}
-              disabled={false}
-              suggest={directorySuggestions}
-            />
-          </form>
+        return (
+          <div className="grid content-start gap-[18px]">
+            {settings === undefined ? null : (
+              <form
+                className={cx("grid content-start gap-[18px]", phone ? "px-4 py-2" : "px-[10px] py-1")}
+                onSubmit={(event) => event.preventDefault()}
+                onBlur={(event) => {
+                  const data = new FormData(event.currentTarget)
+                  save({ ...settings, contextsDirectory: String(data.get("contextsDirectory") ?? settings.contextsDirectory) })
+                }}
+              >
+                <PathField
+                  label="Contexts directory"
+                  name="contextsDirectory"
+                  defaultValue={settings.contextsDirectory}
+                  disabled={false}
+                  suggest={directorySuggestions}
+                />
+              </form>
+            )}
+            {/* Every discovered context (TDA-18): dot · name · machine ·
+                state · the verbs that exist — Open always, Reload while a
+                version waits. Rebuild-on-demand, Reveal and Remove have no
+                verb behind them and are not drawn. */}
+            <section aria-label="Discovered contexts" className={phone ? "" : "px-[10px]"} data-discovered-contexts="">
+              <Plate label="Discovered" count={contexts.length} className={phone ? "" : "mt-0 px-0"} />
+              {contexts.length === 0 ? (
+                <EmptyState icon="leaf">No contexts yet</EmptyState>
+              ) : (
+                contexts.map((context) => {
+                  const pin = pinsById.get(context.id)
+                  const standing = contextStanding(context, reloading.has(context.id))
+                  const pending = context.pendingVersion !== null && !reloading.has(context.id)
+                  return (
+                    <div key={context.id} data-context-row={context.id} data-context-standing={standing.word}>
+                      <div className={row}>
+                        <StateDot state={standing.dot} size={6} />
+                        <span className="min-w-0 flex-1 truncate font-medium">{context.title}</span>
+                        {pin === undefined ? null : <span className="font-mono text-fact text-muted">{shortMachine(pin.pinned)}</span>}
+                        <span className="font-mono text-fact text-muted">{standing.word}</span>
+                        {pending ? (
+                          <Press kind="quiet" size={pressSize} label={`Reload ${context.title}`} onClick={() => onReload(context.id)}>
+                            Reload
+                          </Press>
+                        ) : null}
+                        <Press kind="quiet" size={pressSize} label={`Open ${context.title}`} onClick={() => onOpenContext(context.id)}>
+                          Open
+                        </Press>
+                      </div>
+                      {standing.failure === undefined ? null : (
+                        <Banner tone="lost">
+                          {standing.word}: {standing.failure}
+                        </Banner>
+                      )}
+                    </div>
+                  )
+                })
+              )}
+            </section>
+            {/* Adding (TDA-04 moved it here; CB-01 owns the builder): the
+                press is printed and dimmed, the reason beside it in words,
+                so no device and no reader is left guessing. */}
+            <section aria-label="Add a context" className={cx("grid gap-2", phone ? "px-4" : "px-[10px]")}>
+              <div>
+                <Press kind="quiet" size={pressSize} icon="plus" disabled title={ADD_CONTEXT_UNAVAILABLE}>
+                  Add a context…
+                </Press>
+              </div>
+              <p className="m-0 text-meta text-muted">
+                {ADD_CONTEXT_UNAVAILABLE} {ADD_CONTEXT_HOW} <DocsLink />
+              </p>
+            </section>
+          </div>
         )
       case "phone":
         return (
@@ -213,31 +371,58 @@ export function SettingsPage({
           </div>
         )
       case "machines":
+        /* One row per machine (TDA-17): name · N contexts — no health word,
+           the wire has none — then the contexts on it, each with its own
+           observed standing; an adrift context carries Release and the
+           sentence saying what that releases. */
         return (
-          <div id="machines" className={phone ? "" : "px-[10px] py-1"}>
-            {pins.length === 0 ? (
-              <div className={cx("text-muted", phone ? "px-4 py-3 text-[15px]" : "text-row-title")}>No machines yet</div>
+          <div id="machines" className={phone ? "" : "px-[10px] py-1"} data-machines="">
+            {machines.length === 0 ? (
+              <EmptyState icon="bolt">No machines yet</EmptyState>
             ) : (
-              pins.map((pin) => {
-                const adrift = pin.declared !== null && pin.declared !== pin.pinned
-                return (
-                  <div key={pin.contextId} className={cx("flex items-center gap-3 border-b border-line text-ink", phone ? "h-11 px-4 text-[15px]" : "h-[34px] text-ui")}>
-                    <span className="min-w-0 flex-1 truncate">{pin.contextId}</span>
-                    <span className="font-mono text-fact text-muted">{pin.pinned}</span>
-                    {adrift ? (
-                      <Press
-                        kind="quiet"
-                        size="sm"
-                        disabled={releasing.has(pin.contextId)}
-                        title={`Move to ${pin.declared}`}
-                        onClick={() => onRelease(pin.contextId)}
-                      >
-                        Release
-                      </Press>
-                    ) : null}
+              machines.map((machine) => (
+                <section key={machine.machine} aria-label={machine.machine} data-machine-row={machine.machine}>
+                  <div className={row}>
+                    <Icon name="bolt" size={14} className="text-faint" />
+                    <span className="min-w-0 flex-1 truncate font-mono font-medium">{machine.machine}</span>
+                    <span className="font-mono text-fact text-muted">
+                      {machine.contexts.length} {machine.contexts.length === 1 ? "context" : "contexts"}
+                    </span>
                   </div>
-                )
-              })
+                  {machine.contexts.map(({ pin, context }) => {
+                    const title = context?.title ?? pin.contextId
+                    const standing = context === undefined ? NOT_ON_BOARD : contextStanding(context, reloading.has(context.id))
+                    const adrift = pin.declared !== null && pin.declared !== pin.pinned
+                    const liveSessions = context?.sessions.filter((session) => session.alive).length ?? 0
+                    const sentence = adrift ? releaseSentence({ title, machine: pin.pinned, declared: pin.declared!, liveSessions }) : null
+                    return (
+                      <div key={pin.contextId} className={cx(phone ? "pl-4" : "pl-[22px]")} data-machine-context={pin.contextId} data-context-standing={standing.word}>
+                        <div className={row}>
+                          <StateDot state={standing.dot} size={6} />
+                          <span className="min-w-0 flex-1 truncate">{title}</span>
+                          <span className="font-mono text-fact text-muted">{standing.word}</span>
+                          {adrift ? <span className="font-mono text-fact text-muted">declared {shortMachine(pin.declared!)}</span> : null}
+                          {adrift ? (
+                            <Press
+                              kind="quiet"
+                              size={pressSize}
+                              label={`Release ${title}`}
+                              disabled={releasing.has(pin.contextId) || liveSessions > 0}
+                              busy={releasing.has(pin.contextId)}
+                              title={sentence ?? undefined}
+                              onClick={() => onRelease(pin.contextId)}
+                            >
+                              Release
+                            </Press>
+                          ) : null}
+                        </div>
+                        {standing.failure === undefined ? null : <p className={cx("m-0 pb-1 text-meta text-muted", phone && "px-4")}>{standing.failure}</p>}
+                        {sentence === null ? null : <p className={cx("m-0 pb-2 text-meta text-muted", phone && "px-4")}>{sentence}</p>}
+                      </div>
+                    )
+                  })}
+                </section>
+              ))
             )}
           </div>
         )
@@ -328,8 +513,10 @@ export function SettingsPage({
           ))}
         </nav>
         <div className="min-h-0 overflow-y-auto px-2 py-3" data-settings-section={section ?? undefined}>
-          {failure === null ? null : <Banner tone="lost">{failure}</Banner>}
-          {section === null ? null : panel(section)}
+          <div className="w-full" style={{ maxWidth: SETTINGS_MEASURE_PX }} data-settings-measure="">
+            {failure === null ? null : <Banner tone="lost">{failure}</Banner>}
+            {section === null ? null : panel(section)}
+          </div>
         </div>
       </div>
     </>

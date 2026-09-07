@@ -60,12 +60,22 @@ test.each([
   { menu: [{ id: "x", label: "X", action: "run", control: { value: "one", input: () => ({}), options: [null] } }] },
   { relatedSessions: [{ id: "x", parent: "s1", sessionId: null }] },
   { boardIntake: "not callable" },
+  { configurationKey: null },
+  { configurationKey: "" },
+  { configurationKey: 1 },
 ])("malformed authored presentation falls back without breaking navigation: %j", (answer) => {
   const value = context()
   const present = (() => answer) as unknown as import("../../../protocol/src/presentation").ContextPresenter
   const result = presentContext(value, present)
   expect(result).toBe(value)
   expect(rows(result).map((row) => row.name)).toEqual(["A session"])
+})
+
+test("a nonempty configuration key remains an opaque presentation fact", () => {
+  const value = context()
+  const presented = presentContext(value, () => ({ configurationKey: "opaque-key" }))
+  expect(presented.presentation?.configurationKey).toBe("opaque-key")
+  expect(presented.sessions).toBe(value.sessions)
 })
 
 test("a transient view load failure retries on the next reading revision", async () => {

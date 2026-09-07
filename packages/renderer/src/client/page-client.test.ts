@@ -551,3 +551,19 @@ describe("the gateway port", () => {
     await expect(client.gateway.status()).rejects.toThrow('unknown key "extra"')
   })
 })
+
+describe("the page's first appearance", () => {
+  test("follows the OS as a preference until told otherwise, and keeps an explicit choice", async () => {
+    const { fetch } = fakeFetch(answerEverything)
+    const client = createPageTendClient({ fetch })
+    /* The preference `system`, not a sampled colour. */
+    expect(client.getState().settings?.appearance).toBe("system")
+    await client.start()
+    await settle()
+    expect(client.getState().status).toBe("ready")
+    expect(client.getState().settings?.appearance).toBe("system")
+    /* An explicit choice made through this client replaces the OS. */
+    await client.updateSettings({ appearance: "dark", contextsDirectory: "~/.config/tend/contexts" })
+    expect(client.getState().settings?.appearance).toBe("dark")
+  })
+})
