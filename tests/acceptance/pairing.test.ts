@@ -1,0 +1,101 @@
+import { afterEach, expect, test } from 'bun:test'
+import { cp, mkdir, writeFile, readFile, realpath, symlink } from 'node:fs/promises'
+import { join } from 'node:path'
+import { closeWorlds, expectOk, installTerminal, openWorld, region, rpc, sessionById, TEST_TIMEOUT_MS } from './world'
+
+if (process.env.TEND_ACCEPTANCE !== '1') {
+  test.skip('pairing acceptance: set TEND_ACCEPTANCE=1', () => {})
+} else if (process.platform !== 'darwin' || process.arch !== 'arm64') {
+  test.skip('pairing file backend requires Darwin arm64; Linux proof remains required', () => {})
+} else {
+  afterEach(closeWorlds)
+  const setup = async (lsp = false) => {
+    const world = await openWorld()
+    const directory = join(world.contextsRoot, 'pairing')
+    const root = join(world.root, 'sources')
+    await mkdir(root); await mkdir(join(directory, 'source/contexts/pairing'), {recursive:true})
+    await mkdir(join(directory,'source/file-authoring'),{recursive:true})
+    const terminal = await installTerminal(world, directory)
+    await Promise.all(['tend.context.ts','backend.ts','types.ts'].map(file => cp(join(import.meta.dir,'../../examples/contexts/pairing',file),join(directory,'source/contexts/pairing',file))))
+    await Promise.all(['rooted-read.ts','file-reference.ts','typescript-completion.ts'].map(file => cp(join(import.meta.dir,'../../examples/file-authoring',file),join(directory,'source/file-authoring',file))))
+    let typescript
+    if (lsp) {
+      const node = Bun.which('node'), server = Bun.which('typescript-language-server')
+      if (!node || !server) throw new Error('Existing Node and TypeScript language server are required; no installation is performed')
+      typescript = {roots:{project:root},root:'project',executable:'/bin/sh',args:['-c','printf "%s\\n" "$$" >> "$1"; shift; exec "$@"','pairing-lsp',join(root,'lsp-pids'),await realpath(node),await realpath(server),'--stdio'],tsserverPath:await realpath(join(import.meta.dir,'../../node_modules/typescript/lib/tsserver.js'))}
+    }
+    await writeFile(join(directory,'tend.context.ts'), `${terminal.import}
+import { pairingContext } from './source/contexts/pairing/tend.context'
+export default pairingContext({terminal:${terminal.terminal},roots:${JSON.stringify([{name:'project',label:'Project',absolutePath:root}])},typescript:${JSON.stringify(typescript)}})
+`)
+    await world.host.tick()
+    const session = await expectOk(world,'sessions.spawn',{contextId:'pairing',displayName:'Pair',launch:{executable:'/bin/sleep',args:['60']}})
+    const recorded = sessionById(world, session.id)
+    return {world,root,input:{sessionId:session.id,machine:'local',root:'project',path:'a.ts'},token:recorded.token}
+  }
+  test('actual pairing actions bind files and reveal to the real session credential', async () => {
+    const {world,root,input,token} = await setup()
+    const exact = '\uFEFFhello😀\r\n'; await writeFile(join(root,'a.ts'),exact)
+    await symlink('a.ts',join(root,'link.ts'))
+    const listed = await expectOk(world,'actions.pairing.filesList',{sessionId:input.sessionId,root:'project',path:''})
+    expect(listed.entries).toContainEqual({name:'a.ts',kind:'file'})
+    expect(listed.entries).toContainEqual({name:'link.ts',kind:'link'})
+    const source = await expectOk(world,'actions.pairing.filesRead',input)
+    expect(source.text).toBe(exact)
+    const save = {...input,expectedRevision:source.revision,text:'saved\r\n'}
+    expect((await expectOk(world,'actions.pairing.filesSave',save)).kind).toBe('saved')
+    await writeFile(join(root,'a.ts'),'external')
+    const conflict = await expectOk(world,'actions.pairing.filesSave',save)
+    expect(conflict).toEqual({kind:'conflict',saved:await expectOk(world,'actions.pairing.filesRead',input)})
+    expect(await readFile(join(root,'a.ts'),'utf8')).toBe('external')
+    for (const bad of [{...input,sessionId:'missing'},{...input,machine:'remote'},{...input,root:'missing'},{...input,path:'../outside'},{...input,path:'link.ts'}]) expect((await rpc(world,'actions.pairing.filesRead',bad)).status).toBe(400)
+    for (const [name,body] of [['filesRead',input],['filesSave',save],['filesList',{sessionId:input.sessionId,root:'project',path:''}],['filesComplete',{...input,editorId:'a',version:1,text:'',line:1,column:0}]] as const) {
+      expect((await rpc(world,`actions.pairing.${name}`,body,token)).status).toBe(400)
+    }
+    expect(world.host.actionTools({kind:'agent',contextId:'pairing'}).map(tool=>tool.name)).toEqual(['actions.pairing.filesReveal'])
+    const cue = {root:'project',path:'a.ts',note:'Look here'}
+    expect((await rpc(world,'actions.pairing.filesReveal',cue)).status).toBe(400)
+    expect((await rpc(world,'actions.pairing.filesReveal',{...cue,sessionId:'forged'},token)).status).toBe(400)
+    const revealed = await expectOk(world,'actions.pairing.filesReveal',cue,token)
+    expect(revealed.sessionId).toBe(input.sessionId)
+    const draw = region(world, 'pairing')
+    expect(draw.reveal[input.sessionId]).toMatchObject({...cue,by:'agent',at:revealed.at})
+    expect(draw.lsp.kind).toBe('off')
+    const current = await expectOk(world,'actions.pairing.filesRead',input)
+    expect((await expectOk(world,'actions.pairing.filesSave',{...input,text:'\u0001'.repeat(8192),expectedRevision:current.revision})).kind).toBe('saved')
+    expect((await rpc(world,'actions.pairing.filesSave',{...input,text:'x'.repeat(8193),expectedRevision:current.revision})).status).toBe(400)
+  }, TEST_TIMEOUT_MS)
+
+  test('two real editors complete independent versions through one TypeScript owner', async () => {
+    const {world,root,input} = await setup(true)
+    await writeFile(join(root,'a.ts'),'export {}')
+    const a = {...input,editorId:'editor-a',version:20,text:'const fruit = { apple: 1 }; fruit.ap',line:1,column:34}
+    a.column = a.text.length
+    const b = {...input,editorId:'editor-b',version:1,text:'const fruit = { banana: 1 }; fruit.ba',line:1,column:0}; b.column=b.text.length
+    const [one,two] = await Promise.all([expectOk(world,'actions.pairing.filesComplete',a),expectOk(world,'actions.pairing.filesComplete',b)])
+    expect(one.version).toBe(20); expect(one.items.some((item:any)=>item.label==='apple')).toBe(true)
+    expect(two.version).toBe(1); expect(two.items.some((item:any)=>item.label==='banana')).toBe(true)
+    const pids = (await readFile(join(root,'lsp-pids'),'utf8')).trim().split('\n').map(Number)
+    expect(pids).toHaveLength(1)
+    expect(() => process.kill(-pids[0]!,0)).not.toThrow()
+    expect((await rpc(world,'actions.pairing.filesComplete',{...a,version:19})).status).toBe(400)
+    const [stale, fresh] = await Promise.all([
+      rpc(world,'actions.pairing.filesComplete',{...a,version:21}),
+      rpc(world,'actions.pairing.filesComplete',{...a,version:22}),
+    ])
+    expect(stale.status).toBe(400)
+    expect(fresh.status).toBe(200); expect(fresh.body.version).toBe(22)
+    await writeFile(join(root,'component.tsx'),'export {}')
+    const tsx = 'const Card = (props: { title: string }) => <div>{props.ti}</div>'
+    const tsxReply = await expectOk(world,'actions.pairing.filesComplete',{...input,path:'component.tsx',editorId:'editor-c',version:1,text:tsx,line:1,column:tsx.indexOf('props.ti')+'props.ti'.length})
+    expect(tsxReply.items.some((item:any)=>item.label==='title')).toBe(true)
+    expect((await readFile(join(root,'lsp-pids'),'utf8')).trim().split('\n')).toHaveLength(1)
+    const saved = await expectOk(world,'actions.pairing.filesRead',input)
+    expect(saved.text).toBe('export {}')
+    expect((await expectOk(world,'actions.pairing.filesSave',{...input,expectedRevision:saved.revision,text:'independent save'})).kind).toBe('saved')
+    await world.runtime.dispose()
+    let stopped = false
+    try { process.kill(-pids[0]!,0) } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') stopped = true; else throw error }
+    expect(stopped).toBe(true)
+  }, TEST_TIMEOUT_MS)
+}
