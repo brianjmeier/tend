@@ -74,9 +74,9 @@ describe("the Workers context", () => {
       id: "workers",
       title: "Workers",
       sessions: [
-        { id: "worker-live", displayName: "TEN-15 · Old title", alive: true },
-        { id: "worker-done", displayName: "TEN-14 · Done", alive: false },
-        { id: "manual", displayName: "scratch", alive: true },
+        { machine: "local", id: "worker-live", displayName: "TEN-15 · Old title", alive: true },
+        { machine: "local", id: "worker-done", displayName: "TEN-14 · Done", alive: false },
+        { machine: "local", id: "manual", displayName: "scratch", alive: true },
       ],
     }, async () => [ticket], async () => "done")
 
@@ -98,8 +98,8 @@ describe("the Workers context", () => {
         id: "workers",
         title: "Workers",
         sessions: [
-          { id: "manual", displayName: "server · logs", alive: true },
-          { id: "worker-done", displayName: "TEN-14 · Done", alive: false },
+          { machine: "local", id: "manual", displayName: "server · logs", alive: true },
+          { machine: "local", id: "worker-done", displayName: "TEN-14 · Done", alive: false },
         ],
       },
       async () => [ticket],
@@ -130,7 +130,7 @@ describe("the Workers context", () => {
           id: "workers",
           title: "Workers",
           sessions: [
-            { id: "worker-live", displayName: "TEN-15 · Ship workers", alive: true },
+            { machine: "local", id: "worker-live", displayName: "TEN-15 · Ship workers", alive: true },
           ],
         },
         async () => [],
@@ -145,7 +145,7 @@ describe("the Workers context", () => {
         id: "workers",
         title: "Workers",
         sessions: [
-          { id: "worker-live", displayName: "TEN-15 · Ship workers", alive: true },
+          { machine: "local", id: "worker-live", displayName: "TEN-15 · Ship workers", alive: true },
         ],
       },
       async () => [ticket],
@@ -164,7 +164,7 @@ describe("the Workers context", () => {
           id: "workers",
           title: "Workers",
           sessions: [
-            { id: "worker-live", displayName: "TEN-15 · Ship workers", alive: true },
+            { machine: "local", id: "worker-live", displayName: "TEN-15 · Ship workers", alive: true },
           ],
         },
         async () => [],
@@ -195,7 +195,7 @@ describe("the Workers context", () => {
         id: "workers",
         title: "Workers",
         sessions: [
-          { id: "worker-live", displayName: "TEN-15 · Short", alive: true },
+          { machine: "local", id: "worker-live", displayName: "TEN-15 · Short", alive: true },
         ],
       },
       async () => [{ ...ticket, title: "x".repeat(100) }],
@@ -213,7 +213,7 @@ describe("the Workers context", () => {
           id: "workers",
           title: "Workers",
           sessions: [
-            { id: "worker-live", displayName: "TEN-15 · Ship workers", alive: true },
+            { machine: "local", id: "worker-live", displayName: "TEN-15 · Ship workers", alive: true },
           ],
         },
         async () => [],
@@ -233,7 +233,7 @@ describe("the Workers context", () => {
         id: "workers",
         title: "Workers",
         sessions: [
-          { id: "worker-dead", displayName: "TEN-15 · Ship workers", alive: false },
+          { machine: "local", id: "worker-dead", displayName: "TEN-15 · Ship workers", alive: false },
         ],
       },
       async () => [ticket],

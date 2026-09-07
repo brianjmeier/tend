@@ -99,7 +99,7 @@ describe("the PR Reviewers context", () => {
         id: "pr-reviewers",
         title: "PR Reviewers",
         sessions: [
-          { id: "reviewer-dead", displayName: "#42 · Ship canvas", alive: false },
+          { machine: "local", id: "reviewer-dead", displayName: "#42 · Ship canvas", alive: false },
         ],
       },
       async () => [pullRequest],
@@ -219,7 +219,7 @@ describe("the PR Reviewers context", () => {
           id: "pr-reviewers",
           title: "PR Reviewers",
           sessions: [
-            { id: "reviewer-live", displayName: "#42 · Short", alive: false },
+            { machine: "local", id: "reviewer-live", displayName: "#42 · Short", alive: false },
           ],
         },
         42,
@@ -257,8 +257,8 @@ describe("the PR Reviewers context", () => {
         id: "pr-reviewers",
         title: "PR Reviewers",
         sessions: [
-          { id: "reviewing", displayName: "#41 · Reviewing", alive: true },
-          { id: "manual", displayName: "scratch", alive: true },
+          { machine: "local", id: "reviewing", displayName: "#41 · Reviewing", alive: true },
+          { machine: "local", id: "manual", displayName: "scratch", alive: true },
         ],
       },
       async () => [],
@@ -361,7 +361,7 @@ describe("the PR Reviewers context", () => {
         id: "pr-reviewers",
         title: "PR Reviewers",
         sessions: [
-          { id: "reviewed", displayName: "#42 · Ship canvas", alive: true },
+          { machine: "local", id: "reviewed", displayName: "#42 · Ship canvas", alive: true },
         ],
       },
       async () => [],

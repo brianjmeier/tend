@@ -53,7 +53,7 @@ export const synchronizeWorkers = async (
 ): Promise<void> => {
   const tickets = await readTickets()
   const activeIdentifiers = new Set(tickets.map(({ identifier }) => identifier))
-  const sessionByIdentifier = new Map(
+  const sessionByIdentifier = new Map<string, Pick<ContextProps["sessions"][number], "id" | "displayName" | "alive">>(
     ctx.sessions.flatMap((session) => {
       const identifier = identifierFrom(session.displayName)
       return identifier === undefined ? [] : [[identifier, session] as const]

@@ -275,3 +275,42 @@ nativeTest('save rejects a moved parent or symlink leaf before publication', () 
     } finally { roots.close() }
   }
 })
+
+nativeTest('rooted directory listing is bounded, exact, and never follows links', () => {
+  const dir = fixture(); const outside = fixture()
+  mkdirSync(join(dir, 'sub')); writeFileSync(join(dir, 'a file.ts'), 'safe')
+  writeFileSync(join(dir, '.hidden'), 'hidden'); writeFileSync(join(dir, 'é.ts'), 'unicode')
+  symlinkSync(outside, join(dir, 'link'))
+  const roots = openRoots({ work: dir }); const before = openFds()
+  try {
+    expect(roots.list({ root: 'work', path: '' })).toEqual({
+      entries: [ { name: 'sub', kind: 'directory' }, { name: '.hidden', kind: 'file' }, { name: 'a file.ts', kind: 'file' }, { name: 'link', kind: 'link' }, { name: 'é.ts', kind: 'file' } ],
+      truncated: false, limit: 500,
+    })
+    expect(roots.list({ root: 'work', path: 'sub' }).entries).toEqual([])
+    for (const path of ['link', 'a file.ts', '../outside', '/sub', 'sub/', 'sub/../sub']) expect(() => roots.list({ root: 'work', path })).toThrow()
+    for (let i = 0; i < 510; i++) writeFileSync(join(dir, 'sub', `entry-${i}`), '')
+    const many = roots.list({ root: 'work', path: 'sub' })
+    expect(many.entries.length).toBe(500); expect(many.truncated).toBe(true)
+    expect(Buffer.byteLength(JSON.stringify(many.entries))).toBeLessThanOrEqual(32 * 1024)
+    mkdirSync(join(dir, 'long'))
+    for (let i = 0; i < 200; i++) writeFileSync(join(dir, 'long', `${i}-${'x'.repeat(200)}`), '')
+    const long = roots.list({ root: 'work', path: 'long' })
+    expect(long.truncated).toBe(true); expect(long.entries.length).toBeLessThan(200)
+    expect(Buffer.byteLength(JSON.stringify(long.entries))).toBeLessThanOrEqual(32 * 1024)
+    expect(openFds()).toBe(before)
+  } finally { roots.close() }
+})
+
+nativeTest('rooted directory enumeration refuses observed mutations and closes descriptors', () => {
+  const dir = fixture(); mkdirSync(join(dir, 'sub')); writeFileSync(join(dir, 'sub/a'), '')
+  const roots = openRoots({ work: dir }); const before = openFds()
+  try {
+    expect(() => roots.list({ root: 'work', path: 'sub' }, () => {
+      renameSync(join(dir, 'sub'), join(dir, 'old')); symlinkSync('old', join(dir, 'sub'))
+    })).toThrow('changed')
+    expect(openFds()).toBe(before)
+    expect(() => roots.list({ root: 'work', path: '' }, () => writeFileSync(join(dir, 'new'), ''))).toThrow('changed')
+    expect(openFds()).toBe(before)
+  } finally { roots.close() }
+})

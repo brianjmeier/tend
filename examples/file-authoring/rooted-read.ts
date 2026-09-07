@@ -1,4 +1,4 @@
-import { dlopen, ptr } from 'bun:ffi'
+import { dlopen, ptr, read, toArrayBuffer } from 'bun:ffi'
 import { constants, openSync, closeSync, fstatSync, readSync, writeFileSync, fsyncSync, fchmodSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { isAbsolute } from 'node:path'
@@ -30,6 +30,10 @@ export function openRoots(configured: Readonly<Record<string, string>>) {
     renameat: { args: ['i32', 'ptr', 'i32', 'ptr'], returns: 'i32' },
     unlinkat: { args: ['i32', 'ptr', 'i32'], returns: 'i32' },
     flock: { args: ['i32', 'i32'], returns: 'i32' },
+    fdopendir: { args: ['i32'], returns: 'ptr' },
+    readdir: { args: ['ptr'], returns: 'ptr' },
+    closedir: { args: ['ptr'], returns: 'i32' },
+    __error: { args: [], returns: 'ptr' },
   })
   const directoryFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW | O_CLOEXEC
   const leafFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
@@ -69,14 +73,14 @@ export function openRoots(configured: Readonly<Record<string, string>>) {
       rootChains.set(name, { fds, names })
     }
   } catch (error) { close(); throw error }
-  const withFile = <T>(reference: FileReference, run: (fds: number[], names: string[]) => T): T => {
+  const withFile = <T>(reference: FileReference, run: (fds: number[], names: string[]) => T, directory = false): T => {
     if (closed) throw new Error('Roots are closed')
     const root = rootChains.get(reference.root)
-    const names = reference.path.split('/')
+    const names = directory && reference.path === '' ? [] : reference.path.split('/')
     if (!root || names.some(badComponent)) throw new Error('Invalid root or relative path')
     const fds = [...root.fds]
     try {
-      for (let i = 0; i < names.length; i++) fds.push(child(fds.at(-1)!, names[i]!, flagsAt(i, names.length)))
+      for (let i = 0; i < names.length; i++) fds.push(child(fds.at(-1)!, names[i]!, directory ? directoryFlags : flagsAt(i, names.length)))
       return run(fds, [...root.names, ...names])
     } finally { for (const fd of fds.slice(root.fds.length).reverse()) release(fd) }
   }
@@ -94,6 +98,48 @@ export function openRoots(configured: Readonly<Record<string, string>>) {
   let saving = false
   return {
     close,
+    list(reference: FileReference, duringList?: () => void) {
+      return withFile(reference, (fds, names) => {
+        const fd = fds.at(-1)!
+        checkChain(fds, names)
+        const before = fstatSync(fd, { bigint: true })
+        const copy = child(fd, '.', directoryFlags)
+        const stream = native.symbols.fdopendir(copy)
+        if (!stream) { release(copy); throw new Error('Cannot enumerate directory') }
+        owned.delete(copy) // closedir owns this descriptor after fdopendir succeeds.
+        const entries: { name: string; kind: 'file' | 'directory' | 'link' | 'other' }[] = []
+        let truncated = false
+        try {
+          duringList?.()
+          for (;;) {
+            new Int32Array(toArrayBuffer(native.symbols.__error()!, 0, 4))[0] = 0
+            const entry = native.symbols.readdir(stream)
+            if (!entry) {
+              if (read.i32(native.symbols.__error()!) !== 0) throw new Error('Cannot enumerate directory')
+              break
+            }
+            // Darwin arm64 layout is pinned by context-source-dirent.c.
+            const length = read.u16(entry, 16)
+            if (length < 22 || length > 1048) throw new Error('Invalid directory record')
+            const bytes = Buffer.from(toArrayBuffer(entry, 21, Math.min(length - 21, 256)))
+            const end = bytes.indexOf(0)
+            if (end < 0) throw new Error('Invalid directory name')
+            const name = bytes.subarray(0, end).toString('utf8')
+            if (name === '.' || name === '..') continue
+            if (!Buffer.from(name).equals(bytes.subarray(0, end)) || badComponent(name) || name.includes('/')) throw new Error('Invalid directory name')
+            const type = read.u8(entry, 20)
+            const kind = type === 4 ? 'directory' : type === 8 ? 'file' : type === 10 ? 'link' : 'other'
+            const next = { name, kind } as const
+            if (entries.length >= 500 || Buffer.byteLength(JSON.stringify([...entries, next])) > 32 * 1024) { truncated = true; break }
+            entries.push(next)
+          }
+          const after = fstatSync(fd, { bigint: true }); checkChain(fds, names)
+          if (before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs) throw new Error('Directory changed during listing')
+          entries.sort((a, b) => Number(b.kind === 'directory') - Number(a.kind === 'directory') || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+          return { entries, truncated, limit: 500 }
+        } finally { if (native.symbols.closedir(stream) !== 0) throw new Error('Directory cleanup failed') }
+      }, true)
+    },
     // Synchronous observers are deterministic real-filesystem race seams.
     read: (reference: FileReference, duringRead?: () => void): Buffer => withFile(reference, (fds, names) => readHeld(fds, names, duringRead)),
     save(reference: FileReference, expectedRevision: string, text: string, beforePublish?: () => void) {

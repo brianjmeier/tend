@@ -77,7 +77,7 @@ describe("the PR Babysitters context", () => {
         id: "pr-babysitters",
         title: "PR Babysitters",
         sessions: [
-          { id: "babysitter-dead", displayName: "#42 · Ship canvas", alive: false },
+          { machine: "local", id: "babysitter-dead", displayName: "#42 · Ship canvas", alive: false },
         ],
       },
       async () => [pullRequest],
@@ -96,7 +96,7 @@ describe("the PR Babysitters context", () => {
         id: "pr-babysitters",
         title: "PR Babysitters",
         sessions: [
-          { id: "babysitter-live", displayName: "#42 · Ship canvas", alive: true },
+          { machine: "local", id: "babysitter-live", displayName: "#42 · Ship canvas", alive: true },
         ],
       },
       async () => [pullRequest],
@@ -194,7 +194,7 @@ describe("the PR Babysitters context", () => {
           id: "pr-babysitters",
           title: "PR Babysitters",
           sessions: [
-            { id: "babysitter-live", displayName: "#42 · Short", alive: false },
+            { machine: "local", id: "babysitter-live", displayName: "#42 · Short", alive: false },
           ],
         },
         42,
@@ -230,8 +230,8 @@ describe("the PR Babysitters context", () => {
         id: "pr-babysitters",
         title: "PR Babysitters",
         sessions: [
-          { id: "old", displayName: "#41 · Merged", alive: false },
-          { id: "manual", displayName: "scratch", alive: true },
+          { machine: "local", id: "old", displayName: "#41 · Merged", alive: false },
+          { machine: "local", id: "manual", displayName: "scratch", alive: true },
         ],
       },
       async () => [],
@@ -250,7 +250,7 @@ describe("the PR Babysitters context", () => {
         id: "pr-babysitters",
         title: "PR Babysitters",
         sessions: [
-          { id: "existing", displayName: "#42 · Ship canvas", alive: true },
+          { machine: "local", id: "existing", displayName: "#42 · Ship canvas", alive: true },
         ],
       },
       async () => [],

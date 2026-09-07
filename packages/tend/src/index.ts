@@ -1144,6 +1144,8 @@ export type ContextProps = {
   title: string
   sessions: Array<{
     id: string
+    /** Immutable execution machine recorded at spawn, never a caller hint. */
+    machine: string
     displayName: string
     alive: boolean
     /** Present exactly when the session is a conversation. */

@@ -1,0 +1,61 @@
+import { afterEach, expect, test } from 'bun:test'
+import { mkdtempSync, realpathSync, writeFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ActionProps, Tend } from 'tend'
+import { createPairingBackend } from './backend'
+import type { PairingDraw, PairingCard } from './types'
+const supported = process.platform === 'darwin' && process.arch === 'arm64'
+const nativeTest = supported ? test : test.skip
+const garbage: string[] = []
+afterEach(() => { for (const path of garbage.splice(0)) rmSync(path, {recursive:true,force:true}) })
+const fixture = () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'pairing-'))); garbage.push(root)
+  const draws: PairingDraw[] = []
+  const tend = { draw: async (draw: PairingDraw) => { draws.push(draw) } } as Tend<PairingDraw, PairingCard>
+  const backend = createPairingBackend(tend, { roots:[{name:'project',label:'Project',absolutePath:root}] })
+  const ctx: ActionProps = { id:'pairing',title:'Pairing',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}],caller:{kind:'user'} }
+  const input = {sessionId:'s',machine:'local',root:'project',path:'a.ts'}
+  writeFileSync(join(root, 'a.ts'), '\uFEFFhello😀\r\n')
+  return {root,backend,ctx,input,draws}
+}
+nativeTest('pairing saves independently of completion and reports exact external conflicts', async () => {
+  const {root,backend,ctx,input} = fixture()
+  const source = backend.read(input,ctx)
+  expect(source.text).toBe('\uFEFFhello😀\r\n')
+  expect(backend.save({...input,text:'',expectedRevision:source.revision},ctx).kind).toBe('saved')
+  expect(readFileSync(join(root,'a.ts'),'utf8')).toBe('')
+  const empty = backend.read(input,ctx)
+  writeFileSync(join(root,'a.ts'),'external\r\n')
+  const conflict = backend.save({...input,text:'overwrite',expectedRevision:empty.revision},ctx)
+  expect(conflict).toEqual({kind:'conflict',saved:backend.read(input,ctx)})
+  if (conflict.kind !== 'conflict') throw new Error('Expected an external conflict')
+  expect(readFileSync(join(root,'a.ts'),'utf8')).toBe('external\r\n')
+  expect(() => backend.save({...input,text:'x'.repeat(8193),expectedRevision:conflict.saved.revision},ctx)).toThrow('limit')
+})
+nativeTest('pairing rejects forged authority and uses only the agent caller for reveal', async () => {
+  const {root,backend,ctx,input,draws} = fixture()
+  for (const bad of [{...input,sessionId:'missing'},{...input,machine:'elsewhere'},{...input,root:'missing'},{...input,path:'../a.ts'}]) expect(() => backend.read(bad,ctx)).toThrow()
+  expect(() => backend.read(input,{...ctx,sessions:[{...ctx.sessions[0]!,machine:'remote'}]})).toThrow('machine')
+  symlinkSync('a.ts',join(root,'link.ts'))
+  expect(() => backend.read({...input,path:'link.ts'},ctx)).toThrow()
+  await expect(backend.reveal({root:'project',path:'a.ts'},ctx)).rejects.toThrow('agent')
+  const agent: ActionProps = {...ctx,caller:{kind:'agent',sessionId:'s'}}
+  const one = await backend.reveal({root:'project',path:'a.ts'},agent)
+  const two = await backend.reveal({root:'project',path:'a.ts'},agent)
+  expect(one.sessionId).toBe('s'); expect(two.at > one.at).toBe(true)
+  expect(draws.at(-1)?.reveal.s?.by).toBe('agent')
+  expect(draws.at(-1)?.lsp.kind).toBe('off')
+})
+nativeTest('pairing bounds encoded read replies and preserves save UTF-8 limits', () => {
+  const {root,backend,ctx,input} = fixture()
+  const beforeExternal = backend.read(input,ctx)
+  writeFileSync(join(root,'a.ts'),'\u0001'.repeat(170000))
+  expect(() => backend.read(input,ctx)).toThrow('reply')
+  expect(() => backend.save({...input,text:'refused',expectedRevision:beforeExternal.revision},ctx)).toThrow('reply')
+  expect(readFileSync(join(root,'a.ts'),'utf8')).toBe('\u0001'.repeat(170000))
+  writeFileSync(join(root,'a.ts'),'small')
+  const saved = backend.read(input,ctx)
+  expect(() => backend.save({...input,text:'\ud800',expectedRevision:saved.revision},ctx)).toThrow('UTF-8')
+  expect(backend.save({...input,text:'\u0001'.repeat(8192),expectedRevision:saved.revision},ctx).kind).toBe('saved')
+})

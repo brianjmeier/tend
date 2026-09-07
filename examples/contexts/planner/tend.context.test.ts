@@ -82,7 +82,7 @@ describe("the Planner context", () => {
         id: "planner",
         title: "Planner",
         sessions: [
-          { id: "plan-live", displayName: "TEN-16 · Ship planner", alive: true },
+          { machine: "local", id: "plan-live", displayName: "TEN-16 · Ship planner", alive: true },
         ],
       },
       async () => [ticket],
@@ -135,7 +135,7 @@ describe("the Planner context", () => {
       id: "planner",
       title: "Planner",
       sessions: [
-        { id: "plan-live", displayName: "TEN-16 · Ship planner", alive: true },
+        { machine: "local", id: "plan-live", displayName: "TEN-16 · Ship planner", alive: true },
       ],
     }
 
@@ -175,7 +175,7 @@ describe("the Planner context", () => {
           id: "planner",
           title: "Planner",
           sessions: [
-            { id: "plan-dead", displayName: "TEN-16 · Ship planner", alive: false },
+            { machine: "local", id: "plan-dead", displayName: "TEN-16 · Ship planner", alive: false },
           ],
         },
         "TEN-16",
@@ -218,7 +218,7 @@ describe("the Planner context", () => {
         id: "planner",
         title: "Planner",
         sessions: [
-          { id: "plan-live", displayName: "TEN-16 · Short", alive: true },
+          { machine: "local", id: "plan-live", displayName: "TEN-16 · Short", alive: true },
         ],
       },
       "TEN-16",

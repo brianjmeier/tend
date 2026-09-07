@@ -3931,6 +3931,10 @@ describe("the walking skeleton", () => {
         title: "Workers",
         machine: local({ terminal }),
         actions: {
+          machines: {
+            description: "Read the recorded session machines.", input: {},
+            run(_tend, _input, ctx) { return ctx.sessions.map(session => ({ id: session.id, machine: session.machine })) },
+          },
           who: {
             description: "Name the caller.",
             input: {},
@@ -3964,6 +3968,7 @@ describe("the walking skeleton", () => {
       launch: { executable: "sh" },
     })
     const token = contextsOf(writer)[0].sessions[0]!.token
+    expect(await host.invokeAction("workers", "machines", {})).toEqual([{ id, machine: "local" }])
     expect(await host.invokeAction("workers", "who", {}, token)).toEqual({
       caller: { kind: "agent", sessionId: id },
     })
@@ -3989,12 +3994,12 @@ describe("the walking skeleton", () => {
 
     expect(
       host.actionTools({ kind: "user" }).map((tool) => tool.name),
-    ).toEqual(["actions.workers.who", "actions.workers.shut-down"])
+    ).toEqual(["actions.workers.machines", "actions.workers.who", "actions.workers.shut-down"])
     expect(
       host
         .actionTools({ kind: "agent", contextId: "workers" })
         .map((tool) => tool.name),
-    ).toEqual(["actions.workers.who"])
+    ).toEqual(["actions.workers.machines", "actions.workers.who"])
   })
 
   test("an all-access action is one user-defined tool agents may reach across contexts", async () => {

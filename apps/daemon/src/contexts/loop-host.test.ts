@@ -441,7 +441,7 @@ describe("startLoopHost", () => {
       contextProps: () => ({
         id: "c",
         title: "C",
-        sessions: [{ id: "s", displayName: "S", alive: true }],
+        sessions: [{ machine: "local", id: "s", displayName: "S", alive: true }],
       }),
       timers,
     })
@@ -449,7 +449,7 @@ describe("startLoopHost", () => {
     expect(seen).toEqual({
       id: "c",
       title: "C",
-      sessions: [{ id: "s", displayName: "S", alive: true }],
+      sessions: [{ machine: "local", id: "s", displayName: "S", alive: true }],
     })
     await host.stop()
     await writer.close()
