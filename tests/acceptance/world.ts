@@ -81,10 +81,10 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
 
     const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: world.socketPath })
     const machineFiles = createMachineFileStore({
+      scope: runtime.scope("services"),
       machineId: "local",
       directory: join(world.stateDirectory, "files"),
     })
-    runtime.own(() => machineFiles.stop())
     const conversations = createConversationHost({ scope: runtime.scope("services"),
       writer,
       socketPath: world.socketPath,

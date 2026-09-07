@@ -1,3 +1,5 @@
+import { Effect, Queue } from "effect"
+import type { DaemonScope } from "../runtime/daemon-runtime"
 /**
  * Machine-owned file snapshots. Upload is deliberately independent of any
  * session: a renderer may start it as soon as a temporary file is selected,
@@ -63,6 +65,22 @@ const validateMetadata = (file: {
   }
 }
 
+/** A failed file cannot let sibling filesystem work escape the mutation. */
+const joinFileOperations = async <T>(operations: readonly Promise<T>[]): Promise<T[]> => {
+  let failed = false
+  let failure: unknown
+  const settled = await Promise.allSettled(operations.map(operation => operation.catch(error => {
+    if (!failed) { failed = true; failure = error }
+    throw error
+  })))
+  const values: T[] = []
+  for (const result of settled) {
+    if (result.status === "rejected") throw failure
+    values.push(result.value)
+  }
+  return values
+}
+
 export type MachineFileStore = {
   readonly machineId: string
   upload(input: MachineFileUploadInput): Promise<UploadedFile>
@@ -72,10 +90,11 @@ export type MachineFileStore = {
   releaseSession(sessionId: string): Promise<void>
   collect(): Promise<void>
   start(): Promise<void>
-  stop(): void
+  stop(): Promise<void>
 }
 
 export const createMachineFileStore = (options: {
+  scope: DaemonScope
   machineId: string
   directory: string
   now?: () => number
@@ -200,7 +219,7 @@ export const createMachineFileStore = (options: {
         .map((entry) => entry.name.slice(0, -METADATA_SUFFIX.length)),
     )
     const validSessionIds = options.sessionIds?.()
-    await Promise.all(
+    await joinFileOperations(
       entries
         .filter(
           (entry) => entry.isFile() && entry.name.endsWith(METADATA_SUFFIX),
@@ -235,7 +254,7 @@ export const createMachineFileStore = (options: {
           }
         }),
     )
-    await Promise.all(
+    await joinFileOperations(
       entries
         .filter(
           (entry) =>
@@ -258,7 +277,7 @@ export const createMachineFileStore = (options: {
 
   const storedBytes = async (): Promise<number> => {
     const entries = await readdir(options.directory, { withFileTypes: true })
-    const sizes = await Promise.all(
+    const sizes = await joinFileOperations(
       entries
         .filter((entry) => entry.isFile() && FILE_ID.test(entry.name))
         .map((entry) =>
@@ -268,23 +287,40 @@ export const createMachineFileStore = (options: {
     return sizes.reduce((total, size) => total + size, 0)
   }
 
-  let mutations: Promise<void> = Promise.resolve()
-  const mutate = <Value>(operation: () => Promise<Value>): Promise<Value> => {
-    const answer = mutations.then(operation, operation)
-    mutations = answer.then(
-      () => undefined,
-      () => undefined,
-    )
-    return answer
-  }
-
   let sweepTimer: unknown
   let started = false
   let stopped = false
+  type Mutation = { execute(): Promise<void> } | "stop"
+  const mutations = Effect.runSync(Queue.unbounded<Mutation>())
+  const scope = options.scope.child(() => {
+    stopped = true
+    if (sweepTimer !== undefined) timers.clearTimeout(sweepTimer)
+    sweepTimer = undefined
+    Queue.unsafeOffer(mutations, "stop")
+  })
+  scope.runFork(Effect.gen(function*() {
+    for (;;) {
+      const mutation = yield* Queue.take(mutations)
+      if (mutation === "stop") return
+      yield* Effect.promise(() => mutation.execute())
+    }
+  }).pipe(Effect.uninterruptible, Effect.ensuring(Queue.shutdown(mutations))))
+  const mutate = <Value>(operation: () => Promise<Value>): Promise<Value> => {
+    if (stopped) return Promise.reject(new Error("The machine file store is closed."))
+    const reply = Promise.withResolvers<Value>()
+    void reply.promise.catch(() => undefined)
+    Queue.unsafeOffer(mutations, { execute: async () => {
+      try { reply.resolve(await operation()) }
+      catch (error) { reply.reject(error) }
+    } })
+    return reply.promise
+  }
+
   const armSweep = (): void => {
     if (!started || stopped || sweepTimer !== undefined) return
     sweepTimer = timers.setTimeout(() => {
       sweepTimer = undefined
+      if (stopped) return
       void mutate(collectExpired)
         .catch((error: unknown) => {
           console.error("[tend] the machine attachment sweep failed:", error)
@@ -385,7 +421,7 @@ export const createMachineFileStore = (options: {
     releaseSession: (sessionId) => mutate(async () => {
       await mkdir(options.directory, { recursive: true, mode: 0o700 })
       const entries = await readdir(options.directory, { withFileTypes: true })
-      await Promise.all(
+      await joinFileOperations(
         entries
           .filter(
             (entry) => entry.isFile() && entry.name.endsWith(METADATA_SUFFIX),
@@ -417,10 +453,6 @@ export const createMachineFileStore = (options: {
       started = true
       armSweep()
     },
-    stop: () => {
-      stopped = true
-      if (sweepTimer !== undefined) timers.clearTimeout(sweepTimer)
-      sweepTimer = undefined
-    },
+    stop: () => scope.close(),
   }
 }

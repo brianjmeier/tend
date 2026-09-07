@@ -1,7 +1,7 @@
-import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { beforeEach, afterEach as afterRuntimeTest } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { describe, expect, test } from "bun:test"
-import { mkdtemp } from "node:fs/promises"
+import { mkdtemp, readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -27,8 +27,12 @@ import {
   type SessionRecord,
   type StateDocument,
 } from "../state/state-document"
-import { openStateWriter } from "../state/state-writer"
+import { openStateWriter, STATE_DOCUMENT_FILENAME } from "../state/state-writer"
 import { createStateSnapshotSource } from "../state/daemon-snapshot-projections"
+
+let runtime: DaemonRuntime
+beforeEach(() => { runtime = createDaemonRuntime() })
+afterRuntimeTest(async () => { await runtime.dispose() })
 
 const NOW = Date.parse("2026-09-03T12:00:00Z")
 const HOUR = 60 * 60 * 1000
@@ -348,7 +352,7 @@ describe("the host", () => {
   test("records first sightings behind every commit, marks read and readAll, refuses an unknown id", async () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: await temporary() })
     let clock = NOW
-    const host = createInboxHost({
+    const host = createInboxHost({ scope: runtime.scope("merger"),
       writer,
       snapshots: createStateSnapshotSource(writer),
       now: () => clock,
@@ -446,6 +450,53 @@ test("draw keys never publish inbox rows or parent relationships", () => {
   expect(rows[0]?.source).toBe("Work")
 })
 
-let runtime: ReturnType<typeof createDaemonRuntime>
-beforeRuntime(() => { runtime = createDaemonRuntime() })
-afterRuntime(() => runtime.dispose())
+for (const retirement of ["explicit", "root"] as const) {
+test(`stop joins accepted inbox reads before the writer closes (${retirement})`, async () => {
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: await mkdtemp(join(tmpdir(), "tend-inbox-stop-")) })
+  await writer.write(document => ({ ...document, contexts: [withItems("prs", "Pull requests", [], { inbox: [{ id: "1", kind: "pr", title: "#1", what: "w", at: "2026-09-03T08:00:00Z" }] })] }))
+  const host = createInboxHost({ scope: runtime.scope("merger"), writer, snapshots: createStateSnapshotSource(writer), now: () => NOW })
+  const read = host.readAll()
+  await (retirement === "root" ? runtime.dispose() : host.stop())
+  const unreadAtStop = host.list().unread
+  await read
+  expect(unreadAtStop).toBe(0)
+  await expect(host.readAll()).rejects.toThrow("closed")
+  await writer.close()
+})
+}
+
+test("retired inbox subscription cannot schedule sightings behind later commits", async () => {
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: await mkdtemp(join(tmpdir(), "tend-inbox-retired-")) })
+  const host = createInboxHost({ scope: runtime.scope("merger"), writer, snapshots: createStateSnapshotSource(writer), now: () => NOW })
+  await host.stop()
+  await writer.write(document => ({ ...document, contexts: [context("workers", "Workers", [waiting("a", "A")])] }))
+  await writer.writeIfChanged(() => undefined)
+  expect(writer.current().inbox?.seen["needs:a:2"]).toBeUndefined()
+  await writer.close()
+})
+
+
+test("inbox records earlier-phase admitted publications after root shutdown begins", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-inbox-shutdown-"))
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const host = createInboxHost({ scope: runtime.scope("merger"), writer, snapshots: createStateSnapshotSource(writer), now: () => NOW })
+  await writer.writeIfChanged(() => undefined)
+  const release = Promise.withResolvers<void>()
+  const producer = (async () => {
+    await release.promise
+    await writer.write(document => ({ ...document, contexts: [context("workers", "Workers", [waiting("a", "A")])] }))
+  })()
+  runtime.scope("sessions").own(() => producer)
+  const stopping = runtime.dispose()
+  const refusedRead = host.readAll().then(() => "accepted", () => "refused")
+  release.resolve()
+  await stopping
+  expect(await refusedRead).toBe("refused")
+  expect(writer.current().inbox?.seen["needs:a:2"]).toBe(new Date(NOW).toISOString())
+  expect(host.list().items.map(item => ({ id: item.id, at: item.at, read: item.read }))).toEqual([
+    { id: "needs:a:2", at: new Date(NOW).toISOString(), read: false },
+  ])
+  const saved = decodeStateDocument(JSON.parse(await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8")))
+  expect(saved.inbox?.seen["needs:a:2"]).toBe(new Date(NOW).toISOString())
+  await expect(host.readAll()).rejects.toThrow("closed")
+})

@@ -1,3 +1,5 @@
+import { beforeEach, afterEach as afterRuntimeTest } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { afterEach, describe, expect, test } from "bun:test"
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -5,6 +7,10 @@ import { join } from "node:path"
 
 import { createMachineFileStore } from "./machine-files"
 import type { Timers } from "../contexts/loop-host"
+
+let runtime: DaemonRuntime
+beforeEach(() => { runtime = createDaemonRuntime() })
+afterRuntimeTest(async () => { await runtime.dispose() })
 
 const directories: string[] = []
 
@@ -21,7 +27,7 @@ const world = async (machine = "local") => {
   directories.push(stateDirectory)
   return {
     stateDirectory,
-    files: createMachineFileStore({
+    files: createMachineFileStore({ scope: runtime.scope("services"),
       machineId: machine,
       directory: join(stateDirectory, "files"),
     }),
@@ -73,7 +79,7 @@ describe("a machine's uploaded files", () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
     let now = 1_000
-    const files = createMachineFileStore({
+    const files = createMachineFileStore({ scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       now: () => now,
@@ -97,7 +103,7 @@ describe("a machine's uploaded files", () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
     let now = 1_000
-    const files = createMachineFileStore({
+    const files = createMachineFileStore({ scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       now: () => now,
@@ -157,7 +163,7 @@ describe("a machine's uploaded files", () => {
   test("the machine refuses new bytes instead of evicting a claimed file", async () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
-    const files = createMachineFileStore({
+    const files = createMachineFileStore({ scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       maximumStoredBytes: 5,
@@ -188,7 +194,7 @@ describe("a machine's uploaded files", () => {
   test("concurrent uploads cannot race past the machine allowance", async () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
-    const files = createMachineFileStore({
+    const files = createMachineFileStore({ scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       maximumStoredBytes: 5,
@@ -216,7 +222,7 @@ describe("a machine's uploaded files", () => {
   test("the machine preserves a free-space reserve", async () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
-    const files = createMachineFileStore({
+    const files = createMachineFileStore({ scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       maximumStoredBytes: 100,
@@ -247,7 +253,7 @@ describe("a machine's uploaded files", () => {
       clearTimeout: () => {},
     }
     let now = 1_000
-    const files = createMachineFileStore({
+    const files = createMachineFileStore({ scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       now: () => now,
@@ -278,7 +284,7 @@ describe("a machine's uploaded files", () => {
     directories.push(stateDirectory)
     const directory = join(stateDirectory, "files")
     let now = Date.now()
-    const files = createMachineFileStore({
+    const files = createMachineFileStore({ scope: runtime.scope("services"),
       machineId: "local",
       directory,
       now: () => now,
@@ -304,7 +310,7 @@ describe("a machine's uploaded files", () => {
     directories.push(stateDirectory)
     const directory = join(stateDirectory, "files")
     let now = Date.now()
-    const files = createMachineFileStore({
+    const files = createMachineFileStore({ scope: runtime.scope("services"),
       machineId: "local",
       directory,
       now: () => now,
@@ -327,7 +333,7 @@ describe("a machine's uploaded files", () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
     const sessions = new Set(["session-1"])
-    const files = createMachineFileStore({
+    const files = createMachineFileStore({ scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       sessionIds: () => sessions,
@@ -347,3 +353,27 @@ describe("a machine's uploaded files", () => {
     await expect(files.resolve(uploaded)).rejects.toThrow("no longer available")
   })
 })
+
+for (const retirement of ["explicit", "root"] as const) {
+test(`stop joins an accepted upload and closes mutation admission (${retirement})`, async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-files-stop-"))
+  directories.push(directory)
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<number>()
+  const files = createMachineFileStore({ scope: runtime.scope("services"), machineId: "local", directory,
+    availableBytes: () => { entered.resolve(); return release.promise },
+  })
+  const uploaded = files.upload({ machine: "local", name: "hello.txt", mimeType: "text/plain", sizeBytes: 5, data: "aGVsbG8=" })
+  await entered.promise
+  let stopped = false
+  const stopping = (retirement === "root" ? runtime.dispose() : files.stop()).then(() => { stopped = true })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  const stoppedEarly = stopped
+  release.resolve(10 * 1024 ** 3)
+  const file = await uploaded
+  await stopping
+  expect(stoppedEarly).toBe(false)
+  expect(await readFile(await files.resolve(file), "utf8")).toBe("hello")
+  await expect(files.discard(file)).rejects.toThrow("closed")
+})
+}

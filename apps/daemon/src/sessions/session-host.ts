@@ -390,7 +390,6 @@ export const createSessionHost = (options: {
   const timers = options.timers ?? realTimers
   let pollingStarted = false
   let drainMail = () => {}
-  let stopPresence = () => {}
   const startingAgents = new Map<
     string,
     {
@@ -405,7 +404,6 @@ export const createSessionHost = (options: {
     for (const starting of [...startingAgents.values()]) {
       if (starting.phase === "result") starting.settle()
     }
-    stopPresence()
   })
   const polling = scope.child()
   const terminalRuntime = createTerminalRuntime({
@@ -426,9 +424,7 @@ export const createSessionHost = (options: {
   drainMail = () => mail.drain()
   if (!scope.accepting) { mail.drain(); throw new Error("The daemon scope is closed.") }
   const boards = createSessionBoards({ writer })
-  const presence = createBoardPresence({ writer, timers })
-  stopPresence = () => presence.stop()
-  if (!scope.accepting) { presence.stop(); throw new Error("The daemon scope is closed.") }
+  const presence = createBoardPresence({ scope, writer, timers })
   let byContext = new Map<string, Terminal>()
   let byTerminalId = new Map<string, Terminal>()
   let hostingPort: HostingPort | undefined

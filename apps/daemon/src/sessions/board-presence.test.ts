@@ -1,5 +1,5 @@
-import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { beforeEach, afterEach as afterRuntimeTest } from "bun:test"
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { describe, expect, test } from "bun:test"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -20,6 +20,10 @@ import {
   type StateDocument,
 } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+
+let runtime: DaemonRuntime
+beforeEach(() => { runtime = createDaemonRuntime() })
+afterRuntimeTest(async () => { await runtime.dispose() })
 
 /**
  * Presence, from the outside: a heartbeat joins once and then only keeps
@@ -87,7 +91,7 @@ const world = async (options?: { seedViewers?: boolean }) => {
   }))
   let clock = 1_000_000
   const { timers, pending } = fakeTimers()
-  const presence = createBoardPresence({
+  const presence = createBoardPresence({ scope: runtime.scope("sessions"),
     hostname: "brians-mac",
     writer,
     timers,
@@ -229,8 +233,8 @@ describe("a hand leaves", () => {
   test("stop forgets every hand and lets the timer go", async () => {
     const w = await world()
     await w.presence.present(look(), user)
-    w.presence.stop()
-    await expect(w.presence.present(look(), user)).resolves.toEqual({ viewer: phone })
+    await w.presence.stop()
+    await expect(w.presence.present(look(), user)).rejects.toThrow("closed")
   })
 })
 
@@ -382,6 +386,30 @@ describe("two hands wearing one face", () => {
   })
 })
 
-let runtime: ReturnType<typeof createDaemonRuntime>
-beforeRuntime(() => { runtime = createDaemonRuntime() })
-afterRuntime(() => runtime.dispose())
+for (const retirement of ["explicit", "root"] as const) {
+test(`stop joins an accepted heartbeat and refuses later publication without rearming (${retirement})`, async () => {
+  const { presence, writer, viewersOf, pending } = await world()
+  const input = { session: "sess-plan", board: "plan", viewer: { kind: "desktop" } }
+  const heartbeat = presence.present(input, { kind: "user" })
+  await (retirement === "root" ? runtime.dispose() : presence.stop())
+  const publishedAtStop = viewersOf("sess-plan")?.plan?.length
+  await heartbeat
+  expect(publishedAtStop).toBe(1)
+  expect(pending).toHaveLength(0)
+  await expect(presence.present(input, { kind: "user" })).rejects.toThrow("closed")
+  await writer.close()
+})
+}
+
+test("a stale presence timer cannot publish or rearm after root retirement", async () => {
+  const { presence, writer, pending, viewersOf } = await world()
+  await presence.present({ session: "sess-plan", board: "plan", viewer: { kind: "desktop" } }, { kind: "user" })
+  const timer = pending.shift()!
+  await runtime.dispose()
+  const revision = writer.current().revision
+  timer()
+  await Promise.resolve()
+  expect(writer.current().revision).toBe(revision)
+  expect(viewersOf("sess-plan")?.plan).toHaveLength(1)
+  expect(pending).toHaveLength(0)
+})

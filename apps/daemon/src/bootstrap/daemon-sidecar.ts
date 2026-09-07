@@ -256,6 +256,7 @@ const boot = bootDaemonWithRollback({
        children, so every conversation record claiming alive is reconciled
        to resting before the wire opens. */
     const machineFiles = createMachineFileStore({
+      scope: runtime.scope("services"),
       machineId,
       directory: join(stateDirectory, "files"),
       sessionIds: () => {
@@ -268,7 +269,6 @@ const boot = bootDaemonWithRollback({
         ])
       },
     })
-    runtime.own(() => machineFiles.stop())
     await machineFiles.start()
     runtime.checkpoint()
     const conversations = createConversationHost({ scope: runtime.scope("services"),
@@ -409,10 +409,10 @@ const boot = bootDaemonWithRollback({
     /* The inbox host records first sightings behind every commit and
        answers the three verbs off the snapshot this daemon shows. */
     const inbox = createInboxHost({
+      scope: runtime.scope("merger"),
       writer,
       snapshots: snapshotProjections.desktop,
     })
-    runtime.own(() => inbox.stop())
     /* The session clocks (ledger 18 a): records from before the clocks are
        stamped with their first sighting, once. */
     await writer.writeIfChanged((document) => backfillSessionClocks(document, Date.now()))

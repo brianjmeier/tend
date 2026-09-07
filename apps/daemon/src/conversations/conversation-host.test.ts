@@ -102,6 +102,7 @@ const world = async (fileOptions: {
     ],
   }))
   const files = createMachineFileStore({
+    scope: runtime.scope("services"),
     machineId: "local",
     directory: join(directory, "files"),
     ...fileOptions,
@@ -126,6 +127,7 @@ const rebootedWorld = async (
   const runtime = createDaemonRuntime()
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   const files = createMachineFileStore({
+    scope: runtime.scope("services"),
     machineId: "local",
     directory: join(directory, "files"),
   })

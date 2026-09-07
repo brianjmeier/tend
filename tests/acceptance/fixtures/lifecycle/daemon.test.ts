@@ -72,7 +72,7 @@ export default lifecycleContext({
     await cp(Bun.fileURLToPath(new URL("../../../../examples/contexts/pr-reviewers/command.ts", import.meta.url)), join(directory, "command.ts"))
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
-    const files = createMachineFileStore({ machineId: "local", directory: join(stateDirectory, "files") }); runtime.own(() => files.stop())
+    const files = createMachineFileStore({ scope: runtime.scope("services"), machineId: "local", directory: join(stateDirectory, "files") })
     const conversations = createConversationHost({ scope: runtime.scope("services"), writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files })
     await conversations.bootReconcile(); sessions.wireConversations(conversations)
     const host = startContextHosting({ runtime, contextsRoot, stateDirectory, writer, pollIntervalMs: 0, sessions }); runtime.own(() => host.stop()); sessions.wireHosting(host)

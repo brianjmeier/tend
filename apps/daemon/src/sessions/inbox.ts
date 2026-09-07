@@ -1,3 +1,5 @@
+import { Effect, Queue } from "effect"
+import type { DaemonScope } from "../runtime/daemon-runtime"
 /**
  * The Inbox (Stage 2, h6): one feed of everything that needs you or came
  * back, across contexts and machines, derived by the daemon from what it
@@ -667,7 +669,7 @@ export type InboxHost = {
   read(id: string): Promise<void>
   /** `inbox.readAll`: every unread item; answers how many it marked. */
   readAll(): Promise<{ read: number }>
-  stop(): void
+  stop(): Promise<void>
 }
 
 const speakably: (message: string) => never = (message) => {
@@ -680,17 +682,48 @@ const speakably: (message: string) => never = (message) => {
  * one on the desktop, so a remote item is read here, where the reader is.
  */
 export const createInboxHost = (options: {
+  scope: DaemonScope
   readonly writer: StateWriter
   readonly snapshots: SnapshotSource
   readonly now?: () => number
 }): InboxHost => {
   const now = options.now ?? Date.now
+  let stopped = false
+  const reconciliations = Effect.runSync(Queue.unbounded<Promise<void> | "stop">())
+  const scope = options.scope.child(() => {
+    stopped = true
+    unsubscribe()
+    Queue.unsafeOffer(reconciliations, "stop")
+  })
+  scope.runFork(Effect.gen(function*() {
+    for (;;) {
+      const reconciliation = yield* Queue.take(reconciliations)
+      if (reconciliation === "stop") return
+      yield* Effect.promise(() => reconciliation)
+    }
+  }).pipe(Effect.uninterruptible, Effect.ensuring(Queue.shutdown(reconciliations))))
+  const admit = <T>(operation: () => Promise<T>): Promise<T> => {
+    if (stopped) return Promise.reject(new Error("The publication owner is closed."))
+    let work: DaemonScope
+    try { work = scope.child() } catch (error) { return Promise.reject(error) }
+    const settled = Promise.withResolvers<void>()
+    work.own(() => settled.promise)
+    return (async () => {
+      try { return await operation() }
+      finally { settled.resolve(); await work.close() }
+    })()
+  }
+
   const reconcile = (): void => {
-    options.writer
+    if (stopped) return
+    // Earlier-phase publishers still reach this subscription during root
+    // shutdown. Its established owner joins them until the inbox phase closes.
+    const reconciliation = options.writer
       .writeIfChanged((document) => reconcileInbox(document, now()))
-      .catch((error: unknown) => {
+      .then(() => {}, (error: unknown) => {
         console.error("[tend] the inbox could not record its sightings:", error)
       })
+    Queue.unsafeOffer(reconciliations, reconciliation)
   }
   const unsubscribe = options.writer.subscribe(() => reconcile())
   reconcile()
@@ -698,21 +731,21 @@ export const createInboxHost = (options: {
     options.snapshots.current().inbox?.items ?? []
   return {
     list: () => options.snapshots.current().inbox ?? { items: [], unread: 0 },
-    read: async (id) => {
+    read: (id) => admit(async () => {
       const item = items().find((candidate) => candidate.id === id)
       if (item === undefined) speakably(`The inbox has no item "${id}".`)
       await options.writer.writeIfChanged((document) =>
         markInboxRead(document, [item], now()),
       )
-    },
-    readAll: async () => {
+    }),
+    readAll: () => admit(async () => {
       const unread = items().filter((item) => !item.read)
       await options.writer.writeIfChanged((document) =>
         markInboxRead(document, unread, now()),
       )
       return { read: unread.length }
-    },
-    stop: () => unsubscribe(),
+    }),
+    stop: () => scope.close(),
   }
 }
 

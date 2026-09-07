@@ -1,3 +1,4 @@
+import type { DaemonScope } from "../runtime/daemon-runtime"
 /**
  * Presence, the host: `boards.present` is a renderer's heartbeat on one
  * board of one conversation, `boards.absent` its leave. The daemon holds
@@ -102,7 +103,7 @@ export type BoardPresence = {
   /** Drop every viewer the daemon has not heard from lately, or whose
    *  board is gone. Runs on the sweep timer; callable for a test. */
   sweep(): Promise<void>
-  stop(): void
+  stop(): Promise<void>
 }
 
 const speakably: (message: string) => never = (message) => {
@@ -212,6 +213,7 @@ export const setBoardViewersInDocument = (
 })
 
 export const createBoardPresence = (options: {
+  scope: DaemonScope
   writer: StateWriter
   timers?: Timers
   now?: () => number
@@ -230,6 +232,28 @@ export const createBoardPresence = (options: {
   let sweeper: unknown
   let stopped = false
 
+  const scope = options.scope.child(() => {
+    stopped = true
+    if (sweeper !== undefined) timers.clearTimeout(sweeper)
+    sweeper = undefined
+  }, async () => {
+    await operations.close()
+    heard.clear()
+  })
+  const operations = scope.child()
+
+  const admit = <T>(operation: () => Promise<T>): Promise<T> => {
+    if (stopped) return Promise.reject(new Error("The publication owner is closed."))
+    let work: DaemonScope
+    try { work = operations.child() } catch (error) { return Promise.reject(error) }
+    const settled = Promise.withResolvers<void>()
+    work.own(() => settled.promise)
+    return (async () => {
+      try { return await operation() }
+      finally { settled.resolve(); await work.close() }
+    })()
+  }
+
   const requirePerson = (caller: Caller, name: string): void => {
     if (caller.kind === "agent") {
       speakably(`${name} is a person's: an agent is on the board by its selection, not by looking.`)
@@ -240,6 +264,7 @@ export const createBoardPresence = (options: {
     if (stopped || sweeper !== undefined) return
     sweeper = timers.setTimeout(() => {
       sweeper = undefined
+      if (stopped) return
       void sweep()
         .catch((error: unknown) => {
           console.error("[tend] the board presence sweep failed:", error)
@@ -252,7 +277,7 @@ export const createBoardPresence = (options: {
 
   /** Every viewer the document holds that memory does not vouch for, or
    *  whose board is gone, leaves in one write. */
-  const sweep = async (): Promise<void> => {
+  const sweep = (): Promise<void> => admit(async () => {
     const at = now()
     for (const [key, entry] of heard) {
       if (at - entry.heardAt > ttlMs) heard.delete(key)
@@ -278,7 +303,7 @@ export const createBoardPresence = (options: {
       forgetBoardsGone(next)
       return touched ? next : undefined
     })
-  }
+  })
 
   /** Some hand in memory still wears this face on this board. */
   const vouched = (
@@ -310,7 +335,7 @@ export const createBoardPresence = (options: {
     }
   }
 
-  const present: BoardPresence["present"] = async (input, caller) => {
+  const present: BoardPresence["present"] = (input, caller) => admit(async () => {
     requirePerson(caller, "boards.present")
     const { session, board, viewer: hand } = decodeInput(input, "boards.present")
     const viewer: BoardViewerFace = {
@@ -345,9 +370,9 @@ export const createBoardPresence = (options: {
     heard.set(key, { session, board, viewer, heardAt: at })
     arm()
     return { viewer }
-  }
+  })
 
-  const absent: BoardPresence["absent"] = async (input, caller) => {
+  const absent: BoardPresence["absent"] = (input, caller) => admit(async () => {
     requirePerson(caller, "boards.absent")
     const { session, board, viewer: hand } = decodeInput(input, "boards.absent")
     const viewer: BoardViewerFace = {
@@ -365,7 +390,7 @@ export const createBoardPresence = (options: {
         ? undefined
         : setBoardViewersInDocument(document, session, board, kept)
     })
-  }
+  })
 
   /* A restored document may hold hands this daemon never heard from: a
      fresh memory vouches for nobody, so one sweep at birth lets them all
@@ -378,11 +403,6 @@ export const createBoardPresence = (options: {
     present,
     absent,
     sweep,
-    stop: () => {
-      stopped = true
-      if (sweeper !== undefined) timers.clearTimeout(sweeper)
-      sweeper = undefined
-      heard.clear()
-    },
+    stop: () => scope.close(),
   }
 }
