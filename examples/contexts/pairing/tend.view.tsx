@@ -570,7 +570,7 @@ function SessionDesk({
           </div>
           <div className="@container/files flex min-h-0 flex-1 flex-col @min-[640px]/files:flex-row">
             {treeOpen ? (
-              <div className="flex max-h-[45%] min-h-[120px] flex-none flex-col border-b border-line bg-paper @max-[999px]/desk:max-h-[30dvh] @min-[640px]/files:max-h-none @min-[640px]/files:min-h-0 @min-[640px]/files:w-[240px] @min-[640px]/files:border-b-0 @min-[640px]/files:border-r">
+              <div className="flex max-h-[45%] min-h-[120px] flex-none flex-col border-b border-line bg-paper @max-[1000px]/desk:max-h-[30dvh] @min-[640px]/files:max-h-none @min-[640px]/files:min-h-0 @min-[640px]/files:w-[240px] @min-[640px]/files:border-b-0 @min-[640px]/files:border-r">
                 <FileTree
                   sessionId={session.id}
                   roots={region.roots}

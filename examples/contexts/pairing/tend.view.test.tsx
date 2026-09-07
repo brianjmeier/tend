@@ -1194,10 +1194,12 @@ describe("at 390px", () => {
     const column = view.container.querySelector("[data-pairing-editor-column]")!
     expect(column.className).toContain("min-h-[22rem]")
     expect(column.className).toContain("@min-[1000px]/desk:min-h-0")
+    expect(column.className).toContain("contain-size")
     expect(view.container.querySelector("[data-pairing-files]")!.className).not.toContain("min-h-[260px]")
     /* The tree starts folded on the phone; shown, its rows wear the touch rule. */
     expect(view.queryByRole("group", { name: "Files in Monorepo" })).toBeNull()
     fireEvent.click(view.getByRole("button", { name: "Show the file tree" }))
+    expect(view.getByRole("group", { name: "Files in Monorepo" }).parentElement!.parentElement!.className).toContain("@max-[1000px]/desk:max-h-[30dvh]")
     expect((await view.findByRole("button", { name: "apps" })).className).toContain("phone:min-h-11")
     expect((view.getByRole("button", { name: "Back to the board" }) as HTMLElement).style.width).toBe("44px")
   })
