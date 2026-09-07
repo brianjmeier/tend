@@ -34,7 +34,7 @@ import {
 } from "react"
 
 import { reducedMotionIsRequested } from "../shell/a11y"
-import type { NativeAppearancePort } from "../platform/appearance"
+import { useResolvedAppearance, type NativeAppearancePort } from "../platform/appearance"
 import {
   applyCardOrder,
   rememberedCardOrder,
@@ -384,12 +384,14 @@ export function TendApp({
   const presentedContexts = usePresentedContexts(state.snapshot?.contexts, client.fetchViewBundle)
   const snapshot = useMemo(() => state.snapshot === undefined ? undefined : { ...state.snapshot, contexts: presentedContexts }, [state.snapshot, presentedContexts])
   const availableSettings = state.settings
-  /* Dark is Tend's default face; light is the choice. Until the shell has
-     answered with the settings document — the source of truth — the board
-     stands in the appearance it last stood in, so a launch opens in the
-     person's own ramp instead of flashing dark on the way to it. */
-  const appearance =
+  /* Dark is Tend's default face; light is the choice; System follows the
+     OS (resolved to a concrete face by `useResolvedAppearance`). Until the
+     shell has answered with the settings document — the source of truth —
+     the board stands in the face it last stood in, so a launch opens in
+     the person's own ramp instead of flashing dark on the way to it. */
+  const appearancePreference =
     availableSettings?.appearance ?? preferences.appearance ?? "dark"
+  const appearance = useResolvedAppearance(appearancePreference)
   /* A preference is about something this person is looking at. When the
      board the daemon serves no longer holds a context, whatever was
      remembered about how it was drawn goes with it — keyed on the id set
@@ -501,8 +503,14 @@ export function TendApp({
     document.documentElement.dataset.appearance = appearance
     /* What the board is standing in now is what the next launch opens in. */
     rememberAppearance(appearance)
-    nativeAppearance?.apply(appearance)
-  }, [appearance, nativeAppearance])
+  }, [appearance])
+
+  /* Keyed on the preference, not the resolved face: leaving an explicit
+     face for System must reach the native window even while the face
+     System resolves to is, for now, the same one. */
+  useEffect(() => {
+    nativeAppearance?.apply(appearancePreference)
+  }, [appearancePreference, nativeAppearance])
 
   useEffect(() => {
     if (mainWindowVisibility === undefined) return

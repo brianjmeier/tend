@@ -17,6 +17,7 @@ pub enum TendAppearance {
     Light,
     #[default]
     Dark,
+    System,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -215,6 +216,40 @@ mod tests {
 
         let encoded = serde_json::to_value(decoded).expect("serialize migrated settings");
         assert!(encoded.get("contextOrder").is_none());
+    }
+
+    #[test]
+    fn system_appearance_survives_settings_store_restart() {
+        let directory = std::env::temp_dir().join(format!("tend-system-settings-{}", std::process::id()));
+        let defaults = TendSettings::defaults(&directory.join("home"));
+        let path = directory.join("settings.json");
+        let system: TendSettings = serde_json::from_value(serde_json::json!({
+            "appearance": "system",
+            "contextsDirectory": directory.join("contexts"),
+        })).expect("decode system preference");
+        let store = SettingsStore::new(path.clone(), defaults.clone());
+        store.save(&system).expect("save system preference");
+        drop(store);
+        let restarted = SettingsStore::new(path, defaults);
+        let restored = restarted.load_or_create().expect("restore system preference");
+        assert_eq!(restored, system);
+        assert_eq!(serde_json::to_value(restored).unwrap()["appearance"], "system");
+        fs::remove_dir_all(directory).expect("remove settings fixture");
+    }
+
+    #[test]
+    fn appearance_decoding_preserves_legacy_values_and_refuses_invalid_preferences() {
+        for appearance in ["light", "dark"] {
+            let decoded: TendSettings = serde_json::from_value(serde_json::json!({
+                "appearance": appearance, "contextsDirectory": "/contexts",
+            })).expect("decode existing appearance");
+            assert_eq!(serde_json::to_value(decoded).unwrap()["appearance"], appearance);
+        }
+        for appearance in [serde_json::json!("auto"), serde_json::json!("System"), serde_json::json!(null), serde_json::json!(true)] {
+            assert!(serde_json::from_value::<TendSettings>(serde_json::json!({
+                "appearance": appearance, "contextsDirectory": "/contexts",
+            })).is_err());
+        }
     }
 
     #[test]

@@ -3,7 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window"
 
 import type { ExternalLinkPort } from "../../../../packages/renderer/src/platform/external-links"
 import type { MachineFileLinkPort } from "../../../../packages/renderer/src/platform/machine-file-links"
-import type { NativeAppearancePort } from "../../../../packages/renderer/src/platform/appearance"
+import type { NativeAppearancePort, TendAppearance } from "../../../../packages/renderer/src/platform/appearance"
 import type { DirectorySuggestionsPort } from "../../../../packages/renderer/src/platform/directory-suggestions"
 import type { BoardZoomPort } from "../../../../packages/renderer/src/boards/use-board-zoom"
 
@@ -15,8 +15,20 @@ export const createTauriMachineFileLinkPort = (): MachineFileLinkPort => ({
   open: (target) => invoke<void>("native_open_machine_file", { target }),
 })
 
-export const createTauriNativeAppearancePort = (): NativeAppearancePort => ({
-  apply: (appearance) => getCurrentWindow().setTheme(appearance),
+type TauriAppearanceDependencies = {
+  readonly setTheme: (theme: TendAppearance | null) => Promise<void>
+}
+
+/* `setTheme` is app-wide on macOS: a concrete theme overrides the OS for
+   every window and the webview's colour-scheme query alike, and only `null`
+   hands the choice back to the OS. */
+export const createTauriNativeAppearancePort = (
+  dependencies: TauriAppearanceDependencies = {
+    setTheme: (theme) => getCurrentWindow().setTheme(theme),
+  },
+): NativeAppearancePort => ({
+  apply: (preference) =>
+    dependencies.setTheme(preference === "system" ? null : preference),
 })
 
 export const createTauriDirectorySuggestionsPort =

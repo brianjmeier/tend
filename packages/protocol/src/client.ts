@@ -31,7 +31,7 @@ import type { ConversationStatus, FrameKind, InboxKind } from "./wire-vocabulary
 // ---------------------------------------------------------------------------
 
 export interface TendSettings {
-  readonly appearance: "light" | "dark"
+  readonly appearance: "light" | "dark" | "system"
   readonly contextsDirectory: string
 }
 

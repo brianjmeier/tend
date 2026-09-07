@@ -332,7 +332,7 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
   if (
     !isRecord(value) ||
     !hasExactKeys(value, keys) ||
-    (value.appearance !== "light" && value.appearance !== "dark") ||
+    (value.appearance !== "light" && value.appearance !== "dark" && value.appearance !== "system") ||
     !isUnambiguousAbsolutePath(value.contextsDirectory)
   ) {
     throw new Error(

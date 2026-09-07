@@ -681,10 +681,10 @@ describe("createTauriTendClient", () => {
     expect(issue.message).toContain("skipped from 2 to 5")
   })
 
-  test("updating settings saves them through the shell and publishes what came back", async () => {
+  test.each(["light", "dark", "system"] as const)("updating %s settings saves them through the shell and publishes what came back", async appearance => {
     const saved: TendSettings = {
       ...settings,
-      appearance: "dark",
+      appearance,
     }
     const world = await started({ settingsUpdate: () => saved })
 
@@ -700,12 +700,20 @@ describe("createTauriTendClient", () => {
     expect(state.snapshot?.revision).toBe(3)
   })
 
-  test("the next board tick keeps the settings the person just chose", async () => {
-    const chosen: TendSettings = { ...settings, appearance: "dark" }
+  test.each(["auto", "System", null, true])("native settings refuse an invalid appearance %s", async appearance => {
+    const world = await started({ settingsUpdate: () => ({ ...settings, appearance }) })
+    await expect(world.client.updateSettings(settings)).rejects.toThrow(
+      "Tend received an invalid response from its native settings service.",
+    )
+    expect(settingsOf(world.client.getState())).toEqual(settings)
+  })
+
+  test.each(["dark", "system"] as const)("the next board tick keeps the chosen %s preference", async appearance => {
+    const chosen: TendSettings = { ...settings, appearance }
     const world = await started({ settingsUpdate: () => chosen })
 
     await world.client.updateSettings(chosen)
-    expect(settingsOf(world.client.getState()).appearance).toBe("dark")
+    expect(settingsOf(world.client.getState()).appearance).toBe(appearance)
 
     /* A snapshot arrives on every board tick. Republishing the settings the
        stream opened with is how a chosen appearance used to snap back. */
