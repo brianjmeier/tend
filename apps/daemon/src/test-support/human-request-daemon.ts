@@ -1,0 +1,49 @@
+/** Private process runner for the authored restart proof. */
+import { join } from "node:path"
+import { startContextHosting } from "../contexts/context-hosting"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { createSessionHost } from "../sessions/session-host"
+import { openStateWriter } from "../state/state-writer"
+import { startDaemonServer } from "../transport/daemon-server"
+import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
+
+const root = process.argv[2]
+if (!root) throw new Error("An isolated proof root is required.")
+const runtime = createDaemonRuntime()
+const contextsRoot = join(root, "contexts")
+try {
+  const stateDirectory = join(root, "state")
+  const socketPath = join(root, "tend.sock")
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+  const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
+  const host = startContextHosting({ runtime, contextsRoot, stateDirectory, writer, sessions, pollIntervalMs: 50 })
+  sessions.wireHosting(host)
+  const server = await startDaemonServer({
+    scope: runtime.scope("services"), socketPath, writer,
+    procedures: buildProcedures({
+      sessions,
+      drawContext: (id, draw) => host.drawContext(id, draw),
+      actionTools: (audience) => host.actionTools(audience),
+      releaseMachinePin: async () => {},
+      reloadContext: (id, fingerprint, invocationId) => host.reload(id, fingerprint, invocationId),
+    }),
+    views: host.views,
+    resolveAgent: (token) => sessions.resolveAgent(token),
+    resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
+    resolveProcedure: makeActionProcedureResolver(host.invokeAction),
+  })
+  runtime.own(() => server.stop(), "services")
+  await host.tick()
+  host.startPolling()
+
+  process.on("SIGTERM", () => {
+    void runtime.dispose().then(() => process.exit(0), (error) => {
+      console.error(error)
+      process.exit(1)
+    })
+  })
+  console.log(JSON.stringify({ ready: true, pid: process.pid }))
+} catch (error) {
+  await runtime.dispose()
+  throw error
+}

@@ -1,6 +1,7 @@
-/** One-activation HR-01.1 fixture, not a reusable multi-generation request store.
- * HR-01.2/3 must prove replacement fencing, expiry, withdrawal and long waits. */
-import { readFile, rename, rm, writeFile } from "node:fs/promises"
+/** Authored HR proof with orderly reload/restart recovery.
+ * Not a reusable store: overlapping generations, expiry and withdrawal remain unproven. */
+import { open, readFile, rename, rm } from "node:fs/promises"
+import { dirname } from "node:path"
 import { defineContext, local, type ActionCaller, type Tend, type Terminal } from "tend"
 
 type RequestRecord = {
@@ -32,8 +33,15 @@ const read = async (): Promise<RequestRecord[]> => {
 const persist = async (records: RequestRecord[]): Promise<void> => {
   const staged = `${storePath}.${crypto.randomUUID()}`
   try {
-    await writeFile(staged, JSON.stringify(records), { mode: 0o600 })
+    const file = await open(staged, "wx", 0o600)
+    try {
+      await file.writeFile(JSON.stringify(records))
+      await file.sync()
+    } finally { await file.close() }
     await rename(staged, storePath)
+    const directory = await open(dirname(storePath), "r")
+    try { await directory.sync() }
+    finally { await directory.close() }
   } finally { await rm(staged, { force: true }) }
 }
 const resultOf = (record: RequestRecord) => ({
@@ -84,6 +92,10 @@ export default defineContext<Draw>({
     what: record.meaning === "choice" ? "Choose one option" : "Supply context",
     at: record.createdAt, target: { kind: "desk", key: record.id },
   })),
+  loop: {
+    every: "60m",
+    run: (tend) => serial(async () => { await tend.draw({ requests: await read() }) }),
+  },
   actions: {
     "request-choice": {
       description: "Ask the person to choose one of these options.",
