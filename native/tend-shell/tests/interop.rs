@@ -121,6 +121,33 @@ async fn the_shell_reaches_the_daemons_door_through_the_seal() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn telemetry_context_crosses_the_native_seal() {
+    let home = Home::start();
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
+    let door = proxy::open(keeper.clone()).await.unwrap();
+    let address = door.address.to_string();
+    let traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+
+    let (status, _, body) = http(
+        &address,
+        &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\ntraceparent: {traceparent}\r\nConnection: close\r\n\r\n"),
+    );
+    assert_eq!(status, 200);
+    let seen: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(seen["seen"]["traceparent"], traceparent);
+
+    let diagnostic = serde_json::json!({ "schemaVersion": 1, "traceparent": traceparent, "attempt": 1 }).to_string();
+    let (status, _, body) = http(
+        &address,
+        &format!("POST /v1/echo HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{diagnostic}", diagnostic.len()),
+    );
+    assert_eq!(status, 200);
+    assert_eq!(body, diagnostic);
+    door.close();
+    keeper.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_wrong_fingerprint_is_refused_with_the_seals_code() {
     let home = Home::start();
     let refused = SealedLine::connect(&home.pipe_url(), "abcdefghijklmnopqrstuvwxyz234567").await;
