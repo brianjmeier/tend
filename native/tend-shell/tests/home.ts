@@ -7,6 +7,7 @@
 import { REQUEST_FRAME_BOUND } from "../../../packages/protocol/src/request-limits"
 import { mintSealKey, sealFingerprint } from "../../../apps/daemon/src/phone/seal"
 import { openSealedDoor } from "../../../apps/daemon/src/phone/sealed-door"
+import { createDaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-runtime"
 
 const key = await mintSealKey(crypto.subtle)
 const fingerprint = await sealFingerprint(crypto.subtle, key.publicJwk)
@@ -94,6 +95,8 @@ const answer = async (request: Request): Promise<Response> => {
 }
 
 type Data = { door?: ReturnType<typeof openSealedDoor> }
+const runtime = createDaemonRuntime()
+const scope = runtime.scope("services")
 const server = Bun.serve<Data>({
   hostname: "127.0.0.1",
   port: 0,
@@ -107,7 +110,9 @@ const server = Bun.serve<Data>({
   websocket: {
     maxPayloadLength: REQUEST_FRAME_BOUND + 16 + 4,
     open(ws) {
+      if (!scope.accepting) return ws.close(1001, "the home is stopping")
       ws.data.door = openSealedDoor({
+        scope,
         key,
         answer,
         send: (bytes) => {
@@ -132,7 +137,11 @@ const server = Bun.serve<Data>({
 })
 
 console.log(`${server.port} ${fingerprint}`)
-for await (const _line of console) {
-  /* stdin stays open while the test runs */
+try {
+  for await (const _line of console) {
+    /* stdin stays open while the test runs */
+  }
+} finally {
+  try { await runtime.dispose() }
+  finally { await server.stop(true) }
 }
-server.stop(true)
