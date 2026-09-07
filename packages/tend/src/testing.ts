@@ -85,6 +85,7 @@ export type ConversationTestKit = {
   /** Exactly `ContextProps.sessions` for the lanes still on the board. */
   props(): {
     id: string
+    machine: string
     displayName: string
     alive: boolean
     conversation: ConversationGlance
@@ -218,6 +219,7 @@ export const conversationTestKit = (): ConversationTestKit => {
         .filter((lane) => onBoard.has(lane.id))
         .map((lane) => ({
           id: lane.id,
+          machine: "local",
           displayName: lane.displayName,
           alive: lane.alive,
           conversation: { ...lane.glance },

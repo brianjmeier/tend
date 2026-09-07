@@ -335,9 +335,10 @@ export interface Tend<Region = unknown, Card = unknown> {
     deleteArchived(): Promise<{ deleted: number; skipped: number }>
     /** Verb: rename a session — the display name, validated like spawn's. */
     rename(id: string, displayName: string): Promise<void>
-    /** Verb: send a message to a session's mailbox. The author is stamped
-     *  from the caller's credential, never from input. Sending never
-     *  revives, executes, or authorizes anything. */
+    /** Verb: send a coordination message to a session's mailbox. The author
+     *  is stamped from the caller's credential, never from input. After the
+     *  message commits, a resting recipient is revived. Mail grants no
+     *  additional authority; human conversation uses sessions.prompt. */
     send(input: { id: string; body: string; to?: "user" }): Promise<void>
     /** Read: a mailbox page in revision order. An agent reads only its own
      *  inbox (its `id` is implied and another is refused); the user and

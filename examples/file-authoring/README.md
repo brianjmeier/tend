@@ -91,8 +91,7 @@ and invalid/oversized edits. Configured executable fault fixtures prove reply
 timeout cancellation and malformed/oversized-frame refusal, including bounded
 process-group cleanup when the peer ignores SIGTERM.
 
-In the larger integration working tree, `tests/acceptance/file-authoring.test.ts`
-(not included in this helper-only change) copies these helpers into temporary
+`tests/acceptance/file-authoring.test.ts` copies these helpers into temporary
 authored contexts and drives ordinary actions through the real daemon RPC. It
 proves real TypeScript `apple` and TSX `title` completions, caller-side application,
 revision-checked save, exact subsequent excerpts, stale draft and external edit
@@ -114,14 +113,6 @@ acceptance attempt was refused by sandbox socket permissions; the authorized
 local-socket rerun passed. Logs: `/private/tmp/tend-ss04-root-verification.log`
 and `/private/tmp/tend-ss04-root-acceptance.log`. SS-04 remains open for the
 frontend, board/session integration and required device evidence.
-
-## Helper-only PR boundary
-
-This change ships the eight files in `examples/file-authoring/` only. The
-authored-action acceptance test and its repository-owned harness migration will
-land separately. The acceptance command and result above document that larger
-working-tree proof; they are not runnable acceptance coverage in this PR.
-No production caller or frontend is wired by these helpers alone.
 
 ### Final fixture correction
 

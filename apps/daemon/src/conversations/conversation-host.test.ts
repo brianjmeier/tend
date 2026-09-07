@@ -1,4 +1,6 @@
 import { unlinkSessionInDocument } from "../sessions/session-boards"
+import { createSessionHost } from "../sessions/session-host"
+import { makeTendHandle } from "../sessions/tend-handle"
 import { afterEach, describe, expect, test } from "bun:test"
 import { chmod } from "node:fs/promises"
 import { mkdtempSync, readdirSync, rmSync } from "node:fs"
@@ -1178,6 +1180,87 @@ describe("conversation scope ownership", () => {
     const run = recordOf(writer, id)?.run
     expect(run?.kind === "conversation" ? run.draft : undefined).toBe("second")
     expect(host.transcript(id)?.status).toBe("idle")
+  })
+
+  test.each(["move", "retire activation"] as const)("queued configuration refuses authority lost to %s before sending a model command", async loss => {
+    const { host, writer, runtime, directory } = await world()
+    const control = fixtureDirectory("tend-configure-authority-")
+    const agent = program(control, "--hold-compact")
+    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    sessions.wireConversations(host)
+    sessions.wireHosting({
+      declaredFacts: () => ({ machine: "local", terminal: "unused", agent: agent.id }),
+      agentProgram: () => agent,
+      runArrival: async () => {},
+      declaresSessionLifecycle: () => false,
+      runSessionRemoval: async () => {},
+      runSessionRestore: async () => {},
+    })
+    await writer.write(document => ({ ...document, contexts: [...document.contexts, {
+      ...document.contexts[0]!, id: "destination", title: "Destination", sessions: [],
+    }] }))
+    const { id } = await host.spawnInto("workers", { displayName: "Queued configuration", program: agent })
+    let revoked = false
+    const tend = makeTendHandle({ contextId: "workers", writer,
+      sessionVerbs: lease => sessions.verbsFor("workers", lease), revoked: () => revoked })
+    const compact = host.configure(id, { compact: true })
+    await waitFile(join(control, "held"))
+    const configured = tend.sessions.configure({ id, model: { provider: "fixture", modelId: "obsolete" } }).then(
+      () => ({ accepted: true as const }), error => ({ accepted: false as const, error }))
+    try {
+      if (loss === "move") await sessions.userVerbs().move(id, "destination")
+      else revoked = true
+    } finally { await Bun.write(join(control, "release"), "authority changed") }
+    await compact
+    const outcome = await configured
+    const requests = (await Bun.file(join(control, "requests")).text()).trim().split("\n")
+    expect(requests.filter(request => request === "set_model")).toEqual([])
+    expect(outcome.accepted).toBe(false)
+    if (!outcome.accepted) expect(String(outcome.error)).toMatch(loss === "move" ? /own sessions|belongs/ : /retired activation/)
+    const record = recordOf(writer, id)
+    expect(record?.run?.kind === "conversation" ? record.run.configured : undefined).toBeUndefined()
+    // The current owner can still configure after the old request was refused.
+    const currentContextId = loss === "move" ? "destination" : "workers"
+    const currentHandle = makeTendHandle({ contextId: currentContextId, writer,
+      sessionVerbs: lease => sessions.verbsFor(currentContextId, lease) })
+    await currentHandle.sessions.configure({ id, model: { provider: "fixture", modelId: "current" } })
+    const current = recordOf(writer, id)
+    expect(current?.run?.kind === "conversation" ? current.run.configured?.model?.modelId : undefined).toBe("current")
+  })
+
+  test.each(["move", "retire activation"] as const)("an already admitted model command records its actual outcome after %s", async loss => {
+    const { host, writer, runtime, directory } = await world()
+    const control = fixtureDirectory("tend-configure-admitted-")
+    const agent = program(control, "--hold-model")
+    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    sessions.wireConversations(host)
+    sessions.wireHosting({
+      declaredFacts: () => ({ machine: "local", terminal: "unused", agent: agent.id }),
+      agentProgram: () => agent,
+      runArrival: async () => {},
+      declaresSessionLifecycle: () => false,
+      runSessionRemoval: async () => {},
+      runSessionRestore: async () => {},
+    })
+    await writer.write(document => ({ ...document, contexts: [...document.contexts, {
+      ...document.contexts[0]!, id: "destination", title: "Destination", sessions: [],
+    }] }))
+    const { id } = await host.spawnInto("workers", { displayName: "Admitted configuration", program: agent })
+    let revoked = false
+    const tend = makeTendHandle({ contextId: "workers", writer,
+      sessionVerbs: lease => sessions.verbsFor("workers", lease), revoked: () => revoked })
+    const configured = tend.sessions.configure({ id, model: { provider: "fixture", modelId: "accepted" } })
+    void configured.catch(() => {})
+    expect(await waitFile(join(control, "held"))).toBe("set_model")
+    try {
+      if (loss === "move") await sessions.userVerbs().move(id, "destination")
+      else revoked = true
+    } finally { await Bun.write(join(control, "release"), "authority changed after dispatch") }
+    await configured
+    const requests = (await Bun.file(join(control, "requests")).text()).trim().split("\n")
+    expect(requests.filter(request => request === "set_model")).toHaveLength(1)
+    const record = recordOf(writer, id)
+    expect(record?.run?.kind === "conversation" ? record.run.configured?.model?.modelId : undefined).toBe("accepted")
   })
 
   test("shutdown refuses queued controls and joins the active compaction before resting", async () => {

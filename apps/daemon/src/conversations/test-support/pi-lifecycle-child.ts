@@ -21,6 +21,7 @@ const answer = async (command: Record<string, unknown>) => {
   if ((args.includes("--hold-probe") && type === "get_state") ||
       (args.includes("--hold-messages") && type === "get_messages") ||
       (args.includes("--hold-compact") && type === "compact") ||
+      (args.includes("--hold-model") && type === "set_model") ||
       (args.includes("--ordered-reconcile") && messageRead === 2)) {
     writeFileSync(join(directory, "held"), type)
     while (!existsSync(join(directory, "release"))) await Bun.sleep(5)

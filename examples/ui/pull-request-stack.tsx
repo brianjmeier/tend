@@ -113,18 +113,18 @@ export function PullRequestStack({
   const visible = needle === "" ? pullRequests : pullRequests.filter((pullRequest) => matches(pullRequest, needle))
   return (
     <div className="flex flex-col gap-1 px-2 pb-2 pt-1" data-pull-request-stack="">
-      <label className="flex h-7 w-[220px] items-center gap-[6px] rounded-press border border-line px-2 text-note text-faint">
+      <label className="flex h-7 w-[220px] items-center gap-[6px] rounded-press border border-line px-2 text-meta text-faint">
         <input
           type="search"
           aria-label="Filter pull requests"
           placeholder="Filter"
           value={query}
           onInput={(event) => setQuery(event.currentTarget.value)}
-          className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-note text-ink outline-none placeholder:text-faint"
+          className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-meta text-ink outline-none placeholder:text-faint"
         />
       </label>
       {visible.length === 0 ? (
-        <p className="m-0 px-[10px] py-2 text-note text-muted">No pull requests match “{needle}”.</p>
+        <p className="m-0 px-[10px] py-2 text-meta text-muted">No pull requests match “{needle}”.</p>
       ) : (
         stacksOf(visible).map(({ pullRequest, depth }) => {
           const session = sessionFor(pullRequest.number)

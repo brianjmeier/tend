@@ -20,6 +20,7 @@ describe("the conversation test kit", () => {
     expect(lane.prompts).toEqual([{ message: "the brief" }])
     expect(kit.props()).toEqual([
       {
+        machine: "local",
         id,
         displayName: "worker:one · fix the loop",
         alive: true,

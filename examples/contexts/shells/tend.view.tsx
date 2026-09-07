@@ -8,7 +8,7 @@ export default function ShellsView({ sessions, dispatch, stage }: RegionProps) {
   return (
     <>
       <RegionActions>
-        <Press kind="primary" size="sm" icon="plus" disabled={open.busy === true} onClick={() => controls.run("open-shell", "open-shell", {})}>
+        <Press kind="primary" size="sm" icon="plus" busy={open.busy === true} disabled={open.busy === true} onClick={() => controls.run("open-shell", "open-shell", {})}>
           Open shell
         </Press>
       </RegionActions>

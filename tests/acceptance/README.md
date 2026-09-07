@@ -35,7 +35,7 @@ reads `TEND_ACCEPTANCE`; child launches receive explicit environment values.
 
 ## Preserved case map
 
-The migration retains 31 world-backed cases. The separately reviewed board-helper proof lands in its dependent slice:
+The migrated world-backed cases and the separately integrated board-helper proof are mapped below. Historical run counts remain attached to their exact candidate records:
 
 | File | Cases and retained outcomes |
 | --- | --- |
@@ -45,6 +45,7 @@ The migration retains 31 world-backed cases. The separately reviewed board-helpe
 | `rest-notification.test.ts` | **3:** unreported background rest notifies once; report suppresses notice and revive resets its watermark; frontline rest never notifies. |
 | `discovery.test.ts` | **4:** two discovery turns draw without starting sessions/clones; point-read precedes real clone and spawn, repeat reuses; closed PR refuses without clone; installed public sources remain byte-identical. Wrapper-source assertions now describe explicit dependency wiring. |
 | `conversation.test.ts` | **7:** prompt/transcript/dialog/configure/info/abort/kill; restart/revive; context glance; socket streaming; conversation/terminal spawn union; archive/restore/revive; agent credential restrictions. |
+| `board-authoring.test.ts` | **1:** copied public helpers act through authored actions and preserve editable geometry. |
 | `world.test.ts` | **2:** injected server-start failure preserves outer process state and removes temporary root; cleanup still drains/removes state when an acquired owner fails. |
 
 `profile.test.ts` replaces the private-filename existence assertion with one real
@@ -53,7 +54,7 @@ catalogue/action scope after moving the session. This does **not** establish Pi'
 native tool list, native profile coexistence, provider inference, or live model
 quality. Those remain separate opt-in verification work.
 
-The lifecycle fixture contributes five focused regression cases. Two file-authoring cases preserve exact excerpts through authored actions and apply real TypeScript/TSX completions with revision-checked saves, making **39** tests in this candidate when acceptance is enabled.
+The lifecycle fixture contributes focused ownership regressions. Two file-authoring cases preserve exact excerpts through authored actions and apply real TypeScript/TSX completions with revision-checked saves. The historical 39-test isolated migration run below excluded the board-helper proof; it is not a count or verification result for the current delivery assembly.
 
 ## Migration verification, 2026-09-05
 

@@ -299,6 +299,7 @@ export type ConversationCustody = {
       | { model: { provider: string; modelId: string } }
       | { thinkingLevel: string }
       | { compact: true },
+    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void },
   ): Promise<void>
   agentInfo(id: string): Promise<ConversationAgentInfoAnswer>
   transcript(id: string): ConversationState | undefined
@@ -792,6 +793,7 @@ export const createSessionHost = (options: {
   const conversationConfigure = async (
     input: ConversationConfigureInput,
     withinContextId?: string,
+    lease?: MutationLease,
   ): Promise<void> => {
     requireOwnedConversation(
       input.id,
@@ -815,6 +817,17 @@ export const createSessionHost = (options: {
         : change === "thinkingLevel"
           ? { thinkingLevel: input.thinkingLevel! }
           : { compact: true },
+      {
+        guard: (_record, ownerContextId) => {
+          lease?.assertLive()
+          requireOwnership(
+            input.id,
+            ownerContextId,
+            withinContextId,
+            "a context configures only its own sessions",
+          )
+        },
+      },
     )
   }
 
@@ -2329,7 +2342,7 @@ export const createSessionHost = (options: {
       fork: (input) => conversationFork(input, contextId),
       abort: (id) => conversationAbort(id, contextId),
       respond: (input) => conversationRespond(input, contextId),
-      configure: (input) => conversationConfigure(input, contextId),
+      configure: (input) => conversationConfigure(input, contextId, lease),
       transcript: (input) => conversationTranscript(input, contextId),
       agentInfo: (input) => conversationAgentInfo(input, contextId),
     }),

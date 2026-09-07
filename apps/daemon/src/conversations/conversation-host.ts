@@ -414,6 +414,7 @@ export type ConversationHost = {
   configure(
     id: string,
     change: ConversationControlChange,
+    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void },
   ): Promise<void>
   /** pi's `/fork`: replace the active session file before one user entry
    *  and return that message for the composer to edit. */
@@ -587,8 +588,9 @@ export const createConversationHost = (options: {
 
   const requireConversation = (
     id: string,
+    document = writer.current(),
   ): { contextId: string; session: SessionRecord } => {
-    for (const context of writer.current().contexts) {
+    for (const context of document.contexts) {
       const session = context.sessions.find((candidate) => candidate.id === id)
       if (session !== undefined) {
         if (session.run?.kind !== "conversation") {
@@ -1690,6 +1692,7 @@ export const createConversationHost = (options: {
   const configure = async (
     id: string,
     change: ConversationControlChange,
+    options?: { guard?: (record: SessionRecord, ownerContextId: string) => void },
   ): Promise<void> =>
     /* Model and thinking level are part of what the lane WEARS (the
        recorded configuration a revive replays) — so a resting conversation
@@ -1697,13 +1700,18 @@ export const createConversationHost = (options: {
        Compaction needs a live child. Gated: the record mutation must never
        interleave a revive's read-wear-write. */
     withGate(id, async () => {
+    const guardCurrent = () => {
+      const found = requireConversation(id)
+      options?.guard?.(found.session, found.contextId)
+    }
+    guardCurrent()
     const entry = running.get(id)
     if (entry === undefined && !("compact" in change)) {
       const found = requireConversation(id)
       if (found.session.run?.kind !== "conversation") {
         speakably(`The session "${id}" is not a conversation.`)
       }
-      await recordConfigured(id, change)
+      await recordConfigured(id, change, options?.guard)
       return
     }
     const live = requireRunning(id)
@@ -1719,6 +1727,7 @@ export const createConversationHost = (options: {
           : { type: "compact" }
     if (!("compact" in change)) {
       requireAnswer(await live.client.request(command))
+      // Persist the accepted command even if its caller retired while pi answered.
       await recordConfigured(id, change)
       /* Control commands change facts the summary glances at. */
       await reconcile(live)
@@ -1736,6 +1745,7 @@ export const createConversationHost = (options: {
     broadcast(id, { type: "snapshot", state: live.state })
     try {
       await writeSummary(live)
+      guardCurrent()
       requireAnswer(
         await live.client.request(command, {
           timeoutMs: CONVERSATION_COMPACTION_TIMEOUT_MS,
@@ -1756,8 +1766,13 @@ export const createConversationHost = (options: {
   const recordConfigured = async (
     id: string,
     change: Exclude<ConversationControlChange, { compact: true }>,
+    guard?: (record: SessionRecord, ownerContextId: string) => void,
   ): Promise<void> => {
     await writer.writeIfChanged((document) => {
+      if (guard !== undefined) {
+        const found = requireConversation(id, document)
+        guard(found.session, found.contextId)
+      }
       const { document: next, changed } = mapConversationRecord(
         document,
         id,
