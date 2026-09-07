@@ -224,14 +224,43 @@ describe("dark structure (TDA-30 / TDA-31 / TDA-39)", () => {
   })
 })
 
-/* ——— the retired aliases (TDA-32 / TDA-38): none is declared any more, and
-   every retirement points at a role the sheet does declare. ——— */
+/* ——— the retired aliases (TDA-32 / TDA-38): every retirement points at a
+   role the sheet does declare, and the only retired names still declared
+   are the bridge — the names the shipped screens wear until their rename —
+   each aliased onto exactly its RETIRED_TOKENS role. The list is pinned so
+   the bridge shrinks on purpose, never by accident. ——— */
+const BRIDGED_ALIASES: readonly string[] = [
+  "--text-stamp",
+  "--text-note",
+  "--text-body",
+  "--color-surface-strong",
+  "--color-warning-text",
+  "--color-dialog-overlay",
+  "--color-board-paper",
+]
+
 describe("the retired aliases", () => {
-  test("no retired name is declared, and every mapping lands on a declared role", () => {
-    const declaredNames = new Set([...sheet.matchAll(/--(?:color|shadow|radius|text|animate)-[a-z-]+(?=\s*:)/g)].map((match) => match[0]))
+  const declaredNames = new Set([...sheet.matchAll(/--(?:color|shadow|radius|text|animate)-[a-z-]+(?=\s*:)/g)].map((match) => match[0]))
+
+  test("every mapping lands on a declared role", () => {
     for (const [retired, role] of Object.entries(RETIRED_TOKENS)) {
-      expect(declaredNames.has(retired), `${retired} is still declared`).toBe(false)
       expect(declaredNames.has(role), `${retired} → ${role}, which is not a role`).toBe(true)
+    }
+  })
+
+  test("no retired name is declared outside the bridge", () => {
+    for (const retired of Object.keys(RETIRED_TOKENS)) {
+      if (BRIDGED_ALIASES.includes(retired)) continue
+      expect(declaredNames.has(retired), `${retired} is still declared`).toBe(false)
+    }
+  })
+
+  test("the bridge declares each name once, in light only, as its role", () => {
+    for (const retired of BRIDGED_ALIASES) {
+      const role = RETIRED_TOKENS[retired]
+      expect(role, `${retired} is not a retirement`).toBeDefined()
+      expect(declared(light, retired)).toBe(`var(${role})`)
+      expect(dark.includes(`${retired}:`), `${retired} is redeclared in dark`).toBe(false)
     }
   })
 

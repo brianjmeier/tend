@@ -17,7 +17,9 @@
    2026-09-05 (design audit, TDA-32/38): the legacy ramp, colour, radius and
    elevation aliases are gone — every screen and the copied examples read a
    role. kit/tokens.ts RETIRED_TOKENS maps each old name onto its role for a
-   copied component that still wears one. */
+   copied component that still wears one. A short bridge block below keeps
+   the few names the shipped screens still wear, each aliased onto its role,
+   until those screens are renamed. */
 
 @layer theme, base, utilities;
 @import "tailwindcss/theme.css" layer(theme);
@@ -110,6 +112,19 @@
   --z-menu: 20;
   --z-dialog: 60;
   --z-drag: 100;
+
+  /* ——— bridge (carve round 1): the retired names main's screens still
+     wear until the shell and example ports land. Each reads its role from
+     kit/tokens.ts RETIRED_TOKENS, so a screen lands on the same value
+     before and after its rename. tokens.test.ts pins this list; delete a
+     line only once no @source tree wears the class. ——— */
+  --text-stamp: var(--text-fact);
+  --text-note: var(--text-meta);
+  --text-body: var(--text-touch);
+  --color-surface-strong: var(--color-surface);
+  --color-warning-text: var(--color-amber);
+  --color-dialog-overlay: var(--color-scrim);
+  --color-board-paper: var(--color-surface);
 
   /* ——— the two voices + the machine's mono (lib.py SANS / MONO / HAND) ——— */
   --font-sans: "Geist", -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
