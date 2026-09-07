@@ -10,8 +10,8 @@ import {
   type DaemonCompileTarget,
 } from "./sidecar-artifacts"
 
-if (typeof Bun.Terminal !== "function") {
-  throw new Error("Building Tend requires Bun 1.3.5 or newer with PTY support. Run this build with an updated Bun executable.")
+if (!Bun.semver.satisfies(Bun.version, ">=1.4.2") || typeof Bun.Terminal !== "function") {
+  throw new Error("Building Tend requires Bun 1.4.2 or newer with PTY support and corrected native shutdown. Run this build with an updated Bun executable.")
 }
 
 const projectRoot = resolve(import.meta.dir, "../..")
@@ -34,8 +34,8 @@ const buildDaemon = async (
     entrypoints: [source],
     plugins: [mobileAssets],
     compile: {
-      /* Bun 1.3.5 accepts and documents the baseline glibc spelling, while
-         its Target template literal omits that shorthand. */
+      /* The pinned 1.3.5 type declarations omit the baseline glibc spelling
+         supported by the build runtime. */
       target: compileTarget as Bun.Build.Target,
       outfile,
     },

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { gzipSync } from "node:zlib"
+import { brotliCompressSync } from "node:zlib"
 
 import {
   contentTypeFor,
@@ -67,7 +67,7 @@ describe("a directory", () => {
 describe("the embedded build", () => {
   test("owns its bytes after build time instead of depending on source files", async () => {
     const embedded = (value: string | Uint8Array): string =>
-      gzipSync(value).toString("base64")
+      brotliCompressSync(value).toString("base64")
     expect(phoneAppFromEmbedded({})).toBeUndefined()
     expect(
       phoneAppFromEmbedded({

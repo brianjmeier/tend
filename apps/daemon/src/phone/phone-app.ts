@@ -9,7 +9,7 @@
 
 import { realpath, stat } from "node:fs/promises"
 import { extname, join, resolve, sep } from "node:path"
-import { gunzipSync } from "node:zlib"
+import { brotliDecompressSync } from "node:zlib"
 
 export type PhoneAppFile = {
   readonly body: Blob
@@ -75,7 +75,7 @@ export const phoneAppFromEmbedded = (
       const path = normalizePhoneAppPath(pathname)
       if (path === undefined || !Object.hasOwn(entries, path)) return undefined
       const bytes = Uint8Array.from(
-        gunzipSync(Buffer.from(entries[path]!, "base64")),
+        brotliDecompressSync(Buffer.from(entries[path]!, "base64")),
       )
       return fileAt(path, new Blob([bytes]))
     },

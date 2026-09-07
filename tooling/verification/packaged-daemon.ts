@@ -23,6 +23,16 @@ export type DaemonProbeReport = {
   leftEndpoints: string[]
   artifact?: unknown
 }
+export type DaemonExerciseOptions = {
+  /** Only an explicitly owned loopback relay is accepted. */
+  relayUrl?: string
+  exercise?: {
+    timeoutMs?: number
+    cleanupTimeoutMs?: number
+    signal?: AbortSignal
+    run: (ready: { socketPath: string; evidenceDirectory: string; health: unknown; signal: AbortSignal }) => Promise<void>
+  }
+}
 const message = (error: unknown): string => error instanceof Error ? error.message : String(error)
 const record = (path: string, value: unknown) => writeFile(path, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 })
 const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
@@ -82,6 +92,56 @@ const healthBody = async (response: Response) => {
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock() }
 }
 
+const loopbackRelay = (value: string | undefined): string => {
+  if (value === undefined) return "ws://127.0.0.1:1"
+  const url = new URL(value)
+  if (url.protocol !== "ws:" || url.hostname !== "127.0.0.1" || !url.port ||
+      url.pathname !== "/hosts" || url.username || url.password || url.search || url.hash) {
+    throw new Error("Probe relay must be an explicit ws://127.0.0.1:<port>/hosts loopback endpoint.")
+  }
+  return url.href
+}
+
+const exerciseDaemon = async (exercise: NonNullable<DaemonExerciseOptions["exercise"]>, report: DaemonProbeReport,
+                              exited: Promise<number>) => {
+  exercise.signal?.throwIfAborted()
+  const abort = new AbortController()
+  const timeoutMs = bound(exercise.timeoutMs, 900_000)
+  // Covers the native owner's 300s cooperative unwind + 5s forced join + 35s margin.
+  const cleanupMs = bound(exercise.cleanupTimeoutMs, 340_000)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let cancel: (() => void) | undefined
+  let primary: unknown
+  const outcome = Promise.resolve().then(() => exercise.run({ socketPath: report.socketPath,
+    evidenceDirectory: report.evidenceDirectory, health: report.health, signal: abort.signal }))
+    .then(() => ({ ok: true as const }), error => ({ ok: false as const, error }))
+  try {
+    const result = await Promise.race([
+      outcome,
+      exited.then(code => ({ ok: false as const, error: new Error(`Daemon exited during exercise (${code}).`) })),
+      new Promise<{ ok: false; error: Error }>(resolve => {
+        timer = setTimeout(() => resolve({ ok: false, error: new Error(`Daemon exercise timed out after ${timeoutMs} ms.`) }), timeoutMs)
+        cancel = () => resolve({ ok: false, error: new Error("Daemon exercise cancelled.") })
+        exercise.signal?.addEventListener("abort", cancel, { once: true })
+        if (exercise.signal?.aborted) cancel()
+      }),
+    ])
+    if (!result.ok) throw result.error
+  } catch (error) { primary = error; throw error }
+  finally {
+    clearTimeout(timer)
+    if (cancel) exercise.signal?.removeEventListener("abort", cancel)
+    // Keep the daemon alive while its exercise unwinds owned native commands/devices.
+    abort.abort()
+    if (!(await settlesWithin(outcome, cleanupMs))) {
+      report.cleanupErrors.push(`Exercise teardown exceeded ${cleanupMs} ms.`)
+    } else {
+      const result = await outcome
+      if (!result.ok && result.error !== primary) report.cleanupErrors.push(`Exercise outcome: ${message(result.error)}`)
+    }
+  }
+}
+
 /** Real-process lifecycle seam. Only verifyPackagedDaemon supplies product evidence. */
 export const probeDaemon = async (options: {
   command: readonly string[]
@@ -89,17 +149,19 @@ export const probeDaemon = async (options: {
   artifact?: unknown
   startupTimeoutMs?: number
   shutdownTimeoutMs?: number
-}): Promise<DaemonProbeReport> => {
+} & DaemonExerciseOptions): Promise<DaemonProbeReport> => {
+  const relayUrl = loopbackRelay(options.relayUrl)
   const startupMs = bound(options.startupTimeoutMs, 10_000), shutdownMs = bound(options.shutdownTimeoutMs, 6_000)
   const evidenceDirectory = await realpath(await mkdtemp("/private/tmp/tend-packaged-daemon-"))
   const state = join(evidenceDirectory, "state"), contexts = join(evidenceDirectory, "contexts"), temporary = join(evidenceDirectory, "tmp")
   for (const path of [state, contexts, temporary]) await mkdir(path, { mode: 0o700 })
+  if (options.relayUrl !== undefined) await record(join(state, "gateway.json"), { enabled: false, port: 0 })
   const socketPath = join(state, "tend.sock")
   const command = [...options.command, "--supervising-pid", String(process.pid), "--socket-path", socketPath, "--contexts-directory", contexts,
     "--linux-runtime-path", options.linuxArtifacts.runtime, "--linux-daemon-bundle-path", options.linuxArtifacts.daemon,
     "--linux-artifact-descriptor-path", options.linuxArtifacts.descriptor]
   // Do not inherit credentials, user configuration, runtime preload hooks, or relay overrides.
-  const environment = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", TMPDIR: temporary, TEND_GATEWAY_BIND: "127.0.0.1", TEND_RELAY_URL: "ws://127.0.0.1:1" }
+  const environment = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", TMPDIR: temporary, TEND_GATEWAY_BIND: "127.0.0.1", TEND_RELAY_URL: relayUrl }
   const report: DaemonProbeReport = { status: "failed", evidenceDirectory, socketPath, command, started: new Date().toISOString(), cleanupErrors: [], forcedKill: false, leftEndpoints: [], artifact: options.artifact }
   console.log(`Packaged daemon evidence: ${evidenceDirectory}`)
   await record(join(evidenceDirectory, "launch.json"), { ...report, environment, startupMs, shutdownMs })
@@ -133,6 +195,7 @@ export const probeDaemon = async (options: {
       if (report.health === undefined) await Promise.race([child.exited, pause(Math.min(50, Math.max(0, deadline - performance.now())))])
     }
     if (report.exitCode !== undefined) throw new Error(`Daemon exited before readiness was accepted (exit ${report.exitCode}).`)
+    if (options.exercise) await exerciseDaemon(options.exercise, report, child.exited)
   } catch (error) { report.primaryError = message(error) }
   finally {
     if (child) {
@@ -173,7 +236,7 @@ export const probeDaemon = async (options: {
   return report
 }
 
-export const verifyPackagedDaemon = async (bundlePath: string): Promise<DaemonProbeReport> => {
+export const verifyPackagedDaemon = async (bundlePath: string, options: DaemonExerciseOptions = {}): Promise<DaemonProbeReport> => {
   if (process.platform !== "darwin") throw new Error("The packaged-daemon gate requires macOS.")
   const bundle = await realpath(bundlePath)
   const executable = join(bundle, "Contents/MacOS/tend-daemon")
@@ -187,7 +250,7 @@ export const verifyPackagedDaemon = async (bundlePath: string): Promise<DaemonPr
   const signature = codesign("-d", "--verbose=4", "--entitlements", ":-")
   const verification = codesign("--verify", "--strict")
   if (signature.exitCode !== 0 || verification.exitCode !== 0) throw new Error(`The packaged daemon signature could not be verified: ${signature.stderr.toString()}${verification.stderr.toString()}`)
-  return probeDaemon({ command: [executable], linuxArtifacts, artifact: { executable, sha256: hash.digest("hex"), signature: signature.stdout.toString() + signature.stderr.toString(), signatureVerified: true } })
+  return probeDaemon({ ...options, command: [executable], linuxArtifacts, artifact: { executable, sha256: hash.digest("hex"), signature: signature.stdout.toString() + signature.stderr.toString(), signatureVerified: true } })
 }
 
 if (import.meta.main) {

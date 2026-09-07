@@ -1,6 +1,6 @@
 import { readFile, readdir, realpath } from "node:fs/promises"
 import { join, relative, resolve } from "node:path"
-import { gzipSync } from "node:zlib"
+import { brotliCompressSync, constants } from "node:zlib"
 
 /** Each build captures its own immutable assets. No source file is rewritten. */
 export const embeddedPhoneAppPlugin = async (
@@ -19,7 +19,10 @@ export const embeddedPhoneAppPlugin = async (
   const assets: Record<string, string> = {}
   if (paths.includes("/index.html")) {
     for (const path of paths) {
-      assets[path] = gzipSync(await readFile(join(directory, path.slice(1)))).toString("base64")
+      // The matching private reader is phoneAppFromEmbedded; every host ships both.
+      assets[path] = brotliCompressSync(await readFile(join(directory, path.slice(1))), {
+        params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
+      }).toString("base64")
     }
   }
   const canonicalModulePath = await realpath(modulePath)
