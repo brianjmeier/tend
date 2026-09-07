@@ -108,6 +108,7 @@ export function openRoots(configured: Readonly<Record<string, string>>) {
         if (!stream) { release(copy); throw new Error('Cannot enumerate directory') }
         owned.delete(copy) // closedir owns this descriptor after fdopendir succeeds.
         const entries: { name: string; kind: 'file' | 'directory' | 'link' | 'other' }[] = []
+        let encodedBytes = 2
         let truncated = false
         try {
           duringList?.()
@@ -130,8 +131,10 @@ export function openRoots(configured: Readonly<Record<string, string>>) {
             const type = read.u8(entry, 20)
             const kind = type === 4 ? 'directory' : type === 8 ? 'file' : type === 10 ? 'link' : 'other'
             const next = { name, kind } as const
-            if (entries.length >= 500 || Buffer.byteLength(JSON.stringify([...entries, next])) > 32 * 1024) { truncated = true; break }
+            const nextBytes = Buffer.byteLength(JSON.stringify(next)) + (entries.length ? 1 : 0)
+            if (entries.length >= 500 || encodedBytes + nextBytes > 32 * 1024) { truncated = true; break }
             entries.push(next)
+            encodedBytes += nextBytes
           }
           const after = fstatSync(fd, { bigint: true }); checkChain(fds, names)
           if (before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs) throw new Error('Directory changed during listing')

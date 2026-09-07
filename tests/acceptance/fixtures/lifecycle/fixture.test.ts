@@ -47,8 +47,8 @@ const reconciliationFixture = async (send: () => Promise<void>) => {
     program: scenarioProgram(process.execPath, join(root, "unused.ts")), scenarioEnvironment: () => ({}),
   }
   const props = (alive: boolean): ContextProps => ({ id: "workers", title: "Workers", sessions: [
-    { id: "supervisor", displayName: "Supervisor", alive: true },
-    { id: "lane", displayName: "Lane", alive },
+    { machine: "local", id: "supervisor", displayName: "Supervisor", alive: true },
+    { machine: "local", id: "lane", displayName: "Lane", alive },
   ] })
   return { owner: () => lifecycleContext(ports), tend, props, store, messages,
     close: () => rm(root, { recursive: true, force: true }) }
