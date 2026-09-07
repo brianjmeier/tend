@@ -1,0 +1,218 @@
+/** HR-01.2: authored revision settlement over admitted RPC.
+ * Deterministic clock and terminal; runtime reopening is not a process/crash proof. */
+import { afterEach, describe, expect, test } from "bun:test"
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { createBoardStreamConsumer } from "../../../../packages/renderer/src/boards/board-stream"
+import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
+import { startContextHosting } from "../contexts/context-hosting"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { createSessionHost } from "../sessions/session-host"
+import { openStateWriter } from "../state/state-writer"
+import { startDaemonServer } from "../transport/daemon-server"
+import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
+
+const cleanups: Array<() => Promise<void>> = []
+afterEach(async () => {
+  for (const close of cleanups.splice(0).reverse()) await close()
+})
+
+async function openProof() {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "tend-hr-settlement-")))
+  let runtime = createDaemonRuntime()
+  const priorClock = process.env.TEND_HR_SETTLEMENT_CLOCK
+  const clock = join(root, "clock.json")
+  await writeFile(clock, "1000")
+  process.env.TEND_HR_SETTLEMENT_CLOCK = clock
+  const priorStore = process.env.TEND_HR_SETTLEMENT_STORE
+  const store = join(root, "requests.json")
+  process.env.TEND_HR_SETTLEMENT_STORE = store
+  cleanups.push(async () => {
+    try { await runtime.dispose() }
+    finally {
+      if (priorStore === undefined) delete process.env.TEND_HR_SETTLEMENT_STORE
+      else process.env.TEND_HR_SETTLEMENT_STORE = priorStore
+      if (priorClock === undefined) delete process.env.TEND_HR_SETTLEMENT_CLOCK
+      else process.env.TEND_HR_SETTLEMENT_CLOCK = priorClock
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+  const contextsRoot = join(root, "contexts")
+  const directory = join(contextsRoot, "human-request-settlement")
+  await mkdir(directory, { recursive: true })
+  await copyFile(
+    new URL("../../../../tests/acceptance/fixtures/human-request-settlement/tend.context.ts", import.meta.url),
+    join(directory, "tend.context.ts"),
+  )
+  const stateDirectory = join(root, "state")
+  const socketPath = join(root, "tend.sock")
+  let writer: Awaited<ReturnType<typeof openStateWriter>>
+  const boot = async () => {
+    writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
+    const host = startContextHosting({ runtime, contextsRoot, stateDirectory, writer, sessions, pollIntervalMs: 0 })
+    sessions.wireHosting(host)
+    const server = await startDaemonServer({
+      scope: runtime.scope("services"), socketPath, writer,
+      procedures: buildProcedures({
+        sessions,
+        drawContext: (id, draw) => host.drawContext(id, draw),
+        actionTools: (audience) => host.actionTools(audience),
+        releaseMachinePin: async () => {},
+        reloadContext: (id, fingerprint, invocationId) => host.reload(id, fingerprint, invocationId),
+      }),
+      views: host.views,
+      resolveAgent: (token) => sessions.resolveAgent(token),
+      resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
+      resolveProcedure: makeActionProcedureResolver(host.invokeAction),
+    })
+    runtime.own(() => server.stop(), "services")
+    await host.tick()
+  }
+  await boot()
+
+  const rpc = async (name: string, input: object, token?: string) => {
+    const response = await fetch(`http://tend.local/v1/rpc/${name}`, {
+      unix: socketPath, method: "POST",
+      headers: { "content-type": "application/json", ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) },
+      body: JSON.stringify(input), signal: AbortSignal.timeout(5_000),
+    })
+    return { status: response.status, body: await response.json() as unknown }
+  }
+  const spawn = async () => {
+    const result = await rpc("sessions.spawn", {
+      contextId: "human-request-settlement", displayName: "Requesting agent", launch: { executable: "fixture" },
+    })
+    expect(result.status).toBe(200)
+    const { id } = result.body as { id: string }
+    const record = writer.current().contexts.flatMap((context) => context.sessions).find((session) => session.id === id)!
+    return { id, token: record.token }
+  }
+  const snapshot = async (): Promise<TendBoardSnapshot> => {
+    const response = await fetch("http://tend.local/v1/board/stream", { unix: socketPath, signal: AbortSignal.timeout(5_000) })
+    const reader = response.body!.getReader()
+    const decoder = new TextDecoder()
+    let held: TendBoardSnapshot | undefined
+    let failure: string | undefined
+    const consumer = createBoardStreamConsumer({
+      onSnapshot: (value) => { held = value },
+      onProtocolFailure: (detail) => { failure = detail },
+      onBuildSkew: (id) => { failure = `Build skew: ${id}` },
+      onClosed: () => {},
+    })
+    let buffered = ""
+    try {
+      while (held === undefined && failure === undefined) {
+        const next = await reader.read()
+        if (next.done) break
+        buffered += decoder.decode(next.value, { stream: true })
+        let newline: number
+        while ((newline = buffered.indexOf("\n")) !== -1) {
+          consumer.receive(JSON.parse(buffered.slice(0, newline)))
+          buffered = buffered.slice(newline + 1)
+        }
+      }
+      if (failure !== undefined) throw new Error(failure)
+      if (held === undefined) throw new Error("The proof stream ended without a snapshot.")
+      return held
+    } finally { await reader.cancel() }
+  }
+  return { spawn, snapshot, store,
+    act: (name: string, input: object, token?: string) => rpc(`actions.human-request-settlement.${name}`, input, token),
+    advanceTo: async (now: number) => { await writeFile(clock, JSON.stringify(now)) },
+    restart: async () => { await runtime.dispose(); runtime = createDaemonRuntime(); await boot() },
+  }
+}
+
+const request = { requestId: "request-1", version: 1, question: "Which channel?", expiresAt: 2000 }
+const pending = { requestId: request.requestId, version: 1, status: "pending" }
+
+describe("authored human request settlement", () => {
+  test("reply and withdrawal race to one durable result; exact retry agrees after reopening", async () => {
+    const world = await openProof()
+    const owner = await world.spawn()
+    expect(await world.act("request", request, owner.token)).toEqual({ status: 200, body: pending })
+    const inputs = [
+      { name: "reply", status: "answered", input: { requestId: request.requestId, version: 1, response: "preview" }, token: undefined },
+      { name: "withdraw", status: "withdrawn", input: { requestId: request.requestId, version: 1 }, token: owner.token },
+    ]
+    const outcomes = await Promise.all(inputs.map((entry) => world.act(entry.name, entry.input, entry.token)))
+    expect(outcomes.map((entry) => entry.status).sort()).toEqual([200, 400])
+    const winner = outcomes.findIndex((entry) => entry.status === 200)
+    const accepted = outcomes[winner]!.body
+    expect(accepted).toEqual(expect.objectContaining({ requestId: request.requestId, version: 1, status: inputs[winner]!.status }))
+    await world.restart()
+    expect(await world.act("result", { requestId: request.requestId, version: 1 }, owner.token)).toEqual({ status: 200, body: accepted })
+    const retry = inputs[winner]!
+    expect(await world.act(retry.name, { ...retry.input, invocationId: "fresh-retry" }, retry.token)).toEqual({ status: 200, body: accepted })
+    expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([expect.objectContaining(accepted as object)])
+    expect((await world.snapshot()).inbox?.items.filter((item) => item.kind === "needs")).toEqual([])
+  })
+
+  test("withdrawal survives reopening and later replies cannot change it", async () => {
+    const world = await openProof()
+    const owner = await world.spawn()
+    expect((await world.act("request", request, owner.token)).status).toBe(200)
+    const key = { requestId: request.requestId, version: 1 }
+    const withdrawn = { ...pending, status: "withdrawn" }
+    expect(await world.act("withdraw", key, owner.token)).toEqual({ status: 200, body: withdrawn })
+    await world.restart()
+    expect(await world.act("withdraw", { ...key, invocationId: "withdraw-retry" }, owner.token)).toEqual({ status: 200, body: withdrawn })
+    expect((await world.act("reply", { ...key, response: "late" })).status).toBe(400)
+    expect(await world.act("result", key, owner.token)).toEqual({ status: 200, body: withdrawn })
+  })
+
+  test("a new revision fences old responses while preserving historical results", async () => {
+    const world = await openProof()
+    const owner = await world.spawn()
+    expect((await world.act("request", request, owner.token)).status).toBe(200)
+    expect(await world.act("request", { ...request, version: 2, question: "New question" }, owner.token)).toEqual({ status: 200, body: { ...pending, version: 2 } })
+    for (const entry of [
+      { name: "reply", status: "answered", input: { requestId: request.requestId, version: 1, response: "stale" }, token: undefined },
+      { name: "withdraw", status: "withdrawn", input: { requestId: request.requestId, version: 1 }, token: owner.token },
+    ]) expect(await world.act(entry.name, entry.input, entry.token)).toEqual({
+      status: 400, body: { error: { message: expect.stringContaining("already terminal") } },
+    })
+    expect(await world.act("result", { requestId: request.requestId, version: 1 }, owner.token)).toEqual({ status: 200, body: { ...pending, status: "superseded" } })
+    const accepted = { ...pending, version: 2, status: "answered", response: "current" }
+    expect(await world.act("reply", { requestId: request.requestId, version: 2, response: "current" })).toEqual({ status: 200, body: accepted })
+    expect((await world.act("reply", { requestId: request.requestId, version: 2, response: "different" })).status).toBe(400)
+    await world.advanceTo(2000)
+    expect(await world.act("reply", { requestId: request.requestId, version: 2, response: "current", invocationId: "after-deadline" })).toEqual({ status: 200, body: accepted })
+  })
+
+  test("expiry at the deadline is durable and refuses response and withdrawal", async () => {
+    const world = await openProof()
+    const owner = await world.spawn()
+    expect((await world.act("request", request, owner.token)).status).toBe(200)
+    await world.advanceTo(1999)
+    expect(await world.act("result", { requestId: request.requestId, version: 1 }, owner.token)).toEqual({ status: 200, body: pending })
+    await world.advanceTo(2000)
+    expect((await world.act("reply", { requestId: request.requestId, version: 1, response: "late" })).status).toBe(400)
+    expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([expect.objectContaining({ status: "expired" })])
+    expect((await world.act("withdraw", { requestId: request.requestId, version: 1 }, owner.token)).status).toBe(400)
+    await world.restart()
+    expect(await world.act("result", { requestId: request.requestId, version: 1 }, owner.token)).toEqual({ status: 200, body: { ...pending, status: "expired" } })
+    expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([expect.objectContaining({ status: "expired" })])
+    expect((await world.snapshot()).inbox?.items.filter((item) => item.kind === "needs")).toEqual([])
+  })
+
+  test("author identity and version validity govern every mutation", async () => {
+    const world = await openProof()
+    const owner = await world.spawn()
+    const stranger = await world.spawn()
+    expect((await world.act("request", request)).status).toBe(400)
+    expect((await world.act("request", { ...request, version: 1.5 }, owner.token)).status).toBe(400)
+    expect((await world.act("request", { ...request, expiresAt: 1000 }, owner.token)).status).toBe(400)
+    expect((await world.act("request", { ...request, expiresAt: 1e100 }, owner.token)).status).toBe(400)
+    expect((await world.act("request", request, owner.token)).status).toBe(200)
+    for (const name of ["result", "withdraw"]) expect((await world.act(name, { requestId: request.requestId, version: 1 }, stranger.token)).status).toBe(400)
+    expect((await world.act("request", { ...request, version: 2 }, stranger.token)).status).toBe(400)
+    expect((await world.act("request", { ...request, version: 3 }, owner.token)).status).toBe(400)
+    expect((await world.act("request", { ...request, question: "different" }, owner.token)).status).toBe(400)
+    expect((await world.act("reply", { requestId: request.requestId, version: 1, response: "unauthorized" }, owner.token)).status).toBe(400)
+    expect(await world.act("result", { requestId: request.requestId, version: 1 }, owner.token)).toEqual({ status: 200, body: pending })
+  })
+})
