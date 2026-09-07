@@ -22,6 +22,10 @@ afterEach(async () => {
 async function openProof() {
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-hr-settlement-")))
   let runtime = createDaemonRuntime()
+  const priorStopped = process.env.TEND_HR_SETTLEMENT_STOPPED
+  const stopped = join(root, "stopped-terminals.json")
+  await writeFile(stopped, "[]")
+  process.env.TEND_HR_SETTLEMENT_STOPPED = stopped
   const priorClock = process.env.TEND_HR_SETTLEMENT_CLOCK
   const clock = join(root, "clock.json")
   await writeFile(clock, "1000")
@@ -36,6 +40,8 @@ async function openProof() {
       else process.env.TEND_HR_SETTLEMENT_STORE = priorStore
       if (priorClock === undefined) delete process.env.TEND_HR_SETTLEMENT_CLOCK
       else process.env.TEND_HR_SETTLEMENT_CLOCK = priorClock
+      if (priorStopped === undefined) delete process.env.TEND_HR_SETTLEMENT_STOPPED
+      else process.env.TEND_HR_SETTLEMENT_STOPPED = priorStopped
       await rm(root, { recursive: true, force: true })
     }
   })
@@ -49,9 +55,10 @@ async function openProof() {
   const stateDirectory = join(root, "state")
   const socketPath = join(root, "tend.sock")
   let writer: Awaited<ReturnType<typeof openStateWriter>>
+  let sessions: ReturnType<typeof createSessionHost>
   const boot = async () => {
     writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
-    const sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
+    sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
     const host = startContextHosting({ runtime, contextsRoot, stateDirectory, writer, sessions, pollIntervalMs: 0 })
     sessions.wireHosting(host)
     const server = await startDaemonServer({
@@ -81,14 +88,14 @@ async function openProof() {
     })
     return { status: response.status, body: await response.json() as unknown }
   }
+  const session = (id: string) => writer.current().contexts.flatMap((context) => context.sessions).find((record) => record.id === id)!
   const spawn = async () => {
     const result = await rpc("sessions.spawn", {
       contextId: "human-request-settlement", displayName: "Requesting agent", launch: { executable: "fixture" },
     })
     expect(result.status).toBe(200)
     const { id } = result.body as { id: string }
-    const record = writer.current().contexts.flatMap((context) => context.sessions).find((session) => session.id === id)!
-    return { id, token: record.token }
+    return { id, token: session(id).token }
   }
   const snapshot = async (): Promise<TendBoardSnapshot> => {
     const response = await fetch("http://tend.local/v1/board/stream", { unix: socketPath, signal: AbortSignal.timeout(5_000) })
@@ -120,6 +127,15 @@ async function openProof() {
     } finally { await reader.cancel() }
   }
   return { spawn, snapshot, store,
+    alive: (id: string) => session(id).alive,
+    stopTerminal: async (id: string) => {
+      await writeFile(stopped, JSON.stringify([session(id).terminalSessionId]))
+      await sessions.pollOnce()
+    },
+    revive: async (id: string) => {
+      expect((await rpc("sessions.revive", { id })).status).toBe(200)
+      return session(id).token
+    },
     act: (name: string, input: object, token?: string) => rpc(`actions.human-request-settlement.${name}`, input, token),
     advanceTo: async (now: number) => { await writeFile(clock, JSON.stringify(now)) },
     restart: async () => { await runtime.dispose(); runtime = createDaemonRuntime(); await boot() },
@@ -130,6 +146,34 @@ const request = { requestId: "request-1", version: 1, question: "Which channel?"
 const pending = { requestId: request.requestId, version: 1, status: "pending" }
 
 describe("authored human request settlement", () => {
+  test("a reply accepted while its worker is stopped is recovered after revival rotates its credential", async () => {
+    const world = await openProof()
+    const owner = await world.spawn()
+    const key = { requestId: request.requestId, version: 1 }
+    expect(await world.act("request", request, owner.token)).toEqual({ status: 200, body: pending })
+    await world.stopTerminal(owner.id)
+    expect(world.alive(owner.id)).toBe(false)
+    const reply = { ...key, response: "Preserve this while stopped" }
+    const accepted = { ...pending, status: "answered", response: reply.response }
+    expect(await world.act("reply", reply)).toEqual({ status: 200, body: accepted })
+    expect(world.alive(owner.id)).toBe(false)
+    expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([expect.objectContaining({ ...accepted, requesterId: owner.id })])
+
+    // Reopen only the in-process runtime; terminal death is adapter-simulated.
+    await world.restart()
+    expect(world.alive(owner.id)).toBe(false)
+    const token = await world.revive(owner.id)
+    // A failed comparison must not print either credential.
+    expect(token !== owner.token).toBe(true)
+    expect(world.alive(owner.id)).toBe(true)
+    expect(await world.act("result", key, owner.token)).toEqual({
+      status: 400, body: { error: { message: "The Tend session credential is invalid." } },
+    })
+    expect(await world.act("result", { ...key, invocationId: "revived-result" }, token)).toEqual({ status: 200, body: accepted })
+    expect(await world.act("reply", { ...reply, invocationId: "reply-after-revive" })).toEqual({ status: 200, body: accepted })
+    expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([expect.objectContaining({ ...accepted, requesterId: owner.id })])
+  })
+
   test("reply and withdrawal race to one durable result; exact retry agrees after reopening", async () => {
     const world = await openProof()
     const owner = await world.spawn()

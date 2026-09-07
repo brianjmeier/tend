@@ -10,6 +10,7 @@ type RequestRecord = RequestInput & { requesterId: string; status: "pending" | "
 type Draw = { requests: RequestRecord[] }
 const store = process.env.TEND_HR_SETTLEMENT_STORE
 const clock = process.env.TEND_HR_SETTLEMENT_CLOCK
+const stopped = process.env.TEND_HR_SETTLEMENT_STOPPED
 if (!store || !clock) throw new Error("The settlement fixture requires private store and clock paths.")
 const now = async () => {
   const value: unknown = JSON.parse(await readFile(clock, "utf8"))
@@ -80,7 +81,8 @@ const settle = (record: RequestRecord, status: "answered" | "withdrawn", respons
 export default defineContext<Draw>({
   id: "human-request-settlement", title: "Settlement proof", machine: local({ terminal: {
     id: "fixture", spawn: () => ({ result: Promise.resolve(crypto.randomUUID()), retire: async () => {} }),
-    alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fixture"] }),
+    alive: async (id) => stopped === undefined || !(JSON.parse(await readFile(stopped, "utf8")) as string[]).includes(id),
+    kill: async () => {}, attach: () => ({ argv: ["fixture"] }),
   } }),
   inbox: (draw) => draw.requests.filter((record) => record.status === "pending").map((record) => ({
     id: `${record.requestId}:${record.version}`, kind: "needs", title: record.question, what: "Supply context",
