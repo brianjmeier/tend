@@ -5,7 +5,7 @@
  * canonical `user@hostname`. No SSH configuration parser is duplicated here.
  */
 
-import { Cause, Effect, Exit } from "effect"
+import { Cause, Effect, ExecutionStrategy, Exit, Fiber, Runtime, Scope } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { lstat, mkdir, unlink } from "node:fs/promises"
 import { createConnection } from "node:net"
@@ -114,22 +114,23 @@ export const createSshProcessRetirer = (
 }
 
 const readBoundedOutput = async (
-  stream: ReadableStream<Uint8Array>,
+  reader: ReadableStreamDefaultReader<Uint8Array>,
   maximumBytes: number,
 ): Promise<string> => {
-  const reader = stream.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
-  for (;;) {
-    const { value, done } = await reader.read()
-    if (done) break
-    total += value.byteLength
-    if (total > maximumBytes) {
-      await reader.cancel()
-      throw new Error("The SSH command produced too much output.")
+  try {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > maximumBytes) {
+        await reader.cancel()
+        throw new Error("The SSH command produced too much output.")
+      }
+      chunks.push(value)
     }
-    chunks.push(value)
-  }
+  } finally { reader.releaseLock() }
   const bytes = new Uint8Array(total)
   let offset = 0
   for (const chunk of chunks) {
@@ -177,6 +178,8 @@ export const createBunSshProcessRunner = (options?: {
         throw new Error("The SSH command was aborted.")
       }
       const process = spawnCommand(argv, runOptions?.stdin)
+      const readers = [process.stdout.getReader(), process.stderr.getReader()]
+      const output = readers.map(reader => readBoundedOutput(reader, maximumOutputBytes))
       let rejectAbort: ((error: Error) => void) | undefined
       const aborted = new Promise<never>((_resolve, reject) => {
         rejectAbort = reject
@@ -184,10 +187,11 @@ export const createBunSshProcessRunner = (options?: {
       const abort = () =>
         rejectAbort?.(new Error("The SSH command was aborted."))
       runOptions?.signal?.addEventListener("abort", abort, { once: true })
+      if (runOptions?.signal?.aborted) abort()
       try {
         const execution = Promise.all([
-          readBoundedOutput(process.stdout, maximumOutputBytes),
-          readBoundedOutput(process.stderr, maximumOutputBytes),
+          output[0]!,
+          output[1]!,
           process.exited,
         ])
         const [stdout, stderr, exitCode] = await (runOptions?.signal ===
@@ -196,7 +200,15 @@ export const createBunSshProcessRunner = (options?: {
           : Promise.race([execution, aborted]))
         return { exitCode, stdout, stderr }
       } catch (error) {
-        await retire(process)
+        const retirement = retire(process)
+        // Cancel sibling reads as well as the failing stream, and join their
+        // cancellation callbacks before giving up custody of this command.
+        await Promise.allSettled([
+          retirement,
+          ...readers.map(reader => reader.cancel()),
+          ...output,
+        ])
+        await retirement
         throw error
       } finally {
         runOptions?.signal?.removeEventListener("abort", abort)
@@ -386,51 +398,6 @@ const abortable = <Result>(
     )
   })
 
-/** One deadline-bounded call across the custody seam: an abort controller
- *  registered for shutdown, a deadline that fires it, and a drain twin that
- *  keeps both registries honest until the call fully settles. The controller
- *  is the kill path — the runner kills its subprocess when the signal fires
- *  — and `close()` walks the same two Sets to abort and await everything in
- *  flight. */
-const trackedCall = <Result>(options: {
-  readonly deadlineMs: number
-  readonly aborts: Set<AbortController>
-  readonly runs: Set<Promise<void>>
-  readonly abortError: () => Error
-}): {
-  readonly signal: AbortSignal
-  readonly track: (
-    underlying: Promise<Result>,
-  ) => { readonly result: Promise<Result>; readonly drain: Promise<void> }
-} => {
-  const controller = new AbortController()
-  options.aborts.add(controller)
-  const timeout = setTimeout(() => controller.abort(), options.deadlineMs)
-  const finish = () => {
-    clearTimeout(timeout)
-    options.aborts.delete(controller)
-  }
-  return {
-    signal: controller.signal,
-    track: (underlying) => {
-      const drain = underlying
-        .then(
-          () => undefined,
-          () => undefined,
-        )
-        .finally(() => {
-          finish()
-          options.runs.delete(drain)
-        })
-      options.runs.add(drain)
-      return {
-        result: abortable(underlying, controller.signal, options.abortError),
-        drain,
-      }
-    },
-  }
-}
-
 const shellWord = (value: string): string =>
   `'${value.replaceAll("'", `'"'"'`)}'`
 
@@ -483,8 +450,45 @@ export const createSshConnectionPool = (options: {
      enough for the pool's lifetime. A failed resolution is not cached —
      the next caller retries. */
   const identityCache = new Map<string, Promise<string>>()
-  const resolutionAborts = new Set<AbortController>()
-  const resolutionRuns = new Set<Promise<void>>()
+  const transportAbort = new AbortController()
+  let sync!: <A, E>(effect: Effect.Effect<A, E>) => A
+  let execute!: <A, E>(effect: Effect.Effect<A, E>) => Promise<A>
+  let newOwner!: () => Scope.CloseableScope
+  let identityOwner!: Scope.CloseableScope
+  const launch = (owner: Scope.Scope, work: Effect.Effect<void>) =>
+    sync(Effect.forkIn(work, owner))
+  const closeOwner = (owner: Scope.CloseableScope) => execute(Scope.close(owner, Exit.void))
+  const ownTask = <A>(owner: Scope.Scope, start: () => Promise<A>): Promise<A> => {
+    const answer = Promise.withResolvers<A>()
+    void answer.promise.catch(() => undefined)
+    launch(owner, Effect.promise(async () => {
+      try { answer.resolve(await start()) }
+      catch (error) { answer.reject(error) }
+    }).pipe(Effect.uninterruptible))
+    return answer.promise
+  }
+  // Commands keep their actual runner Promise after deadline/caller refusal.
+  // Their fiber is registered before foreign code can synchronously stop the pool.
+  const runTracked = <A>(
+    owner: Scope.Scope,
+    deadlineMs: number,
+    start: (signal: AbortSignal) => Promise<A>,
+    abortError: () => Error,
+    parentSignal?: AbortSignal,
+  ) => {
+    const abort = new AbortController()
+    const signal = parentSignal === undefined ? abort.signal : AbortSignal.any([parentSignal, abort.signal])
+    const answer = Promise.withResolvers<A>()
+    const drained = Promise.withResolvers<void>()
+    void answer.promise.catch(() => undefined)
+    launch(owner, Effect.promise(async () => {
+      const timeout = setTimeout(() => abort.abort(), deadlineMs)
+      try { answer.resolve(await start(signal)) }
+      catch (error) { answer.reject(error) }
+      finally { clearTimeout(timeout); drained.resolve() }
+    }).pipe(Effect.uninterruptible))
+    return { result: abortable(answer.promise, signal, abortError), drain: drained.promise }
+  }
   const retireProcess = createSshProcessRetirer(sleep)
   let stopRequested = false
   let closed = false
@@ -494,14 +498,11 @@ export const createSshConnectionPool = (options: {
     if (stopRequested) return Promise.reject(resolutionError())
     const cached = identityCache.get(host)
     if (cached !== undefined) return cached
-    const call = trackedCall<string>({
-      deadlineMs: remoteCommandTimeoutMs,
-      aborts: resolutionAborts,
-      runs: resolutionRuns,
-      abortError: resolutionError,
-    })
-    const underlying = resolveSshIdentity(host, options.runner, call.signal)
-    const { result: resolution, drain } = call.track(underlying)
+    const { result: resolution } = runTracked(
+      identityOwner, remoteCommandTimeoutMs,
+      signal => resolveSshIdentity(host, options.runner, signal),
+      resolutionError, transportAbort.signal,
+    )
     resolution.catch(() => {
       identityCache.delete(host)
     })
@@ -530,10 +531,79 @@ export const createSshConnectionPool = (options: {
           readonly inode: number
         }
       | undefined
-    const remoteRuns = new Set<Promise<void>>()
-    const remoteRunAborts = new Set<AbortController>()
-    const remoteProcesses = new Set<SshProcess>()
+    const owner = newOwner()
+    // Graceful mux exit must remain usable while the normal owner is draining.
+    const cleanupCommands = newOwner()
+    let closing: Promise<void> | undefined
     let remoteProcessExitObservationFailed = false
+    const processStops = new WeakMap<SshProcess, () => Promise<void>>()
+    const retirementFailures: Array<{ master: boolean; order: number; error: unknown }> = []
+    let processOrder = 0
+
+    const ownProcess = async (master: boolean, spawn: () => SshProcess): Promise<SshProcess> => {
+      const acquired = Promise.withResolvers<SshProcess>()
+      const finished = Promise.withResolvers<void>()
+      const order = processOrder++
+      let process: SshProcess | undefined
+      let failure: { error: unknown } | undefined
+      let stopping: Promise<void> | undefined
+      let fiber!: Fiber.RuntimeFiber<void, never>
+      const stop = () => stopping ??= execute(Fiber.interrupt(fiber)).then(() => finished.promise).then(() => {
+        if (failure !== undefined) throw failure.error
+      })
+      fiber = launch(owner, Effect.gen(function*() {
+        const held = yield* Effect.acquireRelease(Effect.sync(() => {
+          process = spawn()
+          processStops.set(process, stop)
+          acquired.resolve(process)
+          return process
+        }), held => Effect.promise(async () => {
+          try {
+            if (master && closed) {
+              await runSshCommand(["ssh", "-S", controlPath, "-O", "exit", "--", host], undefined, true)
+                .catch(() => undefined)
+            }
+            await retireProcess(held)
+          } catch (error) {
+            failure = { error }
+            retirementFailures.push({ master, order, error })
+            if (master) masterExitObservationFailed = true
+            else remoteProcessExitObservationFailed = true
+          }
+        }))
+        yield* Effect.async<void>(resume => {
+          void held.exited.then(() => resume(Effect.void), () => {
+            // A failed exit observation is still a live custody obligation.
+            if (master) masterExitObservationFailed = true
+            else remoteProcessExitObservationFailed = true
+          })
+        })
+      }).pipe(Effect.scoped, Effect.onExit(exit => Effect.sync(() => {
+        if (process === undefined && Exit.isFailure(exit)) acquired.reject(Cause.squash(exit.cause))
+        finished.resolve()
+      })), Effect.interruptible))
+      const held = await acquired.promise
+      if (closed) {
+        await stop()
+        throw machineUnavailable(id)
+      }
+      return held
+    }
+    const retireOwnedProcess = (process: SshProcess): Promise<void> => processStops.get(process)!()
+
+    const pause = (milliseconds: number): Promise<void> => {
+      const answer = Promise.withResolvers<void>()
+      const wait = options.sleep === undefined ? Effect.sleep(milliseconds) : Effect.async<void, unknown>(resume => {
+        const running = options.sleep!(milliseconds)
+        void running.then(() => resume(Effect.void), error => resume(Effect.fail(error)))
+        return Effect.promise(async () => { await running })
+      })
+      launch(owner, wait.pipe(Effect.onExit(exit => Effect.sync(() => {
+        if (Exit.isFailure(exit) && !Cause.isInterruptedOnly(exit.cause)) answer.reject(Cause.squash(exit.cause))
+        else answer.resolve()
+      })), Effect.catchAllCause(() => Effect.void), Effect.interruptible))
+      return answer.promise
+    }
 
     /** Every short SSH control or remote command crosses one custody seam:
      * admission check, deadline, abort signal, and shutdown registry. A
@@ -556,22 +626,15 @@ export const createSshConnectionPool = (options: {
       ) {
         throw machineUnavailable(id)
       }
-      const call = trackedCall<SshCommandResult>({
-        deadlineMs: runOptions?.timeoutMs ?? remoteCommandTimeoutMs,
-        aborts: remoteRunAborts,
-        runs: remoteRuns,
-        abortError: () => machineUnavailable(id),
-      })
       const callerSignal = runOptions?.signal
-      const signal =
-        callerSignal === undefined
-          ? call.signal
-          : AbortSignal.any([call.signal, callerSignal])
-      const underlying = options.runner.run(argv, {
-        stdin: runOptions?.stdin,
-        signal,
-      })
-      const { result, drain } = call.track(underlying)
+      const parentSignal = allowDuringShutdown ? callerSignal : callerSignal === undefined
+        ? transportAbort.signal : AbortSignal.any([transportAbort.signal, callerSignal])
+      const { result, drain } = runTracked(
+        allowDuringShutdown ? cleanupCommands : owner,
+        runOptions?.timeoutMs ?? remoteCommandTimeoutMs,
+        signal => options.runner.run(argv, { stdin: runOptions?.stdin, signal }),
+        () => machineUnavailable(id), parentSignal,
+      )
       try {
         const answer = await result
         if (callerSignal?.aborted) throw machineUnavailable(id)
@@ -776,12 +839,12 @@ export const createSshConnectionPool = (options: {
 
     const scheduleReconnect = (): void => {
       if (closed || reconnect !== undefined) return
-      reconnect = (async () => {
+      reconnect = ownTask(owner, async () => {
         /* Never bounded: the ladder climbs to its cap and stays there until
            the master comes up or the pool closes. A foreground caller may
            also enter through the same `start` promise. */
         for (let attempt = 0; !closed; attempt += 1) {
-          await sleep(Math.min(100 * 2 ** Math.min(attempt, 30), MASTER_REDIAL_CAP_MS))
+          await pause(Math.min(100 * 2 ** Math.min(attempt, 30), MASTER_REDIAL_CAP_MS))
           if (closed || ready) return
           try {
             start ??= begin().catch((error) => {
@@ -794,7 +857,7 @@ export const createSshConnectionPool = (options: {
             /* The next rung. */
           }
         }
-      })().finally(() => {
+      }).finally(() => {
         reconnect = undefined
       })
       void reconnect.catch(() => undefined)
@@ -815,17 +878,17 @@ export const createSshConnectionPool = (options: {
       const stale = child
       child = undefined
       options.onState?.(id, "reconnecting")
-      const retirement = (async () => {
+      const retirement = ownTask(owner, async () => {
         if (stale !== undefined) {
           try {
-            await retireProcess(stale)
+            await retireOwnedProcess(stale)
           } catch (error) {
             masterExitObservationFailed = true
             throw error
           }
         }
         if (!closed) scheduleReconnect()
-      })()
+      })
       masterRetirement = retirement
       const clear = () => {
         if (masterRetirement === retirement) masterRetirement = undefined
@@ -837,12 +900,12 @@ export const createSshConnectionPool = (options: {
       return retirement
     }
 
-    const begin = async (): Promise<void> => {
+    const begin = (): Promise<void> => ownTask(owner, async () => {
       if (closed) throw machineUnavailable(id)
       await preparePaths()
       if (closed) throw machineUnavailable(id)
       options.onState?.(id, "reconnecting")
-      const spawned = options.runner.spawn([
+      const spawned = await ownProcess(true, () => options.runner.spawn([
         "ssh",
         "-M",
         "-N",
@@ -861,7 +924,7 @@ export const createSshConnectionPool = (options: {
         controlPath,
         "--",
         host,
-      ])
+      ]))
       const nextGeneration = masterGeneration + 1
       child = spawned
       let masterExited = false
@@ -930,7 +993,7 @@ export const createSshConnectionPool = (options: {
             break
           }
           const slept = await Promise.race([
-            sleep(delay).then(() => true),
+            pause(delay).then(() => true),
             exitObserved.then(() => false),
           ])
           if (!slept) throw machineUnavailable(id)
@@ -941,13 +1004,13 @@ export const createSshConnectionPool = (options: {
       } catch (error) {
         startupAbort.abort()
         if (child === spawned) child = undefined
-        await retireProcess(spawned)
+        await retireOwnedProcess(spawned)
         if (forwardInstallationFailed && !closed) {
           scheduleReconnect()
         }
         throw error
       }
-    }
+    })
 
     const connection: SshConnection & { close(): Promise<void> } = {
       id,
@@ -969,6 +1032,7 @@ export const createSshConnectionPool = (options: {
           start = undefined
           throw error
         })
+        void start.catch(() => undefined)
         return start
       },
       transportRecovery: {
@@ -1001,7 +1065,7 @@ export const createSshConnectionPool = (options: {
         ) {
           throw machineUnavailable(id)
         }
-        const spawned = options.runner.spawn(
+        const spawned = await ownProcess(false, () => options.runner.spawn(
           [
             "ssh",
             ...SSH_LIVENESS_OPTIONS,
@@ -1016,22 +1080,15 @@ export const createSshConnectionPool = (options: {
             remoteCommand(argv),
           ],
           { holdStdinOpen: true },
-        )
+        ))
         const releaseStdin = (
           spawned as SshProcess & { readonly releaseStdin?: unknown }
         ).releaseStdin
         if (typeof releaseStdin !== "function") {
-          await retireProcess(spawned)
+          await retireOwnedProcess(spawned)
           throw machineUnavailable(id)
         }
         const custodyProcess = spawned as SshCustodyProcess
-        remoteProcesses.add(custodyProcess)
-        void custodyProcess.exited.then(
-          () => remoteProcesses.delete(custodyProcess),
-          () => {
-            remoteProcessExitObservationFailed = true
-          },
-        )
         return custodyProcess
       },
       forward: async (localSocketPath, remoteSocketPath) => {
@@ -1058,7 +1115,7 @@ export const createSshConnectionPool = (options: {
         }
         const grant =
           forwarding ??
-          (async () => {
+          ownTask(owner, async () => {
             await connection.ensureMaster()
             const active = child
             if (closed || !ready || active === undefined) {
@@ -1085,7 +1142,7 @@ export const createSshConnectionPool = (options: {
               }
               throw error
             }
-          })()
+          })
         forwarding = grant
         try {
           await grant
@@ -1137,45 +1194,20 @@ export const createSshConnectionPool = (options: {
           ],
         }
       },
-      close: async () => {
+      close: () => {
+        if (closing !== undefined) return closing
         ready = false
         forwardReady = false
-        for (const controller of remoteRunAborts) controller.abort()
-        const admittedStart = start
-        const admittedForwarding = forwarding
-        const admittedMasterRetirement = masterRetirement
-        const admittedRemoteProcesses = [...remoteProcesses]
-        const remoteProcessDrains = admittedRemoteProcesses.map(retireProcess)
-        const active = child
         child = undefined
-        let masterDrained = active === undefined
-        const masterDrain =
-          active === undefined
-            ? undefined
-            : (async () => {
-                await runSshCommand(
-                  ["ssh", "-S", controlPath, "-O", "exit", "--", host],
-                  undefined,
-                  true,
-                ).catch(() => undefined)
-                await retireProcess(active)
-                masterDrained = true
-              })()
-        const processResults = await Promise.allSettled([
-          admittedStart?.catch(() => undefined),
-          admittedForwarding?.catch(() => undefined),
-          admittedMasterRetirement,
-          masterDrain,
-          ...remoteProcessDrains,
-        ])
-        await Promise.all([...remoteRuns])
-        await reconnect?.catch(() => undefined)
-        if (masterDrained) await cleanForwardPath()
-        const failure = processResults.find(
-          (result): result is PromiseRejectedResult =>
-            result.status === "rejected",
-        )
-        if (failure !== undefined) throw failure.reason
+        closing = (async () => {
+          await closeOwner(owner)
+          await closeOwner(cleanupCommands)
+          if (!retirementFailures.some(failure => failure.master)) await cleanForwardPath()
+          const failure = retirementFailures.sort((left, right) =>
+            Number(right.master) - Number(left.master) || left.order - right.order)[0]
+          if (failure !== undefined) throw failure.error
+        })()
+        return closing
       },
     }
     return connection
@@ -1189,10 +1221,18 @@ export const createSshConnectionPool = (options: {
     if (closed) return
     closed = true
     identityCache.clear()
-    for (const controller of resolutionAborts) controller.abort()
+    transportAbort.abort()
   }
 
   scope.runFork(Effect.gen(function*() {
+    // Capture the existing daemon fiber runtime once. These resource scopes stay
+    // open through dependent release even after DaemonScope admission closes.
+    const runtime = yield* Effect.runtime<never>()
+    sync = Runtime.runSync(runtime)
+    execute = Runtime.runPromise(runtime)
+    const lifetime = yield* Effect.scope
+    newOwner = () => sync(Scope.fork(lifetime, ExecutionStrategy.parallel))
+    identityOwner = newOwner()
     yield* Effect.promise(() => requested.promise)
     if (options.beforeStop !== undefined) {
       const barrier = yield* Effect.exit(Effect.tryPromise({
@@ -1206,7 +1246,7 @@ export const createSshConnectionPool = (options: {
     closeTransport()
     const drains = [
       ...[...connections.values()].map(entry => () => entry.close()),
-      ...[...resolutionRuns].map(run => () => run),
+      () => closeOwner(identityOwner),
     ]
     const results = yield* Effect.forEach(drains, drain => Effect.exit(Effect.tryPromise({
       try: drain,
@@ -1221,7 +1261,7 @@ export const createSshConnectionPool = (options: {
         ),
       }
     }
-  }).pipe(Effect.uninterruptible))
+  }).pipe(Effect.scoped, Effect.uninterruptible))
 
   function stop(): Promise<void> {
     if (stopping !== undefined) return stopping

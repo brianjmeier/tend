@@ -26,6 +26,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  rename,
   rm,
   rmdir,
   stat,
@@ -105,6 +106,55 @@ test("the production runner carries stdin as bytes and exposes supervised proces
 
   const process = production.spawn(["/usr/bin/true"])
   await expect(process.exited).resolves.toBe(0)
+})
+
+test("owned SSH production acquisition observes an abort raised by spawn", async () => {
+  const abort = new AbortController()
+  const closedStream = () => new ReadableStream<Uint8Array>({ start(controller) { controller.close() } })
+  const runner = createBunSshProcessRunner({
+    spawnCommand: () => {
+      abort.abort()
+      return { stdout: closedStream(), stderr: closedStream(), exited: Promise.resolve(0), kill: () => {} }
+    },
+  })
+  await expect(runner.run(["ssh"], { signal: abort.signal })).rejects.toThrow("The SSH command was aborted.")
+})
+
+test("owned SSH aborted command joins cancellation of both output readers", async () => {
+  const cancellation = Promise.withResolvers<void>()
+  const exited = Promise.withResolvers<number>()
+  const cancelled: string[] = []
+  const stream = (name: string) => new ReadableStream<Uint8Array>({
+    cancel: () => { cancelled.push(name); return cancellation.promise },
+  })
+  const stdout = stream("stdout")
+  const stderr = stream("stderr")
+  const abort = new AbortController()
+  const runner = createBunSshProcessRunner({
+    spawnCommand: () => ({ stdout, stderr, exited: exited.promise, kill: () => exited.resolve(0) }),
+  })
+  const command = runner.run(["ssh"], { signal: abort.signal })
+  let finished = false
+  void command.then(() => { finished = true }, () => { finished = true })
+  abort.abort()
+  await Bun.sleep(0)
+  const beforeRelease = { cancelled: [...cancelled], finished }
+  cancellation.resolve()
+  await expect(command).rejects.toThrow("The SSH command was aborted.")
+  expect(beforeRelease).toEqual({ cancelled: ["stdout", "stderr"], finished: false })
+  expect(stdout.locked).toBe(false)
+  expect(stderr.locked).toBe(false)
+})
+
+test("owned SSH production command releases both completed output readers", async () => {
+  const stdout = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(new TextEncoder().encode("answer")); controller.close() } })
+  const stderr = new ReadableStream<Uint8Array>({ start(controller) { controller.close() } })
+  const production = createBunSshProcessRunner({
+    spawnCommand: () => ({ stdout, stderr, exited: Promise.resolve(0), kill: () => {} }),
+  })
+  expect(await production.run(["command"])).toEqual({ exitCode: 0, stdout: "answer", stderr: "" })
+  expect(stdout.locked).toBe(false)
+  expect(stderr.locked).toBe(false)
 })
 
 test("the production runner holds custody input until explicit release", async () => {
@@ -293,13 +343,20 @@ const runner = (
 }
 
 const leaveRefusingUnixSocket = async (path: string) => {
+  const listenerPath = `${path}.listener`
   const server = Bun.serve({
-    unix: path,
+    unix: listenerPath,
     fetch: () => new Response("unused"),
   })
-  await server.stop(true)
+  try {
+    // Preserve the real socket inode when Bun unlinks its listener on stop.
+    await rename(listenerPath, path)
+  } finally {
+    await server.stop(true)
+  }
   const socket = await lstat(path)
   expect(socket.isSocket()).toBe(true)
+  await expect(fetch("http://tend.local/", { unix: path })).rejects.toBeDefined()
   return socket
 }
 
@@ -405,6 +462,93 @@ describe("SSH machine identity", () => {
 })
 
 describe("one supervised SSH master per machine", () => {
+  test("owned SSH command clears its deadline when the runner throws synchronously", async () => {
+    let signal: AbortSignal | undefined
+    const masterExit = Promise.withResolvers<number>()
+    const failure = new Error("runner refused before returning a promise")
+    const pool = createSshConnectionPool({
+      scope: poolScope,
+      remoteCommandTimeoutMs: 10,
+      runner: {
+        run: (argv, options) => {
+          if (argv[1] === "-G") return Promise.resolve({ exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" })
+          if ((argv.at(-1) ?? "").includes("'throw-command'")) {
+            signal = options?.signal
+            throw failure
+          }
+          return Promise.resolve({ exitCode: 0, stdout: "", stderr: "" })
+        },
+        spawn: () => ({ exited: masterExit.promise, kill: () => masterExit.resolve(0) }),
+      },
+    })
+    try {
+      const connection = await pool.connection("dev-brian")
+      await expect(connection.runRemote(["throw-command"])).rejects.toBe(failure)
+      await Bun.sleep(25)
+      expect(signal).toBeDefined()
+      expect(signal!.aborted).toBe(false)
+    } finally { await pool.stop() }
+  })
+
+  test("owned SSH remote spawn returned during reentrant stop is retired without granting custody", async () => {
+    const masterExit = Promise.withResolvers<number>()
+    const remoteExit = Promise.withResolvers<number>()
+    const retiring = Promise.withResolvers<void>()
+    let stopping: Promise<void> | undefined
+    let stopped = false
+    const pool = createSshConnectionPool({
+      scope: poolScope,
+      runner: {
+        run: async argv => argv[1] === "-G"
+          ? { exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" }
+          : { exitCode: 0, stdout: "", stderr: "" },
+        spawn: argv => {
+          if (argv.includes("-M")) return { exited: masterExit.promise, kill: () => masterExit.resolve(0) }
+          stopping = pool.stop().then(() => { stopped = true })
+          return { exited: remoteExit.promise, releaseStdin: () => {}, kill: () => retiring.resolve() }
+        },
+      },
+    })
+    const connection = await pool.connection("dev-brian")
+    const opening = connection.spawnRemote(["holder"]).then(value => ({ value }), error => ({ error }))
+    try {
+      await retiring.promise
+      expect(stopped).toBe(false)
+      remoteExit.resolve(0)
+      const outcome = await opening
+      expect("error" in outcome).toBe(true)
+      await stopping
+      expect(stopped).toBe(true)
+    } finally {
+      remoteExit.resolve(0)
+      await opening
+      await pool.stop()
+    }
+  })
+
+  test("owned SSH failed startup retirement stays latched before another master can start", async () => {
+    const failure = new Error("master retirement has uncertain custody")
+    let spawns = 0
+    const pool = createSshConnectionPool({
+      scope: poolScope,
+      runner: {
+        run: async argv => {
+          if (argv[1] === "-G") return { exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" }
+          if (argv.includes("check")) throw new Error("startup check failed")
+          return { exitCode: 0, stdout: "", stderr: "" }
+        },
+        spawn: () => { spawns++; return { exited: new Promise<number>(() => {}), kill: () => { throw failure } } },
+      },
+    })
+    try {
+      const connection = await pool.connection("dev-brian")
+      await expect(connection.ensureMaster()).rejects.toBe(failure)
+      await expect(connection.ensureMaster()).rejects.toThrow()
+      expect(spawns).toBe(1)
+      await expect(pool.stop()).rejects.toBe(failure)
+    } finally { await pool.stop().catch(() => undefined) }
+  })
+
   test("canonical identity resolution is bounded before pool ownership", async () => {
     let resolutionSignal: AbortSignal | undefined
     let releaseResolution!: () => void
@@ -2431,13 +2575,17 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
 
     try {
       await connection.forward(local, remote)
+      const ownedSocket = await lstat(local)
+      await rename(local, join(runtimeDirectory, "retired.sock"))
       await ownedForward?.stop(true)
       ownedForward = undefined
-      await unlink(local)
       foreignForward = Bun.serve({
         unix: local,
         fetch: () => new Response("foreign-forward"),
       })
+      const replacement = await lstat(local)
+      expect(replacement.dev).toBe(ownedSocket.dev)
+      expect(replacement.ino).not.toBe(ownedSocket.ino)
 
       await expect(connection.forward(local, remote)).rejects.toThrow(
         'The machine "brian@dev.internal" is unreachable.',
