@@ -68,7 +68,13 @@ await withLocalWorker("fixture worker", runtime, () => {
   try {
     const fixture = join(directory, "reporting.test.ts")
     await writeFile(fixture, source)
+    /* The assertions read Bun's per-test "(pass)"/"(skip)" lines, which Bun
+       omits when it detects an agent host (CLAUDECODE=1): the child would
+       report bare counts and the suite fail under Claude Code alone. The
+       child inherits everything else. */
+    const { CLAUDECODE: _agent, ...env } = process.env
     const child = Bun.spawn([process.execPath, "test", fixture], {
+      env,
       stdout: "pipe",
       stderr: "pipe",
     })
