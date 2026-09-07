@@ -1,3 +1,4 @@
+import { afterAll, describe } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -13,9 +14,94 @@ type LocalWorkerRuntimeOptions = {
   readonly externalUrl?: string
 }
 
-const healthy = async (url: string): Promise<boolean> => {
+type WorkerProcess = {
+  readonly exitCode: number | null
+  readonly exited: Promise<number>
+  readonly stderr: ReadableStream<Uint8Array>
+  kill(): void
+}
+
+type WorkerPlatform = {
+  spawn(args: string[]): WorkerProcess
+  fetch(url: string, options?: RequestInit): Promise<Response>
+  now(): number
+  sleep(ms: number): Promise<void>
+}
+
+const platform: WorkerPlatform = {
+  spawn: (args) => Bun.spawn(args, {
+    cwd: import.meta.dir,
+    stdout: "ignore",
+    stderr: "pipe",
+    stdin: "ignore",
+    env: { ...process.env, CI: "1" },
+  }),
+  fetch: (url, options) => fetch(url, options),
+  now: () => Date.now(),
+  sleep: async (ms) => { await Bun.sleep(ms) },
+}
+
+const missingBinary = "error: Could not find an existing 'wrangler' binary to run. Stopping because --no-install was passed."
+
+const bounded = async <T>(promise: Promise<T>, timeoutMs: number): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const response = await fetch(`${url}/health`, { signal: AbortSignal.timeout(1_000) })
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("wrangler stderr did not close within its deadline")), timeoutMs)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Drain continuously, but retain only a bounded diagnostic tail. */
+const drainStderr = (stream: ReadableStream<Uint8Array>) => {
+  const reader = stream.getReader()
+  let cancelled = false
+  const result = (async () => {
+    const decoder = new TextDecoder()
+    let tail = ""
+    let truncated = false
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      tail += decoder.decode(value, { stream: true })
+      if (tail.length > 16_384) {
+        tail = tail.slice(-16_384)
+        truncated = true
+      }
+    }
+    tail += decoder.decode()
+    if (cancelled) throw new Error("wrangler stderr was incomplete")
+    return `${truncated ? "[earlier stderr truncated]\n" : ""}${tail}`.trim()
+  })()
+  // Observe early reader failures; finish() still reports them to the caller.
+  void result.catch(() => {})
+  let cancellation: Promise<void> | undefined
+  return {
+    async finish(timeoutMs: number): Promise<string> {
+      try {
+        return await bounded(result, Math.max(0, timeoutMs))
+      } catch (error) {
+        cancelled = true
+        cancellation ??= bounded(reader.cancel(), 1_000)
+        try {
+          await cancellation
+        } catch (cleanupError) {
+          throw new AggregateError([error, cleanupError], "Worker stderr collection and cancellation failed")
+        }
+        throw error
+      }
+    },
+  }
+}
+
+const healthy = async (url: string, io: WorkerPlatform): Promise<boolean> => {
+  try {
+    const response = await io.fetch(`${url}/health`, { signal: AbortSignal.timeout(1_000) })
     return response.ok
   } catch {
     return false
@@ -23,12 +109,16 @@ const healthy = async (url: string): Promise<boolean> => {
 }
 
 export class LocalWorkerRuntime {
-  private child: ReturnType<typeof Bun.spawn> | undefined
+  private child: WorkerProcess | undefined
   private url: string | undefined
   private reason: string | undefined
   private persistencePath: string | undefined
+  private diagnostics: ReturnType<typeof drainStderr> | undefined
 
-  constructor(private readonly options: LocalWorkerRuntimeOptions) {
+  constructor(
+    private readonly options: LocalWorkerRuntimeOptions,
+    private readonly io: WorkerPlatform = platform,
+  ) {
     this.url = options.externalUrl
   }
 
@@ -44,7 +134,7 @@ export class LocalWorkerRuntime {
       }
       const args = [
         "bunx",
-        ...(process.env.TEND_TEST_NO_INSTALL === "1" ? ["--no-install"] : []),
+        "--no-install",
         "wrangler",
         "dev",
         "--port",
@@ -57,35 +147,40 @@ export class LocalWorkerRuntime {
         "--log-level",
         "error",
       ]
-      this.child = Bun.spawn(args, {
-        cwd: import.meta.dir,
-        stdout: "ignore",
-        stderr: "inherit",
-        stdin: "ignore",
-        env: { ...process.env, CI: "1" },
-      })
+      this.child = this.io.spawn(args)
+      this.diagnostics = drainStderr(this.child.stderr)
     } catch (error) {
-      this.reason = `wrangler could not start: ${error instanceof Error ? error.message : String(error)}`
-      return
+      throw new Error(`wrangler could not start: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
     }
 
-    const deadline = Date.now() + 110_000
-    while (Date.now() < deadline) {
-      if (await healthy(candidate)) {
+    const deadline = this.io.now() + 110_000
+    while (this.io.now() < deadline) {
+      if (this.child.exitCode !== null) {
+        const diagnostic = await this.diagnostics?.finish(Math.min(1_000, deadline - this.io.now()))
+        if (this.child.exitCode !== 0 && diagnostic === missingBinary) {
+          this.reason = diagnostic
+          return
+        }
+        throw new Error(`wrangler dev exited with code ${this.child.exitCode}: ${diagnostic}`)
+      }
+      if (await healthy(candidate, this.io)) {
         this.url = candidate
         return
       }
-      if (this.child.exitCode !== null) break
-      await Bun.sleep(500)
+      await this.io.sleep(500)
     }
-    this.reason = "wrangler dev did not answer /health within its startup deadline"
+    throw new Error("wrangler dev did not answer /health within its startup deadline")
   }
 
   async stop(): Promise<void> {
-    this.child?.kill()
-    if (this.child !== undefined) await this.child.exited
-    if (this.persistencePath !== undefined) {
-      await rm(this.persistencePath, { recursive: true, force: true })
+    try {
+      this.child?.kill()
+      if (this.child !== undefined) await this.child.exited
+      await this.diagnostics?.finish(1_000)
+    } finally {
+      if (this.persistencePath !== undefined) {
+        await rm(this.persistencePath, { recursive: true, force: true })
+      }
     }
   }
 
@@ -105,9 +200,34 @@ export class LocalWorkerRuntime {
       wsUrl: url.replace(/^http/, "ws"),
       publicUrl: this.options.publicUrl,
       homes: async () => {
-        const body = (await (await fetch(`${url}/health`)).json()) as { homes: number }
+        const body = (await (await this.io.fetch(`${url}/health`)).json()) as { homes: number }
         return this.options.homes.slice(0, body.homes)
       },
     }
   }
+}
+
+/** Register only after startup has decided which runtime the suite can use. */
+export const withLocalWorker = async (
+  name: string,
+  runtime: LocalWorkerRuntime,
+  registerSuite: () => void,
+): Promise<void> => {
+  try {
+    await runtime.start()
+  } catch (error) {
+    try {
+      await runtime.stop()
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "Worker startup and cleanup failed")
+    }
+    throw error
+  }
+  const skipped = !runtime.isAvailable()
+  if (skipped) await runtime.stop()
+  const label = skipped ? `${name} (skipped: ${runtime.unavailableReason()})` : name
+  describe.skipIf(skipped)(label, () => {
+    if (!skipped) afterAll(async () => { await runtime.stop() })
+    registerSuite()
+  })
 }
