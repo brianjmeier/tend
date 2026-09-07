@@ -1234,7 +1234,7 @@ describe("the desk", () => {
       </TendViewProvider>,
     )
     expect(view.container.querySelector("[data-conversation]")).toBeNull()
-    expect(view.getByRole("status").textContent).toContain("not on this context's board")
+    expect(view.getByText("This session is not on this context's board; its conversation opens from the context it is in now.")).toBeDefined()
     expect(view.container.textContent).toContain("Chunk b")
     expect(view.container.textContent).toContain(PLACE_WORD.elsewhere)
     expect(view.queryByRole("button", { name: "Open as tab" })).toBeNull()
