@@ -480,7 +480,7 @@ function SessionDesk({
   const frameBusy = frame !== null && (frame.kind === "provisioning" || frame.kind === "reconnecting")
 
   return (
-    <div data-pairing-desk={session.id} className="@container flex min-h-0 min-w-0 flex-1 flex-col bg-paper text-ink">
+    <div data-pairing-desk={session.id} className="@container/desk flex min-h-0 min-w-0 flex-1 flex-col bg-paper text-ink">
       <div className="flex flex-none flex-wrap items-center gap-2 border-b border-line bg-paper px-3 py-1" data-pairing-desk-header="">
         <Icon name="file" size={14} className="text-muted" />
         <span className="min-w-0 truncate text-ui font-semibold text-ink">{titleOf(session)}</span>
@@ -516,7 +516,11 @@ function SessionDesk({
           aria-label="Files"
           data-pairing-files=""
           style={{ flexGrow: grow.files }}
-          className="flex min-h-[260px] min-w-0 basis-0 flex-col border-b border-line bg-surface @min-[1000px]:min-h-0 @min-[1000px]:min-w-[360px] @min-[1000px]:border-b-0 @min-[1000px]:border-r"
+          /* Stacked, Files keeps its content-based automatic minimum (no fixed
+             floor): the editor column below carries the floor, and the surfaces
+             box scrolls when the three minimums outgrow the viewport. Beside,
+             the row shares the height and Files may shrink to zero. */
+          className="flex min-w-0 basis-0 flex-col border-b border-line bg-surface @min-[1000px]:min-h-0 @min-[1000px]:min-w-[360px] @min-[1000px]:border-b-0 @min-[1000px]:border-r"
         >
           <div className="flex min-h-9 flex-none flex-wrap items-center gap-2 border-b border-line bg-paper px-2 py-1" data-pairing-files-header="">
             <IconButton name="panel_left" label={treeOpen ? "Hide the file tree" : "Show the file tree"} active={treeOpen} size={14} box={boxSize} onClick={() => setTreeOpen((held) => !held)} />
@@ -566,7 +570,7 @@ function SessionDesk({
           </div>
           <div className="@container/files flex min-h-0 flex-1 flex-col @min-[640px]/files:flex-row">
             {treeOpen ? (
-              <div className="flex max-h-[45%] min-h-[120px] flex-none flex-col border-b border-line bg-paper @min-[640px]/files:max-h-none @min-[640px]/files:min-h-0 @min-[640px]/files:w-[240px] @min-[640px]/files:border-b-0 @min-[640px]/files:border-r">
+              <div className="flex max-h-[45%] min-h-[120px] flex-none flex-col border-b border-line bg-paper @max-[999px]/desk:max-h-[30dvh] @min-[640px]/files:max-h-none @min-[640px]/files:min-h-0 @min-[640px]/files:w-[240px] @min-[640px]/files:border-b-0 @min-[640px]/files:border-r">
                 <FileTree
                   sessionId={session.id}
                   roots={region.roots}
@@ -581,7 +585,17 @@ function SessionDesk({
                 />
               </div>
             ) : null}
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {/* The editor column's stacked floor: the editor's own chrome (header
+                2.5rem, status 1.5rem, selection up to 4.5rem once Share wraps on
+                the phone, attachment 2.25rem) plus about nine lines of code. Without
+                it the zero-minimum column absorbed the whole shortage and CodeMirror
+                stood at height 0 on a 390px phone. Size containment keeps the
+                column's contribution at that floor rather than the whole document,
+                as the tree's viewport cap above does for the listing: Files then
+                asks for header + tree + floor and the surfaces box scrolls past it
+                to Board and Chat. Beside (≥1000px desk) the row shares the height
+                as before. */}
+            <div data-pairing-editor-column="" className="flex min-h-[22rem] min-w-0 flex-1 flex-col contain-size @min-[1000px]/desk:min-h-0">
               {requested === null ? (
                 <EmptyState icon="file">{region.roots.length === 0 ? "No roots are configured for this context" : "Pick a file to read or write it here"}</EmptyState>
               ) : (

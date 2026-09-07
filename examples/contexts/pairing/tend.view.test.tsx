@@ -1188,6 +1188,13 @@ describe("at 390px", () => {
     expect(view.getByRole("region", { name: "Chat" })).toBeDefined()
     expect(within(view.getByRole("radiogroup", { name: "Layout" })).getAllByRole("radio")[0]!.className).toContain("h-9")
     expect(view.getByRole("searchbox", { name: "Find in file" }).className).toContain("phone:h-9")
+    /* Stacked, the editor column carries the floor and Files takes its
+       content-based minimum, so CodeMirror never stands at height 0 under
+       the tree, status and Share rows; beside, the row shares the height. */
+    const column = view.container.querySelector("[data-pairing-editor-column]")!
+    expect(column.className).toContain("min-h-[22rem]")
+    expect(column.className).toContain("@min-[1000px]/desk:min-h-0")
+    expect(view.container.querySelector("[data-pairing-files]")!.className).not.toContain("min-h-[260px]")
     /* The tree starts folded on the phone; shown, its rows wear the touch rule. */
     expect(view.queryByRole("group", { name: "Files in Monorepo" })).toBeNull()
     fireEvent.click(view.getByRole("button", { name: "Show the file tree" }))
