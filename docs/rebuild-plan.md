@@ -1426,9 +1426,10 @@ complete aggregate finishes.
   failure, resources and streams are real; plain TypeScript for plain
   data. The authoring surface never sees it. The
   [2026-09-05 runtime decision](adr/2026-09-05-daemon-effect-runtime.md)
-  selects one daemon-owned runtime with scoped feature lifetimes and joined
-  foreign-resource cleanup. EFF-02–05 complete that adoption; the supervisor
-  proof alone does not establish the common runtime.
+  is implemented by one daemon-owned runtime with scoped feature lifetimes and
+  joined foreign-resource cleanup. EFF-04.4 and EFF-05.4 still require final
+  source identity, actual resource drain and applicable platform acceptance;
+  neither the supervisor comparison nor individual owner receipts close them.
 - **Context identity is declared, not located.** Moving or renaming a
   directory changes nothing; changing the declared id removes one context
   and adds another.

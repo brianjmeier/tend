@@ -42,8 +42,10 @@ The [daemon runtime decision](adr/2026-09-05-daemon-effect-runtime.md) selects
 consistent internal Effect ownership after the bounded supervisor comparison.
 Bootstrap supplies one common runtime, with owned scopes for supervision,
 discovery, activation, loops and managed work. The remote coordinator, hosting
-queue, gateway and pool also use its joined ownership. EFF-04–05 track the
-remaining session, conversation, stream and persistence owner inventory.
+queue, gateway and pool also use its joined ownership, as do session retirement,
+conversation work, mailbox waits, terminal readers, wire handlers and durable
+publication. EFF-04.4 and EFF-05.4 retain the final source, resource-drain and
+applicable platform acceptance gates; integrated owners alone do not close them.
 No authored API, pure data transform,
 external Pi extension or native Rust owner is converted by this decision.
 
@@ -1010,7 +1012,9 @@ all ordinary owners' admission and drains them, closes the writer last, then
 removes the PID-lock and socket paths only if the device/inode captured at
 publication still stands. A partial boot follows the same rollback path, so a
 successor renamed onto either pathname is never mistaken for the failed
-daemon's file.
+daemon's file. The common runtime drains its phases in order: `services`,
+`hosting`, `sessions`, `merger`, then `writer`, preserving durable publication
+until its dependent owners have finished.
 
 On a running daemon, server stop first closes RPC admission and force-closes
 long-lived canvas connections while joining accepted RPC handlers. Hosting and

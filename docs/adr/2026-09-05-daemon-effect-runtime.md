@@ -1,13 +1,13 @@
 # One daemon Effect runtime
 
 Date: 2026-09-05
-Status: adoption selected; implementation and final review in progress
+Status: implementation integrated; final acceptance remains open
 
 ## Decision
 
-Adopt Effect for daemon orchestration and finish the owner inventory in EFF-02–05.
-One daemon runtime will own startup, feature scopes, background work and ordered
-shutdown. Pure data and domain decisions stay ordinary TypeScript. Authored
+Effect owns daemon orchestration through the EFF-02–05 owner inventory.
+One daemon runtime owns startup, feature scopes, background work and ordered
+shutdown. Pure data, backoff policies and domain decisions stay ordinary TypeScript. Authored
 contexts and the SDK retain plain `async`/`await`; native Rust and the external
 Pi extension do not join this runtime.
 
@@ -16,9 +16,28 @@ is the evidence for this choice. Independent Astra Medium decision review on
 2026-09-05 supports the revised implementation and found no substantive
 correctness issue. The requested production-timer regression and report count
 reconciliation are complete in the comparison evidence. The runtime report also
-records the single cleanup pass and clean independent slice review. EFF-04–05
-remain incomplete; the assembled candidate still needs its own review and gates
-before merge.
+records the single cleanup pass and clean independent slice review. The owner
+implementations are integrated; EFF-04.4 and EFF-05.4 final acceptance remain
+open. Source identity, actual resource drain and applicable platform proof must
+be established for the accepted candidate; slice receipts alone do not close
+those gates.
+
+## Integrated owner inventory
+
+At main `9ededafe`, the daemon supplies the following common-runtime owners:
+
+| Boundary | Owned work |
+| --- | --- |
+| Bootstrap and machines | Startup rollback, discovery, remote convergence, hosting coordination and SSH pool drain |
+| Contexts | Activation scopes, loops and managed work |
+| Sessions and conversation | Session retirement, conversation work, mailbox waits and terminal attachment readers |
+| Phone and wire | Gateway work, connection streams and accepted RPC/channel handlers |
+| Durable publication | Serialized writer work, context publication, inbox projection and local-host preparation |
+
+Shutdown drains `services`, `hosting`, `sessions`, `merger`, then `writer`.
+The SDK, protocol and renderer-facing packages expose no Effect contract.
+The historical supervisor measurements below cover that comparison only, not
+the full integrated inventory.
 
 ## Why
 
@@ -53,11 +72,12 @@ required by the sidecar build and is not the packaged-runtime evidence.
 - Preserve bounded unclean outcomes and primary-error precedence. A cleanup
   failure must not be reported as successful shutdown or permit a new owner to
   overwrite uncertain custody.
-- EFF-02 establishes bootstrap/supervision/discovery ownership; EFF-03 handles
-  context activation and managed work; EFF-04 handles remote ownership, sessions,
-  conversation and waits/attachments in its four recorded passes. EFF-05 closes
-  every remaining inventory row, including phone, wire and writer lifetimes,
-  removes transitional adapters and repeats matched lifecycle measurements.
+- EFF-02 records bootstrap/supervision/discovery ownership; EFF-03 records
+  context activation and managed work; EFF-04 records remote ownership, sessions,
+  conversation and waits/attachments in its four passes. EFF-05 tracks phone,
+  wire and writer lifetimes, transitional-adapter removal and matched lifecycle
+  measurements. Integrated ownership does not complete the outstanding
+  EFF-04.4 and EFF-05.4 acceptance work.
 
 The production supervisor retains only the chosen implementation. The original
 is preserved as a reproducible comparison fixture extracted from its recorded

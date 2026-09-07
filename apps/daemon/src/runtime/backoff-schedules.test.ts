@@ -1,57 +1,14 @@
-import { describe, expect, setDefaultTimeout, test } from "bun:test"
-
-import { Duration, Effect, Schedule } from "effect"
+import { describe, expect, test } from "bun:test"
 
 import {
-  backoffFrom,
-  cappedExponential,
   CONVERGENCE_BACKOFF_CAP_MS,
   convergenceBackoff,
   loopFailureBackoff,
-  scheduleFrom,
   schedulerRetryBackoff,
   startPollBackoff,
 } from "./backoff-schedules"
 
-/* The Schedule face genuinely sleeps between steps; the tests wait on it. */
-setDefaultTimeout(15_000)
-
 describe("backoff-schedules", () => {
-  test("the Schedule face and the sync seam produce the same delays", async () => {
-    const policy = cappedExponential(100, 2, 2_000)
-    const driver = Effect.runSync(Schedule.driver(scheduleFrom(policy)))
-    const seam = backoffFrom(policy)
-    for (let step = 0; step < 3; step += 1) {
-      const fromSchedule = await Effect.runPromise(
-        Effect.either(driver.next(undefined)),
-      )
-      expect(fromSchedule._tag).toBe("Right")
-      if (fromSchedule._tag === "Right") {
-        expect(Duration.toMillis(fromSchedule.right)).toBe(seam.next())
-      }
-    }
-  })
-
-  test("the Schedule face delays an Effect.retry by the policy's delays", async () => {
-    const policy = cappedExponential(100, 2, 2_000)
-    let attempts = 0
-    const startedAt = Date.now()
-    const outcome = await Effect.runPromise(
-      Effect.retry(
-        Effect.gen(function* () {
-          attempts += 1
-          return yield* Effect.fail("boom")
-        }),
-        { schedule: scheduleFrom(policy), times: 3 },
-      ).pipe(Effect.orElseSucceed(() => "gave up")),
-    )
-    const elapsed = Date.now() - startedAt
-    expect(outcome).toBe("gave up")
-    expect(attempts).toBe(4)
-    /* Three waits of 100 + 200 + 400 between the four attempts. */
-    expect(elapsed).toBeGreaterThanOrEqual(690)
-  })
-
   test("peek without commit repeats; commit spends the step", () => {
     const backoff = convergenceBackoff()
     expect(backoff.peek()).toBe(100)

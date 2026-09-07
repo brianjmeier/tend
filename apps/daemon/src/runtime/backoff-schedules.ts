@@ -1,25 +1,3 @@
-import {
-  Duration,
-  Effect,
-  Schedule,
-  ScheduleDecision,
-  ScheduleInterval,
-} from "effect"
-
-/**
- * The daemon's named backoff policies, stated once and consumed two ways:
- * as a real `Effect.Schedule` (for Effect-side composition and retries)
- * and through the tiny synchronous `Backoff` seam (for the plain-async
- * state machines that own their own structure — timer chains, narrated
- * conditions, abortable pauses — and whose tests pin the exact delays).
- *
- * The two faces share one step function: the seam is not a reimplementation
- * of the policy, it is the policy. `peek`/`commit` exist because a pause
- * may be cancelled mid-wait without spending its step, and `reset` returns
- * to the first delay after a success, exactly as the hand-rolled counters
- * did.
- */
-
 /** One step of a delay policy: state in, next state and delay out. */
 export type DelayStep<State> = (
   state: State,
@@ -75,31 +53,6 @@ export const backoffFrom = <State>(
     },
   }
 }
-
-/** The same policy as a real Schedule with Duration outputs — the face
- *  Effect.retry and friends consume. The continuation interval starts at
- *  now + delay: that start is what a driver waits for, so the policy's
- *  delay is the wait, not merely its output. */
-export const scheduleFrom = <State>(
-  policy: DelayPolicy<State>,
-): Schedule.Schedule<Duration.Duration> =>
-  Schedule.makeWithState<State, unknown, Duration.Duration>(
-    policy.initialState,
-    (now, _input, state) =>
-      Effect.sync(() => {
-        const [next, delayMs] = policy.step(state)
-        return [
-          next,
-          Duration.millis(delayMs),
-          ScheduleDecision.continueWith(
-            /* The interval's start is what a driver waits for; a zero-width
-               interval wedges Effect.retry's sleep computation, so the
-               window is one millisecond wide. */
-            ScheduleInterval.make(now + delayMs, now + delayMs + 1),
-          ),
-        ]
-      }),
-  )
 
 /** Capped exponential growth: `base·factorⁿ`, never past `capMs`. */
 export const cappedExponential = (
