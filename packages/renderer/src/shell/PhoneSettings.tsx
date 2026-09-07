@@ -293,7 +293,7 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
             <LinkLine link={status.away} enabled={enabled} />
           )}
         </div>
-        <p id={sentenceId} className="m-0 text-note text-muted">
+        <p id={sentenceId} className="m-0 text-meta text-muted">
           {switchSentence(status, issue)}
         </p>
       </div>
@@ -305,7 +305,7 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
           <span className="text-eyebrow uppercase text-muted">Pairing code</span>
           {status.code === null ? (
             <>
-              <span className="text-note text-muted">There is no pairing code right now.</span>
+              <span className="text-meta text-muted">There is no pairing code right now.</span>
               <div>
                 <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => run("other", () => gateway.pair())}>
                   New code
@@ -319,7 +319,7 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
                 <span className="font-mono text-[22px] tracking-[0.14em] text-ink" data-pairing-code>
                   {status.code.code}
                 </span>
-                <span className="text-note text-muted">
+                <span className="text-meta text-muted">
                   {status.code.url === null
                     ? "Type the code on the phone; the QR needs a connected away link."
                     : "Scan the QR with the phone, or type the code on its pairing screen."}

@@ -772,6 +772,8 @@ export function TendApp({
     return () => {
       current = false
       publication.abort()
+      // Runs on unmount or when `client` swaps; `reloadBatch` itself only changes when the batch settles
+      // (setReloadBatch(null) above), by which point `settled` has already been invoked and this is a no-op.
       reloadBatch.settled?.(new Error("The app closed before the context reload completed."))
     }
   }, [client, reloadBatch, waitForReloadPresentation])
