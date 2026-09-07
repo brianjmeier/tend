@@ -823,6 +823,15 @@ credential reads only that session's inbox — not a secrecy boundary
 against the user, who holds the socket, but the guarantee that an agent
 never reads as someone else.
 
+The accepted [diagnostic-context extension](adr/2026-09-07-explicit-diagnostic-context.md)
+defines one optional transport-only parent carrier: a native request member
+mirrored as two HTTP headers, never an RPC body field or authored input. Under this extension,
+invalid or oversized values inside that recognized carrier are the one bounded
+exception to exact request decoding: discard them without changing an otherwise valid
+operation. Unknown outer fields and all operational, authority
+and transport-limit validation remain strict. The extension is not implemented
+by this contract clarification.
+
 Every stream line wears the envelope
 `{protocolVersion, daemonInstanceId, streamId, sequence, type}`:
 `hello` carries `buildId`, `status` carries `status: "ready"`,

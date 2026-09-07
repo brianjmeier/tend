@@ -207,6 +207,14 @@ call time. `apps/daemon/src/transport/daemon-channel-client.ts` is the strict cl
 daemon uses to speak to another daemon's socket; it requires the local
 `buildId` and validates the optional generation's strict shape on `hello`.
 
+The accepted [explicit diagnostic context decision](adr/2026-09-07-explicit-diagnostic-context.md)
+reserves a closed transport-only parent carrier. Its implementation is pending:
+shared protocol vocabulary/limits, the native unary adapter and daemon ingress
+will own that boundary; desktop caller wiring stays in its platform adapter. It adds
+no SDK argument, authority, durable invocation identity or exporter. Invalid
+optional context is distinct from invalid operational envelopes; the ADR defines
+the narrow policy and required integration proofs.
+
 ### The authoring surface
 
 `packages/tend/src/index.ts` is the whole author contract: `defineContext`,
