@@ -1,0 +1,868 @@
+/**
+ * The file editor, tested the way a hand meets it: a real CodeMirror view
+ * in happy-dom, driven through its public API (`EditorView.findFromDOM`,
+ * `startCompletion`, `acceptCompletion`) and the kit's presses; a fake
+ * transport and store the test settles. Behaviour and the words — never a
+ * snapshot, never a stand-in for the editor.
+ *
+ * happy-dom exposes the observers CodeMirror needs on its window, not on
+ * the global the library reads; they are handed across below. What this
+ * DOM cannot do is layout: the completion picker's tooltip never gets a
+ * position, so the tests read the completion state, not the popup.
+ */
+
+import "../../renderer/test-support/test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { StrictMode } from "react"
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { acceptCompletion, currentCompletions, startCompletion } from "@codemirror/autocomplete"
+import { EditorView } from "@codemirror/view"
+
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { buildContextViewModule } from "../../../apps/daemon/src/contexts/context-view"
+import { publishContextViewRuntime } from "../../renderer/src/contexts/tend-view-runtime"
+import { FileEditor } from "./file-editor"
+import { draftKey, memoryDraftStore, type CompletionReply, type CompletionRequest, type DraftStore, type FileEditorResource, type FileEditorShare, type FileEditorTransport, type SaveOutcome, type SavedFile } from "./file-editor-model"
+import * as tendKit from "./index"
+
+const draftKeyOf = (resource: FileEditorResource) => draftKey("s:w-extract", resource)
+
+const testWindow = window as unknown as Record<string, unknown>
+Object.assign(globalThis, {
+  MutationObserver: testWindow.MutationObserver,
+  ResizeObserver: testWindow.ResizeObserver,
+  Range: testWindow.Range,
+  requestAnimationFrame: testWindow.requestAnimationFrame,
+  cancelAnimationFrame: testWindow.cancelAnimationFrame,
+  getComputedStyle: testWindow.getComputedStyle,
+})
+
+afterEach(cleanup)
+
+/* ————— fakes ————— */
+
+type Deferred<T> = { readonly promise: Promise<T>; resolve: (value: T) => void; reject: (failure: unknown) => void }
+const deferred = <T,>(): Deferred<T> => {
+  let resolve!: (value: T) => void
+  let reject!: (failure: unknown) => void
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+  return { promise, resolve, reject }
+}
+
+const focus: FileEditorResource = { machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" }
+const other: FileEditorResource = { machine: "dev-brian", root: "monorepo", path: "apps/dashboard/prefetch.ts" }
+
+function fakeTransport({ lsp = true }: { readonly lsp?: boolean } = {}) {
+  const files = new Map<string, SavedFile>([
+    [focus.path, { revision: "abcdef1234", text: "const scope = 1\n// 😀 wide\n" }],
+    [other.path, { revision: "fedcba9876", text: "export const prefetch = true\n" }],
+  ])
+  const saves: Array<{ readonly input: { resource: FileEditorResource; expectedRevision: string; text: string }; readonly answer: Deferred<SaveOutcome> }> = []
+  const completions: Array<{ readonly request: CompletionRequest; readonly signal: AbortSignal; readonly answer: Deferred<CompletionReply> }> = []
+  const loads: Array<{ readonly resource: FileEditorResource; readonly signal: AbortSignal }> = []
+  const transport: FileEditorTransport = {
+    load: async (resource, signal) => {
+      loads.push({ resource, signal })
+      const file = files.get(resource.path)
+      if (file === undefined) throw new Error(`No such file: ${resource.path}`)
+      return file
+    },
+    save: (input) => {
+      const answer = deferred<SaveOutcome>()
+      saves.push({ input, answer })
+      return answer.promise
+    },
+    ...(lsp
+      ? {
+          complete: (request: CompletionRequest, signal: AbortSignal) => {
+            const answer = deferred<CompletionReply>()
+            completions.push({ request, signal, answer })
+            return answer.promise
+          },
+        }
+      : {}),
+  }
+  return { files, saves, completions, loads, transport }
+}
+
+function refusingStore(): DraftStore {
+  const inner = memoryDraftStore()
+  return { ...inner, write: async () => { throw new Error("Quota exceeded") } }
+}
+
+/** Mount the editor and wait until the file is open; hand back the view. */
+async function mount(props: { readonly transport: FileEditorTransport; readonly store?: DraftStore; readonly resource?: FileEditorResource; readonly onShare?: (share: FileEditorShare) => void; readonly companion?: React.ReactNode }) {
+  const store = props.store ?? memoryDraftStore()
+  const resource = props.resource ?? focus
+  const view = render(<FileEditor owner="s:w-extract" resource={resource} transport={props.transport} store={store} onShare={props.onShare} companion={props.companion} />)
+  await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+  return { view, store, editor: editorOf(view.container) }
+}
+
+const editorOf = (container: HTMLElement): EditorView => {
+  const editor = EditorView.findFromDOM(container.querySelector(".cm-editor") as HTMLElement)
+  if (editor === null) throw new Error("No CodeMirror view mounted")
+  return editor
+}
+
+/** Type at the end of the doc, as a hand would. */
+const type = (editor: EditorView, text: string) => {
+  const at = editor.state.doc.length
+  editor.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + text.length }, userEvent: "input.type" })
+}
+
+const select = (editor: EditorView, from: number, to: number) => editor.dispatch({ selection: { anchor: from, head: to } })
+
+/* ————— the file, opened ————— */
+
+describe("opening a file", () => {
+  test("the field is a labelled multiline textbox described by the status line; the header prints the name, the saved word and the LSP word", async () => {
+    const { view, editor } = await mount({ transport: fakeTransport().transport })
+    const field = view.getByRole("textbox", { name: focus.path })
+    expect(field.getAttribute("aria-multiline")).toBe("true")
+    expect(field).toBe(editor.contentDOM)
+    const status = view.getByRole("status")
+    expect(field.getAttribute("aria-describedby")).toBe(status.id)
+    expect(view.getByText("focus.tsx")).toBeDefined()
+    expect(view.getByText("Saved").getAttribute("data-tone")).toBe("neutral")
+    expect(view.getByText("LSP on")).toBeDefined()
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n")
+    /* TSX is highlighted by the language, not by a fixed colour list. */
+    expect(view.container.querySelectorAll(".cm-line span").length).toBeGreaterThan(0)
+    expect((view.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  test("a transport without a language service says 'LSP off' and still edits", async () => {
+    const { view, editor } = await mount({ transport: fakeTransport({ lsp: false }).transport })
+    expect(view.getByText("LSP off").getAttribute("title")).toBe("No language service is configured for this file")
+    type(editor, "x")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+  })
+
+  test("a companion stays a labelled region beside the editor, never a tab", async () => {
+    const { view } = await mount({ transport: fakeTransport().transport, companion: <div>the board</div> })
+    const board = view.getByRole("region", { name: "Board" })
+    expect(within(board).getByText("the board")).toBeDefined()
+    expect(view.queryByRole("tab")).toBeNull()
+    expect(view.getByRole("region", { name: `Editor · ${focus.path}` })).toBeDefined()
+  })
+
+  test("under StrictMode's effect re-run the editor still opens, types and saves: the controller's life is the effect's, not the memo's", async () => {
+    const fake = fakeTransport()
+    const store = memoryDraftStore()
+    const view = render(
+      <StrictMode>
+        <FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} />
+      </StrictMode>,
+    )
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    const editor = editorOf(view.container)
+    await waitFor(() => expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n"))
+    type(editor, "strict\n")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Save" }))
+    expect(fake.saves[0]!.input.text).toBe("const scope = 1\n// 😀 wide\nstrict\n")
+    fake.saves[0]!.answer.resolve({ kind: "saved", revision: "0123456789" })
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    view.unmount()
+    /* The draft the effect's controller wrote is the one the store holds. */
+    expect(await store.read(draftKeyOf(focus))).toBeNull()
+  })
+
+  test("every load the editor issues belongs to a controller it owns: one load per mount, plain or StrictMode, and each aborted on unmount", async () => {
+    for (const strict of [false, true]) {
+      const fake = fakeTransport()
+      const editor = <FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={memoryDraftStore()} />
+      const view = render(strict ? <StrictMode>{editor}</StrictMode> : editor)
+      await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(fake.loads.map((load) => load.resource.path)).toEqual([focus.path])
+      expect(fake.loads[0]!.signal.aborted).toBe(false)
+      view.unmount()
+      expect(fake.loads.every((load) => load.signal.aborted)).toBe(true)
+      cleanup()
+    }
+  })
+
+  test("a file that cannot be read prints the reason in the status line", async () => {
+    const view = render(<FileEditor owner="s:w-extract" resource={{ ...focus, path: "missing.ts" }} transport={fakeTransport().transport} store={memoryDraftStore()} />)
+    await waitFor(() => expect(view.getByRole("status").textContent).toBe("Could not open the file: No such file: missing.ts"))
+  })
+})
+
+/* ————— typing, saving ————— */
+
+describe("typing and saving", () => {
+  test("typing turns the word unsaved and enables Save; ⌘S sends the buffer against the base revision; typing during the save stays unsaved", async () => {
+    const fake = fakeTransport()
+    const { view, editor } = await mount({ transport: fake.transport })
+    type(editor, "let x = 2\n")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    const save = view.getByRole("button", { name: "Save" }) as HTMLButtonElement
+    expect(save.disabled).toBe(false)
+
+    fireEvent.keyDown(editor.contentDOM, { key: "s", code: "KeyS", ctrlKey: true })
+    if (fake.saves.length === 0) fireEvent.keyDown(editor.contentDOM, { key: "s", code: "KeyS", metaKey: true })
+    expect(fake.saves).toHaveLength(1)
+    expect(fake.saves[0]!.input).toEqual({ resource: focus, expectedRevision: "abcdef1234", text: "const scope = 1\n// 😀 wide\nlet x = 2\n" })
+    await waitFor(() => expect(view.getByText("Saving…")).toBeDefined())
+    expect(view.getByRole("button", { name: "Save" }).getAttribute("aria-busy")).toBe("true")
+
+    type(editor, "let y = 3\n")
+    fake.saves[0]!.answer.resolve({ kind: "saved", revision: "0123456789" })
+    await waitFor(() => expect(view.getByText("Unsaved · v3")).toBeDefined())
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nlet x = 2\nlet y = 3\n")
+
+    fireEvent.click(view.getByRole("button", { name: "Save" }))
+    expect(fake.saves[1]!.input.expectedRevision).toBe("0123456789")
+    fake.saves[1]!.answer.resolve({ kind: "saved", revision: "9999999999" })
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+  })
+
+  test("a conflict keeps the buffer, says so in red, and 'Reload saved' is the only way the newer copy replaces it", async () => {
+    const fake = fakeTransport()
+    const { view, editor } = await mount({ transport: fake.transport })
+    type(editor, "mine\n")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Save" }))
+    fake.saves[0]!.answer.resolve({ kind: "conflict", saved: { revision: "aaaaaaa111", text: "theirs\n" } })
+    await waitFor(() => expect(view.getByText("Conflict")).toBeDefined())
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nmine\n")
+    expect(view.getByRole("status").className).toContain("text-red")
+    expect(view.getByRole("status").textContent).toContain("abcdef1 → aaaaaaa")
+    expect((view.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(view.getByRole("button", { name: "Reload saved" }))
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    expect(editor.state.doc.toString()).toBe("theirs\n")
+  })
+
+  test("a failed save keeps the buffer and the reason; Discard is explicit", async () => {
+    const fake = fakeTransport()
+    const { view, editor } = await mount({ transport: fake.transport })
+    type(editor, "mine\n")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Save" }))
+    fake.saves[0]!.answer.reject(new Error("The machine \"dev-brian\" is unreachable."))
+    await waitFor(() => expect(view.getByText("Save failed")).toBeDefined())
+    expect(editor.state.doc.toString()).toContain("mine")
+    fireEvent.click(view.getByRole("button", { name: "Discard" }))
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n")
+  })
+})
+
+/* ————— completion ————— */
+
+describe("completion", () => {
+  test("a request names the buffer's version, text and UTF-16 position; accepting inserts the item's exact range", async () => {
+    const fake = fakeTransport()
+    const { view, editor } = await mount({ transport: fake.transport })
+    type(editor, "// 😀 sc")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    startCompletion(editor)
+    await waitFor(() => expect(fake.completions).toHaveLength(1))
+    expect(fake.completions[0]!.request).toEqual({ resource: focus, version: 2, text: "const scope = 1\n// 😀 wide\n// 😀 sc", position: { line: 3, column: 8 } })
+    expect(view.getByText("LSP…")).toBeDefined()
+    fake.completions[0]!.answer.resolve({ version: 2, items: [{ label: "scope", text: "scope", start: { line: 3, column: 6 }, end: { line: 3, column: 8 }, detail: "const" }] })
+    await waitFor(() => expect(currentCompletions(editor.state).map((item) => item.label)).toEqual(["scope"]))
+    /* The picker refuses a pick inside its 75 ms interaction delay, as it
+       would a hand's — wait it out as a hand would. */
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(acceptCompletion(editor)).toBe(true)
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n// 😀 scope")
+    await waitFor(() => expect(view.getByText("LSP on")).toBeDefined())
+  })
+
+  test("typing while a completion is in flight cancels it: the daemon's signal aborts and its late reply lands nowhere", async () => {
+    const fake = fakeTransport()
+    const { view, editor } = await mount({ transport: fake.transport })
+    type(editor, "sc")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    startCompletion(editor)
+    await waitFor(() => expect(fake.completions).toHaveLength(1))
+    type(editor, "o")
+    await waitFor(() => expect(fake.completions[0]!.signal.aborted).toBe(true))
+    fake.completions[0]!.answer.resolve({ version: 2, items: [{ label: "scope", text: "scope", start: { line: 3, column: 0 }, end: { line: 3, column: 2 } }] })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nsco")
+    expect(currentCompletions(editor.state).filter((item) => item.label === "scope" && fake.completions.length === 1)).toHaveLength(0)
+  })
+
+  test("a service that fails says 'LSP unavailable' with the reason and leaves typing and saving alone", async () => {
+    const fake = fakeTransport()
+    const { view, editor } = await mount({ transport: fake.transport })
+    startCompletion(editor)
+    await waitFor(() => expect(fake.completions).toHaveLength(1))
+    fake.completions[0]!.answer.reject(new Error("TypeScript server exited"))
+    await waitFor(() => expect(view.getByText("LSP unavailable")).toBeDefined())
+    expect(view.getByText("LSP unavailable").getAttribute("title")).toBe("TypeScript server exited")
+    expect(view.getByText("LSP unavailable").getAttribute("data-tone")).toBe("amber")
+    type(editor, "still typing\n")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Save" }))
+    expect(fake.saves).toHaveLength(1)
+  })
+
+  test("unmounting aborts the completion in flight", async () => {
+    const fake = fakeTransport()
+    const { view, editor } = await mount({ transport: fake.transport })
+    startCompletion(editor)
+    await waitFor(() => expect(fake.completions).toHaveLength(1))
+    view.unmount()
+    expect(fake.completions[0]!.signal.aborted).toBe(true)
+  })
+})
+
+/* ————— the selection, shared ————— */
+
+describe("sharing a selection", () => {
+  test("the selection line names the file, the lines and the provenance; Share hands over the exact text", async () => {
+    const shares: FileEditorShare[] = []
+    const { view, editor } = await mount({ transport: fakeTransport().transport, onShare: (share) => shares.push(share) })
+    const share = view.getByRole("button", { name: "Share" }) as HTMLButtonElement
+    expect(share.disabled).toBe(true)
+    expect(view.getByText("Select lines to share them with the exact text and revision.")).toBeDefined()
+
+    /* From 'scope' on line 1 through the emoji on line 2 — UTF-16 columns. */
+    select(editor, 6, 21)
+    await waitFor(() => expect(view.getByText(/lines 1–2/)).toBeDefined())
+    expect(view.getByText(/saved abcdef1/)).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Share" }))
+    expect(shares).toEqual([
+      { owner: "s:w-extract", resource: focus, range: { start: { line: 1, column: 6 }, end: { line: 2, column: 5 } }, text: "scope = 1\n// 😀", provenance: { kind: "saved", revision: "abcdef1234" } },
+    ])
+
+    type(editor, "more\n")
+    select(editor, 6, 21)
+    await waitFor(() => expect(view.getByText(/unsaved v2 over abcdef1/)).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Share" }))
+    expect(shares[1]!.provenance).toEqual({ kind: "unsaved", version: 2, baseRevision: "abcdef1234", stored: true })
+    expect(shares[1]!.text).toBe("scope = 1\n// 😀")
+  })
+})
+
+/* ————— an authored view reaches the editor through the served runtime ————— */
+
+describe("the served tend/kit runtime", () => {
+  test("an authored view imports the editor, the controller and the stores from tend/kit, and the published runtime answers the kit's own values", async () => {
+    const names = ["FileEditor", "createFileEditorController", "memoryDraftStore", "webStorageDraftStore", "draftKey"]
+    const root = mkdtempSync(join(tmpdir(), "tend-file-editor-view-"))
+    const directory = join(root, "contexts", "demo")
+    mkdirSync(directory, { recursive: true })
+    const viewPath = join(directory, "tend.view.tsx")
+    writeFileSync(viewPath, [
+      `import { ${names.join(", ")} } from "tend/kit"`,
+      `export default function View() { return [${names.join(", ")}] }`,
+    ].join("\n"))
+    const built = await buildContextViewModule(viewPath)
+    publishContextViewRuntime()
+    const published = Reflect.get(globalThis, Symbol.for("tend.view.tend/kit")) as Record<string, unknown>
+    for (const name of names) {
+      expect(built).toContain(`runtime["${name}"]`)
+      expect(published[name]).toBe((tendKit as Record<string, unknown>)[name])
+    }
+    expect(published.FileEditor).toBe(FileEditor)
+  })
+})
+
+/* ————— a CRLF file keeps its endings through every boundary ————— */
+
+describe("a CRLF file", () => {
+  const crlf: FileEditorResource = { machine: "dev-brian", root: "monorepo", path: "apps/dashboard/windows.ts" }
+
+  test("typing, saving and completing all speak the file's own line endings and UTF-16 columns", async () => {
+    const fake = fakeTransport()
+    fake.files.set(crlf.path, { revision: "crlf000001", text: "const a = 1\r\n// 😀 x\r\n" })
+    const { view, editor } = await mount({ transport: fake.transport, resource: crlf })
+    expect(editor.state.lineBreak).toBe("\r\n")
+
+    type(editor, "sc")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Save" }))
+    expect(fake.saves[0]!.input.text).toBe("const a = 1\r\n// 😀 x\r\nsc")
+    fake.saves[0]!.answer.resolve({ kind: "saved", revision: "crlf000002" })
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+
+    startCompletion(editor)
+    await waitFor(() => expect(fake.completions).toHaveLength(1))
+    expect(fake.completions[0]!.request.text).toBe("const a = 1\r\n// 😀 x\r\nsc")
+    expect(fake.completions[0]!.request.position).toEqual({ line: 3, column: 2 })
+    fake.completions[0]!.answer.resolve({ version: 2, items: [{ label: "scope", text: "scope", start: { line: 3, column: 0 }, end: { line: 3, column: 2 } }] })
+    await waitFor(() => expect(currentCompletions(editor.state).map((item) => item.label)).toEqual(["scope"]))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(acceptCompletion(editor)).toBe(true)
+    expect(editor.state.sliceDoc()).toBe("const a = 1\r\n// 😀 x\r\nscope")
+    await waitFor(() => expect(view.getByText("Unsaved · v3")).toBeDefined())
+
+    /* A completion on the emoji line lands after the emoji, not inside it. */
+    select(editor, editor.state.doc.line(2).to, editor.state.doc.line(2).to)
+    startCompletion(editor)
+    await waitFor(() => expect(fake.completions).toHaveLength(2))
+    /* "// 😀 x" is seven UTF-16 units: the emoji counts two, so "x" is 6–7. */
+    expect(fake.completions[1]!.request.position).toEqual({ line: 2, column: 7 })
+    fake.completions[1]!.answer.resolve({ version: 3, items: [{ label: "xy", text: "xy", start: { line: 2, column: 6 }, end: { line: 2, column: 7 } }] })
+    await waitFor(() => expect(currentCompletions(editor.state).map((item) => item.label)).toEqual(["xy"]))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(acceptCompletion(editor)).toBe(true)
+    expect(editor.state.sliceDoc()).toBe("const a = 1\r\n// 😀 xy\r\nscope")
+  })
+})
+
+/* ————— drafts across a remount, a store that refuses, a switch ————— */
+
+describe("drafts", () => {
+  test("an unsaved buffer survives a remount through the store and is announced as restored", async () => {
+    const fake = fakeTransport()
+    const store = memoryDraftStore()
+    const first = await mount({ transport: fake.transport, store })
+    type(first.editor, "kept\n")
+    await waitFor(() => expect(first.view.getByRole("status").textContent).toBe("Draft kept in memory only — a reload loses it."))
+    first.view.unmount()
+
+    const second = render(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} />)
+    await waitFor(() => expect(second.getByText("Unsaved · v2")).toBeDefined())
+    expect(editorOf(second.container).state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nkept\n")
+    expect(second.getByRole("status").textContent).toBe("Restored an unsaved draft (v2) from memory.")
+  })
+
+  test("a store that refuses is said in red with Retry, and a switch to another file is refused rather than losing the buffer", async () => {
+    const fake = fakeTransport()
+    const store = refusingStore()
+    const view = render(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} />)
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    const editor = editorOf(view.container)
+    type(editor, "fragile\n")
+    await waitFor(() => expect(view.getByRole("status").textContent).toContain("Draft not stored: Quota exceeded. It lives only in this editor."))
+    expect(view.getByRole("status").className).toContain("text-red")
+    expect(within(view.getByRole("status")).getByRole("button", { name: "Retry" })).toBeDefined()
+
+    view.rerender(<FileEditor owner="s:w-extract" resource={other} transport={fake.transport} store={store} />)
+    await waitFor(() => expect(view.getByRole("status").textContent).toContain("Unsaved changes to apps/dashboard/focus.tsx are not stored"))
+    expect(view.getByText("focus.tsx")).toBeDefined()
+    expect(editorOf(view.container).state.doc.toString()).toContain("fragile")
+  })
+
+  test("switching files with a stored draft keeps the draft; the other file opens clean", async () => {
+    const fake = fakeTransport()
+    const store = memoryDraftStore()
+    const view = render(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} />)
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    type(editorOf(view.container), "kept\n")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    view.rerender(<FileEditor owner="s:w-extract" resource={other} transport={fake.transport} store={store} />)
+    await waitFor(() => expect(view.getByText("prefetch.ts")).toBeDefined())
+    await waitFor(() => expect(editorOf(view.container).state.doc.toString()).toBe("export const prefetch = true\n"))
+    expect(view.getByText("Saved")).toBeDefined()
+    view.rerender(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} />)
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    expect(editorOf(view.container).state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nkept\n")
+  })
+})
+
+/* ————— the open's outcome, reported for the resource it was asked for ————— */
+
+describe("onOpened", () => {
+  test("reports opened, refused (the previous file stays open) and failed, each for the resource asked, and nothing for the seed", async () => {
+    const fake = fakeTransport()
+    const store = refusingStore()
+    const reports: Array<{ path: string; kind: string }> = []
+    const onOpened = ({ resource, outcome }: { resource: FileEditorResource; outcome: { kind: string } }) => reports.push({ path: resource.path, kind: outcome.kind })
+    const view = render(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} onOpened={onOpened} />)
+    await waitFor(() => expect(reports).toEqual([{ path: focus.path, kind: "opened" }]))
+    const editor = editorOf(view.container)
+    type(editor, "fragile\n")
+    await waitFor(() => expect(view.getByRole("status").textContent).toContain("Draft not stored"))
+    select(editor, 0, 5)
+
+    view.rerender(<FileEditor owner="s:w-extract" resource={other} transport={fake.transport} store={store} onOpened={onOpened} />)
+    await waitFor(() => expect(reports[1]).toEqual({ path: other.path, kind: "refused" }))
+    /* The buffer, its selection and the field's label are the first file's still. */
+    expect(editorOf(view.container)).toBe(editor)
+    expect([editor.state.selection.main.from, editor.state.selection.main.to]).toEqual([0, 5])
+    expect(view.getByRole("textbox", { name: focus.path })).toBeDefined()
+
+    view.rerender(<FileEditor owner="s:w-extract" resource={{ ...focus, path: "missing.ts" }} transport={fake.transport} store={store} onOpened={onOpened} />)
+    await waitFor(() => expect(reports[2]).toEqual({ path: "missing.ts", kind: "refused" }))
+    expect(reports).toHaveLength(3)
+  })
+
+  test("a file that cannot be read reports failed", async () => {
+    const reports: string[] = []
+    render(<FileEditor owner="s:w-extract" resource={{ ...focus, path: "missing.ts" }} transport={fakeTransport().transport} store={memoryDraftStore()} onOpened={({ outcome }) => reports.push(outcome.kind)} />)
+    await waitFor(() => expect(reports).toEqual(["failed"]))
+  })
+})
+
+/* ————— the status line after a refused switch ————— */
+
+/** The reason the controller gives a switch away from a dirty buffer the store refused. */
+const REFUSAL = "Unsaved changes to apps/dashboard/focus.tsx are not stored: save or discard them first"
+const NOT_STORED = "Draft not stored: Quota exceeded. It lives only in this editor."
+/** The draft's word once the memory-backed store holds the buffer. */
+const KEPT = "Draft kept in memory only — a reload loses it."
+
+/** A store that refuses every write while `gate.refusing` (a full storage)
+ *  and keeps drafts once the gate is lifted — the refusing store with a
+ *  way back. */
+function gatedStore() {
+  const inner = memoryDraftStore()
+  const gate = { refusing: true }
+  const store: DraftStore = {
+    ...inner,
+    write: async (key, record) => {
+      if (gate.refusing) throw new Error("Quota exceeded")
+      await inner.write(key, record)
+    },
+  }
+  return { store, gate }
+}
+
+describe("the status line after a refused switch", () => {
+  const status = (view: ReturnType<typeof render>): HTMLElement => view.getByRole("status")
+  /** The status line's words alone — the first span, before any Retry press. */
+  const line = (view: ReturnType<typeof render>): string => status(view).firstElementChild?.textContent ?? ""
+  const saveButton = (view: ReturnType<typeof render>) => view.getByRole("button", { name: "Save" }) as HTMLButtonElement
+
+  /** Mount focus.tsx over `store` with no language service, collecting
+   *  each open's report; `ask` hands the editor another resource. */
+  async function mountReporting(store: DraftStore) {
+    const fake = fakeTransport({ lsp: false })
+    const reports: Array<{ path: string; kind: string }> = []
+    const onOpened = ({ resource, outcome }: { resource: FileEditorResource; outcome: { kind: string } }) => reports.push({ path: resource.path, kind: outcome.kind })
+    const at = (resource: FileEditorResource) => <FileEditor owner="s:w-extract" resource={resource} transport={fake.transport} store={store} onOpened={onOpened} />
+    const view = render(at(focus))
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    await waitFor(() => expect(reports).toEqual([{ path: focus.path, kind: "opened" }]))
+    const editor = editorOf(view.container)
+    await waitFor(() => expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n"))
+    return { fake, reports, view, editor, ask: (resource: FileEditorResource) => view.rerender(at(resource)) }
+  }
+
+  /** A dirty buffer the store refused, then a switch the editor refuses,
+   *  then the request withdrawn to the file the editor kept — what the
+   *  pairing desk does on a refused open (its echo is refused too). Ends
+   *  with the refusal standing on the status line. */
+  async function refusedSwitch(store: DraftStore) {
+    const h = await mountReporting(store)
+    type(h.editor, "fragile\n")
+    await waitFor(() => expect(line(h.view)).toBe(NOT_STORED))
+    expect(within(status(h.view)).getByRole("button", { name: "Retry" })).toBeDefined()
+
+    h.ask(other)
+    await waitFor(() => expect(h.reports[1]).toEqual({ path: other.path, kind: "refused" }))
+    await waitFor(() => expect(line(h.view)).toBe(REFUSAL))
+    expect(status(h.view).className).toContain("text-red")
+    expect(h.view.getByRole("textbox", { name: focus.path })).toBeDefined()
+
+    h.ask(focus)
+    await waitFor(() => expect(h.reports[2]).toEqual({ path: focus.path, kind: "refused" }))
+    expect(h.reports).toHaveLength(3)
+    expect(editorOf(h.view.container)).toBe(h.editor)
+    expect(h.editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nfragile\n")
+    expect(line(h.view)).toBe(REFUSAL)
+    return h
+  }
+
+  test("with no switch refused, Retry stores the draft and the line follows it; a save leaves nothing to say", async () => {
+    const { store, gate } = gatedStore()
+    const h = await mountReporting(store)
+    type(h.editor, "fragile\n")
+    await waitFor(() => expect(line(h.view)).toBe(NOT_STORED))
+    expect(status(h.view).className).toContain("text-red")
+
+    gate.refusing = false
+    fireEvent.click(within(status(h.view)).getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(line(h.view)).toBe(KEPT))
+    expect(status(h.view).className).toContain("text-muted")
+    expect(within(status(h.view)).queryByRole("button", { name: "Retry" })).toBeNull()
+    expect(await store.read(draftKeyOf(focus))).toMatchObject({ version: 2, text: "const scope = 1\n// 😀 wide\nfragile\n" })
+
+    fireEvent.click(saveButton(h.view))
+    expect(h.fake.saves).toHaveLength(1)
+    h.fake.saves[0]!.answer.resolve({ kind: "saved", revision: "0123456789" })
+    await waitFor(() => expect(h.view.getByText("Saved")).toBeDefined())
+    await waitFor(() => expect(line(h.view)).toBe(""))
+    expect(status(h.view).className).toContain("text-muted")
+    expect(h.reports).toHaveLength(1)
+  })
+
+  test("a refused switch's reason leaves the status line once Retry stores the draft: the line is the draft's word", async () => {
+    const { store, gate } = gatedStore()
+    const h = await refusedSwitch(store)
+
+    gate.refusing = false
+    fireEvent.click(within(status(h.view)).getByRole("button", { name: "Retry" }))
+
+    /* Controls: the recovery itself succeeds — the store holds the buffer,
+       Retry withdraws, the buffer is the same unsaved v2, nothing was
+       opened again. */
+    await waitFor(async () => expect(await store.read(draftKeyOf(focus))).toMatchObject({ version: 2, text: "const scope = 1\n// 😀 wide\nfragile\n" }))
+    await waitFor(() => expect(within(status(h.view)).queryByRole("button", { name: "Retry" })).toBeNull())
+    expect(h.view.getByText("Unsaved · v2")).toBeDefined()
+    expect(editorOf(h.view.container)).toBe(h.editor)
+    expect(h.reports).toHaveLength(3)
+
+    /* The line is the draft's word now: the refusal's reason — "are not
+       stored" — is no longer true. */
+    await waitFor(() => expect(line(h.view)).toBe(KEPT))
+    expect(status(h.view).className).not.toContain("text-red")
+  })
+
+  test("a refused switch's reason leaves the status line once the buffer is saved, and a later conflict is said instead of it", async () => {
+    const { store } = gatedStore()
+    const h = await refusedSwitch(store)
+
+    fireEvent.click(saveButton(h.view))
+    expect(h.fake.saves).toHaveLength(1)
+    expect(h.fake.saves[0]!.input).toEqual({ resource: focus, expectedRevision: "abcdef1234", text: "const scope = 1\n// 😀 wide\nfragile\n" })
+    h.fake.saves[0]!.answer.resolve({ kind: "saved", revision: "0123456789" })
+
+    /* Controls: the save lands — the word is Saved, Save is disabled, the
+       buffer stands, nothing was opened again. */
+    await waitFor(() => expect(h.view.getByText("Saved")).toBeDefined())
+    expect(saveButton(h.view).disabled).toBe(true)
+    expect(h.editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nfragile\n")
+    expect(h.reports).toHaveLength(3)
+
+    /* A clean saved buffer has nothing to say. */
+    await waitFor(() => expect(line(h.view)).toBe(""))
+    expect(status(h.view).className).not.toContain("text-red")
+
+    /* And a conflict after it is said, not masked (open v1 → typed v2 →
+       saved, version kept → typed v3). */
+    type(h.editor, "again\n")
+    await waitFor(() => expect(h.view.getByText("Unsaved · v3")).toBeDefined())
+    fireEvent.click(saveButton(h.view))
+    expect(h.fake.saves).toHaveLength(2)
+    expect(h.fake.saves[1]!.input.expectedRevision).toBe("0123456789")
+    h.fake.saves[1]!.answer.resolve({ kind: "conflict", saved: { revision: "aaaaaaa111", text: "theirs\n" } })
+    await waitFor(() => expect(h.view.getByText("Conflict")).toBeDefined())
+    await waitFor(() => expect(line(h.view)).toContain("The saved file changed under this draft (0123456 → aaaaaaa)"))
+    expect(status(h.view).className).toContain("text-red")
+  })
+})
+
+/* ————— a transport that changes under the buffer ————— */
+
+describe("a transport that changes under the buffer", () => {
+  test("the buffer the store refused, its view and its selection stay; the LSP word follows the new transport; nothing is read again — plain or StrictMode", async () => {
+    for (const strict of [false, true]) {
+      const fake = fakeTransport()
+      const store = refusingStore()
+      const at = (transport: FileEditorTransport) => {
+        const editor = <FileEditor owner="s:w-extract" resource={focus} transport={transport} store={store} />
+        return strict ? <StrictMode>{editor}</StrictMode> : editor
+      }
+      const view = render(at(fake.transport))
+      await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+      const editor = editorOf(view.container)
+      type(editor, "fragile\n")
+      await waitFor(() => expect(view.getByRole("status").textContent).toContain("Draft not stored: Quota exceeded. It lives only in this editor."))
+      select(editor, 6, 21)
+
+      const off = fakeTransport({ lsp: false })
+      view.rerender(at(off.transport))
+      await waitFor(() => expect(view.getByText("LSP off")).toBeDefined())
+      expect(editorOf(view.container)).toBe(editor)
+      expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nfragile\n")
+      expect([editor.state.selection.main.from, editor.state.selection.main.to]).toEqual([6, 21])
+      expect(view.getByText("Unsaved · v2")).toBeDefined()
+      expect(view.getByRole("status").textContent).toContain("Draft not stored: Quota exceeded")
+      expect(fake.loads).toHaveLength(1)
+      expect(off.loads).toHaveLength(0)
+      /* No service: nothing is asked. */
+      startCompletion(editor)
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(fake.completions).toHaveLength(0)
+      expect(view.getByText("LSP off")).toBeDefined()
+
+      /* The service back: the same buffer is what it is asked about. */
+      const on = fakeTransport()
+      view.rerender(at(on.transport))
+      await waitFor(() => expect(view.getByText("LSP on")).toBeDefined())
+      expect(editorOf(view.container)).toBe(editor)
+      startCompletion(editor)
+      await waitFor(() => expect(on.completions).toHaveLength(1))
+      expect(on.completions[0]!.request.text).toBe("const scope = 1\n// 😀 wide\nfragile\n")
+      expect(on.loads).toHaveLength(0)
+      /* Typing goes on; a save goes through the transport that stands now. */
+      type(editor, "more\n")
+      await waitFor(() => expect(view.getByText("Unsaved · v3")).toBeDefined())
+      fireEvent.click(view.getByRole("button", { name: "Save" }))
+      expect(fake.saves).toHaveLength(0)
+      expect(on.saves).toHaveLength(1)
+      expect(on.saves[0]!.input.text).toBe("const scope = 1\n// 😀 wide\nfragile\nmore\n")
+      view.unmount()
+      cleanup()
+    }
+  })
+
+  test("a completion in flight when the transport changes is cancelled, and its late reply lands nowhere", async () => {
+    const fake = fakeTransport()
+    const store = memoryDraftStore()
+    const view = render(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} />)
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    const editor = editorOf(view.container)
+    type(editor, "sc")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    startCompletion(editor)
+    await waitFor(() => expect(fake.completions).toHaveLength(1))
+    expect(view.getByText("LSP…")).toBeDefined()
+
+    const off = fakeTransport({ lsp: false })
+    view.rerender(<FileEditor owner="s:w-extract" resource={focus} transport={off.transport} store={store} />)
+    await waitFor(() => expect(view.getByText("LSP off")).toBeDefined())
+    expect(fake.completions[0]!.signal.aborted).toBe(true)
+    fake.completions[0]!.answer.resolve({ version: 2, items: [{ label: "scope", text: "scope", start: { line: 3, column: 0 }, end: { line: 3, column: 2 } }] })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(currentCompletions(editor.state).map((item) => item.label)).toEqual([])
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nsc")
+    expect(view.getByText("LSP off")).toBeDefined()
+    expect(editorOf(view.container)).toBe(editor)
+  })
+})
+
+/* ————— a read that failed, asked for again ————— */
+
+describe("retry", () => {
+  test("a new retry number opens the same resource again after a failed read and reports the outcome; the same number asks nothing more; a file that is open, clean or dirty, is never reloaded by it", async () => {
+    const fake = fakeTransport()
+    const store = memoryDraftStore()
+    const reports: string[] = []
+    const onOpened = ({ resource, outcome }: { resource: FileEditorResource; outcome: { kind: string } }) => reports.push(`${resource.path}:${outcome.kind}`)
+    const late: FileEditorResource = { ...focus, path: "apps/dashboard/late.ts" }
+    const at = (retry: number) => <FileEditor owner="s:w-extract" resource={late} transport={fake.transport} store={store} onOpened={onOpened} retry={retry} />
+    const view = render(at(0))
+    await waitFor(() => expect(view.getByRole("status").textContent).toBe("Could not open the file: No such file: apps/dashboard/late.ts"))
+    expect(reports).toEqual(["apps/dashboard/late.ts:failed"])
+    expect(fake.loads).toHaveLength(1)
+
+    /* The same number again: nothing more is asked. */
+    view.rerender(at(0))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(fake.loads).toHaveLength(1)
+    expect(reports).toHaveLength(1)
+
+    /* Still unreadable: the retry reads again, fails again, and says so. */
+    view.rerender(at(1))
+    await waitFor(() => expect(reports).toEqual(["apps/dashboard/late.ts:failed", "apps/dashboard/late.ts:failed"]))
+    expect(fake.loads).toHaveLength(2)
+    await waitFor(() => expect(view.getByRole("status").textContent).toBe("Could not open the file: No such file: apps/dashboard/late.ts"))
+
+    /* Readable now: the retry opens it. */
+    fake.files.set(late.path, { revision: "late000001", text: "export const late = true\n" })
+    view.rerender(at(2))
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    await waitFor(() => expect(reports).toHaveLength(3))
+    expect(reports[2]).toBe("apps/dashboard/late.ts:opened")
+    expect(fake.loads).toHaveLength(3)
+    const editor = editorOf(view.container)
+    await waitFor(() => expect(editor.state.doc.toString()).toBe("export const late = true\n"))
+    await waitFor(() => expect(view.getByRole("status").textContent).toBe(""))
+
+    /* Open and clean: another number reloads nothing. */
+    view.rerender(at(3))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(fake.loads).toHaveLength(3)
+    expect(reports).toHaveLength(3)
+
+    /* Open and dirty: neither. */
+    type(editor, "typed\n")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    view.rerender(at(4))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(fake.loads).toHaveLength(3)
+    expect(reports).toHaveLength(3)
+    expect(editorOf(view.container)).toBe(editor)
+    expect(editor.state.doc.toString()).toBe("export const late = true\ntyped\n")
+    expect(view.getByText("Unsaved · v2")).toBeDefined()
+  })
+})
+
+/* ————— a reveal and a find: the caller's explicit requests, once each ————— */
+
+describe("reveal and find", () => {
+  const selection = (editor: EditorView) => [editor.state.selection.main.from, editor.state.selection.main.to]
+
+  test("a reveal selects the range of the file it names once per nonce, never takes focus, waits for that file to be open, and reports a range the file no longer has", async () => {
+    const fake = fakeTransport()
+    const store = memoryDraftStore()
+    const outcomes: Array<{ nonce: number; applied: boolean }> = []
+    const onRevealed = (outcome: { nonce: number; applied: boolean }) => outcomes.push(outcome)
+    const at = (resource: FileEditorResource, range: { start: { line: number; column: number }; end: { line: number; column: number } }, nonce: number) => ({ resource, range, nonce })
+    const view = render(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} onRevealed={onRevealed} />)
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    const editor = editorOf(view.container)
+    const before = document.activeElement
+
+    /* 'scope = 1\n// 😀' — the same range the share test selects by hand. */
+    view.rerender(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} onRevealed={onRevealed} reveal={at(focus, { start: { line: 1, column: 6 }, end: { line: 2, column: 5 } }, 1)} />)
+    await waitFor(() => expect(outcomes).toEqual([{ nonce: 1, applied: true }]))
+    expect(selection(editor)).toEqual([6, 21])
+    expect(document.activeElement).toBe(before)
+    expect(document.activeElement).not.toBe(editor.contentDOM)
+    await waitFor(() => expect(view.getByText(/lines 1–2/)).toBeDefined())
+
+    /* The same nonce again applies nothing more. */
+    view.rerender(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} onRevealed={onRevealed} reveal={at(focus, { start: { line: 1, column: 0 }, end: { line: 1, column: 1 } }, 1)} />)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(outcomes).toHaveLength(1)
+    expect(selection(editor)).toEqual([6, 21])
+
+    /* A reveal naming the other file waits until that file is the one open. */
+    view.rerender(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} onRevealed={onRevealed} reveal={at(other, { start: { line: 1, column: 7 }, end: { line: 1, column: 12 } }, 2)} />)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(outcomes).toHaveLength(1)
+    expect(selection(editor)).toEqual([6, 21])
+    view.rerender(<FileEditor owner="s:w-extract" resource={other} transport={fake.transport} store={store} onRevealed={onRevealed} reveal={at(other, { start: { line: 1, column: 7 }, end: { line: 1, column: 12 } }, 2)} />)
+    await waitFor(() => expect(outcomes).toEqual([{ nonce: 1, applied: true }, { nonce: 2, applied: true }]))
+    const second = editorOf(view.container)
+    expect(second.state.sliceDoc(7, 12)).toBe("const")
+    expect(selection(second)).toEqual([7, 12])
+
+    /* A range the file does not have (it changed since the cue) is reported, not guessed. */
+    view.rerender(<FileEditor owner="s:w-extract" resource={other} transport={fake.transport} store={store} onRevealed={onRevealed} reveal={at(other, { start: { line: 9, column: 0 }, end: { line: 9, column: 4 } }, 3)} />)
+    await waitFor(() => expect(outcomes[2]).toEqual({ nonce: 3, applied: false }))
+    expect(selection(second)).toEqual([7, 12])
+  })
+
+  test("a find selects the next single-line match after the caret, wrapping, and reports 'index of matches'", async () => {
+    const fake = fakeTransport()
+    const store = memoryDraftStore()
+    const found: Array<{ nonce: number; matches: number; index: number }> = []
+    const onFound = (outcome: { nonce: number; matches: number; index: number }) => found.push(outcome)
+    const view = render(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} onFound={onFound} />)
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    const editor = editorOf(view.container)
+    const find = (query: string, nonce: number) =>
+      view.rerender(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} onFound={onFound} find={{ query, nonce }} />)
+
+    find("SCOPE", 1)
+    await waitFor(() => expect(found).toEqual([{ nonce: 1, matches: 1, index: 1 }]))
+    expect(editor.state.sliceDoc(...(selection(editor) as [number, number]))).toBe("scope")
+
+    /* 'e' sits at 10 (scope) and at 25 (wide, after the two-unit emoji). */
+    find("e", 2)
+    await waitFor(() => expect(found[1]).toEqual({ nonce: 2, matches: 2, index: 1 }))
+    expect(selection(editor)).toEqual([10, 11])
+    find("e", 3)
+    await waitFor(() => expect(found[2]).toEqual({ nonce: 3, matches: 2, index: 2 }))
+    expect(selection(editor)).toEqual([25, 26])
+    find("e", 4)
+    await waitFor(() => expect(found[3]).toEqual({ nonce: 4, matches: 2, index: 1 }))
+    expect(selection(editor)).toEqual([10, 11])
+
+    find("nowhere", 5)
+    await waitFor(() => expect(found[4]).toEqual({ nonce: 5, matches: 0, index: 0 }))
+    expect(selection(editor)).toEqual([10, 11])
+    find("", 6)
+    await waitFor(() => expect(found[5]).toEqual({ nonce: 6, matches: 0, index: 0 }))
+  })
+})

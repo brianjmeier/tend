@@ -44,6 +44,28 @@ export {
 export { NavArrows, PageHeader, PaneTab, PaneTabs, SessionHeader, type PaneNav, type TabKind } from "./panes"
 export { INTAKE_WIDTH, Intake, IntakeChoice, IntakeField, IntakeGrid, IntakeInput, IntakeText } from "./intake"
 export { useDismiss } from "./use-dismiss"
+export { FileEditor } from "./file-editor"
+export {
+  createFileEditorController,
+  draftKey,
+  memoryDraftStore,
+  webStorageDraftStore,
+  type CompletionItem,
+  type CompletionReply,
+  type CompletionRequest,
+  type DraftRecord,
+  type DraftStore,
+  type FileEditorController,
+  type FileEditorProvenance,
+  type FileEditorResource,
+  type FileEditorShare,
+  type FileEditorState,
+  type FileEditorTransport,
+  type FilePosition,
+  type FileRange,
+  type SaveOutcome,
+  type SavedFile,
+} from "./file-editor-model"
 export { Composer, OptionCard, Prose, Trace, UserTurn, type TraceKind } from "./chat"
 export {
   Banner,
