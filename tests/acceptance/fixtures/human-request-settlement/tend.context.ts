@@ -129,6 +129,8 @@ export default defineContext<Draw>({
       }),
     },
     result: {
+      // All contexts may reach this action; the stamped requester identity still owns the result.
+      access: "all",
       description: "Recover the requesting agent's durable result for one revision.",
       input: { requestId: "string", version: "number" },
       run: (tend, input: Key, ctx) => transact(tend, (records) => {

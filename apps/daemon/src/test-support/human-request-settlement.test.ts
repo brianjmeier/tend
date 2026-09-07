@@ -19,7 +19,7 @@ afterEach(async () => {
   for (const close of cleanups.splice(0).reverse()) await close()
 })
 
-async function openProof() {
+async function openProof(withDestination = false) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-hr-settlement-")))
   let runtime = createDaemonRuntime()
   const priorStopped = process.env.TEND_HR_SETTLEMENT_STOPPED
@@ -46,12 +46,16 @@ async function openProof() {
     }
   })
   const contextsRoot = join(root, "contexts")
-  const directory = join(contextsRoot, "human-request-settlement")
-  await mkdir(directory, { recursive: true })
-  await copyFile(
-    new URL("../../../../tests/acceptance/fixtures/human-request-settlement/tend.context.ts", import.meta.url),
-    join(directory, "tend.context.ts"),
-  )
+  const installFixture = async (id: string) => {
+    const directory = join(contextsRoot, id)
+    await mkdir(directory, { recursive: true })
+    await copyFile(
+      new URL(`../../../../tests/acceptance/fixtures/${id}/tend.context.ts`, import.meta.url),
+      join(directory, "tend.context.ts"),
+    )
+  }
+  await installFixture("human-request-settlement")
+  if (withDestination) await installFixture("human-request-destination")
   const stateDirectory = join(root, "state")
   const socketPath = join(root, "tend.sock")
   let writer: Awaited<ReturnType<typeof openStateWriter>>
@@ -89,9 +93,9 @@ async function openProof() {
     return { status: response.status, body: await response.json() as unknown }
   }
   const session = (id: string) => writer.current().contexts.flatMap((context) => context.sessions).find((record) => record.id === id)!
-  const spawn = async () => {
+  const spawn = async (contextId = "human-request-settlement") => {
     const result = await rpc("sessions.spawn", {
-      contextId: "human-request-settlement", displayName: "Requesting agent", launch: { executable: "fixture" },
+      contextId, displayName: "Requesting agent", launch: { executable: "fixture" },
     })
     expect(result.status).toBe(200)
     const { id } = result.body as { id: string }
@@ -127,6 +131,12 @@ async function openProof() {
     } finally { await reader.cancel() }
   }
   return { spawn, snapshot, store,
+    move: async (id: string, contextId: string) => { expect((await rpc("sessions.move", { id, contextId })).status).toBe(200) },
+    tools: async (token: string) => {
+      const result = await rpc("tools", {}, token)
+      expect(result.status).toBe(200)
+      return (result.body as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)
+    },
     alive: (id: string) => session(id).alive,
     stopTerminal: async (id: string) => {
       await writeFile(stopped, JSON.stringify([session(id).terminalSessionId]))
@@ -146,6 +156,40 @@ const request = { requestId: "request-1", version: 1, question: "Which channel?"
 const pending = { requestId: request.requestId, version: 1, status: "pending" }
 
 describe("authored human request settlement", () => {
+  test("a moved requester can recover its result across contexts without granting other agents ownership", async () => {
+    const world = await openProof(true)
+    const owner = await world.spawn()
+    const stranger = await world.spawn("human-request-destination")
+    const key = { requestId: request.requestId, version: 1 }
+    expect(await world.act("request", request, owner.token)).toEqual({ status: 200, body: pending })
+    await world.move(owner.id, "human-request-destination")
+    const contexts = (await world.snapshot()).contexts
+    expect(contexts.filter((context) => context.sessions.some((session) => session.id === owner.id)).map((context) => context.id)).toEqual(["human-request-destination"])
+    expect(await world.act("result", key, owner.token)).toEqual({ status: 200, body: pending })
+    const names = await world.tools(owner.token)
+    expect(names).toContain("actions.human-request-settlement.result")
+    for (const name of ["request", "withdraw", "reply"]) expect(names).not.toContain(`actions.human-request-settlement.${name}`)
+
+    // Visibility permits reaching the action; stamped identity still owns its result.
+    expect(await world.act("result", key, stranger.token)).toEqual({
+      status: 400, body: { error: { message: "Only the requesting agent owns this request." } },
+    })
+    const reply = { ...key, response: "Keep this after the move" }
+    for (const [name, input] of [["request", request], ["withdraw", key]] as const) {
+      expect(await world.act(name, input, owner.token)).toEqual({
+        status: 400, body: { error: { message: "The Tend session credential cannot reach that procedure." } },
+      })
+    }
+    const accepted = { ...pending, status: "answered", response: reply.response }
+    expect(await world.act("reply", reply, owner.token)).toEqual({
+      status: 400, body: { error: { message: `The action "reply" is the user's; the Tend session credential cannot reach it.` } },
+    })
+    expect(await world.act("reply", reply)).toEqual({ status: 200, body: accepted })
+    expect(await world.act("result", { ...key, invocationId: "moved-result" }, owner.token)).toEqual({ status: 200, body: accepted })
+    expect(await world.act("reply", { ...reply, invocationId: "after-move-retry" })).toEqual({ status: 200, body: accepted })
+    expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([expect.objectContaining({ ...accepted, requesterId: owner.id })])
+  })
+
   test("a reply accepted while its worker is stopped is recovered after revival rotates its credential", async () => {
     const world = await openProof()
     const owner = await world.spawn()
