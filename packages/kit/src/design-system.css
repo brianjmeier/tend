@@ -186,59 +186,119 @@
       opacity: 0.35;
     }
   }
-  /* The busy clock (kit ClockBusy): only the HANDS move — the minute hand
-     sweeps, the hour hand crawls; `motion-safe:` keeps them still under
-     reduced motion. */
-  --animate-clock-minute: tend-clock-minute 4s linear infinite;
-  @keyframes tend-clock-minute {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-  --animate-clock-hour: tend-clock-hour 48s linear infinite;
-  @keyframes tend-clock-hour {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-  /* The leaf loader (kit Loader): an irregular rock about the stem with a
-     little sideways drift — the uneven keyframes are what make it a leaf —
-     under a second, slower drift, so the two periods never read as a
-     spinner. Reduced motion: the leaf breathes. */
-  --animate-leaf-sway: tend-leaf-sway 2.8s ease-in-out infinite;
-  @keyframes tend-leaf-sway {
+  /* The wind-blown leaf (kit Loader; packages/kit/motion/leaf-loader.ts is
+     the editable source and loader.test.tsx holds this block equal to it).
+     Three cycles that never phase-lock: the stem's gust (5.2 s — one large
+     gust, one small, rests between), the blade's bend three frames behind
+     it, and a 9 s drift of the whole leaf. Reduced motion: the leaf
+     breathes in place. Anchors: stem 25% 90%, blade 20% 100%. */
+  --animate-leaf-gust: tend-leaf-gust 5.2s infinite;
+  @keyframes tend-leaf-gust {
     0% {
-      transform: rotate(-12deg) translateX(0);
+      transform: rotate(-4deg);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
     }
-    30% {
-      transform: rotate(8deg) translateX(1.5px);
+    8.97% {
+      transform: rotate(14deg);
+      animation-timing-function: cubic-bezier(0.7, 0, 0.8, 1);
+    }
+    16.03% {
+      transform: rotate(-7deg);
+      animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+    }
+    23.08% {
+      transform: rotate(3deg);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    30.13% {
+      transform: rotate(-4deg);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.4, 1);
+    }
+    44.23% {
+      transform: rotate(-3deg);
+      animation-timing-function: linear;
     }
     50% {
-      transform: rotate(-3deg) translateX(0.5px);
+      transform: rotate(-5deg);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
     }
-    72% {
-      transform: rotate(11deg) translateX(2px);
+    60.26% {
+      transform: rotate(8deg);
+      animation-timing-function: cubic-bezier(0.7, 0, 0.67, 1);
+    }
+    67.95% {
+      transform: rotate(-3deg);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    76.28% {
+      transform: rotate(1deg);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    83.97% {
+      transform: rotate(-4deg);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.4, 1);
     }
     100% {
-      transform: rotate(-12deg) translateX(0);
+      transform: rotate(-4deg);
     }
   }
-  --animate-leaf-drift: tend-leaf-drift 7.3s ease-in-out infinite;
+  --animate-leaf-bend: tend-leaf-bend 5.2s infinite;
+  @keyframes tend-leaf-bend {
+    0% {
+      transform: skewX(0deg) scaleX(1);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    10.9% {
+      transform: skewX(-7deg) scaleX(0.96);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    17.95% {
+      transform: skewX(3deg) scaleX(1);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    25% {
+      transform: skewX(-1deg) scaleX(0.997);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    32.05% {
+      transform: skewX(0deg) scaleX(0.994);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    62.18% {
+      transform: skewX(-4deg) scaleX(0.98);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    69.87% {
+      transform: skewX(1deg) scaleX(1);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    100% {
+      transform: skewX(0deg) scaleX(1);
+    }
+  }
+  --animate-leaf-drift: tend-leaf-drift 9s infinite;
   @keyframes tend-leaf-drift {
     0% {
-      transform: translate(0, 0);
+      transform: translate(0px, 0px);
+      animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
     }
-    37% {
-      transform: translate(1.5px, -1px);
+    28.15% {
+      transform: translate(1.6px, -0.8px);
+      animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
     }
-    63% {
-      transform: translate(-1px, 1px);
+    54.81% {
+      transform: translate(-0.6px, 0.5px);
+      animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    }
+    77.78% {
+      transform: translate(1px, 0.2px);
+      animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
     }
     100% {
-      transform: translate(0, 0);
+      transform: translate(0px, 0px);
     }
   }
-  --animate-leaf-breathe: tend-leaf-breathe 2.4s ease-in-out infinite alternate;
+  --animate-leaf-breathe: tend-leaf-breathe 3.6s ease-in-out infinite alternate;
   @keyframes tend-leaf-breathe {
     to {
       opacity: 0.35;

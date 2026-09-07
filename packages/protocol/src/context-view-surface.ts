@@ -199,6 +199,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "S2_RADII",
     "S2_TYPE",
     "STATE_WORD",
+    "Segmented",
     "SessionHeader",
     "SidebarRow",
     "SidebarSection",

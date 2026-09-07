@@ -1,3 +1,6 @@
+import { useState } from "react"
+import { Segmented } from "./primitives"
+import { LOADER_SIZES } from "./loader"
 /**
  * The kit, tested the way a screen meets it: render a piece, press it,
  * read what it says. Behaviour and the state language — never a snapshot.
@@ -87,6 +90,107 @@ describe("presses", () => {
     expect(presses).toBe(1)
     expect(button.getAttribute("title")).toBe("Nothing to watch")
   })
+
+  test("a busy press keeps its word, says aria-busy, and reserves the S leaf's footprint in the icon's slot from the first frame (TDA-28, Loaders rows 09/12)", async () => {
+    const view = render(<Press busy>Watch…</Press>)
+    const button = view.getByRole("button", { name: "Watch…" })
+    expect(button.getAttribute("aria-busy")).toBe("true")
+    /* Not disabled by the leaf — that is the caller's truth. */
+    expect((button as HTMLButtonElement).disabled).toBe(false)
+    /* The slot is held at the S leaf's box, pulled 3px into the press each
+       side so it takes the icon's 14px, before the leaf shows… */
+    const held = button.firstElementChild as HTMLElement
+    expect(held.getAttribute("data-held-slot")).toBe("")
+    expect(held.className).toContain("-mx-[3px]")
+    expect((held.firstElementChild as HTMLElement).style.width).toBe(`${LOADER_SIZES.sm.box}px`)
+    /* …and the S leaf that then appears wears the same footprint, so the
+       word never moves; the press stays 28px, the box is 20. */
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    const leaf = button.querySelector("[data-loader]") as HTMLElement
+    expect(leaf.getAttribute("data-loader")).toBe("sm")
+    expect(leaf.className).toContain("-mx-[3px]")
+    expect(LOADER_SIZES.sm.box).toBeLessThan(28)
+    view.rerender(<Press>Watch</Press>)
+    expect(view.getByRole("button", { name: "Watch" }).getAttribute("aria-busy")).toBeNull()
+  })
+
+  test("a segmented choice is a radio group: the chosen option is checked and washed, the others are quiet words (TDA-40)", () => {
+    const chosen: string[] = []
+    const view = render(
+      <Segmented label="Filter" value="all" options={[{ value: "needs", label: "Needs you" }, { value: "all", label: "All" }]} onChange={(value) => chosen.push(value)} />,
+    )
+    expect(view.getByRole("radiogroup", { name: "Filter" })).toBeDefined()
+    const all = view.getByRole("radio", { name: "All" })
+    const needs = view.getByRole("radio", { name: "Needs you" })
+    expect(all.getAttribute("aria-checked")).toBe("true")
+    expect(all.className).toContain("bg-selected")
+    expect(needs.className).not.toMatch(/border-line|shadow-card/)
+    expect(all.className).not.toMatch(/border-line|shadow-card/)
+    fireEvent.click(needs)
+    expect(chosen).toEqual(["needs"])
+  })
+
+  test("a segmented choice's arrows move the choice and the focus together, so Space confirms the new option; Tab leaves from it", () => {
+    function Appearance() {
+      const [value, setValue] = useState<"light" | "dark" | "system">("light")
+      return <Segmented label="Appearance" value={value} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "System" }]} onChange={setValue} />
+    }
+    const view = render(<Appearance />)
+    const light = view.getByRole("radio", { name: "Light" })
+    light.focus()
+    expect(document.activeElement).toBe(light)
+    fireEvent.keyDown(light, { key: "ArrowRight" })
+    const dark = view.getByRole("radio", { name: "Dark" })
+    expect(dark.getAttribute("aria-checked")).toBe("true")
+    expect(document.activeElement).toBe(dark)
+    /* Roving tabIndex follows the choice: only Dark is in the Tab order. */
+    expect(dark.getAttribute("tabindex")).toBe("0")
+    expect(light.getAttribute("tabindex")).toBe("-1")
+    /* Space on the focused option activates it — the button's click — and
+       confirms Dark, not the Light the finger left. */
+    fireEvent.click(document.activeElement as HTMLElement)
+    expect(view.getByRole("radio", { name: "Light" }).getAttribute("aria-checked")).toBe("false")
+    /* Left from the first wraps to the last, focus with it. */
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowLeft" })
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowLeft" })
+    const system = view.getByRole("radio", { name: "System" })
+    expect(system.getAttribute("aria-checked")).toBe("true")
+    expect(document.activeElement).toBe(system)
+    /* Tab is not the group's key: it leaves from wherever focus stands. */
+    fireEvent.keyDown(system, { key: "Tab" })
+    expect(system.getAttribute("aria-checked")).toBe("true")
+  })
+
+  test("every radio-group arrow moves a segmented choice: Right and Down advance, Left and Up retreat, each wrapping at the ends, choice and focus together, the key's default prevented", () => {
+    type Look = "light" | "dark" | "system"
+    function Appearance() {
+      const [value, setValue] = useState<Look>("dark")
+      return <Segmented label="Appearance" value={value} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "System" }]} onChange={setValue} />
+    }
+    /* From the middle to its neighbour, then off that end to the other. */
+    const arrows = [
+      { key: "ArrowRight", adjacent: "System", wrapped: "Light" },
+      { key: "ArrowDown", adjacent: "System", wrapped: "Light" },
+      { key: "ArrowLeft", adjacent: "Light", wrapped: "System" },
+      { key: "ArrowUp", adjacent: "Light", wrapped: "System" },
+    ] as const
+    for (const { key, adjacent, wrapped } of arrows) {
+      const view = render(<Appearance />)
+      view.getByRole("radio", { name: "Dark" }).focus()
+      for (const name of [adjacent, wrapped]) {
+        /* fireEvent reports false when the handler prevented the default. */
+        expect(fireEvent.keyDown(document.activeElement as HTMLElement, { key })).toBe(false)
+        const radio = view.getByRole("radio", { name })
+        expect(radio.getAttribute("aria-checked")).toBe("true")
+        expect(document.activeElement).toBe(radio)
+        /* The chosen option alone is checked and alone in the Tab order. */
+        expect(view.getAllByRole("radio", { checked: true })).toEqual([radio])
+        expect(view.getAllByRole("radio").filter((each) => each.getAttribute("tabindex") === "0")).toEqual([radio])
+      }
+      view.unmount()
+    }
+  })
+
 
   test("an icon button speaks its label and its active state", () => {
     const view = render(<IconButton name="plus" label="New tab" active />)

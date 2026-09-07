@@ -94,6 +94,17 @@ const TABLET: Screen = { kind: "tablet", compact: true }
 const DESKTOP: Screen = { kind: "desktop", compact: false }
 const DESKTOP_COMPACT: Screen = { kind: "desktop", compact: true }
 
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)"
+
+/** The person asked for less motion — read off the same cached list the
+ *  screen keys use, so a test that swaps `window.matchMedia` is honoured
+ *  here too. */
+export const reducedMotionIsRequested = (): boolean => mediaQuery(REDUCED_MOTION_QUERY)?.matches === true
+
+/** Hear the preference change — one listener on the one cached list per
+ *  subscriber, removed by the returned function. */
+export const subscribeReducedMotion = subscribeTo(REDUCED_MOTION_QUERY)
+
 export const readScreen = (): Screen => {
   const matches = (query: string): boolean => mediaQuery(query)?.matches === true
   if (matches(PHONE_QUERY)) return PHONE

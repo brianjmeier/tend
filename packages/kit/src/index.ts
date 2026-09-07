@@ -18,6 +18,7 @@ export {
   Kbd,
   STATE_WORD,
   Press,
+  Segmented,
   StateDot,
   StateWord,
   type ChipTone,
