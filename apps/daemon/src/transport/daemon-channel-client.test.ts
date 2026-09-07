@@ -12,6 +12,7 @@ import {
    moved, and every stream then read as skew. */
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { MachineUnavailable } from "../machines/machine-failures"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
 
 const encodeNdjson = (lines: readonly unknown[]) =>
   new TextEncoder().encode(
@@ -30,6 +31,276 @@ const envelope = (sequence: number, body: Record<string, unknown>) => ({
   sequence,
   ...body,
 })
+
+const forwardedConversation = (
+  fetch: NonNullable<Parameters<typeof createDaemonChannelClient>[0]["fetch"]>,
+  options: Pick<Parameters<typeof createDaemonChannelClient>[0], "transportFailure" | "requestTimeoutMs"> = {},
+) => {
+  const runtime = createDaemonRuntime()
+  const owner = runtime.scope("services")
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/owned-conversation.sock", machineId: "brian@dev.internal", fetch, ...options,
+  })
+  return { runtime, owner, client }
+}
+
+test("forwarded conversation cancellation joins the actual reader and releases its lock", async () => {
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let cancellations = 0
+  const body = new ReadableStream<Uint8Array>({
+    async cancel() { cancellations++; entered.resolve(); await release.promise },
+  })
+  const { runtime, owner, client } = forwardedConversation(async () => new Response(body, {
+    headers: { "content-type": "application/x-ndjson" },
+  }))
+  const stream = await client.openConversationStream("remote", owner)
+  let finished = false
+  const cancelling = stream.cancel().then(() => { finished = true })
+  try {
+    await entered.promise
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(finished).toBe(false)
+    expect(body.locked).toBe(true)
+    release.resolve()
+    await cancelling
+    expect(cancellations).toBe(1)
+    expect(body.locked).toBe(false)
+    expect(owner.activeChildren).toBe(0)
+  } finally {
+    release.resolve()
+    await cancelling
+    await runtime.dispose()
+  }
+})
+
+test("forwarded conversation root shutdown joins an idle reader without an explicit consumer cancel", async () => {
+  const release = Promise.withResolvers<void>()
+  let cancellations = 0
+  const body = new ReadableStream<Uint8Array>({
+    async cancel() { cancellations++; await release.promise },
+  })
+  const { runtime, owner, client } = forwardedConversation(async () => new Response(body, {
+    headers: { "content-type": "application/x-ndjson" },
+  }))
+  const stream = await client.openConversationStream("remote", owner)
+  const reader = stream.getReader()
+  const reading = reader.read()
+  let finished = false
+  const disposing = runtime.dispose().then(() => { finished = true })
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(cancellations).toBe(1)
+    expect(finished).toBe(false)
+    release.resolve()
+    await disposing
+    expect(await reading).toEqual({ value: undefined, done: true })
+    expect(body.locked).toBe(false)
+    expect(owner.activeChildren).toBe(0)
+  } finally {
+    release.resolve()
+    await reader.cancel()
+    await reading
+    reader.releaseLock()
+    await disposing
+  }
+})
+
+for (const invalid of ["status", "content type"] as const) {
+  test(`forwarded conversation invalid ${invalid} joins its response body before refusing`, async () => {
+    const release = Promise.withResolvers<void>()
+    let cancellations = 0
+    const body = new ReadableStream<Uint8Array>({
+      async cancel() { cancellations++; await release.promise },
+    })
+    const { runtime, owner, client } = forwardedConversation(async () => new Response(body, {
+      status: invalid === "status" ? 403 : 200,
+      headers: { "content-type": invalid === "content type" ? "application/json" : "application/x-ndjson" },
+    }))
+    let finished = false
+    const opening = client.openConversationStream("remote", owner)
+      .catch((error: unknown) => error).finally(() => { finished = true })
+    try {
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(cancellations).toBe(1)
+      expect(finished).toBe(false)
+      release.resolve()
+      expect(await opening).toBeInstanceOf(MachineUnavailable)
+      expect(body.locked).toBe(false)
+      expect(owner.activeChildren).toBe(0)
+    } finally {
+      release.resolve()
+      await opening
+      if (!body.locked) await body.cancel()
+      await runtime.dispose()
+    }
+  })
+}
+
+test("forwarded conversation EOF preserves opaque bytes and releases its reader", async () => {
+  const chunks = [new Uint8Array([0, 27, 255]), new TextEncoder().encode('{"uninterpreted":"λ"}\n')]
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) { chunks.forEach(chunk => controller.enqueue(chunk)); controller.close() },
+  })
+  const { runtime, owner, client } = forwardedConversation(async () => new Response(body, {
+    headers: { "content-type": "application/x-ndjson" },
+  }))
+  try {
+    const stream = await client.openConversationStream("remote", owner)
+    expect([...new Uint8Array(await new Response(stream).arrayBuffer())]).toEqual(chunks.flatMap(chunk => [...chunk]))
+    expect(body.locked).toBe(false)
+    expect(owner.activeChildren).toBe(0)
+  } finally { await runtime.dispose() }
+})
+
+test("forwarded conversation shutdown aborts header acquisition and joins a late response", async () => {
+  const late = Promise.withResolvers<Response>()
+  const release = Promise.withResolvers<void>()
+  let signal: AbortSignal | undefined
+  let cancellations = 0
+  const body = new ReadableStream<Uint8Array>({
+    async cancel() { cancellations++; await release.promise },
+  })
+  const response = new Response(body, { headers: { "content-type": "application/x-ndjson" } })
+  const { runtime, owner, client } = forwardedConversation(async (_url, init) => {
+    signal = init.signal ?? undefined
+    return late.promise
+  })
+  let opened = false
+  const opening = client.openConversationStream("remote", owner).then(
+    stream => ({ stream }), error => ({ error }),
+  ).finally(() => { opened = true })
+  let disposed = false
+  const disposing = runtime.dispose().then(() => { disposed = true })
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(signal?.aborted).toBe(true)
+    expect(disposed).toBe(false)
+    late.resolve(response)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(cancellations).toBe(1)
+    expect(opened).toBe(false)
+    expect(disposed).toBe(false)
+    release.resolve()
+    const outcome = await opening
+    expect("error" in outcome && outcome.error).toBeInstanceOf(MachineUnavailable)
+    await disposing
+    expect(body.locked).toBe(false)
+    expect(owner.activeChildren).toBe(0)
+  } finally {
+    late.resolve(response)
+    release.resolve()
+    const outcome = await opening
+    if ("stream" in outcome) await outcome.stream.cancel()
+    await disposing
+  }
+})
+
+for (const failed of [new Error("upstream cancellation could not finish"), undefined]) {
+  test(`forwarded conversation cancellation failure${failed === undefined ? " with undefined" : ""} rejects every owner and still unlocks the reader`, async () => {
+    let cancellations = 0
+    const body = new ReadableStream<Uint8Array>({ cancel() { cancellations++; throw failed } })
+    const { runtime, owner, client } = forwardedConversation(async () => new Response(body, {
+      headers: { "content-type": "application/x-ndjson" },
+    }))
+    const stream = await client.openConversationStream("remote", owner)
+    try {
+      await expect(stream.cancel()).rejects.toBe(failed)
+      expect(body.locked).toBe(false)
+      await expect(owner.close()).rejects.toBe(failed)
+      await expect(runtime.dispose()).rejects.toThrow("Daemon cleanup did not finish cleanly")
+      expect(cancellations).toBe(1)
+    } finally { await Promise.allSettled([stream.cancel(), owner.close(), runtime.dispose()]) }
+  })
+}
+
+test("forwarded conversation source failure retires the captured transport generation and unlocks", async () => {
+  let source!: ReadableStreamDefaultController<Uint8Array>
+  const body = new ReadableStream<Uint8Array>({ start(controller) { source = controller } })
+  let generation = 7
+  const reports: number[] = []
+  const { runtime, owner, client } = forwardedConversation(async () => new Response(body, {
+    headers: { "content-type": "application/x-ndjson" },
+  }), { transportFailure: { snapshot: () => generation, report: value => { reports.push(value) } } })
+  const stream = await client.openConversationStream("remote", owner)
+  const reader = stream.getReader()
+  try {
+    const reading = reader.read()
+    generation = 8
+    source.error(new Error("the old transport failed"))
+    expect(await reading).toEqual({ value: undefined, done: true })
+    expect(reports).toEqual([7])
+    expect(body.locked).toBe(false)
+    expect(owner.activeChildren).toBe(0)
+  } finally {
+    reader.releaseLock()
+    await runtime.dispose()
+  }
+})
+
+test("forwarded conversation root cancellation does not diagnose its shared read abort as transport failure", async () => {
+  let signal: AbortSignal | undefined
+  let source!: ReadableStreamDefaultController<Uint8Array>
+  const body = new ReadableStream<Uint8Array>({ start(controller) { source = controller } })
+  const reports: number[] = []
+  const { runtime, owner, client } = forwardedConversation(async (_url, init) => {
+    signal = init.signal ?? undefined
+    signal?.addEventListener("abort", () => source.error(new DOMException("read aborted", "AbortError")), { once: true })
+    return new Response(body, { headers: { "content-type": "application/x-ndjson" } })
+  }, { transportFailure: { snapshot: () => 7, report: value => { reports.push(value) } } })
+  const stream = await client.openConversationStream("remote", owner)
+  const reader = stream.getReader()
+  const reading = reader.read()
+  try {
+    await runtime.dispose()
+    expect(signal?.aborted).toBe(true)
+    expect(await reading).toEqual({ value: undefined, done: true })
+    expect(body.locked).toBe(false)
+    expect(reports).toEqual([])
+  } finally {
+    await reader.cancel()
+    await reading
+    reader.releaseLock()
+    await runtime.dispose()
+  }
+})
+
+test("forwarded conversation repeated cancellation leaves no reader locks or child registrations", async () => {
+  const bodies: ReadableStream<Uint8Array>[] = []
+  let cancellations = 0
+  const { runtime, owner, client } = forwardedConversation(async () => {
+    const body = new ReadableStream<Uint8Array>({ cancel() { cancellations++ } })
+    bodies.push(body)
+    return new Response(body, { headers: { "content-type": "application/x-ndjson" } })
+  })
+  try {
+    for (let index = 0; index < 40; index++) {
+      await (await client.openConversationStream("remote", owner)).cancel()
+    }
+    expect(cancellations).toBe(40)
+    expect(bodies.every(body => !body.locked)).toBe(true)
+    expect(owner.activeChildren).toBe(0)
+  } finally { await runtime.dispose() }
+})
+
+test("forwarded conversation header acquisition retains the five-second abort budget", async () => {
+  let signal: AbortSignal | undefined
+  const reports: number[] = []
+  const { runtime, owner, client } = forwardedConversation(async (_url, init) => {
+    signal = init.signal ?? undefined
+    return new Promise<Response>((_resolve, reject) => {
+      signal?.addEventListener("abort", () => reject(signal?.reason), { once: true })
+    })
+  }, { transportFailure: { snapshot: () => 7, report: value => { reports.push(value) } } })
+  try {
+    const started = performance.now()
+    await expect(client.openConversationStream("remote", owner)).rejects.toBeInstanceOf(MachineUnavailable)
+    expect(performance.now() - started).toBeGreaterThanOrEqual(4_900)
+    expect(signal?.aborted).toBe(true)
+    expect(reports).toEqual([7])
+    expect(owner.activeChildren).toBe(0)
+  } finally { await runtime.dispose() }
+}, 10_000)
 
 test("RPC and immutable views ride the one tunneled Unix socket", async () => {
   const calls: Array<{ url: string; init: RequestInit & { unix: string } }> = []
@@ -267,21 +538,11 @@ test("RPC and view body-read failures retire the exact transport generation", as
     },
     fetch: async (url) => {
       const view = String(url).includes("/v1/views/")
-      const response = new Response(view ? "view" : "{}", {
-        headers: {
-          "content-type": view ? "text/javascript" : "application/json",
-        },
+      return new Response(new ReadableStream<Uint8Array>({
+        pull(controller) { controller.error(new Error(`forward reset during ${view ? "view" : "RPC"} body`)) },
+      }), {
+        headers: { "content-type": view ? "text/javascript" : "application/json" },
       })
-      if (view) {
-        response.text = async () => {
-          throw new Error("forward reset during view body")
-        }
-      } else {
-        response.text = async () => {
-          throw new Error("forward reset during RPC body")
-        }
-      }
-      return response
     },
   })
 
@@ -307,15 +568,9 @@ test("caller cancellation during an RPC body read does not retire the transport"
       },
     },
     fetch: async (_url, init) => {
-      const response = Response.json({})
-      response.text = async () => {
-        bodyStarted()
-        await new Promise<void>((resolve) =>
-          init.signal?.addEventListener("abort", () => resolve(), { once: true }),
-        )
-        throw new DOMException("aborted", "AbortError")
-      }
-      return response
+      return new Response(new ReadableStream<Uint8Array>({
+        pull() { bodyStarted() },
+      }), { headers: { "content-type": "application/json" } })
     },
   })
 
@@ -688,6 +943,7 @@ test("a refused remote stream cancels its response body", async () => {
     }),
   ).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
   expect(cancelled).toBe(true)
+  expect(body.locked).toBe(false)
 })
 
 test("a refused remote stream stays owned until response cancellation settles", async () => {
@@ -888,4 +1144,34 @@ test("publication reads bound streamed source bytes and keep the owner secret ou
   expect(canceled).toBe(true)
   await expect(client.rpc("contexts.load", {}, { publicationCredential: credential, maximumResponseBytes: 32 })).rejects.toThrow()
   expect(calls).toBe(1)
+})
+
+
+for (const method of ["rpc", "view", "snapshots"] as const) {
+  test(`${method} disposes a response refused at its headers`, async () => {
+    let cancelled = false
+    const body = new ReadableStream<Uint8Array>({ cancel() { cancelled = true } })
+    const client = createDaemonChannelClient({ socketPath: "/tmp/header-refusal.sock", machineId: "remote", fetch: async () => new Response(body, { status: 503, headers: { "content-type": "text/plain" } }) })
+    const result = method === "rpc" ? client.rpc("tools", {}) : method === "view" ? client.view("ctx", "fingerprint") : client.readSnapshots({ onOpen() {}, onSnapshot() {}, onClosed() {} })
+    await expect(result).rejects.toThrow()
+    const ownedCancellation = cancelled
+    if (!body.locked) await body.cancel()
+    expect(ownedCancellation).toBe(true)
+    expect(body.locked).toBe(false)
+  })
+}
+
+test("a unary deadline cancels and unlocks an accepted body that ignores the fetch signal", async () => {
+  let cancelled = false
+  let controller!: ReadableStreamDefaultController<Uint8Array>
+  const body = new ReadableStream<Uint8Array>({ start(value) { controller = value; value.enqueue(new TextEncoder().encode('{"held":')) }, cancel() { cancelled = true } })
+  const client = createDaemonChannelClient({ socketPath: "/tmp/held-unary.sock", machineId: "remote", requestTimeoutMs: 5, fetch: async () => new Response(body, { headers: { "content-type": "application/json" } }) })
+  const reading = client.rpc("tools", {}).catch(error => error)
+  await Bun.sleep(20)
+  const cancelledByDeadline = cancelled
+  if (!cancelled) controller.close()
+  const result = await reading
+  expect(result).toBeInstanceOf(Error)
+  expect(cancelledByDeadline).toBe(true)
+  expect(body.locked).toBe(false)
 })

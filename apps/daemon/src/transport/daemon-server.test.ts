@@ -5,7 +5,7 @@ beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
 import { afterEach, describe, expect, test, spyOn } from "bun:test"
 import { createHash } from "node:crypto"
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises"
 import { createConnection } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -32,6 +32,7 @@ import {
 import type { SnapshotSource } from "../state/snapshot-merge"
 import type { Terminal } from "../../../../packages/tend/src/index"
 import { encodeForwardedAgent } from "./daemon-forwarded-agent"
+import { createDaemonChannelClient } from "./daemon-channel-client"
 
 const running: Array<{
   server: DaemonServer
@@ -60,12 +61,13 @@ const startTestDaemon = async (
     Parameters<typeof startDaemonServer>[0],
     "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "keepaliveMs"
   > = {},
+  testRuntime = runtime,
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-daemon-"))
   const socketPath = join(directory, "tend.sock")
-  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const writer = await openStateWriter({ scope: testRuntime.scope("writer"), stateDirectory: directory })
   const server = await startDaemonServer({
-    scope: runtime.scope("services"),
+    scope: testRuntime.scope("services"),
     socketPath,
     writer,
     procedures,
@@ -1765,7 +1767,10 @@ describe("when the answer cannot be stored", () => {
   })
 
   test("a retained reload commits its exact receipt with the activated pair across replacement and pruning", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-daemon-reload-atomic-"))
+    // Bun must resolve successive generated modules through one canonical path.
+    const root = await realpath(
+      await mkdtemp(join(tmpdir(), "tend-daemon-reload-atomic-")),
+    )
     const contextsRoot = join(root, "contexts")
     const stateDirectory = join(root, "state")
     const socketPath = join(root, "tend.sock")
@@ -2157,6 +2162,94 @@ const proxyResponse = (server: DaemonServer) => {
     { deviceId: "test-phone", name: "Test" })
 }
 
+test("forwarded conversation server stop joins the remote reader and releases its lock", async () => {
+  const release = Promise.withResolvers<void>()
+  let cancellations = 0
+  const source = new ReadableStream<Uint8Array>({
+    async cancel() { cancellations++; await release.promise },
+  })
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/forwarded-conversation.sock",
+    machineId: "brian@dev.internal",
+    fetch: async () => new Response(source, {
+      headers: { "content-type": "application/x-ndjson" },
+    }),
+  })
+  const { server } = await startTestDaemon({}, undefined, {}, undefined, {
+    conversationStreamProxy: (sessionId, scope) => client.openConversationStream(sessionId, scope),
+  })
+  const reader = (await proxyResponse(server)).body!.getReader()
+  const reading = reader.read()
+  let finished = false
+  const stopping = server.stop().then(() => { finished = true })
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(cancellations).toBe(1)
+    expect(finished).toBe(false)
+    expect(source.locked).toBe(true)
+    release.resolve()
+    await stopping
+    await expect(reading).resolves.toEqual({ value: undefined, done: true })
+    expect(source.locked).toBe(false)
+  } finally {
+    release.resolve()
+    await stopping
+    await reader.cancel()
+    await reading
+    reader.releaseLock()
+  }
+})
+
+test("forwarded conversation server stop aborts pending headers and joins the late body", async () => {
+  const entered = Promise.withResolvers<void>()
+  const headers = Promise.withResolvers<Response>()
+  const release = Promise.withResolvers<void>()
+  let signal!: AbortSignal
+  let cancellations = 0
+  const source = new ReadableStream<Uint8Array>({
+    async cancel() { cancellations++; await release.promise },
+  })
+  const remoteResponse = new Response(source, {
+    headers: { "content-type": "application/x-ndjson" },
+  })
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/forwarded-conversation.sock",
+    machineId: "brian@dev.internal",
+    fetch: async (_url, init) => {
+      signal = init!.signal!
+      entered.resolve()
+      return headers.promise
+    },
+  })
+  const { server } = await startTestDaemon({}, undefined, {}, undefined, {
+    conversationStreamProxy: (sessionId, scope) => client.openConversationStream(sessionId, scope),
+  })
+  let published = false
+  const response = proxyResponse(server).then(value => { published = true; return value })
+  await entered.promise
+  let finished = false
+  const stopping = server.stop().then(() => { finished = true })
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(signal.aborted).toBe(true)
+    expect(finished).toBe(false)
+    headers.resolve(remoteResponse)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(cancellations).toBe(1)
+    expect(published).toBe(false)
+    expect(finished).toBe(false)
+    release.resolve()
+    await stopping
+    expect((await response).status).toBe(500)
+    expect(source.locked).toBe(false)
+  } finally {
+    headers.resolve(remoteResponse)
+    release.resolve()
+    await stopping
+    await response
+  }
+})
+
 test("cancelling a kept-alive stream clears its timer immediately and joins the source reader", async () => {
   const heartbeat = observeHeartbeats()
   const release = Promise.withResolvers<void>()
@@ -2327,6 +2420,7 @@ test("a kept-alive source finishing normally keeps its final bytes and releases 
 
 test("a rejecting stream cancellation cannot skip another admitted stream drain", async () => {
   const heartbeat = observeHeartbeats()
+  const failingRuntime = createDaemonRuntime()
   const release = Promise.withResolvers<void>()
   const failure = new Error("proxy cancel failed")
   let secondCancelled = false
@@ -2339,7 +2433,7 @@ test("a rejecting stream cancellation cannot skip another admitted stream drain"
   let next = 0
   const { server, writer } = await startTestDaemon({}, undefined, {}, undefined, {
     conversationStreamProxy: async () => sources[next++]!,
-  })
+  }, failingRuntime)
   const first = (await proxyResponse(server)).body!.getReader()
   const second = (await proxyResponse(server)).body!.getReader()
   try {
@@ -2356,7 +2450,7 @@ test("a rejecting stream cancellation cannot skip another admitted stream drain"
     expect(sources.every((source) => !source.locked)).toBe(true)
   } finally {
     release.resolve()
-    await Promise.allSettled([first.cancel(), second.cancel(), server.stop()])
+    await Promise.allSettled([first.cancel(), second.cancel(), server.stop(), failingRuntime.dispose()])
     heartbeat.restore()
     // This test has observed the expected shutdown rejection itself.
     running.splice(running.findIndex((entry) => entry.server === server), 1)
@@ -2584,3 +2678,142 @@ test("publication timeout refuses a valid JSON prefix whose request body never f
     expect(deadlineCancelled).toBe(true)
   } finally { try { source?.close() } catch {} }
 })
+
+for (const retirement of ["disconnect", "stop", "root"] as const) {
+  test(`publication admission refuses a consumed JSON prefix on ${retirement}`, async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-publication-cancel-"))
+    const socketPath = join(directory, "tend.sock")
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const consumed = Promise.withResolvers<void>()
+    const released = Promise.withResolvers<void>()
+    const prefix = JSON.stringify({ receipt: "publication-admission-cancellation" })
+    let calls = 0
+    const server = await startDaemonServer({
+      scope: runtime.scope("services"), socketPath, writer, procedures: {},
+      publicationRpc: async () => { calls++; return {} },
+      listen: (options) => Bun.serve({ ...options, fetch(request: Request) {
+        const body = request.body!
+        const getReader = body.getReader.bind(body)
+        // Observe this request's native reader without substituting transport results.
+        Object.defineProperty(body, "getReader", { value() {
+          const reader = getReader()
+          const read = reader.read.bind(reader)
+          const releaseLock = reader.releaseLock.bind(reader)
+          let received = ""
+          Object.defineProperty(reader, "read", { value() {
+            const pending = read()
+            // The next pending read proves the handler consumed the preceding chunk.
+            if (received === prefix) consumed.resolve()
+            return pending.then(result => {
+              if (!result.done) received += new TextDecoder().decode(result.value)
+              return result
+            })
+          } })
+          reader.releaseLock = () => { releaseLock(); released.resolve() }
+          return reader
+        } })
+        return options.fetch(request)
+      } } as unknown as Bun.Serve.Options<undefined>),
+    })
+    running.push({ server, writer })
+    const socket = createConnection(socketPath)
+    socket.on("error", () => {})
+    socket.resume()
+    try {
+      await new Promise<void>((resolve) => socket.once("connect", resolve))
+      socket.write([
+        "POST /v1/rpc/source-publications.settle HTTP/1.1", "Host: tend.local",
+        `Authorization: Tend-Publication ${"b".repeat(64)}`,
+        "Transfer-Encoding: chunked", "Content-Type: application/json", "", "",
+      ].join("\r\n") + `${Buffer.byteLength(prefix).toString(16)}\r\n${prefix}\r\n`)
+      await consumed.promise
+      expect(calls).toBe(0)
+      if (retirement === "disconnect") socket.destroy()
+      else await (retirement === "stop" ? server.stop() : runtime.dispose())
+      await released.promise
+      // Joining the server also waits for any incorrectly admitted publication.
+      await server.stop()
+      expect(calls).toBe(0)
+    } finally {
+      socket.destroy()
+      await server.stop()
+    }
+  })
+}
+
+for (const retirement of ["stop", "root"] as const) {
+  test(`publication ${retirement} joins already dispatched work after disconnect`, async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-publication-dispatched-"))
+    const socketPath = join(directory, "tend.sock")
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const admitted = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    let calls = 0, completed = false
+    const server = await startDaemonServer({
+      scope: runtime.scope("services"), socketPath, writer, procedures: {},
+      publicationRpc: async () => {
+        calls++
+        admitted.resolve()
+        await release.promise
+        completed = true
+        return { receipt: "kept" }
+      },
+    })
+    running.push({ server, writer })
+    const abort = new AbortController()
+    const response = call(socketPath, "/v1/rpc/source-publications.settle", {
+      method: "POST", signal: abort.signal,
+      headers: { authorization: `Tend-Publication ${"b".repeat(64)}` }, body: "{}",
+    }).then(() => undefined, () => undefined)
+    try {
+      await admitted.promise
+      abort.abort()
+      await response
+      let stopped = false
+      const stopping = (retirement === "stop" ? server.stop() : runtime.dispose()).then(() => { stopped = true })
+      await Bun.sleep(0)
+      expect(stopped).toBe(false)
+      expect(completed).toBe(false)
+      release.resolve()
+      await stopping
+      expect(completed).toBe(true)
+      expect(calls).toBe(1)
+    } finally {
+      abort.abort()
+      release.resolve()
+      await server.stop()
+    }
+  })
+}
+
+for (const retirement of ["stop", "root"] as const) {
+  test(`${retirement} joins a disconnected caller's accepted receipt execution`, async () => {
+    const admitted = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    let completed = false
+    const { server, writer } = await startTestDaemon({ held: async () => {
+      admitted.resolve()
+      await release.promise
+      completed = true
+      return { receipt: "kept" }
+    } })
+    const abort = new AbortController()
+    const answering = server.arm.wire(new Request("http://tend/v1/rpc/held", {
+      method: "POST", signal: abort.signal,
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ invocationId: "held-receipt" }),
+    }), "/v1/rpc/held", { deviceId: "phone", name: "Phone" })
+    await admitted.promise
+    abort.abort()
+    const response = await answering
+    expect(response.status).toBe(500)
+    let stopped = false
+    const stopping = (retirement === "stop" ? server.stop() : runtime.dispose()).then(() => { stopped = true })
+    await Bun.sleep(0)
+    const beforeExecution = stopped
+    release.resolve()
+    await stopping
+    expect(beforeExecution).toBe(false)
+    expect(completed).toBe(true)
+    expect(JSON.stringify(writer.current().invocations)).toContain('"receipt":"kept"')
+  })
+}

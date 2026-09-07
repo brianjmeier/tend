@@ -118,8 +118,8 @@ describe("the conversation stream relay (S10)", () => {
       procedures: {},
       /* The sidecar resolves the owner from the merged snapshot; the relay
          itself is what this test owns. */
-      conversationStreamProxy: (sessionId) =>
-        channel.openConversationStream(sessionId),
+      conversationStreamProxy: (sessionId, scope) =>
+        channel.openConversationStream(sessionId, scope),
     })
     cleanups.push({ label: "reading server", run: () => readingServer.stop() })
 

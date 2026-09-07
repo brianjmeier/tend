@@ -10,7 +10,7 @@
  * it when discovery lands.
  */
 
-import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { createDaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createInboxHost } from "../sessions/inbox"
 import { noteRecentModel } from "../sessions/composer-recents"
@@ -479,14 +479,14 @@ const boot = bootDaemonWithRollback({
                local-first route must not short-circuit the guard. */
             refuseConversationStream: (sessionId: string) =>
               mergedSnapshots.sessionIsAmbiguous(sessionId),
-            conversationStreamProxy: async (sessionId: string) => {
+            conversationStreamProxy: async (sessionId: string, scope: DaemonScope) => {
               const machineId = mergedSnapshots.machineForSession(sessionId)
               if (machineId === undefined || machineId === "local") {
                 return undefined
               }
               return remoteContexts
                 .clientForMachine(machineId)
-                ?.openConversationStream(sessionId)
+                ?.openConversationStream(sessionId, scope)
             },
           }
         : {}),
@@ -497,7 +497,6 @@ const boot = bootDaemonWithRollback({
     })
     /* A gateway open can dial or bind. The already-published server enters
        rollback custody before either operation can fail or be interrupted. */
-    runtime.own(() => server.stop())
     await socketEndpoint.capture()
     runtime.checkpoint()
     if (gateway !== undefined) await gateway.open(server.arm)

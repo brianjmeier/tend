@@ -1,5 +1,6 @@
 /** Strict client for one local Unix socket, whether native or SSH-forwarded. */
 
+import type { DaemonScope } from "../runtime/daemon-runtime"
 import { isMachineUnavailable, MachineUnavailable } from "../machines/machine-failures"
 import { decodeBoards } from "../../../../packages/boards/src/board-geometry"
 import { decodeBoardViewers } from "../../../../packages/boards/src/board-hands"
@@ -60,6 +61,7 @@ export type DaemonChannelClient = {
    *  Long-lived on purpose: the caller cancels the stream to hang up. */
   openConversationStream(
     sessionId: string,
+    scope: DaemonScope,
   ): Promise<ReadableStream<Uint8Array>>
   readSnapshots(handlers: {
     readonly onOpen: (identity: {
@@ -418,7 +420,8 @@ export const createDaemonChannelClient = (options: {
   ): Promise<T> => {
     try {
       return await read()
-    } catch {
+    } catch (error) {
+      if (error instanceof DaemonStreamCleanupError) throw error
       /* Headers arriving does not prove the forwarded path survived through
          the body. A reset or our own deadline retires the exact master used;
          an explicit caller cancellation is not transport evidence. */
@@ -426,6 +429,55 @@ export const createDaemonChannelClient = (options: {
         reportTransportFailure(transportGeneration)
       }
       throw unavailable()
+    }
+  }
+
+  const discardResponse = async (response: Response): Promise<void> => {
+    try { await response.body?.cancel() }
+    catch (error) { throw new DaemonStreamCleanupError(unavailable().message, { cause: error }) }
+  }
+  const responseText = async (response: Response, signal: AbortSignal, maximumBytes?: number): Promise<string> => {
+    const reader = response.body?.getReader()
+    if (reader === undefined) {
+      if (signal.aborted) throw unavailable()
+      return ""
+    }
+    let reading: ReturnType<typeof reader.read> | undefined
+    let cancellation: Promise<void> | undefined
+    let primary: { error: unknown } | undefined
+    const cancel = () => {
+      cancellation ??= reader.cancel(signal.reason)
+      void cancellation.catch(() => undefined)
+      return cancellation
+    }
+    const onAbort = () => { void cancel() }
+    signal.addEventListener("abort", onAbort, { once: true })
+    try {
+      if (signal.aborted) { cancel(); throw unavailable() }
+      const chunks: Uint8Array[] = []
+      let size = 0
+      for (;;) {
+        reading = reader.read()
+        const { value, done } = await reading
+        if (signal.aborted) throw unavailable()
+        if (done) break
+        size += value.byteLength
+        if (maximumBytes !== undefined && size > maximumBytes) throw new Error("The publication response exceeds its bound.")
+        chunks.push(value)
+      }
+      return new TextDecoder("utf-8", { fatal: maximumBytes !== undefined }).decode(Buffer.concat(chunks, size))
+    } catch (error) {
+      primary = { error }
+      throw error
+    } finally {
+      try { await cancel() }
+      catch (error) {
+        if (primary === undefined || error !== primary.error) throw new DaemonStreamCleanupError(unavailable().message, { cause: error })
+      } finally {
+        await reading?.catch(() => undefined)
+        signal.removeEventListener("abort", onAbort)
+        reader.releaseLock()
+      }
     }
   }
 
@@ -470,29 +522,14 @@ export const createDaemonChannelClient = (options: {
             body: JSON.stringify(input),
             signal,
           }, transportGeneration)
-          if (contentType(response) !== "application/json") throw unavailable()
+          if (contentType(response) !== "application/json") {
+            await discardResponse(response)
+            throw unavailable()
+          }
           const body = await readResponseBody(
             signal,
             transportGeneration,
-            async () => {
-              if (maximumResponseBytes === undefined) return response.text()
-              const reader = response.body?.getReader()
-              if (!reader) return ""
-              const chunks: Uint8Array[] = []; let size = 0
-              try {
-                for (;;) {
-                  const { value, done } = await reader.read()
-                  if (done) break
-                  size += value.byteLength
-                  if (size > maximumResponseBytes) throw new Error("The publication response exceeds its bound.")
-                  chunks.push(value)
-                }
-                return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size))
-              } catch (error) {
-                try { await reader.cancel() } catch (cleanup) { throw new AggregateError([error, cleanup], "Publication response and cleanup failed.") }
-                throw error
-              } finally { reader.releaseLock() }
-            },
+            () => responseText(response, signal, maximumResponseBytes),
           )
           let answer: unknown
           try {
@@ -535,12 +572,13 @@ export const createDaemonChannelClient = (options: {
           response.status !== 200 ||
           contentType(response) !== "text/javascript"
         ) {
+          await discardResponse(response)
           throw unavailable()
         }
         const source = await readResponseBody(
           signal,
           transportGeneration,
-          () => response.text(),
+          () => responseText(response, signal),
         )
         if (source.length === 0 || source.length > 16 * 1024 * 1024) {
           throw unavailable()
@@ -548,53 +586,86 @@ export const createDaemonChannelClient = (options: {
         return source
       })
     },
-    openConversationStream: async (sessionId) => {
-      if (!sessionPattern.test(sessionId)) throw unavailable()
+    openConversationStream: async (sessionId, parent) => {
+      if (!sessionPattern.test(sessionId) || !parent.accepting) throw unavailable()
       const transportGeneration = options.transportFailure?.snapshot()
-      /* The OPEN is bounded — a stalled tunnel must not pin the relay
-         connection while it waits for headers. The stream itself, once
-         established, is long-lived on purpose. */
-      const response = await bounded(undefined, (signal) =>
-        request(
-          `/v1/sessions/${sessionId}/conversation/stream`,
-          { signal },
-          transportGeneration,
-        ),
-      )
-      if (
-        response.status !== 200 ||
-        contentType(response) !== "application/x-ndjson" ||
-        response.body === null
-      ) {
-        throw unavailable()
+      const abort = new AbortController()
+      const acquired = Promise.withResolvers<void>()
+      let upstream: ReadableStreamDefaultReader<Uint8Array> | undefined
+      let pendingRead: ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]> | undefined
+      let sourceFailure: { error: unknown } | undefined
+      let ended = false
+      let output: ReadableStreamDefaultController<Uint8Array> | undefined
+      const closeOutput = () => {
+        try { output?.close() } catch { /* already cancelled */ }
       }
-      /* An explicit pump, not the fetch body itself: a Response built on a
-         raw fetch stream does not propagate the consumer's cancel back to
-         this connection, and a relay that cannot be hung up on pins both
-         daemons' sockets open forever. */
-      const upstream = response.body.getReader()
-      return new ReadableStream<Uint8Array>({
-        async pull(controller) {
-          try {
-            const { value, done } = await upstream.read()
-            if (done) {
-              controller.close()
+      const owner = parent.child(() => {
+        abort.abort()
+        void owner.close().then(closeOutput, closeOutput)
+      })
+      owner.own(async () => {
+        // Header acquisition retains custody even when foreign fetch ignores abort.
+        await acquired.promise
+        try {
+          if (upstream === undefined) return
+          let cancellationFailure: { error: unknown } | undefined
+          try { if (!ended) await upstream.cancel(abort.signal.reason) }
+          catch (error) { cancellationFailure = { error } }
+          await pendingRead?.catch(() => undefined)
+          if (cancellationFailure !== undefined &&
+              (sourceFailure === undefined || cancellationFailure.error !== sourceFailure.error)) {
+            throw cancellationFailure.error
+          }
+        } finally {
+          upstream?.releaseLock()
+        }
+      })
+      // Only headers have a deadline; the accepted stream keeps this abort signal.
+      const deadline = setTimeout(() => abort.abort(CHANNEL_DEADLINE), requestTimeoutMs)
+      try {
+        let response: Response
+        try {
+          response = await request(
+            `/v1/sessions/${sessionId}/conversation/stream`,
+            { signal: abort.signal },
+            transportGeneration,
+          )
+        } finally { clearTimeout(deadline) }
+        upstream = response.body?.getReader()
+        void upstream?.closed.catch(error => { sourceFailure = { error } })
+        acquired.resolve()
+        if (
+          abort.signal.aborted || response.status !== 200 ||
+          contentType(response) !== "application/x-ndjson" || upstream === undefined
+        ) throw unavailable()
+        const reader = upstream
+        return new ReadableStream<Uint8Array>({
+          start(controller) { output = controller },
+          async pull(controller) {
+            let result: Awaited<ReturnType<typeof reader.read>>
+            try {
+              pendingRead = reader.read()
+              result = await pendingRead
+            } catch (error) {
+              sourceFailure = { error }
+              ended = true
+              if (!abort.signal.aborted) reportTransportFailure(transportGeneration)
+              await owner.close()
               return
             }
-            controller.enqueue(value)
-          } catch {
-            reportTransportFailure(transportGeneration)
-            try {
-              controller.close()
-            } catch {
-              /* already closed */
-            }
-          }
-        },
-        cancel() {
-          void upstream.cancel().catch(() => {})
-        },
-      })
+            if (result.done) {
+              ended = true
+              await owner.close()
+            } else if (owner.accepting) controller.enqueue(result.value)
+          },
+          cancel() { return owner.close() },
+        })
+      } catch (error) {
+        acquired.resolve()
+        // The stable refusal is primary; a failed drain remains on its owner/root.
+        await owner.close().catch(() => undefined)
+        throw error
+      }
     },
     readSnapshots: async (handlers) => {
       let opened = false
@@ -608,9 +679,20 @@ export const createDaemonChannelClient = (options: {
           contentType(response) !== "application/x-ndjson" ||
           response.body === null
         ) {
+          await discardResponse(response)
           throw unavailable()
         }
         const reader = response.body.getReader()
+        let pendingRead: ReturnType<typeof reader.read> | undefined
+        let cancellation: Promise<void> | undefined
+        const cancel = () => {
+          cancellation ??= reader.cancel()
+          void cancellation.catch(() => undefined)
+          return cancellation
+        }
+        const onAbort = () => { void cancel() }
+        handlers.signal?.addEventListener("abort", onAbort, { once: true })
+        if (handlers.signal?.aborted) cancel()
         let primaryFailure: { readonly error: unknown } | undefined
         try {
           const lines = createLineFramer({ refuse: () => refuse() })
@@ -754,13 +836,13 @@ export const createDaemonChannelClient = (options: {
               )
             })
             try {
-              const reading = reader.read().catch((error: unknown) => {
+              pendingRead = reader.read().catch((error: unknown) => {
                 if (!handlers.signal?.aborted) {
                   reportTransportFailure(transportGeneration)
                 }
                 throw error
               })
-              return await Promise.race([reading, silent])
+              return await Promise.race([pendingRead, silent])
             } finally {
               if (timer !== undefined) clearTimeout(timer)
             }
@@ -781,9 +863,13 @@ export const createDaemonChannelClient = (options: {
              channel. Awaiting cancellation keeps that body inside the stream
              owner; stable primary selection keeps cleanup from replacing the
              protocol or handler failure that caused retirement. */
-          await reader.cancel()
+          await cancel()
         } catch (error) {
           cancellationFailure = { error }
+        } finally {
+          await pendingRead?.catch(() => undefined)
+          handlers.signal?.removeEventListener("abort", onAbort)
+          reader.releaseLock()
         }
         if (
           cancellationFailure !== undefined &&

@@ -19,7 +19,8 @@
  * this middleware wraps every procedure alike.
  */
 
-import type { DaemonScope } from "../runtime/daemon-runtime"
+import { Effect } from "effect"
+import { DaemonStartupInterrupted, type DaemonScope } from "../runtime/daemon-runtime"
 import { createHash } from "node:crypto"
 import { unlink } from "node:fs/promises"
 import { createAttachmentRoutes } from "./attachment-routes"
@@ -169,6 +170,15 @@ const invocationRecord = (
   return record
 }
 
+export type DaemonListen = (options: Bun.Serve.UnixServeOptions<undefined> & {
+  idleTimeout: number
+  fetch(request: Request): Promise<Response>
+}) => Bun.Server<undefined>
+
+// Bun 1.3.5 types omit the runtime-supported Unix idleTimeout field.
+const bunListen: DaemonListen = options =>
+  Bun.serve(options as unknown as Bun.Serve.Options<undefined>)
+
 export const startDaemonServer = async (options: {
   scope: DaemonScope
   socketPath: string
@@ -185,6 +195,7 @@ export const startDaemonServer = async (options: {
   procedures: Record<string, Procedure>
   /** Private managed-channel custody, outside the SDK and invocation ledger. */
   publicationRpc?: (method: "list" | "read" | "settle", credential: string, input: unknown) => Promise<unknown>
+  listen?: DaemonListen
   /** Own one publication-body deadline and return its timer cancellation. */
   schedulePublicationBodyTimeout?: (expired: () => void, milliseconds: number) => () => void
   /** PTY process seam; production uses the daemon's Bun terminal runtime. */
@@ -207,6 +218,7 @@ export const startDaemonServer = async (options: {
    *  Undefined answers fall through to 404. */
   conversationStreamProxy?: (
     sessionId: string,
+    scope: DaemonScope,
   ) => Promise<ReadableStream<Uint8Array> | undefined>
   /** A session id two machines claim has no honest stream — refused BEFORE
    *  the local record is even consulted, exactly like the merged board's
@@ -235,6 +247,20 @@ export const startDaemonServer = async (options: {
   keepaliveMs?: number
 }): Promise<DaemonServer> => {
   const { socketPath, writer, procedures } = options
+  let acceptingRpc = true
+  let server: Bun.Server<undefined> | undefined
+  let serverStopping: Promise<void> | undefined
+  const scope = options.scope.child(() => {
+    acceptingRpc = false
+    // Bun must force-close connections before explicit source cancellation.
+    if (server !== undefined) serverStopping = Promise.resolve(server.stop(true))
+    void serverStopping?.catch(() => undefined)
+  })
+  scope.own(async () => { await serverStopping })
+  try {
+  const conversationProxies = scope.child()
+  const streams = scope.child()
+  const handlers = scope.child()
   const snapshots: SnapshotSource =
     options.snapshots ?? createStateSnapshotSource(writer)
   const gatewaySnapshots = options.gatewaySnapshots ?? snapshots
@@ -245,7 +271,7 @@ export const startDaemonServer = async (options: {
       : { artifactGeneration: options.artifactGeneration }
   const inFlightInvocations = new Map<string, Promise<StoredInvocationAnswer>>()
   const attachmentRoutes = createAttachmentRoutes({
-    scope: options.scope,
+    scope,
     command: async id => {
       const attach = procedures["sessions.attach"]
       if (attach === undefined) throw new Error("Terminal attachments are unavailable on this daemon.")
@@ -386,9 +412,13 @@ export const startDaemonServer = async (options: {
    *  daemon's socket through an SSH tunnel and drops a stream that stays
    *  silent for five minutes (daemon-channel-client.ts), so a quiet board
    *  must say so or the link is torn down on a healthy line. */
-  const streamStops = new Set<() => Promise<void>>()
-  const admittedStreams = new Set<Promise<void>>()
+  type StreamLifetime = {
+    retired: boolean
+    stop?: () => Promise<void>
+    complete(): void
+  }
   const keptAlive = (
+    lifetime: StreamLifetime,
     stream: ReadableStream<Uint8Array>,
     keepalive: () => Uint8Array,
     ms: number,
@@ -421,7 +451,7 @@ export const startDaemonServer = async (options: {
         } finally {
           await reading?.catch(() => undefined)
           reader.releaseLock()
-          streamStops.delete(stop)
+          lifetime.complete()
         }
       })().then(completion.resolve, completion.reject)
       void finishing.catch(() => undefined)
@@ -442,7 +472,7 @@ export const startDaemonServer = async (options: {
         }
       }, ms)
     }
-    streamStops.add(stop)
+    lifetime.stop = stop
     const output = new ReadableStream<Uint8Array>({
       start(controller) {
         out = controller
@@ -475,19 +505,34 @@ export const startDaemonServer = async (options: {
       () => { sourceClosed = true; clear() },
       (error: unknown) => { void finish("source-error", error) },
     )
+    if (lifetime.retired) void stop().catch(() => undefined)
     return output
   }
 
-  const admitStream = (create: () => Promise<Response>): Promise<Response> => {
-    if (!acceptingRpc) return Promise.resolve(infrastructureResponse())
-    const response = create()
-    const tracked = response.then(() => undefined).finally(() => admittedStreams.delete(tracked))
-    admittedStreams.add(tracked)
-    void tracked.catch(() => undefined)
-    return response
+  const admitStream = (create: (lifetime: StreamLifetime) => Promise<Response>): Promise<Response> => {
+    if (!acceptingRpc || !streams.accepting) return Promise.resolve(infrastructureResponse())
+    const acquired = Promise.withResolvers<void>()
+    let failure: { error: unknown } | undefined
+    const lifetime: StreamLifetime = {
+      retired: false,
+      complete: () => { void owner.close().catch(() => undefined) },
+    }
+    const owner = streams.child(() => {
+      lifetime.retired = true
+      void lifetime.stop?.().catch(() => undefined)
+    })
+    owner.own(async () => {
+      await acquired.promise
+      await lifetime.stop?.()
+      if (failure !== undefined) throw failure.error
+    })
+    return create(lifetime).catch(error => { failure = { error }; throw error }).finally(() => {
+      acquired.resolve()
+      if (lifetime.stop === undefined) lifetime.complete()
+    })
   }
 
-  const boardStream = (source: SnapshotSource) => {
+  const boardStream = (source: SnapshotSource, lifetime: StreamLifetime) => {
     const streamId = crypto.randomUUID()
     const encoder = new TextEncoder()
     let sequence = 0
@@ -515,7 +560,7 @@ export const startDaemonServer = async (options: {
         line({ type: "snapshot", snapshot }),
       )
     }
-    return keptAlive(new ReadableStream<Uint8Array>({
+    return keptAlive(lifetime, new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(
           line({
@@ -553,7 +598,7 @@ export const startDaemonServer = async (options: {
    *  discipline as the board stream, the coalescing law in
    *  `conversation-stream.ts`. Answers undefined when the session is not a
    *  conversation on this daemon's board — the route 404s. */
-  const conversationStream = (sessionId: string): ReadableStream<Uint8Array> | undefined => {
+  const conversationStream = (sessionId: string, lifetime: StreamLifetime): ReadableStream<Uint8Array> | undefined => {
     const conversations = options.conversations
     if (conversations === undefined) return undefined
     const record = writer
@@ -578,6 +623,7 @@ export const startDaemonServer = async (options: {
         })}\n`,
       )
     return keptAlive(
+      lifetime,
       createConversationStreamSource({
         subscribe: (listener) => conversations.subscribe(sessionId, listener),
         current: () => conversations.transcript(sessionId),
@@ -731,6 +777,7 @@ export const startDaemonServer = async (options: {
     body: Record<string, unknown>,
     authorization: ProcedureAuthorization,
     signal: AbortSignal | undefined,
+    hold: (work: Promise<unknown>) => void,
   ): Promise<Response> => {
     const { invocationId, retainAnswer, acknowledgeAnswer, ...input } = body
     const hasRetainAnswer = Object.hasOwn(body, "retainAnswer")
@@ -808,6 +855,7 @@ export const startDaemonServer = async (options: {
     }
     const inFlight = inFlightInvocations.get(storedInvocationId)
     if (inFlight !== undefined) {
+      hold(inFlight)
       const answer = await inFlight
       if (hasRetainAnswer) await storeAnswer(storedInvocationId, answer, true)
       return answerResponse(answer)
@@ -822,6 +870,7 @@ export const startDaemonServer = async (options: {
         inFlightInvocations.delete(storedInvocationId)
       })
       inFlightInvocations.set(storedInvocationId, recovering)
+      hold(recovering)
       return answerResponse(await recovering)
     }
     /* An exact replay is safe from its credential epoch + procedure + id.
@@ -885,33 +934,29 @@ export const startDaemonServer = async (options: {
         inFlightInvocations.delete(storedInvocationId)
       })
     inFlightInvocations.set(storedInvocationId, running)
-    /* A caller that disconnects must not park this handler — and the
-       shutdown drain with it — until the procedure finishes. The work
-       itself keeps running: its answer still becomes the durable replay
-       for duplicates and retries. Only the wait is raced. */
+    hold(running)
+    // The reply may leave early; the admitted request still joins execution.
     if (signal !== undefined) {
-      const disconnected = new Promise<never>((_, reject) => {
-        signal!.addEventListener(
-          "abort",
-          () =>
-            reject(
-              new ProcedureInfrastructureFailure(
-                "The Tend caller left before the answer arrived.",
-              ),
-            ),
-          { once: true },
-        )
-      })
-      return answerResponse(await Promise.race([running, disconnected]))
+      const disconnected = Promise.withResolvers<never>()
+      const onAbort = () => disconnected.reject(new ProcedureInfrastructureFailure("The Tend caller left before the answer arrived."))
+      signal.addEventListener("abort", onAbort, { once: true })
+      if (signal.aborted) onAbort()
+      try { return answerResponse(await Promise.race([running, disconnected.promise])) }
+      finally { signal.removeEventListener("abort", onAbort) }
     }
     return answerResponse(await running)
   }
 
-  let acceptingRpc = true
-  const admittedRpcHandlers = new Set<Promise<void>>()
+  type RpcLifetime = {
+    signal: AbortSignal
+    cleanupFailure?: { error: unknown }
+    cancelBody?: () => Promise<unknown>
+    execution?: Promise<unknown>
+  }
   const handleRpc = async (
     request: Request,
     name: string,
+    lifetime: RpcLifetime,
     phone?: PairedPhone,
   ): Promise<Response> => {
     const publication = /^source-publications\.(list|read|settle)$/.exec(name)
@@ -923,7 +968,8 @@ export const startDaemonServer = async (options: {
       const chunks: Uint8Array[] = []; let size = 0
       let timedOut = false, invalid = false
       let cancellation: Promise<boolean> | undefined
-      const cancelBody = () => cancellation ??= reader.cancel().then(() => true, () => false)
+      const cancelBody = () => cancellation ??= reader.cancel().then(() => true, error => { lifetime.cleanupFailure = { error }; return false })
+      lifetime.cancelBody = cancelBody
       const expire = () => { timedOut = true; void cancelBody() }
       const cancelTimeout = options.schedulePublicationBodyTimeout
         ? options.schedulePublicationBodyTimeout(expire, 5_000)
@@ -945,17 +991,39 @@ export const startDaemonServer = async (options: {
         cancelTimeout()
         const cancelled = await cancellation
         reader.releaseLock()
+        lifetime.cancelBody = undefined
         if (cancelled === false) return infrastructureResponse()
       }
-      if (invalid || timedOut) return errorResponse("The source publication request is invalid or exceeds its bound.")
+      if (invalid || timedOut || lifetime.signal.aborted) return errorResponse("The source publication request is invalid or exceeds its bound.")
       try { return Response.json(await options.publicationRpc(publication[1] as "list" | "read" | "settle", credential, input)) }
       catch (error) { return errorResponse(speakable(error)) }
     }
     let body: unknown
+    const reader = request.body?.getReader()
+    let cancellation: Promise<void> | undefined
+    let primaryFailure: { error: unknown } | undefined
+    const cancelBody = () => cancellation ??= (reader?.cancel() ?? Promise.resolve()).catch(error => {
+      if (primaryFailure === undefined || primaryFailure.error !== error) lifetime.cleanupFailure = { error }
+    })
+    lifetime.cancelBody = cancelBody
     try {
-      body = await request.json()
-    } catch {
+      const chunks: Uint8Array[] = []
+      if (reader !== undefined) {
+        for (;;) {
+          const next = await reader.read()
+          if (lifetime.signal.aborted) throw new Error("The caller left while sending the request.")
+          if (next.done) break
+          chunks.push(next.value)
+        }
+      }
+      body = JSON.parse(new TextDecoder().decode(Buffer.concat(chunks)))
+    } catch (error) {
+      primaryFailure = { error }
+      await cancelBody()
       return errorResponse("The request body is not valid JSON.")
+    } finally {
+      try { await cancellation }
+      finally { reader?.releaseLock(); lifetime.cancelBody = undefined }
     }
     if (!isRecord(body)) {
       return errorResponse("The request body must be a JSON object.")
@@ -978,7 +1046,7 @@ export const startDaemonServer = async (options: {
     }
     /* Procedure refusals are exact stored answers. Infrastructure that
        prevents storing one stays transport-ambiguous. */
-    return callProcedure(name, body, authorization, request.signal).catch(
+    return callProcedure(name, body, authorization, lifetime.signal, work => { lifetime.execution = work }).catch(
       infrastructureResponse,
     )
   }
@@ -988,16 +1056,35 @@ export const startDaemonServer = async (options: {
     name: string,
     phone?: PairedPhone,
   ): Promise<Response> => {
-    if (!acceptingRpc) return Promise.resolve(infrastructureResponse())
-    const response = handleRpc(request, name, phone)
-    const tracked = response
-      .then(
-        () => undefined,
-        () => undefined,
-      )
-      .finally(() => admittedRpcHandlers.delete(tracked))
-    admittedRpcHandlers.add(tracked)
-    return response
+    if (!acceptingRpc || !handlers.accepting) return Promise.resolve(infrastructureResponse())
+    const abort = new AbortController()
+    const lifetime: RpcLifetime = { signal: abort.signal }
+    const cancel = () => {
+      abort.abort(request.signal.reason)
+      void lifetime.cancelBody?.().catch(() => undefined)
+    }
+    const owner = handlers.child(cancel)
+    const reply = Promise.withResolvers<Response>()
+    const finished = Promise.withResolvers<void>()
+    request.signal.addEventListener("abort", cancel, { once: true })
+    owner.runFork(Effect.promise(async () => {
+      try {
+        reply.resolve(await handleRpc(request, name, lifetime, phone))
+      } catch (error) { reply.reject(error) }
+      finally {
+        try {
+          await lifetime.execution?.catch(() => undefined)
+          await lifetime.cancelBody?.()
+          if (lifetime.cleanupFailure !== undefined) throw lifetime.cleanupFailure.error
+        } finally {
+          request.signal.removeEventListener("abort", cancel)
+          finished.resolve()
+        }
+      }
+    }).pipe(Effect.uninterruptible))
+    void finished.promise.then(() => owner.close()).catch(() => undefined)
+    if (request.signal.aborted) cancel()
+    return reply.promise
   }
 
   const healthResponse = (arm: WireArm): Response =>
@@ -1042,13 +1129,13 @@ export const startDaemonServer = async (options: {
         })
       }
       if (pathname === "/v1/board/stream") {
-        return admitStream(async () => {
+        return admitStream(async lifetime => {
           const source = arm === "gateway" ? gatewaySnapshots : snapshots
           /* Every arm keeps its stream alive, the socket too: a reading daemon
              reads a remote daemon through an SSH tunnel and drops a stream
              silent for five minutes (daemon-channel-client.ts). */
           return new Response(
-            boardStream(source),
+            boardStream(source, lifetime),
             {
               headers: {
                 "cache-control": "no-store",
@@ -1064,14 +1151,14 @@ export const startDaemonServer = async (options: {
         /^\/v1\/sessions\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/conversation\/stream$/,
       )
       if (conversationMatch !== null) {
-        return admitStream(async () => {
+        return admitStream(async lifetime => {
           const sessionId = conversationMatch[1]!
           if (options.refuseConversationStream?.(sessionId) === true) {
             return new Response(null, { status: 404 })
           }
-          const local = conversationStream(sessionId)
+          const local = conversationStream(sessionId, lifetime)
           const proxied = local === undefined
-            ? await options.conversationStreamProxy?.(sessionId).catch(() => undefined)
+            ? await options.conversationStreamProxy?.(sessionId, conversationProxies).catch(() => undefined)
             : undefined
           if (!acceptingRpc) {
             await proxied?.cancel()
@@ -1083,7 +1170,7 @@ export const startDaemonServer = async (options: {
           const stream = local ?? (
             proxied === undefined
               ? undefined
-              : keptAlive(proxied, () => new Uint8Array([0x0a]), keepaliveMs)
+              : keptAlive(lifetime, proxied, () => new Uint8Array([0x0a]), keepaliveMs)
           )
           if (stream === undefined) return new Response(null, { status: 404 })
           return new Response(stream, {
@@ -1118,10 +1205,8 @@ export const startDaemonServer = async (options: {
     idleTimeout: number
     fetch(request: Request): Promise<Response>
   }
-  /* Bun 1.3.5's types omit the runtime-supported Unix idleTimeout field. */
-  const server = Bun.serve(
-    serverOptions as unknown as Bun.Serve.Options<undefined>,
-  )
+  if (!scope.accepting) throw new DaemonStartupInterrupted()
+  server = (options.listen ?? bunListen)(serverOptions)
 
 
   let stopping: Promise<void> | undefined
@@ -1130,28 +1215,13 @@ export const startDaemonServer = async (options: {
       wire: (request, pathname, phone) => serveWire(request, pathname, "gateway", phone),
       health: () => healthResponse("gateway"),
     },
-    stop: () => {
-      if (stopping !== undefined) return stopping
-      acceptingRpc = false
-      const completion = Promise.withResolvers<void>()
-      stopping = completion.promise
-      const serverStopping = (async () => server.stop(true))()
-      const streams = [...streamStops].map((stop) => stop())
-      void (async () => {
-        /* Close stream admission synchronously, then join both current readers
-           and proxies whose acquisition was already admitted. */
-        const outcomes = await Promise.allSettled([
-          ...streams,
-          ...admittedStreams,
-          serverStopping,
-          attachmentRoutes.stop(),
-          ...admittedRpcHandlers,
-        ])
-        const failures = outcomes.flatMap((outcome) =>
-          outcome.status === "rejected" ? [outcome.reason] : [])
-        if (failures.length) throw new AggregateError(failures, "Daemon stream drain failed.")
-      })().then(completion.resolve, completion.reject)
-      return stopping
-    },
+    stop: () => stopping ??= scope.close().catch(error => {
+      throw new AggregateError(error instanceof AggregateError ? error.errors : [error], "Daemon stream drain failed.")
+    }),
+  }
+  } catch (error) {
+    try { await scope.close() }
+    catch (cleanup) { throw new AggregateError([error, cleanup], "Daemon server startup and cleanup failed.") }
+    throw error
   }
 }
