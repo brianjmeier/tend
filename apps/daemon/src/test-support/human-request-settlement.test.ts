@@ -1,7 +1,7 @@
 /** HR-01.2: authored revision settlement over admitted RPC.
  * Deterministic clock and terminal; runtime reopening is not a process/crash proof. */
 import { afterEach, describe, expect, test } from "bun:test"
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
+import { appendFile, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, rmdir, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -22,6 +22,10 @@ afterEach(async () => {
 async function openProof(withDestination = false) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-hr-settlement-")))
   let runtime = createDaemonRuntime()
+  const priorBarrier = process.env.TEND_HR_SETTLEMENT_COMMIT_BARRIER
+  const barrier = join(root, "commit-barrier")
+  process.env.TEND_HR_SETTLEMENT_COMMIT_BARRIER = barrier
+  const releaseCommit = async () => { await writeFile(`${barrier}.release`, "") }
   const priorStopped = process.env.TEND_HR_SETTLEMENT_STOPPED
   const stopped = join(root, "stopped-terminals.json")
   await writeFile(stopped, "[]")
@@ -34,7 +38,10 @@ async function openProof(withDestination = false) {
   const store = join(root, "requests.json")
   process.env.TEND_HR_SETTLEMENT_STORE = store
   cleanups.push(async () => {
-    try { await runtime.dispose() }
+    try {
+      await releaseCommit(); await runtime.dispose()
+      expect((await readdir(root)).filter((name) => name === "requests.json.lock" || name.startsWith("requests.json."))).toEqual([])
+    }
     finally {
       if (priorStore === undefined) delete process.env.TEND_HR_SETTLEMENT_STORE
       else process.env.TEND_HR_SETTLEMENT_STORE = priorStore
@@ -42,6 +49,8 @@ async function openProof(withDestination = false) {
       else process.env.TEND_HR_SETTLEMENT_CLOCK = priorClock
       if (priorStopped === undefined) delete process.env.TEND_HR_SETTLEMENT_STOPPED
       else process.env.TEND_HR_SETTLEMENT_STOPPED = priorStopped
+      if (priorBarrier === undefined) delete process.env.TEND_HR_SETTLEMENT_COMMIT_BARRIER
+      else process.env.TEND_HR_SETTLEMENT_COMMIT_BARRIER = priorBarrier
       await rm(root, { recursive: true, force: true })
     }
   })
@@ -60,10 +69,11 @@ async function openProof(withDestination = false) {
   const socketPath = join(root, "tend.sock")
   let writer: Awaited<ReturnType<typeof openStateWriter>>
   let sessions: ReturnType<typeof createSessionHost>
+  let host: ReturnType<typeof startContextHosting>
   const boot = async () => {
     writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
     sessions = createSessionHost({ scope: runtime.scope("services"), writer, socketPath })
-    const host = startContextHosting({ runtime, contextsRoot, stateDirectory, writer, sessions, pollIntervalMs: 0 })
+    host = startContextHosting({ runtime, contextsRoot, stateDirectory, writer, sessions, pollIntervalMs: 0 })
     sessions.wireHosting(host)
     const server = await startDaemonServer({
       scope: runtime.scope("services"), socketPath, writer,
@@ -130,7 +140,24 @@ async function openProof(withDestination = false) {
       return held
     } finally { await reader.cancel() }
   }
-  return { spawn, snapshot, store,
+  return { spawn, snapshot, store, releaseCommit,
+    armCommit: async (phase = "before-commit") => { await writeFile(`${barrier}.armed`, phase) },
+    waitForCommit: async (marker = "entered") => {
+      const deadline = Date.now() + 5_000
+      for (;;) {
+        try { await readFile(`${barrier}.${marker}`); return }
+        catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
+        if (Date.now() >= deadline) throw new Error(`The proof did not observe ${marker}.`)
+        await Bun.sleep(5)
+      }
+    },
+    reload: async () => {
+      await appendFile(join(contextsRoot, "human-request-settlement", "tend.context.ts"), "\n// Controlled overlap generation.\n")
+      await host.tick()
+      const fingerprint = (await snapshot()).contexts.find((context) => context.id === "human-request-settlement")?.pendingVersion?.fingerprint
+      expect(fingerprint).toBeDefined()
+      expect((await rpc("host.reload", { contextId: "human-request-settlement", expectedFingerprint: fingerprint })).status).toBe(200)
+    },
     move: async (id: string, contextId: string) => { expect((await rpc("sessions.move", { id, contextId })).status).toBe(200) },
     tools: async (token: string) => {
       const result = await rpc("tools", {}, token)
@@ -156,6 +183,141 @@ const request = { requestId: "request-1", version: 1, question: "Which channel?"
 const pending = { requestId: request.requestId, version: 1, status: "pending" }
 
 describe("authored human request settlement", () => {
+  test("a retired reply cannot overwrite the replacement generation's acknowledged settlement", async () => {
+    const world = await openProof()
+    const owner = await world.spawn()
+    const key = { requestId: request.requestId, version: 1 }
+    expect(await world.act("request", request, owner.token)).toEqual({ status: 200, body: pending })
+    await world.armCommit()
+    const oldReply = world.act("reply", { ...key, response: "old-generation", invocationId: "old-reply" })
+    void oldReply.catch(() => {})
+    try {
+      await world.waitForCommit()
+      await world.reload()
+      const newInput = { ...key, response: "new-generation", invocationId: "new-reply" }
+      const accepted = { ...pending, status: "answered", response: "new-generation" }
+      const newReply = await world.act("reply", newInput)
+      expect(newReply).toEqual({ status: 200, body: accepted })
+      expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([expect.objectContaining({ ...accepted, requesterId: owner.id })])
+      await world.releaseCommit()
+      const retiredReply = await oldReply
+      const currentResult = await world.act("result", key, owner.token)
+      const replay = await world.act("reply", newInput)
+      expect(currentResult).toEqual({ status: 200, body: accepted })
+      expect(replay).toEqual(newReply)
+      expect(retiredReply).toEqual({ status: 400, body: { error: { message: expect.stringContaining("retired activation") } } })
+      expect(await world.act("reply", { ...key, response: "old-generation", invocationId: "old-reply" })).toEqual(retiredReply)
+    } finally {
+      await world.releaseCommit()
+      await Promise.allSettled([oldReply])
+    }
+  }, 20_000)
+
+  for (const mutation of ["request", "withdraw"] as const) {
+    test(`a retired ${mutation} cannot erase the successor's settlement or unrelated request`, async () => {
+      const world = await openProof()
+      const owner = await world.spawn()
+      expect((await world.act("request", request, owner.token)).status).toBe(200)
+      await world.armCommit()
+      const input = mutation === "request" ? { ...request, version: 2 } : { requestId: request.requestId, version: 1 }
+      const old = world.act(mutation, input, owner.token)
+      void old.catch(() => {})
+      try {
+        await world.waitForCommit()
+        await world.reload()
+        const unrelated = { ...request, requestId: "unrelated" }
+        expect((await world.act("request", unrelated, owner.token)).status).toBe(200)
+        const accepted = await world.act("reply", { requestId: request.requestId, version: 1, response: "new" })
+        expect(accepted.status).toBe(200)
+        await world.releaseCommit()
+        expect((await old).status).toBe(400)
+        expect(await world.act("result", { requestId: request.requestId, version: 1 }, owner.token)).toEqual(accepted)
+        expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([
+          expect.objectContaining({ requestId: request.requestId, version: 1, status: "answered", response: "new" }),
+          expect.objectContaining({ requestId: "unrelated", status: "pending" }),
+        ])
+      } finally { await world.releaseCommit(); await Promise.allSettled([old]) }
+    })
+  }
+
+  for (const entry of ["request", "reply", "withdraw", "result", "loop"] as const) {
+    test(`retired expiry from ${entry} preserves the successor's unrelated request`, async () => {
+      const world = await openProof()
+      const owner = await world.spawn()
+      expect((await world.act("request", request, owner.token)).status).toBe(200)
+      await world.advanceTo(2000)
+      await world.armCommit()
+      const old = entry === "loop" ? world.reload() : world.act(entry, entry === "request" ? request : { requestId: request.requestId, version: 1, ...(entry === "reply" ? { response: "late" } : {}) }, entry === "reply" ? undefined : owner.token)
+      void old.catch(() => {})
+      try {
+        await world.waitForCommit()
+        if (entry === "loop") await old
+        await world.reload()
+        expect((await world.act("request", { ...request, requestId: "unrelated", expiresAt: 3000 }, owner.token)).status).toBe(200)
+        await world.releaseCommit()
+        await old
+        await world.waitForCommit("drained")
+        expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([
+          expect.objectContaining({ requestId: request.requestId, status: "expired" }),
+          expect.objectContaining({ requestId: "unrelated", status: "pending" }),
+        ])
+      } finally { await world.releaseCommit(); await Promise.allSettled([old]) }
+    })
+  }
+
+  test("a durable settlement survives retirement before draw even when its RPC replays refusal", async () => {
+    const world = await openProof()
+    const owner = await world.spawn()
+    expect((await world.act("request", request, owner.token)).status).toBe(200)
+    await world.armCommit("after-commit")
+    const input = { requestId: request.requestId, version: 1, response: "committed", invocationId: "committed-before-retirement" }
+    const old = world.act("reply", input)
+    void old.catch(() => {})
+    let queued: ReturnType<typeof world.act> | undefined
+    try {
+      await world.waitForCommit()
+      queued = world.act("request", { ...request, requestId: "cancelled-waiter" }, owner.token)
+      void queued.catch(() => {})
+      await world.waitForCommit("waiting")
+      expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([expect.objectContaining({ status: "answered", response: "committed" })])
+      await world.reload()
+      expect(await queued).toEqual({ status: 400, body: { error: { message: expect.stringContaining("retired activation") } } })
+      // Cancelling the waiting invocation cannot release the still-draining owner.
+      expect(await readdir(`${world.store}.lock`)).toEqual([])
+      await world.releaseCommit()
+      const refused = await old
+      expect(refused).toEqual({ status: 400, body: { error: { message: expect.stringContaining("retired activation") } } })
+      expect((await world.act("reply", { ...input, response: "competing", invocationId: "competing" })).status).toBe(400)
+      expect(await world.act("result", { requestId: request.requestId, version: 1 }, owner.token)).toEqual({ status: 200, body: { ...pending, status: "answered", response: "committed" } })
+      expect(await world.act("reply", input)).toEqual(refused)
+      expect((await world.act("request", { ...request, requestId: "fresh" }, owner.token)).status).toBe(200)
+      expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([
+        expect.objectContaining({ requestId: request.requestId, status: "answered", response: "committed" }),
+        expect.objectContaining({ requestId: "fresh", status: "pending" }),
+      ])
+    } finally { await world.releaseCommit(); await Promise.allSettled([old, queued]) }
+  })
+
+  test("a busy store refuses without stealing its lock and preserves the refusal receipt", async () => {
+    const world = await openProof()
+    const owner = await world.spawn()
+    expect((await world.act("request", request, owner.token)).status).toBe(200)
+    const lock = `${world.store}.lock`
+    await mkdir(lock)
+    const marker = join(lock, "owner")
+    await writeFile(marker, "held")
+    const input = { ...request, requestId: "after-busy", invocationId: "busy" }
+    let refused: Awaited<ReturnType<typeof world.act>>
+    try {
+      refused = await world.act("request", input, owner.token)
+      expect(refused).toEqual({ status: 400, body: { error: { message: "The authored request store is busy." } } })
+      expect(await readFile(marker, "utf8")).toBe("held")
+      expect(JSON.parse(await readFile(world.store, "utf8"))).toEqual([expect.objectContaining({ requestId: request.requestId, status: "pending" })])
+    } finally { await rm(marker); await rmdir(lock) }
+    expect(await world.act("request", input, owner.token)).toEqual(refused)
+    expect((await world.act("request", { ...input, invocationId: "after-release" }, owner.token)).status).toBe(200)
+  })
+
   test("a moved requester can recover its result across contexts without granting other agents ownership", async () => {
     const world = await openProof(true)
     const owner = await world.spawn()

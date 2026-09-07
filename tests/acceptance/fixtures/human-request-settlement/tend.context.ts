@@ -1,7 +1,8 @@
-/** Isolated single-writer authored settlement proof. Clock and terminal are doubles;
- * overlapping activations, provider delivery and crash recovery are outside scope. */
-import { open, readFile, rename, rm } from "node:fs/promises"
-import { dirname } from "node:path"
+/** Authored settlement across overlapping activations. Clock and terminal are doubles;
+ * provider delivery and process/crash recovery remain outside this proof. */
+import { mkdir, open, readFile, realpath, rename, rm, rmdir, writeFile } from "node:fs/promises"
+import { basename, dirname, join } from "node:path"
+import { setTimeout as delay } from "node:timers/promises"
 import { defineContext, local, type ActionCaller, type Tend } from "tend"
 
 type RequestInput = { requestId: string; version: number; question: string; expiresAt: number }
@@ -11,56 +12,115 @@ type Draw = { requests: RequestRecord[] }
 const store = process.env.TEND_HR_SETTLEMENT_STORE
 const clock = process.env.TEND_HR_SETTLEMENT_CLOCK
 const stopped = process.env.TEND_HR_SETTLEMENT_STOPPED
+const commitBarrier = process.env.TEND_HR_SETTLEMENT_COMMIT_BARRIER
 if (!store || !clock) throw new Error("The settlement fixture requires private store and clock paths.")
 const now = async () => {
   const value: unknown = JSON.parse(await readFile(clock, "utf8"))
   if (typeof value !== "number" || !Number.isFinite(value)) throw new Error("Invalid fixture clock.")
   return value
 }
-const read = async (): Promise<RequestRecord[]> => {
-  try { return JSON.parse(await readFile(store, "utf8")) as RequestRecord[] }
+const read = async (path: string): Promise<RequestRecord[]> => {
+  try { return JSON.parse(await readFile(path, "utf8")) as RequestRecord[] }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return []
     throw error
   }
 }
-const persist = async (records: RequestRecord[]) => {
-  const staged = `${store}.${crypto.randomUUID()}`
+// Proof-only one-shot pauses around the durable commit. The post-commit pause
+// deliberately ignores cancellation: retirement must join already-issued work.
+const pauseCommit = async (phase: "before-commit" | "after-commit", signal: AbortSignal, proof: { claimed: boolean }) => {
+  if (!commitBarrier) return
   try {
+    const armed = await readFile(`${commitBarrier}.armed`, "utf8")
+    if ((armed || "before-commit") !== phase) return
+    await rename(`${commitBarrier}.armed`, `${commitBarrier}.claimed`)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return
+    throw error
+  }
+  proof.claimed = true
+  await writeFile(`${commitBarrier}.entered`, "")
+  const deadline = Date.now() + 10_000
+  for (;;) {
+    if (phase === "before-commit") signal.throwIfAborted()
+    try { await readFile(`${commitBarrier}.release`); return }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
+    if (Date.now() >= deadline) throw new Error("The proof commit barrier timed out.")
+    await delay(5, undefined, phase === "before-commit" ? { signal } : undefined)
+  }
+}
+const persist = async (path: string, records: RequestRecord[], signal: AbortSignal) => {
+  const staged = `${path}.${crypto.randomUUID()}`
+  const proof = { claimed: false }
+  try {
+    signal.throwIfAborted()
     const file = await open(staged, "wx", 0o600)
     try { await file.writeFile(JSON.stringify(records)); await file.sync() }
     finally { await file.close() }
-    await rename(staged, store)
-    const directory = await open(dirname(store), "r")
+    await pauseCommit("before-commit", signal, proof)
+    signal.throwIfAborted()
+    await rename(staged, path)
+    const directory = await open(dirname(path), "r")
     try { await directory.sync() }
     finally { await directory.close() }
-  } finally { await rm(staged, { force: true }) }
+    await pauseCommit("after-commit", signal, proof)
+  } finally {
+    await rm(staged, { force: true })
+    if (proof.claimed) await writeFile(`${commitBarrier}.drained`, "")
+  }
 }
-let tail: Promise<unknown> = Promise.resolve()
-const transact = <T,>(tend: Tend<Draw>, run: (records: RequestRecord[], time: number) => T) => {
-  const result = tail.then(async () => {
-    const records = await read()
-    const time = await now()
-    // Expiry is authored and lazy: reconcile before every action and on activation.
-    // Persist it even if the attempted late mutation will be refused.
-    let expired = false
-    for (const record of records) if (record.status === "pending" && time >= record.expiresAt) {
-      record.status = "expired"
-      expired = true
+const transact = <T,>(tend: Tend<Draw>, run: (records: RequestRecord[], time: number) => T) => tend.manage(() => {
+  const cancellation = new AbortController()
+  const { signal } = cancellation
+  const result = (async () => {
+    const path = join(await realpath(dirname(store)), basename(store))
+    const lock = `${path}.lock`
+    const deadline = Date.now() + 2_000
+    let waiting = false
+    // Every activation uses the same private lock. Never steal a stale lock;
+    // process-death recovery is deliberately outside this fixture's contract.
+    for (;;) {
+      signal.throwIfAborted()
+      try { await mkdir(lock, { mode: 0o700 }); break }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error
+        if (!waiting && commitBarrier) await writeFile(`${commitBarrier}.waiting`, "")
+        waiting = true
+        if (Date.now() >= deadline) throw new Error("The authored request store is busy.")
+        await delay(5, undefined, { signal })
+      }
     }
-    if (expired) {
-      await persist(records)
+    try {
+      signal.throwIfAborted()
+      const records = await read(path)
+      const time = await now()
+      signal.throwIfAborted()
+      // Expiry is durable even when the attempted mutation is refused.
+      let expired = false
+      for (const record of records) if (record.status === "pending" && time >= record.expiresAt) {
+        record.status = "expired"
+        expired = true
+      }
+      if (expired) {
+        await persist(path, records, signal)
+        signal.throwIfAborted()
+        await tend.draw({ requests: records })
+      }
+      const before = JSON.stringify(records)
+      signal.throwIfAborted()
+      const output = run(records, time)
+      if (JSON.stringify(records) !== before) await persist(path, records, signal)
+      signal.throwIfAborted()
       await tend.draw({ requests: records })
-    }
-    const before = JSON.stringify(records)
-    const output = run(records, time)
-    if (JSON.stringify(records) !== before) await persist(records)
-    await tend.draw({ requests: records })
-    return output
-  })
-  tail = result.catch(() => {})
-  return result
-}
+      return output
+    } finally { await rmdir(lock) }
+  })()
+  return { result, teardown: async () => {
+    cancellation.abort()
+    // Releasing the lock belongs to raw completion, never to cancellation.
+    await result.catch(() => {})
+  } }
+})
 const resultOf = (record: RequestRecord) => ({ requestId: record.requestId, version: record.version, status: record.status, ...(record.response === undefined ? {} : { response: record.response }) })
 const owner = (caller: ActionCaller, record?: RequestRecord) => {
   if (caller.kind !== "agent" || (record && record.requesterId !== caller.sessionId)) throw new Error("Only the requesting agent owns this request.")
