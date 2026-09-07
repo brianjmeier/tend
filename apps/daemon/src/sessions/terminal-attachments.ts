@@ -26,17 +26,12 @@ export const spawnAttachmentPty: AttachmentBackend = ({ command, rows, cols, dat
   if (typeof Bun.Terminal !== "function") {
     throw new Error("Remote terminal attachment requires Bun 1.3.5 or newer on the daemon.")
   }
-  const terminal = new Bun.Terminal({ rows, cols, data: (_terminal, bytes) => data(bytes), exit: end })
-  let process: Bun.Subprocess
-  try {
-    process = Bun.spawn(command.argv, {
-      terminal,
-      env: { ...globalThis.process.env, TERM: "xterm-256color", ...command.env },
-    })
-  } catch (error) {
-    terminal.close()
-    throw error
-  }
+  // Inline creation gives this child its controlling terminal for resize signals.
+  const process = Bun.spawn(command.argv, {
+    terminal: { rows, cols, data: (_terminal, bytes) => data(bytes), exit: end },
+    env: { ...globalThis.process.env, TERM: "xterm-256color", ...command.env },
+  })
+  const terminal = process.terminal!
   let stopping: Promise<void> | undefined
   return {
     write: bytes => {
