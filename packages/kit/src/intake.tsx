@@ -11,7 +11,7 @@
 import { createContext, isValidElement, useCallback, useContext, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
-import { Loader } from "./loader"
+import { Announce, Loader, useWait } from "./loader"
 import { Icon, type IconName } from "./icons"
 import { Menu, type MenuItem } from "./overlays"
 import { FOCUS_RING, Kbd, Press } from "./primitives"
@@ -66,6 +66,12 @@ export function Intake({
     }
   }
   const phone = useScreen().kind === "phone"
+  /* ONE signal while the verb runs (UX-10, TDA-28): the leaf inside the
+     primary press, the verb's word with its ellipsis, and one announcement
+     — never a second leaf beside the press. */
+  const running = busy === true
+  const verb = running ? `${submitLabel}…` : submitLabel
+  const announcement = running ? <Announce>{verb}</Announce> : null
   if (phone) {
     /* The intake as a screen (h7, page 5 G6 — g-q6 a): Cancel in the bar,
        the title centred, the fields as rows, one 48px primary. */
@@ -73,25 +79,20 @@ export function Intake({
       <PhoneForm.Provider value>
         <div role="dialog" aria-label={title} data-intake-screen="" className={cx("fixed inset-0 z-20 flex flex-col bg-paper", className)} onKeyDown={onKeyDown}>
           <div className="flex h-[calc(48px+env(safe-area-inset-top))] flex-none items-center gap-1 border-b border-line pl-1 pr-2 pt-[env(safe-area-inset-top)]">
-            <button type="button" className={cx("h-11 cursor-pointer border-0 bg-transparent px-3 text-[15px] text-muted", FOCUS_RING)} onClick={onCancel}>
+            <button type="button" className={cx("h-11 cursor-pointer border-0 bg-transparent px-3 text-touch text-muted", FOCUS_RING)} onClick={onCancel}>
               Cancel
             </button>
-            <div className="flex-1 truncate text-center text-[15px] font-semibold text-ink">{title}</div>
+            <div className="flex-1 truncate text-center text-touch font-semibold text-ink">{title}</div>
             <span className="w-[70px]" />
           </div>
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-[calc(24px+env(safe-area-inset-bottom))]">
             {children}
-            {refusal === undefined ? null : <div className="px-4 pt-3 text-note text-red">{refusal}</div>}
+            {refusal === undefined ? null : <div className="px-4 pt-3 text-meta text-red">{refusal}</div>}
             <div className="px-4 pt-6">
-              <button
-                type="button"
-                disabled={!canSubmit || busy === true}
-                className={cx("inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] border-0 bg-ink text-[15px] font-semibold text-paper disabled:cursor-default disabled:opacity-40", FOCUS_RING)}
-                onClick={onSubmit}
-              >
-                {busy === true ? <Loader size="sm" quiet /> : <Icon name={submitIcon} size={16} />}
-                {busy === true ? `${submitLabel}…` : submitLabel}
-              </button>
+              <TouchSubmit icon={submitIcon} busy={running} disabled={!canSubmit || running} onClick={onSubmit}>
+                {verb}
+              </TouchSubmit>
+              {announcement}
             </div>
           </div>
         </div>
@@ -108,7 +109,7 @@ export function Intake({
       <div className="text-[14px] font-semibold text-ink">{title}</div>
       <div className="mt-[10px] flex flex-col gap-3">
         {children}
-        {refusal === undefined ? null : <div className="text-note text-red">{refusal}</div>}
+        {refusal === undefined ? null : <div className="text-meta text-red">{refusal}</div>}
         <div className="flex items-center gap-2">
           <span className="flex flex-1 items-center gap-1 text-meta text-faint">
             <Kbd>⌘↵</Kbd> {hint}
@@ -116,13 +117,44 @@ export function Intake({
           <Press kind="ghost" size="sm" onClick={onCancel}>
             Cancel
           </Press>
-          {busy === true ? <Loader size="sm" label={`${submitLabel}…`} /> : null}
-          <Press kind="primary" size="sm" icon={submitIcon} disabled={!canSubmit || busy === true} onClick={onSubmit}>
-            {busy === true ? `${submitLabel}…` : submitLabel}
+          <Press kind="primary" size="sm" icon={submitIcon} busy={running} disabled={!canSubmit || running} onClick={onSubmit}>
+            {verb}
           </Press>
+          {announcement}
         </div>
       </div>
     </div>
+  )
+}
+
+/** The phone intake's one 48px primary (page 5 G6): the S leaf takes the
+ *  icon's slot while the verb runs — the same rule as `Press busy`, at the
+ *  touch size. Owns its own wait, so only the phone pays for it. */
+function TouchSubmit({
+  icon,
+  busy,
+  disabled,
+  onClick,
+  children,
+}: {
+  readonly icon: IconName
+  readonly busy: boolean
+  readonly disabled: boolean
+  readonly onClick: () => void
+  readonly children: ReactNode
+}) {
+  const wait = useWait(busy)
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-busy={busy || undefined}
+      className={cx("inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] border-0 bg-ink text-touch font-semibold text-paper disabled:cursor-default disabled:opacity-40", FOCUS_RING)}
+      onClick={onClick}
+    >
+      {wait === "hidden" ? <Icon name={icon} size={16} /> : <Loader size="sm" quiet phase={wait} />}
+      {children}
+    </button>
   )
 }
 

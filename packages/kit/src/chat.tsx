@@ -66,7 +66,7 @@ export function Trace({
         aria-expanded={foldable ? open === true : undefined}
         tabIndex={foldable ? 0 : undefined}
         className={cx(
-          "flex h-6 items-center gap-2 rounded-chip text-note text-muted",
+          "flex h-6 items-center gap-2 rounded-chip text-meta text-muted",
           foldable && "cursor-pointer",
           FOCUS_RING,
         )}
@@ -134,7 +134,9 @@ export function UserTurn({
       <div className="flex max-w-[88%] flex-col items-end">
         <div
           className={cx(
-            "rounded-pane bg-paper-deep px-3 py-2 text-prose leading-[1.5] text-ink phone:text-[15px]",
+            /* The turn's own ground (TDA-31): paper-deep in light; in dark a
+               lifted grey, since paper-deep sinks under the paper there. */
+            "rounded-pane bg-turn px-3 py-2 text-prose leading-[1.5] text-ink phone:text-touch",
             pending && "opacity-60",
           )}
         >
@@ -360,7 +362,7 @@ export function Composer({
           )}
         </div>
         {bare ? <div className="h-2" /> : (
-        <div className="relative flex h-[34px] items-center gap-[6px] px-1 text-note text-faint" data-print-line="">
+        <div className="relative flex h-[34px] items-center gap-[6px] px-1 text-meta text-faint" data-print-line="">
           {model === "" ? null : (
             <Press kind="ghost" size="sm" onClick={onModel} className={cx(modelOpen && "bg-selected")} title="Model">
               {model}

@@ -438,7 +438,7 @@ export function ZoomPill({
         aria-label="Fit the drawing"
         title="Fit · ⇧1"
         className={cx(
-          "inline-flex h-6 cursor-pointer items-center rounded-press border-0 bg-transparent px-2 text-note text-muted hover:bg-hover",
+          "inline-flex h-6 cursor-pointer items-center rounded-press border-0 bg-transparent px-2 text-meta text-muted hover:bg-hover",
           FOCUS_RING,
         )}
         onClick={onFit}
@@ -529,7 +529,7 @@ export function BoardTabs({
             aria-label="Board name"
             autoFocus
             value={renaming.value}
-            className="h-6 w-[120px] rounded-press border border-line-strong bg-surface px-[8px] font-sans text-note font-medium text-ink outline-none"
+            className="h-6 w-[120px] rounded-press border border-line-strong bg-surface px-[8px] font-sans text-meta font-medium text-ink outline-none"
             onInput={(event) => renaming.onInput((event.target as HTMLInputElement).value)}
             onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
               if (event.key === "Enter") {
@@ -551,7 +551,7 @@ export function BoardTabs({
             aria-selected={board.active === true}
             data-board-pill={keyOf(board)}
             className={cx(
-              "inline-flex cursor-pointer items-center rounded-press border-0 px-[9px] text-note",
+              "inline-flex cursor-pointer items-center rounded-press border-0 px-[9px] text-meta",
               touch ? "h-10" : "h-6",
               board.active ? "bg-selected font-medium text-ink" : "bg-transparent text-muted hover:bg-hover",
               FOCUS_RING,

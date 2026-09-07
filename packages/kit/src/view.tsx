@@ -231,6 +231,10 @@ export interface TendViewRuntime {
   readonly onTitleActions?: (element: HTMLElement | null) => void
   readonly intakeRequest?: IntakeRequest
   readonly consumeIntake?: () => void
+  /** Ask the shell to reload authored contexts through its existing receipt fence. */
+  readonly reloadContexts?: (contextIds: readonly string[]) => Promise<void>
+  /** Apply opaque configuration keys after their authored views are active. */
+  readonly applyContextConfiguration?: (targets: readonly { readonly contextId: string; readonly key: string }[]) => Promise<void>
   /** The shell's hands on a session row, for the default interior (a view
    *  gets the same on its props). */
   readonly stage?: RegionStage
@@ -433,7 +437,7 @@ export function ExternalLink({ href, children, className, label }: { readonly hr
       target="_blank"
       rel="noreferrer"
       aria-label={label}
-      className={className ?? "text-note text-muted underline-offset-2 hover:underline"}
+      className={className ?? "text-meta text-muted underline-offset-2 hover:underline"}
       onClick={(event) => {
         if (openExternal?.(href) === true) event.preventDefault()
       }}
@@ -445,9 +449,10 @@ export function ExternalLink({ href, children, className, label }: { readonly hr
 
 /** A switch: the word, then a track and a knob — accent when on. The flip
  *  is live only while `onFlip` is given; without it the switch is drawn
- *  where it stands, dimmed and inert. While `busy`, the leaf sways inside
- *  the fixed-width track and the switch keeps showing the state last
- *  confirmed until the redraw flips it. */
+ *  where it stands, dimmed and inert. While `busy`, the XS leaf (a 14px
+ *  box inside the 16px track — TDA-29) is in the wind where the knob was
+ *  and the switch keeps showing the state last confirmed until the redraw
+ *  flips it. */
 export function Switch({
   label,
   labelClassName = "type-mono-fact text-muted",
@@ -482,7 +487,7 @@ export function Switch({
       >
         {busy === true ? (
           <span aria-hidden="true" className={`absolute inset-0 grid place-items-center ${on ? "text-paper" : "text-muted"}`}>
-            <Loader size="sm" />
+            <Loader size="xs" quiet />
           </span>
         ) : (
           <span

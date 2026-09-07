@@ -8,6 +8,7 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  RETIRED_TOKENS,
   S2_DARK,
   S2_FONTS,
   S2_LIGHT,
@@ -155,5 +156,92 @@ describe("the AA pin (ruling 7 b)", () => {
       }
       expect(contrast(rgbOf(palette.red), wash), `${name} red on the red wash`).toBeGreaterThanOrEqual(4.5)
     })
+
+    test(`${name}: secondary text reads at 4.5:1 on the human turn's ground`, () => {
+      const turn = rgbOf(palette.turn)
+      for (const grey of ["muted", "faint"] as const) {
+        expect(contrast(rgbOf(palette[grey]), turn), `${name} ${grey} on the turn`).toBeGreaterThanOrEqual(4.5)
+      }
+      expect(contrast(rgbOf(palette.ink), turn), `${name} ink on the turn`).toBeGreaterThanOrEqual(7)
+    })
   }
+})
+
+/* ——— dark structure (design audit 2026-09-05, TDA-30/31/39): the dark
+   sheet kept its text ratios but lost its edges — card against paper read
+   1.12, the human turn against the surface 1.03. The audit's floors, pinned
+   so a palette edit cannot flatten dark again. ——— */
+describe("dark structure (TDA-30 / TDA-31 / TDA-39)", () => {
+  test("the dark card stands off the paper at least as clearly as the light paper-deep off the paper", () => {
+    const lightStep = contrast(rgbOf(S2_LIGHT.paper_deep), rgbOf(S2_LIGHT.paper))
+    const darkStep = contrast(rgbOf(S2_DARK.card), rgbOf(S2_DARK.paper))
+    expect(darkStep).toBeGreaterThanOrEqual(lightStep)
+    expect(darkStep).toBeGreaterThanOrEqual(1.18)
+  })
+
+  test("the human turn is visibly distinct from the surface it sits on, in both appearances", () => {
+    const lightTurn = contrast(rgbOf(S2_LIGHT.turn), rgbOf(S2_LIGHT.surface))
+    const darkTurn = contrast(rgbOf(S2_DARK.turn), rgbOf(S2_DARK.surface))
+    /* Light: paper-deep on white, the drawn 1.14. Dark read 1.03 before the
+       audit; its floor is higher because the same ratio is a smaller step
+       in a dark room — #2b2b31 on #1c1c1f is 1.21, ΔL* ≈ 7 against light's
+       5.4, and still leaves faint text AA on it. */
+    expect(lightTurn).toBeGreaterThanOrEqual(1.14)
+    expect(darkTurn).toBeGreaterThanOrEqual(1.2)
+    expect(darkTurn).toBeGreaterThanOrEqual(lightTurn)
+  })
+
+  test("dark keeps two secondary greys; light has one (muted = faint)", () => {
+    expect(S2_LIGHT.faint).toBe(S2_LIGHT.muted)
+    expect(S2_DARK.faint).not.toBe(S2_DARK.muted)
+    /* Faint is the quieter of the two, and both read on the dark card. */
+    expect(luminance(rgbOf(S2_DARK.faint))).toBeLessThan(luminance(rgbOf(S2_DARK.muted)))
+    for (const grey of ["muted", "faint"] as const) {
+      expect(contrast(rgbOf(S2_DARK[grey]), rgbOf(S2_DARK.card))).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  test("TDA-32's floors hold on the dark surface: muted at least 6.5, faint at least 6 (visual review 2026-09-05)", () => {
+    const surface = rgbOf(S2_DARK.surface)
+    expect(contrast(rgbOf(S2_DARK.muted), surface)).toBeGreaterThanOrEqual(6.5)
+    expect(contrast(rgbOf(S2_DARK.faint), surface)).toBeGreaterThanOrEqual(6)
+    /* A visible step between the two stays: at least 0.6 of contrast
+       ratio apart on the surface (#94949c → #9a9aa2 kept ΔL* ≈ 3.4). */
+    expect(contrast(rgbOf(S2_DARK.muted), surface) - contrast(rgbOf(S2_DARK.faint), surface)).toBeGreaterThanOrEqual(0.6)
+  })
+
+  test("both secondary names stay declared in both appearances (the light merge is a value merge, not a rename)", () => {
+    for (const name of ["--color-muted", "--color-faint"]) {
+      expect(declared(light, name)).toBeDefined()
+      expect(declared(dark, name)).toBeDefined()
+    }
+  })
+
+  test("dark edges read: line 10%, line-strong 16%, and no card shadow", () => {
+    expect(alphaOf(S2_DARK.line)).toBe(0.1)
+    expect(alphaOf(S2_DARK.line_strong)).toBe(0.16)
+    expect(S2_DARK.shadow).toBe("none")
+  })
+})
+
+/* ——— the retired aliases (TDA-32 / TDA-38): none is declared any more, and
+   every retirement points at a role the sheet does declare. ——— */
+describe("the retired aliases", () => {
+  test("no retired name is declared, and every mapping lands on a declared role", () => {
+    const declaredNames = new Set([...sheet.matchAll(/--(?:color|shadow|radius|text|animate)-[a-z-]+(?=\s*:)/g)].map((match) => match[0]))
+    for (const [retired, role] of Object.entries(RETIRED_TOKENS)) {
+      expect(declaredNames.has(retired), `${retired} is still declared`).toBe(false)
+      expect(declaredNames.has(role), `${retired} → ${role}, which is not a role`).toBe(true)
+    }
+  })
+
+  test("the type voices read role tokens only", () => {
+    const voices = [...sheet.matchAll(/@utility type-[a-z-]+ \{([^}]*)\}/g)].map((match) => match[1]!)
+    expect(voices.length).toBeGreaterThan(3)
+    for (const body of voices) {
+      for (const token of body.matchAll(/var\((--[a-z-]+)\)/g)) {
+        expect(RETIRED_TOKENS[token[1]!], `${token[1]} is retired`).toBeUndefined()
+      }
+    }
+  })
 })

@@ -34,7 +34,7 @@ S1_DARK = dict(
 )
 S2_LIGHT = dict(
     paper="#f7f7f5", paper_deep="#f0f0ee", surface="#ffffff", card="#ffffff",
-    ink="#1a1a1c", muted="#6a6a72", faint="#6d6d73",
+    ink="#1a1a1c", muted="#6a6a72", faint="#6a6a72", turn="#f0f0ee",
     line="rgb(26 26 28 / 8%)", line_strong="rgb(26 26 28 / 14%)",
     accent="#5b63c9", accent_wash="rgb(91 99 201 / 9%)", accent_text="#4a52b8",
     green="#387f4b", amber="#a06b0d", red="#b94237", red_wash="rgb(185 66 55 / 8%)",
@@ -42,9 +42,9 @@ S2_LIGHT = dict(
     shadow="0 1px 2px rgb(26 26 28 / 5%)", pop="0 12px 32px rgb(26 26 28 / 14%), 0 0 0 1px rgb(26 26 28 / 6%)",
 )
 S2_DARK = dict(
-    paper="#151517", paper_deep="#111113", surface="#1c1c1f", card="#202024",
-    ink="#ebebee", muted="#8f8f98", faint="#898992",
-    line="rgb(255 255 255 / 7%)", line_strong="rgb(255 255 255 / 12%)",
+    paper="#151517", paper_deep="#111113", surface="#1c1c1f", card="#25252a",
+    ink="#ebebee", muted="#a3a3ab", faint="#9a9aa2", turn="#2b2b31",
+    line="rgb(255 255 255 / 10%)", line_strong="rgb(255 255 255 / 16%)",
     accent="#d9b477", accent_wash="rgb(217 180 119 / 14%)", accent_text="#e3c58a",
     green="#7fca8f", amber="#e0bb66", red="#f08a7e", red_wash="rgb(240 138 126 / 12%)",
     hover="rgb(255 255 255 / 5%)", selected="rgb(255 255 255 / 8%)",

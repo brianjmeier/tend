@@ -9,6 +9,7 @@ import { useRef, type MouseEvent, type PointerEvent, type ReactNode } from "reac
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
+import { useScreen } from "./screen"
 import {
   Chip,
   FOCUS_RING,
@@ -30,6 +31,9 @@ const HOVER_VERBS =
 
 /** The trailing verbs never open the row they sit on. */
 const keep = (event: { stopPropagation: () => void }) => event.stopPropagation()
+
+/** A row's age: mono, faint. */
+const AGE = "font-mono text-fact text-faint"
 
 /** The chevron a section or a subagent folds by. */
 function Fold({
@@ -80,7 +84,7 @@ export function Plate({
       type="button"
       aria-expanded={open}
       className={cx(
-        "mt-2 flex h-7 w-full cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-[10px] py-0 text-left text-note font-medium text-muted hover:bg-hover",
+        "mt-2 flex h-7 w-full cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-[10px] py-0 text-left text-meta font-medium text-muted hover:bg-hover",
         /* At touch height (page 5 g-q1 lean; M3): 36px, 16px sides, 6px
            above, the label an uppercase 12/600 eyebrow, the chevron only
            while folded. */
@@ -160,19 +164,25 @@ export function Row({
   onMore,
 }: RowProps) {
   const hovered = hoveredProp === true || menuOpen === true
+  /* The phone's row (h7, TDA-07) is four items in four tracks: dot · name ·
+     'word · age' · ⋯. Read in JS, not `phone:hidden`: a hidden span is no
+     grid item, so anything after it would slide into its track. */
+  const phone = useScreen().kind === "phone"
   return (
     <>
       <div
         className={cx(
-          /* ALIGNED columns (Brian, notes 3): dot · name · word · hand ·
-             chips · age · verbs never move between rows. The branch track
-             keeps a 150px floor and absorbs more of the spare width; a long
-             branch still truncates inside it with the full value as title.
-             The name and the hand share the rest (ledger 136 a). */
-          "group relative grid h-[38px] grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_minmax(150px,2fr)_40px_74px] items-center gap-3 rounded-press border-b border-line pr-2 hover:bg-hover",
-          /* Touch (h7): 44px rows, the hand and the chips give way, the ⋯
-             stands in for the hover verbs. */
-          "phone:h-11 phone:grid-cols-[14px_minmax(0,1fr)_auto_0px_0px_40px_28px] phone:gap-2 phone:rounded-none phone:pr-3",
+          "group relative grid h-[38px] items-center gap-3 rounded-press border-b border-line pr-2 hover:bg-hover",
+          phone
+            ? "grid-cols-[14px_minmax(0,1fr)_auto_28px]"
+            : /* ALIGNED columns (Brian, notes 3): dot · name · word · hand ·
+                 chips · age · verbs never move between rows. The branch track
+                 keeps a 150px floor and absorbs more of the spare width; a long
+                 branch still truncates inside it with the full value as title.
+                 The name and the hand share the rest (ledger 136 a). */
+              "grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_minmax(150px,2fr)_40px_74px]",
+          /* Touch (h7): 44px rows, the ⋯ stands in for the hover verbs. */
+          "phone:h-11 phone:gap-2 phone:rounded-none phone:pr-3",
           child ? "pl-[34px]" : "pl-3",
           hovered && "bg-hover",
           onOpen !== undefined && editing === undefined && "cursor-pointer",
@@ -246,30 +256,44 @@ export function Row({
             </button>
           ) : null}
         </span>
-        <span className="flex items-center gap-[6px] text-note text-muted">
+        <span className="flex items-center gap-[6px] text-meta text-muted">
           {state === "returned" ? (
             <Icon name="check" size={12} stroke={2.2} className="text-green" />
           ) : null}
           {word}
+          {/* The phone's one line: 'settled · 2h' (TDA-07), the dot only
+              when there is an age to follow it. */}
+          {phone && age.length > 0 ? (
+            <>
+              <span className="text-faint">·</span>
+              <span className={AGE}>{age}</span>
+            </>
+          ) : null}
         </span>
-        <span className="truncate font-hand text-hand text-muted phone:hidden">{hand}</span>
-        <span className="flex min-w-0 gap-1 phone:hidden">
-          {/* The first chip (the repo) keeps its word up to 12ch; the ones
-              after it (the branch) absorb the truncation (ledger 270). */}
-          {chips.map((chip, index) => (
-            <Chip key={chip} className={index === 0 ? "max-w-[12ch] shrink-0" : "min-w-0 max-w-full"} title={chip}>
-              {chip}
-            </Chip>
-          ))}
-        </span>
-        <span className="text-right font-mono text-fact text-faint">{age}</span>
-        <span className={cx("flex justify-end gap-px phone:opacity-100", !hovered && HOVER_VERBS)} onClick={keep}>
-          <span className="contents phone:hidden">
-            {verbs}
-            <IconButton name="pencil" label="Rename" size={13} box={24} onClick={onRename} />
-            <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
-          </span>
-          <IconButton name="dots" label="More" size={13} box={24} className="phone:size-7" active={menuOpen === true} onClick={onMore} />
+        {phone ? null : (
+          <>
+            <span className="truncate font-hand text-hand text-muted">{hand}</span>
+            <span className="flex min-w-0 gap-1">
+              {/* The first chip (the repo) keeps its word up to 12ch; the ones
+                  after it (the branch) absorb the truncation (ledger 270). */}
+              {chips.map((chip, index) => (
+                <Chip key={chip} className={index === 0 ? "max-w-[12ch] shrink-0" : "min-w-0 max-w-full"} title={chip}>
+                  {chip}
+                </Chip>
+              ))}
+            </span>
+            <span className={cx("text-right", AGE)}>{age}</span>
+          </>
+        )}
+        <span className={cx("flex justify-end gap-px", !hovered && !phone && HOVER_VERBS)} onClick={keep}>
+          {phone ? null : (
+            <>
+              {verbs}
+              <IconButton name="pencil" label="Rename" size={13} box={24} onClick={onRename} />
+              <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
+            </>
+          )}
+          <IconButton name="dots" label="More" size={13} box={phone ? 28 : 24} active={menuOpen === true} onClick={onMore} />
         </span>
       </div>
       {open ? inside?.map((row) => <Row key={row.name} {...row} child />) : null}
@@ -301,6 +325,7 @@ export function PrRow({
   hovered: hoveredProp,
   menuOpen,
   verb = "Watch",
+  verbBusy,
   verbs,
   onOpen,
   onVerb,
@@ -318,6 +343,8 @@ export function PrRow({
   /** A menu of the line's is open: the line keeps the hover state. */
   readonly menuOpen?: boolean
   readonly verb?: string
+  /** The verb is running: the quiet press carries the XS leaf (TDA-28). */
+  readonly verbBusy?: boolean
   /** More verbs for the hover slot (the ⋯ menu carries the same). */
   readonly verbs?: ReactNode
   readonly onOpen?: () => void
@@ -361,7 +388,7 @@ export function PrRow({
         onClick={keep}
       >
         {verbs}
-        <Press kind="quiet" size="sm" onClick={onVerb}>
+        <Press kind="quiet" size="sm" busy={verbBusy === true} onClick={onVerb}>
           {verb}
         </Press>
       </span>
@@ -373,8 +400,10 @@ export function PrRow({
   )
 }
 
-/** An empty context (h8): icon · one line · the + verb, nothing else. Not
- *  drawn — ledger. */
+/** An empty PAGE or region (h8; design audit TDA-13): icon · one line ·
+ *  the + verb, nothing else — the one voice every page's empty state
+ *  shares (Inbox, Archive, Machines, a context with no sessions). An empty
+ *  transcript is not a page and keeps its quiet line. Not drawn — ledger. */
 export function EmptyState({
   icon,
   children,
@@ -386,7 +415,7 @@ export function EmptyState({
   readonly verb?: ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center gap-2 py-10 text-muted">
+    <div className="flex flex-col items-center gap-2 py-10 text-muted" data-empty-state="" role="status">
       <Icon name={icon} size={18} className="text-faint" />
       <div className="text-row-title">{children}</div>
       {verb === undefined ? null : <div className="mt-1">{verb}</div>}
@@ -463,7 +492,7 @@ export function SidebarSection({
       ) : null}
       {/* The machine yields to the outdated chip (h8); the ⋯ still names it. */}
       {machine === undefined || pending ? null : (
-        <span className={cx("font-mono text-faint", phone ? "text-fact" : "text-stamp")}>{machine}</span>
+        <span className="font-mono text-fact text-faint" data-machine="">{machine}</span>
       )}
       <span className={cx("font-mono font-normal text-faint", phone ? "text-[12px]" : "text-fact")} data-count="">
         {count}
@@ -508,7 +537,7 @@ export function SidebarSection({
 /** Child rows sit under the fold; the rest are indented unless flush. */
 const sidebarInset = (child: boolean | undefined, indent: boolean, phone: boolean): string => {
   if (phone) return child ? "pl-12 text-[14px]" : "pl-7 text-[15px]"
-  if (child) return "pl-10 text-note"
+  if (child) return "pl-10 text-meta"
   return indent ? "pl-[26px] text-ui" : "pl-[10px] text-ui"
 }
 

@@ -127,7 +127,7 @@ test("secondary text remains readable on every solid application surface in both
       return luminance(hex)
     }
     for (const foreground of ["muted", "faint"]) {
-      for (const background of ["paper", "paper-deep", "surface", "card"]) {
+      for (const background of ["paper", "paper-deep", "surface", "card", "turn"]) {
         const [low, high] = [color(foreground), color(background)].sort((a, b) => a - b)
         expect((high! + 0.05) / (low! + 0.05), `${selector}: ${foreground} on ${background}`).toBeGreaterThanOrEqual(4.5)
       }

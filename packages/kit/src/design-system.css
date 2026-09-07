@@ -12,7 +12,12 @@
    Names map 1:1: paper → --color-paper, paper_deep → --color-paper-deep,
    line_strong → --color-line-strong, shadow → --shadow-card, pop →
    --shadow-pop. Dark is a token swap under [data-appearance="dark"], never
-   a second design. */
+   a second design.
+
+   2026-09-05 (design audit, TDA-32/38): the legacy ramp, colour, radius and
+   elevation aliases are gone — every screen and the copied examples read a
+   role. kit/tokens.ts RETIRED_TOKENS maps each old name onto its role for a
+   copied component that still wears one. */
 
 @layer theme, base, utilities;
 @import "tailwindcss/theme.css" layer(theme);
@@ -62,25 +67,14 @@
   --text-prose--line-height: 1.55;
   --text-row-title: 13px;        /* session or PR name in a list, 500 */
   --text-ui: 12.5px;             /* presses, tabs, menu rows, sidebar rows */
-  --text-meta: 11.5px;           /* crumb lines: context · machine · repo · age */
+  --text-meta: 11.5px;           /* crumb lines: context · machine · repo · age; quiet second lines */
   --text-eyebrow: 11px;          /* palette section headers, kit captions */
   --text-eyebrow--font-weight: 600;
   --text-eyebrow--letter-spacing: 0.05em;
   --text-fact: 11px;             /* mono: ids, branches, machines, ages */
   --text-hand: 15px;             /* the agent's own line, in the hand */
+  --text-touch: 15px;            /* the phone's rows and fields; the document's inherited default */
   --text-wordmark: 22px;         /* the sidebar wordmark, in the hand */
-  /* legacy ramp — old screens only; they port onto the roles above */
-  --text-stamp: 10px;
-  --text-note: 12px;
-  --text-card: var(--text-row-title);
-  --text-label: 13px;
-  --text-region: 14px;
-  --text-compact: 14px;
-  --text-body: 15px;
-  --text-hand-body: 17px;
-  --text-window-title: 20px;
-  --text-headline: 24px;
-  --text-panel-title: 25px;
 
   /* ——— colour, by role (S2_LIGHT; S2_DARK swaps them below) ——— */
   --color-paper: #f7f7f5;
@@ -88,9 +82,12 @@
   --color-surface: #ffffff;
   --color-card: #ffffff;
   --color-ink: #1a1a1c;
-  /* Secondary text keeps AA contrast even on paper-deep. */
+  /* Secondary text keeps AA contrast even on paper-deep. Light has one
+     secondary grey (muted = faint); dark keeps two. */
   --color-muted: #6a6a72;
-  --color-faint: #6d6d73;
+  --color-faint: #6a6a72;
+  /* The human turn's ground in a transcript. */
+  --color-turn: #f0f0ee;
   --color-line: rgb(26 26 28 / 8%);
   --color-line-strong: rgb(26 26 28 / 14%);
   --color-accent: #5b63c9;
@@ -102,45 +99,17 @@
   --color-red-wash: rgb(185 66 55 / 8%);
   --color-hover: rgb(26 26 28 / 4%);
   --color-selected: rgb(26 26 28 / 6%);
-  /* legacy colour names — aliases onto the roles above, old screens only */
-  --color-surface-strong: var(--color-surface);
-  --color-accent-hover: var(--color-accent-text);
-  --color-accent-line: color-mix(in srgb, var(--color-accent) 60%, transparent);
-  --color-accent-soft: var(--color-accent-wash);
-  --color-danger: var(--color-red);
-  --color-danger-line: color-mix(in srgb, var(--color-red) 40%, transparent);
-  --color-shadow: color-mix(in srgb, var(--color-ink) 14%, transparent);
-  --color-button-shadow: color-mix(in srgb, var(--color-ink) 5%, transparent);
-  --color-app-bar-bg: color-mix(in srgb, var(--color-paper) 96%, transparent);
-  --color-region-bg: var(--color-surface);
-  --color-card-bg: var(--color-card);
-  --color-error-bg: var(--color-red-wash);
-  --color-error-text: var(--color-red);
-  --color-positive-text: var(--color-green);
-  --color-warning-text: var(--color-amber);
-  --color-critical-text: var(--color-red);
-  --color-presentation-text: var(--color-muted);
-  --color-positive-dot: var(--color-green);
-  --color-warning-dot: var(--color-amber);
-  --color-terminal-state-bg: color-mix(in srgb, var(--color-surface) 95%, transparent);
-  --color-dialog-overlay: rgb(0 0 0 / 22%);
-  --color-hairline: var(--color-line-strong);
-  --color-drop-outline: color-mix(in srgb, var(--color-accent) 42%, transparent);
-  --color-drop-bg: var(--color-accent-wash);
-  --color-drop-eligible-outline: color-mix(in srgb, var(--color-accent) 25%, transparent);
-  --color-grain-dot: transparent;
+  /* The sheet's brick — a board colour beside ink · accent · green · amber. */
+  --color-brick: #a2543f;
+  /* Derived roles: the text selection wash and the scrim under a menu
+     sheet or a dialog. */
+  --color-selection: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  --color-scrim: rgb(0 0 0 / 22%);
 
   /* ——— stacking: menus over the page, dialogs over menus, a drag over all ——— */
   --z-menu: 20;
   --z-dialog: 60;
   --z-drag: 100;
-  --color-selection: color-mix(in srgb, var(--color-accent) 18%, transparent);
-  --color-chip-bg: var(--color-hover);
-  --color-region-border: var(--color-line);
-  --color-card-border: var(--color-line);
-  --color-brick: #a2543f;
-  --color-board-paper: var(--color-surface);
-  --color-board-grid: var(--color-line-strong);
 
   /* ——— the two voices + the machine's mono (lib.py SANS / MONO / HAND) ——— */
   --font-sans: "Geist", -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
@@ -156,30 +125,12 @@
   --radius-menu: 8px;
   --radius-pane: 10px;
   --radius-palette: 12px;
-  /* legacy radius names — aliases, old screens only */
-  --radius-region: var(--radius-pane);
-  --radius-panel: var(--radius-pane);
-  --radius-window: var(--radius-pane);
-  --radius-drawer: var(--radius-pane);
-  --radius-dialog: var(--radius-palette);
-  --radius-control: var(--radius-tab);
-  --radius-field: var(--radius-press);
-  --radius-bar: var(--radius-chip);
 
   /* ——— elevation: a card's rest shadow and the popover lift ——— */
   --shadow-card: 0 1px 2px rgb(26 26 28 / 5%);
   --shadow-pop: 0 12px 32px rgb(26 26 28 / 14%), 0 0 0 1px rgb(26 26 28 / 6%);
-  /* legacy elevation names — aliases, old screens only */
-  --shadow-control: var(--shadow-card);
-  --shadow-raise: var(--shadow-pop);
-  --shadow-popover: var(--shadow-pop);
-  --shadow-menu: var(--shadow-pop);
-  --shadow-float: var(--shadow-pop);
-  --shadow-window: var(--shadow-pop);
-  --shadow-dialog: var(--shadow-pop);
-  --shadow-lift: var(--shadow-pop);
 
-  /* ——— motion: the one animated state dot, and the busy frame's clock ——— */
+  /* ——— motion: the one animated state dot ——— */
   --animate-working: tend-working 1.6s ease-in-out infinite;
   @keyframes tend-working {
     50% {
@@ -312,12 +263,13 @@
   --color-paper: #151517;
   --color-paper-deep: #111113;
   --color-surface: #1c1c1f;
-  --color-card: #202024;
+  --color-card: #25252a;
   --color-ink: #ebebee;
-  --color-muted: #8f8f98;
-  --color-faint: #898992;
-  --color-line: rgb(255 255 255 / 7%);
-  --color-line-strong: rgb(255 255 255 / 12%);
+  --color-muted: #a3a3ab;
+  --color-faint: #9a9aa2;
+  --color-turn: #2b2b31;
+  --color-line: rgb(255 255 255 / 10%);
+  --color-line-strong: rgb(255 255 255 / 16%);
   --color-accent: #d9b477;
   --color-accent-wash: rgb(217 180 119 / 14%);
   --color-accent-text: #e3c58a;
@@ -327,13 +279,10 @@
   --color-red-wash: rgb(240 138 126 / 12%);
   --color-hover: rgb(255 255 255 / 5%);
   --color-selected: rgb(255 255 255 / 8%);
+  --color-brick: #d99a7c;
+  --color-scrim: rgb(0 0 0 / 42%);
   --shadow-card: none;
   --shadow-pop: 0 12px 32px rgb(0 0 0 / 50%), 0 0 0 1px rgb(255 255 255 / 8%);
-  /* legacy roles the old screens still read: a lift is black in the dark */
-  --color-shadow: rgb(0 0 0 / 45%);
-  --color-button-shadow: rgb(0 0 0 / 42%);
-  --color-dialog-overlay: rgb(0 0 0 / 42%);
-  --color-brick: #d99a7c;
 }
 
 /* Elevation utilities read the token at paint time. Tailwind's generated
@@ -353,16 +302,9 @@
    moves a token, not a call site. */
 @utility type-stamp {
   /* Living states, rubber-stamped: RUNNING, NEEDS YOU, ERROR. */
-  font-size: var(--text-stamp);
+  font-size: var(--text-fact);
   font-weight: 700;
   letter-spacing: 0.13em;
-  text-transform: uppercase;
-}
-@utility type-eyebrow {
-  /* The small uppercase sidebar voice: folder headers, panel eyebrows. */
-  font-size: var(--text-note);
-  font-weight: 600;
-  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 @utility type-mono-fact {
@@ -373,36 +315,13 @@
 @utility type-mono-body {
   /* Mono at working size: search field, session names in the bar. */
   font-family: var(--font-mono);
-  font-size: var(--text-note);
+  font-size: var(--text-meta);
 }
 @utility type-mono-copy {
   /* Mono that runs long: error copy, message bodies. */
   font-family: var(--font-mono);
-  font-size: var(--text-note);
+  font-size: var(--text-meta);
   line-height: 1.45;
-}
-@utility type-card-title {
-  font-size: var(--text-card);
-  line-height: 1.35;
-}
-@utility type-label {
-  /* The CTA voice: action-button, quiet-link, artifact-action. */
-  font-size: var(--text-label);
-  font-weight: 600;
-  line-height: 1.2;
-}
-@utility type-note {
-  /* Quiet print for secondary lines: statuses, errors, issues. */
-  font-size: var(--text-fact);
-  line-height: 1.4;
-}
-@utility type-region-title {
-  /* A context's name on the board: the machine prints its own furniture. */
-  font-family: var(--font-mono);
-  font-size: var(--text-region);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  line-height: 1.3;
 }
 @utility type-hand-note {
   /* The agent's own line. The hand is reserved for agent-authored text. */
@@ -458,11 +377,7 @@
     @apply min-w-0;
   }
   body {
-    @apply min-h-screen overflow-hidden font-sans text-body text-ink antialiased;
-    background:
-      radial-gradient(circle at 18% 22%, var(--color-grain-dot) 0 1px, transparent 1.5px),
-      var(--color-paper);
-    background-size: 14px 14px;
+    @apply min-h-screen overflow-hidden bg-paper font-sans text-touch text-ink antialiased;
   }
   ::selection {
     @apply bg-selection;

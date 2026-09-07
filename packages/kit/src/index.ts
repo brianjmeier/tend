@@ -8,7 +8,7 @@
 export { cx } from "./cx"
 export { Icon, ICON_NAMES, ICONS, ToolGlyph, type IconName, type ToolName } from "./icons"
 export { ageOf } from "./age"
-export { ClockBusy, Loader, type LoaderSize } from "./loader"
+export { ClockBusy, Loader, Wait, useWait, LOADER_SIZES, type LoaderPhase, type LoaderSize, type WaitOptions, type WaitPhase } from "./loader"
 export {
   Chip,
   CiMark,
@@ -143,6 +143,7 @@ export {
   type TendSessionMessage,
 } from "./view"
 export {
+  RETIRED_TOKENS,
   S2_DARK,
   S2_FONTS,
   S2_LIGHT,

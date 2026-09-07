@@ -5,7 +5,7 @@
  * (`visual.html?state=kit` / `state=kit-dark`, 1240×2560).
  */
 
-import type { ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 
 import {
   BoardTabs,
@@ -46,9 +46,12 @@ import {
   ZoomPill,
   type IconName,
   type S2ColourName,
+  EmptyState,
   Loader,
-  ClockBusy,
+  Switch,
 } from "./index"
+import { Wait } from "./loader"
+import { Segmented } from "./primitives"
 
 const W = 1240
 
@@ -75,6 +78,33 @@ function Line({
   )
 }
 
+/** The wait's whole life, on demand: press, and a 2.4 s wait runs — the
+ *  leaf appears after the 300 ms delay, ends mid-gust, settles 900 ms
+ *  from that pose and leaves. The word follows the truth, the leaf the
+ *  phase — a browser can watch the join. */
+function WaitDemo() {
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!busy) return
+    const timer = window.setTimeout(() => setBusy(false), 2_400)
+    return () => window.clearTimeout(timer)
+  }, [busy])
+  return (
+    <Lab name="wait · press to run">
+      <span className="inline-flex h-7 items-center gap-3" data-wait-demo={busy ? "busy" : "idle"}>
+        <Press kind="quiet" size="sm" busy={busy} disabled={busy} onClick={() => setBusy(true)}>
+          {busy ? "Waking…" : "Revive"}
+        </Press>
+        <span className="inline-flex w-[120px] items-center text-meta text-muted">
+          <Wait busy={busy} size="sm">
+            Waking…
+          </Wait>
+        </span>
+      </span>
+    </Lab>
+  )
+}
+
 function Lab({ children, name }: { readonly children: ReactNode; readonly name: string }) {
   return (
     <span className="inline-flex flex-col items-center gap-1">
@@ -89,6 +119,7 @@ const SWATCHES: ReadonlyArray<readonly [string, S2ColourName, string]> = [
   ["paper deep", "paper_deep", "bg-paper-deep"],
   ["surface", "surface", "bg-surface"],
   ["card", "card", "bg-card"],
+  ["turn", "turn", "bg-turn"],
   ["ink", "ink", "bg-ink"],
   ["muted", "muted", "bg-muted"],
   ["faint", "faint", "bg-faint"],
@@ -107,6 +138,7 @@ const TYPE_ROWS: ReadonlyArray<readonly [string, number, number, string, string]
   ["eyebrow", 11, 600, "text-eyebrow uppercase", "LIVE · RESTING · ACTIONS"],
   ["mono", 11, 400, "font-mono text-fact", "#3075 · monorepo/main · a1b2c3d · 14m"],
   ["hand", 15, 400, "font-hand text-hand", "pi · rewording the question"],
+  ["touch", 15, 400, "text-touch", "The phone's rows and fields; the document's inherited default"],
 ]
 
 const ICON_ROW: readonly IconName[] = [
@@ -164,8 +196,8 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
             <div className="h-[52px] w-[150px] rounded-card bg-paper-deep" />
             <div className="h-[52px] w-[150px] rounded-card bg-surface shadow-pop" />
             <div className="h-[52px] w-[150px] rounded-card bg-selected" />
-            <span className="text-note text-muted">
-              line 8% · line-strong 14% · resting = deeper paper · popover = shadow + 6% ring · selected = 6% ink wash
+            <span className="text-meta text-muted">
+              line 8% · line-strong 14% (dark 10% · 16%) · resting = deeper paper · popover = shadow + 6% ring · selected = 6% ink wash · dark card #25252a, no shadow
             </span>
           </Line>
         </Sec>
@@ -188,7 +220,7 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
             {SPACING.map((s) => (
               <span key={s} className="inline-flex flex-col items-center gap-1">
                 <span className="border border-accent bg-accent-wash" style={{ width: s, height: s }} />
-                <span className="font-mono text-stamp text-faint">{s}</span>
+                <span className="font-mono text-fact text-faint">{s}</span>
               </span>
             ))}
           </Line>
@@ -378,20 +410,73 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
           </Line>
         </Sec>
 
-        <Sec title="Waiting — the leaf loader (sm · md · lg; the leaf sways under a slower drift, breathes under reduced motion) and the busy clock (only the hands move; still when lost)">
+        <Sec title="Waiting — ONE wind-blown leaf for every generic wait (UX-10): XS 14 · S 20 · M 30 · L 44 fixed boxes, colour inherited; two gusts per 5.2s, the blade three frames behind the stem, a 9s drift; breathes under reduced motion">
           <Line gap={24}>
-            <Loader size="sm" />
-            <Loader size="md" />
-            <Loader size="lg" />
-            <span className="inline-flex items-center gap-2 text-amber">
-              <ClockBusy busy size={14} />
-              <span className="font-mono text-[9.5px] text-faint">busy</span>
-            </span>
-            <span className="inline-flex items-center gap-2 text-red">
-              <ClockBusy busy={false} size={14} />
-              <span className="font-mono text-[9.5px] text-faint">still</span>
-            </span>
+            <Lab name="xs · 14"><Loader size="xs" /></Lab>
+            <Lab name="sm · 20"><Loader size="sm" /></Lab>
+            <Lab name="md · 30"><Loader size="md" /></Lab>
+            <Lab name="lg · 44"><Loader size="lg" /></Lab>
+            <Lab name="settling"><Loader size="md" phase="settling" /></Lab>
+            <Lab name="still"><Loader size="md" phase="still" /></Lab>
+            <Lab name="amber · busy word">
+              <span className="inline-flex items-center gap-2 text-amber">
+                <Loader size="xs" quiet />
+                <span className="text-ui">Reconnecting</span>
+              </span>
+            </Lab>
           </Line>
+          <Line gap={24}>
+            <Lab name="press · busy"><Press kind="quiet" size="sm" busy>Watch…</Press></Lab>
+            <Lab name="primary · busy"><Press kind="primary" icon="play" busy disabled>Waking…</Press></Lab>
+            <Lab name="switch · busy"><Switch label="Fixing" on busy onFlip={() => {}} /></Lab>
+            <Lab name="switch · busy · off"><Switch label="Reviewing" on={false} busy onFlip={() => {}} /></Lab>
+            <Lab name="full page">
+              <span className="inline-flex items-center gap-3 text-row-title text-muted">
+                <Loader size="lg" quiet />
+                Opening Tend…
+              </span>
+            </Lab>
+          </Line>
+          <Line gap={24}>
+            <WaitDemo />
+            <Lab name="transcript · loading">
+              <span className="flex w-[380px] flex-col gap-3 py-2">
+                <Loader size="sm" quiet />
+                {[220, 360, 300].map((width) => (
+                  <span key={width} className="h-3 rounded-chip bg-hover" style={{ width }} />
+                ))}
+              </span>
+            </Lab>
+            <Lab name="transcript · working">
+              <span className="flex h-6 items-center gap-2">
+                <Loader size="sm" quiet />
+                <span className="font-mono text-fact text-faint">Tending</span>
+              </span>
+            </Lab>
+          </Line>
+        </Sec>
+
+        <Sec title="Filters and choices (TDA-40) — the chosen option wears the wash, the rest are quiet words; no bordered press on any of them">
+          <Line gap={24}>
+            <Segmented label="Filter" value="needs" options={[{ value: "needs", label: "Needs you" }, { value: "all", label: "All" }]} onChange={() => {}} />
+            <Segmented label="Appearance" value="dark" options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "System" }]} onChange={() => {}} />
+            <Segmented label="Filter" value="all" size="touch" options={[{ value: "needs", label: "Needs you" }, { value: "all", label: "All" }]} onChange={() => {}} />
+          </Line>
+        </Sec>
+
+        <Sec title="Empty pages (TDA-13) — icon · one line · the verb, the one voice every page's empty state shares; an empty transcript keeps its quiet line">
+          <Line gap={24}>
+            <span className="w-[240px] rounded-card border border-line bg-surface"><EmptyState icon="inbox">Nothing yet</EmptyState></span>
+            <span className="w-[240px] rounded-card border border-line bg-surface"><EmptyState icon="archive">Nothing archived</EmptyState></span>
+            <span className="w-[240px] rounded-card border border-line bg-surface"><EmptyState icon="users" verb={<Press kind="primary" size="sm" icon="plus">New worker</Press>}>No workers yet</EmptyState></span>
+          </Line>
+        </Sec>
+
+        <Sec title="The human turn (TDA-31) — its own ground, paper-deep in light and a lifted grey in dark, where paper-deep sinks under the paper">
+          <div className="w-[560px] rounded-card border border-line bg-surface px-4 pt-1">
+            <UserTurn>Scope THE-4335 — keep it small.</UserTurn>
+            <Prose>Two honest scopes for THE-4335 — pick one. I lean A.</Prose>
+          </div>
         </Sec>
 
         <Sec title="Menu switch and choice rows (page 5 G20) — a menu row is a verb: a switch toggles in place, a choice opens its submenu; both keep the menu open">
@@ -448,7 +533,7 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
             <ToolStrip active="select" bottom={10} />
             <div className="absolute left-4 top-[60px]">
               <Island>
-                <span className="text-note text-muted">2 selected</span>
+                <span className="text-meta text-muted">2 selected</span>
                 <IslandRule />
                 <span className="flex items-center gap-[7px]">
                   <IslandSwatch colour="ink" on />

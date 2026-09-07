@@ -10,7 +10,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
-import { ClockBusy } from "./loader"
+import { Loader } from "./loader"
 import { FOCUS_RING, Kbd, Press, StateDot, type DotState } from "./primitives"
 import { useScreen } from "./screen"
 
@@ -164,7 +164,7 @@ function MenuSheet({ items, title }: { readonly items: readonly MenuItem[]; read
   const chooser = choosing === null || choosing.choice === undefined ? null : { label: choosing.label, choice: choosing.choice }
   return (
     <>
-      <div data-scrim="" aria-hidden="true" className="fixed inset-0 z-[var(--z-menu)] bg-dialog-overlay" />
+      <div data-scrim="" aria-hidden="true" className="fixed inset-0 z-[var(--z-menu)] bg-scrim" />
       <div
         role="menu"
         data-menu-sheet=""
@@ -377,7 +377,7 @@ export function PaletteRow({ id, icon, label, sub, kbd, state, selected, disable
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] text-ink">{label}</span>
-          {sub === undefined ? null : <span className="block truncate text-note text-faint">{sub}</span>}
+          {sub === undefined ? null : <span className="block truncate text-meta text-faint">{sub}</span>}
         </span>
         {state === undefined ? null : <StateDot state={state} size={8} />}
       </div>
@@ -403,7 +403,7 @@ export function PaletteRow({ id, icon, label, sub, kbd, state, selected, disable
       </span>
       <span className={cx("truncate text-ink", size === "shell" ? "text-[13.5px]" : "text-row-title")}>{label}</span>
       {state === undefined ? null : <StateDot state={state} size={6} />}
-      {sub === undefined ? null : <span className="truncate text-note text-faint">{sub}</span>}
+      {sub === undefined ? null : <span className="truncate text-meta text-faint">{sub}</span>}
       <span className="flex-1" />
       {kbd === undefined ? null : <Kbd>{kbd}</Kbd>}
     </div>
@@ -568,7 +568,8 @@ export function Banner({
   readonly tone?: "warn" | "lost"
   readonly children: ReactNode
   readonly onRetry?: () => void
-  /** The state is in motion (reconnecting, provisioning): the clock sweeps. */
+  /** The state is in motion (reconnecting, provisioning): the XS leaf is in
+   *  the wind, in the word's amber; still once the state has stopped. */
   readonly busy?: boolean
   /** Folded detail — the compiler line, the two versions. */
   readonly detail?: ReactNode
@@ -584,7 +585,7 @@ export function Banner({
     >
       <div className="flex min-h-6 items-center gap-[10px]">
         <span className={cx("inline-flex", tone === "lost" ? "text-red" : "text-amber")} data-busy={busy ? "" : undefined}>
-          {tone === "lost" ? <Icon name="x" size={14} /> : <ClockBusy busy={busy === true} size={14} />}
+          {tone === "lost" ? <Icon name="x" size={14} /> : <Loader size="xs" quiet phase={busy === true ? "waiting" : "still"} />}
         </span>
         <span className="flex-1">{children}</span>
         {onRetry === undefined ? null : (
@@ -645,7 +646,7 @@ export function Confirm({
   }, [])
   return (
     <div
-      className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-dialog-overlay"
+      className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-scrim"
       onClick={onCancel}
       onKeyDown={(event) => {
         if (event.key === "Escape") {

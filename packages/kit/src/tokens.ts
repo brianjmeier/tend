@@ -3,6 +3,17 @@
  * faces, the radii and the type ramp the page-2 sheet prints. lib.py is
  * the source of truth — edit it first, then this file, then the gate
  * (tokens.test.ts) reads design-system.css against these strings.
+ *
+ * 2026-09-05 (design audit, TDA-30/31/32/38/39): dark gains structure —
+ * the card lifts off the paper (#25252a), the edges read (line 10%, strong
+ * 16%) and secondary text brightens (muted #a3a3ab, faint #9a9aa2 — faint
+ * reads ≥ 6:1 on the surface, TDA-32's floor, and stays the quieter of the
+ * two). Light merges muted and faint: the two greys were three levels apart
+ * and read as one, and faint cannot go lighter without losing AA on
+ * paper-deep; both names stay as the same value, so a copied component
+ * wearing either keeps its rule. `turn`
+ * is the human turn's ground — paper-deep in light, a visibly lifted grey
+ * in dark, where paper-deep is darker than the paper and the turn vanished.
  */
 
 export const S2_LIGHT = {
@@ -12,7 +23,8 @@ export const S2_LIGHT = {
   card: "#ffffff",
   ink: "#1a1a1c",
   muted: "#6a6a72",
-  faint: "#6d6d73",
+  faint: "#6a6a72",
+  turn: "#f0f0ee",
   line: "rgb(26 26 28 / 8%)",
   line_strong: "rgb(26 26 28 / 14%)",
   accent: "#5b63c9",
@@ -32,12 +44,13 @@ export const S2_DARK: Readonly<Record<keyof typeof S2_LIGHT, string>> = {
   paper: "#151517",
   paper_deep: "#111113",
   surface: "#1c1c1f",
-  card: "#202024",
+  card: "#25252a",
   ink: "#ebebee",
-  muted: "#8f8f98",
-  faint: "#898992",
-  line: "rgb(255 255 255 / 7%)",
-  line_strong: "rgb(255 255 255 / 12%)",
+  muted: "#a3a3ab",
+  faint: "#9a9aa2",
+  turn: "#2b2b31",
+  line: "rgb(255 255 255 / 10%)",
+  line_strong: "rgb(255 255 255 / 16%)",
   accent: "#d9b477",
   accent_wash: "rgb(217 180 119 / 14%)",
   accent_text: "#e3c58a",
@@ -62,6 +75,7 @@ export const tokenNameOf: Readonly<Record<S2ColourName, string>> = {
   ink: "--color-ink",
   muted: "--color-muted",
   faint: "--color-faint",
+  turn: "--color-turn",
   line: "--color-line",
   line_strong: "--color-line-strong",
   accent: "--color-accent",
@@ -97,7 +111,9 @@ export const S2_RADII = {
   palette: 12,
 } as const
 
-/** Page 2 "Type": role → [px, weight]. */
+/** Page 2 "Type": role → [px, weight]. `touch` is the phone's row voice
+ *  and the document's inherited default (15px), named so no screen carries
+ *  a bare number for it. */
 export const S2_TYPE = {
   "pane-title": [14.5, 600],
   prose: [13.5, 400],
@@ -107,4 +123,74 @@ export const S2_TYPE = {
   eyebrow: [11, 600],
   fact: [11, 400],
   hand: [15, 400],
+  touch: [15, 400],
 } as const
+
+/**
+ * The legacy names the 2026-09-05 audit retired (TDA-32/38), by semantic
+ * role — a copied component (`.tend-ui/`) still wearing one of these ports
+ * onto the role on the right. The stylesheet no longer declares them.
+ */
+export const RETIRED_TOKENS: Readonly<Record<string, string>> = {
+  "--text-stamp": "--text-fact",
+  "--text-note": "--text-meta",
+  "--text-card": "--text-row-title",
+  "--text-label": "--text-ui",
+  "--text-region": "--text-pane-title",
+  "--text-compact": "--text-pane-title",
+  "--text-body": "--text-touch",
+  "--text-hand-body": "--text-hand",
+  "--text-window-title": "--text-pane-title",
+  "--text-headline": "--text-pane-title",
+  "--text-panel-title": "--text-pane-title",
+  "--color-surface-strong": "--color-surface",
+  "--color-accent-hover": "--color-accent-text",
+  "--color-accent-line": "--color-accent",
+  "--color-accent-soft": "--color-accent-wash",
+  "--color-danger": "--color-red",
+  "--color-danger-line": "--color-red",
+  "--color-shadow": "--shadow-pop",
+  "--color-button-shadow": "--shadow-card",
+  "--color-app-bar-bg": "--color-paper",
+  "--color-region-bg": "--color-surface",
+  "--color-card-bg": "--color-card",
+  "--color-error-bg": "--color-red-wash",
+  "--color-error-text": "--color-red",
+  "--color-positive-text": "--color-green",
+  "--color-warning-text": "--color-amber",
+  "--color-critical-text": "--color-red",
+  "--color-presentation-text": "--color-muted",
+  "--color-positive-dot": "--color-green",
+  "--color-warning-dot": "--color-amber",
+  "--color-terminal-state-bg": "--color-surface",
+  "--color-dialog-overlay": "--color-scrim",
+  "--color-hairline": "--color-line-strong",
+  "--color-drop-outline": "--color-accent",
+  "--color-drop-bg": "--color-accent-wash",
+  "--color-drop-eligible-outline": "--color-accent",
+  "--color-grain-dot": "--color-paper",
+  "--color-chip-bg": "--color-hover",
+  "--color-region-border": "--color-line",
+  "--color-card-border": "--color-line",
+  "--color-board-paper": "--color-surface",
+  "--color-board-grid": "--color-line-strong",
+  "--radius-region": "--radius-pane",
+  "--radius-panel": "--radius-pane",
+  "--radius-window": "--radius-pane",
+  "--radius-drawer": "--radius-pane",
+  "--radius-dialog": "--radius-palette",
+  "--radius-control": "--radius-tab",
+  "--radius-field": "--radius-press",
+  "--radius-bar": "--radius-chip",
+  "--shadow-control": "--shadow-card",
+  "--shadow-raise": "--shadow-pop",
+  "--shadow-popover": "--shadow-pop",
+  "--shadow-menu": "--shadow-pop",
+  "--shadow-float": "--shadow-pop",
+  "--shadow-window": "--shadow-pop",
+  "--shadow-dialog": "--shadow-pop",
+  "--shadow-lift": "--shadow-pop",
+  "--animate-clock-minute": "--animate-leaf-gust",
+  "--animate-clock-hour": "--animate-leaf-gust",
+  "--animate-leaf-sway": "--animate-leaf-gust",
+}

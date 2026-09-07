@@ -100,7 +100,7 @@ export function StateWord({
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-[6px] whitespace-nowrap text-note text-muted",
+        "inline-flex items-center gap-[6px] whitespace-nowrap text-meta text-muted",
         className,
       )}
     >

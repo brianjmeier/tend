@@ -52,6 +52,8 @@ export type ContextMenuAction = {
 }
 
 export type ContextPresentation = {
+  /** Opaque active configuration identity for a context-owned view. */
+  readonly configurationKey?: string
   readonly navigation?: { readonly label: string; readonly rows: readonly ContextNavigationRow[] }
   readonly subtitle?: string
   readonly menu?: readonly ContextMenuAction[]
