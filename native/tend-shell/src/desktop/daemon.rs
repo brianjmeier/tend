@@ -383,6 +383,7 @@ pub(crate) fn probe_tend_health(path: &Path) -> SocketProbe {
         method: DaemonMethod::Get,
         path: "/v1/health".into(),
         body: None,
+        diagnostics: Default::default(),
     };
     match round_trip_classified(path, &request, Duration::from_millis(250)) {
         Ok(response)

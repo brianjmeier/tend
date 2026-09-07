@@ -2817,3 +2817,147 @@ for (const retirement of ["stop", "root"] as const) {
     expect(JSON.stringify(writer.current().invocations)).toContain('"receipt":"kept"')
   })
 }
+
+const diagnosticParent = "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01"
+const diagnosticRpc = (socketPath: string, body: Record<string, unknown>, headers: Record<string, string> = {}) =>
+  call(socketPath, "/v1/rpc/diagnosticProbe", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", ...headers } })
+
+test("diagnostic carrier delivers a parent outside authored input and retained answers", async () => {
+  const seen: unknown[] = []
+  const { socketPath, writer } = await startTestDaemon({ diagnosticProbe: async (input, execution) => {
+    seen.push({ input, diagnostics: execution?.diagnostics })
+    return { value: "unchanged" }
+  } })
+  const response = await diagnosticRpc(socketPath, { invocationId: "diagnostic-first", retainAnswer: true, value: 7 }, { "tend-diagnostic-version": "1", traceparent: diagnosticParent })
+  expect(await response.json()).toEqual({ value: "unchanged" })
+  expect(seen).toEqual([{ input: { value: 7 }, diagnostics: { schemaVersion: 1, traceparent: diagnosticParent } }])
+  expect(JSON.stringify(writer.current())).not.toContain(diagnosticParent)
+  expect(writer.current().invocations[userInvocationKey("diagnostic-first")]).toEqual({ outcome: "result", result: { value: "unchanged" } })
+})
+
+test("diagnostic carrier drops only after operational admission and counts no absence", async () => {
+  const seen: unknown[] = []
+  const { socketPath, server } = await startTestDaemon({ diagnosticProbe: async (input, execution) => {
+    seen.push({ input, diagnostics: execution?.diagnostics })
+    return { ok: true }
+  } })
+  const admittedHeaders: Array<Record<string, string>> = [
+    {}, { "tend-diagnostic-version": "1", traceparent: "invalid" },
+    { "tend-diagnostic-version": "2", traceparent: diagnosticParent },
+    { "tend-diagnostic-version": "2", traceparent: "x".repeat(257) },
+  ]
+  for (const headers of admittedHeaders) expect(await (await diagnosticRpc(socketPath, { value: 1 }, headers)).json()).toEqual({ ok: true })
+  expect(seen).toEqual(Array.from({ length: 4 }, () => ({ input: { value: 1 }, diagnostics: undefined })))
+  const counts = { invalid: 1, "unsupported-version": 1, oversized: 1 }
+  expect(server.diagnosticDrops()).toEqual(counts)
+  for (const body of [{ invocationId: "" }, { retainAnswer: false }]) {
+    expect((await diagnosticRpc(socketPath, body, { traceparent: "bad" })).status).toBe(400)
+  }
+  for (const body of ["[]", "{", '"scalar"']) {
+    expect((await call(socketPath, "/v1/rpc/diagnosticProbe", { method: "POST", body, headers: { traceparent: "bad" } })).status).toBe(400)
+  }
+  expect((await call(socketPath, "/v1/rpc/missing", { method: "POST", body: "{}", headers: { traceparent: "bad" } })).status).toBe(400)
+  const refusedHeaders: Array<Record<string, string>> = [{ authorization: "bad" }, { authorization: "Bearer " + "a".repeat(32), traceparent: "bad" }]
+  for (const headers of refusedHeaders) {
+    expect((await diagnosticRpc(socketPath, {}, headers)).status).toBe(400)
+  }
+  expect(server.diagnosticDrops()).toEqual(counts)
+  const copy = server.diagnosticDrops() as { invalid: number }
+  copy.invalid = 1000
+  expect(server.diagnosticDrops()).toEqual(counts)
+})
+
+test.each(["valid", "absent", "invalid"])("diagnostic carrier keeps the %s first parent through joined attempts and replay", async initial => {
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let executions = 0
+  let captured: ProcedureExecutionContext | undefined
+  const { socketPath, server, writer } = await startTestDaemon({ diagnosticProbe: async (_input, execution) => {
+    executions++
+    captured = execution
+    entered.resolve()
+    await release.promise
+    return { committed: executions }
+  } })
+  const baseHeaders = { "tend-diagnostic-version": "1", traceparent: diagnosticParent }
+  const firstHeaders: Record<string, string> = initial === "valid" ? baseHeaders : initial === "invalid" ? { traceparent: "bad" } : {}
+  const body = { invocationId: "parent-identity", retainAnswer: true }
+  const first = diagnosticRpc(socketPath, body, firstHeaders)
+  const pending: Promise<Response>[] = [first]
+  try {
+    await entered.promise
+    const changed = diagnosticRpc(socketPath, body, { ...baseHeaders, traceparent: diagnosticParent.replace("-01", "-00") })
+    const invalidJoin = diagnosticRpc(socketPath, body, { traceparent: "bad" })
+    pending.push(changed, invalidJoin)
+    const expectedDrops = initial === "invalid" ? 2 : 1
+    const deadline = Date.now() + 2000
+    while (server.diagnosticDrops().invalid !== expectedDrops && Date.now() < deadline) await Bun.sleep(1)
+    expect(server.diagnosticDrops().invalid).toBe(expectedDrops)
+    expect(executions).toBe(1)
+    expect(captured?.diagnostics).toEqual(initial === "valid" ? { schemaVersion: 1, traceparent: diagnosticParent } : undefined)
+    release.resolve()
+    for (const request of pending) expect(await (await request).json()).toEqual({ committed: 1 })
+    expect(await (await diagnosticRpc(socketPath, body, baseHeaders)).json()).toEqual({ committed: 1 })
+    expect(executions).toBe(1)
+    expect(JSON.stringify(writer.current())).not.toContain("traceparent")
+  } finally {
+    release.resolve()
+    await Promise.allSettled(pending)
+  }
+})
+
+test("diagnostic carrier preserves stale-token retained replay and acknowledgement exceptions", async () => {
+  const token = "a".repeat(32)
+  let active = true
+  let executions = 0
+  const { socketPath, server } = await startTestDaemon({ "sessions.archive": async () => ({ execution: ++executions }) }, undefined, {
+    resolveAgent: candidate => active && candidate === token ? { sessionId: "s", contextId: "c" } : undefined,
+  })
+  const send = (body: Record<string, unknown>, diagnostics: Record<string, string>) => call(socketPath, "/v1/rpc/sessions.archive", {
+    method: "POST", headers: { authorization: `Bearer ${token}`, ...diagnostics }, body: JSON.stringify(body),
+  })
+  const body = { invocationId: "stale-parent", retainAnswer: true }
+  expect(await (await send(body, { "tend-diagnostic-version": "1", traceparent: diagnosticParent })).json()).toEqual({ execution: 1 })
+  active = false
+  expect(await (await send(body, { traceparent: "bad" })).json()).toEqual({ execution: 1 })
+  expect(await (await send({ invocationId: body.invocationId, acknowledgeAnswer: true }, { traceparent: "bad" })).json()).toEqual({ execution: 1 })
+  expect((await send({ invocationId: "new" }, { traceparent: "bad" })).status).toBe(400)
+  expect(server.diagnosticDrops()).toEqual({ invalid: 2, "unsupported-version": 0, oversized: 0 })
+  expect(executions).toBe(1)
+})
+
+test("diagnostic carrier uses actual Bun UDS duplicate and delimiter-whitespace normalization", async () => {
+  const seen: unknown[] = []
+  const { socketPath, server } = await startTestDaemon({ diagnosticProbe: async (_input, execution) => {
+    seen.push(execution?.diagnostics)
+    return { ok: true }
+  } })
+  const request = (headers: string) => new Promise<string>((resolve, reject) => {
+    const socket = createConnection(socketPath)
+    let received = ""
+    const timeout = setTimeout(() => { socket.destroy(); reject(new Error("Diagnostic UDS response timed out")) }, 2000)
+    socket.on("error", reject)
+    socket.on("data", data => { received += data.toString() })
+    socket.on("end", () => resolve(received))
+    socket.on("close", () => clearTimeout(timeout))
+    socket.once("connect", () => socket.write(`POST /v1/rpc/diagnosticProbe HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 2\r\n${headers}\r\n{}`))
+  })
+  const parent = { schemaVersion: 1, traceparent: diagnosticParent }
+  const cases: Array<[string, unknown]> = [
+    [`TeNd-Diagnostic-Version: 1\r\nTraceParent: ${diagnosticParent}\r\n`, parent],
+    [`tend-diagnostic-version:\t1 \t\r\ntraceparent: \t${diagnosticParent}\t \r\n`, parent],
+    [`tend-diagnostic-version: 1\r\ntend-diagnostic-version: 1\r\ntraceparent: ${diagnosticParent}\r\n`, undefined],
+    [`tend-diagnostic-version: 1\r\ntraceparent: ${diagnosticParent}\r\ntraceparent: ${diagnosticParent}\r\n`, undefined],
+    [`tend-diagnostic-version: 1, 1\r\ntraceparent: ${diagnosticParent}\r\n`, undefined],
+    [`tend-diagnostic-version: 1\r\ntraceparent: ${diagnosticParent}, ${diagnosticParent}\r\n`, undefined],
+    [`traceparent: ${diagnosticParent}\r\n`, undefined],
+    [`tend-diagnostic-version: 1\r\ntraceparent: ${"é".repeat(64)}\r\n`, undefined],
+  ]
+  for (const [headers, expected] of cases) {
+    const response = await request(headers)
+    expect(response).toContain("200 OK")
+    expect(response).toContain('{"ok":true}')
+    expect(seen.at(-1)).toEqual(expected)
+  }
+  expect(server.diagnosticDrops()).toEqual({ invalid: 5, "unsupported-version": 0, oversized: 1 })
+})

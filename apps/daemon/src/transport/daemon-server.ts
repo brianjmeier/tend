@@ -19,6 +19,12 @@
  * this middleware wraps every procedure alike.
  */
 
+import {
+  decodeDiagnosticHeaders,
+  type DiagnosticContextV1,
+  type DiagnosticDropReason,
+  type DiagnosticOutcome,
+} from "../../../../packages/protocol/src/diagnostic-context"
 import { Effect } from "effect"
 import { DaemonStartupInterrupted, type DaemonScope } from "../runtime/daemon-runtime"
 import { createHash } from "node:crypto"
@@ -73,6 +79,7 @@ const ACTION_PROCEDURE = /^actions\.[^.]+\.[^.]+$/
 /** Invocation metadata validated and removed from procedure input by the
  * generic RPC envelope. It is daemon-internal, never SDK input. */
 export type ProcedureExecutionContext = {
+  readonly diagnostics?: DiagnosticContextV1
   /** Stable, daemon-namespaced identity for every replay-capable call. */
   readonly invocationId?: string
   readonly retainedInvocationId?: string
@@ -133,6 +140,8 @@ export type Procedure = (
 export class ProcedureInfrastructureFailure extends Error {}
 
 export type DaemonServer = {
+  /** Process-local totals only; no rejected values or caller identity. */
+  diagnosticDrops(): Readonly<Record<DiagnosticDropReason, number>>
   stop(): Promise<void>
   /** The daemon's routes as the phone gateway answers them on its arm
    *  (phone-gateway.ts `open`): the same handlers, the same envelope, the
@@ -724,18 +733,28 @@ export const startDaemonServer = async (options: {
     }
   }
 
+  const diagnosticDrops: Record<DiagnosticDropReason, number> = {
+    invalid: 0,
+    "unsupported-version": 0,
+    oversized: 0,
+  }
+
   const executionFor = (
     caller: ProcedureCaller,
     signal: AbortSignal | undefined,
     invocationId?: string,
     retainAnswer = false,
+    diagnostics?: DiagnosticContextV1,
   ): ProcedureExecutionContext | undefined => {
-    const cancellation = signal === undefined ? {} : { signal }
+    const optionalContext = {
+      ...(signal === undefined ? {} : { signal }),
+      ...(diagnostics === undefined ? {} : { diagnostics }),
+    }
     if (caller.kind === "user") {
-      return invocationId === undefined && signal === undefined
+      return invocationId === undefined && signal === undefined && diagnostics === undefined
         ? undefined
         : {
-            ...cancellation,
+            ...optionalContext,
             ...(invocationId === undefined ? {} : { invocationId }),
             ...(retainAnswer && invocationId !== undefined
               ? { retainedInvocationId: invocationId }
@@ -744,7 +763,7 @@ export const startDaemonServer = async (options: {
     }
     return {
       caller,
-      ...cancellation,
+      ...optionalContext,
       ...(invocationId === undefined ? {} : { invocationId }),
       ...(retainAnswer ? { retainedInvocationId: invocationId } : {}),
     }
@@ -778,7 +797,17 @@ export const startDaemonServer = async (options: {
     authorization: ProcedureAuthorization,
     signal: AbortSignal | undefined,
     hold: (work: Promise<unknown>) => void,
+    diagnosticOutcome: DiagnosticOutcome,
   ): Promise<Response> => {
+    let diagnosticAdmitted = false
+    const admitDiagnostics = (): DiagnosticContextV1 | undefined => {
+      if (!diagnosticAdmitted && diagnosticOutcome.kind === "dropped") {
+        const reason = diagnosticOutcome.reason
+        diagnosticDrops[reason] = Math.min(Number.MAX_SAFE_INTEGER, diagnosticDrops[reason] + 1)
+      }
+      diagnosticAdmitted = true
+      return diagnosticOutcome.kind === "valid" ? diagnosticOutcome.context : undefined
+    }
     const { invocationId, retainAnswer, acknowledgeAnswer, ...input } = body
     const hasRetainAnswer = Object.hasOwn(body, "retainAnswer")
     const hasAcknowledgeAnswer = Object.hasOwn(body, "acknowledgeAnswer")
@@ -811,7 +840,11 @@ export const startDaemonServer = async (options: {
       if (procedure === undefined) {
         return errorResponse(`The procedure "${name}" does not exist.`)
       }
-      const answer = await runProcedure(procedure, input, executionFor(caller, signal))
+      const answer = await runProcedure(
+        procedure,
+        input,
+        executionFor(caller, signal, undefined, false, admitDiagnostics()),
+      )
       /* A refused action from a caller that stamps no invocation (the phone)
          is a failed launch all the same (ledger 190): kept under a minted id
          so the inbox lists it with its Retry. */
@@ -834,27 +867,32 @@ export const startDaemonServer = async (options: {
     )
     if (hasAcknowledgeAnswer) {
       const acknowledged = await acknowledgeStoredAnswer(storedInvocationId)
-      if (acknowledged !== undefined) return answerResponse(acknowledged)
+      if (acknowledged !== undefined) {
+        admitDiagnostics()
+        return answerResponse(acknowledged)
+      }
       const caller = activeCallerFor(authorization)
       if (caller === undefined) {
         return errorResponse("The Tend session credential is invalid.")
       }
-      return agentMayCall(name, caller)
-        ? Response.json({})
-        : errorResponse(
-            "The Tend session credential cannot reach that procedure.",
-          )
+      if (!agentMayCall(name, caller)) {
+        return errorResponse("The Tend session credential cannot reach that procedure.")
+      }
+      admitDiagnostics()
+      return Response.json({})
     }
     const document = writer.current()
     const stored = Object.hasOwn(document.invocations, storedInvocationId)
       ? document.invocations[storedInvocationId]
       : undefined
     if (stored !== undefined) {
+      admitDiagnostics()
       if (hasRetainAnswer) await storeAnswer(storedInvocationId, stored, true)
       return answerResponse(stored)
     }
     const inFlight = inFlightInvocations.get(storedInvocationId)
     if (inFlight !== undefined) {
+      admitDiagnostics()
       hold(inFlight)
       const answer = await inFlight
       if (hasRetainAnswer) await storeAnswer(storedInvocationId, answer, true)
@@ -862,6 +900,7 @@ export const startDaemonServer = async (options: {
     }
     const completed = completedInvocations.get(storedInvocationId)
     if (completed !== undefined) {
+      admitDiagnostics()
       const recovering = (async () => {
         await storeAnswer(storedInvocationId, completed, hasRetainAnswer)
         completedInvocations.delete(storedInvocationId)
@@ -900,6 +939,7 @@ export const startDaemonServer = async (options: {
           signal,
           storedInvocationId,
           hasRetainAnswer,
+          admitDiagnostics(),
         ),
       )
       /* A refused ACTION keeps what was asked and when (ledger 190): the
@@ -1046,9 +1086,14 @@ export const startDaemonServer = async (options: {
     }
     /* Procedure refusals are exact stored answers. Infrastructure that
        prevents storing one stays transport-ambiguous. */
-    return callProcedure(name, body, authorization, lifetime.signal, work => { lifetime.execution = work }).catch(
-      infrastructureResponse,
-    )
+    return callProcedure(
+      name,
+      body,
+      authorization,
+      lifetime.signal,
+      work => { lifetime.execution = work },
+      decodeDiagnosticHeaders(request.headers),
+    ).catch(infrastructureResponse)
   }
 
   const admitRpc = (
@@ -1211,6 +1256,7 @@ export const startDaemonServer = async (options: {
 
   let stopping: Promise<void> | undefined
   return {
+    diagnosticDrops: () => ({ ...diagnosticDrops }),
     arm: {
       wire: (request, pathname, phone) => serveWire(request, pathname, "gateway", phone),
       health: () => healthResponse("gateway"),
