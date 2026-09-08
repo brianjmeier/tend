@@ -1441,7 +1441,7 @@ export function TendApp({
   })
 
   return (
-    <div className="flex h-screen overflow-hidden" data-app="">
+    <div className="flex h-[var(--phone-layout-height,100vh)] min-h-[var(--phone-layout-min-height,0px)] overflow-hidden" data-app="">
       {detached === undefined ? null : (
         <div className="flex h-11 flex-none items-center gap-2 border-b border-line bg-paper-deep pl-[10px] pr-1" data-tauri-drag-region>
           <Leaf className="size-[27px] flex-none stroke-[1.7]" aria-hidden="true" />

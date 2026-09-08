@@ -127,7 +127,7 @@ reconciles local and remote daemons to that build. Keep the matching backup:
 an arbitrary historical binary is not guaranteed to understand data written by
 a later schema. There is no release-feed updater or automatic "latest" selector.
 
-Mobile packaging uses numeric version `0.0.1` and independent build **1102**:
+Mobile packaging uses numeric version `0.0.1` and independent build **1103**:
 Android `versionCode` and iOS `CFBundleVersion` keep increasing even when the
 public version decreases. The overrides live in the native Android/iOS Tauri
 configuration files. For future releases, bump both build counters together;

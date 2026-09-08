@@ -68,3 +68,37 @@ test("without a visual viewport the page retains its CSS height and top fallback
     expect(root.style.getPropertyValue("--phone-layout-top")).toBe("")
   } finally { stop() }
 })
+
+test("a short viewport reveals the focused input after layout without waiting for typing", async () => {
+  const root = document.createElement("div")
+  const input = document.createElement("textarea")
+  root.append(input)
+  document.body.append(root)
+  root.getBoundingClientRect = () => ({ top: 0, bottom: 67 }) as DOMRect
+  input.getBoundingClientRect = () => ({ top: 140.5 - root.scrollTop, bottom: 171.5 - root.scrollTop }) as DOMRect
+  input.focus()
+  const viewport = visualAt(304)
+  const stop = installPhonePageViewport(root, document, viewport)
+  const settle = () => new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+  try {
+    Reflect.set(viewport, "height", 67)
+    viewport.dispatchEvent(new window.Event("resize"))
+    await settle()
+    expect(root.scrollTop).toBe(105)
+    expect(root.style.getPropertyValue("--phone-layout-min-height")).toBe("240px")
+    // A second viewport event must not move an already visible editor.
+    viewport.dispatchEvent(new window.Event("scroll"))
+    await settle()
+    expect(root.scrollTop).toBe(105)
+    // Teardown cancels a pending reveal as well as removing event listeners.
+    root.scrollTop = 0
+    viewport.dispatchEvent(new window.Event("resize"))
+    stop()
+    await settle()
+    expect(root.scrollTop).toBe(0)
+    expect(root.style.getPropertyValue("--phone-layout-min-height")).toBe("")
+  } finally {
+    stop()
+    root.remove()
+  }
+})
