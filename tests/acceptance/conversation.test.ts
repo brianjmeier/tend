@@ -6,7 +6,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { writeFile } from "node:fs/promises"
+import { readFile, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 
 import type { AgentProgramSpawn } from "../../apps/daemon/src/conversations/conversation-host"
@@ -387,6 +387,74 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         expect(JSON.stringify(revived.items)).toContain(
           "You said: remember the shelf",
         )
+      },
+      TEST_TIMEOUT_MS,
+    )
+
+    test(
+      "an existing pi session imports by copying its JSONL over an archived conversation's file",
+      async () => {
+        /* docs/import-pi-session.md, end to end: spawn promptless, archive
+           (rest, keep the record), copy a pi v3 session over the daemon's
+           chosen file, restore + revive, and the child continues the
+           imported tree. The synthetic file wears pi's real line shapes —
+           an id-less header, a model_change, then id/parentId messages. */
+        const world = await openWorld()
+        await installBareContext(world, "chats")
+        const { id } = await world.conversations.spawnInto("chats", {
+          displayName: "Imported",
+          program: fakeProgram,
+        })
+        await until("the promptless conversation idling", async () =>
+          (await transcriptOf(world, id)).status === "idle" ? true : undefined,
+        )
+        await expectOk(world, "sessions.archive", { id })
+        const archived = archivedSessions(world).find((session) => session.id === id)
+        if (archived?.run?.kind !== "conversation") {
+          throw new Error("the archived record lost its run")
+        }
+        expect(archived.alive).toBe(false)
+        const sessionFile = archived.run.sessionFile
+        expect(dirname(sessionFile)).toBe(join(world.stateDirectory, "conversations"))
+        expect(sessionFile.endsWith(`${id}.jsonl`)).toBe(true)
+
+        const importedLeaf = "b2c3d4e5"
+        const imported = [
+          { type: "session", version: 3, id: "0f0f0f0f-0000-4000-8000-000000000000", timestamp: "2026-08-19T16:56:28.250Z", cwd: world.root },
+          { type: "model_change", id: "a1a1a1a1", parentId: null, timestamp: "2026-08-19T16:56:29.028Z", provider: "openai-codex", modelId: "gpt-5.6-terra" },
+          { type: "message", id: "a1b2c3d4", parentId: "a1a1a1a1", timestamp: "2026-08-19T16:56:29.035Z", message: { role: "user", content: [{ type: "text", text: "imported question about the shelf" }], timestamp: 1787158589032 } },
+          { type: "message", id: importedLeaf, parentId: "a1b2c3d4", timestamp: "2026-08-19T16:56:30.794Z", message: { role: "assistant", content: [{ type: "text", text: "imported answer: the shelf holds three books" }], api: "openai-codex-responses", provider: "openai-codex", model: "gpt-5.6-terra", stopReason: "stop", timestamp: 1787158590794 } },
+        ]
+        await writeFile(sessionFile, `${imported.map((line) => JSON.stringify(line)).join("\n")}\n`, { mode: 0o600 })
+
+        /* Restored but still resting: the transcript is read from the file (D5). */
+        await expectOk(world, "sessions.restore", { id })
+        const resting = await transcriptOf(world, id)
+        expect(resting.held).toBe(false)
+        const restingText = JSON.stringify(resting.items)
+        expect(restingText).toContain("imported question about the shelf")
+        expect(restingText).toContain("imported answer: the shelf holds three books")
+
+        /* Revived: the child opened the imported file and reports it live. */
+        await expectOk(world, "sessions.revive", { id })
+        const revived = await transcriptOf(world, id)
+        expect(revived.held).toBe(true)
+        expect(JSON.stringify(revived.items)).toContain("imported answer: the shelf holds three books")
+
+        /* A follow-up prompt chains off the imported leaf. */
+        await expectOk(world, "sessions.prompt", { id, message: "continue after the import" })
+        await awaitSaid(world, id, "You said: continue after the import")
+        const entries = (await readFile(sessionFile, "utf8"))
+          .split("\n")
+          .filter((line) => line.trim() !== "")
+          .map((line) => JSON.parse(line) as { id?: string; parentId?: string | null; type: string; message?: { role: string; content: unknown } })
+        expect(entries.slice(0, imported.length)).toEqual(imported)
+        const followUp = entries.find(
+          (entry) => entry.type === "message" && entry.message?.role === "user" && JSON.stringify(entry.message.content).includes("continue after the import"),
+        )
+        expect(followUp?.parentId).toBe(importedLeaf)
+        const after = await transcriptOf(world, id)
+        expect(JSON.stringify(after.items)).toContain("imported question about the shelf")
       },
       TEST_TIMEOUT_MS,
     )

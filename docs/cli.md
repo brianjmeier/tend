@@ -40,6 +40,9 @@ bin/tend draw <context> --input <json>
 - **Replay and patience:** `--invocation-id <id>` supplies the replay key
   (a wrapper passes its tool-call id); `--deadline <ms>` lets a parked read
   (`sessions.await`) outlive the flat request bound.
+- **Importing an existing pi session** into a conversation is a documented
+  sequence of these commands (spawn, archive, copy the JSONL, restore,
+  revive): see [`docs/import-pi-session.md`](import-pi-session.md).
 
 ## Where `tend` is
 

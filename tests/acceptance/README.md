@@ -44,7 +44,7 @@ The migrated world-backed cases and the separately integrated board-helper proof
 | `collaboration.test.ts` | **4:** agent/user inspect equality; mailbox authorization and bidirectional exchange with a real timed park; report/rest/supervisor dismissal retains mail and removes clone; coordinator synthesizes two visible shared lanes without a hidden child. |
 | `rest-notification.test.ts` | **3:** unreported background rest notifies once; report suppresses notice and revive resets its watermark; frontline rest never notifies. |
 | `discovery.test.ts` | **4:** two discovery turns draw without starting sessions/clones; point-read precedes real clone and spawn, repeat reuses; closed PR refuses without clone; installed public sources remain byte-identical. Wrapper-source assertions now describe explicit dependency wiring. |
-| `conversation.test.ts` | **7:** prompt/transcript/dialog/configure/info/abort/kill; restart/revive; context glance; socket streaming; conversation/terminal spawn union; archive/restore/revive; agent credential restrictions. |
+| `conversation.test.ts` | **8:** prompt/transcript/dialog/configure/info/abort/kill; restart/revive; context glance; socket streaming; conversation/terminal spawn union; archive/restore/revive; pi session import by copying a v3 JSONL over an archived conversation's file (resting read, revive, follow-up chained off the imported leaf — `docs/import-pi-session.md`); agent credential restrictions. |
 | `board-authoring.test.ts` | **1:** copied public helpers act through authored actions and preserve editable geometry. |
 | `world.test.ts` | **2:** injected server-start failure preserves outer process state and removes temporary root; cleanup still drains/removes state when an acquired owner fails. |
 

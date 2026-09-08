@@ -53,6 +53,14 @@ type Entry =
       tokensBefore: number
       timestamp: string
     }
+  /* pi's other lines — the id-less `session` header, `model_change`,
+     `thinking_level_change`, `session_info` — ride along so an imported
+     real session file loads whole; only messages and compactions speak. */
+  | {
+      id?: string
+      parentId?: string | null
+      type: "session" | "model_change" | "thinking_level_change" | "session_info" | "custom" | "label"
+    }
 
 let entries: Entry[] = []
 let forkCounter = 0
@@ -68,7 +76,7 @@ const loadSession = async (): Promise<void> => {
 const appendMessage = (message: Json): void => {
   const entry: Entry = {
     id: entryId(),
-    parentId: entries.length === 0 ? null : entries[entries.length - 1]!.id,
+    parentId: entries.length === 0 ? null : entries[entries.length - 1]!.id ?? null,
     type: "message",
     message,
   }
@@ -83,7 +91,7 @@ const appendCompaction = (): void => {
   )
   const entry: Entry = {
     id: entryId(),
-    parentId: entries.length === 0 ? null : entries[entries.length - 1]!.id,
+    parentId: entries.length === 0 ? null : entries[entries.length - 1]!.id ?? null,
     type: "compaction",
     summary: `The earlier conversation established: ${String(
       firstPrompt?.type === "message" ? firstPrompt.message.content ?? "" : "",
@@ -327,14 +335,16 @@ const handle = (command: Json): void => {
           messages: active.flatMap((entry) =>
             entry.type === "message"
               ? [entry.message]
-              : [
-                  {
-                    role: "compactionSummary",
-                    summary: entry.summary,
-                    tokensBefore: entry.tokensBefore,
-                    timestamp: Date.parse(entry.timestamp),
-                  },
-                ],
+              : entry.type === "compaction"
+                ? [
+                    {
+                      role: "compactionSummary",
+                      summary: entry.summary,
+                      tokensBefore: entry.tokensBefore,
+                      timestamp: Date.parse(entry.timestamp),
+                    },
+                  ]
+                : [],
           ),
         },
       })
@@ -389,7 +399,7 @@ const handle = (command: Json): void => {
         success: true,
         data: {
           entries: entries.slice(start),
-          leafId: entries.length === 0 ? null : entries[entries.length - 1]!.id,
+          leafId: entries.length === 0 ? null : entries[entries.length - 1]!.id ?? null,
         },
       })
       return
