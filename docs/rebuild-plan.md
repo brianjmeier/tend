@@ -166,6 +166,10 @@ The architecture cleanup implements the existing contract with explicit owners:
   It is pure renderer-local projection, never persisted wire state. Missing or
   invalid projection falls back to the generic view. Public types ship through
   the existing author surface; neither extension adds an SDK verb.
+  Its optional nonempty `configurationKey` is opaque authored identity. The
+  renderer may apply exact `{contextId,key}` requests only after active presented
+  keys match, using normal reload admission and bounded stream/presentation
+  observation. Core never interprets a key or filters the context registry.
 - Explicit session `parentId` is generic lineage. It never implies a worker role;
   the wire relationship takes precedence over authored related-session grouping.
 - M6 uses one Rust shell. Desktop supervision stays platform-scoped; the sealed
