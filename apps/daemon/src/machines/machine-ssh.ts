@@ -730,11 +730,10 @@ export const createSshConnectionPool = (options: {
         })
       })
 
-    const prepareForwardPath = async (path: string): Promise<void> => {
+    const prepareSocketPath = async (path: string): Promise<void> => {
       await preparePaths()
       const observed = await inspectForwardPath(path)
       if (observed === undefined) {
-        forwardCustody = undefined
         return
       }
       if (!sameSocket(path, observed)) throw machineUnavailable(id)
@@ -744,7 +743,6 @@ export const createSshConnectionPool = (options: {
 
       const confirmed = await inspectForwardPath(path)
       if (confirmed === undefined) {
-        forwardCustody = undefined
         return
       }
       if (
@@ -762,7 +760,6 @@ export const createSshConnectionPool = (options: {
       if ((await inspectForwardPath(path)) !== undefined) {
         throw machineUnavailable(id)
       }
-      forwardCustody = undefined
     }
 
     /** OpenSSH's success status is not proof that a StreamLocal endpoint was
@@ -773,7 +770,8 @@ export const createSshConnectionPool = (options: {
     ): Promise<typeof forwardMapping> => {
       const mapping = forwardMapping
       if (mapping === undefined) return undefined
-      await prepareForwardPath(mapping.local)
+      await prepareSocketPath(mapping.local)
+      forwardCustody = undefined
       const result = await runSshCommand(
         [
           "ssh",
@@ -902,7 +900,9 @@ export const createSshConnectionPool = (options: {
 
     const begin = (): Promise<void> => ownTask(owner, async () => {
       if (closed) throw machineUnavailable(id)
-      await preparePaths()
+      // OpenSSH disables multiplexing when a dead control socket survives its
+      // previous owner. Retire only a proven orphan before starting our master.
+      await prepareSocketPath(controlPath)
       if (closed) throw machineUnavailable(id)
       options.onState?.(id, "reconnecting")
       const spawned = await ownProcess(true, () => options.runner.spawn([

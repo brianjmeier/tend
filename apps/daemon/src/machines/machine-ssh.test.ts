@@ -462,6 +462,42 @@ describe("SSH machine identity", () => {
 })
 
 describe("one supervised SSH master per machine", () => {
+  test.each(["stale", "live", "file"] as const)("master startup handles a %s control path without adopting another owner's endpoint", async kind => {
+    const runtimeDirectory = await mkdtemp("/tmp/tend-control-recovery-")
+    const masterExit = Promise.withResolvers<number>()
+    let spawns = 0
+    let live: ReturnType<typeof Bun.serve> | undefined
+    const pool = createSshConnectionPool({ scope: poolScope, runtimeDirectory,
+      runner: {
+        run: async argv => ({ exitCode: 0, stdout: argv[1] === "-G" ? "hostname dev.internal\nuser brian\n" : "", stderr: "" }),
+        spawn: () => {
+          spawns++
+          return { exited: masterExit.promise, kill: () => masterExit.resolve(0) }
+        },
+      },
+    })
+    const connection = await pool.connection("dev-brian")
+    try {
+      if (kind === "stale") await leaveRefusingUnixSocket(connection.controlPath)
+      else if (kind === "live") live = Bun.serve({ unix: connection.controlPath, fetch: () => new Response("other owner") })
+      else await writeFile(connection.controlPath, "other owner")
+      if (kind === "stale") {
+        await connection.ensureMaster()
+        await expect(lstat(connection.controlPath)).rejects.toMatchObject({ code: "ENOENT" })
+        expect(spawns).toBe(1)
+      } else {
+        const before = await lstat(connection.controlPath)
+        await expect(connection.ensureMaster()).rejects.toThrow("unreachable")
+        expect(spawns).toBe(0)
+        expect((await lstat(connection.controlPath)).ino).toBe(before.ino)
+      }
+    } finally {
+      await pool.stop()
+      await live?.stop(true)
+      await rm(runtimeDirectory, { recursive: true, force: true })
+    }
+  })
+
   test("owned SSH command clears its deadline when the runner throws synchronously", async () => {
     let signal: AbortSignal | undefined
     const masterExit = Promise.withResolvers<number>()
