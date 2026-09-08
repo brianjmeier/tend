@@ -916,7 +916,6 @@ function Connected({
             ...placed.rest.map(childCard),
           ]}
           {model.live !== null ? <LiveTailRows live={model.live} /> : null}
-          {busy ? <TailLoader word={model.status === "compacting" ? "compacting" : "working"} /> : null}
           {asksLoose.map(askNode)}
           {/* Unread: after the live work and any ask that blocks it. */}
           {model.queued.map((queued) => (
@@ -943,10 +942,15 @@ function Connected({
               event.currentTarget.value = ""
             }}
           />
-          {/* The composer card and the print line share the transcript's
-              edges (the same centred column); the phone's pill spans. */}
-          <div className={phone ? "" : "px-5"} data-composer-column="">
+          {/* The working indicator stays above the composer, outside the
+              transcript's scroll. Both share its centred column. */}
+          <div className={cx("flex-none", !phone && "px-5")} data-composer-column="">
           <div className={phone ? "" : "mx-auto w-full max-w-[800px]"}>
+          {busy ? (
+            <div className={cx("pt-2", phone && "px-4")}>
+              <TailLoader word={model.status === "compacting" ? "compacting" : "working"} />
+            </div>
+          ) : null}
           <Composer
             padding="pb-[6px] pt-2"
             phone={phone}

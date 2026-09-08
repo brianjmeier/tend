@@ -2,11 +2,31 @@ import "../../../../packages/renderer/test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import { MobilePairingScreen } from "./MobilePairingScreen"
-import { nativePairingScanner } from "./native-pairing-scanner"
+import { nativePairingScanner } from "./native-pairing"
 import { installPairingScanner } from "../../../../packages/renderer/src/platform/pairing-scanner"
 
 afterEach(() => { cleanup(); installPairingScanner(); Reflect.deleteProperty(globalThis, "__TAURI__"); window.sessionStorage.clear() })
 const props = { pending: false, refusal: null, onPair: () => {} }
+
+test("native code entry returns to launcher lookup instead of pairing against a saved machine route", async () => {
+  const calls: unknown[] = []
+  let localPairs = 0
+  Reflect.set(globalThis, "__TAURI__", { core: { invoke: async (...args: unknown[]) => { calls.push(args) } } })
+  const view = render(<MobilePairingScreen {...props} onPair={() => { localPairs++ }} />)
+  fireEvent.input(view.getByRole("textbox", { name: "Pairing code" }), { target: { value: "ABCD-EFGH" } })
+  await waitFor(() => expect(calls).toEqual([["plugin:pairing|open_code", { initialCode: "ABCD-EFGH" }]]))
+  expect(localPairs).toBe(0)
+});
+
+test("a failed native code handoff releases the form and never sends the code to the old route", async () => {
+  let localPairs = 0
+  Reflect.set(globalThis, "__TAURI__", { core: { invoke: async () => { throw new Error("handoff failed") } } })
+  const view = render(<MobilePairingScreen {...props} onPair={() => { localPairs++ }} />)
+  fireEvent.input(view.getByRole("textbox", { name: "Pairing code" }), { target: { value: "ABCD-EFGH" } })
+  await waitFor(() => expect(view.getByRole("alert").textContent).toContain("connection could not open"))
+  expect((view.getByRole("textbox", { name: "Pairing code" }) as HTMLInputElement).disabled).toBe(false)
+  expect(localPairs).toBe(0)
+});
 
 test("an unpaired native device can return to the bundled QR camera", async () => {
   const calls: string[] = []

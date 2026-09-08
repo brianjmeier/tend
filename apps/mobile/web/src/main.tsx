@@ -17,7 +17,7 @@ import {
   createStorageDeviceStore,
 } from "../../../../packages/renderer/src/shell/device-credential"
 import { createPageTendClient } from "../../../../packages/renderer/src/client/page-client"
-import { nativePairingScanner } from "./native-pairing-scanner"
+import { nativePairingScanner } from "./native-pairing"
 import { installPairingScanner } from "../../../../packages/renderer/src/platform/pairing-scanner"
 import { installPhonePageViewport } from "../../../../packages/renderer/src/client/phone-page-viewport"
 import { installScreenMark } from "../../../../packages/kit/src/screen"

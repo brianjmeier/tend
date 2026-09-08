@@ -1,5 +1,5 @@
 //! The Tend mobile shell: one webview that opens the launcher page bundled
-//! here, which then navigates itself to the Mac daemon's phone app. The shell
+//! here, which then opens the selected daemon's phone app. The shell
 //! owns three native abilities: the camera reads the desktop's pairing QR;
 //! iOS launch URLs select an already-enrolled machine route (a one-shot
 //! handoff — durable route state remains in the webview); and the sealed
@@ -38,32 +38,32 @@ fn take_opened_url(opened: State<'_, OpenedUrl>) -> Option<String> {
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
-enum ScannerAppearance {
+enum PairingAppearance {
     Light,
     Dark,
 }
 
 #[derive(Clone, Default, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ScannerContext {
+struct PairingDraft {
     initial_code: String,
-    appearance: Option<ScannerAppearance>,
+    appearance: Option<PairingAppearance>,
 }
 
-struct ScannerReturn {
+struct PairingHandoff {
     target: tauri::Url,
-    context: ScannerContext,
+    draft: PairingDraft,
 }
 
 #[derive(Default)]
-struct PairingReturn(std::sync::Mutex<Option<ScannerReturn>>);
+struct PairingHandoffState(std::sync::Mutex<Option<PairingHandoff>>);
 
-impl PairingReturn {
+impl PairingHandoffState {
     fn remember(
         &self,
         current: tauri::Url,
         initial_code: Option<String>,
-        appearance: Option<ScannerAppearance>,
+        appearance: Option<PairingAppearance>,
     ) -> Result<(), String> {
         let initial_code = initial_code.unwrap_or_default();
         if initial_code.len() > 32
@@ -76,9 +76,9 @@ impl PairingReturn {
                     .to_owned(),
             );
         }
-        *self.0.lock().map_err(|error| error.to_string())? = Some(ScannerReturn {
+        *self.0.lock().map_err(|error| error.to_string())? = Some(PairingHandoff {
             target: current,
-            context: ScannerContext {
+            draft: PairingDraft {
                 initial_code,
                 appearance,
             },
@@ -95,13 +95,13 @@ impl PairingReturn {
             .ok_or_else(|| "There is no connection to return to.".to_owned())
     }
 
-    fn context(&self) -> Result<ScannerContext, String> {
+    fn draft(&self) -> Result<PairingDraft, String> {
         Ok(self
             .0
             .lock()
             .map_err(|error| error.to_string())?
             .as_ref()
-            .map(|returning| returning.context.clone())
+            .map(|returning| returning.draft.clone())
             .unwrap_or_default())
     }
 }
@@ -131,9 +131,11 @@ fn connection_capability(origin: &str) -> tauri::ipc::CapabilityBuilder {
         .local(false)
         .window("main")
         .permission("pairing:allow-open-scanner")
+        .permission("pairing:allow-open-code")
 }
 
-/// Only the bundled launcher can grant its selected page a way back to the scanner.
+/// Only the bundled launcher grants native pairing handoff access to a selected origin.
+/// This IPC permission is unrelated to the device grant required by a daemon.
 #[tauri::command]
 fn allow_connection(
     app: tauri::AppHandle,
@@ -160,14 +162,38 @@ fn scanner_url(android: bool) -> tauri::Url {
     address.parse().expect("the bundled scanner URL is valid")
 }
 
+fn code_url(android: bool) -> tauri::Url {
+    let mut url = scanner_url(android);
+    url.set_query(Some("connect=1"));
+    url
+}
+
+/// Code entry always returns to the launcher's lookup, even from a direct
+/// machine page. The daemon page cannot choose an arbitrary native target.
+#[tauri::command]
+fn open_code(
+    window: tauri::WebviewWindow,
+    returning: State<'_, PairingHandoffState>,
+    initial_code: String,
+) -> Result<(), String> {
+    returning.remember(
+        window.url().map_err(|error| error.to_string())?,
+        Some(initial_code),
+        None,
+    )?;
+    window
+        .navigate(code_url(cfg!(target_os = "android")))
+        .map_err(|error| error.to_string())
+}
+
 /// Neither handoff accepts an arbitrary URL from the served page. Returning keeps
 /// the exact loopback port because the device credential belongs to that origin.
 #[tauri::command]
 fn open_scanner(
     window: tauri::WebviewWindow,
-    returning: State<'_, PairingReturn>,
+    returning: State<'_, PairingHandoffState>,
     initial_code: Option<String>,
-    appearance: Option<ScannerAppearance>,
+    appearance: Option<PairingAppearance>,
 ) -> Result<(), String> {
     returning.remember(
         window.url().map_err(|error| error.to_string())?,
@@ -180,14 +206,14 @@ fn open_scanner(
 }
 
 #[tauri::command]
-fn scanner_context(returning: State<'_, PairingReturn>) -> Result<ScannerContext, String> {
-    returning.context()
+fn pairing_draft(returning: State<'_, PairingHandoffState>) -> Result<PairingDraft, String> {
+    returning.draft()
 }
 
 #[tauri::command]
 fn return_to_connection(
     window: tauri::WebviewWindow,
-    returning: State<'_, PairingReturn>,
+    returning: State<'_, PairingHandoffState>,
 ) -> Result<(), String> {
     window
         .navigate(returning.target()?)
@@ -201,7 +227,7 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .manage(crate::connection::Held::default())
         .manage(OpenedUrl::default())
-        .manage(PairingReturn::default())
+        .manage(PairingHandoffState::default())
         .manage(PairingOrigins::default())
         .invoke_handler(tauri::generate_handler![
             crate::connection::open_line,
@@ -213,7 +239,8 @@ pub fn run() {
             tauri::plugin::Builder::<_, ()>::new("pairing")
                 .invoke_handler(tauri::generate_handler![
                     open_scanner,
-                    scanner_context,
+                    open_code,
+                    pairing_draft,
                     return_to_connection,
                     allow_connection
                 ])
@@ -240,7 +267,10 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{OpenedUrl, PairingReturn, connection_capability, connection_origin, scanner_url};
+    use super::{
+        OpenedUrl, PairingHandoffState, code_url, connection_capability, connection_origin,
+        scanner_url,
+    };
 
     fn pairing_authority() -> tauri::ipc::RuntimeAuthority {
         use std::collections::BTreeMap;
@@ -285,6 +315,11 @@ mod tests {
                     .is_none(),
                 "unselected {address}"
             );
+            assert!(
+                authority
+                    .resolve_access("plugin:pairing|open_code", "main", "main", &remote)
+                    .is_none()
+            );
             authority
                 .add_capability(connection_capability(&connection_origin(address).unwrap()))
                 .unwrap();
@@ -294,10 +329,15 @@ mod tests {
                     .is_some(),
                 "selected {address}"
             );
+            assert!(
+                authority
+                    .resolve_access("plugin:pairing|open_code", "main", "main", &remote)
+                    .is_some()
+            );
             for command in [
                 "plugin:barcode-scanner|scan",
                 "plugin:pairing|return_to_connection",
-                "plugin:pairing|scanner_context",
+                "plugin:pairing|pairing_draft",
                 "plugin:pairing|allow_connection",
                 "native_read_file",
                 "open_line",
@@ -333,7 +373,7 @@ mod tests {
         for command in [
             "plugin:pairing|allow_connection",
             "plugin:pairing|return_to_connection",
-            "plugin:pairing|scanner_context",
+            "plugin:pairing|pairing_draft",
         ] {
             assert!(
                 authority
@@ -365,6 +405,14 @@ mod tests {
     #[test]
     fn camera_handoff_uses_the_bundled_mobile_origin() {
         assert_eq!(
+            code_url(false).as_str(),
+            "tauri://localhost/index.html?connect=1"
+        );
+        assert_eq!(
+            code_url(true).as_str(),
+            "http://tauri.localhost/index.html?connect=1"
+        );
+        assert_eq!(
             scanner_url(false).as_str(),
             "tauri://localhost/index.html?scan=1"
         );
@@ -376,7 +424,7 @@ mod tests {
 
     #[test]
     fn cancelling_returns_to_the_exact_credential_origin() {
-        let returning = PairingReturn::default();
+        let returning = PairingHandoffState::default();
         assert!(returning.target().is_err());
         let original = "http://127.0.0.1:41873/?reading=work#session=one";
         returning
@@ -387,18 +435,18 @@ mod tests {
     }
 
     #[test]
-    fn scanner_context_carries_the_draft_and_appearance_without_the_return_url() {
-        let returning = PairingReturn::default();
+    fn pairing_draft_carries_the_draft_and_appearance_without_the_return_url() {
+        let returning = PairingHandoffState::default();
         let original = "https://relay.example/h/machine/#pair=private";
         returning
             .remember(
                 original.parse().unwrap(),
                 Some("7KQ4-M2".into()),
-                Some(super::ScannerAppearance::Light),
+                Some(super::PairingAppearance::Light),
             )
             .unwrap();
         assert_eq!(
-            serde_json::to_value(returning.context().unwrap()).unwrap(),
+            serde_json::to_value(returning.draft().unwrap()).unwrap(),
             serde_json::json!({"initialCode":"7KQ4-M2","appearance":"light"})
         );
         assert_eq!(returning.target().unwrap().as_str(), original);
@@ -407,20 +455,20 @@ mod tests {
             .remember(original.parse().unwrap(), None, None)
             .unwrap();
         assert_eq!(
-            serde_json::to_value(returning.context().unwrap()).unwrap(),
+            serde_json::to_value(returning.draft().unwrap()).unwrap(),
             serde_json::json!({"initialCode":"","appearance":null})
         );
     }
 
     #[test]
     fn invalid_scanner_drafts_cannot_replace_the_existing_handoff() {
-        let returning = PairingReturn::default();
+        let returning = PairingHandoffState::default();
         let original = "http://127.0.0.1:41873/#original";
         returning
             .remember(
                 original.parse().unwrap(),
                 Some("ABCD-12".into()),
-                Some(super::ScannerAppearance::Dark),
+                Some(super::PairingAppearance::Dark),
             )
             .unwrap();
         for invalid in [
@@ -439,13 +487,13 @@ mod tests {
                     .is_err()
             );
             assert_eq!(returning.target().unwrap().as_str(), original);
-            assert_eq!(returning.context().unwrap().initial_code, "ABCD-12");
+            assert_eq!(returning.draft().unwrap().initial_code, "ABCD-12");
             assert_eq!(
-                returning.context().unwrap().appearance,
-                Some(super::ScannerAppearance::Dark)
+                returning.draft().unwrap().appearance,
+                Some(super::PairingAppearance::Dark)
             );
         }
-        assert!(serde_json::from_str::<super::ScannerAppearance>("\"automatic\"").is_err());
+        assert!(serde_json::from_str::<super::PairingAppearance>("\"automatic\"").is_err());
     }
 
     #[test]

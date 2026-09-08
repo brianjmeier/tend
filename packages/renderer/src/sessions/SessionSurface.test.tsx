@@ -440,11 +440,16 @@ describe("option cards, live (ledger 269)", () => {
   })
 })
 
-describe("the transcript's one live-work indicator", () => {
-  test("keeps one leaf at the live edge through streamed output; the duplicate working word stays out of the composer", async () => {
+describe("the composer's one live-work indicator", () => {
+  test("keeps one leaf above the input outside the scrolling transcript through streamed output", async () => {
     const { view } = mount({ status: "running", revision: 1, messages: [{ role: "user", content: "go" }] })
     await waitFor(() => expect(view.container.querySelector("[data-tail-loader]")).not.toBeNull())
     const transcript = view.container.querySelector("[data-transcript]") as HTMLElement
+    const loader = view.container.querySelector("[data-tail-loader]")!
+    const composer = view.container.querySelector("[data-composer-column]")!
+    expect(transcript.contains(loader)).toBe(false)
+    expect(composer.contains(loader)).toBe(true)
+    expect(loader.compareDocumentPosition(field(view)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(transcript.textContent).not.toMatch(/\bworking\b/)
     expect(view.container.querySelector("[data-print-line]")?.textContent).not.toMatch(/\bworking\b/)
 
@@ -453,7 +458,8 @@ describe("the transcript's one live-work indicator", () => {
       assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "partway" },
     })
     await waitFor(() => expect(view.getByText("partway")).toBeDefined())
-    expect(view.container.querySelector("[data-tail-loader]")).not.toBeNull()
+    expect(view.container.querySelectorAll("[data-tail-loader]")).toHaveLength(1)
+    expect(view.container.querySelector("[data-tail-loader]")).toBe(loader)
 
     pushSnapshot("s1", { status: "idle", revision: 3, messages: [{ role: "user", content: "go" }, { role: "assistant", content: [{ type: "text", text: "done" }] }] })
     await waitFor(() => expect(view.container.querySelector("[data-tail-loader]")).toBeNull())

@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import { afterEach, expect, test } from "bun:test";
 import * as pairUrl from "../bootstrap/pair-url.js";
 import * as reconnect from "../bootstrap/reconnect.js";
+import * as connectionModel from "../bootstrap/connection-model.js";
 
 const windows = [];
 afterEach(async () => { await Promise.all(windows.splice(0).map(window => window.happyDOM.close())); });
@@ -11,8 +12,9 @@ const launcher = async (search = "?scan=1", permission = "granted", options = {}
   const window = new Window({ url: `http://tauri.localhost/index.html${search}` });
   windows.push(window);
   window.innerWidth = options.width ?? 820;
+  window.stop = () => { window.stopped = true; };
   const html = await readFile(new URL("../bootstrap/index.html", import.meta.url), "utf8");
-  window.document.write(html.replace(/<script type="module">[\s\S]*?<\/script>/, ""));
+  window.document.write(html.replace(/<script[^>]*>[\s\S]*?<\/script>/g, ""));
   const calls = [];
   const scans = [];
   const failures = [];
@@ -23,10 +25,10 @@ const launcher = async (search = "?scan=1", permission = "granted", options = {}
   window.__TAURI__ = { core: { invoke: async (command, args) => {
     calls.push(command);
     requests.push({ command, args });
-    if (command === "plugin:pairing|scanner_context") return options.context ?? { initialCode: "", appearance: "light" };
+    if (command === "plugin:pairing|pairing_draft") return options.context ?? { initialCode: "", appearance: "light" };
     if (command === "plugin:pairing|return_to_connection" || command === "plugin:barcode-scanner|cancel") return;
     if (command.endsWith("permissions")) return { camera: permission };
-    if (command === "take_opened_url") return null;
+    if (command === "take_opened_url") return options.incoming ?? null;
     if (command === "open_line" && options.local) return options.local;
     if (command === "plugin:pairing|allow_connection") {
       if (options.grantError) throw new Error("Native permission unavailable");
@@ -34,14 +36,18 @@ const launcher = async (search = "?scan=1", permission = "granted", options = {}
     }
     return new Promise((resolve, reject) => { if (command.endsWith("|scan")) { scans.push(resolve); failures.push(reject); } });
   } } };
+  window.__TAURI__.event = { listen: async () => () => {} };
   window.localStorage.setItem("tend.line", JSON.stringify({ lines: ["wss://remembered.test"], fingerprint: "remembered" }));
   if (options.address) {
     window.localStorage.removeItem("tend.line");
     window.localStorage.setItem("tend.address", options.address);
   }
   if (options.fresh) window.localStorage.clear();
-  const source = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/import \{[\s\S]*?\} from "[^" ]+";/g, "");
-  const bindings = { fetch: async (...args) => { fetches.push(args); return options.fetch?.(...args) ?? { ok: false, status: 404 }; }, ...pairUrl, ...reconnect, window, globalThis: window, document: window.document, localStorage: window.localStorage, location: { search, replace: address => departures.push(address) }, ...(options.address ? { probeTendPage: async address => { probes.push(address); return options.probe?.(address) ?? true; } } : {}), ...(options.timers ?? {}) };
+  const source = (await readFile(new URL("../bootstrap/launcher.js", import.meta.url), "utf8")).replace(/import \{[\s\S]*?\} from "[^" ]+";/g, "");
+  // The fixture window owns launcher timers, just as the real page does.
+  // Closing it must retire navigation/reconnect deadlines before later tests run.
+  const bindings = { setTimeout: window.setTimeout.bind(window), clearTimeout: window.clearTimeout.bind(window), fetch: async (...args) => { fetches.push(args); return options.fetch?.(...args) ?? { ok: false, status: 404 }; }, ...pairUrl, ...reconnect, ...connectionModel, window, globalThis: window, document: window.document, localStorage: window.localStorage, location: { search, replace: address => departures.push(address) }, ...(options.address || options.probe ? { probeTendPage: async address => { probes.push(address); return options.probe?.(address) ?? true; } } : {}), ...(options.timers ?? {}) };
+  if (options.lookupTimeoutMs !== undefined) bindings.lookupPairingHome = (origin, code, ports) => reconnect.lookupPairingHome(origin, code, { ...ports, timeoutMs: options.lookupTimeoutMs });
   new Function(...Object.keys(bindings), source)(...Object.values(bindings));
   await new Promise(resolve => setTimeout(resolve, 0));
   return { window, calls, scans, requests, departures, failures, fetches, probes };
@@ -55,12 +61,36 @@ const enter = (window, value) => {
   input.dispatchEvent(new window.Event("input", { bubbles: true }));
 };
 
+test("a code handoff replaces an old direct route through lookup without opening the camera", async () => {
+  const view = await launcher("?connect=1", "granted", {
+    address: "https://tend-relay.tend-relay.workers.dev/i/old/m/machine/",
+    context: { initialCode: "ABCD-EFGH", appearance: "dark" },
+    fetch: async () => Response.json({ home: "new-home" }),
+  });
+  expect(view.fetches).toHaveLength(1);
+  expect(view.fetches[0][0]).toBe("https://tend-relay.tend-relay.workers.dev/pair-lookup");
+  expect(view.departures).toEqual(["https://tend-relay.tend-relay.workers.dev/h/new-home/#pair=ABCD-EFGH"]);
+  expect(view.window.localStorage.getItem("tend.address")).toBe("https://tend-relay.tend-relay.workers.dev/h/new-home/");
+  expect(view.calls).not.toContain("plugin:barcode-scanner|scan");
+});
+
+test("a code handoff also replaces the remembered sealed line on successful lookup", async () => {
+  const view = await launcher("?connect=1", "granted", {
+    context: { initialCode: "ABCD-EFGH" },
+    fetch: async () => Response.json({ home: "new-home" }),
+    probe: async () => true,
+  });
+  expect(view.calls).not.toContain("open_line");
+  expect(view.window.localStorage.getItem("tend.line")).toBeNull();
+  expect(view.departures).toHaveLength(1);
+});
+
 test("handoff waits for its draft and appearance before showing UI or starting the camera", async () => {
   let release;
   const context = new Promise(resolve => { release = resolve; });
   const { window, calls } = await launcher("?scan=1", "granted", { context });
   expect(window.document.documentElement.hasAttribute("data-booting")).toBe(true);
-  expect(calls).toEqual(["plugin:pairing|scanner_context"]);
+  expect(calls).toEqual(["plugin:pairing|pairing_draft"]);
   release({ initialCode: "ABCD", appearance: "light" });
   await tick();
   expect(window.document.getElementById("code").value).toBe("ABCD");
@@ -98,6 +128,23 @@ test("typing a complete code connects once; Enter retries without a second scree
   form(window).dispatchEvent(new window.Event("submit", { cancelable: true }));
   expect(fetches).toHaveLength(2);
   answer({ ok: false, status: 404 });
+});
+
+test("a stalled lookup releases the form and ignores an answer arriving after timeout", async () => {
+  let answer;
+  const view = await launcher("", "granted", {
+    fresh: true, lookupTimeoutMs: 1,
+    fetch: () => new Promise(resolve => { answer = resolve; }),
+  });
+  enter(view.window, "7kq4m2xd");
+  expect(view.window.document.getElementById("code").disabled).toBe(true);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(view.window.document.getElementById("code").disabled).toBe(false);
+  expect(view.window.document.getElementById("main-status").textContent).toBe("Tend could not be reached.");
+  expect(view.window.document.getElementById("try-again").hidden).toBe(false);
+  answer(Response.json({ home: "late-home" }));
+  await tick();
+  expect(view.departures).toEqual([]);
 });
 
 test("camera denial preserves the handoff draft and leaves the same form available", async () => {
@@ -182,6 +229,31 @@ test("a failed handoff grant keeps the form usable", async () => {
   expect(departures).toEqual([]);
   expect(window.document.getElementById("main-status").textContent).toContain("could not be prepared");
   expect(window.getComputedStyle(form(window)).display).not.toBe("none");
+});
+
+test("a stalled native grant releases the form and a late grant cannot navigate", async () => {
+  const timers = controlledTimers();
+  let grant;
+  const view = await launcher("", "granted", {
+    address: "https://old.example/", timers: timers.bindings,
+    grant: new Promise(resolve => { grant = resolve; }),
+  });
+  timers.pending.find(timer => timer.delay === 8000).callback();
+  await tick();
+  expect(view.window.document.getElementById("code").disabled).toBe(false);
+  grant();
+  await tick();
+  expect(view.departures).toEqual([]);
+});
+
+test("a navigation that never leaves the launcher releases the form", async () => {
+  const timers = controlledTimers();
+  const view = await launcher("", "granted", { address: "https://old.example/", timers: timers.bindings });
+  expect(view.departures).toHaveLength(1);
+  timers.pending.find(timer => timer.delay === 15000).callback();
+  expect(view.window.stopped).toBe(true);
+  expect(view.window.document.getElementById("code").disabled).toBe(false);
+  expect(view.window.document.getElementById("main-status").textContent).toContain("page could not open");
 });
 
 
@@ -286,4 +358,26 @@ test("starting to type a replacement code stops the old retry before the code is
   expect(view.fetches).toHaveLength(0);
   expect(view.window.document.getElementById("code").value).toBe("7KQ4");
   expect(view.window.document.getElementById("main-status").textContent).toBe("");
+});
+
+const machineAddress = "https://tend-relay.tend-relay.workers.dev/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/";
+
+test("cold launch opens the exact saved machine without looking up a pairing authority", async () => {
+  const view = await launcher("", "granted", { address: machineAddress });
+  expect(view.departures).toEqual([machineAddress]);
+  expect(view.fetches).toEqual([]);
+  expect(view.probes).toEqual([machineAddress]);
+  expect(view.window.localStorage.getItem("tend.address")).toBe(machineAddress);
+});
+
+test("an incoming machine selection takes precedence over a previously sealed connection", async () => {
+  const view = await launcher("", "granted", {
+    incoming: `tend://open?url=${encodeURIComponent(machineAddress)}`,
+    probe: async () => true,
+  });
+  expect(view.departures).toEqual([machineAddress]);
+  expect(view.calls).not.toContain("open_line");
+  expect(view.fetches).toEqual([]);
+  expect(view.window.localStorage.getItem("tend.address")).toBe(machineAddress);
+  expect(view.window.localStorage.getItem("tend.line")).toBeNull();
 });

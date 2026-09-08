@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentProps } from "react"
 import { pairingScanner } from "../../../../packages/renderer/src/platform/pairing-scanner"
 import { PairingScreen } from "../../../../packages/renderer/src/shell/PairingScreen"
+import { nativePairingCode } from "./native-pairing"
 
 const DRAFT_KEY = "tend.pairing-draft"
 const restoreDraft = (): string => {
@@ -16,10 +17,25 @@ export function MobilePairingScreen(props: Omit<ComponentProps<typeof PairingScr
     try { window.sessionStorage.removeItem(DRAFT_KEY) } catch { /* Storage can be unavailable. */ }
   }, [])
   const [opening, setOpening] = useState(false)
+  const [connecting, setConnecting] = useState(false)
   const [scanRefusal, setScanRefusal] = useState<string | null>(null)
   const camera = pairingScanner()
+  const pair = async (code: string) => {
+    if (opening || connecting || props.pending) return
+    setScanRefusal(null)
+    const openCode = nativePairingCode()
+    if (openCode === undefined) { props.onPair(code); return }
+    setConnecting(true)
+    try {
+      await openCode(code)
+    } catch {
+      setScanRefusal("The connection could not open. Try again or scan the QR code.")
+    } finally {
+      setConnecting(false)
+    }
+  }
   const scan = camera === undefined ? undefined : async (code: string) => {
-    if (opening || props.pending) return
+    if (opening || connecting || props.pending) return
     setOpening(true)
     setScanRefusal(null)
     try {
@@ -32,5 +48,5 @@ export function MobilePairingScreen(props: Omit<ComponentProps<typeof PairingScr
       setOpening(false)
     }
   }
-  return <PairingScreen {...props} onPair={code => { setScanRefusal(null); props.onPair(code) }} initialCode={initialCode} pending={props.pending || opening} pendingLabel={opening ? "Opening camera…" : "Connecting…"} refusal={scanRefusal ?? props.refusal} onScan={scan} />
+  return <PairingScreen {...props} onPair={pair} initialCode={initialCode} pending={props.pending || opening || connecting} pendingLabel={opening ? "Opening camera…" : "Connecting…"} refusal={scanRefusal ?? props.refusal} onScan={scan} />
 }

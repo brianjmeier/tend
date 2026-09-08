@@ -5,7 +5,40 @@ import {
   REOPEN_LADDER_MS,
   probeTendPage,
   reopenDelay,
+  lookupPairingHome,
 } from "../bootstrap/reconnect.js";
+
+describe("pairing code lookup", () => {
+  test("a fetch that ignores abort cannot strand Connecting", async () => {
+    let signal;
+    await expect(lookupPairingHome("https://relay.example", "ABCD-EFGH", {
+      fetch: (_url, init) => { signal = init.signal; return new Promise(() => {}); },
+      timeoutMs: 1,
+    })).rejects.toThrow("The pairing lookup timed out.");
+    expect(signal.aborted).toBe(true);
+  });
+
+  test("the deadline includes the response body", async () => {
+    await expect(lookupPairingHome("https://relay.example", "ABCD-EFGH", {
+      fetch: async () => new Response(new ReadableStream({ start() {} })),
+      timeoutMs: 1,
+    })).rejects.toThrow("The pairing lookup timed out.");
+  });
+
+  test("returns the home and preserves refusal status without waiting for a body", async () => {
+    const result = await lookupPairingHome("https://relay.example", "ABCD-EFGH", {
+      fetch: async (url, init) => {
+        expect(url).toBe("https://relay.example/pair-lookup");
+        expect(JSON.parse(init.body)).toEqual({ code: "ABCD-EFGH" });
+        return Response.json({ home: "one" });
+      },
+    });
+    expect(result).toEqual({ status: 200, home: "one" });
+    expect(await lookupPairingHome("https://relay.example", "ABCD-EFGH", {
+      fetch: async () => new Response(new ReadableStream({ start() {} }), { status: 429 }),
+    })).toEqual({ status: 429 });
+  });
+});
 
 describe("the remembered Tend reconnect ladder", () => {
   test("climbs quickly, then keeps using its last rung", () => {
