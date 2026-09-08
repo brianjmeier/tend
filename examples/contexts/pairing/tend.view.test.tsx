@@ -11,7 +11,7 @@
 import "../../../packages/renderer/test-support/test-dom"
 import { setScreenWidth } from "../../../packages/renderer/test-support/test-dom"
 
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterAll, afterEach, describe, expect, test } from "bun:test"
 import { useState } from "react"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { acceptCompletion, currentCompletions, startCompletion } from "@codemirror/autocomplete"
@@ -23,13 +23,21 @@ import PairingRegion, { Desk, decodeCompleteAnswer, decodeListAnswer, decodeSave
 import { TEND_FILE_HEADER, type FilesListEntry, type PairingCard, type PairingDraw } from "./types"
 
 const testWindow = window as unknown as Record<string, unknown>
-Object.assign(globalThis, {
+const editorGlobals = {
   MutationObserver: testWindow.MutationObserver,
   ResizeObserver: testWindow.ResizeObserver,
   Range: testWindow.Range,
   requestAnimationFrame: testWindow.requestAnimationFrame,
   cancelAnimationFrame: testWindow.cancelAnimationFrame,
   getComputedStyle: testWindow.getComputedStyle,
+}
+const previousGlobals = Object.keys(editorGlobals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const)
+Object.assign(globalThis, editorGlobals)
+afterAll(() => {
+  for (const [key, descriptor] of previousGlobals) {
+    if (descriptor === undefined) Reflect.deleteProperty(globalThis, key)
+    else Object.defineProperty(globalThis, key, descriptor)
+  }
 })
 
 afterEach(cleanup)
