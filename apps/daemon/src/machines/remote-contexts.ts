@@ -798,6 +798,12 @@ export const createRemoteContextCoordinator = (options: {
 
   void ownership.ready().then(() => {
     if (stopped) return
+    // Restored ownership must reconcile the carried daemon build even when
+    // changed context source is waiting for an explicit reload. Connectivity
+    // runs in the background; it does not activate authored code or gate ready.
+    for (const declaration of ownership.values()) {
+      void supervisorFor(declaration.machine).supervisor.connect().catch(() => undefined)
+    }
     for (const entry of ownership.suspendedValues()) {
       // Restoration owns the machine immediately, but connectivity never gates
       // local readiness or grants the suspended context an active declaration.

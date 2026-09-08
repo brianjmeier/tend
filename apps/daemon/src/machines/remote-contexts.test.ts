@@ -3219,7 +3219,7 @@ test("restart ownership reconnects by canonical machine when the authored alias 
     deployments = 0
     const restarted = open()
     await restarted.ready()
-    expect(deployments).toBe(0)
+    await awaitRetained(() => deployments === 1)
     await restarted.reconcileSources([])
     expect(resolvedTargets).toEqual(["brian@dev.internal"])
     expect(restarted.machineForContext("workers")).toBeUndefined()
@@ -5170,6 +5170,52 @@ const awaitRetained = async (condition: () => boolean) => {
   while (!condition() && performance.now() < deadline) await Bun.sleep(1)
   expect(condition()).toBe(true)
 }
+
+test("active ownership restart deploys each machine before any context reload without delaying readiness", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-active-deployment-"))
+  const { suspended: _, ...active } = suspendedOwnership
+  const entries = [active, { ...active, contextId: "review", sourceName: "review", sourceDirectory: "/contexts/review" }]
+  const ledger = await openRemoteOwnershipLedger({ stateDirectory })
+  await ledger.replace(entries)
+  const deployment = Promise.withResolvers<DaemonChannelClient>()
+  let deployments = 0
+  const calls: string[] = []
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("unexpected conversation") },
+    rpc: async name => { calls.push(name); return {} },
+    view: async () => "",
+    readSnapshots: async handlers => {
+      handlers.onOpen({ daemonInstanceId: "updated-daemon", streamId: "restored" })
+      await handlers.onSnapshot({ revision: 1, contexts: [remoteContext("workers", "Workers", active.machineId)] })
+      await new Promise<void>(resolve => handlers.signal?.aborted ? resolve() : handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  const merger = createSnapshotMerger({ local: empty })
+  const coordinator = createRemoteContextCoordinator({ runtime, stateDirectory, merger,
+    gateway: {
+      resolve: async host => {
+        expect(host).toBe(active.machineId)
+        return { id: host, label: "old", deployDaemon: async () => { deployments++; return deployment.promise }, wrapAttach: command => command }
+      },
+      stop: async () => {},
+    },
+  })
+  try {
+    await coordinator.ready()
+    await awaitRetained(() => deployments > 0)
+    expect(deployments).toBe(1)
+    expect(coordinator.clientForMachine(active.machineId)).toBeUndefined()
+    deployment.resolve(client)
+    await awaitRetained(() => merger.machineForSession("workers-session") === active.machineId)
+    expect(coordinator.clientForMachine(active.machineId)).toBe(client)
+    expect(calls).toEqual([])
+    expect((await openRemoteOwnershipLedger({ stateDirectory })).entries).toEqual([...entries].sort((a, b) => a.contextId.localeCompare(b.contextId)))
+  } finally {
+    deployment.resolve(client)
+    await coordinator.stop()
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
 
 test("suspended-only restart recovers session routing without awaiting lookup or restoring authority", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-suspended-routing-"))
