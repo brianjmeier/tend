@@ -9,7 +9,7 @@ derived from it:
 | `leaf-loader.ts` | The editable source: keyframe tables for the stem's gust (156 frames · 5.2 s), the blade's bend (three frames behind the stem), the whole leaf's drift (270 frames · 9 s), the settle (27 frames · 900 ms) and the reduced-motion breathe. | Edit this. |
 | `../src/design-system.css` | The `@keyframes` the browser plays (`tend-leaf-gust`, `tend-leaf-bend`, `tend-leaf-drift`, `tend-leaf-breathe`). | `loader.test.tsx` fails unless the sheet contains exactly `leafKeyframesCss()`. After editing the tables, run `bun -e 'import { leafKeyframesCss } from "./packages/kit/motion/leaf-loader.ts"; console.log(leafKeyframesCss())'` and paste the block over the old one. |
 | `leaf-loader.json` | The Lottie export, for anything that cannot run the CSS (a native splash, a video, a design tool). | Regenerate with `bun run packages/kit/motion/build-lottie.ts`. |
-| `leaf-loader.rawr` | The native Glaxnimate document, exported from the JSON. | `glaxnimate leaf-loader.json --export leaf-loader.rawr` after regenerating the JSON. |
+| `leaf-loader.rawr` (not committed) | The native Glaxnimate document, exported from the JSON. | `glaxnimate leaf-loader.json --export leaf-loader.rawr` whenever you need it; it is 2.6 MB of generated data, so it stays out of the tree (last committed copy: `a90c104`). |
 | `../src/loader.tsx` | The React `Loader` (two SVG parts, the CSS classes), `useWait` / `Wait` (the wait's cosmetic life) and the settle (a Web Animation from the leaf's current pose). | Reads `REST`, `SETTLE_MS`, `SETTLE_OVERSHOOT` from the tables. |
 
 ## The motion, in words
@@ -56,8 +56,9 @@ dotLottie all read plain keyframes; expression support is uneven). Layers:
    geometry survives everywhere.
 
 `leaf-loader.rawr` is the native Glaxnimate document exported from that
-JSON (`glaxnimate leaf-loader.json --export leaf-loader.rawr`); regenerate
-it whenever the JSON changes. Verified on 2026-09-05 with the CLI renderer:
+JSON (`glaxnimate leaf-loader.json --export leaf-loader.rawr`). It is not
+committed: export it locally when you need it (or take the last committed
+copy with `git show a90c104:packages/kit/motion/leaf-loader.rawr`). Verified on 2026-09-05 with the CLI renderer:
 frames 8 (intermediate) and 17 (peak) of the exported document differ from
 a no-bend control at the same frames, and frames 0 / 8 / 17 / 28 / 97 read
 as the study's poses (see `.cache/evidence/x10-f*.png`, rendered from a
@@ -81,7 +82,7 @@ the CSS at the kit's sizes — compare a Glaxnimate render with the harness
 3. Select `stem` › Transform › Rotation to see the gust keyframes; `blade` ›
    the path's keyframes for the bend; `drift` › Position for the drift.
 4. To change the motion, **edit `leaf-loader.ts`** rather than the JSON or
-   the `.rawr`, then regenerate both — the JSON repeats every cycle and
+   the `.rawr`, then regenerate the JSON (and your local `.rawr`) — the JSON repeats every cycle and
    hand-edits would drift out of step with the CSS. Use Glaxnimate to
    *preview* and to export other formats (File › Export: SVG animation,
    video, TGS, dotLottie), or the CLI: `glaxnimate leaf-loader.rawr --render

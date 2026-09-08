@@ -28,3 +28,4 @@ native/tend-shell/gen/schemas/
 .scratch/proposals/proposals/views.html
 
 apps/relay/.wrangler/
+packages/kit/motion/leaf-loader.rawr
