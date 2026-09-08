@@ -22,7 +22,7 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
  * for whoever has to fix it, so the two errors wear different headings.
  */
 
-import { mkdir, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 
@@ -123,7 +123,6 @@ const describeFailure = (heading: string, reason: unknown): string => {
   return messages.length === 0 ? heading : `${heading}: ${messages.join("; ")}`
 }
 
-let buildCounter = 0
 const CONTEXT_EVALUATION_TIMEOUT_MS = 30_000
 const CONTEXT_EVALUATION_TIMEOUT_MESSAGE =
   "The context did not finish loading within 30 seconds."
@@ -264,11 +263,16 @@ export const buildContextBundle = async (options: {
     Buffer.from((answer as { source: string }).source, "base64"),
   )
 
-  buildCounter += 1
-  const bundlePath = join(
-    buildsDirectory,
-    `${options.directoryName}-${buildCounter}.mjs`,
+  /* Each bundle evaluates from a directory of its own. Bun's resolver keeps
+     a per-directory entry cache that an async write does not refresh: once
+     a bundle has been evaluated and removed from a shared directory, the next
+     bundle written there can be refused as "Cannot find module" while the
+     file plainly exists. A fresh directory has never been listed, so the
+     resolver reads it for real. (The captured-source path does the same.) */
+  const bundleDirectory = await mkdtemp(
+    join(buildsDirectory, `${options.directoryName}-`),
   )
+  const bundlePath = join(bundleDirectory, "controller.mjs")
   await writeFile(bundlePath, source)
 
   try {
@@ -280,8 +284,8 @@ export const buildContextBundle = async (options: {
       source,
     }
   } finally {
-    /* The module is in memory now; the file has done its one job.
+    /* The module is in memory now; the directory has done its one job.
        `force` already accepts "already gone"; other failures may speak. */
-    await rm(bundlePath, { force: true })
+    await rm(bundleDirectory, { recursive: true, force: true })
   }
 }

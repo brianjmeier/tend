@@ -238,6 +238,28 @@ describe("buildContextBundle", () => {
     expect(bundled.config.title).toBe("From Beside")
   })
 
+  test("contexts built one after another into the same state directory all evaluate", async () => {
+    /* Hosting builds every context under one contexts root into the one
+       `context-builds` directory, and a bundle file is removed as soon as
+       its module is in memory. Bun's resolver keeps a per-directory entry
+       cache that an async write does not refresh, so a bundle written into
+       a directory whose earlier bundle was already removed can come back as
+       "Cannot find module" though the file is there. Each build must
+       therefore evaluate from a directory the resolver has never listed. */
+    const root = await temporaryDirectory()
+    const stateDirectory = join(root, "state")
+    const titles: string[] = []
+    for (const name of ["first", "second", "third"]) {
+      const directory = join(root, name)
+      await mkdir(directory, { recursive: true })
+      const entryPath = join(directory, "tend.context.ts")
+      await writeFile(entryPath, VALID_CONTEXT.replace('title: "Sample"', `title: ${JSON.stringify(name)}`))
+      titles.push((await buildContextBundle({ runtime, entryPath, directoryName: name, stateDirectory })).config.title)
+    }
+    expect(titles).toEqual(["first", "second", "third"])
+    expect(await readdir(join(stateDirectory, "context-builds"))).toEqual([])
+  })
+
   test("built bundles do not accumulate in the state directory", async () => {
     const options = await writeContext(VALID_CONTEXT)
     await buildContextBundle({ ...options, runtime })
