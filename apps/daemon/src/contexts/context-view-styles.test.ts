@@ -178,15 +178,32 @@ describe("context-authored view styles", () => {
     )
     writeFileSync(
       join(contextDirectory, "tend.view.tsx"),
-      `export default () => <section className="@container flex flex-col @min-[1000px]:flex-row [color:red]">Demo</section>`,
+      `export default () => <section className="@container flex flex-col @min-[1000px]:flex-row [color:red] [--bad:'ok';color:red] [--bad-brace:'ok'{]">Demo</section>`,
     )
 
     const { css } = await buildContextViewStyles(contextDirectory)
 
     expect(css).not.toContain("aClaim")
+    expect(css).not.toContain("--bad")
     expect(css).toContain("@container (width >= 1000px)")
     expect(css).toContain("flex-direction: row")
     expect(css).toContain("color: red")
+    expect(viewSheetFault(css)).toBeNull()
+  })
+
+  test("quoted punctuation remains valid content in arbitrary utilities", async () => {
+    const { contextDirectory, viewPath } = writeStyleFixture()
+    const classes = String.raw`before:content-[';'] after:content-['{'] [--closing:'}'] [--double:";{}"] [--quote:'\';'] [--escaped:\{]`
+    writeFileSync(viewPath, "const classes = String.raw`" + classes + "`; export default () => <section className={classes}>Demo</section>")
+
+    const { css } = await buildContextViewStyles(contextDirectory)
+
+    expect(css).toContain("--tw-content: ';'")
+    expect(css).toContain("--tw-content: '{'")
+    expect(css).toContain("--closing: '}'")
+    expect(css).toContain('--double: ";{}"')
+    expect(css).toContain(String.raw`--quote: '\';'`)
+    expect(css).toContain(String.raw`--escaped: \{`)
     expect(viewSheetFault(css)).toBeNull()
   })
 

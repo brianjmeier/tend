@@ -126,7 +126,22 @@ const stylesheetCache = new Map<string, string>()
 
 type CompileStyles = typeof compile
 
-const HOSTILE_IN_DECLARATION = /[{};]/
+const carriesDeclarationDelimiter = (token: string): boolean => {
+  let quote: string | null = null
+  for (let index = 0; index < token.length; index += 1) {
+    const character = token[index]
+    if (character === "\\") {
+      index += 1
+    } else if (quote !== null) {
+      if (character === quote) quote = null
+    } else if (character === '"' || character === "'") {
+      quote = character
+    } else if (character === "{" || character === "}" || character === ";") {
+      return true
+    }
+  }
+  return false
+}
 
 const tailwindCandidatesFrom = (
   files: readonly StyleCandidateFile[],
@@ -136,12 +151,12 @@ const tailwindCandidatesFrom = (
     let token = ""
     let brackets = 0
     const flush = () => {
-      /* A token that would carry a brace or a semicolon into a declaration
-         is never a utility: `[aClaim("x", { … })]` read out of a test beside
-         the view compiled to a rule whose unbalanced `{` made Chromium drop
+      /* Unquoted, unescaped braces and semicolons can break a declaration;
+         quoted content utilities remain valid. `[aClaim("x", { … })]` read
+         out of a test beside the view compiled to a rule whose unbalanced `{` made Chromium drop
          every rule after it, `@container` included (the pairing desk stacked
          at any width). */
-      if (token.length > 0 && !HOSTILE_IN_DECLARATION.test(token)) candidates.add(token)
+      if (token.length > 0 && !carriesDeclarationDelimiter(token)) candidates.add(token)
       token = ""
     }
     for (const character of content) {
