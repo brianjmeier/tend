@@ -1726,6 +1726,13 @@ describe("explicit reload", () => {
   test("a replacement bundle failure keeps the barrier and retries until that view presents", async () => {
     let finishRpc!: () => void
     let replacementFetches = 0
+    /* The retry's success is the test's to release: the barrier is
+       asserted while the failure still stands, so a fast retry must not
+       present the view before the assertion reads the interior. */
+    let releaseRetry!: () => void
+    const retryReleased = new Promise<void>((resolve) => {
+      releaseRetry = resolve
+    })
     const oldContext: TendBoardContext = {
       ...aContext("retry-view", "Retry view"),
       view: {
@@ -1752,6 +1759,7 @@ describe("explicit reload", () => {
         }
         replacementFetches += 1
         if (replacementFetches === 1) throw new Error("the bridge blinked")
+        await retryReleased
         return [
           `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
           `export default () => runtime.createElement("p", null, "new retry view")`,
@@ -1788,16 +1796,22 @@ describe("explicit reload", () => {
     ).toBe(true)
     expect(reloadInFlight(view)).toBe(true)
 
+    releaseRetry()
     await waitFor(
       () => expect(view.getByText("new retry view")).toBeDefined(),
       { timeout: 1_500 },
     )
     expect(replacementFetches).toBe(2)
-    expect(
-      regionOf(view, "retry-view")
-        .querySelector("[data-region-interior]")!
-        .hasAttribute("inert"),
-    ).toBe(false)
+    /* The barrier lifts on the update after the view presents (the reload
+       settles once the fetched module is installed); it is asserted, not
+       assumed to land in the same commit. */
+    await waitFor(() =>
+      expect(
+        regionOf(view, "retry-view")
+          .querySelector("[data-region-interior]")!
+          .hasAttribute("inert"),
+      ).toBe(false),
+    )
     expect(reloadStanding(view)).toBe(false)
   })
 
