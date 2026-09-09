@@ -325,7 +325,7 @@ second line`)
     /* Done ticket, no assignments: the loop reads nothing and archives nothing. */
     await synchronizeWorkers(
       recording.tend,
-      { id: "workers", title: "Workers", sessions: [manual] },
+      { machine: "local", id: "workers", title: "Workers", sessions: [manual] },
       async () => [],
       async (identifier) => { readIdentifiers.push(identifier); return "done" },
     )
@@ -335,7 +335,7 @@ second line`)
        than renaming or reviving the person's. */
     await synchronizeWorkers(
       recording.tend,
-      { id: "workers", title: "Workers", sessions: [manual] },
+      { machine: "local", id: "workers", title: "Workers", sessions: [manual] },
       async () => [{ ...ticket, identifier: "TEN-9", title: "Investigate", url: "https://linear.app/tend/issue/TEN-9" }],
       async (identifier) => { readIdentifiers.push(identifier); return "done" },
     )
