@@ -939,7 +939,8 @@ describe("evidence cards", () => {
     const image = await boards.read({ board: "plan", as: "image" }, own)
     expect("data" in image && image.mimeType === "image/png").toBe(true)
     const drawn = boardToSvg(page as Parameters<typeof boardToSvg>[0]).svg
-    expect(drawn).toContain(">apps/daemon/src/state/state-writer.ts:12–40</text>")
+    expect(drawn).toContain(">state-writer.ts:12–40</text>")
+    expect(drawn).toContain(">devbox · tend/apps/daemon/src/state</text>")
     expect(drawn).not.toContain("blob:sha256")
     /* The document on disk decodes with the card in it. */
     await writer.close()
