@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { TRACE_RECORD_BYTE_LIMIT, type TraceRecordV1 } from "../../../../packages/protocol/src/trace-record"
+import { TRACE_PROCEDURE_LIMIT, TRACE_RECORD_BYTE_LIMIT, type TraceRecordV1 } from "../../../../packages/protocol/src/trace-record"
 import { createDaemonRuntime, type DaemonRuntime } from "./daemon-runtime"
 import { createTraceCapture, type TraceCaptureView } from "./trace-capture"
 
@@ -48,16 +48,40 @@ describe("trace capture", () => {
     expect(capture.read().dropped.capacity).toBe(6)
   })
 
-  test("the byte bound evicts the oldest until the newest fits, and never sits below one record", () => {
+  test("the byte bound evicts the oldest until the newest fits, looping when one eviction is not enough, and never sits below one record", () => {
     const size = JSON.stringify(recordAt(1)).length
-    const capture = createTraceCapture({ scope: runtime.scope("services"), byteLimit: Math.max(TRACE_RECORD_BYTE_LIMIT, size * 2 + size / 2) })
-    for (let index = 1; index <= 4; index++) capture.record(recordAt(index))
-    const view = capture.read()
-    expect(view.bytes).toBeLessThanOrEqual(view.byteLimit)
-    expect(view.bytes).toBe(view.records.length * size)
-    expect(view.records.length).toBe(Math.floor(view.byteLimit / size))
-    expect(starts(view)).toEqual(Array.from({ length: view.records.length }, (_, offset) => 4 - view.records.length + 1 + offset))
-    expect(view.dropped.capacity).toBe(4 - view.records.length)
+    const byteLimit = TRACE_RECORD_BYTE_LIMIT
+    const fits = Math.floor(byteLimit / size)
+    // The test only proves the bound if the ring overflows: guard the arithmetic.
+    expect(fits).toBeGreaterThanOrEqual(2)
+    expect(fits).toBeLessThan(8)
+    const capture = createTraceCapture({ scope: runtime.scope("services"), byteLimit })
+    for (let index = 1; index <= 8; index++) capture.record(recordAt(index))
+    const full = capture.read()
+    expect(full.byteLimit).toBe(byteLimit)
+    expect(full.records.length).toBe(fits)
+    expect(full.bytes).toBe(fits * size)
+    expect(full.bytes).toBeLessThanOrEqual(byteLimit)
+    expect(starts(full)).toEqual(Array.from({ length: fits }, (_, offset) => 8 - fits + 1 + offset))
+    expect(full.dropped.capacity).toBe(8 - fits)
+    // A wide record: too big for the room one eviction makes, admitted after two.
+    const wide = recordAt(9, {
+      procedure: "p".repeat(TRACE_PROCEDURE_LIMIT),
+      arm: "gateway",
+      caller: "forwarded-agent",
+      status: 599,
+      replay: false,
+      bytes: Number.MAX_SAFE_INTEGER,
+    })
+    const wideSize = JSON.stringify(wide).length
+    expect(wideSize).toBeGreaterThan(byteLimit - (fits - 1) * size)
+    expect(wideSize).toBeLessThanOrEqual(byteLimit - (fits - 2) * size)
+    capture.record(wide)
+    const after = capture.read()
+    expect(starts(after)).toEqual([...starts(full).slice(2), 9])
+    expect(after.bytes).toBe((fits - 2) * size + wideSize)
+    expect(after.bytes).toBeLessThanOrEqual(byteLimit)
+    expect(after.dropped.capacity).toBe(8 - fits + 2)
     const tiny = createTraceCapture({ scope: runtime.scope("services"), byteLimit: 1 })
     tiny.record(recordAt(1))
     expect(tiny.read().byteLimit).toBe(TRACE_RECORD_BYTE_LIMIT)
