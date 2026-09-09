@@ -318,6 +318,16 @@ by the generic inbox. Equal draws with changed projected rows still commit.
   temporary directory, responses are bounded, and the parent revalidates and
   freezes the result. This is deliberately neither a concurrency mechanism nor
   a semantic cache: every required byte is still inspected on every pass.
+  Known source/transfer refusals return a separate result per directory, so an
+  invalid graph cannot abort healthy discovery. Hosting displays the cause on
+  the last-good activation or a directory-titled placeholder and retries on
+  ordinary discovery. Unreadable child directories remain present instead of
+  triggering removal. Contexts-root and worker infrastructure failures still reject the pass;
+  publication/journal callers still require every fingerprint to succeed.
+  Remote sync prepares transfer bytes before asking hosting to retire a prior
+  local activation or remote identity, preserving last-good work when collection
+  fails between discovery and handoff. Durable recovery and ownership barriers
+  still complete before the daemon exposes its wire.
 - `apps/daemon/src/contexts/context-build.ts` — bundles and evaluates `tend.context.ts` with
   the daemon's own `tend` / `tend/terminals` modules synthesized in (no
   install step exists; the compiler identity is shared, so `defineContext`

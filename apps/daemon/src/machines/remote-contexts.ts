@@ -13,6 +13,7 @@ import {
   type LinuxArtifactDescriptor,
 } from "./artifact-generation"
 import {
+  ContextSourceFailure,
   type ContextTransferFile,
   type ContextTransferSnapshot,
 } from "../contexts/context-discovery"
@@ -349,7 +350,7 @@ export type RemoteContextCoordinator = {
     readonly contextId: string
     readonly sourceName: string
   }[]
-  syncContext(input: RemoteContextInput): Promise<void>
+  syncContext(input: RemoteContextInput, beforeSync?: () => Promise<void | boolean>): Promise<void>
   reconcileSources(
     directoryNames: readonly string[],
     localSources?: readonly { sourceName: string; contextId: string }[],
@@ -840,7 +841,7 @@ export const createRemoteContextCoordinator = (options: {
             left.contextId.localeCompare(right.contextId) ||
             left.sourceName.localeCompare(right.sourceName),
         ),
-    syncContext: (input) => {
+    syncContext: (input, beforeSync) => {
       const intent = sourceIntents.get(input.contextId) ?? 0
       const current = () => (sourceIntents.get(input.contextId) ?? 0) === intent
       return admit(async signal => {
@@ -877,9 +878,11 @@ export const createRemoteContextCoordinator = (options: {
       }
       if (stopped) return
       if (files === undefined || transferDigest === undefined) {
-        throw new Error("The hosted context transfer was refused.")
+        throw new ContextSourceFailure("The hosted context transfer was refused.")
       }
       if (!current()) return
+      if (await beforeSync?.() === false) return
+      if (stopped || !current()) return
       const sourceOwner = ownership.forSourceName(input.directoryName)
       if (
         sourceOwner !== undefined &&

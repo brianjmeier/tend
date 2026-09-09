@@ -43,6 +43,8 @@ import { Effect, Either } from "effect"
 import {
   discoverContextDirectories,
   fingerprintContextDirectories,
+  inspectContextDirectories,
+  ContextSourceFailure,
   type DirectoryFingerprint,
 } from "./context-discovery"
 import { narrateCondition } from "./condition-narration"
@@ -249,6 +251,7 @@ type DirectoryState = {
   fingerprint?: DirectoryFingerprint
   evaluated?: { fingerprint: string; config: ContextConfig; source: Uint8Array }
   failed?: { fingerprint: string; message: string }
+  discoveryFailed?: { message: string }
   activation?: Activation
   /** The valid durable pair selected for this daemon boot. */
   restored?: ReadyVersion
@@ -284,6 +287,7 @@ export type RemoteContextDelegate = {
     readonly contextId: string
     readonly sourceName: string
   }[]
+  /** Prepare source before invoking the handoff; false keeps retirement pending. */
   syncContext(input: {
     readonly directoryName: string
     readonly directory: string
@@ -292,7 +296,7 @@ export type RemoteContextDelegate = {
     readonly host: string
     readonly terminalId: string
     readonly fingerprint: string
-  }): Promise<void>
+  }, beforeSync?: () => Promise<void | boolean>): Promise<void>
   removeContext(contextId: string): Promise<boolean>
   releaseContext(contextId: string): Promise<void>
   setReloadFailure(contextId: string, detail: string | null): void
@@ -1099,6 +1103,7 @@ export const startContextHosting = (options: {
   const computeWorld = (
     reloadTarget?: ReloadTarget,
     deferredRemoteStates: ReadonlySet<DirectoryState> = new Set(),
+    remoteHandoff?: DirectoryState,
   ): {
     desired: Desired[]
     actions: ActivationAction[]
@@ -1119,10 +1124,18 @@ export const startContextHosting = (options: {
           : undefined
     const willRunOf = (state: DirectoryState): ContextConfig | undefined =>
       readyToRun(state)?.config ?? state.activation?.config
-    const isRemote = (state: DirectoryState): boolean =>
-      state === reloadTarget?.state
-        ? declaresRemote(reloadTarget.ready.config)
-        : state.remote === true || deferredRemoteStates.has(state)
+    const isRemote = (state: DirectoryState): boolean => {
+      if (state === reloadTarget?.state) return declaresRemote(reloadTarget.ready.config)
+      // Only the explicitly admitted handoff may hide a live local owner.
+      // Publishing another context must preserve this owner's entire record.
+      if ((state.activation !== undefined || state.restored !== undefined) && state !== remoteHandoff) return false
+      // An unprepared transfer has no new remote owner: show the local
+      // activation or directory placeholder until source preparation passes.
+      const failedSource = state.discoveryFailed !== undefined ||
+        (state.failed !== undefined && state.failed.fingerprint === state.fingerprint?.activation)
+      const failedBeforeDelegation = failedSource && state.delegatedContextId === undefined
+      return (state.remote === true && !failedBeforeDelegation) || deferredRemoteStates.has(state)
+    }
     const claimIdOf = (state: DirectoryState): string | undefined =>
       isRemote(state)
         ? deferredRemoteStates.has(state)
@@ -1153,11 +1166,10 @@ export const startContextHosting = (options: {
 
     for (const state of ordered) {
       const current = state.fingerprint
-      if (current === undefined) continue
-      const failedCurrent =
-        state.failed?.fingerprint === current.activation
-          ? state.failed
-          : undefined
+      if (current === undefined && state.discoveryFailed === undefined) continue
+      const failedCurrent = state.discoveryFailed ?? (
+        state.failed?.fingerprint === current?.activation ? state.failed : undefined
+      )
       const willRun = willRunOf(state)
       const claimId = claimIdOf(state)
       const colliding = contested(claims, claimId)
@@ -1242,7 +1254,7 @@ export const startContextHosting = (options: {
          while the view is not, and only one sentence per kind stands, so
          the entry's failure wins when both are present. */
       const retainedView = viewEntry(state, publishedFingerprint)?.view
-      const viewFailure = state.viewFailed?.fingerprint === current.whole
+      const viewFailure = state.viewFailed !== undefined && state.viewFailed.fingerprint === current?.whole
         ? state.viewFailed.message
         : retainedView?.status === "failed" ? retainedView.detail : undefined
       if (failedCurrent === undefined && viewFailure !== undefined) {
@@ -1401,6 +1413,7 @@ export const startContextHosting = (options: {
     const { desired, actions, seenIds } = computeWorld(
       reloadTarget,
       deferredRemoteStates,
+      remoteHandoff,
     )
     const reservedContextIds = new Set([...sourceReservations.values()].flatMap(({ claim }) =>
       claim.expectedContextId === undefined || installingReservedSource === claim.directoryName
@@ -1660,15 +1673,17 @@ export const startContextHosting = (options: {
     const discovered = await discoverContextDirectories(contextsRoot)
     const found = discovered.filter(entry => entry.name !== excludeName && !sourceReservations.has(entry.name))
     if (stopped) return
-    const fingerprints = await fingerprintContextDirectories(
-      found.map((entry) => entry.directory),
+    const readable = found.filter(entry => entry.failure === undefined)
+    const inspected = await inspectContextDirectories(
+      readable.map((entry) => entry.directory),
       { runtime: options.runtime },
     )
+    const fingerprints = new Map(readable.map((entry, index) => [entry.name, inspected[index]!]))
     if (stopped) return
 
     /* Establish every declaration before any activation/sync side effect.
        Global duplicate arbitration must see local and SSH sources together. */
-    for (const [index, entry] of found.entries()) {
+    for (const entry of found) {
       const state = directories.get(entry.name) ?? {
         name: entry.name,
         directory: entry.directory,
@@ -1680,8 +1695,24 @@ export const startContextHosting = (options: {
         state.delegatedContextId = owned.contextId
         state.remote = true
       }
-      state.fingerprint = fingerprints[index]!
+      const result = entry.failure === undefined
+        ? fingerprints.get(entry.name)!
+        : { ok: false as const, message: entry.failure }
+      if (!result.ok) {
+        state.discoveryFailed = { message: clampDetail(result.message, "Context discovery failed.") }
+        state.evaluated = undefined
+        state.ready = undefined
+        continue
+      }
+      state.discoveryFailed = undefined
+      state.fingerprint = result.value
       const target = state.fingerprint.activation
+      // Reverting to cached bytes can also revert the selected machine.
+      // That declaration must follow the bytes even when no build is needed.
+      const knownConfig = state.activation?.activationFingerprint === target
+        ? state.activation.config
+        : state.evaluated?.fingerprint === target ? state.evaluated.config : undefined
+      if (knownConfig !== undefined) state.remote = declaresRemote(knownConfig)
       const alreadyKnown =
         state.activation?.activationFingerprint === target ||
         state.evaluated?.fingerprint === target ||
@@ -1741,10 +1772,14 @@ export const startContextHosting = (options: {
       const state = directories.get(name)!
       if (state.pinInspected === true) continue
       state.pinInspected = true
-      if (state.remote === true) {
-        await removeContextPin({ stateDirectory, directoryName: name })
-      } else if (machineId === "local") {
-        await restorePinnedActivation(state)
+      if (state.activation === undefined) {
+        // Durable remote custody supersedes a local receipt. A newly selected
+        // remote destination does not: keep the old pair until preparation.
+        if (state.remote === true && state.delegatedContextId !== undefined) {
+          await removeContextPin({ stateDirectory, directoryName: name })
+        } else if (machineId === "local") {
+          await restorePinnedActivation(state)
+        }
       }
       if (stopped) return
     }
@@ -1832,6 +1867,12 @@ export const startContextHosting = (options: {
 
     for (const name of present) {
       const state = directories.get(name)!
+      if (state.discoveryFailed !== undefined) {
+        if (state.delegatedContextId !== undefined) {
+          options.remoteContexts?.setReloadFailure(state.delegatedContextId, state.discoveryFailed.message)
+        }
+        continue
+      }
       const fingerprint = state.fingerprint!
       const target = fingerprint.activation
       const evaluatedConfig =
@@ -1851,8 +1892,7 @@ export const startContextHosting = (options: {
       if (
         state.delegatedContextId !== undefined &&
         evaluatedConfig !== undefined &&
-        (evaluatedConfig.machine.transport !== "ssh" ||
-        evaluatedConfig.id !== state.delegatedContextId) &&
+        evaluatedConfig.machine.transport !== "ssh" &&
         !collisions.has(state.delegatedContextId) &&
         !collisions.has(evaluatedConfig.id) &&
         options.remoteContexts !== undefined
@@ -1876,21 +1916,26 @@ export const startContextHosting = (options: {
         state.remote === true &&
         options.remoteContexts !== undefined
       ) {
+        const priorLocal = state.activation?.config ?? state.restored?.config
         if (
           collisions.has(evaluatedConfig.id) ||
-          (state.activation !== undefined && collisions.has(state.activation.config.id))
+          (priorLocal !== undefined && collisions.has(priorLocal.id))
         ) {
           state.ready = undefined
           continue
-        }
-        if (state.activation !== undefined) {
-          await publishWorld(undefined, state)
-          if (stopped) return
         }
         if (localOnly) {
           state.ready = undefined
           continue
         }
+        // A direct full tick has no earlier pre-wire publication to restore
+        // the last-good local pair. Publish it before preparing its handoff.
+        if (state.activation === undefined && state.restored !== undefined) {
+          await publishWorld()
+          if (stopped) return
+        }
+        let retirementPending = false
+        const retiresRemote = state.delegatedContextId !== undefined && state.delegatedContextId !== evaluatedConfig.id
         try {
           await options.remoteContexts.syncContext({
             directoryName: state.name,
@@ -1900,20 +1945,39 @@ export const startContextHosting = (options: {
             host: evaluatedConfig.machine.host,
             terminalId: evaluatedConfig.machine.terminal.id,
             fingerprint: fingerprint.whole,
+          }, state.activation === undefined && !retiresRemote ? undefined : async () => {
+            // Collection has proved the transfer before this irreversible
+            // handoff; remote authority cannot publish before it completes.
+            if (retiresRemote) {
+              if (!(await options.remoteContexts!.removeContext(state.delegatedContextId!))) {
+                retirementPending = true
+                return false
+              }
+              state.delegatedContextId = undefined
+            }
+            if (state.activation !== undefined) {
+              await publishWorld(undefined, state)
+              await removeContextPin({ stateDirectory, directoryName: state.name })
+            }
+            assertHostingOpen()
           })
         } catch (error) {
           if (!stopped) {
             options.remoteContexts.setReloadFailure(
-              evaluatedConfig.id,
+              state.delegatedContextId ?? evaluatedConfig.id,
               clampDetail(
                 error instanceof Error ? error.message : String(error),
                 "The remote context could not be synchronized.",
               ),
             )
           }
-          throw error
+          if (!(error instanceof ContextSourceFailure)) throw error
+          state.discoveryFailed = { message: clampDetail(error.message, "Context transfer failed.") }
+          state.ready = undefined
+          continue
         }
         if (stopped) return
+        if (retirementPending) continue
         options.remoteContexts.setReloadFailure(evaluatedConfig.id, null)
         state.delegatedContextId = evaluatedConfig.id
         state.ready = undefined
@@ -2594,7 +2658,8 @@ export const startContextHosting = (options: {
         return receipt
       }
       const previous = { fingerprint: existing.fingerprint, evaluated: existing.evaluated, ready: existing.ready,
-        views: existing.views, failed: existing.failed, restored: existing.restored, remote: existing.remote, delegatedContextId: existing.delegatedContextId }
+        views: existing.views, failed: existing.failed, discoveryFailed: existing.discoveryFailed,
+        restored: existing.restored, remote: existing.remote, delegatedContextId: existing.delegatedContextId }
       const controllerUnchanged = oldActivation?.activationFingerprint === actual.activation && oldActivation.config.id === generation.config.id
       const ready: ReadyVersion = Object.freeze({ versionFingerprint: actual.whole, activationFingerprint: actual.activation,
         config: controllerUnchanged ? oldActivation!.config : generation.config,
@@ -2603,6 +2668,7 @@ export const startContextHosting = (options: {
       existing.evaluated = { fingerprint: actual.activation, config: ready.config, source: ready.contextSource }
       existing.ready = ready
       existing.failed = undefined
+      existing.discoveryFailed = undefined
       existing.restored = undefined
       existing.views = [...(existing.views ?? []).filter(view => view.fingerprint !== actual.whole),
         { fingerprint: actual.whole, activationFingerprint: actual.activation, view: generation.view }]

@@ -6,7 +6,8 @@ import { buildCapturedContextSourceInProcess } from "./context-source-build"
 import { decodeCapturedContextSource } from "./context-source-snapshot"
 import {
   collectContextTransferSnapshotInProcess,
-  type DirectoryFingerprint,
+  ContextSourceFailure,
+  type DirectoryFingerprintResult,
 } from "./context-discovery"
 import type {
   ContextDiscoveryWorkerRequest,
@@ -49,6 +50,14 @@ const messageOf = (error: unknown): string =>
     ? error.message
     : "Context discovery failed."
 
+const sourceResult = async <T>(run: () => Promise<T>) => {
+  try { return { ok: true as const, value: await run() } }
+  catch (error) {
+    if (!(error instanceof ContextSourceFailure)) throw error
+    return { ok: false as const, message: messageOf(error) }
+  }
+}
+
 export const runContextDiscoveryWorker = async (
   requestPath: string | undefined,
   responsePath: string | undefined,
@@ -66,9 +75,7 @@ export const runContextDiscoveryWorker = async (
     } else if (request.kind === "snapshot") {
       response = {
         ok: true,
-        value: await collectContextTransferSnapshotInProcess(
-          request.directory,
-        ),
+        value: await sourceResult(() => collectContextTransferSnapshotInProcess(request.directory)),
       }
     } else if (request.kind === "build") {
       /* The build runs here so Bun's build-graph native memory dies with
@@ -80,10 +87,10 @@ export const runContextDiscoveryWorker = async (
         value: { source: Buffer.from(source).toString("base64") },
       }
     } else {
-      const fingerprints: DirectoryFingerprint[] = []
+      const fingerprints: DirectoryFingerprintResult[] = []
       for (const directory of request.directories) {
         fingerprints.push(
-          (await collectContextTransferSnapshotInProcess(directory)).fingerprint,
+          await sourceResult(async () => (await collectContextTransferSnapshotInProcess(directory)).fingerprint),
         )
       }
       response = { ok: true, value: fingerprints }

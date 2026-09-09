@@ -90,6 +90,8 @@ export type DiscoveredContextDirectory = {
   directory: string
   /** Absolute path of the `tend.context.ts` entry. */
   entryPath: string
+  /** An unreadable child stays present; it must not look like removal. */
+  failure?: string
 }
 
 /** The direct child directories holding an entry, sorted by name. */
@@ -111,22 +113,21 @@ export const discoverContextDirectories = async (
   for (const entry of entries) {
     if (sitsOut(entry.name)) continue
     const directory = join(contextsRoot, entry.name)
-    let isDirectory = entry.isDirectory()
-    if (!isDirectory && entry.isSymbolicLink()) {
-      try {
-        isDirectory = (await stat(directory)).isDirectory()
-      } catch (error) {
-        if (!isMissingOrLinkCycle(error)) throw error
-      }
-    }
-    if (!isDirectory) continue
     const entryPath = join(directory, CONTEXT_ENTRY_FILENAME)
-    const holdsEntry = await stat(entryPath).then(
-      (stats) => stats.isFile(),
-      () => false,
-    )
-    if (holdsEntry) {
-      found.push({ name: entry.name, directory, entryPath })
+    try {
+      let isDirectory = entry.isDirectory()
+      if (!isDirectory && entry.isSymbolicLink()) {
+        isDirectory = (await stat(directory)).isDirectory()
+      }
+      if (!isDirectory) continue
+      if ((await stat(entryPath)).isFile()) {
+        found.push({ name: entry.name, directory, entryPath })
+      }
+    } catch (error) {
+      if (isMissingOrLinkCycle(error)) continue
+      const failure = sourceReadFailure(error)
+      if (failure === undefined) throw error
+      found.push({ name: entry.name, directory, entryPath, failure: failure.message })
     }
   }
   found.sort((left, right) => left.name.localeCompare(right.name))
@@ -139,6 +140,31 @@ export type DirectoryFingerprint = {
   /** The entry's resolved runtime graph — "does it reach the context". */
   activation: string
 }
+
+/** A known source/transfer refusal, before authority or remote side effects.
+ * Worker infrastructure and unexpected failures deliberately remain ordinary
+ * errors: the per-directory boundary contains only these explicit refusals. */
+export class ContextSourceFailure extends Error {}
+
+/** Only source reads use this classification, never scratch or durable writes.
+ * Exhausted descriptors, disk I/O faults and other infrastructure errors escape. */
+const sourceReadFailure = (error: unknown): ContextSourceFailure | undefined => {
+  if (error instanceof ContextSourceFailure) return error
+  if (!(error instanceof Error)) return undefined
+  const code = (error as NodeJS.ErrnoException).code
+  if (code === undefined || !["ENOENT", "ENOTDIR", "EISDIR", "EACCES", "EPERM", "ELOOP"].includes(code)) return undefined
+  // Preserve errno for the established missing-link/cycle traversal rules.
+  return Object.assign(new ContextSourceFailure(error.message, { cause: error }), { code })
+}
+
+const readContextSource = async <T>(read: () => Promise<T>): Promise<T> => {
+  try { return await read() }
+  catch (error) { throw sourceReadFailure(error) ?? error }
+}
+
+export type DirectoryFingerprintResult =
+  | { readonly ok: true; readonly value: DirectoryFingerprint }
+  | { readonly ok: false; readonly message: string }
 
 export type DirectoryFingerprinter = (
   directory: string,
@@ -158,9 +184,9 @@ export type ContextTransferSnapshot = {
 const maximumTransferFiles = 4_096
 const maximumTransferBytes = 64 * 1024 * 1024
 const transferBudgetExceeded = (): Error =>
-  new Error("The context transfer exceeds its 4,096-file or 64 MiB limit.")
+  new ContextSourceFailure("The context transfer exceeds its 4,096-file or 64 MiB limit.")
 const transferChanged = (): Error =>
-  new Error("The context changed during transfer collection.")
+  new ContextSourceFailure("The context changed during transfer collection.")
 
 const readStableTransferFile = async (
   path: string,
@@ -356,7 +382,7 @@ const collectResolvedGraph = async (
 export const collectContextTransferSnapshotInProcess = async (
   directory: string,
 ): Promise<ContextTransferSnapshot> => {
-  const canonicalDirectory = await realpath(directory)
+  const canonicalDirectory = await readContextSource(() => realpath(directory))
   const files = new Map<
     string,
     ContextTransferFile & { readonly realPath: string }
@@ -367,21 +393,21 @@ export const collectContextTransferSnapshotInProcess = async (
   const capture = async (
     source: string,
   ): Promise<{ readonly realPath: string; readonly bytes: Uint8Array }> => {
-    const physicalPath = await realpath(source)
+    const physicalPath = await readContextSource(() => realpath(source))
     const existing = bytesByRealPath.get(physicalPath)
     if (existing !== undefined) return { realPath: physicalPath, bytes: existing }
     if (bytesByRealPath.size >= maximumTransferFiles) {
       throw transferBudgetExceeded()
     }
-    const sourceStat = await stat(physicalPath)
+    const sourceStat = await readContextSource(() => stat(physicalPath))
     if (!sourceStat.isFile()) throw transferChanged()
     if (sourceStat.size > maximumTransferBytes - capturedBytes) {
       throw transferBudgetExceeded()
     }
-    const bytes = await readStableTransferFile(
+    const bytes = await readContextSource(() => readStableTransferFile(
       physicalPath,
       maximumTransferBytes - capturedBytes,
-    )
+    ))
     capturedBytes += bytes.byteLength
     if (capturedBytes > maximumTransferBytes) throw transferBudgetExceeded()
     bytesByRealPath.set(physicalPath, bytes)
@@ -393,7 +419,7 @@ export const collectContextTransferSnapshotInProcess = async (
     const existing = files.get(logicalPath)
     if (existing !== undefined) {
       if (existing.realPath !== captured.realPath) {
-        throw new Error("The context transfer layout is ambiguous.")
+        throw new ContextSourceFailure("The context transfer layout is ambiguous.")
       }
       return
     }
@@ -416,7 +442,7 @@ export const collectContextTransferSnapshotInProcess = async (
   ): Promise<void> => {
     let canonical: string
     try {
-      canonical = await realpath(current)
+      canonical = await readContextSource(() => realpath(current))
     } catch (error) {
       if (isMissingOrLinkCycle(error)) return
       throw error
@@ -424,7 +450,7 @@ export const collectContextTransferSnapshotInProcess = async (
     if (ancestors.has(canonical)) return
     const nextAncestors = new Set(ancestors)
     nextAncestors.add(canonical)
-    const entries = await readdir(current, { withFileTypes: true })
+    const entries = await readContextSource(() => readdir(current, { withFileTypes: true }))
     entries.sort((left, right) => left.name.localeCompare(right.name))
     for (const entry of entries) {
       if (sitsOut(entry.name)) continue
@@ -435,7 +461,7 @@ export const collectContextTransferSnapshotInProcess = async (
           : `${logicalPrefix}/${entry.name}`
       let stats
       try {
-        stats = await stat(source)
+        stats = await readContextSource(() => stat(source))
       } catch (error) {
         if (isMissingOrLinkCycle(error)) continue
         throw error
@@ -464,7 +490,7 @@ export const collectContextTransferSnapshotInProcess = async (
   const viewPath = join(directory, CONTEXT_VIEW_FILENAME)
   let viewGraph: ResolvedGraph | undefined
   try {
-    if ((await stat(viewPath)).isFile()) {
+    if ((await readContextSource(() => stat(viewPath))).isFile()) {
       viewGraph = await collectResolvedGraph(
         viewPath,
         CONTEXT_VIEW_EXTERNAL_SPECIFIERS,
@@ -495,7 +521,7 @@ export const collectContextTransferSnapshotInProcess = async (
   const authoredSharedUiRoots = await (async () => {
     const derived = stablePath(sharedUiRootFor(directory))
     try {
-      const canonical = stablePath(await realpath(sharedUiRootFor(directory)))
+      const canonical = stablePath(await readContextSource(() => realpath(sharedUiRootFor(directory))))
       return canonical === derived ? [derived] : [derived, canonical]
     } catch {
       return [derived]
@@ -516,11 +542,11 @@ export const collectContextTransferSnapshotInProcess = async (
           identity.startsWith("../") ||
           posix.isAbsolute(identity)
         ) {
-          throw new Error("The context transfer layout is ambiguous.")
+          throw new ContextSourceFailure("The context transfer layout is ambiguous.")
         }
         const manifest = join(current, "package.json")
         try {
-          if ((await stat(manifest)).isFile()) {
+          if ((await readContextSource(() => stat(manifest))).isFile()) {
             await addFile(
               posix.join(logicalCurrent, "package.json"),
               manifest,
@@ -533,7 +559,7 @@ export const collectContextTransferSnapshotInProcess = async (
         const parent = dirname(current)
         const logicalParent = posix.dirname(logicalCurrent)
         if (parent === current || logicalParent === logicalCurrent) {
-          throw new Error("The context transfer layout is ambiguous.")
+          throw new ContextSourceFailure("The context transfer layout is ambiguous.")
         }
         current = parent
         logicalCurrent = logicalParent
@@ -556,11 +582,11 @@ export const collectContextTransferSnapshotInProcess = async (
           const importer = stablePath(
             relative(canonicalDirectory, edge.importerPath),
           )
-          throw new Error(
+          throw new ContextSourceFailure(
             `The context ${JSON.stringify(basename(directory))} cannot be transferred: ${JSON.stringify(importer)} imports ${JSON.stringify(edge.specifier)}, which resolves outside that context. Use an in-context path such as "./lib/...".`,
           )
         }
-        throw new Error("The context transfer layout is ambiguous.")
+        throw new ContextSourceFailure("The context transfer layout is ambiguous.")
       }
     }
     for (const module of graph.loadedModules) {
@@ -586,7 +612,7 @@ export const collectContextTransferSnapshotInProcess = async (
             projected.startsWith("../") ||
             posix.isAbsolute(projected)
           ) {
-            throw new Error("The context transfer layout is ambiguous.")
+            throw new ContextSourceFailure("The context transfer layout is ambiguous.")
           }
           await addFile(projected, module.realPath)
           await projectPackageBoundaries(
@@ -630,7 +656,7 @@ export const collectContextTransferSnapshotInProcess = async (
         projected.startsWith("../") ||
         posix.isAbsolute(projected)
       ) {
-        throw new Error("The context transfer layout is ambiguous.")
+        throw new ContextSourceFailure("The context transfer layout is ambiguous.")
       }
       await addFile(projected, module.realPath)
       await projectPackageBoundaries(
@@ -683,7 +709,7 @@ export const collectContextTransferSnapshotInProcess = async (
         projected.startsWith("../") ||
         posix.isAbsolute(projected)
       ) {
-        throw new Error("The context transfer layout is ambiguous.")
+        throw new ContextSourceFailure("The context transfer layout is ambiguous.")
       }
       return projected
     }
@@ -729,7 +755,7 @@ export const collectContextTransferSnapshotInProcess = async (
           const targets = new Map<string, string>()
           for (const candidate of candidates) {
             try {
-              const realPath = await realpath(candidate)
+              const realPath = await readContextSource(() => realpath(candidate))
               if (component.loadedRealPaths.has(realPath)) {
                 targets.set(realPath, candidate)
               }
@@ -755,7 +781,7 @@ export const collectContextTransferSnapshotInProcess = async (
               projected.startsWith("../") ||
               posix.isAbsolute(projected)
             ) {
-              throw new Error("The context transfer layout is ambiguous.")
+              throw new ContextSourceFailure("The context transfer layout is ambiguous.")
             }
             if (targetProjections.has(projected)) continue
             await addFile(projected, targetRealPath)
@@ -870,7 +896,7 @@ export const collectContextTransferSnapshotInProcess = async (
             ]),
           ]) {
             try {
-              const realPath = await realpath(candidate)
+              const realPath = await readContextSource(() => realpath(candidate))
               if (graph.loadedRealPaths.has(realPath)) {
                 targets.set(realPath, candidate)
               }
@@ -1212,13 +1238,26 @@ const decodeSnapshot = (value: unknown): ContextTransferSnapshot => {
   })
 }
 
+const decodeSourceResult = <T>(
+  value: unknown,
+  decode: (value: unknown) => T,
+): { readonly ok: true; readonly value: T } | { readonly ok: false; readonly message: string } => {
+  if (typeof value === "object" && value !== null && Object.keys(value).length === 2 && "ok" in value) {
+    if (value.ok === true && "value" in value) return Object.freeze({ ok: true, value: decode(value.value) })
+    if (value.ok === false && "message" in value && typeof value.message === "string") {
+      return Object.freeze({ ok: false, message: value.message })
+    }
+  }
+  throw new Error("The context discovery worker returned an invalid source result.")
+}
+
 /** Fingerprint one complete discovery pass in one disposable Bun process.
  *  The worker is a resource boundary, not a parallelism primitive: ordering
  *  remains the stable directory order and every byte still participates. */
-export const fingerprintContextDirectories = async (
+export const inspectContextDirectories = async (
   directories: readonly string[],
   options: { readonly runtime: DaemonRuntime; readonly timeoutMs?: number },
-): Promise<readonly DirectoryFingerprint[]> => {
+): Promise<readonly DirectoryFingerprintResult[]> => {
   if (directories.length === 0) return Object.freeze([])
   const value = await invokeContextDiscoveryWorker(
     {
@@ -1232,16 +1271,29 @@ export const fingerprintContextDirectories = async (
       "The context discovery worker returned invalid fingerprints.",
     )
   }
-  return Object.freeze(value.map(decodeFingerprint))
+  return Object.freeze(value.map(result => decodeSourceResult(result, decodeFingerprint)))
 }
+
+/** Admission callers still require every fingerprint to succeed. */
+export const fingerprintContextDirectories = async (
+  directories: readonly string[],
+  options: { readonly runtime: DaemonRuntime; readonly timeoutMs?: number },
+): Promise<readonly DirectoryFingerprint[]> =>
+  Object.freeze((await inspectContextDirectories(directories, options)).map(result => {
+    if (!result.ok) throw new ContextSourceFailure(result.message)
+    return result.value
+  }))
 
 export const collectContextTransferSnapshot = async (
   directory: string,
   runtime: DaemonRuntime,
-): Promise<ContextTransferSnapshot> =>
-  decodeSnapshot(
-    await invokeContextDiscoveryWorker({ kind: "snapshot", directory }, { runtime }),
+): Promise<ContextTransferSnapshot> => {
+  const result = decodeSourceResult(
+    await invokeContextDiscoveryWorker({ kind: "snapshot", directory }, { runtime }), decodeSnapshot,
   )
+  if (!result.ok) throw new ContextSourceFailure(result.message)
+  return result.value
+}
 
 export const collectContextTransferFiles = async (
   directory: string,

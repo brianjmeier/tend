@@ -1,6 +1,6 @@
 # 01 — Keep the daemon available when one context fails
 
-Status: ready-for-agent
+Status: ready-for-human
 Type: task
 Priority: P1
 Reported: 2026-09-09
@@ -95,3 +95,35 @@ or the PR #88 stream bounds as part of this ticket.
 The user requested a separate Codex task using Astra with medium reasoning to
 implement this ticket and open a PR. The simpler fix has already shipped locally
 as `0.0.1-alpha.14.pr88`; remote main must not be pulled into that installation.
+
+### Implementation — 2026-09-09
+
+- Discovery returns a structured result for each directory. Explicit transfer
+  refusals and known source-read errors become the existing `reload-failing`
+  frame; an unreadable child stays present instead of triggering removal.
+- Last-good controllers, views, draws, sessions, and restart receipts remain
+  available. Corrected or reverted source follows ordinary discovery/reload,
+  including a healthy context's reload while another source is invalid.
+- Remote collection proves the transfer before local retirement or replacement
+  of a remote identity. Each handoff publishes only its admitted retirement;
+  another context's unprepared local generation keeps its complete record.
+  Boot also retains a prior local pin until a newly selected remote destination
+  is prepared, while durable remote ownership still takes precedence.
+- Source/publication admission keeps the strict fingerprint API. Contexts-root,
+  worker infrastructure, durable state, journal recovery, and ownership failures
+  retain their existing barriers before the wire opens.
+
+Verification: plain `bun test` completed with 4,086 passed, 96 skipped, and one
+five-second timeout in the unchanged delivery-workflow spawn UI test. Its entire
+file passed on isolated rerun (48 passed, zero failed). Type and dependency
+checks and desktop, mobile web, and sidecar builds passed. Native tests passed
+(128 passed, one ignored) with an isolated worktree target directory.
+
+Focused coverage includes actual
+source and compiled-sidecar processes with temporary contexts/state, health and
+board access, healthy actions, source correction under the same daemon instance,
+last-good session/view/pin preservation, multi-context and remote identity
+handoffs, unreadable-source recovery, and global authority refusal.
+
+Open questions: none for this implementation. The full-suite UI timeout remains
+reported above; the isolated rerun does not turn that run into a clean pass.

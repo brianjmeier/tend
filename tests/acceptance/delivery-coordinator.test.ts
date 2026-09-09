@@ -5,7 +5,7 @@ import { closeWorlds, openWorld, installTerminal, expectOk, rpc, until, type Wor
 
 afterEach(closeWorlds)
 
-test("real hosting refuses a coordinator helper outside its captured context", async () => {
+test("real hosting frames a refused coordinator helper without aborting reconciliation", async () => {
   const world = await openWorld()
   const directory = join(world.contextsRoot, "coordinator")
   const terminal = await installTerminal(world, directory)
@@ -17,7 +17,12 @@ import { local } from 'tend'
 ${terminal.import}
 export default deliveryContext({id:'coordinator',stateDirectory:${JSON.stringify(join(world.root,"coordinator-state"))},machine:local({terminal:${terminal.terminal}})})
 `)
-  await expect(world.host.tick()).rejects.toThrow('imports "../delivery-workflow/context", which resolves outside that context')
+  await world.host.tick()
+  expect(world.writer.current().contexts.find(context => context.id === "dir:coordinator")).toMatchObject({
+    title: "coordinator",
+    conditions: [{ kind: "reload-failing", detail: expect.stringContaining('imports "../delivery-workflow/context", which resolves outside that context') }],
+  })
+  expect(world.host.declaredFacts("coordinator")).toBeUndefined()
 },30_000)
 
 

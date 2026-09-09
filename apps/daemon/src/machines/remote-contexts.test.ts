@@ -28,6 +28,7 @@ import {
   type DaemonChannelClient,
 } from "../transport/daemon-channel-client"
 import {
+  ContextSourceFailure,
   collectContextTransferFiles,
   collectContextTransferSnapshot,
   makeDirectoryFingerprinter,
@@ -1347,9 +1348,11 @@ test("remote sync refuses collected bytes that do not produce the authored finge
   }
 
   try {
-    await expect(coordinator.syncContext(input)).rejects.toThrow(
-      "The hosted context transfer was refused.",
-    )
+    let retired = false
+    const refusal = await coordinator.syncContext(input, async () => { retired = true }).then(() => undefined, error => error)
+    expect(refusal).toBeInstanceOf(ContextSourceFailure)
+    expect(refusal.message).toBe("The hosted context transfer was refused.")
+    expect(retired).toBe(false)
     expect(collections).toBe(2)
     expect(resolutions).toBe(0)
     expect(calls).toEqual([])
@@ -1357,6 +1360,34 @@ test("remote sync refuses collected bytes that do not produce the authored finge
     await coordinator.stop()
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test("transfer preparation precedes local retirement, and failed retirement prevents remote authority", async () => {
+  let collected = false
+  const world = fakeWorld([null], { collectFiles: async () => {
+    collected = true
+    return [...transferredFiles]
+  } })
+  const input = { directoryName: "context", directory: "/contexts/context", contextId: "context",
+    title: "Context", host: "isolated", terminalId: "fake", fingerprint: "fp-1" }
+  try {
+    const failure = new Error("durable local retirement failed")
+    await expect(world.coordinator.syncContext(input, async () => {
+      expect(collected).toBe(true)
+      expect(world.calls).toEqual([])
+      throw failure
+    })).rejects.toBe(failure)
+    expect(world.coordinator.ownershipClaims()).toEqual([])
+    expect(world.calls).toEqual([])
+    await world.coordinator.syncContext(input, async () => false)
+    expect(world.coordinator.ownershipClaims()).toEqual([])
+    expect(world.calls).toEqual([])
+    await world.coordinator.syncContext(input, async () => {
+      expect(collected).toBe(true)
+      expect(world.calls).toEqual([])
+    })
+    expect(world.calls.some(call => call.name === "host.activate")).toBe(true)
+  } finally { await world.coordinator.stop() }
 })
 
 test("an ABA retry sends the fingerprint and digest of the one accepted byte snapshot", async () => {

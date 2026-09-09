@@ -15,6 +15,7 @@ import { afterEach, describe, expect, test, setDefaultTimeout } from "bun:test"
    the default 5s per-test bound without anything being wrong. */
 setDefaultTimeout(30_000)
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readFile,
@@ -35,7 +36,7 @@ import {
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import { unpinnedActivationMessage } from "../runtime/product-copy"
 import type { Procedure } from "../transport/daemon-server"
-import { makeDirectoryFingerprinter } from "./context-discovery"
+import { collectContextTransferSnapshot, makeDirectoryFingerprinter } from "./context-discovery"
 import { startLoopHost } from "./loop-host"
 import {
   createRemoteContextCoordinator,
@@ -331,6 +332,275 @@ const writeContextDirectory = async (
 const contextsOf = (writer: StateWriter): ContextRecord[] =>
   writer.current().contexts
 
+test("a refused transfer graph is isolated at boot and after activation, then recovers", async () => {
+  const { host, writer, contextsRoot, sessions } = await openWorld()
+  await writeFile(join(contextsRoot, "outside.ts"), "export const value = 1")
+  const good = contextSource("healthy", "Healthy", "good")
+  const source = contextSource("broken", "Repaired", "repaired")
+  await writeContextDirectory(contextsRoot, "healthy", good)
+  const directory = await writeContextDirectory(contextsRoot, "broken", 'import "../outside"\n' + source)
+  await host.reconcileBeforeServing()
+  await host.tick()
+  expect(contextsOf(writer).find(c => c.id === "healthy")?.title).toBe("Healthy")
+  expect(contextsOf(writer).find(c => c.id === "dir:broken")).toMatchObject({
+    title: "broken", conditions: [{ kind: "reload-failing", detail: expect.stringContaining("outside that context") }],
+  })
+  await writeContextDirectory(contextsRoot, "healthy", contextSource("healthy", "Healthy reloaded", "new"))
+  await host.tick()
+  await host.reload("healthy")
+  expect(contextsOf(writer).find(c => c.id === "healthy")?.title).toBe("Healthy reloaded")
+  await writeFile(join(directory, "tend.context.ts"), source)
+  await host.tick()
+  expect(contextsOf(writer).some(c => c.id === "dir:broken")).toBe(false)
+  expect(contextsOf(writer).find(c => c.id === "broken")?.conditions).toEqual([])
+  const session = await sessions.verbsFor("broken").spawn({ displayName: "retained", launch: { executable: "fake" } })
+  const active = contextsOf(writer).find(c => c.id === "broken")!
+  await writeFile(join(directory, "tend.context.ts"), 'import "../outside"\n' + source)
+  await host.tick()
+  const failed = contextsOf(writer).find(c => c.id === "broken")!
+  expect(failed.sessions.map(s => s.id)).toContain(session.id)
+  expect(failed.view).toEqual(active.view)
+  expect(host.declaredFacts("broken")).toEqual({ machine: "local", terminal: "fake" })
+  expect(failed.conditions).toContainEqual({ kind: "reload-failing", detail: expect.stringContaining("outside that context") })
+  await writeFile(join(directory, "tend.context.ts"), source)
+  await host.tick()
+  expect(contextsOf(writer).find(c => c.id === "broken")?.conditions).toEqual([])
+})
+
+test("remote transfer preparation failure keeps a local activation until a valid handoff", async () => {
+  let breakCollection = true
+  let syncs = 0
+  const world = await openGatedWorld({
+    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    syncContext: async (input, beforeSync) => {
+      if (breakCollection) await writeFile(join(input.directory, "tend.context.ts"),
+        'import "../outside"\n' + sshContextSource("changing", "Remote", "isolated"))
+      await collectContextTransferSnapshot(input.directory, runtime)
+      await beforeSync?.()
+      expect(world.host.declaredFacts("changing")).toBeUndefined()
+      syncs++
+    },
+    releaseContext: async () => {}, removeContext: async () => true,
+    setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+  })
+  await writeFile(join(world.contextsRoot, "outside.ts"), "export const value = 1")
+  await writeContextDirectory(world.contextsRoot, "healthy", staticContextSource("healthy", "Healthy"))
+  const localSource = actionContextSource("changing", "Local", "last good")
+  const directory = await writeContextDirectory(world.contextsRoot, "changing", localSource)
+  await world.host.tick()
+  const pinPath = join(world.contextsRoot, "..", "state", "context-pins", "changing", "pin.json")
+  const pin = await readFile(pinPath, "utf8")
+  await writeFile(join(directory, "tend.context.ts"), sshContextSource("changing", "Remote", "isolated"))
+  await world.host.tick()
+  expect(syncs).toBe(0)
+  expect(await readFile(pinPath, "utf8")).toBe(pin)
+  expect(await world.host.invokeAction("changing", "version", {})).toEqual({ answer: "last good" })
+  expect(contextsOf(world.writer).find(c => c.id === "changing")).toMatchObject({
+    title: "Local", conditions: [{ kind: "reload-failing", detail: expect.stringContaining("outside that context") }],
+  })
+  expect(world.host.declaredFacts("healthy")).toBeDefined()
+  breakCollection = false
+  await writeFile(join(directory, "tend.context.ts"), "export default { broken syntax")
+  await world.host.tick()
+  expect(await world.host.invokeAction("changing", "version", {})).toEqual({ answer: "last good" })
+  await writeFile(join(directory, "tend.context.ts"), localSource)
+  await world.host.tick()
+  expect(await world.host.invokeAction("changing", "version", {})).toEqual({ answer: "last good" })
+  expect(contextsOf(world.writer).find(c => c.id === "changing")?.conditions).toEqual([])
+  await writeFile(join(directory, "tend.context.ts"), sshContextSource("changing", "Remote", "isolated"))
+  await world.host.tick()
+  expect(syncs).toBe(1)
+  expect(world.host.declaredFacts("changing")).toBeUndefined()
+})
+
+test("a failed first remote preparation remains identifiable and retries without a restart", async () => {
+  let breakCollection = true
+  let syncs = 0
+  const failures: Array<string | null> = []
+  const world = await openGatedWorld({
+    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    syncContext: async input => {
+      if (breakCollection) await writeFile(join(input.directory, "tend.context.ts"),
+        'import "../outside"\n' + sshContextSource("remote", "Remote", "isolated"))
+      await collectContextTransferSnapshot(input.directory, runtime)
+      syncs++
+    },
+    releaseContext: async () => {}, removeContext: async () => { throw new Error("Must retain remote ownership") },
+    setReloadFailure: (_id, detail) => { failures.push(detail) },
+    setCollision: () => {}, reconcileSources: async () => {},
+  })
+  await writeFile(join(world.contextsRoot, "outside.ts"), "export const value = 1")
+  await writeContextDirectory(world.contextsRoot, "healthy", staticContextSource("healthy", "Healthy"))
+  const source = sshContextSource("remote", "Remote", "isolated")
+  const directory = await writeContextDirectory(world.contextsRoot, "remote-dir", source)
+  await world.host.tick()
+  expect(syncs).toBe(0)
+  expect(contextsOf(world.writer).find(c => c.id === "dir:remote-dir")).toMatchObject({
+    title: "remote-dir", conditions: [{ kind: "reload-failing", detail: expect.stringContaining("outside that context") }],
+  })
+  breakCollection = false
+  await writeFile(join(directory, "tend.context.ts"), source)
+  await world.host.tick()
+  expect(syncs).toBe(1)
+  expect(contextsOf(world.writer).some(c => c.id === "dir:remote-dir")).toBe(false)
+  await writeFile(join(directory, "tend.context.ts"), 'import "../outside"\n' + source)
+  await world.host.tick()
+  expect(syncs).toBe(1)
+  expect(failures.at(-1)).toContain("outside that context")
+  expect(world.host.declaredFacts("healthy")).toBeDefined()
+  await writeFile(join(directory, "tend.context.ts"), source)
+  await world.host.tick()
+  expect(syncs).toBe(2)
+  expect(failures.at(-1)).toBeNull()
+})
+
+test("boot restores the last-good controller, view and session when current source cannot be fingerprinted", async () => {
+  const { host, writer, contextsRoot, stateDirectory, sessions } = await openWorld()
+  await writeFile(join(contextsRoot, "outside.ts"), "export const value = 1")
+  const source = actionContextSource("retained", "Retained", "pinned")
+  const directory = await writeContextDirectory(contextsRoot, "retained-dir", source)
+  await writeFile(join(directory, "tend.view.tsx"), "export default function View() { return <p>last good view</p> }")
+  await host.tick()
+  const session = await sessions.verbsFor("retained").spawn({ displayName: "Retained session", launch: { executable: "fake" } })
+  const view = contextsOf(writer)[0]!.view!
+  await writeFile(join(directory, "tend.context.ts"), 'import "../outside"\n' + source)
+  await closeWorld(host, writer)
+  const restarted = await restartWorld({ contextsRoot, stateDirectory })
+  await restarted.host.reconcileBeforeServing()
+  await restarted.host.tick()
+  const context = contextsOf(restarted.writer).find(c => c.id === "retained")!
+  expect(context.view).toEqual(view)
+  expect(context.sessions.map(s => s.id)).toEqual([session.id])
+  expect(context.conditions).toEqual([{ kind: "reload-failing", detail: expect.stringContaining("outside that context") }])
+  expect(await restarted.host.invokeAction("retained", "version", {})).toEqual({ answer: "pinned" })
+  expect(restarted.host.views.get("retained", view.fingerprint)).toContain("last good view")
+  await writeFile(join(directory, "tend.context.ts"), source)
+  await restarted.host.tick()
+  expect(contextsOf(restarted.writer).find(c => c.id === "retained")?.conditions).toEqual([])
+})
+
+test("a remote identity replacement proves its transfer before retiring the previous owner", async () => {
+  let active: string | undefined
+  let breakCollection = false
+  const removed: string[] = []
+  const failures: Array<{ id: string; detail: string | null }> = []
+  const world = await openGatedWorld({
+    ready: async () => {}, ownershipForSource: () => active ? { contextId: active } : undefined,
+    ownershipClaims: () => active ? [{ contextId: active, sourceName: "remote-dir" }] : [],
+    syncContext: async (input, beforeSync) => {
+      if (breakCollection) await writeFile(join(input.directory, "tend.context.ts"),
+        'import "../outside"\n' + sshContextSource(input.contextId, "Remote", "isolated"))
+      await collectContextTransferSnapshot(input.directory, runtime)
+      if (await beforeSync?.() === false) return
+      active = input.contextId
+    },
+    releaseContext: async () => {}, removeContext: async id => { removed.push(id); active = undefined; return true },
+    setReloadFailure: (id, detail) => { failures.push({ id, detail }) },
+    setCollision: () => {}, reconcileSources: async () => {},
+  })
+  await writeFile(join(world.contextsRoot, "outside.ts"), "export const value = 1")
+  const directory = await writeContextDirectory(world.contextsRoot, "remote-dir", sshContextSource("old", "Remote", "isolated"))
+  await world.host.tick()
+  breakCollection = true
+  const replacement = sshContextSource("replacement", "Remote", "isolated")
+  await writeFile(join(directory, "tend.context.ts"), replacement)
+  await world.host.tick()
+  expect(active).toBe("old")
+  expect(removed).toEqual([])
+  expect(failures.at(-1)).toEqual({ id: "old", detail: expect.stringContaining("outside that context") })
+  breakCollection = false
+  await writeFile(join(directory, "tend.context.ts"), replacement)
+  await world.host.tick()
+  expect(active).toBe("replacement")
+  expect(removed).toEqual(["old"])
+})
+
+test("an unreadable context source stays framed and retains its activation while healthy contexts run", async () => {
+  const { contextsRoot, host, writer } = await openWorld()
+  await writeContextDirectory(contextsRoot, "healthy", staticContextSource("healthy", "Healthy"))
+  const directory = await writeContextDirectory(contextsRoot, "unreadable", actionContextSource("unreadable", "Retained", "last good"))
+  const entry = join(directory, "tend.context.ts")
+  await host.tick()
+  try {
+    await chmod(entry, 0o000)
+    await host.tick()
+    expect(contextsOf(writer).find(c => c.id === "unreadable")?.conditions[0]?.kind).toBe("reload-failing")
+    expect(await host.invokeAction("unreadable", "version", {})).toEqual({ answer: "last good" })
+    await chmod(entry, 0o600)
+    await chmod(directory, 0o000)
+    await host.tick()
+    expect(contextsOf(writer).find(c => c.id === "unreadable")?.conditions[0]?.kind).toBe("reload-failing")
+    expect(host.declaredFacts("healthy")).toBeDefined()
+  } finally {
+    await chmod(directory, 0o700)
+    await chmod(entry, 0o600)
+  }
+  await host.tick()
+  expect(contextsOf(writer).find(c => c.id === "unreadable")?.conditions).toEqual([])
+})
+
+test("one prepared remote handoff cannot erase another context's unprepared last-good draw", async () => {
+  const world = await openGatedWorld({
+    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    syncContext: async (input, beforeSync) => {
+      if (input.contextId === "zulu") {
+        expect(contextsOf(world.writer).find(c => c.id === "zulu")?.draw).toEqual({ retained: true })
+        await writeFile(join(input.directory, "tend.context.ts"), 'import "../outside"\n' + sshContextSource("zulu", "Remote", "isolated"))
+      }
+      await collectContextTransferSnapshot(input.directory, runtime)
+      await beforeSync?.()
+    },
+    releaseContext: async () => {}, removeContext: async () => true,
+    setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+  })
+  await writeFile(join(world.contextsRoot, "outside.ts"), "export const value = 1")
+  for (const id of ["alpha", "zulu"]) await writeContextDirectory(world.contextsRoot, id, staticContextSource(id, "Local"))
+  await world.host.tick()
+  await world.host.drawContext("zulu", { retained: true })
+  for (const id of ["alpha", "zulu"]) await writeContextDirectory(world.contextsRoot, id, sshContextSource(id, "Remote", "isolated"))
+  await world.host.tick()
+  expect(contextsOf(world.writer).find(c => c.id === "zulu")).toMatchObject({
+    title: "Local", draw: { retained: true },
+    conditions: [{ kind: "reload-failing", detail: expect.stringContaining("outside that context") }],
+  })
+})
+
+test.each(["pre-wire", "tick"])("%s boot retains a prior local pin until the first remote transfer is prepared", async mode => {
+  const world = await openWorld()
+  const localSource = actionContextSource("retained", "Local", "pinned")
+  const directory = await writeContextDirectory(world.contextsRoot, "retained", localSource)
+  await writeFile(join(world.contextsRoot, "outside.ts"), "export const value = 1")
+  await world.host.tick()
+  await world.host.drawContext("retained", { pinned: true })
+  await closeWorld(world.host, world.writer)
+  const remoteSource = sshContextSource("retained", "Remote", "isolated")
+  await writeFile(join(directory, "tend.context.ts"), remoteSource)
+  let breakCollection = true
+  const restarted = await restartWorld({ contextsRoot: world.contextsRoot, stateDirectory: world.stateDirectory,
+    remoteContexts: {
+      ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+      syncContext: async (input, beforeSync) => {
+        if (breakCollection) await writeFile(join(directory, "tend.context.ts"), 'import "../outside"\n' + remoteSource)
+        await collectContextTransferSnapshot(input.directory, runtime)
+        await beforeSync?.()
+      },
+      releaseContext: async () => {}, removeContext: async () => true,
+      setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+    },
+  })
+  if (mode === "pre-wire") await restarted.host.reconcileBeforeServing()
+  await restarted.host.tick()
+  expect(await restarted.host.invokeAction("retained", "version", {})).toEqual({ answer: "pinned" })
+  expect(contextsOf(restarted.writer).find(c => c.id === "retained")).toMatchObject({
+    title: "Local", draw: { pinned: true },
+    conditions: [{ kind: "reload-failing", detail: expect.stringContaining("outside that context") }],
+  })
+  breakCollection = false
+  await writeFile(join(directory, "tend.context.ts"), remoteSource)
+  await restarted.host.tick()
+  expect(restarted.host.declaredFacts("retained")).toBeUndefined()
+})
+
 const closeWorld = async (host: ContextHost, writer: StateWriter) => {
   await host.stop()
   await writer.close()
@@ -341,6 +611,7 @@ const closeWorld = async (host: ContextHost, writer: StateWriter) => {
 const restartWorld = async (input: {
   contextsRoot: string
   stateDirectory: string
+  remoteContexts?: Parameters<typeof startContextHosting>[0]["remoteContexts"]
 }) => {
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: input.stateDirectory })
   const host = startContextHosting({ runtime,
@@ -348,6 +619,7 @@ const restartWorld = async (input: {
     stateDirectory: input.stateDirectory,
     writer,
     pollIntervalMs: 0,
+    remoteContexts: input.remoteContexts,
   })
   running.push({ host, writer })
   return { host, writer }
@@ -3431,7 +3703,8 @@ describe("the walking skeleton", () => {
         ready: async () => {},
         ownershipForSource: () => undefined,
         ownershipClaims: () => [],
-        syncContext: async () => {
+        syncContext: async (_input, beforeSync) => {
+          if (await beforeSync?.() === false) return
           syncAttempts += 1
           const record = writer
             .current()
