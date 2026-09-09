@@ -160,7 +160,11 @@ not to the desk.
 
 - The view tests answer `dispatch` by hand. The separate
   `tests/acceptance/pairing.test.ts` exercises the daemon RPC and completion
-  transport with isolated local fixtures; remote machines remain unproven.
+  transport with isolated local fixtures. `tests/acceptance/pairing-remote.test.ts`
+  hosts these same sources on a second owned daemon reached through its Unix
+  socket and proves that daemon's file custody — the backend authorizes
+  against the activation's canonical machine (`ctx.machine`), never a local
+  literal. SSH transport itself remains unproven.
 - `useScreen` is not in the served `tend/kit` catalogue; the view reads the
   phone media query itself for the kit size props and the tree's fold.
 - Phone/iPad keyboard, IME and native behaviour are unproven here (D-07).

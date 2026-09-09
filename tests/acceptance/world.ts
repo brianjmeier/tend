@@ -13,7 +13,13 @@ import {
 } from "../../apps/daemon/src/conversations/conversation-host"
 import { startDaemonServer, type DaemonServer } from "../../apps/daemon/src/transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../../apps/daemon/src/transport/procedures"
+import { createDaemonChannelClient } from "../../apps/daemon/src/transport/daemon-channel-client"
+import { collectContextTransferSnapshot } from "../../apps/daemon/src/contexts/context-discovery"
 import { createMachineFileStore } from "../../apps/daemon/src/machines/machine-files"
+import { createRemoteContextCoordinator } from "../../apps/daemon/src/machines/remote-contexts"
+import { openSourcePublicationAuthority } from "../../apps/daemon/src/machines/remote-source-publication-relay"
+import { createStateSnapshotSource } from "../../apps/daemon/src/state/daemon-snapshot-projections"
+import { createSnapshotMerger } from "../../apps/daemon/src/state/snapshot-merge"
 import { createSessionHost, type SessionHost } from "../../apps/daemon/src/sessions/session-host"
 import type { SessionRecord } from "../../apps/daemon/src/state/state-document"
 import { openStateWriter, type StateWriter } from "../../apps/daemon/src/state/state-writer"
@@ -27,11 +33,16 @@ const HERE = dirname(Bun.fileURLToPath(import.meta.url))
 export const EXAMPLE_CONTEXTS = join(HERE, "../../examples/contexts")
 export const FIXTURE_BRANCH = "feature/pr-101"
 export type RawAnswer = { status: number; body: any }
+/** A second daemon this world reads through its real Unix socket. A context
+ *  declaring `ssh({ host })` with this alias activates there — no SSH host is
+ *  involved; the peer is whatever answers on `socketPath` as `machineId`. */
+export type WorldPeer = { machineId: string; host: string; socketPath: string }
 export type WorldDependencies = {
   runtimeExecutable: string
   gitExecutable: string
   scenarioRunner: string
   startServer: typeof startDaemonServer
+  peer?: WorldPeer
 }
 export type World = {
   readonly root: string; readonly contextsRoot: string; readonly stateDirectory: string
@@ -94,6 +105,27 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
     })
     await conversations.bootReconcile()
     sessions.wireConversations(conversations)
+    /* With a peer, this daemon is the reading daemon of the real remote
+       path: it merges the peer's board, issues the publication the peer
+       accepts, and hands ssh declarations to the coordinator — the same
+       owners the sidecar wires, over a Unix socket instead of an SSH tunnel. */
+    const peer = world.dependencies.peer
+    const merger = peer === undefined ? undefined : createSnapshotMerger({ local: createStateSnapshotSource(writer) })
+    if (merger !== undefined) runtime.own(() => merger.stop(), "merger")
+    const authority = peer === undefined ? undefined
+      : await openSourcePublicationAuthority({ runtime, stateDirectory: world.stateDirectory, machineId: "local" })
+    const remoteContexts = peer === undefined || merger === undefined || authority === undefined ? undefined
+      : createRemoteContextCoordinator({ runtime, stateDirectory: world.stateDirectory, merger, issuePublication: authority.issue,
+        collectSnapshot: (directory) => collectContextTransferSnapshot(directory, runtime),
+        gateway: {
+          resolve: async (host) => {
+            if (host !== peer.host) throw new Error(`No peer answers to the ssh alias "${host}".`)
+            const client = createDaemonChannelClient({ socketPath: peer.socketPath, machineId: peer.machineId, requestTimeoutMs: 5000 })
+            return { id: peer.machineId, label: peer.host, deployDaemon: async () => client, wrapAttach: (command) => command }
+          },
+          stop: async () => {},
+        } })
+    if (remoteContexts !== undefined) runtime.own(() => remoteContexts.stop())
     let loads!: ReturnType<typeof createContextLoadService>
     const host = startContextHosting({
       runtime,
@@ -102,17 +134,21 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
       writer,
       pollIntervalMs: 0,
       sessions,
+      ...(remoteContexts === undefined ? {} : { remoteContexts }),
+      ...(merger === undefined ? {} : { machinePins: merger }),
       loadContext: (contextId, input, lease) => loads.load({ kind: "context", contextId }, input, lease),
     })
     runtime.own(() => host.stop())
     sessions.wireHosting(host)
-    loads = createContextLoadService({ runtime, stateDirectory: world.stateDirectory, contextsRoot: world.contextsRoot, hosting: host })
+    loads = createContextLoadService({ runtime, stateDirectory: world.stateDirectory, contextsRoot: world.contextsRoot, hosting: host,
+      ...(authority === undefined ? {} : { verifyPublication: authority.verify, remoteExecution: true }) })
     await loads.restoreReservations()
     await host.reconcileBeforeServing()
     const server = await world.dependencies.startServer({
       scope: runtime.scope("services"),
       socketPath: world.socketPath,
       writer,
+      ...(merger === undefined ? {} : { snapshots: merger }),
       procedures: buildProcedures({
         sessions,
         loadContext: input => loads.load({ kind: "user" }, input),

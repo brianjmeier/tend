@@ -47,11 +47,16 @@ export function createPairingBackend(tend: Tend<PairingDraw, PairingCard>, confi
   const editors = new Map<string, { version: number; text: string; request: symbol; active: number }>()
   const reveals = new Map<string, PairingReveal>()
   let cueTime = 0
+  // Authority is this activation's canonical machine (hosting passes it as
+  // ctx.machine), never a local literal: hosted on a remote daemon, the same
+  // source answers for that daemon's sessions and that daemon's files.
   const authority = (input: FilesListInput & { machine?: string }, ctx: ActionProps) => {
+    const machineId = ctx.machine
+    if (typeof machineId !== 'string' || machineId.length === 0) throw new Error('The context’s execution machine is unavailable')
     boundedString(input.sessionId, 'Session id', 128)
     const session = ctx.sessions.find(session => session.id === input.sessionId)
     if (!session) throw new Error('The session is not on this context’s board')
-    if (session.machine !== 'local' || input.machine !== undefined && input.machine !== session.machine) throw new Error('The file machine does not match the local session')
+    if (session.machine !== machineId || input.machine !== undefined && input.machine !== session.machine) throw new Error(`The file machine does not match this context’s machine (${machineId})`)
     boundedString(input.root, 'Root name', 64); boundedString(input.path, 'Relative path', 1024)
     if (!Object.hasOwn(configured, input.root)) throw new Error('The file root is not configured')
   }
@@ -125,7 +130,7 @@ export function createPairingBackend(tend: Tend<PairingDraw, PairingCard>, confi
     async reveal(input: RevealInput, ctx: ActionProps) {
       if (ctx.caller.kind !== 'agent') throw new Error('A reveal is the agent’s cue.')
       const sessionId = ctx.caller.sessionId
-      const file = { ...input, sessionId, machine: 'local' }
+      const file = { ...input, sessionId, machine: ctx.machine }
       const source = read(file, ctx)
       if (input.revision !== undefined) revision(input.revision)
       if (input.note !== undefined) boundedString(input.note, 'Reveal note', 2048)

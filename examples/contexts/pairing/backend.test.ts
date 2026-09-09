@@ -49,6 +49,23 @@ nativeTest('pairing rejects forged authority and uses only the agent caller for 
   expect(draws.at(-1)?.reveal.s?.by).toBe('agent')
   expect(draws.at(-1)?.lsp.kind).toBe('off')
 })
+nativeTest('pairing authorizes files against the hosting machine it is told, never a local literal', async () => {
+  const {backend,input,draws} = fixture()
+  // Hosted on a remote daemon, the context's canonical machine is that daemon's
+  // id; its sessions stand there and their files are its. The wire's machine
+  // must say so honestly: the local literal is a mismatch, not a default.
+  const peer = 'brian@dev.internal'
+  const hosted: ActionProps = { machine: peer, id:'pairing', title:'Pairing', sessions:[{id:'s',machine:peer,displayName:'S',alive:true}], caller:{kind:'user'} }
+  const remoteFile = {...input, machine: peer}
+  expect(backend.read(remoteFile, hosted).text).toBe('\uFEFFhello😀\r\n')
+  expect(backend.list({sessionId:'s',root:'project',path:''}, hosted).entries).toContainEqual({name:'a.ts',kind:'file'})
+  expect(() => backend.read(input, hosted)).toThrow(`machine (${peer})`)
+  expect(() => backend.read(remoteFile, {...hosted, sessions:[{...hosted.sessions[0]!, machine:'local'}]})).toThrow(`machine (${peer})`)
+  expect(() => backend.read(remoteFile, {...hosted, machine: undefined} as unknown as ActionProps)).toThrow('execution machine is unavailable')
+  const cue = await backend.reveal({root:'project',path:'a.ts',note:'Look here'}, {...hosted, caller:{kind:'agent',sessionId:'s'}})
+  expect(cue.sessionId).toBe('s')
+  expect(draws.at(-1)?.reveal.s).toMatchObject({root:'project',path:'a.ts',note:'Look here',by:'agent',at:cue.at})
+})
 nativeTest('pairing bounds encoded read replies and preserves save UTF-8 limits', () => {
   const {root,backend,ctx,input} = fixture()
   const beforeExternal = backend.read(input,ctx)
