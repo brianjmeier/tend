@@ -17,19 +17,27 @@ Use only the tools listed for your context. Guidance grants nothing.
 2. \`listTemplates\` shows the templates as rows. Pick the closest one and
    say why. Choose a lowercase hyphenated id that is not already a draft.
 3. \`create({ id, template, title })\` copies the template into the drafts
-   root and rewrites the declared id and title. The answer names the draft
-   directory and the declared id; if \`declaredId\` differs from \`id\`, edit
-   \`tend.context.ts\` until they match before activating.
+   root and rewrites the id and title the entry's \`defineContext\` declares.
+   The answer names the draft directory and the declared id; a template
+   whose id is a constant is copied as it is and \`declaredId\` is null.
+   \`activate\` refuses until \`tend.context.ts\` declares the draft's own id,
+   so edit it first.
 4. Edit the draft's source with your ordinary file tools — the actions, the
    types, the view, the tests it came with. Tell the person what you changed.
-5. \`preview({ id })\` runs the bundler over the entry and the view. A failed
-   preview is a fact, not an error: read the detail, fix the source, run it
-   again. Do not activate a draft whose preview fails.
+5. \`preview({ id })\` runs the bundler over the entry and the view with the
+   daemon's fences: a view may not reach \`node:\` or the daemon SDK, an
+   entry may not import \`tend/testing\`, and \`@ui/…\` must exist in the
+   shared ui directory beside the drafts root. A failed preview is a fact,
+   not an error: read the detail, fix the source, run it again. Do not
+   activate a draft whose preview fails.
 6. \`activate({ id })\` publishes the draft through \`tend.contexts.load\` and
    answers with the receipt. Report it as it is: the context id, the machine
    and fingerprint, and \`viewStatus\` — \`failed\` means the context runs with
    the default region, not that it is ready. A refusal names its reason;
-   retry with the same draft after fixing what it names.
+   fix what it names and activate again — an unchanged draft retries the
+   same request, an edited one is a new request. A draft that already
+   activated is not loaded again: edit the published context where it
+   lives, or discard the draft and create it under another id.
 7. \`discard({ id })\` removes a draft directory. It never removes a context
    the daemon already activated.
 

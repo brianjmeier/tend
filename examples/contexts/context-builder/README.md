@@ -14,7 +14,11 @@ through `tend.contexts.load`. Copy this directory; it is yours.
   `examples/contexts` (or your own contexts directory). Unset, the builder
   offers no templates and its region says so.
 - `TEND_CONTEXT_DRAFTS` — where drafts are written, one directory per id.
-  Defaults to `~/.local/state/tend/context-drafts`; never `~/.config/tend`.
+  Defaults to `~/.local/state/tend/context-drafts`; never inside the
+  contexts root the daemon watches. A draft that imports `@ui/…` resolves it
+  against the `ui` directory beside the drafts root — the daemon's rule for
+  a directory at that depth — so point this beside your shared `ui` when
+  drafts use it.
 
 Edit the constants in the default export when you would rather not use the
 environment. `contextBuilderContext({ … })` also takes `compiler` to replace
@@ -25,10 +29,10 @@ the preview.
 | Action | Who | What it does |
 | --- | --- | --- |
 | `start` | you | Spawns the builder conversation (`pi({ guidance })`, `./guidance.ts`) with the drafts root as its working directory. |
-| `listTemplates` | you, its agents | The templates as rows: id, declared title, README's first line. |
-| `create({ id, template, title? })` | you, its agents | Copies the template to `<drafts>/<id>` through a staged rename, rewrites the literal `id: "…"` (and the title) in `tend.context.ts`. Refuses a malformed id, an unknown template and an existing draft. |
-| `preview({ id })` | you, its agents | Runs `bun build` over `tend.context.ts` (daemon target, SDK external) and `tend.view.tsx` (browser target; React, icons, kit and `@ui/` external) in a bounded child. A failure is answered as `{ status: "failed", detail }`, never thrown. |
-| `activate({ id, requestId? })` | you, its agents | Previews again, refuses a failing draft, then calls `tend.contexts.load({ source: { machine: "local", directory }, destinationName: id, operation: { kind: "create" } })` and answers with the receipt. A retry reuses the request id so the daemon recovers the same operation. |
+| `listTemplates` | you, its agents | The templates as rows: id, the title the entry's `defineContext` declares, README's first line. |
+| `create({ id, template, title? })` | you, its agents | Copies the template to `<drafts>/<id>` through a staged rename, rewrites the literal `id: "…"` (and the title) inside the entry's `defineContext({ … })` — a card word earlier in the file is left alone. Refuses a malformed id, an unknown template and an existing draft. |
+| `preview({ id })` | you, its agents | Runs Bun's bundler in a bounded child with the daemon's fences: the entry for the daemon target with `tend`, `tend/terminals` and `tend/agents` external and `tend/testing` refused; the view for the browser with React, the icons and `tend/kit` external, `node:`, bare builtins and the daemon SDK refused anywhere in its graph, `@ui/…` resolved against the shared ui roots, and the served size bound. A failure is answered as `{ status: "failed", detail }`, never thrown. |
+| `activate({ id, requestId? })` | you, its agents | Reads the entry again and refuses a draft whose `defineContext` does not declare the draft's id, or that already activated (changing a published context is `replace`, which this builder does not offer). Previews again, refuses a failing draft, then calls `tend.contexts.load({ source: { machine: "local", directory }, destinationName: id, operation: { kind: "create" } })` and answers with the receipt. An unchanged draft retries under its previous request id, so the daemon recovers the same operation; an edited draft is a fresh request, because the daemon answers a known id with the source it captured first. |
 | `discard({ id })` | you, its agents | Removes the draft directory. An activated context is untouched. |
 
 ## What the region says
@@ -44,16 +48,24 @@ conversation or the titled actions in ⌘K.
 
 ## Honest limits
 
-- The preview is Bun's bundler with the daemon's targets and externals, run
-  as a child `bun` from PATH (configure `compiler` to change that). It is
-  not the daemon's own compiler: the daemon compiles the captured source
-  again inside `tend.contexts.load` with its fences, and reports the view in
-  the receipt. The receipt is the authority.
+- The preview is Bun's bundler run as a child `bun` from PATH (configure
+  `compiler` to change that) with the daemon's fences mirrored in
+  `compile.ts`, each table naming its source in the daemon. It is not the
+  daemon's own compiler: that is reachable from a copied context only once
+  CA-03 ships its preview harness and documented command, which is where
+  `compiler` will plug in. What the mirror leaves out: the styles pipeline,
+  and the full import chain in a refusal — here a refusal names the
+  importing file and the specifier. The daemon compiles the captured source
+  again inside `tend.contexts.load` and reports the view in the receipt.
+  The receipt is the authority.
 - `tend.contexts.load` currently accepts local source only and enumerates
   source trees on macOS arm64; on Linux it refuses with "Source tree
   enumeration is unverified on this platform". The builder reports that
   refusal as the draft's activation failure. The tests here drive activation
   through a fake `contexts.load`.
-- A template whose entry builds its config another way (no literal
-  `id: "…"`) is copied as it is; the answer's `declaredId` says so, and the
-  agent's guidance tells it to edit the entry before activating.
+- A template whose `defineContext` names its id another way (a constant,
+  as the shipped `pr-reviewers` does) is copied byte for byte; the answer's
+  `declaredId` is null, and `activate` refuses until the entry declares the
+  draft's id. The readers look at the first `id:` and `title:` after the
+  `defineContext(` call — a context that declares an action before its own
+  title would be read wrong; the shipped set does not.

@@ -16,11 +16,32 @@ export const VIEW = "tend.view.tsx"
  *  hyphenated form the shipped templates use. */
 export const wellFormedId = /^[a-z][a-z0-9-]{0,63}$/
 
+/**
+ * Where the context's own identity starts: the object handed to
+ * `defineContext({ id, title, … })` — the call itself, wherever the entry
+ * makes it (at its default export, or inside a function the export
+ * calls) — or, without one, the value it default-exports. A card word or
+ * an action earlier in the file is not the context's title, so both
+ * readers and the rewrite look only from here on; an entry with neither
+ * declares nothing.
+ */
+const defineContextCall = /\bdefineContext\b(?:<[^()]*>)?\s*\(\s*\{/
+
+export const identityStartOf = (entrySource: string): number => {
+  const call = entrySource.search(defineContextCall)
+  if (call !== -1) return call
+  const exported = entrySource.lastIndexOf("export default")
+  return exported === -1 ? entrySource.length : exported
+}
+
+const declaredIdPattern = /\bid:\s*["']([^"'\n]+)["']/
+const declaredTitlePattern = /\btitle:\s*["']([^"'\n]+)["']/
+
 export const declaredIdOf = (entrySource: string): string | null =>
-  entrySource.match(/\bid:\s*["']([^"'\n]+)["']/)?.[1] ?? null
+  entrySource.slice(identityStartOf(entrySource)).match(declaredIdPattern)?.[1] ?? null
 
 export const declaredTitleOf = (entrySource: string): string | null =>
-  entrySource.match(/\btitle:\s*["']([^"'\n]+)["']/)?.[1] ?? null
+  entrySource.slice(identityStartOf(entrySource)).match(declaredTitlePattern)?.[1] ?? null
 
 /** The first prose line of a README after its heading, or "". */
 export const descriptionOf = (readme: string): string =>

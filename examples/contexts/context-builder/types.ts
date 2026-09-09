@@ -43,9 +43,12 @@ export type DraftRow = {
   readonly state: DraftState
   readonly compile: CompileFacts | null
   readonly activation: ActivationFacts | null
-  /** The load request this draft activates under; reused on retry so the
-   *  daemon can recover the same operation. */
+  /** The load request this draft last activated under, and the digest of
+   *  the tree it was minted for. A retry reuses the id only while the tree
+   *  still matches — the daemon answers a known id with its original
+   *  capture — and an edited draft activates under a fresh one. */
   readonly requestId: string | null
+  readonly requestDigest: string | null
   /** The sentence the last activation refused with. */
   readonly failure: string | null
 }

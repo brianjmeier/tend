@@ -14,10 +14,10 @@ import { join } from "node:path"
 import type { ActionProps, ContextLoadInput, ContextLoadReceipt, Tend } from "tend"
 import { conversationTestKit } from "tend/testing"
 
-import { bunCompiler, compileDetailOf, type Compiler } from "./compile"
-import { rewriteIdentity, stateOf } from "./builder"
+import { TESTING_REFUSAL, bunCompiler, compileDetailOf, sharedUiRootsFor, type Compiler } from "./compile"
+import { digestOf, rewriteIdentity, stateOf } from "./builder"
 import { contextBuilderContext, builderPrompt, BUILDER_SESSION_NAME } from "./tend.context"
-import { descriptionOf, listTemplates } from "./templates"
+import { declaredIdOf, declaredTitleOf, descriptionOf, listTemplates } from "./templates"
 import type { BuilderDraw, DraftRow, TemplateRow } from "./types"
 
 const props: ActionProps = { id: "context-builder", title: "Context builder", sessions: [], caller: { kind: "user" } }
@@ -39,6 +39,37 @@ export default function StarterView(_props: RegionProps) {
 }
 `
 const STARTER_README = "# Starter\n\nA context with one empty region.\n"
+
+/** The shipped pr-babysitters shape: a card word wears `title:` a hundred
+ *  lines before the context declares its own. */
+const CARDED_ENTRY = `import { defineContext, local } from "tend"
+import { zellij } from "tend/terminals"
+
+const card = (id: string) => ({
+  id,
+  title: "babysitting",
+})
+
+export default defineContext<unknown, ReturnType<typeof card>>({
+  id: "carded",
+  title: "Carded",
+  machine: local({ terminal: zellij() }),
+  actions: { one: { title: "One…", input: {}, run: async () => card("x") } },
+})
+`
+/** The shipped pr-reviewers shape: the id is a constant, not a literal. */
+const CONSTANT_ENTRY = `import { defineContext, local } from "tend"
+import { zellij } from "tend/terminals"
+
+const contextId = "constant"
+
+export default defineContext({
+  id: contextId,
+  title: "Constant",
+  machine: local({ terminal: zellij() }),
+  actions: {},
+})
+`
 
 const isolated: string[] = []
 afterEach(async () => {
@@ -137,6 +168,35 @@ describe("the Context builder context", () => {
     expect(descriptionOf("# Only a heading\n")).toBe("")
   })
 
+  test("a template's title and id are read from the value it default-exports, never from a card word before it", async () => {
+    const { run, templatesRoot, draftsRoot } = await harness(compiles)
+    await mkdir(join(templatesRoot, "carded"))
+    await writeFile(join(templatesRoot, "carded", "tend.context.ts"), CARDED_ENTRY)
+    const rows = (await run("listTemplates")) as TemplateRow[]
+    expect(rows.map((row) => [row.id, row.title])).toEqual([
+      ["carded", "Carded"],
+      ["starter", "Starter"],
+    ])
+    const row = (await run("create", { id: "my-carded", template: "carded", title: "My Title" })) as DraftRow
+    expect(row).toMatchObject({ title: "My Title", declaredId: "my-carded" })
+    const entry = await readFile(join(draftsRoot, "my-carded", "tend.context.ts"), "utf8")
+    expect(entry).toContain('title: "babysitting"')
+    expect(entry).toContain('id: "my-carded",\n  title: "My Title",')
+    expect(entry).not.toContain('"carded"')
+    expect(entry).not.toContain('"Carded"')
+    expect(declaredTitleOf(entry)).toBe("My Title")
+    expect(declaredIdOf(entry)).toBe("my-carded")
+    /* The call may sit inside a function the export calls (this builder's
+       own shape); without a call, the exported value; without either,
+       nothing is declared. */
+    const wrapped = 'const make = (t: Terminal) => defineContext<Draw, Card>({\n  id: "wrapped",\n  title: "Wrapped",\n  machine: t,\n})\nexport default make(zellij())\n'
+    expect([declaredIdOf(wrapped), declaredTitleOf(wrapped)]).toEqual(["wrapped", "Wrapped"])
+    expect(rewriteIdentity(wrapped, "wrapped", "mine", "Mine")).toBe(wrapped.replace('id: "wrapped"', 'id: "mine"').replace('title: "Wrapped"', 'title: "Mine"'))
+    expect([declaredIdOf('export default { id: "plain", title: "Plain" }'), declaredTitleOf('export default { id: "plain", title: "Plain" }')]).toEqual(["plain", "Plain"])
+    expect(declaredIdOf('const config = { id: "x", title: "X" }')).toBeNull()
+    expect(declaredTitleOf('const config = { id: "x", title: "X" }')).toBeNull()
+  })
+
   test("an unreadable templates root is a fact on the draw and a refusal from listTemplates", async () => {
     const paths = await setup()
     const context = contextBuilderContext({ terminal, templatesRoot: join(paths.root, "missing"), draftsRoot: paths.draftsRoot, compiler: () => compiles })
@@ -174,14 +234,34 @@ describe("the Context builder context", () => {
     expect(await readdir(draftsRoot)).toEqual(["notes"])
   })
 
-  test("a template without a literal id is copied as it is, and the answer says which id it declares", async () => {
-    const { templatesRoot, run } = await harness(compiles)
-    await mkdir(join(templatesRoot, "factory"))
-    await writeFile(join(templatesRoot, "factory", "tend.context.ts"), 'import { defineContext } from "tend"\nconst config = { id: "factory" }\nexport default defineContext({ ...config, title: "Factory", machine: null as never })\n')
-    const row = (await run("create", { id: "made", template: "factory" })) as DraftRow
-    expect(row.declaredId).toBe("made")
-    expect(rewriteIdentity('id: "a"', "b", "c", undefined)).toBe('id: "a"')
-    expect(rewriteIdentity("id: 'a', title: 'T'", "a", "c", 'Q"x')).toBe('id: "c", title: "Q\\"x"')
+  test("a template whose id is a constant is copied byte for byte, and activate refuses it until the entry declares the draft's id", async () => {
+    let loads = 0
+    const { templatesRoot, draftsRoot, run } = await harness(compiles, async () => {
+      loads += 1
+      return refusingLoad()
+    })
+    await mkdir(join(templatesRoot, "constant"))
+    await writeFile(join(templatesRoot, "constant", "tend.context.ts"), CONSTANT_ENTRY)
+    const row = (await run("create", { id: "made", template: "constant" })) as DraftRow
+    expect(row).toMatchObject({ id: "made", title: "Constant", declaredId: null })
+    const entryPath = join(draftsRoot, "made", "tend.context.ts")
+    expect(await readFile(entryPath, "utf8")).toBe(CONSTANT_ENTRY)
+    await expect(run("activate", { id: "made" })).rejects.toThrow(`${entryPath} declares no literal id in its default export — edit it to declare id "made" before activating.`)
+    /* The author edits the entry between actions; activate reads it again. */
+    await writeFile(entryPath, CONSTANT_ENTRY.replace("id: contextId", 'id: "other"'))
+    await expect(run("activate", { id: "made" })).rejects.toThrow(`${entryPath} declares id "other", not "made" — edit it so they match before activating.`)
+    await writeFile(entryPath, CONSTANT_ENTRY.replace("id: contextId", 'id: "made"').replace('title: "Constant"', 'title: "Made"'))
+    await expect(run("activate", { id: "made" })).rejects.toThrow(/enumeration is unverified/)
+    expect(loads).toBe(1)
+    const facts = (await run("preview", { id: "made" })) as { id: string }
+    expect(facts.id).toBe("made")
+    const rows = (await run("listTemplates")) as TemplateRow[]
+    expect(rows.find((template) => template.id === "constant")?.title).toBe("Constant")
+
+    expect(rewriteIdentity('export default { id: "a" }', "b", "c", undefined)).toBe('export default { id: "a" }')
+    expect(rewriteIdentity("export default { id: 'a', title: 'T' }", "a", "c", 'Q"x')).toBe('export default { id: "c", title: "Q\\"x" }')
+    expect(rewriteIdentity(CARDED_ENTRY, "carded", "mine", "Mine")).toBe(CARDED_ENTRY.replace('id: "carded"', 'id: "mine"').replace('title: "Carded"', 'title: "Mine"'))
+    expect(rewriteIdentity(CONSTANT_ENTRY, "constant", "mine", undefined)).toBe(CONSTANT_ENTRY)
   })
 
   test("preview reports a compile failure as a fact, and activate refuses that draft without loading", async () => {
@@ -220,17 +300,18 @@ describe("the Context builder context", () => {
     await expect(run("activate", { id: "notes", requestId: "bad id" })).rejects.toThrow(/request id is letters/)
   })
 
-  test("a refused activation is the draft's failure, and a retry reuses the same request id", async () => {
+  test("a refused activation is the draft's failure; an unchanged retry reuses the request id, and an active draft is not loaded again", async () => {
     const inputs: ContextLoadInput[] = []
     let refuse = true
-    const { run, last } = await harness(compiles, async (input) => {
+    const { run, last, draftsRoot } = await harness(compiles, async (input) => {
       inputs.push(input)
       if (refuse) return refusingLoad()
       return { requestId: input.requestId, contextId: "notes", sourceDigest: "e".repeat(64), destinationName: input.destinationName, activation: { machine: "local", fingerprint: "f2", revision: 1 }, viewStatus: "failed" }
     })
     await run("create", { id: "notes", template: "starter" })
     await expect(run("activate", { id: "notes", requestId: "req_1" })).rejects.toThrow(/enumeration is unverified/)
-    expect(last().drafts[0]).toMatchObject({ state: "activation-failed", failure: expect.stringContaining("only macOS arm64"), activation: null, requestId: "req_1" })
+    const digest = await digestOf(join(draftsRoot, "notes"))
+    expect(last().drafts[0]).toMatchObject({ state: "activation-failed", failure: expect.stringContaining("only macOS arm64"), activation: null, requestId: "req_1", requestDigest: digest })
     refuse = false
     await run("activate", { id: "notes" })
     expect(inputs.map((input) => input.requestId)).toEqual(["req_1", "req_1"])
@@ -238,6 +319,39 @@ describe("the Context builder context", () => {
        status rides the row, and the context still counts as active. */
     expect(last().drafts[0]).toMatchObject({ state: "active", failure: null, activation: { viewStatus: "failed" } })
     expect(stateOf({ compile: { status: "failed", detail: "x" }, activation: last().drafts[0]!.activation, failure: null })).toBe("compile-failed")
+    /* The daemon would answer the known request id with its first capture
+       and call that success; the builder refuses instead of replaying. */
+    await writeFile(join(draftsRoot, "notes", "tend.view.tsx"), STARTER_VIEW.replace("Nothing yet", "Edited"))
+    await expect(run("activate", { id: "notes" })).rejects.toThrow(/already active as context "notes" \(request req_1\); changing a published context is operation "replace"/)
+    expect(inputs).toHaveLength(2)
+    expect(last().drafts[0]).toMatchObject({ state: "active", requestId: "req_1" })
+  })
+
+  test("an edited draft retries under a fresh request id — the old one would recover the daemon's original capture", async () => {
+    const inputs: ContextLoadInput[] = []
+    const { run, last, draftsRoot } = await harness(compiles, async (input) => {
+      inputs.push(input)
+      return refusingLoad()
+    })
+    await run("create", { id: "notes", template: "starter" })
+    await expect(run("activate", { id: "notes" })).rejects.toThrow(/enumeration is unverified/)
+    const first = inputs[0]!.requestId
+    expect(first).toMatch(/^create-notes-[0-9a-f-]+$/)
+    await expect(run("activate", { id: "notes" })).rejects.toThrow(/enumeration is unverified/)
+    expect(inputs[1]!.requestId).toBe(first)
+    await writeFile(join(draftsRoot, "notes", "README.md"), "# Notes\n\nEdited.\n")
+    await expect(run("activate", { id: "notes" })).rejects.toThrow(/enumeration is unverified/)
+    const second = inputs[2]!.requestId
+    expect(second).toMatch(/^create-notes-[0-9a-f-]+$/)
+    expect(second).not.toBe(first)
+    expect(last().drafts[0]).toMatchObject({ requestId: second, requestDigest: await digestOf(join(draftsRoot, "notes")) })
+    /* An id the caller names is the caller's choice. */
+    await expect(run("activate", { id: "notes", requestId: "mine" })).rejects.toThrow(/enumeration is unverified/)
+    expect(inputs.map((input) => input.requestId)).toEqual([first, first, second, "mine"])
+    /* The digest is the tree's bytes and paths, node_modules aside. */
+    await mkdir(join(draftsRoot, "notes", "node_modules", "dep"), { recursive: true })
+    await writeFile(join(draftsRoot, "notes", "node_modules", "dep", "index.js"), "module.exports = 1\n")
+    expect(await digestOf(join(draftsRoot, "notes"))).toBe(last().drafts[0]!.requestDigest!)
   })
 
   test("discard removes the draft directory and its row; a hand-written directory joins the draw as written", async () => {
@@ -278,5 +392,50 @@ describe("the Context builder context", () => {
     expect(compileDetailOf("")).toBe("the bundler exited without a message")
     expect(compileDetailOf("1 | x\nerror: One\n    at /p/a.ts:1:1\nerror: Two\n")).toBe("One at /p/a.ts:1:1; Two")
     expect(compileDetailOf(`error: ${"y".repeat(2_000)}`).length).toBe(1_000)
+  })
+
+  test("the shipped compiler fences a draft the way the daemon does, so a preview never says compiles for what activation refuses", async () => {
+    const { run, tend, root, draftsRoot } = await harness(undefined)
+    const compile = bunCompiler(tend, { bun: process.execPath })
+    await run("create", { id: "notes", template: "starter" })
+    const directory = join(draftsRoot, "notes")
+    const entryPath = join(directory, "tend.context.ts")
+    const viewPath = join(directory, "tend.view.tsx")
+    const failing = async (): Promise<string> => {
+      const facts = await compile({ directory })
+      expect(facts.status).toBe("failed")
+      return facts.status === "failed" ? facts.detail : ""
+    }
+
+    /* The view graph: `node:`, a bare builtin and the daemon SDK are refused
+       where the browser target would have stubbed them, naming the file. */
+    await writeFile(viewPath, 'import { homedir } from "node:os"\nexport default () => homedir()\n')
+    expect(await failing()).toBe("tend.view.tsx: tend.view.tsx -> node:os -- a view renders in the browser, where node:os does not exist; do that work in tend.context.ts and put its result in the draw.")
+    await writeFile(join(directory, "helper.ts"), 'import { platform } from "os"\nexport const where = platform\n')
+    await writeFile(viewPath, 'import { where } from "./helper"\nexport default () => where()\n')
+    expect(await failing()).toContain("helper.ts -> os -- a view renders in the browser")
+    await writeFile(viewPath, 'import { defineContext } from "tend"\nexport default () => defineContext\n')
+    expect(await failing()).toBe("tend.view.tsx: tend.view.tsx -> tend -- the daemon SDK does not reach the browser; a view receives its data through the draw and answers through dispatch.")
+
+    /* The shared layer resolves against the ui directory beside the drafts
+       root — the daemon's derivation for a directory at that depth — and a
+       missing component is the daemon's sentence. */
+    expect(sharedUiRootsFor(directory)).toEqual([join(directory, ".tend-ui"), join(root, "ui")])
+    await writeFile(viewPath, 'import { Thing } from "@ui/thing"\nexport default () => <Thing />\n')
+    expect(await failing()).toBe(`tend.view.tsx: The view imports "@ui/thing", but ${join(root, "ui", "thing")}.tsx (or .ts) does not exist in the shared ui directory.`)
+    await mkdir(join(root, "ui"))
+    await writeFile(join(root, "ui", "thing.tsx"), 'import { EmptyState } from "tend/kit"\nexport const Thing = () => <EmptyState icon="file">thing</EmptyState>\n')
+    expect(await compile({ directory })).toEqual({ status: "compiles" })
+    await writeFile(viewPath, 'import { Thing } from "@ui/../thing"\nexport default () => <Thing />\n')
+    expect(await failing()).toContain('"@ui/../thing" is not a shared component path')
+
+    /* The entry: the test kit is refused by the daemon's sentence, and an
+       unknown door under tend/ is Bun's own refusal. (An import nothing
+       uses is elided as a type import before resolution — so it is used.) */
+    await writeFile(viewPath, STARTER_VIEW)
+    await writeFile(entryPath, `import { conversationTestKit } from "tend/testing"\nexport const kit = conversationTestKit()\n${STARTER_ENTRY}`)
+    expect(await failing()).toBe(`tend.context.ts: ${TESTING_REFUSAL}`)
+    await writeFile(entryPath, `import { nothing } from "tend/nothing"\nexport const some = nothing\n${STARTER_ENTRY}`)
+    expect(await failing()).toMatch(/^tend\.context\.ts: Could not resolve: "tend\/nothing"/)
   })
 })

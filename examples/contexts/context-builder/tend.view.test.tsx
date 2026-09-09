@@ -44,6 +44,7 @@ const aDraft = (id: string, over: Partial<DraftRow> = {}): DraftRow => ({
   compile: null,
   activation: null,
   requestId: null,
+  requestDigest: null,
   failure: null,
   ...over,
 })

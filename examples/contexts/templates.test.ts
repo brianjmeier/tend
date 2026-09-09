@@ -11,6 +11,7 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve, sep } from "node:path"
 
 import { buildContextBundle } from "../../apps/daemon/src/contexts/context-build"
+import { listTemplates } from "./context-builder/templates"
 import { sharedUiResolvePlugin } from "../../apps/daemon/src/contexts/context-view"
 import { startContextHosting } from "../../apps/daemon/src/contexts/context-hosting"
 import { createSessionHost } from "../../apps/daemon/src/sessions/session-host"
@@ -73,6 +74,16 @@ afterEach(async () => {
 })
 
 describe("the copied context templates", () => {
+  test("the Context builder lists this directory under each template's declared title", async () => {
+    /* The builder reads titles from source, not from a build: the title it
+       shows for a shipped template must be the one `defineContext` declares
+       — never a card word an entry happens to spell first. */
+    const rows = await listTemplates(import.meta.dir)
+    const titles = new Map(rows.map((row) => [row.id, row.title]))
+    for (const [id, title] of templates) expect(titles.get(id)).toBe(title)
+    for (const row of rows) expect(row.title).not.toBe(row.id)
+  })
+
   test("template views are built from the design system, never the app's private classes", async () => {
     /* The app stylesheet's class names are not authored surface: a view that
        reaches for one is depending on pixels the design system never
