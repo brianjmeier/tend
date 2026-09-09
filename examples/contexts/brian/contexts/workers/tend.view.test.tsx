@@ -5,7 +5,9 @@
  * Worker whose agent cued wears the cue as a chip, never a jump; the `Desk`
  * export is the shared pairing desk over that Worker's own root — its name
  * over `Worker · machine · repo · branch`, its clone's tree, every call
- * naming its root — and a Worker without a workspace has no Files.
+ * naming its root — and a Worker without a workspace has no Files. The
+ * presentation titles each Worker's desk with the Worker's own name, so a
+ * desk tab never prints the session id.
  */
 
 import "./lib/test-dom"
@@ -15,7 +17,7 @@ import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/re
 
 import { TendViewProvider, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
 
-import WorkersView, { Desk } from "./tend.view"
+import WorkersView, { Desk, present } from "./tend.view"
 import type { WorkerRegion } from "./context"
 import type { WorkerCard, WorkerSummary } from "./controller"
 import { NO_FILES } from "./lib/pairing-desk"
@@ -133,6 +135,26 @@ describe("the Workers page", () => {
     expect(opened).toHaveLength(1)
     /* Nothing was asked of the daemon for the page. */
     expect(d.calls).toEqual([])
+  })
+})
+
+/* ————— what the shell may print about this context ————— */
+
+describe("the presentation", () => {
+  test("titles each Worker's desk with the Worker's own name and targets that desk, so a desk tab never prints the session id and the sidebar lands on the desk", () => {
+    const presented = present({ draw: draw(), sessions: [fix, bare] })
+    expect(presented.navigation?.label).toBe("Workers")
+    const rows = presented.navigation?.rows ?? []
+    expect(rows.map((row) => [row.id, row.title, row.target])).toEqual([
+      [fix.id, "Fix the wheel focus ring", { desk: fix.id }],
+      [bare.id, "Dragged in from elsewhere", { desk: bare.id }],
+    ])
+    /* No row is titled with a join key, and none targets the bare session:
+       the desk composes the conversation, so nothing is lost on the way. */
+    for (const row of rows) {
+      expect(row.title).not.toBe(row.id)
+      expect("session" in row.target).toBe(false)
+    }
   })
 })
 

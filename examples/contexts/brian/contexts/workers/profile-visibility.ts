@@ -35,7 +35,13 @@ export function scopeProfileWorkers<T extends ScreenSession, D extends WorkersPr
 
 const flatten = (rows: readonly WorkerRow[]): WorkerRow[] => rows.flatMap((row) => [row, ...flatten(row.children)]);
 
-/** Publish the same filtered reading to the sidebar and command palette. */
+/** Publish the same filtered reading to the sidebar and command palette.
+ *
+ * Each row targets the Worker's desk, keyed by its session id (the
+ * `Desk` export in tend.view.tsx): the sidebar and ⌘K land on the Worker's
+ * Files, Board and Chat, and the shell reads this row for the desk tab's
+ * title and state — a desk tab left to itself prints its key, the session
+ * id. The board's own row press still opens the session (`openSession`). */
 export function presentProfileWorkers(
 	props: Parameters<ContextPresenter<WorkersProjection | null>>[0],
 	selection: ProfileSelection,
@@ -51,7 +57,7 @@ export function presentProfileWorkers(
 			rows: rows.flatMap((row) => {
 				if (row.sessionId === null || seen.has(row.sessionId)) return [];
 				seen.add(row.sessionId);
-				return [{ id: row.sessionId, title: row.name, state: row.life, target: { session: row.sessionId } }];
+				return [{ id: row.sessionId, title: row.name, state: row.life, target: { desk: row.sessionId } }];
 			}),
 		},
 	};

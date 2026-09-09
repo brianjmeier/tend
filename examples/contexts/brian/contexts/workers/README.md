@@ -114,7 +114,9 @@ development shell with `--workflow-profile tend`. The default repository is
 A Worker's desk (`docs/pairing-on-workers.md`) is the shipped pairing desk
 over the Worker's own workspace: **Pair** on a row (or *Open beside* on its
 desk key) puts the Worker's Files, Board and Chat beside the page; the row's
-own press keeps opening the session. The root is the roster's — an isolated
+own press keeps opening the session. The sidebar and ⌘K rows land on the
+Worker's desk, titled with the Worker's name (the shell titles a desk tab
+from that row, so it never prints the session id). The root is the roster's — an isolated
 Worker's managed clone, or the shared checkout it joined, named
 `worker:<slot>` — so nothing is configured twice. A Worker still provisioning
 has no Files yet; a foreign one (dragged in from elsewhere) never has, and the

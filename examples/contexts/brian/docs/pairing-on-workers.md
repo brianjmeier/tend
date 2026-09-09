@@ -115,10 +115,14 @@ tool, the PR lanes. A Worker with no workspace yet simply has no Files.
   `chips[1]` — a cue chip in `chips` would have read as a branch.
 - **`contexts/workers/tend.view.tsx`** — Built as proposed: `export function
   Desk`, the **Pair** hover verb (`stage.open(id, "beside")`), the
-  `reveal · file · lines` chip; row press still opens the session. The desk
-  tab prints the session id, since the Workers navigation rows target
-  sessions (changing them would change what the sidebar's rows open) — a
-  follow-up if it grates.
+  `reveal · file · lines` chip; row press still opens the session. One
+  change beyond the proposal, in `profile-visibility.ts`: the navigation rows
+  (sidebar, ⌘K) now target the Worker's **desk** rather than its session, the
+  way the pairing example's do. The shell titles a desk tab only from a row
+  targeting that desk, so with session targets a desk opened by **Pair** was
+  labelled with its key — the session id. Landing on the desk loses nothing
+  (it composes the conversation), and it is where the proposal says a Worker
+  is opened; the alternative, a shell-side title fallback, is a core change.
 - **`contexts/workers/board-guidance.ts`** — One paragraph, as proposed.
 - **`contexts/pairing/*`** — As proposed: `backend.ts` a thin wrapper with
   the static roots and this Mac as the machine, `tend.view.tsx` its own
