@@ -464,8 +464,23 @@ export type ArmListen = (binding: {
 export const ARM_PIPE_PATH = "/pipe"
 
 const bunListen: ArmListen = ({ hostname, port, fetch, pipe }) => {
-  type Data = { door?: ReturnType<ArmPipe> }
+  type Data = { door?: ReturnType<ArmPipe>; closedHere?: true }
   const sockets = new Set<Bun.ServerWebSocket<Data>>()
+  /* Pipes this listener closed itself — a refusal, a stringy frame, the
+     goodbye at stop. Bun 1.3.x never counts one of those down again: its
+     close callback fires, the phone hears the close and the descriptor is
+     gone, yet `server.pendingWebSockets` keeps it, so `server.stop(true)`
+     waits on that stale count forever. A pipe the phone closed, or one
+     `stop(true)` closes itself, is counted down properly. This ledger is
+     what lets the listener tell a retired server from one still owing a
+     pipe without loosening its close bound. */
+  let closedHere = 0
+  let retired: (() => void) | undefined
+  const closeHere = (ws: Bun.ServerWebSocket<Data>, code: number, reason: string) => {
+    if (!sockets.has(ws)) return
+    ws.data.closedHere = true
+    ws.close(code, reason)
+  }
   const server = Bun.serve<Data>({
     hostname,
     port,
@@ -491,39 +506,60 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe }) => {
             ws.send(bytes)
             return true
           },
-          close: (code, reason) => { if (sockets.has(ws)) ws.close(code, reason) },
+          close: (code, reason) => closeHere(ws, code, reason),
           buffered: () => ws.getBufferedAmount(),
         })
       },
       message(ws, message) {
         if (typeof message === "string") {
-          ws.close(4400, "a pipe carries bytes")
+          closeHere(ws, 4400, "a pipe carries bytes")
           return
         }
         ws.data.door?.receive(new Uint8Array(message))
       },
       close(ws) {
         sockets.delete(ws)
+        if (ws.data.closedHere) closedHere++
         ws.data.door?.close()
+        settleIfRetired()
       },
     },
   })
+  /* Retired: every accepted pipe has said its close, nothing is in flight,
+     and what Bun still counts is only pipes this listener closed itself. */
+  const isRetired = () =>
+    sockets.size === 0 && server.pendingRequests === 0 && server.pendingWebSockets <= closedHere
+  const settleIfRetired = () => { if (retired !== undefined && isRetired()) retired() }
   return {
     port: server.port ?? port,
     stop: async () => {
       let timeout: ReturnType<typeof setTimeout> | undefined
       try {
-        await Bun.sleep(20)
-        for (const socket of sockets) socket.close(1001, "the daemon is stopping")
-        await Bun.sleep(20)
+        /* The goodbye first, so a phone hears why rather than a bare hangup;
+           each close callback fires as the frame goes out, and one turn of
+           the loop lets a peer on this same loop read it before the hangup.
+           `stop(true)` then closes the listening socket, aborts anything in
+           flight and hangs up any pipe left, all before it returns — only
+           its promise waits. */
+        if (sockets.size > 0) {
+          for (const socket of sockets) closeHere(socket, 1001, "the daemon is stopping")
+          await Bun.sleep(0)
+        }
         const stopped = server.stop(true)
         await Promise.race([
           stopped,
+          new Promise<void>((resolve) => {
+            retired = resolve
+            settleIfRetired()
+          }),
           new Promise<never>((_, reject) => {
             timeout = setTimeout(() => reject(new Error("The phone listener did not retire within its close bound.")), 1_000)
           }),
         ])
-      } finally { clearTimeout(timeout) }
+      } finally {
+        clearTimeout(timeout)
+        retired = undefined
+      }
     },
   }
 }

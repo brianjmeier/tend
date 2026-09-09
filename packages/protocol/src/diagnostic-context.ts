@@ -57,9 +57,26 @@ export const decodeNativeDiagnosticContext = (value: unknown): DiagnosticOutcome
   return contextFor(traceparent)
 }
 
-export const decodeDiagnosticHeaders = (headers: Pick<Headers, "get">): DiagnosticOutcome => {
-  const version = headers.get(DIAGNOSTIC_VERSION_HEADER)
-  const parent = headers.get(DIAGNOSTIC_PARENT_HEADER)
+/** Decides the carrier from the header list as it was handed over — every
+ *  `[name, value]` pair, a `Headers` object included. A name that appears
+ *  twice is Tend's own refusal, decided here rather than left to how a
+ *  runtime joins or collapses repeats before `get` (Bun 1.3.5 comma-joined a
+ *  repeated request header; 1.3.11 keeps its last value and hands over one
+ *  pair, leaving nothing here to refuse). Values are exact: a joined
+ *  `1, 1` is not a version, and surrounding whitespace is not stripped. */
+export const decodeDiagnosticHeaders = (headers: Iterable<readonly [string, string]>): DiagnosticOutcome => {
+  let version: string | null = null
+  let parent: string | null = null
+  for (const [name, value] of headers) {
+    const lowered = name.toLowerCase()
+    if (lowered === DIAGNOSTIC_VERSION_HEADER) {
+      if (version !== null) return dropped("invalid")
+      version = value
+    } else if (lowered === DIAGNOSTIC_PARENT_HEADER) {
+      if (parent !== null) return dropped("invalid")
+      parent = value
+    }
+  }
   if (version === null && parent === null) return absent
   if (version === null || parent === null) return dropped("invalid")
   if (stringBytes(version, false) + stringBytes(parent, false) > DIAGNOSTIC_CONTEXT_BYTE_LIMIT) return dropped("oversized")
