@@ -138,9 +138,17 @@ export type RowProps = {
   readonly onOpen?: () => void
   readonly onRename?: () => void
   readonly onOpenBeside?: () => void
-  /** The ⋯: handed the press so a menu can anchor to it. */
-  readonly onMore?: (event: MouseEvent<HTMLButtonElement>) => void
+  /** The ⋯: handed the press so a menu can anchor to it. On the phone the
+   *  row has no ⋯ — a long press on the row is the same press (h7,
+   *  ledger 268 a). */
+  readonly onMore?: (event: MorePress) => void
 }
+
+/** Where a row's ⋯ was pressed — the point a menu hangs at: the desktop's
+ *  click on the ⋯, or the phone's long press on the row, handed as the same
+ *  mouse-event shape so a view written for the click (`event.clientX`,
+ *  `event.clientY`) keeps compiling and working unchanged. */
+export type MorePress = MouseEvent<HTMLButtonElement>
 
 /** A worker row: dot · name · word · hand line · chips · age · hover verbs. */
 export function Row({
@@ -164,25 +172,32 @@ export function Row({
   onMore,
 }: RowProps) {
   const hovered = hoveredProp === true || menuOpen === true
-  /* The phone's row (h7, TDA-07) is four items in four tracks: dot · name ·
-     'word · age' · ⋯. Read in JS, not `phone:hidden`: a hidden span is no
-     grid item, so anything after it would slide into its track. */
+  /* The phone's row (h7, TDA-07, ledger 268 a) is four items in four
+     tracks: dot · name · 'word · age' · chevron — no ⋯ in the line; the
+     row's verbs are its long press. Read in JS, not `phone:hidden`: a
+     hidden span is no grid item, so anything after it would slide into its
+     track. */
   const phone = useScreen().kind === "phone"
+  /* The phone's long press is a pointer event on the row — a mouse event
+     at runtime, handed to the view as the ⋯ click's shape. */
+  const press = useLongPress(phone && editing === undefined && onMore !== undefined ? (event) => onMore(event as unknown as MorePress) : undefined)
   return (
     <>
       <div
+        {...press.handlers}
         className={cx(
           "group relative grid h-[38px] items-center gap-3 rounded-press border-b border-line pr-2 hover:bg-hover",
           phone
-            ? "grid-cols-[14px_minmax(0,1fr)_auto_28px]"
+            ? "grid-cols-[14px_minmax(0,1fr)_auto_14px]"
             : /* ALIGNED columns (Brian, notes 3): dot · name · word · hand ·
                  chips · age · verbs never move between rows. The branch track
                  keeps a 150px floor and absorbs more of the spare width; a long
                  branch still truncates inside it with the full value as title.
                  The name and the hand share the rest (ledger 136 a). */
               "grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_minmax(150px,2fr)_40px_74px]",
-          /* Touch (h7): 44px rows, the ⋯ stands in for the hover verbs. */
-          "phone:h-11 phone:gap-2 phone:rounded-none phone:pr-3",
+          /* Touch (h7): 44px rows, the long press stands in for the hover
+             verbs and the ⋯. */
+          "phone:h-11 phone:select-none phone:gap-2 phone:rounded-none phone:pr-3",
           child ? "pl-[34px]" : "pl-3",
           hovered && "bg-hover",
           onOpen !== undefined && editing === undefined && "cursor-pointer",
@@ -191,7 +206,14 @@ export function Row({
         /* A row that opens is a button for the keyboard too (codex #10):
            Enter / Space open it; its own verbs keep their keys. */
         {...(onOpen !== undefined && editing === undefined ? { role: "button", tabIndex: 0 } : {})}
-        onClick={editing === undefined ? onOpen : undefined}
+        onClick={
+          editing === undefined && onOpen !== undefined
+            ? () => {
+                /* The click after a long press is the press's tail. */
+                if (press.opens()) onOpen()
+              }
+            : undefined
+        }
         onKeyDown={(event) => {
           if (onOpen === undefined || editing !== undefined || event.target !== event.currentTarget) return
           if (event.key === "Enter" || event.key === " ") {
@@ -285,16 +307,19 @@ export function Row({
             <span className={cx("text-right", AGE)}>{age}</span>
           </>
         )}
-        <span className={cx("flex justify-end gap-px", !hovered && !phone && HOVER_VERBS)} onClick={keep}>
-          {phone ? null : (
-            <>
-              {verbs}
-              <IconButton name="pencil" label="Rename" size={13} box={24} onClick={onRename} />
-              <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
-            </>
-          )}
-          <IconButton name="dots" label="More" size={13} box={phone ? 28 : 24} active={menuOpen === true} onClick={onMore} />
-        </span>
+        {phone ? (
+          /* The chevron says 'opens' (M2); the verbs are the long press. */
+          <span className="text-faint">
+            <Icon name="chevron_r" size={14} />
+          </span>
+        ) : (
+          <span className={cx("flex justify-end gap-px", !hovered && HOVER_VERBS)} onClick={keep}>
+            {verbs}
+            <IconButton name="pencil" label="Rename" size={13} box={24} onClick={onRename} />
+            <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
+            <IconButton name="dots" label="More" size={13} box={24} active={menuOpen === true} onClick={onMore} />
+          </span>
+        )}
       </div>
       {open ? inside?.map((row) => <Row key={row.name} {...row} child />) : null}
     </>
@@ -997,9 +1022,13 @@ export function LinkedCard({
         <StateDot state={state} size={6} />
         {word} · {age}
         <span className="flex-1" />
-        <span className="text-faint">
-          <Icon name="external" size={11} />
-        </span>
+        {/* A gone card is no door — its click only selects — so it wears no
+            open glyph (ledger 185 a). */}
+        {state === "gone" ? null : (
+          <span className="text-faint">
+            <Icon name="external" size={11} />
+          </span>
+        )}
       </div>
       {hand === undefined ? null : (
         <div className="mt-1 truncate font-hand text-[14px] text-muted">{hand}</div>

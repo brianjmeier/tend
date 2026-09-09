@@ -25,6 +25,7 @@ import {
   Confirm,
   IconButton,
   InboxRow,
+  LinkedCard,
   Menu,
   OptionCard,
   Palette,
@@ -43,6 +44,7 @@ import {
   ICONS,
 } from "./index"
 import { LONG_PRESS_MS } from "./rows"
+import { useDismiss } from "./use-dismiss"
 
 afterEach(cleanup)
 
@@ -546,12 +548,20 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
   })
 })
 
+/** A rect as the browser measures it: the element's own translate included. */
+const measured = (element: HTMLElement, base: { left: number; top: number; right: number; bottom: number; width: number; height: number }): DOMRect => {
+  const match = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(element.style.transform)
+  const dx = match === null ? 0 : Number(match[1])
+  const dy = match === null ? 0 : Number(match[2])
+  return { ...base, left: base.left + dx, right: base.right + dx, top: base.top + dy, bottom: base.bottom + dy } as DOMRect
+}
+
 describe("floating menus and rows with a menu open (ledger 270)", () => {
   test("a menu past the window's right or bottom edge slides back into view with 8px of air", () => {
     const restoreDimensions = overrideWindowDimensions(600, 400)
     const original = HTMLElement.prototype.getBoundingClientRect
     HTMLElement.prototype.getBoundingClientRect = function () {
-      return this.getAttribute("role") === "menu" ? ({ left: 500, top: 350, right: 700, bottom: 550, width: 200, height: 200 } as DOMRect) : original.call(this)
+      return this.getAttribute("role") === "menu" ? measured(this, { left: 500, top: 350, right: 700, bottom: 550, width: 200, height: 200 }) : original.call(this)
     }
     try {
       const view = render(<Menu items={[{ label: "Rename", onSelect: () => {} }, { label: "Kill", onSelect: () => {} }]} />)
@@ -582,6 +592,174 @@ describe("floating menus and rows with a menu open (ledger 270)", () => {
     expect(repo!.className).toContain("max-w-[12ch]")
     expect(branch!.className).toContain("min-w-0")
     expect(row.className).toContain("minmax(150px,2fr)")
+  })
+})
+
+describe("a phone's worker row (ledger 268 a)", () => {
+  afterEach(() => setScreenWidth(1440))
+
+  test("the row is dot · name · word · age · chevron — no ⋯ in the line; a long press is the row's menu and its click tail never opens; a short press opens", async () => {
+    setScreenWidth(390)
+    const ran: string[] = []
+    const view = render(
+      <Row name="Extract Sprint" state="working" word="working" age="23h" chips={["monorepo"]} hand="reading" onOpen={() => ran.push("open")} onMore={(event) => ran.push(`more ${event.clientX},${event.clientY}`)} onRename={() => {}} />,
+    )
+    const row = view.getByRole("button", { name: /Extract Sprint/ })
+    expect(within(row).queryByRole("button", { name: "More" })).toBeNull()
+    expect(within(row).queryByRole("button", { name: "Rename" })).toBeNull()
+    /* Four tracks, the last the chevron's — nothing stands between the
+       word and the age but the one dot. */
+    expect(row.className).toContain("grid-cols-[14px_minmax(0,1fr)_auto_14px]")
+    expect(row.textContent).toBe("Extract Sprintworking·23h")
+    expect(row.lastElementChild?.querySelector("svg.lucide-chevron-right")).not.toBeNull()
+    expect(row.querySelector("svg.lucide-ellipsis")).toBeNull()
+    fireEvent.pointerDown(row, { clientX: 40, clientY: 80 })
+    await settle(LONG_PRESS_MS + 40)
+    fireEvent.pointerUp(row)
+    fireEvent.click(row)
+    expect(ran).toEqual(["more 40,80"])
+    fireEvent.pointerDown(row)
+    fireEvent.pointerUp(row)
+    fireEvent.click(row)
+    expect(ran).toEqual(["more 40,80", "open"])
+  })
+
+  test("the desktop row keeps its ⋯ after the age", () => {
+    const view = render(<Row name="Extract Sprint" state="working" word="working" age="23h" onMore={() => {}} />)
+    const row = view.getByText("Extract Sprint").closest(".group") as HTMLElement
+    const more = view.getByRole("button", { name: "More" })
+    expect(row.lastElementChild?.contains(more)).toBe(true)
+    /* The age stands before the verbs, never between them (ledger 268). */
+    const age = [...row.children].find((cell) => cell.textContent === "23h")!
+    expect(age.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeGreaterThan(0)
+  })
+})
+
+describe("a menu's choice submenu (ledger 215 #3)", () => {
+  const items = (chosen: string[]) => [
+    { label: "Rename", onSelect: () => {} },
+    { label: "Post review", choice: { value: "auto-post", options: [{ value: "agent-choice", label: "Agent decides" }, { value: "auto-post", label: "Auto post" }, { value: "approval-required", label: "Ask me" }], onChoose: (value: string) => chosen.push(value) } },
+  ]
+
+  /** The shell's hanging: the menu with its dismiss, as a caller mounts it. */
+  function Hung({ onDismiss, chosen }: { readonly onDismiss: () => void; readonly chosen: string[] }) {
+    useDismiss(true, () => true, onDismiss)
+    return <Menu items={items(chosen)} />
+  }
+
+  test("↑↓ walk the options from the chosen one, wrapping at the ends; Esc closes only the submenu and hands focus back to its row; a second Esc closes the menu", () => {
+    const chosen: string[] = []
+    let dismissed = 0
+    const view = render(<Hung chosen={chosen} onDismiss={() => dismissed++} />)
+    const row = view.getByRole("menuitem", { name: /Post review/ })
+    fireEvent.click(row)
+    const option = (name: string) => view.getByRole("menuitemradio", { name })
+    /* The chosen option takes focus, so the walk starts where the value is. */
+    expect(document.activeElement).toBe(option("Auto post"))
+    expect(fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowDown" })).toBe(false)
+    expect(document.activeElement).toBe(option("Ask me"))
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowDown" })
+    expect(document.activeElement).toBe(option("Agent decides"))
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowUp" })
+    expect(document.activeElement).toBe(option("Ask me"))
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" })
+    expect(view.queryByRole("menuitemradio", { name: "Ask me" })).toBeNull()
+    expect(view.getByRole("menuitem", { name: /Post review/ })).toBeDefined()
+    expect(document.activeElement).toBe(view.getByRole("menuitem", { name: /Post review/ }))
+    expect(dismissed).toBe(0)
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" })
+    expect(dismissed).toBe(1)
+    expect(chosen).toEqual([])
+  })
+
+  test("Enter on a walked option chooses it", () => {
+    const chosen: string[] = []
+    const view = render(<Menu items={items(chosen)} />)
+    fireEvent.click(view.getByRole("menuitem", { name: /Post review/ }))
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowDown" })
+    fireEvent.click(document.activeElement as HTMLElement)
+    expect(chosen).toEqual(["approval-required"])
+  })
+})
+
+describe("menus in the window and the phone's sheets (ledger 285 #25 #27–#29)", () => {
+  afterEach(() => setScreenWidth(1440))
+
+  test("the phone strip's ⋯ sheet dismisses on its scrim and on Esc (#25)", () => {
+    setScreenWidth(390)
+    const view = render(<ToolStrip companion="phone" active="select" onPick={() => {}} />)
+    const more = () => view.getByRole("button", { name: "More tools" })
+    fireEvent.click(more())
+    expect(document.querySelector("[data-menu-sheet]")).not.toBeNull()
+    fireEvent.pointerDown(document.querySelector("[data-scrim]") as HTMLElement)
+    expect(document.querySelector("[data-menu-sheet]")).toBeNull()
+    expect(more().getAttribute("aria-pressed")).toBe("false")
+    fireEvent.click(more())
+    expect(document.querySelector("[data-menu-sheet]")).not.toBeNull()
+    fireEvent.keyDown(document.body, { key: "Escape" })
+    expect(document.querySelector("[data-menu-sheet]")).toBeNull()
+    /* Its own ⋯ still toggles: a press on it is not an outside press. */
+    fireEvent.pointerDown(more())
+    fireEvent.click(more())
+    expect(document.querySelector("[data-menu-sheet]")).not.toBeNull()
+  })
+
+  test("a submenu past the window's bottom slides up with 8px of air (#27)", () => {
+    const restoreDimensions = overrideWindowDimensions(800, 400)
+    const original = HTMLElement.prototype.getBoundingClientRect
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      return this.hasAttribute("data-submenu") ? measured(this, { left: 300, top: 300, right: 480, bottom: 420, width: 180, height: 120 }) : original.call(this)
+    }
+    try {
+      const view = render(<Menu items={[{ label: "Post review", choice: { value: "a", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], onChoose: () => {} } }]} />)
+      fireEvent.click(view.getByRole("menuitem", { name: /Post review/ }))
+      const submenu = document.querySelector("[data-submenu]") as HTMLElement
+      expect(submenu.getAttribute("data-menu-shift")).toBe("0,-28")
+      expect(submenu.style.transform).toBe("translate(0px, -28px)")
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = original
+      restoreDimensions()
+    }
+  })
+
+  test("the clamp follows the menu: the same count of items, a new place, a new shift (#28)", () => {
+    const restoreDimensions = overrideWindowDimensions(600, 400)
+    const original = HTMLElement.prototype.getBoundingClientRect
+    let bottom = 300
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      return this.getAttribute("role") === "menu" ? measured(this, { left: 100, top: bottom - 100, right: 300, bottom, width: 200, height: 100 }) : original.call(this)
+    }
+    try {
+      const view = render(<Menu items={[{ label: "Rename", onSelect: () => {} }]} />)
+      expect(view.getByRole("menu").getAttribute("data-menu-shift")).toBeNull()
+      bottom = 500
+      view.rerender(<Menu items={[{ label: "Archive", onSelect: () => {} }]} />)
+      expect(view.getByRole("menu").getAttribute("data-menu-shift")).toBe("0,-108")
+      /* The window shrinks under a standing menu: the clamp reruns. */
+      Object.defineProperty(window, "innerHeight", { configurable: true, writable: true, value: 300 })
+      fireEvent.resize(window)
+      expect(view.getByRole("menu").getAttribute("data-menu-shift")).toBe("0,-208")
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = original
+      restoreDimensions()
+    }
+  })
+
+  test("a phone sheet stops short of the screen and scrolls its rows (#29)", () => {
+    setScreenWidth(390)
+    render(<Menu items={Array.from({ length: 20 }, (_, index) => ({ label: `Verb ${index}`, onSelect: () => {} }))} />)
+    const sheet = document.querySelector("[data-menu-sheet]") as HTMLElement
+    expect(sheet.className).toMatch(/max-h-\[/)
+    expect(sheet.className).toContain("overflow-y-auto")
+  })
+})
+
+describe("a gone linked card (ledger 185)", () => {
+  test("wears no open glyph: its click only selects", () => {
+    const view = render(<LinkedCard title="Review" name="old reviewer" state="working" word="working" age="2h" />)
+    expect(view.container.querySelector("svg.lucide-external-link")).not.toBeNull()
+    view.rerender(<LinkedCard title="Review" name="old reviewer" state="gone" word="gone" age="2h" />)
+    expect(view.container.querySelector("svg.lucide-external-link")).toBeNull()
   })
 })
 

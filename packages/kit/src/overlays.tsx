@@ -6,7 +6,7 @@
  */
 
 import { createPortal } from "react-dom"
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
@@ -45,6 +45,124 @@ const MENU_ROW =
 
 const SUBMENU_WIDTH = 180
 
+/** The air a floating menu keeps from the window's edges. */
+const VIEWPORT_AIR = 8
+
+/**
+ * Wherever the shell hung a floating box, it stays in view (ledger 270;
+ * 285 #27–#28): past the right edge it slides left, past the bottom it
+ * slides up — 8px of air. Measured before every paint, so a new place with
+ * the same rows still clamps, and again when the window resizes under a
+ * standing menu. The transform the shift draws is subtracted from the
+ * measure, so the answer converges in one pass.
+ */
+function useInView(box: RefObject<HTMLElement | null>) {
+  const [shift, setShift] = useState<{ readonly x: number; readonly y: number }>({ x: 0, y: 0 })
+  const held = useRef(shift)
+  held.current = shift
+  const clamp = useCallback(() => {
+    const element = box.current
+    if (element === null || typeof window === "undefined") return
+    const rect = element.getBoundingClientRect()
+    const x = Math.min(0, window.innerWidth - VIEWPORT_AIR - (rect.right - held.current.x))
+    const y = Math.min(0, window.innerHeight - VIEWPORT_AIR - (rect.bottom - held.current.y))
+    setShift((was) => (was.x === x && was.y === y ? was : { x, y }))
+  }, [box])
+  useLayoutEffect(clamp)
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    window.addEventListener("resize", clamp)
+    return () => window.removeEventListener("resize", clamp)
+  }, [clamp])
+  const shifted = shift.x !== 0 || shift.y !== 0
+  return {
+    style: shifted ? { transform: `translate(${shift.x}px, ${shift.y}px)` } : {},
+    mark: shifted ? `${shift.x},${shift.y}` : undefined,
+  }
+}
+
+/** The submenu's options — one open at a time, so it keeps its own clamp
+ *  and its own keys. ↑↓ walk the options from the chosen one (wrapping),
+ *  Esc closes only the submenu (a second Esc reaches the menu's dismiss);
+ *  both heard first at the window, before any dismiss on the document
+ *  (ledger 215 #3). */
+function Submenu({
+  label,
+  side,
+  value,
+  options,
+  onChoose,
+  onClose,
+}: {
+  readonly label: string
+  readonly side: "right" | "left"
+  readonly value: string
+  readonly options: NonNullable<MenuItem["choice"]>["options"]
+  readonly onChoose: (value: string) => void
+  readonly onClose: () => void
+}) {
+  const box = useRef<HTMLDivElement | null>(null)
+  const inView = useInView(box)
+  const optionButtons = () => [...(box.current?.querySelectorAll<HTMLElement>("[role='menuitemradio']") ?? [])]
+  /* Focus lands on the chosen option, so the walk starts where the value is. */
+  useEffect(() => {
+    const buttons = optionButtons()
+    const chosen = options.findIndex((option) => option.value === value)
+    ;(buttons[Math.max(0, chosen)] ?? buttons[0])?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault()
+        event.stopPropagation()
+        onClose()
+        return
+      }
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+      const buttons = optionButtons()
+      if (buttons.length === 0) return
+      event.preventDefault()
+      event.stopPropagation()
+      const at = buttons.indexOf(document.activeElement as HTMLElement)
+      const from = at === -1 ? options.findIndex((option) => option.value === value) : at
+      const next = (from + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length
+      buttons[next]?.focus()
+    }
+    window.addEventListener("keydown", onKeyDown, true)
+    return () => window.removeEventListener("keydown", onKeyDown, true)
+  }, [onClose, options, value])
+  return (
+    <div
+      ref={box}
+      role="menu"
+      aria-label={label}
+      data-submenu={side}
+      data-menu-shift={inView.mark}
+      className={cx("absolute top-0 z-[4] rounded-menu bg-card p-1 shadow-pop", side === "right" ? "left-full ml-1" : "right-full mr-1")}
+      style={{ width: SUBMENU_WIDTH, ...inView.style }}
+    >
+      {options.map((option) => {
+        const chosen = option.value === value
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="menuitemradio"
+            aria-checked={chosen}
+            className={cx(MENU_ROW, "text-ink", chosen ? "bg-hover" : "bg-transparent", FOCUS_RING)}
+            onClick={() => onChoose(option.value)}
+          >
+            <span>{option.label}</span>
+            {chosen ? <Icon name="check" size={13} stroke={2.2} /> : null}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 /** G20's choice row: label · the current word · chevron, and its submenu
  *  beside the row — to the right, or to the LEFT when the menu sits at the
  *  window's right edge (the context ⋯ does) and the submenu would leave it. */
@@ -71,6 +189,11 @@ function ChoiceRow({
     setSide(rect !== undefined && rect.right + 4 + SUBMENU_WIDTH > room ? "left" : "right")
     onOpen(!open)
   }
+  /* Esc hands focus back to the row it opened from. */
+  const close = useCallback(() => {
+    onOpen(false)
+    row.current?.querySelector<HTMLElement>("[role='menuitem']")?.focus()
+  }, [onOpen])
   return (
     <div ref={row} className="relative">
       <button
@@ -91,32 +214,7 @@ function ChoiceRow({
           </span>
         </span>
       </button>
-      {open ? (
-        <div
-          role="menu"
-          aria-label={item.label}
-          data-submenu={side}
-          className={cx("absolute top-0 z-[4] rounded-menu bg-card p-1 shadow-pop", side === "right" ? "left-full ml-1" : "right-full mr-1")}
-          style={{ width: SUBMENU_WIDTH }}
-        >
-          {options.map((option) => {
-            const chosen = option.value === value
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="menuitemradio"
-                aria-checked={chosen}
-                className={cx(MENU_ROW, "text-ink", chosen ? "bg-hover" : "bg-transparent", FOCUS_RING)}
-                onClick={() => onChoose(option.value)}
-              >
-                <span>{option.label}</span>
-                {chosen ? <Icon name="check" size={13} stroke={2.2} /> : null}
-              </button>
-            )
-          })}
-        </div>
-      ) : null}
+      {open ? <Submenu label={item.label} side={side} value={value} options={options} onChoose={onChoose} onClose={close} /> : null}
     </div>
   )
 }
@@ -148,9 +246,6 @@ function SheetSwitch({ on }: { readonly on: boolean }) {
   )
 }
 
-/** The air a floating menu keeps from the window's edges. */
-const VIEWPORT_AIR = 8
-
 const SHEET_ROW = "flex h-12 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-5 text-left text-[15px] enabled:active:bg-hover disabled:cursor-default disabled:opacity-40"
 
 /** The same menu as a bottom SHEET on the phone (page 5 G5; h7 'the
@@ -168,7 +263,9 @@ function MenuSheet({ items, title }: { readonly items: readonly MenuItem[]; read
       <div
         role="menu"
         data-menu-sheet=""
-        className="fixed inset-x-0 bottom-0 z-[calc(var(--z-menu)+1)] rounded-t-[16px] bg-surface pb-[calc(24px+env(safe-area-inset-bottom))] pt-[6px] shadow-pop"
+        /* Never taller than the screen less a band of scrim: past that the
+           rows scroll under the handle (ledger 285 #29). */
+        className="fixed inset-x-0 bottom-0 z-[calc(var(--z-menu)+1)] max-h-[calc(100dvh-56px)] overflow-y-auto rounded-t-[16px] bg-surface pb-[calc(24px+env(safe-area-inset-bottom))] pt-[6px] shadow-pop"
       >
         <span aria-hidden="true" className="mx-auto mb-[6px] block h-1 w-9 rounded-[2px] bg-line-strong" />
         {chooser !== null ? (
@@ -263,20 +360,9 @@ export function Menu({
   const [openChoice, setOpenChoice] = useState<string | null>(null)
   /* On the phone every menu is a bottom sheet (h7) — the same rows. */
   const phone = useScreen().kind === "phone"
-  /* Wherever the shell hung it, the menu stays in view (ledger 270): past
-     the right edge it slides left, past the bottom it slides up — 8px of
-     air — measured once it stands, before paint. */
+  /* Wherever the shell hung it, the menu stays in view (ledger 270). */
   const root = useRef<HTMLDivElement | null>(null)
-  const [shift, setShift] = useState<{ readonly x: number; readonly y: number }>({ x: 0, y: 0 })
-  useLayoutEffect(() => {
-    const element = root.current
-    if (element === null || typeof window === "undefined") return
-    const rect = element.getBoundingClientRect()
-    const x = Math.min(0, window.innerWidth - VIEWPORT_AIR - (rect.right - shift.x))
-    const y = Math.min(0, window.innerHeight - VIEWPORT_AIR - (rect.bottom - shift.y))
-    if (x !== shift.x || y !== shift.y) setShift({ x, y })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items.length])
+  const inView = useInView(root)
   /* A bottom sheet is `fixed`; inside a transformed ancestor (the strip's
      centred toolbar) `fixed` resolves against that box and the sheet paints
      under the strip — so the sheet leaves for the body (ledger 283). */
@@ -286,8 +372,8 @@ export function Menu({
       ref={root}
       role="menu"
       className={cx("rounded-menu bg-surface p-1 shadow-pop", className)}
-      style={{ width, ...(shift.x !== 0 || shift.y !== 0 ? { transform: `translate(${shift.x}px, ${shift.y}px)` } : {}) }}
-      data-menu-shift={shift.x !== 0 || shift.y !== 0 ? `${shift.x},${shift.y}` : undefined}
+      style={{ width, ...inView.style }}
+      data-menu-shift={inView.mark}
     >
       {items.map((item, index) => {
         if (item.switch !== undefined) {

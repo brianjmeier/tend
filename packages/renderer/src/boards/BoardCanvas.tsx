@@ -736,13 +736,18 @@ const LinkedCard = ({
               <text x={left + GLANCE_DOT_R * 2 + GLANCE_GAP} y={mid} dominantBaseline="middle" className="fill-muted font-sans stroke-none" style={{ fontSize: line.px }}>
                 {line.text}
               </text>
-              <path
-                d={EXTERNAL_PATH}
-                className="fill-none stroke-faint stroke-[1.75]"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                transform={`translate(${shape.x + shape.w - CARD_PAD_X - 11} ${mid - 5.5}) scale(${11 / 24})`}
-              />
+              {/* A gone card is no door — its click only selects — so it
+                  wears no open glyph (ledger 185 a). */}
+              {glance.gone ? null : (
+                <path
+                  data-card-open=""
+                  d={EXTERNAL_PATH}
+                  className="fill-none stroke-faint stroke-[1.75]"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  transform={`translate(${shape.x + shape.w - CARD_PAD_X - 11} ${mid - 5.5}) scale(${11 / 24})`}
+                />
+              )}
             </g>
           )
         }

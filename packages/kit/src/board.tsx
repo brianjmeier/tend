@@ -5,12 +5,13 @@
  * press does is the sheet's (packages/renderer/src/boards/BoardCanvas.tsx).
  */
 
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react"
+import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
 import { Icon, ToolGlyph, type ToolName } from "./icons"
 import { Menu, type MenuItem } from "./overlays"
 import { FOCUS_RING, IconButton, StateDot } from "./primitives"
+import { useDismiss } from "./use-dismiss"
 
 /* ——— the selection island and its parts ——— */
 
@@ -237,6 +238,11 @@ export function ToolStrip({
   const [alt, setAlt] = useState<ToolName | null>(null)
   const hold = useRef<number | null>(null)
   const fired = useRef(false)
+  /* The ⋯ sheet closes on its scrim and on Esc (ledger 285 #25); a press
+     inside the sheet is the sheet's own. */
+  const insideMore = useCallback((target: EventTarget | null) => target instanceof Element && target.closest("[data-menu-sheet]") !== null, [])
+  const closeMore = useCallback(() => setMore(false), [])
+  useDismiss(more, insideMore, closeMore)
   const pressTool = (tool: ToolName) => {
     onPick?.(tool)
     setAlt(null)
@@ -314,7 +320,7 @@ export function ToolStrip({
             </span>
           )
         })}
-        <span className="relative inline-flex">
+        <span className="relative inline-flex" data-menu-trigger={more ? "" : undefined}>
           <IconButton name="dots" label="More tools" size={20} box={44} className="rounded-card" active={more} onClick={() => setMore((open) => !open)} />
           {more ? <Menu items={moreItems} title={{ label: "Tools" }} /> : null}
         </span>

@@ -43,6 +43,11 @@ Object.assign(globalThis, {
   document: testWindow.document,
   window: testWindow,
   navigator: testWindow.navigator,
+  /* `instanceof Element` is how the kit narrows an event's target (a
+     dismiss reads the press's target before it closes); without the
+     constructor here the narrowing throws inside the listener and the
+     press is swallowed. */
+  Element: testWindow.Element,
   HTMLElement: testWindow.HTMLElement,
   HTMLInputElement: testWindow.HTMLInputElement,
   Node: testWindow.Node,

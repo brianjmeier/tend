@@ -202,6 +202,8 @@ describe("the Board", () => {
     const card = view.container.querySelector('[data-glance="w"]')!
     expect(card.querySelector('[data-card="name"]')?.textContent).toBe("rank worker")
     expect(card.querySelector('[data-card="state"] text')?.textContent).toBe("working")
+    /* A live card is a door: the open glyph at the state row's end. */
+    expect(card.querySelector("[data-card-open]")).not.toBeNull()
     /* Left-aligned inside the box's padding (page 4), never centred. */
     expect(card.querySelector('[data-card="title"]')?.getAttribute("x")).toBe("10")
     const hand = card.querySelector('[data-card="hand"]')?.textContent ?? ""
@@ -247,8 +249,10 @@ describe("the Board", () => {
     )
     expect(lost().getAttribute("data-tone")).toBe("gone")
     expect(lost().hasAttribute("data-gone")).toBe(true)
-    /* A gone card is no door: no link role; its click only selects (h4). */
+    /* A gone card is no door: no link role, no open glyph (ledger 185 a);
+       its click only selects (h4). */
     expect(lost().getAttribute("role")).toBeNull()
+    expect(lost().querySelector("[data-card-open]")).toBeNull()
     /* A box with no title of its own prints the name where the title
        would be, cut to the box. */
     expect(lost().querySelector('[data-card="name"]')?.textContent?.startsWith("old review")).toBe(true)
