@@ -1281,6 +1281,19 @@ describe("conversation scope ownership", () => {
     expect(record.run?.kind === "conversation" ? record.run.restedByDaemon : undefined).toBe(true)
   })
 
+  test("a compaction refresh cannot erase the next turn while its facts are in flight", async () => {
+    const { host } = await world()
+    const control = fixtureDirectory("tend-compaction-race-")
+    const { id } = await host.spawnInto("workers", { displayName: "Compaction race", program: program(control, "--compaction-race") })
+    await host.prompt(id, { message: "compact then send" })
+    await until(() => JSON.stringify(host.transcript(id)?.messages).includes("new turn after compaction") ? true : undefined, "new prompt")
+    await Bun.write(join(control, "release"), "release")
+    await waitFile(join(control, "old-replied"))
+    await host.agentInfo(id)
+    expect(JSON.stringify(host.transcript(id)?.messages)).toContain("new turn after compaction")
+    expect(host.transcript(id)?.status).toBe("running")
+  })
+
   test("a late reconciliation cannot replace the newer whole transcript", async () => {
     const { host } = await world()
     const control = fixtureDirectory("tend-conversation-reconcile-")

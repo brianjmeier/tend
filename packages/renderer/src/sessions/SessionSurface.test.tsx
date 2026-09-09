@@ -636,6 +636,24 @@ describe("option cards, live (ledger 269)", () => {
 })
 
 describe("the composer's one live-work indicator", () => {
+  test("an informational compaction notice is not rendered as an error", async () => {
+    const { view } = mount({ status: "idle", revision: 1, messages: [] })
+    pushProgress("s1", 2, { type: "extension_ui_request", method: "notify", notifyType: "info", message: "Compacting — your message sends right after" })
+    await waitFor(() => expect(view.getByText("Compacting — your message sends right after")).toBeDefined())
+    const toast = view.getByText("Compacting — your message sends right after")
+    expect(toast.querySelector(".text-red")).toBeNull()
+  })
+  test("an answered cache choice does not move to the composer when compaction replaces its host entry", async () => {
+    const request = { id: "cache-history", method: "select", title: "Cache cold", options: ["Send anyway", "Compact, then send", "Cancel"] }
+    const { view, spoken } = mount({ status: "idle", revision: 1, messages: [{ role: "assistant", content: [{ type: "text", text: "Previous answer" }] }], messageEntryIds: ["previous-answer"], pendingRequests: [request] })
+    await waitFor(() => expect(view.getByRole("radio", { name: /Compact, then send/ })).toBeDefined())
+    fireEvent.click(view.getByRole("radio", { name: /Compact, then send/ }))
+    await waitFor(() => expect(spoken.responses).toHaveLength(1))
+    pushSnapshot("s1", { status: "idle", revision: 2, messages: [{ role: "compactionSummary", summary: "Earlier context" }, { role: "user", content: "Continue" }], messageEntryIds: [null, "new-request"], pendingRequests: [] })
+    await waitFor(() => expect(view.queryByRole("radio", { name: /Compact, then send/ })).toBeNull())
+    expect(view.getByText("Continue")).toBeDefined()
+  })
+
   test("keeps one leaf above the input outside the scrolling transcript through streamed output", async () => {
     const { view } = mount({ status: "running", revision: 1, messages: [{ role: "user", content: "go" }] })
     await waitFor(() => expect(view.container.querySelector("[data-tail-loader]")).not.toBeNull())

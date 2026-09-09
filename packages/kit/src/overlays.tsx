@@ -723,14 +723,14 @@ export function Banner({
 
 /* ——— h8: refusals from verbs = toast (4s) with the reason ——— */
 
-export function Toast({ children }: { readonly children: ReactNode }) {
+export function Toast({ children, tone = "error" }: { readonly children: ReactNode; readonly tone?: "info" | "warning" | "error" }) {
   return (
     <div
       role="status"
       className="fixed bottom-4 left-1/2 z-[var(--z-drag)] inline-flex h-8 -translate-x-1/2 items-center gap-[10px] whitespace-nowrap rounded-card bg-surface px-3 text-ui text-ink shadow-pop phone:bottom-[calc(16px+env(safe-area-inset-bottom))]"
     >
-      <span className="text-red">
-        <Icon name="x" size={14} />
+      <span className={tone === "error" ? "text-red" : tone === "warning" ? "text-amber" : "text-faint"}>
+        <Icon name={tone === "error" ? "x" : "clock"} size={14} />
       </span>
       {children}
     </div>

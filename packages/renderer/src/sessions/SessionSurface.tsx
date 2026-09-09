@@ -112,18 +112,18 @@ const windowOf = (
 
 /* ————— the surface's own state, as hooks ————— */
 
-type ToastFacts = { readonly id: number; readonly text: string }
+type ToastFacts = { readonly id: number; readonly text: string; readonly tone: "info" | "warning" | "error" }
 
 /** The toasts on the surface (4s each); the stream's own notices — refusals,
  *  extension errors — print among them. */
-function useToasts(notices: readonly { readonly key: string; readonly message: string }[]): {
+function useToasts(notices: readonly { readonly key: string; readonly message: string; readonly tone: string }[]): {
   readonly toasts: readonly ToastFacts[]
   readonly toast: (text: string) => void
 } {
   const [toasts, setToasts] = useState<readonly ToastFacts[]>([])
-  const toast = useCallback((text: string) => {
+  const toast = useCallback((text: string, tone: ToastFacts["tone"] = "error") => {
     const id = Date.now() + Math.random()
-    setToasts((held) => [...held, { id, text }])
+    setToasts((held) => [...held, { id, text, tone }])
     window.setTimeout(() => setToasts((held) => held.filter((entry) => entry.id !== id)), TOAST_MS)
   }, [])
   /* The controller keeps only the last few notices: what is new is what
@@ -134,7 +134,7 @@ function useToasts(notices: readonly { readonly key: string; readonly message: s
     const fresh = notices.slice(at + 1)
     if (fresh.length === 0) return
     noticed.current = fresh[fresh.length - 1]!.key
-    for (const notice of fresh) toast(notice.message)
+    for (const notice of fresh) toast(notice.message, notice.tone === "info" || notice.tone === "warning" ? notice.tone : "error")
   }, [notices, toast])
   return { toasts, toast }
 }
@@ -901,7 +901,10 @@ function Connected({
   for (const request of asks) {
     const host = askPlaces.current.get(request.id)
     if (host !== undefined && shownKeys.has(host)) asksUnder.set(host, [...(asksUnder.get(host) ?? []), request])
-    else asksLoose.push(request)
+    // A live question must remain reachable. An answered receipt belongs
+    // only beside its original entry; compaction or the history window
+    // must not turn it into a stale choice pinned to the transcript tail.
+    else if (answered[request.id] === undefined) asksLoose.push(request)
   }
   const askNode = (request: PendingRequest): ReactNode => (
     <Ask
@@ -1144,7 +1147,7 @@ function Connected({
         </Confirm>
       )}
       {toasts.map((entry) => (
-        <Toast key={entry.id}>{entry.text}</Toast>
+        <Toast key={entry.id} tone={entry.tone}>{entry.text}</Toast>
       ))}
     </div>
     </ChatLinkNoticeProvider>

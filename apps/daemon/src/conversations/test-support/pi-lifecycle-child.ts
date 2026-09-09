@@ -22,7 +22,7 @@ const answer = async (command: Record<string, unknown>) => {
       (args.includes("--hold-messages") && type === "get_messages") ||
       (args.includes("--hold-compact") && type === "compact") ||
       (args.includes("--hold-model") && type === "set_model") ||
-      (args.includes("--ordered-reconcile") && messageRead === 2)) {
+      ((args.includes("--ordered-reconcile") || args.includes("--compaction-race")) && messageRead === 2)) {
     writeFileSync(join(directory, "held"), type)
     while (!existsSync(join(directory, "release"))) await Bun.sleep(5)
   }
@@ -32,6 +32,12 @@ const answer = async (command: Record<string, unknown>) => {
   }
   if (type === "abort" && args.includes("--hold-compact")) writeFileSync(join(directory, "release"), "abort")
   if (type === "prompt" && command.message === "double-settle") { emit({ type: "agent_settled" }); emit({ type: "agent_settled" }) }
+  if (type === "prompt" && args.includes("--compaction-race")) {
+    emit({ type: "compaction_end", reason: "manual", aborted: false })
+    while (!existsSync(join(directory, "held"))) await Bun.sleep(5)
+    emit({ type: "agent_start" })
+    emit({ type: "message_end", message: { role: "user", content: "new turn after compaction" } })
+  }
   if (type === "bash") {
     if (command.command === "exit") {
       process.stderr.write("fixture exit\n")
@@ -52,7 +58,7 @@ const answer = async (command: Record<string, unknown>) => {
     : type === "get_available_models" ? { models: [] }
     : type === "get_available_thinking_levels" ? { levels: ["off"] } : {}
   emit({ type: "response", id: command.id, command: type, success: true, data })
-  if (args.includes("--ordered-reconcile") && messageRead === 2) writeFileSync(join(directory, "old-replied"), "sent")
+  if ((args.includes("--ordered-reconcile") || args.includes("--compaction-race")) && messageRead === 2) writeFileSync(join(directory, "old-replied"), "sent")
 }
 let buffered = ""
 process.stdin.on("data", (chunk: Buffer) => {

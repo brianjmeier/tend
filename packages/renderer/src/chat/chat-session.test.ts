@@ -751,6 +751,42 @@ describe("the chat controller", () => {
     ).toBe(2)
   })
 
+  test("the submitted prompt survives preflight and compaction snapshots until Pi confirms it", async () => {
+    let release!: () => void
+    const w = world({ prompt: () => new Promise<void>(resolve => { release = resolve }) })
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(1, []))
+    const sent = w.controller.prompt("read today's meeting")
+    for (const [index, status] of ["idle", "compacting", "idle", "running"].entries()) {
+      w.emit({ kind: "snapshot", state: { epoch: 1, revision: index + 2, status, messages: [] } })
+      if (status === "compacting") { release(); await sent }
+      w.flush()
+      expect(userRows(w).map(row => row.text)).toEqual(["read today's meeting"])
+    }
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 6, status: "running", messages: [{ role: "user", content: "read today's meeting" }] } })
+    w.flush()
+    expect(userRows(w)).toHaveLength(1)
+    expect(userRows(w)[0]?.local).not.toBe(true)
+    release()
+    await sent
+    w.controller.stop()
+  })
+
+  test("a failed compaction removes the held transcript copy when its prompt is restored", async () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(1, []))
+    await w.controller.prompt("keep my request")
+    w.emit({ kind: "progress", revision: 2, event: { type: "compaction_start", reason: "manual" } })
+    w.emit({ kind: "progress", revision: 3, event: { type: "compaction_end", reason: "manual", errorMessage: "summary failed" } })
+    w.emit({ kind: "progress", revision: 4, event: { type: "extension_ui_request", method: "set_editor_text", text: "keep my request" } })
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 5, status: "idle", messages: [], draft: "keep my request" } })
+    w.flush()
+    expect(userRows(w)).toHaveLength(0)
+    expect(w.controller.getModel().draft).toBe("keep my request")
+    w.controller.stop()
+  })
+
   test("messages written during compaction wait locally, then send in order", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })

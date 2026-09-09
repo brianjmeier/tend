@@ -810,6 +810,9 @@ export const createConversationHost = (options: {
 
   const handleEvent = (entry: Running, event: PiEvent): void => {
     if (running.get(entry.sessionId) !== entry) return
+    // A compaction read can still be in flight when the held prompt starts.
+    // Its older facts must not replace messages delivered by the next turn.
+    if (event.type === "agent_start" || event.type === "message_end") entry.reconcileGeneration += 1
     const { state, coarse } = reduceConversationEvent(entry.state, event)
     entry.state = state
     broadcast(entry.sessionId, {

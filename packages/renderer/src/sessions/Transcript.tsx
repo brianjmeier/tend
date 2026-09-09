@@ -481,17 +481,17 @@ export function TailLoader({
 }) {
   const [phrase, setPhrase] = useState<string>("Tending")
   useEffect(() => {
-    if (reducedMotionIsRequested()) return
+    if (word === "compacting" || reducedMotionIsRequested()) return
     const timer = window.setInterval(() => {
       setPhrase((current) => nextLeafPhrase(current, random))
     }, rotateEveryMs)
     return () => window.clearInterval(timer)
-  }, [random, rotateEveryMs])
+  }, [word, random, rotateEveryMs])
 
   return (
     <div role="status" aria-label={word} className="flex h-6 items-center gap-2" data-tail-loader="">
       <Loader size="sm" quiet />
-      <span aria-hidden="true" className="font-mono text-fact text-faint" data-leaf-phrase="">{phrase}</span>
+      <span aria-hidden="true" className="font-mono text-fact text-faint" data-leaf-phrase="">{word === "compacting" ? "Compacting…" : phrase}</span>
     </div>
   )
 }

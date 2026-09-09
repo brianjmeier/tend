@@ -8,6 +8,12 @@ import { Entry, LEAF_PHRASES, TailLoader } from "./Transcript"
 afterEach(cleanup)
 
 describe("the leaf's calm working words", () => {
+  test("compaction prints its actual progress instead of a rotating working phrase", () => {
+    const view = render(<TailLoader word="compacting" />)
+    expect(view.getByText("Compacting…")).toBeDefined()
+    expect(view.getByRole("status", { name: "compacting" })).toBeDefined()
+    expect(view.queryByText("Tending")).toBeNull()
+  })
   test("keeps twenty capitalized phrases, including Tending and never the rejected line", () => {
     expect(LEAF_PHRASES).toHaveLength(20)
     expect(new Set(LEAF_PHRASES).size).toBe(20)

@@ -514,7 +514,10 @@ export const createChatController = (
     const reduced = reduceMessages(
       messages as PiMessage[],
       messageEntryIds,
-      (index) => keys?.[index] ?? `m${index}`,
+      // Legacy user rows can acquire a durable ID after outgoing confirmation.
+      // Keep their source slot so that enrichment does not remount the row.
+      (index) => keys?.[index] ?? ((messages[index] as PiMessage)?.role !== "user" && messageEntryIds[index]
+        ? `entry-${messageEntryIds[index]}` : `m${index}`),
     )
     /* reduceMessages folds toolResults, so entry indices do not line up
        with message indices — cache on the reduced list instead. */
@@ -1035,6 +1038,8 @@ export const createChatController = (
         break
       }
       case "extension_ui_request": {
+        // An explicit return to the editor releases the matching outgoing copy.
+        if (event.method === "set_editor_text" && typeof event.text === "string") outgoing.confirm(event.text)
         if (event.method === "notify") {
           notice(String(event.notifyType ?? "info"), String(event.message ?? ""))
         }
