@@ -1,0 +1,204 @@
+# Daemon runtime ownership
+
+The internal authoring rule for lifecycle owners inside `apps/daemon/src/`.
+It follows the [runtime decision](adr/2026-09-05-daemon-effect-runtime.md)
+and the [resource ownership decision](adr/2026-09-04-runtime-ownership.md);
+`docs/architecture.md` §6 describes the shutdown order this rule implements.
+Authored contexts, the SDK, the renderer, native Rust and the Pi extension are
+outside it: they keep plain `async`/`await` and never see Effect.
+
+**The rule in one line:** one daemon runtime is created at bootstrap; every
+other owner takes a scope from it, closes admission synchronously, cancels the
+real thing it started, joins that cancellation under a stated bound, and reports
+a cleanup failure instead of claiming a clean stop. `bun run check-runtime`
+refuses the alternatives mechanically.
+
+## Taking a scope
+
+`apps/daemon/src/runtime/daemon-runtime.ts` is the only module that creates or
+captures an Effect runtime. Bootstrap (`bootstrap/daemon-sidecar.ts`) calls
+`createDaemonRuntime()` once, drives `runtime.boot(start)`, and hands owners
+their lifetime through the `DaemonScope` contract:
+
+| Call | Meaning |
+| --- | --- |
+| `runtime.scope(phase)` | A top-level scope in one of the five phases below. Refuses with `DaemonStartupInterrupted` once shutdown has begun, so a boot that is racing shutdown stops acquiring. |
+| `scope.child(closeAdmission?, beforeDrain?)` | A nested scope for one activation, request, connection or job. `closeAdmission` runs synchronously the moment the child begins closing — it is where an owner flips its own "retired" fact. `beforeDrain` is awaited before the child's descendants drain (a barrier such as "let the in-flight commit land"), without delaying a descendant that was already closed explicitly. |
+| `scope.own(stop)` | Register a stop for a resource this scope holds — a server, a watcher, a subprocess. The stop starts synchronously when the scope begins draining and is joined by the drain; a throw or rejection is a cleanup failure the drain reports. |
+| `scope.runFork(effect, closeAdmission?)` | Run background work as a job owned by the scope. Closing the scope interrupts the fiber and joins it; a non-interrupt failure is the job's cleanup failure; a job that finishes on its own detaches immediately. |
+| `scope.close()` | Memoized. Closes admission, runs `closeAdmission`, awaits `beforeDrain`, then starts every owned stop and every child's close at once and resolves when all have finished. Sibling failures are preserved (one error, or an `AggregateError` in acquisition order), never collapsed. |
+| `scope.accepting` / `scope.activeChildren` | The synchronous admission fact and the count of children still pending or failed. Owners consult `accepting` at every commit point instead of keeping a second "stopped" flag. |
+| `runtime.own(stop, phase)` | A phase-level stop for owners that predate scopes. A phase keeps taking custody after it begins closing, so a late acquisition during boot still drains ahead of its dependencies. |
+| `runtime.checkpoint()` | Between boot steps: throws once shutdown has begun so partial startup rolls back through the same drain. |
+| `runtime.runFork` / `runtime.runPromise` | Services-phase jobs for code that has a runtime but no narrower scope; prefer `scope.runFork`. |
+
+An owner therefore never holds an executor. It receives a `DaemonScope` in its
+options, derives children for the lifetimes it manages, and exposes plain
+`async` functions (`stop()`, `retire()`, `close()`) that return the scope's
+drain. Tests build a fresh `createDaemonRuntime()` and dispose it afterwards.
+
+## The five phases and why the writer drains last
+
+`runtime.dispose()` closes the phases in order: `services`, `hosting`,
+`sessions`, `merger`, then `writer`. Within one phase every owner drains in
+parallel; the next phase begins only when the previous one has finished.
+
+- `services` — discovery, conversations, remote coordination and supervisors,
+  the RPC server, and ordinary hosting on the reading daemon.
+- `hosting` — hosting on a remote daemon, closed after the controller that
+  reconciles it has retired.
+- `sessions` — the session host on a remote daemon, so a session can still
+  record its retirement fact while hosting winds down.
+- `merger` — merged-snapshot publication, after every producer has stopped.
+- `writer` — the durable state writer.
+
+Everything above the writer speaks through it while draining: a loop narrates
+its last failure, an activation clears its pin, a session records its
+retirement, managed work reports a bounded teardown. If the writer closed
+first, those writes would fail after the fact and the drain would report a
+clean stop over lost custody. Draining the writer last is what makes a cleanup
+failure mean something — it is either written, or reported as a cleanup error
+by the scope that could not write it.
+
+`dispose()` is itself synchronous at the boundary: it marks the runtime as
+stopping and closes `services` admission before returning its drain, and it
+waits for a boot in progress before closing the root, so partial startup rolls
+back through the same phase order.
+
+## The synchronous-admission contract
+
+Closing is a synchronous fact, never an awaited one:
+
+1. `scope.close()` and `runtime.dispose()` flip `accepting` and run every
+   `closeAdmission` callback before returning. A caller that checks
+   `scope.accepting` after calling close sees `false` with no await between.
+2. Every owned stop and every child's close begins synchronously as its
+   holder begins draining — within `close()` itself unless a `beforeDrain`
+   barrier precedes the drain. An authored teardown that reenters `retire()`
+   from inside its own stop observes the same memoized drain, not a second one.
+3. Admission is refused in a fixed order: this scope's own closure, then root
+   shutdown, then an ancestor's closure. Own and ancestor closure refuse with
+   an ordinary `Error`; root shutdown refuses with `DaemonStartupInterrupted`.
+4. Late work is fenced at the commit, not at the start: an owner that resumes
+   from a foreign wait re-checks `scope.accepting` before it writes.
+
+This is why an owner keeps no timer registry, pending set or `stopped` boolean
+beside its scope: the scope already is that fact, and it is consistent with the
+daemon's shutdown without any coordination code.
+
+## The foreign Promise/callback adapter
+
+`apps/daemon/src/runtime/foreign-work.ts` is the one way to bring foreign
+work — an authored run, a timer, a fetch, a child process, a socket — inside an
+owned fiber. Hand-written `Effect.async` and bare `Effect.promise` on something
+that can be stopped are what it replaces.
+
+```ts
+foreignPromise((signal) => fetch(url, { signal }), { boundMs: 5_000 })
+foreignPromise(() => authoredRun(), "settled")
+foreignCallback<void>((settle) => {
+  const timer = timers.setTimeout(() => settle.succeed(undefined), delayMs)
+  return () => timers.clearTimeout(timer)
+})
+```
+
+Three things hold at every boundary:
+
+- **The work's own outcome is the fiber's outcome.** A synchronous throw from
+  `start`/`register` and a rejection are both the typed failure (`E = unknown`);
+  nothing is cancelled or joined once the work has spoken, and no cleanup
+  problem ever replaces the work's error (primary-error precedence).
+- **Interruption cancels the real thing.** `foreignPromise` aborts the
+  `AbortSignal` it handed to `start`; `start` wires that to the actual abort,
+  close or kill. `foreignCallback` runs the cancel `register` returned. A
+  fiber interruption alone never counts as the resource having stopped.
+- **The join is bounded and stated.** The interrupted fiber waits for the
+  cancelled work to settle (fulfilled or rejected — a rejection after
+  cancellation is the acknowledgement, not a failure) or for the cancel's own
+  Promise, under the `ForeignJoin` the caller names. `{ boundMs }` releases the
+  interruption at the bound and raises `ForeignWorkUnjoinedError` to the
+  owning scope; a cancel that throws or rejects is raised the same way. Both
+  surface as the scope's cleanup failure — the drain reports them, it does not
+  swallow them. `"settled"` retains custody until the real thing settles; an
+  owner chooses it only where an ancestor already bounds the drain, as the
+  daemon's unclean-exit budget bounds an authored loop run.
+
+`Effect.sleep` needs no adapter — the clock is the fiber's own. Subprocesses use
+`useBoundedSubprocess` (kill and reap in one bracket) or
+`startOwnedSubprocess`, both in `runtime/disposable-subprocess.ts`.
+
+## The gate
+
+`bun run check-runtime` (`tooling/check-runtime-ownership.ts`, also run by
+`bun run check-deps`) parses every production daemon module outside
+`apps/daemon/src/runtime/` and refuses:
+
+- anything that creates, captures or derives a runtime — `Effect.runPromise`,
+  `Effect.runSync`, `Effect.runCallback`, `Effect.runtime`, `Runtime.run*`,
+  `Runtime.make`, `Runtime.defaultRuntime`, `ManagedRuntime.make`,
+  `Layer.toRuntime*`, `createDaemonRuntime` — through any alias or module path;
+- anything that detaches background work outside a scope — `Effect.runFork`,
+  `Runtime.runFork`, `Effect.forkDaemon`.
+
+The allowances in that file are the whole list of exceptions: bootstrap's one
+runtime, the two standalone maintenance runtimes
+(`remote-maintenance-bootstrap-ssh.ts`, `remote-user-service-upgrade.ts` — the
+inventory keeps one-off remote utilities on their own bounded lifetime, never
+inside daemon restart policy), and the pending owners below. Every allowance
+names the exact patterns it permits and its inventory justification; an
+allowance whose pattern no longer occurs fails the gate, so the list only
+shrinks.
+
+## Owner checklist
+
+One row per file in the
+[owner inventory](../backlog/research/2026-09-05-effect-supervisor-comparison.md#owner-inventory-and-closure-scope).
+**done** means the file takes its lifetime from the daemon runtime and every
+foreign boundary it has goes through `foreign-work.ts`, a runtime bracket, or
+needs none. **pending** names what a later pass still replaces. Pure
+domain/codec files stay ordinary TypeScript and are done by definition.
+
+| File (`apps/daemon/src/`) | Status | Notes |
+| --- | --- | --- |
+| `runtime/daemon-runtime` | done | The one runtime; phases, scopes, admission and drains. |
+| `runtime/foreign-work` | done | The foreign Promise/callback adapter (this pass). |
+| `runtime/disposable-subprocess` | done | Kill-and-reap bracket; owned post-boot subprocess. |
+| `runtime/map-concurrent`, `runtime/backoff-schedules` | done | Bounded admission and pure delay policies; `scheduleFrom` still has only test callers (EFF-05 removes or adopts it). |
+| `bootstrap/daemon-sidecar` | done | Creates and disposes the runtime; allowlisted as the runtime's owner. Its worker spawn goes through `startOwnedSubprocess`. |
+| `bootstrap/daemon-sidecar-lifecycle` | pending | Takes the runtime; signal admission and the bounded unclean-exit timer are raw `setTimeout`/`process` boundaries — adopt `foreignCallback`. |
+| `bootstrap/daemon-supervisor`, `bootstrap/boot-revive` | pending | Scoped; parent watcher and revive timers are raw boundaries — adopt `foreignCallback`. |
+| `bootstrap/daemon-boot`, `bootstrap/daemon-lock` | done | Pure recovery barrier and synchronous lock/PID checks; nothing to own. |
+| `contexts/context-discovery-worker-client` | pending | Scoped and bracketed through `useBoundedSubprocess`; its own `Effect.async`/`Effect.promise` reader adapters move to `foreignPromise`. |
+| `contexts/context-discovery`, `contexts/context-build` | pending | Scoped; the build deadline timer in `context-build` is a raw `Timers` boundary — adopt `foreignCallback`. |
+| `contexts/context-activation` | done | Child scope per activation; `trackRetirement` seam retired (EFF-03.R4) — the parent scope joins the drain. |
+| `contexts/managed-work` | done | Bounded teardown driver; injected-timer bound through `foreignCallback` (this pass). |
+| `contexts/loop-host` | done | Authored runs and narration through `foreignPromise(…, "settled")`, timers through `foreignCallback` (this pass). |
+| `contexts/context-hosting` | pending | Scoped; the source poll timer and reload hand-off are raw boundaries — adopt `foreignCallback`. |
+| `contexts/context-pin` | done | Pure receipt. |
+| `machines/remote-machine-supervisor` | pending | Scoped, joined finalization; its `Effect.async` connection/stream adapters move to `foreignPromise`/`foreignCallback`. |
+| `machines/remote-contexts`, `machines/remote-context-ownership`, `machines/remote-hosting` | pending | Scoped; own `Effect.promise`/`Effect.async` request adapters remain (EFF-04 remote pass). |
+| `machines/remote-ownership`, `machines/remote-routing` | done | Pure custody and routing decisions. |
+| `machines/machine-ssh` | pending | Captures the fiber runtime to derive executors for the SSH pool (allowlisted); replace with a `DaemonScope` and route process/tunnel boundaries through the adapter (EFF-04 provisioner/SSH pass). |
+| `machines/machine-provisioner` | pending | Scoped; a lifetime `AbortController` and `Effect.promise` deployment steps stand beside the scope — adopt `foreignPromise` with the signal as the cancel. |
+| `machines/provision-lock-lease` | pending | Unscoped `AbortController` lease timer; hand it a scope and `foreignCallback`. |
+| `machines/provision-lock-holder`, `provision-lock-runner`, `provision-transition-runner`, `provision-activation`, `machine-endpoint-ledger` | done | Pure phase ordering, rollback precedence and ledger records. |
+| `machines/machine-files` | pending | Scoped; synchronous `Effect.runSync` queue allocation (allowlisted) and transfer-lease timers — take the queue from the scope's fiber and adopt `foreignCallback`. |
+| `machines/remote-state-migration`, `machines/remote-user-service` | done | Pure migration and unit-file records. |
+| `machines/remote-maintenance-bootstrap-ssh`, `machines/remote-user-service-upgrade` | done | Standalone maintenance runtimes, allowlisted with their inventory justification. |
+| `sessions/terminal-runtime` | pending | Scoped custody before/after commit; spawn/revive and orphan-retirement timers are raw boundaries — adopt the adapter (EFF-04 terminal pass). |
+| `sessions/session-host` | pending | Scoped; `Effect.async` hook deadlines and raw timers remain — adopt `foreignCallback`. |
+| `sessions/tend-handle` | done | Authored-facing handle; its `await` cancellation rides managed work, whose teardown aborts the signal. |
+| `conversations/conversation-host`, `conversations/pi-rpc-client` | pending | Scoped; Pi child exit and command-settlement timeouts use own `Effect.async`/`Effect.promise` adapters — adopt `foreignPromise` with the child's kill as the cancel. |
+| `conversations/conversation-stream`, `conversations/conversation-state` | done | Pure turn ownership and coalescing. |
+| `sessions/session-mail`, `sessions/board-presence` | pending | Scoped; mail waiters, heartbeats and reapers use raw `Timers` — adopt `foreignCallback`. |
+| `sessions/terminal-attachments` | pending | Scoped; device lease/PTY child and slow-reader timers are raw boundaries — adopt the adapter. |
+| `sessions/inbox` | pending | Scoped; synchronous `Effect.runSync` queue allocation (allowlisted) — take the queue from the scope's fiber. |
+| `transport/daemon-server`, `transport/daemon-channel-client`, `transport/answer-frames` | pending | Scoped; request budgets, accepted response readers and RPC cancellation use raw `AbortController`/timers and own `Effect.promise` — adopt `foreignPromise` with the signal as the cancel (EFF-04 wait/attachment pass). |
+| `transport/attachment-routes` | done | Pure route framing. |
+| `phone/phone-gateway`, `phone/sealed-door`, `phone/device-sessions`, `phone/relay-link` | pending | Scoped; synchronous `Effect.runSync` queue allocation in the gateway (allowlisted), WebSocket/lease/dial timers and own `Effect.async` adapters remain (EFF-05 phone pass). |
+| `phone/seal-client`, `phone/home-link-timers` | pending | Unscoped timer boundaries; hand them the gateway's scope and `foreignCallback`. |
+| `phone/phone-app` | done | Pure asset table. |
+| `state/durable-document` | pending | Scoped; synchronous `Effect.runSync` queue allocation (allowlisted) — take the queue from the writer's fiber (EFF-05 writer pass). |
+| `state/state-writer` | done | Writer-phase scope; serialized durable writes with post-commit publication. |
+| `state/owner-file`, `state/snapshot-merge`, `state/daemon-snapshot-projections` | done | Pure file records and synchronous projection. |
+| `agents/pi-extension` | done | Runs in the external Pi host; explicitly outside this runtime. |

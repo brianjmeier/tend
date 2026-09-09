@@ -155,7 +155,8 @@ bun run check-types       # core + ui + examples
 bun run build
 bun run build:mobile
 bun run build:sidecar
-bun run check-deps        # dependency direction + runtime cycles
+bun run check-deps        # dependency direction + runtime cycles + runtime ownership
+bun run check-runtime     # daemon owners take scopes from the one runtime
 cd native/tend-shell && cargo test --locked && cargo check --locked
 ```
 

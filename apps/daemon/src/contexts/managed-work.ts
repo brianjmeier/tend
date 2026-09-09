@@ -1,6 +1,6 @@
 import { Effect, Exit } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
-import type { Timers } from "./loop-host"
+import { foreignCallback, type Timers } from "../runtime/foreign-work"
 import type { ManagedWork } from "../../../../packages/tend/src/index"
 
 export const MANAGED_WORK_TEARDOWN_TIMEOUT_MS = 5_000
@@ -82,9 +82,10 @@ export const createManagedWorkScope = ({
       // Diagnostics must never replace or delay the primary outcome.
     }
   }
-  const delay = timers === undefined ? Effect.sleep(timeoutMs) : Effect.async<void>(resume => {
-    const timer = timers.setTimeout(() => resume(Effect.void), timeoutMs)
-    return Effect.sync(() => timers.clearTimeout(timer))
+  // The production clock is the fiber's own; injected timers are foreign work.
+  const delay = timers === undefined ? Effect.sleep(timeoutMs) : foreignCallback<void>(settle => {
+    const timer = timers.setTimeout(() => settle.succeed(undefined), timeoutMs)
+    return () => timers.clearTimeout(timer)
   })
   const timedOut = delay.pipe(Effect.as(false), Effect.interruptible)
 

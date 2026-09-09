@@ -33,7 +33,10 @@ cross-feature scenarios. The implementation ledger is
   code, streams, and real resource lifecycles.
 - Effect lives inside the daemon, where concurrency, typed failure, resources,
   schedules, or streams are real. Ordinary TypeScript for plain data and pure
-  transformations — and never on the authoring surface.
+  transformations — and never on the authoring surface. A daemon owner takes a
+  scope from the one runtime and brings foreign work in through the adapter;
+  `docs/daemon-runtime-ownership.md` is the rule and `bun run check-runtime`
+  the gate.
 - React renders plain daemon-client view models and owns only ephemeral state.
 - UI styling is Tailwind v4: tokens and named text voices live in
   `packages/kit/src/design-system.css`; presentational kit components compose

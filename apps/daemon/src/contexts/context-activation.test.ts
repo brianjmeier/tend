@@ -20,12 +20,11 @@ test("one retirement closes admission and joins managed work and the loop exactl
   let stops = 0
   let teardowns = 0
   let reentered: Promise<void> | undefined
-  const tracked: Promise<void>[] = []
+  const parent = runtime.scope("hosting")
   const activation = prepareContextActivation({
-    scope: runtime.scope("hosting"),
+    scope: parent,
     contextId: "work",
     writer,
-    trackRetirement: (drain) => { tracked.push(drain) },
     prepareLoop: () => ({
       host: {
         start: () => {},
@@ -48,7 +47,7 @@ test("one retirement closes admission and joins managed work and the loop exactl
   expect(starts).toBe(1)
   expect(stops).toBe(1)
   expect(teardowns).toBe(1)
-  expect(tracked).toEqual([retirement])
+  expect(parent.activeChildren).toBe(1)
   let retired = false
   void retirement.then(() => { retired = true })
   releaseManaged()
@@ -59,6 +58,7 @@ test("one retirement closes admission and joins managed work and the loop exactl
   await retirement
   activation.start()
   expect(starts).toBe(1)
+  expect(parent.activeChildren).toBe(0)
   await runtime.dispose()
   await writer.close()
 })
@@ -67,18 +67,21 @@ test("failed start preparation disposes its candidate without running authored c
   const runtime = createDaemonRuntime()
   const parent = runtime.scope("hosting")
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: await mkdtemp(join(tmpdir(), "tend-activation-failed-")) })
-  const drains: Promise<void>[] = []
   let starts = 0
   let stops = 0
   expect(() => prepareContextActivation({
     scope: parent, contextId: "work", writer,
-    trackRetirement: drain => { drains.push(drain) },
     prepareLoop: () => ({
       host: { start: () => { starts++ }, stop: async () => { stops++ }, settled: async () => {} },
       prepareStart: () => { throw new Error("preparation refused") },
     }),
   })).toThrow("preparation refused")
-  await Promise.all(drains)
+  // The refused candidate drains on its own and detaches from its parent;
+  // nobody has to be handed the drain to see it finish.
+  expect(parent.activeChildren).toBe(1)
+  for (let attempt = 0; attempt < 50 && parent.activeChildren > 0; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 0))
+  }
   expect(starts).toBe(0)
   expect(stops).toBe(1)
   expect(parent.activeChildren).toBe(0)
@@ -91,9 +94,7 @@ test("repeated completed activations detach from their hosting parent", async ()
   const parent = runtime.scope("hosting")
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: await mkdtemp(join(tmpdir(), "tend-activation-cycles-")) })
   for (let index = 0; index < 50; index++) {
-    const activation = prepareContextActivation({
-      scope: parent, contextId: "work", writer, trackRetirement: () => {},
-    })
+    const activation = prepareContextActivation({ scope: parent, contextId: "work", writer })
     activation.install()
     await activation.retire()
   }

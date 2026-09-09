@@ -48,6 +48,10 @@ publication. EFF-04.4 and EFF-05.4 retain the final source, resource-drain and
 applicable platform acceptance gates; integrated owners alone do not close them.
 No authored API, pure data transform,
 external Pi extension or native Rust owner is converted by this decision.
+[Daemon runtime ownership](daemon-runtime-ownership.md) is the authoring rule
+for those owners — how a scope is taken, the five phases, synchronous admission,
+the foreign Promise/callback adapter, the mechanical gate and the owner
+checklist.
 
 ## 2. Modules, seams, and sources of truth
 
@@ -1022,7 +1026,8 @@ publication still stands. A partial boot follows the same rollback path, so a
 successor renamed onto either pathname is never mistaken for the failed
 daemon's file. The common runtime drains its phases in order: `services`,
 `hosting`, `sessions`, `merger`, then `writer`, preserving durable publication
-until its dependent owners have finished.
+until its dependent owners have finished
+([daemon runtime ownership](daemon-runtime-ownership.md)).
 
 On a running daemon, server stop first closes RPC admission and force-closes
 long-lived canvas connections while joining accepted RPC handlers. Hosting and

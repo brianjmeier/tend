@@ -24,10 +24,8 @@ export const prepareContextActivation = (options: {
   inbox?: Parameters<typeof makeTendHandle>[0]["inbox"]
   loadContext?: Parameters<typeof makeTendHandle>[0]["loadContext"]
   prepareLoop?: (handle: Tend, scope: DaemonScope) => { host: LoopHost; prepareStart(): () => void }
-  trackRetirement?: (drain: Promise<void>) => void
 }): ContextActivationLifetime => {
   let installed = false
-  let tracked = false
   const scope = options.scope.child()
   const managedWork = createManagedWorkScope({ scope, retirementError: retiredActivationError(options.contextId) })
   const handle = makeTendHandle({
@@ -46,23 +44,17 @@ export const prepareContextActivation = (options: {
     scope.own(() => loop?.host.stop())
     start = loop?.prepareStart()
   } catch (error) {
-    const drain = scope.close()
-    options.trackRetirement?.(drain)
+    // The parent scope joins this drain; a refused preparation leaves no
+    // custody behind for anyone to track.
+    void scope.close()
     throw error
   }
   return {
     handle,
     install: () => { installed = true },
     start: () => { if (installed && scope.accepting) start?.() },
-    retire: () => {
-      // scope.close() is memoized before any teardown can reenter retire();
-      // only the tracking hand-off must be guarded to happen once.
-      const drain = scope.close()
-      if (!tracked) {
-        tracked = true
-        options.trackRetirement?.(drain)
-      }
-      return drain
-    },
+    // scope.close() is memoized before any teardown can reenter retire(), so
+    // every caller — including a reentrant teardown — observes one drain.
+    retire: () => scope.close(),
   }
 }

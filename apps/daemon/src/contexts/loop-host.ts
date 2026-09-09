@@ -20,20 +20,13 @@
 
 import { Cause, Effect, Either, Exit } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import { foreignCallback, foreignPromise, realTimers, type Timers } from "../runtime/foreign-work"
 import { narrateCondition } from "./condition-narration"
 import { loopFailureBackoff, schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import type { StateWriter } from "../state/state-writer"
 import type { ContextProps, Tend } from "../../../../packages/tend/src/index"
 
-export type Timers = {
-  setTimeout(callback: () => void, delayMs: number): unknown
-  clearTimeout(handle: unknown): void
-}
-
-export const realTimers: Timers = {
-  setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-  clearTimeout: (handle) => clearTimeout(handle as Parameters<typeof clearTimeout>[0]),
-}
+export { realTimers, type Timers }
 
 /** The one line a recorded detail may fill. Anything composing a message
  *  that must survive `clampDetail` whole budgets against this bound. */
@@ -103,27 +96,22 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
   const narrate = (failure: string | null) =>
     narrateCondition(writer, contextId, "loop-failing", failure, () => scope.accepting)
 
-  const owned = <A>(start: () => Promise<A>): Effect.Effect<A, unknown> => Effect.async(resume => {
-    let running: Promise<A>
-    try { running = start() } catch (error) { resume(Effect.fail(error)); return }
-    void running.then(value => resume(Effect.succeed(value)), error => resume(Effect.fail(error)))
-    // Both authored work and narration retain their actual Promise on stop.
-    return Effect.promise(async () => { await running })
-  })
+  // Authored work and narration cannot be cancelled and retain their actual
+  // Promise on stop; the daemon's unclean-exit budget bounds that drain.
+  const owned = <A>(start: () => Promise<A>): Effect.Effect<A, unknown> =>
+    foreignPromise(() => start(), "settled")
 
   // This adapter owns only a foreign timer. The fiber owns sequencing,
   // cancellation and recovery; no pending-timer registry stands beside it.
-  const wait = (delayMs: number): Effect.Effect<void, unknown> => Effect.async(resume => {
-    try {
-      const timer = timers.setTimeout(() => {
-        if (!scope.accepting) return
-        nextTurn()
-        resume(Effect.void)
-      }, delayMs)
-      schedulerBackoff.reset()
-      turn.resolve()
-      return Effect.sync(() => timers.clearTimeout(timer))
-    } catch (error) { resume(Effect.fail(error)) }
+  const wait = (delayMs: number): Effect.Effect<void, unknown> => foreignCallback<void>(settle => {
+    const timer = timers.setTimeout(() => {
+      if (!scope.accepting) return
+      nextTurn()
+      settle.succeed(undefined)
+    }, delayMs)
+    schedulerBackoff.reset()
+    turn.resolve()
+    return () => timers.clearTimeout(timer)
   })
   // A throwing scheduler is narrated and retried on capped backoff, one
   // frame per attempt rather than a growing chain of recoveries.
