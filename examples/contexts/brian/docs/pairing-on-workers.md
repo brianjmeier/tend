@@ -88,8 +88,8 @@ tool, the PR lanes. A Worker with no workspace yet simply has no Files.
   refuse through the helper, and completion is decided per root — off with
   the owner's reason, off with `UNPROVEN_PROCESS_GROUP` on Linux, on only
   where every proof stands. The helpers are Brian's copy in
-  `contexts/pairing/file-authoring/` (in step with `examples/file-authoring`),
-  reached from `lib` through a `lib/file-authoring` link, and the shapes moved
+  `lib/file-authoring/` (in step with `examples/file-authoring`),
+  stored as real files shared by both contexts, and the shapes moved
   to `lib/pairing-types.ts` (`contexts/pairing/types.ts` re-exports them):
   `lib` may not import `../` — the examples type-check walks each context's
   `lib` link as its own path.
@@ -147,9 +147,9 @@ tool, the PR lanes. A Worker with no workspace yet simply has no Files.
 
 1. Land Tend PRs in this order: #51 (view sheet), #52 (harness), the pairing
    desk redesign (example), then slice A (Linux) for Work.
-2. Port, in this order: `contexts/pairing/file-authoring/rooted-read.ts` and
-   `typescript-completion.ts` (the updated helpers), the `lib/file-authoring`
-   link, `lib/pairing-types.ts` (with `contexts/pairing/types.ts` as its
+2. Port, in this order: the real `lib/file-authoring/` directory with all three
+   helpers (`rooted-read.ts`, `file-reference.ts`, `typescript-completion.ts`),
+   replacing any prior symlink, then `lib/pairing-types.ts` (with `contexts/pairing/types.ts` as its
    re-export and the `contexts/pairing/lib` link), `lib/pairing-backend.ts`,
    `lib/pairing-desk.tsx`, then `lib/workflow-profile.ts` and
    `lib/profile-workers.ts`.

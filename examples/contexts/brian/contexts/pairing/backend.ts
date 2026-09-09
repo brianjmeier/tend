@@ -1,6 +1,6 @@
 import type { ActionProps, ContextProps, Tend } from 'tend'
 import { createPairingBackend as createSharedBackend, type PairingRoot, type RevealInput } from './lib/pairing-backend'
-import type { TypeScriptConfiguration } from './file-authoring/typescript-completion'
+import type { TypeScriptConfiguration } from './lib/file-authoring/typescript-completion'
 import type { FilesListInput, FilesReadInput, FilesSaveInput, FilesCompleteInput, PairingDraw, PairingCard } from './types'
 
 export type { RevealInput } from './lib/pairing-backend'

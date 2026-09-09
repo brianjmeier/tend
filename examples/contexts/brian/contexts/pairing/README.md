@@ -18,8 +18,8 @@ each Worker's own recorded checkout, on that Worker's machine.
 
 Files are revision-checked on save, with an 8 KiB edit limit. The root paths,
 Pi arguments and language-server paths are explicit in `tend.context.ts`. The
-context owns its copied `file-authoring/` helpers (in step with Tend's
-`examples/file-authoring`, verified on Darwin arm64 and Linux x64; `lib`
-reaches them through its `file-authoring` link) and does not import the Tend
-application source. `types.ts` re-exports the shared shapes from
+context uses Brian's copied `lib/file-authoring/` helpers, shared with Workers
+(in step with Tend's `examples/file-authoring`, verified on Darwin arm64 and
+Linux x64). The helpers live under the shared `lib/` directory so collection
+never routes back into a context. They do not import Tend application source. `types.ts` re-exports the shared shapes from
 `lib/pairing-types.ts`. A normal Brian setup bootstrap links this directory.
