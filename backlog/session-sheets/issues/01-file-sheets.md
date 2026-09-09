@@ -37,6 +37,25 @@ The user or agent opens a read-only file from the session’s machine beside the
 - [ ] Keep the board visible while the agent shows code and asks for the human’s feedback; demonstrate reference continuity between board, file and chat.
 - [ ] Accompany the file primitive with agent guidance developed and exercised under SS-05.
 
+
+## Superseded in part by the desk redesign (2026-09-09)
+
+Brian's review on 2026-09-09 changed three of the criteria above. The behaviour now agreed is in
+[the Worker desk design record](../../desk/design.html) and its tickets in [backlog/desk](../../desk/spec.md);
+[DK-03](../../desk/issues/03-file-surface.md) owns the file surface. Specifically:
+
+- **"Ask and Edit send the intended selection as context"** — there is no Ask/Edit toggle. Selecting
+  text raises a bubble at the selection which attaches the range; the sentence typed is the intent.
+- **"neither action implicitly writes a file"** — the guarantee stands, but it is no longer carried by
+  a button, so it needs a proof other than "the UI has two buttons".
+- **"Define and demonstrate Copy link and Open in editor"** — Open in editor is removed ("a free feature
+  that came out of nowhere"); Copy link is deferred to the bubble's overflow.
+
+Also: this ticket is scoped read-only, which is why its surface reads as a viewer. Brian now expects
+click-and-type with LSP as the baseline, which is [SS-04](04-human-code-contributions.md). Shipping
+SS-01 alone would ship the surface he rejected — either this ticket absorbs direct editing, or SS-04
+lands with it.
+
 ## Open questions / prerequisites
 
 Show in the active session beside the board without stealing focus/selection;
@@ -72,3 +91,7 @@ access to the artifact during implementation.
 2026-09-05 — Brian’s pairing motivation adds board coexistence, two-way
 engineering discussion and accompanying agent skills as delivery requirements;
 the visual artifact does not override those outcomes.
+
+2026-09-09 — Desk redesign round. Three acceptance criteria above are superseded; see the section
+added before "Open questions". The file surface, the selection bubble and the agent's cue now live in
+[DK-03](../../desk/issues/03-file-surface.md).

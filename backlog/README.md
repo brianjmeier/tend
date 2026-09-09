@@ -135,6 +135,25 @@ Fable 5.1 High builds the frontend, with Opus 5 High availability fallback.
 | [SS-04 — Write code and discuss it through the board](session-sheets/issues/04-human-code-contributions.md) | task | ready-for-agent |
 | [SS-05 — Teach and verify visual pairing through agent skills](session-sheets/issues/05-visual-pairing-skills.md) | task | needs-triage |
 
+## The Worker desk
+
+[Feature context](desk/spec.md) · [**Design record and build input**](desk/design.html)
+
+The desk is peer regions you size and tuck, not four fixed panes behind a preset switcher. A file
+opens without a board; the file is an editor whose selection raises a bubble; the agent's cue is a
+mark in the file; and opening a Worker is pairing with it. Governed by
+[visual pairing](session-sheets/motivation.md); the design record is self-contained and carries every
+artboard.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [DK-01 — Size and tuck the desk's regions; retire the layout presets](desk/issues/01-peer-regions.md) | task | ready-for-agent |
+| [DK-02 — Open a file with no board, and give every region a door](desk/issues/02-open-a-region.md) | task | ready-for-agent |
+| [DK-03 — The file is an editor: a selection bubble, and the agent's cue as a mark](desk/issues/03-file-surface.md) | task | ready-for-agent |
+| [DK-04 — Pin a code range by dragging it onto the board](desk/issues/04-pin-is-a-drag.md) | task | ready-for-agent |
+| [DK-05 — One destination from the Worker row, and the stage methods it deletes](desk/issues/05-one-destination.md) | task | ready-for-agent |
+| [DK-06 — The desk on iPad, both orientations](desk/issues/06-ipad.md) | task | needs-info |
+
 ## Whiteboard
 
 [Feature context](whiteboard/spec.md)
