@@ -10,7 +10,7 @@ import "../../renderer/test-support/test-dom"
 import { overrideWindowDimensions, setScreenWidth } from "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import {
   BoardTabs,
@@ -425,6 +425,35 @@ describe("confirm", () => {
   })
 })
 
+describe("a linked card (TDA-14, ledger 185)", () => {
+  test("a live card with an opener is a link: Enter opens it and it carries the ↗", () => {
+    let opened = 0
+    const view = render(<LinkedCard title="rank by project" name="rank worker" state="working" word="working" age="14m" onOpen={() => opened++} />)
+    const card = view.getByRole("link", { name: "Open rank worker" })
+    expect(card.querySelector("svg.lucide-external-link")).not.toBeNull()
+    fireEvent.keyDown(card, { key: "Enter" })
+    fireEvent.click(card)
+    expect(opened).toBe(2)
+  })
+
+  test("a gone card still says what it was — its title, its name and `gone` — and is no door: no ↗, no click, the whole identity in its tooltip", () => {
+    let opened = 0
+    const view = render(<LinkedCard title="first reviewer" name="review worker" state="gone" word="" age="3d" onOpen={() => opened++} />)
+    const card = view.getByTitle("review worker · gone")
+    expect(card.hasAttribute("data-gone")).toBe(true)
+    expect(card.getAttribute("role")).toBeNull()
+    expect(card.textContent).toContain("first reviewer")
+    expect(card.textContent).toContain("review worker")
+    expect(card.textContent).toContain("gone · 3d")
+    expect(card.querySelector("svg.lucide-external-link")).toBeNull()
+    fireEvent.click(card)
+    expect(opened).toBe(0)
+    /* Without a name of its own the title is the identity. */
+    view.rerender(<LinkedCard title="first reviewer" state="gone" word="gone" age="3d" />)
+    expect(view.getByTitle("first reviewer · gone")).toBeDefined()
+  })
+})
+
 describe("rows at the drawn pane width (slice 4 fixes)", () => {
   test("a PR line's fold chip sits after the title, outside the facts line (ledger 144)", () => {
     const view = render(
@@ -775,5 +804,145 @@ describe("the boards island's ⋯ (ledger 272)", () => {
     const held = view.container.querySelector("[data-boards-more]") as HTMLElement
     expect(held.className).not.toContain("hidden")
     expect(view.getByRole("button", { name: "Board menu · diagram-proof" }).getAttribute("aria-pressed")).toBe("true")
+  })
+})
+
+describe("the overlays' focus contract (UX-07, ledger 15): in on open, Tab kept inside, back to the opener on close", () => {
+  afterEach(() => setScreenWidth(1440))
+
+  /** A button standing in for whatever hung the overlay, with focus on it. */
+  const opener = () => {
+    const button = document.createElement("button")
+    button.textContent = "⋯"
+    document.body.append(button)
+    button.focus()
+    return button
+  }
+
+  test("a menu announces its name, focuses its first row, wraps Tab both ways, and hands focus back when it closes", async () => {
+    const more = opener()
+    try {
+      const view = render(<Menu label="Extract Sprint" items={[{ label: "Rename", disabled: true }, { label: "Move…" }, { label: "Kill", danger: true }]} />)
+      const menu = view.getByRole("menu", { name: "Extract Sprint" })
+      const move = view.getByRole("menuitem", { name: "Move…" })
+      const kill = view.getByRole("menuitem", { name: "Kill" })
+      /* The disabled first row is skipped: focus lands on the first row a press can take. */
+      await waitFor(() => expect(document.activeElement).toBe(move))
+      /* Tab off the last row comes round to the first; ⇧Tab off the first goes to the last. */
+      kill.focus()
+      expect(fireEvent.keyDown(kill, { key: "Tab" })).toBe(false)
+      expect(document.activeElement).toBe(move)
+      expect(fireEvent.keyDown(move, { key: "Tab", shiftKey: true })).toBe(false)
+      expect(document.activeElement).toBe(kill)
+      view.unmount()
+      expect(document.activeElement).toBe(more)
+    } finally {
+      more.remove()
+    }
+  })
+
+  test("a menu's title names it when no label does; a menu drawn at rest (autoFocus false) neither takes nor returns focus", () => {
+    const more = opener()
+    try {
+      const view = render(<Menu title={{ label: "Workers" }} autoFocus={false} items={[{ label: "Rename" }]} />)
+      expect(view.getByRole("menu", { name: "Workers" })).toBeDefined()
+      expect(document.activeElement).toBe(more)
+      more.blur()
+      view.unmount()
+      expect(document.activeElement).not.toBe(more)
+    } finally {
+      more.remove()
+    }
+  })
+
+  test("a verb that moved focus into what it opened keeps it: the closing menu never takes focus back from a living field", async () => {
+    const more = opener()
+    const field = document.createElement("input")
+    document.body.append(field)
+    try {
+      const view = render(<Menu items={[{ label: "Rename", onSelect: () => field.focus() }]} />)
+      await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("menuitem"))
+      fireEvent.click(view.getByRole("menuitem", { name: "Rename" }))
+      expect(document.activeElement).toBe(field)
+      view.unmount()
+      expect(document.activeElement).toBe(field)
+    } finally {
+      more.remove()
+      field.remove()
+    }
+  })
+
+  test("the phone's sheet speaks the same contract: named, focused on its first row, Tab inside, focus back", async () => {
+    setScreenWidth(390)
+    const more = opener()
+    try {
+      const view = render(<Menu title={{ label: "Extract Sprint", fact: "dev-brian" }} items={[{ label: "Rename" }, { label: "Archive" }]} />)
+      const sheet = document.querySelector("[data-menu-sheet]") as HTMLElement
+      expect(sheet.getAttribute("aria-label")).toBe("Extract Sprint")
+      const rename = view.getByRole("menuitem", { name: "Rename" })
+      const archive = view.getByRole("menuitem", { name: "Archive" })
+      await waitFor(() => expect(document.activeElement).toBe(rename))
+      archive.focus()
+      fireEvent.keyDown(archive, { key: "Tab" })
+      expect(document.activeElement).toBe(rename)
+      view.unmount()
+      expect(document.activeElement).toBe(more)
+    } finally {
+      more.remove()
+    }
+  })
+
+  test("⌘K: the field takes focus, Tab stays in the dialog, and focus returns to what opened it", async () => {
+    const jump = opener()
+    try {
+      const view = render(<Palette size="shell" query="" sections={[{ label: "Actions", rows: [{ icon: "split", label: "Split right" }] }]} />)
+      const field = view.getByRole("combobox", { name: "Jump to" })
+      await waitFor(() => expect(document.activeElement).toBe(field))
+      /* The rows are options, not stops: Tab has nowhere else to go and stays put. */
+      expect(fireEvent.keyDown(field, { key: "Tab" })).toBe(false)
+      expect(document.activeElement).toBe(field)
+      view.unmount()
+      expect(document.activeElement).toBe(jump)
+    } finally {
+      jump.remove()
+    }
+  })
+
+  test("the phone's search is modal and Tab cycles its field and Cancel", async () => {
+    setScreenWidth(390)
+    const view = render(<Palette size="phone" query="" sections={[]} onCancel={() => {}} />)
+    const dialog = view.getByRole("dialog", { name: "Jump to" })
+    expect(dialog.getAttribute("aria-modal")).toBe("true")
+    const field = view.getByRole("combobox", { name: "Jump to" })
+    const cancel = view.getByRole("button", { name: "Cancel" })
+    await waitFor(() => expect(document.activeElement).toBe(field))
+    fireEvent.keyDown(field, { key: "Tab", shiftKey: true })
+    expect(document.activeElement).toBe(cancel)
+    fireEvent.keyDown(cancel, { key: "Tab" })
+    expect(document.activeElement).toBe(field)
+  })
+
+  test("a confirm lands on Cancel, keeps Tab between its two presses, and returns focus to the invoker", async () => {
+    const kill = opener()
+    try {
+      const view = render(
+        <Confirm title="Kill Extract?" verb="Kill" onConfirm={() => {}} onCancel={() => {}}>
+          The clone is kept.
+        </Confirm>,
+      )
+      const dialog = view.getByRole("alertdialog", { name: "Kill Extract?" })
+      const cancel = view.getByRole("button", { name: "Cancel" })
+      const verb = view.getByRole("button", { name: "Kill" })
+      await waitFor(() => expect(document.activeElement).toBe(cancel))
+      fireEvent.keyDown(verb, { key: "Tab" })
+      expect(document.activeElement).toBe(cancel)
+      fireEvent.keyDown(cancel, { key: "Tab", shiftKey: true })
+      expect(document.activeElement).toBe(verb)
+      expect(dialog.getAttribute("aria-modal")).toBe("true")
+      view.unmount()
+      expect(document.activeElement).toBe(kill)
+    } finally {
+      kill.remove()
+    }
   })
 })

@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from "react"
 
 import type { TendClientPort } from "../../../protocol/src/client"
 import type { TendAppearance } from "./appearance"
-import { reducedMotionIsRequested } from "../shell/a11y"
+import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import { Banner, cx } from "../../../kit/src/index"
 import { Wait } from "../../../kit/src/loader"
 import { S2_DARK, S2_LIGHT } from "../../../kit/src/tokens"

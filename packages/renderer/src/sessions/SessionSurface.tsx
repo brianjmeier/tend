@@ -696,7 +696,7 @@ function Connected({
           ? {
               menu: (
                 <div ref={floating}>
-                  <Menu items={childMenuItems(child)} />
+                  <Menu label={child.name} items={childMenuItems(child)} />
                 </div>
               ),
             }
@@ -993,7 +993,7 @@ function Connected({
               />
             }
             float={float}
-            more={popover === "more" ? <div ref={floating}><Menu items={moreItems} width={260} /></div> : undefined}
+            more={popover === "more" ? <div ref={floating}><Menu label="More" items={moreItems} width={260} /></div> : undefined}
             modelOpen={popover === "model"}
             levelOpen={popover === "level"}
             onSend={() => send("send")}

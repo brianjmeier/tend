@@ -1013,18 +1013,39 @@ export function LinkedCard({
   readonly className?: string
   readonly onOpen?: () => void
 }) {
+  /* A gone link still says what it was (TDA-14): its title and name stand,
+     the word is `gone`, and the card is no door (ledger 185 a) — no ↗, no
+     click. A live card with an opener is a link, reachable by keyboard. */
+  const gone = state === "gone"
+  const door = !gone && onOpen !== undefined
+  const what = name ?? title
   return (
     <div
+      role={door ? "link" : undefined}
+      tabIndex={door ? 0 : undefined}
+      aria-label={door ? `Open ${what}` : undefined}
+      title={gone ? `${what} · gone` : undefined}
+      data-gone={gone ? "" : undefined}
       className={cx(
         "relative rounded-card border-[1.5px] bg-surface px-[10px] py-2",
         ring
           ? "border-accent shadow-[0_0_0_3px_var(--color-accent-wash)]"
           : "border-ink",
-        state === "gone" && "opacity-55",
+        gone && "opacity-55",
+        door && cx("cursor-pointer", FOCUS_RING),
         className,
       )}
       style={{ width }}
-      onClick={onOpen}
+      onClick={door ? onOpen : undefined}
+      onKeyDown={
+        door
+          ? (event) => {
+              if (event.key !== "Enter" && event.key !== " ") return
+              event.preventDefault()
+              onOpen()
+            }
+          : undefined
+      }
     >
       {presence === undefined ? null : (
         <span className="absolute -right-[6px] -top-[14px]">{presence}</span>
@@ -1033,11 +1054,11 @@ export function LinkedCard({
       {name === undefined ? null : <div className="text-meta text-muted">{name}</div>}
       <div className="mt-[3px] flex items-center gap-[6px] text-meta text-muted">
         <StateDot state={state} size={6} />
-        {word} · {age}
+        {gone ? "gone" : word} · {age}
         <span className="flex-1" />
         {/* A gone card is no door — its click only selects — so it wears no
             open glyph (ledger 185 a). */}
-        {state === "gone" ? null : (
+        {gone ? null : (
           <span className="text-faint">
             <Icon name="external" size={11} />
           </span>

@@ -7,7 +7,9 @@
  * (its `setStatus`, the one sanctioned sentence on a glance) — and never
  * a count or a sentence of ours. A link whose session has left the
  * snapshot prints the last name the canvas saw for it, greyed, and the
- * word `gone`; the link itself stands until a hand unlinks it (Q27a).
+ * word `gone`; the link itself stands until a hand unlinks it (Q27a). A
+ * name never seen is no name at all — never the join key (h11, TDA-14):
+ * the drawing's own text says what the link was.
  *
  * The print must stay inside the geometry the author drew, so a line is
  * cut to the width it has, with an ellipsis — mono at the glance's size
@@ -38,7 +40,8 @@ export type GlanceTone = "running" | "needs-you" | "settled" | "resting" | "gone
 
 export type Glance = {
   readonly tone: GlanceTone
-  /** The session's display name (or id), for the label and the tooltip. */
+  /** The session's display name (or id), for the label and the tooltip —
+   *  empty for a gone session whose name was never seen. */
   readonly name: string
   /** The line inside a box: the state word and the hand line. */
   readonly line: string
@@ -52,15 +55,16 @@ export type Glance = {
 }
 
 /** A session's glance — or, for a session the snapshot no longer holds,
- *  the last name seen for it (the id when never seen) and `gone`. */
+ *  the last name seen for it (no name when never seen) and `gone`. */
 export const glanceOf = (
   sessionId: string,
   session: TendBoardSession | undefined,
   lastKnownName: string | undefined,
 ): Glance => {
   if (session === undefined) {
-    const name = lastKnownName !== undefined && lastKnownName.length > 0 ? lastKnownName : sessionId
-    return { tone: "gone", name, line: `${name} · gone`, beneath: `${name} · gone`, word: "gone", gone: true }
+    const name = lastKnownName ?? ""
+    const said = name.length === 0 ? "gone" : `${name} · gone`
+    return { tone: "gone", name, line: said, beneath: said, word: "gone", gone: true }
   }
   const name = session.displayName.length > 0 ? session.displayName : session.id
   const word = sessionStateWord(session)

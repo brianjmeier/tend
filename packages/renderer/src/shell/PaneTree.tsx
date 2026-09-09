@@ -148,7 +148,7 @@ function Pane({
       )}
       {menuOpen ? (
         <div className="absolute right-2 top-10 z-[3]" data-pane-menu="">
-          <Menu items={h.paneMenu(path)} width={220} />
+          <Menu label="Pane" items={h.paneMenu(path)} width={220} />
         </div>
       ) : null}
       {tile.tabs.map((tabId) => (

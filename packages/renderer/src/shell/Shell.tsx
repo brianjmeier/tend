@@ -494,20 +494,6 @@ export function Shell({
   } | null>(null)
   /* The resting stage's 'Open a context ⌄' (TDA-04): the existing contexts. */
   const [openMenu, setOpenMenu] = useState(false)
-  const openTrigger = useRef<HTMLButtonElement | null>(null)
-  /* Focus follows the menu: its first item when it opens; the trigger back
-     when it closes with focus dropped (Esc, an outside press) — never when
-     a pick moved focus into the page it opened. */
-  const openMenuWas = useRef(false)
-  useEffect(() => {
-    if (openMenu) {
-      floating.current?.querySelector<HTMLElement>("[role='menuitem']")?.focus()
-    } else if (openMenuWas.current) {
-      const trigger = openTrigger.current
-      if (trigger !== null && (document.activeElement === null || document.activeElement === document.body)) trigger.focus()
-    }
-    openMenuWas.current = openMenu
-  }, [openMenu])
   /* An inbox row held under a finger (g-q4 a): its verbs as a sheet. */
   const [inboxMenu, setInboxMenu] = useState<{ readonly item: TendInboxItem; readonly at: { readonly x: number; readonly y: number } } | null>(null)
   /* The section Settings opens on (the sidebar's machines press; ⌘K's
@@ -1766,7 +1752,6 @@ export function Shell({
                     </Press>
                   ) : (
                     <button
-                      ref={openTrigger}
                       type="button"
                       data-menu-trigger=""
                       aria-haspopup="menu"
@@ -1788,6 +1773,7 @@ export function Shell({
                   {openMenu ? (
                     <div ref={floating} className="absolute left-0 top-full z-[var(--z-menu)] mt-0.5" onKeyDown={stepMenuFocus}>
                       <Menu
+                        label="Open a context"
                         items={contexts.map((context) => ({
                           label: context.title,
                           fact: String(context.sessions.length),

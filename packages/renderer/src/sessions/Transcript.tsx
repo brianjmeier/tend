@@ -9,7 +9,7 @@
 
 import { memo, useEffect, useRef, useState, type ReactNode } from "react"
 
-import { reducedMotionIsRequested } from "../shell/a11y"
+import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import { splitBoardDelta } from "../boards/board-delta"
 import { Markdown } from "../chat/chat-markdown"
 import type { PendingRequest } from "../chat/chat-protocol"

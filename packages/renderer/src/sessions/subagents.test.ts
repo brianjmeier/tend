@@ -50,6 +50,22 @@ describe("a session's background workers off the roster", () => {
     ])
   })
 
+  test("a live child the snapshot no longer holds prints the goal it had and `gone`; a returned one keeps its word (TDA-14)", () => {
+    const left = {
+      workers: [
+        { slot: "s-review", sessionId: "c9", supervisor: "p", goal: "first reviewer", state: "running", createdAt: "2026-09-03T11:00:00Z" },
+        { slot: "s-spike", sessionId: "c3", supervisor: "p", goal: "the SIGTERM spike", state: "returned", createdAt: "2026-09-03T08:00:00Z", outcome: { at: "2026-09-03T09:00:00Z", summary: "went green" } },
+      ],
+    }
+    const rows = childrenOf(presentWorkers({ draw: left, sessions: [] }), "p", new Map(), NOW)
+    expect(rows.map((row) => [row.name, row.state, row.word, row.sessionId])).toEqual([
+      ["first reviewer", "gone", "gone", "c9"],
+      ["the SIGTERM spike", "returned", "returned", "c3"],
+    ])
+    /* Nothing of the join key reaches the printed facts. */
+    expect(rows[0]?.name).not.toContain("c9")
+  })
+
   test("a draw that is not the roster yields nothing", () => {
     expect(childrenOf(undefined, "p", new Map(), NOW)).toEqual([])
     expect(childrenOf({}, "p", new Map(), NOW)).toEqual([])

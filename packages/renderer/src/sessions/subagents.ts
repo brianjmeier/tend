@@ -53,7 +53,11 @@ export const childrenOf = (
         const session = related.sessionId === null ? undefined : sessions.get(related.sessionId)
         if (session?.parentId !== undefined && session.parentId !== parentSessionId) return []
         if (related.sessionId !== null) placed.add(related.sessionId)
-        const state = related.state === "working" && session !== undefined ? sessionState(session) : related.state
+        /* A named child the snapshot no longer holds has left while the
+           author still calls it live: it prints the title it had and
+           `gone` (TDA-14), never the author's stale state word. */
+        const left = related.sessionId !== null && session === undefined && related.live
+        const state: LifeState = left ? "gone" : related.state === "working" && session !== undefined ? sessionState(session) : related.state
         const named = session !== undefined && session.displayName.length > 0 ? goalOfName(session.displayName) : related.title
         const hand = session?.conversation?.statusLine
         const model = session?.conversation?.model ?? related.model

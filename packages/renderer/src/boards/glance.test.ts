@@ -1,7 +1,7 @@
 /**
  * The glance as pure logic: the session's own words and nothing else; a
- * gone session prints the last name seen (or its id) and `gone`; a line is
- * cut to the width it has.
+ * gone session prints the last name seen and `gone` — never its id; a line
+ * is cut to the width it has.
  */
 
 import { describe, expect, test } from "bun:test"
@@ -48,7 +48,7 @@ describe("the glance", () => {
     expect(JSON.stringify(glanceOf("sess-w1", session("running"), undefined))).not.toMatch(/mail/)
   })
 
-  test("a gone session prints the last name seen, else its id, and `gone`", () => {
+  test("a gone session prints the last name seen and `gone`; never seen, the word alone — not the join key (TDA-14)", () => {
     expect(glanceOf("sess-r9", undefined, "first reviewer")).toEqual({
       tone: "gone",
       name: "first reviewer",
@@ -57,7 +57,11 @@ describe("the glance", () => {
       word: "gone",
       gone: true,
     })
-    expect(glanceOf("sess-r9", undefined, undefined).line).toBe("sess-r9 · gone")
+    const unseen = glanceOf("sess-r9", undefined, undefined)
+    expect(unseen.name).toBe("")
+    expect(unseen.line).toBe("gone")
+    expect(unseen.beneath).toBe("gone")
+    expect(JSON.stringify(unseen)).not.toContain("sess-r9")
   })
 
   test("a line is cut to its width with an ellipsis", () => {

@@ -9,12 +9,16 @@ import { createPortal } from "react-dom"
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 
 import { cx } from "./cx"
+import { useOverlayFocus } from "./use-dismiss"
 import { Icon, type IconName } from "./icons"
 import { Loader } from "./loader"
 import { FOCUS_RING, Kbd, Press, StateDot, type DotState } from "./primitives"
 import { useScreen } from "./screen"
 
 /* ——— menu ——— */
+
+/** Where a menu's focus lands as it opens: its first enabled row. */
+const MENU_ITEM = "[role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio']"
 
 export type MenuItem = {
   readonly label: string
@@ -252,8 +256,12 @@ const SHEET_ROW = "flex h-12 w-full cursor-pointer items-center gap-3 border-0 b
  *  context ⋯ becomes a sheet-style menu'): a scrim, the handle, an optional
  *  header (icon · title · fact), 48px rows; a choice row opens its options
  *  in place. The scrim is outside whatever hangs it (use-dismiss). */
-function MenuSheet({ items, title }: { readonly items: readonly MenuItem[]; readonly title?: MenuTitle }) {
+function MenuSheet({ items, title, label, autoFocus }: { readonly items: readonly MenuItem[]; readonly title?: MenuTitle; readonly label?: string; readonly autoFocus: boolean }) {
   const [choosing, setChoosing] = useState<MenuItem | null>(null)
+  /* The sheet speaks the overlay contract (use-dismiss): focus in on its
+     first row, Tab kept inside, focus back to what opened it. */
+  const root = useRef<HTMLDivElement | null>(null)
+  const onKeyDown = useOverlayFocus(root, { into: MENU_ITEM, enabled: autoFocus })
   /* The one row whose options stand open, narrowed off the state so the
      options branch below never has to assert them back. */
   const chooser = choosing === null || choosing.choice === undefined ? null : { label: choosing.label, choice: choosing.choice }
@@ -261,8 +269,11 @@ function MenuSheet({ items, title }: { readonly items: readonly MenuItem[]; read
     <>
       <div data-scrim="" aria-hidden="true" className="fixed inset-0 z-[var(--z-menu)] bg-scrim" />
       <div
+        ref={root}
         role="menu"
+        aria-label={label ?? title?.label}
         data-menu-sheet=""
+        onKeyDown={onKeyDown}
         /* Never taller than the screen less a band of scrim: past that the
            rows scroll under the handle (ledger 285 #29). */
         className="fixed inset-x-0 bottom-0 z-[calc(var(--z-menu)+1)] max-h-[calc(100dvh-56px)] overflow-y-auto rounded-t-[16px] bg-surface pb-[calc(24px+env(safe-area-inset-bottom))] pt-[6px] shadow-pop"
@@ -346,6 +357,8 @@ export function Menu({
   active,
   width = 200,
   title,
+  label,
+  autoFocus = true,
   className,
 }: {
   readonly items: readonly MenuItem[]
@@ -354,6 +367,14 @@ export function Menu({
   readonly width?: number
   /** The phone's sheet header (icon · name · machine). */
   readonly title?: MenuTitle
+  /** What the menu is about, for assistive tech — the sheet's title word
+   *  when there is one; a menu with neither announces as a bare menu. */
+  readonly label?: string
+  /** The overlay contract (use-dismiss): the menu takes focus on its first
+   *  row as it opens, keeps Tab inside, and hands focus back to whatever
+   *  opened it when it closes. False draws a menu at rest (the design
+   *  sheet) that neither takes nor returns focus. */
+  readonly autoFocus?: boolean
   readonly className?: string
 }) {
   /* The one open submenu, by its row's label. */
@@ -363,14 +384,20 @@ export function Menu({
   /* Wherever the shell hung it, the menu stays in view (ledger 270). */
   const root = useRef<HTMLDivElement | null>(null)
   const inView = useInView(root)
+  const onKeyDown = useOverlayFocus(root, { into: MENU_ITEM, enabled: autoFocus && !phone })
   /* A bottom sheet is `fixed`; inside a transformed ancestor (the strip's
      centred toolbar) `fixed` resolves against that box and the sheet paints
      under the strip — so the sheet leaves for the body (ledger 283). */
-  if (phone) return typeof document === "undefined" ? <MenuSheet items={items} title={title} /> : createPortal(<MenuSheet items={items} title={title} />, document.body)
+  if (phone) {
+    const sheet = <MenuSheet items={items} title={title} label={label} autoFocus={autoFocus} />
+    return typeof document === "undefined" ? sheet : createPortal(sheet, document.body)
+  }
   return (
     <div
       ref={root}
       role="menu"
+      aria-label={label ?? title?.label}
+      onKeyDown={onKeyDown}
       className={cx("rounded-menu bg-surface p-1 shadow-pop", className)}
       style={{ width, ...inView.style }}
       data-menu-shift={inView.mark}
@@ -532,10 +559,15 @@ export function Palette({
   const filled = sections.filter((section) => section.rows.length > 0)
   const shell = size === "shell"
   const listId = useId()
+  /* The overlay contract (use-dismiss): the field takes focus, Tab stays
+     inside, focus returns to what opened ⌘K. The page-2 sheet's palette
+     (size sheet) is drawn at rest and takes none. */
+  const root = useRef<HTMLDivElement | null>(null)
+  const trap = useOverlayFocus(root, { into: "input", enabled: size !== "sheet" })
   const activeId = filled.flatMap((section) => section.rows).find((row) => row.selected)?.id
   if (size === "phone") {
     return (
-      <div role="dialog" aria-label="Jump to" className={cx("flex h-full flex-col bg-paper", className)}>
+      <div ref={root} role="dialog" aria-modal="true" aria-label="Jump to" className={cx("flex h-full flex-col bg-paper", className)} onKeyDown={trap}>
         <div className="flex h-[calc(56px+env(safe-area-inset-top))] flex-none items-center gap-2 pl-4 pr-3 pt-[env(safe-area-inset-top)]">
           <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-[10px] border border-line-strong bg-surface px-3 text-[15px] text-ink">
             <span className="text-muted">
@@ -581,10 +613,12 @@ export function Palette({
   }
   return (
     <div
+      ref={root}
       role="dialog"
       aria-label="Jump to"
       className={cx("overflow-hidden rounded-palette bg-surface shadow-pop", className)}
       style={{ width }}
+      onKeyDown={trap}
     >
       <div
         className={cx(
@@ -720,18 +754,14 @@ export function Confirm({
   readonly onConfirm: () => void
   readonly onCancel: () => void
 }) {
-  /* Focus lands on Cancel and returns to the invoker; Esc cancels (h3: Esc
-     closes a dialog first). */
-  const cancel = useRef<HTMLButtonElement | null>(null)
-  useEffect(() => {
-    const invoker = document.activeElement
-    cancel.current?.focus()
-    return () => {
-      if (invoker instanceof HTMLElement) invoker.focus()
-    }
-  }, [])
+  /* The overlay contract (use-dismiss): focus lands on Cancel, Tab stays
+     between the two presses, focus returns to the invoker; Esc cancels
+     (h3: Esc closes a dialog first). */
+  const root = useRef<HTMLDivElement | null>(null)
+  const trap = useOverlayFocus(root, { into: "button" })
   return (
     <div
+      ref={root}
       className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-scrim"
       onClick={onCancel}
       onKeyDown={(event) => {
@@ -739,7 +769,9 @@ export function Confirm({
           event.preventDefault()
           event.stopPropagation()
           onCancel()
+          return
         }
+        trap(event)
       }}
     >
       <div
@@ -754,7 +786,7 @@ export function Confirm({
           <div className="mt-1 text-ui text-muted">{children}</div>
         )}
         <div className="mt-4 flex justify-end gap-2">
-          <Press ref={cancel} kind="quiet" onClick={onCancel}>
+          <Press kind="quiet" onClick={onCancel}>
             Cancel
           </Press>
           <Press kind={danger ? "danger" : "primary"} onClick={onConfirm}>

@@ -468,6 +468,7 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
         <Sec title="Menus & palette">
           <Line gap={24}>
             <Menu
+              autoFocus={false}
               active={0}
               items={[
                 { label: "Rename", kbd: "R" },
@@ -562,6 +563,7 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
         <Sec title="Menu switch and choice rows (page 5 G20) — a menu row is a verb: a switch toggles in place, a choice opens its submenu; both keep the menu open">
           <Line gap={24}>
             <Menu
+              autoFocus={false}
               width={236}
               items={[
                 { label: "Default model", fact: "Kimi K3 · xhigh" },

@@ -34,7 +34,7 @@ import {
   type ReactNode,
 } from "react"
 
-import { reducedMotionIsRequested } from "../shell/a11y"
+import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import { useResolvedAppearance, type NativeAppearancePort } from "../platform/appearance"
 import {
   applyCardOrder,

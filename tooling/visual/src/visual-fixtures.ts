@@ -872,6 +872,52 @@ const s2SubagentContexts: readonly TendBoardContext[] = s2Contexts.map((entry) =
       },
 )
 
+/* TDA-14: links whose session has left. The roster still calls 'first
+   reviewer' running but the snapshot no longer holds c-review, and the
+   sheet has a card linked to it: the child card prints the goal it had and
+   `gone`; the board's card prints its own text and `gone`, no name line,
+   no ↗ — never the join key. */
+const goneLinkContexts: readonly TendBoardContext[] = s2SubagentContexts.map((entry) => {
+  if (entry.id !== "workers") return entry
+  const draw = entry.draw as { readonly workers: readonly unknown[] }
+  const reviewer = {
+    slot: "slot-review",
+    sessionId: "c-review",
+    role: "background",
+    origin: "agent",
+    supervisor: "w-extract",
+    root: "slot-extract",
+    depth: 1,
+    goal: "first reviewer",
+    state: "running",
+    createdAt: new Date(Date.now() - 3 * 24 * 3_600_000).toISOString(),
+  }
+  /* The drawn sheet, hand-authored above: both halves stand. */
+  const boards = s2Board("user")!
+  const proof = boards.proof!
+  return {
+    ...entry,
+    sessions: entry.sessions.map((session) =>
+      session.id !== "w-extract" || session.conversation === undefined
+        ? session
+        : {
+            ...session,
+            conversation: {
+              ...session.conversation,
+              boards: {
+                ...boards,
+                proof: {
+                  ...proof,
+                  shapes: [...proof.shapes, { id: "c2", kind: "rect", x: 68, y: 400, w: 176, h: 62, text: "first reviewer", link: { session: "c-review" } }],
+                },
+              },
+            },
+          },
+    ),
+    draw: { ...(draw as object), workers: [...draw.workers, reviewer] },
+  }
+})
+
 /* Page 5 G7/G8: a shell in the Shells context — no conversation, so its
    pane is the terminal. `shell-terminal` attaches and prints the drawn
    scrollback; `shell-terminal-lost` meets the refusing transport. */
@@ -1518,6 +1564,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   /* Page 1 Subagents: `layout=s2subagents`. */
   "shell-subagents": ready(s2SubagentContexts, "light", s2Pins),
   "shell-subagents-dark": ready(s2SubagentContexts, "dark", s2Pins),
+  /* TDA-14: `layout=s2board` (the sheet's gone card beside the chat's) and
+     `layout=m4session` / `m5sheet` on the phone. */
+  "gone-links": ready(goneLinkContexts, "light", s2Pins),
+  "gone-links-dark": ready(goneLinkContexts, "dark", s2Pins),
   /* Page 5 G7 / G8: `layout=s2term`. */
   "shell-terminal": ready(s2TerminalContexts, "light", s2Pins, s2Inbox),
   "shell-terminal-dark": ready(s2TerminalContexts, "dark", s2Pins, s2Inbox),
@@ -1686,6 +1736,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "shell-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   "shell-subagents": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
   "shell-subagents-dark": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
+  "gone-links": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
+  "gone-links-dark": { chat: s2Chat("w-extract-delegating"), machineFiles: fixtureMachineFiles },
   "shell-terminal": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, attachment: scrollbackAttachment },
   "shell-terminal-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, attachment: scrollbackAttachment },
   "shell-terminal-lost": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, attachment: lostAttachment },

@@ -658,7 +658,9 @@ const cardLines = (title: readonly string[], glance: Glance, box: Box): readonly
   const room = box.w - CARD_PAD_X * 2
   const lines: CardLine[] = []
   for (const line of title) lines.push({ kind: "title", text: cutTo(line, CARD_TITLE_PX, room), px: CARD_TITLE_PX, gap: 0 })
-  lines.push({ kind: "name", text: cutTo(glance.name, CARD_NAME_PX, room), px: CARD_NAME_PX, gap: 2 })
+  /* No name line for a gone session whose name was never seen (TDA-14):
+     the title above says what the link was; the id is never printed. */
+  if (glance.name.length > 0) lines.push({ kind: "name", text: cutTo(glance.name, CARD_NAME_PX, room), px: CARD_NAME_PX, gap: 2 })
   lines.push({ kind: "state", text: cutTo(glance.word, CARD_STATE_PX, room - GLANCE_DOT_R * 2 - GLANCE_GAP), px: CARD_STATE_PX, gap: 3 })
   /* The hand (Caveat) runs narrower than the sans: more of it fits. */
   if (glance.hand !== undefined) lines.push({ kind: "hand", text: cutTo(glance.hand, CARD_HAND_PX * 0.72, room), px: CARD_HAND_PX, gap: 4 })
@@ -708,10 +710,10 @@ const LinkedCard = ({
       data-gone={glance.gone ? "" : undefined}
       className={`${glance.gone ? "opacity-55" : "cursor-pointer"}`}
       role={glance.gone ? undefined : "link"}
-      aria-label={`Open ${glance.name}`}
+      aria-label={glance.gone ? undefined : `Open ${glance.name}`}
       onClick={glance.gone ? undefined : onOpen}
     >
-      <title>{glance.gone ? `${glance.name} · gone` : `Open ${glance.name}`}</title>
+      <title>{glance.gone ? glance.beneath : `Open ${glance.name}`}</title>
       {open ? (
         <rect
           data-card-ring=""
@@ -2112,7 +2114,7 @@ export function BoardCanvas({
         />
         {boardMenu === undefined ? null : (
           <div ref={floatingRef} className="fixed z-[var(--z-menu)]" style={{ left: boardMenu.at.x, top: boardMenu.at.y }}>
-            <Menu items={boardMenuItems} width={160} />
+            <Menu label="Board" items={boardMenuItems} width={160} />
           </div>
         )}
         {board === undefined ? null : (
@@ -2120,7 +2122,7 @@ export function BoardCanvas({
         )}
         {zoomMenu ? (
           <div ref={floatingRef} className="absolute right-[10px] top-[44px] z-[6]">
-            <Menu items={zoomMenuItems} width={140} />
+            <Menu label="Zoom" items={zoomMenuItems} width={140} />
           </div>
         ) : null}
         {/* The other hands stand under the zoom pill, never on it. */}

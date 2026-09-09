@@ -223,7 +223,7 @@ describe("the Board", () => {
     expect(sessionStateWord({ ...worker, conversation: undefined })).toBe("working")
   })
 
-  test("a link whose session left the snapshot prints the last name seen, greyed, and `gone`; never seen, its id — and the link stands", () => {
+  test("a link whose session left the snapshot prints the last name seen, greyed, and `gone`; never seen, its word alone — never the id — and the link stands (TDA-14)", () => {
     const it = world()
     const reviewer: TendBoardSession = { ...worker, id: "sess-gone", displayName: "old reviewer" }
     const with_ = (sessions: readonly TendBoardSession[]) =>
@@ -258,10 +258,16 @@ describe("the Board", () => {
     expect(lost().querySelector('[data-card="name"]')?.textContent?.startsWith("old review")).toBe(true)
     /* The shape keeps its link: the store says so, the canvas draws it. */
     expect(view.container.querySelector('[data-shape="lost"]')).not.toBeNull()
+    /* A gone card is no door: the ↗ leaves with the link role (ledger 185 a). */
+    expect(lost().querySelector("path")).toBeNull()
     view.unmount()
-    /* A canvas that never saw the session prints its id. */
+    /* A canvas that never saw the session prints no name line — never the
+       join key; the word `gone` stands under the box's own text. */
     const fresh = render(<BoardCanvas client={it.client} session={session({ plan: board })} resolveSession={it.resolveSession} />)
-    expect(fresh.container.querySelector('[data-glance="lost"] [data-card="name"]')?.textContent?.startsWith("sess-gone")).toBe(true)
+    const unseen = fresh.container.querySelector('[data-glance="lost"]')!
+    expect(unseen.querySelector('[data-card="name"]')).toBeNull()
+    expect(unseen.querySelector('[data-card="state"]')?.textContent).toBe("gone")
+    expect(unseen.textContent).not.toContain("sess-gone")
   })
 
   test("the island links one selected box through the picker — sessions by context, the owner left out — then relinks and unlinks it", async () => {
