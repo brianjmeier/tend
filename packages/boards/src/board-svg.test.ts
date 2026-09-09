@@ -40,7 +40,8 @@ describe("boardToSvg", () => {
     /* The arrow leaves a's right edge and lands on b's left edge — not
        centre to centre; the line carries no head. */
     expect(image.svg).toContain("<line x1=\"100\" y1=\"20\" x2=\"200\" y2=\"20\"")
-    expect(image.svg).toMatch(/<line x1="100" y1="20" x2="200" y2="20"[^>]*marker-end="url\(#head\)"/)
+    expect(image.svg).toMatch(/<polyline data-arrowhead="ab"[^>]*fill="none"/)
+    expect(image.svg).not.toContain("<marker")
     expect(image.svg).toMatch(/<line x1="300" y1="20" x2="450" y2="20"[^>]*\/>/)
     expect(image.svg).not.toMatch(/<line x1="300" y1="20"[^>]*marker-end/)
     /* Fitted: 24 on each side of the 500-wide, 150-tall drawing (text
@@ -78,7 +79,7 @@ describe("boardToSvg", () => {
         },
       ]),
     )
-    const route = /<polyline points="([^"]+)"[^>]*marker-end="url\(#head\)"/.exec(image.svg)?.[1]?.split(" ")
+    const route = /<polyline points="([^"]+)"/.exec(image.svg)?.[1]?.split(" ")
     expect(route?.[0]).toBe("0,0")
     expect(route?.at(-1)).toBe("240,0")
     expect(route?.length).toBeGreaterThan(4)

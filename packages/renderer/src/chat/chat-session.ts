@@ -25,6 +25,7 @@ import type {
   TendChatPort,
 } from "../../../protocol/src/client"
 import type { ConversationStatus } from "../../../protocol/src/wire-vocabulary"
+import { compactionStatus } from "../../../protocol/src/compaction-status"
 import type {
   AssistantBlock,
   ConversationSnapshot,
@@ -781,16 +782,17 @@ export const createChatController = (
     }
     drainingAfterCompaction = true
     void (async () => {
-      let started = model.status === "running"
       while (!stopped && model.status !== "compacting") {
         const queued = afterCompaction[0]
         if (queued === undefined) break
         try {
           await port.prompt(sessionId, {
             message: queued.message,
-            ...(started ? { mode: "followUp" as const } : {}),
+            // Pi may already have resumed an extension's original message
+            // before its agent_start snapshot reaches us. prompt + followUp
+            // starts an idle agent too, so no stale status decision is needed.
+            mode: "followUp",
           })
-          started = true
         } catch (error) {
           localQueued = localQueued.filter((item) => item.key !== queued.key)
           notice(
@@ -808,9 +810,19 @@ export const createChatController = (
   }
 
   const applyEvent = (event: Json): void => {
+    const compacting = compactionStatus(event)
+    if (compacting !== undefined) {
+      model = { ...model, status: compacting }
+      publish()
+      if (compacting !== "compacting") {
+        reconcile()
+        drainAfterCompaction()
+      }
+      return
+    }
     switch (event.type) {
       case "agent_start":
-        model = { ...model, status: "running" }
+        model = { ...model, status: model.status === "compacting" ? "compacting" : "running" }
         publish()
         break
       case "agent_settled":

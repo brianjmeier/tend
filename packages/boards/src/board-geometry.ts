@@ -63,6 +63,8 @@ export type BoardShape =
       x: number
       y: number
       text: string
+      /** Wrapping width in board pixels; absent keeps the default width. */
+      wrapWidth?: number
       size?: BoardTextSize
       bold?: boolean
     })
@@ -204,6 +206,26 @@ export const renderedArrowRoute = (
   return shape.kind === "arrow" && shape.route === "auto"
     ? roundCorners(whole)
     : smoothBoardPoints(whole)
+}
+
+/** An open tip following the last distinct segment of the actual painted
+ * route. Explicit geometry avoids SVG marker orientation differences between
+ * browsers and rasterizers, including coincident terminal waypoints. */
+export const arrowHeadPoints = (route: readonly BoardPoint[]): BoardPoint[] => {
+  const tip = route.at(-1)
+  if (tip === undefined) return []
+  for (let index = route.length - 2; index >= 0; index--) {
+    const before = route[index]!
+    const length = Math.hypot(tip.x - before.x, tip.y - before.y)
+    if (length < 1e-6) continue
+    const dx = (tip.x - before.x) / length, dy = (tip.y - before.y) / length
+    return [
+      { x: tip.x - dx * 9 - dy * 4, y: tip.y - dy * 9 + dx * 4 },
+      { ...tip },
+      { x: tip.x - dx * 9 + dy * 4, y: tip.y - dy * 9 - dx * 4 },
+    ]
+  }
+  return []
 }
 
 /** The point half-way ALONG a polyline — where an arrow's label sits. By
@@ -446,10 +468,13 @@ export const decodeBoardShape = (
       expectKeys(
         value,
         ["id", "kind", "x", "y", "text"],
-        ["link", "color", "size", "bold"],
+        ["link", "color", "size", "bold", "wrapWidth"],
         where,
         refuse,
       )
+      if (Object.hasOwn(value, "wrapWidth") && (expectFinite(value.wrapWidth, `${where}.wrapWidth`, refuse) <= 0)) {
+        refuse(`${where}.wrapWidth must be positive`)
+      }
       if (Object.hasOwn(value, "bold") && typeof value.bold !== "boolean") {
         refuse(`${where}.bold must be true or false`)
       }
@@ -463,6 +488,7 @@ export const decodeBoardShape = (
           ? { size: expectOneOf(value.size, BOARD_TEXT_SIZES, `${where}.size`, refuse) }
           : {}),
         ...(Object.hasOwn(value, "bold") ? { bold: value.bold as boolean } : {}),
+        ...(Object.hasOwn(value, "wrapWidth") ? { wrapWidth: value.wrapWidth as number } : {}),
       }
     }
     case "arrow": {

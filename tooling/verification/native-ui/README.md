@@ -14,12 +14,12 @@ on both `ios init` and `ios build`; no packaged app manifest is rewritten.
 Run from the repository, with an explicitly reviewed source checkout:
 
 ```sh
-python3 tooling/verification/native-ui/run.py prepare \
+bun run tooling/verification/native-ui/run.ts prepare \
   --source /absolute/path/to/reviewed-checkout \
   --run /private/tmp/tend-native-ui-unique-run
-python3 tooling/verification/native-ui/run.py runner --run /private/tmp/tend-native-ui-unique-run
-python3 tooling/verification/native-ui/run.py app --run /private/tmp/tend-native-ui-unique-run
-python3 tooling/verification/native-ui/run.py test --run /private/tmp/tend-native-ui-unique-run
+bun run tooling/verification/native-ui/run.ts runner --run /private/tmp/tend-native-ui-unique-run
+bun run tooling/verification/native-ui/run.ts app --run /private/tmp/tend-native-ui-unique-run
+bun run tooling/verification/native-ui/run.ts test --run /private/tmp/tend-native-ui-unique-run
 ```
 
 `prepare` accepts explicit `--runtime` and `--device-type` identifiers from
@@ -71,7 +71,7 @@ Lifecycle and tamper checks use an injected external-command boundary and
 temporary files; they start no simulator and use no global mocks:
 
 ```sh
-PYTHONPYCACHEPREFIX=/private/tmp/tend-native-ui-unit-cache python3 -m unittest discover -s tooling/verification/native-ui -p run_test.py
+bun test tooling/verification/native-ui/
 ```
 
 ## Paired empty Home
@@ -123,7 +123,7 @@ record typed codes in its own trace. The private run directory and private daemo
 state remain evidence and must not be published wholesale.
 
 The exercise has a fifteen-minute bound. Native stage cancellation sends SIGTERM
-to Python, which raises through its existing command/device cleanup. The native
+to the Bun harness, which aborts active work and drains its bounded command/device cleanup. The native
 owner allows 300 seconds, then a five-second SIGKILL join fallback. Its conservative
 269-second bound includes nested/outer command joins (40), simulator readiness
 query and optional boot (55), appearance restoration and readback (44), optional
@@ -218,7 +218,7 @@ This tests an OS change in the running app, not
 launching the app with a dark appearance, and does not test preference persistence
 across a later relaunch. It changes neither host settings nor any installed app.
 The corrected host stimulus below now owns appearance restoration independently
-of XCTest teardown. A forced Python kill can still prevent cleanup and remains a
+of XCTest teardown. A forced harness kill can still prevent cleanup and remains a
 failure, never a successful appearance run.
 
 The installed Xcode SDK documents `XCUIDevice.appearance` as get/set device UI
@@ -227,14 +227,14 @@ style, available on iOS 15 and later, in
 (lines 114–118). No Preferences UI navigation or host coordination server is used.
 
 The lifecycle/orchestration tests inject native-command and RPC boundaries;
-they do not constitute device acceptance. Run them alongside the Python tests:
+they do not constitute device acceptance. Run them alongside the native harness tests:
 
 ```sh
 bun test tooling/verification/packaged-daemon.behavior.test.ts
 ```
 
 The optional QA appearance probe is a diagnostic for the reproduced Native L
-failure. Add `--appearance-probe` to `run.py prepare`, or append that flag after
+failure. Add `--appearance-probe` to `run.ts prepare`, or append that flag after
 the six positional arguments to `paired-fixture.ts`. The paired fixture records
 the option in its input evidence and keeps its existing pairing, test, and
 cleanup path. The default build has no probe source.
@@ -255,7 +255,7 @@ file contains timestamps and these fields, or a fixed unavailable/error code.
 Sampling stops after 120 seconds per launch or 120 total rows across relaunches;
 the single app Documents file is bounded to 256 KiB and each row to 4 KiB.
 
-After a test passes or fails, Python checks only the owned simulator's state. If
+After a test passes or fails, the Bun harness checks only the owned simulator's state. If
 Xcode has shut it down, the opted-in probe path boots that same device before
 querying `get_app_container` using its UUID and bound QA bundle identifier. It
 reads only `Documents/tend-appearance-probe.jsonl`, retaining the existing no-follow,
@@ -275,7 +275,7 @@ XCTest stimulus without establishing full paired application acceptance.
 ## Corrected live System stimulus
 
 The current paired runner emits exactly four nonce-scoped readiness lines for
-Light → Dark → Light → Dark. Python consumes those lines synchronously while it
+Light → Dark → Light → Dark. the Bun harness consumes those lines sequentially while it
 waits on the owned xcodebuild process, whose output goes directly to its log file.
 There is no background observer, pipe, network endpoint, or surviving worker to
 join. Each exact ordered marker changes only the owned simulator through
@@ -313,3 +313,9 @@ independent inspection are in
 `/private/tmp/tend-native-system-selected-20260906p/native-acceptance-report.md`.
 No product frontend or native theme code changed. This covers the paired Settings
 scenario; broader keyboard, editor, outage and physical-device proof remains open.
+
+The harness has no Python dependency. Bun runs the orchestration and its tests;
+Xcode tools still own native builds. Kernel `flock` and descriptor-relative
+`openat` reads use Bun FFI. Binary property lists are decoded by Apple’s `plutil`.
+Prepare a fresh QA run after migrating: existing source/build hashes remain exact
+and are never silently upgraded.

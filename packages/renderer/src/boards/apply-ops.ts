@@ -14,6 +14,7 @@
  */
 
 import { isBoxKind, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
+import { layoutBoardText } from "../../../boards/src/board-layout"
 import { routeBoard } from "../../../boards/src/board-route"
 import { fitBoxToText } from "../../../boards/src/board-text"
 import type { BoardOp } from "../../../tend/src/index"
@@ -69,7 +70,9 @@ export const applyOpsLocally = (
         held = {
           ...held,
           shapes: held.shapes.map((shape) =>
-            shape.id === op.id ? ({ ...shape, ...op.fields } as BoardShape) : shape,
+            shape.id === op.id ? ({ ...shape, ...op.fields,
+              ...(shape.kind === "arrow" && Object.hasOwn(op.fields, "points") && !Object.hasOwn(op.fields, "route") ? { route: "hand" } : {}),
+            } as BoardShape) : shape,
           ),
         }
         break
@@ -124,6 +127,6 @@ export const applyOpsLocally = (
     touched.size === 0
       ? held
       : { ...held, shapes: held.shapes.map((shape) => (touched.has(shape.id) ? settled(shape) : shape)) }
-  const routed = geometry ? routeBoard(fitted) : fitted
+  const routed = geometry ? routeBoard(layoutBoardText(fitted)) : fitted
   return { ...routed, revision: held.revision + 1 }
 }

@@ -1,3 +1,5 @@
+import { boardToImage } from "../boards/board-image"
+import { readPng } from "../test-support/png"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { describe, expect, test } from "bun:test"
@@ -692,7 +694,7 @@ describe("board.read", () => {
     await writer.close()
   })
 
-  test("as image answers one named board as an SVG drawing", async () => {
+  test("as image answers one named board as a PNG drawing", async () => {
     const { writer, boards } = await world()
     await boards.patch(
       {
@@ -707,12 +709,12 @@ describe("board.read", () => {
       user,
     )
     const image = await boards.read({ board: "plan", as: "image" }, own)
-    expect("svg" in image).toBe(true)
-    if ("svg" in image) {
+    expect("data" in image).toBe(true)
+    if ("data" in image) {
       expect(image.board).toBe("plan")
       expect(image.revision).toBe(1)
-      expect(image.svg.startsWith("<svg ")).toBe(true)
-      expect(image.svg).toContain(">then</text>")
+      expect(image.mimeType).toBe("image/png")
+      expect(readPng(image.data).width).toBe(image.width)
       expect(image.width).toBeGreaterThan(300)
       expect(image.height).toBeGreaterThan(40)
     }
@@ -825,7 +827,7 @@ describe("context boards", () => {
       /The context "prs" holds no board "pr:9"/,
     )
     const image = await boards.read({ context: "prs", board: "pr:3075", as: "image" }, fixer)
-    expect("svg" in image && image.board).toBe("pr:3075")
+    expect("data" in image && image.board).toBe("pr:3075")
     await writer.close()
   })
 
@@ -976,6 +978,27 @@ describe("fit and routing at patch time", () => {
     await writer.close()
   })
 
+  test("setting points takes an automatic arrow into the author's hand until explicitly released", async () => {
+    const { writer, boards } = await world()
+    const patch = (ops: object[]) => boards.patch({ session: "sess-plan", board: "plan", ops }, user)
+    await patch([
+      { op: "add", shape: box("a", 0, 0) },
+      { op: "add", shape: box("b", 500, 0) },
+      { op: "add", shape: { id: "ab", kind: "arrow", from: "a", to: "b" } },
+    ])
+    const arrow = async () => (await shapesOf(boards)).find((shape: BoardShape) => shape.id === "ab")!
+    const points = [{ x: 200, y: 300 }, { x: 450, y: 300 }]
+    await patch([{ op: "set", id: "ab", fields: { points } }])
+    expect(await arrow()).toMatchObject({ route: "hand", points })
+    await patch([{ op: "set", id: "b", fields: { y: 80 } }])
+    expect(await arrow()).toMatchObject({ route: "hand", points })
+    await patch([{ op: "set", id: "ab", fields: { points: [] } }])
+    expect(await arrow()).toMatchObject({ route: "hand", points: [] })
+    await patch([{ op: "set", id: "ab", fields: { route: "auto" } }])
+    expect(await arrow()).toMatchObject({ route: "auto" })
+    await writer.close()
+  })
+
   test("points, a hand, and a free point are all the author's own", async () => {
     const { writer, boards } = await world()
     await boards.patch(
@@ -1017,10 +1040,16 @@ describe("fit and routing at patch time", () => {
       user,
     )
     const image = await boards.read({ session: "sess-plan", board: "plan", as: "image" }, user)
-    if (!("svg" in image)) throw new Error("expected the image answer")
-    /* Routed, so a polyline with a head — never the straight shaft through c. */
-    expect(image.svg).toMatch(/<polyline[^>]*marker-end="url\(#head\)"/)
-    expect(image.svg).not.toMatch(/<line[^>]*marker-end/)
+    if (!("data" in image)) throw new Error("expected the image answer")
+    const stored = await readBoard(boards)
+    if (!("shapes" in stored)) throw new Error("expected full geometry")
+    expect(image.data).toBe((await boardToImage(stored)).data)
+    const straight = { ...stored, shapes: stored.shapes.map((shape) => {
+      if (shape.kind !== "arrow") return shape
+      const { points: _points, route: _route, ...rest } = shape
+      return rest
+    }) }
+    expect(image.data).not.toBe((await boardToImage(straight)).data)
     await writer.close()
   })
 })

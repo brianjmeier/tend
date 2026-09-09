@@ -811,7 +811,7 @@ export const createConversationHost = (options: {
          on a throttle during progress, never per delta. */
       writeSummaryReported(entry)
     }
-    if (event.type === "agent_settled") {
+    if (event.type === "agent_settled" || event.type === "compaction_end") {
       report(entry.scope, () => reconcile(entry),
         `[tend] a settle reconcile failed for "${entry.sessionId}":`)
 

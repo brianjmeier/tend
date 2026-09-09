@@ -1,0 +1,228 @@
+# Releases
+
+Setup status (2026-09-09): automation is implemented; signing credentials and
+the first end-to-end CI release are pending in
+[REL-01](../backlog/releases/issues/01-configure-release-credentials.md).
+No signed release or TestFlight upload has been verified yet.
+
+`.github/workflows/release.yml` builds on a pushed tag or a published GitHub
+release. It also has a **Run workflow** button accepting an existing tag.
+Build logic lives in `tooling/release/`; the workflow selects runners, supplies
+credentials, and passes artifacts to the publishing job.
+
+Every successful release gets:
+
+| Download | Platform |
+| --- | --- |
+| `Tend-<version>-macos-arm64.dmg` | macOS, Apple Silicon |
+| `Tend-<version>-macos-x64.dmg` | macOS, Intel |
+| `Tend-<version>-linux-x64.AppImage` | Linux x64, Ubuntu 22.04 / Debian 12 baseline |
+| `Tend-<version>-linux-x64.deb` | Debian / Ubuntu x64 |
+| `Tend-<version>-android-universal.apk` | Android, ARM64 / ARMv7 / x86 / x64 |
+| `TESTFLIGHT.txt` | Public TestFlight invitation link for iPhone / iPad |
+| `SHA256SUMS`, `INSTALL.txt` | Checksums and installation instructions |
+
+The final job requires every platform to build and iOS to finish TestFlight
+submission. It verifies all five downloadable apps and the TestFlight link
+file before uploading anything to Releases. A tag without a
+release gets a draft with generated notes, which is published after uploads
+finish. Existing release notes are preserved. Prerelease tags create prereleases.
+GitHub's upload API is not atomic: an interrupted upload to an already published
+release can leave only some assets attached until retry. Reruns replace matching
+asset names and finish an interrupted draft; they do not create another release.
+Tag and release events for the same tag are serialized, though both events can
+build. Releases created by this workflow's `GITHUB_TOKEN` do not recursively
+trigger another workflow.
+
+Build jobs retain intermediate Actions artifacts for seven days. The downloads
+attached to the GitHub release have no Actions-artifact expiration. A failed
+platform leaves the workflow red, never silently omitted.
+The iOS IPA is an intermediate artifact for Apple upload, not a GitHub release
+download. Users install iOS alpha builds through TestFlight. This pipeline never
+submits an App Store version for public launch.
+
+## One-time credentials
+
+In the repository, open **Settings → Secrets and variables → Actions**. Add
+the following repository secrets and variables. Do not commit keys or paste
+them into chat. No personal GitHub token is needed: the publishing job uses
+the automatic `GITHUB_TOKEN` with `contents: write`.
+
+### macOS
+
+Use a paid Apple Developer membership. Register `dev.michiadas.tend` and export
+a **Developer ID Application** certificate with its private key from Keychain
+Access as a password-protected `.p12`. This is distinct from the iOS certificate.
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `APPLE_CERTIFICATE` | Secret | Base64 of the Developer ID Application `.p12` |
+| `APPLE_CERTIFICATE_PASSWORD` | Secret | Password chosen when exporting the `.p12` |
+| `APPLE_SIGNING_IDENTITY` | Variable | Full identity, e.g. `Developer ID Application: Your Name (TEAMID)` |
+| `APPLE_TEAM_ID` | Variable | Apple Developer team ID, shared with the iOS build |
+| `APPLE_ID` | Secret | Apple account email used for notarization |
+| `APPLE_PASSWORD` | Secret | An Apple **app-specific password**, not the account password |
+
+Create the app-specific password in your Apple account's Sign-In and Security
+settings. Tauri signs and notarizes the app during bundling. These credentials
+are required; release automation does not fall back to an ad-hoc signature.
+
+On macOS, copy an exported file's base64 value without printing it:
+
+```sh
+base64 -i /path/to/certificate.p12 | pbcopy
+```
+
+Reference: [Tauri macOS signing](https://v2.tauri.app/distribute/sign/macos/).
+
+### iOS / TestFlight
+
+Register bundle ID **`dev.michiadas.tend.mobile`** in the same Apple team. Create
+an **Apple Distribution** certificate, export it and its private key as a
+password-protected `.p12`, and create an **App Store Connect provisioning
+profile** for that bundle ID and certificate. No device UDIDs are needed.
+Create Tend's iOS app record in App Store Connect using this bundle ID; creating
+the record does not launch it on the App Store.
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `IOS_CERTIFICATE` | Secret | Base64 of the Apple Distribution `.p12` |
+| `IOS_CERTIFICATE_PASSWORD` | Secret | Its export password |
+| `IOS_MOBILE_PROVISION` | Secret | Base64 of the App Store Connect `.mobileprovision` |
+| `ASC_KEY_ID` | Secret | App Store Connect **team** API key ID |
+| `ASC_ISSUER_ID` | Secret | That team's API issuer ID |
+| `ASC_PRIVATE_KEY` | Secret | Base64 of the API key's downloaded `AuthKey_….p8` |
+| `ASC_APP_ID` | Variable | Numeric Apple ID from Tend's App Information page |
+| `TESTFLIGHT_GROUP_ID` | Variable | ID of Tend's external TestFlight group |
+
+Use `base64 -i /path/to/profile.mobileprovision | pbcopy` for the profile.
+Tauri imports these credentials into its temporary signing keychain. The build
+uses the `app-store-connect` export method and verifies a nonexpired App Store
+profile with TestFlight entitlements, rejecting development, Ad Hoc, and
+enterprise profiles.
+
+In **App Store Connect → Users and Access → Integrations → App Store Connect
+API**, create a team key with **App Manager** access. Download its `.p8` once
+and use `base64 -i /path/to/AuthKey_KEYID.p8 | pbcopy`. Keep the original key
+backed up. This key uploads builds and manages beta testing; the separate
+`IOS_*` secrets still handle code signing.
+
+In Tend's **TestFlight** tab:
+
+1. Create an internal testing group first (Apple requires this before creating
+   external groups), then an **external** group (e.g. `Alpha`). Copy the external
+   group's ID from its page URL into `TESTFLIGHT_GROUP_ID`. It is the group ID,
+   not the public join code. The job enables its public invitation link after
+   adding a build. If Apple requires the first approval before enabling the
+   link, wait for approval, enable the link in the group, and rerun the job.
+2. Fill out Test Information: beta app description, feedback email, review
+   contact, and instructions/access Apple can use to test Tend's connection
+   to a daemon. Complete Apple's agreements and export-compliance questions.
+   Tend uses encrypted connections; this script does not invent answers to
+   Apple's encryption questions or declare the app exempt.
+3. Add the secrets/variables above, then run a release. Apple may require beta
+   review, especially for the first external build. Approval makes builds
+   available through the group's public link without registering devices.
+
+The TestFlight job uploads with Apple's `altool`, waits up to roughly 30 minutes
+for processing, adds testing notes, attaches the build to the external group,
+enables notifications on approval, and submits for **beta** review. It does not
+wait for Apple's review decision or perform an App Store launch. If processing,
+export compliance, agreements, or review need attention, the job reports the
+problem. Fix it in App Store Connect and rerun the TestFlight job. The script
+looks up the exact app + marketing version + build number before uploading,
+so a retry reuses a build Apple already received instead of uploading a
+duplicate. Keep tags and committed build numbers immutable. If an upload fails
+after Apple received it, allow time for it to appear before retrying.
+
+TestFlight builds expire after 90 days; publishing newer alpha builds keeps
+testers supplied. Renew signing certificates/profiles before they expire.
+
+References: [Tauri iOS signing](https://v2.tauri.app/distribute/sign/ios/),
+[Apple external testing](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/),
+[TestFlight overview](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/),
+and [Tauri Apple uploads](https://v2.tauri.app/distribute/app-store/).
+
+### Android
+
+Use one durable release keystore for every version. If one already exists, use
+it. Otherwise, run this once on your own machine and back up the keystore and
+password securely (the command prompts for passwords):
+
+```sh
+keytool -genkeypair -keystore tend-release.p12 -storetype PKCS12 \
+  -alias tend -keyalg RSA -keysize 4096 -validity 10000
+```
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `ANDROID_KEYSTORE` | Secret | Base64 of the keystore (`base64 -i tend-release.p12 \| pbcopy`) |
+| `ANDROID_KEY_ALIAS` | Secret | `tend`, or the alias in an existing keystore |
+| `ANDROID_KEYSTORE_PASSWORD` | Secret | Keystore password |
+| `ANDROID_KEY_PASSWORD` | Secret | Key password; same as the store password for PKCS12 |
+
+The script builds an unsigned release APK, aligns it, signs it with this key,
+and verifies its signature. No Google Play account is needed for APK downloads.
+Changing the key prevents in-place upgrades. Existing local debug-key builds
+need to be uninstalled before installing the first release-key build.
+
+## Cut a release
+
+1. Commit the desired version consistently in `native/tend-shell/tauri.conf.json`,
+   `native/tend-shell/Cargo.toml` (and its lockfile), and
+   `packages/protocol/src/wire-vocabulary.ts` (`TEND_BUILD_ID`).
+2. Set the numeric marketing version in `tauri.android.conf.json` and
+   `tauri.ios.conf.json`. Increase Android `bundle.android.versionCode` and iOS
+   `bundle.iOS.bundleVersion` together, above the last released counter. They are
+   explicit committed values so retrying a tag does not change the build number.
+3. Run the release check, then push a tag such as `v0.0.1-alpha.13` matching that
+   committed version. Alternatively, publish a GitHub release for that tag.
+   Tags accept `1.2.3` or `v1.2.3`, including prereleases such as `-alpha.13`.
+   Other tag names fail with an explanation rather than shipping mislabeled apps.
+4. Watch **Actions → Release**. Once all five builds and TestFlight submission
+   pass, the release contains five app downloads, the TestFlight invitation
+   link, and checksum/install files. iOS availability still depends on beta review.
+
+```sh
+bun tooling/release/release.ts check v0.0.1-alpha.13
+```
+
+The workflow must be present in the tagged commit. Existing older tags do not
+gain the build scripts retroactively. Use a new tag containing this setup.
+Keep published tags fixed; use a new version for source changes. If credentials
+or runner infrastructure fail, fix those and rerun the failed jobs (successful
+jobs' artifacts must still be within their retention period), or use **Run
+workflow** with the same tag to rebuild everything.
+
+## Local use and verification
+
+After dependencies and platform toolchains are already installed, the same
+entry point works in a clean checkout, with the credentials exported:
+
+```sh
+bun tooling/release/release.ts build v0.0.1-alpha.13 macos-arm64
+# Targets: macos-arm64, macos-x64, linux-x64, android, ios
+# Output: .cache/release/
+```
+
+Build on the target's runner architecture: macOS ARM64 / x64 for their respective
+desktop builds, Linux x64 for Linux and Android, and macOS ARM64 for iOS. Use
+Bun 1.4.2 and Rust stable. Android uses JDK 17 and NDK 27.2.12479018. `setup.sh`
+installs toolchains only on disposable GitHub Actions runners. It refuses a
+normal local invocation. No install, launch, or daily-driver configuration
+mutation is part of the release build.
+The iOS build and TestFlight jobs use `macos-26` for the current Xcode SDKs.
+`bun tooling/release/testflight.ts <tag>` performs the separate Apple upload
+and beta submission; it requires the iOS artifact and `ASC_*`/group configuration.
+
+Fast checks, without signing credentials or uploads:
+
+```sh
+bun test tooling/release/ tooling/build/sidecar-artifacts.test.ts apps/mobile/test/
+actionlint .github/workflows/release.yml
+shellcheck -x tooling/release/*.sh apps/mobile/gen-patch.sh
+```
+
+Full signed platform builds and actual release uploads require the configured
+GitHub runners and credentials; these fast checks do not establish that those
+external steps succeeded.

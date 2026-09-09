@@ -53,7 +53,8 @@ import {
   type BoardReadBoard,
   type SpawnLink,
 } from "../../../../packages/tend/src/index"
-import { boardToSvg } from "../../../../packages/boards/src/board-svg"
+import { layoutBoardText } from "../../../../packages/boards/src/board-layout"
+import { boardToImage } from "../boards/board-image"
 
 const speakably: (message: string) => never = (message) => {
   throw new Error(message)
@@ -518,8 +519,15 @@ export const applyBoardPatch = (
       }
       case "set": {
         const index = shapeAt(op.id, where)
+        const standing = board.shapes[index]!
+        // Explicit geometry is authored, even when the standing arrow was
+        // automatic. Only an explicit route choice may override that edit.
+        const fields = standing.kind === "arrow" &&
+          Object.hasOwn(op.fields, "points") && !Object.hasOwn(op.fields, "route")
+          ? { ...op.fields, route: "hand" }
+          : op.fields
         const merged = decodeBoardShape(
-          { ...board.shapes[index]!, ...op.fields },
+          { ...standing, ...fields },
           `${where}.fields`,
           refuse,
         )
@@ -623,7 +631,7 @@ export const applyBoardPatch = (
       }),
     }
   }
-  if (moved) board = routeBoard(board)
+  if (moved) board = routeBoard(layoutBoardText(board))
   const next: BoardRecord = { ...board, revision: (existing?.revision ?? 0) + 1 }
   const bytes = encoder.encode(JSON.stringify(next)).length
   if (bytes > BOARD_MAX_BYTES) {
@@ -829,7 +837,7 @@ export const createSessionBoards = (options: {
       }
       assertMayLook(boardId)
       if (asImage) {
-        const image = boardToSvg(board)
+        const image = await boardToImage(board)
         return { board: boardId, revision: board.revision, ...image }
       }
       return { boards: { [boardId]: pageOf(board, since) }, owner }

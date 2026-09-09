@@ -1076,7 +1076,7 @@ export const createSessionHost = (options: {
   const dispatchLifecycleHook = async (
     id: string,
     owner: string,
-    action: "archive" | "kill" | "restore",
+    action: "archive" | "kill" | "restore" | "delete",
     invoke: (port: HostingPort) => Promise<void>,
   ): Promise<void> => {
     const port = hostingPort
@@ -1086,7 +1086,7 @@ export const createSessionHost = (options: {
           ? "archived"
           : action === "kill"
             ? "killed"
-            : "restored"
+            : action === "delete" ? "deleted" : "restored"
       speakably(
         `The session "${id}" is owned by "${owner}", which is not running; it can be ${done} once that context returns.`,
       )
@@ -1138,7 +1138,7 @@ export const createSessionHost = (options: {
     const reason = heldForRemoval.get(id)
     if (reason === undefined) return
     speakably(
-      `The session "${id}" is being ${reason === "archive" ? "archived" : "killed"}; ${clause} once that finishes.`,
+      `The session "${id}" is being ${reason === "archive" ? "archived" : reason === "delete" ? "deleted" : "killed"}; ${clause} once that finishes.`,
     )
   }
 
@@ -1828,6 +1828,7 @@ export const createSessionHost = (options: {
     withinContextId?: string,
     lease?: MutationLease,
   ) => {
+    refuseHeldForRemoval(id, "it can be restored")
     const entry = writer
       .current()
       .archived.find((candidate) => candidate.session.id === id)
@@ -1864,6 +1865,7 @@ export const createSessionHost = (options: {
     }
     await writer.write((document: StateDocument) => {
       lease?.assertLive()
+      refuseHeldForRemoval(id, "it can be restored")
       /* Authority lives at commit: a concurrent restore already took the
          entry, or already put the id back on the board — both refuse
          rather than duplicate. */
@@ -1929,103 +1931,97 @@ export const createSessionHost = (options: {
       })
   }
 
+  /** Both permanent-delete verbs share resource release, the archive commit,
+   * and post-commit cleanup. Selection alone differs: one refuses a missing or
+   * foreign record; clear-all skips records it cannot delete. */
+  const deleteArchives = async (
+    selection: { id?: string; withinContextId?: string },
+    lease?: MutationLease,
+  ): Promise<{ deleted: number; skipped: number }> => {
+    const { id, withinContextId } = selection
+    const select = (document: StateDocument) => {
+      if (id !== undefined) {
+        if (liveSessionIn(document, id) !== undefined) {
+          speakably(`The session "${id}" is not archived; archive it first, or kill it.`)
+        }
+        const entry = document.archived.find(candidate => candidate.session.id === id)
+        if (entry === undefined) speakably(`The session "${id}" is not in the archive.`)
+        requireOwnership(id, entry.contextId, withinContextId,
+          "a context deletes only its own archived sessions")
+        if (entry.session.run?.kind === "conversation") conversationsOr()
+        return [entry]
+      }
+      const standingIds = new Set(document.contexts.flatMap(context =>
+        context.sessions.map(session => session.id)))
+      return document.archived.filter(entry =>
+        !standingIds.has(entry.session.id) &&
+        (withinContextId === undefined || entry.contextId === withinContextId) &&
+        (entry.session.run?.kind !== "conversation" || conversationCustody !== undefined))
+    }
+
+    const releases: Array<() => void> = []
+    try {
+      lease?.assertLive()
+      const candidates = select(writer.current())
+      // Reserve every candidate before the first hook yields. Hooks run outside
+      // the writer lock; a refusal leaves the archive available for retry.
+      for (const entry of candidates) {
+        const sessionId = entry.session.id
+        refuseHeldForRemoval(sessionId, "it can be deleted")
+        const owner = entry.session.lifecycleOwner?.contextId
+        if (owner !== undefined) refuseNestedDispatch(sessionId, owner)
+        releases.push(holdForRemoval(sessionId, "delete"))
+      }
+      const approved = new Map<string, string>()
+      for (const entry of candidates) {
+        const owner = entry.session.lifecycleOwner?.contextId
+        if (owner !== undefined) {
+          lease?.assertLive()
+          await dispatchRemoval(entry.session.id, owner, "delete", entry.session)
+        }
+        approved.set(entry.session.id, entry.session.token)
+      }
+      let deleted: StateDocument["archived"] = []
+      let skipped = 0
+      await writer.write((document: StateDocument) => {
+        lease?.assertLive()
+        deleted = select(document).filter(entry => {
+          const sameRecord = approved.get(entry.session.id) === entry.session.token
+          if (id !== undefined && !sameRecord) {
+            speakably(`The session "${id}" is not in the archive.`)
+          }
+          // Clear-all includes late unowned archives; late owned archives need
+          // their own successful resource-release hook before they may go.
+          return sameRecord || entry.session.lifecycleOwner === undefined
+        })
+        const removed = new Set(deleted)
+        skipped = id === undefined ? document.archived.length - deleted.length : 0
+        return {
+          ...document,
+          archived: document.archived.filter(entry => !removed.has(entry)),
+        }
+      })
+      await Promise.all(deleted.map(entry => cleanupDeletedArchive(entry.session)))
+      pruneAdapterRegistry()
+      return { deleted: deleted.length, skipped }
+    } finally {
+      for (const release of releases) release()
+    }
+  }
+
   const deleteSession = async (
     id: string,
     withinContextId?: string,
     lease?: MutationLease,
   ): Promise<void> => {
-    const snapshot = writer.current()
-    if (liveSessionIn(snapshot, id) !== undefined) {
-      speakably(
-        `The session "${id}" is not archived; archive it first, or kill it.`,
-      )
-    }
-    const entry = snapshot.archived.find(
-      (candidate) => candidate.session.id === id,
-    )
-    if (entry === undefined) {
-      speakably(`The session "${id}" is not in the archive.`)
-    }
-    requireOwnership(
-      id,
-      entry.contextId,
-      withinContextId,
-      "a context deletes only its own archived sessions",
-    )
-    if (entry.session.run?.kind === "conversation") conversationsOr()
-    const expectedToken = entry.session.token
-
-    await writer.write((document: StateDocument) => {
-      lease?.assertLive()
-      if (liveSessionIn(document, id) !== undefined) {
-        speakably(
-          `The session "${id}" is not archived; archive it first, or kill it.`,
-        )
-      }
-      const committed = document.archived.find(
-        (candidate) =>
-          candidate.session.id === id &&
-          candidate.session.token === expectedToken,
-      )
-      if (committed === undefined) {
-        speakably(`The session "${id}" is not in the archive.`)
-      }
-      requireOwnership(
-        id,
-        committed.contextId,
-        withinContextId,
-        "a context deletes only its own archived sessions",
-      )
-      return {
-        ...document,
-        archived: document.archived.filter(
-          (candidate) => candidate !== committed,
-        ),
-      }
-    })
-    await cleanupDeletedArchive(entry.session)
-    pruneAdapterRegistry()
+    await deleteArchives({ id, withinContextId }, lease)
   }
 
-  const deleteArchivedSessions = async (
+  const deleteArchivedSessions = (
     withinContextId?: string,
     lease?: MutationLease,
-  ): Promise<{ deleted: number; skipped: number }> => {
-    let deleted: StateDocument["archived"][number][] = []
-    let skipped = 0
-    await writer.write((document: StateDocument) => {
-      lease?.assertLive()
-      const standingIds = new Set(
-        document.contexts.flatMap((context) =>
-          context.sessions.map((session) => session.id),
-        ),
-      )
-      deleted = []
-      skipped = 0
-      return {
-        ...document,
-        archived: document.archived.filter((entry) => {
-          const mayDelete =
-            !standingIds.has(entry.session.id) &&
-            (withinContextId === undefined ||
-              entry.contextId === withinContextId) &&
-            (entry.session.run?.kind !== "conversation" ||
-              conversationCustody !== undefined)
-          if (mayDelete) deleted.push(entry)
-          else skipped += 1
-          return !mayDelete
-        }),
-      }
-    })
-    await Promise.all(
-      deleted.map((entry) => cleanupDeletedArchive(entry.session)),
-    )
-    pruneAdapterRegistry()
-    return {
-      deleted: deleted.length,
-      skipped,
-    }
-  }
+  ): Promise<{ deleted: number; skipped: number }> =>
+    deleteArchives({ withinContextId }, lease)
 
   const renameSession = async (
     id: string,

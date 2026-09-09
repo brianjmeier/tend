@@ -242,3 +242,27 @@ describe("the wire additions (ledger 18 a · 177)", () => {
     expect(shells!.add).toBe(true)
   })
 })
+
+test("authored navigation nests live children while preserving filtered rows and labels", () => {
+  const sessions = [session("p", "raw parent"), session("c", "raw child", { parentId: "p" }), session("done", "done", { parentId: "p", alive: false }), session("hidden", "hidden")]
+  const c = context("custom", "Custom", sessions)
+  const [section] = sidebarSections({
+    contexts: [{ ...c, presentation: {
+      navigation: { label: "Custom", rows: [
+        { id: "child", title: "Named child", target: { session: "c" }, state: "working" },
+        { id: "parent", title: "Named parent", target: { session: "p" }, state: "settled" },
+        { id: "done", title: "Done", target: { session: "done" }, state: "returned" },
+        { id: "desk", title: "Desk", target: { desk: "d" } },
+      ] },
+    } }], machinePins: new Map(), folded: new Set(), expanded: new Set(),
+  })
+  expect(section?.rows.map(row => row.name)).toEqual(["Named parent", "Desk"])
+  expect(section?.rows[0]?.children?.map(row => row.name)).toEqual(["Named child"])
+  expect(section?.count).toBe(2)
+})
+
+test("authored navigation keeps a child visible when its parent is filtered out", () => {
+  const c = context("custom", "Custom", [session("p", "parent"), session("c", "child", { parentId: "p" })])
+  const [section] = sidebarSections({ contexts: [{ ...c, presentation: { navigation: { label: "Custom", rows: [{ id: "c", title: "Child", target: { session: "c" } }] } } }], machinePins: new Map(), folded: new Set(), expanded: new Set() })
+  expect(section?.rows.map(row => row.name)).toEqual(["Child"])
+})

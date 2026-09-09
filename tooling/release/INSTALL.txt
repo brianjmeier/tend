@@ -1,0 +1,21 @@
+Tend release downloads
+
+macOS: choose macos-arm64 for Apple Silicon or macos-x64 for Intel. Open the
+signed, notarized DMG and drag Tend into Applications.
+
+Linux x64: install the .deb with your package manager, or mark the AppImage
+executable and run it. These builds target Ubuntu 22.04 / Debian 12 or newer.
+AppImage may require FUSE 2. Your configured terminal (e.g. zellij or tmux)
+must be installed separately.
+
+Android: download the universal APK, open it, and allow installation from
+that source. Releases use the same signing key so later APKs can update it.
+Existing development/debug-key installations must be uninstalled first.
+
+iOS: open the invitation link in TESTFLIGHT.txt and install Tend through
+Apple's TestFlight app. No device registration is needed. New builds may be
+pending Apple's beta review before becoming available. TestFlight builds expire
+after 90 days. The IPA is uploaded to Apple, not distributed as an installer here.
+
+The mobile app connects to your running Tend daemon; it does not host one.
+SHA256SUMS contains the SHA-256 checksum of each downloadable application.

@@ -26,12 +26,7 @@ import {
   type BoardRecord,
   type BoardShape,
 } from "./board-geometry"
-import {
-  BOARD_LABEL_CHAR_PX,
-  BOARD_TEXT_LINE_OF,
-  BOARD_TEXT_SIZE_PX,
-  textShapeLines,
-} from "./board-text"
+import { boardShapeBounds as obstacleRect } from "./board-layout"
 
 /** How far a route stands off the shapes it passes — and how far a port sits
  *  outside the side it leaves, so the shaft meets the stroke square on. */
@@ -50,29 +45,6 @@ export const BOARD_ROUTE_MAX_COORDS = 160
 type Rect = { x0: number; y0: number; x1: number; y1: number }
 
 const EPS = 1e-6
-
-/** What a shape occupies, for the purpose of being routed around. Boxes are
- *  their bounding box; a free text is the block of words it paints. Arrows,
- *  lines and freehand paths are not obstacles — a route crosses them, at a
- *  price. */
-const obstacleRect = (shape: BoardShape): Rect | undefined => {
-  if (shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond") {
-    return {
-      x0: Math.min(shape.x, shape.x + shape.w),
-      y0: Math.min(shape.y, shape.y + shape.h),
-      x1: Math.max(shape.x, shape.x + shape.w),
-      y1: Math.max(shape.y, shape.y + shape.h),
-    }
-  }
-  if (shape.kind !== "text") return undefined
-  const lines = textShapeLines(shape)
-  if (lines.length === 0) return undefined
-  const px = BOARD_TEXT_SIZE_PX[shape.size ?? "s"]
-  const height = lines.length * BOARD_TEXT_LINE_OF(px)
-  const widest = lines.reduce((wide, line) => Math.max(wide, Array.from(line).length), 0)
-  const width = (widest * BOARD_LABEL_CHAR_PX * px) / BOARD_TEXT_SIZE_PX.s
-  return { x0: shape.x, y0: shape.y - height / 2, x1: shape.x + width, y1: shape.y + height / 2 }
-}
 
 const inflate = (rect: Rect, by: number): Rect => ({
   x0: rect.x0 - by,
@@ -279,9 +251,20 @@ export const routeArrow = (
   /* Nothing in the way of the straight shaft: the arrow is already right. */
   if (!obstacles.some((rect) => segmentEntersRect(start.center, end.center, rect))) return []
 
-  const startPorts = start.ports.filter((port) => !obstacles.some((rect) => inside(port, rect)))
-  const endPorts = end.ports.filter((port) => !obstacles.some((rect) => inside(port, rect)))
+  const clearStem = (center: BoardPoint, port: BoardPoint): boolean =>
+    !obstacles.some((rect) => inside(port, rect) || segmentEntersRect(center, port, rect))
+  const startPorts = start.ports.filter((port) => clearStem(start.center, port))
+  const endPorts = end.ports.filter((port) => clearStem(end.center, port))
   if (startPorts.length === 0 || endPorts.length === 0) return undefined
+
+  // Only the terminal stems may touch the endpoint shapes. The search
+  // between ports must go around them too, or a detour can double back
+  // through its own source (or approach its destination through its text).
+  for (const id of anchorIds) {
+    const shape = byId.get(id)
+    const rect = shape === undefined ? undefined : obstacleRect(shape)
+    if (rect !== undefined) obstacles.push(inflate(rect, BOARD_ROUTE_MARGIN_PX))
+  }
 
   const xs = uniqueSorted([
     ...obstacles.flatMap((rect) => [rect.x0, rect.x1]),
@@ -318,7 +301,7 @@ export const routeArrow = (
   /** What it costs to run from one grid node to the next along a line, or
    *  Infinity when an inflated obstacle is in the way. */
   const stepCost = (from: number, to: number, horizontal: boolean): number => {
-    const key = horizontal ? from * 2 : from * 2 + 1
+    const key = Math.min(from, to) * 2 + (horizontal ? 0 : 1)
     const memo = edgeCost.get(key)
     if (memo !== undefined) return memo
     const a = pointAt(from)

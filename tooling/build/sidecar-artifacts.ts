@@ -97,7 +97,7 @@ export const assertLinuxArtifactSizes = (sizes: {
     sizes.daemonBundleBytes <= 0 ||
     sizes.daemonBundleBytes > LINUX_DAEMON_BUNDLE_MAX_BYTES
   ) {
-    throw new Error("The Tend Linux daemon bundle exceeds its 2 MiB bound.")
+    throw new Error("The Tend Linux daemon bundle exceeds its 8 MiB bound.")
   }
 }
 
@@ -115,9 +115,11 @@ export const sidecarArtifacts = (
       ? "bun-darwin-arm64"
       : platform === "darwin" && architecture === "x64"
         ? "bun-darwin-x64"
-        : undefined
+        : platform === "linux" && architecture === "x64"
+          ? "bun-linux-x64-baseline"
+          : undefined
   if (nativeTarget === undefined) {
-    throw new Error("Tend currently builds its shell sidecar only on macOS.")
+    throw new Error(`Unsupported Tend desktop platform: ${platform}/${architecture}`)
   }
   const binaries = resolve(projectRoot, "native", "tend-shell", "binaries")
   return {

@@ -1,6 +1,6 @@
 /**
- * docs/redesign/design/lib.py, verbatim: S2_LIGHT / S2_DARK, the three
- * faces, the radii and the type ramp the page-2 sheet prints. lib.py is
+ * docs/redesign/design/tokens.ts, verbatim: S2_LIGHT / S2_DARK, the three
+ * faces, the radii and the type ramp the page-2 sheet prints. The design reference is
  * the source of truth — edit it first, then this file, then the gate
  * (tokens.test.ts) reads design-system.css against these strings.
  *
@@ -66,7 +66,7 @@ export const S2_DARK: Readonly<Record<keyof typeof S2_LIGHT, string>> = {
 
 export type S2ColourName = keyof typeof S2_LIGHT
 
-/** lib.py name → the custom property design-system.css declares. */
+/** design reference name → the custom property design-system.css declares. */
 export const tokenNameOf: Readonly<Record<S2ColourName, string>> = {
   paper: "--color-paper",
   paper_deep: "--color-paper-deep",
@@ -91,7 +91,7 @@ export const tokenNameOf: Readonly<Record<S2ColourName, string>> = {
   pop: "--shadow-pop",
 }
 
-/** lib.py SANS / MONO / HAND. */
+/** design reference SANS / MONO / HAND. */
 export const S2_FONTS = {
   "--font-sans":
     "'Geist', -apple-system, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif",

@@ -804,7 +804,9 @@ function Connected({
       if (entry.kind !== "assistant") continue
       if (entry.tools.some((tool) => !tool.done && isAsker(tool)) || entry.tools.some((tool) => !tool.done)) return entry.key
     }
-    return null
+    // Extension hooks (such as a cold-cache prompt before sending) have no
+    // running tool. Keep their place after the entry visible when they arrive.
+    return model.entries.at(-1)?.key ?? null
   }
   for (const request of model.pendingRequests) {
     if (askPlaces.current.has(request.id)) continue

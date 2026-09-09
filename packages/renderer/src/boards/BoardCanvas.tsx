@@ -43,6 +43,7 @@
  * there is no stylesheet behind this file.
  */
 
+import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import {
@@ -72,6 +73,7 @@ import type { SessionOpening } from "../../../kit/src/index"
 
 import {
   BOARD_PATH_WIDTH_DEFAULT,
+  arrowHeadPoints,
   BOARD_PATH_WIDTH_MAX,
   isLineKind,
   renderedArrowRoute,
@@ -174,8 +176,6 @@ const ISLAND_GUESS = { width: 320, height: 32 }
 export const TEXT_SIZE_PX: Record<BoardTextSize, number> = BOARD_TEXT_SIZE_PX
 const LINE_OF = BOARD_TEXT_LINE_OF
 const LABEL_LINE_PX = LINE_OF(TEXT_SIZE_PX.s)
-/** A text shape's extent, unmeasured: enough room for a line to fit. */
-const TEXT_EXTENT = { w: 120, h: LABEL_LINE_PX }
 
 /** The colours a shape may wear — names, resolved per appearance by the
  *  tokens. The palette's current one is what the next shape takes. */
@@ -384,10 +384,11 @@ export const boundsOf = (shapes: readonly BoardShape[]): Box | undefined => {
         take(shape.x, shape.y)
         take(shape.x + shape.w, shape.y + shape.h)
         break
-      case "text":
-        take(shape.x, shape.y - TEXT_EXTENT.h / 2)
-        take(shape.x + TEXT_EXTENT.w, shape.y + TEXT_EXTENT.h / 2)
+      case "text": {
+        const bounds = boardShapeBounds(shape)
+        if (bounds !== undefined) { take(bounds.x0, bounds.y0); take(bounds.x1, bounds.y1) }
         break
+      }
       case "path":
         for (const point of shape.points) take(point.x, point.y)
         break
@@ -396,6 +397,11 @@ export const boundsOf = (shapes: readonly BoardShape[]): Box | undefined => {
         const route = arrowRoute(shape, byId)
         if (route === undefined) break
         for (const point of route) take(point.x, point.y)
+        if (shape.text) {
+          const label = boardArrowLabel(shape, routeMidpoint(route), shapes)
+          take(label.x - label.width / 2, label.y - label.height / 2)
+          take(label.x + label.width / 2, label.y + label.height / 2)
+        }
         break
       }
     }
@@ -891,7 +897,8 @@ const Shape = ({
       const from = route[0]!
       const to = route[route.length - 1]!
       const mid = routeMidpoint(route)
-      const head = selected && !presence ? "accent" : preview ? "ink" : color
+      const label = boardArrowLabel(shape, mid, [...byId.values()])
+      const head = shape.kind === "arrow" ? arrowHeadPoints(route) : []
       return (
         <g {...common}>
           {extent === undefined ? null : <SelectionRing box={extent} pad={pad} presence={presence} />}
@@ -899,7 +906,6 @@ const Shape = ({
             <polyline
               className="fill-none"
               points={route.map((point) => `${point.x},${point.y}`).join(" ")}
-              markerEnd={`url(#board-arrowhead-${head})`}
             />
           ) : (
             <line
@@ -907,10 +913,11 @@ const Shape = ({
               y1={from.y}
               x2={to.x}
               y2={to.y}
-              {...(shape.kind === "arrow" ? { markerEnd: `url(#board-arrowhead-${head})` } : {})}
             />
           )}
-          <Label x={mid.x} y={mid.y - LABEL_LINE_PX / 2} lines={shape.text === undefined ? [] : [shape.text]} fill={fill} halo />
+          {head.length === 0 ? null : <polyline data-arrowhead={shape.id} points={head.map((point) => `${point.x},${point.y}`).join(" ")} className="fill-none" />}
+          {!shape.text || label.leader === undefined ? null : <line x1={label.leader.from.x} y1={label.leader.from.y} x2={label.leader.to.x} y2={label.leader.to.y} className="stroke-muted stroke-[0.75]" strokeDasharray="2 3" />}
+          <Label x={label.x} y={label.y} lines={shape.text ? label.lines : []} fill={fill} halo />
           {glance === undefined ? null : (
             <GlanceMark
               shapeId={shape.id}
@@ -1602,7 +1609,7 @@ export function BoardCanvas({
     const anchor = shape === undefined ? undefined : textAnchorOf(shape, byId)
     if (anchor === undefined) return undefined
     const at = toScreen(anchor.at)
-    const width = anchor.box === undefined ? 200 : Math.max(80, anchor.box.w * camera.scale - 8)
+    const width = shape?.kind === "text" ? (shape.wrapWidth ?? 320) * camera.scale : anchor.box === undefined ? 200 : Math.max(80, anchor.box.w * camera.scale - 8)
     const px = shape?.kind === "text" ? TEXT_SIZE_PX[shape.size ?? "s"] : TEXT_SIZE_PX.s
     return { left: at.left, top: at.top, width, centered: shape?.kind !== "text", px, bold: shape?.kind === "text" && shape.bold === true }
   })()
@@ -1985,22 +1992,6 @@ export function BoardCanvas({
             onPointerLeave={hidePenDot}
             onDoubleClick={onDoubleClick}
           >
-            <defs>
-              {BOARD_COLORS.map((head) => (
-                <marker
-                  key={head}
-                  id={`board-arrowhead-${head}`}
-                  viewBox="0 0 10 10"
-                  refX="9"
-                  refY="5"
-                  markerWidth="8"
-                  markerHeight="8"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 0 L 10 5 L 0 10 z" className={`${FILL_OF[head]} stroke-none`} />
-                </marker>
-              ))}
-            </defs>
             {shapes.map((shape) => {
               if (previewed.has(shape.id)) return null
               const glance = glanceFor(shape)

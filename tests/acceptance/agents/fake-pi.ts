@@ -265,6 +265,19 @@ const handle = (command: Json): void => {
   const type = String(command.type ?? "")
   switch (type) {
     case "prompt": {
+      // An extension can compact while handling input, outside the compact RPC.
+      if (String(command.message).startsWith("extension compact:")) {
+        respond(command, { success: true })
+        emit({ type: "compaction_start", reason: "manual" })
+        setTimeout(() => {
+          const failed = command.message === "extension compact:fail"
+          const aborted = command.message === "extension compact:abort"
+          if (!failed && !aborted) appendCompaction()
+          emit({ type: "compaction_end", reason: "manual", aborted, willRetry: false,
+            ...(failed ? { errorMessage: "scripted failure" } : {}) })
+        }, 200)
+        return
+      }
       if (streaming) {
         if (command.streamingBehavior === "steer" || command.streamingBehavior === "followUp") {
           queued.push({ message: String(command.message ?? ""), mode: command.streamingBehavior })

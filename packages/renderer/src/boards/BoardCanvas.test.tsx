@@ -115,7 +115,8 @@ describe("the Board", () => {
     expect(route?.[0]).toBe("0,350")
     expect(route?.at(-1)).toBe("200,350")
     expect(route?.length).toBeGreaterThan(3)
-    expect(curve?.getAttribute("marker-end")).toMatch(/^url\(#board-arrowhead-/)
+    expect(shape("curve")?.querySelector("[data-arrowhead]")?.getAttribute("points")?.split(" ")).toHaveLength(3)
+    expect(view.container.querySelector("marker")).toBeNull()
     /* Nothing explains itself: no copy on the sheet but the author's. */
     expect(svg.textContent).not.toMatch(/click|drag|select|empty/i)
   })

@@ -156,7 +156,11 @@ export function ArchivePage({
             else onClear()
           }}
           onCancel={() => setConfirm(null)}
-        />
+        >
+          This permanently deletes the archived sessions and their managed resources,
+          including local edits and unpushed commits in managed checkouts.
+          This cannot be undone.
+        </Confirm>
       )}
     </>
   )

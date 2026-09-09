@@ -1,0 +1,140 @@
+name: Release
+
+on:
+  push:
+    tags: ['**']
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to build
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+  CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/cargo
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: macos-arm64, runner: macos-15 }
+          - { target: macos-x64, runner: macos-15-intel }
+          - { target: linux-x64, runner: ubuntu-22.04 }
+          - { target: android, runner: ubuntu-22.04 }
+          - { target: ios, runner: macos-26 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - name: Check release identity
+        run: bun tooling/release/release.ts check "$RELEASE_TAG"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        if: matrix.target == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        if: matrix.target == 'android'
+      - name: Prepare toolchain
+        run: bash tooling/release/setup.sh "${{ matrix.target }}"
+      - run: bun install --frozen-lockfile
+      - name: Build signed release artifacts
+        run: bun tooling/release/release.ts build "$RELEASE_TAG" "${{ matrix.target }}"
+        env:
+          APPLE_CERTIFICATE: ${{ startsWith(matrix.target, 'macos') && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ startsWith(matrix.target, 'macos') && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ startsWith(matrix.target, 'macos') && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ startsWith(matrix.target, 'macos') && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_DEVELOPMENT_TEAM: ${{ vars.APPLE_TEAM_ID }}
+          IOS_CERTIFICATE: ${{ matrix.target == 'ios' && secrets.IOS_CERTIFICATE || '' }}
+          IOS_CERTIFICATE_PASSWORD: ${{ matrix.target == 'ios' && secrets.IOS_CERTIFICATE_PASSWORD || '' }}
+          IOS_MOBILE_PROVISION: ${{ matrix.target == 'ios' && secrets.IOS_MOBILE_PROVISION || '' }}
+          ANDROID_KEYSTORE: ${{ matrix.target == 'android' && secrets.ANDROID_KEYSTORE || '' }}
+          ANDROID_KEY_ALIAS: ${{ matrix.target == 'android' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ matrix.target == 'android' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_PASSWORD: ${{ matrix.target == 'android' && secrets.ANDROID_KEY_PASSWORD || '' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: .cache/release/*
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  testflight:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-ios
+          path: .cache/release
+      - name: Upload and distribute through TestFlight
+        run: bun tooling/release/testflight.ts "$RELEASE_TAG"
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+          TESTFLIGHT_GROUP_ID: ${{ vars.TESTFLIGHT_GROUP_ID }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-testflight
+          path: .cache/release/TESTFLIGHT.txt
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [build, testflight]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: .cache/release
+          merge-multiple: true
+      - name: Attach all platforms to the release
+        run: bun tooling/release/release.ts publish "$RELEASE_TAG"
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -19,6 +19,7 @@ const world = (options?: {
   draft?: (draft: string) => Promise<void>
   draftDebounceMs?: number
   productionReconnect?: boolean
+  prompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>
 }) => {
   let emit: ((line: TendChatStreamLine) => void) | undefined
   let close: (() => void) | undefined
@@ -53,6 +54,7 @@ const world = (options?: {
         ...(input.mode === undefined ? {} : { mode: input.mode }),
       })
       promptInputs.push(input)
+      await options?.prompt?.(input)
       if (refuseNext) throw new Error("the daemon said no")
     },
     fork: async (_id, entryId) => {
@@ -117,6 +119,29 @@ const snapshotAt = (
     stats: null,
     exit: null,
   },
+})
+
+test.each([
+  { reason: "manual", aborted: false, expected: "idle" },
+  { reason: "manual", aborted: true, expected: "idle" },
+  { reason: "manual", errorMessage: "summary failed", expected: "idle" },
+  { reason: "overflow", aborted: false, willRetry: true, expected: "running" },
+])("compaction progress alone controls the loader and releases held messages: %j", async ({ expected, ...outcome }) => {
+  const w = world()
+  w.emit(snapshotAt(1, []))
+  w.emit({ kind: "progress", revision: 2, event: { type: "compaction_start", reason: outcome.reason } })
+  expect(w.controller.getModel().status).toBe("compacting")
+  // A surrounding turn starting must not hide the compaction indicator.
+  w.emit({ kind: "progress", revision: 3, event: { type: "agent_start" } })
+  expect(w.controller.getModel().status).toBe("compacting")
+  await w.controller.prompt("after the summary")
+  expect(w.prompts).toHaveLength(0)
+  w.emit({ kind: "progress", revision: 4, event: { type: "compaction_end", ...outcome } })
+  expect(w.controller.getModel().status).toBe(expected)
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(w.prompts).toEqual([{ message: "after the summary", mode: "followUp" }])
+  expect(w.calls).toContain("transcript")
+  w.controller.stop()
 })
 
 const textDelta = (revision: number, delta: string): TendChatStreamLine => ({
@@ -486,7 +511,7 @@ describe("the chat controller", () => {
       "second after compaction",
     ])
     expect(w.promptInputs.map((input) => input.mode)).toEqual([
-      undefined,
+      "followUp",
       "followUp",
     ])
   })
@@ -816,4 +841,28 @@ describe("a resting session's seed (h8, ledger 255)", () => {
     w.flush()
     expect(w.controller.getModel().entries.map((entry) => ("text" in entry ? entry.text : ""))).toEqual(["now"])
   })
+})
+
+test("messages held during extension compaction survive a run starting before its snapshot arrives", async () => {
+  let piRunning = false
+  const accepted: string[] = []
+  const w = world({ prompt: async (input) => {
+    if (piRunning && input.mode !== "followUp") throw new Error("already streaming")
+    accepted.push(input.message)
+    piRunning = true
+  } })
+  w.emit({ kind: "hello", epoch: 1 })
+  w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "compacting", messages: [] } })
+  w.flush()
+  await w.controller.prompt("additional one")
+  await w.controller.followUp("additional two")
+  w.flush()
+  expect(accepted).toEqual([])
+  expect(w.controller.getModel().queued.map(item => item.text)).toEqual(["additional one", "additional two"])
+  piRunning = true // The extension resumed its original message; its agent_start is still in transit.
+  w.emit(snapshotAt(2, []))
+  w.flush()
+  for (let i = 0; i < 12; i++) await Promise.resolve()
+  expect(accepted).toEqual(["additional one", "additional two"])
+  expect(w.controller.getModel().notices).toEqual([])
 })

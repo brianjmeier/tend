@@ -132,3 +132,24 @@ describe("a dialog's life (ledger 269)", () => {
     expect(second.pendingRequests.map((request) => request.id)).toEqual(["r2"])
   })
 })
+
+describe("Pi compaction events", () => {
+  test.each(["manual", "threshold", "overflow"])("%s compaction is visible and resumes the correct activity", (reason) => {
+    const before = { ...initialConversationState(1), status: "idle" as const }
+    const started = reduceConversationEvent(before, { type: "compaction_start", reason })
+    expect(started.coarse).toBe(true)
+    expect(started.state.status).toBe("compacting")
+    const ended = reduceConversationEvent(started.state, { type: "compaction_end", reason, aborted: false, willRetry: reason === "overflow" })
+    expect(ended.coarse).toBe(true)
+    expect(ended.state.status).toBe(reason === "manual" ? "idle" : "running")
+  })
+
+  test("failed or aborted extension compaction releases the composer", () => {
+    for (const outcome of [{ aborted: true }, { aborted: false, errorMessage: "failed" }]) {
+      const started = reduceConversationEvent(initialConversationState(1), { type: "compaction_start", reason: "manual" }).state
+      const ended = reduceConversationEvent(started, { type: "compaction_end", reason: "manual", ...outcome })
+      expect(ended.state.status).toBe("idle")
+      expect(ended.coarse).toBe(true)
+    }
+  })
+})

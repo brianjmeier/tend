@@ -22,6 +22,7 @@ import { HAND_STATUS_KEY, type ConversationStatus } from "../../../../packages/p
 import type { ConversationSummary } from "../state/state-document"
 import type { ConversationForkMessage } from "../../../../packages/tend/src/index"
 import type { PiEvent } from "./pi-rpc-client"
+import { compactionStatus } from "../../../../packages/protocol/src/compaction-status"
 
 /** A dialog pi is blocked on — pi's own request object, carried whole so
  *  the renderer can draw exactly what pi asked. `id` and `method` are the
@@ -117,6 +118,10 @@ export const reduceConversationEvent = (
   state: ConversationState,
   event: PiEvent,
 ): Reduction => {
+  const compacting = compactionStatus(event)
+  if (compacting !== undefined) {
+    return { state: { ...state, revision: state.revision + 1, status: compacting }, coarse: true }
+  }
   switch (event.type) {
     case "agent_start":
       return {

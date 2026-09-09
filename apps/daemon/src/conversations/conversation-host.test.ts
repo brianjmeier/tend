@@ -1294,3 +1294,18 @@ describe("conversation scope ownership", () => {
     expect(JSON.stringify(host.transcript(id)?.messages)).not.toContain("read-2")
   })
 })
+
+test.each(["success", "fail", "abort"])("extension-triggered compaction publishes its %s lifecycle without a compact RPC", async (outcome) => {
+  const { host } = await world()
+  const { id } = await host.spawnInto("workers", { displayName: "Extension compaction", program: fakeProgram, prompt: "prior context" })
+  await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "initial settle")
+  await host.prompt(id, { message: `extension compact:${outcome}` })
+  await until(() => host.transcript(id)?.status === "compacting" ? true : undefined, "extension compaction start")
+  await expect(host.prompt(id, { message: "premature" })).rejects.toThrow(/Wait for compaction/)
+  await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "extension compaction end")
+  if (outcome === "success") {
+    await until(() => JSON.stringify(host.transcript(id)?.messages).includes("compactionSummary") ? true : undefined, "compacted transcript without agent_settled")
+  }
+  await host.prompt(id, { message: "resume after compaction", mode: "followUp" })
+  await until(() => JSON.stringify(host.transcript(id)?.messages).includes("resume after compaction") ? true : undefined, "resumed prompt")
+})

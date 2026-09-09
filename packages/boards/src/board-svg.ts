@@ -5,12 +5,14 @@
  * canvas draws, laid out the same way (boxes, text, arrows clipped to the
  * shapes they anchor on, headless lines, freehand paths), fitted to the
  * drawing with a margin. Ink only — no theme, no paper; the reader is a
- * model, not an eye on a screen. PNG rasterizing needs a native dependency
- * Tend does not ship, so the SVG source is the image for now.
+ * model, not an eye on a screen. The daemon rasterizes this shared drawing
+ * to PNG for image reads; agents receive pixels rather than SVG source.
  */
 
+import { boardArrowLabel } from "./board-layout"
 import {
   BOARD_PATH_WIDTH_DEFAULT,
+  arrowHeadPoints,
   renderedArrowRoute,
   type BoardAnchor,
   type BoardColor,
@@ -131,7 +133,6 @@ const endsOf = (
   }
 }
 
-const textLines = (text: string): string[] => text.split("\n")
 
 const textBlock = (
   x: number,
@@ -242,13 +243,23 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         for (const point of route) take(point.x, point.y)
         bodies.push(
           route.length > 2
-            ? `<polyline points="${route.map((point) => `${round(point.x)},${round(point.y)}`).join(" ")}" ${stroke(shape)} stroke-linejoin="round" stroke-linecap="round" marker-end="url(#head)"/>`
-            : `<line x1="${round(ends.from.x)}" y1="${round(ends.from.y)}" x2="${round(ends.to.x)}" y2="${round(ends.to.y)}" ${stroke(shape)}${shape.kind === "arrow" ? ' marker-end="url(#head)"' : ""}/>`,
+            ? `<polyline points="${route.map((point) => `${round(point.x)},${round(point.y)}`).join(" ")}" ${stroke(shape)} stroke-linejoin="round" stroke-linecap="round"/>`
+            : `<line x1="${round(ends.from.x)}" y1="${round(ends.from.y)}" x2="${round(ends.to.x)}" y2="${round(ends.to.y)}" ${stroke(shape)}/>`,
         )
+        if (shape.kind === "arrow") {
+          const head = arrowHeadPoints(route)
+          for (const point of head) take(point.x, point.y)
+          if (head.length > 0) bodies.push(`<polyline data-arrowhead="${escape(shape.id)}" points="${head.map((point) => `${round(point.x)},${round(point.y)}`).join(" ")}" ${stroke(shape)} stroke-linejoin="round" stroke-linecap="round"/>`)
+        }
         if (shape.text !== undefined && shape.text !== "") {
-          const mid = routeMidpoint(route)
+          const label = boardArrowLabel(shape, routeMidpoint(route), board.shapes)
+          take(label.x - label.width / 2, label.y - label.height / 2)
+          take(label.x + label.width / 2, label.y + label.height / 2)
+          if (label.leader !== undefined) {
+            bodies.push(`<line x1="${round(label.leader.from.x)}" y1="${round(label.leader.from.y)}" x2="${round(label.leader.to.x)}" y2="${round(label.leader.to.y)}" stroke="#888" stroke-width="0.75" stroke-dasharray="2 3"/>`)
+          }
           bodies.push(
-            textBlock(mid.x, mid.y - TEXT_LINE / 2, textLines(shape.text), "middle", {
+            textBlock(label.x, label.y, label.lines, "middle", {
               fill: inkOf(shape),
             }),
           )
@@ -264,7 +275,6 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
   const height = empty ? 90 : Math.max(1, Math.ceil(maxY - minY + MARGIN * 2))
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${round(x)} ${round(y)} ${width} ${height}" width="${width}" height="${height}">` +
-    `<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#000"/></marker></defs>` +
     `<rect x="${round(x)}" y="${round(y)}" width="${width}" height="${height}" fill="#fff"/>` +
     bodies.join("") +
     `</svg>`

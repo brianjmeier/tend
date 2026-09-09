@@ -41,7 +41,10 @@ export interface PiToolDefinition {
     parameters: Record<string, unknown>,
     signal: AbortSignal | undefined,
   ) => Promise<{
-    readonly content: readonly [{ readonly type: "text"; readonly text: string }]
+    readonly content: readonly (
+      | { readonly type: "text"; readonly text: string }
+      | { readonly type: "image"; readonly mimeType: "image/png"; readonly data: string }
+    )[]
     readonly details: unknown
   }>
 }
@@ -564,6 +567,19 @@ export const createTendPiExtension = (
                  the read retries on its own. */
               if (call.command.startsWith("actions.")) {
                 await refresh(active, false)
+              }
+              if (call.command === "board.read" && call.input.as === "image") {
+                if (!isRecord(result) || result.mimeType !== "image/png" || typeof result.data !== "string") {
+                  throw new TendPiRefusal("Tend did not return a PNG board image. Update the daemon and retry.")
+                }
+                const { data, ...metadata } = result
+                return {
+                  content: [
+                    { type: "text", text: JSON.stringify(metadata) },
+                    { type: "image", mimeType: "image/png", data },
+                  ],
+                  details: metadata,
+                }
               }
               return {
                 content: [{ type: "text", text: JSON.stringify(result) }],

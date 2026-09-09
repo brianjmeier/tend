@@ -105,7 +105,7 @@ export const boxTextLines = (shape: BoardBoxShape): string[] =>
 export const textShapeLines = (shape: BoardTextShape): string[] =>
   wrapBoardText(
     shape.text,
-    (TEXT_SHAPE_MAX_WIDTH_PX * BOARD_TEXT_SIZE_PX.s) /
+    ((shape.wrapWidth ?? TEXT_SHAPE_MAX_WIDTH_PX) * BOARD_TEXT_SIZE_PX.s) /
       BOARD_TEXT_SIZE_PX[shape.size ?? "s"],
   )
 

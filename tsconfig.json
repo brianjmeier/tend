@@ -36,6 +36,7 @@
     "packages/boards/**/*.ts",
     "packages/tend/**/*.ts",
     "tooling/**/*.ts",
+    "docs/redesign/design/**/*.ts",
     "tests/**/*.ts"
   ]
 }

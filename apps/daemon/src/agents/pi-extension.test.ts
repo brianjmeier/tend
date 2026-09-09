@@ -312,6 +312,30 @@ describe("the shipped Pi program adapter", () => {
     expect(watched).toBeUndefined()
   })
 
+  test("board image reads reach Pi as image content without base64 repeated in text or details", async () => {
+    const handlers: PiHandlers = {}, registrations: PiToolDefinition[] = []
+    const { boardToImage } = await import("../boards/board-image")
+    const image = { board: "plan", revision: 3, ...await boardToImage({ revision: 3, shapes: [] }) }
+    let reply: unknown = image
+    createTendPiExtension({
+      environment: { TEND_SOCKET: "/tmp/tend.sock", TEND_SESSION_TOKEN: "0123456789abcdef0123456789abcdef" },
+      connect: () => ({
+        listTools: async () => ({ tools: [{ name: "board.read", description: "Read a board", input: { type: "object" } }] }),
+        invoke: async () => reply,
+        watch: () => () => {},
+      }),
+    })(fakePi(handlers, registrations, [["read"]]))
+    await handlers.session_start?.()
+    try {
+      const result = await registrations[0]!.execute("image-1", { command: "board.read", input: { board: "plan", as: "image" } }, undefined)
+      expect(result.content[1]).toEqual({ type: "image", mimeType: "image/png", data: image.data })
+      expect(JSON.stringify(result.content[0])).not.toContain(image.data)
+      expect(result.details).toEqual({ board: "plan", revision: 3, mimeType: "image/png", width: image.width, height: image.height })
+      reply = { board: "plan", svg: "<svg/>" }
+      await expect(registrations[0]!.execute("image-2", { command: "board.read", input: { board: "plan", as: "image" } }, undefined)).rejects.toThrow("did not return a PNG")
+    } finally { await handlers.session_shutdown?.() }
+  })
+
   test("surfaces an exact speakable daemon refusal from an invoke", async () => {
     await withDefaultWireTool(async (tool, { reply }) => {
       reply(

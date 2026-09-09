@@ -143,6 +143,31 @@ export const sidebarSections = ({
       const parent = tree.get(session.id)?.parent
       return parent !== undefined && parent !== session.id && known.has(parent)
     }
+    const authoredRows: SidebarRowModel[] = (navigation?.rows ?? []).map((row) => ({
+      tab: "session" in row.target ? sessionTab(row.target.session) : deskTab(context.id, row.target.desk),
+      name: row.title,
+      state: row.state ?? "settled",
+      ...("session" in row.target ? { sessionId: row.target.session } : {}),
+    }))
+    const authoredIds = new Set(authoredRows.flatMap(row => row.sessionId === undefined ? [] : [row.sessionId]))
+    const authoredParent = (row: SidebarRowModel): string | undefined => {
+      if (row.sessionId === undefined) return undefined
+      const parent = tree.get(row.sessionId)?.parent
+      if (parent === undefined || !authoredIds.has(parent)) return undefined
+      const seen = new Set([row.sessionId])
+      let ancestor: string | undefined = parent
+      while (ancestor !== undefined && authoredIds.has(ancestor)) {
+        if (seen.has(ancestor)) return undefined
+        seen.add(ancestor)
+        ancestor = tree.get(ancestor)?.parent
+      }
+      return parent
+    }
+    const nestAuthored = (row: SidebarRowModel): SidebarRowModel => {
+      if (row.sessionId === undefined) return row
+      const children = authoredRows.filter(child => authoredParent(child) === row.sessionId && tree.get(child.sessionId!)?.live === true).map(nestAuthored)
+      return children.length ? { ...row, children } : row
+    }
     const rows: SidebarRowModel[] =
       navigation === undefined
         ? context.sessions
@@ -153,12 +178,7 @@ export const sidebarSections = ({
                 .map(rowOf)
               return children.length === 0 ? rowOf(session) : { ...rowOf(session), children }
             })
-        : navigation.rows.map((row) => ({
-            tab: "session" in row.target ? sessionTab(row.target.session) : deskTab(context.id, row.target.desk),
-            name: row.title,
-            state: row.state ?? "settled",
-            ...("session" in row.target ? { sessionId: row.target.session } : {}),
-          }))
+        : authoredRows.filter(row => authoredParent(row) === undefined).map(nestAuthored)
     const ordered = [...rows].sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state])
     const isExpanded = expanded.has(context.id)
     const shown = isExpanded ? ordered : ordered.slice(0, budget)

@@ -44,15 +44,21 @@ test("a macOS build carries its native daemon plus a split linux runtime and dae
   })
 })
 
+test("Linux desktop carries native x64 sidecars", () => {
+  const artifacts = sidecarArtifacts("/checkout/tend", "x86_64-unknown-linux-gnu", "linux", "x64")
+  expect(artifacts.nativeDaemon.compileTarget).toBe("bun-linux-x64-baseline")
+  expect(artifacts.nativeCli.outfile).toEndWith("tend-x86_64-unknown-linux-gnu")
+})
+
 test("an unsupported shell build cannot silently emit the wrong native daemon", () => {
   expect(() =>
     sidecarArtifacts(
       "/checkout/tend",
-      "x86_64-unknown-linux-gnu",
+      "aarch64-unknown-linux-gnu",
       "linux",
-      "x64",
+      "arm64",
     ),
-  ).toThrow("Tend currently builds its shell sidecar only on macOS.")
+  ).toThrow("Unsupported Tend desktop platform")
 })
 
 test("the carried linux runtime is deterministic gzip and materially smaller than its executable", () => {
@@ -125,7 +131,7 @@ test("the build refuses an oversized daemon bundle or ineffective runtime compre
     assertLinuxArtifactSizes({
       runtimeBytes: 100,
       runtimeArchiveBytes: 50,
-      daemonBundleBytes: 2 * 1024 * 1024 + 1,
+      daemonBundleBytes: 8 * 1024 * 1024 + 1,
     }),
   ).toThrow("daemon bundle")
   expect(() =>

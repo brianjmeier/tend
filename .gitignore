@@ -3,6 +3,7 @@ dist/
 native/tend-shell/target/
 native/tend-shell/binaries/tend-daemon-*
 native/tend-shell/binaries/tend-*-apple-darwin
+native/tend-shell/binaries/tend-*-unknown-linux-gnu
 native/tend-shell/binaries/tend-bun-*.gz
 native/tend-shell/binaries/tend-linux-*.artifact.json
 .*.bun-build

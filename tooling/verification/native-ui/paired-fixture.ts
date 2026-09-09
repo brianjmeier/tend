@@ -19,9 +19,9 @@ const delay = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, r
   signal.addEventListener("abort", cancelled, { once: true })
 })
 
-/** Python owns Xcode and simulator teardown. SIGTERM raises through that owner's finally blocks. */
+/** The Bun harness owns Xcode and simulator teardown. SIGTERM aborts work while its bounded cleanup drains. */
 export const runNativeStage = async (run: string, stage: Stage, options: StageOptions,
-  command: readonly string[] = ["python3", join(import.meta.dir, "run.py"), stage, "--run", run, ...options.args ?? []],
+  command: readonly string[] = [process.execPath, join(import.meta.dir, "run.ts"), stage, "--run", run, ...options.args ?? []],
 ): Promise<void> => {
   options.signal.throwIfAborted()
   const output = openSync(options.log, "wx", 0o600)

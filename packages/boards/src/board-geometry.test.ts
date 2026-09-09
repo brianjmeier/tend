@@ -1,3 +1,4 @@
+import { arrowHeadPoints } from "./board-geometry"
 import { describe, expect, test } from "bun:test"
 
 import {
@@ -387,4 +388,17 @@ describe("routeMidpoint", () => {
     expect(routeMidpoint([{ x: 3, y: 4 }])).toEqual({ x: 3, y: 4 })
     expect(routeMidpoint([])).toEqual({ x: 0, y: 0 })
   })
+})
+
+test("open arrow tips follow the final segment in every direction, ignoring duplicate endpoints", () => {
+  for (const tip of [{ x: 30, y: 0 }, { x: -30, y: 0 }, { x: 0, y: 30 }, { x: 0, y: -30 }]) {
+    const head = arrowHeadPoints([{ x: 0, y: 0 }, tip, tip])
+    expect(head).toHaveLength(3)
+    expect(head[1]).toEqual(tip)
+    for (const wing of [head[0]!, head[2]!]) {
+      // Both wings lie behind the tip along the direction of travel.
+      expect((tip.x - wing.x) * tip.x + (tip.y - wing.y) * tip.y).toBeGreaterThan(0)
+    }
+  }
+  expect(arrowHeadPoints([{ x: 0, y: 0 }, { x: 0, y: 0 }])).toEqual([])
 })

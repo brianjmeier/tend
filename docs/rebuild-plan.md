@@ -1245,7 +1245,7 @@ runtime and bundle cache bounds come from the locally carried byte lengths.
 Carried local artifacts obey the same custody before SSH work: descriptor-first
 `O_NOFOLLOW` reads require a stable, non-group/world-writable regular pathname
 through the exact read, with hard ceilings of 64 MiB for the runtime gzip and
-2 MiB for the daemon bundle. Gzip expansion is incremental and refuses output
+8 MiB for the daemon bundle (including the portable board rasterizer and fonts). Gzip expansion is incremental and refuses output
 above 256 MiB before allocating the final buffer. The healthy exact-daemon fast
 path may skip those artifact reads, but any target prepare, mutation-capable
 recovery, orphan retirement, damaged-generation discard, or replacement first

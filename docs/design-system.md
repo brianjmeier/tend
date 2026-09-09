@@ -10,7 +10,7 @@ behavior belongs in `packages/renderer/src/`, not in the kit.
 
 The `@theme` block defines colors, spacing, typography, radii, and elevation.
 Dark appearance swaps tokens under `[data-appearance="dark"]`. The design
-reference values are maintained in `docs/redesign/design/lib.py`; change these
+reference values are maintained in `docs/redesign/design/tokens.ts`; change these
 alongside the stylesheet when the visual contract changes. Text tokens are
 checked for WCAG AA contrast on the supported paper, surface, card, and board
 backgrounds in both appearances. Secondary and faint text must remain legible.

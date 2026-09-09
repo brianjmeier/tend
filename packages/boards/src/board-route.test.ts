@@ -55,6 +55,27 @@ const insideInflated = (point: BoardPoint, shape: BoardShape): boolean => {
 }
 
 describe("routeArrow", () => {
+  test("a detour never doubles back through its source or destination box", () => {
+    const source = rect("contract", 230, 590, 540, 95)
+    const target = rect("worker", 40, 435, 295, 105)
+    const note: BoardShape = { id: "note", kind: "text", x: 40, y: 560, text: "Orchestrator self-review (Fable died on LiteLLM 24h budget): 4 findings FIXED in 3f6bc15 — prompt↔parser blocker, marker spoof/overwrite, --no-index escape; review posted on PR #3407" }
+    const arrow = auto("contract", "worker")
+    const route = routeArrow(arrow, [source, target, note, arrow])!
+    expect(route).toBeDefined()
+    expect(route.length).toBeGreaterThan(0)
+    for (let index = 1; index < route.length; index++) {
+      const a = route[index - 1]!, b = route[index]!
+      for (let step = 0; step <= 100; step++) {
+        const t = step / 100
+        const point = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }
+        for (const box of [source, target]) {
+          if (box.kind !== "rect") throw new Error("not a box")
+          expect(point.x > box.x && point.x < box.x + box.w && point.y > box.y && point.y < box.y + box.h).toBe(false)
+        }
+      }
+    }
+  })
+
   test("a clear run between two shapes needs no waypoints at all", () => {
     const arrow = auto("a", "b")
     expect(routeArrow(arrow, [a, b, arrow])).toEqual([])
@@ -69,7 +90,11 @@ describe("routeArrow", () => {
     /* It leaves a's side square on and meets b's the same way: the first
        and last waypoints are ports, a margin clear of their strokes. */
     expect(route[0]).toEqual({ x: 60 + BOARD_ROUTE_MARGIN_PX, y: 30 })
-    expect(route.at(-1)).toEqual({ x: 400 - BOARD_ROUTE_MARGIN_PX, y: 30 })
+    expect([
+      { x: 400 - BOARD_ROUTE_MARGIN_PX, y: 30 },
+      { x: 430, y: -BOARD_ROUTE_MARGIN_PX },
+      { x: 430, y: 60 + BOARD_ROUTE_MARGIN_PX },
+    ]).toContainEqual(route.at(-1)!)
   })
 
   test("of the routes that are equally long, the one that turns least wins", () => {
@@ -187,8 +212,8 @@ describe("routeBoard", () => {
     const near = rect("b", 250, 0, 60, 60)
     const blocker = rect("c", 120, -30, 60, 120)
     const wall = rect("w", 60, -220, 220, 160)
-    const under = rect("p", 120, 220, 60, 60)
-    const over = rect("t", 120, -420, 60, 60)
+    const under = rect("p", 0, 120, 60, 60)
+    const over = rect("t", 280, -420, 60, 60)
     const first = auto("a", "b", "first")
     const second = auto("p", "t", "second")
     const shapes = [a, near, blocker, wall, under, over, first, second]

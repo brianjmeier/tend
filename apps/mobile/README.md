@@ -54,6 +54,11 @@ points name that library.
 
 ## Build
 
+For signed GitHub release downloads on all platforms, see
+[`docs/releases.md`](../../docs/releases.md). That pipeline uses the runner's
+toolchains and durable distribution keys. The scripts below remain the local
+paired development build with this Mac's defaults.
+
 ```bash
 tend/apps/mobile/build-mobile.sh       # paired device release: Android APK + signed iOS IPA
 # → tend/apps/mobile/dist/Tend-mobile-<timestamp>/{Tend-mobile.apk,Tend-mobile.ipa,SHA256SUMS}

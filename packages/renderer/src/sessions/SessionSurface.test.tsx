@@ -411,6 +411,21 @@ describe("option cards, live (ledger 269)", () => {
     expect(field(view).value).toBe("")
   })
 
+  test("a cache warning without an asking tool keeps its transcript position as later messages arrive", async () => {
+    const messages = [{ role: "user", content: "continue" }]
+    const request = { id: "cache-cold", method: "select", message: "Cache cold (2h58m idle)", options: ["Send anyway", "Compact, then send", "Cancel"] }
+    const { view } = mount({ status: "waiting", revision: 1, messages, pendingRequests: [request] })
+    await waitFor(() => expect(view.container.querySelector("[data-ask='cache-cold']")).not.toBeNull())
+    const ask = view.container.querySelector("[data-ask='cache-cold']")!
+    expect(view.container.querySelector("[data-transcript]")!.contains(ask)).toBe(true)
+    expect(view.container.querySelector("[data-composer-column]")!.contains(ask)).toBe(false)
+    const preceding = ask.previousElementSibling
+    pushSnapshot("s1", { status: "waiting", revision: 2, messages: [...messages, { role: "assistant", content: [{ type: "text", text: "Later output" }], stopReason: "stop" }], pendingRequests: [request] })
+    await waitFor(() => expect(view.getByText("Later output")).toBeDefined())
+    expect(ask.previousElementSibling).toBe(preceding)
+    expect(ask.nextElementSibling?.textContent).toContain("Later output")
+  })
+
   test("the ask renders once, in place under the turn whose tool asked it — never pinned; an aborted ask leaves with its request and the cards bind to the live one", async () => {
     const { view, spoken } = mount(asking("r1", "Which scope?", ["A first", "B second"]))
     await waitFor(() => expect(view.getAllByRole("radiogroup")).toHaveLength(1))
@@ -504,4 +519,26 @@ describe("links from the conversation's machine", () => {
     fireEvent.click(view.getByRole("link", { name: "docs" }))
     expect(opened).toEqual([])
   })
+})
+
+test("Compact, then send keeps the composer available for additional queued messages", async () => {
+  const request = { id: "cache-queue", method: "select", message: "Cache cold", options: ["Send anyway", "Compact, then send", "Cancel"] }
+  const { view, spoken } = mount({ status: "waiting", revision: 1, messages: [], pendingRequests: [request] })
+  await waitFor(() => expect(view.getByRole("radio", { name: /Compact, then send/ })).toBeDefined())
+  fireEvent.click(view.getByRole("radio", { name: /Compact, then send/ }))
+  await waitFor(() => expect(spoken.responses).toHaveLength(1))
+  pushProgress("s1", 2, { type: "compaction_start", reason: "manual" })
+  await waitFor(() => expect(view.getByRole("status", { name: "compacting" })).toBeDefined())
+  for (const words of ["additional one", "additional two"]) {
+    fireEvent.input(field(view), { target: { value: words } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    expect(field(view).value).toBe("")
+  }
+  await waitFor(() => expect(view.getByText("additional two")).toBeDefined())
+  expect(spoken.prompts).toEqual([])
+  pushSnapshot("s1", { status: "running", revision: 3, messages: [{ role: "user", content: "original" }], pendingRequests: [] })
+  await waitFor(() => expect(spoken.prompts).toEqual([
+    { message: "additional one", mode: "followUp" },
+    { message: "additional two", mode: "followUp" },
+  ]))
 })

@@ -3591,7 +3591,7 @@ describe("the user's procedures", () => {
 describe("session lifecycle hooks (§6)", () => {
   type RemovalCall = {
     contextId: string
-    reason: "archive" | "kill"
+    reason: "archive" | "kill" | "delete"
     session: { id: string; displayName: string; alive: boolean }
     /** What the board still held while the hook was running. */
     onBoard: string[]
@@ -3666,6 +3666,36 @@ describe("session lifecycle hooks (§6)", () => {
     })
     return id
   }
+
+  test("permanent deletion releases owned resources before dropping the archive", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world)
+    await world.host.userVerbs().archive(id)
+    world.hooks.onRemove = async (call) => {
+      expect(call.reason).toBe("delete")
+      expect(world.writer.current().archived.some(entry => entry.session.id === id)).toBe(true)
+      await expect(world.host.userVerbs().restore(id)).rejects.toThrow(/being deleted/)
+    }
+    await world.host.userVerbs().delete(id)
+    expect(world.hooks.removals.map(call => call.reason)).toEqual(["archive", "delete"])
+    expect(world.writer.current().archived).toHaveLength(0)
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("clear all retains archives when owned resource deletion fails, then retries", async () => {
+    const world = await lifecycleWorld()
+    const first = await spawnOwned(world, "First")
+    const second = await spawnOwned(world, "Second")
+    await world.host.userVerbs().archive(first)
+    await world.host.userVerbs().archive(second)
+    world.hooks.onRemove = () => { throw new Error("clone busy") }
+    await expect(world.host.userVerbs().deleteArchived()).rejects.toThrow("clone busy")
+    expect(world.writer.current().archived).toHaveLength(2)
+    world.hooks.onRemove = undefined
+    await expect(world.host.userVerbs().deleteArchived()).resolves.toEqual({ deleted: 2, skipped: 0 })
+    expect(world.hooks.removals.filter(call => call.reason === "delete").map(call => call.session.id)).toEqual([first, first, second])
+    await runtime.dispose(); await world.writer.close()
+  })
 
   test("spawn records the owner only when the spawning context declares the section", async () => {
     const world = await lifecycleWorld()

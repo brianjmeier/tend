@@ -40,11 +40,13 @@ shows what the worker is doing.
    you have not seen this turn, and after the user says they changed
    something.
 3. **The image** — \`{"command": "board.read", "input": {"board": "<id>",
-   "as": "image"}}\` answers the board as an SVG drawing. It costs far more
+   "as": "image"}}\` returns a PNG image directly to your vision input — no
+   file conversion or browser screenshot is needed. It costs far more
    than the geometry. Look at it only at key moments: before a big decision
    that depends on the whole picture, when the geometry alone does not make
    the layout clear, or when the user asks you in plain words to look at
-   the board. Do not fetch it on every turn.
+   the board. After drawing or changing a diagram, inspect one image to
+   verify the resulting layout; do not fetch it on every unrelated turn.
 
 ## Drawing — one patch per intention
 
@@ -57,7 +59,7 @@ Shapes carry \`kind\` (the key is \`kind\`, never \`type\`) and a unique \`id\`
 you choose — short and meaningful (\`parse\`, \`rank\`, \`deliver\`):
 
 - \`rect\` / \`ellipse\` / \`diamond\`: \`{id, kind, x, y, w, h, text?}\`
-- \`text\`: \`{id, kind, x, y, text, size?, bold?}\` — \`size\` is \`s\` | \`m\` |
+- \`text\`: \`{id, kind, x, y, text, wrapWidth?, size?, bold?}\` — \`size\` is \`s\` | \`m\` |
   \`l\` (12 / 16 / 24 px; absent is \`s\`), \`bold\` is true or false
 - \`arrow\`: \`{id, kind, from, to, points?, route?, text?}\` — \`from\`/\`to\` is
   a point \`{x, y}\` or another shape's id
@@ -80,8 +82,11 @@ through unchanged), \`remove {id}\`, \`select {ids}\`, \`link {id, session}\`,
 
 - **Text fits.** A box's text wraps inside it, and the box grows so the words
   fit — never split, never spilling over the stroke. Give a box the size its
-  label deserves; do not pad it for the text. A free \`text\` shape wraps on
-  its own past a comfortable width.
+  label deserves; do not pad it for the text. A free \`text\` shape wraps at
+  \`wrapWidth\` board pixels (320 by default). When words overlap other shapes,
+  the tooling first widens an implicit wrap where space permits, then moves
+  the text to the nearest clear position. Its words are never rewritten.
+  The read-back reports the resulting width and position.
 - **Arrows route themselves.** An arrow anchored on two shape ids with no
   \`points\` is routed for you: it leaves one side of the first box, bends
   around every other box in the way, avoids crossing other arrows where it
@@ -92,7 +97,11 @@ through unchanged), \`remove {id}\`, \`select {ids}\`, \`link {id, session}\`,
   Pass \`points\` yourself (or \`route: "hand"\`) only when you want a
   particular curve; that arrow is then yours and Tend leaves it alone. Set
   \`route: "auto"\` on it to hand it back. The user can grab any arrow and
-  bend it; an arrow they touched stays as they left it.
+  bend it; an arrow they touched stays as they left it. A \`set\` with
+  \`points\` also takes ownership unless that same op explicitly chooses
+  \`route: "auto"\`. To clear a manual route and recompute it, use
+  \`set {id, fields: {route: "auto"}}\`. Replacing an arrow without points
+  may compute the same automatic path again; that is not stored route memory.
 
 The selection is shared and the board remembers whose hand made it:
 \`board.read\` answers \`selectedBy\` as \`"user"\` or \`{session}\`. When you

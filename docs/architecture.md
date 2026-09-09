@@ -1104,6 +1104,11 @@ examples/contexts/        authored workflow templates and their tests
 docs/                     product, architecture and design contracts
 ```
 
+Application code and maintained tooling use TypeScript/Bun; native functionality
+uses Rust. Shell remains thin command orchestration. Platform languages are used
+only where a platform API or tool requires them (for example XCTest and UIKit
+probes). Builds, tests, and design generation do not require Python.
+
 The tree separates runtime ownership from reusable contracts, without requiring
 separate publishing or dependency installations for each directory. The root
 build and lockfile remain the integration boundary. `bun run check-deps`

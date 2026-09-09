@@ -446,7 +446,7 @@ export type BoardReadBoard =
 
 export type BoardReadAnswer =
   | { boards: Record<string, BoardReadBoard>; owner: BoardOwnerRef }
-  | { board: string; revision: number; width: number; height: number; svg: string }
+  | { board: string; revision: number; width: number; height: number; mimeType: "image/png"; data: string }
 
 /** A spawn's link (Q13): the shape on a board that will stand for the new
  *  session. The one accept writes the session and the link together, so
@@ -928,7 +928,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.read",
     kind: "read",
     description:
-      "Read a conversation's boards as geometry: {boards: {<id>: {name?, revision, selection?, selectedBy?, shapes}}} — selectedBy is \"user\" or {session}, the hand that made the selection. `board` names one; `since` (a revision) answers a board that has not moved as {revision, unchanged: true} without shapes — the daemon keeps no history, so a moved board comes back whole. `as: \"image\"` with `board` answers {board, revision, width, height, svg}: the drawing as SVG source, for when the geometry alone is not clear enough. A session credential reads its own boards and the boards it is linked on. `context` instead of `session` reads a context's own boards ({\"context\": \"prs\", \"board\": \"pr:3075\"}); a session hosted in that context reads them all. The answer names its owner: {session} or {context}.",
+      "Read a conversation's boards as geometry: {boards: {<id>: {name?, revision, selection?, selectedBy?, shapes}}} — selectedBy is \"user\" or {session}, the hand that made the selection. `board` names one; `since` (a revision) answers a board that has not moved as {revision, unchanged: true} without shapes — the daemon keeps no history, so a moved board comes back whole. `as: \"image\"` with `board` answers {board, revision, width, height, mimeType: \"image/png\", data}: a base64 PNG of the drawing, including text, for when the geometry alone is not clear enough. A session credential reads its own boards and the boards it is linked on. `context` instead of `session` reads a context's own boards ({\"context\": \"prs\", \"board\": \"pr:3075\"}); a session hosted in that context reads them all. The answer names its owner: {session} or {context}.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -1421,14 +1421,14 @@ export type ArrivalSection<Region, Card> = {
   ): Promise<void> | void
 }
 
-/** Why a session is leaving the board — the two dispositions the one
- *  archive/kill implementation commits (§6). */
-export type SessionRemovalReason = "archive" | "kill"
+/** Why a session is being removed — the dispositions the one
+ *  archive/kill/delete implementation commits (§6). */
+export type SessionRemovalReason = "archive" | "kill" | "delete"
 
 /**
  * A context whose sessions own external resources — a managed clone, a
  * checkout — declares this one section (§6). Declaring it records the
- * context as the session's lifecycle owner at spawn; the one archive/kill
+ * context as the session's lifecycle owner at spawn; the one archive/kill/delete
  * implementation then dispatches `remove` after terminal custody stops and
  * before the disposition commits, and `restore` before an archived record
  * returns. A hook that throws or exceeds its bound refuses the verb, so
