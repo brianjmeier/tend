@@ -109,7 +109,11 @@ export const useAgentPalette = (
   alive: boolean,
   retryMs = INFO_RETRY_MS,
 ): { readonly palette: AgentPalette; readonly refresh: () => void } => {
-  const [palette, setPalette] = useState<AgentPalette>(NONE)
+  const [registered, setRegistered] = useState<{
+    readonly controller: ChatController
+    readonly epoch: ChatModel["epoch"]
+    readonly palette: AgentPalette
+  } | null>(null)
   const loaded = useRef(false)
   const generation = useRef(0)
   const [attempt, setAttempt] = useState(0)
@@ -126,7 +130,7 @@ export const useAgentPalette = (
       (answer) => {
         /* A pre-revive answer arriving late must not dress the new child. */
         if (asked !== generation.current) return
-        setPalette(paletteOf(answer))
+        setRegistered({ controller, epoch: model.epoch, palette: paletteOf(answer) })
       },
       () => {
         /* A resting or mid-revive child has no palette yet: knock again. */
@@ -142,7 +146,11 @@ export const useAgentPalette = (
     }
   }, [ready, model.epoch, controller, attempt, retryMs])
   return {
-    palette,
+    // Process facts belong to the process that answered, including the first
+    // render before the replacement process's request effect has run.
+    palette: registered?.controller === controller && registered.epoch === model.epoch
+      ? registered.palette
+      : NONE,
     refresh: () => {
       loaded.current = false
       setAttempt((count) => count + 1)
