@@ -3083,6 +3083,123 @@ describe("the walking skeleton", () => {
     expect(scheduled).toHaveLength(1)
   })
 
+  /** A polled host whose timer never fires on its own: the test fires each
+   *  armed callback, so the cadence is observable one turn at a time. */
+  const openPolledWorld = async (
+    remote: Partial<NonNullable<Parameters<typeof startContextHosting>[0]["remoteContexts"]>> = {},
+  ) => {
+    const root = await mkdtemp(join(tmpdir(), "tend-hosting-polled-"))
+    const contextsRoot = join(root, "contexts")
+    const stateDirectory = join(root, "state")
+    await mkdir(contextsRoot, { recursive: true })
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const scheduled: Array<() => void> = []
+    const reported: unknown[] = []
+    const host = startContextHosting({ runtime,
+      contextsRoot,
+      stateDirectory,
+      writer,
+      pollIntervalMs: 500,
+      timers: {
+        setTimeout: (callback) => {
+          scheduled.push(callback)
+          return callback
+        },
+        clearTimeout: () => {},
+      },
+      reportReconciliationFailure: (error) => {
+        reported.push(error)
+      },
+      remoteContexts: {
+        ready: async () => {},
+        ownershipForSource: () => undefined,
+        ownershipClaims: () => [],
+        syncContext: async () => {},
+        releaseContext: async () => {},
+        removeContext: async () => true,
+        setReloadFailure: () => {},
+        setCollision: () => {},
+        reconcileSources: async () => {},
+        ...remote,
+      },
+    })
+    running.push({ host, writer })
+    return { host, scheduled, reported }
+  }
+
+  test("a polled pass in flight at root disposal is joined, not orphaned", async () => {
+    const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+    let reconciliations = 0
+    const { host, scheduled } = await openPolledWorld({
+      reconcileSources: async () => { reconciliations += 1; entered.resolve(); await release.promise },
+    })
+    host.startPolling()
+    await eventually(() => expect(scheduled).toHaveLength(1))
+    scheduled[0]!()
+    await entered.promise
+    let disposed = false
+    const disposing = runtime.dispose().then(() => { disposed = true })
+    await Bun.sleep(0)
+    expect(disposed).toBe(false)
+    release.resolve()
+    await disposing
+    expect(reconciliations).toBe(1)
+    // The joined pass ends the cadence; shutdown arms nothing behind it.
+    expect(scheduled).toHaveLength(1)
+  })
+
+  test("a failed pass is latched until polling owns it, and the next pass clears the latch", async () => {
+    const failure = new Error("remote convergence defect")
+    let failNext = true
+    let failed = Promise.withResolvers<void>()
+    const { host, scheduled, reported } = await openPolledWorld({
+      reconcileSources: async () => {
+        if (!failNext) return
+        failNext = false
+        failed.resolve()
+        throw failure
+      },
+    })
+    await host.reconcileBeforeServing()
+    await failed.promise
+    await Bun.sleep(0)
+    // The background convergence failed before anything owned polling: held, not lost.
+    expect(reported).toEqual([])
+    host.startPolling()
+    await eventually(() => expect(reported).toEqual([failure]))
+    expect(scheduled).toHaveLength(1)
+    scheduled[0]!()
+    await eventually(() => expect(scheduled).toHaveLength(2))
+    // A clean pass reports nothing: the latch was cleared, not re-read.
+    expect(reported).toEqual([failure])
+    failNext = true
+    failed = Promise.withResolvers<void>()
+    scheduled[1]!()
+    await eventually(() => expect(reported).toEqual([failure, failure]))
+    expect(scheduled).toHaveLength(3)
+  })
+
+  test("a poll firing over a caller's pass joins it rather than running a second", async () => {
+    const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+    let reconciliations = 0
+    const { host, scheduled } = await openPolledWorld({
+      reconcileSources: async () => { reconciliations += 1; entered.resolve(); await release.promise },
+    })
+    host.startPolling()
+    await eventually(() => expect(scheduled).toHaveLength(1))
+    const polling = host.tick()
+    await entered.promise
+    scheduled[0]!()
+    expect(host.tick()).toBe(polling)
+    await Bun.sleep(0)
+    expect(reconciliations).toBe(1)
+    release.resolve()
+    await polling
+    // The poll re-arms only once the pass it joined has settled.
+    await eventually(() => expect(scheduled).toHaveLength(2))
+    expect(reconciliations).toBe(1)
+  })
+
   test("an unchanged ssh context recovers on the next hosting poll after its first daemon admission fails", async () => {
     const root = await mkdtemp(join(tmpdir(), "tend-remote-recovery-"))
     const contextsRoot = join(root, "contexts")

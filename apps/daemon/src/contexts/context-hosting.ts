@@ -38,6 +38,7 @@ import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import { lstat, realpath, stat } from "node:fs/promises"
 import { realpathSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
+import { Effect, Either } from "effect"
 
 import {
   discoverContextDirectories,
@@ -470,11 +471,14 @@ export const startContextHosting = (options: {
   const retirements = new Set<DirectoryState>()
   let stopped = false
   let stopPromise: Promise<void> | undefined
-  let inFlight: Promise<void> | null = null
+  /** The one reconciliation pass in flight. Every trigger — a caller's
+   *  `tick()`, the poll fiber, pre-wire convergence — shares it, so a second
+   *  trigger joins the running pass instead of starting another. */
+  let current: Promise<void> | null = null
   let beforeServing: Promise<void> | undefined
   let pollingStarted = false
-  let pendingReconciliationFailure: unknown | undefined
-  let pollTimer: unknown
+  /** A failure of an owned pass, held until the poll fiber reports it. */
+  let latchedFailure: { readonly error: unknown } | undefined
   let pinsPruned = false
   const reportReconciliationFailure =
     options.reportReconciliationFailure ??
@@ -1601,7 +1605,6 @@ export const startContextHosting = (options: {
   const admitting = (): boolean => !stopped && hostingScope.accepting
   const closeAdmission = (): void => {
     stopped = true
-    timers.clearTimeout(pollTimer)
   }
   hostingScope.own(() => {
     closeAdmission()
@@ -2083,95 +2086,108 @@ export const startContextHosting = (options: {
     }
   }
 
-  const runSingleFlight = (run: () => Promise<void>): Promise<void> => {
+  /** Single flight by construction: a trigger arriving while a pass runs
+   *  receives that pass. A caller still receives the exact rejection. */
+  const runPass = (run: () => Promise<void>): Promise<void> => {
     if (!admitting()) return Promise.resolve()
-    if (inFlight !== null) return inFlight
-    const complete = admitHosting(run)
-    const tracked = complete.finally(() => {
-      if (inFlight === tracked) inFlight = null
+    if (current !== null) return current
+    const tracked: Promise<void> = admitHosting(run).finally(() => {
+      if (current === tracked) current = null
     })
-    inFlight = tracked
-    /* A caller still receives the exact rejection. This observer only keeps
-       an owned background pass from becoming an unhandled promise before the
-       poll owner or shutdown joins it. */
-    void tracked.catch(() => undefined)
+    current = tracked
     return tracked
   }
 
-  const tick = (): Promise<void> => runSingleFlight(() => pass())
+  const tick = (): Promise<void> => runPass(() => pass())
+
+  const latch = (error: unknown): void => {
+    latchedFailure = { error }
+  }
+  const reportLatchedFailure = (): void => {
+    if (latchedFailure === undefined) return
+    const { error } = latchedFailure
+    latchedFailure = undefined
+    reportReconciliationFailureSafely(error)
+  }
 
   const reconcileBeforeServing = (): Promise<void> => {
     if (beforeServing !== undefined) return beforeServing
     if (!admitting()) return Promise.resolve()
-    if (inFlight !== null) {
-      beforeServing = inFlight
+    if (current !== null) {
+      beforeServing = current
       return beforeServing
     }
-    let localReady!: () => void
-    let localRefused!: (error: unknown) => void
+    const local = Promise.withResolvers<void>()
+    beforeServing = local.promise
     let localReconciled = false
-    beforeServing = new Promise<void>((resolve, reject) => {
-      localReady = resolve
-      localRefused = reject
-    })
-    const complete = runSingleFlight(async () => {
+    const complete = runPass(async () => {
       try {
         await pass("local")
         localReconciled = true
-        localReady()
+        local.resolve()
       } catch (error) {
-        localRefused(error)
+        local.reject(error)
         throw error
       }
       if (options.remoteContexts !== undefined) await pass("full")
     })
-    void complete.catch((error: unknown) => {
-      if (localReconciled && !pollingStarted) {
-        pendingReconciliationFailure = error
-      }
+    /* The caller owns the local half through `beforeServing`. The background
+       half is owned here: its failure is latched for the poll fiber, which
+       reports it whether it joins this pass or starts after it settled. */
+    void complete.then(() => undefined, (error: unknown) => {
+      if (localReconciled) latch(error)
     })
     return beforeServing
   }
 
-  const schedulePoll = (): void => {
-    if (stopped || !pollingStarted || pollIntervalMs === 0) return
-    pollTimer = timers.setTimeout(() => {
-      observePoll(tick())
-    }, pollIntervalMs)
-  }
+  /** The poll fiber's view of a pass: its settlement, with a failure latched
+   *  for the report that follows. Interrupting the fiber — the hosting scope
+   *  closing — joins the running pass rather than orphaning it. */
+  const observe = (running: Promise<void>): Effect.Effect<void> =>
+    Effect.async<void>((resume) => {
+      const settled = running.then(() => undefined, (error: unknown) => { latch(error) })
+      void settled.then(() => resume(Effect.void))
+      return Effect.promise(() => settled)
+    })
 
-  const observePoll = (poll: Promise<void>): void => {
-    void poll.then(
-      () => {
-        try {
-          schedulePoll()
-        } catch (error) {
-          reportReconciliationFailureSafely(error)
-        }
-      },
-      (error: unknown) => {
-        reportReconciliationFailureSafely(error)
-        try {
-          schedulePoll()
-        } catch (schedulingFailure) {
-          reportReconciliationFailureSafely(schedulingFailure)
-        }
-      },
-    )
-  }
+  /* This adapter owns only a foreign timer. The fiber owns the cadence, so
+     its interruption is the one place a pending turn is cleared. */
+  const wait = (delayMs: number): Effect.Effect<void, unknown> =>
+    Effect.async<void, unknown>((resume) => {
+      try {
+        const timer = timers.setTimeout(() => resume(Effect.void), delayMs)
+        return Effect.sync(() => timers.clearTimeout(timer))
+      } catch (error) {
+        resume(Effect.fail(error))
+      }
+    })
 
+  /** Polling is one fiber of the hosting scope: shutdown interrupts it there,
+   *  and an interrupted turn joins whatever pass it was observing. */
   const startPolling = (): void => {
-    if (stopped || pollingStarted || pollIntervalMs === 0) return
+    if (!admitting() || pollingStarted || pollIntervalMs === 0) return
     pollingStarted = true
-    if (pendingReconciliationFailure !== undefined) {
-      reportReconciliationFailureSafely(pendingReconciliationFailure)
-      pendingReconciliationFailure = undefined
-    }
-    if (inFlight === null) {
-      schedulePoll()
-      return
-    }
-    observePoll(inFlight)
+    hostingScope.runFork(Effect.gen(function*() {
+      reportLatchedFailure()
+      while (admitting()) {
+        /* A pass already running — pre-wire convergence, or a caller's tick —
+           is joined; the next turn is measured from its settlement. */
+        const running = current
+        if (running !== null) {
+          yield* observe(running)
+          reportLatchedFailure()
+          continue
+        }
+        const waited = yield* Effect.either(wait(pollIntervalMs))
+        if (Either.isLeft(waited)) {
+          reportReconciliationFailureSafely(waited.left)
+          return
+        }
+        if (!admitting()) return
+        yield* observe(runPass(() => pass()))
+        reportLatchedFailure()
+      }
+    }))
   }
 
   const views: ViewStore = {
@@ -2837,9 +2853,9 @@ export const startContextHosting = (options: {
         const failures: unknown[] = []
         const join = (work: Promise<unknown>): Promise<void> =>
           work.then(() => undefined, (error: unknown) => { failures.push(error) })
-        /* The in-flight poll is a link of the admission chain, but the tail
-           swallows rejections: only the poll's own handle surfaces its error. */
-        await join(inFlight ?? Promise.resolve())
+        /* The running pass is a link of the admission chain, but the tail
+           swallows rejections: only the pass's own handle surfaces its error. */
+        await join(current ?? Promise.resolve())
         await admissionTail
         /* An already-admitted publication may have installed a replacement
            while stop drained its queue. Retire that final set before waiting
