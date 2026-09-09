@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { createLineFramer } from "./wire-lines"
+import { createLineFramer, WIRE_LINE_BOUND } from "./wire-lines"
 
 const bytes = (text: string) => new TextEncoder().encode(text)
 const refuse = (why: string): never => {
@@ -8,6 +8,38 @@ const refuse = (why: string): never => {
 }
 
 describe("the wire's lines", () => {
+  test("a conversation snapshot larger than the former 4 MiB limit arrives whole", () => {
+    const framer = createLineFramer({ refuse })
+    const record = JSON.stringify({ messages: [{ text: "x".repeat(6 * 1024 * 1024) }] })
+    const encoded = bytes(`${record}\n`)
+    const split = 4 * 1024 * 1024 + 1
+    expect(framer.push(encoded.subarray(0, split))).toEqual([])
+    const lines = framer.push(encoded.subarray(split))
+    expect(lines.length).toBe(1)
+    expect(lines[0] === record).toBe(true)
+    framer.finish()
+  })
+
+  test("the temporary default accepts exactly 64 MiB and still rejects larger lines", () => {
+    expect(WIRE_LINE_BOUND).toBe(64 * 1024 * 1024)
+    // Reuse one input chunk rather than allocating another full-size fixture.
+    const chunk = new Uint8Array(4 * 1024 * 1024).fill(0x78)
+    for (const terminated of [false, true]) {
+      const framer = createLineFramer({ refuse })
+      for (let size = 0; size < WIRE_LINE_BOUND; size += chunk.byteLength) {
+        expect(framer.push(chunk)).toEqual([])
+      }
+      if (terminated) {
+        const lines = framer.push(bytes("\n"))
+        expect(lines.length).toBe(1)
+        expect(lines[0]?.length).toBe(WIRE_LINE_BOUND)
+        framer.finish()
+      } else {
+        expect(() => framer.push(bytes("x"))).toThrow("outgrew")
+      }
+    }
+  })
+
   test("lines arrive whole whatever the chunking, and the end is clean", () => {
     const framer = createLineFramer({ refuse })
     expect(framer.push(bytes('{"a":1}\n{"b'))).toEqual(['{"a":1}'])

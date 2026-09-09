@@ -9,7 +9,9 @@
  * refusal, and a stream that ends mid-line ended without saying so.
  */
 
-export const WIRE_LINE_BOUND = 4 * 1024 * 1024
+// Temporary headroom for full conversation and board snapshots until bounded
+// transfers replace them. This caps encoded line bytes, not total parser memory.
+export const WIRE_LINE_BOUND = 64 * 1024 * 1024
 
 export type LineFramer = {
   /** The complete lines a chunk finished, in order — empty when none. */
