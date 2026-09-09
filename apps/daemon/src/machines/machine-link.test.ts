@@ -334,6 +334,42 @@ test("a wrong secret cannot claim an existing machine fence", async () => {
   expect(response.status).toBe(502)
 })
 
+test("a pipe opened on a machine's route is refused: this door has no key", async () => {
+  const relay = relaySocket()
+  const link = createMachineLink({
+    scope: fixtureScope(),
+    identity: {
+      installationId: INSTALLATION,
+      machineRouteId: MACHINE_ROUTE,
+      generation: 7,
+      secret: SECRET,
+    },
+    answer: async () => new Response(null, { status: 404 }),
+    dial: () => relay.socket,
+  })
+  running.push(link)
+
+  link.connect()
+  relay.emit("open")
+  relay.emit("message", {
+    data: JSON.stringify({
+      t: "hello",
+      origin: `https://relay.test/i/${INSTALLATION}/m/${MACHINE_ROUTE}`,
+      base: `/i/${INSTALLATION}/m/${MACHINE_ROUTE}`,
+    }),
+  })
+  /* A machine link carries no seal key: the pipe never opens, and the
+     phone is told that in the seal's own words rather than a plain close. */
+  relay.emit("message", { data: JSON.stringify({ t: "pipe-open", id: 3 }) })
+  expect(relay.sent.map(String).map((text) => JSON.parse(text)).at(-1)).toEqual({
+    t: "pipe-close",
+    id: 3,
+    code: 4403,
+    reason: "this door has no key",
+  })
+  expect(link.pipes).toBe(0)
+})
+
 const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
 afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose() })
 const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime.scope("services") }

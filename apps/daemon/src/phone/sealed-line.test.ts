@@ -418,9 +418,15 @@ describe("a sealed line through the relay", () => {
     while (link.status().state !== "connected" && Date.now() < deadline) await Bun.sleep(10)
     const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME}/pipe`) as unknown as SealSocket
     const key = await mintSealKey(subtle)
-    await expect(
-      openSealedLine({ socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) }),
-    ).rejects.toThrow(LineClosed)
+    const refused = await openSealedLine({
+      socket,
+      fingerprint: await sealFingerprint(subtle, key.publicJwk),
+    }).catch((error: unknown) => error)
+    expect(refused).toBeInstanceOf(LineClosed)
+    /* The phone hears the refusal itself, not a plain close: this door has
+       no key, so the pipe never opens. */
+    expect((refused as LineClosed).code).toBe(SEAL_REFUSED_CODE)
+    expect((refused as LineClosed).message).toContain("this door has no key")
   })
 
   test("when the link drops, the phone's line ends as home-away; a wrong fingerprint is refused with the seal's code", async () => {

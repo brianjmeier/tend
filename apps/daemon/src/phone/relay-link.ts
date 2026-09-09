@@ -11,7 +11,7 @@ import { decodeChunk, encodeChunk, parseControl, type RelayControl } from "../..
 import { createFrameAnswerer, ANSWER_SEND_CEILING_BYTES, ANSWER_SEND_STALL_MS } from "../transport/answer-frames"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { SealKey } from "./seal"
-import { openSealedDoor, type SealedDoor } from "./sealed-door"
+import { openSealedDoor, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
 
 /** The app's relay: the Cloudflare Worker (relay/worker.ts), free to run
  *  and blind to what it carries. Settings › Phone lets a person dial
@@ -202,10 +202,12 @@ const createRelayLink = (options: {
 
   /** A phone opened a pipe on this endpoint: a sealed door answers it
    *  through the same arm door, its frames riding the socket as chunks
-   *  under the pipe's id. Without a key the pipe is closed unopened. */
+   *  under the pipe's id. Without a key the pipe is closed unopened — and
+   *  the phone is told why, in the seal's own refusal, rather than being
+   *  left to read a plain close as the home hanging up. */
   const openPipe = (live: LinkSocket, id: number) => {
     if (options.sealKey === undefined) {
-      send(live, { t: "pipe-close", id })
+      send(live, { t: "pipe-close", id, code: SEAL_REFUSED_CODE, reason: "this door has no key" })
       return
     }
     const current = generation

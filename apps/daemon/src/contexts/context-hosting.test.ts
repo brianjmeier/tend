@@ -540,6 +540,43 @@ describe("the walking skeleton", () => {
     )
   })
 
+  test("a reload of the version already running re-pins it for this build", async () => {
+    const { contextsRoot, stateDirectory, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      staticContextSource("workers", "Workers"),
+    )
+    await writeFile(
+      join(directory, "tend.view.tsx"),
+      `export default function View() { return <p>workers</p> }`,
+    )
+    await host.tick()
+    const fingerprint = contextsOf(writer)[0].view!.fingerprint
+    /* The receipt a previous Tend left behind: the pair on disk is the pair
+       running, only the build that pinned it is gone. */
+    const pinPath = join(stateDirectory, "context-pins", "workers", "pin.json")
+    const pin = JSON.parse(await readFile(pinPath, "utf8"))
+    await writeFile(pinPath, JSON.stringify({ ...pin, buildId: "0.0.0-other" }))
+
+    expect(await host.reload("workers", fingerprint)).toMatchObject({
+      fingerprint,
+    })
+
+    expect(JSON.parse(await readFile(pinPath, "utf8"))).toMatchObject({
+      buildId: TEND_BUILD_ID,
+      fingerprint,
+    })
+    /* And the next Tend to start finds its own receipt: nothing left to say
+       about the version that is running. */
+    await closeWorld(host, writer)
+    const restarted = await restartWorld({ contextsRoot, stateDirectory })
+    await restarted.host.tick()
+    expect(contextsOf(restarted.writer)[0].conditions).not.toContainEqual(
+      expect.objectContaining({ kind: "unpinned-activation" }),
+    )
+  })
+
   test("a failed reload leaves the prior activated receipt in place", async () => {
     const { contextsRoot, stateDirectory, host } = await openWorld()
     const directory = await writeContextDirectory(
