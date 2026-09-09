@@ -680,19 +680,10 @@ test("runtime disposal waits for an actual child process exit owned by the snaps
 })
 
 test("repeated reconnect and stop leave no readers or waits, with no idle retries", async () => {
-  const cycles = process.env.TEND_SUPERVISOR_COMPARE === "1"
-    ? Number(process.env.TEND_SUPERVISOR_CYCLES ?? 300)
-    : 20
-  const idleMs = process.env.TEND_SUPERVISOR_COMPARE === "1" ? 1000 : 10
+  const cycles = 20
   let readers = 0
   let deployments = 0
   let totalStreams = 0
-  if (process.env.TEND_SUPERVISOR_COMPARE === "1") Bun.gc(true)
-  const memoryBeforeChurn = process.memoryUsage()
-  const started = performance.now()
-  const cpu = process.cpuUsage()
-  const stopDurations: number[] = []
-  const reconnectDurations: number[] = []
   for (let cycle = 0; cycle < cycles; cycle += 1) {
     let attempts = 0
     const client = fixtureClient(async ({ signal }) => {
@@ -709,18 +700,12 @@ test("repeated reconnect and stop leave no readers or waits, with no idle retrie
       prepareSnapshot: async () => {},
       wait: async () => {},
     })
-    const beforeReconnect = performance.now()
     await supervisor.connect()
     await waitFor(() => readers === 1)
-    reconnectDurations.push(performance.now() - beforeReconnect)
     await expect(supervisor.connect()).resolves.toBe(client)
-    const beforeStop = performance.now()
     await supervisor.stop()
-    stopDurations.push(performance.now() - beforeStop)
     expect(readers).toBe(0)
   }
-  const activeMs = performance.now() - started
-  const activeCpu = process.cpuUsage(cpu)
   let idleStreams = 0
   const idleClient = fixtureClient(async ({ signal }) => {
     idleStreams += 1
@@ -731,33 +716,15 @@ test("repeated reconnect and stop leave no readers or waits, with no idle retrie
   const idleSupervisor = fixtureSupervisor(async () => idleClient)
   await idleSupervisor.connect()
   await waitFor(() => readers === 1)
-  if (process.env.TEND_SUPERVISOR_COMPARE === "1") Bun.gc(true)
-  const memoryBeforeIdle = process.memoryUsage()
-  const idleCpuSamples: ReturnType<typeof process.cpuUsage>[] = []
   const beforeIdle = deployments
-  const idleWindows = process.env.TEND_SUPERVISOR_COMPARE === "1" ? 3 : 1
-  for (let window = 0; window < idleWindows; window += 1) {
-    const idleCpu = process.cpuUsage()
-    await Bun.sleep(idleMs)
-    idleCpuSamples.push(process.cpuUsage(idleCpu))
-  }
+  await Bun.sleep(10)
   expect(deployments).toBe(beforeIdle)
   expect(deployments).toBe(cycles * 2)
   expect(totalStreams).toBe(cycles * 4)
-  const idleCpuUsed = idleCpuSamples[idleCpuSamples.length - 1]
   expect(readers).toBe(1)
   expect(idleStreams).toBe(1)
   await idleSupervisor.stop()
   expect(readers).toBe(0)
-  if (process.env.TEND_SUPERVISOR_COMPARE === "1") {
-    Bun.gc(true)
-    stopDurations.sort((a, b) => a - b)
-    reconnectDurations.sort((a, b) => a - b)
-    console.log(JSON.stringify({ cycles, activeMs, activeCpu, idleMs, idleCpu: idleCpuUsed, idleCpuSamples,
-      stopP95Ms: stopDurations[Math.floor(cycles * .95)], readers, deployments, totalStreams,
-      reconnectP95Ms: reconnectDurations[Math.floor(cycles * .95)],
-      memoryBeforeChurn, memoryBeforeIdle, memory: process.memoryUsage() }))
-  }
 })
 
 

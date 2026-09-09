@@ -398,3 +398,5 @@ for name in ['original','revision']:
  values['rssDeltaMB']=[(r['memory']['rss']-r['memoryBeforeChurn']['rss'])/1024**2 for r in rs]
  print(name,json.dumps({k:dict(median=statistics.median(v),min=min(v),max=max(v)) for k,v in values.items()}))
 ```
+
+2026-09-09: superseded — the `TEND_SUPERVISOR_COMPARE` measurement mode was removed from `remote-machine-supervisor.test.ts` (which keeps only its deterministic lifecycle assertions), and the reproduction path now lives in `tooling/verification/runtime-resources.ts`.
