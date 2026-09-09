@@ -171,6 +171,10 @@ export const hitShape = (
       case "diamond":
         if (insideBox(shape, point)) return shape
         break
+      case "evidence":
+        /* A card is a rect to the finger (WB-04). */
+        if (point.x >= shape.x && point.x <= shape.x + shape.w && point.y >= shape.y && point.y <= shape.y + shape.h) return shape
+        break
       case "text":
         if (
           point.x >= shape.x &&
@@ -421,8 +425,8 @@ const ownPoints = (
   shape: Extract<BoardShape, { kind: "arrow" }>,
 ): readonly BoardPoint[] | undefined => (shape.route === "auto" ? undefined : shape.points)
 
-/** What moving a shape by (dx, dy) sets: boxes and text move by their
- *  origin; a path by every point; an arrow or line by its point anchors —
+/** What moving a shape by (dx, dy) sets: boxes, text and an evidence card
+ *  move by their origin; a path by every point; an arrow or line by its point anchors —
  *  one held at both ends by shapes has nothing of its own to move. */
 export const moveOp = (shape: BoardShape, dx: number, dy: number): BoardOp | undefined => {
   if (dx === 0 && dy === 0) return undefined
@@ -433,6 +437,7 @@ export const moveOp = (shape: BoardShape, dx: number, dy: number): BoardOp | und
     case "ellipse":
     case "diamond":
     case "text":
+    case "evidence":
       return { op: "set", id: shape.id, fields: { x: shape.x + dx, y: shape.y + dy } }
     case "path":
       return {
@@ -554,6 +559,7 @@ export const extentOf = (world: PenWorld, ids: ReadonlySet<string>): Box | undef
       case "rect":
       case "ellipse":
       case "diamond":
+      case "evidence":
         take(shape.x, shape.y)
         take(shape.x + shape.w, shape.y + shape.h)
         break

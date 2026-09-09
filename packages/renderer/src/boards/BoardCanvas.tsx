@@ -248,7 +248,7 @@ const GLANCE_GAP = 5
 /* ————— geometry ————— */
 
 type Box = { x: number; y: number; w: number; h: number }
-type Place = { center: BoardPoint; box?: Box; kind?: "rect" | "ellipse" | "diamond" }
+type Place = { center: BoardPoint; box?: Box; kind?: "rect" | "ellipse" | "diamond" | "evidence" }
 
 const centroid = (points: readonly BoardPoint[]): BoardPoint => {
   if (points.length === 0) return { x: 0, y: 0 }
@@ -268,6 +268,8 @@ const placeOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): Plac
     case "rect":
     case "ellipse":
     case "diamond":
+    /* An evidence card is a rect to a line: it stops at the card's side. */
+    case "evidence":
       return {
         center: { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 },
         box: { x: shape.x, y: shape.y, w: shape.w, h: shape.h },
@@ -381,6 +383,7 @@ export const boundsOf = (shapes: readonly BoardShape[]): Box | undefined => {
       case "rect":
       case "ellipse":
       case "diamond":
+      case "evidence":
         take(shape.x, shape.y)
         take(shape.x + shape.w, shape.y + shape.h)
         break
@@ -535,6 +538,8 @@ const textAnchorOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>):
       return { at: routeMidpoint(route) }
     }
     case "path":
+    /* A card's words are the retained bytes: nothing here to edit. */
+    case "evidence":
       return undefined
   }
 }
@@ -769,6 +774,67 @@ const LinkedCard = ({
   )
 }
 
+/** The face of an evidence card (WB-04, X4 file card): a rounded box on
+ *  the surface wearing where its bytes came from — `path:from–to` as the
+ *  title in the mono fact voice, a rule, and `machine · root` beneath in
+ *  the quiet voice. Never the retained reference, never the bytes: the
+ *  daemon keeps those and the drawing only names them. Sizes from the
+ *  design tokens (fact 11, meta 11.5). */
+const EVIDENCE_TITLE_PX = 11
+const EVIDENCE_SOURCE_PX = 11.5
+const EVIDENCE_HEAD_H = 26
+
+export const evidenceTitle = (shape: Extract<BoardShape, { kind: "evidence" }>): string =>
+  `${shape.source.path}:${shape.range.from}–${shape.range.to}`
+
+/** A title too long for its card keeps its tail: the file's name and the
+ *  lines are what the reader needs; the directories above them go first. */
+const tailTo = (text: string, px: number, room: number): string => {
+  const budget = Math.max(1, Math.floor(room / (px * 0.6)))
+  return text.length <= budget ? text : `…${text.slice(text.length - budget + 1)}`
+}
+
+const EvidenceCard = ({ shape, fill }: { readonly shape: Extract<BoardShape, { kind: "evidence" }>; readonly fill: string }) => {
+  const room = shape.w - CARD_PAD_X * 2
+  const title = tailTo(evidenceTitle(shape), EVIDENCE_TITLE_PX, room)
+  const source = cutTo(`${shape.source.machine} · ${shape.source.root}`, EVIDENCE_SOURCE_PX * 0.9, room)
+  const left = shape.x + CARD_PAD_X
+  /* The head row holds the title; the body beneath holds the source line
+     when the card is tall enough for one — a card always keeps its title. */
+  const head = Math.min(EVIDENCE_HEAD_H, shape.h)
+  const body = shape.h - head
+  return (
+    <g data-evidence={shape.id}>
+      <rect className="fill-surface" x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={8} />
+      <text
+        data-evidence-title=""
+        x={left}
+        y={shape.y + head / 2}
+        dominantBaseline="middle"
+        className={`${fill} font-mono stroke-none pointer-events-none`}
+        style={{ fontSize: EVIDENCE_TITLE_PX }}
+      >
+        {title}
+      </text>
+      {body >= CARD_LINE(EVIDENCE_SOURCE_PX) ? (
+        <>
+          <line x1={shape.x} y1={shape.y + head} x2={shape.x + shape.w} y2={shape.y + head} className="stroke-line stroke-1" />
+          <text
+            data-evidence-source=""
+            x={left}
+            y={shape.y + head + Math.min(body / 2, CARD_PAD_Y + CARD_LINE(EVIDENCE_SOURCE_PX) / 2)}
+            dominantBaseline="middle"
+            className="fill-muted font-sans stroke-none pointer-events-none"
+            style={{ fontSize: EVIDENCE_SOURCE_PX }}
+          >
+            {source}
+          </text>
+        </>
+      ) : null}
+    </g>
+  )
+}
+
 /** The outline a selected shape without an interior wears: its extent,
  *  4 screen px out, rounded — the accent ring; the agent's is dashed
  *  amber (h4 presence). */
@@ -836,7 +902,7 @@ const Shape = ({
     ...(preview ? { strokeDasharray: "4 3" } : {}),
   }
   const pad = 4 / scale
-  const ring = selected && shape.kind !== "rect" && shape.kind !== "ellipse" && shape.kind !== "diamond"
+  const ring = selected && shape.kind !== "rect" && shape.kind !== "ellipse" && shape.kind !== "diamond" && shape.kind !== "evidence"
   const extent = ring ? boundsOf([shape]) : undefined
   switch (shape.kind) {
     case "rect":
@@ -939,6 +1005,15 @@ const Shape = ({
         </g>
       )
     }
+    case "evidence":
+      /* A card wears the accent stroke when selected like a box does, and
+         the agent's dashed ring when the hand is its (h4 presence). */
+      return (
+        <g {...common}>
+          <EvidenceCard shape={shape} fill={fill} />
+          {selected && presence ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence /> : null}
+        </g>
+      )
     case "path": {
       const at = centroid(shape.points)
       return (

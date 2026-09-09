@@ -920,6 +920,52 @@ const goneLinkContexts: readonly TendBoardContext[] = s2SubagentContexts.map((en
   }
 })
 
+/* WB-04 (X4 Board cards): the drawn sheet with a file range pinned beside
+   the first box and an arrow from the box to the card — the card wears its
+   path:from–to and machine · root, never the bytes. The note moves down
+   under the card, out of the arrow's way. */
+const evidenceCardContexts: readonly TendBoardContext[] = s2Contexts.map((entry) => {
+  if (entry.id !== "workers") return entry
+  const boards = s2Board("user")!
+  const proof = boards.proof!
+  return {
+    ...entry,
+    sessions: entry.sessions.map((session) =>
+      session.id !== "w-extract" || session.conversation === undefined
+        ? session
+        : {
+            ...session,
+            conversation: {
+              ...session.conversation,
+              boards: {
+                ...boards,
+                proof: {
+                  ...proof,
+                  selection: [],
+                  shapes: [
+                    ...proof.shapes.map((shape) => (shape.id === "t1" && shape.kind === "text" ? { ...shape, y: 680 } : shape)),
+                    {
+                      id: "e1",
+                      kind: "evidence",
+                      x: 68,
+                      y: 556,
+                      w: 250,
+                      h: 72,
+                      source: { machine: "dev-brian", root: "dashboard", path: "lib/notification-center/focus.ts", revision: "4f2c9e1" },
+                      range: { from: 127, to: 130 },
+                      retained: "blob:sha256-9f86d081884c7d65",
+                      revision: 1,
+                    },
+                    { id: "a6", kind: "arrow", from: "b1", to: "e1", color: "muted", text: "the gate" },
+                  ],
+                },
+              },
+            },
+          },
+    ),
+  }
+})
+
 /* Page 5 G7/G8: a shell in the Shells context — no conversation, so its
    pane is the terminal. `shell-terminal` attaches and prints the drawn
    scrollback; `shell-terminal-lost` meets the refusing transport. */
@@ -1624,6 +1670,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
      `layout=m4session` / `m5sheet` on the phone. */
   "gone-links": ready(goneLinkContexts, "light", s2Pins),
   "gone-links-dark": ready(goneLinkContexts, "dark", s2Pins),
+  /* WB-04: `layout=s2board` (the pinned file range beside the first box)
+     and `layout=m5sheet` on the phone. */
+  "evidence-cards": ready(evidenceCardContexts, "light", s2Pins),
+  "evidence-cards-dark": ready(evidenceCardContexts, "dark", s2Pins),
   /* Page 5 G7 / G8: `layout=s2term`. */
   "shell-terminal": ready(s2TerminalContexts, "light", s2Pins, s2Inbox),
   "shell-terminal-dark": ready(s2TerminalContexts, "dark", s2Pins, s2Inbox),

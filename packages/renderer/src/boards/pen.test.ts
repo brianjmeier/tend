@@ -37,6 +37,20 @@ const shapes: BoardShape[] = [
   { id: "p", kind: "path", points: [{ x: 0, y: 300 }, { x: 40, y: 300 }] },
 ]
 
+/** A pinned file range (WB-04): a box to the finger and the hand. */
+const evidence: BoardShape = {
+  id: "ev",
+  kind: "evidence",
+  x: 200,
+  y: 0,
+  w: 300,
+  h: 120,
+  source: { machine: "devbox", root: "tend", path: "src/focus.ts", revision: "a1b2c3" },
+  range: { from: 127, to: 130 },
+  retained: "blob:sha256-9f86d081",
+  revision: 2,
+}
+
 const world = (selection: string[] = []): PenWorld => ({
   shapes,
   selection: new Set(selection),
@@ -359,6 +373,10 @@ describe("the pen", () => {
     expect(hitShape(shapes, { x: 150, y: 20 }, world().ends)?.id).toBe("ab")
     expect(hitShape(shapes, { x: 20, y: 302 }, world().ends)?.id).toBe("p")
     expect(hitShape(shapes, { x: 20, y: 320 }, world().ends)).toBeUndefined()
+    /* A card is hit anywhere inside its box, and its extent is its box. */
+    expect(hitShape([evidence], { x: 350, y: 60 }, world().ends)?.id).toBe("ev")
+    expect(hitShape([evidence], { x: 350, y: 121 }, world().ends)).toBeUndefined()
+    expect(extentOf({ ...world(), shapes: [evidence] }, new Set(["ev"]))).toEqual({ x: 200, y: 0, w: 300, h: 120 })
   })
 
   test("a curved arrow is hit on its painted bend, not its straight chord", () => {
@@ -468,6 +486,9 @@ describe("the pen", () => {
     })
     expect(moveOp(shapes[3]!, 5, 5)).toBeUndefined()
     expect(moveOp(shapes[0]!, 0, 0)).toBeUndefined()
+    /* An evidence card moves by its origin like a box (WB-04-1b): the
+       card's provenance rides untouched. */
+    expect(moveOp(evidence, 5, 7)).toEqual({ op: "set", id: "ev", fields: { x: 205, y: 7 } })
     /* The preview moves with the hand. */
     const mid = penMove(penDown("select", world(), { at: { x: 10, y: 10 }, shift: false }), world(), { x: 30, y: 10 })
     expect(previewOf(mid, world())).toEqual([{ ...shapes[0]!, id: "preview-a", x: 20, y: 0 } as BoardShape])

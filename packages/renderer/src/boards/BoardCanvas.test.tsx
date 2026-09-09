@@ -1074,4 +1074,159 @@ describe("the Board", () => {
       expect(view.container.querySelectorAll("[data-handle]")).toHaveLength(4)
     })
   })
+  /* WB-04-1b: the card on the canvas. Its store arrived with WB-04-1a; here
+     the drawing catches up — drawn, hit, moved, connected, removed, undone
+     through the ops every shape already has. */
+  describe("an evidence card", () => {
+    const card: BoardRecord["shapes"][number] = {
+      id: "ev",
+      kind: "evidence",
+      x: 200,
+      y: 0,
+      w: 300,
+      h: 120,
+      source: { machine: "devbox", root: "tend", path: "src/focus.ts", revision: "a1b2c3" },
+      range: { from: 127, to: 130 },
+      retained: "blob:sha256-9f86d081",
+      revision: 2,
+    }
+    const pinned: BoardRecord = {
+      name: "pinned",
+      revision: 3,
+      shapes: [
+        { id: "intake", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "intake" },
+        card,
+        { id: "a-ev", kind: "arrow", from: "intake", to: "ev", text: "the gate" },
+      ],
+    }
+    /* The drawing spans 0..500 × 0..120: a fit never magnifies, so the
+       camera is 1:1, centred in the unmeasured 800×600 canvas. */
+    const camera = fitCamera(pinned.shapes, { width: 800, height: 600 })
+    const onScreen = (at: { x: number; y: number }) => ({ x: camera.x + at.x * camera.scale, y: camera.y + at.y * camera.scale })
+
+    test("is drawn as a card wearing its path:from–to in the mono fact voice and machine · root beneath — never the reference", () => {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: pinned })} />)
+      const svg = view.getByRole("img", { name: "pinned" })
+      const shape = svg.querySelector('[data-shape="ev"]')!
+      expect(shape.getAttribute("data-kind")).toBe("evidence")
+      expect(shape.querySelector("rect")?.getAttribute("width")).toBe("300")
+      expect(shape.querySelector("rect")?.getAttribute("class")).toContain("fill-surface")
+      const title = shape.querySelector("[data-evidence-title]")!
+      expect(title.textContent).toBe("src/focus.ts:127–130")
+      expect(title.getAttribute("class")).toContain("font-mono")
+      const source = shape.querySelector("[data-evidence-source]")!
+      expect(source.textContent).toBe("devbox · tend")
+      expect(source.getAttribute("class")).toContain("fill-muted")
+      /* The hand is the agent's voice alone; a card is a fact. */
+      expect(shape.querySelector(".font-hand")).toBeNull()
+      /* The reference to the retained bytes, the card's revision and the
+         file's revision are the daemon's business: none is printed. */
+      expect(svg.textContent).not.toContain("blob:")
+      expect(svg.textContent).not.toContain("9f86d081")
+      expect(svg.textContent).not.toContain("a1b2c3")
+      /* Too short for a body: the title alone. Too narrow for the whole
+         path: the tail stands — the file and its lines, never cut. */
+      const short: BoardRecord = {
+        ...pinned,
+        shapes: [{ ...card, h: 24, w: 200, source: { ...card.source, path: "apps/dashboard/lib/notification-center/focus.ts" } }],
+      }
+      const shortView = render(<BoardCanvas client={it.client} session={session({ other: short })} />)
+      const shortTitle = shortView.container.querySelector('[data-shape="ev"] [data-evidence-title]')?.textContent ?? ""
+      expect(shortTitle.startsWith("…")).toBe(true)
+      expect(shortTitle.endsWith("focus.ts:127–130")).toBe(true)
+      expect(shortView.container.querySelector('[data-shape="ev"] [data-evidence-source]')).toBeNull()
+    })
+
+    test("an arrow at a card stops at its edge like at a box", () => {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: pinned })} />)
+      const line = view.container.querySelector('[data-shape="a-ev"] line')
+      /* From intake's right side toward the card's centre (350, 60), and
+         onto the card's left side where that segment meets it. */
+      expect(line?.getAttribute("x1")).toBe("100")
+      expect(line?.getAttribute("x2")).toBe("200")
+      expect(line?.getAttribute("y2")).toBe("40")
+      const byId = new Map(pinned.shapes.map((shape) => [shape.id, shape]))
+      const ends = arrowEnds(pinned.shapes[2] as never, byId)
+      expect(ends?.to).toEqual({ x: 200, y: 40 })
+      expect(ends?.from.x).toBe(100)
+    })
+
+    test("a press selects it and wears the accent stroke; a drag moves it as one set; Delete removes it; ⌘Z brings it back whole", async () => {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: pinned })} />)
+      fireEvent.click(view.getByRole("button", { name: "Select" }))
+      const svg = view.getByRole("img", { name: "pinned" })
+      const centre = onScreen({ x: 350, y: 60 })
+      press(svg, centre)
+      await Promise.resolve()
+      expect(it.patches[0]?.ops).toEqual([{ op: "select", ids: ["ev"] }])
+      expect(svg.querySelector('[data-shape="ev"]')?.getAttribute("data-selected")).toBe("true")
+      expect(svg.querySelector('[data-shape="ev"]')?.getAttribute("class")).toContain("stroke-accent")
+      /* A card resizes by no handle: its size is the excerpt's. */
+      expect(svg.querySelectorAll("[data-handle]")).toHaveLength(0)
+      /* The island offers no Link…: a card is nobody's session box. */
+      expect(view.queryByRole("button", { name: "Link…" })).toBeNull()
+
+      fireEvent.pointerDown(svg, { clientX: centre.x, clientY: centre.y, button: 0, pointerId: 1 })
+      fireEvent.pointerMove(svg, { clientX: centre.x + 40, clientY: centre.y + 10, pointerId: 1 })
+      expect(svg.querySelector('[data-preview="evidence"]')).not.toBeNull()
+      fireEvent.pointerUp(svg, { clientX: centre.x + 40, clientY: centre.y + 10, pointerId: 1 })
+      await Promise.resolve()
+      expect(it.patches[1]?.ops).toEqual([{ op: "set", id: "ev", fields: { x: 240, y: 10 } }])
+      /* The arrow follows the card's edge. */
+      expect(svg.querySelector('[data-shape="a-ev"] line')?.getAttribute("x2")).toBe("240")
+
+      fireEvent.keyDown(window, { key: "Delete" })
+      await Promise.resolve()
+      expect(it.patches[2]?.ops).toEqual([{ op: "remove", id: "ev" }])
+      expect(svg.querySelector('[data-shape="ev"]')).toBeNull()
+      /* The arrow lost its end: nothing to draw until the card is back. */
+      expect(svg.querySelector('[data-shape="a-ev"]')).toBeNull()
+      fireEvent.keyDown(window, { key: "z", metaKey: true })
+      await Promise.resolve()
+      expect(it.patches[3]?.ops).toEqual([{ op: "add", shape: { ...card, x: 240, y: 10 }, at: 1 }])
+      expect(svg.querySelector('[data-shape="ev"]')).not.toBeNull()
+      expect(svg.querySelector('[data-shape="a-ev"] line')).not.toBeNull()
+    })
+
+    test("a new arrow drawn onto a card anchors on it by id", async () => {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: pinned })} />)
+      fireEvent.click(view.getByRole("button", { name: "Arrow" }))
+      const svg = view.getByRole("img", { name: "pinned" })
+      const from = onScreen({ x: 350, y: 200 })
+      const to = onScreen({ x: 350, y: 100 })
+      fireEvent.pointerDown(svg, { clientX: from.x, clientY: from.y, button: 0, pointerId: 1 })
+      fireEvent.pointerMove(svg, { clientX: to.x, clientY: to.y, pointerId: 1 })
+      fireEvent.pointerUp(svg, { clientX: to.x, clientY: to.y, pointerId: 1 })
+      await Promise.resolve()
+      expect(it.patches[0]?.ops[0]).toMatchObject({ op: "add", shape: { kind: "arrow", to: "ev" } })
+    })
+
+    test("the agent's hand on a card is its dashed ring, and a double-click opens no editor", () => {
+      const it = world()
+      const view = render(
+        <BoardCanvas client={it.client} session={session({ plan: { ...pinned, selection: ["ev"], selectedBy: { session: "sess-w1" } } })} resolveSession={it.resolveSession} />,
+      )
+      const shape = view.container.querySelector('[data-shape="ev"]')!
+      expect(shape.getAttribute("data-selected")).toBe("agent")
+      expect(shape.querySelector("[data-ring]")?.getAttribute("stroke-dasharray")).toBe("4 4")
+      expect(shape.getAttribute("class")).not.toContain("stroke-accent")
+      fireEvent.click(view.getByRole("button", { name: "Select" }))
+      fireEvent.dblClick(shape.querySelector("rect")!)
+      expect(view.queryByRole("textbox", { name: "Shape text" })).toBeNull()
+    })
+
+    test("the toolbar offers no way to create one: pinning belongs to the retention slice", () => {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: pinned })} />)
+      const tools = within(view.getByRole("toolbar", { name: "Tools" })).getAllByRole("button")
+      expect(tools.length).toBeGreaterThan(0)
+      for (const tool of tools) {
+        expect(tool.getAttribute("aria-label") ?? tool.textContent ?? "").not.toMatch(/evidence|pin|card|file/i)
+      }
+    })
+  })
 })
