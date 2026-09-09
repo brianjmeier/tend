@@ -25,7 +25,7 @@ import { join } from "node:path"
 
 import { buildContextViewModule } from "../../../apps/daemon/src/contexts/context-view"
 import { publishContextViewRuntime } from "../../renderer/src/contexts/tend-view-runtime"
-import { FileEditor } from "./file-editor"
+import { FileEditor, type FileEditorStatus } from "./file-editor"
 import { draftKey, memoryDraftStore, type CompletionReply, type CompletionRequest, type DraftStore, type FileEditorResource, type FileEditorShare, type FileEditorTransport, type SaveOutcome, type SavedFile } from "./file-editor-model"
 import * as tendKit from "./index"
 
@@ -864,5 +864,28 @@ describe("reveal and find", () => {
     expect(selection(editor)).toEqual([10, 11])
     find("", 6)
     await waitFor(() => expect(found[5]).toEqual({ nonce: 6, matches: 0, index: 0 }))
+  })
+})
+
+describe("a host that draws the header itself", () => {
+  test("chrome=host prints no header; the header's truths reach the host, and its verbs are the kit's", async () => {
+    const statuses: FileEditorStatus[] = []
+    const fake = fakeTransport()
+    const view = render(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={memoryDraftStore()} chrome="host" onStatus={(status) => statuses.push(status)} />)
+    await waitFor(() => expect(statuses.at(-1)?.saved.word).toBe("Saved"))
+    expect(view.container.querySelector("[data-file-editor-header]")).toBeNull()
+    expect(view.queryByText("Saved")).toBeNull()
+    expect(view.queryByRole("button", { name: "Save" })).toBeNull()
+    expect(statuses.at(-1)).toMatchObject({ resource: focus, dirty: false, conflict: false, saving: false, ready: true, completion: { word: "LSP on" } })
+
+    type(editorOf(view.container), "x")
+    await waitFor(() => expect(statuses.at(-1)?.dirty).toBe(true))
+    expect(statuses.at(-1)?.saved.word).toMatch(/^Unsaved/)
+
+    statuses.at(-1)!.save()
+    await waitFor(() => expect(fake.saves).toHaveLength(1))
+    fake.saves[0]!.answer.resolve({ kind: "saved", revision: "0123456789" })
+    await waitFor(() => expect(statuses.at(-1)?.saved.word).toBe("Saved"))
+    expect(statuses.at(-1)?.dirty).toBe(false)
   })
 })
