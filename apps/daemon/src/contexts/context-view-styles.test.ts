@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { compile } from "tailwindcss"
 
 import { MAXIMUM_CONTEXT_VIEW_BYTES } from "../../../../packages/protocol/src/context-view-surface"
@@ -11,9 +11,18 @@ import {
   buildContextViewStyles,
   contextViewStylesSnippet,
   scanStyleCandidates,
+  type StyleCandidateFile,
+  tailwindCandidatesFrom,
   viewSheetFault,
   withoutRootTokens,
 } from "./context-view-styles"
+
+/** The reason a build refused, or null when it did not refuse. */
+const buildFailure = async (build: Promise<unknown>): Promise<string | null> =>
+  build.then(
+    () => null,
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  )
 
 const writeStyleFixture = () => {
   const root = mkdtempSync(join(tmpdir(), "tend-view-styles-"))
@@ -443,8 +452,10 @@ describe("the compiler keeps the contract (ledger 273): a faulty sheet never shi
     return contextDirectory
   }
 
-  test("`!hidden` (an !important utility) is refused with the reason", async () => {
-    await expect(buildContextViewStyles(viewWith("!hidden"))).rejects.toThrow(/^the view's sheet carries !important/)
+  test("`!hidden` (an !important utility) is refused with the reason and the file it was read out of", async () => {
+    const failure = await buildFailure(buildContextViewStyles(viewWith("!hidden")))
+    expect(failure).toMatch(/^the view's sheet carries !important/)
+    expect(failure).toContain("from `!hidden` in demo/tend.view.tsx")
   })
 
   test("a rule at or above (0,3,0) without the width mark is refused", async () => {
@@ -463,5 +474,139 @@ describe("the compiler keeps the contract (ledger 273): a faulty sheet never shi
     expect(viewSheetFault("@layer utilities{.a{color:red}}.b{color:blue}")).toMatch(/unlayered rule `\.b`/)
     expect(viewSheetFault("@layer utilities{.a{color:red}:root{--x:1}}")).toMatch(/token block/)
     expect(viewSheetFault("@layer utilities{.a{color:red}.x:is(:root[data-phone] *){display:none}}")).toBeNull()
+  })
+})
+
+describe("a context's sheet is that context's own (ledger 288)", () => {
+  /** A contexts root holding two contexts and the `lib/` they share, with
+   *  the authored `ui/` directory beside the root. */
+  const writeContextsRoot = () => {
+    const root = mkdtempSync(join(tmpdir(), "tend-view-scope-"))
+    const contextsRoot = join(root, "contexts")
+    for (const directory of ["alpha", "beta", "lib"]) {
+      mkdirSync(join(contextsRoot, directory), { recursive: true })
+    }
+    mkdirSync(join(root, "ui"), { recursive: true })
+    writeFileSync(join(contextsRoot, "lib", "rows.ts"), `export const row = "mt-9"`)
+    writeFileSync(
+      join(root, "ui", "status.tsx"),
+      `export const Status = () => <p className="bg-paper">Ready</p>`,
+    )
+    return {
+      alpha: join(contextsRoot, "alpha"),
+      beta: join(contextsRoot, "beta"),
+    }
+  }
+
+  test("it carries its own classes, the shared lib/ and the authored ui/ — never another context's", async () => {
+    const { alpha, beta } = writeContextsRoot()
+    writeFileSync(
+      join(alpha, "tend.view.tsx"),
+      `export default () => <section className="mt-7">Alpha</section>`,
+    )
+    writeFileSync(
+      join(beta, "tend.view.tsx"),
+      `export default () => <section className="mt-8">Beta</section>`,
+    )
+
+    const { css } = await buildContextViewStyles(alpha)
+
+    expect(css).toContain(".mt-7")
+    expect(css).toContain(".mt-9")
+    expect(css).toContain(".bg-paper")
+    expect(css).not.toContain(".mt-8")
+  })
+
+  test("a dead class in one context fails that context's build alone, naming the file; its neighbour builds clean", async () => {
+    const { alpha, beta } = writeContextsRoot()
+    /* The class that took every context down (ledger 287): written inside
+       a JavaScript string, `\\:` reaches the scanner as two characters. */
+    writeFileSync(
+      join(alpha, "tend.view.tsx"),
+      String.raw`export default () => <section className="[&_.group-hover\\:flex]:flex">Alpha</section>`,
+    )
+    writeFileSync(
+      join(beta, "tend.view.tsx"),
+      `export default () => <section className="mt-8">Beta</section>`,
+    )
+
+    const failure = await buildFailure(
+      buildContextViewModule(join(alpha, "tend.view.tsx")),
+    )
+    const neighbour = await buildContextViewModule(join(beta, "tend.view.tsx"))
+
+    expect(failure).toContain("alpha/tend.view.tsx")
+    expect(neighbour).toContain(".mt-8")
+  })
+
+  test("each context keeps its own sheet: a neighbour's build does not evict it", async () => {
+    const { alpha, beta } = writeContextsRoot()
+    writeFileSync(
+      join(alpha, "tend.view.tsx"),
+      `export default () => <section className="mt-14">Alpha</section>`,
+    )
+    writeFileSync(
+      join(beta, "tend.view.tsx"),
+      `export default () => <section className="mt-15">Beta</section>`,
+    )
+    let compileCalls = 0
+    const countingCompile: typeof compile = (...arguments_) => {
+      compileCalls += 1
+      return compile(...arguments_)
+    }
+
+    await buildContextViewStyles(alpha, countingCompile)
+    await buildContextViewStyles(beta, countingCompile)
+    await buildContextViewStyles(alpha, countingCompile)
+
+    expect(compileCalls).toBe(2)
+  })
+})
+
+describe("no context source carries a class escaped twice (ledger 287)", () => {
+  const repositoryRoot = resolve(import.meta.dir, "..", "..", "..", "..")
+
+  test("every .tsx under examples/contexts and packages/kit/src is free of a doubly-escaped class", async () => {
+    const sources: StyleCandidateFile[] = []
+    for (const pattern of [
+      "examples/contexts/**/*.tsx",
+      "packages/kit/src/**/*.tsx",
+    ]) {
+      for await (const relativePath of new Bun.Glob(pattern).scan({
+        cwd: repositoryRoot,
+      })) {
+        const path = join(repositoryRoot, relativePath)
+        sources.push({
+          content: await Bun.file(path).text(),
+          extension: "tsx",
+          path,
+          relativePath,
+        })
+      }
+    }
+    /* The scan reads what the compiler would read; an empty one would pass
+       this test without proving anything. */
+    expect(sources.length).toBeGreaterThan(20)
+
+    const escapedTwice = [...tailwindCandidatesFrom(sources)]
+      .filter(([candidate]) => candidate.includes("\\\\:"))
+      .map(([candidate, file]) => `${file.relativePath}: ${candidate}`)
+
+    expect(escapedTwice).toEqual([])
+  })
+
+  test("the compiler refuses such a class, naming the class and the file", async () => {
+    const { contextDirectory, viewPath } = writeStyleFixture()
+    writeFileSync(
+      viewPath,
+      String.raw`export default () => <section className="[&_.group-hover\\:flex]:flex">Demo</section>`,
+    )
+
+    const failure = await buildFailure(buildContextViewStyles(contextDirectory))
+
+    expect(failure).toContain("a class name ending in a backslash before `:`")
+    expect(failure).toContain(
+      "from `[&_.group-hover\\\\:flex]:flex` in demo/tend.view.tsx",
+    )
   })
 })

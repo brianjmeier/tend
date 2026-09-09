@@ -40,9 +40,11 @@ root, check both desktop and mobile builds for missing utilities.
 
 Context-authored views may use Tailwind utilities. The daemon's
 `apps/daemon/src/contexts/context-view-styles.ts` compiles a cached,
-content-fingerprinted sheet per contexts root against the shared tokens and
-embeds it in the view bundle. Candidate scanning includes context source,
-carried `.tend-ui` source, and the adjacent authored `ui/` directory. Authored
+content-fingerprinted sheet per context against the shared tokens and
+embeds it in the view bundle. Candidate scanning includes that context's own
+source, its carried `.tend-ui` source, the `lib/` directory beside it, and the
+adjacent authored `ui/` directory — no other context's source, so one view's
+bad class fails that view's build alone, naming the file. Authored
 layout and projections remain the context's responsibility; see
 `examples/ui/presentation.md` for navigation and action projection.
 

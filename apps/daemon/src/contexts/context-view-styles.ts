@@ -9,14 +9,15 @@ import utilitiesCss from "tailwindcss/utilities.css" with { type: "text" }
 
 import designSystemCss from "../../../../packages/kit/src/design-system.css" with { type: "text" }
 
-import { sharedUiProbeRootsFor } from "./context-view-resolution"
+import { sharedUiRootFor } from "./context-view-resolution"
 import { compareSpecificity, rulesOf, specificityOf, type Specificity } from "./css-specificity"
 
 const themeText = themeCss as unknown as string
 const utilitiesText = utilitiesCss as unknown as string
 const designSystemText = designSystemCss as unknown as string
 const STYLE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx"])
-const MAXIMUM_CACHED_STYLESHEETS = 8
+/** One sheet per context now (ledger 288), not one per contexts root. */
+const MAXIMUM_CACHED_STYLESHEETS = 32
 
 export type StyleCandidateFile = {
   readonly content: string
@@ -24,6 +25,23 @@ export type StyleCandidateFile = {
   readonly path: string
   readonly relativePath: string
 }
+
+/**
+ * Where a scan starts, and the directory the files it finds are named
+ * against. The two differ so a context's own files are named from the
+ * contexts root — `delivery-workflow/tend.view.test.tsx`, the name a fault
+ * can speak — while the scan itself descends no further than that context.
+ */
+export type StyleScanRoot = {
+  readonly directory: string
+  /** Defaults to the directory itself. */
+  readonly base?: string
+}
+
+const scanRootOf = (root: string | StyleScanRoot): Required<StyleScanRoot> =>
+  typeof root === "string"
+    ? { base: root, directory: root }
+    : { base: root.base ?? root.directory, directory: root.directory }
 
 const compareText = (left: string, right: string): number =>
   left < right ? -1 : left > right ? 1 : 0
@@ -38,7 +56,7 @@ const isMissingOrLinkCycle = (error: unknown): boolean => {
 
 /** Reads every source file Tailwind may draw utility candidates from. */
 export const scanStyleCandidates = async (
-  roots: readonly string[],
+  roots: readonly (string | StyleScanRoot)[],
 ): Promise<readonly StyleCandidateFile[]> => {
   const files: Array<StyleCandidateFile & { readonly rootIndex: number }> = []
   const seen = new Set<string>()
@@ -98,7 +116,8 @@ export const scanStyleCandidates = async (
   }
 
   for (const [rootIndex, root] of roots.entries()) {
-    await visit(resolve(root), resolve(root), rootIndex, new Set())
+    const { base, directory } = scanRootOf(root)
+    await visit(resolve(base), resolve(directory), rootIndex, new Set())
   }
 
   return files
@@ -122,7 +141,12 @@ const fingerprintFor = (files: readonly StyleCandidateFile[]): string => {
   return fingerprint.digest("hex")
 }
 
-const stylesheetCache = new Map<string, string>()
+/** One entry per context (ledger 288), replaced when that context's own
+ *  file-set fingerprint changes; a captured build keys by the fingerprint. */
+const stylesheetCache = new Map<
+  string,
+  { readonly css: string; readonly hash: string }
+>()
 
 type CompileStyles = typeof compile
 
@@ -149,11 +173,18 @@ const carriesDeclarationDelimiter = (token: string): boolean => {
   return false
 }
 
-const tailwindCandidatesFrom = (
+/**
+ * Every token Tailwind may read as a utility, with the file it was read
+ * out of — so a sheet that breaks the contract names the file that carries
+ * the class, not only the selector Tailwind compiled it into (ledger 288).
+ * A token read from two files is credited to the first in scan order.
+ */
+export const tailwindCandidatesFrom = (
   files: readonly StyleCandidateFile[],
-): readonly string[] => {
-  const candidates = new Set<string>()
-  for (const { content } of files) {
+): ReadonlyMap<string, StyleCandidateFile> => {
+  const candidates = new Map<string, StyleCandidateFile>()
+  for (const file of files) {
+    const { content } = file
     let token = ""
     let brackets = 0
     const flush = () => {
@@ -162,7 +193,13 @@ const tailwindCandidatesFrom = (
          out of a test beside the view compiled to a rule whose unbalanced `{` made Chromium drop
          every rule after it, `@container` included (the pairing desk stacked
          at any width). */
-      if (token.length > 0 && !carriesDeclarationDelimiter(token)) candidates.add(token)
+      if (
+        token.length > 0 &&
+        !carriesDeclarationDelimiter(token) &&
+        !candidates.has(token)
+      ) {
+        candidates.set(token, file)
+      }
       token = ""
     }
     for (const character of content) {
@@ -182,29 +219,57 @@ const tailwindCandidatesFrom = (
     }
     flush()
   }
-  return [...candidates].sort(compareText)
+  return new Map(
+    [...candidates].sort(([left], [right]) => compareText(left, right)),
+  )
 }
 
+/**
+ * A context's sheet is compiled from that context's own files (ledger 288),
+ * never from the whole contexts tree: a dead class in one view used to fail
+ * EVERY context's reload, and the fault named a selector rather than a file.
+ * The file-set is the one the docs name (docs/design-system.md): the
+ * context's own source — its carried `.tend-ui/` inside it — the `lib/`
+ * directory the contexts share, and the authored `ui/` directory beside the
+ * contexts root. Files are named from the contexts root, so `lib/rows.ts`
+ * and `pairing/tend.view.tsx` say which file a fault came out of.
+ */
 export const buildContextViewStyles = async (
   contextDirectory: string,
   compileStyles: CompileStyles = compile,
 ): Promise<{ readonly css: string; readonly hash: string }> => {
-  const roots = [
-    resolve(contextDirectory, ".."),
-    ...sharedUiProbeRootsFor(contextDirectory),
-  ]
-  const files = await scanStyleCandidates(roots)
-  return buildContextViewStylesFromCandidates(files, compileStyles)
+  const contextsRoot = resolve(contextDirectory, "..")
+  const files = await scanStyleCandidates([
+    { base: contextsRoot, directory: contextDirectory },
+    { base: contextsRoot, directory: resolve(contextsRoot, "lib") },
+    {
+      base: resolve(contextsRoot, ".."),
+      directory: sharedUiRootFor(contextDirectory),
+    },
+  ])
+  return buildContextViewStylesFromCandidates(
+    files,
+    compileStyles,
+    contextDirectory,
+  )
 }
 
 /** Captured builds supply their immutable candidates instead of scanning disk. */
 export const buildContextViewStylesFromCandidates = async (
   files: readonly StyleCandidateFile[],
   compileStyles: CompileStyles = compile,
+  /** The context this sheet belongs to; a captured build has none and keys
+   *  its one sheet by the fingerprint itself. */
+  owner?: string,
 ): Promise<{ readonly css: string; readonly hash: string }> => {
   const hash = fingerprintFor(files)
-  const cached = stylesheetCache.get(hash)
-  if (cached !== undefined) return { css: cached, hash }
+  const key = owner ?? hash
+  const cached = stylesheetCache.get(key)
+  if (cached !== undefined && cached.hash === hash) {
+    stylesheetCache.delete(key)
+    stylesheetCache.set(key, cached)
+    return { css: cached.css, hash }
+  }
 
   /* The view's sheet is the app's own sheet compiled for the view's
      candidates (ledger 241): design-system.css declares the cascade layers
@@ -223,19 +288,24 @@ export const buildContextViewStylesFromCandidates = async (
       throw new Error(`A view sheet may import only Tailwind's theme and utilities; "${id}" is neither.`)
     },
   })
-  const css = withoutRootTokens(compiler.build([...tailwindCandidatesFrom(files)]))
+  const origins = tailwindCandidatesFrom(files)
+  const css = withoutRootTokens(compiler.build([...origins.keys()]))
   /* The contract is kept by the compiler, not only by a fixture test
      (ledger 273): a sheet that would outrank or recolour the shell never
      ships — the build fails with the reason, the way an unresolved import
-     does. */
-  const fault = viewSheetFault(css)
-  if (fault !== null) throw new Error(`the view's sheet ${fault}`)
+     does. The reason names the file the class was read out of when the
+     class can be traced back to one (ledger 288). */
+  const fault = sheetFaultOf(css)
+  if (fault !== null) {
+    throw new Error(`the view's sheet ${describeSheetFault(fault, origins)}`)
+  }
 
+  stylesheetCache.delete(key)
   if (stylesheetCache.size >= MAXIMUM_CACHED_STYLESHEETS) {
     const oldest = stylesheetCache.keys().next().value
     if (oldest !== undefined) stylesheetCache.delete(oldest)
   }
-  stylesheetCache.set(hash, css)
+  stylesheetCache.set(key, { css, hash })
   return { css, hash }
 }
 
@@ -271,22 +341,133 @@ const WIDTH_MARK = /\[data-(phone|tablet)\]/
 const VARIANT_WEIGHT: Specificity = [0, 3, 0]
 
 /**
- * What a compiled view sheet may not carry (the ratchet's reader, run on
- * every build): `!important`, an unlayered rule, a rule outranking the
- * shell's width variants without their mark, a `:root` / `:host` block.
- * Null when the sheet keeps the contract.
+ * A class name that ends in a backslash, with a pseudo-class after it —
+ * what `group-hover\\:flex` written inside a JavaScript string compiles to
+ * (ledger 287). A backslash elsewhere in a class name is the author's own
+ * (`[&_[data-x=\"a\"]]:hidden` compiles to a live rule); only this one
+ * turns the variant the author wrote into a pseudo-class on a class that
+ * nothing wears.
  */
-export const viewSheetFault = (css: string): string | null => {
-  if (/!important/.test(css)) return "carries !important (a `!` utility is refused: it would outrank the shell)"
-  if (!bracesBalance(css)) return "carries unbalanced braces (the browser would cut the sheet short at the first)"
+const holdsBackslashBeforePseudo = (selector: string): boolean => {
+  let afterEscapedBackslash = false
+  for (let at = 0; at < selector.length; at += 1) {
+    const character = selector[at]!
+    if (character === "\\") {
+      afterEscapedBackslash = selector[at + 1] === "\\"
+      at += 1
+      continue
+    }
+    if (character === ":" && afterEscapedBackslash) return true
+    afterEscapedBackslash = false
+  }
+  return false
+}
+
+/** A fault and the selector it is charged to, when a rule carries it. */
+type SheetFault = {
+  readonly reason: string
+  readonly selector: string | null
+}
+
+const sheetFaultOf = (css: string): SheetFault | null => {
+  if (/!important/.test(css)) {
+    return {
+      reason: "carries !important (a `!` utility is refused: it would outrank the shell)",
+      selector: ruleHeadBefore(css, css.indexOf("!important")),
+    }
+  }
+  if (!bracesBalance(css)) {
+    return { reason: "carries unbalanced braces (the browser would cut the sheet short at the first)", selector: null }
+  }
   for (const rule of rulesOf(css)) {
-    if (rule.layer === null) return `carries an unlayered rule \`${rule.selector}\` (it would outrank every layered rule of the shell)`
-    if (namesRoot(rule.selector)) return `carries a \`${rule.selector}\` token block (the shell's tokens are the shell's)`
+    if (rule.layer === null) return { reason: `carries an unlayered rule \`${rule.selector}\` (it would outrank every layered rule of the shell)`, selector: rule.selector }
+    if (namesRoot(rule.selector)) return { reason: `carries a \`${rule.selector}\` token block (the shell's tokens are the shell's)`, selector: rule.selector }
+    /* `[&_.group-hover\\:flex]:flex` — an escaped class written inside a
+       JavaScript string — reaches the scanner with both backslashes, and
+       Tailwind compiles them to a backslash in the class name plus a
+       `:flex` pseudo-class: a (0,3,0) rule matching nothing the view
+       renders (ledger 287). The specificity check below would refuse it
+       too; this one says what went wrong. */
+    if (holdsBackslashBeforePseudo(rule.selector)) return { reason: `carries \`${rule.selector}\` — a class name ending in a backslash before \`:\` (a \`\\\\:\` written inside a JavaScript string escapes the backslash, not the variant)`, selector: rule.selector }
     if (!WIDTH_MARK.test(rule.selector) && compareSpecificity(specificityOf(rule.selector), VARIANT_WEIGHT) >= 0) {
-      return `carries \`${rule.selector}\` at specificity (${specificityOf(rule.selector).join(",")}) — at or above the shell's width variants (0,3,0)`
+      return { reason: `carries \`${rule.selector}\` at specificity (${specificityOf(rule.selector).join(",")}) — at or above the shell's width variants (0,3,0)`, selector: rule.selector }
     }
   }
   return null
+}
+
+/**
+ * What a compiled view sheet may not carry (the ratchet's reader, run on
+ * every build): `!important`, an unlayered rule, a rule outranking the
+ * shell's width variants without their mark, a `:root` / `:host` block, a
+ * class name ending in a backslash before a pseudo-class. Null when the
+ * sheet keeps the contract.
+ */
+export const viewSheetFault = (css: string): string | null =>
+  sheetFaultOf(css)?.reason ?? null
+
+/**
+ * The fault with the class and the file it was read out of, when the
+ * offending rule can be traced back to one candidate (ledger 288: the
+ * fault named a selector, and a selector is not a file anyone can open).
+ */
+const describeSheetFault = (
+  fault: SheetFault,
+  origins: ReadonlyMap<string, StyleCandidateFile>,
+): string => {
+  if (fault.selector === null) return fault.reason
+  for (const name of classNamesOf(fault.selector)) {
+    const file = origins.get(name)
+    if (file !== undefined) {
+      return `${fault.reason} — from \`${name}\` in ${file.relativePath}`
+    }
+  }
+  return fault.reason
+}
+
+/** Every class name a selector carries, unescaped back to the class the
+ *  source wrote — `.\!hidden` is the candidate `!hidden`. */
+const classNamesOf = (selector: string): readonly string[] => {
+  const names: string[] = []
+  for (let at = 0; at < selector.length; at += 1) {
+    if (selector[at] === "\\") {
+      at += 1
+      continue
+    }
+    if (selector[at] !== ".") continue
+    let end = at + 1
+    while (end < selector.length) {
+      const character = selector[end]!
+      if (character === "\\") {
+        end += 2
+        continue
+      }
+      if (!/[A-Za-z0-9_-]/.test(character)) break
+      end += 1
+    }
+    names.push(selector.slice(at + 1, end).replaceAll(/\\([\s\S])/g, "$1"))
+    at = end - 1
+  }
+  return names
+}
+
+/** The selector of the rule whose body holds `at` — the `!important` fault
+ *  is found in a declaration, and the class it belongs to is its rule's. */
+const ruleHeadBefore = (css: string, at: number): string | null => {
+  if (at < 0) return null
+  const open = css.lastIndexOf("{", at)
+  if (open < 0) return null
+  const head = css
+    .slice(
+      Math.max(
+        css.lastIndexOf("}", open),
+        css.lastIndexOf("{", open - 1),
+        css.lastIndexOf(";", open),
+      ) + 1,
+      open,
+    )
+    .trim()
+  return head.length === 0 || head.startsWith("@") ? null : head
 }
 
 /**
