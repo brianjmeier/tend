@@ -18,9 +18,14 @@ import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/re
 
 import { createFakeTendClient, type TendBoardContext, type TendBoardMachinePin, type TendBoardSession, type TendContextLoadReceipt, type TendContextLoadRequest, type TendSettings } from "../../../protocol/src/client"
 import { BUILDER_CONTEXT_ID, DOCS_HREF } from "./palette-index"
-import { BUILDER_INSTALLED, contextStanding, machineRows, NEW_CONTEXT_ABSOLUTE, NEW_CONTEXT_TEMPLATE, newContextOffer, releaseSentence, SettingsPage } from "./SettingsPage"
+import { NEW_CONTEXT_STORE_KEY, readNewContextRecord } from "./new-context-request"
+import { BUILDER_INSTALLED, contextStanding, machineRows, NEW_CONTEXT_ABSOLUTE, NEW_CONTEXT_PENDING, NEW_CONTEXT_TEMPLATE, newContextOffer, releaseSentence, SettingsPage } from "./SettingsPage"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  /* No copy stays on record from one test to the next. */
+  window.localStorage.removeItem(NEW_CONTEXT_STORE_KEY)
+})
 afterEach(() => setScreenWidth(1440))
 
 const session = (id: string, alive = true): TendBoardSession => ({
@@ -379,14 +384,62 @@ describe("Contexts (TDA-18)", () => {
     fireEvent.click(within(banner).getByRole("button", { name: "Retry" }))
     await waitFor(() => expect(calls.loaded).toHaveLength(2))
     expect(calls.loaded[1]!.requestId).toBe(calls.loaded[0]!.requestId)
-    /* Another directory is another request. */
+    /* An edited path changes nothing by itself: the press still sends the
+       admitted request, with the directory it was admitted for. */
     name("/Users/sample/other/context-builder")
     fireEvent.click(press)
     await waitFor(() => expect(calls.opened).toEqual([BUILDER_CONTEXT_ID]))
     expect(calls.loaded).toHaveLength(3)
-    expect(calls.loaded[2]!.requestId).not.toBe(calls.loaded[0]!.requestId)
-    expect(calls.loaded[2]!.source.directory).toBe("/Users/sample/other/context-builder")
+    expect(calls.loaded[2]!.requestId).toBe(calls.loaded[0]!.requestId)
+    expect(calls.loaded[2]!.source.directory).toBe(TEMPLATE)
     expect(within(section).queryByRole("alert")).toBeNull()
+    /* The destination stands: nothing is left on record. */
+    expect(readNewContextRecord(window.localStorage)).toEqual({ pending: null, earlier: [] })
+  })
+
+  /* Review (#78): the request is the page's recovery identity, and the page
+     is not where it can live — a closed pane, a restart or an edited path
+     used to mint a fresh create against the destination the first request
+     already reserved. It now lives in local storage. */
+  test("reopening Settings recovers an unconfirmed load under its original request; only Start another… mints a new one and keeps the first on record", async () => {
+    window.localStorage.removeItem(NEW_CONTEXT_STORE_KEY)
+    const requestIds: string[] = []
+    const attempt = () =>
+      mount("contexts", {
+        loadContext: async (request) => {
+          requestIds.push(request.requestId)
+          throw new Error("The daemon could not confirm publication; retry the same request.")
+        },
+      })
+    const first = attempt()
+    const one = newContext(first.view)
+    one.name(TEMPLATE)
+    fireEvent.click(one.press)
+    await within(one.section).findByRole("alert")
+    expect(readNewContextRecord(window.localStorage).pending).toMatchObject({ requestId: requestIds[0], directory: TEMPLATE })
+    first.view.unmount()
+
+    /* The next mount: the field already names the directory, the words say
+       a copy is unconfirmed, and the press sends the same request. */
+    const second = attempt()
+    const two = newContext(second.view)
+    expect((within(two.section).getByRole("combobox", { name: "Shipped template" }) as HTMLInputElement).value).toBe(TEMPLATE)
+    expect(two.section.textContent).toContain(NEW_CONTEXT_PENDING(TEMPLATE))
+    expect(two.press.disabled).toBe(false)
+    fireEvent.click(two.press)
+    await waitFor(() => expect(requestIds).toHaveLength(2))
+    expect(requestIds[1]).toBe(requestIds[0])
+
+    /* Start another…: a fresh id for the field's directory; the first stays on record. */
+    two.name("/Users/sample/other/context-builder")
+    fireEvent.click(within(two.section).getByRole("button", { name: "Start another…" }))
+    await waitFor(() => expect(requestIds).toHaveLength(3))
+    expect(requestIds[2]).not.toBe(requestIds[0])
+    const record = readNewContextRecord(window.localStorage)
+    expect(record.pending).toMatchObject({ requestId: requestIds[2], directory: "/Users/sample/other/context-builder" })
+    expect(record.earlier.map((entry) => entry.requestId)).toEqual([requestIds[0]])
+    second.view.unmount()
+    window.localStorage.removeItem(NEW_CONTEXT_STORE_KEY)
   })
 
   test("a relative path is refused in words before the daemon sees it", () => {

@@ -27,6 +27,7 @@ import { openExternalHref } from "../platform/external-links"
 import { shortMachine } from "../sessions/names"
 import { FRAME_WORD, frameBusy } from "./ContextPage"
 import { BUILDER_CONTEXT_ID, builderInstalled, DOCS_HREF } from "./palette-index"
+import { beginNewContext, newContextRequestId, readNewContextRecord, settleNewContext, writeNewContextRecord, type NewContextAttempt } from "./new-context-request"
 import { PathField } from "./PathField"
 import { PhoneSettings } from "./PhoneSettings"
 
@@ -96,10 +97,11 @@ export const NEW_CONTEXT_ABSOLUTE = "The shipped template's directory must be an
 /** The builder stands: the press is live and opens it. */
 export const BUILDER_INSTALLED = "The Context builder is installed: New context… opens its page, where Start builder… begins an ordinary session."
 
-/** One `contexts.load` request id (the daemon's `^[A-Za-z0-9_-]+$`): the
- *  same id retries the same operation, so the daemon recovers it rather
- *  than admitting a second; a changed directory takes a fresh one. */
-const newContextRequestId = (): string => `new-context-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+/** An admitted copy the daemon has not confirmed yet (a dropped answer, a
+ *  closed pane, a restart): the page keeps its request and retries THAT —
+ *  a fresh create would collide with the destination it already reserved. */
+export const NEW_CONTEXT_PENDING = (directory: string): string =>
+  `A copy from ${directory} was sent and not confirmed. New context… sends that same request again; Start another… begins a fresh copy from the field and keeps this one on record.`
 
 /** A discovered context's standing (TDA-18): Tend's own frame word when it
  *  has one, else reloading · outdated · active. A frame that is failing
@@ -317,32 +319,50 @@ export function SettingsPage({
     })
   }, [settings])
   const live = settings === undefined ? undefined : { ...settings, ...pending }
-  /* New context… (CB-01): the template's directory as the field names it,
-     and the one copy in hand — its directory, its request id, and the
-     daemon's refusal when there is one. */
-  const [template, setTemplate] = useState("")
+  /* New context… (CB-01): the copy in hand is a durable record (local
+     storage, new-context-request.ts) — its request id and directory
+     outlive this page, a path edit and a restart, so an admitted copy the
+     daemon never confirmed is retried under its own id. The field starts
+     on the pending directory; the daemon's refusal, when there is one, is
+     this render's alone. */
+  const [record, setRecord] = useState(() => readNewContextRecord())
+  const pendingCopy = record.pending
+  const [template, setTemplate] = useState(pendingCopy?.directory ?? "")
   const [installing, setInstalling] = useState(false)
-  const [install, setInstall] = useState<{ readonly directory: string; readonly requestId: string; readonly failure?: string } | null>(null)
-  const installBuilder = () => {
-    const directory = template.trim().replace(/\/+$/, "")
-    if (!directory.startsWith("/")) {
-      setInstall({ directory, requestId: newContextRequestId(), failure: NEW_CONTEXT_ABSOLUTE })
-      return
-    }
-    /* The same directory retries the same operation; another is another request. */
-    const requestId = install !== null && install.directory === directory ? install.requestId : newContextRequestId()
-    setInstall({ directory, requestId })
+  const [loadFailure, setLoadFailure] = useState<string | null>(null)
+  const persist = (next: ReturnType<typeof readNewContextRecord>) => {
+    setRecord(next)
+    writeNewContextRecord(next)
+  }
+  const send = (attempt: NewContextAttempt) => {
+    setLoadFailure(null)
     setInstalling(true)
     void client
-      .loadContext({ requestId, source: { machine: "local", directory }, destinationName: BUILDER_CONTEXT_ID, operation: { kind: "create" } })
+      .loadContext({ requestId: attempt.requestId, source: { machine: "local", directory: attempt.directory }, destinationName: BUILDER_CONTEXT_ID, operation: { kind: "create" } })
       .then(
         (receipt) => {
-          setInstall(null)
+          persist(settleNewContext())
           onOpenContext(receipt.contextId)
         },
-        (error: unknown) => setInstall({ directory, requestId, failure: error instanceof Error ? error.message : "Tend could not copy the shipped template." }),
+        (error: unknown) => setLoadFailure(error instanceof Error ? error.message : "Tend could not copy the shipped template."),
       )
       .finally(() => setInstalling(false))
+  }
+  /** A fresh attempt from the field: the pending one, if any, is set aside on record. */
+  const startAnother = () => {
+    const directory = template.trim().replace(/\/+$/, "")
+    if (!directory.startsWith("/")) {
+      setLoadFailure(NEW_CONTEXT_ABSOLUTE)
+      return
+    }
+    const attempt: NewContextAttempt = { requestId: newContextRequestId(), directory, at: new Date().toISOString() }
+    persist(beginNewContext(record, attempt))
+    send(attempt)
+  }
+  /** The press: the pending request again while one stands, else a first attempt. */
+  const installBuilder = () => {
+    if (pendingCopy !== null) send(pendingCopy)
+    else startAnother()
   }
   const save = (patch: SettingsPatch) => {
     if (settings === undefined) return
@@ -473,22 +493,32 @@ export function SettingsPage({
                   {...(directorySuggestions === undefined ? {} : { suggest: directorySuggestions })}
                   onChange={setTemplate}
                 />
-                <div>
+                <div className="flex flex-wrap items-center gap-2">
                   <Press
                     kind="quiet"
                     size={pressSize}
                     icon="plus"
-                    disabled={installing || template.trim().length === 0}
+                    disabled={installing || (pendingCopy === null && template.trim().length === 0)}
                     busy={installing}
-                    {...(template.trim().length === 0 ? { title: NEW_CONTEXT_TEMPLATE } : {})}
+                    {...(pendingCopy === null && template.trim().length === 0 ? { title: NEW_CONTEXT_TEMPLATE } : {})}
                     onClick={installBuilder}
                   >
                     New context…
                   </Press>
+                  {pendingCopy === null ? null : (
+                    <Press kind="ghost" size={pressSize} disabled={installing || template.trim().length === 0} onClick={startAnother}>
+                      Start another…
+                    </Press>
+                  )}
                 </div>
-                {install?.failure === undefined ? null : (
+                {pendingCopy === null ? null : (
+                  <p className="m-0 text-meta text-muted" data-new-context-pending={pendingCopy.requestId}>
+                    {NEW_CONTEXT_PENDING(pendingCopy.directory)}
+                  </p>
+                )}
+                {loadFailure === null ? null : (
                   <Banner tone="lost" onRetry={installBuilder}>
-                    {install.failure}
+                    {loadFailure}
                   </Banner>
                 )}
                 <p className="m-0 text-meta text-muted">
