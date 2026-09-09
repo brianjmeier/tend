@@ -128,6 +128,7 @@ type CompileStyles = typeof compile
 
 const carriesDeclarationDelimiter = (token: string): boolean => {
   let quote: string | null = null
+  let inUrl = false
   for (let index = 0; index < token.length; index += 1) {
     const character = token[index]
     if (character === "\\") {
@@ -136,7 +137,12 @@ const carriesDeclarationDelimiter = (token: string): boolean => {
       if (character === quote) quote = null
     } else if (character === '"' || character === "'") {
       quote = character
-    } else if (character === "{" || character === "}" || character === ";") {
+    } else if (character === "(" && /(?:^|[^\w-])url$/i.test(token.slice(0, index))) {
+      // A data URL's semicolon is URL data, not a declaration separator.
+      inUrl = true
+    } else if (character === ")") {
+      inUrl = false
+    } else if (character === "{" || character === "}" || (character === ";" && !inUrl)) {
       return true
     }
   }
@@ -151,8 +157,8 @@ const tailwindCandidatesFrom = (
     let token = ""
     let brackets = 0
     const flush = () => {
-      /* Unquoted, unescaped braces and semicolons can break a declaration;
-         quoted content utilities remain valid. `[aClaim("x", { … })]` read
+      /* Unquoted, unescaped braces and semicolons outside URLs can break a
+         declaration; quoted content utilities remain valid. `[aClaim("x", { … })]` read
          out of a test beside the view compiled to a rule whose unbalanced `{` made Chromium drop
          every rule after it, `@container` included (the pairing desk stacked
          at any width). */

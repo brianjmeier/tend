@@ -178,7 +178,7 @@ describe("context-authored view styles", () => {
     )
     writeFileSync(
       join(contextDirectory, "tend.view.tsx"),
-      `export default () => <section className="@container flex flex-col @min-[1000px]:flex-row [color:red] [--bad:'ok';color:red] [--bad-brace:'ok'{]">Demo</section>`,
+      `export default () => <section className="@container flex flex-col @min-[1000px]:flex-row [color:red] [--bad:'ok';color:red] [--bad-brace:'ok'{] [--bad-function:other(x;y)] [--bad-url:url(x);color:red]">Demo</section>`,
     )
 
     const { css } = await buildContextViewStyles(contextDirectory)
@@ -204,6 +204,16 @@ describe("context-authored view styles", () => {
     expect(css).toContain('--double: ";{}"')
     expect(css).toContain(String.raw`--quote: '\';'`)
     expect(css).toContain(String.raw`--escaped: \{`)
+    expect(viewSheetFault(css)).toBeNull()
+  })
+
+  test("a semicolon in an unquoted data URL remains part of its utility", async () => {
+    const { contextDirectory, viewPath } = writeStyleFixture()
+    writeFileSync(viewPath, `export default () => <section className="bg-[url(data:image/png;base64,iVBORw0KGgo=)]">Demo</section>`)
+
+    const { css } = await buildContextViewStyles(contextDirectory)
+
+    expect(css).toContain("background-image: url(data:image/png;base64,iVBORw0KGgo=)")
     expect(viewSheetFault(css)).toBeNull()
   })
 
