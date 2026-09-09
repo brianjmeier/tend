@@ -93,5 +93,5 @@ receipt eviction.
 The combined repository gate passes **3,137 tests, 66 skipped, zero failures**,
 plus all types, dependency boundaries, desktop/mobile-web/sidecar builds and
 the 10-test Tend-only acceptance group. See the
-integration baseline (larger integration-branch document, excluded from this PR) for exact logs and
+[integration baseline](2026-09-05-integration-baseline.md) for exact logs and
 remaining environment/approval gates.

@@ -3,7 +3,7 @@
 Status: independently reviewed bounded implementation proof. This does
 not implement `contexts.load`, source publication, or complete CB-02. Brian's
 approval of the primitive and Mac-authoritative design A remains settled in
-the proposal (larger integration-branch document, excluded from this PR).
+[the proposal](../context-builder/primitive-proposal.md).
 
 Independent Astra review of the frozen source, tests and report is clean after
 the close-on-exec and path-metadata findings below were fixed. The reviewer

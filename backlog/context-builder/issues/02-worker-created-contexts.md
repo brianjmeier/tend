@@ -5,8 +5,8 @@ Status: ready-for-agent
 Type: task
 Priority: high (core product motivation)
 Blocked by: none
-Spec: Context authoring by people and workers (broader integration backlog; not included in this bounded PR)
-Success: Scoped completion proof and evidence gate (broader integration backlog; not included in this bounded PR)
+Spec: [Context authoring by people and workers](../spec.md)
+Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
 
 ## Problem
 
@@ -98,7 +98,7 @@ mandatory human prompt for every context creation once the author has allowed it
 
 [Host reload authority](../../../apps/daemon/src/transport/procedures.ts:484),
 [hosting and discovery](../../../apps/daemon/src/contexts/context-hosting.ts),
-and the authored reload ADR (broader integration documentation; not included in this bounded PR)
+and the [authored reload ADR](../../../docs/adr/2026-09-05-authored-context-reload.md)
 establish the present foundations and user-only boundary. This source review
 does not prove the full worker path already exists.
 

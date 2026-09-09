@@ -81,7 +81,8 @@ reload checks passed with 4 tests and 19 assertions. Core TypeScript and scoped
 diff whitespace checks passed. Independent review of the frozen code found no
 remaining substantive issue after the reported fixes. The lead's combined run
 passes 3,076 tests, all type/dependency checks and desktop/mobile-web/sidecar
-builds; final acceptance passes 33 tests. These are historical source-tree results; assembled checks are in the [candidate verification and historical-evidence distinction](2026-09-05-runtime-candidate-verification.md).
+builds; final acceptance passes 33 tests. Exact counts, final fixture correction
+and limitations are in the [integration baseline](2026-09-05-integration-baseline.md).
 Native/provider evidence and the backend cleanup gate remain outstanding.
 
 ## Managed-work vertical

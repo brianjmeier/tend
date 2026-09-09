@@ -7,7 +7,7 @@ authorization, return transport, or a public SDK verb. CB-02 remains open.
 
 The lead's combined run passes 3,122 tests, all type/dependency checks, and
 desktop/mobile/standard sidecar builds. Exact counts and remaining gates are in
-the integration baseline (larger integration-branch document, excluded from this PR).
+the [integration baseline](2026-09-05-integration-baseline.md).
 
 ## Implemented boundary
 

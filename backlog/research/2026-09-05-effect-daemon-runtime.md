@@ -85,7 +85,7 @@ Independent correctness review found no remaining substantive issues after the
 joined-cleanup and slow-consumer repairs below. Integrated final-code verification
 passes 3,055 tests (66 skipped), all type checks, 308 dependency boundaries, the
 sidecar build, and 33 opt-in acceptance tests (one skipped). See the
-[candidate verification and historical-evidence distinction](2026-09-05-runtime-candidate-verification.md) for the assembled scope and its separate checks.
+[integration baseline](2026-09-05-integration-baseline.md) for logs and limitations.
 Backend Claude cleanup still awaits sharing authorization; no merge is claimed.
 No commits, pushes, dependency
 installs, external mutations, or installed Tend configuration changes were made.

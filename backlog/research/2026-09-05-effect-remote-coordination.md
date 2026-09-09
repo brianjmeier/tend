@@ -84,8 +84,8 @@ not a successful final caller gate. Once the compiler module existed, the lead's
 six-file caller rerun passed **188 tests, 866 assertions**, zero failures in
 15.73 seconds (`/private/tmp/tend-eff04-caller-rerun.log`). The subsequent combined
 run passes 3,122 tests, all types and dependency checks, and desktop/mobile/sidecar
-builds. Those are historical source-tree results; assembled checks are in the
-[candidate verification and historical-evidence distinction](2026-09-05-runtime-candidate-verification.md).
+builds; exact counts and limitations are in the
+[integration baseline](2026-09-05-integration-baseline.md).
 
 No full acceptance, live provider, native or whole-repository result is claimed
 by this slice's author.
@@ -174,8 +174,8 @@ additional test runs were required.
 The lead's combined gateway/hosting/filesystem integration gate also passes:
 **3,137 tests, 66 skipped, zero failures**, all core/UI/example types,
 313 dependency boundaries, desktop/mobile-web/standard sidecar builds and
-10 Tend-only opt-in acceptance tests. These are historical source-tree results; assembled checks
-and remaining gates are recorded in the [candidate verification and historical-evidence distinction](2026-09-05-runtime-candidate-verification.md).
+10 Tend-only opt-in acceptance tests. Exact logs and remaining external gates
+are recorded in the [integration baseline](2026-09-05-integration-baseline.md).
 
 ## Provisioner transaction lifetime follow-on slice
 

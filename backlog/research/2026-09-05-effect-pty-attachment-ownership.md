@@ -139,22 +139,3 @@ The correction baseline contains only the current server source/test, attachment
 source/test, and this report. The other twelve PTY paths remain outside this
 correction. The exact five-file bundle is retained at
 `/private/tmp/tend-eff04-pty-review-fixes-after-20260906` for board re-review.
-
-
-Integrated verification completed on 2026-09-06 in the isolated PTY candidate
-based on Conversation commit `0b81448fd5b9daeaa02d0ebfa42a7d72b7c37ab1`.
-Independent review approved the final seventeen-file snapshot and its exact
-assembly, including the five corrected files and twelve unchanged reviewed files.
-Fresh core, UI and examples type checks, dependency boundaries, and desktop,
-mobile and sidecar builds passed. Enabled acceptance passed 44 tests with 400
-assertions. The full suite passed 3,466 tests, skipped 68, and failed none, with
-17,394 assertions across 275 files in 745.61 seconds. Both test runs used Bun
-1.3.5 with `TEND_TEST_NO_INSTALL=1`; the full suite had `TEND_ACCEPTANCE` unset.
-All seventeen reviewed hashes and the retained EFF-04, no-install policy, package
-and lock inputs stayed unchanged through verification. Only this final proof
-paragraph was appended afterward; the original reviewed report remains in the
-frozen snapshot and final gate evidence. Logs and hash manifests are retained at
-`/private/tmp/tend-pty-ownership-gates-20260906a` and
-`/private/tmp/tend-pty-ownership-full-20260906a`. No additional cleanup was
-performed. Broader lifecycle and transport-reader work remains separately tracked;
-this verified PTY slice does not close EFF-04.
