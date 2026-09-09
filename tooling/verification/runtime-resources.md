@@ -75,6 +75,20 @@ preparation first. Local socket/process observation may require sandbox permissi
 but omits the three one-second idle windows. Preparation data is labeled
 `measured: false` and is not a timing comparison.
 
+`manifest <frozen-source> <manifest.json> [head]` binds a frozen copy: it
+records every regular file's SHA-256 and mode under that root (skipping
+`node_modules`, build output and dot-entries), the head you name, and prints the
+resulting identity. The copy must carry `tsconfig.json` for the `tend` path
+aliases and a `node_modules` link to the already installed dependencies; the
+harness installs nothing.
+
+Fixture endpoints live under the platform's private temporary root: macOS
+resolves `/tmp` to `/private/tmp`, Linux keeps `/tmp`. The worker refuses any
+root that is not its own short `trr-` directory there, and the transport child
+refuses an endpoint outside that prefix. Native descriptor sampling looks for
+`lsof` at `/usr/sbin/lsof`, `/usr/bin/lsof`, then on `PATH`; when none exists the
+receipt reports the observation as unavailable, never as zero.
+
 Reserve a quiet window with L7, L5 and root before running `compare`. Native
 builds, UI/provider activity and another benchmark must not overlap that window.
 
@@ -172,3 +186,62 @@ servers by adding only a server/marker capture to a plain Bun handler, without
 Tend, Effect or cryptography. It narrows a native fixture retention pattern on
 Bun 1.3.5; it neither explains the entire encrypted workload nor closes its
 retention or newer-runtime acceptance requirements.
+
+## Linux and Bun 1.3.11 evidence
+
+Until 2026-09-09 the harness hard-coded the macOS private root, so no workload
+could start on Linux. The platform-selected root above lifts that, and
+`runtime-resources.behavior.test.ts` now runs the same preparation on every
+`bun test`: it copies `apps/daemon/src`, `packages`, `bun.lock`, `package.json`
+and `tsconfig.json` into a scratch root, links the installed `node_modules`,
+binds the copy with `manifest`, and runs one untimed cycle of each worker. It
+requires exit status zero, `measured: false`, `completedCycles: 1` and every
+retirement record all-zero, and it checks that a manifest whose frozen source
+changed is refused before any owner loads.
+
+The recorded preparation receipts, taken on Linux 6.18 x86_64 in a uid 0
+container with Bun 1.3.11 (`af24e281`) from `/root/.bun/bin/bun`:
+
+| Source | Value |
+| --- | --- |
+| Frozen tree | Git head `7e7b9d73af116f6cc98724a3e4f9a1eacb3d6e87` (main plus the phone-pipe retirement), 536 files, manifest SHA-256 `d2aad22b0c272454fd2f68002094be356e90477794b4638d2681b4f66effcd88`, lockfile SHA-256 `f7086d8095230c55e0f4775c4725a7217410d0fc11d7c415292819d4d9217775` |
+| Effect ESM entry | `node_modules/effect/dist/esm/index.js`, SHA-256 `d01a7afc13ac36758aaec93e494cf81e947836f55131bb3f1e66d32ae5d6d191` |
+| Harness | SHA-256 `b36e8975428c7118782b88bb7fb95f747934d0af4b8f2393cdddac5e6a5207a7` (this file's sibling after the platform root, `lsof` lookup and `manifest` additions) |
+
+| Workload | Command | Exit | Status | Retirement | Native descriptors before / after GC | Receipt SHA-256 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `ssh` | `worker <manifest> ssh ssh.json 1 0` | 0 | passed, `measured: false` | one record, all zero | 15 / 15 (`/usr/bin/lsof`) | `fedca40730c92dd2a41eac932f990de1d1584dc86a1ae35d2ae0a11efe940254` |
+| `streams` | `worker <manifest> streams streams.json 1 0` | 0 | passed, `measured: false` | one record, all zero | 15 / 15 | `70b09c05906a34e35ba03a9211c4b3719da50d7aa61fb4dc7c101a7e76d0cb57` |
+| `publication` | `worker <manifest> publication publication.json 1 0` | 0 | passed, `measured: false` | one record, all zero | 15 / 15 | `da3dc1218bb6b01482f8e2f452b40862bd1ab0648437a370bc95b6a1c298d0fb` |
+
+All three worker logs were empty. The `ssh` stand-in is available on this host:
+`/usr/bin/printf` and `/bin/cat` exist, the transport child owns real Unix
+control and forward sockets under `/tmp/trr-*`, and the pool observed child exit
+and released every path. Had either program or the private root been missing,
+the workload would have been recorded here as unavailable, not as a zero.
+
+What this evidence is: the three workloads start, perform their real owner
+work, retire every observed resource and report honestly on Linux with the
+current Bun, from a manifest-bound copy of the current tree.
+
+What it is not:
+
+- Not the matched comparison. No baseline manifest exists on this host, `compare`
+  was not run, there are no alternating 300/3,000-cycle pairs, no warmup, no
+  idle windows and no memory-only run. The single-cycle `active`, `timings` and
+  memory fields in each receipt are incidental to one untimed cycle and are not
+  a timing or memory claim.
+- Not packaged. The owners load through Bun from a source copy; nothing here
+  exercises the Linux runtime launcher, a built daemon bundle or a signed
+  artifact.
+- Not a soak. One cycle cannot show a plateau, and the stream-retention gap
+  recorded in the final owner inventory was not re-examined.
+- Not a remeasurement of the phone listener. The frozen tree includes the
+  server-closed pipe retirement, but the `streams` workload drives the sealed
+  door over a loopback fixture, not the gateway adapter, and only one cycle ran.
+- Not remote, authenticated or devbox evidence. The `ssh` runner still maps fixed
+  fixture commands to local programs.
+
+The preserved macOS commands, hashes and receipts above are unchanged by this
+section; the macOS timing matrix and memory correction are never rerun or
+relabeled from Linux.

@@ -2,26 +2,35 @@ import { readdir, readFile } from "node:fs/promises"
 import { resolve, relative, dirname } from "node:path"
 import ts from "typescript"
 
-const root = resolve(import.meta.dir, "..")
+const root = resolve(process.argv[2] ?? resolve(import.meta.dir, ".."))
 const sources: string[] = []
-const walk = async (directory: string): Promise<void> => {
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
+const walk = async (directory: string, into: string[]): Promise<void> => {
+  for (const entry of await readdir(directory, { withFileTypes: true }).catch(() => [])) {
     if (entry.name.startsWith(".") || ["node_modules", "dist", "gen", "target"].includes(entry.name)) continue
     const path = resolve(directory, entry.name)
-    if (entry.isDirectory()) await walk(path)
-    else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.|\.d\.ts$/.test(entry.name) && !path.includes("test-support")) sources.push(path)
+    if (entry.isDirectory()) await walk(path, into)
+    else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.|\.d\.ts$/.test(entry.name) && !path.includes("test-support")) into.push(path)
   }
 }
-await Promise.all(["apps", "packages"].map((name) => walk(resolve(root, name))))
+// Authored contexts and tooling answer only for the runtime boundary: Effect
+// stays inside daemon lifecycle owners, and the authoring surface stays plain.
+const runtimeOnly: string[] = []
+await Promise.all([
+  ...["apps", "packages"].map((name) => walk(resolve(root, name), sources)),
+  ...["examples", "tooling"].map((name) => walk(resolve(root, name), runtimeOnly)),
+])
 const sourceSet = new Set(sources)
+const isDaemonRuntime = (name: string) => name.startsWith("apps/daemon/src/")
 const violations: string[] = []
 const graph = new Map<string, string[]>()
-for (const file of sources) {
+for (const file of [...sources, ...runtimeOnly]) {
   const name = relative(root, file)
   const text = await readFile(file, "utf8")
   const syntax = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
   const edges: string[] = []
   const check = (specifier: string, typeOnly: boolean) => {
+    if ((specifier === "effect" || specifier.startsWith("effect/")) && !isDaemonRuntime(name)) violations.push(`${name}: code outside the daemon runtime imports ${specifier}`)
+    if (!sourceSet.has(file)) return
     if (specifier.startsWith("@tauri-apps/") && !name.startsWith("apps/desktop/") && !name.startsWith("apps/mobile/")) violations.push(`${name}: native implementation imports ${specifier}`)
     if (!specifier.startsWith(".")) return
     const base = resolve(dirname(file), specifier)
@@ -45,7 +54,7 @@ for (const file of sources) {
     ts.forEachChild(node, visit)
   }
   visit(syntax)
-  graph.set(file, edges)
+  if (sourceSet.has(file)) graph.set(file, edges)
 }
 // Runtime cycles make initialization order another hidden interface.
 const complete = new Set<string>(), active = new Set<string>(), trail: string[] = []
@@ -64,5 +73,5 @@ if (violations.length) {
   console.error(violations.join("\n"))
   process.exitCode = 1
 } else {
-  console.log(`Architecture boundaries checked across ${sources.length} source modules.`)
+  console.log(`Architecture boundaries checked across ${sources.length + runtimeOnly.length} source modules.`)
 }

@@ -1,8 +1,8 @@
 /** Matched, isolated resource observations. See runtime-resources.md. */
 import { createHash } from "node:crypto"
-import { chmod, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises"
 import { createConnection, createServer, type Server, type Socket } from "node:net"
-import { dirname, join, resolve } from "node:path"
+import { dirname, join, relative, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import type { DaemonRuntime, DaemonScope } from "../../apps/daemon/src/runtime/daemon-runtime"
 import type { StateDocument } from "../../apps/daemon/src/state/state-document"
@@ -23,6 +23,13 @@ type Resources = {
   readers: number
 }
 const workloads: Workload[] = ["ssh", "streams", "publication"]
+// Short Unix paths are part of OpenSSH's real endpoint contract, so every
+// fixture endpoint lives under the platform's private temporary root: macOS
+// resolves /tmp to /private/tmp, Linux keeps /tmp. Each worker owns one unique
+// 0700 directory there; a transport child refuses any endpoint outside it.
+const privateRoot = process.platform === "darwin" ? "/private/tmp" : "/tmp"
+const fixturePrefix = `${privateRoot}/trr-`
+const nativeLsof = ["/usr/sbin/lsof", "/usr/bin/lsof"].find(path => Bun.file(path).size > 0) ?? Bun.which("lsof")
 const digest = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex")
 const invariant: (condition: unknown, message: string) => asserts condition = (condition, message) => {
   if (!condition) throw new Error(message)
@@ -139,7 +146,7 @@ async function closeServer(server: Server) {
   await new Promise<void>((done, reject) => server.close(error => error ? reject(error) : done()))
 }
 async function transportChild(path: string) {
-  invariant(path.startsWith("/private/tmp/trr-"), "Transport fixture endpoints must use its private temporary root.")
+  invariant(path.startsWith(fixturePrefix), "Transport fixture endpoints must use its private temporary root.")
   const forwards: Server[] = []
   const forwardPaths: string[] = []
   const peers = new Set<Socket>()
@@ -402,8 +409,13 @@ async function publicationCycle(modules: Modules, directory: string, observe: Ob
 
 async function sample(observe: Observer) {
   const memory = process.memoryUsage()
-  const lsof = Bun.spawn(["/usr/sbin/lsof", "-a", "-p", String(process.pid), "-Ff"], { stdout: "pipe", stderr: "pipe" })
-  const [descriptors, stderr, exit] = await Promise.all([new Response(lsof.stdout).text(), new Response(lsof.stderr).text(), lsof.exited])
+  // A missing lsof is an unavailable observation, never a zero descriptor count.
+  const [descriptors, stderr, exit] = nativeLsof === null
+    ? ["", "lsof is not installed; native descriptor counts are unavailable.", null]
+    : await (async () => {
+      const lsof = Bun.spawn([nativeLsof, "-a", "-p", String(process.pid), "-Ff"], { stdout: "pipe", stderr: "pipe" })
+      return Promise.all([new Response(lsof.stdout).text(), new Response(lsof.stderr).text(), lsof.exited])
+    })()
   return {
     memory, resources: observe.sample(), activeResourcesInfo: process.getActiveResourcesInfo(),
     nativeFileDescriptors: exit === 0 ? descriptors.split("\n").filter(line => /^f\d/.test(line)).length : null,
@@ -418,8 +430,8 @@ async function worker(manifestPath: string, workload: Workload, out: string, cyc
   const modules = await loadModules(input.root)
   const observe = observer()
   const key = workload === "streams" ? await modules.seal.mintSealKey(crypto.subtle) : undefined
-  // Short Unix paths are part of OpenSSH's real endpoint contract.
-  const scratch = await import("node:fs/promises").then(fs => fs.mkdtemp("/private/tmp/trr-"))
+  const scratch = await mkdtemp(fixturePrefix)
+  invariant(scratch.startsWith(fixturePrefix) && Buffer.byteLength(scratch) <= 32, "The worker's private root must stay a short Unix path.")
   const runCycle = async (cycle: number) => {
     const directory = join(scratch, "cycle")
     await mkdir(directory, { mode: 0o700 }); await chmod(directory, 0o700)
@@ -485,6 +497,25 @@ async function worker(manifestPath: string, workload: Workload, out: string, cyc
   }
 }
 
+// Bind a frozen source tree: every regular file's hash and mode plus the
+// recorded head. The frozen root shares only its installed dependencies.
+async function writeManifest(frozenSource: string, out: string, head?: string) {
+  const root = await realpath(frozenSource)
+  const files: Manifest["files"] = {}
+  const walk = async (directory: string): Promise<void> => {
+    for (const entry of (await readdir(directory, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.name.startsWith(".") || ["node_modules", "dist", "gen", "target"].includes(entry.name)) continue
+      const path = join(directory, entry.name)
+      if (entry.isDirectory()) await walk(path)
+      else if (entry.isFile()) files[relative(root, path)] = { sha256: digest(await readFile(path)), mode: (await stat(path)).mode & 0o777 }
+    }
+  }
+  await walk(root)
+  invariant(Object.keys(files).length > 0, "A frozen source must contain files.")
+  await json(out, { frozenSource: root, ...(head === undefined ? {} : { head }), files } satisfies Manifest)
+  console.log(JSON.stringify((await inspect(out)).identity, null, 2))
+}
+
 async function compare(baseline: string, current: string, out: string) {
   const before = await inspect(baseline)
   const after = await inspect(current)
@@ -527,7 +558,8 @@ if (import.meta.main) {
   const [command, ...args] = process.argv.slice(2)
   if (command === "transport-child") await transportChild(args[0]!)
   else if (command === "inspect") console.log(JSON.stringify((await inspect(args[0]!)).identity, null, 2))
+  else if (command === "manifest") await writeManifest(args[0]!, args[1]!, args[2])
   else if (command === "worker") await worker(args[0]!, args[1] as Workload, args[2]!, Number(args[3] ?? 1), Number(args[4] ?? 0), args[5] === "measured", args[5] === "memory-only")
   else if (command === "compare") await compare(args[0]!, args[1]!, args[2]!)
-  else throw new Error("Use inspect <manifest>, worker <manifest> <ssh|streams|publication> <out> [cycles] [warmup] [measured], or compare <baseline-manifest> <current-manifest> <out>.")
+  else throw new Error("Use manifest <frozen-source> <manifest.json> [head], inspect <manifest>, worker <manifest> <ssh|streams|publication> <out> [cycles] [warmup] [measured], or compare <baseline-manifest> <current-manifest> <out>.")
 }
