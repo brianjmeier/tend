@@ -354,3 +354,44 @@ for (const failure of ["Configuration receipt reconciliation failed", "Configura
     expect(kit.get(worker.id).prompts).toEqual([{message:"Preserve this history"}])
   } finally {await rm(fixture.root,{recursive:true,force:true})}
 })
+
+const worker: ActionProps = {...props, caller:{kind:"agent",sessionId:"worker"}}
+
+test("move continues the worker into an already-active destination named by id without a creation receipt", async () => {
+  const fixture = await setup(true)
+  const moves: Array<[string, string]> = []
+  const tend = { contexts:{ load:async()=>{ throw new Error("an existing destination is never created again") } }, sessions:{ move:async(id:string,contextId:string)=>{ moves.push([id,contextId]) } } } as unknown as Tend
+  try {
+    expect(await fixture.run("move",tend,{id:"review"},worker)).toEqual({id:"worker",contextId:"review"})
+    expect(moves).toEqual([["worker","review"]])
+    expect(await fixture.run("inspect",tend)).toMatchObject({activationReceipt:null,children:[],source:{retained:false}})
+    await expect(fixture.run("move",tend,{id:"review"})).rejects.toThrow("invoke it from that worker")
+    expect(moves).toHaveLength(1)
+  } finally { await rm(fixture.root,{recursive:true,force:true}) }
+})
+
+test("move without a destination id still requires this context's creation receipt and then uses it", async () => {
+  const fixture = await setup(true)
+  const moves: Array<[string, string]> = []
+  const tend = { contexts:{ load:async()=>({contextId:"review",requestId:"created"}) }, sessions:{ move:async(id:string,contextId:string)=>{ moves.push([id,contextId]) } } } as unknown as Tend
+  try {
+    await expect(fixture.run("move",tend,{},worker)).rejects.toThrow("Create and activate")
+    expect(moves).toEqual([])
+    await fixture.run("create",tend,{requestId:"created"})
+    expect(await fixture.run("move",tend,{},worker)).toEqual({id:"worker",contextId:"review"})
+    expect(moves).toEqual([["worker","review"]])
+  } finally { await rm(fixture.root,{recursive:true,force:true}) }
+})
+
+for (const refusal of ['The context "later" is not running.', 'a conversation moves only between contexts declaring the same machine and agent program.']) test(`move reports the daemon's refusal (${refusal.slice(0, 24)}…) without recording a destination`, async () => {
+  const fixture = await setup(true)
+  let attempts = 0
+  const tend = { sessions:{ move:async()=>{ attempts += 1; throw new Error(refusal) } } } as unknown as Tend
+  try {
+    await expect(fixture.run("move",tend,{id:"later"},worker)).rejects.toThrow(refusal)
+    expect(attempts).toBe(1)
+    expect(await fixture.run("inspect",tend)).toMatchObject({activationReceipt:null,children:[]})
+    await expect(fixture.run("move",tend,{},worker)).rejects.toThrow("Create and activate")
+    expect(attempts).toBe(1)
+  } finally { await rm(fixture.root,{recursive:true,force:true}) }
+})

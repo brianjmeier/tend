@@ -138,6 +138,44 @@ test("interruption after readiness recovers the saved receipt and continues with
   expect(liveSessions(world)).toHaveLength(2)
 },45_000)
 
+test("a worker moves into an already-active destination installed from source, without contexts.load, keeping identity and custody",async()=>{
+  const world=await openWorld()
+  await install(world,join(world.contextsRoot,"delivery"),"delivery",true)
+  await world.host.tick()
+  const worker=await expectOk(world,"actions.delivery.spawn",{key:"existing",brief:"Continue into the standing review context"})
+  const before=sessionById(world,worker.id)
+  // The destination's ordinary source exists but has not been activated by a hosting pass yet.
+  await install(world,join(world.contextsRoot,"review"),"review")
+  const [absent,inactive]=await drive(world,worker.id,"refusals",[
+    {name:"actions.delivery.move",input:{id:"nowhere"}},
+    {name:"actions.delivery.move",input:{id:"review"}},
+  ])
+  expect(absent.status).not.toBe(200)
+  expect(inactive.status).not.toBe(200)
+  expect(JSON.stringify(inactive.body)).toContain("not running")
+  expect(sessionById(world,worker.id)).toMatchObject({contextId:"delivery",token:before.token,lifecycleOwner:before.lifecycleOwner})
+  await world.host.tick()
+  expect(await expectOk(world,"actions.review.inspect")).toMatchObject({contextId:"review"})
+  const [moved,tools]=await drive(world,worker.id,"continue",[
+    {name:"actions.delivery.move",input:{id:"review"}},
+    {name:"tools"},
+  ])
+  expect(moved.status).toBe(200)
+  expect(moved.body).toEqual({id:worker.id,contextId:"review"})
+  expect(JSON.stringify(tools.body)).not.toContain("actions.delivery.move")
+  expect(JSON.stringify(tools.body)).toContain("actions.review.spawn")
+  const after=sessionById(world,worker.id)
+  expect(after).toMatchObject({contextId:"review",token:before.token,lifecycleOwner:{contextId:"delivery"}})
+  expect(after.run).toMatchObject({kind:"conversation",program:"delivery-peer",sessionFile:(before.run as any).sessionFile})
+  expect(JSON.stringify(await expectOk(world,"sessions.transcript",{id:worker.id}))).toContain("refusals")
+  expect((await expectOk(world,"actions.delivery.inspect")).activationReceipt).toBeNull()
+  expect(exists(join(world.root,"written"))).toBe(false)
+  expect(liveSessions(world)).toHaveLength(1)
+  expect(await stat(join(world.root,"authored","delivery","resources",worker.id))).toBeDefined()
+  await expectOk(world,"sessions.kill",{id:worker.id})
+  await expect(stat(join(world.root,"authored","delivery","resources",worker.id))).rejects.toMatchObject({code:"ENOENT"})
+},30_000)
+
 for (const failure of ["partial source", "activation throws"]) test(`a worker cannot route after ${failure}`,async()=>{
   const world=await openWorld()
   await install(world,join(world.root,"template"),"review")

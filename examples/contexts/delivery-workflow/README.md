@@ -55,6 +55,16 @@ retry uses the original operation even if its template and staging source have
 vanished. `activationReceipt` is historical evidence, not a claim that the
 context remains active today. The move primitive still checks actual routing.
 
+Creation is not required for the ordinary case. `move({id})` names a destination
+that already exists and is active; without `id`, move uses this copy's creation
+receipt as before. A named destination is not recorded in `delivery.json`: the
+move verb judges it against the daemon's live hosting facts and refuses an absent,
+not-yet-activated or incompatible destination before changing location or custody,
+so a refused move is simply retried once the destination has been activated.
+Either way the same authenticated session moves with its conversation file,
+program and original cleanup owner. A worker that has moved no longer holds this
+context's tools; its next tools are the destination's.
+
 A child claim is written before spawn. Its unique authored display name permits
 a fresh action invocation to reconcile a committed session after resource setup
 or the final authored write failed. Concurrent same-key attempts serialize.
