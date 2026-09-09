@@ -106,7 +106,8 @@ export const synchronizeWorkers = async (
    daemon writes the session and the link in one accept, so a shape that
    cannot take the card refuses the spawn speakably and nothing is
    launched or drawn. The Linear loop leaves such a session alone: its
-   name carries no ticket identifier. */
+   name stands under `by hand`, never a ticket identifier — even when the
+   goal itself names one. */
 export type Delegation = { goal: string; link?: SpawnLink }
 
 const delegationInput: ActionInputSchema = {
@@ -122,15 +123,16 @@ const delegationInput: ActionInputSchema = {
   },
 }
 
-const MAX_GOAL_NAME_LENGTH = 80
+/** A hand-started worker's identity, in the slot a ticket's identifier
+ *  takes: `by hand · <goal's first line>`. The words are not a Linear
+ *  identifier, so the loop's `identifierFrom` never claims the session —
+ *  a goal that itself begins `TEN-9 · …` is still the person's worker, not
+ *  the ticket's — and the name reads as what it is beside `TEN-15 · …`. */
+export const MANUAL_WORKER_IDENTITY = "by hand"
 
-/** The goal's first line, bounded like a ticket's name. */
-const displayNameForGoal = (goal: string): string => {
-  const line = goal.split("\n")[0]!.trim()
-  return line.length <= MAX_GOAL_NAME_LENGTH
-    ? line
-    : `${line.slice(0, MAX_GOAL_NAME_LENGTH - 1)}…`
-}
+/** The goal's first line under the manual identity, bounded like a ticket's name. */
+const displayNameForGoal = (goal: string): string =>
+  boundedDisplayName(MANUAL_WORKER_IDENTITY, goal.split("\n")[0]!.trim())
 
 export const delegateWorker = async (
   tend: Tend<unknown, WorkerCard>,

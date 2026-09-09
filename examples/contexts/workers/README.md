@@ -15,8 +15,11 @@ unchanged, so the daemon writes the session and the shape's link in one
 accept. A shape or board that does not exist, or a shape already standing
 for a session, refuses the spawn with the daemon's own words in the intake
 card; nothing is launched or drawn and the drawing is untouched. The action
-is `access: "user"`: agents never see it as a tool. The Linear loop leaves a
-hand-started worker alone — its name carries no ticket identifier.
+is `access: "user"`: agents never see it as a tool. A hand-started worker is
+named `by hand · <goal's first line>`; the Linear loop claims a session by the
+identifier before its first ` · `, and `by hand` is never one — so a goal
+that itself begins `TEN-9 · …` stays the person's worker, never renamed,
+revived or archived as the ticket's.
 
 A copier of `@ui/delegated-presentation` ports the consumer with it: a
 `boardIntake` needs a view whose `RegionIntake` reads the prefill's `goal`

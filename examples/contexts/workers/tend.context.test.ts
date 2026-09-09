@@ -266,7 +266,7 @@ describe("delegating a worker", () => {
 
     expect(answer).toEqual({ id: "worker-1" })
     expect(recording.spawned).toEqual([
-      { displayName: "Deliver the diff", conversation: { prompt: "Deliver the diff" }, link },
+      { displayName: "by hand · Deliver the diff", conversation: { prompt: "Deliver the diff" }, link },
     ])
     expect(recording.drawn).toEqual([["worker-1", { title: "working", tone: "active" }]])
   })
@@ -276,10 +276,10 @@ describe("delegating a worker", () => {
 
     await delegateWorker(recording.tend, { goal: "Deliver the diff" })
 
-    expect(recording.spawned).toEqual([{ displayName: "Deliver the diff", conversation: { prompt: "Deliver the diff" } }])
+    expect(recording.spawned).toEqual([{ displayName: "by hand · Deliver the diff", conversation: { prompt: "Deliver the diff" } }])
   })
 
-  test("names the session by the goal's first line, bounded like a ticket's name", async () => {
+  test("names the session `by hand · ` plus the goal's first line, bounded like a ticket's name", async () => {
     const recording = recordingTend()
     const long = "x".repeat(120)
 
@@ -287,7 +287,7 @@ describe("delegating a worker", () => {
 second line` })
 
     const [spawned] = recording.spawned as Array<{ displayName: string; conversation: { prompt: string } }>
-    expect(spawned?.displayName).toBe(`${"x".repeat(79)}…`)
+    expect(spawned?.displayName).toBe(`by hand · ${"x".repeat(69)}…`)
     expect(spawned?.conversation.prompt).toBe(`${long}
 second line`)
   })
@@ -299,6 +299,44 @@ second line`)
     await expect(delegateWorker(recording.tend, { goal: "Never", link: { ...link, shape: "ghost" } }))
       .rejects.toThrow('The board "plan" holds no shape "ghost".')
     expect(recording.drawn).toEqual([])
+  })
+
+  /* Review (#80): a goal that reads like a ticket — `TEN-9 · Investigate
+     this manually` — must never become the ticket's worker. The Linear
+     loop claims a session by the identifier before its first ` · `; under
+     `by hand` there is none to claim, so neither an active ticket nor a
+     done one touches the person's session. */
+  test("a hand-started goal that names a ticket is left alone by the Linear loop: not archived when the ticket is done, not claimed when it is active", async () => {
+    const recording = recordingTend()
+    const readIdentifiers: string[] = []
+    await delegateWorker(recording.tend, { goal: "TEN-9 · Investigate this manually" })
+    const [spawned] = recording.spawned as Array<{ displayName: string }>
+    const manual = { machine: "local", id: "worker-1", displayName: spawned!.displayName, alive: true }
+
+    /* Done ticket, no assignments: the loop reads nothing and archives nothing. */
+    await synchronizeWorkers(
+      recording.tend,
+      { id: "workers", title: "Workers", sessions: [manual] },
+      async () => [],
+      async (identifier) => { readIdentifiers.push(identifier); return "done" },
+    )
+    expect({ archived: recording.archived, readIdentifiers }).toEqual({ archived: [], readIdentifiers: [] })
+
+    /* Active ticket TEN-9: the loop spawns the ticket's own worker rather
+       than renaming or reviving the person's. */
+    await synchronizeWorkers(
+      recording.tend,
+      { id: "workers", title: "Workers", sessions: [manual] },
+      async () => [{ ...ticket, identifier: "TEN-9", title: "Investigate", url: "https://linear.app/tend/issue/TEN-9" }],
+      async (identifier) => { readIdentifiers.push(identifier); return "done" },
+    )
+    expect(recording.renamed).toEqual([])
+    expect(recording.revived).toEqual([])
+    expect(recording.archived).toEqual([])
+    expect((recording.spawned as Array<{ displayName: string }>).map((entry) => entry.displayName)).toEqual([
+      "by hand · TEN-9 · Investigate this manually",
+      "TEN-9 · Investigate",
+    ])
   })
 
   test("refuses an empty goal before anything is spawned", async () => {
