@@ -12,7 +12,12 @@
 
 import { Window } from "happy-dom"
 
-const testWindow = new Window({ url: "http://localhost" })
+/* One window per process: the renderer's bootstrap and this copy each
+   reuse whichever stood first, so `setScreenWidth` always acts on the
+   window the kit reads (a preload plus this copy used to leave two). */
+const testWindow =
+  (Reflect.get(globalThis, "window") as Window | undefined) ??
+  new Window({ url: "http://localhost" })
 
 class TestCSSStyleSheet {
   replaceSync(_css: string) {}
